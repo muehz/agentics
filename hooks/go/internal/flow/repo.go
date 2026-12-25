@@ -26,9 +26,9 @@ import (
 //
 // The view holds no fact that a flow command changes during its run: the top
 // level, the common directory, the Git directory, the branch name, the default
-// branch and the storage setting. A reading that depends on HEAD, such as
-// rev-parse of a revision, a range listing or a patch-id, stays a direct call,
-// because a command can move HEAD.
+// branch, the packed refs and the storage setting. A reading that depends on
+// HEAD, such as rev-parse of a revision, a range listing or a patch-id, stays a
+// direct call, because a command can move HEAD.
 //
 // A view is not safe for concurrent use.
 type repoView struct {
@@ -45,6 +45,9 @@ type repoView struct {
 	topText, branchText, refText, commonText, gitDirText, storageText string
 	resolvedTopText, resolvedCommonText                               string
 	storageErr                                                        error
+
+	packedRead, packedOK bool
+	packed               []byte
 }
 
 // newRepoView returns the view of the repository holding dir. getenv supplies
@@ -600,7 +603,7 @@ func (v *repoView) branch() string {
 		return ""
 	}
 	if v.usesFilesRefs() {
-		if b, ok := readHead(v.gitDirText); ok {
+		if b, ok := readHead(v.gitDirText); ok && (b == "" || v.shortensTo("refs/heads/", b)) {
 			v.branchText = b
 			return b
 		}
@@ -669,7 +672,7 @@ func (v *repoView) defaultRef() string {
 		return ""
 	}
 	if v.usesFilesRefs() {
-		if ref, ok := readDefaultRefFast(v.commonText); ok {
+		if ref, ok := v.defaultRefFast(); ok {
 			v.refText = ref
 			return ref
 		}
@@ -687,134 +690,126 @@ func (v *repoView) defaultRef() string {
 	return v.refText
 }
 
-func readDefaultRefFast(common string) (string, bool) {
-	originHead := filepath.Join(common, "refs", "remotes", "origin", "HEAD")
-	if data, err := os.ReadFile(originHead); err == nil {
-		line := strings.TrimRight(string(data), "\r\n")
-		if target, ok := strings.CutPrefix(line, "ref: "); ok {
-			target = strings.TrimSpace(target)
-			short, ok := strings.CutPrefix(target, "refs/remotes/")
-			if !ok || short == "" || strings.ContainsAny(short, " \t\r\n") {
-				return "", false
-			}
-			// Ensure no local branch makes the shortened remote ref ambiguous.
-			if _, statErr := os.Stat(filepath.Join(common, "refs", "heads", filepath.FromSlash(short))); !errors.Is(statErr, fs.ErrNotExist) {
-				return "", false
-			}
-			return short, true
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", false
-	}
-
-	// Check loose refs/heads with exact-case matching (important on NTFS/APFS).
-	var looseMain, looseMaster bool
-	headsDir := filepath.Join(common, "refs", "heads")
-	entries, err := os.ReadDir(headsDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", false
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if name != "main" && name != "master" {
-			continue
-		}
-		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+// defaultRefFast is defaultRef read from the ref files. ok is false when they
+// do not settle the answer, and Git must give it.
+func (v *repoView) defaultRefFast() (ref string, ok bool) {
+	const remotes = "refs/remotes/"
+	data, absent, read := readPlainFile(filepath.Join(v.commonText, "refs", "remotes", "origin", "HEAD"))
+	if read {
+		short, named := strings.CutPrefix(strings.TrimSuffix(string(data), "\n"), "ref: "+remotes)
+		// Git shortens the HEAD of a remote to the name of the remote.
+		if !named || !plainRefName(short) || strings.HasSuffix(short, "/HEAD") || !v.shortensTo(remotes, short) {
 			return "", false
 		}
-		data, err := os.ReadFile(filepath.Join(headsDir, name))
-		if err != nil {
-			return "", false
-		}
-		val := strings.ToLower(strings.TrimRight(string(data), "\r\n"))
-		if !isFullHexSHA(val) {
-			return "", false
-		}
-		if name == "main" {
-			looseMain = true
-		} else {
-			looseMaster = true
-		}
+		return short, true
 	}
-	if looseMain {
-		return "main", true
-	}
-
-	// Scan packed-refs for refs/heads/main and refs/heads/master.
-	var packedMain, packedMaster bool
-	if packed, err := os.ReadFile(filepath.Join(common, "packed-refs")); err == nil {
-		for line := range strings.SplitSeq(string(packed), "\n") {
-			line = strings.TrimSuffix(line, "\r")
-			if line == "" || line[0] == '#' || line[0] == '^' {
-				continue
-			}
-			sha, refName, ok := strings.Cut(line, " ")
-			if !ok || !isFullHexSHA(strings.ToLower(sha)) {
-				continue
-			}
-			if refName == "refs/heads/main" {
-				packedMain = true
-			} else if refName == "refs/heads/master" {
-				packedMaster = true
-			}
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	// Git gives no answer at all while the packed refs are unreadable.
+	if _, readable := v.packedRefs(); !absent || !readable {
 		return "", false
 	}
-	if packedMain {
-		return "main", true
-	}
-	if looseMaster || packedMaster {
-		return "master", true
+	for _, branch := range []string{"main", "master"} {
+		switch _, state := v.readRef("refs/heads/" + branch); state {
+		case refHeld:
+			return branch, true
+		case refUnclear:
+			return "", false
+		}
 	}
 	return "", true
 }
 
-// refSHA returns the resolved full SHA of ref (such as "main" or
-// "origin/main") from the files ref backend without spawning Git, or "" when
-// it cannot be read directly.
+// refNamespaces are the prefixes Git tries, in its order, to complete a short
+// ref name.
+var refNamespaces = []string{"", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"}
+
+// shortensTo reports whether Git shortens the ref prefix+short to short: no
+// namespace it tries before prefix holds that name too, and the ref itself is
+// no symbolic one, which Git would follow to another name first.
+func (v *repoView) shortensTo(prefix, short string) bool {
+	for _, namespace := range refNamespaces {
+		_, state := v.readRef(namespace + short)
+		if namespace == prefix {
+			return state != refUnclear
+		}
+		if state != refAbsent {
+			return false
+		}
+	}
+	return false
+}
+
+// refSHA returns the object ref, a short name such as "main" or "origin/main",
+// stands for, or "" when the ref files do not settle it.
 func (v *repoView) refSHA(ref string) string {
-	if ref == "" || !v.usesFilesRefs() {
+	if !plainRefName(ref) || !v.usesFilesRefs() {
 		return ""
 	}
-	fullRef := "refs/heads/" + ref
-	if strings.Contains(ref, "/") {
-		// Remote-tracking refs like origin/main live under refs/remotes/.
-		if sha := readRefSHAFast(v.commonText, "refs/remotes/"+ref); sha != "" {
+	for _, namespace := range refNamespaces {
+		if sha, state := v.readRef(namespace + ref); state != refAbsent {
 			return sha
 		}
 	}
-	return readRefSHAFast(v.commonText, fullRef)
+	return ""
 }
 
-func readRefSHAFast(common, fullRef string) string {
-	loose := filepath.Join(common, filepath.FromSlash(fullRef))
-	if data, err := os.ReadFile(loose); err == nil {
-		val := strings.ToLower(strings.TrimRight(string(data), "\r\n"))
-		if isFullHexSHA(val) {
-			return val
-		}
-		return ""
-	}
-	packed, err := os.ReadFile(filepath.Join(common, "packed-refs"))
-	if err != nil {
-		return ""
-	}
-	for line := range strings.SplitSeq(string(packed), "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		if line == "" || line[0] == '#' || line[0] == '^' {
-			continue
-		}
-		sha, name, ok := strings.Cut(line, " ")
-		if ok && name == fullRef {
-			val := strings.ToLower(sha)
-			if isFullHexSHA(val) {
-				return val
-			}
-			return ""
+// refState is what the ref files say about one full ref name.
+type refState int
+
+const (
+	// refUnclear covers every ref but a plain one: a symbolic or broken ref, a
+	// directory or link in its place, or ref files in an unknown form.
+	refUnclear refState = iota
+	refAbsent
+	refHeld
+)
+
+// readRef looks up a full ref name among the loose refs, then the packed ones,
+// and returns its SHA-1 when it is held.
+func (v *repoView) readRef(name string) (sha string, state refState) {
+	rel := filepath.FromSlash(name)
+	// Some refs belong to one linked worktree alone and lie in its own directory.
+	if v.gitDirText != v.commonText {
+		if _, err := os.Lstat(filepath.Join(v.gitDirText, rel)); !errors.Is(err, fs.ErrNotExist) {
+			return "", refUnclear
 		}
 	}
-	return ""
+	data, absent, ok := readPlainFile(filepath.Join(v.commonText, rel))
+	if ok {
+		if sha = strings.TrimSuffix(string(data), "\n"); len(sha) == 40 && isFullHexSHA(sha) {
+			return sha, refHeld
+		}
+		return "", refUnclear
+	}
+	if !absent {
+		return "", refUnclear
+	}
+	packed, ok := v.packedRefs()
+	if !ok {
+		return "", refUnclear
+	}
+	at := bytes.Index(packed, []byte(" "+name+"\n"))
+	if at < 0 {
+		return "", refAbsent
+	}
+	if at < 40 || at > 40 && packed[at-41] != '\n' || !isFullHexSHA(string(packed[at-40:at])) {
+		return "", refUnclear
+	}
+	return string(packed[at-40 : at]), refHeld
+}
+
+// packedRefs returns the packed-refs file, read once per view and empty when
+// the repository has none. ok is false for a file whose lines do not end as Git
+// ends them, in which a name could not be found.
+func (v *repoView) packedRefs() (packed []byte, ok bool) {
+	if !v.packedRead {
+		v.packedRead = true
+		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
+		if read && (len(data) == 0 || data[len(data)-1] == '\n') && bytes.IndexByte(data, '\r') < 0 {
+			v.packed, v.packedOK = data, true
+		}
+		v.packedOK = v.packedOK || absent
+	}
+	return v.packed, v.packedOK
 }
 
 // onDefault reports whether the repository is on its default branch. A

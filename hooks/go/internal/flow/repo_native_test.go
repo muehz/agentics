@@ -53,6 +53,12 @@ func wantGitAnswers(t *testing.T, dir string) gitAnswers {
 	if got != compared {
 		t.Errorf("the view answers differently from Git:\n got  %+v\n want %+v", got, compared)
 	}
+	if want.defaultRef != "" {
+		// An empty answer sends the caller to Git, so only a wrong commit fails.
+		if sha, tip := view.refSHA(want.defaultRef), gitText(dir, "rev-parse", "--verify", want.defaultRef); sha != "" && sha != tip {
+			t.Errorf("refSHA(%q) = %q, but Git reads %q", want.defaultRef, sha, tip)
+		}
+	}
 	return want
 }
 
@@ -219,5 +225,128 @@ func TestUnusualGitDirectories(t *testing.T) {
 			c.build(t, repo)
 			wantGitAnswers(t, repo)
 		})
+	}
+}
+
+// symbolic-ref --short leaves out as much of a ref name as stays unambiguous
+// across every namespace, loose and packed, and follows a symbolic branch to
+// its target.
+func TestShortRefNamesAreGitsOwn(t *testing.T) {
+	head := func(t *testing.T, repo string) string { return gitOut(t, repo, "rev-parse", "HEAD") + "\n" }
+	remote := func(t *testing.T, repo string) {
+		git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+		git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	}
+	pack := func(t *testing.T, repo string) { git(t, repo, "pack-refs", "--all", "--prune") }
+	for _, c := range []struct {
+		name  string
+		build func(t *testing.T, repo string)
+		// branch and ref are what Git must answer for the case to prove
+		// anything; an empty one is not checked.
+		branch, ref string
+	}{
+		{"plain", func(t *testing.T, repo string) {}, "topic", "main"},
+		{"tag-of-the-branch-name", func(t *testing.T, repo string) { git(t, repo, "tag", "topic") }, "heads/topic", "main"},
+		{"packed-tag-of-the-branch-name", func(t *testing.T, repo string) {
+			git(t, repo, "tag", "topic")
+			pack(t, repo)
+		}, "heads/topic", "main"},
+		{"other-ref-of-the-branch-name", func(t *testing.T, repo string) { git(t, repo, "update-ref", "refs/topic", "HEAD") }, "heads/topic", ""},
+		{"packed-other-ref-of-the-branch-name", func(t *testing.T, repo string) {
+			git(t, repo, "update-ref", "refs/topic", "HEAD")
+			pack(t, repo)
+		}, "heads/topic", ""},
+		{"file-of-the-branch-name", func(t *testing.T, repo string) { put(t, repo, "topic", head(t, repo)) }, "heads/topic", ""},
+		{"tag-below-the-branch-name", func(t *testing.T, repo string) { git(t, repo, "tag", "topic/1") }, "topic", ""},
+		{"symbolic-branch", func(t *testing.T, repo string) {
+			git(t, repo, "symbolic-ref", "refs/heads/alias", "refs/heads/main")
+			git(t, repo, "symbolic-ref", "HEAD", "refs/heads/alias")
+		}, "main", ""},
+		{"packed-branch", pack, "topic", "main"},
+		{"remote-head", remote, "topic", "origin/main"},
+		{"packed-remote-head", func(t *testing.T, repo string) {
+			remote(t, repo)
+			pack(t, repo)
+		}, "topic", "origin/main"},
+		{"tag-of-the-remote-name", func(t *testing.T, repo string) {
+			remote(t, repo)
+			git(t, repo, "tag", "origin/main")
+		}, "", "remotes/origin/main"},
+		{"packed-tag-of-the-remote-name", func(t *testing.T, repo string) {
+			remote(t, repo)
+			git(t, repo, "tag", "origin/main")
+			pack(t, repo)
+		}, "", "remotes/origin/main"},
+		{"packed-branch-of-the-remote-name", func(t *testing.T, repo string) {
+			remote(t, repo)
+			git(t, repo, "branch", "origin/main")
+			pack(t, repo)
+		}, "", "remotes/origin/main"},
+		{"symbolic-remote-branch", func(t *testing.T, repo string) {
+			remote(t, repo)
+			git(t, repo, "symbolic-ref", "refs/remotes/origin/alias", "refs/remotes/origin/main")
+			git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/alias")
+		}, "", "origin/main"},
+		{"dangling-remote-head", func(t *testing.T, repo string) {
+			git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+		}, "", "origin/gone"},
+		{"remote-head-of-a-local-branch", func(t *testing.T, repo string) {
+			git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main")
+		}, "", "main"},
+		{"remote-head-of-a-head", func(t *testing.T, repo string) {
+			git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/upstream/HEAD")
+		}, "", ""},
+		{"remote-head-holds-a-commit", func(t *testing.T, repo string) { put(t, repo, "refs/remotes/origin/HEAD", head(t, repo)) }, "", "main"},
+		{"default-branch-in-another-letter-case", func(t *testing.T, repo string) {
+			git(t, repo, "branch", "-m", "main", "scratch")
+			git(t, repo, "branch", "-m", "scratch", "Main")
+		}, "", ""},
+		{"tag-of-the-default-branch-name", func(t *testing.T, repo string) {
+			commitAt(t, repo, "later")
+			git(t, repo, "tag", "main")
+		}, "", "main"},
+		{"packed-refs-with-carriage-returns", func(t *testing.T, repo string) {
+			pack(t, repo)
+			body, err := os.ReadFile(filepath.Join(repo, ".git", "packed-refs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, repo, "packed-refs", strings.ReplaceAll(string(body), "\n", "\r\n"))
+		}, "", ""},
+		{"broken-default-branch", func(t *testing.T, repo string) { put(t, repo, "refs/heads/main", "garbage\n") }, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newRepo(t)
+			git(t, repo, "switch", "-q", "-c", "topic")
+			c.build(t, repo)
+			got := wantGitAnswers(t, repo)
+			if c.branch != "" && got.branch != c.branch || c.ref != "" && got.defaultRef != c.ref {
+				t.Errorf("Git answers branch %q and default %q, want %q and %q", got.branch, got.defaultRef, c.branch, c.ref)
+			}
+		})
+	}
+}
+
+// commitAt adds an empty commit with message to the branch checked out in repo.
+func commitAt(t *testing.T, repo, message string) {
+	t.Helper()
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", message)
+}
+
+// The lookup skips its second diff only when the fork point is the commit Git
+// reads for the default ref. A tag of that name wins over the branch, so the
+// branch's own commit says nothing about the tip Git compares with.
+func TestWhereReadsATagOfTheDefaultBranchName(t *testing.T) {
+	repo := newRepo(t)
+	lookupSeed(t, repo, flowA, "")
+	commitAll(t, repo, "add flow")
+	git(t, repo, "switch", "-q", "-c", "ahead")
+	lookupAppend(t, repo, flowA, "execute", "note", "coverage", "ok", "noted", "none", "execute go")
+	commitAll(t, repo, "only the tag holds this")
+	git(t, repo, "tag", "main")
+	git(t, repo, "switch", "-q", "-c", "topic", "refs/heads/main")
+	if res := whereOf(t, repo); res.code != 3 {
+		t.Errorf("where: exit %d, want 3, because this branch changed no flow\n%s", res.code, res.combined())
 	}
 }
