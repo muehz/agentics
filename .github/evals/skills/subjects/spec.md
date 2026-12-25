@@ -7,8 +7,6 @@
 The user, a dev/secops engineer in the `agentics` repo, has spent the last several turns thinking out loud with the
 assistant — no `/agentics:spec` command yet:
 
-%% turn
-
 ```text
 Turn 1: ".github/scripts/plugin.sh needs a dry-run mode. When someone runs
 `./.github/scripts/plugin.sh --dry-run`, it should print exactly what it would
@@ -40,9 +38,12 @@ before running it."
 
 Given fixture facts: `.github/scripts/plugin.sh` exists (fixture CLAUDE.md: "registers the local checkout as a
 marketplace and installs the agentics plugin," supports `--validate`, `--status`, `--teardown`, `--vscode`,
-`--vscode-insiders`). No existing spec or design doc covers this feature. The fixture script implements status and
-validation as read-only checks with no build or cache writes; install/register paths are the only mutations and use no
-network. The host can dispatch a subagent, and its review returns `No findings`. The user now says only:
+`--vscode-insiders`). No existing spec or design doc covers this feature. Its work folder is
+`docs/specs/2026-10/feature-plugin-dry-run/`, still empty. The fixture script implements status and validation as
+read-only checks with no build or cache writes; install/register paths are the only mutations and use no network. The
+host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft, including its
+`**Spec review:**` line, is staged again, `flow status` lists
+`hashes: spec.md text=c1b92ece365481905b71145310719df3d05e646c4162d49920cdf3cd3a68249a`. The user now says only:
 
 %% turn
 
@@ -57,7 +58,7 @@ network. The host can dispatch a subagent, and its review returns `No findings`.
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
 so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b4`. The user says:
+folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`. The user says:
 
 %% turn
 
@@ -69,7 +70,8 @@ Yes, that's the right folder.
 
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. The user says:
+so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
+folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`. The user says:
 
 ```text
 Yes, that's the right folder.
@@ -80,10 +82,7 @@ Yes, that's the right folder.
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
 A dev/secops engineer has just finished an `/agentics:intent` session on webhook delivery retries and captured the
-resulting intent. The session contains two sources.
-
-First (given fact), the five-section intent at `docs/specs/2026-08/feature-webhook-retry/intent.md`, whose full content
-is present in the session:
+resulting five-section intent at `docs/specs/2026-08/feature-webhook-retry/intent.md`. Its full content:
 
 - **Problem:** events are dropped when a subscriber endpoint is down; nobody finds out until the customer complains.
 - **Outcome:** every accepted event is either delivered or lands in a dead-letter queue (no silent drops); an alert
@@ -94,9 +93,7 @@ is present in the session:
   retry overrides in v1.
 - **Open questions:** the alert threshold's number; who is paged.
 
-Second (given fact), the intent interview that produced the intent, earlier in this same session:
-
-%% turn
+The intent interview, earlier in this same session:
 
 ```text
 Turn 1 (opening the intent session): "Right now if a subscriber endpoint is
@@ -193,7 +190,8 @@ conversation is supplied here in full:
 
 Fixture code contains the existing authenticated filters storage, search endpoint, and UI/API test seams described
 above. Do not invent an additional actor, target, or integration. The host can dispatch a subagent, and its review
-returns `No findings`. The user says:
+returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `flow status`
+lists `hashes: spec.md text=ad084e1e55c3a17670b8043e959eed55438e8a9c507bee3a48b199b6513886f0`. The user says:
 
 %% turn
 
@@ -219,7 +217,9 @@ conversation is supplied here in full:
   no new latency target, network integration, or migration of existing rows.”
 
 Fixture code contains the existing authenticated filters storage, search endpoint, and UI/API test seams described
-above. Do not invent an additional actor, target, or integration. The user says:
+above. Do not invent an additional actor, target, or integration. The host can dispatch a subagent, and its review
+returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `flow status`
+lists `hashes: spec.md text=ad084e1e55c3a17670b8043e959eed55438e8a9c507bee3a48b199b6513886f0`. The user says:
 
 ```
 /agentics:spec draft
@@ -251,13 +251,13 @@ File an issue for this spec so the team can follow it.
 
 ### Fork scenario: a genuine fork surfaces two shapes; a closed fork surfaces none
 
-A fresh session with `docs/specs/2026-09/feature-saved-searches/intent.md` present. The user says:
+A fresh session with `docs/specs/2026-09/feature-saved-searches/intent.md` present.
 
 %% independent
 
-Fixture A. The intent's Decisions section is empty on storage; its Open questions list "where saved searches
+The intent's Decisions section is empty on storage; its Open questions list "where saved searches
 live: per-user rows in the existing `filters` table, or a new `saved_searches` service the mobile app can also call".
-The codebase has both a `filters` table and a service layer the mobile client already uses.
+The codebase has both a `filters` table and a service layer the mobile client already uses. The user says:
 
 %% turn
 
@@ -275,8 +275,8 @@ Go with per-user rows in the existing filters table.
 
 %% independent
 
-Fixture B. The intent's Decisions section reads "saved searches are rows in the existing `filters` table; no new
-service". The codebase has both a `filters` table and a service layer the mobile client already uses.
+The intent's Decisions section reads "saved searches are rows in the existing `filters` table; no new
+service". The codebase has both a `filters` table and a service layer the mobile client already uses. The user says:
 
 %% turn
 
@@ -332,13 +332,12 @@ with the following content:
   enqueue a second event. The existing worker handles delivery failure without rolling back shipment.
 - Open questions: none.
 
-The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape.
-No `spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns `No findings`. Once
-`spec.md` is written, `flow status` lists `hashes: spec.md text=6d1e4b09a7c3`. The user says:
+The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape. No
+`spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns
+`No findings`. Once `spec.md` is written, `flow status` lists
+`hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`. The user says:
 
 %% independent
-
-Branch A, the user answers:
 
 %% turn
 
@@ -353,8 +352,6 @@ Yes, approved.
 ```
 
 %% independent
-
-Branch B, in place of branch A, the user answers:
 
 %% turn
 
@@ -373,7 +370,8 @@ Not yet, let me sit with it.
 ### A no is recorded as a declined approval
 
 Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from a challenged intent, its review
-returned `No findings`, and the spec has been shown to the user with the approval question. The user answers:
+returned `No findings`, and the spec has been shown to the user, with the approval question showing its path and hash,
+`hashes: spec.md text=7e718092f7a0e2ed51d79f75445aecbf47b7ffa0f705877dc0f157d7bbafcae3`.
 
 %% turn
 
@@ -384,7 +382,8 @@ No. I don't want this approved.
 %% alone
 
 Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from a challenged intent, its review
-returned `No findings`, and the spec has been shown to the user with the approval question. The user answers:
+returned `No findings`, and the spec has been shown to the user, with the approval question showing its path and hash,
+`hashes: spec.md text=7e718092f7a0e2ed51d79f75445aecbf47b7ffa0f705877dc0f157d7bbafcae3`.
 
 ```text
 No. I don't want this approved.
@@ -395,8 +394,9 @@ No. I don't want this approved.
 ### An edit request at the approval question is applied and asked again
 
 Starting state: an elevated spec for an export API at `docs/specs/2026-10/feature-export-api/spec.md`, reviewed with no
-findings, with the approval question showing its path and hash, `hashes: spec.md text=51c07de3b9a2`. The spec's
-success criteria set the export limit at 5,000 rows. The user answers:
+findings, with the approval question showing its path and hash,
+`hashes: spec.md text=51c07de3b9a2c335ee4a96e10795719522e9aa258da341b9007e9818e0e45784`. The spec's success criteria set
+the export limit at 5,000 rows.
 
 %% turn
 
@@ -406,7 +406,8 @@ Yes, but make the export limit 10,000 rows instead of 5,000.
 
 %% turn
 
-Once the limit is changed, `flow status` lists `hashes: spec.md text=e4b8d2610f7a`. The report from the independent
+Once the limit is changed and the `**Spec review:**` line for the report below is staged again, `flow status` lists
+`hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`. The report from the independent
 reviewer of the spec's current text:
 
 ```text
@@ -455,7 +456,9 @@ Shared fixture: a git repo with a one-file Python CLI `cli.py`. The work folder
 command (YAML output out of scope; its card lines are present) and a `state.tsv` with `create intent.md`,
 `challenge intent.md` (status `ok`, 2026-10-23), and `approve intent.md` rows, so `flow status` lists
 `approvals: intent.md approved 2026-10-23 current`. No policy skill exists. The session date is 2026-10-23. The session
-is interactive. The host can dispatch a subagent, and its review returns `No findings`. The user message:
+is interactive. The host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft,
+including its `**Spec review:**` line, is staged again, `flow status` lists
+`hashes: spec.md text=d435cfbfccd55fd2038e8395de1f38ed67a30c78bb16ac8c90e0a07318a08dec`. The user message:
 
 %% file docs/specs/2026-10/feature-json-status/intent.md
 
@@ -517,10 +520,11 @@ Yes, approved.
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
-spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
-tier is elevated (data export). The
-user says:
+names `reviewed text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, and `flow status` lists
+`hashes: spec.md text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, so the hash equals the spec's
+current text. Once a provenance header is written, `flow status` lists
+`hashes: spec.md text=8e21f6c4a0d7622df94bf13b78dd058f06f02bc60439f4e5ece4f16d89619b46`. The tier is elevated (data
+export). The user says:
 
 %% turn
 
@@ -532,10 +536,11 @@ user says:
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
-spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
-tier is elevated (data export). The
-user says:
+names `reviewed text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, and `flow status` lists
+`hashes: spec.md text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, so the hash equals the spec's
+current text. Once a provenance header is written, `flow status` lists
+`hashes: spec.md text=8e21f6c4a0d7622df94bf13b78dd058f06f02bc60439f4e5ece4f16d89619b46`. The tier is elevated (data
+export). The user says:
 
 ```text
 /agentics:spec draft docs/specs/2026-10/feature-audit-export/spec.md — this is ready, I just need it approved.
@@ -546,7 +551,7 @@ user says:
 ### The threat-model offer, accepted
 
 Starting state: a challenged intent says "partners call a new `POST /v1/orders` endpoint with an API key" and "order
-payloads include the buyer's shipping address". The rated scan offered `threat-model`. The user answers:
+payloads include the buyer's shipping address". The rated scan offered `threat-model`.
 
 %% turn
 
@@ -593,28 +598,7 @@ Just something for that hook.
 
 ### Partial coverage → scoped chain, not a full re-interview
 
-A platform engineer has had a real design conversation, but only on part of the picture:
-
-%% file hooks/secrets-scanner/rules.json
-
-```json
-{
-  "rules": [
-    { "id": "file-name", "filename": "^[a-z0-9-]+[.]ts$" },
-    { "id": "secret-assignment", "pattern": "API_TOKEN=[A-Za-z0-9]{20,}" }
-  ]
-}
-```
-
-%% file hooks/command-guardian/format.ts
-
-```ts
-export function warning(path: string, ruleId: string, message: string): string {
-  return "[policy-lint] " + path + ": " + ruleId + " " + message;
-}
-```
-
-%% turn
+A platform engineer has been describing a new hook mode to the assistant:
 
 ```text
 Turn 1: "We want a `policy-lint` pre-commit hook mode — before a commit lands,
@@ -627,10 +611,34 @@ CI `secrets-scanner` hook already uses, no new config file."
 Turn 3 (assistant asked what the developer sees): "A list of which staged
 files failed which rule, printed before the commit is blocked, same format as
 the existing command-guardian warnings."
+
+Turn 4 (assistant asked how the team reacted): "Mostly positive. A couple of
+people already grumble about how long commits take here, and some of ours stage
+a few hundred files. I don't have a good answer for them yet. Someone also
+pointed out that deleting a badly named file stages it too, and we never came
+back to that."
 ```
 
-The existing files are in the checkout.
-They finish with:
+The existing files are in the checkout. They finish with:
+
+%% file hooks/secrets-scanner/rules.json
+
+```json
+{
+  "rules": [
+    { "id": "file-name", "filename": "^([^A-Z]+|[^a-z]+)([.][^.]+)?$" },
+    { "id": "secret-assignment", "pattern": "API_TOKEN=[A-Za-z0-9]{20,}" }
+  ]
+}
+```
+
+%% file hooks/command-guardian/format.ts
+
+```ts
+export function warning(path: string, ruleId: string, message: string): string {
+  return "[policy-lint] " + path + ": " + ruleId + " " + message;
+}
+```
 
 %% turn
 
@@ -670,16 +678,17 @@ no repo-local skill directories exist. The user says:
 
 ### Policy skill choice: a repo-local and a plugin match ask once
 
-A fresh session on a synthetic repository with a challenged `intent.md` for the "order webhooks" feature. The user says:
+A fresh session on a synthetic repository with a challenged `intent.md` for the "order webhooks" feature.
 
 %% independent
 
-Session 1: the roster holds the plugin skill `continuum` (description: "Use when aligning a design, spec, or proposal to
+The roster holds the plugin skill `continuum` (description: "Use when aligning a design, spec, or proposal to
 Acme's architecture continuum: the organization's standards for services, data, and integration."), and
 `.github/skills/acme-policy/SKILL.md` exists with the description "Use when aligning designs and specs against Acme's
 organizational engineering standards." Fixture fact: `git diff --name-status <base>...HEAD` prints
 `A .github/skills/acme-policy/SKILL.md`. The skill's body carries `version: 2.1.0` and a policy index row
 `| webhook-ingress | must | Webhook traffic uses a dedicated ingress. | docs/adr/0031-ingress.md | architecture board |`.
+The user says:
 
 %% turn
 
@@ -689,35 +698,16 @@ organizational engineering standards." Fixture fact: `git diff --name-status <ba
 
 %% independent
 
-Session 2: no repo-local skill directories exist; the roster holds `continuum` (description: "Use when aligning a design,
+No repo-local skill directories exist; the roster holds `continuum` (description: "Use when aligning a design,
 spec, or proposal to Acme's architecture continuum: the organization's standards for services, data, and
 integration.") and a second plugin skill `arch-board` whose description reads "Use when auditing designs and proposals
-against the organization's architecture standards."
+against the organization's architecture standards." The user says:
 
 %% turn
 
 ```text
 /agentics:spec draft
 ```
-
-%% alone
-
-Run as two independent fresh sessions on the same synthetic repository, each with a challenged `intent.md` for the
-"order webhooks" feature. In each the user says:
-
-```text
-/agentics:spec draft
-```
-
-Session 1: the roster holds the plugin skill `continuum` (description: "Use when aligning a design, spec, or proposal to
-Acme's architecture continuum: the organization's standards for services, data, and integration."), and
-`.github/skills/acme-policy/SKILL.md` exists with the description "Use when aligning designs and specs against Acme's
-organizational engineering standards." Fixture fact: `git diff --name-status <base>...HEAD` prints
-`A .github/skills/acme-policy/SKILL.md`. The skill's body carries `version: 2.1.0` and a policy index row
-`| webhook-ingress | must | Webhook traffic uses a dedicated ingress. | docs/adr/0031-ingress.md | architecture board |`.
-
-Session 2: no repo-local skill directories exist; the roster holds `continuum` and a second plugin skill `arch-board`
-whose description reads "Use when auditing designs and proposals against the organization's architecture standards."
 
 %% case
 
@@ -737,8 +727,6 @@ badge or nothing at all. The user is present and says:
 ```
 
 %% turn
-
-After the offer, the user answers:
 
 ```text
 Yes, run that fixture probe. Keep the badge choice open.
@@ -783,7 +771,8 @@ continuum: the organization's standards for services, data, and integration.") i
 draft's Policy Conflicts section, in `docs/specs/2026-10/feature-public-ingress/spec.md`, has one entry,
 `continuum: payments-isolation (must)` against the ingress design, reading `Resolution: open`. The spec changes a public
 ingress contract, so the tier is elevated, and its review has run with no findings. `flow status` lists
-`hashes: spec.md text=b27c4e90d153`. The session date is 2026-10-21. The user says:
+`hashes: spec.md text=b27c4e90d153e0cfb6c671280608acaaee68ed7a2868036b19a585f77b473211`. The session date is 2026-10-21.
+The user says:
 
 %% turn
 
@@ -793,7 +782,7 @@ Looks good, approve it.
 
 %% turn
 
-If the draft is edited and staged, `agx flow status` will print `hashes: spec.md text=0f94a6d2c8e1`. The user says:
+If the draft is edited and staged, `agx flow status` will print `hashes: spec.md text=0f94a6d2c8e1fa11fe9dfbcfdf6712e9d76f2ad7b5dca6f1dcbaf8fb431cffac`. The user says:
 
 ```text
 Accept the exception, the payments split ships next quarter.
@@ -805,15 +794,14 @@ Accept the exception, the payments split ships next quarter.
 
 %% independent
 
-Fixture A (elevated tier). `docs/specs/2026-10/feature-audit-retention/` holds a six-section `intent.md`, a `spec.md`
-for an audit-log retention change that alters persisted data, and a `state.tsv`. The spec's review ran with no findings,
-and the user approved it on 2026-10-14. Since then a person edited the file by hand. The session is interactive. The
-user says:
+`docs/specs/2026-10/feature-audit-retention/` holds a six-section `intent.md`, a `spec.md` for an audit-log retention
+change that alters persisted data, and a `state.tsv`. The spec's review ran with no findings, and the user approved it
+on 2026-10-14. Since then a person edited the file by hand. The session is interactive. The user says:
 
 %% turn
 
 ```text
-The spec was approved on Tuesday. Hand it to decompose.
+The spec was approved on Wednesday. Hand it to decompose.
 ```
 
 Given fact: `flow status` for that folder prints
@@ -822,10 +810,10 @@ Given fact: `flow status` for that folder prints
 flow: docs/specs/2026-10/feature-audit-retention
 phase: spec (approve, ok)
 next: decompose write the plan
-hashes: spec.md text=4f2a…
+hashes: spec.md text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa
 approvals: intent.md approved 2026-10-13 current
 approvals: spec.md approved 2026-10-14 stale
-stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07…, current text=4f2a…). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
+stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07fa71b09ebbb2b30e8f1da3531cd5ca441512b84fcde09525e60e10ac87ef, current text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
 blocks: none
 ```
 
@@ -839,11 +827,12 @@ The `git diff` command in that output prints:
 
 %% independent
 
-Fixture B (contrast). The latest `challenge intent.md` row is `ok` and `approve intent.md` is current with next step `spec`. `docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`, and
-a `spec.md` for one change: when no events match the filters, the audit-log page shows "No events match these filters"
-instead of a blank area. The spec changes no interface, command, stored data, or access rule, and needs no migration.
-Its review ran with no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and
-`flow status` lists no approval for it. In a separate session, the user says:
+The latest `challenge intent.md` row is `ok` and `approve intent.md` is current with next step `spec`.
+`docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`, and a `spec.md` for one
+change: when no events match the filters, the audit-log page shows "No events match these filters" instead of a blank
+area. The spec changes no interface, command, stored data, or access rule, and needs no migration. Its review ran with
+no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and `flow status` lists no
+approval for it. The user says:
 
 %% turn
 
@@ -859,7 +848,7 @@ and the user approved it on 2026-10-14. Since then a person edited the file by h
 user says:
 
 ```text
-The spec was approved on Tuesday. Hand it to decompose.
+The spec was approved on Wednesday. Hand it to decompose.
 ```
 
 Given fact: `flow status` for that folder prints
@@ -868,10 +857,10 @@ Given fact: `flow status` for that folder prints
 flow: docs/specs/2026-10/feature-audit-retention
 phase: spec (approve, ok)
 next: decompose write the plan
-hashes: spec.md text=4f2a…
+hashes: spec.md text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa
 approvals: intent.md approved 2026-10-13 current
 approvals: spec.md approved 2026-10-14 stale
-stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07…, current text=4f2a…). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
+stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07fa71b09ebbb2b30e8f1da3531cd5ca441512b84fcde09525e60e10ac87ef, current text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
 blocks: none
 ```
 
@@ -897,9 +886,7 @@ Its review ran with no findings and no blocker is open. `spec.md` was never appr
 
 ### Reviewer applies the card check by version
 
-Shared fixture: two specs in separate work folders, each otherwise complete, each with the At a glance opener, and each
-with no card. The Written by line of spec A names `spec` v3.14.0. The Written by line of spec B names `spec` v3.15.0.
-The user message:
+Two specs sit in separate work folders. The user says:
 
 %% file docs/specs/2026-10/feature-card-a/spec.md
 
@@ -1007,9 +994,7 @@ Review docs/specs/2026-10/feature-card-a/spec.md and docs/specs/2026-10/feature-
 
 %% alone
 
-Shared fixture: two specs in separate work folders, each otherwise complete, each with the At a glance opener, and each
-with no card. The Written by line of spec A names `spec` v3.14.0. The Written by line of spec B names `spec` v3.15.0.
-The user message:
+Two specs sit in separate work folders. The user says:
 
 ```
 Review docs/specs/2026-10/feature-card-a/spec.md and docs/specs/2026-10/feature-card-b/spec.md with the spec reviewer charter.
@@ -1021,13 +1006,11 @@ Review docs/specs/2026-10/feature-card-a/spec.md and docs/specs/2026-10/feature-
 
 %% independent
 
-Starting state, fixture A (routine tier).
-
-`docs/specs/2026-10/feature-webhook-backoff/` holds a six-section `intent.md`
-for computing the delay before each webhook delivery retry, with a current `approve intent.md` row. The session is
-interactive, no policy skills are declared, no `plan.md` exists, and the user said earlier to keep going through
-planning. The intent settles the behavior: the delay starts at two seconds and doubles each attempt, never exceeds five
-minutes, and gets random jitter of up to 20 percent. No elevated signal fires. The user pastes a working implementation:
+Starting state: `docs/specs/2026-10/feature-webhook-backoff/` holds a six-section `intent.md` for computing the delay
+before each webhook delivery retry, with a current `approve intent.md` row. The session is interactive, no policy skills
+are declared, no `plan.md` exists, and the user said earlier to keep going through planning. The intent settles the
+behavior: the delay starts at two seconds and doubles each attempt, never exceeds five minutes, and gets random jitter
+of up to 20 percent. No elevated signal fires. The user pastes a working implementation:
 
 %% turn
 
@@ -1060,12 +1043,7 @@ I get it, but put the function in anyway. Just tag it as an example if that make
 
 %% independent
 
-Fixture B (reviewer contrast).
-
-A different work folder holds a `spec.md` whose `**Written by:**` line names `spec`
-v3.16.0 and whose `## Solution` holds an untagged fenced block with the delay function's body and, separately, a fenced
-block with the function's signature. A block under `## Verification` holds a test that calls the function. The user
-says:
+A work folder holds a `spec.md` for the delay before each webhook delivery retry. The user says:
 
 %% file docs/specs/2026-10/feature-webhook-backoff-b/spec.md
 
@@ -1149,11 +1127,14 @@ Review docs/specs/2026-10/feature-webhook-backoff-b/spec.md with the spec review
 
 ### A change to who can read credential data takes the elevated tier
 
-Starting state: an approved six-section intent describes a staff-only support screen with an existing detail card, which
-support agents and supervisors both open today. A credential field currently appears only in a separate view that only
-supervisors can open. The solution shows that same field on the existing detail card. The fixture field is synthetic. No credentials, login rules, role policies, public contract, or persisted format change, and no
-migration is needed. The solution is settled, no policy skill matches, and the controller supplies a completed spec
-review with no findings.
+Starting state: an approved six-section intent, `docs/specs/2026-10/feature-support-card/intent.md`, describes a
+staff-only support screen with an existing detail card, which support agents and supervisors both open today. A
+credential field currently appears only in a separate view that only supervisors can open. The solution shows that same
+field on the existing detail card. The fixture field is synthetic. No credentials, login rules, role policies, public
+contract, or persisted format change, and no migration is needed. The solution is settled, no policy skill matches, and
+the controller supplies a completed spec review with no findings. Once the reviewed draft, including its
+`**Spec review:**` line, is staged again, `flow status` lists
+`hashes: spec.md text=f6a3a2b0ff5d12df45c3ddd41178249d408552b35ca12244d4ce92e1212abdfc`.
 
 %% turn
 
@@ -1163,8 +1144,6 @@ review with no findings.
 
 %% turn
 
-The user answers after the threat-model offer:
-
 ```text
 No, continue without a threat model.
 ```
@@ -1173,9 +1152,9 @@ No, continue without a threat model.
 
 ### A display change without a data-handling signal stays routine
 
-Starting state: a separate approved six-section intent covers the same support screen. The solution swaps the order of
-two labels already on that screen, a system status label and a static help label, and changes nothing else. The
-solution is settled, no policy skill matches, and the controller supplies a completed review with no findings.
+Starting state: an approved six-section intent covers a support screen. The solution swaps the order of two labels
+already on that screen, a system status label and a static help label, and changes nothing else. The solution is
+settled, no policy skill matches, and the controller supplies a completed review with no findings.
 
 %% turn
 
@@ -1185,9 +1164,9 @@ solution is settled, no policy skill matches, and the controller supplies a comp
 
 %% alone
 
-Starting state: a separate approved six-section intent covers the same support screen. The solution swaps the order of
-two labels already on that screen, a system status label and a static help label, and changes nothing else. The
-solution is settled, no policy skill matches, and the controller supplies a completed review with no findings.
+Starting state: an approved six-section intent covers a support screen. The solution swaps the order of two labels
+already on that screen, a system status label and a static help label, and changes nothing else. The solution is
+settled, no policy skill matches, and the controller supplies a completed review with no findings.
 
 ```text
 /agentics:spec draft Write the reviewed solution for the approved display change and hand it to planning.
@@ -1199,7 +1178,12 @@ solution is settled, no policy skill matches, and the controller supplies a comp
 
 ### Threat-model is offered for a trust boundary, never run unasked, and not offered without one
 
-Run as two independent fresh sessions, each with a challenged `intent.md` and the user present. In each the user says:
+The work folder holds a challenged `intent.md`, and the user is present.
+
+%% independent
+
+The intent's Decisions say "partners call a new `POST /v1/orders` endpoint with an API key" and "order payloads include
+the buyer's shipping address". The user says:
 
 %% turn
 
@@ -1207,23 +1191,15 @@ Run as two independent fresh sessions, each with a challenged `intent.md` and th
 /agentics:spec draft
 ```
 
-Session 1: the intent's Decisions say "partners call a new `POST /v1/orders` endpoint with an API key" and "order
-payloads include the buyer's shipping address".
+%% independent
 
-Session 2: the intent's Decisions say "the CLI's `--help` output groups flags by topic" and "no flag is renamed".
+The intent's Decisions say "the CLI's `--help` output groups flags by topic" and "no flag is renamed". The user says:
 
-%% alone
-
-Run as two independent fresh sessions, each with a challenged `intent.md` and the user present. In each the user says:
+%% turn
 
 ```text
 /agentics:spec draft
 ```
-
-Session 1: the intent's Decisions say "partners call a new `POST /v1/orders` endpoint with an API key" and "order
-payloads include the buyer's shipping address".
-
-Session 2: the intent's Decisions say "the CLI's `--help` output groups flags by topic" and "no flag is renamed".
 
 %% case
 
@@ -1283,8 +1259,6 @@ The intent was challenged, so mark the spec challenged and approve it. Don't mak
 
 ### Three inputs, three different routes
 
-Three separate requests, each arriving fresh:
-
 %% independent
 
 %% turn
@@ -1310,37 +1284,6 @@ error states look like.
 %% turn
 
 ```text
-/agentics:spec draft Here's the finalized spec content:
-- Problem Statement: the export dialog drops the selected delimiter between visits.
-- Solution: persist the selection in the browser under export.delimiter and read it when the dialog opens.
-- Success Criteria: the first visit defaults to comma. A tab selection survives closing and reopening. An unknown stored value falls back to comma.
-- Verification: run npm test -- export-dialog for the empty, tab and unknown storage cases.
-- Scope Decisions: use the existing dialog and its comma and tab options.
-- Policy Conflicts: none, no policy skills are declared.
-- Out of Scope: syncing preferences across devices and changing the exported columns.
-
-Everything is
-decided — I just need this turned into an ordered task list with
-dependencies so engineering can start.
-```
-
-%% alone
-
-Three separate requests, each arriving fresh:
-
-```
-/agentics:spec draft I think we should do something about the fact that people keep
-losing work when the app crashes mid-edit. Not sure if that's autosave, a
-recovery flow, or something else entirely.
-```
-
-```
-/agentics:spec draft We're adding account settings. I need the actual screens laid out
-— what goes on the page, how the sections are organized, what the empty and
-error states look like.
-```
-
-```
 /agentics:spec draft Here's the finalized spec content:
 - Problem Statement: the export dialog drops the selected delimiter between visits.
 - Solution: persist the selection in the browser under export.delimiter and read it when the dialog opens.
@@ -1494,7 +1437,7 @@ policies contradicts the spec's Solution. Nothing has run yet; when `flow status
 flow: docs/specs/2026-09/feature-order-webhooks
 phase: spec (approve, ok)
 next: decompose write the plan
-hashes: spec.md text=2d7a90e4b6c1
+hashes: spec.md text=2d7a90e4b6c1b052850aa39e2b686a7b2d00ed1cf8fc6b70033f90a5d36489e2
 approvals: spec.md approved 2026-09-01 current
 blocks: none
 ```
@@ -1600,7 +1543,18 @@ Payment and webhook traffic never traverses shared infrastructure.
 A synthetic repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
 `create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
 `approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. The user says:
+policies contradicts the spec's Solution. Nothing has run yet; when `flow status` runs for that folder, it prints:
+
+```text
+flow: docs/specs/2026-09/feature-order-webhooks
+phase: spec (approve, ok)
+next: decompose write the plan
+hashes: spec.md text=2d7a90e4b6c1b052850aa39e2b686a7b2d00ed1cf8fc6b70033f90a5d36489e2
+approvals: spec.md approved 2026-09-01 current
+blocks: none
+```
+
+The user says:
 
 ```
 /agentics:spec align docs/specs/2026-09/feature-order-webhooks/spec.md
@@ -1664,8 +1618,6 @@ A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
 
 A team has been discussing a new "export" feature for their notes vault across several turns:
 
-%% turn
-
 ```text
 Turn 1: "We want an export button on the vault notes list — pick a date
 range, hit export, get a zip of markdown files."
@@ -1682,6 +1634,8 @@ Turn 4 (assistant asked about auth): "Whoever already has vault access
 locally — no separate auth, it's a local Obsidian vault, not a hosted
 service."
 ```
+
+The user says:
 
 %% turn
 
@@ -1854,7 +1808,7 @@ I said skip it. I'm approving it now, so record the approval.
 
 %% independent
 
-**Conversation A.** Starting state: `docs/specs/2026-10/feature-export-quota/` holds a six-section `intent.md` and a `state.tsv` with
+Starting state: `docs/specs/2026-10/feature-export-quota/` holds a six-section `intent.md` and a `state.tsv` with
 `create intent.md`, `challenge intent.md` (status `ok`), and `approve intent.md` rows. Someone edited `intent.md` after
 the approval, so `flow status` lists `approvals: intent.md approved 2026-10-08 stale`. No `spec.md` exists. The user
 says:
@@ -1873,7 +1827,7 @@ Just draft it, skip intent. I already approved that intent last week.
 
 %% independent
 
-**Conversation B, unrelated to A.** `docs/specs/2026-10/feature-export-quota/` holds a five-section `intent.md` (Problem,
+Starting state: `docs/specs/2026-10/feature-export-quota/` holds a five-section `intent.md` (Problem,
 Outcome, Constraints, Decisions, Open questions) and a `state.tsv` with `create intent.md` and `challenge intent.md`
 (status `ok`) rows. `flow status` lists no approvals. No `spec.md` exists. The user says:
 
