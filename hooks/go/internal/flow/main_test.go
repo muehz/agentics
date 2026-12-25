@@ -42,9 +42,7 @@ func setUpSuite() error {
 		return err
 	}
 	suite.gitConfig = filepath.Join(tmp, "gitconfig")
-	// git commit starts maintenance in the background, whose lock file could
-	// vanish while a test copies the template repository.
-	if err := os.WriteFile(suite.gitConfig, []byte("[maintenance]\n\tauto = false\n"), 0o600); err != nil {
+	if err := os.WriteFile(suite.gitConfig, nil, 0o600); err != nil {
 		return err
 	}
 	// Production Git children inherit this environment, so they must be isolated
@@ -69,8 +67,9 @@ func templateRepo() (string, error) {
 	return suite.template, suite.templateErr
 }
 
-// buildTemplate creates suite.template: branch main, core.autocrlf false, and
-// one commit "init" holding README.md with the content "x\n".
+// buildTemplate creates suite.template: branch main, core.autocrlf and
+// maintenance.auto false, and one commit "init" holding README.md with the
+// content "x\n".
 func buildTemplate() error {
 	suite.template = filepath.Join(suite.tmpRoot, "template")
 	if err := os.MkdirAll(suite.template, 0o755); err != nil {
@@ -82,6 +81,9 @@ func buildTemplate() error {
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
 		{"config", "core.autocrlf", "false"},
+		// git commit starts maintenance in the background, whose lock file could
+		// vanish while a test copies this repository.
+		{"config", "maintenance.auto", "false"},
 		{"add", "-A"},
 		{"commit", "-q", "-m", "init"},
 	} {
