@@ -18,6 +18,7 @@ import { artifactCapture } from "../cycle/artifacts.ts";
 import type { Artifact } from "../evidence/bindings.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import type { ArtifactStage } from "../observation/artifacts.ts";
+import { windowsCodexWorkspaceOptInEnv } from "../provider/argv.ts";
 import type { ProviderManagedSpec } from "../provider/run.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
@@ -969,7 +970,7 @@ test("chunked execution works seamlessly for without_skill control configuration
   assert.equal(card.recommendation, "stop");
 });
 
-test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is declared, or when chunkSize is 0", async (t) => {
+test("negative: chunking stays disabled when <= chunkSize or when chunkSize is 0", async (t) => {
   // 1) 4 sub-scenarios with chunkSize 4 -> single-shot.
   {
     const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
@@ -997,25 +998,7 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 
-  // 2) 6 sub-scenarios with Artifacts: declared -> one grade for all of them.
-  {
-    const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
-    const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6, true));
-    const transport = managedGrade(() =>
-      cardBody("copilot", {
-        assertions: [1, 2, 3, 4, 5, 6].map((n) => ({
-          id: `S${n}-A`,
-          text: `Verifies sub-scenario ${n}.`,
-          passed: true,
-          evidence: "ok",
-        })),
-      }),
-    );
-    await within(live(), f.selection, packet, plainPrompt, 0n, transport.deps);
-    assert.equal(existsSync(join(f.dir, "chunks")), false);
-  }
-
-  // 3) 6 sub-scenarios with AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE=0 -> single-shot.
+  // 2) 6 sub-scenarios with AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE=0 -> single-shot.
   {
     const f = lane(t, "copilot", {
       env: { AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE: "0" },
@@ -1073,7 +1056,7 @@ function gradeStagedBank(observe: (call: LaneCall) => void | Promise<void>) {
     if (role === "grader") {
       const bank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
       answer = cardBody(req.lane, {
-        assertions: [...bank.matchAll(/^- \*\*(\S+):\*\* /gm)]
+        assertions: [...bank.matchAll(/^- \*\*(\S+-\S+):\*\* /gm)]
           .map((item) => item[1]!)
           .filter((id, i, ids) => ids.indexOf(id) === i)
           .map((id) => ({ id, text: id, passed: true, evidence: "ok" })),
@@ -1162,19 +1145,27 @@ test("without a chunk size each sub-scenario is graded alone with the shared lea
   );
 });
 
-test("negative: without a chunk size a heading with fewer than two sub-scenarios or with Artifacts: is graded in one call", async (t) => {
+test("negative: without a chunk size a heading with fewer than two sub-scenarios, or with Artifacts: or Workspace:, is graded in one call", async (t) => {
   // An artifact capture allows one conversation, so only the first of the two
   // cases has text for a subject.
   const artifacts = largeBank(2, true).replace(
     "```text\nRun task 2.\n```\n",
     "",
   );
-  for (const [shape, prompt, bank] of [
-    ["no sub-scenario", identityPrompt, "## happy\nDo the task.\n"],
-    ["one sub-scenario", largePrompt(1), largeBank(1)],
-    ["Artifacts:", largePrompt(2), artifacts],
+  const workspace = largeBank(2).replace(
+    "Category lead instructions.\n",
+    "Category lead instructions.\nWorkspace:\n- **fixture:** `empty`\n",
+  );
+  for (const [shape, subjects, prompt, bank] of [
+    ["no sub-scenario", 1, identityPrompt, "## happy\nDo the task.\n"],
+    ["one sub-scenario", 1, largePrompt(1), largeBank(1)],
+    ["Artifacts:", 1, largePrompt(2), artifacts],
+    ["Workspace:", 2, largePrompt(2), workspace],
   ] as const) {
-    const f = lane(t, "copilot");
+    // Codex is the one lane that runs a workspace on every platform.
+    const f = lane(t, "codex", {
+      env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+    });
     const calls: string[] = [];
     const transport = gradeStagedBank(({ chunk, role }) => {
       calls.push(`${chunk} ${role}`);
@@ -1190,7 +1181,10 @@ test("negative: without a chunk size a heading with fewer than two sub-scenarios
     assert.equal(result.err, null, `${shape}: ${result.err?.message}`);
     assert.deepEqual(
       calls,
-      ["single-shot subject", "single-shot grader"],
+      [
+        ...Array.from({ length: subjects }, () => "single-shot subject"),
+        "single-shot grader",
+      ],
       shape,
     );
     assert.equal(existsSync(join(f.dir, "chunks")), false, shape);
