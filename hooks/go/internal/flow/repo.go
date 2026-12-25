@@ -458,7 +458,7 @@ func systemGitConfigPathsForOS(goos, gitBin string, skipSystem bool, sysPath str
 		switch {
 		case strings.HasPrefix(resolved, "/opt/homebrew/"):
 			defaults = []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}}
-		case strings.HasPrefix(resolved, "/usr/local/"):
+		case strings.HasPrefix(resolved, "/usr/local/bin/") || strings.HasPrefix(resolved, "/usr/local/Cellar/git/"):
 			defaults = []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}}
 		case resolved == "/usr/bin/git":
 			devDir, ok := darwinDeveloperDir(getenv)
@@ -492,7 +492,7 @@ func systemGitConfigPathsForOS(goos, gitBin string, skipSystem bool, sysPath str
 	switch {
 	case resolved == "/usr/bin/git":
 		return []configCandidate{{path: "/etc/gitconfig"}}, true
-	case strings.HasPrefix(resolved, "/usr/local/"):
+	case strings.HasPrefix(resolved, "/usr/local/bin/"):
 		return []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
 	case strings.HasPrefix(resolved, "/opt/homebrew/"):
 		return []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
