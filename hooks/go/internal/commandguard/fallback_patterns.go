@@ -240,6 +240,7 @@ func hasFoldedEnvOrGit(s string) bool {
 func prefilterBankText(text string, wantMask uint64) uint64 {
 	n := len(text)
 	var mask uint64
+	var verbs deleteVerbScan
 	for i := 0; i < n; i++ {
 		tag := bankAnchorTable[text[i]]
 		if tag == bankTagNone {
@@ -252,11 +253,11 @@ func prefilterBankText(text string, wantMask uint64) uint64 {
 			}
 			a, b, c := text[i+1]|0x20, text[i+2]|0x20, text[i+3]|0x20
 			if a == 'e' && b == 'n' && c == 'v' {
-				if mask&(1<<bankEnvDeletion) == 0 && lineHasDeleteVerbBefore(text, i) {
+				if mask&(1<<bankEnvDeletion) == 0 && verbs.before(text, i) {
 					mask |= (1 << bankEnvDeletion) & wantMask
 				}
 			} else if a == 'g' && b == 'i' && c == 't' {
-				if mask&(1<<bankGitDirDeletion) == 0 && lineHasDeleteVerbBefore(text, i) {
+				if mask&(1<<bankGitDirDeletion) == 0 && verbs.before(text, i) {
 					mask |= (1 << bankGitDirDeletion) & wantMask
 				}
 			}
@@ -513,28 +514,39 @@ func hasDropGapBefore(s string, pos int) bool {
 	return s[p-1]|0x20 == 'p' && s[p-2]|0x20 == 'o' && s[p-3]|0x20 == 'r' && s[p-4]|0x20 == 'd'
 }
 
-// lineHasDeleteVerbBefore reports whether the current line before dotIdx
-// contains folded "rm", "del", or "unlink" (handling U+212A for 'k').
-// RE2's `.*` never crosses `\n`, so a deletion verb on an earlier line cannot match.
-func lineHasDeleteVerbBefore(s string, dotIdx int) bool {
-	lineStart := strings.LastIndexByte(s[:dotIdx], '\n') + 1
-	for i := lineStart; i+2 <= dotIdx; i++ {
+// deleteVerbScan finds deletion verbs for the ".env" and ".git" candidates of
+// one text. It keeps the position it has read up to and whether the current
+// line holds a verb, so a line with many candidates is still read once.
+type deleteVerbScan struct {
+	next int
+	seen bool
+}
+
+// before reports whether the line holding s[dot], which is a '.', contains
+// folded "rm", "del", or "unlink" (handling U+212A for 'k') ahead of it. Calls
+// for one text must not go back to an earlier dot. No verb contains a '.', so
+// one that starts before dot also ends before it. RE2's `.*` never crosses
+// `\n`, so a deletion verb on an earlier line cannot match.
+func (v *deleteVerbScan) before(s string, dot int) bool {
+	for ; v.next < dot; v.next++ {
+		i := v.next
+		if s[i] == '\n' {
+			v.seen = false
+			continue
+		}
+		if v.seen {
+			continue
+		}
 		switch s[i] | 0x20 {
 		case 'r':
-			if s[i+1]|0x20 == 'm' {
-				return true
-			}
+			v.seen = s[i+1]|0x20 == 'm'
 		case 'd':
-			if i+3 <= dotIdx && s[i+1]|0x20 == 'e' && s[i+2]|0x20 == 'l' {
-				return true
-			}
+			v.seen = s[i+1]|0x20 == 'e' && s[i+2]|0x20 == 'l'
 		case 'u':
-			if end, ok := matchFoldedFwd(s, i+1, "nlink"); ok && end <= dotIdx {
-				return true
-			}
+			_, v.seen = matchFoldedFwd(s, i+1, "nlink")
 		}
 	}
-	return false
+	return v.seen
 }
 
 // hasFormatDriveBeforeColon checks in-place whether s[:colon] ends with

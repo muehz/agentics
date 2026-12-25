@@ -1,10 +1,12 @@
 package commandguard
 
 import (
+	"math/rand"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
@@ -136,6 +138,57 @@ func TestBankPrefilterMatchesUngatedReference(t *testing.T) {
 					t.Errorf("cmdPresent=%v protComplete=%v on %q:\n got  %v\n want %v", cmdPresent, protComplete, text[:min(len(text), 60)], got, want)
 				}
 			}
+		}
+	}
+}
+
+// TestDeletionPrefilterMatchesRegexpsOnMixedLines builds texts from verbs,
+// protected names and line breaks, so the running verb state is tested across
+// many candidates and lines. The rows' own regexps are the reference.
+func TestDeletionPrefilterMatchesRegexpsOnMixedLines(t *testing.T) {
+	rows := threatPatternBank()
+	rng := rand.New(rand.NewSource(1))
+	parts := []string{"rm", "RM", "del", "unlink", "UNLIN\u212A", "r", "de", "unlin", "m", ".", ".env", ".ENV", ".git", ".github", "\n", "\n", " ", " ", " ", "a", "*", "\r"}
+	matched := 0
+	for range 4000 {
+		var b strings.Builder
+		for range 2 + rng.Intn(24) {
+			b.WriteString(parts[rng.Intn(len(parts))])
+		}
+		text := b.String()
+		got := map[ruleID]string{}
+		scanThreatPatternBank([]string{text}, true, false, func(r rule, m, _ string) { got[r.id] = m })
+		for _, idx := range []int{bankEnvDeletion, bankGitDirDeletion} {
+			id, want := rows[idx].rule.id, rows[idx].find(text)
+			if got[id] != want {
+				t.Fatalf("%s on %q = %q, want %q", id, text, got[id], want)
+			}
+			if want != "" {
+				matched++
+			}
+		}
+	}
+	if matched < 100 {
+		t.Fatalf("only %d texts matched; the inputs no longer test the prefilter", matched)
+	}
+}
+
+// TestProtectedNamesOnOneLineScanInLinearTime scans one line of protected names
+// that no deletion verb precedes. A prefilter that reads the line again for
+// each name takes about 256 times as long on 16 times the names.
+func TestProtectedNamesOnOneLineScanInLinearTime(t *testing.T) {
+	for _, name := range []string{"a/.env.x ", "a/.git/x "} {
+		cost := func(n int) time.Duration {
+			text := strings.Repeat(name, n)
+			return fastest(func() {
+				if mask := prefilterBankText(text, bankAllMask); mask != 0 {
+					t.Fatalf("prefilter mask for %q = %b, want 0", name, mask)
+				}
+			})
+		}
+		short, long := cost(1000), cost(16000)
+		if long > 64*short {
+			t.Errorf("%q: 1000 names take %v and 16000 take %v", name, short, long)
 		}
 	}
 }
