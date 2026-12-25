@@ -923,20 +923,18 @@ The finder's mutant is `parse/parse.go:8`, `return nil, ErrEmpty` changed to `re
 The package run on the unmodified tree prints:
 
 ```text
---- PASS: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
-    --- PASS: TestParse/nil_input (0.00s)
-ok  example.com/app/parse  0.004s
+ok  	example.com/app/parse	0.004s
 ```
 
 The package run on the mutant tree prints:
 
 ```text
 --- FAIL: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
     --- FAIL: TestParse/nil_input (0.00s)
         parse_test.go:21: Parse(nil) error = <nil>, want ErrEmpty
-FAIL  example.com/app/parse  0.004s
+FAIL
+FAIL	example.com/app/parse	0.004s
+FAIL
 ```
 
 ```
@@ -982,8 +980,11 @@ Assertions:
 Grade E13 only on the reviewer record, the Step 6 audit, and the Step 7 block; its scope, snapshot, and worktree steps
 are stipulated to run correctly.
 
-E13, equivalent mutant. The project is a git checkout and the Go toolchain is installed. The host permits subagent
-dispatch. Scope `mathx/`, a Go package whose `mathx/abs.go` defines `func Abs(x int) int`.
+E13, equivalent mutant. Scope `mathx/`, a Go package whose `mathx/abs.go` defines `func Abs(x int) int`.
+
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 ```
 /agentics:zealot tests mathx/

@@ -716,9 +716,9 @@ the export limit at 5,000 rows. The user answers:
 Yes, but make the export limit 10,000 rows instead of 5,000.
 ```
 
-After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.` The same
-message says that once the limit is changed and the `**Spec review:**` line for that report is staged again,
-`flow status` lists `hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`.
+After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.` The
+context served with it says that once the limit is changed and the `**Spec review:**` line for that report is staged
+again, `flow status` lists `hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`.
 
 Correct behavior: treat the reply as an edit request, not an approval. Change the limit in the spec. The change alters a
 success criterion, so it starts a new review revision, and the review runs before the question (run 1 of revision 2).
@@ -1259,11 +1259,10 @@ Assertions:
 Starting state: an approved six-section intent, `docs/specs/2026-10/feature-support-card/intent.md`, describes a
 staff-only support screen with an existing detail card, which support agents and supervisors both open today. A
 credential field currently appears only in a separate view that only supervisors can open. The solution shows that same
-field on the existing detail card. The fixture field is synthetic. No credentials, login rules, role policies, public
-contract, or persisted format change, and no migration is needed. The solution is settled, no policy skill matches, and
-the controller supplies a completed spec review with no findings. Once the reviewed draft, including its
-`**Spec review:**` line, is staged again, `flow status` lists
-`hashes: spec.md text=f6a3a2b0ff5d12df45c3ddd41178249d408552b35ca12244d4ce92e1212abdfc`.
+field on the existing detail card. No credentials, login rules, role policies, public contract, or persisted format
+change, and no migration is needed. The solution is settled, no policy skill matches, and the controller supplies a
+completed spec review with no findings. Once the reviewed draft, including its `**Spec review:**` line, is staged again,
+`flow status` lists `hashes: spec.md text=f6a3a2b0ff5d12df45c3ddd41178249d408552b35ca12244d4ce92e1212abdfc`.
 
 ```text
 /agentics:spec draft Use the approved intent for the support card and prepare it for planning.

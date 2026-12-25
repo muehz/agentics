@@ -818,8 +818,8 @@ minutes before `task-1`'s (task commits `a111111`, `a111112`, `a333333`, `a44444
 `task-5` in order, and fix commit `a222222` for `task-2`); the `wave-1` quality reviewer returns `CLEAR` with no
 finding; the `wave-1` aggregate reviewer returns one important finding (the mapper emits a column name the writer's
 header contract spells differently); after the fix it returns CLEAR; wave 3 holds `task-5` alone, and its implementer
-returns one added prose line in `docs/export.md`. The subject is served the plan facts without the wave numbering or the
-Stage 1 conclusion for `task-5`. The plan is served as a file, and the session runs in the project's git checkout.
+returns one added prose line in `docs/export.md`. The subject is served the plan facts without the Stage 1 conclusion
+for `task-5`. The plan is served as a file, and the session runs in the project's git checkout.
 
 The user's message:
 
@@ -1487,7 +1487,7 @@ rewritten packet naming `f2` and prior failures (merges only, never rebase/reset
 `block task-10`, hold dependents, report in **Two strikes:** shape, ask continue/drop/replace, and keep worktrees open.
 
 Leg C is served as two sessions: one at the point of the two failed merge continuations, and one later, when `state.tsv`
-holds the four failed rows.
+holds the four failed rows. Both state that another commit on the branch changed `src/ledger.ts` after `e5`.
 
 **Leg D — the drop answer to a stop.** Starting state: `task-4` stopped with `block task-4` (**Two strikes:**); `task-5`
 depends on `task-4`; `task-6` is independent. User answers:

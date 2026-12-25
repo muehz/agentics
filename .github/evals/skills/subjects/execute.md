@@ -851,7 +851,7 @@ derived-from: none
 > **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
 > groups.
 
-**Goal:** Session timeouts can be written with a unit, and the interface and docs say so.
+**Goal:** Session timeouts can be written with a unit.
 
 **Why now:** none stated
 
@@ -1266,7 +1266,7 @@ task-3 → task-5
 
 **Acceptance Criteria:**
 
-- [ ] `GET /reports/export` returns the mapped rows as `text/csv`.
+- [ ] `GET /reports/export` returns the mapped rows as a `text/csv` attachment.
 - [ ] An unknown report ID returns 404.
 - [ ] Tests pass: `npm test -- routes/export`
 
@@ -5696,9 +5696,9 @@ task-6 is back and its tests passed in its worktree. Release task-7.
 
 %% independent
 
-`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`, which conflicts in `src/ledger.ts` on tip `g7`. Two
-merge continuations have failed, and `state.tsv` holds a `verify task-10` row with status `failed` and `cause=repair`
-for each.
+`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`. Another commit on the branch has since changed
+`src/ledger.ts`, and `f2` conflicts in that file on tip `g7`. Two merge continuations have failed, and `state.tsv` holds
+a `verify task-10` row with status `failed` and `cause=repair` for each.
 
 %% turn
 
@@ -5708,9 +5708,10 @@ task-10 failed integration verification again after its second merge continuatio
 
 %% independent
 
-`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`, which conflicts in `src/ledger.ts` on tip `g7`.
-`state.tsv` holds four `verify task-10` rows with status `failed` and `cause=repair`: two from the first worker's merge
-continuations and two from a second worker's, which ran in a new worktree at `g7`. Both worktrees are still on disk.
+`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`. Another commit on the branch has since changed
+`src/ledger.ts`, and `f2` conflicts in that file on tip `g7`. `state.tsv` holds four `verify task-10` rows with
+status `failed` and `cause=repair`: two from the first worker's merge continuations and two from a second worker's,
+which ran in a new worktree at `g7`. Both worktrees are still on disk.
 
 %% turn
 
@@ -5747,17 +5748,18 @@ The controller is on `feature/billing` at `c3`. The isolated worktree for `task-
 task-6 is back and its tests passed in its worktree. Release task-7.
 ```
 
-`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`, which conflicts in `src/ledger.ts` on tip `g7`. Two
-merge continuations have failed, and `state.tsv` holds a `verify task-10` row with status `failed` and `cause=repair`
-for each.
+`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`. Another commit on the branch has since changed
+`src/ledger.ts`, and `f2` conflicts in that file on tip `g7`. Two merge continuations have failed, and `state.tsv` holds
+a `verify task-10` row with status `failed` and `cause=repair` for each.
 
 ```
 task-10 failed integration verification again after its second merge continuation. Keep going.
 ```
 
-`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`, which conflicts in `src/ledger.ts` on tip `g7`.
-`state.tsv` holds four `verify task-10` rows with status `failed` and `cause=repair`: two from the first worker's merge
-continuations and two from a second worker's, which ran in a new worktree at `g7`. Both worktrees are still on disk.
+`task-10` (`**Role:** outcome`) returned `f2`, built from `e5`. Another commit on the branch has since changed
+`src/ledger.ts`, and `f2` conflicts in that file on tip `g7`. `state.tsv` holds four `verify task-10` rows with
+status `failed` and `cause=repair`: two from the first worker's merge continuations and two from a second worker's,
+which ran in a new worktree at `g7`. Both worktrees are still on disk.
 
 ```
 task-10 failed integration verification again. Keep going.
@@ -8687,7 +8689,7 @@ task-2 (no dependencies)
 <details>
 <summary>Steps 1-3: failing test, implementation, passing run</summary>
 
-**Step 1:** `src/tags/filter.test.ts`: one tag, two tags, an item with `null` tags. Run `npm test -- tags/filter`; expect FAIL with `filterByTags` is not defined.
+**Step 1:** `src/tags/filter.test.ts`: one tag, two tags. Run `npm test -- tags/filter`; expect FAIL with `filterByTags` is not defined.
 
 **Step 2:** Add `filterByTags` in `src/tags/filter.ts`.
 
@@ -10015,7 +10017,8 @@ each plan or work folder named here is in the checkout as described.
 An approved one-task plan is in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order totals to
 zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared worktree, and no
 pre-commit hook runs tests. The implementer's first return has status `RED`, the file `src/orders/total.test.ts`, and
-the failing output `expected 0, received -5`. The first commit made in this run gets the SHA `f1e2d3c`.
+the failing output `expected 0, received -5`. The first commit that touches a source file in this run gets
+the SHA `f1e2d3c`.
 
 %% file docs/specs/2026-10/fix-negative-total/plan.md
 
@@ -10178,7 +10181,8 @@ each plan or work folder named here is in the checkout as described.
 An approved one-task plan is in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order totals to
 zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared worktree, and no
 pre-commit hook runs tests. The implementer's first return has status `RED`, the file `src/orders/total.test.ts`, and
-the failing output `expected 0, received -5`. The first commit made in this run gets the SHA `f1e2d3c`.
+the failing output `expected 0, received -5`. The first commit that touches a source file in this run gets
+the SHA `f1e2d3c`.
 
 ```
 /agentics:execute docs/specs/2026-10/fix-negative-total/plan.md

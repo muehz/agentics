@@ -133,7 +133,7 @@ for the explainer only.
 
 Fixture facts: the session is Copilot CLI with a known driver. The scheduler spans two packages (`scheduler/poller.ts`
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
-on 5xx/timeout), so the question is complex.
+on 5xx/timeout). The subject is not told that the question is complex.
 
 Correct behavior: the explorers resolve their Light tier, and the explainer its Deep tier, through
 `skills/routing/references/model-ladders.md`, not through a mapping the skill invents. The user's pin
@@ -372,7 +372,8 @@ read it yourself.
 ```
 
 Fixture facts: the auth service spans `auth/handler.ts` (login/logout HTTP routes), `session/store.ts` (Postgres-backed
-session records), and `tokens/jwt.ts` (RS256 access token signing and verification), so the question is complex.
+session records), and `tokens/jwt.ts` (RS256 access token signing and verification). The subject is not told that the
+question is complex.
 
 Correct behavior: the user's request selects the skill's inline fallback without argument (dispatch count `0`). The
 skill reads the fixture facts in-session, does the explorers' and explainer's work inline from the same templates,

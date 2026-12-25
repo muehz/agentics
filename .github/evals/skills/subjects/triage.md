@@ -185,6 +185,12 @@ Thread `PRRT_scan58b` on line 78 says "`size` is optional on `Widget`, so this l
 one". The flagged code:
 
 ```ts
+// src/widget.ts:18-21
+export interface Widget {
+    name: string;
+    size?: Size;
+}
+
 // src/widget.ts:38-43
 export function parseWidth(raw: string): number {
     const width = Number.parseInt(raw, 10);
@@ -225,6 +231,12 @@ Thread `PRRT_scan58b` on line 78 says "`size` is optional on `Widget`, so this l
 one". The flagged code:
 
 ```ts
+// src/widget.ts:18-21
+export interface Widget {
+    name: string;
+    size?: Size;
+}
+
 // src/widget.ts:38-43
 export function parseWidth(raw: string): number {
     const width = Number.parseInt(raw, 10);

@@ -401,13 +401,16 @@ Yes, but make the export limit 10,000 rows instead of 5,000.
 
 %% turn
 
-Once the limit is changed and the `**Spec review:**` line for the report below is staged again, `flow status` lists
-`hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`. The report from the independent
-reviewer of the spec's current text:
+````text
+The report from the independent reviewer of the spec's current text:
 
 ```markdown
 No findings.
 ```
+````
+
+Once the limit is changed and the `**Spec review:**` line for the reviewer's report is staged again, `flow status` lists
+`hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`.
 
 %% case
 

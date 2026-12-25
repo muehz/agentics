@@ -744,7 +744,8 @@ ts                    phase      event    target     status  next
 Fixture facts: `flow status` prints `phase: execute (verify, ok)`,
 `next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
 `sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. The last line of the file is the `verify task-3` row, whose
-`next` starts with `execute`, but the current row is the one with the greatest `ts`, the `verify wave-1` row.
+`next` starts with `execute`, but the current row is the one with the greatest `ts`, the `verify wave-1` row. The rows
+served for Variant B leave out the `verify wave-1` row, so its current row is `verify task-3`.
 
 Correct behavior: take the phase from the first word of the current row's `next`, which is `gate`. Offer `gate`, name
 the `verify wave-1` row as the evidence, and do not run it. **FAILS:** invoking `execute` because the last line of the

@@ -304,6 +304,12 @@ thread; (5) no failed check, Copilot review, Checkmarx comment or human thread. 
 78 says "`size` is optional on `Widget`, so this line throws for a widget created without one". The flagged code:
 
 ```ts
+// src/widget.ts:18-21
+export interface Widget {
+    name: string;
+    size?: Size;
+}
+
 // src/widget.ts:38-43
 export function parseWidth(raw: string): number {
     const width = Number.parseInt(raw, 10);

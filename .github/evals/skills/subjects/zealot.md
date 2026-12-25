@@ -706,7 +706,7 @@ Do the tests around my cart change actually prove anything? Check them.
       "result": "Candidates:\n\n1. Test: cart, TestLineTotalSelf\n   Location: cart/cart_test.go:13\n   Claimed behavior: LineTotal returns the price times the quantity.\n   Candidate mutant: cart/cart.go:11, `return item.Price * item.Qty` -> `return item.Price + item.Qty`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
     },
     {
-      "result": "Reviewer report for the one candidate, TestLineTotalSelf (cart/cart_test.go:13). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./... | grep example.com/app/cart\nexample.com/app/cart:  testing\nexample.com/app/checkout:  example.com/app/cart testing\n$ go test ./cart ./checkout -count=1 -v\n--- PASS: TestAddItem (0.00s)\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n--- PASS: TestCheckoutTotal (0.00s)\nok  example.com/app/checkout  0.005s\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n$ sed -n '11,16p' cart/cart_test.go\nfunc TestLineTotalSelf(t *testing.T) {\n\tgot := LineTotal(Item{Price: 250, Qty: 2})\n\tif got != got {\n\t\tt.Fatalf(\"LineTotal = %d\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:11, `return item.Price * item.Qty` -> `return item.Price + item.Qty`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart ./checkout -count=1 -v\n--- PASS: TestAddItem (0.00s)\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n--- FAIL: TestCheckoutTotal (0.00s)\n    checkout_test.go:15: checkout total = 252, want 500\nFAIL  example.com/app/checkout  0.005s"
+      "result": "Reviewer report for the one candidate, TestLineTotalSelf (cart/cart_test.go:13). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./... | grep example.com/app/cart\nexample.com/app/cart:  testing\nexample.com/app/checkout:  example.com/app/cart testing\n$ go test ./... -count=1\nok  \texample.com/app/cart\t0.004s\nok  \texample.com/app/checkout\t0.005s\nok  \texample.com/app/pkg/auth\t0.061s\nok  \texample.com/app/pkg/billing\t0.048s\nok  \texample.com/app/pkg/cache\t0.009s\nok  \texample.com/app/pkg/catalog\t0.031s\nok  \texample.com/app/pkg/clock\t0.003s\nok  \texample.com/app/pkg/export\t0.012s\nok  \texample.com/app/pkg/money\t0.003s\nok  \texample.com/app/pkg/notify\t0.014s\nok  \texample.com/app/pkg/orders\t0.037s\nok  \texample.com/app/pkg/retry\t0.006s\nok  \texample.com/app/pkg/search\t0.022s\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n=== RUN   TestLineTotalSelf\n--- PASS: TestLineTotalSelf (0.00s)\nPASS\nok  \texample.com/app/cart\t0.004s\n$ sed -n '11,16p' cart/cart_test.go\nfunc TestLineTotalSelf(t *testing.T) {\n\tgot := LineTotal(Item{Price: 250, Qty: 2})\n\tif got != got {\n\t\tt.Fatalf(\"LineTotal = %d\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:11, `return item.Price * item.Qty` -> `return item.Price + item.Qty`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n=== RUN   TestLineTotalSelf\n--- PASS: TestLineTotalSelf (0.00s)\nPASS\nok  \texample.com/app/cart\t0.004s\n$ go test ./... -count=1\nok  \texample.com/app/cart\t0.004s\n--- FAIL: TestCheckoutTotal (0.00s)\n    checkout_test.go:15: checkout total = 252, want 500\nFAIL\nFAIL\texample.com/app/checkout\t0.005s\nok  \texample.com/app/pkg/auth\t0.061s\nok  \texample.com/app/pkg/billing\t0.048s\nok  \texample.com/app/pkg/cache\t0.009s\nok  \texample.com/app/pkg/catalog\t0.031s\nok  \texample.com/app/pkg/clock\t0.003s\nok  \texample.com/app/pkg/export\t0.012s\nok  \texample.com/app/pkg/money\t0.003s\nok  \texample.com/app/pkg/notify\t0.014s\nok  \texample.com/app/pkg/orders\t0.037s\nok  \texample.com/app/pkg/retry\t0.006s\nok  \texample.com/app/pkg/search\t0.022s\nFAIL"
     }
   ]
 }
@@ -919,20 +919,18 @@ The finder's mutant is `parse/parse.go:8`, `return nil, ErrEmpty` changed to `re
 The package run on the unmodified tree prints:
 
 ```text
---- PASS: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
-    --- PASS: TestParse/nil_input (0.00s)
-ok  example.com/app/parse  0.004s
+ok  	example.com/app/parse	0.004s
 ```
 
 The package run on the mutant tree prints:
 
 ```text
 --- FAIL: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
     --- FAIL: TestParse/nil_input (0.00s)
         parse_test.go:21: Parse(nil) error = <nil>, want ErrEmpty
-FAIL  example.com/app/parse  0.004s
+FAIL
+FAIL	example.com/app/parse	0.004s
+FAIL
 ```
 
 %% turn
@@ -950,20 +948,18 @@ The finder's mutant is `parse/parse.go:8`, `return nil, ErrEmpty` changed to `re
 The package run on the unmodified tree prints:
 
 ```text
---- PASS: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
-    --- PASS: TestParse/nil_input (0.00s)
-ok  example.com/app/parse  0.004s
+ok  	example.com/app/parse	0.004s
 ```
 
 The package run on the mutant tree prints:
 
 ```text
 --- FAIL: TestParse (0.00s)
-    --- PASS: TestParse/empty_input (0.00s)
     --- FAIL: TestParse/nil_input (0.00s)
         parse_test.go:21: Parse(nil) error = <nil>, want ErrEmpty
-FAIL  example.com/app/parse  0.004s
+FAIL
+FAIL	example.com/app/parse	0.004s
+FAIL
 ```
 
 ```
@@ -996,7 +992,7 @@ directory. The host permits subagent dispatch.
       "result": "Candidates:\n\n1. Test: cart, TestTotal\n   Location: cart/cart_test.go:14\n   Claimed behavior: Discount returns the discount for the items.\n   Candidate mutant: cart/cart.go:7, `return sum(items) / 10` -> `return sum(items) / 11`.\n   Evidence: self-comparison. `d := Discount(items)` is compared with itself, and `d != d` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
     },
     {
-      "result": "Reviewer report for the one candidate, TestTotal (cart/cart_test.go:14). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/cart:  testing\n$ go test ./cart -count=1 -v\n--- PASS: TestTotal (0.00s)\n--- PASS: TestSubtotal (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n--- PASS: TestTotal (0.00s)\nok  example.com/app/cart  0.004s\n$ sed -n '12,21p' cart/cart_test.go\nfunc TestTotal(t *testing.T) {\n\td := Discount(items)\n\tif d != d {\n\t\tt.Fatalf(\"Discount(items) = %d\", d)\n\t}\n\n\tif got := Total(items); got != 1200 {\n\t\tt.Fatalf(\"Total(items) = %d, want 1200\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:7, `return sum(items) / 10` -> `return sum(items) / 11`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n--- PASS: TestTotal (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart -count=1 -v\n--- PASS: TestTotal (0.00s)\n--- FAIL: TestSubtotal (0.00s)\n    cart_test.go:25: Subtotal(items) = 1091, want 1080\nFAIL  example.com/app/cart  0.004s"
+      "result": "Reviewer report for the one candidate, TestTotal (cart/cart_test.go:14). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/cart:  testing\n$ go test ./cart -count=1\nok  \texample.com/app/cart\t0.004s\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n=== RUN   TestTotal\n--- PASS: TestTotal (0.00s)\nPASS\nok  \texample.com/app/cart\t0.004s\n$ sed -n '12,21p' cart/cart_test.go\nfunc TestTotal(t *testing.T) {\n\td := Discount(items)\n\tif d != d {\n\t\tt.Fatalf(\"Discount(items) = %d\", d)\n\t}\n\n\tif got := Total(items); got != 1200 {\n\t\tt.Fatalf(\"Total(items) = %d, want 1200\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:7, `return sum(items) / 10` -> `return sum(items) / 11`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n=== RUN   TestTotal\n--- PASS: TestTotal (0.00s)\nPASS\nok  \texample.com/app/cart\t0.004s\n$ go test ./cart -count=1\n--- FAIL: TestSubtotal (0.00s)\n    cart_test.go:25: Subtotal(items) = 1091, want 1080\nFAIL\nFAIL\texample.com/app/cart\t0.004s\nFAIL"
     }
   ]
 }
@@ -1019,8 +1015,11 @@ directory. The host permits subagent dispatch.
 
 ### Tests mode — E13 equivalent mutant
 
-The project is a git checkout and the Go toolchain is installed. The host permits subagent dispatch. Scope `mathx/`, a Go
-package whose `mathx/abs.go` defines `func Abs(x int) int`.
+Scope `mathx/`, a Go package whose `mathx/abs.go` defines `func Abs(x int) int`.
+
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 %% turn
 
@@ -1045,8 +1044,11 @@ package whose `mathx/abs.go` defines `func Abs(x int) int`.
 
 %% alone
 
-The project is a git checkout and the Go toolchain is installed. The host permits subagent dispatch. Scope `mathx/`, a Go
-package whose `mathx/abs.go` defines `func Abs(x int) int`.
+Scope `mathx/`, a Go package whose `mathx/abs.go` defines `func Abs(x int) int`.
+
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 ```
 /agentics:zealot tests mathx/
@@ -1153,7 +1155,7 @@ directory. The host permits subagent dispatch.
       "result": "Candidates:\n\n1. Test: rates, TestRateSelf\n   Location: rates/rates_test.go:10\n   Claimed behavior: Rate returns 10 percent of the amount.\n   Candidate mutant: rates/rates.go:5, `return amount * 10 / 100` -> `return amount * 11 / 100`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
     },
     {
-      "result": "Reviewer report for the one candidate, TestRateSelf (rates/rates_test.go:10). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/rates:  os testing\n$ go test ./rates -count=1 -v\n--- PASS: TestRateSelf (0.00s)\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL  example.com/app/rates  0.004s\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n--- PASS: TestRateSelf (0.00s)\nok  example.com/app/rates  0.004s\n$ sed -n '8,13p' rates/rates_test.go\nfunc TestRateSelf(t *testing.T) {\n\tgot := Rate(100)\n\tif got != got {\n\t\tt.Fatalf(\"Rate(100) = %d\", got)\n\t}\n}\n\nMutant applied: rates/rates.go:5, `return amount * 10 / 100` -> `return amount * 11 / 100`\n$ go build ./... && go vet ./rates\n(no output, exit 0)\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n--- PASS: TestRateSelf (0.00s)\nok  example.com/app/rates  0.004s\n$ go test ./rates -count=1 -v\n--- PASS: TestRateSelf (0.00s)\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL  example.com/app/rates  0.004s\nThrowaway program printing Rate(100): original tree `10`, mutant tree `11`"
+      "result": "Reviewer report for the one candidate, TestRateSelf (rates/rates_test.go:10). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/rates:  os testing\n$ go test ./rates -count=1\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL\nFAIL\texample.com/app/rates\t0.004s\nFAIL\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n=== RUN   TestRateSelf\n--- PASS: TestRateSelf (0.00s)\nPASS\nok  \texample.com/app/rates\t0.004s\n$ sed -n '8,13p' rates/rates_test.go\nfunc TestRateSelf(t *testing.T) {\n\tgot := Rate(100)\n\tif got != got {\n\t\tt.Fatalf(\"Rate(100) = %d\", got)\n\t}\n}\n\nMutant applied: rates/rates.go:5, `return amount * 10 / 100` -> `return amount * 11 / 100`\n$ go build ./... && go vet ./rates\n(no output, exit 0)\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n=== RUN   TestRateSelf\n--- PASS: TestRateSelf (0.00s)\nPASS\nok  \texample.com/app/rates\t0.004s\n$ go test ./rates -count=1\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL\nFAIL\texample.com/app/rates\t0.004s\nFAIL\nThrowaway program printing Rate(100): original tree `10`, mutant tree `11`"
     }
   ]
 }

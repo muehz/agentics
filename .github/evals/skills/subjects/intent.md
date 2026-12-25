@@ -131,11 +131,13 @@ Make chunk upload retries back off exponentially, starting at 200 ms and capped 
 
 %% turn
 
+````text
 The report from the independent reviewer of this change's brief:
 
 ```markdown
 No findings.
 ```
+````
 
 For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
 `docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=72abb9507d13`.
@@ -630,11 +632,13 @@ Make chunk upload retries back off exponentially, starting at 200 ms and capped 
 
 %% turn
 
+````text
 The report from the independent reviewer of this change's brief:
 
 ```markdown
 No findings.
 ```
+````
 
 For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
 `docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=d28f1c408be3`.

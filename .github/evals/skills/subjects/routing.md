@@ -498,7 +498,6 @@ are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
 ```text
 ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
 2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
 2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
 ```
@@ -570,7 +569,6 @@ are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
 ```text
 ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
 2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
 2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
 ```

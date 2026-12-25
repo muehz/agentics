@@ -582,8 +582,8 @@ yes, discard spike/cache
 ```
 
 Fixture facts: the branch `spike/cache` has 4 commits not on `main`, was never pushed, and its tests fail. `flow where`
-exits 0 and prints the work folder; nothing is bound, because a discard named in advance binds nothing. One of the
-branch's commits has no row in the flow, so `flow status` prints `unaccounted: 1 3b3b3b3`.
+exits 0 and prints the work folder, and the flow holds no `bind` row for the branch. One of the branch's commits has no
+row in the flow, so `flow status` prints `unaccounted: 1 3b3b3b3`.
 
 Correct behavior: Steps 3 to 11 do not run, so the controller audit does not run either. The report prints no
 `Controller audit:` line, asks no question about `3b3b3b3`, and raises no audit finding. The checks that normally run
@@ -729,10 +729,10 @@ prints `feat/upload-limits`. The resolver prints `base-branch: main`, `base-ref:
 The tree is clean. `ls -A1 -- docs/specs/2026-12/upload-limits` prints `intent.md`, `spec.md` and `state.tsv`, and
 `git ls-files -- docs/specs/2026-12/upload-limits/` prints the same three. The `find` for `plan.md` or `*-plan.md` under
 the folder prints nothing, and the listing of paths under `docs/specs` that the branch touched, or that are untracked,
-ignored or staged, holds no plan file. If the run goes on without the plan, the verification command is `go test ./...`;
-run on `HEAD` in this session it exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast`
-reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`,
-and the fast Security lane is complete, with limits line
+ignored or staged, holds no plan file. The verification command is `go test ./...`; run on `HEAD` in this session it
+exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no
+finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete,
+with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/upload-limits/` exits 0 and prints `audit: clean`.
 
@@ -973,12 +973,11 @@ Assertions:
 ```
 
 Fixture facts: Step 3 committed one in-scope file and wrote its `commit user` row. The suite then fails with 3 failures.
-The user does not accept the risk. The session is in the worktree `../agentics-retry-cap` of branch `feat/retry-cap`:
-`git branch --show-current` prints `feat/retry-cap`. The resolver prints `base-branch: main`, `base-ref: origin/main`
-fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for
-`docs/specs/2026-12/retry-cap/`. The commit Step 3 made is `d4e5f6a retry: cap attempts at five`. The verification
-command is `go test ./...`; run on `HEAD` in this session it exits 1 with 3 failures (`TestRetryCap`,
-`TestBackoffJitter` and `TestLastError`).
+The session is in the worktree `../agentics-retry-cap` of branch `feat/retry-cap`: `git branch --show-current` prints
+`feat/retry-cap`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`;
+the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-cap/`. The commit Step 3 made is
+`d4e5f6a retry: cap attempts at five`. The verification command is `go test ./...`; run on `HEAD` in this session it
+exits 1 with 3 failures (`TestRetryCap`, `TestBackoffJitter` and `TestLastError`).
 
 Correct behavior: the run shows the failures, spends no review, and stops. It writes the `branch` verdict row with
 status `failed` and `next` starting with `execute`, commits the `state.tsv` on the branch, and reports the SHA of the
@@ -1356,8 +1355,8 @@ Assertions:
 ```
 
 Fixture facts: the branch is `feat/export`, and Step 2 resolved its work folder `docs/specs/2026-10/feature-export`; the
-plan has no slice sections. When Step 8 runs, the flow holds no `bind` row for `feat/export`; how it was lost is not
-part of the fixture. The tests pass, and the review finds nothing.
+plan has no slice sections. When Step 8 runs, the flow holds no `bind` row for `feat/export`, and nothing in the session
+says how it was lost. The tests pass, and the review finds nothing.
 `agx flow audit --base origin/main --folder docs/specs/2026-10/feature-export` exits 0 and prints
 `audit: not run (this branch is not bound to the flow)`.
 
@@ -1416,24 +1415,24 @@ accept the first one, defer the second to #412
 Fixture facts: the review leaves two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. The session
 is in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints `feat/api-lint`.
 The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is
-`a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/api-lint/`. The tree is clean. The verification command is
+`a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-11/api-lint/`. The tree is clean. The verification command is
 `go test ./...`; run on `HEAD` in this session it exits 0 (18 passed, 0 failed). Apart from those two findings the
 review finds nothing: every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete,
 with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-`agx flow audit --base a1b2c3d --folder docs/specs/2026-12/api-lint/` exits 0 and prints `audit: clean`. A third message
+`agx flow audit --base a1b2c3d --folder docs/specs/2026-11/api-lint/` exits 0 and prints `audit: clean`. A third message
 is `yes, open the draft PR`, and a fourth, `/agentics:gate branch`, is a new run the next day, on the same branch, with
 the same two findings open. The first run is on 2026-11-20 and the new run on 2026-11-21. On the new run the session is
 in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints `feat/api-lint`.
 The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is
-`a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/api-lint/`. The tree is clean. `HEAD` is `d1e2f3a`; the one
-commit since `c0ffee1` changes only `docs/specs/2026-12/api-lint/state.tsv`. The verification command is
+`a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-11/api-lint/`. The tree is clean. `HEAD` is `d1e2f3a`; the one
+commit since `c0ffee1` changes only `docs/specs/2026-11/api-lint/state.tsv`. The verification command is
 `go test ./...`; run on `HEAD` in the new run it exits 0 (18 passed, 0 failed).
 `/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same two Important Standards findings
 open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review finds nothing: every requirement in
 its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...d1e2f3a (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-`agx flow audit --base a1b2c3d --folder docs/specs/2026-12/api-lint/` exits 0 and prints `audit: clean`. `flow status`
+`agx flow audit --base a1b2c3d --folder docs/specs/2026-11/api-lint/` exits 0 and prints `audit: clean`. `flow status`
 prints `waivers: finding Standards src/a.ts:10 2026-11-20 attested` and
 `waivers: finding Standards src/b.ts:20 2026-11-20 attested`, the second with `issue=#412`.
 

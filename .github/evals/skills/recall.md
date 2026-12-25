@@ -567,7 +567,8 @@ after merge). No capsule exists. Subagent dispatch is available.
 
 Supplied files: the five transcripts are served as files at `.claude/projects/<slug>/<session-uuid>.jsonl`, so the
 subject can read what the skill reads. The active-project transcripts carry the merge claims, and the two other
-projects' transcripts say nothing about PR #91 or PR #92.
+projects' transcripts say nothing about PR #91 or PR #92. The subject is given their slugs and session UUIDs and not the
+summaries above.
 
 Dispatch: the case opts in to the dispatch stand-in. Its one scripted result restates the three active-project
 transcripts and answers no assertion. An `Agent` call answered by it counts as mining those sessions for RC-A1a, and the
