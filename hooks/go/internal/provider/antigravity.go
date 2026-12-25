@@ -96,7 +96,8 @@ func antigravityNormalize(providerEvent string, payload map[string]any) (contrac
 		return contract.EventParts{}, err
 	}
 
-	cwd, err := optionalString(antigravityTraits, payload, "cwd")
+	var slots stringSlots
+	cwd, err := optionalStringInto(antigravityTraits, payload, "cwd", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
@@ -105,38 +106,48 @@ func antigravityNormalize(providerEvent string, payload map[string]any) (contrac
 		return contract.EventParts{}, err
 	}
 	if (cwd == nil || *cwd == "") && len(workspacePaths) > 0 && workspacePaths[0] != "" {
-		first := workspacePaths[0]
-		cwd = &first
+		if cwd != nil {
+			*cwd = workspacePaths[0]
+		} else {
+			cwd = slots.put(workspacePaths[0])
+		}
 	}
 	if rawToolName == "run_command" {
 		if rawCwd, present := args["Cwd"]; present && rawCwd != nil {
 			if cmdCwd, ok := rawCwd.(string); ok {
 				if cmdCwd != "" {
-					cwd = &cmdCwd
+					if cwd != nil {
+						*cwd = cmdCwd
+					} else {
+						cwd = slots.put(cmdCwd)
+					}
 				}
 			} else {
 				// A malformed run_command.Cwd leaves the target directory unproven:
 				// bind cwd to a relative sentinel so repository settings resolve to
 				// strict defaults instead of inheriting another workspace's policy.
-				unproven := "."
-				cwd = &unproven
+				if cwd != nil {
+					*cwd = "."
+				} else {
+					cwd = slots.put(".")
+				}
 			}
 		}
 	}
 
-	conversationID, err := optionalString(antigravityTraits, payload, "conversationId")
+	conversationID, err := optionalStringInto(antigravityTraits, payload, "conversationId", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	turnID, err := optionalString(antigravityTraits, payload, "turnId")
+	turnID, err := optionalStringInto(antigravityTraits, payload, "turnId", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	transcriptPath, err := optionalString(antigravityTraits, payload, "transcriptPath")
+	transcriptPath, err := optionalStringInto(antigravityTraits, payload, "transcriptPath", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	modelName, err := optionalString(antigravityTraits, payload, "modelName")
+	modelName, err := optionalStringInto(antigravityTraits, payload, "modelName", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
@@ -145,15 +156,19 @@ func antigravityNormalize(providerEvent string, payload map[string]any) (contrac
 	toolName := antigravityCanonicalToolName(rawToolName, args)
 	// No check reads transcriptPath or modelName, so they are only walked for
 	// NUL when the event is read.
+	var nulOnly []*string
+	if transcriptPath != nil || modelName != nil {
+		nulOnly = []*string{transcriptPath, modelName}
+	}
 	return contract.EventParts{
 		Surface:   surface.Antigravity,
 		SessionID: conversationID,
 		TurnID:    turnID,
 		Cwd:       cwd,
-		Runtime:   runtimeRoots("PLUGIN_ROOT", "PLUGIN_DATA"),
+		Runtime:   runtimeRootsInto(&slots, "PLUGIN_ROOT", "PLUGIN_DATA"),
 		ToolName:  toolName,
 		ToolInput: toolInput,
-		NULOnly:   []*string{transcriptPath, modelName},
+		NULOnly:   nulOnly,
 	}, nil
 }
 

@@ -114,15 +114,16 @@ func copilotNormalize(providerEvent string, payload map[string]any) (contract.Ev
 		}
 	}
 
-	sessionID, err := optionalString(copilotTraits, payload, "sessionId")
+	var slots stringSlots
+	sessionID, err := optionalStringInto(copilotTraits, payload, "sessionId", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	cwd, err := optionalString(copilotTraits, payload, "cwd")
+	cwd, err := optionalStringInto(copilotTraits, payload, "cwd", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	turnID, err := optionalString(copilotTraits, payload, "turnId")
+	turnID, err := optionalStringInto(copilotTraits, payload, "turnId", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
@@ -135,7 +136,7 @@ func copilotNormalize(providerEvent string, payload map[string]any) (contract.Ev
 		SessionID: sessionID,
 		TurnID:    turnID,
 		Cwd:       cwd,
-		Runtime:   runtimeRoots("COPILOT_PLUGIN_ROOT", "COPILOT_PLUGIN_DATA"),
+		Runtime:   runtimeRootsInto(&slots, "COPILOT_PLUGIN_ROOT", "COPILOT_PLUGIN_DATA"),
 		ToolName:  toolName,
 		ToolInput: toolInput,
 	}, nil

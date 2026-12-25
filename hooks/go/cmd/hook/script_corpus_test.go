@@ -819,7 +819,8 @@ func TestDirectScriptInvocationIsReadAndJudged(t *testing.T) {
 	checkScriptReads(t, dir, command, cg, "deny", finding, 1)
 	checkScriptReads(t, dir, command, rg, "pass", "", 1)
 	checkScriptReads(t, dir, command, sg, "pass", "", 1)
-	checkScriptReads(t, dir, command, pg, "deny", finding, 3)
+	// Grouped pre-tool shares one toolcall.Shared parse across all three guards.
+	checkScriptReads(t, dir, command, pg, "deny", finding, 1)
 }
 
 func TestNonFileScriptCallsDoNotReadScripts(t *testing.T) {

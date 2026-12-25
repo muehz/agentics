@@ -139,7 +139,7 @@ func runWithDependencies(deps hookDependencies, argv []string, stdin io.Reader, 
 		}
 		return 0
 	}
-	if os.Getenv(printDigestEnv) == "1" {
+	if isDigestEnvEnabled() {
 		fmt.Fprintln(stdout, sourceDigest)
 		fmt.Fprintln(stdout, toolchainPrefix+runtime.Version())
 		return 0

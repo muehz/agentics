@@ -57,7 +57,7 @@ func (c Call) Inspect(ctx context.Context, scripts shellwords.ScriptReader) Insp
 	if !ok {
 		return inspection
 	}
-	source := shellwords.ParseScripts(ctx, command, execution.Dialect, c.ScriptOptions(scripts))
+	source := shellwords.ParseScripts(ctx, command, execution.Dialect, c.scriptOptionsWith(scripts, execution))
 	inspection.Source, inspection.Policy, inspection.DataView = source, source, command
 	view, proven, err := shellwords.PowerShellFileData(ctx, command, execution)
 	inspection.DataCanceled = errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)

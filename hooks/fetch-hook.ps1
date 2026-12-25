@@ -11,8 +11,28 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # Providers may pass a PowerShell 7 or workspace module path to Windows
-# PowerShell 5.1. Resolve its JSON and web cmdlets from its own installation.
+# PowerShell 5.1. Resolve its web cmdlets from its own installation.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+
+# Extract the top-level JSON "version" string with a single .NET [regex] match
+# so warm hook invocations never autoload Microsoft.PowerShell.Utility via ConvertFrom-Json.
+function Read-PluginVersion($text) {
+    $str = '(?>"(?:\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4})|[^"\\\x00-\x1F])*")'
+    $num = '(?>-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)'
+    $obj = "\{(?>(?:(?<o>\{)|(?<-o>\})|$str|[^\{\}`"]+))*(?(o)(?!))\}"
+    $arr = "\[(?>(?:(?<o>\[)|(?<-o>\])|$str|[^\[\]`"]+))*(?(o)(?!))\]"
+    $val = "(?:$str|$num|true|false|null|$obj|$arr)"
+    $pair = "(?:`"version`"\s*:\s*(?<v>$val)|$str\s*:\s*$val)"
+    $m = [regex]::Match($text, "\A\s*\{\s*(?:$pair(?:\s*,\s*$pair)*)?\s*\}\s*\z", [Text.RegularExpressions.RegexOptions]::ExplicitCapture)
+    if (-not $m.Success -or $m.Groups['v'].Captures.Count -eq 0) {
+        throw 'invalid version in installed plugin metadata'
+    }
+    $raw = $m.Groups['v'].Captures[$m.Groups['v'].Captures.Count - 1].Value
+    if ($raw.Length -lt 2 -or $raw[0] -ne '"' -or $raw[$raw.Length - 1] -ne '"') {
+        throw 'invalid version in installed plugin metadata'
+    }
+    return $raw.Substring(1, $raw.Length - 2)
+}
 
 function Get-Attributes($path) {
     try { return [IO.File]::GetAttributes($path) }
@@ -79,7 +99,7 @@ try {
         }
     }
     if ($want -cnotmatch '\A[0-9a-f]{64}\z') { throw 'invalid checksum in hooks/SHA256SUMS' }
-    $version = ([IO.File]::ReadAllText($meta) | ConvertFrom-Json).version
+    $version = Read-PluginVersion ([IO.File]::ReadAllText($meta))
     if ($version -isnot [string] -or $version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9-]+([.+-][A-Za-z0-9-]+)*)?\z') {
         throw 'invalid version in installed plugin metadata'
     }

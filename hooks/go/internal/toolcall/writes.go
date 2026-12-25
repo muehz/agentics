@@ -1,5 +1,7 @@
 package toolcall
 
+import "slices"
+
 // pathKeys are the argument keys that carry a filesystem path. Every key is
 // read on every tool: surfaces disagree about the key name for the same idea,
 // and reading one key only would leave a hole on whichever surface uses the
@@ -85,16 +87,32 @@ type FileWrite struct{ Path, Content string }
 // Writes returns the file-write view of the call. Its cost is linear in the
 // number of keys and list items it reads.
 func (c Call) Writes() Writes {
-	layers := c.Layers()
+	var layerBuf [2]map[string]any
+	layers := c.layersInto(&layerBuf)
 	writes := Writes{Texts: []WrittenText{}}
-	seen := map[string]bool{}
+	var seen map[string]bool
 	addTargets := func(objects []map[string]any) {
 		for _, object := range objects {
 			for _, key := range pathKeys {
-				if path := stringField(object, key); path != "" && !seen[path] {
-					seen[path] = true
-					writes.Targets = append(writes.Targets, path)
+				path := stringField(object, key)
+				if path == "" {
+					continue
 				}
+				if seen != nil {
+					if seen[path] {
+						continue
+					}
+					seen[path] = true
+				} else if slices.Contains(writes.Targets, path) {
+					continue
+				} else if len(writes.Targets) >= 8 {
+					seen = make(map[string]bool, len(writes.Targets)+4)
+					for _, existing := range writes.Targets {
+						seen[existing] = true
+					}
+					seen[path] = true
+				}
+				writes.Targets = append(writes.Targets, path)
 			}
 		}
 	}
@@ -113,6 +131,7 @@ func (c Call) Writes() Writes {
 		}
 	}
 
+	var itemBuf [2]map[string]any
 	for _, listKey := range listKeys {
 		for _, layer := range layers {
 			items, _ := layer[listKey].([]any)
@@ -123,7 +142,7 @@ func (c Call) Writes() Writes {
 				}
 				// An item names its own path when it has one (a pushed file);
 				// otherwise it inherits the call's path (a MultiEdit replacement).
-				itemLayers := Call{input: object}.Layers()
+				itemLayers := Call{input: object}.layersInto(&itemBuf)
 				addTargets(itemLayers)
 				itemPath := firstPath(itemLayers)
 				if itemPath == "" {
@@ -142,7 +161,8 @@ func (c Call) Writes() Writes {
 // call's texts.
 func (c Call) PathArguments() []string {
 	var paths []string
-	for _, layer := range c.Layers() {
+	var layerBuf [2]map[string]any
+	for _, layer := range c.layersInto(&layerBuf) {
 		for _, key := range pathKeys {
 			if path := stringField(layer, key); path != "" {
 				paths = append(paths, path)

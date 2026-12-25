@@ -115,7 +115,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	if !toolname.IsShell(*event.Tool.Name) {
 		return contract.Pass()
 	}
-	call, err := toolcall.Read(event)
+	call, err := req.Shared.Read(event)
 	if err != nil {
 		return contract.Deny(unreadableInputMessage)
 	}
@@ -127,7 +127,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		return contract.Deny(err.Error())
 	}
 	ctx := req.ExecutionContext()
-	result := inspectDeployExecution(ctx, call.Inspect(ctx, req.Scripts), markers, filtered)
+	result := inspectDeployExecution(ctx, req.Shared.Inspect(ctx, call, req.Scripts), markers, filtered)
 	if !result.match && !result.failed() {
 		return contract.Pass()
 	}
