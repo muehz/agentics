@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -15,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
@@ -460,3 +462,102 @@ test("offline synthetic fixture images satisfy native PE32+ and arm64 Mach-O che
     assert.doesNotThrow(() => verifyHookImage(profile.platform, binary));
   }
 });
+
+test(
+  "repeated and concurrent hook input loads isolate reused scratch buffers across valid and rejected calls",
+  native,
+  async (t) => {
+    const { options, env, root, checkout, base } = directories(t);
+    writeOfflineHookImage(join(root, executable), process.platform);
+    const pins = pin(root, env);
+    const alias = join(base, "alias");
+    symlinkSync(root, alias, windows ? "junction" : "dir");
+
+    const results = await Promise.all([
+      loadHookInputs(options),
+      assert.rejects(
+        loadHookInputs({
+          ...options,
+          env: { ...env, AGENTICS_EVAL_WORKSPACE_HOOK_ROOT: alias },
+        }),
+        { message: "invalid workspace hook root" },
+      ),
+      loadHookInputs(options),
+      loadHookInputs(options),
+    ]);
+    for (const inputs of [results[0], results[2], results[3]]) {
+      assert.equal(inputs.profile.binarySha256, pins.binarySha256);
+      assert.equal(sha(inputs.copyBytes().binary), pins.binarySha256);
+      inputs.assertSeparate(checkout);
+      assert.throws(() => inputs.assertSeparate(root), {
+        message: "invalid workspace hook root",
+      });
+    }
+  },
+);
+
+test(
+  "macOS hook input loading memoizes libSystem.B.dylib and its three koffi bindings across repeated calls",
+  { skip: !(process.platform === "darwin" && process.arch === "arm64") },
+  async (t) => {
+    const { base, root, packet, checkout, env } = directories(t);
+    writeOfflineHookImage(join(root, executable), "darwin");
+    const pins = pin(root, env);
+    const preload = join(base, "count-koffi.cjs");
+    const probe = join(base, "probe.mjs");
+    const countsFile = join(base, "counts.json");
+    const koffiPath = createRequire(import.meta.url).resolve("koffi");
+
+    writeFileSync(
+      preload,
+      `const fs = require("node:fs");
+const koffi = require(${JSON.stringify(koffiPath)});
+const counts = { loads: 0, funcs: 0 };
+const origLoad = koffi.load;
+koffi.load = function (path, ...rest) {
+  const lib = origLoad.call(this, path, ...rest);
+  if (path === "/usr/lib/libSystem.B.dylib") {
+    counts.loads++;
+    const origFunc = lib.func;
+    lib.func = function (...args) {
+      counts.funcs++;
+      return origFunc.apply(this, args);
+    };
+  }
+  return lib;
+};
+process.on("exit", () => {
+  fs.writeFileSync(${JSON.stringify(countsFile)}, JSON.stringify(counts));
+});`,
+    );
+    writeFileSync(
+      probe,
+      `import assert from "node:assert/strict";
+import { loadHookInputs } from ${JSON.stringify(new URL("./hook-inputs.ts", import.meta.url).href)};
+const options = {
+  env: ${JSON.stringify(env)},
+  protectedRoots: [${JSON.stringify(packet)}],
+};
+for (let i = 0; i < 3; i++) {
+  const inputs = await loadHookInputs(options);
+  assert.equal(inputs.profile.binarySha256, ${JSON.stringify(pins.binarySha256)});
+  inputs.assertSeparate(${JSON.stringify(checkout)});
+}`,
+    );
+
+    const child = spawn(process.execPath, ["--require", preload, probe], {
+      stdio: "pipe",
+    });
+    const stderr: Buffer[] = [];
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    const code = await new Promise<number | null>((resolve) =>
+      child.once("exit", (status) => resolve(status)),
+    );
+    assert.equal(code, 0, Buffer.concat(stderr).toString("utf8"));
+    const counts = JSON.parse(readFileSync(countsFile, "utf8")) as {
+      loads: number;
+      funcs: number;
+    };
+    assert.deepEqual(counts, { loads: 1, funcs: 3 });
+  },
+);
