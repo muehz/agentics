@@ -654,7 +654,7 @@ test("sharedFiles reuses verified regular text and byte sizes while respecting s
   );
 });
 
-test("preloadFiles caches regular files via opened descriptors while refusing directories and symlinks", async (t) => {
+test("preloadFiles caches regular files while refusing directories and symlinks", async (t) => {
   const root = fixture(t);
   const outside = fixture(t);
   writeFile(root, skill, "original\n");
