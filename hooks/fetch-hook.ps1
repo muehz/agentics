@@ -11,27 +11,36 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # Providers may pass a PowerShell 7 or workspace module path to Windows
-# PowerShell 5.1. Resolve its web cmdlets from its own installation.
+# PowerShell 5.1. Resolve its JSON and web cmdlets from its own installation.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 
-# Extract the top-level JSON "version" string with a single .NET [regex] match
-# so warm hook invocations never autoload Microsoft.PowerShell.Utility via ConvertFrom-Json.
+# ConvertFrom-Json autoloads Microsoft.PowerShell.Utility, which would slow every
+# warm hook invocation. The .NET regex accepts only metadata whose reading is
+# beyond doubt: one object of strings, string arrays and flat string objects,
+# with alphanumeric keys and no escape sequence. ConvertFrom-Json decides the
+# rest, such as an escaped version, a repeated key and malformed JSON.
 function Read-PluginVersion($text) {
-    $str = '(?>"(?:\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4})|[^"\\\x00-\x1F])*")'
-    $num = '(?>-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)'
-    $obj = "\{(?>(?:(?<o>\{)|(?<-o>\})|$str|[^\{\}`"]+))*(?(o)(?!))\}"
-    $arr = "\[(?>(?:(?<o>\[)|(?<-o>\])|$str|[^\[\]`"]+))*(?(o)(?!))\]"
-    $val = "(?:$str|$num|true|false|null|$obj|$arr)"
-    $pair = "(?:`"version`"\s*:\s*(?<v>$val)|$str\s*:\s*$val)"
-    $m = [regex]::Match($text, "\A\s*\{\s*(?:$pair(?:\s*,\s*$pair)*)?\s*\}\s*\z", [Text.RegularExpressions.RegexOptions]::ExplicitCapture)
-    if (-not $m.Success -or $m.Groups['v'].Captures.Count -eq 0) {
-        throw 'invalid version in installed plugin metadata'
+    $ws = '[ \t\r\n]*'
+    $string = '(?>"[^"\\\x00-\x1F]*")'
+    # PowerShell reserves some property names that start with "ps".
+    $name = '(?!(?i:ps))[A-Za-z][A-Za-z0-9]*'
+    $array = "\[$ws(?:$string$ws(?:,$ws$string$ws)*)?\]"
+    $member = "`"(?<inner>$name)`"${ws}:$ws$string$ws"
+    $object = "\{$ws(?:$member(?:,$ws$member)*)?\}"
+    $pair = "`"(?<outer>$name)`"${ws}:$ws(?<value>$string|$array|$object)$ws"
+    $match = [regex]::Match($text, "\A$ws\{$ws$pair(?:,$ws$pair)*\}$ws\z", [Text.RegularExpressions.RegexOptions]::ExplicitCapture)
+    $names = $match.Groups['outer'].Captures
+    $values = @{}
+    for ($i = 0; $i -lt $names.Count; $i++) {
+        $values[$names[$i].Value.ToUpperInvariant()] = $match.Groups['value'].Captures[$i].Value
     }
-    $raw = $m.Groups['v'].Captures[$m.Groups['v'].Captures.Count - 1].Value
-    if ($raw.Length -lt 2 -or $raw[0] -ne '"' -or $raw[$raw.Length - 1] -ne '"') {
-        throw 'invalid version in installed plugin metadata'
-    }
-    return $raw.Substring(1, $raw.Length - 2)
+    $members = @{}
+    foreach ($capture in $match.Groups['inner'].Captures) { $members[$capture.Value.ToUpperInvariant()] = $true }
+    $distinct = $values.Count -eq $names.Count -and $members.Count -eq $match.Groups['inner'].Captures.Count
+    $version = $values['VERSION']
+    if ($distinct -and $version -and $version[0] -eq '"') { return $version.Trim('"') }
+    # The comma keeps a one-element array an array, so the caller rejects it.
+    return , ($text | ConvertFrom-Json).version
 }
 
 function Get-Attributes($path) {

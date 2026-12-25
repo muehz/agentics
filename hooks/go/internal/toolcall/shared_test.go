@@ -122,41 +122,49 @@ func TestSharedShortDeadlineDoesNotAbortSibling(t *testing.T) {
 	ws := "/ws"
 	call := cwdCall(t, &ws, map[string]any{"command": "bash t.sh"})
 	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	defer release()
 	entered := make(chan struct{})
 	reader := &countingScriptReader{
 		scripts: map[string]string{"/ws/t.sh": "echo ok\n"},
 		gate:    gate,
 		entered: entered,
 	}
+	timeout := time.After(30 * time.Second)
+	await := func(what string, result <-chan Inspection) Inspection {
+		t.Helper()
+		select {
+		case got := <-result:
+			return got
+		case <-timeout:
+			t.Fatalf("%s did not return", what)
+			return Inspection{}
+		}
+	}
 
-	parent, parentCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer parentCancel()
-	shared := NewShared(parent)
+	shared := NewShared(context.Background())
+	inspect := func(ctx context.Context) <-chan Inspection {
+		result := make(chan Inspection, 1)
+		go func() { result <- shared.Inspect(ctx, call, reader) }()
+		return result
+	}
 
-	shortCtx, shortCancel := context.WithTimeout(parent, 20*time.Millisecond)
-	defer shortCancel()
-	healthyCtx, healthyCancel := context.WithTimeout(parent, 2*time.Second)
-	defer healthyCancel()
-
-	var shortRes, healthyRes Inspection
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		shortRes = shared.Inspect(shortCtx, call, reader)
-	}()
-	go func() {
-		defer wg.Done()
-		<-entered
-		healthyRes = shared.Inspect(healthyCtx, call, reader)
-	}()
-
-	// Wait for the short-deadline caller to return canceled while the shared
-	// parse is still blocked on gate.
-	<-shortCtx.Done()
-	time.Sleep(15 * time.Millisecond)
-	close(gate)
-	wg.Wait()
+	// The short-deadline caller starts the shared parse, so a parse bound to
+	// its context would fail the sibling. Canceling it once the parse is under
+	// way stands in for the deadline, which could expire before that.
+	shortCtx, expire := context.WithCancel(context.Background())
+	defer expire()
+	short := inspect(shortCtx)
+	select {
+	case <-entered:
+	case <-timeout:
+		t.Fatal("the short-deadline caller did not start the shared parse")
+	}
+	healthy := inspect(context.Background())
+	expire()
+	shortRes := await("short-deadline caller", short)
+	release()
+	healthyRes := await("healthy sibling", healthy)
 
 	if reader.calls.Load() != 1 {
 		t.Fatalf("expected 1 shared script read, got %d", reader.calls.Load())
