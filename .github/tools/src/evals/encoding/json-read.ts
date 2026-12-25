@@ -1,10 +1,8 @@
 import {
-  decodeString,
+  decodeScannedString,
   quoteCharacter,
-  scanLiteral,
-  scanNumber,
-  scanString,
-  wholeInput,
+  scanStringFast,
+  type StringScanFlags,
 } from "./json-lex.ts";
 import { quoteDiagnostic, simpleFoldKey } from "./text.ts";
 
@@ -19,6 +17,55 @@ export type JSONValue =
   | JSONValue[]
   | { [key: string]: JSONValue };
 
+/** A decoded JSON node retaining its exact half-open byte range `[start, end)`. */
+export type StrictNode =
+  | {
+      readonly kind: "null";
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    }
+  | {
+      readonly kind: "bool";
+      readonly value: boolean;
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    }
+  | {
+      readonly kind: "string";
+      readonly value: string;
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    }
+  | {
+      readonly kind: "number";
+      readonly text: string;
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    }
+  | {
+      readonly kind: "array";
+      readonly items: StrictNode[];
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    }
+  | {
+      readonly kind: "object";
+      readonly entries: [string, StrictNode][];
+      readonly start: number;
+      readonly end: number;
+      readonly ascii: boolean;
+    };
+
+export interface ParseStrictOptions {
+  foldCase?: boolean;
+  rejectUnpairedSurrogates?: boolean;
+}
+
 const numbers = new WeakSet<object>();
 const sourceOrder = new WeakMap<object, string[]>();
 
@@ -31,118 +78,250 @@ export function isJSONNumber(value: unknown): value is JSONNumber {
 export function entriesInSourceOrder(node: {
   [key: string]: JSONValue;
 }): [string, JSONValue][] {
-  const keys = new Set([
-    ...(sourceOrder.get(node) ?? []),
-    ...Object.keys(node),
-  ]);
-  return [...keys]
-    .filter((key) => Object.hasOwn(node, key))
-    .map((key) => [key, node[key]!]);
+  const order = sourceOrder.get(node);
+  if (order === undefined) return Object.entries(node);
+  const seen = new Set<string>();
+  const result: [string, JSONValue][] = [];
+  for (let i = 0; i < order.length; i++) {
+    const key = order[i]!;
+    if (Object.hasOwn(node, key) && !seen.has(key)) {
+      seen.add(key);
+      result.push([key, node[key]!]);
+    }
+  }
+  for (const key of Object.keys(node)) {
+    if (!seen.has(key)) result.push([key, node[key]!]);
+  }
+  return result;
 }
 
-const structChildren = new Set(
-  [
-    "assertions",
-    "claims",
-    "observation",
-    "bank_feedback",
-    "actions",
-    "artifacts",
-    "turns",
-  ].map(simpleFoldKey),
-);
-const evidenceKey = simpleFoldKey("evidence");
-const evidenceParents = new Set(["assertions", "claims"].map(simpleFoldKey));
+const structChildren = new Set([
+  "ASSERTIONS",
+  "CLAIMS",
+  "OBSERVATION",
+  "BANK_FEEDBACK",
+  "ACTIONS",
+  "ARTIFACTS",
+  "TURNS",
+]);
+const evidenceKey = "EVIDENCE";
+const evidenceParents = new Set(["ASSERTIONS", "CLAIMS"]);
 
-type State =
-  | "top"
-  | "arrayStart"
-  | "arrayComma"
-  | "objectStart"
-  | "objectColon"
-  | "objectComma";
-type Delimiter = { delimiter: "[" | "]" | "{" | "}" };
+// Numeric parser states avoid string comparisons in the hot loop.
+// 0=top, 1=arrayStart, 2=arrayComma, 3=objectStart, 4=objectColon, 5=objectComma
+const STATE_TOP = 0;
+const STATE_ARRAY_START = 1;
+const STATE_ARRAY_COMMA = 2;
+const STATE_OBJECT_START = 3;
+const STATE_OBJECT_COLON = 4;
+const STATE_OBJECT_COMMA = 5;
+
+const stateErrorContext = [
+  " looking for beginning of value",
+  " looking for beginning of value",
+  " after array element",
+  " looking for beginning of value",
+  " after object key:value pair",
+  " after object key:value pair",
+] as const;
+
+const DELIM_LBRACKET = { delimiter: "[" as const };
+const DELIM_RBRACKET = { delimiter: "]" as const };
+const DELIM_LBRACE = { delimiter: "{" as const };
+const DELIM_RBRACE = { delimiter: "}" as const };
+type Delimiter =
+  | typeof DELIM_LBRACKET
+  | typeof DELIM_RBRACKET
+  | typeof DELIM_LBRACE
+  | typeof DELIM_RBRACE;
+
+function isDelimiter(value: unknown): value is Delimiter {
+  return (
+    value === DELIM_LBRACKET ||
+    value === DELIM_RBRACKET ||
+    value === DELIM_LBRACE ||
+    value === DELIM_RBRACE
+  );
+}
+
+function toBuffer(input: string | Uint8Array): Buffer {
+  if (typeof input === "string") return Buffer.from(input);
+  return Buffer.isBuffer(input)
+    ? input
+    : Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+}
+
+function scanNumberWhole(
+  bytes: Buffer,
+  at: number,
+  truncated: () => never,
+  invalid: (at: number) => never,
+): number {
+  const len = bytes.length;
+  let offset = at;
+  if (bytes[offset] === 45) offset++;
+  if (offset >= len) truncated();
+  const first = bytes[offset]!;
+  if (first === 48) {
+    offset++;
+  } else if (first >= 49 && first <= 57) {
+    offset++;
+    while (offset < len) {
+      const b = bytes[offset]!;
+      if (b >= 48 && b <= 57) offset++;
+      else break;
+    }
+  } else {
+    invalid(offset);
+  }
+  if (offset < len && bytes[offset] === 46) {
+    offset++;
+    if (offset >= len) truncated();
+    const d0 = bytes[offset]!;
+    if (d0 < 48 || d0 > 57) invalid(offset);
+    offset++;
+    while (offset < len) {
+      const b = bytes[offset]!;
+      if (b >= 48 && b <= 57) offset++;
+      else break;
+    }
+  }
+  if (offset < len) {
+    const e = bytes[offset]!;
+    if (e === 101 || e === 69) {
+      offset++;
+      if (offset < len) {
+        const sign = bytes[offset]!;
+        if (sign === 43 || sign === 45) offset++;
+      }
+      if (offset >= len) truncated();
+      const d0 = bytes[offset]!;
+      if (d0 < 48 || d0 > 57) invalid(offset);
+      offset++;
+      while (offset < len) {
+        const b = bytes[offset]!;
+        if (b >= 48 && b <= 57) offset++;
+        else break;
+      }
+    }
+  }
+  return offset;
+}
+
+function scanLiteralWhole(
+  bytes: Buffer,
+  at: number,
+  truncated: () => never,
+  invalid: (at: number, context: string) => never,
+): number {
+  const len = bytes.length;
+  const first = bytes[at]!;
+  let text: string;
+  if (first === 116) text = "true";
+  else if (first === 102) text = "false";
+  else if (first === 110) text = "null";
+  else return 0;
+  for (let i = 1; i < text.length; i++) {
+    const pos = at + i;
+    if (pos === len) truncated();
+    if (bytes[pos] !== text.charCodeAt(i)) {
+      invalid(pos, ` in literal ${text} (expecting '${text[i]}')`);
+    }
+  }
+  return text.length;
+}
+
+function mayBeArrayIndexKey(key: string): boolean {
+  if (key.length === 0) return false;
+  const c = key.charCodeAt(0);
+  return c >= 48 && c <= 57;
+}
 
 /** Reads exactly one value, preserving number spelling and refusing ambiguous properties. */
 export function parseStrict(
   input: string | Uint8Array,
-  options: { foldCase?: boolean } = {},
+  options: ParseStrictOptions = {},
 ): JSONValue {
-  const bytes = typeof input === "string" ? Buffer.from(input) : input;
-  const window = wholeInput(bytes);
+  const bytes = toBuffer(input);
+  const len = bytes.length;
+  const rejectSurrogates = options.rejectUnpairedSurrogates === true;
   let offset = 0;
-  let state: State = "top";
-  const tokenStack: State[] = [];
-  const fail = (message: string): never => {
+  let state = STATE_TOP;
+  const tokenStack: number[] = [];
+  const strFlags: StringScanFlags = { hasEscape: false, hasNonAscii: false };
+
+  function fail(message: string): never {
     throw new SyntaxError(message);
-  };
-  const space = () => {
-    while ([9, 10, 13, 32].includes(bytes[offset] ?? -1)) offset++;
-  };
-  const truncated = () => fail("unexpected EOF");
-  const invalid = (context: string, at = offset): never =>
-    fail(`invalid character ${quoteCharacter(bytes, at)}${context}`);
-  function tokenError(): never {
-    const contexts: Record<State, string> = {
-      top: " looking for beginning of value",
-      arrayStart: " looking for beginning of value",
-      arrayComma: " after array element",
-      objectStart: " looking for beginning of value",
-      objectColon: " after object key:value pair",
-      objectComma: " after object key:value pair",
-    };
-    return invalid(contexts[state]);
   }
-  function endValue() {
-    if (state === "arrayStart") state = "arrayComma";
-    else if (state === "objectColon") state = "objectComma";
+  function truncated(): never {
+    return fail("unexpected EOF");
   }
-  function string(): string {
+  function invalid(context: string, at = offset): never {
+    return fail(`invalid character ${quoteCharacter(bytes, at)}${context}`);
+  }
+
+  function space(): void {
+    while (offset < len) {
+      const b = bytes[offset]!;
+      if (b === 32 || b === 10 || b === 13 || b === 9) offset++;
+      else break;
+    }
+  }
+
+  function endValue(): void {
+    if (state === STATE_ARRAY_START) state = STATE_ARRAY_COMMA;
+    else if (state === STATE_OBJECT_COLON) state = STATE_OBJECT_COMMA;
+  }
+
+  function readString(): string {
     const start = offset;
-    offset = scanString(bytes, offset, window, truncated, fail);
-    return decodeString(bytes, start, offset);
+    offset = scanStringFast(bytes, offset, truncated, fail, strFlags);
+    return decodeScannedString(
+      bytes,
+      start,
+      offset,
+      strFlags.hasEscape,
+      strFlags.hasNonAscii,
+      rejectSurrogates,
+    );
   }
+
   function scalar(): JSONValue {
     const byte = bytes[offset]!;
-    if (byte === 34) return string();
-    const literal = scanLiteral(
-      bytes,
-      offset,
-      window,
-      truncated,
-      (at, context) => invalid(context, at),
-    );
-    if (literal) {
-      const [text, kind] = literal;
-      offset += text.length;
-      return kind === "null" ? null : text === "true";
+    if (byte === 34) return readString();
+    if (byte === 116 || byte === 102 || byte === 110) {
+      const litLen = scanLiteralWhole(bytes, offset, truncated, (at, ctx) =>
+        invalid(ctx, at),
+      );
+      offset += litLen;
+      return byte === 110 ? null : byte === 116;
     }
     if (byte === 45 || (byte >= 48 && byte <= 57)) {
       const start = offset;
-      offset = scanNumber(bytes, offset, window, truncated, (at) =>
+      offset = scanNumberWhole(bytes, offset, truncated, (at) =>
         invalid(" in numeric literal", at),
       );
       const value: JSONNumber = {
-        text: Buffer.from(bytes.subarray(start, offset)).toString("ascii"),
+        text: bytes.toString("latin1", start, offset),
       };
       numbers.add(value);
       return value;
     }
     return invalid(" looking for beginning of value");
   }
+
   function token(peeked = false): JSONValue | Delimiter {
     space();
-    if (offset === bytes.length)
-      fail(peeked ? "unexpected end of JSON input" : "EOF");
+    if (offset === len) fail(peeked ? "unexpected end of JSON input" : "EOF");
     const start = offset;
-    const delimiter =
-      bytes[offset] === 58 || bytes[offset] === 44 ? bytes[offset++] : 0;
+    const b0 = bytes[offset]!;
+    const delimiter = b0 === 58 || b0 === 44 ? (offset++, b0) : 0;
     space();
-    const next = bytes[offset];
+    const next = offset < len ? bytes[offset]! : -1;
     const expected =
-      state === "objectColon"
+      state === STATE_OBJECT_COLON
         ? 58
-        : (state === "objectComma" || state === "arrayComma") &&
+        : (state === STATE_OBJECT_COMMA || state === STATE_ARRAY_COMMA) &&
             next !== 93 &&
             next !== 125
           ? 44
@@ -153,116 +332,425 @@ export function parseStrict(
         expected === 58
           ? " after object key"
           : expected === 44
-            ? state === "arrayComma"
+            ? state === STATE_ARRAY_COMMA
               ? " after array element"
               : " after object key:value pair"
             : " looking for beginning of value",
       );
     }
-    if (offset === bytes.length)
-      fail(peeked ? "unexpected end of JSON input" : "EOF");
+    if (offset === len) fail(peeked ? "unexpected end of JSON input" : "EOF");
     const byte = bytes[offset]!;
-    const needsKey = state === "objectStart" || state === "objectComma";
+    const needsKey =
+      state === STATE_OBJECT_START || state === STATE_OBJECT_COMMA;
     if (byte === 91 || byte === 123) {
       if (needsKey) fail("object member name must be a string");
       offset++;
       tokenStack.push(state);
-      state = byte === 91 ? "arrayStart" : "objectStart";
-      return { delimiter: byte === 91 ? "[" : "{" };
+      state = byte === 91 ? STATE_ARRAY_START : STATE_OBJECT_START;
+      return byte === 91 ? DELIM_LBRACKET : DELIM_LBRACE;
     }
     if (byte === 93 || byte === 125) {
-      if (byte === 125 && state === "objectColon")
+      if (byte === 125 && state === STATE_OBJECT_COLON)
         fail("missing value after object key");
       if (
         byte === 93
-          ? state !== "arrayStart" && state !== "arrayComma"
-          : state !== "objectStart" && state !== "objectComma"
+          ? state !== STATE_ARRAY_START && state !== STATE_ARRAY_COMMA
+          : state !== STATE_OBJECT_START && state !== STATE_OBJECT_COMMA
       )
-        tokenError();
+        invalid(stateErrorContext[state]!);
       offset++;
       state = tokenStack.pop()!;
       endValue();
-      return { delimiter: byte === 93 ? "]" : "}" };
+      return byte === 93 ? DELIM_RBRACKET : DELIM_RBRACE;
     }
     if (byte === 34 && needsKey) {
-      const key = string();
-      state = "objectColon";
+      const key = readString();
+      state = STATE_OBJECT_COLON;
       return key;
     }
-    const value = scalar();
+    const val = scalar();
     if (needsKey) fail("object member name must be a string");
     endValue();
-    return value;
+    return val;
   }
 
   type Frame = {
     node: JSONValue[] | { [key: string]: JSONValue };
     array: boolean;
     fold: boolean;
-    parent: string;
-    seen: Set<string>;
+    parentIsEvidenceParent: boolean;
+    seen: Set<string> | null;
+    order: string[] | null;
   };
   const frames: Frame[] = [];
-  function value(fold: boolean, parent: string, peeked = false): JSONValue {
+
+  function value(
+    fold: boolean,
+    parentIsEvidenceParent: boolean,
+    peeked = false,
+  ): JSONValue {
     const next = token(peeked);
-    if (next === null || typeof next !== "object" || isJSONNumber(next))
-      return next as JSONValue;
-    const delimiter = (next as Delimiter).delimiter;
-    if (delimiter !== "[" && delimiter !== "{")
-      return fail(`unexpected JSON delimiter ${quoteDiagnostic(delimiter)}`);
+    if (!isDelimiter(next)) return next;
+    if (next !== DELIM_LBRACKET && next !== DELIM_LBRACE) {
+      return fail(
+        `unexpected JSON delimiter ${quoteDiagnostic(next.delimiter)}`,
+      );
+    }
     if (frames.length >= 10000) fail("exceeded max depth");
-    const array = delimiter === "[";
+    const array = next === DELIM_LBRACKET;
     const node = array ? [] : {};
-    if (!array) sourceOrder.set(node, []);
-    frames.push({ node, array, fold, parent, seen: new Set() });
+    // Non-folded objects check duplicates directly via Object.hasOwn(node, name),
+    // and key order is only recorded lazily if a numeric/array-index key appears.
+    frames.push({
+      node,
+      array,
+      fold,
+      parentIsEvidenceParent,
+      seen: !array && fold ? new Set() : null,
+      order: null,
+    });
     return node;
   }
-  const result = value(options.foldCase ?? true, "");
-  while (frames.length) {
+
+  const result = value(options.foldCase ?? true, false);
+  while (frames.length > 0) {
     const frame = frames[frames.length - 1]!;
     space();
-    if (
-      offset === bytes.length ||
-      bytes[offset] === 93 ||
-      bytes[offset] === 125
-    ) {
+    if (offset === len || bytes[offset] === 93 || bytes[offset] === 125) {
       token(true);
+      if (frame.order !== null) sourceOrder.set(frame.node, frame.order);
       frames.pop();
       continue;
     }
     if (frame.array) {
-      (frame.node as JSONValue[]).push(value(frame.fold, frame.parent, true));
+      (frame.node as JSONValue[]).push(
+        value(frame.fold, frame.parentIsEvidenceParent, true),
+      );
       continue;
     }
     const key = token(true);
     if (typeof key !== "string") fail("expected JSON property name");
-    const name = key as string;
-    const folded = frame.fold ? simpleFoldKey(name) : name;
-    if (frame.seen.has(folded))
+    const name = key;
+    const obj = frame.node as { [key: string]: JSONValue };
+    let childFold = false;
+    let childIsEvidenceParent = false;
+    if (frame.fold) {
+      const seen = frame.seen!;
+      const folded = simpleFoldKey(name);
+      if (seen.has(folded))
+        fail(`duplicate JSON property ${quoteDiagnostic(name)}`);
+      seen.add(folded);
+      childFold =
+        structChildren.has(folded) ||
+        (folded === evidenceKey && frame.parentIsEvidenceParent);
+      childIsEvidenceParent = childFold && evidenceParents.has(folded);
+    } else if (Object.hasOwn(obj, name)) {
       fail(`duplicate JSON property ${quoteDiagnostic(name)}`);
-    frame.seen.add(folded);
-    const keyFold = simpleFoldKey(name);
-    const childFold =
-      frame.fold &&
-      (structChildren.has(keyFold) ||
-        (keyFold === evidenceKey &&
-          evidenceParents.has(simpleFoldKey(frame.parent))));
-    const child = value(childFold, name);
-    Object.defineProperty(frame.node, name, {
-      value: child,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-    sourceOrder.get(frame.node)!.push(name);
+    }
+    const child = value(childFold, childIsEvidenceParent);
+    if (frame.order === null && mayBeArrayIndexKey(name)) {
+      frame.order = Object.keys(obj);
+    }
+    if (name === "__proto__") {
+      Object.defineProperty(obj, name, {
+        value: child,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    } else {
+      obj[name] = child;
+    }
+    if (frame.order !== null) frame.order.push(name);
   }
   space();
-  if (offset < bytes.length) {
+  if (offset < len) {
     // The duplicate guard requests one token, not a second complete value.
     token();
     fail("expected exactly one JSON value");
   }
   return result;
+}
+
+/**
+ * Single-pass strict parser that retains exact `[start, end)` byte spans and
+ * decoded values on every node, preserving source order and duplicate-key
+ * diagnostics without requiring a second scan.
+ */
+export function parseStrictSpanned(
+  input: string | Uint8Array,
+  options: ParseStrictOptions = {},
+): { bytes: Buffer; root: StrictNode } {
+  const bytes = toBuffer(input);
+  const len = bytes.length;
+  const rejectSurrogates = options.rejectUnpairedSurrogates === true;
+  let offset = 0;
+  let state = STATE_TOP;
+  const tokenStack: number[] = [];
+  const strFlags: StringScanFlags = { hasEscape: false, hasNonAscii: false };
+  let tokenStart = 0;
+
+  function fail(message: string): never {
+    throw new SyntaxError(message);
+  }
+  function truncated(): never {
+    return fail("unexpected EOF");
+  }
+  function invalid(context: string, at = offset): never {
+    return fail(`invalid character ${quoteCharacter(bytes, at)}${context}`);
+  }
+
+  function space(): void {
+    while (offset < len) {
+      const b = bytes[offset]!;
+      if (b === 32 || b === 10 || b === 13 || b === 9) offset++;
+      else break;
+    }
+  }
+
+  function endValue(): void {
+    if (state === STATE_ARRAY_START) state = STATE_ARRAY_COMMA;
+    else if (state === STATE_OBJECT_COLON) state = STATE_OBJECT_COMMA;
+  }
+
+  function readString(): string {
+    const start = offset;
+    offset = scanStringFast(bytes, offset, truncated, fail, strFlags);
+    return decodeScannedString(
+      bytes,
+      start,
+      offset,
+      strFlags.hasEscape,
+      strFlags.hasNonAscii,
+      rejectSurrogates,
+    );
+  }
+
+  type TokenResult = StrictNode | Delimiter;
+
+  function token(peeked = false): TokenResult {
+    space();
+    if (offset === len) fail(peeked ? "unexpected end of JSON input" : "EOF");
+    const start = offset;
+    const b0 = bytes[offset]!;
+    const delimiter = b0 === 58 || b0 === 44 ? (offset++, b0) : 0;
+    space();
+    const next = offset < len ? bytes[offset]! : -1;
+    const expected =
+      state === STATE_OBJECT_COLON
+        ? 58
+        : (state === STATE_OBJECT_COMMA || state === STATE_ARRAY_COMMA) &&
+            next !== 93 &&
+            next !== 125
+          ? 44
+          : 0;
+    if (delimiter !== expected) {
+      offset = start;
+      invalid(
+        expected === 58
+          ? " after object key"
+          : expected === 44
+            ? state === STATE_ARRAY_COMMA
+              ? " after array element"
+              : " after object key:value pair"
+            : " looking for beginning of value",
+      );
+    }
+    if (offset === len) fail(peeked ? "unexpected end of JSON input" : "EOF");
+    tokenStart = offset;
+    const byte = bytes[offset]!;
+    const needsKey =
+      state === STATE_OBJECT_START || state === STATE_OBJECT_COMMA;
+    if (byte === 91 || byte === 123) {
+      if (needsKey) fail("object member name must be a string");
+      offset++;
+      tokenStack.push(state);
+      state = byte === 91 ? STATE_ARRAY_START : STATE_OBJECT_START;
+      return byte === 91 ? DELIM_LBRACKET : DELIM_LBRACE;
+    }
+    if (byte === 93 || byte === 125) {
+      if (byte === 125 && state === STATE_OBJECT_COLON)
+        fail("missing value after object key");
+      if (
+        byte === 93
+          ? state !== STATE_ARRAY_START && state !== STATE_ARRAY_COMMA
+          : state !== STATE_OBJECT_START && state !== STATE_OBJECT_COMMA
+      )
+        invalid(stateErrorContext[state]!);
+      offset++;
+      state = tokenStack.pop()!;
+      endValue();
+      return byte === 93 ? DELIM_RBRACKET : DELIM_RBRACE;
+    }
+    if (byte === 34) {
+      const value = readString();
+      const node: StrictNode = {
+        kind: "string",
+        value,
+        start: tokenStart,
+        end: offset,
+        ascii: !strFlags.hasNonAscii,
+      };
+      if (needsKey) {
+        state = STATE_OBJECT_COLON;
+        return node;
+      }
+      endValue();
+      return node;
+    }
+    if (needsKey) {
+      // Validate scalar first to match parseStrict's error precedence before key refusal.
+      if (byte === 116 || byte === 102 || byte === 110) {
+        offset += scanLiteralWhole(bytes, offset, truncated, (at, ctx) =>
+          invalid(ctx, at),
+        );
+      } else if (byte === 45 || (byte >= 48 && byte <= 57)) {
+        offset = scanNumberWhole(bytes, offset, truncated, (at) =>
+          invalid(" in numeric literal", at),
+        );
+      } else {
+        invalid(" looking for beginning of value");
+      }
+      fail("object member name must be a string");
+    }
+    if (byte === 116 || byte === 102 || byte === 110) {
+      const litLen = scanLiteralWhole(bytes, offset, truncated, (at, ctx) =>
+        invalid(ctx, at),
+      );
+      offset += litLen;
+      endValue();
+      return byte === 110
+        ? { kind: "null", start: tokenStart, end: offset, ascii: true }
+        : {
+            kind: "bool",
+            value: byte === 116,
+            start: tokenStart,
+            end: offset,
+            ascii: true,
+          };
+    }
+    if (byte === 45 || (byte >= 48 && byte <= 57)) {
+      offset = scanNumberWhole(bytes, offset, truncated, (at) =>
+        invalid(" in numeric literal", at),
+      );
+      endValue();
+      return {
+        kind: "number",
+        text: bytes.toString("latin1", tokenStart, offset),
+        start: tokenStart,
+        end: offset,
+        ascii: true,
+      };
+    }
+    return invalid(" looking for beginning of value");
+  }
+
+  type MutableContainer =
+    | {
+        kind: "array";
+        items: StrictNode[];
+        start: number;
+        end: number;
+        ascii: boolean;
+      }
+    | {
+        kind: "object";
+        entries: [string, StrictNode][];
+        start: number;
+        end: number;
+        ascii: boolean;
+      };
+  type Frame = {
+    node: MutableContainer;
+    fold: boolean;
+    parentIsEvidenceParent: boolean;
+    seen: Set<string> | null;
+  };
+  const frames: Frame[] = [];
+
+  function value(
+    fold: boolean,
+    parentIsEvidenceParent: boolean,
+    peeked = false,
+  ): StrictNode {
+    const next = token(peeked);
+    if (!isDelimiter(next)) return next;
+    if (next !== DELIM_LBRACKET && next !== DELIM_LBRACE) {
+      return fail(
+        `unexpected JSON delimiter ${quoteDiagnostic(next.delimiter)}`,
+      );
+    }
+    if (frames.length >= 10000) fail("exceeded max depth");
+    const isArray = next === DELIM_LBRACKET;
+    const node: MutableContainer = isArray
+      ? {
+          kind: "array",
+          items: [],
+          start: tokenStart,
+          end: tokenStart,
+          ascii: true,
+        }
+      : {
+          kind: "object",
+          entries: [],
+          start: tokenStart,
+          end: tokenStart,
+          ascii: true,
+        };
+    frames.push({
+      node,
+      fold,
+      parentIsEvidenceParent,
+      seen: isArray ? null : new Set(),
+    });
+    return node;
+  }
+
+  const root = value(options.foldCase ?? true, false);
+  while (frames.length > 0) {
+    const frame = frames[frames.length - 1]!;
+    space();
+    if (offset === len || bytes[offset] === 93 || bytes[offset] === 125) {
+      token(true);
+      frame.node.end = offset;
+      frames.pop();
+      if (frames.length > 0 && !frame.node.ascii) {
+        frames[frames.length - 1]!.node.ascii = false;
+      }
+      continue;
+    }
+    if (frame.node.kind === "array") {
+      const child = value(frame.fold, frame.parentIsEvidenceParent, true);
+      if (!child.ascii) frame.node.ascii = false;
+      frame.node.items.push(child);
+      continue;
+    }
+    const keyToken = token(true);
+    if (isDelimiter(keyToken) || keyToken.kind !== "string") {
+      fail("expected JSON property name");
+    }
+    if (!keyToken.ascii) frame.node.ascii = false;
+    const name = keyToken.value;
+    const seen = frame.seen!;
+    const folded = frame.fold ? simpleFoldKey(name) : name;
+    if (seen.has(folded))
+      fail(`duplicate JSON property ${quoteDiagnostic(name)}`);
+    seen.add(folded);
+    const childFold =
+      frame.fold &&
+      (structChildren.has(folded) ||
+        (folded === evidenceKey && frame.parentIsEvidenceParent));
+    const childIsEvidenceParent = childFold && evidenceParents.has(folded);
+    const child = value(childFold, childIsEvidenceParent);
+    if (!child.ascii) frame.node.ascii = false;
+    frame.node.entries.push([name, child]);
+  }
+  space();
+  if (offset < len) {
+    token();
+    fail("expected exactly one JSON value");
+  }
+  return { bytes, root };
 }
 
 /** Returns the duplicate guard's diagnostic, or null for unambiguous JSON. */
@@ -277,6 +765,8 @@ export function rejectDuplicateProperties(
   }
 }
 
+const foldedAllowedCache = new WeakMap<readonly string[], Set<string>>();
+
 /** Rejects fields outside a fixed object shape using decoder diagnostics. */
 export function requireFields(
   node: JSONValue,
@@ -290,7 +780,11 @@ export function requireFields(
     isJSONNumber(node)
   )
     throw new TypeError(`${context}: expected JSON object`);
-  const names = new Set(allowed.map(simpleFoldKey));
+  let names = foldedAllowedCache.get(allowed);
+  if (names === undefined) {
+    names = new Set(allowed.map(simpleFoldKey));
+    foldedAllowedCache.set(allowed, names);
+  }
   for (const [key] of entriesInSourceOrder(node))
     if (!names.has(simpleFoldKey(key)))
       throw new Error(`json: unknown field ${quoteDiagnostic(key)}`);

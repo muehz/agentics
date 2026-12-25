@@ -1,13 +1,16 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
+import { UnpairedSurrogateError } from "../encoding/json-lex.ts";
 import { parseStrict, type JSONValue } from "../encoding/json-read.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { readOpenedFileBounded } from "../storage/read.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 
 const limit = 16 * 1024 * 1024;
+const loneSurrogatePattern = /[\ud800-\udfff]/u;
 
 class InputError extends Error {}
 
@@ -23,34 +26,35 @@ export interface QualityInput {
 }
 
 function decode(bytes: Buffer, label: string) {
-  let text: string;
+  if (!isUtf8(bytes)) throw new InputError(`${label}: invalid UTF-8`);
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
-  } catch {
-    throw new InputError(`${label}: invalid UTF-8`);
-  }
-  try {
-    // Check keys and values before parseStrict replaces unpaired escapes.
-    // In Unicode mode a valid pair is one code point outside this range.
-    const surrogate = /[\ud800-\udfff]/u;
-    JSON.parse(text, (key, value: unknown) => {
-      if (
-        surrogate.test(key) ||
-        (typeof value === "string" && surrogate.test(value))
-      )
-        throw new InputError(`${label}: unpaired surrogate`);
-      return value;
+    return parseStrict(bytes, {
+      foldCase: false,
+      rejectUnpairedSurrogates: true,
     });
-    return parseStrict(bytes, { foldCase: false });
   } catch (error) {
-    if (error instanceof InputError) throw error;
-    if (
+    const isSurrogate = error instanceof UnpairedSurrogateError;
+    const isDuplicate =
       error instanceof SyntaxError &&
-      error.message.startsWith("duplicate JSON property ")
-    )
+      error.message.startsWith("duplicate JSON property ");
+    if (isSurrogate || isDuplicate) {
+      // Preserve exact precedence on error paths: invalid syntax > unpaired surrogate > duplicate key.
+      try {
+        JSON.parse(bytes.toString("utf8"), (key, value: unknown) => {
+          if (
+            loneSurrogatePattern.test(key) ||
+            (typeof value === "string" && loneSurrogatePattern.test(value))
+          )
+            throw new InputError(`${label}: unpaired surrogate`);
+          return value;
+        });
+      } catch (inner) {
+        if (inner instanceof InputError) throw inner;
+        throw new InputError(`${label}: invalid JSON`);
+      }
+      if (isSurrogate) throw new InputError(`${label}: unpaired surrogate`);
       throw new InputError(`${label}: duplicate JSON property`);
+    }
     throw new InputError(`${label}: invalid JSON`);
   }
 }
