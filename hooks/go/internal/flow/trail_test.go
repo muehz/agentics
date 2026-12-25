@@ -14,6 +14,7 @@ func rowCells(line string) stateRow { return stateRow(strings.Split(line, "\t"))
 // the flow's key, at most one patch-id=, which must be that commit's own, and
 // slice= tags. patchID runs only for a row the ledger already records.
 func TestTrailCommitAttested(t *testing.T) {
+	t.Parallel()
 	const (
 		key     = "docs/specs/2026-11/feature-c"
 		sha     = "0123456789abcdef0123456789abcdef01234567"
@@ -70,6 +71,7 @@ func TestTrailCommitAttested(t *testing.T) {
 // for a trail that asks every question that needs it, an empty answer kept as
 // the answer, and none for a trail that asks only for its invalid: lines.
 func TestTrailReadsTheLedgerOnce(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, dir, "plan.md", "# Plan\n\n## Standing orders\n\n1. Keep the API stable.\n\n## Divergences\n\n- **d1** — added `other/x.txt`.\n")
 	orders, _ := artifactEntries(dir, "plan.md", standingOrdersHeading)

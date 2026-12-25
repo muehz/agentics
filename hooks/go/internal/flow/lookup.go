@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 func (p *program) workRoot() string {
@@ -33,26 +34,29 @@ type listedFlow struct {
 }
 
 // allFlows lists the flows of both stores, the local one in the common Git
-// directory common. A local-store folder outside the mapped shape is left out,
-// since locateFlow would not map its logical folder back to it.
-func (p *program) allFlows(top, common string) []listedFlow {
+// directory common, along with the state.tsv file stamps observed while
+// scanning. A local-store folder outside the mapped shape is left out, since
+// locateFlow would not map its logical folder back to it.
+func (p *program) allFlows(top, common string) ([]listedFlow, map[string]fileStamp) {
+	stamps := make(map[string]fileStamp)
 	var flows []listedFlow
-	for _, dir := range monthlyFlows(p.rootPath(top)) {
+	for _, dir := range monthlyFlows(p.rootPath(top), stamps) {
 		flows = append(flows, listedFlow{relativeFlow(top, dir), storedFolder{dir, storageCommitted}})
 	}
 	if store := localDirIn(common, p.workRootName()); store != "" {
-		for _, dir := range monthlyFlows(store) {
+		for _, dir := range monthlyFlows(store, stamps) {
 			logical := p.workRootName() + "/" + filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir)
 			if p.mappedShape(logical) {
 				flows = append(flows, listedFlow{logical, storedFolder{dir, storageLocal}})
 			}
 		}
 	}
-	return flows
+	return flows, stamps
 }
 
-// monthlyFlows returns the folders two levels below root that hold a flow.
-func monthlyFlows(root string) []string {
+// monthlyFlows returns the folders two levels below root that hold a flow and
+// records each state.tsv file stamp in stamps when non-nil.
+func monthlyFlows(root string, stamps map[string]fileStamp) []string {
 	var flows []string
 	months, _ := os.ReadDir(root)
 	for _, month := range months {
@@ -65,8 +69,15 @@ func monthlyFlows(root string) []string {
 				continue
 			}
 			folder := root + "/" + month.Name() + "/" + name.Name()
-			if holdsFlow(folder) {
+			file := filepath.Join(folder, "state.tsv")
+			info, err := os.Stat(file)
+			if err == nil && info.Mode().IsRegular() {
 				flows = append(flows, folder)
+				if stamps != nil {
+					if abs, absErr := filepath.Abs(file); absErr == nil {
+						stamps[filepath.Clean(abs)] = fileStamp{info.Size(), info.ModTime().UnixNano()}
+					}
+				}
 			}
 		}
 	}
@@ -214,12 +225,12 @@ func (p *program) lookupFlow() lookup {
 		return lookup{}
 	}
 	common := p.repo.common()
-	flows := p.allFlows(top, common)
+	flows, knownStamps := p.allFlows(top, common)
 	stored := make([]storedFolder, len(flows))
 	for i, flow := range flows {
 		stored[i] = flow.storedFolder
 	}
-	openDir := p.openFlows(top, common, stored)
+	openDir := p.openFlows(top, common, stored, knownStamps)
 	open := func(flow listedFlow) bool { return openDir(flow.dir) }
 	var matches []string
 	best := ""
@@ -228,7 +239,7 @@ func (p *program) lookupFlow() lookup {
 		if !open(flow) {
 			continue
 		}
-		stamp := bindTS(filepath.Join(flow.dir, "state.tsv"), branch)
+		stamp := bindTSInRows(p.cachedRows(filepath.Join(flow.dir, "state.tsv")), branch)
 		if stamp > best {
 			best, matches = stamp, nil
 		}
@@ -246,7 +257,7 @@ func (p *program) lookupFlow() lookup {
 		if found, ok := settled(p.pickOne(p.changedOnDefault(top, flows, open))); ok {
 			return found
 		}
-		found, _ := settled(p.pickOne(unboundLocal(flows, open)))
+		found, _ := settled(p.pickOne(p.unboundLocal(flows, open)))
 		return found
 	}
 
@@ -258,10 +269,37 @@ func (p *program) lookupFlow() lookup {
 	if fork == "" {
 		fork = tip
 	}
+	sameAsTip := fork == tip
+	if !sameAsTip {
+		if tipSHA := p.repo.refSHA(tip); tipSHA != "" && fork == tipSHA {
+			sameAsTip = true
+		}
+	}
 	pathspec := p.workRoot() + "/*/*/state.tsv"
-	untracked := gitText(top, "ls-files", "--others", "--exclude-standard", "--", pathspec)
-	tipPaths := pathSet(gitText(top, "diff", "--name-only", "--diff-filter=AM", tip, "--", pathspec) + "\n" + untracked)
-	forkPaths := pathSet(gitText(top, "diff", "--name-only", "--diff-filter=AM", fork, "--", pathspec) + "\n" + untracked)
+	var untracked, tipDiff, forkDiff string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		untracked = gitText(top, "ls-files", "--others", "--exclude-standard", "--", pathspec)
+	}()
+	go func() {
+		defer wg.Done()
+		tipDiff = gitText(top, "diff", "--name-only", "--diff-filter=AM", tip, "--", pathspec)
+	}()
+	if !sameAsTip {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			forkDiff = gitText(top, "diff", "--name-only", "--diff-filter=AM", fork, "--", pathspec)
+		}()
+	}
+	wg.Wait()
+	tipPaths := pathSet(tipDiff + "\n" + untracked)
+	forkPaths := tipPaths
+	if !sameAsTip {
+		forkPaths = pathSet(forkDiff + "\n" + untracked)
+	}
 	var changed []string
 	for path := range tipPaths {
 		if forkPaths[path] && !strings.Contains(path, "/temp/") {
@@ -301,13 +339,13 @@ func (p *program) changedOnDefault(top string, flows []listedFlow, open func(lis
 // flow's work apart on the default branch, so only a flow nobody has bound or
 // approved is taken as the one being started; with two candidates, or once an
 // approval exists, the caller must name the folder.
-func unboundLocal(flows []listedFlow, open func(listedFlow) bool) []string {
+func (p *program) unboundLocal(flows []listedFlow, open func(listedFlow) bool) []string {
 	found, approved, count := "", false, 0
 	for _, flow := range flows {
 		if flow.store != storageLocal || !open(flow) {
 			continue
 		}
-		rows := rowsOf(filepath.Join(flow.dir, "state.tsv"))
+		rows := p.cachedRows(filepath.Join(flow.dir, "state.tsv"))
 		if slices.ContainsFunc(rows, func(row stateRow) bool { return row[3] == "bind" }) {
 			continue
 		}

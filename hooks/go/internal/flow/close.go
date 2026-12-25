@@ -18,9 +18,9 @@ import (
 // unchanged is closed unread. Each listed flow is decided once, so the filter
 // may be asked about it again at no cost. common is the repository's common
 // Git directory, which holds the cache.
-func (p *program) openFlows(top, common string, flows []storedFolder) func(folder string) bool {
-	cache := loadClosedCache(common)
-	open := p.openSet(top, flows, cache)
+func (p *program) openFlows(top, common string, flows []storedFolder, knownStamps map[string]fileStamp) func(folder string) bool {
+	cache := loadClosedCache(common, knownStamps)
+	open := p.openSet(top, flows, cache, knownStamps)
 	return func(folder string) bool {
 		key := relativeFlow(top, folder)
 		if verdict, known := open[key]; known {
@@ -28,7 +28,7 @@ func (p *program) openFlows(top, common string, flows []storedFolder) func(folde
 		}
 		// The branch diff can name a state.tsv deeper than allFlows lists; it is
 		// decided on its own rather than widening the batch for every lookup.
-		return p.openSet(top, []storedFolder{{folder, storageCommitted}}, cache)[key]
+		return p.openSet(top, []storedFolder{{folder, storageCommitted}}, cache, knownStamps)[key]
 	}
 }
 
@@ -37,7 +37,7 @@ func (p *program) openFlows(top, common string, flows []storedFolder) func(folde
 // reads every default-tip copy, and a flow cache records is neither read nor
 // asked for, so that neither the number of Git processes nor the number of
 // state.tsv reads grows with the number of closed work folders.
-func (p *program) openSet(top string, flows []storedFolder, cache *closedCache) map[string]bool {
+func (p *program) openSet(top string, flows []storedFolder, cache *closedCache, knownStamps map[string]fileStamp) map[string]bool {
 	defer cache.save()
 	open := make(map[string]bool, len(flows))
 	working := make(map[string][]stateRow)
@@ -51,13 +51,26 @@ func (p *program) openSet(top string, flows []storedFolder, cache *closedCache) 
 	for _, flow := range flows {
 		key := relativeFlow(top, flow.dir)
 		file := filepath.Join(flow.dir, "state.tsv")
-		abs, stamp, ok := stampOf(file)
+		var abs string
+		var stamp fileStamp
+		var ok bool
+		if knownStamps != nil {
+			if a, err := filepath.Abs(file); err == nil {
+				a = filepath.Clean(a)
+				if s, found := knownStamps[a]; found {
+					abs, stamp, ok = a, s, true
+				}
+			}
+		}
+		if !ok {
+			abs, stamp, ok = stampOf(file)
+		}
 		if ok && cache.closed(abs, stamp) {
 			open[key] = false
 			continue
 		}
 		stamps[key] = stamped{abs, stamp, ok}
-		rows := rowsOf(file)
+		rows := p.cachedRows(file)
 		open[key] = openRows(rows)
 		if open[key] && flow.store != storageLocal {
 			working[key] = rows
@@ -69,8 +82,11 @@ func (p *program) openSet(top string, flows []storedFolder, cache *closedCache) 
 			cache.record(abs, stamp)
 		}
 	}
+	if len(keys) == 0 {
+		return open
+	}
 	ref := p.repo.defaultRef()
-	if ref == "" || len(keys) == 0 {
+	if ref == "" {
 		return open
 	}
 	tips := tipCopies(top, ref, keys)
@@ -80,6 +96,11 @@ func (p *program) openSet(top string, flows []storedFolder, cache *closedCache) 
 			if s := stamps[key]; s.ok {
 				cache.record(s.abs, s.stamp)
 			}
+		} else {
+			if p.notClosedByMerge == nil {
+				p.notClosedByMerge = make(map[string]bool)
+			}
+			p.notClosedByMerge[key] = true
 		}
 	}
 	return open

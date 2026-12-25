@@ -53,19 +53,28 @@ type locatedFlow struct {
 func (p *program) locateFlow(folder string) (locatedFlow, error) {
 	top, root := p.repo.top(), p.repo.root()
 	loc := locatedFlow{given: folder, root: root, dir: flowFolder(root, folder)}
-	loc.rel, loc.inside = repoRelative(top, root, folder)
+	target := loc.dir
+	if abs, err := filepath.Abs(target); err == nil {
+		target = abs
+	}
+	resolvedTarget := resolvedPath(target)
+	if top != "" {
+		resolvedDir := resolvedTarget
+		if target != loc.dir {
+			resolvedDir = resolvedPath(loc.dir)
+		}
+		if rel, err := filepath.Rel(p.repo.resolvedTop(), resolvedDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			loc.rel, loc.inside = filepath.ToSlash(rel), true
+		}
+	}
 	loc.logical, loc.ledgerKey = folder, loc.rel
 	if loc.inside {
 		loc.logical = loc.rel
 	} else {
-		path := loc.dir
-		if abs, err := filepath.Abs(path); err == nil {
-			path = abs
-		}
-		loc.ledgerKey = filepath.ToSlash(filepath.Clean(resolvedPath(path)))
+		loc.ledgerKey = filepath.ToSlash(filepath.Clean(resolvedTarget))
 	}
 	loc.unassigned = loc.inside && !filepath.IsAbs(folder) && loc.rel == p.unassignedName()
-	stored, err := p.storeOf(loc)
+	stored, err := p.storeOf(loc, target, resolvedTarget)
 	if err != nil {
 		return loc, err
 	}
@@ -77,9 +86,9 @@ func (p *program) locateFlow(folder string) (locatedFlow, error) {
 }
 
 // storeOf returns the store a write to the located folder goes to.
-func (p *program) storeOf(loc locatedFlow) (storedFolder, error) {
+func (p *program) storeOf(loc locatedFlow, absTarget, resolvedTarget string) (storedFolder, error) {
 	common := p.repo.common()
-	if err := insideStore(common, loc.root, loc.given); err != nil {
+	if err := insideStore(common, p.repo.resolvedCommon(), loc.given, absTarget, resolvedTarget); err != nil {
 		return storedFolder{}, err
 	}
 	given := storedFolder{loc.dir, storageCommitted}
@@ -124,37 +133,18 @@ func flowFolder(root, folder string) string {
 	return filepath.Join(root, folder)
 }
 
-// repoRelative returns the path of a flow folder relative to the repository
-// root top with forward slashes, and false when the folder lies outside it.
-// Both paths are compared with their symlinks resolved, so that a folder named
-// through a link into the repository counts as inside.
-func repoRelative(top, root, folder string) (string, bool) {
-	if top == "" {
-		return "", false
-	}
-	rel, err := filepath.Rel(resolvedPath(filepath.FromSlash(top)), resolvedPath(flowFolder(root, folder)))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", false
-	}
-	return filepath.ToSlash(rel), true
-}
-
 // insideStore refuses a folder that names a directory inside the local store
 // of common, such as one flow path printed. Used as given, it would read as a
 // committed flow, key the ledger by its store path and run Git inside the
 // store. Both the folder as given and its symlink-resolved form are compared,
 // because a folder not created yet cannot be resolved.
-func insideStore(common, root, folder string) error {
+func insideStore(common, resolvedCommon, folder, absTarget, resolvedTarget string) error {
 	if common == "" {
 		return nil
 	}
-	target := flowFolder(root, folder)
-	if abs, err := filepath.Abs(target); err == nil {
-		target = abs
-	}
 	pairs := [][2]string{
-		{localDirIn(common, ""), filepath.Clean(target)},
-		{localDirIn(resolvedPath(common), ""), resolvedPath(target)},
+		{localDirIn(common, ""), filepath.Clean(absTarget)},
+		{localDirIn(resolvedCommon, ""), resolvedTarget},
 	}
 	for _, pair := range pairs {
 		rel, err := filepath.Rel(pair[0], pair[1])

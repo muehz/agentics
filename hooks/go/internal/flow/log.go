@@ -22,7 +22,7 @@ func (p *program) sliceTagged(dir string, cell evidenceCell) (string, error) {
 	if branch == "" {
 		return evidence, nil
 	}
-	want := boundSlices(rowsOf(filepath.Join(dir, "state.tsv")), branch)
+	want := boundSlices(p.cachedRows(filepath.Join(dir, "state.tsv")), branch)
 	if want == "" {
 		return evidence, nil
 	}
@@ -46,13 +46,12 @@ func (p *program) sliceTagged(dir string, cell evidenceCell) (string, error) {
 // empty one. A bare auto names HEAD, and when HEAD changes only the flow's
 // work folder the row would name a commit that holds no work, so it is
 // refused; auto:<sha> names its commit on purpose and is kept.
-func (p *program) commitEvidence(loc locatedFlow, evidence, sha string) (string, error) {
+func (p *program) commitEvidence(loc locatedFlow, evidence, sha string, merge bool, paths []string) (string, error) {
 	stored := "commit=" + sha
-	if isMergeCommit(p.dir, sha) {
+	if merge {
 		return stored, nil
 	}
-	paths, ok := changedPaths(p.dir, sha)
-	if ok && len(paths) == 0 {
+	if len(paths) == 0 {
 		return "", invalidCell("evidence", evidence, "the commit changes nothing, so it has no patch-id")
 	}
 	if evidence == "auto" {
@@ -127,16 +126,35 @@ func (p *program) resolveVerify(target, status, evidence string) error {
 	named := []struct{ key, value string }{
 		{"commit", parsed.commit}, {"base", parsed.base}, {"head", parsed.head}, {"integrated", parsed.integrated},
 	}
-	full := map[string]string{}
+	var active []struct{ key, value string }
+	var input strings.Builder
 	for _, pair := range named {
 		if pair.value == "" {
 			continue
 		}
-		sha := gitText(p.dir, "rev-parse", "--verify", "--quiet", pair.value+"^{commit}")
-		if sha == "" {
+		active = append(active, pair)
+		input.WriteString(pair.value + "^{commit}\n")
+	}
+	checkMerge := (parsed.form == formCommit || parsed.form == formIntegrated) && parsed.commit != ""
+	if checkMerge {
+		input.WriteString(parsed.commit + "^2\n")
+	}
+	var answers []string
+	if input.Len() > 0 {
+		if out, err := runGit(p.dir, []byte(input.String()), "cat-file", "--batch-check=%(objectname) %(objecttype)"); err == nil {
+			answers = strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n")
+		}
+	}
+	full := make(map[string]string, len(active))
+	for i, pair := range active {
+		if i >= len(answers) {
 			return refuse(pair.key + " " + pair.value + " does not resolve to a commit")
 		}
-		full[pair.key] = sha
+		fields := strings.Fields(answers[i])
+		if len(fields) != 2 || fields[1] != "commit" {
+			return refuse(pair.key + " " + pair.value + " does not resolve to a commit")
+		}
+		full[pair.key] = fields[0]
 	}
 	if parsed.form != formCommit && parsed.form != formIntegrated {
 		return nil
@@ -144,7 +162,12 @@ func (p *program) resolveVerify(target, status, evidence string) error {
 	sha := full["commit"]
 	// The merge test comes first, so a patch-id on a merge is reported as
 	// such rather than as a mismatch with a patch-id no merge has.
-	if isMergeCommit(p.dir, sha) {
+	isMerge := false
+	if checkMerge && len(active) < len(answers) {
+		fields := strings.Fields(answers[len(active)])
+		isMerge = len(fields) == 2 && fields[1] == "commit"
+	}
+	if isMerge {
 		if parsed.patchID != "" {
 			return refuse("commit " + parsed.commit + " is a merge, which has no patch-id")
 		}
@@ -272,15 +295,15 @@ func (p *program) log(args []string) int {
 			if evidence != "auto" {
 				revision = strings.TrimPrefix(evidence, "auto:")
 			}
-			sha := gitText(p.dir, "rev-parse", "--verify", revision+"^{commit}")
-			if sha == "" {
+			sha, merge, paths, ok := inspectCommit(p.dir, revision)
+			if !ok {
 				reason := "no such commit to verify against"
 				if values[1] == "commit" {
 					reason = "no such commit to account for"
 				}
 				return reject(invalidCell("evidence", evidence, reason))
 			}
-			values[5], err = p.commitEvidence(loc, evidence, sha)
+			values[5], err = p.commitEvidence(loc, evidence, sha, merge, paths)
 			if err != nil {
 				return reject(err)
 			}
@@ -289,7 +312,7 @@ func (p *program) log(args []string) int {
 		}
 	}
 	if hasEntry {
-		if entryArg != "last" && !evidenceRound().MatchString(entryArg) {
+		if entryArg != "last" && !isPositiveInt(entryArg) {
 			return reject(invalidCell("entry", entryArg, "--entry takes a positive integer or last"))
 		}
 		artifact := divergeArtifact(dir, values[2])
@@ -328,6 +351,7 @@ func (p *program) log(args []string) int {
 		fmt.Fprintln(p.stderr, err)
 		return 1
 	}
+	p.invalidateState(filepath.Join(dir, "state.tsv"))
 	// The ledger tells a row this clone wrote from one that arrived by commit,
 	// and ledgerRecordOf shapes the stored row into its line. Only a hash the
 	// helper computed from the file records consent, so a typed text= approval

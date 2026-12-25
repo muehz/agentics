@@ -2,9 +2,7 @@ package flow
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
-	"sync"
 	"unicode/utf8"
 )
 
@@ -53,11 +51,6 @@ const (
 	isolatedFormText = "base=<sha> head=<sha> integrated=<sha> patch-id=<id>"
 	failureFormText  = "cause=<word>"
 	branchFormText   = "branch=<branch> patch-id=<id>"
-)
-
-var (
-	evidencePatchID = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`) })
-	evidenceWord    = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9-]+$`) })
 )
 
 // verifyClass is the class of a verify target, which decides the forms its evidence may take.
@@ -127,7 +120,7 @@ func parseVerify(target, status, evidence string) (verifyEvidence, error) {
 	// Each rule is checked over the whole cell before the next, so a cell that
 	// breaks several rules always reports the same one.
 	for _, token := range tokens {
-		if !evidencePair().MatchString(token) {
+		if !isEvidencePair(token) {
 			return fail(token + " is not a key=value pair")
 		}
 	}
@@ -150,19 +143,19 @@ func parseVerify(target, status, evidence string) (verifyEvidence, error) {
 		shape := ""
 		switch key {
 		case "commit", "base", "head", "integrated":
-			if !evidenceCommitID().MatchString(value) {
+			if !isCommitID(value) {
 				shape = shaShape
 			}
 		case "patch-id":
-			if !evidencePatchID().MatchString(value) {
+			if !isFullHexSHA(value) {
 				shape = patchIDShape
 			}
 		case "slice":
-			if !evidenceSlices().MatchString(value) {
+			if !isEvidenceSlices(value) {
 				shape = sliceShape
 			}
 		case "cause":
-			if !evidenceWord().MatchString(value) {
+			if !isEvidenceWord(value) {
 				shape = wordShape
 			}
 		}
@@ -450,7 +443,7 @@ func validateNoCommit(evidence string) error {
 	}
 	// A run that exited 0 did not fail, so it is no red evidence. PowerShell
 	// reports a crashed process as a negative status.
-	if !noCommitExit().MatchString(exit) {
+	if !isNonZeroExit(exit) {
 		return fail("exit must be a non-zero integer exit status")
 	}
 	return nil
@@ -503,7 +496,7 @@ func validateEvidence(event, target, status, evidence string) error {
 		}
 		return nil
 	case "order":
-		if !evidenceRound().MatchString(target) {
+		if !isPositiveInt(target) {
 			return invalidCell("target", target, "an order row names the standing order's position, a positive integer")
 		}
 		if status != "ok" {
@@ -569,7 +562,7 @@ func validateEvidence(event, target, status, evidence string) error {
 	}
 	seen := make(map[string]bool, most)
 	for _, pair := range pairs {
-		if !evidencePair().MatchString(pair) {
+		if !isEvidencePair(pair) {
 			return fail("'" + pair + "' is not a key=value pair")
 		}
 		key, value, _ := strings.Cut(pair, "=")
@@ -590,7 +583,7 @@ func validateEvidence(event, target, status, evidence string) error {
 				return fail("review must be one of: " + escapeKinds)
 			}
 		case "rev":
-			if !evidenceRound().MatchString(value) {
+			if !isPositiveInt(value) {
 				return fail("rev must be a positive integer")
 			}
 		case "by":
@@ -598,7 +591,7 @@ func validateEvidence(event, target, status, evidence string) error {
 				return fail("by must be one of: independent self")
 			}
 		case "commit":
-			if !evidenceCommitID().MatchString(value) {
+			if !isCommitID(value) {
 				return fail("commit must be a commit id")
 			}
 		case "dispatched":
@@ -606,11 +599,11 @@ func validateEvidence(event, target, status, evidence string) error {
 				return fail("dispatched must be an ISO 8601 UTC ts like 2026-10-30T10:00:00Z")
 			}
 		case "round":
-			if !evidenceRound().MatchString(value) {
+			if !isPositiveInt(value) {
 				return fail("round must be a positive integer")
 			}
 		case "blocked":
-			if !evidenceBlocked().MatchString(value) {
+			if value != "0" && !isPositiveInt(value) {
 				return fail("blocked must be a whole number of seconds")
 			}
 		case "found-by":
@@ -622,7 +615,7 @@ func validateEvidence(event, target, status, evidence string) error {
 				return fail("severity must be one of: critical important")
 			}
 		case "slices":
-			if !evidenceSlices().MatchString(value) {
+			if !isEvidenceSlices(value) {
 				return fail("slices must be a comma-separated list of S<n> ids")
 			}
 		case "final":
@@ -634,7 +627,7 @@ func validateEvidence(event, target, status, evidence string) error {
 				return fail("issue must be #<n> or <owner>/<repo>#<n>")
 			}
 		case "merged":
-			if !evidenceCommitID().MatchString(value) {
+			if !isCommitID(value) {
 				return fail("merged must be a commit id")
 			}
 		}

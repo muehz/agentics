@@ -34,7 +34,8 @@ func rowsIn(body []byte) []stateRow {
 func parseRows(body []byte, observe func(stateRow)) []stateRow {
 	var rows []stateRow
 	seen := make(map[string]bool)
-	for _, line := range strings.Split(string(body), "\n") {
+	sorted := true
+	for line := range strings.SplitSeq(string(body), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -49,9 +50,14 @@ func parseRows(body []byte, observe func(stateRow)) []stateRow {
 			continue
 		}
 		seen[line] = true
+		if sorted && len(rows) > 0 && rows[len(rows)-1][0] > cells[0] {
+			sorted = false
+		}
 		rows = append(rows, cells)
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
+	if !sorted {
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
+	}
 	return rows
 }
 
@@ -70,9 +76,13 @@ func openRows(rows []stateRow) bool {
 }
 
 func bindTS(path, branch string) string {
+	return bindTSInRows(rowsOf(path), branch)
+}
+
+func bindTSInRows(rows []stateRow, branch string) string {
 	stored := cleanCell(branch)
 	var timestamp string
-	for _, row := range rowsOf(path) {
+	for _, row := range rows {
 		if row[3] == "bind" && row[4] == stored {
 			timestamp = row[0]
 		}
