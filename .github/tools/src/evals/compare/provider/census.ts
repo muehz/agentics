@@ -579,6 +579,7 @@ function readDarwinNative(
     if (performance.now() >= deadlineMs) return "expired";
     readings.set(pid, readDarwinNativePid(ops, pid));
   }
+  if (performance.now() >= deadlineMs) return "expired";
   return readings;
 }
 

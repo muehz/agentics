@@ -1708,6 +1708,43 @@ test("negative: macos native unresolved self control resolves nothing", async ()
   }
 });
 
+test("negative: macos native deadline crossed during final target read reports expired", async (t) => {
+  let now = 1_000;
+  const deadlineMs = 1_100;
+  t.mock.method(performance, "now", () => now);
+  const seen: number[] = [];
+  const baseDeps = darwinNativeDeps(
+    {
+      [self]: { kind: "info", status: 2, tvsec: 1_700_000_000n, tvusec: 0n },
+      41: { kind: "info", status: 2, tvsec: 1_700_000_001n, tvusec: 0n },
+    },
+    seen,
+  );
+  const baseOps = baseDeps.darwinNative!()!;
+  const result = await recordedPidCensus(
+    [41],
+    { scope, deadlineMs },
+    {
+      ...baseDeps,
+      darwinNative: () => ({
+        errno: baseOps.errno,
+        procPidInfo(pid, flavor, arg, buffer, buffersize) {
+          const ret = baseOps.procPidInfo(pid, flavor, arg, buffer, buffersize);
+          if (pid === 41) now = deadlineMs;
+          return ret;
+        },
+      }),
+    },
+  );
+  assert.deepEqual(seen, [self, 41]);
+  assert.deepEqual(result, {
+    scope,
+    complete: false,
+    members: [],
+    errors: ["census deadline expired"],
+  });
+});
+
 test("macos native falls back to /bin/ps when native loader is unavailable or throws", async () => {
   for (const [darwinNative, why] of [
     [() => undefined, "returns undefined"],
