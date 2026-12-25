@@ -31,13 +31,28 @@ import type { ScorecardAssertion } from "../../results/scorecard.ts";
 import { bankWorkspaceDeclaration } from "../../workspace/schema.ts";
 import type { Io } from "../io.ts";
 
+/** The seam a test may replace; the verb uses the real one. */
+export interface AuditDependencies {
+  servedSessions?: typeof servedSessions;
+}
+
 /**
  * Checks a bank before it is trusted with a full run. With `--skill` it prints
  * the messages each subject session is sent and calls no provider. With `--results` it
  * lists the assertions of a retained run that passed without the skill loaded.
  * Exits 2 for a flag or argument refusal and 1 when the input cannot be read.
  */
-export async function run(argv: string[], io: Io): Promise<number> {
+export function run(argv: string[], io: Io): Promise<number> {
+  return runAudit(argv, io);
+}
+
+/** The `audit` verb with its session grouping injectable. */
+export async function runAudit(
+  argv: string[],
+  io: Io,
+  deps: AuditDependencies = {},
+): Promise<number> {
+  const groupSessions = deps.servedSessions ?? servedSessions;
   const flags = new FlagSet("evals audit");
   const skill = flags.string(
     "skill",
@@ -137,7 +152,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
   for (const name of bank === null ? [] : wanted) {
     let groups;
     try {
-      groups = servedSessions(bank!, name, chunkSize, input);
+      groups = groupSessions(bank!, name, chunkSize, input);
     } catch (cause) {
       return fail(message(cause), 1);
     }

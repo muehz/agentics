@@ -44,7 +44,7 @@ import {
 } from "../../run/run.ts";
 import { fakeIo } from "../testing/fake-io.ts";
 import { runDispatch, type DispatchVerbDependencies } from "./dispatch.ts";
-import { attemptCalls, shimCalls } from "./testing/cycle.ts";
+import { attemptCalls, bankChunks, shimCalls } from "./testing/cycle.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const windows = process.platform === "win32";
@@ -601,6 +601,12 @@ test(
       // Dispatch runs only the with_skill configuration, on the one lane the
       // shims provide, so each skill launches once per default scenario.
       const lanes = skills.length * defaultScenarios.length;
+      const chunks = bankChunks(root.root);
+      // A chunked heading leaves one card per chunk beside its own.
+      const chunkCards = defaultScenarios
+        .map((scenario) => chunks("skills/handoff/SKILL.md", scenario))
+        .filter((count) => count > 1)
+        .reduce((sum, count) => sum + count, 0);
       const cards = [...files.keys()].filter((name) =>
         name.endsWith("copilot.scorecard.json"),
       );
@@ -608,7 +614,7 @@ test(
         (name) => !/(?:^|[\\/])chunks[\\/]/.test(name),
       );
       assert.equal(categoryCards.length, lanes, categoryCards.join("\n"));
-      assert.equal(cards.length, lanes + 2, cards.join("\n"));
+      assert.equal(cards.length, lanes + chunkCards, cards.join("\n"));
       const calls = shimCalls(
         readShimRecords(service.env!.AGENTICS_EVAL_SHIM_DIR!).map(
           ({ value }) => value,
@@ -626,7 +632,7 @@ test(
         assert.equal(version?.lane, "copilot");
         assert.deepEqual(version.argv, ["--version"]);
         assert.deepEqual(
-          attemptCalls(stages, true, { expectedChunks: { edge: 2 } })
+          attemptCalls(stages, true, { expectedChunks: chunks })
             .map(({ subject, grader }) => {
               for (const call of [subject, grader!]) {
                 assert.equal(call.lane, "copilot");

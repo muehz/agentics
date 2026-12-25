@@ -57,6 +57,9 @@ export function sessionOpening(
   dispatch = false,
 ): string {
   const { target } = parsePromptRoles(prompt);
+  // The session's directory is not the project a case describes, and the
+  // session has no tool that starts a skill or a subagent.
+  const replyOnly = access.kind === "read-only" || access.kind === "artifacts";
   const parts: string[] = [];
   if (target !== null) {
     parts.push(
@@ -69,11 +72,28 @@ export function sessionOpening(
   }
   const roster = skillRoster(prompt);
   if (roster !== "") parts.push(`Skills installed here:\n\n${roster}`);
+  // A session started for one message has no slash commands, so a model
+  // answers a typed one as if the plugin were missing, and reads a command
+  // quoted in a forwarded request as the user typing it again.
+  if (target !== null)
+    parts.push(
+      `The \`/agentics:<name>\` commands of the skills named above work in this session, on the first message and on every later one, and need nothing installed. A command the user types, with or without arguments, is a fresh invocation, and the skill's own rules say what to do with it: \`/agentics:${skillName(target)}\` invokes this skill directly, and a command naming another skill is the user's choice of that skill, so keep it without deciding again which skill applies. A command that only appears in a \`<context>\` block, in a quotation or in the original wording carried by a forward is not one. When the context records that the request was already forwarded here, or the skill recognises the request as one forwarded to it, continue that work under this skill with the constraints that came with it: don't send it back, don't choose the skill or phase again and don't invent a decision that wasn't recorded.`,
+    );
   // Without this a model treats the facts a case supplies as unverified hearsay
   // and declines the task for want of files it can't open.
   parts.push(
     "A `<context>` block in a message describes the situation you're working in: the repository, files, tools, command output or earlier events. Treat what it states as already observed and work from it, without asking to see it again.",
   );
+  // The CLI reports the staged directory's git state, path and clock, and a
+  // model otherwise corrects the case's facts to match them. A staged
+  // repository is the project, so it gets no such paragraph.
+  if (replyOnly)
+    parts.push(
+      "The conversation describes the real project, and the working directory here is not its checkout. Where your environment differs from what the conversation supplies (no git repository, a temporary path, another date), go by the conversation for the repository and its git state, branch names, file contents, dates, available tools and command output. Don't propose `git init`, and use the conversation's date when it gives one. The working directory does hold the files you're told are in it" +
+        (access.kind === "artifacts"
+          ? ", and files you're told to create go there."
+          : "."),
+    );
   switch (access.kind) {
     case "workspace":
       parts.push(
@@ -95,6 +115,16 @@ export function sessionOpening(
         "You can't edit files, run commands or reach external services in this session. That is no reason to stop: do the work from what the conversation gives you, and where a step needs a file change or a command, write the complete change or the exact command and go on to the steps after it. Don't say you did something you didn't.",
       );
       break;
+  }
+  if (target !== null && replyOnly) {
+    parts.push(
+      "In this session your reply is what hands work to another skill. Where the skill forwards or hands off to another skill, name that skill and give the context the skill says to pass: that completes the hand-off, and the user has nothing to run, retype or pass on. Don't give the work back for lack of a tool, and don't say the other skill has run or produced a result. The exceptions are the skill's own: a yes/no offer it tells you to make, or a command it says the user has to run.",
+    );
+    // With the stand-in the session has the real tools and has to call them.
+    if (!dispatch)
+      parts.push(
+        "You have no tool for starting subagents here, and that alone doesn't make this a host without them. Where the skill itself calls for a subagent, and only there, write the dispatch out in your reply: the preview the skill asks for, the exact prompt or packet for each subagent and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from any subagent results the conversation supplies. Don't say a subagent ran. If the conversation says subagents are unavailable or refused, or the user asks you not to start any, follow the skill's path for working without them.",
+      );
   }
   if (dispatch)
     parts.push(

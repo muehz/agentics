@@ -20,6 +20,7 @@ import { run as view } from "./view.ts";
 import {
   assertStageStreams,
   attemptCalls,
+  bankChunks,
   brokenBankBox,
   cycleInMode,
   fixtureBox,
@@ -31,6 +32,7 @@ import {
   scenarios,
   shimCalls,
   slow,
+  stageDirectories,
   tempDir,
   temps,
   withShims,
@@ -310,9 +312,12 @@ test(
     const cycle = JSON.parse(readFileSync(join(out, "cycle.json"), "utf8"));
     assert.match(JSON.stringify(cycle), /"requested_model":"claude-haiku-5-5"/);
     assert.match(JSON.stringify(cycle), /"grader_model":"claude-sonnet-5-6"/);
-    const attempts = attemptCalls(records, true, {
-      expectedChunks: { edge: 2 },
-    });
+    const chunks = bankChunks(box.root);
+    assert.ok(
+      chunks("skills/handoff/SKILL.md", "edge") > 1,
+      "a default cycle must cover a chunked heading",
+    );
+    const attempts = attemptCalls(records, true, { expectedChunks: chunks });
     assert.deepEqual(
       attempts.map(({ subject }) => subject.scenario).sort(),
       [...scenarios].sort(),
@@ -373,12 +378,11 @@ test(
           skillFile,
         );
       const laneOut = join(out, scenario);
-      if (scenario === "edge") {
-        for (const chunk of ["chunk-01", "chunk-02"])
-          assertStageStreams(join(laneOut, "chunks", chunk), "claude");
-      } else {
-        assertStageStreams(laneOut, "claude");
-      }
+      for (const dir of stageDirectories(
+        laneOut,
+        chunks(subject.asset, scenario),
+      ))
+        assertStageStreams(dir, "claude");
       const card = JSON.parse(
         readFileSync(join(laneOut, "claude.scorecard.json"), "utf8"),
       );
@@ -410,7 +414,8 @@ test(
     const dir = first.slice("out: ".length);
     assert.ok(existsSync(join(dir, "cycle.json")), "the run left no evidence");
     assert.equal(
-      attemptCalls(records, true, { expectedChunks: { edge: 2 } }).length,
+      attemptCalls(records, true, { expectedChunks: bankChunks(box.root) })
+        .length,
       4,
     );
   },
@@ -528,7 +533,7 @@ test(
     assert.equal(code, 1, got.stdoutText + got.stderrText);
     assert.equal(
       attemptCalls(records, false, {
-        expectedChunks: { edge: 2 },
+        expectedChunks: bankChunks(box.root),
         allowAbortedChunks: true,
       }).length,
       4,

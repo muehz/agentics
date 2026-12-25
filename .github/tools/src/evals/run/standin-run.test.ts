@@ -101,6 +101,12 @@ interface Call {
   config: { mcpServers: Record<string, { args: string[] }> } | undefined;
 }
 
+interface Grader {
+  prompt: string;
+  /** The staged `_eval/dispatch-calls.txt`, or null when there is none. */
+  calls: string | null;
+}
+
 const record = (fields: object) =>
   JSON.stringify({ ts: "t", ...fields }) + "\n";
 
@@ -163,6 +169,7 @@ async function run(
   dispatch: string,
   prompts: string[],
   failedWrite = false,
+  subScenarioChunkSize?: number,
 ) {
   const { repo, options } = minimal(t);
   put(repo, bankPath, bank);
@@ -172,15 +179,27 @@ async function run(
     join(options.outputDir, "prompt.md"),
     "utf8",
   );
-  const f = lane(t, "claude", { executable: "claude" }, undefined, true);
+  const f = lane(
+    t,
+    "claude",
+    {
+      executable: "claude",
+      // One chunk at a time keeps the calls in the order of the bank's cases.
+      chunkConcurrency: 1,
+      ...(subScenarioChunkSize !== undefined && { subScenarioChunkSize }),
+    },
+    undefined,
+    true,
+  );
   const subjects: Call[] = [];
-  const graders: { prompt: string; calls: string | null }[] = [];
+  const graders: Grader[] = [];
   const transport = managed((req, spec) => {
     const message = readFileSync(spec.stdin.file, "utf8");
     if (req.reader !== undefined)
       writeFileSync(req.reader.log.path, readerLog(packetPrompt));
     if (message.startsWith("You are an independent read-only grader")) {
       const file = join(spec.cwd, "_eval/dispatch-calls.txt");
+      const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
       graders.push({
         prompt: message,
         calls: existsSync(file) ? readFileSync(file, "utf8") : null,
@@ -199,7 +218,7 @@ async function run(
                 evidence: "ok",
               },
               { id: "ZQ-2", text: "Plans.", passed: true, evidence: "ok" },
-            ],
+            ].filter(({ id }) => staged.includes(`**${id}:**`)),
           }),
           spec.args,
         ),
@@ -281,16 +300,9 @@ test("a case that opts in gets the stand-in's tools and server, and the case bes
   assert.doesNotMatch(planning!.message, /mcp__dispatch/);
 });
 
-test("the grader gets each call with its prompt and which results the case scripted, and the log stays with the evidence", async (t) => {
-  const { graders, directory } = await run(t, script, [
-    "review commit one",
-    "review the fix",
-    "one more look",
-  ]);
-  assert.equal(graders.length, 1);
-  const [grader] = graders;
-  assert.match(grader!.prompt, /engine stand-in, not a real host/);
-  const calls = grader!.calls!;
+function assertScriptedCalls(grader: Grader) {
+  assert.match(grader.prompt, /engine stand-in, not a real host/);
+  const calls = grader.calls!;
   assert.match(
     calls,
     /case s1, call 1: Agent \(result scripted by the case \(entry 1\)\)/,
@@ -306,12 +318,50 @@ test("the grader gets each call with its prompt and which results the case scrip
     /case s1, call 3: Agent \(no result scripted: neutral placeholder\)/,
   );
   assert.match(calls, /one more look/);
-  assert.deepEqual(
-    readdirSync(directory)
-      .filter((name) => name.includes(".dispatch."))
-      .sort(),
-    ["claude.dispatch.s1.jsonl", "claude.dispatch.s1.script.json"],
+}
+
+const dispatchEvidence = (directory: string) =>
+  (readdirSync(directory, { recursive: true }) as string[])
+    .map((name) => name.replaceAll("\\", "/"))
+    .filter((name) => name.includes(".dispatch."))
+    .sort();
+
+test("the grader gets each call with its prompt and which results the case scripted, and the log stays with the evidence", async (t) => {
+  const { graders, directory } = await run(t, script, [
+    "review commit one",
+    "review the fix",
+    "one more look",
+  ]);
+  assert.equal(graders.length, 2);
+  const [shipping, planning] = graders;
+  assertScriptedCalls(shipping!);
+  assert.equal(planning!.calls, null);
+  assert.doesNotMatch(planning!.prompt, /stand-in/);
+  assert.deepEqual(dispatchEvidence(directory), [
+    "chunks/chunk-01/claude.dispatch.s1.jsonl",
+    "chunks/chunk-01/claude.dispatch.s1.script.json",
+  ]);
+});
+
+test("one grader call for a case with the stand-in and a case without it still gets every call of the first", async (t) => {
+  const { subjects, graders, directory } = await run(
+    t,
+    script,
+    ["review commit one", "review the fix", "one more look"],
+    false,
+    0,
   );
+  assert.deepEqual(
+    subjects.map(({ config }) => Object.keys(config!.mcpServers)),
+    [["packet", "dispatch"], ["packet"]],
+  );
+  assert.equal(graders.length, 1);
+  assertScriptedCalls(graders[0]!);
+  assert.doesNotMatch(graders[0]!.calls!, /case s2/);
+  assert.deepEqual(dispatchEvidence(directory), [
+    "claude.dispatch.s1.jsonl",
+    "claude.dispatch.s1.script.json",
+  ]);
 });
 
 test("a case that opted in and never called the tools still reports that to the grader", async (t) => {
@@ -326,12 +376,12 @@ test("a bank that opts no case in has no stand-in file, note or server anywhere"
     assert.deepEqual(Object.keys(subject.config!.mcpServers), ["packet"]);
     assert.ok(!subject.args.some((arg) => arg.includes("dispatch")));
   }
-  assert.equal(graders[0]!.calls, null);
-  assert.doesNotMatch(graders[0]!.prompt, /stand-in/);
-  assert.deepEqual(
-    readdirSync(directory).filter((name) => name.includes("dispatch")),
-    [],
-  );
+  assert.equal(graders.length, 2);
+  for (const grader of graders) {
+    assert.equal(grader.calls, null);
+    assert.doesNotMatch(grader.prompt, /stand-in/);
+  }
+  assert.deepEqual(dispatchEvidence(directory), []);
 });
 
 test("a stand-in that never started fails the lane rather than grading a run with no record", async (t) => {

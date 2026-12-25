@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { servedSessions } from "../../bank/sessions.ts";
 import { fakeIo } from "../testing/fake-io.ts";
-import { run } from "./audit.ts";
+import { run, runAudit } from "./audit.ts";
 
 function tree(t: TestContext, files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "evals-audit-"));
@@ -67,6 +68,107 @@ test("--skill prints each case as its own session, without the answer key", asyn
     ],
   );
   assert.doesNotMatch(out, /secret answer|hidden result|Case number/);
+});
+
+/** Audits the demo bank and records what each grouping was asked for and returned. */
+async function auditGroups(
+  t: TestContext,
+  argv: string[],
+  env: NodeJS.ProcessEnv = {},
+) {
+  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const io = fakeIo({ cwd: process.cwd(), env });
+  const calls: { scenario: string; chunkSize: number; cases?: string[][] }[] =
+    [];
+  const code = await runAudit(
+    ["--skill", "demo", "--repo", root, ...argv],
+    io,
+    {
+      servedSessions: (text, scenario, chunkSize, input) => {
+        const groups = servedSessions(text, scenario, chunkSize, input);
+        calls.push({
+          scenario,
+          chunkSize,
+          ...(groups && { cases: groups.map((group) => group.cases) }),
+        });
+        return groups;
+      },
+    },
+  );
+  return { code, calls, out: io.stdoutText, err: io.stderrText };
+}
+
+const [one, two, three] = [1, 2, 3].map((n) => `Case number ${n}`) as [
+  string,
+  string,
+  string,
+];
+const chunkSizeEnv = "AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE";
+for (const { label, argv, env, chunkSize, happy } of [
+  {
+    label: "one case per group by default",
+    argv: [],
+    env: {},
+    chunkSize: 1,
+    happy: [[one], [two], [three]],
+  },
+  {
+    label: "one case per group when the environment variable is empty",
+    argv: [],
+    env: { [chunkSizeEnv]: "" },
+    chunkSize: 1,
+    happy: [[one], [two], [three]],
+  },
+  {
+    label: "one unchunked group when the flag is 0, over the environment",
+    argv: ["--sub-scenario-chunk-size", "0"],
+    env: { [chunkSizeEnv]: "2" },
+    chunkSize: 0,
+    happy: [[]],
+  },
+  {
+    label: "the environment's group size",
+    argv: [],
+    env: { [chunkSizeEnv]: "2" },
+    chunkSize: 2,
+    happy: [[one, two], [three]],
+  },
+  {
+    label: "the flag's group size",
+    argv: ["--sub-scenario-chunk-size", "2"],
+    env: {},
+    chunkSize: 2,
+    happy: [[one, two], [three]],
+  },
+])
+  test(`--skill renders ${label}`, async (t) => {
+    const { code, calls, out, err } = await auditGroups(t, argv, env);
+    assert.equal(code, 0, err);
+    assert.deepEqual(calls, [
+      { scenario: "happy", chunkSize, cases: happy },
+      // A heading with a single case is never split.
+      { scenario: "edge", chunkSize, cases: [[]] },
+      { scenario: "routing_boundary", chunkSize },
+      { scenario: "adversarial", chunkSize },
+    ]);
+    // Grouping decides what is graded together, not what a subject is sent.
+    assert.equal(out.split(/^===== /m).length - 1, 4);
+  });
+
+test("negative: --skill refuses a malformed chunk size before it renders anything", async (t) => {
+  for (const [argv, env, source] of [
+    [["--sub-scenario-chunk-size", "-1"], {}, "--sub-scenario-chunk-size"],
+    [[], { [chunkSizeEnv]: "1.5" }, chunkSizeEnv],
+  ] as [string[], NodeJS.ProcessEnv, string][]) {
+    const { code, calls, out, err } = await auditGroups(t, argv, env);
+    assert.equal(code, 2);
+    assert.equal(
+      err,
+      `evals audit: ${source} must be a non-negative integer (0 disables chunking)\n`,
+    );
+    assert.equal(out, "");
+    assert.deepEqual(calls, []);
+  }
 });
 
 test("--skill labels each turn of a multi-turn call and serves later turns later", async (t) => {

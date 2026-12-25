@@ -12,6 +12,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { baselineSkills } from "../../baseline/baseline.ts";
+import { bankChunks, type ChunkCount } from "../../cli/verbs/testing/cycle.ts";
 import { defaultGraderModel, defaultScenarios } from "../../cycle/config.ts";
 import { validateProgressLine } from "../../progress/validate.ts";
 import { baselineModel } from "../baseline/fixtures.ts";
@@ -78,6 +79,9 @@ const graded = new Map([
   ],
 ]);
 
+/** How each graded scenario's sandbox banks are chunked, counted before the run. */
+const gradedChunks = new Map<string, ChunkCount>();
+
 const queueRetry = "queue:retry-transport";
 const standalone = "run:ok-claude";
 const emptyArtifactManifest = createHash("sha256").update("[]\n").digest("hex");
@@ -93,6 +97,18 @@ function scenarioNamed(name: string): Scenario {
   const found = all.find((s) => s.name === name);
   if (found === undefined) throw new Error(`no scenario named ${name}`);
   return withNativeRoot(prepared(name, found));
+}
+
+/** Counts now, because the sandbox is gone when the run is checked. */
+function countedChunks(name: string, root: string): ChunkCount {
+  const chunks = bankChunks(root);
+  const counts = new Map(
+    expectedIdentities(name).map(({ asset, scenario }) => [
+      JSON.stringify([asset, scenario]),
+      chunks(asset, scenario),
+    ]),
+  );
+  return (asset, scenario) => counts.get(JSON.stringify([asset, scenario]))!;
 }
 
 function prepared(name: string, found: Scenario): Scenario {
@@ -111,6 +127,7 @@ function prepared(name: string, found: Scenario): Scenario {
           scenario: "happy",
           separateGrading: true,
         });
+      gradedChunks.set(name, countedChunks(name, ctx.sandbox.root));
     },
     args:
       name === queueRetry
@@ -440,22 +457,22 @@ function checkGradedSide(name: string, side: SideObservation): void {
   const stages = (skipFirstGrade: boolean) =>
     identities.flatMap((identity, i) => {
       const skip = skipFirstGrade && i === 0;
-      if (
-        identity.asset === "skills/handoff/SKILL.md" &&
-        identity.scenario === "edge"
-      ) {
-        // handoff's edge heading splits into chunk-01 (1 turn + grader) and
-        // chunk-02 (2 turns + grader).
-        const list = skip
-          ? (["subject", "subject", "subject"] as const)
-          : (["subject", "grader", "subject", "subject", "grader"] as const);
-        return list.map((stage) => ({ ...identity, stage }));
-      }
+      const chunks = gradedChunks.get(name)!(identity.asset, identity.scenario);
+      // Every chunk opens at least one session and is graded once; one of them
+      // holds the case with the extra turns.
       const turns = Array.from(
-        { length: subjectTurnsFor(identity.asset, identity.scenario) },
+        {
+          length:
+            chunks - 1 + subjectTurnsFor(identity.asset, identity.scenario),
+        },
         () => "subject" as const,
       );
-      const list = skip ? turns : [...turns, "grader" as const];
+      const list = skip
+        ? turns
+        : [
+            ...turns,
+            ...Array.from({ length: chunks }, () => "grader" as const),
+          ];
       return list.map((stage) => ({ ...identity, stage }));
     });
   const actual = calls.map(

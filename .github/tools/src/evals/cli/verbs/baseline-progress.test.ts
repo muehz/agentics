@@ -46,6 +46,7 @@ import { cycleDependencies } from "../cycle-run.ts";
 import { fakeIo, type FakeIo } from "../testing/fake-io.ts";
 import {
   attemptCalls,
+  bankChunks,
   readEveryPage,
   shimCalls,
   writeReaderPacket,
@@ -802,8 +803,9 @@ test(
     assert.equal(streamed.ran.code, 0, streamed.ran.stderr);
     assert.equal(plain.ran.code, 0, plain.ran.stderr);
     const lanes = baselineSkills.length * defaultScenarios.length;
-    // Both runs launch the same calls: one grade per lane, and one subject
-    // call per turn of each case.
+    const chunks = bankChunks(box.root);
+    // Both runs launch the same calls: one grade per lane or chunk, and one
+    // subject call per turn of each case.
     const perRun = calls.length / 2;
     assert.ok(Number.isInteger(perRun) && perRun >= 2 * lanes, String(perRun));
     const expected = baselineSkills.flatMap((skill) =>
@@ -813,10 +815,9 @@ test(
       ]),
     );
     for (const offset of [0, perRun]) {
-      const actual = attemptCalls(
-        calls.slice(offset, offset + perRun),
-        true,
-      ).map(({ subject, grader }) => {
+      const actual = attemptCalls(calls.slice(offset, offset + perRun), true, {
+        expectedChunks: chunks,
+      }).map(({ subject, grader }) => {
         for (const call of [subject, grader!]) {
           assert.equal(call.lane, "copilot");
           assert.equal(call.configuration, "with_skill");
@@ -841,7 +842,12 @@ test(
     const cards = [...retained.keys()].filter((name) =>
       name.endsWith(".scorecard.json"),
     );
-    assert.equal(cards.length, lanes);
+    // A chunked heading leaves one card per chunk beside its own.
+    const chunkCards = expected
+      .map(([asset, scenario]) => chunks(asset!, scenario!))
+      .filter((count) => count > 1)
+      .reduce((sum, count) => sum + count, 0);
+    assert.equal(cards.length, lanes + chunkCards);
     for (const card of cards)
       assert.equal(
         JSON.parse(readFileSync(join(streamed.dir, card), "utf8")).grading

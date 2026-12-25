@@ -11,6 +11,7 @@ import type { FakeIo } from "../testing/fake-io.ts";
 import { run } from "./cycle.ts";
 import {
   attemptCalls,
+  bankChunks,
   fixtureBox,
   forgeBudgetMs,
   io,
@@ -71,6 +72,14 @@ after(async () => {
 test("negative: no process survives a timed-out lane", slow, async () => {
   const box = fixtureBox();
   const out = join(tempDir(), "out");
+  // Every lane has to start in one wave, well inside its deadline. A pinned
+  // chunk size keeps that wave small enough for a slow host.
+  const chunkSize = 4;
+  const chunks = bankChunks(box.root, chunkSize);
+  const laneCount = scenarios.reduce(
+    (sum, scenario) => sum + chunks("skills/handoff/SKILL.md", scenario),
+    0,
+  );
   const heartbeats = new Set<string>();
   let observation: C4Observation | undefined;
   let code = -1;
@@ -97,8 +106,8 @@ test("negative: no process survives a timed-out lane", slow, async () => {
           } catch {
             // The shim has not created the record directory yet.
           }
-          // Every scenario runs concurrently in one wave (--scenario-concurrency 5
-          // covers the 3 unchunked scenarios + 2 edge chunks). Observing as soon
+          // Every lane runs concurrently in one wave (--scenario-concurrency
+          // covers each scenario or chunk). Observing as soon
           // as all four failure records land—before any descendant would self-exit
           // at 120 s—catches any leaked process without colliding with a sibling
           // wave still running.
@@ -123,7 +132,9 @@ test("negative: no process survives a timed-out lane", slow, async () => {
             "--timeout",
             laneTimeout,
             "--scenario-concurrency",
-            "5",
+            String(laneCount),
+            "--sub-scenario-chunk-size",
+            String(chunkSize),
             "--repo",
             box.root,
             "--out",
@@ -135,14 +146,11 @@ test("negative: no process survives a timed-out lane", slow, async () => {
         done = true;
         await watch;
       }
-      // handoff's edge heading splits into 2 chunks, so up to 5 subject lanes
-      // may spawn descendants (sibling chunk may cancel if the first times out).
-      if (
-        heartbeats.size < scenarios.length ||
-        heartbeats.size > scenarios.length + 1
-      )
+      // A chunk's timeout may cancel its siblings before they spawn a
+      // descendant, so only one lane per scenario is certain to.
+      if (heartbeats.size < scenarios.length || heartbeats.size > laneCount)
         assert.fail(
-          `descendant never started: ${heartbeats.size} of ${scenarios.length}..${scenarios.length + 1} lanes`,
+          `descendant never started: ${heartbeats.size} of ${scenarios.length}..${laneCount} lanes`,
         );
       const described = readShimRecords(recordDir)
         .map(({ value }) => value)
@@ -165,7 +173,7 @@ test("negative: no process survives a timed-out lane", slow, async () => {
   assert.equal(code, 1, got.stdoutText + got.stderrText);
   assert.equal(
     attemptCalls(records, false, {
-      expectedChunks: { edge: 2 },
+      expectedChunks: chunks,
       allowAbortedChunks: true,
     }).length,
     scenarios.length,

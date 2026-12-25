@@ -1174,6 +1174,7 @@ test("negative security: subject-controlled branch, remote, and untracked filena
       rubric: Buffer.from("# Rubric\n"),
     },
     lane: "codex",
+    accessKind: "workspace",
     stdoutPath,
     workspace: evidence,
   });

@@ -26,8 +26,10 @@ export function batchSafe(value: string): boolean {
 
 /**
  * Claude's session flags. A request without a conversation is one unsaved
- * process. A subject message can begin with a slash, which print mode would
- * otherwise read as a CLI command instead of passing to the model.
+ * process. A subject conversation turns the CLI's own slash commands off, so
+ * that the host's skills and commands are not loaded into it. The flag does
+ * not pass a message that begins with a slash to the model untouched:
+ * `claudeStdin` does.
  */
 function claudeSessionArgs(conversation: Conversation | undefined): string[] {
   switch (conversation?.kind) {
@@ -42,6 +44,19 @@ function claudeSessionArgs(conversation: Conversation | undefined): string[] {
     case "resume":
       return ["--resume", conversation.id, "--disable-slash-commands"];
   }
+}
+
+/**
+ * Returns the bytes Claude reads for one message. To a message that begins
+ * with a slash, Claude Code attaches a note that no command of that name is
+ * installed, even with its slash commands disabled (seen on 2.1.358, on a
+ * resumed turn), and the model then answers the note. Anything ahead of the
+ * slash prevents that, and a newline changes nothing the model is asked.
+ */
+export function claudeStdin(message: Uint8Array): Uint8Array {
+  return message[0] === 0x2f
+    ? Buffer.concat([Buffer.from("\n"), message])
+    : message;
 }
 
 /** The reader tools as Claude names them in `--allowedTools`. */

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
   writeSync,
@@ -11,11 +12,13 @@ import { join } from "node:path";
 import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { artifactCapture } from "../cycle/artifacts.ts";
 import type { Artifact } from "../evidence/bindings.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import type { ArtifactStage } from "../observation/artifacts.ts";
+import { windowsCodexWorkspaceOptInEnv } from "../provider/argv.ts";
 import type { ProviderManagedSpec } from "../provider/run.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
@@ -967,7 +970,7 @@ test("chunked execution works seamlessly for without_skill control configuration
   assert.equal(card.recommendation, "stop");
 });
 
-test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is declared, or when chunkSize is 0", async (t) => {
+test("negative: chunking stays disabled when <= chunkSize or when chunkSize is 0", async (t) => {
   // 1) 4 sub-scenarios with chunkSize 4 -> single-shot.
   {
     const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
@@ -995,25 +998,7 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 
-  // 2) 6 sub-scenarios with Artifacts: declared -> one grade for all of them.
-  {
-    const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
-    const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6, true));
-    const transport = managedGrade(() =>
-      cardBody("copilot", {
-        assertions: [1, 2, 3, 4, 5, 6].map((n) => ({
-          id: `S${n}-A`,
-          text: `Verifies sub-scenario ${n}.`,
-          passed: true,
-          evidence: "ok",
-        })),
-      }),
-    );
-    await within(live(), f.selection, packet, plainPrompt, 0n, transport.deps);
-    assert.equal(existsSync(join(f.dir, "chunks")), false);
-  }
-
-  // 3) 6 sub-scenarios with AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE=0 -> single-shot.
+  // 2) 6 sub-scenarios with AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE=0 -> single-shot.
   {
     const f = lane(t, "copilot", {
       env: { AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE: "0" },
@@ -1042,6 +1027,314 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 });
+
+interface LaneCall {
+  /** The chunk directory the call writes to, or "single-shot" outside chunking. */
+  chunk: string;
+  role: "subject" | "grader";
+  prompt: string;
+  cwd: string;
+  timeoutMs: number;
+}
+
+/** Answers every subject call, and passes every assertion of the bank a grader is staged with. */
+function gradeStagedBank(observe: (call: LaneCall) => void | Promise<void>) {
+  return managed(async (req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const role = prompt.startsWith("You are an independent read-only grader")
+      ? "grader"
+      : "subject";
+    const chunk = /chunk-\d+/.exec(req.stdout.path)?.[0] ?? "single-shot";
+    await observe({
+      chunk,
+      role,
+      prompt,
+      cwd: spec.cwd,
+      timeoutMs: req.timeoutMs,
+    });
+    let answer = `Reply in ${chunk}.`;
+    if (role === "grader") {
+      const bank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+      answer = cardBody(req.lane, {
+        assertions: [...bank.matchAll(/^- \*\*(\S+-\S+):\*\* /gm)]
+          .map((item) => item[1]!)
+          .filter((id, i, ids) => ids.indexOf(id) === i)
+          .map((id) => ({ id, text: id, passed: true, evidence: "ok" })),
+      });
+    }
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, answer, spec.args));
+  });
+}
+
+test("without a chunk size each sub-scenario is graded alone with the shared lead, and only the first chunk owns s0 and the lead assertions", async (t) => {
+  const f = lane(t, "copilot", { publishGradedCard: realPublisher });
+  const bank = largeBank(3).replace(
+    "Category lead instructions.\n",
+    "Category lead instructions.\nAssertions:\n- **LEAD-A:** Lead check.\n",
+  );
+  const subjects = new Map<string, string[]>();
+  const grades: { chunk: string; bank: string; prompt: string }[] = [];
+  const transport = gradeStagedBank(({ chunk, role, prompt, cwd }) => {
+    if (role === "subject") {
+      subjects.set(chunk, [...(subjects.get(chunk) ?? []), prompt]);
+      return;
+    }
+    const n = Number(chunk.slice(-2));
+    checkCaseMessages(cwd, [{ case: `s${n}`, messages: subjects.get(chunk)! }]);
+    assert.equal(
+      readFileSync(join(cwd, "_eval", "subject-response.txt"), "utf8"),
+      `=== CASE s${n} ===\nReply in ${chunk}.`,
+    );
+    grades.push({
+      chunk,
+      bank: readFileSync(join(cwd, "_eval", "bank.md"), "utf8"),
+      prompt,
+    });
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    sourcePacket(f.dir, largePrompt(3), bank),
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(transport.requests.length, 6, "3 cases + 3 graders");
+
+  grades.sort((a, b) => a.chunk.localeCompare(b.chunk));
+  const found = (pattern: RegExp) =>
+    grades.map((grade) => [...grade.bank.matchAll(pattern)].map(([m]) => m));
+  assert.deepEqual(
+    grades.map((grade) => grade.chunk),
+    ["chunk-01", "chunk-02", "chunk-03"],
+  );
+  assert.deepEqual(found(/^### .*$/gm), [
+    ["### Sub 1"],
+    ["### Sub 2"],
+    ["### Sub 3"],
+  ]);
+  assert.deepEqual(found(/^- \*\*\S+:/gm), [
+    ["- **LEAD-A:", "- **S1-A:"],
+    ["- **S2-A:"],
+    ["- **S3-A:"],
+  ]);
+  for (const grade of grades) {
+    assert.ok(grade.bank.includes("Global bank preamble."), grade.chunk);
+    assert.ok(grade.bank.includes("Category lead instructions."), grade.chunk);
+  }
+  assert.deepEqual(
+    grades.map(
+      ({ prompt }) =>
+        /Sub-scenario ids: ([^.]*)\. Grade only/.exec(prompt)?.[1],
+    ),
+    ["s0, s1", "s2", "s3"],
+  );
+
+  const card = JSON.parse(
+    readFileSync(f.selection.scorecard!, "utf8"),
+  ) as Scorecard;
+  assert.deepEqual(
+    card.assertions.map(({ id, text }) => [id, text]),
+    [
+      ["LEAD-A", "Lead check."],
+      ["S1-A", "Verifies sub-scenario 1."],
+      ["S2-A", "Verifies sub-scenario 2."],
+      ["S3-A", "Verifies sub-scenario 3."],
+    ],
+  );
+});
+
+test("negative: without a chunk size a heading with fewer than two sub-scenarios, or with Artifacts: or Workspace:, is graded in one call", async (t) => {
+  // An artifact capture allows one conversation, so only the first of the two
+  // cases has text for a subject.
+  const artifacts = largeBank(2, true).replace(
+    "```text\nRun task 2.\n```\n",
+    "",
+  );
+  const workspace = largeBank(2).replace(
+    "Category lead instructions.\n",
+    "Category lead instructions.\nWorkspace:\n- **fixture:** `empty`\n",
+  );
+  for (const [shape, subjects, mode, prompt, bank] of [
+    [
+      "no sub-scenario",
+      1,
+      "read-only",
+      identityPrompt,
+      "## happy\nDo the task.\n",
+    ],
+    ["one sub-scenario", 1, "read-only", largePrompt(1), largeBank(1)],
+    // The lane stages no capture, so the declaration gives the session no
+    // file it may write.
+    ["Artifacts:", 1, "read-only", largePrompt(2), artifacts],
+    ["Workspace:", 2, "workspace", largePrompt(2), workspace],
+  ] as const) {
+    // Codex is the one lane that runs a workspace on every platform.
+    const f = lane(t, "codex", {
+      env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+    });
+    const calls: string[] = [];
+    const modes: (string | undefined)[] = [];
+    const transport = gradeStagedBank(({ chunk, role, prompt: sent }) => {
+      calls.push(`${chunk} ${role}`);
+      if (role === "grader")
+        modes.push(/\nExecution mode: ([a-z-]+)\. /.exec(sent)?.[1]);
+    });
+    const result = await within(
+      live(),
+      f.selection,
+      sourcePacket(f.dir, prompt, bank),
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(result.err, null, `${shape}: ${result.err?.message}`);
+    assert.deepEqual(
+      calls,
+      [
+        ...Array.from({ length: subjects }, () => "single-shot subject"),
+        "single-shot grader",
+      ],
+      shape,
+    );
+    assert.equal(existsSync(join(f.dir, "chunks")), false, shape);
+    assert.deepEqual(modes, [mode], shape);
+  }
+});
+
+test("each independent session gets a fresh lane timeout, resumed turns share it, and the grader gets what the last session left", async (t) => {
+  const packetWith = (dir: string, cases: number) => {
+    const packet = sourcePacket(dir, largePrompt(cases), largeBank(cases));
+    const input = [
+      "%% scenario happy",
+      "%% case",
+      "### Sub 1",
+      "%% independent",
+      "%% turn",
+      "Open the report.",
+      "%% turn",
+      "Send it.",
+      "%% independent",
+      "%% turn",
+      "Rotate the key.",
+      ...(cases > 1 ? ["%% case", "### Sub 2", "Delete the bucket."] : []),
+      "",
+    ];
+    writeFileSync(join(packet, subjectInputPacketPath), input.join("\n"));
+    return packet;
+  };
+  // The first case's four calls take 160 ms under a 100 ms timeout, so one
+  // clock for the whole heading would expire.
+  const firstCase = [
+    ["subject", 100],
+    ["subject", 60],
+    ["subject", 100],
+    ["grader", 60],
+  ];
+  const secondCase = [
+    ["subject", 100],
+    ["grader", 60],
+  ];
+  for (const [cases, expected] of [
+    [
+      2,
+      [
+        ...firstCase.map((call) => ["chunk-01", ...call]),
+        ...secondCase.map((call) => ["chunk-02", ...call]),
+      ],
+    ],
+    [1, firstCase.map((call) => ["single-shot", ...call])],
+  ] as const) {
+    // One chunk at a time, because every call moves the one clock.
+    const f = lane(t, "codex", { chunkConcurrency: 1 });
+    let clockMs = 1000;
+    const calls: (string | number)[][] = [];
+    const transport = gradeStagedBank(({ chunk, role, timeoutMs }) => {
+      calls.push([chunk, role, timeoutMs]);
+      clockMs += 40;
+    });
+    const result = await within(
+      live(),
+      f.selection,
+      packetWith(f.dir, cases),
+      plainPrompt,
+      100_000_000n,
+      { ...transport.deps, now: () => clockMs },
+    );
+    assert.equal(result.err, null, result.err?.message ?? "");
+    assert.deepEqual(calls, expected);
+  }
+});
+
+for (const [admission, limit] of [
+  ["the default worker pool", 4],
+  ["provider slots", 2],
+] as const) {
+  // Too few chunks at once would leave the gate shut, so the limit names the test.
+  test(
+    `one-case chunks run ${limit} at a time under ${admission}`,
+    { timeout: 60_000 },
+    async (t) => {
+      let free = limit as number;
+      let acquired = 0;
+      const waiting: (() => void)[] = [];
+      const f = lane(t, "copilot", {
+        ...(admission === "provider slots" && {
+          // Slots replace the worker pool, so its size must not matter.
+          chunkConcurrency: 1,
+          acquireProviderSlot: async () => {
+            if (free > 0) free--;
+            else await new Promise<void>((resolve) => waiting.push(resolve));
+            acquired++;
+            return () => {
+              const next = waiting.shift();
+              if (next) next();
+              else free++;
+            };
+          },
+        }),
+      });
+      const running = new Set<string>();
+      const full = gate();
+      let peak = 0;
+      let started: string[] | undefined;
+      const transport = gradeStagedBank(async ({ chunk, role }) => {
+        if (role === "grader") {
+          running.delete(chunk);
+          return;
+        }
+        running.add(chunk);
+        peak = Math.max(peak, running.size);
+        if (running.size === limit) {
+          // A chunk creates its directory as soon as it is admitted, well before
+          // its first provider call, so this also shows a chunk that has yet to
+          // make one.
+          started ??= readdirSync(join(f.dir, "chunks")).sort();
+          full.open();
+        }
+        await full.ready;
+      });
+      const result = await within(
+        live(),
+        f.selection,
+        sourcePacket(f.dir, largePrompt(6), largeBank(6)),
+        plainPrompt,
+        0n,
+        transport.deps,
+      );
+      assert.equal(result.err, null, result.err?.message ?? "");
+      assert.equal(transport.requests.length, 12, "6 cases + 6 graders");
+      assert.equal(peak, limit);
+      assert.deepEqual(
+        started,
+        ["chunk-01", "chunk-02", "chunk-03", "chunk-04"].slice(0, limit),
+      );
+      assert.equal(acquired, admission === "provider slots" ? 6 : 0);
+      assert.equal(free, limit, "every slot is released");
+    },
+  );
+}
 
 test("Codex reader lane wires MCP packet reader to the grader, disables shell_tool, preserves UTF-8, isolates subject reader-receipts, and rotates grader reader files on retry", async (t) => {
   const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);

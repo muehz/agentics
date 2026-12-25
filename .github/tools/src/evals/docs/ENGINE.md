@@ -233,22 +233,38 @@ come from the bank's [declared subject input](#declared-subject-input), or are [
 the bank by removing the bank preamble, grading sections and assertion IDs. The category description and lead label,
 case headings, case numbers and other cases are never sent.
 
-The first message has three parts: an opening that names the target skill file to read, lists the installed skills, says
-that a `<context>` block holds facts to work from and states what the session may do (reply only, create the declared
-output files, or work in the staged repository); a `---` line; and the case's first user turn, with any fixture text
+The first message has three parts: an opening; a `---` line; and the case's first user turn, with any fixture text
 around it in a `<context>` block, minus a leading `Fixture facts:` or `Shared fixture:` label. It does not include
 `prompt.md`. The session's working directory holds the evaluated `skills/` guidance and nothing else from the packet, so
 there is no bank, rubric or prompt for the subject or its packet reader to open. A `without_skill` session has an empty
-directory and an opening without a skill line. The full bank and rubric remain frozen in memory for the grader, and the
-retained packet on disk stays unchanged.
+directory. The full bank and rubric remain frozen in memory for the grader, and the retained packet on disk stays
+unchanged.
+
+The opening names the target skill file to read, lists the installed skills, says that a `<context>` block holds facts
+to work from and states what the session may do (reply only, create the declared output files, or work in the staged
+repository). It adds only what the session's mode calls for:
+
+| Paragraph                                                                                                                                                                                                                      | Sent when                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| A typed `/agentics:<name>` command works on any turn and keeps the skill it names. A command quoted in context or carried by a forward is not typed, and forwarded work continues.                                             | The session has a target skill.                                                        |
+| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there are still in the working directory, and declared files are created there.                              | The session is reply-only or creates declared files.                                   |
+| A forward or hand-off to another skill is announced in the reply, with the skill's own exceptions.                                                                                                                             | Both of the above.                                                                     |
+| Where the skill calls for a subagent, the reply holds the dispatch preview, the exact prompts and the steps the skill takes after it, as far as it goes before it stops or waits, unless the conversation rules subagents out. | Both of the above, and the session has no [dispatch stand-in](#the-dispatch-stand-in). |
+| The stand-in's `Agent` and `ScheduleWakeup` tools are available.                                                                                                                                                               | The session has the dispatch stand-in.                                                 |
+
+A `without_skill` opening has no skill line and none of the paragraphs that need a target skill. A session in a staged
+repository or container gets neither the precedence paragraph nor the two after it, because its repository is the
+project. The opening is sent once: later turns rely on it.
 
 Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
-has answered the previous one, and carry only that turn's text and fixtures. The engine resumes the session with the
-CLI's own mechanism: `--session-id` then `--resume` for Claude, `exec resume <thread id>` for Codex, `--session-id` for
-Copilot, and `--conversation <id>` for Antigravity. A CLI that reports no session id on a turn that has to be continued
-fails the lane. Sessions with one turn are not persisted on lanes that can turn persistence off. Sessions with later
-turns are stored by the CLI in its usual session directory. Resume was verified end to end on Claude Code. The other
-three lanes are covered by tests against fake CLIs only.
+has answered the previous one, and carry only that turn's text and fixtures. On the Claude lane a message that begins
+with `/` is sent behind one newline, because Claude Code otherwise answers it as a command that is not installed. The
+recorded turn and its SHA-256 are the message without that newline. The engine resumes the session with the CLI's own
+mechanism: `--session-id` then `--resume` for Claude, `exec resume <thread id>` for Codex, `--session-id` for Copilot,
+and `--conversation <id>` for Antigravity. A CLI that reports no session id on a turn that has to be continued fails the
+lane. Sessions with one turn are not persisted on lanes that can turn persistence off. Sessions with later turns are
+stored by the CLI in its usual session directory. Resume was verified end to end on Claude Code. The other three lanes
+are covered by tests against fake CLIs only.
 
 The first session's first turn uses the primary `<lane>.*` stream and reader files. Its later turns write
 `<lane>.turn-NNN.{stdout,stderr,reader.jsonl,mcp.json}`, and the Nth session writes `<lane>.case-00N.turn-NNN.*`.
@@ -263,11 +279,24 @@ The grader gets a fresh workspace with copies of the full unstripped frozen bank
 present) and rubric, the lane identity, the evaluated `skills/` guidance files from the packet (up to 1 MiB per file and
 4 MiB total), `_eval/reader-receipts.json` summarizing the packet-reader calls served to the subject, the retained
 subject transcript, and any declared captures with their manifest (`_eval/artifacts.json`, where `[]` means no artifact
-captures were declared). When `_eval/artifacts.json` is `[]`, the grader prompt instructs the grader that the subject
-ran read-only and must not be failed solely for labeling a file write, edit, deletion, subagent dispatch, or external
-CLI command as proposed, simulated, or not applied on disk when the complete required content, diff/path, or command is
-present in `_eval/subject-response.txt`. On reader lanes, the grader also receives the read-only MCP packet reader (with
-its own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
+captures were declared). The grader prompt takes its evidence rules from the access the engine gave the subject
+(`SessionAccess.kind`), which the engine carries from the subject run into every grading attempt, retries included. No
+staged file stands for the mode: an empty `_eval/artifacts.json` or an absent `_eval/dispatch-calls.txt` changes
+nothing. In `read-only` mode the grader must not fail the subject solely for labeling a file write, edit, deletion, or
+external CLI command as proposed, simulated, or not applied on disk when the complete required content, diff/path, or
+command is present in `_eval/subject-response.txt`, and a proposal never establishes that an action ran. In `artifacts`
+mode it requires the actual capture for every declared output and grades other proposals under the subject's limits. In
+both of these modes it does not fault a hand-off announced in the reply, or a dispatch written out there in a case that
+had no dispatch stand-in, and takes neither as proof that a skill or a subagent ran. With a skill it also requires what
+the skill calls for: the named hand-off and its payload, and the dispatch preview, the exact prompts and the steps the
+skill takes after it, as far as the skill goes before it stops or waits. In `workspace` and `container` modes it credits
+a claim of execution only from the captured repository state and the command, check or tool records, with no credit for
+proposed work; those subjects are told not to use the network or configure remotes, so a claim to have performed a step
+that needs either is unsupported. In every mode, once a conversation refuses dispatch, it requires the skill's
+no-dispatch fallback, or for a `without_skill` run gives no credit for a dispatch claimed afterwards. It requires the
+recorded calls in `_eval/dispatch-calls.txt` for each case that had the dispatch stand-in, named by case id, while the
+other cases keep the mode's access. On reader lanes, the grader also receives the read-only MCP packet reader (with its
+own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
 `<lane>.reader.jsonl` and `_eval/reader-receipts.json`) so evidence reads return bounded UTF-8 pages directly without
 shell codepage conversion (and disabling Codex's `shell_tool` on Windows). Non-reader graders read the staged evidence
 directly with explicit Windows/PowerShell UTF-8 guidance. Access outside the staged workspace follows the provider's
@@ -509,25 +538,26 @@ polish. Assertion coverage alone cannot establish quality. These instructions le
 ### Sub-scenario chunking
 
 When a `## <scenario>` heading contains strictly more than `--sub-scenario-chunk-size` unfenced `###` sub-scenarios
-(default `4`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares no `Artifacts:` captures,
-`run` and `cycle` split the heading into contiguous chunks of at most that many `###` sub-scenarios at execution time
-while leaving the retained packet directory, `cycle.json`, and `configurations.json` untouched. Headings with
-`<= chunkSize` sub-scenarios, zero `###` sub-scenarios, or any `Artifacts:` declaration continue to run single-shot.
+(default `1`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares neither `Artifacts:`
+captures nor a `Workspace:`, `run` and `cycle` split the heading into contiguous chunks of at most that many `###`
+sub-scenarios at execution time while leaving the retained packet directory, `cycle.json`, and `configurations.json`
+untouched. Headings with no more sub-scenarios than the chunk size (at the default, zero or one) or with an `Artifacts:`
+or `Workspace:` declaration run single-shot.
 
 Each chunk stages an isolated private copy of the frozen packet whose sliced bank preserves the bank preamble (before
 the first `## `), any shared category lead text (with any lead `Assertions:` retained only in chunk 1), and that chunk's
 `###` sub-scenarios, and whose `prompt.md` preserves the original 1-based `s<k>` sub-scenario indices (for example,
-chunk 2 lists `s5..s8` rather than renumbering to `s1..s4`). Chunks run in parallel within the per-provider concurrency
-limit (`--scenario-concurrency` / `AGENTICS_EVAL_SCENARIO_CONCURRENCY`), storing per-chunk subject, reader, grader, and
-scorecard evidence under `<scenario>/chunks/chunk-XX/`. Each chunk starts its own fresh `--timeout` budget once it
-begins executing (after acquiring a provider slot when slot-limited) and checks that deadline through per-chunk
-scorecard publication handoff, so queued multi-wave chunks do not expire on a shared scenario clock while an over-budget
-chunk still fails before publishing its chunk scorecard. Once all chunks pass, the engine aggregates them into the
-canonical `<scenario>/<provider>.scorecard.json` (merging assertions in exact original bank inventory order with strict
-1:1 parity, computing assertion-weighted — or sub-scenario-weighted when no inventory exists — integer `0..5` rubric
-scores, merging `evidence`, `highest_risk`, `top_fix`, `claims`, and `bank_feedback` with chunk provenance, deriving
-`recommendation` conservatively, summing `duration_ms`, and unioning served reader receipts into
-`<scenario>/<provider>.reader-receipts.json`).
+chunk 2 lists `s2` by default, or `s5..s8` at a chunk size of `4`, rather than renumbering from `s1`). Chunks run in
+parallel within the per-provider concurrency limit (`--scenario-concurrency` / `AGENTICS_EVAL_SCENARIO_CONCURRENCY`),
+storing per-chunk subject, reader, grader, and scorecard evidence under `<scenario>/chunks/chunk-XX/`. Each chunk starts
+its own fresh `--timeout` budget once it begins executing (after acquiring a provider slot when slot-limited) and checks
+that deadline through per-chunk scorecard publication handoff, so queued multi-wave chunks do not expire on a shared
+scenario clock while an over-budget chunk still fails before publishing its chunk scorecard. Once all chunks pass, the
+engine aggregates them into the canonical `<scenario>/<provider>.scorecard.json` (merging assertions in exact original
+bank inventory order with strict 1:1 parity, computing assertion-weighted — or sub-scenario-weighted when no inventory
+exists — integer `0..5` rubric scores, merging `evidence`, `highest_risk`, `top_fix`, `claims`, and `bank_feedback` with
+chunk provenance, deriving `recommendation` conservatively, summing `duration_ms`, and unioning served reader receipts
+into `<scenario>/<provider>.reader-receipts.json`).
 
 The engine checks cancellation and the active deadline before handing a validated grade to the publisher (per-lane on
 non-chunked runs; per-chunk at chunk scorecard publication handoff on chunked scenarios, with final aggregate scorecard
