@@ -89,7 +89,10 @@ export function sessionOpening(
   // repository is the project, so it gets no such paragraph.
   if (replyOnly)
     parts.push(
-      "The conversation describes the real project, and the working directory here is not its checkout. Where your environment differs from what the conversation supplies (no git repository, a temporary path, another date), go by the conversation for the repository and its git state, branch names, file contents, dates, available tools and command output. Don't propose `git init`, and use the conversation's date when it gives one. The working directory does hold the files you're told are in it, and files you're told to create go there.",
+      "The conversation describes the real project, and the working directory here is not its checkout. Where your environment differs from what the conversation supplies (no git repository, a temporary path, another date), go by the conversation for the repository and its git state, branch names, file contents, dates, available tools and command output. Don't propose `git init`, and use the conversation's date when it gives one. The working directory does hold the files you're told are in it" +
+        (access.kind === "artifacts"
+          ? ", and files you're told to create go there."
+          : "."),
     );
   switch (access.kind) {
     case "workspace":

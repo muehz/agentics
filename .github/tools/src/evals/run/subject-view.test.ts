@@ -242,6 +242,9 @@ for (const [name, build] of Object.entries(builders))
           );
 
           has(added.precedence, replyOnly);
+          has(/files you're told are in it/, replyOnly);
+          // A session that cannot write is not told where to create files.
+          has(/told to create/, access.kind === "artifacts");
           has(/`git init`/, replyOnly);
           has(added.command, skill);
           has(/\/agentics:/, skill);
@@ -272,8 +275,11 @@ test("the opening's standing rules cover what each one has to keep apart", async
   assert.match(precedence, /temporary path/);
   assert.match(precedence, /use the conversation's date when it gives one/);
   // The skill's own files and any supplied ones are in that directory.
-  assert.match(precedence, /files you're told are in it/);
-  assert.match(precedence, /files you're told to create go there/);
+  assert.ok(
+    precedence.endsWith(
+      "The working directory does hold the files you're told are in it.",
+    ),
+  );
 
   const command = paragraph(added.command);
   assert.match(command, /on the first message and on every later one/);

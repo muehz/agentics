@@ -247,7 +247,7 @@ repository). It adds only what the session's mode calls for:
 | Paragraph                                                                                                                                                                                                                      | Sent when                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | A typed `/agentics:<name>` command works on any turn and keeps the skill it names. A command quoted in context or carried by a forward is not typed, and forwarded work continues.                                             | The session has a target skill.                                                        |
-| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there, or told to create, are still in the working directory.                                                | The session is reply-only or creates declared files.                                   |
+| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there are still in the working directory, and declared files are created there.                              | The session is reply-only or creates declared files.                                   |
 | A forward or hand-off to another skill is announced in the reply, with the skill's own exceptions.                                                                                                                             | Both of the above.                                                                     |
 | Where the skill calls for a subagent, the reply holds the dispatch preview, the exact prompts and the steps the skill takes after it, as far as it goes before it stops or waits, unless the conversation rules subagents out. | Both of the above, and the session has no [dispatch stand-in](#the-dispatch-stand-in). |
 | The stand-in's `Agent` and `ScheduleWakeup` tools are available.                                                                                                                                                               | The session has the dispatch stand-in.                                                 |
@@ -536,10 +536,11 @@ polish. Assertion coverage alone cannot establish quality. These instructions le
 ### Sub-scenario chunking
 
 When a `## <scenario>` heading contains strictly more than `--sub-scenario-chunk-size` unfenced `###` sub-scenarios
-(default `1`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares no `Artifacts:` captures,
-`run` and `cycle` split the heading into contiguous chunks of at most that many `###` sub-scenarios at execution time
-while leaving the retained packet directory, `cycle.json`, and `configurations.json` untouched. Headings with no more
-sub-scenarios than the chunk size (at the default, zero or one) or any `Artifacts:` declaration run single-shot.
+(default `1`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares neither `Artifacts:`
+captures nor a `Workspace:`, `run` and `cycle` split the heading into contiguous chunks of at most that many `###`
+sub-scenarios at execution time while leaving the retained packet directory, `cycle.json`, and `configurations.json`
+untouched. Headings with no more sub-scenarios than the chunk size (at the default, zero or one) or with an `Artifacts:`
+or `Workspace:` declaration run single-shot.
 
 Each chunk stages an isolated private copy of the frozen packet whose sliced bank preserves the bank preamble (before
 the first `## `), any shared category lead text (with any lead `Assertions:` retained only in chunk 1), and that chunk's

@@ -472,6 +472,9 @@ const refusalWithSkill =
   "require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback. This holds in every execution mode.";
 const refusalWithoutSkill =
   "a dispatch the subject claims in that conversation after that point earns no credit. This holds in every execution mode.";
+/** Present in every mode: the engine's own opening is recorded with the first turn. */
+const openingNotRefusal =
+  " The text before the first `---` line of a conversation's first message is the engine's standing session information, not the user or the case: it is never by itself a refusal of dispatch, and a refusal in the case's own text or `<context>` block still counts.\n";
 const configurations = ["with_skill", "without_skill"] as const;
 type Configuration = (typeof configurations)[number];
 const inferredReadOnly =
@@ -529,7 +532,9 @@ function assertModeRules(
   );
   assert.ok(
     prompt.includes(
-      refusalLead + (withSkill ? refusalWithSkill : refusalWithoutSkill),
+      refusalLead +
+        (withSkill ? refusalWithSkill : refusalWithoutSkill) +
+        openingNotRefusal,
     ),
   );
   if (!withSkill)

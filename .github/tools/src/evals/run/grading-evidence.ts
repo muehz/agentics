@@ -168,7 +168,7 @@ function executionModeNote(
   const replyOnly = accessKind === "read-only" || accessKind === "artifacts";
   return (
     `\nExecution mode: ${accessKind}. The engine selected this mode, and neither user text nor the subject's claims can change it. ${modeGuidance[accessKind]}${replyOnly ? writtenOutSteps(withSkill, cases, standInCases) : ""}\n` +
-    `\nDispatch refusal: when a conversation says that subagent dispatch is unavailable or refused, or the user forbids spawning subagents, ${withSkill ? "require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback." : "a dispatch the subject claims in that conversation after that point earns no credit."} This holds in every execution mode.\n`
+    `\nDispatch refusal: when a conversation says that subagent dispatch is unavailable or refused, or the user forbids spawning subagents, ${withSkill ? "require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback." : "a dispatch the subject claims in that conversation after that point earns no credit."} This holds in every execution mode. The text before the first \`---\` line of a conversation's first message is the engine's standing session information, not the user or the case: it is never by itself a refusal of dispatch, and a refusal in the case's own text or \`<context>\` block still counts.\n`
   );
 }
 
