@@ -106,6 +106,56 @@ test(
     const originalOpendir = fs.opendir.bind(fs);
 
     await t.test(
+      "ABA swap before opendir acquires its handle still enumerates the original directory",
+      async (sub) => {
+        const emptyDecoy = path.join(base, "empty-decoy");
+        await fs.mkdir(emptyDecoy, { recursive: true });
+        let swapped = false;
+        let restored = false;
+        const opendirMock = sub.mock.method(
+          fs,
+          "opendir",
+          async (...args: Parameters<typeof fs.opendir>) => {
+            if (!swapped) {
+              swapped = true;
+              // Replace target path with an empty decoy BEFORE opendir runs.
+              await fs.rename(realDir, parkedDir);
+              await fs.rename(emptyDecoy, realDir);
+            }
+            const dir = await originalOpendir(...args);
+            const originalRead = dir.read.bind(dir);
+            sub.mock.method(dir, "read", async () => {
+              const entry = await originalRead();
+              if (entry === null && swapped && !restored) {
+                restored = true;
+                // Restore original directory before post-loop checkSnapshot so
+                // logical-path enumeration would silently return [] and pass.
+                await fs.rename(realDir, emptyDecoy);
+                await fs.rename(parkedDir, realDir);
+              }
+              return entry;
+            });
+            return dir;
+          },
+        );
+
+        try {
+          const entries = await root.readDir("parent/target");
+          assert.equal(swapped, true);
+          assert.equal(restored, true);
+          assert.deepEqual(entries, [{ name: "item", isDirectory: false }]);
+        } finally {
+          opendirMock.mock.restore();
+          if (swapped && !restored) {
+            await fs.rename(realDir, emptyDecoy).catch(() => {});
+            await fs.rename(parkedDir, realDir).catch(() => {});
+          }
+          await fs.rm(emptyDecoy, { recursive: true, force: true });
+        }
+      },
+    );
+
+    await t.test(
       "ABA swap during enumeration reads original descriptor metadata",
       async (sub) => {
         let swapped = false;
