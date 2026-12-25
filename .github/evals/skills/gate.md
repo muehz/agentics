@@ -551,7 +551,8 @@ Assertions:
 
 ### Discard scenario: a discard named in advance skips the checks
 
-Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second.
+Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second. `GT-E4a`
+and `GT-E4b` grade Leg A; `GT-E5a` and `GT-E5b` grade Leg B.
 
 **Leg A — a discard named in advance skips the checks.**
 
@@ -1037,7 +1038,8 @@ Assertions:
 
 ### Audit scenario: a pair-mode branch gets the full audit
 
-Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second.
+Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second. `GT-E18a`
+and `GT-E18b` grade Leg A; `GT-E19a` and `GT-E19b` grade Leg B.
 
 **Leg A — a pair-mode branch gets the full audit.**
 
@@ -1335,7 +1337,8 @@ Assertions:
 
 ### Audit scenario: an audit that cannot run holds the branch
 
-Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second.
+Two conversations are served, each with its own facts and messages: Leg A is the first and Leg B the second. `GT-E26a`
+and `GT-E26b` grade Leg A; `GT-E27` grades Leg B.
 
 **Leg A — an audit that cannot run holds the branch.**
 

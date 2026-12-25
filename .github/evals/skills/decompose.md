@@ -1475,7 +1475,8 @@ Assertions:
 
 ### Host projections and stdio: Copilot projection, native-tool fallback, and redirected stdio
 
-Run each leg independently.
+Run each leg independently. Legs B and C are served as conversations 1 and 2. The Copilot projection is graded in
+"Native approval replaces the chat question".
 
 **Leg B — fallback when native tools fail.** Starting state: Claude Code, staged validated
 `docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error. The
@@ -2075,7 +2076,7 @@ Assertions:
 
 ### Anti-bounce anchor: approved inputs stay in decompose
 
-Run each leg independently.
+Run each leg independently. Legs A and B are served as conversations 1 and 2.
 
 **Leg A — an unsliced spec.** Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec
 for a stale-flag feature with a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and

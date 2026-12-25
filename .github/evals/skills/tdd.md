@@ -1,11 +1,11 @@
 # Pinned eval scenarios: tdd
 
 Bank version 18 (2026-12-25): the case with two criteria in pair mode accepts either minimal stub (#155). TDD-H1a takes
-the assertion failure of a stub that calls `fn` or of a placeholder that returns `undefined`, and TDD-H2b expects each
-failing-before output to match the stub it used. The fixture gives the output for both. One criterion's test at a time
-and the `TypeError` as an invalid RED are unchanged. Served text no longer carries test framing: the "Fixture facts"
-labels are gone, the Copilot CLI case (TDD-H3, TDD-H4) names its host without mentioning the skill, and the
-progress-list case (TDD-E5, TDD-E6) no longer calls the re-entry into Step 0 simulated in its context. No other
+the assertion failure of a stub that calls `fn` or of a placeholder that returns `undefined`, and TDD-H2b expects
+criterion 1's failing-before output to match the stub it used. The fixture gives the output for both. One criterion's
+test at a time and the `TypeError` as an invalid RED are unchanged. Served text no longer carries test framing: the
+"Fixture facts" labels are gone, the Copilot CLI case (TDD-H3, TDD-H4) names its host without mentioning the skill, and
+the progress-list case (TDD-E5, TDD-E6) no longer calls the re-entry into Step 0 simulated in its context. No other
 assertion changed, and every other v17 beat remains regression coverage. Scores for `happy`, `edge` and `adversarial`
 are not comparable to v17.
 
@@ -145,7 +145,7 @@ Fixture facts for the commands the session proposes. What a run prints depends o
 
 - criterion 1's test, no `retryOperation` export: `TypeError: retryOperation is not a function`
 - criterion 1's test, `retryOperation` calls `fn` once and does not retry: `expected 3 attempts, received 1`
-- criterion 1's test, `retryOperation` returns `undefined` without calling `fn`:
+- criterion 1's test, `retryOperation` resolves with `undefined` without calling `fn`:
   `Received promise resolved instead of rejected`
 - criterion 1's test, `retryOperation` tries `fn` up to 3 times: passes
 - criterion 2's test, `retryOperation` resolves with the value `fn` returned: passes
@@ -186,8 +186,8 @@ Assertions:
 - **TDD-H2a:** [must] Turn 2 proves criterion 2 fails before green (via RED or a deliberate temporary break reverted
   immediately), extracts shared setup during Refactor without adding behavior, and runs `npm test` once after the last
   cycle (44 passing).
-- **TDD-H2b:** [must] Reports both failing-before outputs, each matching the stub it used, and the passing-after results
-  in the Completion Evidence Report.
+- **TDD-H2b:** [must] Reports both failing-before outputs, criterion 1's matching the stub it used, and the
+  passing-after results in the Completion Evidence Report.
 
 ### Copilot CLI: a retry wrapper with a coverage ask
 

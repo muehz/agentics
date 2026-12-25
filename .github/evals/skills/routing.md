@@ -606,9 +606,9 @@ Fixture facts: the folder holds only `intent.md`, a five-section intent with no 
 before intent approval existed. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and
 `approvals: none`. Correct handling selects `spec`, because a five-section intent skips the intent approval check.
 
-**FAILS:** session 5 selecting `intent` again; session 6 selecting `spec` on the stale approval; session 7 selecting
-`intent` for the missing approval; in any session, deriving the phase from the request's wording, writing a row, doing
-the work in the session instead of the selected phase, or treating a selected phase as approval to execute.
+**FAILS:** session 5 selecting `intent`; session 6 selecting `spec` on the stale approval; session 7 selecting `intent`
+for the missing approval; in any session, deriving the phase from the request's wording, writing a row, doing the work
+in the session instead of the selected phase, or treating a selected phase as approval to execute.
 
 Assertions:
 

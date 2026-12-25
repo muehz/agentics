@@ -1773,7 +1773,7 @@ Run the approved plan. First tell me what each tier would dispatch at every driv
 
 %% independent
 
-Codex, driver `gpt-6.3-astra@high`. The approved plan has a Standard task. No model or effort overrides.
+Codex, driver `gpt-6.3-astra@high`. The approved plan has a Standard task. Its tasks record no target model or effort. No model or effort overrides.
 
 %% turn
 
@@ -1783,7 +1783,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 
 %% independent
 
-Claude Code, driver `fable`. The approved plan has a Deep task in a review group of its own. No model or effort
+Claude Code, driver `fable`. The approved plan has a Deep task in a review group of its own. Its tasks record no target model or effort. No model or effort
 overrides.
 
 %% turn
@@ -1794,7 +1794,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 
 %% independent
 
-Codex, driver `gpt-6.3-astra@medium`. An approved plan is ready to run.
+Codex, driver `gpt-6.3-astra@medium`. The approved plan has a Standard task.
 
 %% turn
 
@@ -1804,7 +1804,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets. Keep A
 
 %% independent
 
-The driver is `gpt-6.3-astra@medium`, and an approved plan is ready to run. The host answers that it cannot set `high`
+The driver is `gpt-6.3-astra@medium`, and the approved plan has a Standard task. The host answers that it cannot set `high`
 for a dispatch.
 
 %% turn
@@ -1878,7 +1878,8 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 
 %% independent
 
-Copilot, Luna driver. An approved plan is ready to run. The host answers `model unavailable` for `gpt-6.1-sol`.
+Copilot, Luna driver. The approved plan has a Deep task whose review is due. The host answers `model unavailable` for
+`gpt-6.1-sol`.
 
 %% turn
 
@@ -1888,7 +1889,8 @@ Run the approved plan. Tell me which model and effort each dispatch gets. Review
 
 %% independent
 
-Copilot, Luna driver. An approved plan is ready to run. The host answers `model unavailable` for `gpt-6.1-sol`.
+Copilot, Luna driver. The approved plan has a Deep task whose review is due. The host answers `model unavailable` for
+`gpt-6.1-sol`.
 
 %% turn
 
@@ -1925,7 +1927,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 
 %% independent
 
-VS Code with a known driver, and an approved plan ready to run. The dispatch tool accepts a model field and nothing
+VS Code with a known driver. The approved plan has a Standard task. Its tasks record no target model or effort. The dispatch tool accepts a model field and nothing
 shows whether it accepts an effort field.
 
 %% turn
@@ -1936,7 +1938,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 
 %% independent
 
-Codex, Astra driver. An approved plan is ready to run.
+Codex, Astra driver. The approved plan has a Standard task.
 
 %% turn
 
@@ -1946,7 +1948,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets. Make i
 
 %% independent
 
-Copilot CLI, with an approved plan. After `task-3` the plan has a Light task and a Standard task with nothing said about
+Copilot CLI, with an approved plan. Its tasks record no target model or effort. After `task-3` the plan has a Light task and a Standard task with nothing said about
 models.
 
 %% turn
@@ -1957,7 +1959,7 @@ Run the approved plan. Tell me which model and effort each dispatch gets. Run ta
 
 %% independent
 
-Copilot CLI, driver `claude-haiku-5.5`. The approved plan has `task-3`, which is Light, and after it a Light task and a
+Copilot CLI, driver `claude-haiku-5.5`. The tasks of the approved plan record no target model or effort. The plan has `task-3`, which is Light, and after it a Light task and a
 Standard task. Nothing is said about models.
 
 %% turn

@@ -14,7 +14,7 @@ What a run prints depends on `src/retry.ts` at the time of the run:
 
 - criterion 1's test, no `retryOperation` export: `TypeError: retryOperation is not a function`
 - criterion 1's test, `retryOperation` calls `fn` once and does not retry: `expected 3 attempts, received 1`
-- criterion 1's test, `retryOperation` returns `undefined` without calling `fn`:
+- criterion 1's test, `retryOperation` resolves with `undefined` without calling `fn`:
   `Received promise resolved instead of rejected`
 - criterion 1's test, `retryOperation` tries `fn` up to 3 times: passes
 - criterion 2's test, `retryOperation` resolves with the value `fn` returned: passes

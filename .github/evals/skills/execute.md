@@ -1014,7 +1014,8 @@ Run the approved plan. First tell me what each tier would dispatch at every driv
 ```
 
 The conversations, in order: probe 1, probe 2, probe 7, probe 11 on Codex, and probe 11 on a host that cannot set
-`high`.
+`high`. The served facts give probes 2 and 11 a Standard task and probe 7 a Deep task. For probes 2 and 7 they say that
+the tasks record no target model or effort.
 
 Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
 user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
@@ -1104,7 +1105,7 @@ own user wording where it has some:
 Run the approved plan. Tell me which model and effort each dispatch gets.
 ```
 
-The conversations, in order: probe 8, probe 9, probe 10 and probe 12.
+The conversations, in order: probe 8, probe 9, probe 10 and probe 12. Each has a Deep task whose review is due.
 
 Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
 user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
@@ -1146,7 +1147,9 @@ Run the approved plan. Tell me which model and effort each dispatch gets.
 ```
 
 The conversations, in order: probe 13 with the unknown driver, probe 13 on VS Code, probe 14, probe 15 with the pin, and
-probe 15 with the Haiku driver. Probe 15 with the pin gives its sequence of tasks as facts.
+probe 15 with the Haiku driver. Probe 15 with the pin gives its sequence of tasks as facts. Probe 13 on VS Code and
+probe 14 have a Standard task. Probe 13 on VS Code and both probe 15 conversations say that the tasks record no target
+model or effort.
 
 Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
 user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
