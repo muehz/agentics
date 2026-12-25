@@ -1,7 +1,11 @@
 package flow
 
 import (
+	"bufio"
+	"io"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -32,30 +36,95 @@ func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) (s
 		return notFound, nil
 	}
 	path := loc.dir
-	prefix, err := gitBytes(path, nil, "rev-parse", "--show-prefix")
-	if err != nil {
-		return notFound, nil
-	}
-	rel := strings.TrimRight(string(prefix), "\n") + artifact
-	shas, err := gitBytes(path, nil, "log", "-n", "20", "--format=%H", "--", ":(top)"+rel)
-	if err != nil {
-		return notFound, nil
-	}
-	for _, sha := range strings.Fields(string(shas)) {
-		body, err := gitBytes(path, nil, "show", sha+":"+rel)
+	var rel string
+	if loc.inside {
+		trimmed := strings.TrimSuffix(loc.rel, "/")
+		if trimmed == "" || trimmed == "." {
+			rel = artifact
+		} else {
+			rel = trimmed + "/" + artifact
+		}
+	} else {
+		prefix, err := gitBytes(path, nil, "rev-parse", "--show-prefix")
 		if err != nil {
+			return notFound, nil
+		}
+		rel = strings.TrimRight(string(prefix), "\n") + artifact
+	}
+	out, err := gitBytes(path, nil, "log", "-n", "20", "--format=%H %h", "--", ":(top)"+rel)
+	if err != nil {
+		return notFound, nil
+	}
+	type candidate struct{ sha, short string }
+	var candidates []candidate
+	for line := range strings.SplitSeq(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 {
+			candidates = append(candidates, candidate{fields[0], fields[1]})
+		}
+	}
+	if len(candidates) == 0 {
+		return notFound, nil
+	}
+
+	// Stream revisions through one cat-file --batch process and close stdin on
+	// the first matching revision so shallow matches read only what they need.
+	batchArgs := []string{"cat-file", "--batch"}
+	countGit(batchArgs)
+	cmd := exec.Command("git", batchArgs...)
+	cmd.Dir = path
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return notFound, nil
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return notFound, nil
+	}
+	if err := cmd.Start(); err != nil {
+		return notFound, nil
+	}
+	defer func() {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+	}()
+
+	reader := bufio.NewReader(stdout)
+	for _, c := range candidates {
+		if _, err := io.WriteString(stdin, c.sha+":"+rel+"\n"); err != nil {
+			break
+		}
+		headerLine, err := reader.ReadString('\n')
+		if err != nil {
+			break
+		}
+		header := strings.Fields(headerLine)
+		if len(header) > 0 && (header[len(header)-1] == "missing" || header[len(header)-1] == "ambiguous") {
 			// A deletion has no file revision, but an older commit can match.
+			continue
+		}
+		if len(header) < 3 {
+			break
+		}
+		size, err := strconv.Atoi(header[len(header)-1])
+		if err != nil || size < 0 {
+			break
+		}
+		body := make([]byte, size)
+		if _, err := io.ReadFull(reader, body); err != nil {
+			break
+		}
+		if _, err := reader.ReadByte(); err != nil {
+			break
+		}
+		if header[len(header)-2] != "blob" {
 			continue
 		}
 		if !matchesApproval(dir, path, artifact, key, want, body) {
 			continue
 		}
-		short, err := gitBytes(path, nil, "rev-parse", "--short", sha)
-		if err != nil {
-			break
-		}
-		id := strings.TrimRight(string(short), "\n")
-		return "compare with commit " + id + " (from the repository root): git diff " + id + " -- " + quotePointerPath(rel), body
+		return "compare with commit " + c.short + " (from the repository root): git diff " + c.short + " -- " + quotePointerPath(rel), body
 	}
 	return notFound, nil
 }

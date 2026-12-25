@@ -56,6 +56,14 @@ func artifactEntries(dir, artifact, heading string) ([]sectionEntry, bool) {
 	return sectionEntries(body, heading), true
 }
 
+func artifactEntriesCached(cache *artifactCache, artifact, heading string) ([]sectionEntry, bool) {
+	lines, ok := cache.linesOf(artifact)
+	if !ok {
+		return nil, false
+	}
+	return sectionEntriesFromLines(lines, heading), true
+}
+
 // pickEntry returns the entry numbered which, or the last entry when which is
 // last, and false when the section holds no such entry.
 func pickEntry(entries []sectionEntry, which string) (sectionEntry, bool) {
@@ -86,14 +94,29 @@ func divergeArtifact(dir, target string) string {
 	return "brief.md"
 }
 
+func divergeArtifactCached(cache *artifactCache, target string) string {
+	first, _, _ := strings.Cut(target, " ")
+	if slices.Contains(textArtifacts, first) {
+		return first
+	}
+	if cache.hasRegular("plan.md") {
+		return "plan.md"
+	}
+	return "brief.md"
+}
+
 // sectionEntries splits every occurrence of the section under heading in body
 // into its top-level list items, in file order. Lines are trimmed as the
 // second hash rule trims them, so a copy with other line endings or trailing
 // blanks yields the same hashes.
 func sectionEntries(body []byte, heading string) []sectionEntry {
+	return sectionEntriesFromLines(artifactLines(body), heading)
+}
+
+func sectionEntriesFromLines(parsed []artifactLine, heading string) []sectionEntry {
 	var items [][][]byte
 	inSection, inItem := false, false
-	for _, l := range artifactLines(body) {
+	for _, l := range parsed {
 		line := l.text
 		// Sections are found as textHash finds them, so a heading in a fenced
 		// code block opens or closes none. A fenced line that is no heading still

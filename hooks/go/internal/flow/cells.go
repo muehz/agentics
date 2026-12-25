@@ -22,21 +22,88 @@ const (
 )
 
 var (
-	evidencePair      = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z-]+=[^ ]+$`) })
 	evidenceTimestamp = sync.OnceValue(func() *regexp.Regexp {
 		return regexp.MustCompile(`^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 	})
-	evidenceRound   = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[1-9][0-9]*$`) })
-	noCommitExit    = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^-?[1-9][0-9]*$`) })
-	evidenceBlocked = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(0|[1-9][0-9]*)$`) })
 	noteSliceTarget = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^slice-S[1-9][0-9]*$`) })
 	noteLaneTarget  = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^lane-S[1-9][0-9]*$`) })
-	evidenceSlices  = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^S[1-9][0-9]*(,S[1-9][0-9]*)*$`) })
 	evidenceIssue   = sync.OnceValue(func() *regexp.Regexp {
 		return regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]*$`)
 	})
-	evidenceCommitID = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[0-9a-f]{7,64}$`) })
+
+	cellWhitespace = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ")
 )
+
+func isEvidencePair(s string) bool {
+	eq := strings.IndexByte(s, '=')
+	if eq <= 0 || eq == len(s)-1 {
+		return false
+	}
+	for i := 0; i < eq; i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c == '-') {
+			return false
+		}
+	}
+	return strings.IndexByte(s[eq+1:], ' ') < 0
+}
+
+func isPositiveInt(s string) bool {
+	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func isNonZeroExit(s string) bool {
+	if strings.HasPrefix(s, "-") {
+		s = s[1:]
+	}
+	return isPositiveInt(s)
+}
+
+func isCommitID(s string) bool {
+	if len(s) < 7 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func isEvidenceWord(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func isEvidenceSlices(s string) bool {
+	if s == "" {
+		return false
+	}
+	for part := range strings.SplitSeq(s, ",") {
+		if len(part) < 2 || part[0] != 'S' || !isPositiveInt(part[1:]) {
+			return false
+		}
+	}
+	return true
+}
 
 type cellError struct{ field, value, reason string }
 
@@ -53,7 +120,7 @@ func invalidCell(field, value, reason string) error {
 }
 
 func inSet(value, set string) bool {
-	for _, item := range strings.Split(set, " ") {
+	for item := range strings.SplitSeq(set, " ") {
 		if value == item {
 			return true
 		}
@@ -62,7 +129,7 @@ func inSet(value, set string) bool {
 }
 
 func stripCell(value string) string {
-	value = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ").Replace(value)
+	value = cellWhitespace.Replace(value)
 	return strings.Trim(value, " \t\n\v\f\r")
 }
 

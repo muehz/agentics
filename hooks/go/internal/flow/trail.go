@@ -39,6 +39,16 @@ type trail struct {
 	entries map[ledgerEntry]string
 	loaded  bool
 	events  approvalEvents
+
+	artifacts    *artifactCache
+	supersededBy []int
+}
+
+func (t *trail) artifactCache() *artifactCache {
+	if t.artifacts == nil {
+		t.artifacts = newArtifactCache(t.flow.stored.dir)
+	}
+	return t.artifacts
 }
 
 // newTrail reads rows into a trail of flow. Each row's reason comes from
@@ -49,6 +59,20 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 	t := &trail{flow: flow, header: header, gitDir: gitDir, common: common, rows: make([]trailRow, len(rows))}
 	for i, r := range rows {
 		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
+	}
+	t.load = func() map[ledgerEntry]string {
+		return readLedger(common, flow.ledgerKey, t.events)
+	}
+	return t
+}
+
+// newApprovalTrail constructs a trail for approval-only checks without
+// validating verify/waive/demote rows or spawning git cat-file for bare
+// commit rows.
+func newApprovalTrail(flow locatedFlow, rows []stateRow, gitDir, common string) *trail {
+	t := &trail{flow: flow, gitDir: gitDir, common: common, rows: make([]trailRow, len(rows))}
+	for i, r := range rows {
+		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r)}
 	}
 	t.load = func() map[ledgerEntry]string {
 		return readLedger(common, flow.ledgerKey, t.events)
@@ -134,15 +158,24 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 		}
 	}
 	file := filepath.Join(loc.stored.dir, "state.tsv")
-	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-		fmt.Fprintln(p.stderr, "flow: no state.tsv in "+loc.logical)
-		return locatedFlow{}, nil, 3
+	var body []byte
+	if !loc.unassigned && p.stateCache != nil {
+		if cached, ok := p.stateCache[filepath.Clean(file)]; ok {
+			body = cached.body
+		}
 	}
-	countStateRead(file)
-	body, err := os.ReadFile(file)
-	if err != nil {
-		fmt.Fprintf(p.stderr, "flow: cannot read %s/state.tsv: %v\n", loc.logical, err)
-		return locatedFlow{}, nil, 1
+	if body == nil {
+		if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
+			fmt.Fprintln(p.stderr, "flow: no state.tsv in "+loc.logical)
+			return locatedFlow{}, nil, 3
+		}
+		countStateRead(file)
+		var readErr error
+		body, readErr = os.ReadFile(file)
+		if readErr != nil {
+			fmt.Fprintf(p.stderr, "flow: cannot read %s/state.tsv: %v\n", loc.logical, readErr)
+			return locatedFlow{}, nil, 1
+		}
 	}
 	if !loc.unassigned {
 		rows = parseRows(body, events.count)
@@ -196,6 +229,31 @@ func (t *trail) recorded(kind, target, hash string) string {
 	return t.ledger()[ledgerEntry{kind, t.flow.ledgerKey, target, hash}]
 }
 
+// verifySupersessions computes in one O(N) reverse pass, for each row index,
+// the index of the first later valid verify row with the same target (or -1).
+func (t *trail) verifySupersessions() []int {
+	if t.supersededBy != nil {
+		return t.supersededBy
+	}
+	sup := make([]int, len(t.rows))
+	nextValid := make(map[string]int)
+	for i := len(t.rows) - 1; i >= 0; i-- {
+		sup[i] = -1
+		r := t.rows[i]
+		if r.stateRow[3] != "verify" {
+			continue
+		}
+		target := r.stateRow[4]
+		if r.reason == "" {
+			nextValid[target] = i
+		} else if idx, ok := nextValid[target]; ok {
+			sup[i] = idx
+		}
+	}
+	t.supersededBy = sup
+	return sup
+}
+
 // invalidLines returns an invalid: line for each verify, waive, and demote row
 // that fits no documented form, in row order and without a cap, so that every
 // row a reader must skip is named.
@@ -222,10 +280,8 @@ func (t *trail) invalidLine(i int) (string, bool) {
 	}
 	line := "invalid: " + r.stateRow[0] + " " + session + " " + r.stateRow[3] + " " + r.stateRow[4] + ": " + r.reason
 	if r.stateRow[3] == "verify" {
-		for _, later := range t.rows[i+1:] {
-			if later.stateRow[3] == r.stateRow[3] && later.stateRow[4] == r.stateRow[4] && later.reason == "" {
-				return line + " (superseded " + later.stateRow[0] + ")", true
-			}
+		if idx := t.verifySupersessions()[i]; idx >= 0 {
+			return line + " (superseded " + t.rows[idx].stateRow[0] + ")", true
 		}
 	}
 	return line, false
@@ -271,6 +327,41 @@ func (t *trail) commitAttested(r trailRow, patchID func(string) string) bool {
 		return false
 	}
 	return id == "" || id == patchID(sha)
+}
+
+// attestedCommitSHAs returns the unique full commit SHAs that commitAttested
+// would look up patch-ids for across t.rows, checking the ledger first so no
+// unrecorded commit row ever triggers a Git patch-id lookup.
+func (t *trail) attestedCommitSHAs() []string {
+	var shas []string
+	seen := make(map[string]bool)
+	for _, r := range t.rows {
+		if r.reason != "" || r.stateRow[3] != "commit" {
+			continue
+		}
+		var sha, id string
+		shaCount, idCount := 0, 0
+		valid := true
+		for _, token := range r.cell.pairs() {
+			switch token.key {
+			case "commit":
+				sha, shaCount = strings.ToLower(token.value), shaCount+1
+			case "patch-id":
+				id, idCount = strings.ToLower(token.value), idCount+1
+			case "slice":
+			default:
+				valid = false
+			}
+		}
+		if !valid || shaCount != 1 || idCount != 1 || id == "" || seen[sha] {
+			continue
+		}
+		if t.recorded("commit", r.stateRow[4], sha) != "" {
+			seen[sha] = true
+			shas = append(shas, sha)
+		}
+	}
+	return shas
 }
 
 // accounting returns the rows that may account for a commit: those that fit a
@@ -402,7 +493,7 @@ func (t *trail) divergeRecords() []divergeRow {
 // marker, so an entry keeps its record when the list is renumbered or its
 // marker changes, and loses it when its text changes.
 func (t *trail) entryStatusLines() []string {
-	dir := t.flow.stored.dir
+	cache := t.artifactCache()
 	orderTargets := make(map[string][]string)
 	for _, r := range t.rows {
 		if hash := r.cell.first("entry"); r.stateRow[3] == "order" && hash != "" {
@@ -420,7 +511,7 @@ func (t *trail) entryStatusLines() []string {
 	var unrecorded []string
 	// A standing order binds work only in a clone that holds its own record of
 	// it, as an approval does, so the row alone does not record it.
-	orders, _ := artifactEntries(dir, "plan.md", standingOrdersHeading)
+	orders, _ := artifactEntriesCached(cache, "plan.md", standingOrdersHeading)
 	ordersRecorded := 0
 	for _, entry := range orders {
 		recorded := false
@@ -435,7 +526,7 @@ func (t *trail) entryStatusLines() []string {
 	}
 	divergencesRecorded, divergencesUnrecorded := 0, 0
 	for _, artifact := range textArtifacts {
-		entries, _ := artifactEntries(dir, artifact, divergencesHeading)
+		entries, _ := artifactEntriesCached(cache, artifact, divergencesHeading)
 		for _, entry := range entries {
 			switch {
 			case entry.reconciled:
@@ -452,7 +543,7 @@ func (t *trail) entryStatusLines() []string {
 	for _, rule := range rules {
 		if t.recorded("rule", rule.target, rule.hash) == "" {
 			divergencesUnrecorded++
-			unrecorded = append(unrecorded, "unrecorded: "+divergeArtifact(dir, rule.target)+" rule divergence "+rule.target)
+			unrecorded = append(unrecorded, "unrecorded: "+divergeArtifactCached(cache, rule.target)+" rule divergence "+rule.target)
 		}
 	}
 	lines := []string{"orders: none", "divergences: none"}
@@ -471,11 +562,11 @@ func (t *trail) entryStatusLines() []string {
 // also needs this clone's ledger record, as entryStatusLines requires before
 // it stops listing the rule as unrecorded.
 func (t *trail) divergenceRecorded() func(artifact, hash string) bool {
-	dir := t.flow.stored.dir
+	cache := t.artifactCache()
 	records := t.divergeRecords()
 	return func(artifact, hash string) bool {
 		for _, d := range records {
-			if d.hash != hash || divergeArtifact(dir, d.target) != artifact {
+			if d.hash != hash || divergeArtifactCached(cache, d.target) != artifact {
 				continue
 			}
 			if !d.rule() || t.recorded("rule", d.target, d.hash) != "" {

@@ -1,35 +1,49 @@
 package flow
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // repoView answers the Git facts a flow command needs about the repository of
-// one directory. Each fact is asked of Git at most once per view, and an empty
-// or failed answer is kept too, so a directory outside a repository costs one
-// failed call per fact, not one per reader. Building a view starts no Git
-// process; a fact is asked when first read.
+// one directory. Each fact is resolved at most once per view, and an empty or
+// failed answer is kept too, so a directory outside a repository never repeats
+// discovery. Building a view starts no Git process; facts are resolved when
+// first read.
+//
+// In standard repositories without Git environment overrides or complex config
+// directives, discovery, ref inspection, and unset-config detection read Git
+// metadata files directly with zero subprocesses; any non-standard environment,
+// config, bare repository, or reftable layout falls back to Git.
 //
 // The view holds no fact that a flow command changes during its run: the top
-// level, the common directory, the branch name, the default branch and the
-// storage setting. A reading that depends on HEAD, such as rev-parse of a
-// revision, a range listing or a patch-id, stays a direct call, because a
-// command can move HEAD.
-//
-// branch and defaultRef run Git in the top level, so a caller that may be
-// outside a repository checks top for "" first: with an empty top level Git
-// would run in the process directory.
+// level, the common directory, the Git directory, the branch name, the default
+// branch and the storage setting. A reading that depends on HEAD, such as
+// rev-parse of a revision, a range listing or a patch-id, stays a direct call,
+// because a command can move HEAD.
 //
 // A view is not safe for concurrent use.
 type repoView struct {
 	dir    string
 	getenv func(string) string
 
-	topDone, branchDone, refDone, commonDone, storageDone bool
+	discovered, branchDone, refDone, storageDone bool
+	resolvedTopDone, resolvedCommonDone          bool
+	filesBackendChecked, filesBackend            bool
+	localConfigChecked, localConfigHasStorage    bool
+	envConfigChecked, envConfigOK                bool
+	envConfigSafeDiscovery, envConfigHasStorage  bool
 
-	topText, branchText, refText, commonText, storageText string
-	storageErr                                            error
+	topText, branchText, refText, commonText, gitDirText, storageText string
+	resolvedTopText, resolvedCommonText                               string
+	storageErr                                                        error
 }
 
 // newRepoView returns the view of the repository holding dir. getenv supplies
@@ -38,13 +52,510 @@ func newRepoView(dir string, getenv func(string) string) *repoView {
 	return &repoView{dir: dir, getenv: getenv}
 }
 
+// discover resolves topText, commonText, and gitDirText once, trying the
+// pure-Go filesystem fast path before falling back to a single combined
+// git rev-parse invocation.
+func (v *repoView) discover() {
+	if v.discovered {
+		return
+	}
+	v.discovered = true
+	if v.discoverFast() {
+		return
+	}
+	v.discoverWithGit()
+}
+
+// discoverWithGit resolves repository directories via one rev-parse call,
+// falling back to --git-common-dir --git-dir alone when inside a bare
+// repository or .git directory where --show-toplevel is rejected.
+func (v *repoView) discoverWithGit() {
+	out, err := runGit(v.dir, nil, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-dir")
+	if err == nil {
+		lines := splitTrimLines(string(out))
+		if len(lines) >= 3 {
+			v.topText = lines[0]
+			v.commonText = cleanGitPath(v.dir, lines[1])
+			v.gitDirText = cleanGitPath(v.dir, lines[2])
+			return
+		}
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && bytes.Contains(exit.Stderr, []byte("work tree")) {
+		out2, err2 := runGit(v.dir, nil, "rev-parse", "--git-common-dir", "--git-dir")
+		if err2 == nil {
+			lines := splitTrimLines(string(out2))
+			if len(lines) >= 2 {
+				v.commonText = cleanGitPath(v.dir, lines[0])
+				v.gitDirText = cleanGitPath(v.dir, lines[1])
+			}
+		}
+	}
+}
+
+func splitTrimLines(s string) []string {
+	s = strings.TrimRight(s, "\r\n")
+	if s == "" {
+		return nil
+	}
+	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
+	}
+	return lines
+}
+
+func cleanGitPath(base, raw string) string {
+	if raw == "" {
+		return ""
+	}
+	p := filepath.FromSlash(raw)
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(base, p)
+	}
+	return filepath.Clean(p)
+}
+
+// gitDiscoveryBlockingEnv lists process environment variables that alter Git's
+// repository discovery or inject inline configuration. When any is set,
+// repository discovery delegates to Git.
+var gitDiscoveryBlockingEnv = []string{
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_COMMON_DIR",
+	"GIT_CEILING_DIRECTORIES",
+	"GIT_DISCOVERY_ACROSS_FILESYSTEM",
+	"GIT_CONFIG_COUNT",
+	"GIT_CONFIG_PARAMETERS",
+	"GIT_CONFIG",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+}
+
+func hasAnyEnv(getenv func(string) string, names []string) bool {
+	if getenv == nil {
+		return false
+	}
+	for _, name := range names {
+		if getenv(name) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// discoverFast walks upward from v.dir for a standard .git directory or
+// gitdir: pointer file when no Git environment override or discovery-altering
+// config directive is active. Returns false whenever Git must be consulted.
+func (v *repoView) discoverFast() bool {
+	if v.dir == "" || v.getenv == nil || hasAnyEnv(v.getenv, gitDiscoveryBlockingEnv) {
+		return false
+	}
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return false
+	}
+	safeDisc, _, ok := v.checkEnvConfigs(gitBin)
+	if !ok || !safeDisc {
+		return false
+	}
+	absDir, err := filepath.Abs(v.dir)
+	if err != nil {
+		return false
+	}
+	physDir, err := filepath.EvalSymlinks(absDir)
+	if err != nil {
+		return false
+	}
+	cur := physDir
+	for {
+		// Inside a .git directory or bare repository, --show-toplevel fails
+		// while --git-common-dir may succeed (subject to safe.bareRepository).
+		if _, err := os.Lstat(filepath.Join(cur, "HEAD")); err == nil {
+			return false
+		}
+		dotGit := filepath.Join(cur, ".git")
+		info, err := os.Lstat(dotGit)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				// Reached filesystem root without finding a repository.
+				v.localConfigChecked = true
+				v.localConfigHasStorage = false
+				return true
+			}
+			cur = parent
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+		var gitDir, commonDir string
+		if info.IsDir() {
+			gitDir = dotGit
+			commonDir = dotGit
+		} else if info.Mode().IsRegular() {
+			data, err := os.ReadFile(dotGit)
+			if err != nil {
+				return false
+			}
+			line := strings.TrimRight(string(data), "\r\n")
+			target, ok := strings.CutPrefix(line, "gitdir: ")
+			if !ok {
+				return false
+			}
+			target = strings.TrimSpace(target)
+			if target == "" {
+				return false
+			}
+			gitDir = cleanGitPath(cur, target)
+			commonDir = gitDir
+			if cdData, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
+				cdLine := strings.TrimSpace(string(cdData))
+				if cdLine == "" {
+					return false
+				}
+				commonDir = cleanGitPath(gitDir, cdLine)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
+		} else {
+			return false
+		}
+		if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); err != nil {
+			return false
+		}
+		if objInfo, err := os.Stat(filepath.Join(commonDir, "objects")); err != nil || !objInfo.IsDir() {
+			return false
+		}
+		if _, err := os.Stat(filepath.Join(commonDir, "reftable")); err == nil {
+			return false
+		}
+		cfgData, err := os.ReadFile(filepath.Join(commonDir, "config"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		cfgSafe, cfgHasStorage := inspectGitConfig(cfgData)
+		if !cfgSafe {
+			return false
+		}
+		v.topText = filepath.ToSlash(cur)
+		v.commonText = filepath.Clean(commonDir)
+		v.gitDirText = filepath.Clean(gitDir)
+		v.localConfigChecked = true
+		v.localConfigHasStorage = cfgHasStorage
+		return true
+	}
+}
+
+// checkEnvConfigs inspects system and global Git config files once per view.
+func (v *repoView) checkEnvConfigs(gitBin string) (safeDiscovery, hasStorage, ok bool) {
+	if v.envConfigChecked {
+		return v.envConfigSafeDiscovery, v.envConfigHasStorage, v.envConfigOK
+	}
+	v.envConfigChecked = true
+	safeDisc, hasStor, valid := inspectEnvGitConfigs(gitBin, v.getenv)
+	v.envConfigSafeDiscovery = safeDisc
+	v.envConfigHasStorage = hasStor
+	v.envConfigOK = valid
+	return safeDisc, hasStor, valid
+}
+
+// inspectEnvGitConfigs scans the system and global Git configuration files
+// that Git would read for the current environment. If any config path cannot
+// be determined reliably or fails to read, ok is false so callers fall back
+// to Git.
+func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscovery, hasStorage, ok bool) {
+	if getenv == nil {
+		return false, true, false
+	}
+	safeDiscovery = true
+	scanFile := func(path string, mustExist bool) bool {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) && !mustExist {
+				return true
+			}
+			return false
+		}
+		s, h := inspectGitConfig(data)
+		if !s {
+			safeDiscovery = false
+		}
+		if h {
+			hasStorage = true
+		}
+		return true
+	}
+
+	// System config.
+	skipSystem := false
+	if nosys := getenv("GIT_CONFIG_NOSYSTEM"); nosys != "" {
+		switch strings.ToLower(nosys) {
+		case "1", "true", "yes":
+			skipSystem = true
+		case "0", "false", "no":
+		default:
+			return false, true, false
+		}
+	}
+	if !skipSystem {
+		if sysPath := getenv("GIT_CONFIG_SYSTEM"); sysPath != "" {
+			if sysPath != os.DevNull {
+				if !scanFile(sysPath, true) {
+					return false, true, false
+				}
+			}
+		} else {
+			paths, known := systemGitConfigPaths(gitBin, getenv)
+			if !known {
+				return false, true, false
+			}
+			for _, p := range paths {
+				if !scanFile(p.path, p.mustExist) {
+					return false, true, false
+				}
+			}
+		}
+	}
+
+	// Global config.
+	if globPath := getenv("GIT_CONFIG_GLOBAL"); globPath != "" {
+		if globPath != os.DevNull {
+			if !scanFile(globPath, true) {
+				return false, true, false
+			}
+		}
+	} else {
+		home := gitHomeDir(getenv)
+		if home == "" {
+			return false, true, false
+		}
+		xdg := getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			xdg = filepath.Join(home, ".config")
+		}
+		if !scanFile(filepath.Join(xdg, "git", "config"), false) {
+			return false, true, false
+		}
+		if !scanFile(filepath.Join(home, ".gitconfig"), false) {
+			return false, true, false
+		}
+	}
+	return safeDiscovery, hasStorage, true
+}
+
+type configCandidate struct {
+	path      string
+	mustExist bool
+}
+
+func systemGitConfigPaths(gitBin string, getenv func(string) string) ([]configCandidate, bool) {
+	resolved := resolvedPath(gitBin)
+	if runtime.GOOS == "windows" {
+		var paths []configCandidate
+		if pd := getenv("ProgramData"); pd != "" {
+			paths = append(paths, configCandidate{path: filepath.Join(pd, "Git", "config")})
+		}
+		dir := filepath.Dir(resolved)
+		base := strings.ToLower(filepath.Base(dir))
+		parent := filepath.Dir(dir)
+		parentBase := strings.ToLower(filepath.Base(parent))
+		switch {
+		case base == "cmd" || (base == "bin" && parentBase != "mingw64" && parentBase != "mingw32"):
+			paths = append(paths, configCandidate{path: filepath.Join(parent, "etc", "gitconfig"), mustExist: true})
+			return paths, true
+		case base == "bin" && (parentBase == "mingw64" || parentBase == "mingw32"):
+			paths = append(paths,
+				configCandidate{path: filepath.Join(parent, "etc", "gitconfig")},
+				configCandidate{path: filepath.Join(filepath.Dir(parent), "etc", "gitconfig")},
+			)
+			// At least one etc/gitconfig must exist for a standard Git for Windows layout.
+			found := false
+			for _, c := range paths {
+				if _, err := os.Stat(c.path); err == nil {
+					found = true
+					break
+				}
+			}
+			return paths, found
+		}
+		return nil, false
+	}
+	switch {
+	case resolved == "/usr/bin/git":
+		return []configCandidate{{path: "/etc/gitconfig"}}, true
+	case strings.HasPrefix(resolved, "/usr/local/bin/"):
+		return []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
+	case strings.HasPrefix(resolved, "/opt/homebrew/"):
+		return []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
+	}
+	return nil, false
+}
+
+func gitHomeDir(getenv func(string) string) string {
+	if h := getenv("HOME"); h != "" {
+		return h
+	}
+	if runtime.GOOS == "windows" {
+		if d, p := getenv("HOMEDRIVE"), getenv("HOMEPATH"); d != "" && p != "" {
+			return d + p
+		}
+		return getenv("USERPROFILE")
+	}
+	return ""
+}
+
+// inspectGitConfig conservatively scans Git INI config bytes to check whether
+// discovery-affecting directives (core.bare != false, core.worktree,
+// extensions.worktreeConfig, extensions.refStorage != files,
+// safe.bareRepository, [include], [includeIf]) or agentics.flowStorage appear.
+// Any ambiguous syntax (such as line continuations or inline section values)
+// forces fallback to Git.
+func inspectGitConfig(data []byte) (safeDiscovery, hasFlowStorage bool) {
+	safeDiscovery = true
+	section := ""
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		trimmed := strings.TrimLeft(line, " \t")
+		if trimmed == "" || trimmed[0] == '#' || trimmed[0] == ';' {
+			continue
+		}
+		if strings.HasSuffix(trimmed, `\`) {
+			return false, true
+		}
+		if trimmed[0] == '[' {
+			closeIdx := strings.IndexByte(trimmed, ']')
+			if closeIdx < 0 {
+				return false, true
+			}
+			after := strings.TrimLeft(trimmed[closeIdx+1:], " \t")
+			if after != "" && after[0] != '#' && after[0] != ';' {
+				return false, true
+			}
+			header := strings.TrimSpace(trimmed[1:closeIdx])
+			if sep := strings.IndexAny(header, " \t\""); sep >= 0 {
+				header = header[:sep]
+			}
+			section = strings.ToLower(header)
+			if section == "include" || section == "includeif" {
+				return false, true
+			}
+			continue
+		}
+		key, rawVal, hasEq := strings.Cut(trimmed, "=")
+		key = strings.ToLower(strings.TrimSpace(key))
+		if key == "" {
+			return false, true
+		}
+		val := "true"
+		if hasEq {
+			rawVal = strings.TrimSpace(rawVal)
+			if strings.ContainsAny(rawVal, `"\`) {
+				// Quoted or escaped value: conservatively fall back if it sits
+				// on a key we care about.
+				val = ""
+			} else {
+				if comment := strings.IndexAny(rawVal, "#;"); comment >= 0 {
+					rawVal = rawVal[:comment]
+				}
+				val = strings.ToLower(strings.TrimSpace(rawVal))
+			}
+		}
+		switch section {
+		case "core":
+			switch key {
+			case "bare":
+				if val != "false" {
+					safeDiscovery = false
+				}
+			case "worktree":
+				safeDiscovery = false
+			}
+		case "extensions":
+			switch key {
+			case "worktreeconfig":
+				if val != "false" {
+					safeDiscovery = false
+					hasFlowStorage = true
+				}
+			case "refstorage":
+				if val != "files" {
+					safeDiscovery = false
+				}
+			}
+		case "safe":
+			if key == "barerepository" {
+				safeDiscovery = false
+			}
+		case "agentics":
+			if key == "flowstorage" {
+				hasFlowStorage = true
+			}
+		}
+	}
+	return safeDiscovery, hasFlowStorage
+}
+
+// usesFilesRefs reports whether the repository uses Git's standard files ref
+// backend (no reftable directory and HEAD is not the reftable stub).
+func (v *repoView) usesFilesRefs() bool {
+	if v.filesBackendChecked {
+		return v.filesBackend
+	}
+	v.filesBackendChecked = true
+	v.discover()
+	if v.gitDirText == "" || v.commonText == "" {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(v.gitDirText, "HEAD"))
+	if err != nil {
+		return false
+	}
+	head := strings.TrimRight(string(data), "\r\n")
+	if head == "ref: refs/heads/.invalid" {
+		return false
+	}
+	v.filesBackend = true
+	return true
+}
+
+func isFullHexSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // top returns the repository's top-level directory, or "" outside a repository
 // or when Git cannot run.
 func (v *repoView) top() string {
-	if !v.topDone {
-		v.topText, v.topDone = gitText(v.dir, "rev-parse", "--show-toplevel"), true
-	}
+	v.discover()
 	return v.topText
+}
+
+// resolvedTop returns resolvedPath(filepath.FromSlash(v.top())), cached for
+// the lifetime of the view.
+func (v *repoView) resolvedTop() string {
+	if !v.resolvedTopDone {
+		v.resolvedTopDone = true
+		if top := v.top(); top != "" {
+			v.resolvedTopText = resolvedPath(filepath.FromSlash(top))
+		}
+	}
+	return v.resolvedTopText
 }
 
 // root returns the directory a relative flow folder resolves against: the top
@@ -59,10 +570,41 @@ func (v *repoView) root() string {
 // branch returns the current branch name, or "" for a detached HEAD or outside
 // a repository.
 func (v *repoView) branch() string {
-	if !v.branchDone {
-		v.branchText, v.branchDone = gitText(v.top(), "symbolic-ref", "--quiet", "--short", "HEAD"), true
+	if v.branchDone {
+		return v.branchText
 	}
+	v.branchDone = true
+	top := v.top()
+	if top == "" {
+		return ""
+	}
+	if v.usesFilesRefs() {
+		if b, ok := readBranchFast(v.gitDirText); ok {
+			v.branchText = b
+			return b
+		}
+	}
+	v.branchText = gitText(top, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return v.branchText
+}
+
+func readBranchFast(gitDir string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return "", false
+	}
+	line := strings.TrimRight(string(data), "\r\n")
+	if target, ok := strings.CutPrefix(line, "ref: "); ok {
+		target = strings.TrimSpace(target)
+		if short, ok := strings.CutPrefix(target, "refs/heads/"); ok && short != "" && !strings.ContainsAny(short, " \t\r\n") {
+			return short, true
+		}
+		return "", false
+	}
+	if isFullHexSHA(strings.ToLower(line)) {
+		return "", true
+	}
+	return "", false
 }
 
 // defaultRef returns the default branch: the branch origin/HEAD names, else
@@ -73,6 +615,15 @@ func (v *repoView) defaultRef() string {
 	}
 	v.refDone = true
 	top := v.top()
+	if top == "" {
+		return ""
+	}
+	if v.usesFilesRefs() {
+		if ref, ok := readDefaultRefFast(v.commonText); ok {
+			v.refText = ref
+			return ref
+		}
+	}
 	if ref := gitText(top, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); ref != "" {
 		v.refText = ref
 		return ref
@@ -86,6 +637,136 @@ func (v *repoView) defaultRef() string {
 	return v.refText
 }
 
+func readDefaultRefFast(common string) (string, bool) {
+	originHead := filepath.Join(common, "refs", "remotes", "origin", "HEAD")
+	if data, err := os.ReadFile(originHead); err == nil {
+		line := strings.TrimRight(string(data), "\r\n")
+		if target, ok := strings.CutPrefix(line, "ref: "); ok {
+			target = strings.TrimSpace(target)
+			short, ok := strings.CutPrefix(target, "refs/remotes/")
+			if !ok || short == "" || strings.ContainsAny(short, " \t\r\n") {
+				return "", false
+			}
+			// Ensure no local branch makes the shortened remote ref ambiguous.
+			if _, statErr := os.Stat(filepath.Join(common, "refs", "heads", filepath.FromSlash(short))); !errors.Is(statErr, fs.ErrNotExist) {
+				return "", false
+			}
+			return short, true
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+
+	// Check loose refs/heads with exact-case matching (important on NTFS/APFS).
+	var looseMain, looseMaster bool
+	headsDir := filepath.Join(common, "refs", "heads")
+	entries, err := os.ReadDir(headsDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name != "main" && name != "master" {
+			continue
+		}
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			return "", false
+		}
+		data, err := os.ReadFile(filepath.Join(headsDir, name))
+		if err != nil {
+			return "", false
+		}
+		val := strings.ToLower(strings.TrimRight(string(data), "\r\n"))
+		if !isFullHexSHA(val) {
+			return "", false
+		}
+		if name == "main" {
+			looseMain = true
+		} else {
+			looseMaster = true
+		}
+	}
+	if looseMain {
+		return "main", true
+	}
+
+	// Scan packed-refs for refs/heads/main and refs/heads/master.
+	var packedMain, packedMaster bool
+	if packed, err := os.ReadFile(filepath.Join(common, "packed-refs")); err == nil {
+		for line := range strings.SplitSeq(string(packed), "\n") {
+			line = strings.TrimSuffix(line, "\r")
+			if line == "" || line[0] == '#' || line[0] == '^' {
+				continue
+			}
+			sha, refName, ok := strings.Cut(line, " ")
+			if !ok || !isFullHexSHA(strings.ToLower(sha)) {
+				continue
+			}
+			if refName == "refs/heads/main" {
+				packedMain = true
+			} else if refName == "refs/heads/master" {
+				packedMaster = true
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+	if packedMain {
+		return "main", true
+	}
+	if looseMaster || packedMaster {
+		return "master", true
+	}
+	return "", true
+}
+
+// refSHA returns the resolved full SHA of ref (such as "main" or
+// "origin/main") from the files ref backend without spawning Git, or "" when
+// it cannot be read directly.
+func (v *repoView) refSHA(ref string) string {
+	if ref == "" || !v.usesFilesRefs() {
+		return ""
+	}
+	fullRef := "refs/heads/" + ref
+	if strings.Contains(ref, "/") {
+		// Remote-tracking refs like origin/main live under refs/remotes/.
+		if sha := readRefSHAFast(v.commonText, "refs/remotes/"+ref); sha != "" {
+			return sha
+		}
+	}
+	return readRefSHAFast(v.commonText, fullRef)
+}
+
+func readRefSHAFast(common, fullRef string) string {
+	loose := filepath.Join(common, filepath.FromSlash(fullRef))
+	if data, err := os.ReadFile(loose); err == nil {
+		val := strings.ToLower(strings.TrimRight(string(data), "\r\n"))
+		if isFullHexSHA(val) {
+			return val
+		}
+		return ""
+	}
+	packed, err := os.ReadFile(filepath.Join(common, "packed-refs"))
+	if err != nil {
+		return ""
+	}
+	for line := range strings.SplitSeq(string(packed), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" || line[0] == '#' || line[0] == '^' {
+			continue
+		}
+		sha, name, ok := strings.Cut(line, " ")
+		if ok && name == fullRef {
+			val := strings.ToLower(sha)
+			if isFullHexSHA(val) {
+				return val
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
 // onDefault reports whether the repository is on its default branch. A
 // detached HEAD counts as on it, as it has no branch of its own.
 func (v *repoView) onDefault() bool {
@@ -97,20 +778,48 @@ func (v *repoView) onDefault() bool {
 // "" outside a repository or when Git cannot run. Git may answer with a path
 // relative to the view's directory, never to the process directory.
 func (v *repoView) common() string {
-	if v.commonDone {
-		return v.commonText
-	}
-	v.commonDone = true
-	out := gitText(v.dir, "rev-parse", "--git-common-dir")
-	if out == "" {
-		return ""
-	}
-	common := filepath.FromSlash(out)
-	if !filepath.IsAbs(common) {
-		common = filepath.Join(v.dir, common)
-	}
-	v.commonText = filepath.Clean(common)
+	v.discover()
 	return v.commonText
+}
+
+// resolvedCommon returns resolvedPath(v.common()), cached for the lifetime of
+// the view.
+func (v *repoView) resolvedCommon() string {
+	if !v.resolvedCommonDone {
+		v.resolvedCommonDone = true
+		if common := v.common(); common != "" {
+			v.resolvedCommonText = resolvedPath(common)
+		}
+	}
+	return v.resolvedCommonText
+}
+
+// storageConfigUnsetFast proves that agentics.flowStorage is unset in Git's
+// effective configuration without spawning Git. Returns false whenever the
+// setting might be defined (or config cannot be fully inspected), in which
+// case storage() falls back to git config --get.
+func (v *repoView) storageConfigUnsetFast() bool {
+	if v.getenv == nil || hasAnyEnv(v.getenv, gitDiscoveryBlockingEnv) {
+		return false
+	}
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return false
+	}
+	_, envHasStorage, ok := v.checkEnvConfigs(gitBin)
+	if !ok || envHasStorage {
+		return false
+	}
+	if !v.discovered {
+		if !v.discoverFast() {
+			return false
+		}
+		v.discovered = true
+	}
+	if !v.localConfigChecked {
+		return false
+	}
+	return !v.localConfigHasStorage
 }
 
 // storage returns the storage setting. The Git config value comes first
@@ -121,7 +830,11 @@ func (v *repoView) storage() (string, error) {
 		return v.storageText, v.storageErr
 	}
 	v.storageDone = true
-	value, source := gitText(v.dir, "config", "--get", "agentics.flowStorage"), "Git config agentics.flowStorage"
+	var value string
+	source := "Git config agentics.flowStorage"
+	if !v.storageConfigUnsetFast() {
+		value = gitText(v.dir, "config", "--get", "agentics.flowStorage")
+	}
 	if value == "" {
 		value, source = v.getenv("FLOW_STORAGE"), "FLOW_STORAGE"
 	}

@@ -104,7 +104,7 @@ func (p *program) bind(args []string) int {
 	if info, err := os.Stat(state); err != nil || !info.Mode().IsRegular() {
 		return reject("folder", logical, "no state.tsv to bind to")
 	}
-	rows := rowsOf(state)
+	rows := p.cachedRows(state)
 	// Work bound after the verdict reached the default branch would never be
 	// judged, because the flow stays closed for lookup; a done row alone does
 	// not close it this way, since a later row reopens it. The tip copy is keyed
@@ -112,8 +112,8 @@ func (p *program) bind(args []string) int {
 	// drive-letter case finds it; a folder outside the repository has none. A
 	// local-store flow closes only by its done row: no commit holds its
 	// state.tsv, so a tip copy of the same folder is another flow's.
-	if ref := p.repo.defaultRef(); ref != "" && stored.store == storageCommitted {
-		if loc.inside {
+	if stored.store == storageCommitted && loc.inside && !p.notClosedByMerge[loc.rel] {
+		if ref := p.repo.defaultRef(); ref != "" {
 			if tip := tipCopies(top, ref, []string{loc.rel})[0]; tip != nil && closedByMerge(rows, tip) {
 				return reject("folder", logical, "the flow is finished: its verdict is on the default branch; start new work in a new flow")
 			}

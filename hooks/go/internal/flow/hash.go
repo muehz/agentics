@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -103,11 +105,15 @@ func textHashAndBytes(dir, artifact string) (string, []byte) {
 // core.autocrlf value; the first rule, approvedText with git hash-object, is
 // kept unchanged so rows written under it still verify.
 func textHash(artifact string, body []byte) string {
+	return textHashLines(artifact, artifactLines(body))
+}
+
+func textHashLines(artifact string, lines []artifactLine) string {
 	name := path.Base(filepath.ToSlash(artifact))
 	known := slices.Contains(textArtifacts, name)
 	var kept [][]byte
 	skip := false
-	for _, line := range artifactLines(body) {
+	for _, line := range lines {
 		// A heading line inside a fenced code block is code, so it neither starts
 		// nor ends a section.
 		if known && line.section {
@@ -138,19 +144,114 @@ const patchHeader = "commit %H"
 // would get a different id under another user's configuration.
 var patchDiffOptions = []string{"--no-color", "--no-ext-diff", "--no-textconv"}
 
+// streamPatchIDsRaw streams the stdout of git <gitArgs...> directly into
+// git patch-id --stable using an OS pipe, overlapping both processes and
+// avoiding buffering large diffs in memory.
+func streamPatchIDsRaw(dir string, gitArgs ...string) (string, error) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return "", err
+	}
+	countGit(gitArgs)
+	cmd1 := exec.Command("git", gitArgs...)
+	cmd1.Dir = dir
+	cmd1.Stdout = pw
+	var err1 bytes.Buffer
+	cmd1.Stderr = &err1
+
+	patchArgs := []string{"patch-id", "--stable"}
+	countGit(patchArgs)
+	cmd2 := exec.Command("git", patchArgs...)
+	cmd2.Dir = dir
+	cmd2.Stdin = pr
+	var out2, err2 bytes.Buffer
+	cmd2.Stdout = &out2
+	cmd2.Stderr = &err2
+
+	if err := cmd1.Start(); err != nil {
+		_ = pw.Close()
+		_ = pr.Close()
+		return "", err
+	}
+	_ = pw.Close()
+
+	if err := cmd2.Start(); err != nil {
+		_ = pr.Close()
+		_ = cmd1.Wait()
+		return "", err
+	}
+	_ = pr.Close()
+
+	errWait2 := cmd2.Wait()
+	errWait1 := cmd1.Wait()
+	if errWait1 != nil {
+		var exitErr *exec.ExitError
+		if errors.As(errWait1, &exitErr) {
+			exitErr.Stderr = err1.Bytes()
+		}
+		return "", errWait1
+	}
+	if errWait2 != nil {
+		var exitErr *exec.ExitError
+		if errors.As(errWait2, &exitErr) {
+			exitErr.Stderr = err2.Bytes()
+		}
+		return "", errWait2
+	}
+	return out2.String(), nil
+}
+
+func parsePatchIDLines(out string) map[string]string {
+	byCommit := make(map[string]string)
+	for line := range strings.SplitSeq(out, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 {
+			byCommit[fields[1]] = fields[0]
+		}
+	}
+	return byCommit
+}
+
 func patchIDOf(dir, sha string) string {
 	args := append([]string{"show", "--format=" + patchHeader}, patchDiffOptions...)
-	patch, err := gitBytes(dir, nil, append(args, sha)...)
+	args = append(args, sha)
+	out, err := streamPatchIDsRaw(dir, args...)
 	if err != nil {
 		return ""
 	}
-	out, err := gitBytes(dir, patch, "patch-id", "--stable")
-	if err != nil {
-		return ""
-	}
-	fields := strings.Fields(string(out))
+	fields := strings.Fields(out)
 	if len(fields) == 0 {
 		return ""
 	}
 	return fields[0]
+}
+
+// batchPatchIDsOf computes the patch-ids of multiple full commit SHAs in one
+// streaming git show | git patch-id --stable pipeline. If any SHA is missing
+// (causing git show to fail), it falls back per-SHA so valid commits still
+// resolve.
+func batchPatchIDsOf(dir string, shas []string) map[string]string {
+	result := make(map[string]string, len(shas))
+	if len(shas) == 0 {
+		return result
+	}
+	if len(shas) == 1 {
+		result[shas[0]] = strings.ToLower(patchIDOf(dir, shas[0]))
+		return result
+	}
+	args := make([]string, 0, 2+len(patchDiffOptions)+len(shas))
+	args = append(args, "show", "--format="+patchHeader)
+	args = append(args, patchDiffOptions...)
+	args = append(args, shas...)
+	out, err := streamPatchIDsRaw(dir, args...)
+	if err != nil {
+		for _, sha := range shas {
+			result[sha] = strings.ToLower(patchIDOf(dir, sha))
+		}
+		return result
+	}
+	parsed := parsePatchIDLines(out)
+	for _, sha := range shas {
+		result[sha] = strings.ToLower(parsed[sha])
+	}
+	return result
 }

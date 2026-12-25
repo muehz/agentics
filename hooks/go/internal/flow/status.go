@@ -52,7 +52,6 @@ func (p *program) status(args []string) int {
 	}
 	stored := loc.stored
 	logical := loc.logical
-	dir := stored.dir
 	report := p.statusDetails(top, loc, t)
 	invalid := t.invalidLines()
 	sessions := make(map[string]bool)
@@ -124,7 +123,7 @@ func (p *program) status(args []string) int {
 		fmt.Fprintf(p.stdout, "phase: %s (%s, %s)\nnext: %s\n", fields[0], fields[1], fields[2], fields[3])
 	}
 	for _, artifact := range textArtifacts {
-		if hash, ok := fileTextHash(dir, artifact); ok {
+		if hash, _ := t.artifactCache().textHashAndBytes(artifact); hash != "" {
 			fmt.Fprintln(p.stdout, "hashes: "+artifact+" text="+hash)
 		}
 	}
@@ -219,10 +218,13 @@ func statusFields(values ...string) []string {
 }
 
 // patchIDsIn returns a patch-id lookup for commits in dir that runs Git once
-// per commit, and returns "" for a commit Git cannot read, so a row whose
-// commit is gone stays unattested.
-func patchIDsIn(dir string) func(string) string {
-	known := make(map[string]string)
+// per commit (or reuses preloaded SHAs), and returns "" for a commit Git
+// cannot read, so a row whose commit is gone stays unattested.
+func patchIDsIn(dir string, preloaded map[string]string) func(string) string {
+	known := make(map[string]string, len(preloaded))
+	for k, v := range preloaded {
+		known[k] = v
+	}
 	return func(sha string) string {
 		id, seen := known[sha]
 		if !seen {
@@ -329,7 +331,8 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 		report.mode = "mode: " + name + " (" + branch + ")"
 	}
 	// The default ref and the branch's commits are read at most once, and only
-	// when a check below needs them.
+	// when a check below needs them; patch-ids for the range are computed
+	// lazily only when a commit or mismatch check actually needs them.
 	var tip string
 	tipRead := false
 	defaultTip := func() string {
@@ -339,8 +342,10 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 		tipRead = true
 		return tip
 	}
+	var branchBase string
 	var branchCommits []rangeCommit
-	branchRead := false
+	var branchAll []string
+	branchRead, branchPatchIDsRead := false, false
 	commitsOnBranch := func() []rangeCommit {
 		if !branchRead && defaultTip() != "" {
 			base := gitText(top, "merge-base", tip, "HEAD")
@@ -348,10 +353,24 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 				// Without a common commit every commit of HEAD is on the branch.
 				base = tip
 			}
-			branchCommits = rangeCommits(top, "HEAD", base)
+			branchBase = base
+			if scan, err := scanRangeCommits(top, "HEAD", base); err == nil {
+				branchCommits = scan.commits
+				branchAll = scan.all
+			}
 		}
 		branchRead = true
 		return branchCommits
+	}
+	ensureBranchPatchIDs := func() {
+		if branchPatchIDsRead {
+			return
+		}
+		commitsOnBranch()
+		branchPatchIDsRead = true
+		if len(branchCommits) > 0 {
+			_ = populateRangePatchIDs(top, "HEAD", branchBase, branchCommits)
+		}
 	}
 	// The default branch reads as not bound even when a hand-written bind row
 	// names it, since bind never binds it and no slice work lands there.
@@ -371,8 +390,13 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 			report.unaccounted = "unaccounted: not computed (no default branch)"
 		} else {
 			report.unaccounted = "unaccounted: none"
-			evidence := t.accounting(patchIDsIn(t.gitDir))
-			if open := unaccountedCommits(commitsOnBranch(), evidence, loc.rel, rangeLister(top)); len(open) > 0 {
+			commits := commitsOnBranch()
+			preloaded := batchPatchIDsOf(t.gitDir, t.attestedCommitSHAs())
+			evidence := t.accounting(patchIDsIn(t.gitDir, preloaded))
+			open := unnamedCommitsLazy(commits, evidence, func(commit rangeCommit) bool {
+				return len(commit.paths) > 0 && !onlyUnder(commit.paths, loc.rel)
+			}, rangeLister(top), ensureBranchPatchIDs)
+			if len(open) > 0 {
 				line := "unaccounted: " + strconv.Itoa(len(open))
 				for _, sha := range open[:min(len(open), 20)] {
 					line += " " + sha[:min(len(sha), 7)]
@@ -381,7 +405,17 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 			}
 		}
 	}
-	report.mismatches = mismatchLines(t.commitChecks(), t.gitDir, func() map[string]bool { return patchIDSet(commitsOnBranch()) }, nil)
+	var knownAncestors map[string]bool
+	if loc.inside && branchRead && len(branchAll) > 0 {
+		knownAncestors = make(map[string]bool, len(branchAll))
+		for _, sha := range branchAll {
+			knownAncestors[sha] = true
+		}
+	}
+	report.mismatches = mismatchLines(t.commitChecks(), t.gitDir, knownAncestors, func() map[string]bool {
+		ensureBranchPatchIDs()
+		return patchIDSet(branchCommits)
+	}, nil)
 	rework := "n/a"
 	if cp != "" {
 		count := 0
@@ -446,32 +480,95 @@ func runMode(rows []stateRow, branch string) string {
 // prints nothing. Git runs in gitDir. The cell is read again from the fields
 // as the shell reading assigns them, which shift when the event or target is
 // empty, so a row's parsed cell is not used here.
-func mismatchLines(selected []trailRow, gitDir string, patchIDs func() map[string]bool, lowerLayer func(trailRow) bool) []string {
-	var lines []string
-	var ids map[string]bool
-	for _, row := range selected {
+func mismatchLines(selected []trailRow, gitDir string, knownAncestors map[string]bool, patchIDs func() map[string]bool, lowerLayer func(row trailRow, resolved map[string]string, pending []trailRow) bool) []string {
+	if len(selected) == 0 {
+		return nil
+	}
+	type parsedRow struct {
+		row  trailRow
+		f    []string
+		cell evidenceCell
+		sha  string
+	}
+	items := make([]parsedRow, len(selected))
+	var toResolve []string
+	for i, row := range selected {
 		r := row.stateRow
 		f := statusFields(r[3], r[4], r[7])
 		cell := evidenceOf(f[0], f[1], f[2])
 		sha := cell.textLast("commit")
-		if _, err := gitBytes(gitDir, nil, "merge-base", "--is-ancestor", sha, "HEAD"); err == nil {
+		items[i] = parsedRow{row: row, f: f, cell: cell, sha: sha}
+		if !knownAncestors[sha] {
+			toResolve = append(toResolve, sha)
+			if lowerLayer != nil {
+				if rowSHA := row.cell.textLast("commit"); rowSHA != sha {
+					toResolve = append(toResolve, rowSHA)
+				}
+			}
+		}
+	}
+	var resolved map[string]string
+	var headAncestors map[string]bool
+	if len(toResolve) > 0 {
+		if headSHA, res, ok := batchResolveCommits(gitDir, toResolve); ok {
+			resolved = res
+			resolvedList := make([]string, 0, len(res))
+			for _, full := range res {
+				resolvedList = append(resolvedList, full)
+			}
+			headAncestors = batchIsAncestor(gitDir, resolvedList, headSHA)
+		}
+	}
+
+	var ids map[string]bool
+	var needLower []int
+	type candidate struct {
+		idx        int
+		hasPatchID bool
+		id         string
+	}
+	var unresolved []candidate
+	for i, item := range items {
+		if knownAncestors[item.sha] {
 			continue
 		}
-		if lowerLayer != nil && lowerLayer(row) {
+		if full := resolved[item.sha]; full != "" && headAncestors[full] {
 			continue
 		}
-		// A row without a patch-id, such as one for a merge commit or a
-		// hand-written wave or final row, is checked by ancestry alone.
-		line := "mismatch: " + f[0] + " " + f[1] + " commit " + sha + " is not an ancestor of HEAD"
-		if cell.textHasValue("patch-id") {
-			id := cell.textLast("patch-id")
+		hasPatchID := item.cell.textHasValue("patch-id")
+		id := ""
+		if hasPatchID {
+			id = item.cell.textLast("patch-id")
 			if ids == nil {
 				ids = patchIDs()
 			}
 			if ids[id] {
 				continue
 			}
-			line += " and patch-id " + id + " matches no commit on this branch"
+		}
+		unresolved = append(unresolved, candidate{idx: i, hasPatchID: hasPatchID, id: id})
+		if lowerLayer != nil {
+			needLower = append(needLower, i)
+		}
+	}
+	var pending []trailRow
+	if len(needLower) > 0 {
+		pending = make([]trailRow, len(needLower))
+		for j, idx := range needLower {
+			pending[j] = items[idx].row
+		}
+	}
+	var lines []string
+	for _, cand := range unresolved {
+		item := items[cand.idx]
+		if lowerLayer != nil && lowerLayer(item.row, resolved, pending) {
+			continue
+		}
+		// A row without a patch-id, such as one for a merge commit or a
+		// hand-written wave or final row, is checked by ancestry alone.
+		line := "mismatch: " + item.f[0] + " " + item.f[1] + " commit " + item.sha + " is not an ancestor of HEAD"
+		if cand.hasPatchID {
+			line += " and patch-id " + cand.id + " matches no commit on this branch"
 		}
 		lines = append(lines, line)
 	}
