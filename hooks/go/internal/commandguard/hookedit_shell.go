@@ -212,7 +212,7 @@ func hookGitRemoveTarget(inv shellwords.Invocation, idx int, cache *runCache) (s
 	var g argv.Git
 	var isGit bool
 	if cache != nil {
-		g, isGit = cache.readGit(idx)
+		g, isGit = cache.gitInvocation(idx)
 	} else {
 		g, isGit = readGitInvocation(inv)
 	}

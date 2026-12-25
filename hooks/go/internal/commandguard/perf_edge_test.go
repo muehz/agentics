@@ -83,7 +83,10 @@ func TestBankPrefilterMatchesUngatedReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := append([]string{}, gateSeeds...)
+	var cases []string
+	for _, seed := range gateSeeds {
+		cases = append(cases, foldVariants(seed)...)
+	}
 	cases = append(cases,
 		"format C:", "format c:", "format \u017F:", "format \u212A:", "format string", "format 1:", "format AB:", "format  C:",
 		"rd /s C:\\\\ ", "rd /q /s C:\\\\ ", "rd C:\\\\ /s", "del /s /q D:\\\\ ", "del D:\\\\ /s",

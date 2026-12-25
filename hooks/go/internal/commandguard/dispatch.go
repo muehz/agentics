@@ -118,7 +118,7 @@ func (c *runCache) init(invocations []shellwords.Invocation) {
 		flags := exeDispatch[exe]
 		c.meta[i] = invMeta{exe: exe, flags: flags}
 		c.unionFlags |= flags
-		if flags&(exeGit|exeEnvExport) != 0 {
+		if flags&(exeGit|exeEnvExport) != 0 || isEnvironmentDeclaration(headText) {
 			c.hasGitEnv = true
 		} else if len(headText) > len("$env:") && strings.EqualFold(headText[:len("$env:")], "$env:") {
 			c.hasGitEnv = true
@@ -128,6 +128,17 @@ func (c *runCache) init(invocations []shellwords.Invocation) {
 
 func normalizedExeName(word string) string {
 	return strings.ToLower(shellwords.ExecutableName(word))
+}
+
+// gitInvocation is readGitInvocation over the cache. exeGit is set from a
+// ToLower name, which also turns U+0130 into "i", so the head is tested again
+// with the EqualFold that readGitInvocation uses.
+func (c *runCache) gitInvocation(idx int) (argv.Git, bool) {
+	words := c.invocations[idx].Words
+	if len(words) == 0 || !strings.EqualFold(shellwords.ExecutableName(words[0].Text), "git") {
+		return argv.Git{}, false
+	}
+	return c.readGit(idx)
 }
 
 func (c *runCache) readGit(idx int) (argv.Git, bool) {
