@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
+  closeSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -19,9 +21,14 @@ import {
   type PsRuntime,
 } from "../../process/darwin-ps.ts";
 import type { DarwinPsRequest } from "../../process/darwin-zombies.ts";
+import { posixAdapter } from "../../process/posix.ts";
 import { findSurvivors } from "../shims/survivors.ts";
-import { recordedPidCensus, type CensusDeps } from "./census.ts";
-import { windowsCensusEnvironment } from "./census.ts";
+import {
+  recordedPidCensus,
+  windowsCensusEnvironment,
+  type CensusDeps,
+  type DarwinPidInfoOps,
+} from "./census.ts";
 
 const native = ["linux", "win32", "darwin"].includes(process.platform);
 const nativeOnly = {
@@ -369,9 +376,16 @@ test("negative: stamps order two processes by start", nativeOnly, async () => {
               stamp <= filetime(afterMs + 2000),
             `stamp ${stamp} is not a creation FILETIME of this test's child`,
           );
+      } else if (process.platform === "darwin") {
+        const micros = (unixMs: number) => BigInt(unixMs) * 1000n;
+        for (const stamp of [a!, b!])
+          assert.ok(
+            stamp >= micros(beforeMs - 2000) && stamp <= micros(afterMs + 2000),
+            `stamp ${stamp} is not a creation microsecond timestamp of this test's child`,
+          );
       }
     },
-    process.platform === "darwin" ? 1100 : 50,
+    50,
   );
 });
 
@@ -1436,5 +1450,450 @@ assert.equal(got.members[0].state, "live");`,
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  },
+);
+
+// ---------------------------------------------------------------- macOS native proc_pidinfo
+
+type DarwinNativeEntry =
+  | {
+      readonly kind: "info";
+      readonly status: number;
+      readonly tvsec: bigint;
+      readonly tvusec: bigint;
+      readonly reportedPid?: number;
+      readonly ret?: number;
+    }
+  | {
+      readonly kind: "error";
+      readonly ret?: number;
+      readonly errno?: number;
+    };
+
+function darwinNativeDeps(
+  table: Record<number, DarwinNativeEntry>,
+  seen: number[] = [],
+  runCalls: DarwinPsRequest[] = [],
+): CensusDeps {
+  const all: Record<number, DarwinNativeEntry> = {
+    [self]: {
+      kind: "info",
+      status: 2,
+      tvsec: 1_700_000_000n,
+      tvusec: 123_456n,
+    },
+    ...table,
+  };
+  let lastErrno = 0;
+  const ops: DarwinPidInfoOps = {
+    procPidInfo(pid, flavor, arg, buffer, bufferSize) {
+      assert.equal(flavor, 3);
+      assert.equal(arg, 1n);
+      assert.equal(bufferSize, 136);
+      assert.equal(buffer.length, 136);
+      seen.push(pid);
+      const entry = all[pid];
+      if (!entry) {
+        lastErrno = 3; // ESRCH
+        return 0;
+      }
+      if (entry.kind === "error") {
+        if (entry.errno !== undefined) lastErrno = entry.errno;
+        return entry.ret ?? 0;
+      }
+      buffer.writeUInt32LE(entry.status, 4);
+      buffer.writeUInt32LE(entry.reportedPid ?? pid, 12);
+      buffer.writeBigUInt64LE(entry.tvsec, 120);
+      buffer.writeBigUInt64LE(entry.tvusec, 128);
+      return entry.ret ?? 136;
+    },
+    errno(value?: number) {
+      if (value !== undefined) lastErrno = value;
+      return lastErrno;
+    },
+  };
+  return {
+    platform: "darwin",
+    self,
+    darwinNative: () => ops,
+    async run(request) {
+      runCalls.push(request);
+      throw new Error("unexpected /bin/ps fallback");
+    },
+  };
+}
+
+test("macos native: live states, zombie, and ESRCH absent map cleanly without /bin/ps", async () => {
+  const seen: number[] = [];
+  const runCalls: DarwinPsRequest[] = [];
+  const result = await census(
+    [41, 42, 43, 44, 45, 46],
+    darwinNativeDeps(
+      {
+        41: { kind: "info", status: 1, tvsec: 1_700_000_001n, tvusec: 123n }, // SIDL
+        42: { kind: "info", status: 2, tvsec: 1_700_000_002n, tvusec: 0n }, // SRUN
+        43: {
+          kind: "info",
+          status: 3,
+          tvsec: 1_700_000_003n,
+          tvusec: 999_999n,
+        }, // SSLEEP
+        44: { kind: "info", status: 4, tvsec: 1_700_000_004n, tvusec: 42n }, // SSTOP
+        45: {
+          kind: "info",
+          status: 5,
+          tvsec: 1_700_000_005n,
+          tvusec: 500_000n,
+        }, // SZOMB
+        // 46 omitted -> ESRCH (3) -> absent
+      },
+      seen,
+      runCalls,
+    ),
+  );
+  assert.deepEqual(result, {
+    scope,
+    complete: true,
+    members: [
+      { pid: 41, creationTime: "1700000001000123", state: "live" },
+      { pid: 42, creationTime: "1700000002000000", state: "live" },
+      { pid: 43, creationTime: "1700000003999999", state: "live" },
+      { pid: 44, creationTime: "1700000004000042", state: "live" },
+      { pid: 45, creationTime: "1700000005500000", state: "zombie" },
+    ],
+    errors: [],
+  });
+  assert.deepEqual(seen, [self, 41, 42, 43, 44, 45, 46]);
+  assert.deepEqual(runCalls, []);
+});
+
+test("negative: macos native EPERM, bad errno, short return, pid mismatch, unknown status, and bad tvusec are unresolved", async () => {
+  const cases: readonly [DarwinNativeEntry, string][] = [
+    [{ kind: "error", ret: 0, errno: 1 }, "EPERM"],
+    [{ kind: "error", ret: 0, errno: 0 }, "zero errno"],
+    [{ kind: "error", ret: 0, errno: 22 }, "EINVAL"],
+    [
+      { kind: "info", status: 2, tvsec: 1_700_000_001n, tvusec: 0n, ret: 135 },
+      "short struct size",
+    ],
+    [{ kind: "error", ret: -1, errno: 3 }, "negative return with ESRCH"],
+    [
+      {
+        kind: "info",
+        status: 2,
+        tvsec: 1_700_000_001n,
+        tvusec: 0n,
+        reportedPid: 99,
+      },
+      "pbi_pid mismatch",
+    ],
+    [
+      { kind: "info", status: 0, tvsec: 1_700_000_001n, tvusec: 0n },
+      "status 0",
+    ],
+    [
+      { kind: "info", status: 6, tvsec: 1_700_000_001n, tvusec: 0n },
+      "status 6",
+    ],
+    [
+      { kind: "info", status: 2, tvsec: 1_700_000_001n, tvusec: 1_000_000n },
+      "tvusec >= 1_000_000",
+    ],
+  ];
+  for (const [entry, why] of cases) {
+    const result = await census(
+      [41, 42],
+      darwinNativeDeps({
+        41: entry,
+        42: { kind: "info", status: 2, tvsec: 1_700_000_002n, tvusec: 5n },
+      }),
+    );
+    assert.deepEqual(
+      result,
+      {
+        scope,
+        complete: false,
+        members: [{ pid: 42, creationTime: "1700000002000005", state: "live" }],
+        errors: unresolved(41),
+      },
+      why,
+    );
+  }
+
+  // A pid above nativePidMax is never passed to proc_pidinfo and stays unresolved.
+  const seen: number[] = [];
+  const overMax = await census(
+    [41, 2147483648],
+    darwinNativeDeps(
+      { 41: { kind: "info", status: 2, tvsec: 1_700_000_001n, tvusec: 1n } },
+      seen,
+    ),
+  );
+  assert.deepEqual(overMax, {
+    scope,
+    complete: false,
+    members: [{ pid: 41, creationTime: "1700000001000001", state: "live" }],
+    errors: unresolved(2147483648),
+  });
+  assert.deepEqual(seen, [self, 41]);
+});
+
+test("negative: macos native clears errno before each pid so stale ESRCH never masks a failure", async () => {
+  const result = await census(
+    [41, 42],
+    darwinNativeDeps({
+      // 41 is absent (sets errno = ESRCH = 3).
+      // 42 returns 0 without updating errno; without clearing errno to 0 before
+      // each proc_pidinfo call, stale ESRCH would misreport 42 as absent.
+      42: { kind: "error", ret: 0 },
+    }),
+  );
+  assert.deepEqual(result, {
+    scope,
+    complete: false,
+    members: [],
+    errors: unresolved(42),
+  });
+});
+
+test("negative: macos native unresolved self control resolves nothing", async () => {
+  const cases: readonly [DarwinNativeEntry, string][] = [
+    [{ kind: "error", ret: 0, errno: 3 }, "self ESRCH"],
+    [{ kind: "error", ret: 0, errno: 1 }, "self EPERM"],
+    [
+      { kind: "info", status: 5, tvsec: 1_700_000_000n, tvusec: 0n },
+      "self zombie",
+    ],
+    [
+      {
+        kind: "info",
+        status: 2,
+        tvsec: 1_700_000_000n,
+        tvusec: 0n,
+        reportedPid: self + 1,
+      },
+      "self pid mismatch",
+    ],
+    [
+      { kind: "info", status: 2, tvsec: 1_700_000_000n, tvusec: 0n, ret: 100 },
+      "self short struct",
+    ],
+  ];
+  for (const [own, why] of cases) {
+    const seen: number[] = [];
+    const runCalls: DarwinPsRequest[] = [];
+    const result = await census(
+      [41, 42],
+      darwinNativeDeps(
+        {
+          [self]: own,
+          41: { kind: "info", status: 2, tvsec: 1_700_000_001n, tvusec: 0n },
+        },
+        seen,
+        runCalls,
+      ),
+    );
+    assert.deepEqual(
+      result,
+      {
+        scope,
+        complete: false,
+        members: [],
+        errors: unresolved(41, 42),
+      },
+      why,
+    );
+    assert.deepEqual(seen, [self], `${why}: queried targets after failed self`);
+    assert.deepEqual(runCalls, [], `${why}: unexpected /bin/ps call`);
+  }
+});
+
+test("macos native falls back to /bin/ps when native loader is unavailable or throws", async () => {
+  for (const [darwinNative, why] of [
+    [() => undefined, "returns undefined"],
+    [
+      () => {
+        throw new Error("koffi pin mismatch");
+      },
+      "throws",
+    ],
+  ] as const) {
+    const calls: DarwinPsRequest[] = [];
+    const result = await census([41, 42], {
+      ...runnerDeps(
+        "darwin",
+        () => ({ stdout: psRow(41, 1_700_000_001, "S") + selfRow }),
+        calls,
+      ),
+      darwinNative,
+    });
+    assert.deepEqual(
+      result,
+      {
+        scope,
+        complete: true,
+        members: [{ pid: 41, creationTime: "1700000001", state: "live" }],
+        errors: [],
+      },
+      why,
+    );
+    assert.equal(calls.length, 1, why);
+  }
+});
+
+test(
+  "default macOS census uses in-process koffi without spawning /bin/ps",
+  { skip: process.platform !== "darwin" },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "agentics-census-darwin-nospawn-"));
+    const trace = join(dir, "spawns.jsonl");
+    const preload = join(dir, "observe.cjs");
+    const probe = join(dir, "probe.mjs");
+    try {
+      writeFileSync(
+        preload,
+        `const fs = require("node:fs");
+const cp = require("node:child_process");
+for (const name of ["spawn", "spawnSync"]) {
+  const original = cp[name];
+  cp[name] = function (command, ...args) {
+    fs.appendFileSync(${JSON.stringify(trace)}, JSON.stringify(String(command)) + "\\n");
+    return original.call(this, command, ...args);
+  };
+}
+require("node:module").syncBuiltinESMExports();`,
+      );
+      writeFileSync(
+        probe,
+        `import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
+import { recordedPidCensus } from ${JSON.stringify(new URL("./census.ts", import.meta.url).href)};
+const got = await recordedPidCensus([process.pid], {
+  scope: "zero-spawn-darwin",
+  deadlineMs: performance.now() + 30_000,
+});
+assert.equal(got.complete, true);
+assert.deepEqual(got.errors, []);
+assert.equal(got.members.length, 1);
+assert.equal(got.members[0].pid, process.pid);
+assert.equal(got.members[0].state, "live");
+assert.ok(BigInt(got.members[0].creationTime) > 1_000_000_000_000_000n);`,
+      );
+      const child = spawn(process.execPath, ["--require", preload, probe], {
+        stdio: "pipe",
+      });
+      const stderr: Buffer[] = [];
+      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+      const code = await new Promise<number | null>((resolve) =>
+        child.once("exit", (status) => resolve(status)),
+      );
+      assert.equal(code, 0, Buffer.concat(stderr).toString("utf8"));
+      let commands: string[] = [];
+      try {
+        commands = readFileSync(trace, "utf8")
+          .trim()
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as string);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      assert.deepEqual(commands, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "macos live: proc_pidinfo observes live, unreaped zombie with same stamp, then absent after reap",
+  { skip: process.platform !== "darwin" || process.arch !== "arm64" },
+  async () => {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), "agentics-zombie-"));
+    const stdout = openSync(join(dir, "stdout"), "w+");
+    const stderr = openSync(join(dir, "stderr"), "w+");
+    let child: Awaited<ReturnType<typeof posixAdapter.launch>> | undefined;
+    try {
+      child = await posixAdapter.launch(
+        {
+          command: process.execPath,
+          args: ["-e", "setTimeout(() => {}, 60000)"],
+          cwd: dir,
+          env: {},
+          cleanupTimeoutMs: 5_000,
+          stdout: { file: stdout },
+          stderr: { file: stderr },
+        },
+        { stdout, stderr },
+      );
+      const live = await recordedPidCensus([child.pid], {
+        scope,
+        deadlineMs: far(),
+      });
+      assert.equal(live.complete, true);
+      assert.deepEqual(live.errors, []);
+      assert.equal(live.members.length, 1);
+      assert.equal(live.members[0]!.pid, child.pid);
+      assert.equal(live.members[0]!.state, "live");
+
+      process.kill(child.pid, "SIGTERM");
+      await child.exit;
+      const zombie = await recordedPidCensus([child.pid], {
+        scope,
+        deadlineMs: far(),
+      });
+      assert.equal(zombie.complete, true);
+      assert.deepEqual(zombie.errors, []);
+      assert.deepEqual(zombie.members, [
+        {
+          pid: child.pid,
+          creationTime: live.members[0]!.creationTime,
+          state: "zombie",
+        },
+      ]);
+
+      await child.killTree({
+        naturalExit: true,
+        deadlineMs: performance.now() + 5_000,
+      });
+      const reaped = await recordedPidCensus([child.pid], {
+        scope,
+        deadlineMs: far(),
+      });
+      assert.deepEqual(reaped, {
+        scope,
+        complete: true,
+        members: [],
+        errors: [],
+      });
+    } finally {
+      if (child) {
+        try {
+          await child.killTree();
+        } catch {
+          // Best-effort cleanup if an assertion failed before reap.
+        }
+      }
+      closeSync(stdout);
+      closeSync(stderr);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "negative: macos live EPERM pid is unresolved, not absent",
+  { skip: process.platform !== "darwin" || process.getuid?.() === 0 },
+  async () => {
+    const result = await recordedPidCensus([1], {
+      scope,
+      deadlineMs: far(),
+    });
+    assert.deepEqual(result, {
+      scope,
+      complete: false,
+      members: [],
+      errors: unresolved(1),
+    });
   },
 );

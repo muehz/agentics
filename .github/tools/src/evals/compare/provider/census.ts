@@ -18,12 +18,18 @@
  * - Windows: `Get-Process -Id` checks each given pid against the system's
  *   process list inside .NET; the script asks for and prints only the given
  *   pids. A process that exits while it is read makes the census incomplete.
- * - macOS: `ps` reports the start time in whole seconds, so a pid reused
- *   within the same second cannot be told apart.
+ * - macOS: in-process `proc_pidinfo(PROC_PIDTBSDINFO)` reads microsecond
+ *   start times (`pbi_start_tvsec * 1_000_000 + pbi_start_tvusec`) and process
+ *   state without spawning a child; when the native binding is unavailable,
+ *   `/bin/ps` is used as a fallback and reports start time in whole seconds, so
+ *   a pid reused within the same second cannot be told apart.
  */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { endianness } from "node:os";
 import { win32 } from "node:path";
 import { performance } from "node:perf_hooks";
+import { pinnedKoffiVersion } from "../../platform/koffi-pin.ts";
 import { loadWindowsKoffi } from "../../platform/windows-koffi.ts";
 import { windowsSystemDirectory } from "../../platform/windows-system-directory.ts";
 import { darwinPsDeps } from "../../process/darwin-ps.ts";
@@ -36,6 +42,19 @@ export interface CensusOptions {
   readonly scope: string;
   /** Absolute `performance.now()` value, the clock the survivor check uses. */
   readonly deadlineMs: number;
+}
+
+/** Native macOS `proc_pidinfo(PROC_PIDTBSDINFO)` binding seam. */
+export interface DarwinPidInfoOps {
+  procPidInfo(
+    pid: number,
+    flavor: number,
+    arg: bigint,
+    buffer: Buffer,
+    bufferSize: number,
+  ): number;
+  errno(): number;
+  errno(value: number): number;
 }
 
 /** Test seams; every member defaults to the host's native reader. */
@@ -53,6 +72,8 @@ export interface CensusDeps {
    * defaults to the real host. Asked with upper-case names.
    */
   readonly host?: (name: string) => string | undefined;
+  /** Test seam for the in-process macOS `proc_pidinfo` binding. */
+  readonly darwinNative?: () => DarwinPidInfoOps | undefined;
 }
 
 type Member = SurvivorCensus["members"][number];
@@ -73,6 +94,32 @@ const filetimeMax = 18446744073709551615n;
 // Resolving the directory is itself a process launch; its answer cannot change
 // while this process runs. No process state is ever kept.
 let systemDirectoryMemo: string | undefined;
+
+const require = createRequire(import.meta.url);
+// Verified against MacOSX.sdk <sys/proc_info.h>, <sys/proc.h>, and <sys/errno.h>
+// on both arm64 and x86_64 (little-endian):
+//   PROC_PIDTBSDINFO = 3, sizeof(struct proc_bsdinfo) = 136
+//   pbi_status@4 (uint32_t), pbi_pid@12 (uint32_t),
+//   pbi_start_tvsec@120 (uint64_t), pbi_start_tvusec@128 (uint64_t)
+//   SIDL=1, SRUN=2, SSLEEP=3, SSTOP=4, SZOMB=5; EPERM=1, ESRCH=3.
+// Non-zero arg (1n) instructs XNU's proc_pidinfo(PROC_PIDTBSDINFO) to fall back
+// to proc_find_zombref so unreaped zombies report SZOMB instead of ESRCH.
+const procPidBsdInfoFlavor = 3;
+const procPidBsdInfoSize = 136;
+const procPidBsdInfoIncludeZombies = 1n;
+const pbiStatusOffset = 4;
+const pbiPidOffset = 12;
+const pbiStartTvsecOffset = 120;
+const pbiStartTvusecOffset = 128;
+const darwinStatusIdle = 1; // SIDL
+const darwinStatusStop = 4; // SSTOP
+const darwinStatusZombie = 5; // SZOMB
+const darwinErrnoNoSuchProcess = 3; // ESRCH
+const darwinMicrosPerSecond = 1_000_000n;
+
+let darwinPidInfoMemo: DarwinPidInfoOps | null | undefined;
+// Reused only inside synchronous readDarwinNativePid (never exposed to callers).
+const darwinBsdInfoScratch = Buffer.alloc(procPidBsdInfoSize);
 
 function validPid(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
@@ -234,13 +281,14 @@ async function capture(
   deps: CensusDeps,
   request: Pick<DarwinPsRequest, "command" | "args" | "env">,
   deadlineMs: number,
+  defaultRun?: CensusDeps["run"],
 ): Promise<{ stdout: string; stderr: boolean } | "expired" | "broken"> {
   const chunks: Buffer[] = [];
   let size = 0,
     stderr = false,
     failed = false;
   try {
-    const run = deps.run ?? darwinPsDeps().run;
+    const run = deps.run ?? defaultRun ?? darwinPsDeps().run;
     const { error } = await run({
       ...request,
       deadlineMs,
@@ -449,6 +497,91 @@ function startSeconds(
   return String(milliseconds / 1000);
 }
 
+function readDarwinNativePid(ops: DarwinPidInfoOps, pid: number): Reading {
+  darwinBsdInfoScratch.fill(0);
+  ops.errno(0);
+  const ret = ops.procPidInfo(
+    pid,
+    procPidBsdInfoFlavor,
+    procPidBsdInfoIncludeZombies,
+    darwinBsdInfoScratch,
+    procPidBsdInfoSize,
+  );
+  if (ret === 0)
+    return ops.errno() === darwinErrnoNoSuchProcess ? "absent" : "unresolved";
+  if (ret !== procPidBsdInfoSize) return "unresolved";
+  if (darwinBsdInfoScratch.readUInt32LE(pbiPidOffset) !== pid)
+    return "unresolved";
+  const status = darwinBsdInfoScratch.readUInt32LE(pbiStatusOffset);
+  const tvsec = darwinBsdInfoScratch.readBigUInt64LE(pbiStartTvsecOffset);
+  const tvusec = darwinBsdInfoScratch.readBigUInt64LE(pbiStartTvusecOffset);
+  if (tvusec >= darwinMicrosPerSecond) return "unresolved";
+  const creationTime = (tvsec * darwinMicrosPerSecond + tvusec).toString();
+  if (status === darwinStatusZombie) return { creationTime, state: "zombie" };
+  if (status >= darwinStatusIdle && status <= darwinStatusStop)
+    return { creationTime, state: "live" };
+  return "unresolved";
+}
+
+function loadDarwinPidInfo(): DarwinPidInfoOps | undefined {
+  if (darwinPidInfoMemo !== undefined) return darwinPidInfoMemo ?? undefined;
+  if (
+    process.platform !== "darwin" ||
+    endianness() !== "LE" ||
+    (process.arch !== "arm64" && process.arch !== "x64")
+  ) {
+    darwinPidInfoMemo = null;
+    return undefined;
+  }
+  try {
+    const koffi: typeof import("koffi") = require("koffi");
+    if (
+      koffi.version !== pinnedKoffiVersion() ||
+      koffi.sizeof("int") !== 4 ||
+      koffi.sizeof("uint64_t") !== 8
+    ) {
+      darwinPidInfoMemo = null;
+      return undefined;
+    }
+    const libc = koffi.load("/usr/lib/libSystem.B.dylib");
+    const procPidInfo = libc.func(
+      "int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buffer, int buffersize)",
+    ) as DarwinPidInfoOps["procPidInfo"];
+    const ops: DarwinPidInfoOps = {
+      procPidInfo,
+      errno: koffi.errno,
+    };
+    // Verify the ABI layout against this process once before adopting it.
+    if (!isLive(readDarwinNativePid(ops, process.pid))) {
+      darwinPidInfoMemo = null;
+      return undefined;
+    }
+    darwinPidInfoMemo = ops;
+    return ops;
+  } catch {
+    darwinPidInfoMemo = null;
+    return undefined;
+  }
+}
+
+function readDarwinNative(
+  queried: readonly number[],
+  self: number,
+  deadlineMs: number,
+  ops: DarwinPidInfoOps,
+): Outcome {
+  const control = readDarwinNativePid(ops, self);
+  if (!isLive(control)) return "broken";
+  if (performance.now() >= deadlineMs) return "expired";
+  const readings = new Map<number, Reading>([[self, control]]);
+  for (const pid of queried) {
+    if (pid === self) continue;
+    if (performance.now() >= deadlineMs) return "expired";
+    readings.set(pid, readDarwinNativePid(ops, pid));
+  }
+  return readings;
+}
+
 async function readDarwin(
   requested: readonly number[],
   self: number,
@@ -458,6 +591,24 @@ async function readDarwin(
   if (self > nativePidMax) return "broken";
   const queried = requested.filter((pid) => pid <= nativePidMax);
   if (!queried.includes(self)) queried.push(self);
+  if (
+    deps.darwinNative !== undefined ||
+    (process.platform === "darwin" &&
+      deps.run === undefined &&
+      (deps.platform === undefined || deps.platform === "darwin"))
+  ) {
+    let native: DarwinPidInfoOps | undefined;
+    try {
+      native =
+        deps.darwinNative !== undefined
+          ? deps.darwinNative()
+          : loadDarwinPidInfo();
+    } catch {
+      native = undefined;
+    }
+    if (native) return readDarwinNative(queried, self, deadlineMs, native);
+  }
+  const ps = darwinPsDeps();
   const captured = await capture(
     deps,
     {
@@ -474,7 +625,7 @@ async function readDarwin(
         "stat=",
       ],
       env: [
-        ...darwinPsDeps().env.filter(
+        ...ps.env.filter(
           (entry) =>
             !entry.startsWith("LC_ALL=") &&
             !entry.startsWith("TZ=") &&
@@ -486,6 +637,7 @@ async function readDarwin(
       ],
     },
     deadlineMs,
+    ps.run,
   );
   if (typeof captured === "string") return captured;
   // With the control pid in the list a healthy ps prints at least one row and

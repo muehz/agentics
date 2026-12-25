@@ -52,6 +52,56 @@ interface Directory {
   close(): void;
 }
 
+const require = createRequire(import.meta.url);
+
+interface DarwinBindings {
+  readonly openat: (dirfd: number, path: string, flags: number) => number;
+  readonly statfs: (fd: number, buf: Buffer) => number;
+  readonly getattr: (
+    fd: number,
+    attrList: Uint32Array,
+    attrBuf: Buffer,
+    attrBufSize: number,
+    options: number,
+  ) => number;
+  // Reused only inside synchronous inspect()/stat() calls (never exposed to callers).
+  readonly statfsBuf: Buffer;
+  readonly agxAttrs: Uint32Array;
+  readonly agxAccessBuf: Buffer;
+}
+
+let koffiMemo: Koffi | undefined;
+let darwinBindingsMemo: DarwinBindings | undefined;
+
+function loadKoffi(): Koffi {
+  if (!koffiMemo) {
+    const k: Koffi = require("koffi");
+    check(k.version === pinnedKoffiVersion());
+    koffiMemo = k;
+  }
+  return koffiMemo;
+}
+
+function loadDarwinBindings(): DarwinBindings {
+  check(process.platform === "darwin");
+  if (!darwinBindingsMemo) {
+    const k = loadKoffi();
+    const libc = k.load("/usr/lib/libSystem.B.dylib");
+    darwinBindingsMemo = {
+      openat: libc.func("int openat(int, const char *, int, ...)"),
+      statfs: libc.func("int fstatfs(int, void *)"),
+      getattr: libc.func(
+        "int fgetattrlist(int, void *, void *, size_t, unsigned long)",
+      ),
+      statfsBuf: Buffer.alloc(4096),
+      // ATTR_BIT_MAP_COUNT = 5, ATTR_CMN_USERACCESS = 0x00200000.
+      agxAttrs: new Uint32Array([5, 0x00200000, 0, 0, 0, 0]),
+      agxAccessBuf: Buffer.alloc(8),
+    };
+  }
+  return darwinBindingsMemo;
+}
+
 function windowsVolume(k: Koffi, drive: string) {
   const system = resolveWindowsSystemRoot();
   check(system && k.sizeof("void *") === 8);
@@ -165,21 +215,18 @@ function windowsVolume(k: Koffi, drive: string) {
   return directory(0n, volume + "\\");
 }
 
-function darwinVolume(k: Koffi) {
-  const libc = k.load("/usr/lib/libSystem.B.dylib");
-  const openat = libc.func("int openat(int, const char *, int, ...)");
-  const statfs = libc.func("int fstatfs(int, void *)");
-  const getattr = libc.func(
-    "int fgetattrlist(int, void *, void *, size_t, unsigned long)",
-  );
+function darwinVolume() {
+  const { openat, statfs, getattr, statfsBuf, agxAttrs, agxAccessBuf } =
+    loadDarwinBindings();
   function inspect(fd: number) {
     const st = fstatSync(fd, { bigint: true });
-    const fs = Buffer.alloc(4096);
+    // Clear f_flags before the synchronous fstatfs call so stale bits cannot persist.
+    statfsBuf.writeUInt32LE(0, 64);
     // Darwin arm64 statfs.f_flags at offset 64, MNT_LOCAL.
-    check(
-      st.ino !== 0n && statfs(fd, fs) === 0 && fs.readUInt32LE(64) & 0x1000,
-    );
-    if (st.isFile()) check(!(fs.readUInt32LE(64) & 4)); // MNT_NOEXEC
+    check(st.ino !== 0n && statfs(fd, statfsBuf) === 0);
+    const flags = statfsBuf.readUInt32LE(64);
+    check(flags & 0x1000);
+    if (st.isFile()) check(!(flags & 4)); // MNT_NOEXEC
     return st;
   }
   function file(parent: number, name: string): InputFile {
@@ -195,13 +242,13 @@ function darwinVolume(k: Koffi) {
         check(st.isFile() && st.nlink === 1n);
         if (name === "agx") {
           // ATTR_CMN_USERACCESS reports effective access to this open file.
-          const attrs = new Uint32Array([5, 0x00200000, 0, 0, 0, 0]);
-          const mask = Buffer.alloc(8);
+          agxAccessBuf.fill(0);
           check(
             st.mode & 0o111n &&
-              getattr(fd, attrs, mask, mask.length, 0) === 0 &&
-              mask.readUInt32LE() === 8 &&
-              mask.readUInt32LE(4) & constants.X_OK,
+              getattr(fd, agxAttrs, agxAccessBuf, agxAccessBuf.length, 0) ===
+                0 &&
+              agxAccessBuf.readUInt32LE() === 8 &&
+              agxAccessBuf.readUInt32LE(4) & constants.X_OK,
           );
         }
         return {
@@ -257,9 +304,7 @@ function openDirectory(raw: string) {
         !/[:\0\ud800-\udfff]/u.test(name) &&
         (!windows || !/[. ]$/.test(name)),
     );
-  const k: Koffi = createRequire(import.meta.url)("koffi");
-  check(k.version === pinnedKoffiVersion());
-  let dir = windows ? windowsVolume(k, volume) : darwinVolume(k);
+  let dir = windows ? windowsVolume(loadKoffi(), volume) : darwinVolume();
   try {
     const ancestors = [dir.id];
     for (const [i, part] of parts.entries()) {
