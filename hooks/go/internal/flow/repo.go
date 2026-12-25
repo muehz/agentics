@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -343,23 +344,13 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 			return false, true, false
 		}
 	}
-	if !skipSystem {
-		if sysPath := getenv("GIT_CONFIG_SYSTEM"); sysPath != "" {
-			if sysPath != os.DevNull {
-				if !scanFile(sysPath, true) {
-					return false, true, false
-				}
-			}
-		} else {
-			paths, known := systemGitConfigPaths(gitBin, getenv)
-			if !known {
-				return false, true, false
-			}
-			for _, p := range paths {
-				if !scanFile(p.path, p.mustExist) {
-					return false, true, false
-				}
-			}
+	paths, known := systemGitConfigPaths(gitBin, skipSystem, getenv("GIT_CONFIG_SYSTEM"), getenv)
+	if !known {
+		return false, true, false
+	}
+	for _, p := range paths {
+		if !scanFile(p.path, p.mustExist) {
+			return false, true, false
 		}
 	}
 
@@ -401,9 +392,37 @@ type configCandidate struct {
 	mustExist bool
 }
 
-func systemGitConfigPaths(gitBin string, getenv func(string) string) ([]configCandidate, bool) {
-	resolved := resolvedPath(gitBin)
-	if runtime.GOOS == "windows" {
+// xcodeSelectLink is the symlink xcode-select writes for the active developer
+// directory on macOS, held in a variable so tests can stand in for it.
+var xcodeSelectLink = "/var/db/xcode_select_link"
+
+// systemGitConfigPaths returns the system-level Git configuration files that
+// gitBin reads. On macOS, Apple Git always reads <devDir>/usr/share/git-core/gitconfig
+// whenever GIT_CONFIG_NOSYSTEM is unset or false, even when GIT_CONFIG_SYSTEM
+// is set (including /dev/null).
+func systemGitConfigPaths(gitBin string, skipSystem bool, sysPath string, getenv func(string) string) ([]configCandidate, bool) {
+	return systemGitConfigPathsForOS(runtime.GOOS, gitBin, skipSystem, sysPath, getenv)
+}
+
+func systemGitConfigPathsForOS(goos, gitBin string, skipSystem bool, sysPath string, getenv func(string) string) ([]configCandidate, bool) {
+	if skipSystem {
+		if goos == "darwin" && resolvedPath(gitBin) == "/usr/bin/git" && getenv("DEVELOPER_DIR") != "" {
+			// Even with GIT_CONFIG_NOSYSTEM, /usr/bin/git still dispatches through
+			// DEVELOPER_DIR and fails if it is relative, missing, or unreadable.
+			if _, ok := darwinDeveloperDir(getenv); !ok {
+				return nil, false
+			}
+		}
+		return nil, true
+	}
+	if goos == "windows" {
+		if sysPath != "" {
+			if sysPath == os.DevNull {
+				return nil, true
+			}
+			return []configCandidate{{path: sysPath, mustExist: true}}, true
+		}
+		resolved := resolvedPath(gitBin)
 		var paths []configCandidate
 		if pd := getenv("ProgramData"); pd != "" {
 			paths = append(paths, configCandidate{path: filepath.Join(pd, "Git", "config")})
@@ -433,15 +452,129 @@ func systemGitConfigPaths(gitBin string, getenv func(string) string) ([]configCa
 		}
 		return nil, false
 	}
+	resolved := resolvedPath(gitBin)
+	if goos == "darwin" {
+		var extra, defaults []configCandidate
+		switch {
+		case strings.HasPrefix(resolved, "/opt/homebrew/"):
+			defaults = []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}}
+		case strings.HasPrefix(resolved, "/usr/local/"):
+			defaults = []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}}
+		case resolved == "/usr/bin/git":
+			devDir, ok := darwinDeveloperDir(getenv)
+			if !ok {
+				return nil, false
+			}
+			extra = []configCandidate{{path: filepath.Join(devDir, "usr", "share", "git-core", "gitconfig")}}
+			defaults = []configCandidate{{path: "/etc/gitconfig"}}
+		default:
+			devDir, ok := directAppleGitDeveloperDir(gitBin, resolved)
+			if !ok {
+				return nil, false
+			}
+			extra = []configCandidate{{path: path.Join(devDir, "usr", "share", "git-core", "gitconfig")}}
+			defaults = []configCandidate{{path: "/etc/gitconfig"}}
+		}
+		if sysPath != "" {
+			if sysPath != "/dev/null" {
+				extra = append(extra, configCandidate{path: sysPath, mustExist: true})
+			}
+			return extra, true
+		}
+		return append(extra, defaults...), true
+	}
+	if sysPath != "" {
+		if sysPath == "/dev/null" {
+			return nil, true
+		}
+		return []configCandidate{{path: sysPath, mustExist: true}}, true
+	}
 	switch {
 	case resolved == "/usr/bin/git":
 		return []configCandidate{{path: "/etc/gitconfig"}}, true
-	case strings.HasPrefix(resolved, "/usr/local/bin/"):
+	case strings.HasPrefix(resolved, "/usr/local/"):
 		return []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
 	case strings.HasPrefix(resolved, "/opt/homebrew/"):
 		return []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}}, true
 	}
 	return nil, false
+}
+
+// darwinDeveloperDir resolves the active macOS developer directory that
+// /usr/bin/git dispatches into. It returns ok=false whenever the target cannot
+// be proven unambiguously, so callers fail closed to exec git.
+func darwinDeveloperDir(getenv func(string) string) (string, bool) {
+	// xcrun lookup overrides can redirect /usr/bin/git outside <devDir>/usr/bin/git.
+	for _, key := range []string{
+		"TOOLCHAINS",
+		"XCODE_DEVELOPER_USR_PATH",
+		"EXTERNAL_TOOLCHAINS_DIR",
+		"XCODE_OVERRIDING_SDKS_DIRECTORY",
+		"xcrun_db",
+	} {
+		if getenv(key) != "" {
+			return "", false
+		}
+	}
+	devDir := getenv("DEVELOPER_DIR")
+	if devDir == "" {
+		target, err := os.Readlink(xcodeSelectLink)
+		if err != nil || !filepath.IsAbs(target) {
+			return "", false
+		}
+		devDir = target
+	} else if !filepath.IsAbs(devDir) {
+		return "", false
+	}
+	devDir = filepath.Clean(devDir)
+	// xcode-select accepts an Xcode .app bundle path (e.g. /Applications/Xcode.app)
+	// and automatically resolves it to <path>/Contents/Developer when present.
+	bundleDev := filepath.Join(devDir, "Contents", "Developer")
+	if info, err := os.Stat(bundleDev); err == nil {
+		if info.IsDir() {
+			devDir = bundleDev
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+	// Require a regular git binary inside the resolved developer directory so
+	// invalid, missing, unreadable, or symlink-redirected paths fail closed.
+	info, err := os.Lstat(filepath.Join(devDir, "usr", "bin", "git"))
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	return devDir, true
+}
+
+// directAppleGitDeveloperDir returns the macOS developer directory when gitBin
+// directly invokes Apple's Command Line Tools or Xcode Git binary (not the
+// /usr/bin/git xcselect shim and not symlinked into another prefix, which
+// would shift Apple Git's runtime-prefix share/git-core/gitconfig lookup).
+func directAppleGitDeveloperDir(gitBin, resolved string) (string, bool) {
+	var devDir string
+	switch {
+	case resolved == "/Library/Developer/CommandLineTools/usr/bin/git":
+		devDir = "/Library/Developer/CommandLineTools"
+	case strings.HasPrefix(resolved, "/Applications/") && strings.HasSuffix(resolved, ".app/Contents/Developer/usr/bin/git"):
+		app := strings.TrimPrefix(resolved, "/Applications/")
+		app = strings.TrimSuffix(app, ".app/Contents/Developer/usr/bin/git")
+		if app == "" || strings.Contains(app, "/") {
+			return "", false
+		}
+		devDir = strings.TrimSuffix(resolved, "/usr/bin/git")
+	default:
+		return "", false
+	}
+	// Apple Git computes share/git-core/gitconfig from the invoked binary path
+	// (via RUNTIME_PREFIX), not the symlink target. Only accept an invocation
+	// whose prefix resolves to the same <devDir>/usr directory.
+	if clean := path.Clean(gitBin); clean != resolved {
+		prefix := path.Dir(path.Dir(clean))
+		if resolvedPath(prefix) != path.Join(devDir, "usr") {
+			return "", false
+		}
+	}
+	return devDir, true
 }
 
 // gitHomeDirs returns the directories Git may take for the user's home: HOME,

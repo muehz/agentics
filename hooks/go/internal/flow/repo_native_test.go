@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -613,4 +614,381 @@ func TestWorktreePointersAnswerAsGitDoes(t *testing.T) {
 			wantGitAnswers(t, linked)
 		})
 	}
+}
+
+func TestSystemGitConfigPathsCrossPlatform(t *testing.T) {
+	envOf := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	makeFakeDevDir := func(t *testing.T, root string) string {
+		t.Helper()
+		gitPath := filepath.Join(root, "usr", "bin", "git")
+		if err := os.MkdirAll(filepath.Dir(gitPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(gitPath, []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+
+	fakeDev := makeFakeDevDir(t, filepath.Join(t.TempDir(), "dev"))
+	fakeBundleRoot := filepath.Join(t.TempDir(), "Xcode.app")
+	fakeBundleDev := makeFakeDevDir(t, filepath.Join(fakeBundleRoot, "Contents", "Developer"))
+
+	// Stand in for /var/db/xcode_select_link so tests never depend on host state.
+	origLink := xcodeSelectLink
+	t.Cleanup(func() { xcodeSelectLink = origLink })
+	xcodeSelectLink = filepath.Join(t.TempDir(), "missing-xcode-select-link")
+
+	cases := []struct {
+		name       string
+		goos       string
+		gitBin     string
+		skipSystem bool
+		sysPath    string
+		env        map[string]string
+		want       []configCandidate
+		wantOK     bool
+	}{
+		{
+			name:   "darwin-intel-homebrew-cellar-default",
+			goos:   "darwin",
+			gitBin: "/usr/local/Cellar/git/2.49.0/bin/git",
+			want:   []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:   "darwin-intel-homebrew-bin-default",
+			goos:   "darwin",
+			gitBin: "/usr/local/bin/git",
+			want:   []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-intel-homebrew-devnull",
+			goos:    "darwin",
+			gitBin:  "/usr/local/Cellar/git/2.49.0/bin/git",
+			sysPath: "/dev/null",
+			wantOK:  true,
+		},
+		{
+			name:    "darwin-intel-homebrew-explicit-syspath",
+			goos:    "darwin",
+			gitBin:  "/usr/local/Cellar/git/2.49.0/bin/git",
+			sysPath: "/tmp/custom.gitconfig",
+			want:    []configCandidate{{path: "/tmp/custom.gitconfig", mustExist: true}},
+			wantOK:  true,
+		},
+		{
+			name:   "darwin-usr-local-prefix-requires-slash",
+			goos:   "darwin",
+			gitBin: "/usr/local-other/bin/git",
+			wantOK: false,
+		},
+		{
+			name:   "darwin-arm-homebrew-cellar-default",
+			goos:   "darwin",
+			gitBin: "/opt/homebrew/Cellar/git/2.49.0/bin/git",
+			want:   []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-arm-homebrew-devnull",
+			goos:    "darwin",
+			gitBin:  "/opt/homebrew/Cellar/git/2.49.0/bin/git",
+			sysPath: "/dev/null",
+			wantOK:  true,
+		},
+		{
+			name:   "darwin-direct-clt-default",
+			goos:   "darwin",
+			gitBin: "/Library/Developer/CommandLineTools/usr/bin/git",
+			want: []configCandidate{
+				{path: "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig"},
+				{path: "/etc/gitconfig"},
+			},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-direct-clt-devnull-still-scans-share-gitconfig",
+			goos:    "darwin",
+			gitBin:  "/Library/Developer/CommandLineTools/usr/bin/git",
+			sysPath: "/dev/null",
+			want: []configCandidate{
+				{path: "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig"},
+			},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-direct-clt-explicit-syspath-scans-both",
+			goos:    "darwin",
+			gitBin:  "/Library/Developer/CommandLineTools/usr/bin/git",
+			sysPath: "/tmp/sys.gitconfig",
+			want: []configCandidate{
+				{path: "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig"},
+				{path: "/tmp/sys.gitconfig", mustExist: true},
+			},
+			wantOK: true,
+		},
+		{
+			name:       "darwin-direct-clt-nosystem-skips-all",
+			goos:       "darwin",
+			gitBin:     "/Library/Developer/CommandLineTools/usr/bin/git",
+			skipSystem: true,
+			wantOK:     true,
+		},
+		{
+			name:    "darwin-direct-xcode-default",
+			goos:    "darwin",
+			gitBin:  "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+			sysPath: "",
+			want: []configCandidate{
+				{path: "/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig"},
+				{path: "/etc/gitconfig"},
+			},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-direct-versioned-xcode-devnull",
+			goos:    "darwin",
+			gitBin:  "/Applications/Xcode-16.2.app/Contents/Developer/usr/bin/git",
+			sysPath: "/dev/null",
+			want: []configCandidate{
+				{path: "/Applications/Xcode-16.2.app/Contents/Developer/usr/share/git-core/gitconfig"},
+			},
+			wantOK: true,
+		},
+		{
+			name:   "darwin-direct-xcode-empty-app-name-rejected",
+			goos:   "darwin",
+			gitBin: "/Applications/.app/Contents/Developer/usr/bin/git",
+			wantOK: false,
+		},
+		{
+			name:   "darwin-direct-xcode-nested-dir-rejected",
+			goos:   "darwin",
+			gitBin: "/Applications/Sub/Xcode.app/Contents/Developer/usr/bin/git",
+			wantOK: false,
+		},
+		{
+			name:   "darwin-direct-clt-libexec-rejected",
+			goos:   "darwin",
+			gitBin: "/Library/Developer/CommandLineTools/usr/libexec/git-core/git",
+			wantOK: false,
+		},
+		{
+			name:    "darwin-unknown-binary-fails-closed-even-with-devnull",
+			goos:    "darwin",
+			gitBin:  "/opt/local/bin/git",
+			sysPath: "/dev/null",
+			wantOK:  false,
+		},
+		{
+			name:   "darwin-shim-valid-developer-dir-default",
+			goos:   "darwin",
+			gitBin: "/usr/bin/git",
+			env:    map[string]string{"DEVELOPER_DIR": fakeDev},
+			want: []configCandidate{
+				{path: filepath.Join(fakeDev, "usr", "share", "git-core", "gitconfig")},
+				{path: "/etc/gitconfig"},
+			},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-shim-valid-developer-dir-devnull",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": fakeDev},
+			want: []configCandidate{
+				{path: filepath.Join(fakeDev, "usr", "share", "git-core", "gitconfig")},
+			},
+			wantOK: true,
+		},
+		{
+			name:    "darwin-shim-xcode-bundle-developer-dir",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": fakeBundleRoot},
+			want: []configCandidate{
+				{path: filepath.Join(fakeBundleDev, "usr", "share", "git-core", "gitconfig")},
+			},
+			wantOK: true,
+		},
+		{
+			name:       "darwin-shim-nosystem-with-valid-developer-dir",
+			goos:       "darwin",
+			gitBin:     "/usr/bin/git",
+			skipSystem: true,
+			env:        map[string]string{"DEVELOPER_DIR": fakeDev},
+			wantOK:     true,
+		},
+		{
+			name:       "darwin-shim-nosystem-with-relative-developer-dir-fails-closed",
+			goos:       "darwin",
+			gitBin:     "/usr/bin/git",
+			skipSystem: true,
+			env:        map[string]string{"DEVELOPER_DIR": "relative/dev"},
+			wantOK:     false,
+		},
+		{
+			name:    "darwin-shim-relative-developer-dir-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": "relative/dev"},
+			wantOK:  false,
+		},
+		{
+			name:    "darwin-shim-missing-developer-dir-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": filepath.Join(t.TempDir(), "does-not-exist")},
+			wantOK:  false,
+		},
+		{
+			name:    "darwin-shim-empty-developer-dir-no-git-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": t.TempDir()},
+			wantOK:  false,
+		},
+		{
+			name:    "darwin-shim-missing-xcode-select-link-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			wantOK:  false,
+		},
+		{
+			name:    "darwin-shim-toolchains-override-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": fakeDev, "TOOLCHAINS": "swift"},
+			wantOK:  false,
+		},
+		{
+			name:    "darwin-shim-xcode-developer-usr-path-fails-closed",
+			goos:    "darwin",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			env:     map[string]string{"DEVELOPER_DIR": fakeDev, "XCODE_DEVELOPER_USR_PATH": "/tmp/xusr"},
+			wantOK:  false,
+		},
+		{
+			name:   "linux-usr-bin-git",
+			goos:   "linux",
+			gitBin: "/usr/bin/git",
+			want:   []configCandidate{{path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:    "linux-usr-bin-git-devnull",
+			goos:    "linux",
+			gitBin:  "/usr/bin/git",
+			sysPath: "/dev/null",
+			wantOK:  true,
+		},
+		{
+			name:    "linux-explicit-syspath",
+			goos:    "linux",
+			gitBin:  "git",
+			sysPath: "/tmp/sys.gitconfig",
+			want:    []configCandidate{{path: "/tmp/sys.gitconfig", mustExist: true}},
+			wantOK:  true,
+		},
+		{
+			name:   "linux-usr-local-cellar",
+			goos:   "linux",
+			gitBin: "/usr/local/Cellar/git/2.49.0/bin/git",
+			want:   []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:   "linux-opt-homebrew",
+			goos:   "linux",
+			gitBin: "/opt/homebrew/Cellar/git/2.49.0/bin/git",
+			want:   []configCandidate{{path: "/opt/homebrew/etc/gitconfig"}, {path: "/etc/gitconfig"}},
+			wantOK: true,
+		},
+		{
+			name:   "linux-unknown-binary",
+			goos:   "linux",
+			gitBin: "/custom/bin/git",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := systemGitConfigPathsForOS(tc.goos, tc.gitBin, tc.skipSystem, tc.sysPath, envOf(tc.env))
+			if ok != tc.wantOK || !slices.Equal(got, tc.want) {
+				t.Errorf("systemGitConfigPathsForOS(%q, %q, %v, %q) = (%v, %v), want (%v, %v)",
+					tc.goos, tc.gitBin, tc.skipSystem, tc.sysPath, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+
+	t.Run("direct-apple-git-symlink-outside-prefix-rejected", func(t *testing.T) {
+		if devDir, ok := directAppleGitDeveloperDir("/tmp/other/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git"); ok || devDir != "" {
+			t.Errorf("directAppleGitDeveloperDir(symlink outside prefix) = (%q, %v), want (\"\", false)", devDir, ok)
+		}
+	})
+
+	t.Run("darwin-developer-dir-file-and-symlink-edge-cases", func(t *testing.T) {
+		// DEVELOPER_DIR pointing to a regular file -> ENOTDIR -> fail closed.
+		regFile := filepath.Join(t.TempDir(), "not-a-dir")
+		if err := os.WriteFile(regFile, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := darwinDeveloperDir(envOf(map[string]string{"DEVELOPER_DIR": regFile})); ok {
+			t.Error("file DEVELOPER_DIR should fail closed")
+		}
+
+		// DEVELOPER_DIR where usr/bin/git is a symlink -> fail closed.
+		symDev := filepath.Join(t.TempDir(), "symdev")
+		if err := os.MkdirAll(filepath.Join(symDev, "usr", "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(fakeDev, "usr", "bin", "git"), filepath.Join(symDev, "usr", "bin", "git")); err == nil {
+			if _, ok := darwinDeveloperDir(envOf(map[string]string{"DEVELOPER_DIR": symDev})); ok {
+				t.Error("symlinked usr/bin/git in DEVELOPER_DIR should fail closed")
+			}
+		}
+
+		// xcodeSelectLink pointing to valid absolute devDir vs relative target.
+		linkDir := t.TempDir()
+		absLink := filepath.Join(linkDir, "abs-link")
+		if err := os.Symlink(fakeDev, absLink); err == nil {
+			xcodeSelectLink = absLink
+			got, ok := darwinDeveloperDir(envOf(nil))
+			if !ok || got != fakeDev {
+				t.Errorf("absolute xcodeSelectLink = (%q, %v), want (%q, true)", got, ok, fakeDev)
+			}
+		}
+		relLink := filepath.Join(linkDir, "rel-link")
+		if err := os.Symlink("relative/dev", relLink); err == nil {
+			xcodeSelectLink = relLink
+			if _, ok := darwinDeveloperDir(envOf(nil)); ok {
+				t.Error("relative xcodeSelectLink should fail closed")
+			}
+		}
+
+		// Unreadable DEVELOPER_DIR fails closed on non-root Unix.
+		if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+			unreadable := makeFakeDevDir(t, filepath.Join(t.TempDir(), "locked"))
+			if err := os.Chmod(unreadable, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(unreadable, 0o755) })
+			if _, ok := darwinDeveloperDir(envOf(map[string]string{"DEVELOPER_DIR": unreadable})); ok {
+				t.Error("unreadable DEVELOPER_DIR should fail closed")
+			}
+		}
+	})
 }
