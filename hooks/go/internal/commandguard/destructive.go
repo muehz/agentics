@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/pathshape"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
@@ -23,8 +22,15 @@ func protectedDeletionComponent(component string) bool {
 // checkProtectedDeletion returns true only when the legacy protected-path
 // rules have no remaining executable context to inspect.
 func checkProtectedDeletion(invocations []shellwords.Invocation, report reportFunc) bool {
-	complete := true
-	for _, inv := range invocations {
+	return checkProtectedDeletionWithContext(invocations, nil, true, report)
+}
+
+func checkProtectedDeletionWithContext(invocations []shellwords.Invocation, cache *runCache, needComplete bool, report reportFunc) bool {
+	if !needComplete && cache != nil && cache.unionFlags&exeProtectedDel == 0 {
+		return false
+	}
+	complete := needComplete
+	for idx, inv := range invocations {
 		// Assignments may configure executable consumers. This classifier
 		// establishes operand roles only, not the meaning of environment data.
 		if len(inv.Assignments) != 0 {
@@ -34,7 +40,16 @@ func checkProtectedDeletion(invocations []shellwords.Invocation, report reportFu
 			complete = false
 			continue
 		}
-		exe := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+		var exe string
+		var isProtectedDel bool
+		if cache != nil {
+			meta := cache.meta[idx]
+			exe = meta.exe
+			isProtectedDel = meta.flags&exeProtectedDel != 0
+		} else {
+			exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+			isProtectedDel = exe == "rm" || exe == "unlink" || exe == "del" || exe == "remove-item" || exe == "ri"
+		}
 		if inv.Dialect == shellwords.PowerShell && (exe == "remove-item" || exe == "rm" || exe == "ri" || exe == "del") {
 			removal := parsePowerShellRemoval(inv.Words)
 			for _, target := range removal.targets {
@@ -64,12 +79,16 @@ func checkProtectedDeletion(invocations []shellwords.Invocation, report reportFu
 			if !removal.understood && !broad {
 				report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
 			}
-			redirects, ok := inv.OwnRedirects()
-			complete = complete && removal.understood && ok && len(redirects) == 0 && len(inv.Wrappers) == 0 && inv.Parent < 0 && !inv.PipelineInput && !inv.PipelineOutput
+			if complete {
+				redirects, ok := inv.OwnRedirects()
+				complete = removal.understood && ok && len(redirects) == 0 && len(inv.Wrappers) == 0 && inv.Parent < 0 && !inv.PipelineInput && !inv.PipelineOutput
+			}
 			continue
 		}
-		if exe != "rm" && exe != "unlink" && exe != "del" {
-			complete = protectedDeletionInertContext(inv) && complete
+		if !isProtectedDel || (exe != "rm" && exe != "unlink" && exe != "del") {
+			if complete {
+				complete = protectedDeletionInertContext(inv)
+			}
 			continue
 		}
 		if inv.Dialect != shellwords.POSIX {
@@ -280,32 +299,67 @@ func protectedDeletionInertContext(inv shellwords.Invocation) bool {
 		inv.Words = words
 	}
 	if words[0].Text == "ls" {
-		flags := []string{"--all", "--almost-all", "--directory", "--human-readable", "--recursive"}
-		for _, word := range words[1:] {
-			if word.Text == "--" {
-				break
-			}
-			// Each accepted short flag is boolean; unknown or value-taking
-			// letters cannot borrow another member's understood role.
-			if len(word.Text) > 1 && word.Text[0] == '-' && strings.Trim(word.Text[1:], "aAldhR") == "" {
-				flags = append(flags, word.Text)
+		return isInertLsArgs(words)
+	}
+	return fullInertInvocationProof(inv.Raw, shellwords.Result{Invocations: []shellwords.Invocation{inv}}, nil, nil)
+}
+
+// isInertLsArgs validates the closed boolean-only ls option set without
+// constructing a per-invocation argv.Spec. Every word in words is already
+// verified literal by protectedDeletionInertContext.
+func isInertLsArgs(words []shellwords.Word) bool {
+	for _, word := range words[1:] {
+		text := word.Text
+		if text == "--" {
+			return true
+		}
+		if len(text) <= 1 || text[0] != '-' {
+			continue
+		}
+		if text[1] == '-' {
+			switch text {
+			case "--all", "--almost-all", "--directory", "--human-readable", "--recursive":
+				continue
+			default:
+				return false
 			}
 		}
-		ok, _ := decodeDataScan(words, 1, argv.NewSpec(dataOptions(flags, nil)...), nil, false, false)
-		return ok
+		for i := 1; i < len(text); i++ {
+			switch text[i] {
+			case 'a', 'A', 'l', 'd', 'h', 'R':
+			default:
+				return false
+			}
+		}
 	}
-	return fullInertInvocationProof(inv.Raw, shellwords.Result{Invocations: []shellwords.Invocation{inv}}, false)
+	return true
 }
 
 // checkDestructiveCommands applies C01 and C08 to literal shell invocations.
 // The shared parser has already removed supported wrappers and kept quote and
 // expansion provenance on every word.
 func checkDestructiveCommands(invocations []shellwords.Invocation, report reportFunc) {
-	for _, inv := range invocations {
+	checkDestructiveCommandsWithCache(invocations, nil, report)
+}
+
+func checkDestructiveCommandsWithCache(invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
+	if cache != nil && cache.unionFlags&exeDestructive == 0 {
+		return
+	}
+	for idx, inv := range invocations {
 		if !inv.Inspectable || len(inv.Words) == 0 {
 			continue
 		}
-		exe := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+		var exe string
+		if cache != nil {
+			meta := cache.meta[idx]
+			if meta.flags&exeDestructive == 0 {
+				continue
+			}
+			exe = meta.exe
+		} else {
+			exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+		}
 		if inv.Dialect == shellwords.PowerShell && (exe == "remove-item" || exe == "rm" || exe == "ri" || exe == "del") {
 			if match, ok := broadRemoveItem(inv.Words); ok {
 				report(ruleBroadRemoveItem, match, destructiveFileSuggestion)

@@ -127,7 +127,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// their content, and an allowlisted substring in that content must not
 	// vouch for the target.
 	if path, ok := settingsEditTarget(fields); ok {
-		reporting := newThreatReport(diag, mode, warning, fields, nil, nil, req.Settings)
+		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
 		reporting.report(ruleSettingsFileEdit, path, settingsEditSuggestion)
 		return reporting.outcome(nil)
 	}
@@ -135,7 +135,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// A write that points core.hooksPath elsewhere or empties a Git hook removes the checks the repository runs. It
 	// is judged by its target and text alone, ahead of the allowlist, for the reason the settings-file write is.
 	if path, ok := hookEditTarget(fields); ok {
-		reporting := newThreatReport(diag, mode, warning, fields, nil, nil, req.Settings)
+		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
 		reporting.report(ruleGitHookFileEdit, path, hookEditSuggestion)
 		return reporting.outcome(nil)
 	}
@@ -146,7 +146,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// ahead of the allowlist so an allowlist substring in opaque stdin cannot
 	// vouch for an unclassified background interpreter.
 	if fields.unclassifiedTaskInput {
-		reporting := newThreatReport(diag, mode, warning, fields, nil, nil, req.Settings)
+		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
 		reporting.report(ruleUnclassifiedTaskInput, unclassifiedTaskInputMatch, unclassifiedTaskInputSuggestion)
 		return reporting.outcome(nil)
 	}
@@ -156,14 +156,20 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// other tool, including structured MCP and unknown tools that carry a
 	// command field, scans its whole input.
 	source := newScanSource(fields)
+	allowlist := os.Getenv("COMMAND_GUARD_ALLOWLIST")
+	if allowlist == "" && skipTools[fields.toolName] {
+		return contract.Pass()
+	}
 	combined := fields.toolName + " " + source.text
 
 	// A trimmed allowlist entry found anywhere in the scan text skips the
 	// scan.
-	for _, pattern := range hookutil.SplitCommaList(os.Getenv("COMMAND_GUARD_ALLOWLIST")) {
-		pattern = strings.TrimSpace(pattern)
-		if pattern != "" && strings.Contains(combined, pattern) {
-			return contract.Pass()
+	if allowlist != "" {
+		for _, pattern := range hookutil.SplitCommaList(allowlist) {
+			pattern = strings.TrimSpace(pattern)
+			if pattern != "" && strings.Contains(combined, pattern) {
+				return contract.Pass()
+			}
 		}
 	}
 
@@ -173,18 +179,21 @@ func Run(req hookspec.Request) hookspec.Outcome {
 
 	// A bash or sh script call is expanded into the script's own commands, so
 	// every rule below judges what the script runs, not the call that names it.
-	inspection := req.Shared.Inspect(req.ExecutionContext(), fields.call, req.Scripts)
+	ctx := req.ExecutionContext()
+	inspection := req.Shared.Inspect(ctx, fields.call, req.Scripts)
 	parsed, policyParsed := inspection.Source, inspection.Policy
-	rd := newReadings(req.ExecutionContext(), source, fields, inspection)
+	var cache runCache
+	cache.init(policyParsed.Invocations)
+	rd := newReadingsWithCache(ctx, source, fields, inspection, combined, &cache, false)
 	invocations := rd.invocations
 
-	reporting := newThreatReport(diag, mode, warning, fields, rd.redactor, parsed.Scripts, req.Settings)
+	reporting := newLazyThreatReport(diag, mode, warning, &fields, &parsed, rd.scanBody, parsed.Scripts, req.Settings)
 	report, reportRedacted := reporting.report, reporting.reportLabeled
 
 	// Find the transfer sink before reporting refusals. Keep the transfer
 	// finding in its usual place in the report.
 	var transfer threat
-	refusedSink := checkTransferCommands(invocations, func(r rule, match, suggestion string) {
+	refusedSink := checkTransferCommandsWithCache(invocations, &cache, func(r rule, match, suggestion string) {
 		transfer = threat{r, match, suggestion}
 	})
 
@@ -197,10 +206,10 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			if index == refusedSink {
 				continue
 			}
-			if _, refused := inspection.Refusal(req.ExecutionContext(), index); refused {
+			if _, refused := inspection.Refusal(ctx, index); refused {
 				// A typed environment effect supplies a specific, sanitized
 				// failure even when an env wrapper has no child executable.
-				if hooksPathAssignment(req.ExecutionContext(), inv).kind != noGitHookIssue {
+				if hooksPathAssignment(ctx, inv).kind != noGitHookIssue {
 					continue
 				}
 				suggestion := "Use a command spelling without the unsupported wrapper or option so the guard can inspect the literal invocation."
@@ -223,24 +232,28 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		}
 	}
 
-	checkDestructiveCommands(invocations, report)
+	checkDestructiveCommandsWithCache(invocations, &cache, report)
 	// The data-view reparse of a PowerShell call expands no scripts, so the calls come from the guard's own parse.
 	checkScriptCallerArguments(parsed.ScriptCalls, reportRedacted)
-	checkSettingsFileWrites(invocations, parsed.ScriptCalls, report)
-	protectedDeletionComplete := checkProtectedDeletion(invocations, report)
-	checkHookFileEdits(invocations, report)
-	for i, inv := range invocations {
-		if inv.Dialect == shellwords.PowerShell && !inspection.Authority(i).AllowsNewProof() {
-			protectedDeletionComplete = false
+	checkSettingsFileWritesWithCache(invocations, &cache, parsed.ScriptCalls, report)
+	needProtectedComplete := textsHaveEnvOrGit(rd.texts, rd.scriptTexts)
+	protectedDeletionComplete := checkProtectedDeletionWithContext(invocations, &cache, needProtectedComplete, report)
+	checkHookFileEditsWithCache(invocations, &cache, report)
+	if protectedDeletionComplete {
+		for i, inv := range invocations {
+			if inv.Dialect == shellwords.PowerShell && !inspection.Authority(i).AllowsNewProof() {
+				protectedDeletionComplete = false
+				break
+			}
 		}
 	}
-	gitEnvironmentIssue := gitEnvironmentEffectsIssue(req.ExecutionContext(), policyParsed.EnvironmentEffects)
+	gitEnvironmentIssue := gitEnvironmentEffectsIssue(ctx, policyParsed.EnvironmentEffects)
 	if alternateGitConfigOverride(fields.call, runtime.GOOS == "windows") {
 		gitEnvironmentIssue = preferGitIssue(gitEnvironmentIssue, alternateGitConfigIssue())
 	}
-	checkGitEnvironmentCommands(req.ExecutionContext(), invocations, policyParsed.BareAssignments, gitEnvironmentIssue, report)
+	checkGitEnvironmentCommandsWithCache(ctx, invocations, &cache, policyParsed.BareAssignments, gitEnvironmentIssue, report)
 	gh := ghScanner{toolName: fields.toolName, src: rd.gh}
-	checkGhPublication(&gh, invocations, report)
+	checkGhPublicationWithCache(&gh, invocations, &cache, report)
 
 	// The same publication and destructive policy on the other transport. The
 	// gh rules read a command line, so without this a GitHub MCP tool would
@@ -248,19 +261,21 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// tool call away from a bypass. It runs before the generic bank so a typed
 	// MCP match names the deny reason ahead of any text match on the payload.
 	checkMCP(fields.toolName, fields.call.Layers(), report)
-	checkDestructiveSQL(fields, invocations, report)
+	checkDestructiveSQLWithCache(fields, invocations, &cache, report)
 	if transfer.rule.id != "" {
 		report(transfer.rule, transfer.match, transfer.suggestion)
 	}
 
 	// The generic bank: each rule takes its first match, original text before
 	// joined text. Parsed commands skip superseded legacy rows.
-	scanThreatPatternBank(rd.texts, fields.commandPresent, protectedDeletionComplete, report)
+	scanThreatPatternBankTexts(rd.texts, rd.scriptTexts, fields.commandPresent, protectedDeletionComplete, report)
 
-	return reporting.outcome(func() bool {
-		return gitEnvironmentIssue.kind != noGitHookIssue ||
-			gitConfigurationDiagnosticSource(req.ExecutionContext(), policyParsed)
-	})
+	if len(reporting.threats) == 0 {
+		return contract.Pass()
+	}
+	configBearing := gitEnvironmentIssue.kind != noGitHookIssue ||
+		gitConfigurationDiagnosticSourceWithCache(ctx, policyParsed, &cache)
+	return reporting.outcome(func() bool { return configBearing })
 }
 
 // normalizedFields are the values the guard reads out of the neutral event.
@@ -360,7 +375,7 @@ func extractFieldsWith(event contract.NeutralEvent, shared *toolcall.Shared) (no
 		fields.cwd = *event.Cwd
 	}
 	if toolname.IsShell(fields.toolName) && fields.commandPresent {
-		fields.scanInput = encodeCommandJSON(fields.command)
+		fields.scanInput = encodeCompactCommand(fields.command)
 	} else {
 		// The contract's own compact bytes: the scan reads them as text, and
 		// they keep '<', '>' and '&' raw, which the rules and the allowlist
@@ -370,27 +385,10 @@ func extractFieldsWith(event contract.NeutralEvent, shared *toolcall.Shared) (no
 	return fields, nil
 }
 
-// encodeCommandJSON encodes {"command":command} as compact JSON with HTML
-// escaping off, matching encodeCompact(map[string]string{"command": command})
-// without reflection or map allocation.
-func encodeCommandJSON(command string) string {
-	const prefix = `{"command":`
-	buf := make([]byte, 0, len(prefix)+len(command)+3)
-	buf = append(buf, prefix...)
-	buf = contract.AppendJSONString(buf, command)
-	buf = append(buf, '}')
-	return string(buf)
-}
-
 // encodeCompact renders v as compact JSON with HTML escaping off and no
 // trailing newline: the same spelling the contract uses for the tool input,
 // so the promoted command scans as the contract would have written it.
 func encodeCompact(v any) (string, error) {
-	if m, ok := v.(map[string]string); ok && len(m) == 1 {
-		if cmd, hasCmd := m["command"]; hasCmd {
-			return encodeCommandJSON(cmd), nil
-		}
-	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -502,13 +500,23 @@ func addCommitHeredocDelims(counts map[commitHeredocKey]int, form commitHeredocF
 // an invocation with no heredoc in its text contributes nothing, and one
 // whose heredoc closes on a different delimiter cannot back an intro naming
 // another.
-func eligibleCommitHeredocs(invocations []shellwords.Invocation) map[commitHeredocKey]int {
+func eligibleCommitHeredocs(invocations []shellwords.Invocation, cache *runCache) map[commitHeredocKey]int {
 	counts := map[commitHeredocKey]int{}
+	useCache := cache != nil && sameInvocationSlice(invocations, cache.invocations)
 	for idx, inv := range invocations {
 		if inv.Parent >= 0 || !inv.Inspectable || len(inv.Wrappers) > 0 || len(inv.Words) < 3 {
 			continue
 		}
-		if !inv.Words[0].Literal || inv.Words[0].Text != "git" || !commitHeredocGit(argv.ReadGit(inv.Words[1:])) {
+		if !inv.Words[0].Literal || inv.Words[0].Text != "git" {
+			continue
+		}
+		var g argv.Git
+		if useCache {
+			g, _ = cache.readGit(idx)
+		} else {
+			g = argv.ReadGit(inv.Words[1:])
+		}
+		if !commitHeredocGit(g) {
 			continue
 		}
 		stdin, message := false, false
@@ -576,6 +584,10 @@ func commitHeredocGit(g argv.Git) bool {
 // no segment can be matched to a line's quote state one-for-one; nothing is
 // stripped.
 func stripHeredocsFor(text, command string, invocations []shellwords.Invocation, catTee bool) string {
+	return stripHeredocsForWithCache(text, command, invocations, catTee, nil)
+}
+
+func stripHeredocsForWithCache(text, command string, invocations []shellwords.Invocation, catTee bool, cache *runCache) string {
 	if !strings.Contains(text, "<<") {
 		return text
 	}
@@ -611,7 +623,10 @@ func stripHeredocsFor(text, command string, invocations []shellwords.Invocation,
 			intros[commitHeredocKey{form, delim}]++
 		}
 	}
-	eligible := eligibleCommitHeredocs(invocations)
+	var eligible map[commitHeredocKey]int
+	if len(intros) > 0 {
+		eligible = eligibleCommitHeredocs(invocations, cache)
+	}
 	commitForm := commitHeredocForm(0)
 
 	for i, segment := range segments {
@@ -920,7 +935,17 @@ func (g *ghScanner) prepare() {
 	}
 	g.prepared = true
 	if g.src.promotedCommand {
-		g.lines = strings.Split(joinGhContinuations(g.src.command), "\n")
+		cmd := g.src.command
+		if !strings.Contains(cmd, "\\") && !strings.Contains(cmd, "\n") {
+			if !lineHasFoldedGH(cmd) {
+				return
+			}
+			g.hasGH = true
+			g.lines = []string{cmd}
+			g.segments = [][]string{segmentShellLine(cmd, false)}
+			return
+		}
+		g.lines = strings.Split(joinGhContinuations(cmd), "\n")
 	} else {
 		g.lines = g.src.lines
 	}
@@ -1031,15 +1056,38 @@ func (g *ghScanner) check(report reportFunc) {
 // path finds is dropped only when the regex rules already reported that
 // verb, so one command never carries two threats for one verb and a
 // spelling one reading cannot see is still caught by the other.
+func ghRuleSlot(id ruleID) int {
+	switch id {
+	case ruleGhPrCreate.id:
+		return 0
+	case ruleGhPrReady.id:
+		return 1
+	case ruleGhStackSubmit.id:
+		return 2
+	case ruleGhStackLink.id:
+		return 3
+	default:
+		return -1
+	}
+}
+
 func checkGhPublication(gh *ghScanner, invocations []shellwords.Invocation, report reportFunc) {
-	ghReported := map[ruleID]bool{}
+	checkGhPublicationWithCache(gh, invocations, nil, report)
+}
+
+func checkGhPublicationWithCache(gh *ghScanner, invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
+	var ghReported [4]bool
 	gh.check(func(r rule, match, suggestion string) {
-		ghReported[r.id] = true
+		if slot := ghRuleSlot(r.id); slot >= 0 {
+			ghReported[slot] = true
+		}
 		report(r, match, suggestion)
 	})
-	checkInvocationPublication(invocations, func(r rule, match, suggestion string) {
-		if r.category == "unsafe_publication" && ghReported[r.id] {
-			return
+	checkInvocationPublicationWithCache(invocations, cache, func(r rule, match, suggestion string) {
+		if r.category == "unsafe_publication" {
+			if slot := ghRuleSlot(r.id); slot >= 0 && ghReported[slot] {
+				return
+			}
 		}
 		report(r, match, suggestion)
 	})
@@ -1120,11 +1168,27 @@ func observeGhBooleanFlag(state *booleanFlagState, token, name string) bool {
 }
 
 func checkInvocationPublication(invocations []shellwords.Invocation, report reportFunc) {
-	for _, inv := range invocations {
+	checkInvocationPublicationWithCache(invocations, nil, report)
+}
+
+func checkInvocationPublicationWithCache(invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
+	if cache != nil && cache.unionFlags&exePublication == 0 {
+		return
+	}
+	for idx, inv := range invocations {
 		if !inv.Inspectable || len(inv.Words) < 2 || !inv.Words[0].Literal {
 			continue
 		}
-		executable := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+		var executable string
+		if cache != nil {
+			meta := cache.meta[idx]
+			if meta.flags&exePublication == 0 {
+				continue
+			}
+			executable = meta.exe
+		} else {
+			executable = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+		}
 		if check, ok := publicationClients[executable]; ok {
 			check(inv, executable, report)
 		}
@@ -1261,6 +1325,9 @@ func isPosixCommentWord(word shellwords.Word) bool {
 // join uses the empty string instead, so a token split across a continuation
 // reads whole there.)
 func joinGhContinuations(command string) string {
+	if !strings.Contains(command, `\`) {
+		return strings.TrimRight(command, "\n")
+	}
 	var out strings.Builder
 	for _, line := range strings.Split(command, "\n") {
 		if strings.HasSuffix(line, `\`) {

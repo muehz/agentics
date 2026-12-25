@@ -1,6 +1,7 @@
 package commandguard
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
@@ -315,10 +316,25 @@ func npmUnknownOption(token string) bool {
 	if !strings.HasPrefix(token, "-") || token == "-" || token == "--" {
 		return false
 	}
-	if npmFixedAlias(token) || npmBooleanConfigFlag(token) || consumesNpmValue(token) || token == "--browser" || strings.HasPrefix(token, "--color") {
+	if npmFixedAlias(token) || token == "--browser" || strings.HasPrefix(token, "--color") {
 		return false
 	}
-	return true
+	if npmBooleanAlias(token) || npmValueAlias(token) {
+		return false
+	}
+	if _, ok := npmBooleanShortFlags[token]; ok {
+		return false
+	}
+	if npmMapHit(token) {
+		return false
+	}
+	if _, ok := npmBooleanConfigFlags[token]; ok {
+		return false
+	}
+	if npmShortClusterIsBoolean(token) || npmShortClusterHasValue(token) {
+		return false
+	}
+	return npmLongOptionKind(token) == npmOptionUnknown
 }
 
 func npmShortClusterHasValue(token string) bool {
@@ -351,6 +367,39 @@ func npmShortClusterIsBoolean(token string) bool {
 	return true
 }
 
+var (
+	npmBooleanConfigSorted []string
+	npmValueConfigSorted   []string
+)
+
+func init() {
+	npmBooleanConfigSorted = make([]string, 0, len(npmBooleanConfigFlags))
+	for flag := range npmBooleanConfigFlags {
+		npmBooleanConfigSorted = append(npmBooleanConfigSorted, flag)
+	}
+	sort.Strings(npmBooleanConfigSorted)
+
+	npmValueConfigSorted = make([]string, 0, len(npmValueConfigFlags))
+	for flag := range npmValueConfigFlags {
+		npmValueConfigSorted = append(npmValueConfigSorted, flag)
+	}
+	sort.Strings(npmValueConfigSorted)
+}
+
+// uniquePrefixMatch returns the single entry in sorted that starts with prefix
+// (count == 1), count == 0 when none starts with prefix, or count == 2 when
+// more than one entry starts with prefix.
+func uniquePrefixMatch(sorted []string, prefix string) (match string, count int) {
+	i := sort.SearchStrings(sorted, prefix)
+	if i >= len(sorted) || !strings.HasPrefix(sorted[i], prefix) {
+		return "", 0
+	}
+	if i+1 < len(sorted) && strings.HasPrefix(sorted[i+1], prefix) {
+		return "", 2
+	}
+	return sorted[i], 1
+}
+
 func npmLongOptionKind(token string) npmOptionKind {
 	base := token
 	if equals := strings.IndexByte(base, '='); equals >= 0 {
@@ -371,22 +420,16 @@ func npmLongOptionKind(token string) npmOptionKind {
 	if _, ok := npmValueConfigFlags[base]; ok {
 		return npmOptionValue
 	}
-	var candidate npmOptionKind
-	count := 0
-	for flag := range npmBooleanConfigFlags {
-		if strings.HasPrefix(flag, base) {
-			candidate = npmOptionBoolean
-			count++
-		}
+	_, bCount := uniquePrefixMatch(npmBooleanConfigSorted, base)
+	if bCount > 1 {
+		return npmOptionUnknown
 	}
-	for flag := range npmValueConfigFlags {
-		if strings.HasPrefix(flag, base) {
-			candidate = npmOptionValue
-			count++
+	_, vCount := uniquePrefixMatch(npmValueConfigSorted, base)
+	if bCount+vCount == 1 {
+		if bCount == 1 {
+			return npmOptionBoolean
 		}
-	}
-	if count == 1 {
-		return candidate
+		return npmOptionValue
 	}
 	return npmOptionUnknown
 }
@@ -399,28 +442,18 @@ func npmResolvedLongName(base string, want npmOptionKind) string {
 		if _, ok := npmBooleanConfigFlags[base]; ok {
 			return base
 		}
-	} else if want == npmOptionValue {
+		if resolved, count := uniquePrefixMatch(npmBooleanConfigSorted, base); count == 1 {
+			return resolved
+		}
+		return ""
+	}
+	if want == npmOptionValue {
 		if _, ok := npmValueConfigFlags[base]; ok {
 			return base
 		}
-	}
-	resolved := ""
-	count := 0
-	if want == npmOptionBoolean {
-		for flag := range npmBooleanConfigFlags {
-			if strings.HasPrefix(flag, base) {
-				resolved, count = flag, count+1
-			}
+		if resolved, count := uniquePrefixMatch(npmValueConfigSorted, base); count == 1 {
+			return resolved
 		}
-	} else if want == npmOptionValue {
-		for flag := range npmValueConfigFlags {
-			if strings.HasPrefix(flag, base) {
-				resolved, count = flag, count+1
-			}
-		}
-	}
-	if count == 1 {
-		return resolved
 	}
 	return ""
 }

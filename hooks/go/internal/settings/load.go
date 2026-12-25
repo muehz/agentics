@@ -111,17 +111,20 @@ func repositoryRoot(cwd string) string {
 // readFile reads and validates one settings file. It returns the explicit
 // leaves, or an error class: classAbsent when the file does not exist.
 func readFile(path string) (map[Key]bool, string) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			// Stat follows links, so a dangling link reports not-exist although
-			// an entry occupies the path. That file exists and cannot be read.
-			if _, linkErr := os.Lstat(path); linkErr == nil {
-				return nil, ClassUnreadable
-			}
 			return nil, classAbsent
 		}
 		return nil, ClassUnreadable
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		// Follow links so a dangling link reports unreadable (an entry occupies
+		// the path and cannot be read) and a link to a directory reports not-a-file.
+		info, err = os.Stat(path)
+		if err != nil {
+			return nil, ClassUnreadable
+		}
 	}
 	if !info.Mode().IsRegular() {
 		return nil, ClassNotAFile

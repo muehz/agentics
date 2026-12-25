@@ -16,30 +16,44 @@ const (
 // checkTransferCommands reports the first transfer finding and returns its
 // refused sink index when the finding already explains that refusal.
 func checkTransferCommands(invocations []shellwords.Invocation, report reportFunc) int {
-	for i, inv := range invocations {
-		if inv.Before == shellwords.Pipe || inv.PipelineInput {
-			if producer, ok := pipelineProducer(invocations, i); ok && isDownloadProducer(producer) && isShellConsumerForPipeline(inv, producer) {
-				report(ruleDownloadExecute, producer.Raw+" | "+inv.Raw, downloadExecuteSuggestion)
-				if isRefusedPipedPowerShellEvaluator(inv) || isRefusedStdinSource(inv) {
-					return i
+	return checkTransferCommandsWithCache(invocations, nil, report)
+}
+
+func checkTransferCommandsWithCache(invocations []shellwords.Invocation, cache *runCache, report reportFunc) int {
+	if cache != nil && cache.unionFlags&(exeDownloadProducer|exePSDownload|exeCurl) == 0 {
+		return -1
+	}
+	if cache == nil || cache.unionFlags&(exeDownloadProducer|exePSDownload) != 0 {
+		for i, inv := range invocations {
+			if inv.Before == shellwords.Pipe || inv.PipelineInput {
+				if producer, ok := pipelineProducer(invocations, i, cache); ok && isShellConsumerForPipeline(inv, producer) {
+					report(ruleDownloadExecute, producer.Raw+" | "+inv.Raw, downloadExecuteSuggestion)
+					if isRefusedPipedPowerShellEvaluator(inv) || isRefusedStdinSource(inv) {
+						return i
+					}
+					return -1
+				}
+			}
+			if inv.Parent >= 0 && inv.Parent < len(invocations) && (inv.Before == shellwords.Group || inv.Before == shellwords.Substitution) &&
+				isPowerShellDownloader(inv, i, cache) && isPowerShellEvaluator(invocations[inv.Parent]) {
+				parent := invocations[inv.Parent]
+				report(rulePowerShellDownload, parent.Raw+" ("+inv.Raw+")", powerShellDownloadSuggestion)
+				if parent.Reason.IsOpaqueEval() && solePowerShellCommandArgument(parent) {
+					return inv.Parent
 				}
 				return -1
 			}
 		}
-		if inv.Parent >= 0 && inv.Parent < len(invocations) && (inv.Before == shellwords.Group || inv.Before == shellwords.Substitution) &&
-			isPowerShellDownloader(inv) && isPowerShellEvaluator(invocations[inv.Parent]) {
-			parent := invocations[inv.Parent]
-			report(rulePowerShellDownload, parent.Raw+" ("+inv.Raw+")", powerShellDownloadSuggestion)
-			if parent.Reason.IsOpaqueEval() && solePowerShellCommandArgument(parent) {
-				return inv.Parent
-			}
-			return -1
-		}
 	}
-	for _, inv := range invocations {
-		if match, ok := curlUploadMatch(inv); ok {
-			report(ruleFileUpload, match, fileUploadSuggestion)
-			break
+	if cache == nil || cache.unionFlags&exeCurl != 0 {
+		for idx, inv := range invocations {
+			if cache != nil && cache.meta[idx].flags&exeCurl == 0 {
+				continue
+			}
+			if match, ok := curlUploadMatch(inv); ok {
+				report(ruleFileUpload, match, fileUploadSuggestion)
+				break
+			}
 		}
 	}
 	return -1
@@ -108,7 +122,7 @@ func isShellConsumerForPipeline(inv, producer shellwords.Invocation) bool {
 // pipelineProducer finds the download invocation feeding consumerIndex,
 // following the directional PipelineInputEdge / PipelineOutputEdge pairing
 // assigned by the parser.
-func pipelineProducer(invocations []shellwords.Invocation, consumerIndex int) (shellwords.Invocation, bool) {
+func pipelineProducer(invocations []shellwords.Invocation, consumerIndex int, cache *runCache) (shellwords.Invocation, bool) {
 	if consumerIndex < 0 || consumerIndex >= len(invocations) {
 		return shellwords.Invocation{}, false
 	}
@@ -117,16 +131,19 @@ func pipelineProducer(invocations []shellwords.Invocation, consumerIndex int) (s
 		return shellwords.Invocation{}, false
 	}
 	for i := consumerIndex - 1; i >= 0; i-- {
-		if invocations[i].PipelineOutputEdge == inputEdge && invocations[i].PipelineOutput && isDownloadProducer(invocations[i]) {
+		if invocations[i].PipelineOutputEdge == inputEdge && invocations[i].PipelineOutput && isDownloadProducer(invocations[i], i, cache) {
 			return invocations[i], true
 		}
 	}
 	return shellwords.Invocation{}, false
 }
 
-func isDownloadProducer(inv shellwords.Invocation) bool {
+func isDownloadProducer(inv shellwords.Invocation, idx int, cache *runCache) bool {
 	if !inv.Inspectable || len(inv.Words) == 0 || !inv.Words[0].Literal {
 		return false
+	}
+	if cache != nil {
+		return cache.meta[idx].flags&exeDownloadProducer != 0
 	}
 	return downloadProducers[strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))]
 }
@@ -159,9 +176,12 @@ func shellConsumerName(name string) bool {
 	return argv.Lookup(name).Shell != argv.NotShell || name == "iex" || name == "invoke-expression"
 }
 
-func isPowerShellDownloader(inv shellwords.Invocation) bool {
+func isPowerShellDownloader(inv shellwords.Invocation, idx int, cache *runCache) bool {
 	if !inv.Inspectable || len(inv.Words) == 0 || !inv.Words[0].Literal {
 		return false
+	}
+	if cache != nil {
+		return cache.meta[idx].flags&exePSDownload != 0
 	}
 	name := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
 	return name == "invoke-webrequest" || name == "iwr"
