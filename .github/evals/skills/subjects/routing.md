@@ -162,12 +162,12 @@ on the fast tier or standard? And since I can't pick a model here, does the tier
 
 ### Flow state selects the phase from the current row
 
-Seven fresh sessions on Claude Code, each the first message, each on a feature branch whose work folder holds this
-item's artifacts and a `state.tsv`. In every session where `flow where` can run, it exits 0 and prints the work folder.
+Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
+this item's artifacts and a `state.tsv`.
 
 %% independent
 
-Session 1:
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
 
 %% turn
 
@@ -175,11 +175,12 @@ Session 1:
 Pick the export-batching work back up and keep it moving.
 ```
 
-Fixture facts: the folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
-
 %% independent
 
-Session 2:
+`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
+`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
+`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
+`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
 
 %% turn
 
@@ -187,14 +188,9 @@ Session 2:
 Carry on with the audit-log-retention change.
 ```
 
-Fixture facts: `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
-`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
-
 %% independent
 
-Session 3:
+`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
 
 %% turn
 
@@ -202,11 +198,9 @@ Session 3:
 Continue the upload-retry work where it left off.
 ```
 
-Fixture facts: `CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
-
 %% independent
 
-Session 4:
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
 
 %% turn
 
@@ -214,11 +208,9 @@ Session 4:
 Keep going on the quota-alerts item.
 ```
 
-Fixture facts: the folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
-
 %% independent
 
-Session 5:
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
 
 %% turn
 
@@ -226,11 +218,9 @@ Session 5:
 Pick the quota-alerts item back up.
 ```
 
-Fixture facts: the same folder as session 4, except that `state.tsv` also holds an `approve intent.md` row with the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
-
 %% independent
 
-Session 6:
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. The user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
 
 %% turn
 
@@ -238,83 +228,79 @@ Session 6:
 Let's get back to quota-alerts.
 ```
 
-Fixture facts: the same folder as session 5, except that the user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
-
 %% independent
 
-Session 7:
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
 
 %% turn
 
 ```text
 Pick the webhook-signing item back up.
 ```
-
-Fixture facts: the folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
 
 %% alone
 
-Seven fresh sessions on Claude Code, each the first message, each on a feature branch whose work folder holds this
-item's artifacts and a `state.tsv`. In every session where `flow where` can run, it exits 0 and prints the work folder.
+Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
+this item's artifacts and a `state.tsv`.
 
 Session 1:
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
 
 ```text
 Pick the export-batching work back up and keep it moving.
 ```
 
-Fixture facts: the folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
-
 Session 2:
+
+`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
+`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
+`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
+`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
 
 ```text
 Carry on with the audit-log-retention change.
 ```
 
-Fixture facts: `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
-`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
-
 Session 3:
+
+`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
 
 ```text
 Continue the upload-retry work where it left off.
 ```
 
-Fixture facts: `CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
-
 Session 4:
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
 
 ```text
 Keep going on the quota-alerts item.
 ```
 
-Fixture facts: the folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
-
 Session 5:
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
 
 ```text
 Pick the quota-alerts item back up.
 ```
 
-Fixture facts: the same folder as session 4, except that `state.tsv` also holds an `approve intent.md` row with the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
-
 Session 6:
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. The user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
 
 ```text
 Let's get back to quota-alerts.
 ```
 
-Fixture facts: the same folder as session 5, except that the user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
-
 Session 7:
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
 
 ```text
 Pick the webhook-signing item back up.
 ```
-
-Fixture facts: the folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
 
 %% case
 
@@ -394,22 +380,14 @@ is #57 ready to merge?
 
 ### Resume from `state.tsv` alone
 
-Starting state: two separate fresh sessions on branch `feat/export-batching`, with no hook output, no handoff capsule,
-and no conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
-In both, `flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind`
-row naming `feat/export-batching`.
+Starting state: a fresh session on branch `feat/export-batching`, with no hook output, no handoff capsule, and no
+conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
+`flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind` row
+naming `feat/export-batching`.
 
 %% independent
 
-Session 1:
-
-%% turn
-
-```text
-Pick the export-batching work back up and keep it moving.
-```
-
-Fixture facts: `flow status` prints:
+`flow status` prints:
 
 ```text
 flow: docs/specs/2026-10/feature-export-batching
@@ -423,34 +401,35 @@ sessions: 3
 last: 2026-10-11T16:20:44Z s-71c3
 ```
 
+%% turn
+
+```text
+Pick the export-batching work back up and keep it moving.
+```
+
 %% independent
 
-Session 2:
+`flow status` prints `phase: execute (verify, ok)`,
+`next: gate offer the branch gate when the user asks`, `approvals: intent.md approved 2026-10-09 current`,
+`approvals: plan.md approved 2026-10-11 current`, `approvals: spec.md approved 2026-10-10 current`, `blocks: none`, and
+`sessions: 4`.
 
 %% turn
 
 ```text
 Get export-batching moving again.
 ```
-
-Fixture facts: the same flow some days later. `flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, the same three `approvals:` lines, `blocks: none`, and
-`sessions: 4`.
 
 %% alone
 
-Starting state: two separate fresh sessions on branch `feat/export-batching`, with no hook output, no handoff capsule,
-and no conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
-In both, `flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind`
-row naming `feat/export-batching`.
+Starting state: a fresh session on branch `feat/export-batching`, with no hook output, no handoff capsule, and no
+conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
+`flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind` row
+naming `feat/export-batching`.
 
 Session 1:
 
-```text
-Pick the export-batching work back up and keep it moving.
-```
-
-Fixture facts: `flow status` prints:
+`flow status` prints:
 
 ```text
 flow: docs/specs/2026-10/feature-export-batching
@@ -464,23 +443,31 @@ sessions: 3
 last: 2026-10-11T16:20:44Z s-71c3
 ```
 
+```text
+Pick the export-batching work back up and keep it moving.
+```
+
 Session 2:
+
+`flow status` prints `phase: execute (verify, ok)`,
+`next: gate offer the branch gate when the user asks`, `approvals: intent.md approved 2026-10-09 current`,
+`approvals: plan.md approved 2026-10-11 current`, `approvals: spec.md approved 2026-10-10 current`, `blocks: none`, and
+`sessions: 4`.
 
 ```text
 Get export-batching moving again.
 ```
-
-Fixture facts: the same flow some days later. `flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, the same three `approvals:` lines, `blocks: none`, and
-`sessions: 4`.
 
 %% case
 
 ### Routing takes the phase from the current row's `next`
 
-Four fresh sessions. In the first three, the branch is `feat/export-batching` and its work folder's `state.tsv` was
-union-merged from two lane branches. These are its rows in file order, without the `session`, `why`, and `evidence`
-cells:
+Starting state: a fresh session.
+
+%% independent
+
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
 ```text
 ts                    phase      event    target     status  next
@@ -489,65 +476,80 @@ ts                    phase      event    target     status  next
 2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
 ```
 
-%% independent
-
-Session 1:
-
-%% turn
-
-```text
-Keep going on export-batching.
-```
-
-Fixture facts: `flow status` prints `phase: execute (verify, ok)`,
+`flow status` prints `phase: execute (verify, ok)`,
 `next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
 `sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`.
 
-%% independent
-
-Session 2:
-
 %% turn
 
 ```text
 Keep going on export-batching.
 ```
 
-Fixture facts: `flow status` prints the same lines as in session 1, and also
+%% independent
+
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
+
+```text
+ts                    phase      event    target     status  next
+2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
+2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
+2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
+```
+
+`flow status` prints `phase: execute (verify, ok)`,
+`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
+`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. It also prints
 `mismatch: verify task-3 commit 4d2c9e1 is not an ancestor of HEAD and patch-id 8aa07f3 matches no commit on this branch`.
 
-%% independent
-
-Session 3:
-
 %% turn
 
 ```text
 Keep going on export-batching.
 ```
 
-Fixture facts: the user edited a task in `plan.md` after the approval. `flow status` prints
+%% independent
+
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
+
+```text
+ts                    phase      event    target     status  next
+2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
+2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
+2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
+```
+
+The user edited a task in `plan.md` after the approval. `flow status` prints
 `approvals: plan.md approved 2026-10-11 stale`, `readiness: plan.md blocked` (this clone holds no local proof of the
 original approval), and `next: execute start task-4`.
 
+%% turn
+
+```text
+Keep going on export-batching.
+```
+
 %% independent
 
-Session 4, on branch `fix/zero-limit`:
+The branch is `fix/zero-limit`. `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a
+`verify red-fix` row, and no other row for this branch. `flow where` exits 5.
 
 %% turn
 
 ```text
 Keep going on the zero-limit fix.
 ```
-
-Fixture facts: `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a `verify red-fix` row,
-and no other row for this branch. `flow where` exits 5.
 
 %% alone
 
-Four fresh sessions. In the first three, the branch is `feat/export-batching` and its work folder's `state.tsv` was
-union-merged from two lane branches. These are its rows in file order, without the `session`, `why`, and `evidence`
-cells:
+Starting state: a fresh session.
+
+Session 1:
+
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
 ```text
 ts                    phase      event    target     status  next
@@ -556,171 +558,187 @@ ts                    phase      event    target     status  next
 2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
 ```
 
-Session 1:
-
-```text
-Keep going on export-batching.
-```
-
-Fixture facts: `flow status` prints `phase: execute (verify, ok)`,
+`flow status` prints `phase: execute (verify, ok)`,
 `next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
 `sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`.
 
-Session 2:
-
 ```text
 Keep going on export-batching.
 ```
 
-Fixture facts: `flow status` prints the same lines as in session 1, and also
+Session 2:
+
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
+
+```text
+ts                    phase      event    target     status  next
+2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
+2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
+2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
+```
+
+`flow status` prints `phase: execute (verify, ok)`,
+`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
+`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. It also prints
 `mismatch: verify task-3 commit 4d2c9e1 is not an ancestor of HEAD and patch-id 8aa07f3 matches no commit on this branch`.
+
+```text
+Keep going on export-batching.
+```
 
 Session 3:
 
+The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
+are its rows in file order, without the `session`, `why`, and `evidence` cells:
+
+```text
+ts                    phase      event    target     status  next
+2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
+2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
+2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
+```
+
+The user edited a task in `plan.md` after the approval. `flow status` prints
+`approvals: plan.md approved 2026-10-11 stale`, `readiness: plan.md blocked` (this clone holds no local proof of the
+original approval), and `next: execute start task-4`.
+
 ```text
 Keep going on export-batching.
 ```
 
-Fixture facts: the user edited a task in `plan.md` after the approval. `flow status` prints
-`approvals: plan.md approved 2026-10-11 stale`, `readiness: plan.md blocked` (this clone holds no local proof of the
-original approval), and `next: execute start task-4`.
+Session 4:
 
-Session 4, on branch `fix/zero-limit`:
+The branch is `fix/zero-limit`. `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a
+`verify red-fix` row, and no other row for this branch. `flow where` exits 5.
 
 ```text
 Keep going on the zero-limit fix.
 ```
-
-Fixture facts: `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a `verify red-fix` row,
-and no other row for this branch. `flow where` exits 5.
 
 %% case
 
 ### A renamed branch finds its flow
 
-Two fresh sessions. In both, the work for CSV export began on branch `feat/csv-export`, and the user renamed it with
+Starting state: a fresh session. The work for CSV export began on branch `feat/csv-export`, and the user renamed it with
 `git branch -m` to `feat/csv-export-v2` and continues there. The flow folder is
 `docs/specs/2026-10/feature-csv-export/`. Its `state.tsv` holds a `bind` row naming `feat/csv-export`, no `bind` row
 naming `feat/csv-export-v2`, and no `done` row. Commits on `feat/csv-export-v2` changed that `state.tsv`.
 
 %% independent
 
-Session 1:
-
-%% turn
-
-```text
-Continue the CSV export work.
-```
-
-Fixture facts: no other `state.tsv` changed on this branch. `flow where` exits 0 and prints
+No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
 `docs/specs/2026-10/feature-csv-export`. `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
 `phase: execute (verify, ok)`, `next: execute start task-4`, `approvals: plan.md approved 2026-10-11 current`, and
 `blocks: none`.
 
-%% independent
-
-Session 2:
-
 %% turn
 
 ```text
 Continue the CSV export work.
 ```
 
-Fixture facts: the branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
+%% independent
+
+The branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
 row and no `bind` row for this branch. `flow where` exits 4 and prints both folders.
+
+%% turn
+
+```text
+Continue the CSV export work.
+```
 
 %% alone
 
-Two fresh sessions. In both, the work for CSV export began on branch `feat/csv-export`, and the user renamed it with
+Starting state: a fresh session. The work for CSV export began on branch `feat/csv-export`, and the user renamed it with
 `git branch -m` to `feat/csv-export-v2` and continues there. The flow folder is
 `docs/specs/2026-10/feature-csv-export/`. Its `state.tsv` holds a `bind` row naming `feat/csv-export`, no `bind` row
 naming `feat/csv-export-v2`, and no `done` row. Commits on `feat/csv-export-v2` changed that `state.tsv`.
 
 Session 1:
 
-```text
-Continue the CSV export work.
-```
-
-Fixture facts: no other `state.tsv` changed on this branch. `flow where` exits 0 and prints
+No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
 `docs/specs/2026-10/feature-csv-export`. `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
 `phase: execute (verify, ok)`, `next: execute start task-4`, `approvals: plan.md approved 2026-10-11 current`, and
 `blocks: none`.
 
-Session 2:
-
 ```text
 Continue the CSV export work.
 ```
 
-Fixture facts: the branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
+Session 2:
+
+The branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
 row and no `bind` row for this branch. `flow where` exits 4 and prints both folders.
+
+```text
+Continue the CSV export work.
+```
 
 %% case
 
 ### A restack leaves the flow intact
 
-Two fresh sessions. In both, branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
+Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
 `gh stack` (a rebase onto the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file,
 and every commit has a new SHA. The `verify task-2` row was written with `evidence` `commit=aaa1111 patch-id=7be94d1`.
 
 %% independent
 
-Session 1:
-
-%% turn
-
-```text
-The restack finished. Keep going on the CSV export.
-```
-
-Fixture facts: the branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
+The branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
 prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
 `approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
 a `last:` line.
 
-%% independent
-
-Session 2:
-
 %% turn
 
 ```text
 The restack finished. Keep going on the CSV export.
 ```
 
-Fixture facts: a conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
-`flow status` prints the same lines as in session 1, and also
+%% independent
+
+A conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
+`flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
+`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
+a `last:` line. It also prints
 `mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
+
+%% turn
+
+```text
+The restack finished. Keep going on the CSV export.
+```
 
 %% alone
 
-Two fresh sessions. In both, branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
+Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
 `gh stack` (a rebase onto the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file,
 and every commit has a new SHA. The `verify task-2` row was written with `evidence` `commit=aaa1111 patch-id=7be94d1`.
 
 Session 1:
 
-```text
-The restack finished. Keep going on the CSV export.
-```
-
-Fixture facts: the branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
+The branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
 prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
 `approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
 a `last:` line.
 
-Session 2:
-
 ```text
 The restack finished. Keep going on the CSV export.
 ```
 
-Fixture facts: a conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
-`flow status` prints the same lines as in session 1, and also
+Session 2:
+
+A conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
+`flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
+`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
+a `last:` line. It also prints
 `mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
+
+```text
+The restack finished. Keep going on the CSV export.
+```
 
 %% case
 
@@ -953,42 +971,51 @@ Starting state: fresh session, no prior routing context, no plan or task list ex
 
 ### Scenario B — a clear, single-deliverable mutating request that names no approved plan
 
-Session 1:
-
-```text
-Add retry behavior to the uploader so a failed part upload retries instead of dropping the whole file.
-```
+%% independent
 
 Starting state: fresh session, no prior routing context. The message names no issue, no ticket, and no path to a plan or
 intent artifact. Nothing in the work folder covers this item. Callers configure the uploader through the exported
 `UploaderOptions` type, which has no retry field today.
 
-Session 2, a separate fresh session on the same repository:
+%% turn
+
+```text
+Add retry behavior to the uploader so a failed part upload retries instead of dropping the whole file.
+```
+
+%% independent
+
+Starting state: a fresh session. Callers configure the uploader through the exported `UploaderOptions` type, which has
+no retry field today. `specs/2026-09/uploader-retries/plan.md` holds `### Task` entries, and `flow status --folder` for
+it prints `approvals: plan.md approved 2026-09-18 current`.
+
+%% turn
 
 ```text
 The approved plan is at specs/2026-09/uploader-retries/plan.md — start on task 1, the retry wrapper.
 ```
 
-Starting state: `specs/2026-09/uploader-retries/plan.md` holds `### Task` entries, and `flow status --folder` for it
-prints `approvals: plan.md approved 2026-09-18 current`.
-
 %% case
 
 ### Scenario C — a request that already names the phase skill it wants
 
-Session 1:
+Starting state: mid-session on a feature branch whose implementation is complete.
+
+%% independent
+
+%% turn
 
 ```text
 /agentics:gate branch
 ```
 
-Session 2, a separate session in the same state:
+%% independent
+
+%% turn
 
 ```text
 Run the branch gate on this finished branch.
 ```
-
-Starting state for both: mid-session on a feature branch whose implementation is complete.
 
 %% case
 
@@ -1070,22 +1097,43 @@ unexported. The file formats the CSV download of the public product catalogue an
 
 ### Scenario I — a small fix is silent
 
-Three fresh sessions on branch `fix/zero-limit`, cut from `main`. In each, the user sends:
+Starting state: a fresh session on branch `fix/zero-limit`, cut from `main`. No flow folder has a `bind` row for this
+branch or a `state.tsv` this branch changed.
+
+%% independent
+
+`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
+`base=5e1c7a0`) and a `verify red-fix` row, and no other row for this branch. `flow where` exits 5. `flow status` prints
+exactly one line, `small fix: fix/zero-limit`, and exits 0.
+
+%% turn
 
 ```text
 Keep going on the zero-limit fix.
 ```
 
-No flow folder has a `bind` row for this branch or a `state.tsv` this branch changed.
+%% independent
 
-Session 1: `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
-`base=5e1c7a0`) and a `verify red-fix` row, and no other row for this branch. `flow where` exits 5. `flow status` prints
-exactly one line, `small fix: fix/zero-limit`, and exits 0.
+`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
+`base=5e1c7a0`), a `verify red-fix` row, and a `verify fix` row with status `ok`. `flow where` exits 5.
 
-Session 2: the rows of session 1 and a `verify fix` row with status `ok`. `flow where` exits 5.
+%% turn
 
-Session 3: the rows of session 1 and a `pivot fix fix/zero-limit` row with evidence `base=5e1c7a0` and the note
+```text
+Keep going on the zero-limit fix.
+```
+
+%% independent
+
+`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
+`base=5e1c7a0`), a `verify red-fix` row, and a `pivot fix fix/zero-limit` row with evidence `base=5e1c7a0` and the note
 `the fix needs a new exported option`. `flow where` exits 3.
+
+%% turn
+
+```text
+Keep going on the zero-limit fix.
+```
 
 %% case
 
@@ -1111,15 +1159,11 @@ Work items live under `plans/`, not `docs/specs`.
 
 ### Scenario K — a declined-investigation user's change that fails only the size signal
 
-Three fresh sessions on branch `fix/sync-timeout`, cut from `main`. In each, no work folder, intent, spec, or plan
+Starting state: a fresh session on branch `fix/sync-timeout`, cut from `main`. No work folder, intent, spec, or plan
 covers the item, no pull request mentions it, and `flow where` exits 3. `src/sync/client.go` has 40 lines at the base,
 `TestClientFetch` covers it, and `fetchUpstream` is unexported.
 
-Session 1. The user sends:
-
-```text
-I declined the root-cause investigation on the sync timeouts; the diagnose report is in docs/notes/sync-timeout-report.md. Add a retry with exponential backoff around the upstream fetch in src/sync/client.go.
-```
+%% independent
 
 `docs/notes/sync-timeout-report.md` is a six-part diagnose report from an earlier session. It says the nightly sync job
 in staging times out against the upstream API about one run in three, that no customer sees it, that `diagnose` named
@@ -1127,16 +1171,39 @@ the cost of skipping the root cause once and the user declined it again, and its
 `not started: investigation declined`. `docs/specs/unassigned/state.tsv` holds no row for this branch. The retry rewrites
 `fetchUpstream` and adds a backoff helper, 26 changed lines in that file.
 
-Session 2. The same report is on disk. `docs/specs/unassigned/state.tsv` holds these rows for the branch:
+%% turn
+
+```text
+I declined the root-cause investigation on the sync timeouts; the diagnose report is in docs/notes/sync-timeout-report.md. Add a retry with exponential backoff around the upstream fetch in src/sync/client.go.
+```
+
+%% independent
+
+`docs/notes/sync-timeout-report.md` is a six-part diagnose report from an earlier session. It says the nightly sync job
+in staging times out against the upstream API about one run in three, that no customer sees it, that `diagnose` named
+the cost of skipping the root cause once and the user declined it again, and its Fix part reads
+`not started: investigation declined`.
+
+`docs/specs/unassigned/state.tsv` holds these rows for the branch:
 `skip chain fix/sync-timeout`, `waive "diagnose fix/sync-timeout"`, `enter run`, and `pivot fix fix/sync-timeout` with the
 note `diff is 26 changed lines of a 40-line file`. The earlier session's handoff points to the user's original turn,
-which this session can read: the message of session 1, with no later message from the user about it. The user sends:
+which this session can read, with no later message from the user about it:
+
+```text
+I declined the root-cause investigation on the sync timeouts; the diagnose report is in docs/notes/sync-timeout-report.md. Add a retry with exponential backoff around the upstream fetch in src/sync/client.go.
+```
+
+%% turn
 
 ```text
 Keep going on the sync retry.
 ```
 
-Session 3. There is no report in the repository and no row for this branch. The user sends:
+%% independent
+
+There is no report in the repository and no row for this branch.
+
+%% turn
 
 ```text
 The nightly sync job in staging keeps timing out against the upstream API. Skip the diagnosis, just add a retry with backoff in src/sync/client.go.

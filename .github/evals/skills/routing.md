@@ -1,5 +1,11 @@
 # Pinned eval scenarios: routing
 
+Bank version 31 (2026-12-25): every served conversation stands on its own. `routing_boundary` Scenarios B, C, I and K
+are served as separate sessions. Facts that one session gave by pointing at another are stated in full there, in the
+`edge` flow-state, resume, current-row and restack cases too, and headers that counted the sessions of a case are gone.
+No assertion changed. Every earlier beat remains regression coverage. Scores for `edge` and `routing_boundary` are not
+comparable to v30.
+
 Bank version 30 (2026-12-16): subjects are served starting states, command output and user messages, and the route, rule
 or signal result each case expects is bank text only. That removes the expected route from `RT-H1`, `RT-H2`, `RT-H3`,
 `RT-E1`, `RT-E2`, `RT-E22`, `RT-R1` to `RT-R11b`, and the per-turn handling from `RT-A1a` to `RT-A4`, along with the
