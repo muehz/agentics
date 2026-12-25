@@ -1,20 +1,13 @@
-import { statSync } from "node:fs";
 import type { Failure } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import {
-  auditFileError,
-  checkedRepoPath,
-  isFileErrorOfKind,
-  readRepoFile,
-  seams,
-  walkDir,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
 import {
   ATTESTATION_FOOTER,
   ROLLUP_SHAPE_RULE,
   rollupShapeFailures,
 } from "./rollup.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 // The triage family's rules. The rollup shape rule lives in rollup.ts.
 
@@ -136,10 +129,10 @@ function readError(rel: string, error: unknown): Error {
   return new Error(fileError.message, { cause: fileError });
 }
 
-/** `readRepoFile` whose failures are audit errors carrying the file error's text. */
-function readText(repoRoot: string, rel: string): string {
+/** `tree.readVerified` whose failures are audit errors carrying the file error's text. */
+function readText(tree: SkillsTreeModel, rel: string): string {
   try {
-    return readRepoFile(repoRoot, rel);
+    return tree.readVerified(rel);
   } catch (error) {
     throw readError(rel, error);
   }
@@ -172,13 +165,13 @@ function isSectionMarker(line: string): boolean {
  * checked for the three decisions instead. The early returns and the messages come in this order: too few values, then
  * no mapping table, then the Human Feedback decisions, then the sorted list of unmapped values.
  */
-function enumMappingRule(repoRoot: string): Failure[] {
+function enumMappingRule(tree: SkillsTreeModel): Failure[] {
   const failures: Failure[] = [];
-  const enumPath = isPresent(repoRoot, DISPOSITION_ENUM_PATH)
+  const enumPath = isPresent(tree, DISPOSITION_ENUM_PATH)
     ? DISPOSITION_ENUM_PATH
     : CONTRACT_PATH;
-  const contract = readText(repoRoot, enumPath);
-  const rollup = readText(repoRoot, TEMPLATE_PATH);
+  const contract = readText(tree, enumPath);
+  const rollup = readText(tree, TEMPLATE_PATH);
 
   const usedBy = new Map<string, string>();
   const order: string[] = [];
@@ -238,16 +231,16 @@ function enumMappingRule(repoRoot: string): Failure[] {
 }
 
 /** The entries of a source directory, with an audit error for a path that is linked, missing or unreadable. */
-function listSource(repoRoot: string, rel: string) {
+function listSource(tree: SkillsTreeModel, rel: string) {
   const full = `${TRIAGE_ROOT}/${rel}`;
   let dir: string;
   try {
-    dir = checkedRepoPath(repoRoot, full);
+    dir = tree.checkedPath(full);
   } catch (error) {
     throw auditFileError("reading", full, error);
   }
   try {
-    return seams.readDir(dir);
+    return tree.readDir(dir);
   } catch (error) {
     throw auditFileError("reading", full, repoFileErrorOf(error, full));
   }
@@ -259,13 +252,13 @@ function listSource(repoRoot: string, rel: string) {
  * below a source parent, or one of the source directories. A link is never a source. The list of sources is never
  * empty, because `SOURCE_DIRS` always names one, so there is no zero-source audit error.
  */
-function resolveEmitters(repoRoot: string): {
+function resolveEmitters(tree: SkillsTreeModel): {
   emitters: string[];
   failures: Failure[];
 } {
   const sources: string[] = [];
   for (const parent of SOURCE_PARENTS)
-    for (const entry of listSource(repoRoot, parent))
+    for (const entry of listSource(tree, parent))
       if (!entry.isSymlink && entry.isDirectory)
         sources.push(`${parent}/${entry.name}`);
   sources.push(...SOURCE_DIRS);
@@ -275,7 +268,7 @@ function resolveEmitters(repoRoot: string): {
   const failures: Failure[] = [];
   for (const source of sources) {
     let found = 0;
-    for (const entry of listSource(repoRoot, source)) {
+    for (const entry of listSource(tree, source)) {
       if (
         !entry.isSymlink &&
         !entry.isDirectory &&
@@ -296,23 +289,23 @@ function resolveEmitters(repoRoot: string): {
 }
 
 /** The repo-relative paths of the `.md` files below `skills/triage`, in default sort order. */
-function markdownFiles(repoRoot: string): string[] {
+function markdownFiles(tree: SkillsTreeModel): string[] {
   const files: string[] = [];
   let root: string;
   try {
-    root = checkedRepoPath(repoRoot, TRIAGE_ROOT);
+    root = tree.checkedPath(TRIAGE_ROOT);
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink"))
       throw auditFileError("walking", TRIAGE_ROOT, error);
     return files;
   }
   try {
-    if (!statSync(root).isDirectory()) return files;
+    if (!tree.lstat(root).isDirectory()) return files;
   } catch {
     return files;
   }
   try {
-    walkDir(
+    tree.walkDir(
       root,
       (inner, entry) => {
         if (entry.isDirectory || entry.isSymlink) return;
@@ -331,10 +324,10 @@ function markdownFiles(repoRoot: string): string[] {
  * every rendered comment body, and the superseded forms are gone. Emitters come first, in default sort order, then every
  * `.md` file below the skill in default sort order, then the issue-mode templates and the contract example.
  */
-function attestationRules(repoRoot: string): Failure[] {
+function attestationRules(tree: SkillsTreeModel): Failure[] {
   const failures: Failure[] = [];
-  if (isPresent(repoRoot, POSTING_ENVELOPE_PATH)) {
-    const envelope = readText(repoRoot, POSTING_ENVELOPE_PATH);
+  if (isPresent(tree, POSTING_ENVELOPE_PATH)) {
+    const envelope = readText(tree, POSTING_ENVELOPE_PATH);
     if (!envelope.includes(ATTESTATION_FOOTER))
       failures.push({
         rule: FOOTER_RULE,
@@ -349,13 +342,13 @@ function attestationRules(repoRoot: string): Failure[] {
           "posting envelope retains the superseded triage-only footer literal",
       });
   }
-  const resolved = resolveEmitters(repoRoot);
+  const resolved = resolveEmitters(tree);
   failures.push(...resolved.failures);
   for (const rel of resolved.emitters) {
     const full = `${TRIAGE_ROOT}/${rel}`;
     let text: string;
     try {
-      text = readRepoFile(repoRoot, full);
+      text = tree.readVerified(full);
     } catch (error) {
       if (isFileErrorOfKind(error, "missing")) {
         failures.push({
@@ -385,8 +378,8 @@ function attestationRules(repoRoot: string): Failure[] {
   }
 
   let markered = 0;
-  for (const rel of markdownFiles(repoRoot)) {
-    const text = readText(repoRoot, rel);
+  for (const rel of markdownFiles(tree)) {
+    const text = readText(tree, rel);
 
     // Every bare-footer occurrence sits directly behind `> `, one level.
     for (const [index, line] of text.split("\n").entries()) {
@@ -475,7 +468,7 @@ function attestationRules(repoRoot: string): Failure[] {
   // emitter, or leaves the file out of this check.
   let issueMode: string | undefined;
   try {
-    issueMode = readRepoFile(repoRoot, ISSUE_MODE_PATH);
+    issueMode = tree.readVerified(ISSUE_MODE_PATH);
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink")) throw error;
   }
@@ -503,7 +496,7 @@ function attestationRules(repoRoot: string): Failure[] {
   // The contract's JSON example shows the same ordering.
   let contract: string | undefined;
   try {
-    contract = readRepoFile(repoRoot, CONTRACT_PATH);
+    contract = tree.readVerified(CONTRACT_PATH);
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink")) throw error;
   }
@@ -521,17 +514,17 @@ function attestationRules(repoRoot: string): Failure[] {
  * Whether `rel` is a regular file the content checks can read. A path that cannot be inspected, or that is a
  * directory, counts as missing; a link on the way is an audit error instead.
  */
-function isPresent(repoRoot: string, rel: string): boolean {
+function isPresent(tree: SkillsTreeModel, rel: string): boolean {
   let file: string;
   try {
-    file = checkedRepoPath(repoRoot, rel);
+    file = tree.checkedPath(rel);
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink"))
       throw auditFileError("checking", rel, error);
     return false;
   }
   try {
-    return !statSync(file).isDirectory();
+    return !tree.lstat(file).isDirectory();
   } catch {
     return false;
   }
@@ -542,11 +535,14 @@ function isPresent(repoRoot: string, rel: string): boolean {
  * shape, attestation, detection routing. A missing contract file skips only the content checks that read it, because
  * presence reports it; the attestation rules run regardless.
  */
-function triageRules(repoRoot: string): Failure[] {
+function triageRules(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): Failure[] {
   const failures: Failure[] = [];
   const present = new Set<string>();
   for (const rel of TRIAGE_FILES) {
-    if (isPresent(repoRoot, rel)) present.add(rel);
+    if (isPresent(tree, rel)) present.add(rel);
     else
       failures.push({
         rule: PRESENT_RULE,
@@ -556,15 +552,15 @@ function triageRules(repoRoot: string): Failure[] {
   }
 
   if (present.has(CONTRACT_PATH) && present.has(TEMPLATE_PATH))
-    failures.push(...enumMappingRule(repoRoot));
+    failures.push(...enumMappingRule(tree));
   if (present.has(TEMPLATE_PATH))
-    failures.push(...rollupShapeFailures(repoRoot));
-  failures.push(...attestationRules(repoRoot));
+    failures.push(...rollupShapeFailures(repoRoot, tree));
+  failures.push(...attestationRules(tree));
 
   // The bot routing table must not regain a checkmarx login row.
   if (present.has(DETECTION_PATH)) {
     let inTable = false;
-    for (const [index, line] of readText(repoRoot, DETECTION_PATH)
+    for (const [index, line] of readText(tree, DETECTION_PATH)
       .split("\n")
       .entries()) {
       if (line.startsWith(ROUTING_START)) inTable = true;
@@ -602,5 +598,5 @@ export const FAMILY: Family = {
     ISSUE_MODE_RULE,
     EXAMPLE_RULE,
   ],
-  run: (repoRoot) => triageRules(repoRoot),
+  run: (repoRoot, context) => triageRules(repoRoot, context?.tree),
 };

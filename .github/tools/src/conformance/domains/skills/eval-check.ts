@@ -2,6 +2,7 @@ import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runRules } from "../../../evals/rules/run.ts";
 import { errorMessage, type Failure } from "../../check.ts";
 import {
   definedEnv,
@@ -444,6 +445,24 @@ export async function runEvalsCheck(
   spawn: Spawn = realSpawn,
 ): Promise<Failure[]> {
   const command = evalsCheckCommand(repoRoot, trustedRoot(), env);
+  const override = env[EVALS_CLI_ENV];
+  // Run the trusted checkout's own evals engine in-process when neither the CLI override seam nor a custom spawn seam
+  // is active, preserving the trust boundary (no audited-checkout code runs) and exact error/surrogate formatting.
+  if ((override === undefined || override === "") && spawn === realSpawn) {
+    const { failures, error } = runRules(path.resolve(repoRoot));
+    if (error !== null) {
+      const raw = error instanceof Error ? error.message : String(error);
+      const clean = Buffer.from(raw, "utf8").toString("utf8");
+      throw new Error(
+        `skills: evals check could not audit: ${clean} (run: evals check exited with code 2)`,
+      );
+    }
+    return failures.map((failure) => ({
+      rule: Buffer.from(failure.rule, "utf8").toString("utf8"),
+      path: Buffer.from(failure.path, "utf8").toString("utf8"),
+      message: Buffer.from(failure.message, "utf8").toString("utf8"),
+    }));
+  }
   const { stdout, stderr, runError } = await collect(
     spawn,
     process.execPath,
@@ -502,11 +521,14 @@ export const FAMILY: Family = {
   name: "eval-check",
   rules: [],
   async run(root, context) {
-    const { failures, entries } = checkEvalRecord(root);
-    failures.push(...checkEvalDigests(root, entries));
+    const tree = context?.tree;
+    const { failures, entries } = checkEvalRecord(root, tree);
+    failures.push(...checkEvalDigests(root, entries, tree));
     failures.push(
-      ...checkEvalBanks(root, (skill, findings) =>
-        applyTolerated(root, skill, findings),
+      ...checkEvalBanks(
+        root,
+        (skill, findings) => applyTolerated(root, skill, findings, tree),
+        tree,
       ),
     );
     let supplemental: Failure[];

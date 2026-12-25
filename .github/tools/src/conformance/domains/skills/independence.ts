@@ -106,7 +106,13 @@ function tokenSpan(match: RegExpMatchArray): Span {
 
 /** The number of non-overlapping occurrences of `needle` in `text`, scanning left to right past each match. */
 function countOf(text: string, needle: string): number {
-  return text.split(needle).length - 1;
+  let count = 0;
+  let pos = 0;
+  while ((pos = text.indexOf(needle, pos)) !== -1) {
+    count += 1;
+    pos += needle.length;
+  }
+  return count;
 }
 
 function finding(
@@ -122,6 +128,11 @@ function finding(
   };
 }
 
+const PATH_PRE =
+  /docs\/(?:CHARTER|surfaces\/|RENAMES|maintainers\/)|evals\/|hooks\//;
+const NAME_PRE =
+  /\.claude-plugin|\.github\/plugin|plugin\.sh|THIRD_PARTY_NOTICES|muehz\/agentics|run-hook|agentics-hook|hooks\.[a-z]+\.json|command-guardian|release-guardian|secrets-guardian|secrets-scanner|\.antigravity-plugin/;
+
 /**
  * The findings for one file, in the order they are found and before the final sort: the named spans of `PATH_TOKENS`
  * then `NAME_TOKENS`, the escaping `../` links to `evals/` and `hooks/`, then any other relative link that leaves
@@ -130,35 +141,66 @@ function finding(
 export function scanText(rel: string, text: string): Failure[] {
   const failures: Failure[] = [];
   const named: Span[] = [];
-  for (const re of [PATH_TOKENS, NAME_TOKENS]) {
-    for (const match of text.matchAll(re)) {
+  if (PATH_PRE.test(text)) {
+    for (const match of text.matchAll(PATH_TOKENS)) {
+      const [start, end] = tokenSpan(match);
+      named.push([start, end]);
+      failures.push(finding(rel, text, start, end));
+    }
+  }
+  if (NAME_PRE.test(text)) {
+    for (const match of text.matchAll(NAME_TOKENS)) {
       const [start, end] = tokenSpan(match);
       named.push([start, end]);
       failures.push(finding(rel, text, start, end));
     }
   }
   const depth = depthOf(rel);
-  for (const match of text.matchAll(RELATIVE_ESCAPE_TOKENS)) {
-    const climb = match[1];
-    const target = match.indices?.[2];
-    if (climb === undefined || target === undefined) continue;
-    if (countOf(climb, "../") >= depth) {
-      named.push([target[0], target[1]]);
-      failures.push(finding(rel, text, target[0], target[1]));
+  const hasParentStep = text.includes("../");
+  if (hasParentStep && (text.includes("evals/") || text.includes("hooks/"))) {
+    for (const match of text.matchAll(RELATIVE_ESCAPE_TOKENS)) {
+      const climb = match[1];
+      const target = match.indices?.[2];
+      if (climb === undefined || target === undefined) continue;
+      if (countOf(climb, "../") >= depth) {
+        named.push([target[0], target[1]]);
+        failures.push(finding(rel, text, target[0], target[1]));
+      }
     }
   }
   // Any other relative link that leaves skills/ is a dependency too, whatever name follows the climb. A link already
-  // reported through the name it ends in is not reported a second time.
-  for (const match of text.matchAll(RELATIVE_PATH_TOKENS)) {
-    const span = match.indices?.[1];
-    if (span === undefined) continue;
-    const [start, end] = span;
-    if (
-      !leavesSkills(rel, text.slice(start, end)) ||
-      overlapsAny(named, start, end)
-    )
-      continue;
-    failures.push(finding(rel, text, start, end));
+  // reported through the name it ends in is not reported a second time. Leaving skills/ from `depth` requires at least
+  // `depth` `..` segments within the same line, so lines without `../`/`/..` or enough `..` segments cannot escape.
+  if ((hasParentStep || text.includes("/..")) && countOf(text, "..") >= depth) {
+    let lineStart = 0;
+    let lineNumber = 1;
+    while (lineStart <= text.length) {
+      const nl = text.indexOf("\n", lineStart);
+      const lineEnd = nl === -1 ? text.length : nl;
+      const line = text.slice(lineStart, lineEnd);
+      if (
+        (line.includes("../") || line.includes("/..")) &&
+        countOf(line, "..") >= depth
+      ) {
+        for (const match of line.matchAll(RELATIVE_PATH_TOKENS)) {
+          const span = match.indices?.[1];
+          if (span === undefined) continue;
+          const token = line.slice(span[0], span[1]);
+          const start = lineStart + span[0];
+          const end = lineStart + span[1];
+          if (!leavesSkills(rel, token) || overlapsAny(named, start, end))
+            continue;
+          failures.push({
+            rule: INDEPENDENCE_RULE,
+            path: rel,
+            message: `line ${lineNumber} names ${JSON.stringify(token)}: a skill must not depend on an Agentics hook or on a file outside skills/`,
+          });
+        }
+      }
+      if (nl === -1) break;
+      lineStart = nl + 1;
+      lineNumber += 1;
+    }
   }
   return failures;
 }

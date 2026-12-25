@@ -52,7 +52,9 @@ const DATA_PLACEHOLDERS = [
   "message",
 ] as const;
 
-const PLACEHOLDER = new RegExp(`<(${DATA_PLACEHOLDERS.join("|")})>`, "g");
+const PLACEHOLDER_SOURCE = `<(${DATA_PLACEHOLDERS.join("|")})>`;
+const PLACEHOLDER = new RegExp(PLACEHOLDER_SOURCE, "g");
+const PLACEHOLDER_PRE = new RegExp(PLACEHOLDER_SOURCE);
 const SHELL_LABELS = new Set([
   "",
   "bash",
@@ -88,6 +90,7 @@ const SHELL_TOKENS =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^']+)'|"([^"\\]+)"|([A-Za-z0-9_][A-Za-z0-9_.-]*))|\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#.*$/g;
 
 function heredocs(line: string): Heredoc[] {
+  if (!line.includes("<<")) return [];
   const result: Heredoc[] = [];
   for (const match of line.matchAll(SHELL_TOKENS)) {
     const [, strip, single, double, bare] = match;
@@ -120,6 +123,7 @@ function* flushInlineCommands(buffer: ProseLine[]): Iterable<CommandLine> {
   if (buffer.length === 0) return;
   const lines = buffer.splice(0);
   const text = lines.map((line) => line.content).join("\n");
+  if (!text.includes("`") || !PLACEHOLDER_PRE.test(text)) return;
   const byLine = lines.map((): string[] => []);
   let firstLine = 0;
   let lineOffset = 0;
@@ -210,15 +214,30 @@ function* commandLines(text: string): Iterable<CommandLine> {
       while ((listColumns.at(-1) ?? 0) > indent) listColumns.pop();
       let base = listColumns.at(-1) ?? 0;
       if (indent - base <= 3) {
-        if (PROSE_BREAK.test(line.trim())) {
+        const trimmedLine = line.trim();
+        const lead = trimmedLine.charCodeAt(0);
+        if (
+          (lead === 0x3d /* = */ ||
+            lead === 0x2d /* - */ ||
+            lead === 0x2a /* * */ ||
+            lead === 0x5f) /* _ */ &&
+          PROSE_BREAK.test(trimmedLine)
+        ) {
           yield* flushInlineCommands(prose);
           continue;
         }
-        const marker = LIST_MARKER.exec(line.trimStart())?.[0];
-        if (marker) {
-          yield* flushInlineCommands(prose);
-          base = indent + marker.length;
-          listColumns.push(base);
+        if (
+          lead === 0x2d /* - */ ||
+          lead === 0x2a /* * */ ||
+          lead === 0x2b /* + */ ||
+          (lead >= 0x30 /* 0 */ && lead <= 0x39) /* 9 */
+        ) {
+          const marker = LIST_MARKER.exec(line.trimStart())?.[0];
+          if (marker) {
+            yield* flushInlineCommands(prose);
+            base = indent + marker.length;
+            listColumns.push(base);
+          }
         }
       }
       // A list opener's marker occupies non-whitespace columns on this line only.
@@ -226,19 +245,24 @@ function* commandLines(text: string): Iterable<CommandLine> {
         base > indent
           ? line.trimStart().slice(base - indent)
           : dedent(line, base);
-      const state = new FenceState();
       const offset = indentColumns(relative);
-      if (offset <= 3 && state.step(relative)) {
-        yield* flushInlineCommands(prose);
-        const info = relative.trim().replace(/^(?:`{3,}|~{3,})/, "");
-        fence = {
-          state,
-          base,
-          indent: base + offset,
-          label: info.trim().split(/\s+/, 1)[0]!.toLowerCase(),
-          quoteDepth,
-        };
-        continue;
+      if (
+        offset <= 3 &&
+        (relative.includes("```") || relative.includes("~~~"))
+      ) {
+        const state = new FenceState();
+        if (state.step(relative)) {
+          yield* flushInlineCommands(prose);
+          const info = relative.trim().replace(/^(?:`{3,}|~{3,})/, "");
+          fence = {
+            state,
+            base,
+            indent: base + offset,
+            label: info.trim().split(/\s+/, 1)[0]!.toLowerCase(),
+            quoteDepth,
+          };
+          continue;
+        }
       }
       // An indented line can continue a paragraph, but cannot start one.
       if (offset > 3 && prose.length === 0) continue;
@@ -279,13 +303,18 @@ function* commandLines(text: string): Iterable<CommandLine> {
 }
 
 function lineFindings(path: string, line: CommandLine): Failure[] {
-  return line.commands.flatMap((command) =>
-    Array.from(command.matchAll(PLACEHOLDER), (match) => ({
-      rule: SHELL_DATA_RULE,
-      path,
-      message: `line ${line.number} writes ${match[0]} into command text: take it from a producer in the same command, or add a reviewed entry with a reason`,
-    })),
-  );
+  const out: Failure[] = [];
+  for (const command of line.commands) {
+    if (!command.includes("<")) continue;
+    for (const match of command.matchAll(PLACEHOLDER)) {
+      out.push({
+        rule: SHELL_DATA_RULE,
+        path,
+        message: `line ${line.number} writes ${match[0]} into command text: take it from a producer in the same command, or add a reviewed entry with a reason`,
+      });
+    }
+  }
+  return out;
 }
 
 interface ReviewedLine {
@@ -373,7 +402,8 @@ export function shellDataRules(
       HUMAN_OPERATOR_FILES.has(rel) ||
       [...HUMAN_OPERATOR_EXAMPLE_TREES.keys()].some((prefix) =>
         rel.startsWith(prefix),
-      )
+      ) ||
+      !PLACEHOLDER_PRE.test(text)
     )
       return;
     for (const line of commandLines(text)) {

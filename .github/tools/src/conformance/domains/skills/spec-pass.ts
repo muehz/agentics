@@ -55,27 +55,35 @@ export const UNREADABLE_PLACEHOLDER = "\0unreadable";
  * and its remaining pins are skipped; any other read failure is an audit error that carries no `skills:` prefix. Both
  * the file text and the literal are whitespace-folded before the comparison.
  */
-export function specPassRules(repoRoot: string): Failure[] {
-  return checkPinnedText(repoRoot, SPEC_PASS_PINS, {
-    projection: "folded",
-    ignoreText: (text) => text === UNREADABLE_PLACEHOLDER,
-    mismatch: (pin, rel) => ({
-      rule: SPEC_PASS_RULE,
-      path: rel,
-      message: `${rel} no longer carries the pinned sentence ${JSON.stringify(pin.literal)}`,
-    }),
-    sourceError: (_pin, rel, _action, error) => {
-      const fileError = repoFileErrorOf(error, rel);
-      const message = `cannot read ${rel}, which carries the spec-pass contract: ${fileError.message}`;
-      if (!isFileErrorOfKind(fileError, "missing"))
-        throw new Error(message, { cause: fileError });
-      return { rule: SPEC_PASS_RULE, path: rel, message };
+export function specPassRules(
+  repoRoot: string,
+  read?: (rel: string) => string,
+): Failure[] {
+  return checkPinnedText(
+    repoRoot,
+    SPEC_PASS_PINS,
+    {
+      projection: "folded",
+      ignoreText: (text) => text === UNREADABLE_PLACEHOLDER,
+      mismatch: (pin, rel) => ({
+        rule: SPEC_PASS_RULE,
+        path: rel,
+        message: `${rel} no longer carries the pinned sentence ${JSON.stringify(pin.literal)}`,
+      }),
+      sourceError: (_pin, rel, _action, error) => {
+        const fileError = repoFileErrorOf(error, rel);
+        const message = `cannot read ${rel}, which carries the spec-pass contract: ${fileError.message}`;
+        if (!isFileErrorOfKind(fileError, "missing"))
+          throw new Error(message, { cause: fileError });
+        return { rule: SPEC_PASS_RULE, path: rel, message };
+      },
     },
-  });
+    read,
+  );
 }
 
 export const FAMILY: Family = {
   name: "spec-pass",
   rules: [SPEC_PASS_RULE],
-  run: (root) => specPassRules(root),
+  run: (root, context) => specPassRules(root, context?.tree?.read),
 };

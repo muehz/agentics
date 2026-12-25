@@ -13,6 +13,7 @@ import {
   pluginList,
   type Contained,
   type JsonObject,
+  type ManifestCache,
 } from "./files.ts";
 
 const CLAUDE_CATALOG = MARKETPLACES[0];
@@ -32,14 +33,17 @@ function joinClean(a: string, b: string): string {
  * that hold exactly one object named `agentics`, keyed by their repo-relative path; the others are left out of every later
  * step, parity included.
  */
-export function catalogRules(root: string): {
+export function catalogRules(
+  root: string,
+  cache?: ManifestCache,
+): {
   parsed: Map<string, JsonObject>;
   failures: Failure[];
 } {
   const failures: Failure[] = [];
   const parsed = new Map<string, JsonObject>();
   for (const rel of MARKETPLACES) {
-    const { found, ok, value } = loadJson(root, rel, "object");
+    const { found, ok, value } = loadJson(root, rel, "object", cache);
     if (!found) {
       failures.push({
         rule: "marketplace-present",
@@ -80,6 +84,7 @@ export function catalogRules(root: string): {
 export function marketplaceSourceRules(
   root: string,
   parsed: ReadonlyMap<string, JsonObject>,
+  cache?: ManifestCache,
 ): Failure[] {
   const failures: Failure[] = [];
   for (const rel of MARKETPLACES) {
@@ -114,7 +119,12 @@ export function marketplaceSourceRules(
       let contained: Contained;
       let isDirectory = false;
       try {
-        contained = containedManifestPath(root, pluginRoot);
+        contained = containedManifestPath(
+          root,
+          pluginRoot,
+          process.platform,
+          cache,
+        );
         if (contained.kind === "ok" && !isLocal(src))
           contained = {
             kind: "escape",
@@ -127,6 +137,8 @@ export function marketplaceSourceRules(
           contained = containedManifestPath(
             root,
             path.sep === "\\" ? joined.replaceAll("/", "\\") : joined,
+            process.platform,
+            cache,
           );
         }
         if (contained.kind === "escape") {

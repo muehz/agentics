@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn as realSpawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import {
   existsSync,
@@ -2370,4 +2370,58 @@ test("a duplicate key in a stream line", async () => {
     }),
     { failures: [stubFinding("p.md", "m")] },
   );
+});
+
+test("in-process runEvalsCheck matches child-process CLI parity for pass, findings, and audit errors", async () => {
+  const childSpawn: Spawn = (command, args, opts) =>
+    realSpawn(command, args, opts);
+  const repo = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const [inProcPass, childPass] = await Promise.all([
+    runEvalsCheck(repo, {}),
+    runEvalsCheck(repo, {}, childSpawn),
+  ]);
+  assert.deepEqual(inProcPass, childPass);
+
+  const failingRoot = cloneSkillsRepo();
+  try {
+    writeFile(
+      failingRoot,
+      EVAL_RECORD_PATH,
+      "skills:\n  docs:\n    status: bogus\n",
+    );
+    const [inProcFail, childFail] = await Promise.all([
+      runEvalsCheck(failingRoot, {}),
+      runEvalsCheck(failingRoot, {}, childSpawn),
+    ]);
+    assert.ok(inProcFail.length > 0);
+    assert.deepEqual(inProcFail, childFail);
+  } finally {
+    removeTree(failingRoot);
+  }
+
+  const brokenRoot = scratch("agentics-evalcheck-parity-");
+  try {
+    mkdirSync(path.join(brokenRoot, ".github", "evals", "skills.yaml"), {
+      recursive: true,
+    });
+    const capture = async (spawnFn?: Spawn): Promise<string> => {
+      try {
+        await runEvalsCheck(brokenRoot, {}, spawnFn);
+        assert.fail("expected audit error");
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    const [inProcErr, childErr] = await Promise.all([
+      capture(),
+      capture(childSpawn),
+    ]);
+    assert.match(
+      inProcErr,
+      /^skills: evals check could not audit: .+\(run: evals check exited with code 2\)$/,
+    );
+    assert.equal(inProcErr, childErr);
+  } finally {
+    removeTree(brokenRoot);
+  }
 });

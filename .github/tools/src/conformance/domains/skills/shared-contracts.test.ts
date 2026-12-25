@@ -133,6 +133,36 @@ test("recognizable rules in an active reference survive headings, lists, emphasi
   });
 });
 
+for (const [label, body] of [
+  [
+    "an inline Markdown link splitting the phrase",
+    "Add this run's steps to the [todo](todo.md) list.\n",
+  ],
+  [
+    "a code span turning into a separator",
+    "Add this run's steps to the todo`x`list.\n",
+  ],
+  [
+    "emphasis splitting a hyphenated keyword",
+    "Add each named step and checklist item verbatim, before that workflow's task-**specific** items.\n",
+  ],
+] as const) {
+  test(`detects a local policy copy formed after normalization via ${label} in an unlisted reference`, async () => {
+    await withSkillsRepo(async (root) => {
+      seedContracts(root);
+      const reference = "skills/unlisted/references/linked-copy.md";
+      addSkill(root, "unlisted");
+      writeFile(root, reference, "# Notes\n\n" + body);
+      const result = await audit(root);
+      assert.equal(result.error, undefined);
+      assert.deepEqual(
+        result.failures.filter((failure) => failure.path === reference),
+        [duplicateAt(reference, "workflow-steps.md")],
+      );
+    });
+  });
+}
+
 for (const [consumer, contract, harmlessProse] of [
   [
     "skills/tdd/SKILL.md",

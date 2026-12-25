@@ -609,3 +609,38 @@ test(
     });
   },
 );
+
+test("hygiene and areaGoModules share a single checkout walk while keeping testdata and symlink differences", async (t) => {
+  await withRepoRepo(async (root) => {
+    writeFile(root, "hooks/go/internal/x/testdata/go.mod", "module x\n");
+    writeFile(root, "hooks/go/internal/x/testdata/c.md", CONFLICT_BLOCK);
+    writeFile(root, "go.work", "go 1.27.3\n");
+    const realReaddir = fs.readdirSync;
+    let rootListings = 0;
+    const mocked = t.mock.method(
+      fs,
+      "readdirSync",
+      (...args: Parameters<typeof fs.readdirSync>) => {
+        if (args[0] === root) rootListings += 1;
+        return realReaddir(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      const result = await run(root, options);
+      assert.equal(result.error, undefined);
+      assert.deepEqual(
+        result.failures.map((f) => `${f.rule}|${f.path}`),
+        [
+          "conflict-marker|hooks/go/internal/x/testdata/c.md",
+          "conflict-marker|hooks/go/internal/x/testdata/c.md",
+          "area-go-module-set|go.work",
+        ],
+      );
+      assert.equal(rootListings, 1);
+    } finally {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});

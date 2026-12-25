@@ -4,7 +4,7 @@ import { AREA_ROOTS } from "../../../repository-areas.ts";
 import { errorMessage, type Failure } from "../../check.ts";
 import { readGoMod } from "../../go-source/gomod.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import { walkCheckout, type Tracked } from "./walk.ts";
+import { walkCheckout, type Tracked, type WalkedFile } from "./walk.ts";
 
 /** The go.mod of the only Go module the repository holds. */
 const MODULE_FILE = `${AREA_ROOTS.hooks}/go/go.mod`;
@@ -29,24 +29,36 @@ function requireFailures(source: string): Failure[] {
   ];
 }
 
-function moduleSetFailures(root: string, tracked: Tracked): Failure[] {
-  const failures: Failure[] = [];
-  walkCheckout(root, tracked, "area", (file) => {
-    if (file.name !== "go.mod" && file.name !== "go.work") return;
-    if (file.rel === MODULE_FILE) return;
-    const covered =
-      !file.rel.includes("/") ||
-      COVERED.some((prefix) => file.rel.startsWith(prefix));
-    if (!covered) return;
-    failures.push({
-      rule: "area-go-module-set",
-      path: file.rel,
-      message:
-        file.name === "go.mod"
-          ? "a Go module outside hooks/go; hooks/go is the only module root"
-          : "a go.work file joins modules into one build; hooks/go is the only module root",
-    });
+function checkModuleCandidate(file: WalkedFile, failures: Failure[]): void {
+  if (file.name !== "go.mod" && file.name !== "go.work") return;
+  if (file.rel === MODULE_FILE) return;
+  const covered =
+    !file.rel.includes("/") ||
+    COVERED.some((prefix) => file.rel.startsWith(prefix));
+  if (!covered) return;
+  failures.push({
+    rule: "area-go-module-set",
+    path: file.rel,
+    message:
+      file.name === "go.mod"
+        ? "a Go module outside hooks/go; hooks/go is the only module root"
+        : "a go.work file joins modules into one build; hooks/go is the only module root",
   });
+}
+
+function moduleSetFailures(
+  root: string,
+  tracked: Tracked,
+  walkedCandidates?: readonly WalkedFile[],
+): Failure[] {
+  const failures: Failure[] = [];
+  if (walkedCandidates !== undefined) {
+    for (const file of walkedCandidates) checkModuleCandidate(file, failures);
+    return failures;
+  }
+  walkCheckout(root, tracked, "area", (file) =>
+    checkModuleCandidate(file, failures),
+  );
   return failures;
 }
 
@@ -56,7 +68,11 @@ function moduleSetFailures(root: string, tracked: Tracked): Failure[] {
  * files anywhere else are not checked. A missing `hooks/go/go.mod` is not a failure. A skipped directory is still
  * entered for the files git tracks in it, so a force-added `go.mod` there is checked.
  */
-export function areaGoModules(root: string, tracked: Tracked): Failure[] {
+export function areaGoModules(
+  root: string,
+  tracked: Tracked,
+  walkedCandidates?: readonly WalkedFile[],
+): Failure[] {
   const failures: Failure[] = [];
   let source: string | undefined;
   try {
@@ -72,5 +88,5 @@ export function areaGoModules(root: string, tracked: Tracked): Failure[] {
       throw new Error(`${MODULE_FILE}: ${errorMessage(error)}`);
     }
   }
-  return [...failures, ...moduleSetFailures(root, tracked)];
+  return [...failures, ...moduleSetFailures(root, tracked, walkedCandidates)];
 }

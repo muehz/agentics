@@ -1,16 +1,8 @@
-import { statSync } from "node:fs";
 import path from "node:path";
 import type { Failure } from "../../check.ts";
 import { FenceContainer } from "../../markdown-fence.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import {
-  auditFileError,
-  checkedRepoPath,
-  globSkillLeaf,
-  isFileErrorOfKind,
-  skillDirectories,
-  walkDir,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
 
@@ -66,6 +58,9 @@ const TEMPLATED = /[<>{}$*|\t\n\v\f\r ]/;
 const ATTRIBUTION_MARKER =
   /(?:adapted|vendored|adopted|ported|generalized) from[^\n]{0,200}?\((?:MIT|Apache-2\.0)\)/iu;
 
+// Fast 1-byte ASCII prefilter for ATTRIBUTION_MARKER (none of its letters has a non-ASCII /iu fold).
+const ATTRIBUTION_LICENSE_PRE = /\((?:MIT|Apache-2\.0)\)/i;
+
 // A pointer to the notices file in any case. With iu the long s (U+017F) folds to S.
 const NOTICES_POINTER = /THIRD_PARTY_NOTICES/iu;
 
@@ -75,11 +70,13 @@ const NOTICES_POINTER = /THIRD_PARTY_NOTICES/iu;
  * ignored, and so are `http(s):`, `mailto:` and absolute targets and templated placeholders.
  */
 export function extractRelativeLinks(text: string): string[] {
+  if (!text.includes(".md") || !text.includes("](")) return [];
   const seen = new Set<string>();
   const fence = new FenceContainer();
   for (const line of text.split("\n")) {
     if (fence.step(line)) continue;
-    const stripped = line.replace(INLINE_CODE, "");
+    if (!line.includes(".md") || !line.includes("](")) continue;
+    const stripped = line.includes("`") ? line.replace(INLINE_CODE, "") : line;
     for (const match of stripped.matchAll(MD_LINK)) {
       const target = match[1] ?? "";
       if (LINK_SCHEME.test(target) || TEMPLATED.test(target)) continue;
@@ -98,17 +95,17 @@ function readFileOrAudit(tree: SkillsTreeModel, rel: string): string {
 }
 
 /** The `SKILL.md` files and `references/**.md` files under `skills`, in default sort order. */
-function referenceFiles(root: string): string[] {
+function referenceFiles(tree: SkillsTreeModel): string[] {
   let skillsRoot: string;
   try {
-    skillsRoot = checkedRepoPath(root, "skills");
-    if (!statSync(skillsRoot).isDirectory()) return [];
+    skillsRoot = tree.checkedPath("skills");
+    if (!tree.lstat(skillsRoot).isDirectory()) return [];
   } catch {
     return [];
   }
   const files: string[] = [];
   try {
-    walkDir(
+    tree.walkDir(
       skillsRoot,
       (inner, entry) => {
         if (entry.isDirectory || entry.isSymlink) return;
@@ -127,13 +124,16 @@ function referenceFiles(root: string): string[] {
   return files.sort();
 }
 
-function danglingLinks(root: string, rel: string, text: string): Failure[] {
+function danglingLinks(
+  root: string,
+  rel: string,
+  text: string,
+  tree: SkillsTreeModel,
+): Failure[] {
   const failures: Failure[] = [];
   const dir = path.dirname(path.join(root, ...rel.split("/")));
   for (const target of extractRelativeLinks(text)) {
-    try {
-      statSync(path.join(dir, ...target.split("/")));
-    } catch {
+    if (!tree.statExists(path.join(dir, ...target.split("/")))) {
       failures.push({
         rule: "reference-link",
         path: rel,
@@ -153,12 +153,14 @@ function referenceLinkRules(
   tree = new SkillsTreeModel(root),
 ): Failure[] {
   const failures: Failure[] = [];
-  const files = referenceFiles(root);
+  const files = referenceFiles(tree);
   const allowed = new Set(TEMPLATE_LINK_ALLOWLIST);
 
   for (const rel of files) {
     if (allowed.has(rel)) continue;
-    failures.push(...danglingLinks(root, rel, readFileOrAudit(tree, rel)));
+    failures.push(
+      ...danglingLinks(root, rel, readFileOrAudit(tree, rel), tree),
+    );
   }
 
   const apache = new Set(APACHE_ATTRIBUTED_FILES.map((entry) => entry.rel));
@@ -172,7 +174,9 @@ function referenceLinkRules(
         message: `points into the Agentics repository (${JSON.stringify(pointer)}); a skill must stay self-contained`,
       });
     if (apache.has(rel)) continue;
-    const marker = ATTRIBUTION_MARKER.exec(text)?.[0];
+    const marker = ATTRIBUTION_LICENSE_PRE.test(text)
+      ? ATTRIBUTION_MARKER.exec(text)?.[0]
+      : undefined;
     if (marker !== undefined)
       failures.push({
         rule: "attribution-centralized",
@@ -263,18 +267,21 @@ function namingExempt(base: string): boolean {
  * applies. Symlink entries are neither checked nor counted; every other entry below a references root counts, exempt
  * files included, and a checkout that counts none is an audit error.
  */
-function referenceNamingRules(root: string): Failure[] {
+function referenceNamingRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
   const failures: Failure[] = [];
   let checked = 0;
 
-  for (const parent of skillDirectories(root)) {
-    const leaf = globSkillLeaf(root, parent, "references");
+  for (const parent of tree.skillDirectories()) {
+    const leaf = tree.globSkillLeaf(parent, "references");
     if (!leaf.selected) continue;
     const refsRoot = leaf.path;
     const refsRel = `${parent}/references`;
     let isDirectory: boolean;
     try {
-      isDirectory = statSync(refsRoot).isDirectory();
+      isDirectory = tree.lstat(refsRoot).isDirectory();
     } catch (error) {
       // The selection inspected the path a moment ago, so only a change on disk in between reaches this.
       throw auditFileError(
@@ -285,7 +292,7 @@ function referenceNamingRules(root: string): Failure[] {
     }
     if (!isDirectory) continue;
     try {
-      walkDir(
+      tree.walkDir(
         refsRoot,
         (inner, entry) => {
           if (entry.isSymlink) return;
@@ -326,5 +333,5 @@ function referenceNamingRules(root: string): Failure[] {
 export const REFERENCE_NAMING_FAMILY: Family = {
   name: "reference-naming",
   rules: ["reference-naming"],
-  run: (root) => referenceNamingRules(root),
+  run: (root, context) => referenceNamingRules(root, context?.tree),
 };

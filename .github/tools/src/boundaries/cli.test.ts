@@ -163,7 +163,13 @@ test("only the canonical tools workspace runs the area TypeScript audit", (t) =>
     },
   });
   assert.deepEqual(calls, [
-    ["--noEmit", "--explainFiles", "-p", ".github/tools/tsconfig.json"],
+    [
+      "--noEmit",
+      "--noCheck",
+      "--explainFiles",
+      "-p",
+      ".github/tools/tsconfig.json",
+    ],
   ]);
   assert.deepEqual(report, { lines: ["boundaries: 0 failures"], code: 0 });
 });
@@ -459,3 +465,60 @@ test("a skill whose tsc run lists none of its files is could-not-run", () => {
   );
   assert.equal(report.code, 2);
 });
+
+test("area-ts-import passes --noCheck while area-skill-import omits it to preserve TS2307 diagnostics", () => {
+  const root = workspace({
+    "skills/demo/scripts/s.cjs": "module.exports = 1;\n",
+  });
+  const seen: string[][] = [];
+  const tsc: TscRunner = (args) => {
+    seen.push(args);
+    return {
+      stdout: args.includes("--allowJs")
+        ? "skills/demo/scripts/s.cjs\n"
+        : healthy(args),
+      error: null,
+    };
+  };
+  const report = run({ root, hasTsc: true, tsc });
+  assert.equal(report.code, 0);
+  const areaCall = seen.find((a) => a.includes(".github/tools/tsconfig.json"));
+  const skillCall = seen.find((a) => a.includes("--allowJs"));
+  assert.ok(areaCall && areaCall.includes("--noCheck"), JSON.stringify(seen));
+  assert.ok(
+    skillCall && !skillCall.includes("--noCheck"),
+    JSON.stringify(seen),
+  );
+});
+
+test(
+  "with the real tsc, --noCheck produces byte-for-byte identical --explainFiles output for tools",
+  { skip: !existsSync(realTsc) && "run npm ci --ignore-scripts first" },
+  () => {
+    const baseArgs = [
+      "--noEmit",
+      "--explainFiles",
+      "-p",
+      ".github/tools/tsconfig.json",
+    ];
+    const full = spawnSync(process.execPath, [realTsc, ...baseArgs], {
+      cwd: REPO,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const fast = spawnSync(
+      process.execPath,
+      [realTsc, "--noCheck", ...baseArgs],
+      {
+        cwd: REPO,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    assert.ifError(full.error);
+    assert.ifError(fast.error);
+    assert.equal(full.status, 0, full.stderr);
+    assert.equal(fast.status, 0, fast.stderr);
+    assert.equal(fast.stdout, full.stdout);
+  },
+);

@@ -79,22 +79,27 @@ function emissions(text: string): Emission[] {
   const out: Emission[] = [];
   // Spans are matched one line at a time, so a backticked target wrapped across a line break is not read.
   text.split(/\r?\n/).forEach((content, index) => {
+    if (!content.includes("waive") && !content.includes("demote")) return;
     const line = index + 1;
-    for (const span of codeSpans(content)) {
-      const match = SPAN_FORM.exec(span);
-      if (match === null) continue;
-      out.push({
-        verb: match[1] as Emission["verb"],
-        target: match[2] ?? "",
-        line,
-      });
+    if (content.includes("`")) {
+      for (const span of codeSpans(content)) {
+        const match = SPAN_FORM.exec(span);
+        if (match === null) continue;
+        out.push({
+          verb: match[1] as Emission["verb"],
+          target: match[2] ?? "",
+          line,
+        });
+      }
     }
-    for (const match of content.matchAll(COMMAND_FORM))
-      out.push({
-        verb: match[1] as Emission["verb"],
-        target: match[2] ?? "",
-        line,
-      });
+    if (content.includes(FLOW_LOG_CALL)) {
+      for (const match of content.matchAll(COMMAND_FORM))
+        out.push({
+          verb: match[1] as Emission["verb"],
+          target: match[2] ?? "",
+          line,
+        });
+    }
   });
   return out;
 }
@@ -139,6 +144,7 @@ function emittedFailures(
   text: string,
   listed: ReadonlySet<string>,
 ): Located[] {
+  if (!text.includes("waive") && !text.includes("demote")) return [];
   const failures: Located[] = [];
   const add = (line: number, message: string): void => {
     failures.push({

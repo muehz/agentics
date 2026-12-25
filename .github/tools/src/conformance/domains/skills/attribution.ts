@@ -2,15 +2,9 @@ import path from "node:path";
 import type { Failure } from "../../check.ts";
 import { oneLine } from "../../text.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import {
-  auditFileError,
-  checkedRepoPath,
-  isFileErrorOfKind,
-  readRepoFile,
-  seams,
-  walkDir,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 const RULE = "ai-attribution-trailer";
 
@@ -34,6 +28,12 @@ export const AI_ONLY_TRAILER = new RegExp(AI_ONLY_TRAILER_SOURCE, "iu");
 
 /** Co-authored-by also credits human pair partners, so it counts only when an AI identity sits beside it. */
 export const CO_AUTHOR_TAG = new RegExp(CO_AUTHOR_TAG_SOURCE, "iu");
+
+const CO_AUTHOR_TAG_GLOBAL = new RegExp(CO_AUTHOR_TAG_SOURCE, "giu");
+
+/** Exact necessary conditions on raw text: none of `-`, `b`, `y` has a non-ASCII /iu fold, and none of the trailer names contains whitespace. */
+const TRAILER_SUFFIX_PRE = /-by/i;
+const ANY_TRAILER_PRE = /assisted-by|generated-by|co-authored-by/iu;
 
 // An identity word needs an ASCII word boundary that case folding never touches. In JavaScript a lookaround class under
 // the i and u flags folds too: [A-Za-z0-9_] would match U+017F and U+212A, so "U+017F claude" would lose its boundary.
@@ -86,10 +86,11 @@ export const AI_IDENTITY = new RegExp(
  */
 export function namesAttributionTrailer(text: string): boolean {
   if (AI_ONLY_TRAILER.test(text)) return true;
+  if (!CO_AUTHOR_TAG.test(text)) return false;
   const bytes = Buffer.from(text, "utf8");
   let unit = 0;
   let byte = 0;
-  for (const found of text.matchAll(new RegExp(CO_AUTHOR_TAG_SOURCE, "giu"))) {
+  for (const found of text.matchAll(CO_AUTHOR_TAG_GLOBAL)) {
     byte += Buffer.byteLength(text.slice(unit, found.index), "utf8");
     unit = found.index;
     const start = byte;
@@ -135,12 +136,15 @@ function byPath(a: Failure, b: Failure): number {
  * that is a link or missing is skipped; any other inspection, walk or read failure is an audit error,
  * `skills: reading <path>: <reason>` for an inspection or a read.
  */
-export function attributionRules(repoRoot: string): Failure[] {
+export function attributionRules(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): Failure[] {
   const failures: Failure[] = [];
   for (const [index, home] of ATTRIBUTION_HOMES.entries()) {
     let text: string;
     try {
-      text = readRepoFile(repoRoot, home);
+      text = tree.readVerified(home);
     } catch (error) {
       if (isFileErrorOfKind(error, "missing")) {
         if (index === 0) break;
@@ -158,7 +162,7 @@ export function attributionRules(repoRoot: string): Failure[] {
   for (const root of ROOTS) {
     let dir: string;
     try {
-      dir = checkedRepoPath(repoRoot, root);
+      dir = tree.checkedPath(root);
     } catch (error) {
       if (
         isFileErrorOfKind(error, "symlink") ||
@@ -167,7 +171,7 @@ export function attributionRules(repoRoot: string): Failure[] {
         continue;
       throw auditFileError("reading", root, error);
     }
-    walkDir(
+    tree.walkDir(
       dir,
       (inner, entry) => {
         if (entry.isDirectory || entry.isSymlink) return;
@@ -175,12 +179,14 @@ export function attributionRules(repoRoot: string): Failure[] {
         const rel = inner === "." ? root : `${root}/${inner}`;
         let text: string;
         try {
-          text = seams.readFile(
+          text = tree.readPhysical(
             inner === "." ? dir : path.join(dir, ...inner.split("/")),
           );
         } catch (error) {
           throw auditFileError("reading", rel, repoFileErrorOf(error, rel));
         }
+        if (!TRAILER_SUFFIX_PRE.test(text) || !ANY_TRAILER_PRE.test(text))
+          return;
         const rest = oneLine(text).replaceAll(ATTRIBUTION_PROHIBITION, "");
         if (namesAttributionTrailer(rest))
           failures.push({
@@ -200,5 +206,5 @@ export function attributionRules(repoRoot: string): Failure[] {
 export const FAMILY: Family = {
   name: "ai-attribution",
   rules: [RULE],
-  run: (repoRoot) => attributionRules(repoRoot),
+  run: (repoRoot, context) => attributionRules(repoRoot, context?.tree),
 };
