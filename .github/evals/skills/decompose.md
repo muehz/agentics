@@ -8,14 +8,16 @@ changed.
   conversations carry the text of `spec.md` in their context.
 - Text that spoke to a reader of the whole case is gone from the served conversations: "Run each leg independently", leg
   and run labels, one label that named the expected single plan (`DC-H6b`), and lead-ins such as "The user answers:"
-  that stood apart from the message (`DC-E7b` and others).
+  that stood apart from the message (`DC-E7b` and others). So are the runner that created the `DC-H3a` repository, a
+  remark on which question the plan gets (`DC-H10a`) and one on what the spec's challenge does not cover (`DC-A6a`).
 - `DC-H1`, `DC-H3`, `DC-R3`, `DC-R5` to `DC-R7` and `DC-A5` to `DC-A7` state the host and the driver.
 - Command output in the second turns of `DC-E10` and `DC-E14a` arrives with the sentence that introduces it. The engine
   had taken the output for the user's words.
 - Files a case described and never served: the support-screen spec and plan (`DC-E9b`), the csv-export intent, spec and
   plan (`DC-E10`), and the retry-uploads spec (`DC-E12b`).
 - The `DC-H11a` plan carries a coverage result and a challenge record and is dated with its session. The plans of
-  `DC-E12a` and `DC-E12b` no longer claim that no spec sits beside them.
+  `DC-E12a` and `DC-E12b` no longer claim that no spec sits beside them, and the `DC-E4b` plan (Leg B) records its
+  coverage of the spec beside it.
 - `DC-E5a` (Leg A) says that its results belong to the plan drafted in that turn. `DC-R11b` states the routine tier and
   the single Standard task.
 
