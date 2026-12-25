@@ -1,8 +1,5 @@
-import { lstatSync, statSync } from "node:fs";
-import {
-  lstat as lstatAsync,
-  readFile as readFileAsync,
-} from "node:fs/promises";
+import { constants as fsConstants, lstatSync, statSync } from "node:fs";
+import { open as openAsync, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import type { SharedFile } from "../../check.ts";
 import { walkCheckout, type Tracked } from "../../checkout-walk.ts";
@@ -69,8 +66,11 @@ const REAL_LSTAT = seams.lstat;
 const REAL_READ_FILE = seams.readFile;
 const REAL_READ_DIR = seams.readDir;
 
-/** Bounded concurrency for Windows async preloads; amortizes NTFS open/lstat latency without starving libuv. */
+/** Bounded concurrency for Windows async preloads; amortizes NTFS open/read latency without starving libuv. */
 const WIN32_PRELOAD_CONCURRENCY = 32;
+
+/** Open read-only without following symlinks on platforms that expose `O_NOFOLLOW`. */
+const PRELOAD_OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
 
 type Visitor = (rel: string, text: string) => void;
 type Selection = { rows: Map<string, string>; fault?: { error: unknown } };
@@ -80,15 +80,13 @@ export class SkillsTreeModel {
   readonly #root: string;
   readonly #sharedFiles?: ReadonlyMap<string, SharedFile>;
   readonly #verifiedDirs = new Set<string>();
-  readonly #verifiedFiles = new Set<string>();
   readonly #fileSizes = new Map<string, number>();
   readonly #usingRealSeams = (): boolean =>
     seams.lstat === REAL_LSTAT &&
     seams.readFile === REAL_READ_FILE &&
     seams.readDir === REAL_READ_DIR;
   readonly #isVerifiedFile = (full: string): boolean =>
-    this.#usingRealSeams() &&
-    (this.#verifiedFiles.has(full) || (this.#sharedFiles?.has(full) ?? false));
+    this.#usingRealSeams() && (this.#sharedFiles?.has(full) ?? false);
   readonly #inspect = (file: string): FileInfo => {
     const info = seams.lstat(file);
     if (
@@ -180,9 +178,12 @@ export class SkillsTreeModel {
   }
 
   /**
-   * Concurrently preloads regular non-symlink files into this run's caches on Windows, where NTFS open/lstat latency
-   * dominates synchronous reads. No-op on POSIX or when test seams override the filesystem. Symlinks, missing files,
-   * and unreadable entries are left uncached so the synchronous rule path raises the exact original error in walk order.
+   * Concurrently preloads regular file contents into this run's physical-read cache on Windows, where NTFS open/read
+   * latency dominates synchronous reads. No-op on POSIX or when test seams override the filesystem. Each path is opened
+   * once and verified with `handle.stat().isFile()` on the opened descriptor before reading, eliminating path-based
+   * TOCTOU races; symlink checks and file-size metadata still come from `lstat` on Windows because `O_NOFOLLOW` is
+   * unavailable there. Non-files, missing files, and unreadable entries are left uncached so the synchronous rule path
+   * raises the exact original error in walk order.
    */
   async preloadFiles(rels: readonly string[]): Promise<void> {
     if (process.platform !== "win32" || !this.#usingRealSeams()) return;
@@ -208,15 +209,17 @@ export class SkillsTreeModel {
         if (i >= pending.length) return;
         next += 1;
         const full = pending[i]!;
+        let handle: FileHandle | undefined;
         try {
-          const info = await lstatAsync(full);
-          if (info.isSymbolicLink() || !info.isFile()) continue;
-          const text = await readFileAsync(full, "utf8");
-          this.#fileSizes.set(full, info.size);
-          this.#verifiedFiles.add(full);
+          handle = await openAsync(full, PRELOAD_OPEN_FLAGS);
+          const info = await handle.stat();
+          if (!info.isFile()) continue;
+          const text = await handle.readFile("utf8");
           this.#physicalResults.set(full, { value: text });
         } catch {
           // Leave failures uncached so the synchronous audit reports them in original order.
+        } finally {
+          await handle?.close().catch(() => {});
         }
       }
     };

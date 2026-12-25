@@ -20,6 +20,7 @@ import {
   invisibleUnicode,
   readText,
   readTextAsync,
+  runHygieneWalk,
 } from "./hygiene.ts";
 import { type Tracked } from "./walk.ts";
 import { canSymlink, removeTree, SYMLINK_SKIP } from "../../testing/host.ts";
@@ -625,5 +626,100 @@ test("invisibleUnicode handles astral symbols before U+FE0F, mixed valid/invalid
       message(3, "200B", "zero-width character", " and 1 more"),
       message(4, "FE0F", "variation selector"),
     ],
+  );
+});
+
+test("invisibleUnicode scans long lines with many invisible candidates linearly and tracks line numbers accurately", () => {
+  const exemptRuns = `${cp(0x26a0, 0xfe0f)} `.repeat(10_000);
+  const flaggedLine = `start ${cp(0x200b).repeat(5_000)} ${"x".repeat(50_000)}`;
+  const trailingLine = `${"y".repeat(50_000)}${cp(0x200d)}${cp(0x200e)}`;
+  const text = `${exemptRuns}\n${flaggedLine}\n\n${trailingLine}`;
+  assert.deepEqual(
+    invisibleUnicode("long.md", text).map((f) => f.message),
+    [
+      message(2, "200B", "zero-width character", " and 4999 more"),
+      message(4, "200D", "zero-width character", " and 1 more"),
+    ],
+  );
+  // Single long line with no trailing newline at all.
+  assert.deepEqual(
+    invisibleUnicode("one-line.md", flaggedLine).map((f) => f.message),
+    [message(1, "200B", "zero-width character", " and 4999 more")],
+  );
+});
+
+test("runHygieneWalk reports an earlier prefix read failure ahead of a later directory traversal failure", async () => {
+  const walkErr = new RepoFileError("unreadable", "z");
+  const shared = new Map<string, { text: string; bytes: number }>();
+
+  // Case 1: earlier a.md fails to read and later z/ fails to list -> a.md wins.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, shared, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          visit({ absolute: "/repo/b.md", rel: "b.md", name: "b.md" });
+          throw walkErr;
+        },
+        async readAsync(file) {
+          if (file === "/repo/a.md")
+            throw Object.assign(new Error("EACCES: open"), {
+              code: "EACCES",
+            });
+          return { text: "ok\n", bytes: 3 };
+        },
+      }),
+    (error) =>
+      error instanceof RepoFileError &&
+      error.kind === "unreadable" &&
+      error.message === "a.md: EACCES",
+  );
+  assert.equal(shared.size, 0);
+
+  // Case 2: prefix reads succeed and later z/ fails to list -> z/ error is reported.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, shared, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          throw walkErr;
+        },
+        async readAsync() {
+          return { text: "ok\n", bytes: 3 };
+        },
+      }),
+    (error) => error === walkErr,
+  );
+  assert.equal(shared.size, 0);
+
+  // Case 3: walk throws immediately with an empty prefix -> walk error is reported.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, undefined, {
+        walk() {
+          throw walkErr;
+        },
+      }),
+    (error) => error === walkErr,
+  );
+
+  // Case 4: earlier a.md rejects slower than later b.md -> a.md still wins.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, undefined, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          visit({ absolute: "/repo/b.md", rel: "b.md", name: "b.md" });
+        },
+        async readAsync(file) {
+          if (file === "/repo/a.md") {
+            await new Promise((resolve) => setTimeout(resolve, 25));
+            throw Object.assign(new Error("EACCES: a"), { code: "EACCES" });
+          }
+          throw Object.assign(new Error("EACCES: b"), { code: "EACCES" });
+        },
+      }),
+    (error) =>
+      error instanceof RepoFileError && error.message === "a.md: EACCES",
   );
 });
