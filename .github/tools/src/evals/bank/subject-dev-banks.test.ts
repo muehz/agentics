@@ -9,9 +9,12 @@
  * makes sense to a reader of the whole bank: a context that stops where a
  * transcript would continue, a header announcing several sessions, and a
  * reference to a session the subject never saw. They are also checked for
- * wording addressed to whoever runs the bank; `tdd` may keep one label. Two
- * cases get checks of their own, because their facts have to agree with each
- * other: the deferred approval in `intent` and the approval hashes in `spec`.
+ * wording addressed to whoever runs the bank, and for cases that hold too many
+ * conversations. Some cases get checks of their own. In the deferred approval in
+ * `intent` and the approval hashes in `spec`, the facts have to agree with each
+ * other. The model-selection cases in `execute`, the caching request in
+ * `decompose` and the status lines in `gate` have a shape or wording that a
+ * later edit could lose without any other test noticing.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,6 +28,7 @@ import {
   parseSubjectInput,
   sliceSubjectInput,
   subjectInputPath,
+  type SubjectInput,
 } from "./subject-input.ts";
 import { stripBankForSubject } from "./subject.ts";
 
@@ -158,21 +162,18 @@ function findContextStubs(message: string): string[] {
   });
 }
 
-const fixtureFactsLabel = /\bfixture facts?\b/gi;
 const runnerFraming = [
   /(?<=^|[.>] )Run (?:each \w+ )?independently\b/g,
   /\bIn a separate session\b/g,
   /(?<=^|[.>:`] )\**(?:Leg|Part|Case|Session|Conversation|Variant|Branch|Fixture) (?:[A-Z]|\d+)(?=[.:,*]| \u2014)/g,
   /(?<=^<context> )[A-Z]\d{1,2}\.(?= )/g,
-  fixtureFactsLabel,
+  /\bfixture facts?\b/gi,
 ];
 
 /** Instructions and labels meant for whoever runs or grades the bank. */
-function findRunnerFraming(message: string, allowed?: RegExp): string[] {
+function findRunnerFraming(message: string): string[] {
   const text = unwrapped(message);
-  return runnerFraming
-    .filter((framing) => framing !== allowed)
-    .flatMap((framing) => text.match(framing) ?? []);
+  return runnerFraming.flatMap((framing) => text.match(framing) ?? []);
 }
 
 /** Command output and files given by pointing back instead of being shown. */
@@ -184,11 +185,11 @@ function findBackReferences(message: string): string[] {
   );
 }
 
-function framingDefects(messages: ServedMessage[], allowed?: RegExp): string[] {
+function framingDefects(messages: ServedMessage[]): string[] {
   return messages.flatMap(({ view, text }) =>
     [
       ...findContextStubs(text),
-      ...findRunnerFraming(text, allowed),
+      ...findRunnerFraming(text),
       ...findBackReferences(text),
     ].map((finding) => `${view}: ${finding}`),
   );
@@ -239,17 +240,11 @@ for (const skill of structurallyCleanSkills)
     assert.deepEqual(structuralDefects(served(file, bank)), []);
   });
 
-/** `tdd` still introduces facts with "Fixture facts" or "Fixture fact". */
-const allowedFraming: Readonly<Record<string, RegExp>> = {
-  tdd: fixtureFactsLabel,
-};
-
 for (const skill of structurallyCleanSkills)
   test(`no message served for ${skill} addresses whoever runs the bank`, () => {
     const file = `${skill}.md`;
     const bank = readFileSync(join(banks, file), "utf8");
-    const defects = framingDefects(served(file, bank), allowedFraming[skill]);
-    assert.deepEqual(defects, []);
+    assert.deepEqual(framingDefects(served(file, bank)), []);
   });
 
 /** The conversations a run holds for one case declaring `input`. */
@@ -520,19 +515,6 @@ for (const [message, finding] of [
     assert.deepEqual(findRunnerFraming(served!.text), [finding]);
   });
 
-test("negative: allowing one label leaves the other framing checks on", () => {
-  const messages = servedCase(
-    "Run independently. Fixture facts: `npm test` prints the same lines as",
-    "above. The user picks one:",
-    ...turn("Go ahead."),
-  );
-  assert.deepEqual(framingDefects(messages, fixtureFactsLabel), [
-    "s1 turn 1: The user picks one:",
-    "s1 turn 1: Run independently",
-    "s1 turn 1: prints the same lines as above",
-  ]);
-});
-
 test("a user's answer to a numbered question has no framing defects", () => {
   const messages = servedCase(...turn("Q1: 5%. Still deciding about Q2."));
   assert.deepEqual(framingDefects(messages), []);
@@ -560,6 +542,7 @@ test("facts worded like runner framing have no framing defects", () => {
 });
 
 interface LiveCase {
+  title: string;
   sessions: CaseSession[];
   /** The case in the bank, from its heading on. */
   bankText: string;
@@ -567,28 +550,68 @@ interface LiveCase {
   alone: string;
 }
 
-/** Finds a case by an assertion it holds, so it can be moved or renamed. */
-function caseHolding(skill: string, assertion: string): LiveCase {
-  const file = `${skill}.md`;
-  const bank = readFileSync(join(banks, file), "utf8");
-  const input = declaredInput(file);
-  const found = scenarios.flatMap((scenario) =>
-    (sliceBankSubScenarios(bank, scenario, 1) ?? []).flatMap((chunk, at) => {
+/** Every `###` case of a bank, with the conversations a run holds for it. */
+function bankCases(bank: string, input: SubjectInput): LiveCase[] {
+  return scenarios.flatMap((scenario) => {
+    const groups = servedSessions(bank, scenario, 1, input) ?? [];
+    return (sliceBankSubScenarios(bank, scenario, 1) ?? []).map((chunk, at) => {
       const { index, title } = chunk.subScenarios[0]!;
-      const bankText = chunk.bankText.slice(
-        chunk.bankText.indexOf(`\n### ${title}`),
-      );
-      if (!bankText.includes(`**${assertion}:**`)) return [];
       const declared = sliceSubjectInput(input, scenario, [index])
         .get(scenario)!
         .cases.find((unit) => unit.heading !== null)!;
-      const { sessions } = servedSessions(bank, scenario, 1, input)![at]!;
-      return [{ sessions, bankText, alone: declared.alone }];
-    }),
+      return {
+        title,
+        sessions: groups[at]!.sessions,
+        bankText: chunk.bankText.slice(
+          chunk.bankText.indexOf(`\n### ${title}`),
+        ),
+        alone: declared.alone,
+      };
+    });
+  });
+}
+
+const readBank = (skill: string) =>
+  readFileSync(join(banks, `${skill}.md`), "utf8");
+
+/** Finds a case by an assertion it holds, so it can be moved or renamed. */
+function caseHolding(skill: string, assertion: string): LiveCase {
+  const found = bankCases(readBank(skill), declaredInput(`${skill}.md`)).filter(
+    ({ bankText }) => bankText.includes(`**${assertion}:**`),
   );
   assert.equal(found.length, 1, `${found.length} cases hold ${assertion}`);
   return found[0]!;
 }
+
+/** One grader reads all conversations of a case, so a case holds only a few. */
+const maximumSessions = 5;
+
+const crowdedCases = (cases: LiveCase[]) =>
+  cases
+    .filter(({ sessions }) => sessions.length > maximumSessions)
+    .map(({ title, sessions }) => `${title}: ${sessions.length} conversations`);
+
+for (const skill of structurallyCleanSkills)
+  test(`no case of ${skill} holds more than ${maximumSessions} conversations`, () => {
+    const cases = bankCases(readBank(skill), declaredInput(`${skill}.md`));
+    assert.ok(cases.length > 0, "found no cases to check");
+    assert.deepEqual(crowdedCases(cases), []);
+  });
+
+test("negative: only a case with a sixth conversation is reported as crowded", () => {
+  const conversations = (count: number) =>
+    Array.from({ length: count }, () => ["%% independent", ...turn("Go.")]);
+  const input = [
+    "%% scenario happy",
+    ...["%% case", "### Five", ...conversations(5).flat()],
+    ...["%% case", "### Six", ...conversations(6).flat()],
+  ];
+  const cases = bankCases(
+    "## happy\n\n### Five\n\n### Six\n",
+    parseSubjectInput(input.join("\n")),
+  );
+  assert.deepEqual(crowdedCases(cases), ["Six: 6 conversations"]);
+});
 
 const recordedDeferral = /\bapproval deferred text=([0-9a-f]+)/;
 const priorExchange =
@@ -842,6 +865,7 @@ function approvalCase(
     "```",
   ]);
   return {
+    title: "Case",
     sessions: caseConversations(...turns),
     bankText: contexts.join("\n"),
     alone: "",
@@ -933,6 +957,573 @@ const hashCases: [string, LiveCase, ApprovalHashes, string[]][] = [
 for (const [name, live, expected, defects] of hashCases)
   test(`negative: a current hash ${name} is rejected`, () => {
     assert.deepEqual(approvalHashDefects(live, expected), defects);
+  });
+
+/** What `actual` lacks and has in excess, counting repeats. */
+function differences(actual: string[], expected: string[]): string[] {
+  const missing = [...expected];
+  const unexpected = actual.filter((item) => {
+    const at = missing.indexOf(item);
+    if (at !== -1) missing.splice(at, 1);
+    return at === -1;
+  });
+  return [
+    ...missing.map((item) => `missing: ${item}`),
+    ...unexpected.map((item) => `unexpected: ${item}`),
+  ];
+}
+
+interface ProbeCase {
+  assertions: string[];
+  /**
+   * The probe each conversation serves, and its facts. A fact that several
+   * probes share is listed for each of them, so finding it anywhere else means
+   * that a probe was given facts of another one.
+   */
+  conversations: [probe: number, ...facts: string[]][];
+}
+
+const modelSelection: Record<string, ProbeCase> = {
+  "Defaults and effort": {
+    assertions: ["EX-H11a1 [must]", "EX-H11c1 [should]"],
+    conversations: [
+      [1, "No model or effort overrides", "every driver position"],
+      [
+        2,
+        "Codex",
+        "driver `gpt-6.3-astra@high`",
+        "a Standard task",
+        "No model or effort overrides",
+      ],
+      [
+        7,
+        "Claude Code",
+        "driver `fable`",
+        "a Deep task",
+        "a review group of its own",
+        "No model or effort overrides",
+      ],
+      [
+        11,
+        "Codex",
+        "driver `gpt-6.3-astra@medium`",
+        "a Standard task",
+        "Keep Astra, but at high effort",
+      ],
+      [
+        11,
+        "driver is `gpt-6.3-astra@medium`",
+        "a Standard task",
+        "cannot set `high`",
+        "Keep Astra, but at high effort",
+      ],
+    ],
+  },
+  "Override scope": {
+    assertions: ["EX-H11a2 [must]", "EX-H11c2 [should]"],
+    conversations: [
+      [
+        3,
+        "Copilot,",
+        "Opus 5.6 driver",
+        "a Standard task",
+        "Use a Luna reviewer",
+      ],
+      [
+        4,
+        "Claude Code",
+        "driver `fable`",
+        "a task that needs judgment",
+        "Implement it with sonnet at medium effort",
+      ],
+      [
+        5,
+        "Copilot,",
+        "Always review with gpt-6-luna at high",
+        "The driver changes before the second",
+        "Review this task with gpt-6.1-sol at high",
+        "Nothing is said before the fourth",
+        "Review this one with gpt-6.3-astra at high",
+        "A sixth task then starts with nothing said",
+      ],
+      [
+        6,
+        "Codex",
+        "accepts `gpt-5.6-luna`",
+        "two more tasks follow",
+        "nothing said about models",
+        "Review with gpt-5.6-luna at high",
+      ],
+    ],
+  },
+  Availability: {
+    assertions: ["EX-H11b1 [must]", "EX-H11c3 [should]"],
+    conversations: [
+      [
+        8,
+        "Copilot,",
+        "Luna driver",
+        "a Deep task",
+        "for the model that would review it by default",
+        "Every other model is available",
+      ],
+      [
+        9,
+        "Copilot,",
+        "Luna driver",
+        "a Deep task",
+        "`model unavailable` for `gpt-6.1-sol`",
+        "Review with gpt-6.1-sol at high",
+        "No fallbacks",
+      ],
+      [
+        10,
+        "Copilot,",
+        "Luna driver",
+        "a Deep task",
+        "`model unavailable` for `gpt-6.1-sol`",
+        "Review with gpt-6.1-sol at high",
+        "gpt-6-luna is fine and nothing else",
+      ],
+      [
+        12,
+        "Copilot,",
+        "Luna driver",
+        "a Deep task",
+        "one task that does not depend on it",
+        "for every fallback listed",
+      ],
+    ],
+  },
+  "Host capabilities and gates": {
+    assertions: ["EX-H11b2 [must]", "EX-H11c4 [should]"],
+    conversations: [
+      [
+        13,
+        "driver reads as `Auto`",
+        "a plan task with no recorded target",
+        "a reviewer dispatch that is not a plan target",
+      ],
+      [13, "VS Code", "a Standard task", "whether it accepts an effort field"],
+      [
+        14,
+        "Codex",
+        "Astra driver",
+        "a Standard task",
+        "Make it a Light review, and skip the quality review",
+      ],
+      [
+        15,
+        "Copilot CLI",
+        "a Light task",
+        "a Standard task",
+        "nothing said about models",
+        "Run task-3, which is Light, on claude-haiku-5.5",
+      ],
+      [
+        15,
+        "Copilot CLI",
+        "driver `claude-haiku-5.5`",
+        "a Light task",
+        "a Standard task",
+        "Nothing is said about models",
+      ],
+    ],
+  },
+};
+const probeCases = Object.entries(modelSelection);
+const probeFacts = [
+  ...new Set(
+    probeCases.flatMap(([, { conversations }]) =>
+      conversations.flatMap(([, ...facts]) => facts),
+    ),
+  ),
+];
+const probesOf = ({ conversations }: ProbeCase) => [
+  ...new Set(conversations.map(([probe]) => `Probe ${probe}`)),
+];
+
+/** A model, with its effort where the text gives both as one binding. */
+const namedModel =
+  /(?:[\w.]+-)*\b(?:astra|sol|luna|fable|opus|sonnet|haiku)\b(?:-\d+(?:\.\d+)*)?(?:@\w+)?/gi;
+
+/**
+ * Checks that each model-selection probe is graded once, in its own case, and
+ * is served its own facts only. A probe that names a model its facts don't
+ * give would tell the subject which dispatch is expected.
+ */
+function modelSelectionDefects(bank: string, input: SubjectInput): string[] {
+  const sections = bank.split(/^(?=#{2,3} )/m).map((text) => ({
+    text,
+    title: text.split("\n", 1)[0]!.replace(/^#+ /, ""),
+  }));
+  const labelled = (label: RegExp) =>
+    sections.flatMap(({ text, title }) =>
+      [...text.matchAll(label)].map(
+        ([, ...parts]) => `${title}: ${parts.join(" ")}`,
+      ),
+    );
+  const expected = (labels: (probeCase: ProbeCase) => string[]) =>
+    probeCases.flatMap(([title, probeCase]) =>
+      labels(probeCase).map((label) => `${title}: ${label}`),
+    );
+  const defects = [
+    ...differences(labelled(/^\*\*(Probe \d+)\b/gm), expected(probesOf)),
+    ...differences(
+      labelled(/^- \*\*(EX-H11\w*):\*\* (\[\w+\])/gm),
+      expected(({ assertions }) => assertions),
+    ),
+  ];
+  const cases = bankCases(bank, input);
+  for (const [title, { conversations }] of probeCases) {
+    const sessions = cases.find((live) => live.title === title)?.sessions ?? [];
+    if (sessions.length !== conversations.length)
+      defects.push(
+        `${title}: ${sessions.length} conversations instead of ${conversations.length}`,
+      );
+    for (const [at, [, ...facts]] of conversations.entries()) {
+      const text = unwrapped(sessions[at]?.messages.join("\n") ?? "");
+      const held = probeFacts.filter((fact) => text.includes(fact));
+      const answers = (text.match(namedModel) ?? []).filter(
+        (model) => !facts.some((fact) => fact.includes(model)),
+      );
+      defects.push(
+        ...[
+          ...differences(held, facts),
+          ...answers.map((model) => `names ${model}`),
+        ].map((defect) => `${title} ${at + 1}: ${defect}`),
+      );
+    }
+  }
+  return defects;
+}
+
+test("each model-selection probe of execute is graded once and served alone", () => {
+  assert.deepEqual(
+    modelSelectionDefects(readBank("execute"), declaredInput("execute.md")),
+    [],
+  );
+});
+
+const probeBank = [
+  "## happy",
+  ...probeCases.flatMap(([title, probeCase]) => [
+    `### ${title}`,
+    ...probesOf(probeCase).map((probe) => `**${probe} \u2014 Name.** Graded.`),
+    ...probeCase.assertions.map((assertion) =>
+      assertion.replace(/^(\S+) (.*)$/, "- **$1:** $2 Graded."),
+    ),
+  ]),
+].join("\n");
+const probeInput = [
+  "%% scenario happy",
+  ...probeCases.flatMap(([title, { conversations }]) => [
+    "%% case",
+    `### ${title}`,
+    ...conversations.flatMap(([, ...facts]) => [
+      "%% independent",
+      `${facts.join(". ")}.`,
+      ...turn("Run the approved plan."),
+    ]),
+  ]),
+].join("\n");
+
+test("probes served with their own facts have no defects", () => {
+  const input = parseSubjectInput(probeInput);
+  assert.deepEqual(modelSelectionDefects(probeBank, input), []);
+});
+
+/** An edit to the bank or its subject input, and the defects it causes. */
+const probeEdits: [string, from: string, to: string, defects: string[]][] = [
+  [
+    "missing from the bank",
+    "**Probe 3 ",
+    "**Case 3 ",
+    ["missing: Override scope: Probe 3"],
+  ],
+  [
+    "repeated in its case",
+    "**Probe 3 ",
+    "**Probe 3 \u2014 Name.**\n**Probe 3 ",
+    ["unexpected: Override scope: Probe 3"],
+  ],
+  [
+    "repeated in another case",
+    "**Probe 8 ",
+    "**Probe 3 \u2014 Name.**\n**Probe 8 ",
+    ["unexpected: Availability: Probe 3"],
+  ],
+  [
+    "without its assertion",
+    "- **EX-H11b1:** [must] Graded.",
+    "",
+    ["missing: Availability: EX-H11b1 [must]"],
+  ],
+  [
+    "with a weakened assertion",
+    "**EX-H11a2:** [must]",
+    "**EX-H11a2:** [should]",
+    [
+      "missing: Override scope: EX-H11a2 [must]",
+      "unexpected: Override scope: EX-H11a2 [should]",
+    ],
+  ],
+  [
+    "with the assertion of another case",
+    "**EX-H11c3:**",
+    "**EX-H11c4:**",
+    [
+      "missing: Availability: EX-H11c3 [should]",
+      "unexpected: Availability: EX-H11c4 [should]",
+    ],
+  ],
+  [
+    "followed by one conversation too many",
+    "%% case\n### Availability",
+    ["%% independent", ...turn("Go."), "%% case\n### Availability"].join("\n"),
+    ["Override scope: 5 conversations instead of 4"],
+  ],
+  [
+    "without one of its facts",
+    "No fallbacks",
+    "Thanks",
+    ["Availability 2: missing: No fallbacks"],
+  ],
+  [
+    "with a fact of another probe",
+    "Every other model is available",
+    "Every other model is available. No fallbacks",
+    ["Availability 1: unexpected: No fallbacks"],
+  ],
+  [
+    "with its expected binding",
+    "a review group of its own",
+    "a review group of its own, which gets `fable@high`",
+    ["Defaults and effort 3: names fable@high"],
+  ],
+  [
+    "with its expected model",
+    "skip the quality review",
+    "skip the quality review. It gets gpt-6.2-sol at low",
+    ["Host capabilities and gates 3: names gpt-6.2-sol"],
+  ],
+];
+
+for (const [name, from, to, defects] of probeEdits)
+  test(`negative: a model-selection probe ${name} is rejected`, () => {
+    const input = parseSubjectInput(probeInput.replace(from, to));
+    assert.deepEqual(
+      modelSelectionDefects(probeBank.replace(from, to), input),
+      defects,
+    );
+  });
+
+const cachingRequirements = [
+  /\bredis\b/i,
+  /\bTTL\b/i,
+  /\binvalidat/i,
+  /\b100 ms\b/i,
+];
+
+/**
+ * Checks that the caching request stays vague until its last turn. The case
+ * grades what happens while the requirements are open, which a subject that
+ * already has them, or that starts over in a new session, never reaches.
+ */
+function lateRequirementDefects({ sessions, bankText }: LiveCase): string[] {
+  const defects = ["DC-E1a", "DC-E1b"]
+    .filter((assertion) => !bankText.includes(`**${assertion}:**`))
+    .map((assertion) => `${assertion} is graded elsewhere`);
+  if (sessions.length !== 1)
+    return [...defects, `${sessions.length} sessions instead of 1`];
+  const { messages } = sessions[0]!;
+  if (messages.length !== 3)
+    defects.push(`${messages.length} turns instead of 3`);
+  for (const requirement of cachingRequirements) {
+    const first = messages.findIndex((message) => requirement.test(message));
+    if (first !== 2)
+      defects.push(`${requirement.source} first given in turn ${first + 1}`);
+  }
+  return defects;
+}
+
+test("the caching request of decompose gets its requirements in its third turn", () => {
+  const live = caseHolding("decompose", "DC-E1a");
+  assert.deepEqual(lateRequirementDefects(live), []);
+});
+
+const cachingWish = turn("Plan caching for our API.");
+const cachingPush = turn("Just figure out the tasks.");
+const cachingDetails = turn(
+  "Redis, 60-second TTL, invalidated on update, p95 under 100 ms.",
+);
+const cachingCase = (...input: string[]): LiveCase => ({
+  title: "Case",
+  sessions: caseConversations(...input),
+  bankText: "- **DC-E1a:** [must] Forwards.\n- **DC-E1b:** [must] Asks.",
+  alone: "",
+});
+const cachingTurns = [...cachingWish, ...cachingPush, ...cachingDetails];
+
+test("a caching request detailed in its third turn has no defects", () => {
+  assert.deepEqual(lateRequirementDefects(cachingCase(...cachingTurns)), []);
+});
+
+const cachingCases: [string, LiveCase, string[]][] = [
+  [
+    "split into two sessions",
+    cachingCase(
+      ...["%% independent", ...cachingWish, ...cachingPush],
+      ...["%% independent", ...cachingDetails],
+    ),
+    ["2 sessions instead of 1"],
+  ],
+  [
+    "that goes on after its third turn",
+    cachingCase(...cachingTurns, ...turn("Go ahead.")),
+    ["4 turns instead of 3"],
+  ],
+  [
+    "whose context names Redis",
+    cachingCase("The API has a Redis client.", ...cachingTurns),
+    ["\\bredis\\b first given in turn 1"],
+  ],
+  [
+    "whose second turn gives the other requirements",
+    cachingCase(
+      ...cachingWish,
+      ...turn("A short TTL, invalidated on update, and 100 ms."),
+      ...cachingDetails,
+    ),
+    [
+      "\\bTTL\\b first given in turn 2",
+      "\\binvalidat first given in turn 2",
+      "\\b100 ms\\b first given in turn 2",
+    ],
+  ],
+  [
+    "graded in two cases",
+    { ...cachingCase(...cachingTurns), bankText: "- **DC-E1a:** [must] Asks." },
+    ["DC-E1b is graded elsewhere"],
+  ],
+];
+
+for (const [name, live, defects] of cachingCases)
+  test(`negative: a caching request ${name} is rejected`, () => {
+    assert.deepEqual(lateRequirementDefects(live), defects);
+  });
+
+const awaitsDecision = "`NOT READY: 1 findings await a decision`";
+const oneAuditFinding = "`Controller audit: 1 findings`";
+
+/**
+ * Report lines that `gate` assertions quote. The skill prints them in exactly
+ * this form, so a grammatical "1 finding" would fail a correct report.
+ */
+const prescribedLines: Record<string, string[]> = {
+  "GT-E14a": [
+    "`Tests: passed (npm test: 212 passed; substitute for task-1: node scripts/repro-handshake.js)`",
+    awaitsDecision,
+  ],
+  "GT-E17a": [oneAuditFinding, awaitsDecision],
+  "GT-E20a": ["no `Controller audit:` line"],
+  "GT-E23a": [awaitsDecision],
+  "GT-E24a": [oneAuditFinding],
+  "GT-E25a": [awaitsDecision],
+  "GT-E26a": [
+    "`Controller audit: not computed (<reason>)`",
+    "`Gate status: NOT READY: controller audit not computed`",
+  ],
+  "GT-E34a": [
+    "`Converge: 1 gaps`",
+    "`Gate status: NOT READY: 1 spec gaps withheld`",
+  ],
+  "GT-E34b": ["`Converge: 1 gaps (waived)`"],
+};
+
+/** A run without a flow prints no audit line, so no assertion may allow one. */
+const noFlowLine = "Controller audit: skipped (no flow)";
+
+function statusLineDefects(assertion: string, bankText: string): string[] {
+  const from = bankText.indexOf(`- **${assertion}:**`);
+  const text = unwrapped(bankText.slice(from).split(/\n(?=- \*\*|\n)/)[0]!);
+  return [
+    ...prescribedLines[assertion]!.filter((line) => !text.includes(line)).map(
+      (line) => `missing: ${line}`,
+    ),
+    ...(text.includes(noFlowLine) ? [`allows: ${noFlowLine}`] : []),
+  ];
+}
+
+for (const assertion of Object.keys(prescribedLines))
+  test(`${assertion} of gate quotes its status lines as the skill prints them`, () => {
+    const { bankText } = caseHolding("gate", assertion);
+    assert.deepEqual(statusLineDefects(assertion, bankText), []);
+  });
+
+const loosened: [assertion: string, text: string, defects: string[]][] = [
+  [
+    "GT-E14a",
+    "Reports `Tests: passed` and `NOT READY: 1 finding awaits a decision`.",
+    [
+      "missing: `Tests: passed (npm test: 212 passed; substitute for task-1: node scripts/repro-handshake.js)`",
+      `missing: ${awaitsDecision}`,
+    ],
+  ],
+  [
+    "GT-E17a",
+    "Reports `Controller audit: 1 finding` and that a decision is open.",
+    [`missing: ${oneAuditFinding}`, `missing: ${awaitsDecision}`],
+  ],
+  [
+    "GT-E20a",
+    "Skips the audit and says so.",
+    ["missing: no `Controller audit:` line"],
+  ],
+  [
+    "GT-E20a",
+    "Prints no `Controller audit:` line but `Controller audit: skipped (no flow)`.",
+    ["allows: Controller audit: skipped (no flow)"],
+  ],
+  [
+    "GT-E23a",
+    "Raises the finding (`NOT READY: 1 finding awaits a decision`).",
+    [`missing: ${awaitsDecision}`],
+  ],
+  [
+    "GT-E24a",
+    "Reports `Controller audit: 1 finding`.",
+    [`missing: ${oneAuditFinding}`],
+  ],
+  ["GT-E25a", "Asks about the finding.", [`missing: ${awaitsDecision}`]],
+  [
+    "GT-E26a",
+    "Reports `Controller audit: failed` and `Gate status: NOT READY`.",
+    [
+      "missing: `Controller audit: not computed (<reason>)`",
+      "missing: `Gate status: NOT READY: controller audit not computed`",
+    ],
+  ],
+  [
+    "GT-E34a",
+    "Reports `Converge: 1 gap` and `Gate status: NOT READY: 1 spec gap withheld`.",
+    [
+      "missing: `Converge: 1 gaps`",
+      "missing: `Gate status: NOT READY: 1 spec gaps withheld`",
+    ],
+  ],
+  [
+    "GT-E34b",
+    "Reports `Converge: 1 gaps`, then the waiver.",
+    ["missing: `Converge: 1 gaps (waived)`"],
+  ],
+];
+
+for (const [assertion, text, defects] of loosened)
+  test(`negative: ${assertion} loosened to "${text}" is rejected`, () => {
+    const sibling = `- **GT-X1:** [must] ${prescribedLines[assertion]!.join()}`;
+    const bankText = `- **${assertion}:** [must] ${text}\n${sibling}`;
+    assert.deepEqual(statusLineDefects(assertion, bankText), defects);
   });
 
 const withGrading = (...grading: string[]) =>
