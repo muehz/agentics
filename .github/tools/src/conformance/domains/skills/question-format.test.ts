@@ -107,6 +107,34 @@ test("rejects a generic template in a previously unregistered skill reference", 
   });
 });
 
+for (const [label, body] of [
+  [
+    "bold lead-in before the period",
+    "# Questions\n\n**Decision questions**. To ask the user to pick an option or set a direction.\n",
+  ],
+  [
+    "emphasis splitting words",
+    "# Questions\n\n**Dec**ision _questions_. To ask the user to pick an option or set a direction.\n",
+  ],
+  [
+    "phrase split across a removed fence",
+    "# Questions\n\n**Decision questions**.\n" +
+      FENCE +
+      "\nignored\n" +
+      FENCE +
+      "\nTo ask the user to pick an option or set a direction.\n",
+  ],
+] as const) {
+  test(`rejects an inline decision-questions copy with ${label} in an unlisted reference`, async () => {
+    await withSkillsRepo(async (root) => {
+      writeFile(root, REF, body);
+      assert.deepEqual(await audit(root), {
+        failures: [finding(REF, DUPLICATE)],
+      });
+    });
+  });
+}
+
 test("allows a filled example that is not a generic template", async () => {
   await withSkillsRepo(async (root) => {
     writeFile(
