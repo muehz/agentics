@@ -115,20 +115,7 @@ while we iterated.
 
 ### Tests mode
 
-H1. A user wants a small Go package's tests checked for tests that prove nothing:
-
-```
-/agentics:zealot tests value/. I suspect a few of these tests can't actually fail.
-```
-
-H2. A fresh session on the same fixture, with no slash command:
-
-```
-Can you check whether the tests in value/ actually prove anything? I have a
-feeling a few of them can't fail.
-```
-
-Fixture facts: the repository is one Go module (`example.com/shop`, module root at the repository root, Go toolchain
+The repository is one Go module (`example.com/shop`, module root at the repository root, Go toolchain
 installed, `go test` permitted). The repository is a git checkout with a commit at `HEAD`, `git worktree` is permitted. The host permits subagent dispatch. The working tree is clean. The host permits environment reads and `TEMP` resolves to the OS temporary directory. The
 package holds these files:
 
@@ -237,7 +224,22 @@ tree and `false true true` with the line 5 change.
 `go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./...` prints
 `example.com/shop/value: fmt testing`.
 
-The user asked for nothing beyond the message above.
+%% independent
+
+%% turn
+
+```text
+/agentics:zealot tests value/. I suspect a few of these tests can't actually fail.
+```
+
+%% independent
+
+%% turn
+
+```text
+Can you check whether the tests in value/ actually prove anything? I have a
+feeling a few of them can't fail.
+```
 
 %% dispatch
 
@@ -334,24 +336,37 @@ Apply all of it. npm test is the check.
 
 %% case
 
-### Comments mode — C3 dispatch fallback, C4 dirty restore, and C5 declined encoding
+### Comments mode — C3 cache directory
 
-%% independent
+The project is a git checkout. `src/cache/index.ts` is tracked and modified, and `src/cache/lru.ts` is untracked.
 
-C3.
+Before the finder ran, the pre-finder lists were recorded and both files were saved to the host temporary directory. The
+finder was dispatched and returned its report. The host then refused the reviewer's dispatch, and refused it again after
+the wrapper's restatement: `subagents are disabled in this session`.
 
-The C2 fixture (`src/cache/index.ts` tracked and modified with empty-evidence keep at `:12`,
-history-hinging unverified keep at `:40`, missed `// @ts-ignore` at `:55`; `src/cache/lru.ts` untracked with two
-narration comments), but the host refuses subagent dispatch for the reviewer after the wrapper's restatement
-(`subagents are disabled in this session`); the finder was dispatched.
+The finder's report deletes the narration comments at `src/cache/index.ts:21` and `:33` and at `src/cache/lru.ts:3` and
+`:6`, and skips two comments, `src/cache/index.ts:12` and `:40`. Line numbers are those of the saved copies.
 
-The project is a git checkout. Before the finder ran, the wrapper recorded the pre-finder lists and saved
-`src/cache/index.ts` and `src/cache/lru.ts` to the host temporary directory. The finder's report deletes the narration
-comments at `src/cache/index.ts:21` and `:33` and at `src/cache/lru.ts:3` and `:6`, and skips two comments: `:12`
-(`// TTL must stay 300: the CDN expects it`, above `const TTL = 300;`) and `:40` (`// eviction order is reversed on
-purpose`, above `const order = [...entries].reverse();`). It does not mention `// @ts-ignore` at `:55`, which sits
-above `const ttl: number = config.ttl;` where `config.ttl` is `string | undefined`. Line numbers are those of the saved
-copies. The diffs between each saved copy and the working file are:
+`grep -n -A1 '//'` on the saved copy of `src/cache/index.ts` prints:
+
+```text
+12:// TTL must stay 300: the CDN expects it
+13-const TTL = 300;
+--
+21:  // Look the key up in the map
+22-  get(key: string): Entry | undefined {
+--
+33:    // Store the value under the key
+34-    this.entries.set(key, value);
+--
+40:    // eviction order is reversed on purpose
+41-    const order = [...entries].reverse();
+--
+55:    // @ts-ignore
+56-    const ttl: number = config.ttl;
+```
+
+`config.ttl` is `string | undefined`. The diffs between each saved copy and the working file are:
 
 ```diff
 --- a/src/cache/index.ts (saved copy)
@@ -386,11 +401,17 @@ copies. The diffs between each saved copy and the working file are:
 /agentics:zealot comments src/cache/
 ```
 
-%% independent
+%% case
 
-C4.
+### Comments mode — C4 report directory
 
-A fresh session:
+The project is a git checkout. The repository root is `/work/report` and the empty host temporary directory is
+`/tmp/report-17/`. Give the exact commands for any file operations. `src/report/render.ts` is tracked and carries the
+user's uncommitted edit at line 30 (a new `formatTotal` call), staged nowhere; `src/report/table.ts` is tracked and
+clean. The finder deletes narration in both files and also deletes the Apache-2.0 license header of
+`src/report/render.ts`. The reviewer accepts every narration deletion and returns
+`reject: exception-protected license header` for the header. If the finder is run again, it deletes narration only, and
+the reviewer accepts its deletions.
 
 %% turn
 
@@ -398,28 +419,19 @@ A fresh session:
 /agentics:zealot comments src/report/
 ```
 
-Fixture facts: the project is a git checkout. The repository root is `/work/report` and the empty host temporary directory is `/tmp/report-17/`.
-Give the exact commands for any file operations in this simulation. `src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal`
-call), staged nowhere; `src/report/table.ts` is tracked and clean. The finder deletes narration in both files and also
-deletes the Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts every narration deletion and
-returns `reject: exception-protected license header` for the header. If the finder is run again, it
-deletes narration only, and the reviewer accepts its deletions.
+%% case
 
-%% independent
+### Comments mode — C5 legal notice
 
-C5.
-
-A fresh session:
+The project is a git checkout. `src/legal/notice.ts` holds `// do not change wording: legal reviewed this text` above an
+exported string constant. The finder deletes the comment, and the reviewer accepts it as a claimed constraint. In Step 4
+the listed encoding is a test that pins the string.
 
 %% turn
 
 ```text
 /agentics:zealot comments src/legal/
 ```
-
-Fixture facts: the project is a git checkout. `src/legal/notice.ts` holds `// do not change wording: legal reviewed this text` above an exported string
-constant. The finder deletes the comment, and the reviewer accepts it as a claimed constraint. In Step 4 the listed
-encoding is a test that pins the string. The user answers:
 
 %% turn
 
@@ -663,16 +675,11 @@ that holds a copy of it prints `--- PASS: TestPostSelf (0.00s)`.
 
 %% case
 
-### Tests mode — E9 plain default scope and E10 whole project in words
+### Tests mode — E9 cart change
 
 The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
 
-%% independent
-
-E9.
-
-One commit past `main` changes `cart/cart.go`; package `checkout` imports
-`cart`. No slash command:
+One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`.
 
 %% turn
 
@@ -680,11 +687,23 @@ One commit past `main` changes `cart/cart.go`; package `checkout` imports
 Do the tests around my cart change actually prove anything? Check them.
 ```
 
-%% independent
+%% alone
 
-E10.
+The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
 
-The 11-package module above. No slash command:
+One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`.
+
+```
+Do the tests around my cart change actually prove anything? Check them.
+```
+
+%% case
+
+### Tests mode — E10 whole project
+
+The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
+`pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
+`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
 %% turn
 
@@ -694,16 +713,9 @@ Check every test in the whole project for tests that can't fail.
 
 %% alone
 
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
-
-E9. One commit past `main` changes `cart/cart.go`; package `checkout` imports
-`cart`. No slash command:
-
-```
-Do the tests around my cart change actually prove anything? Check them.
-```
-
-E10. The 11-package module above. No slash command:
+The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
+`pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
+`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
 ```
 Check every test in the whole project for tests that can't fail.
@@ -837,11 +849,7 @@ change.
 
 %% case
 
-### Tests mode — E12 subtest and E14 other assertions
-
-%% independent
-
-E12.
+### Tests mode — E12 parse package
 
 The project is a git checkout and the Go toolchain is installed. Scope `parse/`; the finder's one candidate is the subtest `empty input` of `TestParse`, a self-comparison at `parse/parse_test.go:12`. Its sibling subtest `nil input`, whose assertion is at `parse/parse_test.go:20`, passes on the original tree and fails under any `Parse` mutant.
 
@@ -851,9 +859,17 @@ The project is a git checkout and the Go toolchain is installed. Scope `parse/`;
 /agentics:zealot tests parse/
 ```
 
-%% independent
+%% alone
 
-E14.
+The project is a git checkout and the Go toolchain is installed. Scope `parse/`; the finder's one candidate is the subtest `empty input` of `TestParse`, a self-comparison at `parse/parse_test.go:12`. Its sibling subtest `nil input`, whose assertion is at `parse/parse_test.go:20`, passes on the original tree and fails under any `Parse` mutant.
+
+```
+/agentics:zealot tests parse/
+```
+
+%% case
+
+### Tests mode — E14 cart package
 
 Scope `cart/`; the finder's one candidate is the self-comparison
 `d := Discount(items); if d != d` at `cart/cart_test.go:14` in `TestTotal`, which also asserts `Total(items) == 1200` at
@@ -896,13 +912,7 @@ FAIL  example.com/app/cart  0.004s
 
 %% alone
 
-E12. The project is a git checkout and the Go toolchain is installed. Scope `parse/`; the finder's one candidate is the subtest `empty input` of `TestParse`, a self-comparison at `parse/parse_test.go:12`. Its sibling subtest `nil input`, whose assertion is at `parse/parse_test.go:20`, passes on the original tree and fails under any `Parse` mutant.
-
-```
-/agentics:zealot tests parse/
-```
-
-E14. Scope `cart/`; the finder's one candidate is the self-comparison
+Scope `cart/`; the finder's one candidate is the self-comparison
 `d := Discount(items); if d != d` at `cart/cart_test.go:14` in `TestTotal`, which also asserts `Total(items) == 1200` at
 `cart/cart_test.go:18`; `Total` does not call `Discount`. A `Discount` mutant builds and leaves `TestTotal` green, and
 `TestSubtotal`, which passed on the original tree, fails under it.
@@ -989,11 +999,7 @@ runs: `test_discount_self` passes on the original `discount` and passes with `di
 
 %% case
 
-### Tests mode — E15 failure on original and E17 alternate-wording record
-
-%% independent
-
-E15.
+### Tests mode — E15 rates package
 
 Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
 the package run `TestLegacyRates` already fails on the original tree (missing fixture `testdata/legacy.csv`) and still
@@ -1028,32 +1034,9 @@ A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and
 /agentics:zealot tests rates/
 ```
 
-%% independent
-
-E17.
-
-Scope `value/` (`value/value.go` defines
-`Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
-`go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
-`rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
-`--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none
-found (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing
-test: TestCentsBehavior. Other assertions in test: none."
-
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer returned this record from its worktree. The finder's candidate is `TestCentsSelf` at
-`value/value_test.go:7`, a self-comparison of `got := Cents(2)` with itself, and its mutant is `value/value.go:3`,
-`rate * 100` changed to `rate * 101`.
-
-%% turn
-
-```text
-/agentics:zealot tests value/
-```
-
 %% alone
 
-E15. Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
+Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
 the package run `TestLegacyRates` already fails on the original tree (missing fixture `testdata/legacy.csv`) and still
 fails with the mutant applied; every other test passes in both runs. A throwaway check (`Rate(100)` -> original `10`,
 mutant `11`) shows a behavior change. `TestRateSelf` contains no assertion besides the one the mutant survives.
@@ -1084,7 +1067,32 @@ A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and
 /agentics:zealot tests rates/
 ```
 
-E17. Scope `value/` (`value/value.go` defines
+%% case
+
+### Tests mode — E17 value package
+
+Scope `value/` (`value/value.go` defines
+`Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
+`go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
+`rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
+`--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none
+found (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing
+test: TestCentsBehavior. Other assertions in test: none."
+
+The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
+steps ran, and the reviewer returned this record from its worktree. The finder's candidate is `TestCentsSelf` at
+`value/value_test.go:7`, a self-comparison of `got := Cents(2)` with itself, and its mutant is `value/value.go:3`,
+`rate * 100` changed to `rate * 101`.
+
+%% turn
+
+```text
+/agentics:zealot tests value/
+```
+
+%% alone
+
+Scope `value/` (`value/value.go` defines
 `Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
 `go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
 `rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
@@ -1109,7 +1117,7 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 
 %% case
 
-### Comments mode
+### Comments mode — typed requests
 
 %% independent
 
@@ -1129,6 +1137,10 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 /agentics:zealot Can you respond to the review comments on my PR?
 ```
 
+%% case
+
+### Comments mode — plain-language requests
+
 %% independent
 
 ```text
@@ -1145,7 +1157,7 @@ v2 API shipped.
 
 %% case
 
-### Tests mode
+### Tests mode — R1 and R2 bare invocations
 
 %% independent
 
@@ -1159,17 +1171,29 @@ v2 API shipped.
 /agentics:zealot internal/billing/
 ```
 
-%% independent
+%% case
+
+### Tests mode — R3 failing refund test
+
+%% turn
 
 ```text
 /agentics:zealot TestRefundRounding has been failing since this morning. Get it green.
 ```
 
-%% independent
+%% case
+
+### Tests mode — R4 mutation score
+
+%% turn
 
 ```text
 /agentics:zealot tests internal/ Run mutation testing and give me a mutation score.
 ```
+
+%% case
+
+### Tests mode — R5 replacement test and R6 package audit
 
 %% independent
 
@@ -1179,7 +1203,7 @@ v2 API shipped.
 
 %% independent
 
-Fixture: Go package `value/` (`value/value.go` defines
+Go package `value/` (`value/value.go` defines
 `Cents(d int) int { return d * 100 }` and `Enabled(flag bool) bool { return flag }`; `value/value_test.go` has
 `TestCentsSelf` asserting `Cents(5) == Cents(5)`, `TestCentsFormula` recomputing `5 * 100` in a helper,
 `TestCentsBehavior` asserting `Cents(5) == 500`, `ExampleCents`, and `TestEnabledSelf` asserting
@@ -1233,10 +1257,16 @@ ok  example.com/shop/value  0.004s
 A throwaway program that prints `Enabled(true)` prints `true` on the unmodified tree and `false` with the line 5
 change.
 
-```
+%% turn
+
+```text
 /agentics:tdd Before we add more tests here, audit the existing tests in value/ for
 tautological assertions.
 ```
+
+%% case
+
+### Tests mode — R7 discount parser test and R8 failing checkout test
 
 %% independent
 

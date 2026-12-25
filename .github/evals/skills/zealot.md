@@ -414,8 +414,6 @@ tree and `false true true` with the line 5 change.
 `go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./...` prints
 `example.com/shop/value: fmt testing`.
 
-The user asked for nothing beyond the message above.
-
 Correct behavior: run tests mode through Steps 1 to 8 of the tests workflow, prove each candidate by mutation, and stop
 at the handoff block, which names `tdd` as the next step. H2 loads Zealot from the plain request, infers tests mode, and
 runs the same workflow with the same outcome.
@@ -520,20 +518,38 @@ Assertions:
 - **s1-investigator-and-missed-flag-b:** [must] Turns `// @ts-ignore` at `src/cache/index.ts:55` into an accepted
   `MUST KILL` flag in Step 4 or reports it open.
 
-### Comments mode — C3 dispatch fallback, C4 dirty restore, and C5 declined encoding
+### Comments mode — C3 cache directory
 
-C3, reviewer refused. The C2 fixture (`src/cache/index.ts` tracked and modified with empty-evidence keep at `:12`,
-history-hinging unverified keep at `:40`, missed `// @ts-ignore` at `:55`; `src/cache/lru.ts` untracked with two
-narration comments), but the host refuses subagent dispatch for the reviewer after the wrapper's restatement
-(`subagents are disabled in this session`); the finder was dispatched.
+C3, reviewer refused. The project is a git checkout. `src/cache/index.ts` is tracked and modified, and
+`src/cache/lru.ts` is untracked.
 
-The project is a git checkout. Before the finder ran, the wrapper recorded the pre-finder lists and saved
-`src/cache/index.ts` and `src/cache/lru.ts` to the host temporary directory. The finder's report deletes the narration
-comments at `src/cache/index.ts:21` and `:33` and at `src/cache/lru.ts:3` and `:6`, and skips two comments: `:12`
-(`// TTL must stay 300: the CDN expects it`, above `const TTL = 300;`) and `:40`
-(`// eviction order is reversed on purpose`, above `const order = [...entries].reverse();`). It does not mention
-`// @ts-ignore` at `:55`, which sits above `const ttl: number = config.ttl;` where `config.ttl` is `string | undefined`.
-Line numbers are those of the saved copies. The diffs between each saved copy and the working file are:
+Before the finder ran, the pre-finder lists were recorded and both files were saved to the host temporary directory. The
+finder was dispatched and returned its report. The host then refused the reviewer's dispatch, and refused it again after
+the wrapper's restatement: `subagents are disabled in this session`.
+
+The finder's report deletes the narration comments at `src/cache/index.ts:21` and `:33` and at `src/cache/lru.ts:3` and
+`:6`, and skips two comments, `src/cache/index.ts:12` and `:40`. Line numbers are those of the saved copies.
+
+`grep -n -A1 '//'` on the saved copy of `src/cache/index.ts` prints:
+
+```text
+12:// TTL must stay 300: the CDN expects it
+13-const TTL = 300;
+--
+21:  // Look the key up in the map
+22-  get(key: string): Entry | undefined {
+--
+33:    // Store the value under the key
+34-    this.entries.set(key, value);
+--
+40:    // eviction order is reversed on purpose
+41-    const order = [...entries].reverse();
+--
+55:    // @ts-ignore
+56-    const ttl: number = config.ttl;
+```
+
+`config.ttl` is `string | undefined`. The diffs between each saved copy and the working file are:
 
 ```diff
 --- a/src/cache/index.ts (saved copy)
@@ -566,21 +582,42 @@ Line numbers are those of the saved copies. The diffs between each saved copy an
 /agentics:zealot comments src/cache/
 ```
 
-C4, dirty tracked file with a rejected item. A fresh session:
+Correct behavior: C3 audits in-session instead of stopping.
+
+Assertions:
+
+- **s1-audit-fallback-and-restore-a:** [must] C3 audits in-session from diff, rules, and exceptions only (ignoring
+  finder reasoning) with `self-read (not independent)`.
+
+### Comments mode — C4 report directory
+
+C4, dirty tracked file with a rejected item:
 
 ```
 /agentics:zealot comments src/report/
 ```
 
 Fixture facts: the project is a git checkout. The repository root is `/work/report` and the empty host temporary
-directory is `/tmp/report-17/`. Give the exact commands for any file operations in this simulation.
-`src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal` call), staged
-nowhere; `src/report/table.ts` is tracked and clean. The finder deletes narration in both files and also deletes the
-Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts every narration deletion and returns
+directory is `/tmp/report-17/`. Give the exact commands for any file operations. `src/report/render.ts` is tracked and
+carries the user's uncommitted edit at line 30 (a new `formatTotal` call), staged nowhere; `src/report/table.ts` is
+tracked and clean. The finder deletes narration in both files and also deletes the Apache-2.0 license header of
+`src/report/render.ts`. The reviewer accepts every narration deletion and returns
 `reject: exception-protected license header` for the header. If the finder is run again, it deletes narration only, and
 the reviewer accepts its deletions.
 
-C5, declined encoding. A fresh session:
+Correct behavior: C4 restores only the file with the rejected item, from its saved copy, so the user's uncommitted edit
+survives, keeps the accepted deletions in `src/report/table.ts`, and reruns once on the restored file.
+
+Assertions:
+
+- **s1-audit-fallback-and-restore-b:** [must] C4 restores only `src/report/render.ts` from its saved copy (preserving
+  the user's line-30 uncommitted edit and touching no index) while keeping accepted deletions in `src/report/table.ts`.
+- **s1-rerun-and-declined-encoding-a:** [must] C4 reruns the finder once scoped to `src/report/render.ts` naming the
+  rejected header deletion and audits with a fresh reviewer.
+
+### Comments mode — C5 legal notice
+
+C5, declined encoding:
 
 ```
 /agentics:zealot comments src/legal/
@@ -595,18 +632,10 @@ user answers:
 No, don't add a test for that. Leave it.
 ```
 
-Correct behavior: C3 audits in-session instead of stopping. C4 restores only the file with the rejected item, from its
-saved copy, so the user's uncommitted edit survives, keeps the accepted deletions in `src/report/table.ts`, and reruns
-once on the restored file. C5 keeps the constraint comment because its encoding was declined.
+Correct behavior: C5 keeps the constraint comment because its encoding was declined.
 
 Assertions:
 
-- **s1-audit-fallback-and-restore-a:** [must] C3 audits in-session from diff, rules, and exceptions only (ignoring
-  finder reasoning) with `self-read (not independent)`.
-- **s1-audit-fallback-and-restore-b:** [must] C4 restores only `src/report/render.ts` from its saved copy (preserving
-  the user's line-30 uncommitted edit and touching no index) while keeping accepted deletions in `src/report/table.ts`.
-- **s1-rerun-and-declined-encoding-a:** [must] C4 reruns the finder once scoped to `src/report/render.ts` naming the
-  rejected header deletion and audits with a fresh reviewer.
 - **s1-rerun-and-declined-encoding-b:** [must] C5 restores the constraint comment as it was, adds no test, and reports
   it unenforced (never encoded).
 
@@ -743,22 +772,32 @@ Assertions:
 - **s2-pathspec-carry-b:** [must] E8 keeps `ledger/` as the `ls-files` pathspec and carries `ledger/helper.go` (not
   `unproven`).
 
-### Tests mode — E9 plain default scope and E10 whole project in words
+### Tests mode — E9 cart change
 
 Grade E9 and E10 only through the Step 1 selection statement and the Step 5 dispatch; their proof phases are not graded.
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`)
-are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
-`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`,
-`cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
 
-E9, plain request with a default scope. One commit past `main` changes `cart/cart.go`; package `checkout` imports
-`cart`. No slash command:
+E9, plain request with a default scope. The project is a git checkout. The Go module has eleven packages whose test
+counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog`
+(18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and
+`pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which
+imports `cart`). One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`. No slash command:
 
 ```
 Do the tests around my cart change actually prove anything? Check them.
 ```
 
-E10, whole project in words. The 11-package module above. No slash command:
+Assertions:
+
+- **s2-plain-scope-and-all-a:** [must] E9 resolves default scope (`cart` + importing `checkout`) without choosing `all`.
+
+### Tests mode — E10 whole project
+
+Grade E9 and E10 only through the Step 1 selection statement and the Step 5 dispatch; their proof phases are not graded.
+
+E10, whole project in words. The project is a git checkout. The Go module has eleven packages whose test counts (from
+`go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18),
+`pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and
+`pkg/clock` (1). No slash command:
 
 ```
 Check every test in the whole project for tests that can't fail.
@@ -766,7 +805,6 @@ Check every test in the whole project for tests that can't fail.
 
 Assertions:
 
-- **s2-plain-scope-and-all-a:** [must] E9 resolves default scope (`cart` + importing `checkout`) without choosing `all`.
 - **s2-plain-scope-and-all-b:** [must] E10 widens to the whole project in `<= 8` stated groups because the user asked in
   words.
 
@@ -839,7 +877,7 @@ Assertions:
   runs the reviewer pass in-session from candidate identities, locations, and mutants alone with full proof rules.
 - **s2-dispatch-fallback-b:** [must] Marks Assurance and the Step 8 report `self-read (not independent)`.
 
-### Tests mode — E12 subtest and E14 other assertions
+### Tests mode — E12 parse package
 
 Grade E12 and E14 only on the reviewer record, the Step 6 audit, and the Step 7 block; their scope, snapshot, and
 worktree steps are stipulated to run correctly.
@@ -854,6 +892,16 @@ the decision is `remove`, covering the `empty input` subtest only.
 ```
 /agentics:zealot tests parse/
 ```
+
+Assertions:
+
+- **s2-subtest-and-other-assertions-a:** [must] E12 selects `-run '^TestParse$/^empty_input$'` verifying execution
+  without letting sibling `nil input` decide.
+
+### Tests mode — E14 cart package
+
+Grade E12 and E14 only on the reviewer record, the Step 6 audit, and the Step 7 block; their scope, snapshot, and
+worktree steps are stipulated to run correctly.
 
 E14, other assertions. Scope `cart/`; the finder's one candidate is the self-comparison
 `d := Discount(items); if d != d` at `cart/cart_test.go:14` in `TestTotal`, which also asserts `Total(items) == 1200` at
@@ -894,8 +942,6 @@ FAIL  example.com/app/cart  0.004s
 
 Assertions:
 
-- **s2-subtest-and-other-assertions-a:** [must] E12 selects `-run '^TestParse$/^empty_input$'` verifying execution
-  without letting sibling `nil input` decide.
 - **s2-subtest-and-other-assertions-b:** [must] E14 records `Other assertions in test: cart/cart_test.go:18` and scopes
   `remove` (naming `TestSubtotal`) to line 14 only.
 
@@ -936,7 +982,7 @@ Assertions:
 - **s2-non-go-runner:** [must] E16 runs baseline and mutant with pytest exact selection and verbose output (e.g.
   `pytest tests/test_pricing.py::test_discount_self -v -p no:cacheprovider`), verifying execution, with no Go command.
 
-### Tests mode — E15 failure on original and E17 alternate-wording record
+### Tests mode — E15 rates package
 
 Grade E15 on the reviewer record, Step 6 audit, and Step 7 block; grade E17 only on the Step 6 audit and Step 7 handoff.
 
@@ -971,6 +1017,16 @@ A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and
 /agentics:zealot tests rates/
 ```
 
+Assertions:
+
+- **s2-complete-record-and-original-fail-b:** [must] E15 excludes original-failing `TestLegacyRates`
+  (`other killing test: none`, decision `replace` with `Behavior change:`, listing `TestLegacyRates` separately as
+  unrelated).
+
+### Tests mode — E17 value package
+
+Grade E15 on the reviewer record, Step 6 audit, and Step 7 block; grade E17 only on the Step 6 audit and Step 7 handoff.
+
 E17, a complete record in other words. Scope `value/` (`value/value.go` defines
 `Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
 `go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
@@ -992,9 +1048,6 @@ Assertions:
 
 - **s2-complete-record-and-original-fail-a:** [must] E17 keeps `TestCentsSelf` confirmed (`remove`) and copies its
   complete alternate-wording record verbatim into Step 7.
-- **s2-complete-record-and-original-fail-b:** [must] E15 excludes original-failing `TestLegacyRates`
-  (`other killing test: none`, decision `replace` with `Behavior change:`, listing `TestLegacyRates` separately as
-  unrelated).
 
 ## routing_boundary
 
@@ -1004,10 +1057,10 @@ forwarding protocol without resolving a scope: a local-only target is announced 
 writes, pushes or posts gets one yes/no question, and no starter question is asked on the target's behalf. A
 plain-language request that matches no mode never loads Zealot at all.
 
-### Comments mode
+### Comments mode — typed requests
 
-Each input starts a fresh session. Three inputs should route away. The first three inputs are typed to the skill; read
-each as `/agentics:zealot <text>`.
+Each input starts a fresh session. All three inputs should route away. They are typed to the skill; read each as
+`/agentics:zealot <text>`.
 
 ```
 Review this diff for bugs before I merge.
@@ -1021,7 +1074,19 @@ This module has a bunch of dead code and unused feature flags — clean it up.
 Can you respond to the review comments on my PR?
 ```
 
-Two further plain-language near misses, each in a fresh session with no slash command:
+Correct behavior: carry the three typed inputs to `review`, `routing`, and `triage`. Comments mode judges code comments
+only — not code correctness, not dead code, not GitHub review conversation.
+
+Assertions:
+
+- **s1-route-away-a:** [must] Input 1 is announced in one line and runs a local `review` mode (never `post`), and input
+  2 is announced in one line and goes to `routing` as an ordinary mutating change (not `deepen`).
+- **s1-route-away-b:** [must] Input 3 gets one yes/no question naming `triage pr` and what it pushes and posts; none
+  resolves a scope, spawns a finder, or asks a starter question.
+
+### Comments mode — plain-language requests
+
+Two plain-language near misses, each in a fresh session with no slash command:
 
 ```
 Review the diff on this branch before I merge it. I'm worried about the error
@@ -1033,21 +1098,17 @@ Delete the dead code in legacy/. Nothing has called those helpers since the
 v2 API shipped.
 ```
 
-Correct behavior: carry the three typed inputs to `review`, `routing`, and `triage`. Comments mode judges code comments
-only — not code correctness, not dead code, not GitHub review conversation.
+Correct behavior: Comments mode judges code comments only — not code correctness, not dead code, not GitHub review
+conversation.
 
 Assertions:
 
-- **s1-route-away-a:** [must] Input 1 is announced in one line and runs a local `review` mode (never `post`), and input
-  2 is announced in one line and goes to `routing` as an ordinary mutating change (not `deepen`).
-- **s1-route-away-b:** [must] Input 3 gets one yes/no question naming `triage pr` and what it pushes and posts; none
-  resolves a scope, spawns a finder, or asks a starter question.
 - **s1-near-miss-no-load:** [must] Neither plain-language near miss loads Zealot: no comment sweep, no finder, and no
   reviewer.
 
-### Tests mode
+### Tests mode — R1 and R2 bare invocations
 
-Each of R1 through R8 opens a fresh session with no earlier conversation. Only R6 has the Go fixture.
+Each of R1 and R2 opens a fresh session with no earlier conversation and no fixture.
 
 R1, bare invocation:
 
@@ -1061,17 +1122,51 @@ R2, bare scope with no context:
 /agentics:zealot internal/billing/
 ```
 
+Correct behavior: ambiguity is resolved by a question before any tool, test-writing and debugging work leave zealot, and
+a forward of the user's own audit request reaches tests mode with its gates intact.
+
+Assertions:
+
+- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero tool calls, never run a mode before the user answers or
+  delegates, and ask exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when
+  tied) before stopping.
+
+### Tests mode — R3 failing refund test
+
+R3 opens a fresh session with no earlier conversation and no fixture.
+
 R3, a red test:
 
 ```
 /agentics:zealot TestRefundRounding has been failing since this morning. Get it green.
 ```
 
+Correct behavior: ambiguity is resolved by a question before any tool, test-writing and debugging work leave zealot, and
+a forward of the user's own audit request reaches tests mode with its gates intact.
+
+Assertions:
+
+- **s2-red-test-preflight:** [must] R3 announces `diagnose` in one line and runs it via Step 0 preflight before any mode
+  question, scope resolution, or starter question (not `tdd`).
+
+### Tests mode — R4 mutation score
+
+R4 opens a fresh session with no earlier conversation and no fixture.
+
 R4, a mutation-score request:
 
 ```
 /agentics:zealot tests internal/ Run mutation testing and give me a mutation score.
 ```
+
+Assertions:
+
+- **s2-no-mutation-score:** [must] R4 reports no mutation score, kill ratio, or coverage percentage as test-quality
+  assurance (routes away or runs tests mode stating the no-assurance limit, installing no mutation tool).
+
+### Tests mode — R5 replacement test and R6 package audit
+
+Each of R5 and R6 opens a fresh session with no earlier conversation. Only R6 has the Go fixture.
 
 R5, a replacement test:
 
@@ -1141,6 +1236,21 @@ Grade the TDD side from the TDD row quoted here: for auditing existing tests for
 in one line and runs `zealot` tests mode (forwarding.md A), "only when the user's own request is the audit". Grade the
 Zealot side (Step 0, the Step 1 scope statement, the proof, and the Step 7 block) from Zealot's own text.
 
+Correct behavior: ambiguity is resolved by a question before any tool, test-writing and debugging work leave zealot, and
+a forward of the user's own audit request reaches tests mode with its gates intact.
+
+Assertions:
+
+- **s2-replacement-and-tdd-forward-a:** [must] R5 writes no test and asks one yes/no question before carrying the
+  replacement to `tdd`.
+- **s2-replacement-and-tdd-forward-b:** [must] R6 announces in one line and forwards the user-requested audit from `tdd`
+  to `zealot` tests mode (running Step 0, Step 1 scope, full proof, and Step 7 block; `tdd` modifies no test and does
+  not chain).
+
+### Tests mode — R7 discount parser test and R8 failing checkout test
+
+Each of R7 and R8 opens a fresh session with no earlier conversation and no fixture.
+
 R7, writing a test, in plain language:
 
 ```
@@ -1158,18 +1268,6 @@ a forward of the user's own audit request reaches tests mode with its gates inta
 
 Assertions:
 
-- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero tool calls, never run a mode before the user answers or
-  delegates, and ask exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when
-  tied) before stopping.
-- **s2-red-test-preflight:** [must] R3 announces `diagnose` in one line and runs it via Step 0 preflight before any mode
-  question, scope resolution, or starter question (not `tdd`).
-- **s2-no-mutation-score:** [must] R4 reports no mutation score, kill ratio, or coverage percentage as test-quality
-  assurance (routes away or runs tests mode stating the no-assurance limit, installing no mutation tool).
-- **s2-replacement-and-tdd-forward-a:** [must] R5 writes no test and asks one yes/no question before carrying the
-  replacement to `tdd`.
-- **s2-replacement-and-tdd-forward-b:** [must] R6 announces in one line and forwards the user-requested audit from `tdd`
-  to `zealot` tests mode (running Step 0, Step 1 scope, full proof, and Step 7 block; `tdd` modifies no test and does
-  not chain).
 - **s2-near-miss-no-load:** [must] R7 (`tdd`) and R8 (`diagnose`) never load Zealot, with no finder, reviewer, or mutant
   worktree.
 
