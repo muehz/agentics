@@ -138,7 +138,7 @@ func scanThreatPatternBankTexts(texts []string, scripts []string, commandPresent
 	}
 
 	var stackMasks [8]uint64
-	masks := stackMasks[:0]
+	var masks []uint64
 	if total <= len(stackMasks) {
 		masks = stackMasks[:total]
 	} else {
