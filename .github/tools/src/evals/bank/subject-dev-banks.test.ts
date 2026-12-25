@@ -21,6 +21,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadLadder } from "../../conformance/domains/docs/ladder.ts";
 import { defaultSubScenarioChunkSize } from "../cycle/config.ts";
 import { servedSessions, type CaseSession } from "./sessions.ts";
 import { sliceBankSubScenarios } from "./structure.ts";
@@ -1148,9 +1149,22 @@ const probesOf = ({ conversations }: ProbeCase) => [
   ...new Set(conversations.map(([probe]) => `Probe ${probe}`)),
 ];
 
+const checkoutRoot = fileURLToPath(new URL("../../../../../", import.meta.url));
+const ladderModels = [
+  ...new Set([...loadLadder(checkoutRoot).surfaces.values()].flat()),
+];
+
+/**
+ * The last word of an identifier is the model's own name. The words before it
+ * name a vendor or a family, and "Claude" is also part of a surface's name.
+ */
+const modelNames = ladderModels.map((id) => id.match(/[a-z]+/gi)!.at(-1)!);
+
 /** A model, with its effort where the text gives both as one binding. */
-const namedModel =
-  /(?:[\w.]+-)*\b(?:astra|sol|luna|fable|opus|sonnet|haiku)\b(?:-\d+(?:\.\d+)*)?(?:@\w+)?/gi;
+const namedModel = new RegExp(
+  String.raw`(?:[\w.]+-)*\b(?:${modelNames.join("|")})\b(?:-\d+(?:\.\d+)*)?(?:@\w+)?`,
+  "gi",
+);
 
 /**
  * Checks that each model-selection probe is graded once, in its own case, and
@@ -1321,6 +1335,20 @@ for (const [name, from, to, defects] of probeEdits)
       modelSelectionDefects(probeBank.replace(from, to), input),
       defects,
     );
+  });
+
+for (const model of ladderModels)
+  test(`negative: a model-selection probe that gives away ${model} is rejected`, () => {
+    const fact = "Every other model is available";
+    const leak = `${model}@high`;
+    const input = parseSubjectInput(
+      probeInput.replace(fact, `${fact}. The first fallback is ${leak}`),
+    );
+    const label = "Availability 1: names ";
+    const [defect = "", ...others] = modelSelectionDefects(probeBank, input);
+    assert.deepEqual(others, []);
+    assert.ok(defect.startsWith(label), defect || "no defect");
+    assert.ok(leak.includes(defect.slice(label.length)), defect);
   });
 
 const cachingRequirements = [
