@@ -8,14 +8,30 @@ import { isNotExist } from "../platform/fs-error.ts";
 import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { dirTree, type Tree, type TreeKind } from "../repo/tree.ts";
 
-/** Mirror the packet reader's exact spelling policy, refusing even same-owner links. */
-export function digestLookup(tree: Tree) {
+function createDigestLookup(tree: Tree, cacheLeaves: boolean) {
   const directories = new Map<string, Map<string, string | null>>();
+  const verifiedKinds = new Map<string, TreeKind>();
   return (rel: string, required = false): TreeKind | undefined => {
+    if (cacheLeaves) {
+      const known = verifiedKinds.get(rel);
+      if (known !== undefined) return known;
+    }
+    const parts = rel.split("/");
+    const lastIdx = parts.length - 1;
     let prefix = "";
     let kind: TreeKind = "dir";
-    for (const part of rel.split("/")) {
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
       if (kind !== "dir") throw new Error(`${prefix}: not a directory`);
+      const nextPrefix = prefix ? `${prefix}/${part}` : part;
+      if (cacheLeaves || i < lastIdx) {
+        const verified = verifiedKinds.get(nextPrefix);
+        if (verified !== undefined) {
+          prefix = nextPrefix;
+          kind = verified;
+          continue;
+        }
+      }
       let names = directories.get(prefix);
       if (!names) {
         names = new Map();
@@ -26,7 +42,7 @@ export function digestLookup(tree: Tree) {
         directories.set(prefix, names);
       }
       const actual = names.get(simpleFoldKey(part));
-      prefix = prefix ? `${prefix}/${part}` : part;
+      prefix = nextPrefix;
       if (actual === undefined) {
         if (!required) return undefined;
         // Preserve the tree's native missing-input error. Even a successful
@@ -38,9 +54,16 @@ export function digestLookup(tree: Tree) {
       if (kind === "symlink")
         throw new Error(`${prefix}: symlinks are not supported`);
       if (kind === "other") throw new Error(`${prefix}: not a regular file`);
+      if (cacheLeaves || (i < lastIdx && kind === "dir"))
+        verifiedKinds.set(prefix, kind);
     }
     return kind;
   };
+}
+
+/** Mirror the packet reader's exact spelling policy, refusing even same-owner links. */
+export function digestLookup(tree: Tree) {
+  return createDigestLookup(tree, false);
 }
 
 function treeFiles(tree: Tree, path: string): string[] | undefined {
@@ -82,14 +105,30 @@ function treeFiles(tree: Tree, path: string): string[] | undefined {
   return files;
 }
 
+const crlfBytes = Buffer.from([0x0d, 0x0a]);
+
 function normalizeCRLF(data: Buffer): Buffer {
+  const firstCr = data.indexOf(0x0d);
+  if (firstCr === -1) return data;
+  let next = data.indexOf(crlfBytes, firstCr);
+  if (next === -1) return data;
   const result = Buffer.allocUnsafe(data.length);
-  let length = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] === 0x0d && data[i + 1] === 0x0a) continue;
-    result[length++] = data[i]!;
+  let out = 0;
+  let pos = 0;
+  while (next !== -1) {
+    if (next > pos) {
+      data.copy(result, out, pos, next);
+      out += next - pos;
+    }
+    // Skip the CR; the following LF starts the next slice.
+    pos = next + 1;
+    next = data.indexOf(crlfBytes, pos);
   }
-  return result.subarray(0, length);
+  if (pos < data.length) {
+    data.copy(result, out, pos, data.length);
+    out += data.length - pos;
+  }
+  return result.subarray(0, out);
 }
 
 /**
@@ -116,12 +155,16 @@ interface DigestTree extends Tree {
 }
 
 /** A guidance path without captured bytes was absent or a directory. */
-export function captureDigest(tree: DigestTree, name: string) {
+export function captureDigest(
+  tree: DigestTree,
+  name: string,
+  sharedLookup?: ReturnType<typeof digestLookup>,
+) {
   if (!isValidSkillName(name))
     throw new Error(`invalid skill name ${quoteDiagnostic(name)}`);
   const membership = digestMembership(name);
   const fixed: string[] = [...membership.files];
-  const lookup = digestLookup(tree);
+  const lookup = sharedLookup ?? digestLookup(tree);
   for (const directory of membership.directories) {
     const entries = treeFiles(tree, directory);
     if (entries === undefined) continue;
@@ -172,6 +215,92 @@ export function computeDigest(tree: Tree, name: string): string {
 
 export function computeRootDigest(root: string, name: string): string {
   return computeDigest(dirTree(root), name);
+}
+
+/**
+ * Reusable single-pass digest context over one checkout root. Caches `dirTree`
+ * metadata, directory listings, file bytes, and verified directory prefixes
+ * across multiple skills within one audit invocation.
+ */
+export interface RootDigestCache {
+  computeDigest(name: string): string;
+  /** Returns already-read raw bytes for a repository-relative path, if cached. */
+  cachedFile(rel: string): Buffer | undefined;
+}
+
+export function createRootDigestCache(root: string): RootDigestCache {
+  const raw = dirTree(root);
+  const lstats = new Map<
+    string,
+    | { ok: true; value: ReturnType<Tree["lstat"]> }
+    | { ok: false; error: unknown }
+  >();
+  const stats = new Map<
+    string,
+    | { ok: true; value: ReturnType<Tree["stat"]> }
+    | { ok: false; error: unknown }
+  >();
+  const dirs = new Map<
+    string,
+    | { ok: true; value: ReturnType<Tree["readDir"]> }
+    | { ok: false; error: unknown }
+  >();
+  const files = new Map<string, Buffer>();
+  const cachedTree: Tree = {
+    lstat(rel) {
+      let entry = lstats.get(rel);
+      if (entry === undefined) {
+        try {
+          entry = { ok: true, value: raw.lstat(rel) };
+        } catch (error) {
+          entry = { ok: false, error };
+        }
+        lstats.set(rel, entry);
+      }
+      if (!entry.ok) throw entry.error;
+      return entry.value;
+    },
+    stat(rel) {
+      let entry = stats.get(rel);
+      if (entry === undefined) {
+        try {
+          entry = { ok: true, value: raw.stat(rel) };
+        } catch (error) {
+          entry = { ok: false, error };
+        }
+        stats.set(rel, entry);
+      }
+      if (!entry.ok) throw entry.error;
+      return entry.value;
+    },
+    readDir(rel) {
+      let entry = dirs.get(rel);
+      if (entry === undefined) {
+        try {
+          entry = { ok: true, value: raw.readDir(rel) };
+        } catch (error) {
+          entry = { ok: false, error };
+        }
+        dirs.set(rel, entry);
+      }
+      if (!entry.ok) throw entry.error;
+      return entry.value;
+    },
+    readFile(rel) {
+      let bytes = files.get(rel);
+      if (bytes === undefined) {
+        bytes = raw.readFile(rel);
+        files.set(rel, bytes);
+      }
+      return bytes;
+    },
+  };
+  const sharedLookup = createDigestLookup(cachedTree, true);
+  return {
+    computeDigest: (name) =>
+      captureDigest(cachedTree, name, sharedLookup).digest,
+    cachedFile: (rel) => files.get(rel),
+  };
 }
 
 /**

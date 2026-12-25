@@ -87,13 +87,25 @@ export function portablePacketPath(p: string): void {
   portablePath(p);
 }
 
+function hasFenceMarker(text: string): boolean {
+  return text.includes("```") || text.includes("~~~");
+}
+
 /** Blanks fenced lines, preserving line count and every unfenced byte. */
 export function unfenced(text: string): string {
+  if (!hasFenceMarker(text)) return text;
   const fence = new FenceContainer();
-  return text
-    .split("\n")
-    .map((line) => (fence.step(line.replace(/\r+$/, "")) ? "" : line))
-    .join("\n");
+  const lines = text.split("\n");
+  let changed = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const stripped = line.endsWith("\r") ? line.replace(/\r+$/, "") : line;
+    if (fence.step(stripped)) {
+      lines[i] = "";
+      changed = true;
+    }
+  }
+  return changed ? lines.join("\n") : text;
 }
 
 /** The raw reference facts of one unfenced guidance text, each list in document order with duplicates. */
@@ -103,17 +115,27 @@ export interface GuidanceScan {
   backtickCandidates: string[];
 }
 
-/** Unfences `passes` times, since two passes can differ from one, and collects links and both backtick forms unfiltered. */
-export function scanGuidance(text: string, passes: 1 | 2 = 1): GuidanceScan {
-  for (let pass = 0; pass < passes; pass++) text = unfenced(text);
+function scanUnfenced(text: string): GuidanceScan {
+  const hasBacktick = text.includes("`");
   return {
     links: markdownLinkTargets(text),
-    backtickPaths: Array.from(text.matchAll(backtickPath), (m) => m[1]!),
-    backtickCandidates: Array.from(
-      text.matchAll(backtickCandidate),
-      (m) => m[1]!,
-    ),
+    backtickPaths: hasBacktick
+      ? Array.from(text.matchAll(backtickPath), (m) => m[1]!)
+      : [],
+    backtickCandidates: hasBacktick
+      ? Array.from(text.matchAll(backtickCandidate), (m) => m[1]!)
+      : [],
   };
+}
+
+/** Unfences `passes` times, since two passes can differ from one, and collects links and both backtick forms unfiltered. */
+export function scanGuidance(text: string, passes: 1 | 2 = 1): GuidanceScan {
+  for (let pass = 0; pass < passes; pass++) {
+    const next = unfenced(text);
+    if (next === text) break;
+    text = next;
+  }
+  return scanUnfenced(text);
 }
 
 /** Lists Markdown links, then backticked paths, retaining each pass's order and duplicates. */
@@ -178,9 +200,11 @@ export function resolveReferences(rel: string, scan: GuidanceScan): string[] {
 function configurationReferences(rel: string, bytes: Uint8Array): string[] {
   const guidance = decodeByteString(bytes);
   // Refusals check the text unfenced once; following unfences twice, which can differ.
-  const checked = scanGuidance(guidance, 1);
+  const once = unfenced(guidance);
+  const checked = scanUnfenced(once);
+  const base = dir(rel);
   for (const link of checked.links) {
-    if (documentationTemplate(dir(rel), link)) continue;
+    if (documentationTemplate(base, link)) continue;
     if (
       link.startsWith("https://") ||
       link.startsWith("http://") ||
@@ -189,7 +213,7 @@ function configurationReferences(rel: string, bytes: Uint8Array): string[] {
       continue;
     if (link.startsWith("/") || /[\\:]/.test(link))
       throw new Error(`unsafe guidance reference ${quoteDiagnostic(link)}`);
-    portablePacketPath(clean(join(dir(rel), link)));
+    portablePacketPath(clean(join(base, link)));
   }
   for (const candidate of checked.backtickCandidates) {
     if (/[\\:]/.test(candidate))
@@ -197,7 +221,10 @@ function configurationReferences(rel: string, bytes: Uint8Array): string[] {
         `unsafe guidance reference ${quoteDiagnostic(candidate)}`,
       );
   }
-  return resolveReferences(rel, scanGuidance(guidance, 2));
+  if (checked.links.length === 0 && checked.backtickPaths.length === 0)
+    return [];
+  const twice = unfenced(once);
+  return resolveReferences(rel, twice === once ? checked : scanUnfenced(twice));
 }
 
 function isExcludedGuidancePath(rel: string): boolean {

@@ -14,6 +14,7 @@ import {
   captureDigest,
   computeDigest,
   computeRootDigest,
+  createRootDigestCache,
   digestMembership,
   digestProtectedPaths,
 } from "./digest.ts";
@@ -860,4 +861,60 @@ test("negative: cross-skill and external links do not affect the digest while re
   // Editing an owned file outside references/ still invalidates the digest.
   sandbox.write("skills/a/scripts/run.sh", "echo v2\n");
   assert.notEqual(computeRootDigest(sandbox.root, "a"), before);
+});
+
+test("createRootDigestCache matches computeRootDigest across LF, CRLF, lone-CR, and subject inputs", (t) => {
+  const s = createSandbox();
+  t.after(() => s.dispose());
+  s.write("skills/lf/SKILL.md", "No carriage returns here\n");
+  s.write(".github/evals/skills/lf.md", "## happy\n");
+  s.write("skills/crlf/SKILL.md", "Line 1\r\n\r\nLine 2\r\r\nEnd\r");
+  s.write("skills/crlf/references/ref.md", "Ref\r\n");
+  s.write(".github/evals/skills/crlf.md", "## happy\r\n");
+  s.write(".github/evals/skills/subjects/crlf.md", "%% scenario happy\n");
+
+  const cache = createRootDigestCache(s.root);
+  for (const name of ["lf", "crlf"]) {
+    assert.equal(
+      cache.computeDigest(name),
+      computeRootDigest(s.root, name),
+      name,
+    );
+  }
+  assert.equal(
+    cache.cachedFile(".github/evals/skills/lf.md")?.toString("utf8"),
+    "## happy\n",
+  );
+  assert.equal(cache.cachedFile("skills/nonexistent/SKILL.md"), undefined);
+});
+
+test("negative: standalone computeDigest catches duplicate dir entries and late leaf swaps", () => {
+  const base = treeFromFiles([
+    { path: "skills/a/SKILL.md", data: "skill\n" },
+    { path: ".github/evals/skills/a.md", data: "bank\n" },
+  ]);
+  const duplicateDir: Tree = {
+    ...base,
+    readDir(rel) {
+      const entries = base.readDir(rel);
+      if (rel === "skills/a")
+        return [...entries, { name: "SKILL.md", kind: "file" }];
+      return entries;
+    },
+  };
+  assert.throws(() => computeDigest(duplicateDir, "a"), /ambiguous case alias/);
+
+  let skillChecks = 0;
+  const lateLink: Tree = {
+    ...base,
+    lstat(rel) {
+      if (rel === "skills/a/SKILL.md" && ++skillChecks >= 2)
+        return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateLink, "a"),
+    /skills\/a\/SKILL\.md: symlinks are not supported/,
+  );
 });

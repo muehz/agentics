@@ -95,14 +95,37 @@ interface Node {
 }
 
 function validPath(name: string): boolean {
-  return (
-    name === "." ||
-    (name !== "" &&
-      !/[\uD800-\uDFFF]/u.test(name) &&
-      name
-        .split("/")
-        .every((part) => part !== "" && part !== "." && part !== ".."))
-  );
+  if (name === ".") return true;
+  const len = name.length;
+  if (len === 0) return false;
+  let segStart = 0;
+  for (let i = 0; i <= len; i++) {
+    if (i === len || name.charCodeAt(i) === 47 /* '/' */) {
+      const segLen = i - segStart;
+      if (segLen === 0) return false;
+      if (segLen === 1 && name.charCodeAt(segStart) === 46 /* '.' */)
+        return false;
+      if (
+        segLen === 2 &&
+        name.charCodeAt(segStart) === 46 &&
+        name.charCodeAt(segStart + 1) === 46
+      )
+        return false;
+      segStart = i + 1;
+      continue;
+    }
+    const code = name.charCodeAt(i);
+    if ((code & 0xf800) === 0xd800) {
+      // Valid UTF-16 surrogate pairs are allowed; only lone surrogates fail.
+      const validPair =
+        code <= 0xdbff &&
+        i + 1 < len &&
+        (name.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
+      if (!validPair) return false;
+      i++;
+    }
+  }
+  return true;
 }
 
 /**
@@ -187,6 +210,10 @@ function indexedTree(
         : 0;
     },
   });
+  const sortedDirs = new Map<
+    string,
+    readonly { name: string; kind: TreeInfo["kind"] }[]
+  >();
   return {
     lstat: (name) => info(name, lookup("lstat", name)),
     stat: (name) => info(name, open(name)),
@@ -207,10 +234,16 @@ function indexedTree(
       const node = lookup("readdir", name);
       if (node.kind !== "dir")
         throw new FilesystemError("readdir", name, "other", "not a directory");
-      return sortBytes([...node.children]).map((child) => ({
-        name: child,
-        kind: nodes.get(name === "." ? child : `${name}/${child}`)!.kind,
-      }));
+      let entries = sortedDirs.get(name);
+      if (entries === undefined) {
+        entries = sortBytes([...node.children]).map((child) => ({
+          name: child,
+          kind: nodes.get(name === "." ? child : `${name}/${child}`)!.kind,
+        }));
+        sortedDirs.set(name, entries);
+      }
+      // Return a shallow copy so callers mutating the array (e.g. reverse) cannot corrupt the cache.
+      return entries.slice();
     },
     readLink(name) {
       const node = lookup("readlink", name);
@@ -329,36 +362,62 @@ export function load(
 /** A selected object was unavailable, distinct from a path absent in the tree. */
 export class GitBlobError extends Error {}
 
+/** Revision tree backed by a content-addressed blob cache. */
+export interface RevisionTree extends LinkTree {
+  prefetch(paths: readonly string[]): void;
+  /** Returns the Git blob OID for a path in this revision, or undefined if absent or non-blob. */
+  oidOf(path: string): string | undefined;
+}
+
+/**
+ * Fetches all uncached blob OIDs in a single `git cat-file --batch` call into
+ * `cache`, deduplicating object IDs across trees.
+ */
+export function prefetchOids(
+  root: string,
+  oids: Iterable<string>,
+  cache: Map<string, Buffer>,
+  signal?: AbortSignal,
+): void {
+  const pending = new Set<string>();
+  for (const oid of oids) {
+    if (oid && !cache.has(oid)) pending.add(oid);
+  }
+  if (pending.size === 0) return;
+  try {
+    if (signal?.aborted) throw new Error("context canceled");
+    readBlobs(root, [...pending], cache);
+  } catch (cause) {
+    throw new GitBlobError((cause as Error).message, { cause });
+  }
+}
+
 /** Index the revision once. Read only selected blobs and share bytes by object ID. */
 export function revisionTree(
   root: string,
   commit: string,
   signal?: AbortSignal,
-) {
+  sharedCache?: Map<string, Buffer>,
+): RevisionTree {
   const entries = listEntries(root, commit);
   const ids = new Map(
     entries
       .filter((entry) => entry.mode !== "040000" && entry.mode !== "160000")
       .map((entry) => [entry.path, entry.id]),
   );
-  const cache = new Map<string, Buffer>();
+  const cache = sharedCache ?? new Map<string, Buffer>();
   function prefetch(paths: readonly string[]) {
-    const pending = new Set<string>();
-    for (const path of paths) {
-      const id = ids.get(path);
-      if (id && !cache.has(id)) pending.add(id);
+    const pending: string[] = [];
+    for (const p of paths) {
+      const id = ids.get(p);
+      if (id && !cache.has(id)) pending.push(id);
     }
-    if (pending.size === 0) return;
-    try {
-      if (signal?.aborted) throw new Error("context canceled");
-      readBlobs(root, [...pending], cache);
-    } catch (cause) {
-      throw new GitBlobError((cause as Error).message, { cause });
-    }
+    if (pending.length === 0) return;
+    prefetchOids(root, pending, cache, signal);
   }
   const tree = indexedTree(entries, (path) => {
     prefetch([path]);
     return cache.get(ids.get(path)!)!;
   });
-  return { ...tree, prefetch };
+  return { ...tree, prefetch, oidOf: (p: string) => ids.get(p) };
 }

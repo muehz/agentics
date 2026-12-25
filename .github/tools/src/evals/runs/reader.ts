@@ -2,7 +2,11 @@ import { ErrNotExist } from "../platform/fs-error.ts";
 import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
 import type { AssetKind } from "../results/kind.ts";
 import { portablePath } from "../storage/paths.ts";
-import { readFileBounded } from "../storage/read.ts";
+import {
+  readFileBounded,
+  readOpenedFileBounded,
+  type OpenedFile,
+} from "../storage/read.ts";
 import type { Root } from "../storage/root.ts";
 
 /** Bounds retained raw inputs and capture records, in bytes. */
@@ -57,6 +61,137 @@ const native = (rel: string) =>
   process.platform === "win32" ? rel.replaceAll("/", "\\") : rel;
 
 /**
+ * Memoizes simple-case-folded lookup tables per immutable directory listing
+ * array reference (e.g. returned by `cachedReadRoot`), turning repeated O(E)
+ * directory scans in `readInputBounded` into O(1) lookups.
+ */
+const foldedDirIndexCache = new WeakMap<
+  readonly { name: string; isDirectory: boolean }[],
+  Map<string, string | null>
+>();
+
+function foldedDirIndex(
+  entries: readonly { name: string; isDirectory: boolean }[],
+): Map<string, string | null> {
+  let index = foldedDirIndexCache.get(entries);
+  if (index === undefined) {
+    index = new Map<string, string | null>();
+    for (const entry of entries) {
+      const key = simpleFoldKey(entry.name);
+      const existing = index.get(key);
+      if (existing === undefined) index.set(key, entry.name);
+      else if (existing !== entry.name) index.set(key, null);
+    }
+    foldedDirIndexCache.set(entries, index);
+  }
+  return index;
+}
+
+function assertExactEntry(
+  entries: readonly { name: string; isDirectory: boolean }[],
+  part: string,
+  displayRel: string,
+): void {
+  const actual = foldedDirIndex(entries).get(simpleFoldKey(part));
+  if (actual === undefined)
+    throw new Error(`${displayRel}: ${ErrNotExist.message}`, {
+      cause: ErrNotExist,
+    });
+  if (actual !== part) throw new Error(`ambiguous case alias ${displayRel}`);
+}
+
+async function readInputBoundedWithDisplay(
+  root: Root,
+  localRel: string,
+  displayRel: string,
+  displayPrefix: string,
+  limit: number,
+): Promise<Buffer> {
+  portablePath(localRel);
+  const parts = localRel.split("/");
+  let localPrefix = "";
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    // Root enumeration takes slash names, so the parent is never converted.
+    const entries = await root.readDir(i === 0 ? "." : localPrefix);
+    assertExactEntry(entries, part, displayRel);
+    localPrefix = i === 0 ? part : `${localPrefix}/${part}`;
+    const info = await root.lstat(native(localPrefix));
+    const fullPrefix =
+      displayPrefix === "" ? localPrefix : `${displayPrefix}/${localPrefix}`;
+    // Report a Windows junction as an irregular entry first.
+    if (info.isIrregular())
+      throw new Error(
+        `controlled input alias ${displayRel}: irregular entry ${fullPrefix}`,
+      );
+    if (info.isSymbolicLink())
+      throw new Error(`controlled input alias ${displayRel}`);
+    if (i === parts.length - 1 && !info.isFile())
+      throw new Error(`packet input ${displayRel} is not a regular file`);
+  }
+  if (localRel === displayRel) return readFileBounded(root, localRel, limit);
+  let handle: OpenedFile;
+  try {
+    handle = await root.open(localRel);
+  } catch (cause) {
+    throw new Error(
+      `open ${displayRel}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
+  }
+  return readOpenedFileBounded(handle, displayRel, limit);
+}
+
+/**
+ * Verifies every component of `dirRel` inside `root` is a case-exact,
+ * non-symlink, non-irregular directory. Returns false (without throwing) when
+ * any component is absent, aliased, linked, irregular, or not a directory so
+ * callers can fall back to full-path reads that preserve exact diagnostics.
+ */
+export async function verifyDirectoryPrefix(
+  root: Root,
+  dirRel: string,
+): Promise<boolean> {
+  try {
+    portablePath(dirRel);
+    const parts = dirRel.split("/");
+    let prefix = "";
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      const entries = await root.readDir(i === 0 ? "." : prefix);
+      if (foldedDirIndex(entries).get(simpleFoldKey(part)) !== part)
+        return false;
+      prefix = i === 0 ? part : `${prefix}/${part}`;
+      const info = await root.lstat(native(prefix));
+      if (info.isIrregular() || info.isSymbolicLink() || !info.isDirectory())
+        return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads `localRel` through an already-verified sub-root opened at `prefixRel`,
+ * reporting all diagnostics against `${prefixRel}/${localRel}`.
+ */
+export function readInputBoundedFromSubRoot(
+  subRoot: Root,
+  localRel: string,
+  prefixRel: string,
+  limit: number,
+): Promise<Buffer> {
+  return readInputBoundedWithDisplay(
+    subRoot,
+    localRel,
+    `${prefixRel}/${localRel}`,
+    prefixRel,
+    limit,
+  );
+}
+
+/**
  * Reads a retained input after refusing symlink and irregular components, case
  * aliases, and a final entry that is not a regular file. A missing component
  * is reported against `rel` and satisfies `isNotExist`. Errors from the root
@@ -67,42 +202,12 @@ const native = (rel: string) =>
  * root. Changes between checks and the final open are still possible inside
  * the root.
  */
-export async function readInputBounded(
+export function readInputBounded(
   root: Root,
   rel: string,
   limit: number,
 ): Promise<Buffer> {
-  portablePath(rel);
-  const parts = rel.split("/");
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!;
-    // Root enumeration takes slash names, so the parent is never converted.
-    const entries = await root.readDir(
-      i === 0 ? "." : parts.slice(0, i).join("/"),
-    );
-    let exact = false;
-    for (const entry of entries) {
-      if (entry.name === part) exact = true;
-      if (
-        entry.name !== part &&
-        simpleFoldKey(entry.name) === simpleFoldKey(part)
-      )
-        throw new Error(`ambiguous case alias ${rel}`);
-    }
-    if (!exact)
-      throw new Error(`${rel}: ${ErrNotExist.message}`, { cause: ErrNotExist });
-    const prefix = parts.slice(0, i + 1).join("/");
-    const info = await root.lstat(native(prefix));
-    // Report a Windows junction as an irregular entry first.
-    if (info.isIrregular())
-      throw new Error(
-        `controlled input alias ${rel}: irregular entry ${prefix}`,
-      );
-    if (info.isSymbolicLink()) throw new Error(`controlled input alias ${rel}`);
-    if (i === parts.length - 1 && !info.isFile())
-      throw new Error(`packet input ${rel} is not a regular file`);
-  }
-  return readFileBounded(root, rel, limit);
+  return readInputBoundedWithDisplay(root, rel, rel, "", limit);
 }
 
 /**

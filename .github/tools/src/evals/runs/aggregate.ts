@@ -4,6 +4,7 @@ import { put } from "../encoding/record.ts";
 import path from "node:path";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
 import { quoteDiagnostic } from "../encoding/text.ts";
+import { cachedReadRoot } from "../packet/batch-write.ts";
 import { join as slashJoin } from "../packet/slash-path.ts";
 import type { AssertionAdjudication } from "../results/adjudication.ts";
 import {
@@ -148,207 +149,261 @@ export async function collectAggregateLeaf(
     missing: string[] | null;
     diagnostics: string[] | null;
   }[] = [];
-  for (const p of providers) {
-    const accepted: Record<string, Scorecard> = {};
-    const excludedCards: Record<string, ExcludedScorecard> = {};
-    put(leaf.Cards, p, accepted);
-    put(leaf.ExcludedCards, p, excludedCards);
-    const cards: Scorecard[] = [];
-    let missing: string[] | null = null;
-    let diagnostics: string[] | null = null;
-    const miss = (s: string, diagnostic?: string) => {
-      (missing ??= []).push(s);
-      if (diagnostic !== undefined) (diagnostics ??= []).push(diagnostic);
-    };
-    let requestedModel = "";
-    let laneGraderProvider =
-      graderProviders !== null && Object.hasOwn(graderProviders, p)
-        ? graderProviders[p]
-        : undefined;
-    let laneGraderModel = "";
-    let laneEffort: LaneEffort | null = null;
-    const adjudicated: AssertionStat = { Passed: 0, Total: 0 };
-    const expectedModel =
-      models !== null && Object.hasOwn(models, p) ? models[p]! : "";
-    const expectedGraderModel =
-      graderModels !== null && Object.hasOwn(graderModels, p)
-        ? graderModels[p]!
-        : "";
-    const expectedEffort =
-      efforts !== null && Object.hasOwn(efforts, p) ? efforts[p]! : null;
-    for (const s of scenarios) {
-      const file = path.join(results, s, `${p}.scorecard.json`);
-      const cardRel = slashJoin(rel, s, `${p}.scorecard.json`);
-      let data: Buffer;
-      try {
-        if (root === null) {
-          const opened = await openRoot(path.dirname(file));
+  const cachedRoot = root === null ? null : cachedReadRoot(root);
+  // Pre-read scorecard bytes concurrently when backed by a shared run root,
+  // preserving exact (provider, scenario) evaluation and error ordering below.
+  type CardRead = { ok: true; data: Buffer } | { ok: false; cause: unknown };
+  const preReadCards = new Map<string, CardRead>();
+  if (cachedRoot !== null && providers.length > 0 && scenarios.length > 0) {
+    const tasks: { key: string; cardRel: string }[] = [];
+    for (const p of providers)
+      for (const s of scenarios)
+        tasks.push({
+          key: `${p}\0${s}`,
+          cardRel: slashJoin(rel, s, `${p}.scorecard.json`),
+        });
+    const limit = Math.min(16, tasks.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: limit }, async () => {
+        while (next < tasks.length) {
+          const task = tasks[next++]!;
           try {
-            data = await readInputBounded(
-              opened,
-              path.basename(file),
+            const data = await readInputBounded(
+              cachedRoot,
+              task.cardRel,
               MaxNormalizedScorecardBytes,
             );
-          } finally {
-            await closeQuietly(opened);
+            preReadCards.set(task.key, { ok: true, data });
+          } catch (cause) {
+            preReadCards.set(task.key, { ok: false, cause });
           }
-        } else {
-          data = await readInputBounded(
-            root,
-            cardRel,
-            MaxNormalizedScorecardBytes,
-          );
         }
-      } catch (cause) {
-        if (isNotExist(cause)) {
-          miss(s);
+      }),
+    );
+  }
+  // Open at most one sub-root per scenario (shared across all providers) in
+  // manifest/rooted mode; legacy `root === null` opens per card as before.
+  const scenarioSubRoots = new Map<string, { raw: Root; cached: Root }>();
+  const getScenarioSubRoot = async (scenario: string): Promise<Root> => {
+    const existing = scenarioSubRoots.get(scenario);
+    if (existing !== undefined) return existing.cached;
+    const raw = await openSubRoot(cachedRoot!, slashJoin(rel, scenario));
+    const cached = cachedReadRoot(raw);
+    scenarioSubRoots.set(scenario, { raw, cached });
+    return cached;
+  };
+  try {
+    for (const p of providers) {
+      const accepted: Record<string, Scorecard> = {};
+      const excludedCards: Record<string, ExcludedScorecard> = {};
+      put(leaf.Cards, p, accepted);
+      put(leaf.ExcludedCards, p, excludedCards);
+      const cards: Scorecard[] = [];
+      let missing: string[] | null = null;
+      let diagnostics: string[] | null = null;
+      const miss = (s: string, diagnostic?: string) => {
+        (missing ??= []).push(s);
+        if (diagnostic !== undefined) (diagnostics ??= []).push(diagnostic);
+      };
+      let requestedModel = "";
+      let laneGraderProvider =
+        graderProviders !== null && Object.hasOwn(graderProviders, p)
+          ? graderProviders[p]
+          : undefined;
+      let laneGraderModel = "";
+      let laneEffort: LaneEffort | null = null;
+      const adjudicated: AssertionStat = { Passed: 0, Total: 0 };
+      const expectedModel =
+        models !== null && Object.hasOwn(models, p) ? models[p]! : "";
+      const expectedGraderModel =
+        graderModels !== null && Object.hasOwn(graderModels, p)
+          ? graderModels[p]!
+          : "";
+      const expectedEffort =
+        efforts !== null && Object.hasOwn(efforts, p) ? efforts[p]! : null;
+      for (const s of scenarios) {
+        const file = path.join(results, s, `${p}.scorecard.json`);
+        let data: Buffer;
+        try {
+          if (cachedRoot === null) {
+            const opened = await openRoot(path.dirname(file));
+            try {
+              data = await readInputBounded(
+                opened,
+                path.basename(file),
+                MaxNormalizedScorecardBytes,
+              );
+            } finally {
+              await closeQuietly(opened);
+            }
+          } else {
+            const read = preReadCards.get(`${p}\0${s}`)!;
+            if (!read.ok) throw read.cause;
+            data = read.data;
+          }
+        } catch (cause) {
+          if (isNotExist(cause)) {
+            miss(s);
+            continue;
+          }
+          const readErr = new Error(`${file}: ${message(cause)}`, { cause });
+          readErrors.push(readErr);
+          miss(s, readErr.message);
           continue;
         }
-        const readErr = new Error(`${file}: ${message(cause)}`, { cause });
-        readErrors.push(readErr);
-        miss(s, readErr.message);
-        continue;
-      }
-      let card: Scorecard;
-      let cardRoot: Root | null = null;
-      let observation: ObservationCapture;
-      try {
-        card = parseStoredScorecardForAsset(data, p, s, expectedAsset, (a) =>
-          reader.kindForAsset(a),
-        );
-        cardRoot =
-          root === null
-            ? await openRoot(path.dirname(file))
-            : await openSubRoot(root, slashJoin(rel, s));
-        await validateStoredCycleArtifactsRoot(cardRoot, card);
-        // The observation set is read once; the review and any adjudication
-        // are judged against this same capture.
-        observation = await captureStoredObservation(reader, cardRoot, card);
-        checkObservationCard(reader, observation, card);
-        if (
-          (configuration !== "" && card.configuration !== configuration) ||
-          ((configuration !== "" || expectedModel !== "") &&
-            card.requestedModel !== expectedModel)
-        )
-          throw new Error(
-            `configuration/requested_model mismatch: got ${quoteDiagnostic(card.configuration)}/${quoteDiagnostic(card.requestedModel)}, want ${quoteDiagnostic(configuration)}/${quoteDiagnostic(expectedModel)}`,
+        let card: Scorecard;
+        let ownedCardRoot: Root | null = null;
+        let cardRoot: Root | null = null;
+        let observation: ObservationCapture;
+        try {
+          card = parseStoredScorecardForAsset(data, p, s, expectedAsset, (a) =>
+            reader.kindForAsset(a),
           );
-        if (requestedModel !== "" && card.requestedModel !== requestedModel)
-          throw new Error(
-            `requested_model ${quoteDiagnostic(card.requestedModel)} does not match lane requested_model ${quoteDiagnostic(requestedModel)}`,
-          );
-        const judge = card.grading?.grader.provider ?? p;
-        if (laneGraderProvider !== undefined && judge !== laneGraderProvider)
-          throw new Error(
-            "grader_provider mismatch: got " +
-              quoteDiagnostic(judge) +
-              ", want " +
-              quoteDiagnostic(laneGraderProvider),
-          );
-        const cardGraderModel =
-          card.graderModel ?? card.grading?.grader.requested_model ?? "";
-        const enforceExpectedGrader =
-          expectedGraderModel !== "" &&
-          ((card.grading !== undefined && card.grading !== null) ||
-            (expectedModel !== "" && expectedGraderModel !== expectedModel));
-        if (enforceExpectedGrader && cardGraderModel !== expectedGraderModel)
-          throw new Error(
-            `grader_model mismatch: got ${quoteDiagnostic(cardGraderModel)}, want ${quoteDiagnostic(expectedGraderModel)}`,
-          );
-        if (
-          laneGraderModel !== "" &&
-          cardGraderModel !== "" &&
-          cardGraderModel !== laneGraderModel
-        )
-          throw new Error(
-            `grader_model ${quoteDiagnostic(cardGraderModel)} does not match lane grader_model ${quoteDiagnostic(laneGraderModel)}`,
-          );
-        const cardEffort: LaneEffort = {
-          subject: normalizeEffort(card.grading?.subject.effort),
-          grader: normalizeEffort(card.grading?.grader.effort),
-        };
-        const enforceExpectedEffort =
-          expectedEffort !== null &&
-          (card.grading !== undefined ||
-            expectedEffort.subject !== undefined ||
-            expectedEffort.grader !== undefined);
-        if (enforceExpectedEffort) {
-          const effortMismatches = findEffortMismatches(
-            p,
-            expectedEffort,
-            cardEffort,
-          );
-          if (effortMismatches.length > 0)
-            throw new Error(
-              `effort mismatch: ${formatEffortMismatches(effortMismatches)}`,
-            );
-        }
-        if (laneEffort !== null && card.grading !== undefined) {
-          const effortMismatches = findEffortMismatches(
-            p,
-            laneEffort,
-            cardEffort,
-          );
-          if (effortMismatches.length > 0)
-            throw new Error(
-              `effort mismatch: ${formatEffortMismatches(effortMismatches)}`,
-            );
-        }
-      } catch (cause) {
-        if (cardRoot !== null) await closeQuietly(cardRoot);
-        miss(s, `${file}: ${message(cause)}`);
-        continue;
-      }
-      // A card that passes every check above pins the asset and lane model even
-      // when its review then excludes it.
-      if (expectedAsset === "") expectedAsset = card.asset;
-      requestedModel = card.requestedModel;
-      laneGraderProvider ??= card.grading?.grader.provider;
-      const acceptedGraderModel =
-        card.graderModel ?? card.grading?.grader.requested_model ?? "";
-      if (acceptedGraderModel !== "") laneGraderModel = acceptedGraderModel;
-      if (laneEffort === null && card.grading !== undefined)
-        laneEffort = {
-          subject: normalizeEffort(card.grading.subject.effort),
-          grader: normalizeEffort(card.grading.grader.effort),
-        };
-      // One review read judges the card and, when it excluded the card, its
-      // adjudication, so both agree on the review and the observation set.
-      let outcome: CardReviewOutcome;
-      try {
-        outcome = await assessCardReview(
-          reader,
-          cardRoot,
-          data,
-          card,
-          observation,
-        );
-      } finally {
-        await closeQuietly(cardRoot);
-      }
-      if (!outcome.accepted) {
-        miss(s, `${file}: ${outcome.diagnostic}`);
-        if (outcome.adjudicationDiagnostic !== "")
-          (diagnostics ??= []).push(
-            `${file}: adjudication: ${outcome.adjudicationDiagnostic}`,
-          );
-        if (outcome.adjudication !== null)
-          for (const assertion of outcome.adjudication.assertions ?? []) {
-            adjudicated.Total++;
-            if (assertion.passed) adjudicated.Passed++;
+          if (cachedRoot === null) {
+            ownedCardRoot = await openRoot(path.dirname(file));
+            cardRoot = ownedCardRoot;
+          } else {
+            cardRoot = await getScenarioSubRoot(s);
           }
-        put(excludedCards, s, {
-          Card: card,
-          Diagnostic: outcome.diagnostic,
-          Adjudication: outcome.adjudication,
-          AdjudicationDiagnostic: outcome.adjudicationDiagnostic,
-        });
-        continue;
+          await validateStoredCycleArtifactsRoot(cardRoot, card);
+          // The observation set is read once; the review and any adjudication
+          // are judged against this same capture.
+          observation = await captureStoredObservation(reader, cardRoot, card);
+          checkObservationCard(reader, observation, card);
+          if (
+            (configuration !== "" && card.configuration !== configuration) ||
+            ((configuration !== "" || expectedModel !== "") &&
+              card.requestedModel !== expectedModel)
+          )
+            throw new Error(
+              `configuration/requested_model mismatch: got ${quoteDiagnostic(card.configuration)}/${quoteDiagnostic(card.requestedModel)}, want ${quoteDiagnostic(configuration)}/${quoteDiagnostic(expectedModel)}`,
+            );
+          if (requestedModel !== "" && card.requestedModel !== requestedModel)
+            throw new Error(
+              `requested_model ${quoteDiagnostic(card.requestedModel)} does not match lane requested_model ${quoteDiagnostic(requestedModel)}`,
+            );
+          const judge = card.grading?.grader.provider ?? p;
+          if (laneGraderProvider !== undefined && judge !== laneGraderProvider)
+            throw new Error(
+              "grader_provider mismatch: got " +
+                quoteDiagnostic(judge) +
+                ", want " +
+                quoteDiagnostic(laneGraderProvider),
+            );
+          const cardGraderModel =
+            card.graderModel ?? card.grading?.grader.requested_model ?? "";
+          const enforceExpectedGrader =
+            expectedGraderModel !== "" &&
+            ((card.grading !== undefined && card.grading !== null) ||
+              (expectedModel !== "" && expectedGraderModel !== expectedModel));
+          if (enforceExpectedGrader && cardGraderModel !== expectedGraderModel)
+            throw new Error(
+              `grader_model mismatch: got ${quoteDiagnostic(cardGraderModel)}, want ${quoteDiagnostic(expectedGraderModel)}`,
+            );
+          if (
+            laneGraderModel !== "" &&
+            cardGraderModel !== "" &&
+            cardGraderModel !== laneGraderModel
+          )
+            throw new Error(
+              `grader_model ${quoteDiagnostic(cardGraderModel)} does not match lane grader_model ${quoteDiagnostic(laneGraderModel)}`,
+            );
+          const cardEffort: LaneEffort = {
+            subject: normalizeEffort(card.grading?.subject.effort),
+            grader: normalizeEffort(card.grading?.grader.effort),
+          };
+          const enforceExpectedEffort =
+            expectedEffort !== null &&
+            (card.grading !== undefined ||
+              expectedEffort.subject !== undefined ||
+              expectedEffort.grader !== undefined);
+          if (enforceExpectedEffort) {
+            const effortMismatches = findEffortMismatches(
+              p,
+              expectedEffort,
+              cardEffort,
+            );
+            if (effortMismatches.length > 0)
+              throw new Error(
+                `effort mismatch: ${formatEffortMismatches(effortMismatches)}`,
+              );
+          }
+          if (laneEffort !== null && card.grading !== undefined) {
+            const effortMismatches = findEffortMismatches(
+              p,
+              laneEffort,
+              cardEffort,
+            );
+            if (effortMismatches.length > 0)
+              throw new Error(
+                `effort mismatch: ${formatEffortMismatches(effortMismatches)}`,
+              );
+          }
+        } catch (cause) {
+          if (ownedCardRoot !== null) await closeQuietly(ownedCardRoot);
+          miss(s, `${file}: ${message(cause)}`);
+          continue;
+        }
+        // A card that passes every check above pins the asset and lane model even
+        // when its review then excludes it.
+        if (expectedAsset === "") expectedAsset = card.asset;
+        requestedModel = card.requestedModel;
+        laneGraderProvider ??= card.grading?.grader.provider;
+        const acceptedGraderModel =
+          card.graderModel ?? card.grading?.grader.requested_model ?? "";
+        if (acceptedGraderModel !== "") laneGraderModel = acceptedGraderModel;
+        if (laneEffort === null && card.grading !== undefined)
+          laneEffort = {
+            subject: normalizeEffort(card.grading.subject.effort),
+            grader: normalizeEffort(card.grading.grader.effort),
+          };
+        // One review read judges the card and, when it excluded the card, its
+        // adjudication, so both agree on the review and the observation set.
+        let outcome: CardReviewOutcome;
+        try {
+          outcome = await assessCardReview(
+            reader,
+            cardRoot,
+            data,
+            card,
+            observation,
+          );
+        } finally {
+          if (ownedCardRoot !== null) await closeQuietly(ownedCardRoot);
+        }
+        if (!outcome.accepted) {
+          miss(s, `${file}: ${outcome.diagnostic}`);
+          if (outcome.adjudicationDiagnostic !== "")
+            (diagnostics ??= []).push(
+              `${file}: adjudication: ${outcome.adjudicationDiagnostic}`,
+            );
+          if (outcome.adjudication !== null)
+            for (const assertion of outcome.adjudication.assertions ?? []) {
+              adjudicated.Total++;
+              if (assertion.passed) adjudicated.Passed++;
+            }
+          put(excludedCards, s, {
+            Card: card,
+            Diagnostic: outcome.diagnostic,
+            Adjudication: outcome.adjudication,
+            AdjudicationDiagnostic: outcome.adjudicationDiagnostic,
+          });
+          continue;
+        }
+        cards.push(card);
+        put(accepted, s, card);
       }
-      cards.push(card);
-      put(accepted, s, card);
+      laneInputs.push({
+        provider: p,
+        cards,
+        adjudicated,
+        missing,
+        diagnostics,
+      });
     }
-    laneInputs.push({ provider: p, cards, adjudicated, missing, diagnostics });
+  } finally {
+    for (const { raw } of scenarioSubRoots.values()) await closeQuietly(raw);
   }
   const error =
     readErrors.length === 0

@@ -65,6 +65,13 @@ test("tab-columns", () => {
     assert.equal(fence.step(`${indent}~~~`), true);
     assert.equal(fence.step(`${indent}outside`), false);
   }
+  // Mid-line tabs without leading tabs do not disturb fence state.
+  const midTab = new FenceContainer();
+  assert.equal(midTab.step("plain\tline"), false);
+  assert.equal(midTab.step("```text"), true);
+  assert.equal(midTab.step("inside\twith\ttabs"), true);
+  assert.equal(midTab.step("```"), true);
+  assert.equal(midTab.step("after\tline"), false);
 });
 
 // Go TestContainerQuotedListFenceLiteralMarkers.

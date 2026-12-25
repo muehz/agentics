@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { requireAgenticsCheckout } from "../testing/agentics.ts";
+import { servedCalls } from "./served.ts";
+import { parseSubjectInput } from "./subject-input.ts";
 import {
   activeSubScenariosForTurn,
   isGradingSectionStart,
@@ -2485,5 +2487,117 @@ describe("parseScenarioTurns and renderSubjectBankForTurn", () => {
       parsedMixed.units[0]!.cases.map((c) => c.turns[0]!.userPrompt),
       ["Run alpha.", "Run beta.", "Run gamma."],
     );
+  });
+
+  test("delimiter-parity sentence splitting, bold-fail marker guarding, and servedCalls match exact contracts", () => {
+    // Unmatched quotes/backticks and quotes nested inside backticks must keep
+    // fixture facts intact while stripping trailing inline grading directives.
+    const parityBank = [
+      "## edge",
+      'Fixture facts: width is 15". Literal `**FAILS**` and "**FAIL**" stay kept. See `code with " quote` and "quoted. sentence." Correct behavior: hidden answer.',
+      "```text",
+      "Run parity check.",
+      "```",
+      "Expected: hidden.",
+      "",
+      "## happy",
+      "Fixture facts: normal prose before **FAIL** hidden verdict.",
+      "```text",
+      "Run fail marker check.",
+      "```",
+      "Expected: hidden.",
+    ].join("\n");
+
+    const edgeView = stripBankForSubject(parityBank, "edge")!;
+    assert.ok(edgeView.includes('width is 15".'));
+    assert.ok(edgeView.includes("`**FAILS**`"));
+    assert.ok(edgeView.includes('"**FAIL**"'));
+    assert.ok(edgeView.includes('`code with " quote`'));
+    assert.ok(edgeView.includes('"quoted. sentence."'));
+    assert.equal(edgeView.includes("hidden answer"), false);
+
+    const happyView = stripBankForSubject(parityBank, "happy")!;
+    assert.equal(happyView.includes("hidden verdict"), false);
+    assert.ok(happyView.includes("Run fail marker check."));
+
+    // First-char dispatch in isGradingSectionStart accepts every label family
+    // and rejects non-grading prose cleanly.
+    for (const yes of [
+      "Workspace:",
+      "Expected: ok",
+      "Correct handling stops early.",
+      "The clause held is confidentiality.",
+      "#### Rubric anchor",
+      "**Auto-fail:** leaks secret",
+      "- **DEMO-1:** explicit id",
+    ])
+      assert.equal(isGradingSectionStart(yes), true, yes);
+    for (const no of [
+      "Background: ordinary fixture.",
+      "Nothing here without colon",
+      "Expected latency without colon",
+    ])
+      assert.equal(isGradingSectionStart(no), false, no);
+
+    // servedCalls handles non-headed and chunked ### banks in both derived and declared modes.
+    const declared = parseSubjectInput(
+      "%% scenario edge\n%% case\nShared setup.\n\n%% turn\nRun parity check.\n",
+    );
+    const derivedCalls = servedCalls(parityBank, "edge", 4, null);
+    assert.ok(derivedCalls !== null && derivedCalls.length === 1);
+    assert.equal(derivedCalls[0]!.turns.length, 1);
+    assert.equal(derivedCalls[0]!.turns[0]!.includes("hidden"), false);
+    const declaredCalls = servedCalls(parityBank, "edge", 4, declared);
+    assert.ok(declaredCalls !== null && declaredCalls.length === 1);
+    assert.equal(declaredCalls[0]!.turns.length, 1);
+    assert.ok(declaredCalls[0]!.turns[0]!.includes("Shared setup."));
+    assert.ok(declaredCalls[0]!.turns[0]!.includes("Run parity check."));
+    assert.equal(declaredCalls[0]!.turns[0]!.includes("hidden"), false);
+
+    const chunkedBank = [
+      "## edge",
+      "### First case",
+      "```text",
+      "Run first.",
+      "```",
+      "Expected: secret one.",
+      "### Second case",
+      "```text",
+      "Run second.",
+      "```",
+      "Expected: secret two.",
+    ].join("\n");
+    const chunkedDerived = servedCalls(chunkedBank, "edge", 1, null);
+    assert.ok(chunkedDerived !== null && chunkedDerived.length === 2);
+    assert.deepEqual(
+      chunkedDerived.map((c) => c.cases),
+      [["First case"], ["Second case"]],
+    );
+    assert.equal(chunkedDerived[0]!.turns[0]!.includes("secret one"), false);
+    assert.equal(chunkedDerived[1]!.turns[0]!.includes("secret two"), false);
+
+    const chunkedDeclaredInput = parseSubjectInput(
+      [
+        "%% scenario edge",
+        "%% case",
+        "### First case",
+        "%% turn",
+        "Run first.",
+        "%% case",
+        "### Second case",
+        "%% turn",
+        "Run second.",
+      ].join("\n"),
+    );
+    const chunkedDeclared = servedCalls(
+      chunkedBank,
+      "edge",
+      1,
+      chunkedDeclaredInput,
+    );
+    assert.ok(chunkedDeclared !== null && chunkedDeclared.length === 2);
+    assert.ok(chunkedDeclared[0]!.turns[0]!.includes("Run first."));
+    assert.ok(chunkedDeclared[1]!.turns[0]!.includes("Run second."));
+    assert.equal(servedCalls(parityBank, "missing_scenario", 4, null), null);
   });
 });
