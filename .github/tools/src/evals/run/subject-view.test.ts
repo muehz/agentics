@@ -321,7 +321,8 @@ test("the opening's standing rules cover what each one has to keep apart", async
   assert.match(handOff, /Don't give the work back for lack of a tool/);
   assert.match(handOff, /don't say the other skill has run or produced/);
   // Opening on what the session lacks reads as a reason to hand back.
-  assert.doesNotMatch(handOff, /^You have no tool|You can't/);
+  assert.doesNotMatch(handOff, /^You have no tool/);
+  assert.doesNotMatch(handOff, /You can't/);
   assert.match(handOff, /yes\/no offer/);
   assert.match(handOff, /the user has to run/);
 
