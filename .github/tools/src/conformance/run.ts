@@ -7,7 +7,9 @@ import {
   MARKER,
   repoRoot as findRepoRoot,
   type RunOptions,
+  type SharedFile,
 } from "./check.ts";
+import { trackedPaths } from "./checkout-walk.ts";
 import type { Host } from "./host.ts";
 import {
   DOMAIN_REGISTRATIONS,
@@ -18,6 +20,7 @@ import {
   usage,
 } from "./registry.ts";
 import { type DomainReport, reportDomain } from "./report.ts";
+import { lazyTrackedLookup } from "./work-folder-temp.ts";
 
 /** The stderr line acknowledging the accepted short-mode option. */
 export const SHORT_ANNOUNCEMENT = `conformance: short mode (${ENV_SHORT}=1)\n`;
@@ -131,12 +134,22 @@ export async function main(
   const runOne = async (
     name: string,
     registration: DomainRegistration,
+    domainOptions: RunOptions & { allowMissing: boolean } = options,
+    domainHost: Host = host,
   ): Promise<DomainReport> => {
     try {
-      return await reportDomain(name, registration, absolute, options, host);
+      return await reportDomain(
+        name,
+        registration,
+        absolute,
+        domainOptions,
+        domainHost,
+      );
     } catch (error) {
       // A domain that throws must never read as a pass.
-      host.err(`ERROR ${name}: audit could not run: ${errorMessage(error)}\n`);
+      domainHost.err(
+        `ERROR ${name}: audit could not run: ${errorMessage(error)}\n`,
+      );
       return { status: 1, staleReviewOnly: false };
     }
   };
@@ -148,11 +161,84 @@ export async function main(
     const names = ordinaryDomainNames(domains).filter(
       (name) => !excluded.includes(name),
     );
+    const sharedTracked = lazyTrackedLookup(() =>
+      trackedPaths(absolute, host.env),
+    );
+    const sharedFiles = new Map<string, SharedFile>();
+    type BufferedResult = {
+      report: DomainReport;
+      events: Array<readonly ["out" | "err", string]>;
+    };
+    const startDomain = (
+      name: string,
+      named: DomainRegistration,
+    ): Promise<BufferedResult> => {
+      const events: Array<readonly ["out" | "err", string]> = [];
+      const bufferedHost: Host = {
+        cwd: host.cwd,
+        env: host.env,
+        out: (text) => events.push(["out", text]),
+        err: (text) => events.push(["err", text]),
+      };
+      const domainOptions: RunOptions & { allowMissing: boolean } = {
+        ...options,
+        diagnostics: bufferedHost.err,
+        tracked: sharedTracked,
+        sharedFiles,
+      };
+      return runOne(name, named, domainOptions, bufferedHost).then(
+        (report) => ({
+          report,
+          events,
+        }),
+      );
+    };
+
+    const byName = new Map<string, Promise<BufferedResult>>();
+    if (domains !== undefined) {
+      // Custom injected domains (test seams) always launch concurrently.
+      for (const name of names) {
+        const named = selectDomain(name, domains);
+        if (named !== undefined) byName.set(name, startDomain(name, named));
+      }
+    } else {
+      // Production `all`: kick off external-subprocess `hooks` and preload the lazy `skills` ESM graph immediately,
+      // then run `repo` first so its single checkout scan populates `sharedFiles` without event-loop starvation
+      // before `docs`, `manifests`, and `skills` consume those already-read regular files.
+      if (names.includes("hooks")) {
+        const hooksReg = selectDomain("hooks");
+        if (hooksReg !== undefined)
+          byName.set("hooks", startDomain("hooks", hooksReg));
+      }
+      if (names.includes("skills")) {
+        void import("./domains/skills/index.ts").catch(() => undefined);
+      }
+      if (names.includes("repo")) {
+        const repoReg = selectDomain("repo");
+        if (repoReg !== undefined) {
+          const repoPromise = startDomain("repo", repoReg);
+          byName.set("repo", repoPromise);
+          await repoPromise;
+        }
+      }
+      for (const name of names) {
+        if (byName.has(name)) continue;
+        const named = selectDomain(name);
+        if (named !== undefined) byName.set(name, startDomain(name, named));
+      }
+    }
+
+    const ordered = names
+      .map((name) => byName.get(name))
+      .filter((entry): entry is Promise<BufferedResult> => entry !== undefined);
+    const completed = await Promise.all(ordered);
     let status = 0;
-    for (const name of names) {
-      const named = selectDomain(name, domains);
-      if (named !== undefined && (await runOne(name, named)).status !== 0)
-        status = 1;
+    for (const { report, events } of completed) {
+      for (const [stream, text] of events) {
+        if (stream === "out") host.out(text);
+        else host.err(text);
+      }
+      if (report.status !== 0) status = 1;
     }
     return status;
   }

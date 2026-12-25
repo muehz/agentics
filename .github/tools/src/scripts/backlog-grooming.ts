@@ -65,7 +65,7 @@ import {
 import {
   selectBatch,
   movableChildren,
-  pullsFor,
+  indexPullsByIssue,
   isListedFeature,
   agentInput,
   staleFeatures,
@@ -117,12 +117,20 @@ function fetchRun({ client, now }: { client: BacklogClient; now: number }) {
   };
 }
 
-function childId(live: BacklogSnapshot, number: number) {
+function indexIds(live: BacklogSnapshot): Map<number, number> {
+  const byNumber = new Map<number, number>();
   for (const issue of live.issues) {
-    if (issue.number === number) return issue.id;
-    const child = issue.children.find((c) => c.number === number);
-    if (child) return child.id;
+    if (!byNumber.has(issue.number)) byNumber.set(issue.number, issue.id);
+    for (const child of issue.children) {
+      if (!byNumber.has(child.number)) byNumber.set(child.number, child.id);
+    }
   }
+  return byNumber;
+}
+
+function childId(ids: ReadonlyMap<number, number>, number: number) {
+  const id = ids.get(number);
+  if (id !== undefined) return id;
   throw new Error(`no id known for #${number}`);
 }
 
@@ -177,6 +185,8 @@ function execute(
   adopted: Map<string, BacklogIssue>,
 ) {
   const { changes, ungrouped } = record;
+  const ids = indexIds(live);
+  const liveByNumber = new Map(live.issues.map((i) => [i.number, i]));
   const writeGap = (
     status: "failed" | "skipped",
     subject: string,
@@ -262,7 +272,7 @@ function execute(
           );
           return;
         }
-        client.addSubIssue(parent, childId(live, l.issue), false);
+        client.addSubIssue(parent, childId(ids, l.issue), false);
         changes.push(`linked #${l.issue} under #${parent}`);
         // The link has landed; a typing failure is its own gap.
         if (current.type === null) {
@@ -321,10 +331,10 @@ function execute(
           return;
         }
         if (to === null) {
-          client.removeSubIssue(m.from, childId(live, m.issue));
+          client.removeSubIssue(m.from, childId(ids, m.issue));
           ungrouped[m.issue] = m.reason;
         } else {
-          client.addSubIssue(to, childId(live, m.issue), true);
+          client.addSubIssue(to, childId(ids, m.issue), true);
         }
         landed = true;
         changes.push(
@@ -338,7 +348,7 @@ function execute(
 
   for (const u of ops.updates) {
     attempt(`update #${u.feature}`, () => {
-      const feature = live.issues.find((i) => i.number === u.feature)!;
+      const feature = liveByNumber.get(u.feature)!;
       const marker = readMarker(feature.body) || {
         run: runId,
         ref: "",
@@ -381,8 +391,11 @@ function buildView(
   record: Pick<RunRecord, "changes" | "gaps">,
   meta: ViewMeta,
   closing = new Set<number>(),
+  byNumber: ReadonlyMap<number, BacklogIssue> = new Map(
+    after.issues.map((i) => [i.number, i]),
+  ),
 ) {
-  const byNumber = new Map(after.issues.map((i) => [i.number, i]));
+  const pullsByIssue = indexPullsByIssue(after);
   const features = after.issues.filter(isListedFeature).map((f) => {
     const own = isBotFeature(f);
     return {
@@ -400,7 +413,8 @@ function buildView(
         number: c.number,
         title: c.title,
         closed: c.state === "CLOSED",
-        pulls: c.state === "CLOSED" ? [] : pullsFor(after, c.number),
+        pulls:
+          c.state === "CLOSED" ? [] : [...(pullsByIssue.get(c.number) ?? [])],
       })),
     };
   });
@@ -476,6 +490,7 @@ function applyRun({
 
   let proposed: string[] | null = null;
   let after = live;
+  let afterByNumber: Map<number, BacklogIssue> | undefined;
   let state: RenderState = previous;
   if (ops !== null && mode === "apply") {
     execute(ops, live, client, runId, record, gaps, adopted);
@@ -508,6 +523,7 @@ function applyRun({
           : "the plan did not place it";
       }
     }
+    afterByNumber = new Map(after.issues.map((i) => [i.number, i]));
     state = {
       lastCheck: meta.fetchedAt,
       // A run with a failed write is not a successful refresh, so the date
@@ -519,7 +535,7 @@ function applyRun({
       ungrouped: Object.fromEntries(
         Object.entries({ ...previous.ungrouped, ...record.ungrouped }).filter(
           ([n]) => {
-            const issue = after.issues.find((i) => i.number === Number(n));
+            const issue = afterByNumber!.get(Number(n));
             return issue !== undefined && issue.parent === null;
           },
         ),
@@ -547,6 +563,7 @@ function applyRun({
       checkedAt: new Date(now).toISOString(),
     },
     closing,
+    afterByNumber,
   );
   const gapCount = view.gaps.length + view.staleGaps.length;
   const body = renderIndex(view);

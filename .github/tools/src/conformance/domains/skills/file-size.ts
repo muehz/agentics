@@ -1,13 +1,7 @@
-import { lstatSync } from "node:fs";
-import path from "node:path";
 import type { Failure } from "../../check.ts";
-import { repoFileErrorOf } from "../../repo-file-error.ts";
-import {
-  isFileErrorOfKind,
-  readRepoFile,
-  skillsTrackedLookup,
-} from "./files.ts";
+import { isFileErrorOfKind, skillsTrackedLookup } from "./files.ts";
 import type { Family, ResolvedSkillsContext } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 /**
  * The byte limit of a skill's `SKILL.md`. Antigravity loads only the first 24,000 bytes of each `SKILL.md` body and
@@ -37,10 +31,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The allowlist's ceilings by path. A missing file is an empty allowlist; a malformed one throws. */
-function readAllowlist(repoRoot: string): Map<string, number> {
+function readAllowlist(tree: SkillsTreeModel): Map<string, number> {
   let text: string;
   try {
-    text = readRepoFile(repoRoot, ALLOWLIST);
+    text = tree.read(ALLOWLIST);
   } catch (error) {
     if (isFileErrorOfKind(error, "missing")) return new Map();
     throw error;
@@ -78,19 +72,6 @@ function readAllowlist(repoRoot: string): Map<string, number> {
   return ceilings;
 }
 
-/** The byte size of a regular file, or undefined when the path is missing or not a regular file. */
-function sizeOf(repoRoot: string, rel: string): number | undefined {
-  try {
-    const info = lstatSync(path.join(repoRoot, ...rel.split("/")));
-    return info.isFile() ? info.size : undefined;
-  } catch (error) {
-    if (repoFileErrorOf(error, rel).kind === "missing") return undefined;
-    throw new Error(`skills: lstat ${rel}: ${(error as Error).message}`, {
-      cause: error,
-    });
-  }
-}
-
 /**
  * Caps every tracked file under `skills/` at its byte limit. A file listed in the allowlist may instead reach its
  * ceiling, and an entry whose file is untracked or back within its limit is stale. The findings never pass through
@@ -100,14 +81,15 @@ function fileSizeRules(
   repoRoot: string,
   context: Partial<ResolvedSkillsContext> = {},
 ): Failure[] {
-  const ceilings = readAllowlist(repoRoot);
+  const tree = context.tree ?? new SkillsTreeModel(repoRoot);
+  const ceilings = readAllowlist(tree);
   const tracked = (
     context.tracked ?? skillsTrackedLookup(repoRoot, process.env)
   )().files;
   const failures: Failure[] = [];
   for (const rel of tracked) {
     if (!rel.startsWith("skills/")) continue;
-    const bytes = sizeOf(repoRoot, rel);
+    const bytes = tree.fileSize(rel);
     if (bytes === undefined) continue;
     const limit = limitFor(rel);
     const ceiling = ceilings.get(rel);

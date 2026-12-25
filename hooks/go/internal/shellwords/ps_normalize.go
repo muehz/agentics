@@ -179,33 +179,78 @@ func hasExeSuffix(s string) bool {
 // isUnquotedFlagHead reports whether raw starts with an unquoted PowerShell
 // parameter flag head (before any colon-attached argument).
 func isUnquotedFlagHead(raw string) bool {
-	head, _, _ := strings.Cut(raw, ":")
-	if head == "" {
+	if raw == "" {
 		return false
 	}
-	first, size := utf8.DecodeRuneInString(head)
-	if !isPSDashRune(first) {
+	c0 := raw[0]
+	if c0 < utf8.RuneSelf && c0 != '-' {
 		return false
 	}
-	i := size
-	for i < len(head) {
-		r, w := utf8.DecodeRuneInString(head[i:])
-		if !isPSDashRune(r) {
-			break
+	head := raw
+	if colon := strings.IndexByte(raw, ':'); colon >= 0 {
+		head = raw[:colon]
+		if head == "" {
+			return false
 		}
-		i += w
+	}
+	i := 0
+	if c0 == '-' {
+		for i < len(head) && head[i] == '-' {
+			i++
+		}
+		for i < len(head) {
+			if head[i] == '-' {
+				i++
+				continue
+			}
+			if head[i] < utf8.RuneSelf {
+				break
+			}
+			r, w := utf8.DecodeRuneInString(head[i:])
+			if !isPSDashRune(r) {
+				break
+			}
+			i += w
+		}
+	} else {
+		first, size := utf8.DecodeRuneInString(head)
+		if !isPSDashRune(first) {
+			return false
+		}
+		i = size
+		for i < len(head) {
+			if head[i] == '-' {
+				i++
+				continue
+			}
+			if head[i] < utf8.RuneSelf {
+				break
+			}
+			r, w := utf8.DecodeRuneInString(head[i:])
+			if !isPSDashRune(r) {
+				break
+			}
+			i += w
+		}
 	}
 	if i >= len(head) {
 		return false
 	}
-	for _, r := range head {
+	for k := i; k < len(head); {
+		b := head[k]
+		if b < utf8.RuneSelf {
+			switch b {
+			case ' ', '\t', '\n', '\v', '\f', '\r', '\'', '"', '`', '$', '@', '(', ')', '{', '}':
+				return false
+			}
+			k++
+			continue
+		}
+		r, w := utf8.DecodeRuneInString(head[k:])
 		if unicode.IsSpace(r) {
 			return false
 		}
-		switch r {
-		case '\'', '"', '`', '$', '@', '(', ')', '{', '}':
-			return false
-		}
+		k += w
 	}
 	return true
 }
@@ -214,26 +259,39 @@ func normalizeLeadingDashes(text string) string {
 	if text == "" {
 		return text
 	}
-	first, _ := utf8.DecodeRuneInString(text)
-	if !isPSDashRune(first) {
+	i := 0
+	for i < len(text) && text[i] == '-' {
+		i++
+	}
+	if i == len(text) || text[i] < utf8.RuneSelf {
+		return text
+	}
+	r, w := utf8.DecodeRuneInString(text[i:])
+	if !isPSDashRune(r) {
 		return text
 	}
 	var b strings.Builder
-	i := 0
-	changed := false
+	b.Grow(len(text))
+	for k := 0; k < i; k++ {
+		b.WriteByte('-')
+	}
+	b.WriteByte('-')
+	i += w
 	for i < len(text) {
+		if text[i] == '-' {
+			b.WriteByte('-')
+			i++
+			continue
+		}
+		if text[i] < utf8.RuneSelf {
+			break
+		}
 		r, w := utf8.DecodeRuneInString(text[i:])
 		if !isPSDashRune(r) {
 			break
 		}
-		if r != '-' {
-			changed = true
-		}
 		b.WriteByte('-')
 		i += w
-	}
-	if !changed {
-		return text
 	}
 	b.WriteString(text[i:])
 	return b.String()

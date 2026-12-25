@@ -7,6 +7,7 @@ import {
   lessThan,
   MANIFESTS,
   parseVersion,
+  readBlobsBatch,
   readSnapshot,
   readSnapshotAt,
   readValues,
@@ -1006,4 +1007,42 @@ test("readValues keeps no raw value for a missing file and says a bad version st
     [short.kind, short.raw, short.missing],
     ["version", "1.2", false],
   );
+});
+
+test("readBlobsBatch reads empty, binary, and multibyte blobs alongside missing and non-blob specs", async () => {
+  const root = scratchDir("agentics-batch-");
+  initRepo(root);
+  const binary = Buffer.from([0x00, 0x0a, 0x0d, 0xff, 0xfe, 0x41]);
+  const utf8 = Buffer.from("Café — 日本語 — 🚀\n", "utf8");
+  const commit = commitFiles(
+    root,
+    {
+      "empty.txt": "",
+      "sub/binary.bin": binary,
+      "utf8.txt": utf8,
+    },
+    "batch fixture",
+  );
+  assert.deepEqual(await readBlobsBatch(root, []), []);
+  assert.equal(
+    await readBlobsBatch(root, [`${commit}:empty.txt\nbad`]),
+    undefined,
+  );
+
+  const results = await readBlobsBatch(root, [
+    `${commit}:empty.txt`,
+    `${commit}:missing.txt`,
+    `${commit}:sub`,
+    `${commit}:sub/binary.bin`,
+    commit,
+    `${commit}:utf8.txt`,
+  ]);
+  assert.ok(results !== undefined);
+  assert.equal(results.length, 6);
+  assert.deepEqual(results[0], { ok: true, data: Buffer.alloc(0) });
+  assert.deepEqual(results[1], { ok: false, missing: true });
+  assert.deepEqual(results[2], { ok: false, missing: false });
+  assert.deepEqual(results[3], { ok: true, data: binary });
+  assert.deepEqual(results[4], { ok: false, missing: false });
+  assert.deepEqual(results[5], { ok: true, data: utf8 });
 });

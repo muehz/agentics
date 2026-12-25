@@ -2,7 +2,6 @@ package shellwords
 
 import (
 	"context"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -412,7 +411,7 @@ func TestForkSharesNoReferenceState(t *testing.T) {
 	for _, nilMaps := range []bool{false, true} {
 		var p parser
 		fillReferences(reflect.ValueOf(&p).Elem(), nilMaps)
-		if len(p.lists) != 1 || len(p.lists[0].segments) != 1 || (p.judged == nil) != nilMaps {
+		if len(p.lists) != 1 || len(p.lists[0].segments) != 1 || len(p.bareClaimed) != 1 {
 			t.Fatalf("fill missed a field: %+v", p)
 		}
 		f := p.fork()
@@ -444,8 +443,8 @@ func TestScriptAbandonedForkDoesNotTouchTheCaller(t *testing.T) {
 	p := newParser(context.Background(), POSIX, ScriptOptions{Reader: files, Context: provenPOSIX, Cwd: "/ws"})
 	p.script.parseHook = func(*parser) {}
 	p.parseCommand("bash /ws/first.sh", POSIX, nil, true, Start, -1, 0)
-	if p.judged == nil {
-		t.Fatal("the first script left no judged map to share")
+	if len(p.result.Invocations) == 0 || !p.result.Invocations[0].judged {
+		t.Fatal("the first script left no judged invocation")
 	}
 	release := make(chan struct{})
 	p.script.parseHook = func(*parser) {
@@ -459,10 +458,10 @@ func TestScriptAbandonedForkDoesNotTouchTheCaller(t *testing.T) {
 	if last := p.result.Invocations[len(p.result.Invocations)-1]; last.Reason.String() != "script-budget" {
 		t.Fatalf("the slow script was not abandoned: %+v", last)
 	}
-	before, judged, claimed := snapshotResult(p.result), maps.Clone(p.judged), maps.Clone(p.bareClaimed)
+	before, claimed := snapshotResult(p.result), slices.Clone(p.bareClaimed)
 	close(release)
 	waitForNoLeakedForks(t)
-	if !reflect.DeepEqual(p.result, before) || !maps.Equal(p.judged, judged) || !maps.Equal(p.bareClaimed, claimed) {
+	if !reflect.DeepEqual(p.result, before) || !slices.Equal(p.bareClaimed, claimed) {
 		t.Fatalf("the abandoned parse changed the caller:\nbefore %+v\nafter  %+v", before, p.result)
 	}
 	p.script.parseHook = func(*parser) {}
@@ -490,6 +489,7 @@ func TestScriptAbandonedForkWritesStayInTheFork(t *testing.T) {
 	adopted := p.parseForked(func(c *parser) {
 		<-release
 		c.result.Invocations[0].Reason = ruleRefusal(RuleCycle, nil)
+		c.result.Invocations[0].judged = true
 		c.result.EnvironmentEffects[0].Order = 7
 		c.result.BareAssignments[0].Text = "fork"
 		c.result.Scripts[0].Path = "fork"
@@ -497,9 +497,8 @@ func TestScriptAbandonedForkWritesStayInTheFork(t *testing.T) {
 		c.environmentResets[0].Order = 7
 		c.script.chain[0] = "fork"
 		c.script.ids[0] = "fork"
-		c.bareClaimed[7] = true
+		c.claimBare(0)
 		c.bareAt[0] = 7
-		c.judged[7] = true
 		c.pendingCalls[0].rule = constructEval
 		c.lists[0].depth = 7
 		c.lists[0].segments[0].end = 7
@@ -513,6 +512,7 @@ func TestScriptAbandonedForkWritesStayInTheFork(t *testing.T) {
 	waitForNoLeakedForks(t)
 	for name, changed := range map[string]bool{
 		"Invocations":        p.result.Invocations[0].Reason.Refused(),
+		"judged":             p.result.Invocations[0].judged,
 		"EnvironmentEffects": p.result.EnvironmentEffects[0].Order != 0,
 		"BareAssignments":    p.result.BareAssignments[0].Text != "",
 		"Scripts":            p.result.Scripts[0].Path != "",
@@ -520,9 +520,8 @@ func TestScriptAbandonedForkWritesStayInTheFork(t *testing.T) {
 		"environmentResets":  p.environmentResets[0].Order != 0,
 		"chain":              p.script.chain[0] != "",
 		"ids":                p.script.ids[0] != "",
-		"bareClaimed":        p.bareClaimed[7],
+		"bareClaimed":        p.isBareClaimed(0),
 		"bareAt":             p.bareAt[0] != 0,
-		"judged":             p.judged[7],
 		"pendingCalls":       p.pendingCalls[0].rule != constructNone,
 		"lists":              p.lists[0].depth != 0,
 		"segments":           p.lists[0].segments[0].end != 0,

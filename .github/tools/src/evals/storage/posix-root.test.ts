@@ -734,3 +734,93 @@ test(
     assert.equal(closes, 1);
   },
 );
+
+test(
+  "negative: POSIX buffered directory reads and checked snapshot verification reject ancestor swaps including symlink-to-original replacements",
+  { skip: process.platform !== "linux" },
+  async (t) => {
+    const base = await fs.mkdtemp(
+      path.join(tmpdir(), "agentics-root-snapshot-verify-"),
+    );
+    t.after(() => fs.rm(base, { recursive: true, force: true }));
+    const directory = path.join(base, "root");
+    const nested = path.join(directory, "a", "b", "c", "d");
+    await fs.mkdir(nested, { recursive: true });
+    const expected: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      const name = `file-${String(i).padStart(3, "0")}`;
+      expected.push(name);
+      await fs.writeFile(path.join(nested, name), "ok");
+    }
+    const root = await openRoot(directory);
+    t.after(() => root.close());
+
+    // Buffered directory enumeration (bufferSize: 64) reads across multiple refills.
+    const entries = await root.readDir("a/b/c/d");
+    assert.deepEqual(
+      entries.map((entry) => entry.name),
+      expected,
+    );
+
+    // Negative: replacing an ancestor with a symlink to its renamed original right
+    // after that ancestor's lstat during snapshot re-verification must be rejected
+    // by the checked O_NOFOLLOW directory reopen (descendant dev/ino stay identical).
+    const lstat = fs.lstat.bind(fs);
+    const ancestorA = path.join(directory, "a");
+    const movedA = path.join(base, "a-moved");
+    let lstatACalls = 0;
+    t.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
+      const info = await lstat(...args);
+      if (String(args[0]) === ancestorA && ++lstatACalls === 2) {
+        await fs.rename(ancestorA, movedA);
+        await fs.symlink(movedA, ancestorA);
+      }
+      return info;
+    });
+    try {
+      await assert.rejects(
+        root.stat("a/b/c/d"),
+        /too many levels of symbolic links|not a directory|path changed during rooted open/,
+      );
+    } finally {
+      t.mock.restoreAll();
+      await fs.unlink(ancestorA).catch(() => {});
+      await fs.rename(movedA, ancestorA).catch(() => {});
+    }
+
+    // Negative: swapping an ancestor during enumeration must still be caught.
+    const originalOpendir = fs.opendir.bind(fs);
+    let swapped = false;
+    t.mock.method(
+      fs,
+      "opendir",
+      async (...args: Parameters<typeof fs.opendir>) => {
+        const dir = await originalOpendir(...args);
+        const read = dir.read.bind(dir);
+        t.mock.method(dir, "read", async () => {
+          const item = await read();
+          if (item && !swapped) {
+            swapped = true;
+            await fs.rename(
+              path.join(directory, "a", "b"),
+              path.join(directory, "a", "b-old"),
+            );
+            await fs.mkdir(path.join(directory, "a", "b", "c", "d"), {
+              recursive: true,
+            });
+          }
+          return item;
+        });
+        return dir;
+      },
+    );
+    try {
+      await assert.rejects(
+        root.readDir("a/b/c/d"),
+        /path changed during rooted open/,
+      );
+    } finally {
+      t.mock.restoreAll();
+    }
+  },
+);

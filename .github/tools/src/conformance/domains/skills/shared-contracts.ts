@@ -87,6 +87,42 @@ const CONTRACTS: readonly Contract[] = [
   },
 ];
 
+const CONTRACT_CONSUMERS: ReadonlyArray<ReadonlySet<string>> = CONTRACTS.map(
+  ({ consumers }) => new Set(consumers),
+);
+const ALL_CONSUMERS: ReadonlySet<string> = new Set(
+  CONTRACTS.flatMap(({ consumers }) => consumers),
+);
+
+const INLINE_LINK = /\[([^\]\n]+)\]\([^)\n]+\)/g;
+const CODE_SPAN = /(\x60+)([^\x60]+)\1/g;
+const KEPT_CODE_SPAN = /^(?:\/?principles|prototype|applies when)$/i;
+const EMPHASIS_OR_QUOTES = /[*_"“”]/g;
+const WHITESPACE = /\s+/g;
+
+/**
+ * Single-word prefilter applied after Markdown link unwrapping, code-span rewriting, and emphasis/quote stripping.
+ * Every pattern in `CONTRACTS[].copies` requires one of these substrings, and none of the remaining normalization
+ * steps (curly-apostrophe folding, whitespace collapse, trimming, lowercasing) can create one.
+ */
+const CANDIDATE_WORD_PRE =
+  /todo|replacing|task-specific|evidence|observ|shortlist/i;
+
+/**
+ * Exact post-normalization anchor prefilter covering every pattern in `CONTRACTS[].copies`.
+ * A normalized paragraph without any of these phrases (and without both `shortlist` and `principle`) cannot match
+ * any local policy copy.
+ */
+const NORMALIZED_POLICY_PRE =
+  /todo list|instead of replacing|task-specific|does not count as evidence|run can observe|observation can settle/;
+
+function mayContainNormalizedPolicyCopy(normalized: string): boolean {
+  return (
+    NORMALIZED_POLICY_PRE.test(normalized) ||
+    (normalized.includes("shortlist") && normalized.includes("principle"))
+  );
+}
+
 function checkCanonicalFile(tree: SkillsTreeModel, rel: string): void {
   try {
     const text = tree.read(rel);
@@ -100,21 +136,22 @@ function checkCanonicalFile(tree: SkillsTreeModel, rel: string): void {
   }
 }
 
-function policyParagraphs(prose: string): string[] {
-  return prose.split(/\n[ \t]*\n/).map((paragraph) =>
-    paragraph
-      .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1")
-      .replace(/(\x60+)([^\x60]+)\1/g, (_span, _ticks, content: string) =>
-        /^(?:\/?principles|prototype|applies when)$/i.test(content.trim())
-          ? content
-          : " ",
-      )
-      .replace(/[*_"“”]/g, "")
-      .replace(/’/g, "'")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase(),
-  );
+function candidatePolicyParagraphs(prose: string): string[] {
+  const out: string[] = [];
+  for (const paragraph of prose.split(/\n[ \t]*\n/)) {
+    let text = paragraph;
+    if (text.includes("](")) text = text.replace(INLINE_LINK, "$1");
+    if (text.includes("`"))
+      text = text.replace(CODE_SPAN, (_span, _ticks, content: string) =>
+        KEPT_CODE_SPAN.test(content.trim()) ? content : " ",
+      );
+    text = text.replace(EMPHASIS_OR_QUOTES, "");
+    if (!CANDIDATE_WORD_PRE.test(text)) continue;
+    if (text.includes("’")) text = text.replaceAll("’", "'");
+    const normalized = text.replace(WHITESPACE, " ").trim().toLowerCase();
+    if (mayContainNormalizedPolicyCopy(normalized)) out.push(normalized);
+  }
+  return out;
 }
 
 /** Returns the targets of navigable inline citations in active skill prose. */
@@ -136,21 +173,31 @@ function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
   const failures: Failure[] = [];
   for (const { rel, text, scanned } of tree.docs().values()) {
     if (!scanned) continue;
+    const isConsumer = ALL_CONSUMERS.has(rel);
     const prose = tree.contractProse(text);
-    const paragraphs = policyParagraphs(prose);
-    const directory = path.posix.dirname(rel);
-    const links = new Set(
-      policyLinks(prose).map((target) => path.posix.join(directory, target)),
-    );
-    for (const { filename, consumers, copies } of CONTRACTS) {
+    const paragraphs = candidatePolicyParagraphs(prose);
+    const links = isConsumer
+      ? new Set(
+          policyLinks(prose).map((target) =>
+            path.posix.join(path.posix.dirname(rel), target),
+          ),
+        )
+      : undefined;
+    for (let i = 0; i < CONTRACTS.length; i += 1) {
+      const { filename, copies } = CONTRACTS[i]!;
       const canonical = CONTRACT_DIR + "/" + filename;
-      if (consumers.includes(rel) && !links.has(canonical))
+      if (
+        links !== undefined &&
+        CONTRACT_CONSUMERS[i]!.has(rel) &&
+        !links.has(canonical)
+      )
         failures.push({
           rule: RULE,
           path: rel,
           message: "must link to " + canonical,
         });
       if (
+        paragraphs.length > 0 &&
         rel !== canonical &&
         paragraphs.some((paragraph) =>
           copies.some((copy) => copy.test(paragraph)),

@@ -335,3 +335,27 @@ test("verifyReleaseCommit names a gitlink or a symlink on the parent side", asyn
     });
   }
 });
+
+test("verifyReleaseCommit preserves parent error precedence over an invalid commit SHA and handles multibyte UTF-8", async () => {
+  const { root, parent } = releaseRepo();
+  const bad = "0".repeat(40);
+  await assert.rejects(verifyReleaseCommit(root, bad, "HEAD"), {
+    message: `parent: ${PATHS[0]}: git show: git exited with code 128`,
+  });
+  await assert.rejects(verifyReleaseCommit(root, parent, "HEAD"), {
+    message: 'release commit: invalid commit SHA: "HEAD"',
+  });
+  replaceInFile(
+    root,
+    ".claude-plugin/plugin.json",
+    '"name": "agentics"',
+    '"description": "Café 🚀",\n    "name": "agentics"',
+  );
+  const utf8Parent = commitAll(root);
+  setVersion(root, "1.3.0");
+  const utf8Commit = commitAll(root);
+  assert.equal(
+    formatVersion(await verifyReleaseCommit(root, utf8Parent, utf8Commit)),
+    "1.3.0",
+  );
+});

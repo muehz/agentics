@@ -54,3 +54,24 @@ test("structural characters and escapes inside strings are left untouched", () =
     ].join("\n"),
   );
 });
+
+test("slice-based indent handles escaped quote runs and deep nesting past cached indents", () => {
+  const escaped = String.raw`{"even":"\\\\","odd":"\\\"","mixed":"\\\\\\\"[1,2]"}`;
+  assert.equal(
+    indentJson(escaped),
+    [
+      "{",
+      String.raw`  "even": "\\\\",`,
+      String.raw`  "odd": "\\\"",`,
+      String.raw`  "mixed": "\\\\\\\"[1,2]"`,
+      "}",
+    ].join("\n"),
+  );
+
+  // Depth 40 exercises indent levels beyond the precomputed cache.
+  const depth = 40;
+  const compact = "[".repeat(depth) + "1" + "]".repeat(depth);
+  const lines = indentJson(compact).split("\n");
+  assert.equal(lines.length, depth * 2 + 1);
+  assert.equal(lines[depth], "  ".repeat(depth) + "1");
+});

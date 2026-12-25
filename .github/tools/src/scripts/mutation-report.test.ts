@@ -1742,3 +1742,96 @@ test("a failed Stryker run shows its error in the summary and in the entry list"
   assert.match(run.stdout, /### Stryker: no result/);
   assert.match(run.stdout, /ERROR DryRunExecutor One or more tests failed/);
 });
+
+test("applyLedger keeps the first matching duplicate, avoids delimiter collisions, and handles non-string fields", () => {
+  assert.deepEqual(
+    applyLedger(
+      [],
+      [{ tool: "stryker", file: "a", mutator: "m", source: "s" }],
+    ),
+    {
+      rows: [],
+      dropped: 0,
+      stale: [{ tool: "stryker", file: "a", mutator: "m", source: "s" }],
+    },
+  );
+  const ledger = [
+    {
+      tool: "stryker",
+      file: "a:b",
+      mutator: "c",
+      source: "x",
+      reason: "first",
+    },
+    {
+      tool: "stryker",
+      file: "a:b",
+      mutator: "c",
+      source: "  x  ",
+      reason: "duplicate",
+    },
+    {
+      tool: "stryker",
+      file: "a",
+      mutator: "b:c",
+      source: "x",
+      reason: "different split",
+    },
+    {
+      tool: "stryker",
+      file: "a",
+      mutator: 42,
+      source: "y",
+      reason: "non-string mutator",
+    },
+    {
+      tool: "stryker",
+      file: "a",
+      mutator: "c",
+      source: 123,
+      reason: "non-string source",
+    },
+  ];
+  const rows = [
+    {
+      tool: "stryker",
+      file: "a:b",
+      line: 1,
+      mutator: "c",
+      original: "x",
+      mutated: "z",
+    },
+    {
+      tool: "stryker",
+      file: "a",
+      line: 2,
+      mutator: 42,
+      original: "y",
+      mutated: "z",
+    },
+  ];
+  const out = applyLedger(rows, ledger);
+  assert.equal(out.dropped, 2);
+  assert.deepEqual(out.rows, []);
+  assert.deepEqual(
+    out.stale.map((e) => e.reason),
+    ["duplicate", "different split", "non-string source"],
+  );
+});
+
+test("collect uses a supplied memoized Stryker JSON reader once per file", (t) => {
+  const dir = entryFolder(t, {
+    "mutation-0": {
+      "entry.txt": "stryker one\n",
+      "stryker.json": '{"files":{}}',
+    },
+  });
+  const reads: string[] = [];
+  const reader = (file: string | undefined) => {
+    if (file) reads.push(file);
+    return { files: {} };
+  };
+  const found = collect(dir, undefined, reader);
+  assert.equal(found.entries[0]!.status, "result");
+  assert.equal(reads.length, 1);
+});

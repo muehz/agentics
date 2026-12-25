@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,15 @@ func runFlow(t *testing.T, dir string, extraEnv []string, args ...string) result
 		env[key] = value
 	}
 	var stdout, stderr bytes.Buffer
-	code := Run(args, dir, func(key string) string { return env[key] }, time.Now, &stdout, &stderr)
+	code := Run(args, dir, func(key string) string {
+		if value, ok := env[key]; ok {
+			return value
+		}
+		if strings.HasPrefix(key, "GIT_") {
+			return os.Getenv(key)
+		}
+		return ""
+	}, time.Now, &stdout, &stderr)
 	return result{code, stdout.String(), stderr.String()}
 }
 
@@ -172,7 +181,26 @@ func newRepo(t *testing.T) string {
 	if err := copyTree(template, dir); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS == "windows" {
+		// Git writes loose objects read-only, which can make Windows
+		// t.TempDir() RemoveAll fail with Access is denied after commitAll.
+		t.Cleanup(func() { makeGitObjectsWritable(dir) })
+	}
 	return dir
+}
+
+func makeGitObjectsWritable(repo string) {
+	makeDirObjectsWritable(filepath.Join(repo, ".git", "objects"))
+}
+
+func makeDirObjectsWritable(objects string) {
+	_ = filepath.WalkDir(objects, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		_ = os.Chmod(path, 0o600)
+		return nil
+	})
 }
 
 // copyTree copies the directories and regular files under src into dst, which

@@ -57,6 +57,7 @@ func assertPortabilityPathError(t *testing.T, got, want error) {
 }
 
 func TestStatePortabilityDeniedLinkPublishesHeaderWithOrdinaryPermissions(t *testing.T) {
+	t.Parallel()
 	folder := t.TempDir()
 	source := preparePortabilityHeader(t, folder)
 	destination := filepath.Join(folder, "state.tsv")
@@ -87,6 +88,7 @@ func TestStatePortabilityDeniedLinkPublishesHeaderWithOrdinaryPermissions(t *tes
 }
 
 func TestStatePortabilityWriteOnlyPreparedSource(t *testing.T) {
+	t.Parallel()
 	folder := t.TempDir()
 	source := preparePortabilityHeader(t, folder)
 	if err := os.Chmod(source, 0o222); err != nil {
@@ -105,6 +107,7 @@ func TestStatePortabilityWriteOnlyPreparedSource(t *testing.T) {
 }
 
 func TestStatePortabilityDeniedLinkPreservesWinner(t *testing.T) {
+	t.Parallel()
 	for _, duringLink := range []bool{false, true} {
 		name := "existing"
 		if duringLink {
@@ -140,6 +143,7 @@ func TestStatePortabilityDeniedLinkPreservesWinner(t *testing.T) {
 }
 
 func TestStatePortabilitySourceMetadataFailureDoesNotCreateDestination(t *testing.T) {
+	t.Parallel()
 	for _, blockedParent := range []bool{false, true} {
 		name := "missing"
 		if blockedParent {
@@ -164,6 +168,7 @@ func TestStatePortabilitySourceMetadataFailureDoesNotCreateDestination(t *testin
 }
 
 func TestStatePortabilityDirectorySourceDoesNotCreateDestination(t *testing.T) {
+	t.Parallel()
 	folder := t.TempDir()
 	source := filepath.Join(folder, "directory-source")
 	if err := os.Mkdir(source, 0o755); err != nil {
@@ -178,6 +183,7 @@ func TestStatePortabilityDirectorySourceDoesNotCreateDestination(t *testing.T) {
 }
 
 func TestStatePortabilityFinalCreationFailureIsReturned(t *testing.T) {
+	t.Parallel()
 	for _, blockedParent := range []bool{false, true} {
 		name := "missing-parent"
 		if blockedParent {
@@ -211,6 +217,7 @@ func TestStatePortabilityFinalCreationFailureIsReturned(t *testing.T) {
 }
 
 func TestStatePortabilityHardlinkSuccessAndExistingDestination(t *testing.T) {
+	t.Parallel()
 	folder := t.TempDir()
 	source := preparePortabilityHeader(t, folder)
 	destination := filepath.Join(folder, "state.tsv")

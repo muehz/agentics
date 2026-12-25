@@ -46,6 +46,8 @@ func checkTrackedNative(root string) ([]Failure, error) {
 		return nil, fmt.Errorf("git ls-files: %w: %s", err, strings.TrimSpace(diagnostic.String()))
 	}
 	var blobs []indexBlob
+	var uniqueBlobs []indexBlob
+	seenOID := make(map[string]struct{})
 	var requests strings.Builder
 	for len(index) != 0 {
 		record, rest, ok := bytes.Cut(index, []byte{0})
@@ -59,8 +61,15 @@ func checkTrackedNative(root string) ([]Failure, error) {
 		}
 		switch fields[0] {
 		case "100644", "100755":
-			blobs = append(blobs, indexBlob{fields[1], string(path)})
-			requests.WriteString(fields[1] + "\n")
+			oid := fields[1]
+			entry := indexBlob{oid, string(path)}
+			blobs = append(blobs, entry)
+			if _, seen := seenOID[oid]; !seen {
+				seenOID[oid] = struct{}{}
+				uniqueBlobs = append(uniqueBlobs, entry)
+				requests.WriteString(oid)
+				requests.WriteByte('\n')
+			}
 		case "120000", "160000": // symlink target text or a submodule commit
 		default:
 			return nil, fmt.Errorf("invalid Git index mode %q at %q", fields[0], path)
@@ -80,21 +89,32 @@ func checkTrackedNative(root string) ([]Failure, error) {
 		return nil, fmt.Errorf("git cat-file: %w", err)
 	}
 	reader := bufio.NewReader(pipe)
-	var failures []Failure
-	for _, blob := range blobs {
+	kinds := make(map[string]string, len(uniqueBlobs))
+	var failedOID string
+	for _, blob := range uniqueBlobs {
 		var kind string
 		kind, err = readIndexBlob(reader, blob.oid)
 		if err != nil {
+			failedOID = blob.oid
 			err = fmt.Errorf("git cat-file for %q: %w", blob.path, err)
 			break
 		}
 		if kind != "" {
-			failures = append(failures, Failure{Rule: "tracked-native-executable", Path: blob.path,
-				Message: "the Git index contains a " + kind + " executable; generate native artifacts outside Git"})
+			kinds[blob.oid] = kind
 		}
 	}
 	pipe.Close()
 	waitErr := cmd.Wait()
+	var failures []Failure
+	for _, blob := range blobs {
+		if failedOID != "" && blob.oid == failedOID {
+			break
+		}
+		if kind := kinds[blob.oid]; kind != "" {
+			failures = append(failures, Failure{Rule: "tracked-native-executable", Path: blob.path,
+				Message: "the Git index contains a " + kind + " executable; generate native artifacts outside Git"})
+		}
+	}
 	if err != nil {
 		return failures, err
 	}

@@ -14,6 +14,35 @@ $ProgressPreference = 'SilentlyContinue'
 # PowerShell 5.1. Resolve its JSON and web cmdlets from its own installation.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 
+# ConvertFrom-Json autoloads Microsoft.PowerShell.Utility, which would slow every
+# warm hook invocation. The .NET regex accepts only metadata whose reading is
+# beyond doubt: one object of strings, string arrays and flat string objects,
+# with alphanumeric keys and no escape sequence. ConvertFrom-Json decides the
+# rest, such as an escaped version, a repeated key and malformed JSON.
+function Read-PluginVersion($text) {
+    $ws = '[ \t\r\n]*'
+    $string = '(?>"[^"\\\x00-\x1F]*")'
+    # PowerShell reserves some property names that start with "ps".
+    $name = '(?!(?i:ps))[A-Za-z][A-Za-z0-9]*'
+    $array = "\[$ws(?:$string$ws(?:,$ws$string$ws)*)?\]"
+    $member = "`"(?<inner>$name)`"${ws}:$ws$string$ws"
+    $object = "\{$ws(?:$member(?:,$ws$member)*)?\}"
+    $pair = "`"(?<outer>$name)`"${ws}:$ws(?<value>$string|$array|$object)$ws"
+    $match = [regex]::Match($text, "\A$ws\{$ws$pair(?:,$ws$pair)*\}$ws\z", [Text.RegularExpressions.RegexOptions]::ExplicitCapture)
+    $names = $match.Groups['outer'].Captures
+    $values = @{}
+    for ($i = 0; $i -lt $names.Count; $i++) {
+        $values[$names[$i].Value.ToUpperInvariant()] = $match.Groups['value'].Captures[$i].Value
+    }
+    $members = @{}
+    foreach ($capture in $match.Groups['inner'].Captures) { $members[$capture.Value.ToUpperInvariant()] = $true }
+    $distinct = $values.Count -eq $names.Count -and $members.Count -eq $match.Groups['inner'].Captures.Count
+    $version = $values['VERSION']
+    if ($distinct -and $version -and $version[0] -eq '"') { return $version.Trim('"') }
+    # The comma keeps a one-element array an array, so the caller rejects it.
+    return , ($text | ConvertFrom-Json).version
+}
+
 function Get-Attributes($path) {
     try { return [IO.File]::GetAttributes($path) }
     catch [IO.FileNotFoundException] { return $null }
@@ -79,7 +108,7 @@ try {
         }
     }
     if ($want -cnotmatch '\A[0-9a-f]{64}\z') { throw 'invalid checksum in hooks/SHA256SUMS' }
-    $version = ([IO.File]::ReadAllText($meta) | ConvertFrom-Json).version
+    $version = Read-PluginVersion ([IO.File]::ReadAllText($meta))
     if ($version -isnot [string] -or $version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9-]+([.+-][A-Za-z0-9-]+)*)?\z') {
         throw 'invalid version in installed plugin metadata'
     }

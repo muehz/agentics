@@ -212,3 +212,31 @@ test("negative: an unknown ref carries the git error under the line prefix", () 
     s.dispose();
   }
 });
+
+test("multiple entries sharing a ref validate in one batch and still report the first failing line", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    s.write("skills/a/SKILL.md", "a\n");
+    s.write("skills/b/SKILL.md", "b\n");
+    s.commitAll("seed", date);
+    assert.doesNotThrow(() =>
+      preflightQueueAssets([
+        { line: 1, config: config(s.root, "a", "HEAD") },
+        { line: 2, config: config(s.root, "b", "HEAD") },
+        { line: 3, config: config(s.root, "a", "HEAD") },
+      ]),
+    );
+    assert.throws(
+      () =>
+        preflightQueueAssets([
+          { line: 1, config: config(s.root, "a", "HEAD") },
+          { line: 4, config: config(s.root, "missing1", "HEAD") },
+          { line: 7, config: config(s.root, "missing2", "HEAD") },
+        ]),
+      { message: "line 4: skill missing1 not found at HEAD" },
+    );
+  } finally {
+    s.dispose();
+  }
+});

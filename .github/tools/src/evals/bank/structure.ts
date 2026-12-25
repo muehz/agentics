@@ -1,6 +1,15 @@
 import { FenceState } from "../fence/state.ts";
 import { trimSpace } from "../encoding/text.ts";
 
+function fastTrimSpace(text: string): string {
+  const len = text.length;
+  if (len === 0) return "";
+  const first = text.charCodeAt(0);
+  const last = text.charCodeAt(len - 1);
+  if (first > 0x20 && first < 0x80 && last > 0x20 && last < 0x80) return text;
+  return trimSpace(text);
+}
+
 /**
  * How a reader strips carriage returns before splitting a bank into lines:
  * `keep` leaves them, `crlf` removes one before each line feed, and
@@ -42,23 +51,32 @@ export function scanBank(
   options: { carriageReturns: CarriageReturns },
 ): BankLine[] {
   const mode = options.carriageReturns;
-  const lines = (mode === "crlf" ? text.replaceAll("\r\n", "\n") : text).split(
-    "\n",
-  );
+  const source =
+    mode === "crlf" && text.includes("\r\n")
+      ? text.replaceAll("\r\n", "\n")
+      : text;
+  const lines = source.split("\n");
   const fence = new FenceState();
-  return lines.map((line, index): BankLine => {
-    const raw = mode === "all-trailing" ? line.replace(/\r+$/, "") : line;
+  const out: BankLine[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    const raw =
+      mode === "all-trailing" && line.endsWith("\r")
+        ? line.replace(/\r+$/, "")
+        : line;
     const wasOpen = fence.open();
     const fenced = fence.step(raw);
     const isOpen = fence.open();
-    const trimmed = trimSpace(raw);
+    const trimmed = fastTrimSpace(raw);
     if (!fenced) {
       if (raw.startsWith("## ")) {
-        return { kind: "section", index, raw, name: raw.slice(3) };
+        out.push({ kind: "section", index, raw, name: raw.slice(3) });
+        continue;
       }
       if (raw === "###" || raw.startsWith("### ")) {
-        const title = trimSpace(raw.slice(3));
-        return { kind: "sub", index, raw, title, bare: raw === "###" };
+        const title = fastTrimSpace(raw.slice(3));
+        out.push({ kind: "sub", index, raw, title, bare: raw === "###" });
+        continue;
       }
       if (
         trimmed === "Assertions:" ||
@@ -71,10 +89,11 @@ export function scanBank(
             : trimmed === "Artifacts:"
               ? "Artifacts"
               : "Workspace";
-        return { kind: "label", index, raw, trimmed, label };
+        out.push({ kind: "label", index, raw, trimmed, label });
+        continue;
       }
     }
-    return {
+    out.push({
       kind: "text",
       index,
       raw,
@@ -82,8 +101,9 @@ export function scanBank(
       fenced,
       fenceOpened: !wasOpen && isOpen,
       fenceClosed: wasOpen && !isOpen,
-    };
-  });
+    });
+  }
+  return out;
 }
 
 /** Severity tier for a bank assertion (`must` is default when unlabelled). */
@@ -193,6 +213,16 @@ export function parseAssertionTier(rawText: string): ParsedAssertionTier {
   return { ok: true, tier: "must", explicit: false, text };
 }
 
+function sliceLineRange(
+  rawLines: readonly string[],
+  start: number,
+  end: number,
+): string {
+  if (start >= end) return "";
+  const joined = rawLines.slice(start, end).join("\n");
+  return end < rawLines.length ? `${joined}\n` : joined;
+}
+
 /**
  * Slices a scenario bank to its preamble (everything before the first unfenced
  * `## ` heading) plus the selected `## <scenario>` section(s), preserving exact
@@ -216,22 +246,14 @@ export function sliceBankScenario(
   if (!sections.some((s) => s.name === target)) return null;
 
   const rawLines = text.split("\n");
-  const sliceRange = (start: number, end: number): string => {
-    let out = "";
-    for (let i = start; i < end; i++) {
-      out += i < rawLines.length - 1 ? `${rawLines[i]!}\n` : rawLines[i]!;
-    }
-    return out;
-  };
-
-  let result = sliceRange(0, sections[0]!.index);
+  const parts: string[] = [sliceLineRange(rawLines, 0, sections[0]!.index)];
   for (let i = 0; i < sections.length; i++) {
     if (sections[i]!.name !== target) continue;
     const end =
       i + 1 < sections.length ? sections[i + 1]!.index : rawLines.length;
-    result += sliceRange(sections[i]!.index, end);
+    parts.push(sliceLineRange(rawLines, sections[i]!.index, end));
   }
-  return result;
+  return parts.join("");
 }
 
 /** One `###` sub-scenario heading within a scenario section, with its original 1-based index. */
@@ -273,8 +295,13 @@ export interface BankSubScenarioChunk {
  * while chunks 2..N keep only the shared lead prose before `Assertions:` so
  * lead assertions are never duplicated across chunks.
  */
-export function sliceBankSubScenarios(
-  text: string,
+/**
+ * Splits a pre-scanned `## <scenario>` heading into contiguous chunks of at
+ * most `chunkSize` unfenced `###` sub-scenarios, avoiding a redundant `scanBank`.
+ */
+export function sliceBankSubScenariosFromScan(
+  rawLines: readonly string[],
+  scanned: readonly BankLine[],
   scenario: string,
   chunkSize: number,
 ): BankSubScenarioChunk[] | null {
@@ -282,7 +309,6 @@ export function sliceBankSubScenarios(
   const target = trimSpace(scenario);
   if (target === "") return null;
 
-  const scanned = scanBank(text, { carriageReturns: "all-trailing" });
   const sections: { index: number; name: string }[] = [];
   for (const line of scanned) {
     if (line.kind === "section")
@@ -293,15 +319,6 @@ export function sliceBankSubScenarios(
     if (sections[i]!.name === target) matchIndices.push(i);
   }
   if (matchIndices.length !== 1) return null;
-
-  const rawLines = text.split("\n");
-  const sliceRange = (start: number, end: number): string => {
-    let out = "";
-    for (let i = start; i < end; i++) {
-      out += i < rawLines.length - 1 ? `${rawLines[i]!}\n` : rawLines[i]!;
-    }
-    return out;
-  };
 
   const matchIdx = matchIndices[0]!;
   const sectionStart = sections[matchIdx]!.index;
@@ -343,12 +360,12 @@ export function sliceBankSubScenarios(
     }
   }
 
-  const preamble = sliceRange(0, sections[0]!.index);
-  const fullLead = sliceRange(sectionStart, firstSubLine);
+  const preamble = sliceLineRange(rawLines, 0, sections[0]!.index);
+  const fullLead = sliceLineRange(rawLines, sectionStart, firstSubLine);
   const sharedLead =
     leadAssertionsLine === -1
       ? fullLead
-      : sliceRange(sectionStart, leadAssertionsLine);
+      : sliceLineRange(rawLines, sectionStart, leadAssertionsLine);
 
   const chunkCount = Math.ceil(subs.length / chunkSize);
   const chunks: BankSubScenarioChunk[] = [];
@@ -365,8 +382,28 @@ export function sliceBankSubScenarios(
       chunkCount,
       subScenarios: slice.map(({ index, title }) => ({ index, title })),
       includesLeadSlot: hasLeadText && chunkIndex === 1,
-      bankText: preamble + headerAndLead + sliceRange(blockStart, blockEnd),
+      bankText:
+        preamble +
+        headerAndLead +
+        sliceLineRange(rawLines, blockStart, blockEnd),
     });
   }
   return chunks;
+}
+
+export function sliceBankSubScenarios(
+  text: string,
+  scenario: string,
+  chunkSize: number,
+): BankSubScenarioChunk[] | null {
+  if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) return null;
+  const target = trimSpace(scenario);
+  if (target === "") return null;
+  const scanned = scanBank(text, { carriageReturns: "all-trailing" });
+  return sliceBankSubScenariosFromScan(
+    text.split("\n"),
+    scanned,
+    target,
+    chunkSize,
+  );
 }

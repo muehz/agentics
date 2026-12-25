@@ -2,6 +2,7 @@
 import type { Failure } from "../../check.ts";
 import type { BankFinding } from "./eval-bank.ts";
 import { auditFileError, isFileErrorOfKind, readRepoFile } from "./files.ts";
+import type { SkillsTreeModel } from "./tree-model.ts";
 
 const columns = ["rule", "category", "scenario", "digest", "detail"] as const;
 const rules = new Set([
@@ -17,11 +18,12 @@ export function applyTolerated(
   root: string,
   skill: string,
   findings: BankFinding[],
+  tree?: SkillsTreeModel,
 ): Failure[] {
   const path = `.github/evals/skills/${skill}.tolerated.tsv`;
   let text: string;
   try {
-    text = readRepoFile(root, path);
+    text = tree ? tree.read(path) : readRepoFile(root, path);
   } catch (error) {
     if (!isFileErrorOfKind(error, "missing"))
       throw auditFileError("reading", path, error);

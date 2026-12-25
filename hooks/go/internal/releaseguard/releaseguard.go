@@ -115,7 +115,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	if !toolname.IsShell(*event.Tool.Name) {
 		return contract.Pass()
 	}
-	call, err := toolcall.Read(event)
+	call, err := req.Shared.Read(event)
 	if err != nil {
 		return contract.Deny(unreadableInputMessage)
 	}
@@ -127,7 +127,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		return contract.Deny(err.Error())
 	}
 	ctx := req.ExecutionContext()
-	result := inspectDeployExecution(ctx, call.Inspect(ctx, req.Scripts), markers, filtered)
+	result := inspectDeployExecution(ctx, req.Shared.Inspect(ctx, call, req.Scripts), markers, filtered)
 	if !result.match && !result.failed() {
 		return contract.Pass()
 	}
@@ -496,7 +496,9 @@ func matchAWS(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if verb == "help" || hasTerminalHelpScan(args, invocation.Complete, awsValueFlagsSpec) {
 		return deployShape{}, false, nil
 	}
-	if !names("deploy", "create-stack", "update-stack", "delete-stack", "execute-change-set")[verb] {
+	switch verb {
+	case "deploy", "create-stack", "update-stack", "delete-stack", "execute-change-set":
+	default:
 		return deployShape{}, false, nil
 	}
 	return deployShape{"cloudformation_deploy", "aws cloudformation", verb}, true, nil
@@ -575,7 +577,10 @@ var vercelValueFlagsRows = optionRows([]string{
 	"--build-env", "--cwd", "--env", "--git-branch", "--git-commit", "--git-metadata", "--local-config", "--meta", "--name", "--output", "--regions", "--scope", "--target", "--team", "--token",
 }, nil)
 
-var vercelValueFlagsSpec = argv.NewSpec(vercelValueFlagsRows...)
+var (
+	vercelValueFlagsSpec           = argv.NewSpec(vercelValueFlagsRows...)
+	vercelValueFlagsNonLiteralSpec = vercelValueFlagsSpec.With(argv.ReadNonLiteral)
+)
 
 // vercelHelpRows are the vercel value options and Boolean flags the help question reads, both matched exactly.
 var vercelHelpRows = optionRows(
@@ -651,7 +656,7 @@ func valueMissing(scan argv.Scan, arg argv.Arg) bool {
 func vercelProductionScan(args []shellwords.Word) (bool, string) {
 	var prodValues, targetValues []string
 read:
-	for _, arg := range vercelValueFlagsSpec.With(argv.ReadNonLiteral).Scan(args).Args {
+	for _, arg := range vercelValueFlagsNonLiteralSpec.Scan(args).Args {
 		switch arg.Role {
 		case argv.RoleEnd:
 			break read
@@ -719,7 +724,10 @@ var kubectlValueFlagsRows = optionRows([]string{
 	"-f", "--filename", "-k", "--kustomize", "-o", "--output", "--selector", "-l", "--field-selector", "--resource-version", "--timeout", "--field-manager", "--subresource", "--prune-whitelist", "--replicas", "-r", "--containers", "--from", "--from-env-file", "--from-file", "--from-literal", "--image", "--port", "--type", "--cert", "--key", "--docker-email", "--docker-password", "--docker-server", "--docker-username", "--raw", "--validate", "--keys", "--prefix", "--revision", "--template", "--dry-run",
 }, nil)
 
-var kubectlValueFlagsSpec = argv.NewSpec(kubectlValueFlagsRows...)
+var (
+	kubectlValueFlagsSpec           = argv.NewSpec(kubectlValueFlagsRows...)
+	kubectlValueFlagsNonLiteralSpec = kubectlValueFlagsSpec.With(argv.ReadNonLiteral)
+)
 
 var kubectlOptionRows = optionRows(
 	[]string{"--as", "--as-group", "--cache-dir", "--certificate-authority", "--client-certificate", "--client-key", "--cluster", "--context", "--kubeconfig", "--namespace", "-n", "--password", "--profile", "--profile-output", "--request-timeout", "--server", "-s", "--tls-server-name", "--token", "--user", "--username", "--v"},
@@ -745,7 +753,6 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 		return deployShape{}, false, nil
 	}
 	operation := verb
-	mutating := names("apply", "create", "delete", "patch", "replace", "scale")
 	if verb == "set" || verb == "rollout" {
 		nested, nestedReason := leadingCommandScan(parts, 1, kubectlGrammar)
 		if nestedReason != "" {
@@ -756,12 +763,19 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 		}
 		operation += " " + strings.ToLower(nested[0].Text)
 		args = nested[1:]
-		mutating = names("set image", "set env", "rollout restart", "rollout undo")
+		switch operation {
+		case "set image", "set env", "rollout restart", "rollout undo":
+		default:
+			return deployShape{}, false, nil
+		}
+	} else {
+		switch operation {
+		case "apply", "create", "delete", "patch", "replace", "scale":
+		default:
+			return deployShape{}, false, nil
+		}
 	}
-	if !mutating[operation] {
-		return deployShape{}, false, nil
-	}
-	if operation == "apply" && invocation.Complete && !helpConflictScan(args, true, kubectlValueFlagsSpec) && exactValueScan(args, "--dry-run", "client", kubectlValueFlagsSpec) {
+	if operation == "apply" && invocation.Complete && !helpConflictScan(args, true, kubectlValueFlagsNonLiteralSpec) && exactValueScan(args, "--dry-run", "client", kubectlValueFlagsNonLiteralSpec) {
 		return deployShape{}, false, nil
 	}
 	return deployShape{"kubernetes_deploy", "kubectl", operation}, true, nil
@@ -773,7 +787,10 @@ var helmValueFlagsRows = optionRows([]string{
 	"--ca-file", "--cert-file", "--content-cache", "--description", "--history-max", "--key-file", "--keyring", "--labels", "--name-template", "--output-dir", "--password", "--post-renderer", "--post-renderer-args", "--release-name", "--repo", "--repository", "--set", "--set-file", "--set-json", "--set-literal", "--set-string", "--timeout", "--username", "--values", "--version", "-f", "-l", "-o", "--dry-run",
 }, nil)
 
-var helmValueFlagsSpec = argv.NewSpec(helmValueFlagsRows...)
+var (
+	helmValueFlagsSpec           = argv.NewSpec(helmValueFlagsRows...)
+	helmValueFlagsNonLiteralSpec = helmValueFlagsSpec.With(argv.ReadNonLiteral)
+)
 
 var helmOptionRows = optionRows(
 	[]string{"--burst-limit", "--kube-apiserver", "--kube-as-group", "--kube-as-user", "--kube-ca-file", "--kube-context", "--kube-tls-server-name", "--kube-token", "--kubeconfig", "--namespace", "-n", "--qps", "--registry-config", "--repository-cache", "--repository-config"},
@@ -798,10 +815,12 @@ func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if hasHelpScan(args, true, invocation.Complete, helmValueFlagsSpec) {
 		return deployShape{}, false, nil
 	}
-	if !names("install", "upgrade", "rollback", "uninstall")[verb] {
+	switch verb {
+	case "install", "upgrade", "rollback", "uninstall":
+	default:
 		return deployShape{}, false, nil
 	}
-	if (verb == "install" || verb == "upgrade") && invocation.Complete && !helpConflictScan(args, true, helmValueFlagsSpec) && exactValueScan(args, "--dry-run", "client", helmValueFlagsSpec) && exactBoolScan(args, "--hide-secret", true, helmValueFlagsSpec) {
+	if (verb == "install" || verb == "upgrade") && invocation.Complete && !helpConflictScan(args, true, helmValueFlagsNonLiteralSpec) && exactValueScan(args, "--dry-run", "client", helmValueFlagsNonLiteralSpec) && exactBoolScan(args, "--hide-secret", true, helmValueFlagsNonLiteralSpec) {
 		return deployShape{}, false, nil
 	}
 	return deployShape{"helm_deploy", "helm", verb}, true, nil
@@ -853,12 +872,12 @@ func hasHelpScan(args []shellwords.Word, short, complete bool, spec argv.Spec) b
 	return seen && enabled
 }
 
-// helpConflictScan reports help asked for both on and off before `--`. Every word is read by its text, literal or
-// not, so a non-literal option still takes its value. A value option that ends the line answers false.
-func helpConflictScan(args []shellwords.Word, short bool, spec argv.Spec) bool {
+// helpConflictScan reports help asked for both on and off before `--`. nonLiteralSpec must carry argv.ReadNonLiteral
+// so a non-literal option still takes its value. A value option that ends the line answers false.
+func helpConflictScan(args []shellwords.Word, short bool, nonLiteralSpec argv.Spec) bool {
 	seenTrue, seenFalse := false, false
 read:
-	for _, arg := range spec.With(argv.ReadNonLiteral).Scan(args).Args {
+	for _, arg := range nonLiteralSpec.Scan(args).Args {
 		switch arg.Role {
 		case argv.RoleEnd:
 			break read
@@ -888,12 +907,12 @@ read:
 }
 
 // exactValueScan reports that flag occurs before `--` and every occurrence is literal with a literal value equal to
-// wanted in any case. flag must be a value row of spec. Every word is read by its text, literal or not, so a
+// wanted in any case. flag must be a value row of nonLiteralSpec, which must carry argv.ReadNonLiteral so a
 // non-literal option still takes its value. A value option that ends the line answers false.
-func exactValueScan(args []shellwords.Word, flag, wanted string, spec argv.Spec) bool {
+func exactValueScan(args []shellwords.Word, flag, wanted string, nonLiteralSpec argv.Spec) bool {
 	seen := false
 read:
-	for _, arg := range spec.With(argv.ReadNonLiteral).Scan(args).Args {
+	for _, arg := range nonLiteralSpec.Scan(args).Args {
 		switch {
 		case arg.Role == argv.RoleEnd:
 			break read
@@ -912,14 +931,14 @@ read:
 }
 
 // exactBoolScan reports that flag or its --no- negative occurs before `--` and every occurrence is literal and
-// reads wanted, with a joined value of true or false in any case. Neither name may be a row of spec. Every word is
-// read by its text, literal or not, so a non-literal option still takes its value. A value option that ends the
+// reads wanted, with a joined value of true or false in any case. Neither name may be a row of nonLiteralSpec, which
+// must carry argv.ReadNonLiteral so a non-literal option still takes its value. A value option that ends the
 // line answers false.
-func exactBoolScan(args []shellwords.Word, flag string, wanted bool, spec argv.Spec) bool {
+func exactBoolScan(args []shellwords.Word, flag string, wanted bool, nonLiteralSpec argv.Spec) bool {
 	seen := false
 	negative := "--no-" + strings.TrimPrefix(flag, "--")
 read:
-	for _, arg := range spec.With(argv.ReadNonLiteral).Scan(args).Args {
+	for _, arg := range nonLiteralSpec.Scan(args).Args {
 		switch arg.Role {
 		case argv.RoleEnd:
 			break read

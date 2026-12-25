@@ -14,6 +14,7 @@ import {
   member,
   pluginList,
   type JsonValue,
+  type ManifestCache,
 } from "./files.ts";
 
 const isAbsent = (value: JsonValue | undefined): value is null | undefined =>
@@ -133,6 +134,7 @@ export function copilotProviderRules(
   values: readonly ValueResult[],
   stat: StatFn = statSync,
   lstat: StatFn = lstatSync,
+  cache?: ManifestCache,
 ): Failure[] {
   assertVersionsReadable(values);
   const failures: Failure[] = [];
@@ -166,7 +168,7 @@ export function copilotProviderRules(
   }
 
   const marketplaceRel = ".claude-plugin/marketplace.json";
-  const marketplace = loadJson(root, marketplaceRel, "object");
+  const marketplace = loadJson(root, marketplaceRel, "object", cache);
   if (!marketplace.found) {
     failures.push({
       rule: "copilot-marketplace-present",
@@ -190,7 +192,7 @@ export function copilotProviderRules(
     return failures;
   }
 
-  const loaded = loadJson(root, effective, "object");
+  const loaded = loadJson(root, effective, "object", cache);
   if (!loaded.found || !loaded.ok) return failures; // plugin-json-valid already fired
   const manifest = loaded.value;
 
@@ -244,7 +246,7 @@ export function copilotProviderRules(
     return failures;
   }
 
-  const claude = loadJson(root, ".claude-plugin/plugin.json", "object");
+  const claude = loadJson(root, ".claude-plugin/plugin.json", "object", cache);
   if (!claude.found || !claude.ok) return failures;
   // The expected skills are the Claude list, in order. A value that is not an array counts as absent.
   const asList = (raw: JsonValue | undefined): JsonValue[] | undefined =>

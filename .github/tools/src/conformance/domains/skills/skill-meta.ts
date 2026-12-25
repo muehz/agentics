@@ -1,12 +1,11 @@
 import type { KeyedFailure } from "./baseline.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
 import {
-  frontmatterBlock,
+  cachedFrontmatter,
   isMap,
   isScalar,
   isSeq,
   lookup,
-  parseFrontmatter,
   printable,
   render as renderNode,
   stringText,
@@ -68,28 +67,19 @@ function render(node: FrontmatterNode): string {
 function declare(
   skill: string,
   rel: string,
-  text: string,
+  frontmatter: FrontmatterMap | undefined,
   findings: KeyedFailure[],
 ): SkillDeclaration {
   const declaration: SkillDeclaration = {
     skill,
     rel,
-    frontmatter: undefined,
+    frontmatter,
     surfaces: [],
     modes: undefined,
     aliases: new Map(),
     flags: new Set(),
   };
-  const { block, closed } = frontmatterBlock(text);
-  if (!closed) return declaration;
-  let frontmatter: FrontmatterMap;
-  try {
-    frontmatter = parseFrontmatter(block);
-  } catch {
-    // The frontmatter rules already report a block that does not parse.
-    return declaration;
-  }
-  declaration.frontmatter = frontmatter;
+  if (frontmatter === undefined) return declaration;
 
   const report = (key: string, message: string): void => {
     findings.push({ rule: METADATA_RULE, path: rel, key, message });
@@ -233,8 +223,18 @@ export function readDeclarations(
   const findings: KeyedFailure[] = [];
   for (const rel of tree.declarationFiles()) {
     const skill = rel.split("/")[1] ?? rel;
-    const text = tree.read(rel);
-    declarations.set(skill, declare(skill, rel, text, findings));
+    // Call tree.read first so read errors propagate unchanged before consulting the parsed cache.
+    tree.read(rel);
+    const parsed = cachedFrontmatter(tree, rel);
+    declarations.set(
+      skill,
+      declare(
+        skill,
+        rel,
+        parsed.kind === "ok" ? parsed.doc : undefined,
+        findings,
+      ),
+    );
   }
   return { declarations, findings };
 }

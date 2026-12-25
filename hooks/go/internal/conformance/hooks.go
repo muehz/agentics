@@ -13,9 +13,12 @@
 package conformance
 
 import (
+	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
+	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
 )
 
 // AuditArea is one ordered part of a hook audit.
@@ -61,15 +64,84 @@ type AuditOptions struct {
 	SourceOnly bool
 }
 
+// auditShared memoizes provenance values shared between module gates and
+// freshness during one Audit run so SourceDigest, PinnedToolchain, and
+// LoadManifest execute at most once.
+type auditShared struct {
+	hooksDir     string
+	manifestPath string
+
+	digestOnce sync.Once
+	digest     string
+	digestErr  error
+
+	pinOnce sync.Once
+	pin     string
+	pinErr  error
+
+	manifestOnce sync.Once
+	manifest     hookprovenance.Manifest
+	manifestErr  error
+}
+
+func newAuditShared(repoRoot string) *auditShared {
+	return &auditShared{
+		hooksDir:     filepath.Join(repoRoot, engineRel),
+		manifestPath: filepath.Join(repoRoot, "hooks", "SHA256SUMS"),
+	}
+}
+
+func (s *auditShared) sourceDigest() (string, error) {
+	s.digestOnce.Do(func() {
+		s.digest, s.digestErr = hookprovenance.SourceDigest(s.hooksDir)
+	})
+	return s.digest, s.digestErr
+}
+
+func (s *auditShared) pinnedToolchain() (string, error) {
+	s.pinOnce.Do(func() {
+		s.pin, s.pinErr = hookprovenance.PinnedToolchain(s.hooksDir)
+	})
+	return s.pin, s.pinErr
+}
+
+func (s *auditShared) loadManifest() (hookprovenance.Manifest, error) {
+	s.manifestOnce.Do(func() {
+		s.manifest, s.manifestErr = hookprovenance.LoadManifest(s.manifestPath)
+	})
+	return s.manifest, s.manifestErr
+}
+
+const notRunPriorError = "not-run: prior operational error"
+
 // Audit runs the ordered areas, retaining findings even if an area errors.
 func Audit(repoRoot string, options AuditOptions) (AuditResult, error) {
+	if usingDefaultHookAreas() {
+		return auditDefault(repoRoot, options)
+	}
+	return auditSequential(repoRoot, options)
+}
+
+func usingDefaultHookAreas() bool {
+	if len(hookAreas) != 4 {
+		return false
+	}
+	for _, area := range hookAreas {
+		if !area.builtin {
+			return false
+		}
+	}
+	return true
+}
+
+func auditSequential(repoRoot string, options AuditOptions) (AuditResult, error) {
 	result := AuditResult{Version: 1}
 	var auditErr error
 	var all []Failure
 	for _, area := range hookAreas {
 		entry := AuditArea{Name: area.name, Failures: []Failure{}}
 		if auditErr != nil {
-			message := "not-run: prior operational error"
+			message := notRunPriorError
 			entry.Error = &message
 		} else {
 			found, err := area.run(repoRoot, options)
@@ -84,22 +156,154 @@ func Audit(repoRoot string, options AuditOptions) (AuditResult, error) {
 		result.Areas = append(result.Areas, entry)
 	}
 	if auditErr == nil {
-		kept := dedupeStaleRebuild(all, hookbuild.ContractBinaries)
-		counts := make(map[Failure]int)
-		for _, f := range kept {
-			counts[f]++
-		}
-		for i := range result.Areas {
-			result.Areas[i].Failures = slices.DeleteFunc(result.Areas[i].Failures, func(f Failure) bool {
-				if counts[f] == 0 {
-					return true
-				}
-				counts[f]--
-				return false
-			})
-		}
+		applyDedupeStaleRebuild(&result, all)
 	}
 	return result, auditErr
+}
+
+// auditDefault executes the four built-in areas concurrently while preserving
+// the security pre-gate (checkTrackedNative before any Go command under
+// SourceOnly), exact area/failure ordering, and prior-operational-error
+// short-circuiting.
+func auditDefault(repoRoot string, options AuditOptions) (AuditResult, error) {
+	result := AuditResult{
+		Version: 1,
+		Areas: []AuditArea{
+			{Name: "ascii", Failures: []Failure{}},
+			{Name: "schema", Failures: []Failure{}},
+			{Name: "module", Failures: []Failure{}},
+			{Name: "freshness", Failures: []Failure{}},
+		},
+	}
+	markNotRun := func(from int) {
+		for i := from; i < len(result.Areas); i++ {
+			msg := notRunPriorError
+			result.Areas[i].Error = &msg
+		}
+	}
+
+	// Phase 1: read-only file checks and (when SourceOnly) the Git index scan.
+	// No command from the audited module runs until checkTrackedNative clears.
+	var asciiFound, schemaFound, trackedFound []Failure
+	var asciiErr, schemaErr, trackedErr error
+	var phase1 sync.WaitGroup
+	phase1.Add(2)
+	go func() {
+		defer phase1.Done()
+		asciiFound, asciiErr = runASCII(repoRoot)
+	}()
+	go func() {
+		defer phase1.Done()
+		schemaFound, schemaErr = RunSchema(repoRoot)
+	}()
+	if options.SourceOnly {
+		phase1.Add(1)
+		go func() {
+			defer phase1.Done()
+			trackedFound, trackedErr = checkTrackedNative(repoRoot)
+		}()
+	}
+	phase1.Wait()
+
+	result.Areas[0].Failures = append(result.Areas[0].Failures, asciiFound...)
+	if asciiErr != nil {
+		msg := asciiErr.Error()
+		result.Areas[0].Error = &msg
+		markNotRun(1)
+		return result, asciiErr
+	}
+	result.Areas[1].Failures = append(result.Areas[1].Failures, schemaFound...)
+	if schemaErr != nil {
+		msg := schemaErr.Error()
+		result.Areas[1].Error = &msg
+		markNotRun(2)
+		return result, schemaErr
+	}
+
+	shared := newAuditShared(repoRoot)
+	if options.SourceOnly && (trackedErr != nil || len(trackedFound) != 0) {
+		result.Areas[2].Failures = append(result.Areas[2].Failures, trackedFound...)
+		if trackedErr != nil {
+			msg := trackedErr.Error()
+			result.Areas[2].Error = &msg
+			markNotRun(3)
+			return result, trackedErr
+		}
+		// Module gates stopped cleanly on tracked-native findings; freshness
+		// still runs with SourceOnly=true (which never returns an error) and
+		// reads no Go module files.
+		freshFound, _ := runFreshnessWithShared(repoRoot, true, shared)
+		result.Areas[3].Failures = append(result.Areas[3].Failures, freshFound...)
+		return result, nil
+	}
+
+	// Validate module preconditions before launching freshness so a missing
+	// hooks/go directory or toolchain short-circuits freshness cleanly.
+	hooksDir, goBin, gofmtBin, preErr := resolveModuleTools(repoRoot)
+	if preErr != nil {
+		msg := preErr.Error()
+		result.Areas[2].Error = &msg
+		markNotRun(3)
+		return result, preErr
+	}
+
+	// Phase 2: run module gates and freshness concurrently, sharing one
+	// SourceDigest, PinnedToolchain, and Manifest.
+	var modFound, freshFound []Failure
+	var modErr, freshErr error
+	var phase2 sync.WaitGroup
+	phase2.Add(2)
+	go func() {
+		defer phase2.Done()
+		modFound, modErr = runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin, options, shared)
+	}()
+	go func() {
+		defer phase2.Done()
+		freshFound, freshErr = runFreshnessWithShared(repoRoot, options.SourceOnly, shared)
+	}()
+	phase2.Wait()
+
+	result.Areas[2].Failures = append(result.Areas[2].Failures, modFound...)
+	if modErr != nil {
+		msg := modErr.Error()
+		result.Areas[2].Error = &msg
+		markNotRun(3)
+		return result, modErr
+	}
+	result.Areas[3].Failures = append(result.Areas[3].Failures, freshFound...)
+	if freshErr != nil {
+		msg := freshErr.Error()
+		result.Areas[3].Error = &msg
+		return result, freshErr
+	}
+	all := collectAreaFailures(result.Areas)
+	applyDedupeStaleRebuild(&result, all)
+	return result, nil
+}
+
+func collectAreaFailures(areas []AuditArea) []Failure {
+	var all []Failure
+	for _, a := range areas {
+		all = append(all, a.Failures...)
+	}
+	return all
+}
+
+func applyDedupeStaleRebuild(result *AuditResult, all []Failure) {
+	kept := dedupeStaleRebuild(all, hookbuild.ContractBinaries)
+	counts := make(map[Failure]int, len(kept))
+	for _, f := range kept {
+		counts[f]++
+	}
+	for i := range result.Areas {
+		result.Areas[i].Failures = slices.DeleteFunc(result.Areas[i].Failures, func(f Failure) bool {
+			if counts[f] == 0 {
+				return true
+			}
+			counts[f]--
+			return false
+		})
+	}
 }
 
 // runFunc is one audit area. It returns the rule violations found in the
@@ -109,8 +313,9 @@ func Audit(repoRoot string, options AuditOptions) (AuditResult, error) {
 type runFunc func(repoRoot string, options AuditOptions) ([]Failure, error)
 
 type hookArea struct {
-	name string
-	run  runFunc
+	name    string
+	run     runFunc
+	builtin bool
 }
 
 // hookAreas is the audit's order: ASCII text, config schema, module gates,
@@ -122,12 +327,12 @@ type hookArea struct {
 // caught even when hooks/bin holds no committed binary. So the order matters
 // only for cheap-first reporting, not for correctness.
 var hookAreas = []hookArea{
-	{name: "ascii", run: func(root string, _ AuditOptions) ([]Failure, error) { return runASCII(root) }},
-	{name: "schema", run: func(root string, _ AuditOptions) ([]Failure, error) { return RunSchema(root) }},
-	{name: "module", run: func(root string, options AuditOptions) ([]Failure, error) {
+	{name: "ascii", builtin: true, run: func(root string, _ AuditOptions) ([]Failure, error) { return runASCII(root) }},
+	{name: "schema", builtin: true, run: func(root string, _ AuditOptions) ([]Failure, error) { return RunSchema(root) }},
+	{name: "module", builtin: true, run: func(root string, options AuditOptions) ([]Failure, error) {
 		return runModuleGates(root, options)
 	}},
-	{name: "freshness", run: func(root string, options AuditOptions) ([]Failure, error) {
+	{name: "freshness", builtin: true, run: func(root string, options AuditOptions) ([]Failure, error) {
 		return runFreshness(root, options.SourceOnly)
 	}},
 }

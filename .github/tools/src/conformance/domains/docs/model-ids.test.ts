@@ -830,3 +830,19 @@ test("a missing Go root", async () => {
     });
   });
 });
+
+test("model-id prefilter preserves line-wrapped display names and keeps Go string literal boundaries", async () => {
+  assert.deepEqual(
+    findModelIds("Try Composer\n9, Grok\t9.9, and Claude\nOpus\t9."),
+    ["Composer 9", "Grok 9.9", "Claude Opus 9"],
+  );
+  await withDocsRepo(async (root) => {
+    // Two adjacent Go literals must never be joined across literal boundaries.
+    writeFile(
+      root,
+      "hooks/go/split.go",
+      'package x\n\nvar parts = []string{"gpt-", "9-nova"}\n',
+    );
+    assert.deepEqual(await auditDocs(root), { failures: [] });
+  });
+});

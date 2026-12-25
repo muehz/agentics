@@ -11,7 +11,6 @@ import {
   entriesInSourceOrder,
   isJSONNumber,
   parseStrict,
-  requireFields,
   type JSONValue,
 } from "../encoding/json-read.ts";
 import {
@@ -32,6 +31,7 @@ import {
 import type { ActionIndex } from "./actions.ts";
 import { todoLists } from "./todos.ts";
 
+type StructSchema = { name: string; fields: Record<string, Schema> };
 type Schema =
   | "string"
   | "int"
@@ -39,7 +39,26 @@ type Schema =
   | "bool"
   | "raw"
   | { element: Schema }
-  | { name: string; fields: Record<string, Schema> };
+  | StructSchema;
+
+interface CompiledStruct {
+  readonly fields: Record<string, Schema>;
+  readonly entries: readonly (readonly [string, Schema])[];
+  readonly folded: ReadonlyMap<string, string>;
+}
+
+const compiledStructs = new WeakMap<StructSchema, CompiledStruct>();
+
+function compileStructSchema(schema: StructSchema): CompiledStruct {
+  let compiled = compiledStructs.get(schema);
+  if (compiled !== undefined) return compiled;
+  const entries = Object.entries(schema.fields) as [string, Schema][];
+  const folded = new Map<string, string>();
+  for (const [key] of entries) folded.set(simpleFoldKey(key), key);
+  compiled = { fields: schema.fields, entries, folded };
+  compiledStructs.set(schema, compiled);
+  return compiled;
+}
 const assertion: Schema = {
   name: "evidence.Assertion",
   fields: { id: "string", text: "string" },
@@ -188,16 +207,17 @@ function typed(
   if (typeof value !== "object" || Array.isArray(value) || isJSONNumber(value))
     return mismatch();
   const result = previous as Record<string, unknown>;
-  const allowed = Object.keys(schema.fields);
+  const compiled = compileStructSchema(schema);
   // Visit each member before the next, so a later unknown cannot hide a type error.
   for (const [key, child] of entriesInSourceOrder(value)) {
-    requireFields({ [key]: child }, allowed, schema.name);
-    const name =
-      allowed.find((name) => name === key) ??
-      allowed.find((name) => simpleFoldKey(name) === simpleFoldKey(key))!;
+    const name = Object.hasOwn(compiled.fields, key)
+      ? key
+      : compiled.folded.get(simpleFoldKey(key));
+    if (name === undefined)
+      throw new Error(`json: unknown field ${quoteDiagnostic(key)}`);
     result[name] = typed(
       child,
-      schema.fields[name]!,
+      compiled.fields[name]!,
       [...path, key],
       owner,
       result[name],
@@ -260,14 +280,26 @@ function safePath(path: string): boolean {
   }
 }
 
+function isAsciiSpaceByte(b: number): boolean {
+  return b === 0x20 || (b >= 0x09 && b <= 0x0d);
+}
+
 function trimBytes(bytes: Uint8Array): Uint8Array {
-  const text = Buffer.from(bytes).toString(),
+  let start = 0;
+  let end = bytes.length;
+  while (start < end && isAsciiSpaceByte(bytes[start]!)) start++;
+  while (end > start && isAsciiSpaceByte(bytes[end - 1]!)) end--;
+  if (start === end || (bytes[start]! < 0x80 && bytes[end - 1]! < 0x80)) {
+    return bytes.subarray(start, end);
+  }
+  const slice = bytes.subarray(start, end);
+  const text = Buffer.from(slice).toString(),
     trimmed = trimSpace(text);
   if (!trimmed) return bytes.subarray(0, 0);
   const leading = text.indexOf(trimmed);
-  return bytes.subarray(
+  return slice.subarray(
     Buffer.byteLength(text.slice(0, leading)),
-    bytes.length - Buffer.byteLength(text.slice(leading + trimmed.length)),
+    slice.length - Buffer.byteLength(text.slice(leading + trimmed.length)),
   );
 }
 
@@ -292,7 +324,11 @@ function citationBody(bytes: Uint8Array): Uint8Array {
       throw new SyntaxError("unexpected end of JSON input");
     throw cause;
   }
-  while ([9, 10, 13, 32].includes(body[end]!)) end++;
+  while (end < body.length) {
+    const b = body[end]!;
+    if (b === 9 || b === 10 || b === 13 || b === 32) end++;
+    else break;
+  }
   if (end < body.length) {
     const char = String.fromCodePoint(
       Buffer.from(body.subarray(end)).toString().codePointAt(0)!,
@@ -521,6 +557,44 @@ export function scenarioBankAssertions(
   return result;
 }
 
+type CachedTodoTurn =
+  | { raw: string; provider: string; ok: true; events: Set<number> }
+  | { raw: string; provider: string; ok: false; error: unknown };
+
+const todoTurnCache = new WeakMap<Transcript, Map<number, CachedTodoTurn>>();
+
+function todoEventsForTurn(
+  transcript: Transcript,
+  turnNumber: number,
+): Set<number> {
+  const turn = transcript.turns?.[turnNumber - 1];
+  const raw = turn?.raw_output ?? "";
+  const provider = transcript.provider;
+  let perTurn = todoTurnCache.get(transcript);
+  if (perTurn === undefined) {
+    perTurn = new Map();
+    todoTurnCache.set(transcript, perTurn);
+  }
+  let cached = perTurn.get(turnNumber);
+  if (
+    cached === undefined ||
+    cached.raw !== raw ||
+    cached.provider !== provider
+  ) {
+    try {
+      const lists = todoLists(transcript, turnNumber);
+      const events = new Set<number>();
+      for (let i = 0; i < lists.length; i++) events.add(lists[i]!.event);
+      cached = { raw, provider, ok: true, events };
+    } catch (error) {
+      cached = { raw, provider, ok: false, error };
+    }
+    perTurn.set(turnNumber, cached);
+  }
+  if (!cached.ok) throw cached.error;
+  return cached.events;
+}
+
 /** Checks an assistant quote before validating its transport-recorded actions. */
 export function validateCitation(
   evidence: Uint8Array,
@@ -580,8 +654,8 @@ export function validateCitation(
     if (action) continue;
     let listed;
     try {
-      listed = todoLists(transcript, Number(ref.turn)).some(
-        (list) => list.event === Number(ref.event),
+      listed = todoEventsForTurn(transcript, Number(ref.turn)).has(
+        Number(ref.event),
       );
     } catch (cause) {
       throw wrap("observation citation todo evidence: ", cause);

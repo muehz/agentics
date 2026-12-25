@@ -118,43 +118,70 @@ func gitPrinting(text string) bool {
 // Option values need not be literal.
 func ReadGit(args []Word) Git {
 	g := Git{State: GitUnread, VerbAt: -1, RestAt: len(args), words: args}
-	scan := gitSpec.Scan(args)
-	for _, arg := range scan.Args {
-		if arg.Role == RoleValue {
-			continue
-		}
-		word := arg.Word
-		switch {
-		case arg.Role == RoleOperand && word.Literal:
-			g.State = GitVerb
-			g.Verb, g.VerbAt = word, arg.At
-			if arg.At+1 < len(args) {
-				g.Args = args[arg.At+1:]
+	for i := 0; i < len(args); i++ {
+		word := args[i]
+		text := word.Text
+		if len(text) == 0 || text[0] != '-' {
+			if word.Literal {
+				g.State = GitVerb
+				g.Verb, g.VerbAt = word, i
+				if i+1 < len(args) {
+					g.Args = args[i+1:]
+				}
+				return g
 			}
-			return g
-		case arg.Role == RoleOperand:
-			g.stop(GitUnread, arg.At, false)
-			return g
-		case gitPrinting(word.Text):
-			g.stop(GitPrints, arg.At, word.Literal)
-			return g
-		case arg.Role != RoleOption, arg.HasValue && gitFlagRow(arg.Name):
-			g.stop(GitUnread, arg.At, word.Literal)
+			g.stop(GitUnread, i, false)
 			return g
 		}
-		// A value option without its value is kept as a global; Scan reads
-		// one only as the last word, so the line then ends unread.
-		g.Globals = append(g.Globals, GitGlobal{
-			Name: arg.Name, Option: word, At: arg.At,
-			Value: arg.Value, HasValue: arg.HasValue, ValueAt: arg.ValueAt,
-		})
+		if text == "--" {
+			g.stop(GitUnread, i, word.Literal)
+			return g
+		}
+		if gitPrinting(text) {
+			g.stop(GitPrints, i, word.Literal)
+			return g
+		}
+		if len(text) >= 2 && text[1] != '-' {
+			if option, _, ok := gitSpec.lookup(text); ok {
+				global := GitGlobal{Name: option.Name, Option: word, At: i, ValueAt: -1}
+				if option.Arity == ArityValue && i+1 < len(args) {
+					i++
+					global.Value = args[i]
+					global.HasValue = true
+					global.ValueAt = i
+				}
+				g.Globals = append(g.Globals, global)
+				continue
+			}
+			if option, ok := gitSpec.letter(text[1]); ok && option.Arity == ArityValue && len(text) > 2 {
+				g.Globals = append(g.Globals, GitGlobal{
+					Name: option.Name, Option: word, At: i,
+					Value: attachedSpec(word, text[2:]), HasValue: true, ValueAt: -1,
+				})
+				continue
+			}
+			g.stop(GitUnread, i, word.Literal)
+			return g
+		}
+		name, value, hasEquals := strings.Cut(text, "=")
+		option, _, ok := gitSpec.lookup(name)
+		if !ok || (hasEquals && option.Arity == ArityFlag) {
+			g.stop(GitUnread, i, word.Literal)
+			return g
+		}
+		global := GitGlobal{Name: option.Name, Option: word, At: i, ValueAt: -1}
+		if hasEquals {
+			global.Value = attachedSpec(word, value)
+			global.HasValue = true
+		} else if option.Arity == ArityValue && i+1 < len(args) {
+			i++
+			global.Value = args[i]
+			global.HasValue = true
+			global.ValueAt = i
+		}
+		g.Globals = append(g.Globals, global)
 	}
 	return g
-}
-
-func gitFlagRow(name string) bool {
-	option, _, ok := gitSpec.lookup(name)
-	return ok && option.Arity == ArityFlag
 }
 
 // stop ends the walk at the word at index at. A literal word was read and

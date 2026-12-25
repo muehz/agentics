@@ -27,6 +27,7 @@ async function copyAdapter(sourceDirectory: string, launcherPath: string) {
     "types.ts",
     "windows-job-ledger.ts",
     "windows-native.ts",
+    "windows-native-launcher.ts",
   ]) {
     adapter = replaceUnique(
       adapter,

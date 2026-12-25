@@ -20,7 +20,7 @@ export class FenceContainer {
     }
     body = expandTabs(body);
     let indent = spaceIndent(body);
-    const blank = trimSpace(body) === "";
+    const blank = isBlankLine(body, indent);
     if (this.fence.open()) {
       if (!blank && indent < this.base) {
         this.fence = new FenceState();
@@ -69,7 +69,14 @@ export class FenceContainer {
 // Extra quote markers inside an open fence are literal code, including their indentation.
 function unquote(line: string, maxDepth: number): [string, number] {
   if (maxDepth === 0) return [line, 0];
-  let rest = line.replace(/^[ \t]+/, "");
+  let lead = 0;
+  while (lead < line.length) {
+    const ch = line.charCodeAt(lead);
+    if (ch !== 0x20 && ch !== 0x09) break;
+    lead++;
+  }
+  if (lead >= line.length || line.charCodeAt(lead) !== 0x3e) return [line, 0];
+  let rest = lead === 0 ? line : line.slice(lead);
   let depth = 0;
   while (rest.startsWith(">")) {
     depth++;
@@ -85,17 +92,28 @@ function unquote(line: string, maxDepth: number): [string, number] {
 function expandTabs(line: string): string {
   let col = 0;
   let index = 0;
+  let hasTab = false;
   for (; index < line.length; index++) {
-    if (line[index] === " ") col++;
-    else if (line[index] === "\t") col += 4 - (col % 4);
-    else break;
+    const ch = line.charCodeAt(index);
+    if (ch === 0x20) col++;
+    else if (ch === 0x09) {
+      col += 4 - (col % 4);
+      hasTab = true;
+    } else break;
   }
-  return " ".repeat(col) + line.slice(index);
+  return hasTab ? " ".repeat(col) + line.slice(index) : line;
+}
+
+function isBlankLine(line: string, indent: number): boolean {
+  if (indent >= line.length) return true;
+  const ch = line.charCodeAt(indent);
+  if (ch > 0x20 && ch < 0x80) return false;
+  return trimSpace(line) === "";
 }
 
 function spaceIndent(line: string): number {
   let indent = 0;
-  while (line[indent] === " ") indent++;
+  while (indent < line.length && line.charCodeAt(indent) === 0x20) indent++;
   return indent;
 }
 

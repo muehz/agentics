@@ -312,16 +312,28 @@ func decodePayload(raw []byte) (map[string]any, error) {
 // decodeJSONDocument parses exactly one JSON document with number literals
 // preserved, rejecting any non-whitespace tail as trailing data.
 func decodeJSONDocument(raw []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var value any
-	if err := dec.Decode(&value); err != nil {
+	value, err := contract.ParseJSONDocument(raw)
+	if err != nil {
+		if errors.Is(err, contract.ErrTrailingData) {
+			return nil, errTrailingData
+		}
 		return nil, err
 	}
-	if contract.HasTrailingBytes(dec, raw) {
-		return nil, errTrailingData
-	}
 	return value, nil
+}
+
+// stringSlots packs nullable string pointers for one Normalize call into a
+// single backing array so each optional field does not escape separately.
+type stringSlots struct {
+	buf [8]string
+	n   int
+}
+
+func (s *stringSlots) put(value string) *string {
+	p := &s.buf[s.n]
+	*p = value
+	s.n++
+	return p
 }
 
 // requiredString reads a field that must be present and a string. Null,
@@ -334,9 +346,9 @@ func requiredString(t traits, payload map[string]any, name string) (string, erro
 	return value, nil
 }
 
-// optionalString reads a field that may be absent or null but must be a
-// string when it carries a value. nil is JSON null.
-func optionalString(t traits, payload map[string]any, name string) (*string, error) {
+// optionalStringInto reads a field that may be absent or null but must be a
+// string when it carries a value, storing non-nil values inside slots.
+func optionalStringInto(t traits, payload map[string]any, name string, slots *stringSlots) (*string, error) {
 	value := payload[name]
 	if value == nil {
 		return nil, nil
@@ -345,7 +357,20 @@ func optionalString(t traits, payload map[string]any, name string) (*string, err
 	if !ok {
 		return nil, fieldError(t, name, "a string or null")
 	}
-	return &text, nil
+	return slots.put(text), nil
+}
+
+// validateOptionalString verifies that an optional field is absent, null, or a
+// string without allocating a string pointer.
+func validateOptionalString(t traits, payload map[string]any, name string) error {
+	value := payload[name]
+	if value == nil {
+		return nil
+	}
+	if _, ok := value.(string); !ok {
+		return fieldError(t, name, "a string or null")
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -388,8 +413,13 @@ func neutralEvent(parts contract.EventParts) (hookspec.Event, error) {
 // exported-but-empty variable both become nil, and LogRoot is the data root
 // when there is one, else the plugin root.
 func runtimeRoots(pluginRootVar, dataRootVar string) contract.NeutralRuntime {
-	pluginRoot := rootOrNil(pluginRootVar)
-	dataRoot := rootOrNil(dataRootVar)
+	var slots stringSlots
+	return runtimeRootsInto(&slots, pluginRootVar, dataRootVar)
+}
+
+func runtimeRootsInto(slots *stringSlots, pluginRootVar, dataRootVar string) contract.NeutralRuntime {
+	pluginRoot := rootOrNilInto(slots, pluginRootVar)
+	dataRoot := rootOrNilInto(slots, dataRootVar)
 	logRoot := dataRoot
 	if logRoot == nil {
 		logRoot = pluginRoot
@@ -397,15 +427,25 @@ func runtimeRoots(pluginRootVar, dataRootVar string) contract.NeutralRuntime {
 	return contract.NeutralRuntime{
 		PluginRoot:    pluginRoot,
 		DataRoot:      dataRoot,
-		VaultOverride: rootOrNil("AGX_VAULT"),
+		VaultOverride: rootOrNilInto(slots, "AGX_VAULT"),
 		LogRoot:       logRoot,
 	}
 }
 
-// rootOrNil reads one runtime variable; unset and empty both become nil.
-func rootOrNil(name string) *string {
-	if value := os.Getenv(name); value != "" {
-		return &value
+// getenv reads one live environment variable, using the Windows fast path when
+// available and falling back to os.Getenv on other platforms.
+func getenv(name string) string {
+	if value, handled := getenvFast(name); handled {
+		return value
+	}
+	return os.Getenv(name)
+}
+
+// rootOrNilInto reads one runtime variable into slots; unset and empty both
+// become nil.
+func rootOrNilInto(slots *stringSlots, name string) *string {
+	if value := getenv(name); value != "" {
+		return slots.put(value)
 	}
 	return nil
 }

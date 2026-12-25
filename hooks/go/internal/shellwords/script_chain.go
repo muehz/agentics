@@ -248,7 +248,11 @@ func nonWritingPredecessor(exe string, args []Word, inv *Invocation) bool {
 	return false
 }
 
-var psSortSwitches = map[string]bool{"casesensitive": true, "descending": true, "stable": true, "unique": true}
+var (
+	psSortSwitches   = map[string]bool{"casesensitive": true, "descending": true, "stable": true, "unique": true}
+	psSortOptionList = append(strings.Fields("property inputobject culture top bottom casesensitive descending stable unique"), psProviderCommonOptions...)
+	psSortValueNames = map[string]bool{"property": true, "inputobject": true, "culture": true, "top": true, "bottom": true}
+)
 
 func readOnlyPowerShellSort(args []Word) bool {
 	for _, a := range args {
@@ -256,14 +260,12 @@ func readOnlyPowerShellSort(args []Word) bool {
 			return false
 		}
 	}
-	const values = "property inputobject culture top bottom"
-	named, _, ok := bindPSOptions("sort-object", args, values+" casesensitive descending stable unique", psSortSwitches)
+	named, _, ok := bindPSOptionsList("sort-object", args, psSortOptionList, psSortSwitches)
 	if !ok {
 		return false
 	}
-	allowed := strings.Fields(values)
 	for name := range named {
-		if !slices.Contains(allowed, name) {
+		if !psSortValueNames[name] {
 			return false
 		}
 	}
@@ -900,7 +902,7 @@ func (p *parser) predecessorReason() Rule {
 		p.predecessorScanned++
 	}
 	for p.bareScanned < len(p.result.BareAssignments) {
-		if p.bareClaimed[p.bareScanned] {
+		if p.isBareClaimed(p.bareScanned) {
 			p.bareScanned++
 			continue
 		}
@@ -1359,9 +1361,11 @@ var psOutputSwitches = map[string]bool{
 	"usebasicparsing": true, "usedefaultcredentials": true, "skiphttperrorcheck": true,
 }
 
+var psOutputOptionLists = buildPSOptionLists(psOutputParameters)
+
 func bindPSOutput(exe string, args []Word) (map[string]Word, []Word, bool) {
-	if params, ok := psOutputParameters[exe]; ok {
-		return bindPSOptions(exe, args, params, psOutputSwitches)
+	if opts, ok := psOutputOptionLists[exe]; ok {
+		return bindPSOptionsList(exe, args, opts, psOutputSwitches)
 	}
 	return bindPSProviderOptions(exe, args)
 }

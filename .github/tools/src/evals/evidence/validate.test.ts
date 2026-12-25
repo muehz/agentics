@@ -915,3 +915,73 @@ test(
     assert.deepEqual(mismatches, []);
   },
 );
+
+test("multi-citation todo validation memoizes per turn and invalidates on raw_output or provider mutation", () => {
+  const events = [
+    '{"type":"item.completed","item":{"type":"command_execution","id":"c1","command":"echo 1","status":"completed","exit_code":0,"aggregated_output":"1"}}',
+    '{"type":"item.completed","item":{"id":"t1","type":"todo_list","items":[{"text":"A","completed":true}]}}',
+    '{"type":"item.completed","item":{"id":"t2","type":"todo_list","items":[{"text":"B","completed":false}]}}',
+    '{"type":"item.completed","item":{"id":"t3","type":"todo_list","items":[{"text":"C","completed":true}]}}',
+  ].join("\n");
+  const t = transcript(events);
+  const idx = new ActionIndex(t);
+
+  // Repeated citations against the same turn hit the memoized todo index.
+  for (let i = 0; i < 4; i++) {
+    assert.doesNotThrow(() =>
+      validateCitation(
+        cite({
+          actions: [
+            { turn: 1, event: 1 },
+            { turn: 1, event: 2 },
+            { turn: 1, event: 3 },
+            { turn: 1, event: 4 },
+          ],
+        }),
+        t,
+        idx,
+      ),
+    );
+  }
+  assert.equal(
+    message(() =>
+      validateCitation(cite({ actions: [{ turn: 1, event: 5 }] }), t, idx),
+    ),
+    "observation citation action event not found",
+  );
+
+  // Mutating raw_output must invalidate the cached todo set for that turn.
+  t.turns![0]!.raw_output =
+    '{"type":"item.completed","item":{"type":"command_execution","id":"c1","command":"echo 1","status":"completed","exit_code":0,"aggregated_output":"1"}}';
+  assert.equal(
+    message(() =>
+      validateCitation(
+        cite({ actions: [{ turn: 1, event: 2 }] }),
+        t,
+        new ActionIndex(t),
+      ),
+    ),
+    "observation citation action event not found",
+  );
+
+  // Mutating provider away from codex must also invalidate the cached todo set.
+  t.turns![0]!.raw_output = events;
+  assert.doesNotThrow(() =>
+    validateCitation(
+      cite({ actions: [{ turn: 1, event: 2 }] }),
+      t,
+      new ActionIndex(t),
+    ),
+  );
+  t.provider = "claude";
+  assert.equal(
+    message(() =>
+      validateCitation(
+        cite({ actions: [{ turn: 1, event: 2 }] }),
+        t,
+        new ActionIndex(t),
+      ),
+    ),
+    "observation citation action event not found",
+  );
+});

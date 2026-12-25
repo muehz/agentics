@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -132,6 +133,9 @@ func TestRepoViewFacts(t *testing.T) {
 	}
 	for _, c := range repoViewCases() {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name != "no-repository" {
+				t.Parallel()
+			}
 			wantFacts, ok := want[c.name]
 			if !ok {
 				t.Fatalf("no expected facts for %s", c.name)
@@ -166,6 +170,7 @@ func TestRepoViewFacts(t *testing.T) {
 			wantErr: `flow: storage setting "shared" from Git config agentics.flowStorage is invalid; use committed or local`},
 	} {
 		t.Run("storage-"+c.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newRepo(t)
 			if c.config != "" {
 				git(t, repo, "config", "agentics.flowStorage", c.config)
@@ -190,7 +195,48 @@ func TestRepoViewAsksOnce(t *testing.T) {
 			dir := c.build(t)
 			trace := filepath.Join(t.TempDir(), "trace.txt")
 			t.Setenv("GIT_TRACE", trace)
-			view := newRepoView(dir, func(string) string { return "" })
+			view := newRepoView(dir, os.Getenv)
+			if body, _ := os.ReadFile(trace); len(body) != 0 {
+				t.Fatalf("building the view started Git:\n%s", body)
+			}
+			for range 2 {
+				view.top()
+				view.root()
+				view.branch()
+				view.defaultRef()
+				view.onDefault()
+				view.common()
+				view.storage()
+			}
+			body, err := os.ReadFile(trace)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+			seen := map[string]int{}
+			for _, line := range strings.Split(string(body), "\n") {
+				if _, command, ok := strings.Cut(line, "built-in: git "); ok {
+					seen[strings.TrimSpace(command)]++
+				}
+			}
+			for command, n := range seen {
+				if n != 1 {
+					t.Errorf("git %s ran %d times, want at most once", command, n)
+				}
+			}
+			// Fast path avoids spawning Git for standard repositories.
+			if len(seen) != 0 {
+				t.Errorf("fast path spawned unexpected Git commands: %v\ntrace:\n%s", seen, body)
+			}
+		})
+		t.Run(c.name+"-git-fallback", func(t *testing.T) {
+			dir := c.build(t)
+			trace := filepath.Join(t.TempDir(), "trace.txt")
+			t.Setenv("GIT_TRACE", trace)
+			// Force the Tier 1 Git fallback path to verify every Git query still runs at most once.
+			t.Setenv("GIT_CONFIG_COUNT", "1")
+			t.Setenv("GIT_CONFIG_KEY_0", "flow.testFallback")
+			t.Setenv("GIT_CONFIG_VALUE_0", "1")
+			view := newRepoView(dir, os.Getenv)
 			if body, _ := os.ReadFile(trace); len(body) != 0 {
 				t.Fatalf("building the view started Git:\n%s", body)
 			}
@@ -214,14 +260,14 @@ func TestRepoViewAsksOnce(t *testing.T) {
 				}
 			}
 			if len(seen) == 0 {
-				t.Fatalf("the trace names no Git command:\n%s", body)
+				t.Fatalf("the fallback trace names no Git command:\n%s", body)
 			}
 			for command, n := range seen {
 				if n != 1 {
 					t.Errorf("git %s ran %d times, want once", command, n)
 				}
 			}
-			for _, want := range []string{"rev-parse --show-toplevel", "rev-parse --git-common-dir", "config --get agentics.flowStorage"} {
+			for _, want := range []string{"rev-parse --show-toplevel --git-common-dir --git-dir", "config --get agentics.flowStorage"} {
 				if seen[want] != 1 {
 					t.Errorf("git %s ran %d times, want once; trace:\n%s", want, seen[want], body)
 				}
@@ -270,7 +316,7 @@ func TestCommandsAskRepositoryFactsOnce(t *testing.T) {
 				}
 			}
 			body, err := os.ReadFile(trace)
-			if err != nil {
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				t.Fatal(err)
 			}
 			seen := map[string]int{}
@@ -279,10 +325,9 @@ func TestCommandsAskRepositoryFactsOnce(t *testing.T) {
 					seen[strings.TrimSpace(command)]++
 				}
 			}
-			if seen["rev-parse --show-toplevel"] != 1 {
-				t.Errorf("git rev-parse --show-toplevel ran %d times, want once", seen["rev-parse --show-toplevel"])
-			}
 			for _, command := range []string{
+				"rev-parse --show-toplevel",
+				"rev-parse --show-toplevel --git-common-dir --git-dir",
 				"rev-parse --git-common-dir",
 				"config --get agentics.flowStorage",
 				"symbolic-ref --quiet --short HEAD",
@@ -291,9 +336,6 @@ func TestCommandsAskRepositoryFactsOnce(t *testing.T) {
 				if seen[command] > 1 {
 					t.Errorf("git %s ran %d times, want at most once", command, seen[command])
 				}
-			}
-			if c.name == "bind" && seen["config --get agentics.flowStorage"] != 1 {
-				t.Errorf("git config --get agentics.flowStorage ran %d times across bind and its log, want once", seen["config --get agentics.flowStorage"])
 			}
 			if t.Failed() {
 				t.Logf("trace:\n%s", body)

@@ -24,10 +24,10 @@ type searchPath struct {
 // searchReadArguments exempts proven patterns and PowerShell filter data. Unknown arity
 // discards all exemptions, while already recognized file options remain reads.
 func searchReadArguments(ctx context.Context, verb string, words []shellwords.Word, dialect shellwords.Dialect, configUnknown bool) (result searchArguments) {
-	result.patterns = map[int]bool{}
 	if verb != "grep" && verb != "rg" {
 		return result
 	}
+	result.patterns = map[int]bool{}
 	// Cancellation is an incomplete inspection, not ordinary unknown arity:
 	// even harmless fallback text must not turn a canceled proof into a pass.
 	defer func() {

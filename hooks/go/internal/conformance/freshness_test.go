@@ -10,6 +10,7 @@ import (
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
+	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
 
 // The freshness bite checks exercise the real verdict machinery — digest
@@ -456,5 +457,87 @@ func TestManifestFindingsMessages(t *testing.T) {
 				t.Errorf("findings\n got: %#v\nwant: %#v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestFindDigestStampEdgeCases pins the SIMD bytes.Index scanner against all
+// boundary and false-prefix cases previously handled by regexp.
+func TestFindDigestStampEdgeCases(t *testing.T) {
+	hexA := strings.Repeat("a", 64)
+	hexB := strings.Repeat("0123456789abcdef", 4)
+	hexUpper := strings.Repeat("A", 64)
+
+	cases := []struct {
+		name     string
+		data     []byte
+		wantOK   bool
+		wantHex  string
+		wantRule string
+	}{
+		{"empty", nil, false, "", "freshness-no-digest"},
+		{"too short", []byte("agentics-src-" + strings.Repeat("a", 63)), false, "", "freshness-no-digest"},
+		{"uppercase hex rejected", []byte("agentics-src-" + hexUpper), false, "", "freshness-no-digest"},
+		{"non-hex character rejected", []byte("agentics-src-" + strings.Repeat("a", 63) + "g"), false, "", "freshness-no-digest"},
+		{"exact match at start", []byte("agentics-src-" + hexA), true, hexA, ""},
+		{"false prefix before valid stamp", []byte("agentics-src-dev\x00agentics-src-" + hexUpper + "agentics-src-" + hexB), true, hexB, "freshness-stale-digest"},
+		{"adjacent prefix before valid stamp", []byte("agentics-src-agentics-src-" + hexA), true, hexA, ""},
+		{"extra trailing hex takes first 64", []byte("xxxagentics-src-" + hexA + "ffff"), true, hexA, ""},
+		{"two valid stamps returns first", []byte("agentics-src-" + hexA + " agentics-src-" + hexB), true, hexA, ""},
+		{"prefix near EOF after false prefix", []byte("agentics-src-bad" + "agentics-src-1234"), false, "", "freshness-no-digest"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			start, end, ok := findDigestStamp(tc.data)
+			if ok != tc.wantOK {
+				t.Fatalf("findDigestStamp ok=%v, want %v", ok, tc.wantOK)
+			}
+			if ok {
+				got := string(tc.data[start:end])
+				want := "agentics-src-" + tc.wantHex
+				if got != want {
+					t.Fatalf("matched %q, want %q", got, want)
+				}
+			}
+			failures := checkSourceStamp("hooks/bin/test", tc.data, hexA)
+			if tc.wantRule == "" {
+				if len(failures) != 0 {
+					t.Fatalf("checkSourceStamp = %+v, want none", failures)
+				}
+			} else if len(failures) != 1 || failures[0].Rule != tc.wantRule {
+				t.Fatalf("checkSourceStamp = %+v, want single rule %q", failures, tc.wantRule)
+			}
+		})
+	}
+}
+
+func BenchmarkCheckSourceStamp(b *testing.B) {
+	hooksDir := filepath.Join(hosttest.Checkout(b), engineRel)
+	digest, err := hookprovenance.SourceDigest(hooksDir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	outDir := b.TempDir()
+	res, err := hookbuild.Rebuild(hookbuild.Request{
+		SourceDir: hooksDir, GoBin: "go", OutDir: outDir, Digest: digest,
+		Names: []string{"agx-linux-amd64"},
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	if res.Targets[0].Err != nil {
+		b.Fatal(res.Targets[0].Err)
+	}
+	data, err := os.ReadFile(res.Targets[0].Path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		if failures := checkSourceStamp("hooks/bin/agx-linux-amd64", data, digest); len(failures) != 0 {
+			b.Fatalf("checkSourceStamp failed: %v", failures)
+		}
 	}
 }

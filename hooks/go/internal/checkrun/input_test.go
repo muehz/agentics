@@ -1,7 +1,12 @@
 package checkrun
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -65,5 +70,72 @@ func TestEventDispatchBoundsInputAndDecode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReadPayloadFastPathsAndBounds(t *testing.T) {
+	sample := strings.Repeat(`{"a":1}`, 1000)
+
+	t.Run("bytes.Reader", func(t *testing.T) {
+		got, err := readPayload(bytes.NewReader([]byte(sample)))
+		if err != nil || string(got) != sample {
+			t.Fatalf("bytes.Reader: len=%d err=%v", len(got), err)
+		}
+		empty, err := readPayload(bytes.NewReader(nil))
+		if err != nil || len(empty) != 0 {
+			t.Fatalf("empty bytes.Reader: %q %v", empty, err)
+		}
+	})
+
+	t.Run("strings.Reader", func(t *testing.T) {
+		got, err := readPayload(strings.NewReader(sample))
+		if err != nil || string(got) != sample {
+			t.Fatalf("strings.Reader: len=%d err=%v", len(got), err)
+		}
+	})
+
+	t.Run("bytes.Buffer", func(t *testing.T) {
+		got, err := readPayload(bytes.NewBufferString(sample))
+		if err != nil || string(got) != sample {
+			t.Fatalf("bytes.Buffer: len=%d err=%v", len(got), err)
+		}
+	})
+
+	t.Run("regular os.File with seek offset", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "payload.json")
+		if err := os.WriteFile(path, []byte("SKIP"+sample), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.Seek(4, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readPayload(f)
+		if err != nil || string(got) != sample {
+			t.Fatalf("os.File: len=%d err=%v", len(got), err)
+		}
+	})
+
+	t.Run("streaming reader exceeding initial 4KiB buffer", func(t *testing.T) {
+		got, err := readPayload(struct{ io.Reader }{strings.NewReader(sample)})
+		if err != nil || string(got) != sample {
+			t.Fatalf("streaming reader: len=%d err=%v", len(got), err)
+		}
+	})
+
+	t.Run("over-limit sized reader rejected immediately", func(t *testing.T) {
+		if _, err := readExactSized(strings.NewReader(""), int(maxPayloadBytes)+1); !errors.Is(err, errPayloadTooLarge) {
+			t.Fatalf("err = %v, want errPayloadTooLarge", err)
+		}
+	})
+}
+
+func TestRunChecksZeroChecksReturnsNil(t *testing.T) {
+	if got := runChecks(context.Background(), Production(), productionPosture(), eventRequest("claude-code", hookspec.Event{}), nil); got != nil {
+		t.Fatalf("zero checks = %+v, want nil", got)
 	}
 }

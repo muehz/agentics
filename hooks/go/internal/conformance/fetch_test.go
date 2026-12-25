@@ -998,6 +998,182 @@ func TestDispatcherFailsClosedWhenReleaseIsAbsent(t *testing.T) {
 	}
 }
 
+// TestDispatcherReadsPluginVersionLikeConvertFromJSON runs fetch-hook.ps1 on
+// metadata its fast version read does not take: the escaped and recased forms
+// ConvertFrom-Json accepts, and an escape that decodes to a cache path
+// traversal, which the version check must still reject.
+func TestDispatcherReadsPluginVersionLikeConvertFromJSON(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("fetch-hook.ps1 reads the plugin version only on Windows")
+	}
+	f := newFetchFixture(t)
+	plugin := filepath.Join(f.hooksDir, "..", ".claude-plugin", "plugin.json")
+	for _, tc := range []struct{ name, metadata, diag string }{
+		{"escaped version", `{"name": "agentics", "version": "9.\u0039.9"}`, ""},
+		{"escaped key", `{"name": "agentics", "ver\u0073ion": "9.9.9"}`, ""},
+		{"recased key", `{"name": "agentics", "Version": "9.9.9"}`, ""},
+		{"escaped traversal", `{"name": "agentics", "version": "9.9.9\u005c..\u005c9.9.9"}`, "invalid version in installed plugin metadata"},
+	} {
+		if err := os.WriteFile(plugin, []byte(tc.metadata), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		exit, stdout, stderr := f.dispatch(t, nil, "--provision-only")
+		if tc.diag != "" {
+			if exit == 0 || stdout != "" || !strings.Contains(stderr, tc.diag) {
+				t.Errorf("%s: exit %d stdout %q, want a failure with %q\n%s", tc.name, exit, stdout, tc.diag, stderr)
+			}
+			continue
+		}
+		if got := strings.TrimRight(stdout, "\r\n"); exit != 0 || got != f.cached() {
+			t.Errorf("%s: exit %d stdout %q, want %q\n%s", tc.name, exit, got, f.cached(), stderr)
+		}
+	}
+}
+
+// pluginVersionHarness follows the text of Read-PluginVersion in a script. It
+// prints whether reading the shipped metadata loaded the module that
+// ConvertFrom-Json lives in, then one line per document with what
+// Read-PluginVersion and ConvertFrom-Json make of it.
+const pluginVersionHarness = `
+param([string]$Shipped, [string]$Documents)
+$ErrorActionPreference = 'Stop'
+function Format-Value($value) {
+    if ($null -eq $value) { return 'null' }
+    return $value.GetType().Name + ' ' + $value
+}
+$got = Format-Value (Read-PluginVersion ([IO.File]::ReadAllText($Shipped)))
+$loaded = [bool](Get-Module Microsoft.PowerShell.Utility)
+[Console]::Out.WriteLine("shipped|$got|$loaded")
+foreach ($file in [IO.Directory]::GetFiles($Documents)) {
+    $text = [IO.File]::ReadAllText($file)
+    $fast = try { Format-Value (Read-PluginVersion $text) } catch { 'throws' }
+    $slow = try { Format-Value ($text | ConvertFrom-Json).version } catch { 'throws' }
+    [Console]::Out.WriteLine([IO.Path]::GetFileName($file) + "|$fast|$slow")
+}
+`
+
+// TestPluginVersionReadAgreesWithConvertFromJSON compares fetch-hook.ps1's
+// version read with ConvertFrom-Json, document by document, and requires the
+// shipped metadata to stay on the path that loads no module.
+func TestPluginVersionReadAgreesWithConvertFromJSON(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("fetch-hook.ps1 runs under Windows PowerShell")
+	}
+	documents := []string{
+		`{"version":"1.2.3"}`,
+		"{\r\n\t\"version\" : \"1.2.3\"\r\n}\r\n",
+		`{"version":"1.\u0032.3"}`,
+		`{"ver\u0073ion":"1.2.3"}`,
+		`{"version":"1.2.3\u002f..\/.."}`,
+		`{"Version":"1.2.3"}`,
+		`{"version":""}`,
+		`{"version":" \"1.2.3"}`,
+		// Repeated keys, exact and in another case.
+		`{"version":"1.2.3","version":"4.5.6"}`,
+		`{"version":"1.2.3","Version":"4.5.6"}`,
+		`{"version":"1.2.3","ver\u0073ion":"4.5.6"}`,
+		`{"name":"a","name":"b","version":"1.2.3"}`,
+		`{"name":"a","NAME":"b","version":"1.2.3"}`,
+		`{"author":{"name":"a","Name":"b"},"version":"1.2.3"}`,
+		`{"author":{"name":"a","name":"b"},"version":"1.2.3"}`,
+		`{"a":{"name":"a"},"b":{"Name":"b"},"version":"1.2.3"}`,
+		// A version that is nested, or is not a string.
+		`{"author":{"version":"9.9.9"},"version":"1.2.3"}`,
+		`{"author":{"version":"9.9.9"}}`,
+		`{"version":{"a":"b"}}`,
+		`{"version":["1.2.3"]}`,
+		`{"version":1.2}`,
+		`{"version":null}`,
+		`{}`, `[]`, `[{"version":"1.2.3"}]`, `"version"`, "", " ",
+		// Property names PowerShell or its JSON reader treats specially.
+		`{"":"x","version":"1.2.3"}`,
+		`{"__type":"x","version":"1.2.3"}`,
+		`{"psobject":"x","version":"1.2.3"}`,
+		`{"PSBase":"x","version":"1.2.3"}`,
+		`{"author":{"pstypenames":"x"},"version":"1.2.3"}`,
+		`{"count":"x","keys":"y","length":"z","GetType":"q","author":{"values":"v"},"version":"1.2.3"}`,
+		// Other values, valid and not.
+		`{"a":[],"b":{},"c":["x" , "y"],"d":true,"e":-1.5e3,"f":null,"version":"1.2.3"}`,
+		`{"a":{"b":"c","d":"e","f":"g"},"version":"1.2.3"}`,
+		`{"a":[["x"],{"b":{"c":"d"}}],"version":"1.2.3"}`,
+		`{"a":[1 2],"version":"1.2.3"}`,
+		`{"a":["x",],"version":"1.2.3"}`,
+		`{"a":["x" "y"],"version":"1.2.3"}`,
+		`{"a":{"b" "c"},"version":"1.2.3"}`,
+		`{"a":[}],"version":"1.2.3"}`,
+		`{"a":"b\q","version":"1.2.3"}`,
+		`{"a":"/Date(1)/","version":"1.2.3"}`,
+		`{"a":"\/Date(99999999999999999999)\/","version":"1.2.3"}`,
+		"{\"a\":\"b\tc\",\"version\":\"1.2.3\"}",
+		"{\"a\":\"\u2028\u007f\u00e9\U0001f642\",\"version\":\"1.2.3\"}",
+		"{\"\u00e9\":\"a\",\"\u00c9\":\"b\",\"version\":\"1.2.3\"}",
+		"{\"version\":\"1.2.3\",\u00a0\"a\":\"b\"}",
+		`{"version":"1.2.3",}`,
+		`{"version":"1.2.3"} x`,
+		`{"version":"1.2.3"`,
+		`{"version":"1.2.3}`,
+		`{version:"1.2.3"}`,
+		`{'version':'1.2.3'}`,
+	}
+	repo := hosttest.Checkout(t)
+	data, err := os.ReadFile(filepath.Join(repo, "hooks", "fetch-hook.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := strings.ReplaceAll(string(data), "\r\n", "\n")
+	_, rest, found := strings.Cut(script, "\nfunction Read-PluginVersion")
+	body, _, closed := strings.Cut(rest, "\n}\n")
+	if !found || !closed {
+		t.Fatal("fetch-hook.ps1 has no Read-PluginVersion function")
+	}
+	params, harness, _ := strings.Cut(strings.TrimPrefix(pluginVersionHarness, "\n"), "\n")
+	dir := t.TempDir()
+	docs := filepath.Join(dir, "documents")
+	if err := os.Mkdir(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, text := range documents {
+		if err := os.WriteFile(filepath.Join(docs, strconv.Itoa(i)), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "compare.ps1")
+	if err := os.WriteFile(path, []byte(params+"\nfunction Read-PluginVersion"+body+"\n}\n"+harness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(hookutiltest.RequireInterpreter(t, "powershell"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path,
+		"-Shipped", filepath.Join(repo, ".claude-plugin", "plugin.json"), "-Documents", docs)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("compare.ps1: %v\n%s", err, out)
+	}
+	var plugin struct{ Version string }
+	metadata, err := os.ReadFile(filepath.Join(repo, ".claude-plugin", "plugin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(metadata, &plugin); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r\n", "\n")), "\n")
+	if want := "shipped|String " + plugin.Version + "|False"; lines[0] != want {
+		t.Errorf("shipped metadata: %q, want %q", lines[0], want)
+	}
+	if len(lines) != 1+len(documents) {
+		t.Fatalf("got %d results for %d documents:\n%s", len(lines)-1, len(documents), out)
+	}
+	for _, line := range lines[1:] {
+		fields := strings.Split(line, "|")
+		i, err := strconv.Atoi(fields[0])
+		if err != nil || len(fields) != 3 {
+			t.Fatalf("unexpected result %q", line)
+		}
+		if fields[1] != fields[2] {
+			t.Errorf("%s: Read-PluginVersion gives %q, ConvertFrom-Json gives %q", documents[i], fields[1], fields[2])
+		}
+	}
+}
+
 // A manifest line that appears twice must still resolve to one hash. The Unix
 // half reads the manifest with awk, which prints every match unless told to
 // stop, and two hashes joined by a newline can never equal one.

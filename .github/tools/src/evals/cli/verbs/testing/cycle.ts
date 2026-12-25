@@ -413,6 +413,7 @@ export const slow = {
 // loaded Windows host, and a shim descendant ends itself 120 s after it
 // starts. Below 120 s, a descendant seen before its deadline is still live
 // when the deadline fires, and stays live for at least ten more seconds
-// unless the tree kill ends it.
-export const laneTimeout = "110s";
-export const laneTimeoutText = "1m50s";
+// unless the tree kill ends it. POSIX hosts stage and launch much faster while
+// still needing headroom for five concurrent lanes under loaded test runs.
+export const laneTimeout = process.platform === "win32" ? "110s" : "15s";
+export const laneTimeoutText = process.platform === "win32" ? "1m50s" : "15s";

@@ -11,39 +11,94 @@ import {
 } from "../results/comparison.ts";
 import { criteriaForAsset, type Scorecard } from "../results/scorecard.ts";
 import { manifestAssetPath } from "../runs/configuration-reader.ts";
-import type { ConfigurationRunManifest } from "../runs/manifest.ts";
+import type {
+  ConfigurationProvider,
+  ConfigurationRecord,
+  ConfigurationRunManifest,
+} from "../runs/manifest.ts";
 import type { Reader } from "../runs/reader.ts";
 import {
   interpretRetainedPacket,
   sameComparableIdentity,
 } from "../runs/retained-packet.ts";
-import type { Criterion, Data } from "./types.ts";
+import type { Criterion, Data, Observation } from "./types.ts";
+
+interface IdentityLookup {
+  readonly identity: ConfigurationIdentity;
+  readonly error: Error | null;
+}
+
+const zeroIdentity: ConfigurationIdentity = Object.freeze({
+  skill: "",
+  shared: "",
+  harness: "",
+  bank: "",
+  rubric: "",
+  scenario: "",
+  fixture: "",
+});
+const emptyIdentityLookup: IdentityLookup = Object.freeze({
+  identity: zeroIdentity,
+  error: null,
+});
+
+function indexManifestConfigs(
+  m: ConfigurationRunManifest,
+): Map<string, ConfigurationRecord> {
+  const byName = new Map<string, ConfigurationRecord>();
+  for (const c of m.configurations ?? []) {
+    if (!byName.has(c.name)) byName.set(c.name, c);
+  }
+  return byName;
+}
+
+function indexManifestProviders(
+  m: ConfigurationRunManifest,
+): Map<string, ConfigurationProvider> {
+  const byName = new Map<string, ConfigurationProvider>();
+  for (const p of m.providers ?? []) {
+    if (!byName.has(p.name)) byName.set(p.name, p);
+  }
+  return byName;
+}
 
 /**
  * Reads the evaluation packet identity a manifest records for one scenario of
- * one configuration. A configuration the manifest does not name has the zero
- * identity, which is not an error; a payload that cannot be decoded is.
+ * one configuration, memoized per `(configuration, scenario)` for one run.
  */
-function reportPacketIdentity(
-  m: ConfigurationRunManifest,
+function lookupPacketIdentity(
+  configs: ReadonlyMap<string, ConfigurationRecord>,
+  cache: Map<string, Map<string, IdentityLookup>>,
   configuration: string,
   scenario: string,
-): { identity: ConfigurationIdentity; error: Error | null } {
-  for (const c of m.configurations ?? []) {
-    if (c.name !== configuration) continue;
+): IdentityLookup {
+  let byScenario = cache.get(configuration);
+  if (byScenario !== undefined) {
+    const cached = byScenario.get(scenario);
+    if (cached !== undefined) return cached;
+  } else {
+    byScenario = new Map();
+    cache.set(configuration, byScenario);
+  }
+  const c = configs.get(configuration);
+  let result: IdentityLookup;
+  if (c === undefined) {
+    result = emptyIdentityLookup;
+  } else {
     try {
-      return {
+      result = {
         identity: interpretRetainedPacket(c.packets?.get(scenario)).identity,
         error: null,
       };
     } catch (cause) {
-      return {
-        identity: interpretRetainedPacket(null).identity,
+      result = {
+        identity: zeroIdentity,
         error: cause instanceof Error ? cause : new Error(message(cause)),
       };
     }
   }
-  return { identity: interpretRetainedPacket(null).identity, error: null };
+  byScenario.set(scenario, result);
+  return result;
 }
 
 /**
@@ -52,7 +107,7 @@ function reportPacketIdentity(
  */
 function observationEffort(
   card: Scorecard,
-  manifest: ConfigurationRunManifest,
+  providers: ReadonlyMap<string, ConfigurationProvider>,
   providerName: string,
 ): LaneEffort {
   if (card.grading !== undefined) {
@@ -61,9 +116,7 @@ function observationEffort(
       grader: normalizeEffort(card.grading.grader.effort),
     };
   }
-  const provider = (manifest.providers ?? []).find(
-    (p) => p.name === providerName,
-  );
+  const provider = providers.get(providerName);
   return {
     subject: normalizeEffort(provider?.effort),
     grader: normalizeEffort(provider?.graderEffort ?? provider?.effort),
@@ -88,47 +141,89 @@ export function attachPrevious(
 ): void {
   current.Previous = previous;
   if (!previous.Complete) current.Complete = false;
+
+  const currentManifest = current.Run.Manifest;
+  const previousManifest = previous.Run.Manifest;
+  const manifestsPresent =
+    currentManifest !== null && previousManifest !== null;
+  const sameAsset =
+    manifestsPresent &&
+    manifestAssetPath(currentManifest) === manifestAssetPath(previousManifest);
+
+  let prevIndex:
+    Map<string, Map<string, Map<string, Observation[]>>> | undefined;
+  let currentConfigs: Map<string, ConfigurationRecord> | undefined;
+  let previousConfigs: Map<string, ConfigurationRecord> | undefined;
+  let currentProviders: Map<string, ConfigurationProvider> | undefined;
+  let previousProviders: Map<string, ConfigurationProvider> | undefined;
+  const currentIdCache = new Map<string, Map<string, IdentityLookup>>();
+  const previousIdCache = new Map<string, Map<string, IdentityLookup>>();
+
+  if (sameAsset) {
+    currentConfigs = indexManifestConfigs(currentManifest);
+    previousConfigs = indexManifestConfigs(previousManifest);
+    currentProviders = indexManifestProviders(currentManifest);
+    previousProviders = indexManifestProviders(previousManifest);
+    prevIndex = new Map();
+    for (const pc of previous.Configurations ?? []) {
+      let byScenario = prevIndex.get(pc.Name);
+      if (byScenario === undefined) {
+        byScenario = new Map();
+        prevIndex.set(pc.Name, byScenario);
+      }
+      for (const po of pc.Observations ?? []) {
+        let byProvider = byScenario.get(po.Scenario);
+        if (byProvider === undefined) {
+          byProvider = new Map();
+          byScenario.set(po.Scenario, byProvider);
+        }
+        let list = byProvider.get(po.Provider);
+        if (list === undefined) {
+          list = [];
+          byProvider.set(po.Provider, list);
+        }
+        list.push(po);
+      }
+    }
+  }
+
   for (const config of current.Configurations ?? []) {
+    const prevByScenario = prevIndex?.get(config.Name);
     for (const o of config.Observations ?? []) {
       o.PreviousStatus = "unavailable: previous observation absent or invalid";
-      const currentManifest = current.Run.Manifest;
-      const previousManifest = previous.Run.Manifest;
-      if (currentManifest === null || previousManifest === null) {
+      if (!manifestsPresent) {
         o.PreviousStatus =
           "incompatible: validated manifest identity unavailable";
-      } else if (
-        manifestAssetPath(currentManifest) !==
-        manifestAssetPath(previousManifest)
-      ) {
+      } else if (!sameAsset) {
         o.PreviousStatus = "incompatible: asset differs";
       } else {
-        for (const pc of previous.Configurations ?? []) {
-          if (pc.Name !== config.Name) continue;
-          for (const po of pc.Observations ?? []) {
-            if (po.Scenario !== o.Scenario || po.Provider !== o.Provider)
-              continue;
+        const matches = prevByScenario?.get(o.Scenario)?.get(o.Provider);
+        if (matches !== undefined) {
+          for (let i = 0; i < matches.length; i++) {
+            const po = matches[i]!;
             if (o.RequestedModel !== po.RequestedModel) {
               o.PreviousStatus = "incompatible: requested model differs";
               continue;
             }
-            const a = reportPacketIdentity(
-              currentManifest,
+            const a = lookupPacketIdentity(
+              currentConfigs!,
+              currentIdCache,
               config.Name,
               o.Scenario,
             );
-            const b = reportPacketIdentity(
-              previousManifest,
-              pc.Name,
+            const b = lookupPacketIdentity(
+              previousConfigs!,
+              previousIdCache,
+              config.Name,
               po.Scenario,
             );
-            const errors = [a.error, b.error].filter(
-              (e): e is Error => e !== null,
-            );
-            if (errors.length > 0) {
+            if (a.error !== null || b.error !== null) {
               current.Complete = false;
-              (current.Diagnostics ??= []).push(
-                errors.map((e) => e.message).join("\n"),
-              );
+              const diagnostic =
+                a.error !== null && b.error !== null
+                  ? `${a.error.message}\n${b.error.message}`
+                  : (a.error ?? b.error)!.message;
+              (current.Diagnostics ??= []).push(diagnostic);
               o.PreviousStatus =
                 "incompatible: invalid evaluation packet identity";
               continue;
@@ -175,8 +270,8 @@ export function attachPrevious(
             if (o.Card.observation === null && po.Card.observation === null) {
               const effortMismatches = findEffortMismatches(
                 o.Provider,
-                observationEffort(po.Card, previousManifest, po.Provider),
-                observationEffort(o.Card, currentManifest, o.Provider),
+                observationEffort(po.Card, previousProviders!, po.Provider),
+                observationEffort(o.Card, currentProviders!, o.Provider),
               );
               if (effortMismatches.length > 0) {
                 o.PreviousStatus = `incompatible: ${formatEffortMismatches(effortMismatches)}`;

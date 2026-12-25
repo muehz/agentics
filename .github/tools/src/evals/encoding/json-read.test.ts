@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { UnpairedSurrogateError } from "./json-lex.ts";
 import {
   entriesInSourceOrder,
   isJSONNumber,
   parseStrict,
+  parseStrictSpanned,
   rejectDuplicateProperties,
   requireFields,
   type JSONValue,
+  type StrictNode,
 } from "./json-read.ts";
 
 test("matches Go duplicate, syntax, number and decoded-value vectors", () => {
@@ -144,4 +147,97 @@ test("negative: accepts depth 10000 iteratively and rejects depth 10001", () => 
       { message: "exceeded max depth" },
     );
   }
+});
+
+test("parseStrictSpanned matches parseStrict spans, ascii flags, and source order", () => {
+  const raw =
+    ' { "__proto__" : 1 , "2" : "plain" , "1" : "café" , "nested" : [ true , null , 4.5e2 ] } ';
+  const { bytes, root } = parseStrictSpanned(raw, { foldCase: false });
+  assert.equal(root.kind, "object");
+  assert.equal(root.ascii, false);
+  assert.equal(
+    bytes.subarray(root.start, root.end).toString("utf8"),
+    raw.trim(),
+  );
+  assert.deepEqual(
+    root.entries.map(([k]) => k),
+    ["__proto__", "2", "1", "nested"],
+  );
+  const plain = root.entries[1]![1];
+  const utf8 = root.entries[2]![1];
+  const nested = root.entries[3]![1];
+  assert.equal(plain.kind, "string");
+  assert.equal(plain.ascii, true);
+  assert.equal(utf8.kind, "string");
+  assert.equal(utf8.ascii, false);
+  assert.equal(nested.kind, "array");
+  assert.equal(nested.ascii, true);
+  assert.equal(
+    bytes.subarray(nested.start, nested.end).toString("utf8"),
+    "[ true , null , 4.5e2 ]",
+  );
+
+  // Differential equivalence between parseStrictSpanned and parseStrict.
+  const toValue = (node: StrictNode): unknown => {
+    if (node.kind === "null") return null;
+    if (node.kind === "bool" || node.kind === "string") return node.value;
+    if (node.kind === "number") return { text: node.text };
+    if (node.kind === "array") return node.items.map(toValue);
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of node.entries) {
+      if (k === "__proto__") {
+        Object.defineProperty(out, k, {
+          value: toValue(v),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      } else {
+        out[k] = toValue(v);
+      }
+    }
+    return out;
+  };
+  assert.deepEqual(toValue(root), parseStrict(raw, { foldCase: false }));
+});
+
+test("negative: non-folded Object.hasOwn rejects duplicate prototype keys and rejects unpaired surrogates", () => {
+  // Prototype property names must not false-positive when seen once, and must reject duplicates.
+  const once = parseStrict('{"constructor":1,"toString":2,"__proto__":3}', {
+    foldCase: false,
+  }) as Record<string, JSONValue>;
+  assert.equal(Object.hasOwn(once, "__proto__"), true);
+  assert.deepEqual(once.constructor, { text: "1" });
+  for (const key of ["constructor", "toString", "__proto__"]) {
+    assert.throws(
+      () => parseStrict(`{"${key}":1,"${key}":2}`, { foldCase: false }),
+      { message: `duplicate JSON property "${key}"` },
+    );
+  }
+
+  // Unpaired surrogate rejection applies to both object keys and values.
+  for (const bad of ['{"\\ud800":1}', '{"a":"\\udc00"}', '["\\ud800x"]']) {
+    assert.throws(
+      () =>
+        parseStrict(bad, { foldCase: false, rejectUnpairedSurrogates: true }),
+      UnpairedSurrogateError,
+      bad,
+    );
+    assert.throws(
+      () =>
+        parseStrictSpanned(bad, {
+          foldCase: false,
+          rejectUnpairedSurrogates: true,
+        }),
+      UnpairedSurrogateError,
+      bad,
+    );
+  }
+  assert.deepEqual(
+    parseStrict('{"\\ud83d\\ude00":"\\ud83d\\ude00"}', {
+      foldCase: false,
+      rejectUnpairedSurrogates: true,
+    }),
+    { "😀": "😀" },
+  );
 });

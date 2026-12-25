@@ -20,7 +20,12 @@ function git(root: string, action: string, ...args: string[]): string {
   return result.stdout;
 }
 
-function companions(root: string, id: string, role: string) {
+/** Lists `(path -> blob oid)` for companion `.tolerated.tsv` files in `id`, validating every entry's mode and path. */
+function companionOids(
+  root: string,
+  id: string,
+  role: string,
+): Map<string, string> {
   const listing = git(
     root,
     `${role} tree`,
@@ -30,7 +35,7 @@ function companions(root: string, id: string, role: string) {
     "--",
     ".github/evals/skills/",
   );
-  const files = new Map<string, string[]>();
+  const oids = new Map<string, string>();
   for (const entry of listing.split("\0")) {
     if (!entry.endsWith(".tolerated.tsv")) continue;
     const match =
@@ -39,20 +44,83 @@ function companions(root: string, id: string, role: string) {
       );
     if (!match)
       throw new Error(`eval history: invalid ${role} companion entry`);
-    const [, oid, path] = match;
-    const text = git(
-      root,
-      `${role} companion ${path}`,
-      "cat-file",
-      "blob",
-      oid!,
-    );
-    // The snapshot check owns schema validation. Preserve every field verbatim.
-    const rows = text.split(/\r?\n/).slice(1);
-    if (rows.at(-1) === "") rows.pop();
-    files.set(path!, rows);
+    oids.set(match[2]!, match[1]!);
   }
-  return files;
+  return oids;
+}
+
+type BlobRequest = { oid: string; role: string; path: string };
+
+/** Fetches all distinct requested blob OIDs in a single binary-safe `git cat-file --batch` invocation. */
+function readBlobsBatch(
+  root: string,
+  requests: readonly BlobRequest[],
+): Map<string, string> {
+  const unique: BlobRequest[] = [];
+  const seen = new Set<string>();
+  for (const req of requests) {
+    if (seen.has(req.oid)) continue;
+    seen.add(req.oid);
+    unique.push(req);
+  }
+  const contents = new Map<string, string>();
+  if (unique.length === 0) return contents;
+
+  const result = spawnSync(
+    "git",
+    [
+      "--git-dir=.git",
+      "--no-replace-objects",
+      "--no-lazy-fetch",
+      "cat-file",
+      "--batch",
+    ],
+    {
+      cwd: root,
+      env: withoutGitLocation(process.env),
+      input: unique.map((req) => req.oid).join("\n") + "\n",
+      windowsHide: true,
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  if (result.error || result.status !== 0) {
+    const first = unique[0]!;
+    throw new Error(
+      `eval history: cannot read ${first.role} companion ${first.path}`,
+    );
+  }
+  const buf = result.stdout;
+  let offset = 0;
+  for (const req of unique) {
+    const lineEnd = buf.indexOf(0x0a, offset);
+    if (lineEnd < 0)
+      throw new Error(
+        `eval history: cannot read ${req.role} companion ${req.path}`,
+      );
+    const header = buf.subarray(offset, lineEnd).toString("utf8");
+    const match = /^([0-9a-f]{40}) blob (\d+)$/.exec(header);
+    if (!match || match[1] !== req.oid)
+      throw new Error(
+        `eval history: cannot read ${req.role} companion ${req.path}`,
+      );
+    const size = Number(match[2]);
+    const bodyStart = lineEnd + 1;
+    const bodyEnd = bodyStart + size;
+    if (!Number.isSafeInteger(size) || bodyEnd > buf.length)
+      throw new Error(
+        `eval history: cannot read ${req.role} companion ${req.path}`,
+      );
+    contents.set(req.oid, buf.subarray(bodyStart, bodyEnd).toString("utf8"));
+    offset = bodyEnd + 1;
+  }
+  return contents;
+}
+
+/** Splits companion TSV text into raw data rows (header dropped, final empty line dropped), preserving every field verbatim. */
+function companionRows(text: string): string[] {
+  const rows = text.split(/\r?\n/).slice(1);
+  if (rows.at(-1) === "") rows.pop();
+  return rows;
 }
 
 function parents(root: string, action: string, id: string): string[] {
@@ -121,12 +189,32 @@ export function checkEvalHistory(
   expectedHead?: string,
 ): Failure[] {
   const commits = verifiedCommits(root, base, expectedHead);
-  const before = companions(root, commits.before, "base");
+  const beforeOids = companionOids(root, commits.before, "base");
+  const headOids = companionOids(root, commits.head, "tested");
+  const changed: Array<{
+    path: string;
+    beforeOid: string | undefined;
+    headOid: string;
+  }> = [];
+  const requests: BlobRequest[] = [];
+  for (const [path, headOid] of headOids) {
+    const beforeOid = beforeOids.get(path);
+    // Identical blob OIDs have identical rows, so no exception was added.
+    if (beforeOid === headOid) continue;
+    changed.push({ path, beforeOid, headOid });
+    if (beforeOid !== undefined)
+      requests.push({ oid: beforeOid, role: "base", path });
+    requests.push({ oid: headOid, role: "tested", path });
+  }
+  const blobs = readBlobsBatch(root, requests);
   const failures: Failure[] = [];
-  for (const [path, rows] of companions(root, commits.head, "tested")) {
+  for (const { path, beforeOid, headOid } of changed) {
     const remaining = new Map<string, number>();
-    for (const row of before.get(path) ?? [])
+    const beforeRows =
+      beforeOid !== undefined ? companionRows(blobs.get(beforeOid) ?? "") : [];
+    for (const row of beforeRows)
       remaining.set(row, (remaining.get(row) ?? 0) + 1);
+    const rows = companionRows(blobs.get(headOid) ?? "");
     for (const [index, row] of rows.entries()) {
       const count = remaining.get(row) ?? 0;
       if (count) remaining.set(row, count - 1);

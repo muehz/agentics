@@ -4,8 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  decodeOutput,
+  decodeRetainedOutput,
+  detectAgyCompaction,
   extractClaudeStructuredOutput,
   extractProviderOutput,
+  parseJsonStream,
   readOutput,
 } from "./response.ts";
 import * as core from "./response-core.ts";
@@ -392,4 +396,47 @@ test("negative: a recovered Codex error without text is named alone and a contro
       "recovered provider error: bell\x07",
     ]);
   });
+});
+
+test("single-parsed JsonValue stream matches direct parsing across lanes, compaction, and malformed tails", () => {
+  const codexRaw = Buffer.from(
+    '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n' +
+      '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\n',
+  );
+  const codexParsed = parseJsonStream(codexRaw);
+  assert.deepEqual(
+    decodeOutput({ lane: "codex" }, codexRaw, codexParsed),
+    decodeOutput({ lane: "codex" }, codexRaw),
+  );
+
+  // Malformed tail after turn.failed must still report provider failure first.
+  const failedTail = Buffer.from('{"type":"turn.failed"}\n{broken');
+  const failedParsed = parseJsonStream(failedTail);
+  assert.throws(
+    () => decodeRetainedOutput({ lane: "codex" }, failedTail, failedParsed),
+    /invalid codex output: provider reported failure/,
+  );
+
+  // Claude trailing garbage after a single result reports expected one result document.
+  const claudeTail = Buffer.from(`${claude}{broken`);
+  assert.throws(
+    () =>
+      decodeRetainedOutput(
+        { lane: "claude" },
+        claudeTail,
+        parseJsonStream(claudeTail),
+      ),
+    /expected one result document/,
+  );
+
+  // Agy compaction detection from pre-parsed stream matches raw bytes.
+  const agyCompacted = Buffer.from(
+    '{"event":"step_update","step_update":{"compacted":true}}\n' +
+      '{"event":"result","result":{"status":"SUCCESS","response":"done"}}\n',
+  );
+  const agyParsed = parseJsonStream(agyCompacted);
+  assert.equal(
+    detectAgyCompaction(agyCompacted, agyParsed),
+    detectAgyCompaction(agyCompacted),
+  );
 });

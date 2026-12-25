@@ -17,9 +17,9 @@ import (
 // closed. This is the gh-only path. Redirected prose, body-file values and git
 // grep use bashDataView's full argument proof, shared with the generic
 // scanner, before newReadings considers this fallback.
-func blankedGhCommand(command string, invocations []shellwords.Invocation, dialect shellwords.Dialect) string {
+func blankedGhCommand(command string, invocations []shellwords.Invocation, dialect shellwords.Dialect, cache *runCache) string {
 	// Every gated verb's regex starts with gh; nothing to blank without it.
-	if !strings.Contains(strings.ToLower(command), "gh") || !ghDataRelaxable(command, invocations, dialect) {
+	if !lineHasFoldedGH(command) || !ghDataRelaxable(command, invocations, dialect, cache) {
 		return command
 	}
 	out := []byte(command)
@@ -36,7 +36,7 @@ func blankedGhCommand(command string, invocations []shellwords.Invocation, diale
 		}
 		start := cursor + at
 		cursor = start + len(inv.Raw)
-		data, echoes := ghDataWords(inv)
+		data, echoes := ghDataWordsWithCache(inv, idx, cache)
 		if data == nil {
 			continue
 		}
@@ -151,19 +151,26 @@ func ghDataOutputInert(invocations []shellwords.Invocation, idx int) bool {
 // ghDataRelaxable reports whether nothing in the command could re-execute
 // data: every invocation is inspectable, unwrapped, headed by a literal word
 // that is not an executor, and a POSIX command carries no heredoc.
-func ghDataRelaxable(command string, invocations []shellwords.Invocation, dialect shellwords.Dialect) bool {
+func ghDataRelaxable(command string, invocations []shellwords.Invocation, dialect shellwords.Dialect, cache *runCache) bool {
 	if dialect == shellwords.POSIX && strings.Contains(command, "<<") {
 		return false
 	}
-	for _, inv := range invocations {
+	useCache := cache != nil && sameInvocationSlice(invocations, cache.invocations)
+	for idx, inv := range invocations {
 		if !inv.Inspectable || len(inv.Wrappers) > 0 || len(inv.Words) == 0 || !inv.Words[0].Literal {
 			return false
+		}
+		var exe string
+		if useCache {
+			exe = cache.meta[idx].exe
+		} else {
+			exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
 		}
 		// A shell or an evaluator runs text it is handed, so a command that
 		// invokes one gets no data-position relaxation at all: data an
 		// allowlisted command writes can reach it through a variable, a file,
 		// or a pipe in the same command (printf -v c "…"; eval "$c").
-		if entry := argv.Lookup(strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))); entry.Shell != argv.NotShell || entry.Evaluator {
+		if entry := argv.Lookup(exe); entry.Shell != argv.NotShell || entry.Evaluator {
 			return false
 		}
 	}
@@ -179,6 +186,10 @@ func ghDataRelaxable(command string, invocations []shellwords.Invocation, dialec
 // Only literal words are marked, so a word carrying a substitution keeps its
 // text. echoes reports that the command copies the data to its stdout.
 func ghDataWords(inv shellwords.Invocation) (data []bool, echoes bool) {
+	return ghDataWordsWithCache(inv, 0, nil)
+}
+
+func ghDataWordsWithCache(inv shellwords.Invocation, idx int, cache *runCache) (data []bool, echoes bool) {
 	if inv.Before == shellwords.Group || inv.Before == shellwords.Substitution {
 		return nil, false
 	}
@@ -190,7 +201,13 @@ func ghDataWords(inv shellwords.Invocation) (data []bool, echoes bool) {
 			marked = true
 		}
 	}
-	switch strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text)) {
+	var exe string
+	if cache != nil && idx < len(cache.meta) {
+		exe = cache.meta[idx].exe
+	} else {
+		exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	}
+	switch exe {
 	case "printf":
 		if printfWritesVariable(inv.Words) {
 			// printf -v NAME writes the formatted result into a shell
@@ -212,7 +229,13 @@ func ghDataWords(inv shellwords.Invocation) (data []bool, echoes bool) {
 		}
 	case "git":
 		// The message goes to the commit, not stdout: no output rule.
-		markCommitMessage(inv.Words, argv.ReadGit(inv.Words[1:]), mark)
+		var g argv.Git
+		if cache != nil && idx < len(cache.invocations) {
+			g, _ = cache.readGit(idx)
+		} else {
+			g = argv.ReadGit(inv.Words[1:])
+		}
+		markCommitMessage(inv.Words, g, mark)
 	case "gh":
 		// Marking a word that is not prose (-t is --template on some
 		// subcommands) only removes text, which can make the regex rules

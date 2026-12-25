@@ -131,7 +131,7 @@ func atCommandPosition(text string, i int) bool {
 	for j > 0 && (text[j-1] == ' ' || text[j-1] == '\t') {
 		j--
 	}
-	if j == 0 || strings.IndexByte(";&|\n({", text[j-1]) >= 0 {
+	if j == 0 || byteClass[text[j-1]]&bcCmdSep != 0 {
 		return true
 	}
 	k := j
@@ -140,7 +140,7 @@ func atCommandPosition(text string, i int) bool {
 	}
 	switch text[k:j] {
 	case "if", "elif", "while", "until", "then", "do", "else", "!":
-		return k == 0 || strings.IndexByte(" \t;&|\n({", text[k-1]) >= 0
+		return k == 0 || (text[k-1] != '\r' && byteClass[text[k-1]]&bcWordStart != 0)
 	}
 	return false
 }
@@ -217,7 +217,7 @@ func (s *assignScan) advance(to int) {
 			r, size = utf8.DecodeRuneInString(s.text[s.fieldPos:])
 			space = unicode.IsSpace(r)
 		}
-		if size == 1 && strings.IndexByte(";&|\n({", c) >= 0 {
+		if size == 1 && byteClass[c]&bcCmdSep != 0 {
 			s.fieldPos++
 			s.cmdStart, s.words, s.inWord, s.allowed, s.declared, s.options = s.fieldPos, 0, false, true, false, false
 			continue
@@ -232,7 +232,7 @@ func (s *assignScan) advance(to int) {
 				s.inWord, s.wordFrom, s.wordBad = true, s.fieldPos, false
 				s.words++
 			}
-			if size == 1 && strings.IndexByte("\"'`\\", c) >= 0 {
+			if size == 1 && byteClass[c]&bcAssignBad != 0 {
 				s.wordBad = true
 			}
 		}
@@ -246,7 +246,7 @@ func (s *assignScan) advance(to int) {
 // that may hide a separator, reads as a splitting position.
 func (s *assignScan) splitFreeAt(i int) bool {
 	for ; s.wordPos < i; s.wordPos++ {
-		if strings.IndexByte(" \t\n;&|(){}\"'`", s.text[s.wordPos]) >= 0 {
+		if byteClass[s.text[s.wordPos]]&bcAssignBreak != 0 {
 			s.wordStart = s.wordPos + 1
 		}
 	}
@@ -283,10 +283,12 @@ const (
 // the stricter one. A heredoc body is data: its quotes change nothing, and a parameter in an unquoted body is expanded
 // without word splitting.
 func scanParams(text string) (consumes, unquoted bool) {
-	stack := []argFrame{{kind: argCommand}}
+	var stackBuf [8]argFrame
+	stack := append(stackBuf[:0], argFrame{kind: argCommand})
 	wordStart := true
-	var pending []heredoc
-	assign := newAssignScan(text)
+	var pendingBuf [4]heredoc
+	pending := pendingBuf[:0]
+	assign := assignScan{text: text, allowed: true, tokenAt: -1, wordAt: -1}
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		top := &stack[len(stack)-1]
@@ -296,7 +298,10 @@ func scanParams(text string) (consumes, unquoted bool) {
 				return true, true
 			}
 			consumes = consumes || used
-			pending, i, wordStart = nil, next-1, true
+			if consumes && unquoted {
+				return true, true
+			}
+			pending, i, wordStart = pending[:0], next-1, true
 			continue
 		}
 		if c == '<' && i+1 < len(text) && text[i+1] == '<' && top.kind == argCommand {
@@ -326,15 +331,23 @@ func scanParams(text string) (consumes, unquoted bool) {
 		}
 		quoted := top.kind == argDouble
 		if wordStart && top.kind == argCommand {
-			switch {
-			case hasWordAt(text[i:], "[[") && atCommandPosition(text, i):
-				top.dbl = true
-			case hasWordAt(text[i:], "]]"):
-				top.dbl = false
-			case hasWordAt(text[i:], "case") && atCommandPosition(text, i):
-				top.subj = true
-			case hasWordAt(text[i:], "in"):
-				top.subj = false
+			switch c {
+			case '[':
+				if hasWordAt(text[i:], "[[") && atCommandPosition(text, i) {
+					top.dbl = true
+				}
+			case ']':
+				if hasWordAt(text[i:], "]]") {
+					top.dbl = false
+				}
+			case 'c':
+				if hasWordAt(text[i:], "case") && atCommandPosition(text, i) {
+					top.subj = true
+				}
+			case 'i':
+				if hasWordAt(text[i:], "in") {
+					top.subj = false
+				}
 			}
 		}
 		next := byte(0)
@@ -372,6 +385,9 @@ func scanParams(text string) (consumes, unquoted bool) {
 			use, splits := paramAt(text[i+1:])
 			consumes = consumes || use
 			unquoted = unquoted || use && splits && !quoted && !top.dbl && !top.subj && !assign.splitFreeAt(i)
+			if consumes && unquoted {
+				return true, true
+			}
 		case !quoted && c == '#' && wordStart:
 			for i < len(text) && text[i] != '\n' {
 				i++
@@ -386,10 +402,23 @@ func scanParams(text string) (consumes, unquoted bool) {
 			} else if len(stack) > 1 {
 				stack = stack[:len(stack)-1]
 			}
-		case wordStart && !quoted && (hasWordAt(text[i:], "shift") || hasWordAt(text[i:], "getopts") || loopsOverParams(text[i:])):
-			consumes = true
+		case wordStart && !quoted && !consumes:
+			switch c {
+			case 's':
+				if hasWordAt(text[i:], "shift") || loopsOverParams(text[i:]) {
+					consumes = true
+				}
+			case 'g':
+				if hasWordAt(text[i:], "getopts") {
+					consumes = true
+				}
+			case 'f':
+				if loopsOverParams(text[i:]) {
+					consumes = true
+				}
+			}
 		}
-		wordStart = !quoted && strings.IndexByte(" \t\n\r;&|({", c) >= 0
+		wordStart = !quoted && byteClass[c]&bcWordStart != 0
 	}
 	if len(stack) > 1 || len(pending) > 0 {
 		return true, true
@@ -401,21 +430,30 @@ func scanParams(text string) (consumes, unquoted bool) {
 // the offset after the last body. used reports a positional parameter on a body line of an unquoted doc; a closing line
 // is not a body line. ok is false when a body has no closing line, and the scan then gives its strict answer.
 func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
-	spans, next, ok := walkHeredocBodies(text, from, docs, identifierDelimiters)
-	for k, doc := range docs {
-		if doc.quoted {
-			continue
+	next, ok = from, true
+	for _, doc := range docs {
+		end, _, closed := walkHeredocBody(text, next, doc, identifierDelimiters)
+		if !doc.quoted && !used {
+			e := heredocExtent{bodyStart: next, bodyEnd: end, terminated: closed}
+			content := e.contentEnd(text)
+			for pos := e.bodyStart; pos < content; {
+				nl := strings.IndexByte(text[pos:content], '\n')
+				var line string
+				if nl < 0 {
+					line = text[pos:content]
+					pos = content
+				} else {
+					line = text[pos : pos+nl]
+					pos += nl + 1
+				}
+				if lineUsesParam(line) {
+					used = true
+					break
+				}
+			}
 		}
-		e := heredocExtent{bodyStart: spans[k][0], bodyEnd: spans[k][1], terminated: true}
-		content := e.contentEnd(text)
-		// When some body did not close, a span may end without a closing line. The walk stops at the first line equal
-		// to the delimiter, so a span closed exactly when its last line is one.
-		if last := strings.TrimSuffix(text[content:e.bodyEnd], "\n"); !ok && !doc.closedBy(last, identifierDelimiters) {
-			content = e.bodyEnd
-		}
-		for _, line := range strings.Split(text[e.bodyStart:content], "\n") {
-			used = used || lineUsesParam(line)
-		}
+		next = end
+		ok = ok && closed
 	}
 	return next, used, ok
 }
@@ -437,7 +475,7 @@ func lineUsesParam(line string) bool {
 
 // hasWordAt reports whether text starts with word followed by something that ends a word.
 func hasWordAt(text, word string) bool {
-	return strings.HasPrefix(text, word) && (len(text) == len(word) || strings.IndexByte(" \t\n\r;&|)}", text[len(word)]) >= 0)
+	return strings.HasPrefix(text, word) && (len(text) == len(word) || byteClass[text[len(word)]]&bcWordEnd != 0)
 }
 
 // paramAt reads what follows a $: use is true for a positional parameter or the count, splits for the forms whose
@@ -464,9 +502,8 @@ func paramAt(rest string) (use, splits bool) {
 	return false, false
 }
 
-// rawRedirectsStdin reports whether a command's text redirects standard input: <, <>, a heredoc or a here-string.
-func rawRedirectsStdin(raw string, dialect Dialect) bool {
-	redirects, _ := redirections(raw, dialect)
+// redirectsHaveStdin reports whether any redirection reads standard input: <, <>, a heredoc or a here-string.
+func redirectsHaveStdin(redirects []Redirection) bool {
 	for _, r := range redirects {
 		switch r.Operator {
 		case "<", "<>", "<<", "<<-", "<<<":
@@ -474,6 +511,13 @@ func rawRedirectsStdin(raw string, dialect Dialect) bool {
 		}
 	}
 	return false
+}
+
+// invRedirectsStdin reports whether inv's own redirects read standard input,
+// reusing cached redirects when available.
+func invRedirectsStdin(inv *Invocation) bool {
+	redirects, _ := inv.OwnRedirects()
+	return redirectsHaveStdin(redirects)
 }
 
 // enterCall notes the prefix assignments and the stdin feed of a wrapper or script call for the script call it may

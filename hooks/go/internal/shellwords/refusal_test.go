@@ -487,7 +487,7 @@ func TestRefusalKindsAreContentFree(t *testing.T) {
 		if r.Canceled() {
 			canceled++
 			switch {
-			case r.cancel != cancelNone, r.guard == GuardSearchCanceled, r.guard == GuardBashCanceled:
+			case r.cancel != cancelNone, GuardReason(r.guard) == GuardSearchCanceled, GuardReason(r.guard) == GuardBashCanceled:
 			default:
 				t.Errorf("%q reports canceled", r.String())
 			}

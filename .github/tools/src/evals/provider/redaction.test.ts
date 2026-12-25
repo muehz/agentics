@@ -584,3 +584,70 @@ test("16 MiB and three secrets finish within three seconds with exact output", (
     values.map((_, i) => ({ name: `N${i}`, count: 1 })),
   );
 });
+
+test("Buffer.indexOf multi-secret scanner matches byte-by-byte reference on overlaps, ties, and zero-hit immutability", () => {
+  // Zero-hit must still return a distinct copy so caller mutations do not alias input.
+  const clean = Buffer.from("no secret matches anywhere in this payload");
+  const zeroHit = redactSecrets(clean, [
+    { name: "KEY", value: "absent-secret-value" },
+  ]);
+  assert.deepEqual(zeroHit.data, clean);
+  assert.notEqual(zeroHit.data, clean);
+  assert.deepEqual(zeroHit.redactions, []);
+
+  // Overlapping matches, prefix/suffix collisions, adjacent matches, and duplicate values.
+  const secrets = [
+    { name: "SHORT", value: "abcdefgh" },
+    { name: "LONG", value: "abcdefghijkl" },
+    { name: "OVERLAP", value: "efghijklmno" },
+    { name: "DUP_FIRST", value: "12345678" },
+    { name: "DUP_SECOND", value: "12345678" },
+    { name: "TOO_SHORT", value: "1234567" },
+  ];
+  const sample = Buffer.from(
+    "xabcdefghijklmno-abcdefgh-efghijklmno-1234567812345678-abcdefghabcdefghijkl!",
+  );
+  // Naive byte-by-byte reference matching the exact original contract.
+  const reference = (
+    input: Buffer,
+    list: readonly { name: string; value: string }[],
+  ) => {
+    const cands = list
+      .map((s, index) => ({
+        index,
+        value: Buffer.from(s.value),
+        marker: Buffer.from(`[REDACTED:${s.name}]`),
+      }))
+      .filter((c) => c.value.length >= 8)
+      .sort((a, b) => b.value.length - a.value.length || a.index - b.index);
+    const counts = list.map(() => 0);
+    const parts: Buffer[] = [];
+    let pos = 0;
+    let start = 0;
+    while (pos < input.length) {
+      const hit = cands.find((c) =>
+        input.subarray(pos, pos + c.value.length).equals(c.value),
+      );
+      if (!hit) {
+        pos++;
+        continue;
+      }
+      parts.push(input.subarray(start, pos), hit.marker);
+      counts[hit.index]!++;
+      pos += hit.value.length;
+      start = pos;
+    }
+    parts.push(input.subarray(start));
+    return {
+      data: Buffer.concat(parts),
+      redactions: list.flatMap((s, i) =>
+        counts[i] ? [{ name: s.name, count: counts[i]! }] : [],
+      ),
+    };
+  };
+
+  const actual = redactSecrets(sample, secrets);
+  const expected = reference(sample, secrets);
+  assert.deepEqual(actual.data, expected.data);
+  assert.deepEqual(actual.redactions, expected.redactions);
+});

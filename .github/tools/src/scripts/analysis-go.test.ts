@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { checkGoTool, runGoChecks } from "./analysis-go.ts";
+import { checkGoTool, runGoChecks, runGoChecksAsync } from "./analysis-go.ts";
 
 const deadcodeMetadata =
   "\tpath\tgolang.org/x/tools/cmd/deadcode\n\tmod\tgolang.org/x/tools\tv0.51.0\th1:sum\n";
@@ -282,4 +282,74 @@ test("the module run reports both tools and gives tool errors precedence over fi
     "staticcheck: main_test.go:3:6: func unused is unused (U1000)",
     "deadcode: analysis failed (exit 1: no main packages)",
   ]);
+});
+
+test("runGoChecksAsync runs both installs and both scans concurrently in deterministic order", async () => {
+  let activeInstalls = 0;
+  let peakInstalls = 0;
+  let activeScans = 0;
+  let peakScans = 0;
+  const result = await runGoChecksAsync(false, async (command, args, cwd) => {
+    const clean = { status: 0, stdout: "", stderr: "" };
+    if (command === "go" && args[0] === "install") {
+      activeInstalls++;
+      peakInstalls = Math.max(peakInstalls, activeInstalls);
+      // Finish deadcode before staticcheck to prove output stays staticcheck-first.
+      await new Promise((r) =>
+        setTimeout(r, args[1]?.includes("staticcheck") ? 30 : 5),
+      );
+      activeInstalls--;
+      return clean;
+    }
+    if (command === process.execPath) return { ...clean, stdout: "ok" };
+    if (command === "go" && args[0] === "version") {
+      return {
+        ...clean,
+        stdout: args[2]?.includes("staticcheck")
+          ? staticcheckMetadata
+          : deadcodeMetadata,
+      };
+    }
+    assert.equal(cwd, hooks);
+    activeScans++;
+    peakScans = Math.max(peakScans, activeScans);
+    await new Promise((r) =>
+      setTimeout(r, command.includes("staticcheck") ? 30 : 5),
+    );
+    activeScans--;
+    if (command.includes("staticcheck")) {
+      return {
+        ...clean,
+        status: 1,
+        stdout: "main_test.go:3:6: func unused is unused (U1000)\n",
+      };
+    }
+    return { ...clean, status: 1, stderr: "no main packages" };
+  });
+  assert.equal(peakInstalls, 2, "installs should run concurrently");
+  assert.equal(peakScans, 2, "tool scans should run concurrently");
+  assert.equal(result.exitCode, 2);
+  assert.deepEqual(result.messages, [
+    "staticcheck v0.8.2",
+    "deadcode v0.51.0",
+    "ok",
+    "staticcheck: main_test.go:3:6: func unused is unused (U1000)",
+    "deadcode: analysis failed (exit 1: no main packages)",
+  ]);
+});
+
+test("runGoChecksAsync stops before qualification when an install fails", async () => {
+  let qualified = false;
+  const result = await runGoChecksAsync(true, async (command, args) => {
+    if (command === process.execPath) qualified = true;
+    if (args[1]?.includes("staticcheck")) {
+      return { status: 1, stdout: "", stderr: "cannot fetch tool" };
+    }
+    return { status: 0, stdout: "", stderr: "" };
+  });
+  assert.equal(qualified, false);
+  assert.deepEqual(result, {
+    exitCode: 2,
+    messages: ["staticcheck: install failed (exit 1: cannot fetch tool)"],
+  });
 });

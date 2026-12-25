@@ -21,7 +21,6 @@ import {
   verifyLocalAssets,
 } from "../assets.ts";
 import type { Env, Io, Run } from "../io.ts";
-import { MANIFESTS } from "../version.ts";
 import {
   binaryContent,
   createHookFixture,
@@ -884,12 +883,6 @@ test(
       { [trackedRuntime]: binaryContent("agx-linux-amd64") },
       "track one legacy runtime",
     );
-    const blobCommand = (path: string) =>
-      "cat-file blob " +
-      sh(fixture.repo, "git", "rev-parse", `${fixture.sha}:${path}`).trim();
-    const manifestBlob = blobCommand("hooks/SHA256SUMS");
-    const launcherBlob = blobCommand("bin/agx.exe");
-    const runtimeBlob = blobCommand(trackedRuntime);
     const shim = join(fixture.root, "shim");
     mkdirSync(shim);
     const log = join(fixture.root, "git.log");
@@ -926,9 +919,9 @@ test(
         if (args === `cat-file -t ${sha}`) return "cat-file -t";
         if (args === `merge-base --is-ancestor ${sha} HEAD`)
           return "merge-base --is-ancestor";
+        if (args === "cat-file --batch") return "cat-file --batch";
         if (args === `show ${sha}:THIRD_PARTY_NOTICES.md`)
           return "show notices";
-        if (args.startsWith(`show ${sha}:`)) return "show manifest";
         if (args === `ls-tree -rtz ${sha} -- bin hooks`)
           return "inspect hook inputs";
         if (
@@ -941,9 +934,6 @@ test(
           args.includes(`--prefix=agentics-plugin-${TAG}/ ${sha} -- `)
         )
           return "archive plugin";
-        if (args === manifestBlob) return "read hook manifest";
-        if (args === launcherBlob) return "read tracked launcher";
-        if (args === runtimeBlob) return "read tracked runtime";
         if (
           args ===
           `archive --format=tar.gz --prefix=agentics-${TAG}/ --output=${join(out, tarballName(TAG))} ${sha}`
@@ -959,28 +949,35 @@ test(
         }
         return `unexpected: ${args}`;
       });
-    assert.equal(
-      kinds.filter((kind) => kind === "show manifest").length,
-      MANIFESTS.length,
-      "one git show per manifest",
-    );
-    assert.deepEqual(
-      kinds.filter((kind, index) => kind !== kinds[index - 1]),
-      [
-        "cat-file -t",
-        "merge-base --is-ancestor",
-        "show manifest",
-        "archive tar.gz",
-        "inspect hook inputs",
-        "archive hook source",
-        "read hook manifest",
-        "read tracked launcher",
-        "read tracked runtime",
-        "inspect plugin inputs",
-        "archive plugin",
-        "show notices",
-      ],
-    );
+    // The guard phase always completes in order before any bundle-writing command begins.
+    assert.deepEqual(kinds.slice(0, 3), [
+      "cat-file -t",
+      "merge-base --is-ancestor",
+      "cat-file --batch",
+    ]);
+    const rest = kinds.slice(3);
+    assert.deepEqual([...rest].sort(), [
+      "archive hook source",
+      "archive plugin",
+      "archive tar.gz",
+      "cat-file --batch",
+      "cat-file --batch",
+      "inspect hook inputs",
+      "inspect plugin inputs",
+      "show notices",
+    ]);
+    // Within the hooks/plugin chain, each stage still precedes the stages that depend on it.
+    const hookInspect = rest.indexOf("inspect hook inputs");
+    const hookArchive = rest.indexOf("archive hook source");
+    const firstBatch = rest.indexOf("cat-file --batch");
+    const secondBatch = rest.lastIndexOf("cat-file --batch");
+    const pluginInspect = rest.indexOf("inspect plugin inputs");
+    const pluginArchive = rest.indexOf("archive plugin");
+    assert.ok(hookInspect < hookArchive, rest.join(", "));
+    assert.ok(hookArchive < firstBatch, rest.join(", "));
+    assert.ok(firstBatch < secondBatch, rest.join(", "));
+    assert.ok(secondBatch < pluginInspect, rest.join(", "));
+    assert.ok(pluginInspect < pluginArchive, rest.join(", "));
   },
 );
 

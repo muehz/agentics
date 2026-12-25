@@ -1,10 +1,34 @@
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function hasSurrogate(name: string): boolean {
+  for (let i = 0; i < name.length; i++) {
+    const code = name.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) return true;
+  }
+  return false;
+}
+
 /** Decode pathname bytes into Windows UTF-16 units, accepting WTF-8 surrogates. */
 export function windowsPathUnits(name: string): number[] {
+  const len = name.length;
+  // Without UTF-16 surrogates, encodeByteString produces valid UTF-8 for the
+  // exact BMP scalar values in `name`, so UTF-16 units are identical to charCodes.
+  const fast: number[] = [];
+  let surrogate = false;
+  for (let i = 0; i < len; i++) {
+    const code = name.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      surrogate = true;
+      break;
+    }
+    fast.push(code);
+  }
+  if (!surrogate) return fast;
+
   const bytes = encodeByteString(name);
   const result: number[] = [];
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   for (let i = 0; i < bytes.length;) {
     const first = bytes[i]!;
     if (
@@ -34,7 +58,7 @@ export function windowsPathUnits(name: string): number[] {
               : 0;
     if (width && i + width <= bytes.length) {
       try {
-        const text = decoder.decode(bytes.subarray(i, i + width));
+        const text = utf8Decoder.decode(bytes.subarray(i, i + width));
         for (let j = 0; j < text.length; j++) result.push(text.charCodeAt(j));
         i += width;
         continue;
@@ -50,20 +74,37 @@ export function windowsPathUnits(name: string): number[] {
 
 /** Accept only complete native UTF-16 unit arrays at protocol boundaries. */
 export function isWindowsPathUnits(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    Array.from(value).every(
-      (unit) => Number.isInteger(unit) && unit >= 0 && unit <= 0xffff,
-    )
-  );
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (!(i in value)) return false;
+    const unit = value[i];
+    if (!Number.isInteger(unit) || unit < 0 || unit > 0xffff) return false;
+  }
+  return true;
 }
 
 /** Carry Windows UTF-16 names as canonical WTF-8 byte strings. */
 export function fromWindowsPathUnits(units: readonly number[]): string {
-  if (!isWindowsPathUnits(units))
-    throw new TypeError("invalid Windows path units");
+  if (!Array.isArray(units)) throw new TypeError("invalid Windows path units");
+  const len = units.length;
+  let surrogate = false;
+  for (let i = 0; i < len; i++) {
+    if (!(i in units)) throw new TypeError("invalid Windows path units");
+    const unit = units[i]!;
+    if (!Number.isInteger(unit) || unit < 0 || unit > 0xffff)
+      throw new TypeError("invalid Windows path units");
+    if (unit >= 0xd800 && unit <= 0xdfff) surrogate = true;
+  }
+  if (!surrogate) {
+    if (len <= 4096) return String.fromCharCode(...units);
+    const chunks: string[] = [];
+    for (let i = 0; i < len; i += 4096) {
+      chunks.push(String.fromCharCode(...units.slice(i, i + 4096)));
+    }
+    return chunks.join("");
+  }
   const bytes: number[] = [];
-  for (let i = 0; i < units.length; i++) {
+  for (let i = 0; i < len; i++) {
     let unit = units[i]!;
     const next = units[i + 1];
     if (
@@ -100,6 +141,9 @@ export function nodeFsPath(
   name: string,
   platform: NodeJS.Platform = process.platform,
 ): string | Buffer {
+  // Without UTF-16 surrogates, `name` contains only valid BMP scalar values
+  // whose UTF-8 encoding matches Node's native string encoding identically.
+  if (!hasSurrogate(name)) return name;
   const required = Buffer.from(
     encodeByteString(
       platform === "win32"

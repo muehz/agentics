@@ -27,31 +27,51 @@ export class FenceState {
    */
   step(line: string): boolean {
     let indent = 0;
-    while (line[indent] === " ") indent++;
-    const trimmed = line.trim();
-    if (
-      indent <= 3 &&
-      trimmed.length >= 3 &&
-      (trimmed[0] === "`" || trimmed[0] === "~")
-    ) {
-      const char = trimmed[0];
-      let length = 0;
-      while (trimmed[length] === char) length++;
-      if (length >= 3) {
-        const info = trimmed.slice(length).trim();
-        if (this.length === 0 && !(char === "`" && info.includes("`"))) {
-          this.char = char;
-          this.length = length;
-          return true;
-        }
+    const len = line.length;
+    while (indent < len && line.charCodeAt(indent) === 0x20 /* space */)
+      indent++;
+    if (indent <= 3) {
+      // Skip any remaining whitespace (tabs, CR, U+00A0, etc.) to inspect the first non-space character without allocating.
+      let start = indent;
+      while (start < len) {
+        const code = line.charCodeAt(start);
         if (
-          this.length > 0 &&
-          char === this.char &&
-          length >= this.length &&
-          info === ""
-        ) {
-          this.length = 0;
-          return true;
+          code === 0x20 ||
+          code === 0x09 ||
+          code === 0x0d ||
+          code === 0x0b ||
+          code === 0x0c ||
+          code === 0xa0 ||
+          code === 0xfeff
+        )
+          start++;
+        else break;
+      }
+      const first = line.charCodeAt(start);
+      // Also handle rare Unicode whitespace (> 0x7f) by falling back to trim() when encountered at `start`.
+      if (first === 0x60 /* ` */ || first === 0x7e /* ~ */ || first > 0x7f) {
+        const trimmed = line.trim();
+        if (trimmed.length >= 3 && (trimmed[0] === "`" || trimmed[0] === "~")) {
+          const char = trimmed[0];
+          let length = 0;
+          while (trimmed[length] === char) length++;
+          if (length >= 3) {
+            const info = trimmed.slice(length).trim();
+            if (this.length === 0 && !(char === "`" && info.includes("`"))) {
+              this.char = char;
+              this.length = length;
+              return true;
+            }
+            if (
+              this.length > 0 &&
+              char === this.char &&
+              length >= this.length &&
+              info === ""
+            ) {
+              this.length = 0;
+              return true;
+            }
+          }
         }
       }
     }
@@ -82,19 +102,33 @@ export class FenceContainer {
 
   /** Reports whether `line` is fence syntax or fenced content. */
   step(line: string): boolean {
-    const maxDepth = this.fence.open() ? this.fenceQuoteDepth : -1;
-    let [body, quoteDepth] = unquote(line, maxDepth);
+    const open = this.fence.open();
+    const maxDepth = open ? this.fenceQuoteDepth : -1;
+    let body = line;
+    let quoteDepth = 0;
+    if (maxDepth !== 0 && line.includes(">")) {
+      [body, quoteDepth] = unquote(line, maxDepth);
+    }
     if (this.fenceQuoteDepth > quoteDepth) {
       this.fence = new FenceState();
       this.fenceQuoteDepth = 0;
     }
     body = expandTabs(body);
     let indent = spaceIndent(body);
-    const blank = body.trim() === "";
+    const blank =
+      indent >= body.length ||
+      (body.charCodeAt(indent) <= 0x20 || body.charCodeAt(indent) >= 0x7f
+        ? body.trim() === ""
+        : false);
     if (this.fence.open()) {
       if (!blank && indent < this.base) {
         this.fence = new FenceState();
-        [body, quoteDepth] = unquote(line, -1);
+        if (line.includes(">")) {
+          [body, quoteDepth] = unquote(line, -1);
+        } else {
+          body = line;
+          quoteDepth = 0;
+        }
         body = expandTabs(body);
         indent = spaceIndent(body);
       } else {
@@ -113,7 +147,7 @@ export class FenceContainer {
       this.lists.pop();
     }
     let base = this.lists.length > 0 ? this.lists[this.lists.length - 1]! : 0;
-    const rel = body.slice(base);
+    const rel = base === 0 ? body : body.slice(base);
     if (this.fence.step(rel)) {
       this.base = base;
       this.fenceQuoteDepth = quoteDepth;
@@ -121,14 +155,24 @@ export class FenceContainer {
     }
     const offset = indent - base;
     if (offset <= 3) {
-      const marker = LIST_MARKER.exec(rel.slice(offset))?.[0];
-      if (marker) {
-        base = indent + marker.length;
-        this.lists.push(base);
-        if (this.fence.step(body.slice(base))) {
-          this.base = base;
-          this.fenceQuoteDepth = quoteDepth;
-          return true;
+      const lead = rel.charCodeAt(offset);
+      if (
+        lead === 0x2d /* - */ ||
+        lead === 0x2a /* * */ ||
+        lead === 0x2b /* + */ ||
+        (lead >= 0x30 /* 0 */ && lead <= 0x39) /* 9 */
+      ) {
+        const marker = LIST_MARKER.exec(
+          offset === 0 ? rel : rel.slice(offset),
+        )?.[0];
+        if (marker) {
+          base = indent + marker.length;
+          this.lists.push(base);
+          if (this.fence.step(body.slice(base))) {
+            this.base = base;
+            this.fenceQuoteDepth = quoteDepth;
+            return true;
+          }
         }
       }
     }
@@ -141,8 +185,15 @@ export class FenceContainer {
  * Markers beyond an open fence's quote depth are literal code, including any spaces before them.
  */
 function unquote(line: string, maxDepth: number): [string, number] {
-  if (maxDepth === 0) return [line, 0];
-  let rest = line.replace(/^[ \t]+/, "");
+  if (maxDepth === 0 || !line.includes(">")) return [line, 0];
+  let start = 0;
+  while (start < line.length) {
+    const code = line.charCodeAt(start);
+    if (code !== 0x20 /* space */ && code !== 0x09 /* tab */) break;
+    start++;
+  }
+  if (line.charCodeAt(start) !== 0x3e /* > */) return [line, 0];
+  let rest = start === 0 ? line : line.slice(start);
   let depth = 0;
   while (rest.startsWith(">")) {
     depth++;
@@ -152,24 +203,28 @@ function unquote(line: string, maxDepth: number): [string, number] {
     const indent = spaceIndent(rest);
     if (indent <= 3 && rest[indent] === ">") rest = rest.slice(indent);
   }
-  return depth === 0 ? [line, 0] : [rest, depth];
+  return [rest, depth];
 }
 
 /** Replaces leading tabs with spaces to the next multiple of four columns; only indentation decides fences. */
 function expandTabs(line: string): string {
   let col = 0;
   let index = 0;
+  let hasTab = false;
   for (; index < line.length; index++) {
-    if (line[index] === " ") col++;
-    else if (line[index] === "\t") col += 4 - (col % 4);
-    else break;
+    const code = line.charCodeAt(index);
+    if (code === 0x20 /* space */) col++;
+    else if (code === 0x09 /* tab */) {
+      hasTab = true;
+      col += 4 - (col % 4);
+    } else break;
   }
-  return " ".repeat(col) + line.slice(index);
+  return hasTab ? " ".repeat(col) + line.slice(index) : line;
 }
 
 function spaceIndent(line: string): number {
   let indent = 0;
-  while (line[indent] === " ") indent++;
+  while (line.charCodeAt(indent) === 0x20 /* space */) indent++;
   return indent;
 }
 

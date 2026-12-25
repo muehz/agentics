@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import {
   selectBatch,
   movableChildren,
+  indexPullsByIssue,
+  pullsFor,
   agentInput,
   staleFeatures,
 } from "./backlog-grooming-select.ts";
@@ -315,4 +317,21 @@ test("stale Features come back in issue-number order with whole-day ages", () =>
       [7, "has no children", 9],
     ],
   );
+});
+
+test("indexPullsByIssue matches pullsFor and deduplicates repeated refs in one PR", () => {
+  const snapshot = {
+    issues: [issue(1), issue(2), issue(3)],
+    pulls: [
+      { number: 10, title: "A", draft: false, refs: [1, 1, 2] },
+      { number: 20, title: "B", draft: true, refs: [2, 1] },
+    ],
+  };
+  const indexed = indexPullsByIssue(snapshot);
+  for (const n of [1, 2, 3]) {
+    assert.deepEqual(indexed.get(n) ?? [], pullsFor(snapshot, n));
+  }
+  assert.deepEqual(indexed.get(1), [10, 20]);
+  assert.deepEqual(indexed.get(2), [10, 20]);
+  assert.equal(indexed.get(3), undefined);
 });

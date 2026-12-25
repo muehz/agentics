@@ -83,10 +83,13 @@ export function run(options: Options): Report {
   } else {
     for (const area of TS_AREAS) {
       const directory = AREA_ROOTS[area];
+      // area-ts-import checks only the resolved module graph (--explainFiles), not type errors.
+      // area-skill-import below intentionally omits --noCheck because it relies on TS2307 diagnostics.
       const evidence = collectCompilerEvidence({
         root,
         args: [
           "--noEmit",
+          "--noCheck",
           "--explainFiles",
           "-p",
           `${directory}/tsconfig.json`,

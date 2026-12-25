@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { outputBudgets, scanOutputBudget } from "./output-budget.ts";
+import { parseJsonStream } from "./response-core.ts";
 
 const codex = outputBudgets.get("codex");
 
@@ -71,4 +72,14 @@ test("a lane with no budget, or a prototype key, scans nothing", () => {
       over: [],
       scanned: 0,
     });
+});
+
+test("scanOutputBudget produces identical results when given a pre-parsed stream", () => {
+  const raw = Buffer.from(
+    `${commandLine("ok", "echo ok")}${commandLine("x".repeat(40001), "cat big.txt")}not json {`,
+  );
+  assert.deepEqual(
+    scanOutputBudget(codex, raw, parseJsonStream(raw)),
+    scanOutputBudget(codex, raw),
+  );
 });

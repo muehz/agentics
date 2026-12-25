@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { toCobertura } from "./cobertura.ts";
+import { serializeCobertura, toCobertura } from "./cobertura.ts";
 
 test("Cobertura escapes filenames and derives totals from merged hits", () => {
   const xml = toCobertura(
@@ -68,4 +68,84 @@ test("LCOV keeps the exact XML for ordered files, branches and escaped attribute
     createHash("sha256").update(xml).digest("hex"),
     "e315cd1bece62af0eb82d2dfaf1acd585d2aeb584553e5dbf89c6bb244968b30",
   );
+});
+
+test("toCobertura indexes branches by canonical line key and preserves go-layout formatting", () => {
+  const xml = toCobertura(
+    new Map([
+      [
+        ".github/tools/src/multi.ts",
+        {
+          lines: new Map([
+            [10, 4],
+            [1, 0],
+            [5, 2],
+          ]),
+          branches: new Map([
+            ["5,0,0", 1],
+            ["5,0,1", 2],
+            ["10,0,0", 0],
+            ["10,0,1", 0],
+            // Non-canonical and orphan keys count toward file totals without matching line 1.
+            ["01,0,0", 1],
+            [",0,0", 1],
+            ["99,0,0", 0],
+          ]),
+        },
+      ],
+    ]),
+  );
+  assert.match(
+    xml,
+    /lines-covered="2" lines-valid="3" branches-covered="4" branches-valid="7"/,
+  );
+  assert.match(xml, /<line number="1" hits="0" branch="false"\/>/);
+  assert.match(
+    xml,
+    /<line number="5" hits="2" branch="true" condition-coverage="100% \(2\/2\)"\/>/,
+  );
+  assert.match(
+    xml,
+    /<line number="10" hits="4" branch="true" condition-coverage="0% \(0\/2\)"\/>/,
+  );
+
+  // Empty Go layout emits a blank line inside <packages> and keeps apostrophes unescaped in Go layout.
+  const emptyGo = serializeCobertura(
+    { timestamp: 0, lineCount: { covered: 0, valid: 0 }, packages: [] },
+    "go",
+  );
+  assert.match(emptyGo, /  <packages>\n\n  <\/packages>/);
+
+  const nonEmptyGo = serializeCobertura(
+    {
+      timestamp: 42,
+      lineCount: { covered: 1, valid: 1 },
+      packages: [
+        {
+          name: "pkg'name",
+          lineCount: { covered: 1, valid: 1 },
+          classes: [
+            {
+              name: "a'b.go",
+              filename: "a'b.go",
+              lineCount: { covered: 1, valid: 1 },
+              methods: [
+                {
+                  name: "F'1",
+                  lineCount: { covered: 1, valid: 1 },
+                  lines: [{ number: 3, hits: 5 }],
+                },
+              ],
+              lines: [{ number: 3, hits: 5 }],
+            },
+          ],
+        },
+      ],
+    },
+    "go",
+    "hooks/go",
+  );
+  assert.match(nonEmptyGo, /<package name="pkg'name"/);
+  assert.match(nonEmptyGo, /filename="hooks\/go\/a'b\.go"/);
+  assert.match(nonEmptyGo, /<method name="F'1"/);
 });

@@ -17,6 +17,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 	"github.com/muehz/agentics/hooks/go/internal/provider"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
+	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
 // requireRenderedDeny fails the test unless the surface's host reads the
@@ -297,5 +298,29 @@ func TestEventFailurePostureWorkers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRunEventProvidesSharedToolcallToGroupedChecks(t *testing.T) {
+	var seen []*toolcall.Shared
+	var mu sync.Mutex
+	stages := Production()
+	stages.Lookup = func(name string) (hookspec.Handler, bool) {
+		return func(req hookspec.Request) hookspec.Outcome {
+			mu.Lock()
+			seen = append(seen, req.Shared)
+			mu.Unlock()
+			return contract.Pass()
+		}, true
+	}
+	payload := `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status"}}`
+	rendered, answered := Answer(stages, surface.ClaudeCode, "pre-tool", nil, strings.NewReader(payload))
+	if !answered || rendered.Exit != hookspec.ExitOK {
+		t.Fatalf("Answer = %+v, answered=%v", rendered, answered)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 || seen[0] == nil || seen[0] != seen[1] {
+		t.Fatalf("grouped checks did not receive one non-nil Shared: %#v", seen)
 	}
 }

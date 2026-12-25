@@ -1,6 +1,11 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { type AuditResult, errorMessage, type Failure } from "../../check.ts";
+import {
+  type AuditResult,
+  errorMessage,
+  type Failure,
+  type SharedFile,
+} from "../../check.ts";
 import { goStringLiterals } from "../../go-source/lexer.ts";
 import { collapseWhitespace } from "../../text.ts";
 import { RepoFileError, repoFileErrorOf } from "../../repo-file-error.ts";
@@ -30,11 +35,16 @@ const MODEL_ID_GO_ROOTS: readonly string[] = ["hooks/go"];
 const MODEL_ID =
   /(?:^|[^A-Za-z0-9_.])(gpt-\d+(?:\.\d+)*(?:-[a-z][a-z0-9]*)*|claude-(?:opus|sonnet|fable|haiku)-\d+(?:[.-]\d+)*|grok-\d+(?:\.\d+)*|gemini-(?:\d+(?:\.\d+)*|[a-z][a-z0-9]*)(?:-[a-z][a-z0-9]*)*|GPT-\d+(?:\.\d+)*|(?:Composer|Grok|Claude (?:Opus|Sonnet|Fable|Haiku)) \d+(?:\.\d+)*)/g;
 
+/** Exact necessary condition for `MODEL_ID` after whitespace collapse, skipping clean literals without allocating. */
+const MODEL_ID_PREFILTER =
+  /gpt-|claude-|grok-|gemini-|GPT-|(?:Composer|Grok|Claude)\s/;
+
 /**
  * Each distinct identifier in text once, in order. Whitespace runs collapse first, so a display name a formatter
  * wrapped across lines still matches.
  */
 export function findModelIds(text: string): string[] {
+  if (!MODEL_ID_PREFILTER.test(text)) return [];
   const ids: string[] = [];
   for (const match of collapseWhitespace(text).matchAll(MODEL_ID)) {
     const id = match[1] ?? "";
@@ -99,7 +109,12 @@ function surfaceDocPaths(repoRoot: string): string[] {
  * Reports every model identifier in the scanned copies that neither the ladder's order table nor the maintainers' pin
  * table names (model-ids-known), and every pin row whose identifier no scanned copy names (model-ids-pin-used).
  */
-export function modelIdRules(repoRoot: string): AuditResult {
+export function modelIdRules(
+  repoRoot: string,
+  sharedFiles?: ReadonlyMap<string, SharedFile>,
+): AuditResult {
+  const readUtf8 = (abs: string): string =>
+    sharedFiles?.get(abs)?.text ?? readFileSync(abs, "utf8");
   let ladder: Ladder;
   try {
     ladder = loadLadder(repoRoot);
@@ -136,7 +151,7 @@ export function modelIdRules(repoRoot: string): AuditResult {
   for (const rel of [...surfaceDocs, ...MODEL_ID_FILES]) {
     let text: string;
     try {
-      text = onRel(repoRoot, rel, (abs) => readFileSync(abs, "utf8"));
+      text = onRel(repoRoot, rel, readUtf8);
     } catch (error) {
       const fileError = repoFileErrorOf(error, rel);
       if (fileError.kind === "missing") {
@@ -154,7 +169,7 @@ export function modelIdRules(repoRoot: string): AuditResult {
       walk(repoRoot, root, (rel) => {
         const name = rel.slice(rel.lastIndexOf("/") + 1);
         if (!name.endsWith(".go") || name.endsWith("_test.go")) return;
-        const source = onRel(repoRoot, rel, (abs) => readFileSync(abs, "utf8"));
+        const source = onRel(repoRoot, rel, readUtf8);
         let literals: string[];
         try {
           literals = goStringLiterals(source);

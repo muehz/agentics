@@ -42,7 +42,7 @@ func closedCacheFile(common string) string {
 // the last line for a path wins, or when its path no longer exists, as after a
 // worktree is removed. Dead lines are not loaded, and when they make up half
 // the lines or more, the file is compacted to the live lines.
-func loadClosedCache(common string) *closedCache {
+func loadClosedCache(common string, knownStamps map[string]fileStamp) *closedCache {
 	cache := &closedCache{entries: make(map[string]fileStamp)}
 	if common == "" {
 		return cache
@@ -59,7 +59,7 @@ func loadClosedCache(common string) *closedCache {
 	var lines []parsed
 	last := make(map[string]int)
 	total := 0
-	for _, line := range strings.Split(string(body), "\n") {
+	for line := range strings.SplitSeq(string(body), "\n") {
 		if line == "" {
 			continue
 		}
@@ -81,10 +81,13 @@ func loadClosedCache(common string) *closedCache {
 		if last[entry.path] != i {
 			continue
 		}
-		// A stat costs no Git process and no state.tsv read, so checking every
-		// line keeps the cost lookup bounds flat.
-		if _, err := os.Stat(entry.path); errors.Is(err, fs.ErrNotExist) {
-			continue
+		// Paths already stated by monthlyFlows exist on disk without another stat.
+		if _, known := knownStamps[entry.path]; !known {
+			// A stat costs no Git process and no state.tsv read, so checking every
+			// line keeps the cost lookup bounds flat.
+			if _, err := os.Stat(entry.path); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
 		}
 		cache.entries[entry.path] = entry.stamp
 		live = append(live, entry.line+"\n")

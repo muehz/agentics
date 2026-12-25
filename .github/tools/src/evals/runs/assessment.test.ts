@@ -11,6 +11,7 @@ import { openRoot } from "../storage/root.ts";
 import {
   configurationRoot,
   validateConfigurationManifest,
+  validateConfigurationManifestWithRoot,
   type AssessmentHooks,
 } from "./assessment.ts";
 import {
@@ -946,3 +947,99 @@ test(
     }
   },
 );
+
+test("bounded concurrent packet reads preserve deterministic first-missing and unlisted-file errors", async (t) => {
+  const manyPaths = Array.from(
+    { length: 24 },
+    (_, i) => `nested/file-${String(i).padStart(2, "0")}.md`,
+  );
+  const inv = inventory({ paths: manyPaths });
+  const m = manifest();
+  const inventories = new Map([
+    [key("with_skill", "alpha"), inv],
+    [key("old_skill", "alpha"), inv],
+  ]);
+
+  const run = await makeRun(t);
+  await lay(run, m, inventories);
+
+  // Valid packet succeeds with shared openRoot (and leaves caller's root open).
+  const shared = await openRoot(run);
+  try {
+    const fake = hooksFor(inventories);
+    await validateConfigurationManifestWithRoot(fake.hooks, m, false, shared);
+    assert.equal(fake.calls.length, 4);
+    assert.equal(fake.calls[1]!.data.size, manyPaths.length + 1);
+    // Caller's root remains open after validateConfigurationManifestWithRoot.
+    assert.ok((await shared.lstat("packets")).isDirectory());
+
+    // Remove two files across concurrency waves: index 3 must be reported before index 19.
+    await fs.rm(path.join(run, "packets", "alpha", "nested", "file-19.md"));
+    await fs.rm(path.join(run, "packets", "alpha", "nested", "file-03.md"));
+    await assert.rejects(
+      validateConfigurationManifestWithRoot(
+        hooksFor(inventories).hooks,
+        m,
+        true,
+        shared,
+      ),
+      (error: unknown) => {
+        assert.ok(isNotExist(error));
+        assert.match(
+          (error as Error).message,
+          /^packets\/alpha\/nested\/file-03\.md: /,
+        );
+        return true;
+      },
+    );
+
+    // An unlisted file is still caught on the sub-root walk even alongside missing inputs.
+    await write(run, "packets/alpha/nested/stray.md", "stray");
+    await assert.rejects(
+      validateConfigurationManifestWithRoot(
+        hooksFor(inventories).hooks,
+        m,
+        true,
+        shared,
+      ),
+      { message: "unlisted packet file nested/stray.md" },
+    );
+
+    // An earlier missing input precedes a later duplicate path in strict mode,
+    // while tolerance still surfaces the duplicate path.
+    const dupInv = inventory({
+      paths: ["nested/file-03.md", "nested/file-00.md", "nested/file-00.md"],
+    });
+    const dupInventories = new Map([
+      [key("with_skill", "alpha"), dupInv],
+      [key("old_skill", "alpha"), dupInv],
+    ]);
+    await assert.rejects(
+      validateConfigurationManifestWithRoot(
+        hooksFor(dupInventories).hooks,
+        m,
+        false,
+        shared,
+      ),
+      (error: unknown) => {
+        assert.ok(isNotExist(error));
+        assert.match(
+          (error as Error).message,
+          /^packets\/alpha\/nested\/file-03\.md: /,
+        );
+        return true;
+      },
+    );
+    await assert.rejects(
+      validateConfigurationManifestWithRoot(
+        hooksFor(dupInventories).hooks,
+        m,
+        true,
+        shared,
+      ),
+      { message: "duplicate packet input" },
+    );
+  } finally {
+    await shared.close();
+  }
+});

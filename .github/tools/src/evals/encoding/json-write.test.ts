@@ -113,3 +113,28 @@ test("check closing and error maps sort keys and retain integer counts and newli
     '{"name":"value","tag":"nil"}',
   );
 });
+
+test("quote fast path and slow path match Go HTML escaping and lone surrogate replacement", () => {
+  assert.equal(
+    marshal("plain ASCII 123 !#$%'()*+,-./:;=?@[]^_`{|}~"),
+    '"plain ASCII 123 !#$%\'()*+,-./:;=?@[]^_`{|}~"',
+  );
+  assert.equal(
+    marshal('\x00\x08\x09\x0a\x0c\x0d\x1f"\\'),
+    '"\\u0000\\b\\t\\n\\f\\r\\u001f\\"\\\\"',
+  );
+  assert.equal(
+    marshal("a<b&c>d\u2028e\u2029f"),
+    '"a\\u003cb\\u0026c\\u003ed\\u2028e\\u2029f"',
+  );
+  // Valid surrogate pairs stay verbatim; lone high/low/reversed surrogates become literal U+FFFD.
+  assert.equal(marshal("😀"), '"😀"');
+  assert.equal(marshal("\udc00"), '"\ufffd"');
+  assert.equal(marshal("\udc00\ud800"), '"\ufffd\ufffd"');
+  assert.equal(marshal("\ud800\ud83d\ude00"), '"\ufffd😀"');
+  assert.equal(marshal("\ud83d\ude00\udc00"), '"😀\ufffd"');
+  assert.equal(
+    marshal("pre<\ud800>\ud83d\ude00&post"),
+    '"pre\\u003c\ufffd\\u003e😀\\u0026post"',
+  );
+});

@@ -5,9 +5,9 @@ import {
   type RunOptions,
 } from "../../check.ts";
 import { areaGoModules } from "./areas.ts";
-import { hygieneWalk } from "./hygiene.ts";
+import { runHygieneWalk } from "./hygiene.ts";
 import { shellAllowlist } from "./shell-allowlist.ts";
-import { trackedPaths, type Tracked } from "./walk.ts";
+import { trackedPaths, type Tracked, type WalkedFile } from "./walk.ts";
 
 const error = (prefix: string, cause: unknown): AuditResult => ({
   failures: [],
@@ -21,21 +21,42 @@ export async function run(
 ): Promise<AuditResult> {
   let tracked: Tracked;
   try {
-    tracked = trackedPaths(repoRoot, options.env);
+    tracked = options.tracked
+      ? options.tracked()
+      : trackedPaths(repoRoot, options.env);
   } catch (cause) {
     return error("", cause);
   }
   const failures: Failure[] = [];
   let scanned = 0;
+  let sawAnyAreaEntry = false;
+  const moduleCandidates: WalkedFile[] = [];
   try {
-    const walked = hygieneWalk(repoRoot, tracked);
+    const walked = await runHygieneWalk(
+      repoRoot,
+      tracked,
+      (file) => {
+        sawAnyAreaEntry = true;
+        if (file.name === "go.mod" || file.name === "go.work")
+          moduleCandidates.push(file);
+      },
+      options.sharedFiles,
+    );
     failures.push(...walked.failures);
     scanned = walked.scanned;
   } catch (cause) {
     return error("", cause);
   }
   try {
-    failures.push(...areaGoModules(repoRoot, tracked));
+    // Reuse area candidates collected during the hygiene walk when the hygiene walk actually entered the root
+    // (a root whose basename is in SKIP_DIRS with no tracked files is skipped by hygiene but still walked by area).
+    failures.push(
+      ...areaGoModules(
+        repoRoot,
+        tracked,
+        sawAnyAreaEntry ? moduleCandidates : undefined,
+      ),
+    );
   } catch (cause) {
     return error("checking area Go modules: ", cause);
   }

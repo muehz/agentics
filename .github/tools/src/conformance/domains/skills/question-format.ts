@@ -41,10 +41,15 @@ const REQUIRED = new Set(
   ].map((skill) => `skills/${skill}/SKILL.md`),
 );
 
+const QUESTION_TITLE = /<question title>/i;
 const TITLE = /<question title>[^\n]*<question body\b[^>]*>/i;
 const RECOMMENDATION = /<your recommended answer>/i;
+const DECISION_COPY =
+  /\bdecision questions\.\s+to ask the user to pick an option or set a direction\b/i;
+const FORMAT_MARKER = /\bformat each question exactly like so\s*:/i;
 
 function hasTemplate(text: string): boolean {
+  if (!QUESTION_TITLE.test(text)) return false;
   const lines = text.split(/\r?\n/);
   return lines.some(
     (line, index) =>
@@ -58,11 +63,12 @@ function hasTemplate(text: string): boolean {
 function isLocalCopy(text: string, prose: string): boolean {
   // Filled examples can quote real questions. The paired placeholders identify a reusable template instead.
   if (hasTemplate(text)) return true;
-  return (
-    /\bdecision questions\.\s+to ask the user to pick an option or set a direction\b/i.test(
-      prose.replace(/[*_]/g, ""),
-    ) || /\bformat each question exactly like so\s*:/i.test(prose)
-  );
+  if (FORMAT_MARKER.test(prose)) return true;
+  const plain =
+    prose.includes("*") || prose.includes("_")
+      ? prose.replace(/[*_]/g, "")
+      : prose;
+  return DECISION_COPY.test(plain);
 }
 
 function linksToContract(rel: string, prose: string): boolean {
@@ -143,6 +149,7 @@ export function questionFormatRules(
   const failures = checkContract(tree);
   for (const { rel, text, scanned } of tree.docs().values()) {
     if (!scanned || rel === CONTRACT) continue;
+    const isRequired = REQUIRED.has(rel);
     const { visible, prose } = tree.questionProse(text);
     if (isLocalCopy(visible, prose)) {
       failures.push({
@@ -150,7 +157,7 @@ export function questionFormatRules(
         path: rel,
         message: `replace the local decision-question format with a link to ${CONTRACT}`,
       });
-    } else if (REQUIRED.has(rel) && !linksToContract(rel, prose)) {
+    } else if (isRequired && !linksToContract(rel, prose)) {
       failures.push({
         rule: RULE,
         path: rel,

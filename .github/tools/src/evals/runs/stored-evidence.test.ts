@@ -1734,3 +1734,40 @@ describe("card review assessment", () => {
     });
   });
 });
+
+test("negative: parseCycleArtifactEvidence validates base64 lookup table with CRLF, padding, and illegal bytes", () => {
+  const raw = Buffer.from([0x00, 0xfe, 0xff, 0x41]);
+  const b64 = raw.toString("base64");
+  const valid = parseCycleArtifactEvidence(
+    Buffer.from(
+      JSON.stringify({
+        declarations: [],
+        inputs: { a: `${b64.slice(0, 4)}\r\n${b64.slice(4)}` },
+        proofs: [],
+      }),
+    ),
+  );
+  assert.deepEqual(valid.inputs?.get("a"), raw);
+
+  for (const [bad, offset] of [
+    ["YWJ!", 3],
+    ["YW-j", 2],
+    ["YW\u00ffj", 2],
+    ["A===", 1],
+  ] as const) {
+    assert.throws(
+      () =>
+        parseCycleArtifactEvidence(
+          Buffer.from(
+            JSON.stringify({
+              declarations: [],
+              inputs: { a: bad },
+              proofs: [],
+            }),
+          ),
+        ),
+      new RegExp(`illegal base64 data at input byte ${offset}`),
+      bad,
+    );
+  }
+});

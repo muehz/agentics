@@ -37,6 +37,13 @@ function frontmatterLength(lines: string[], text: string): number {
   return lines.indexOf("---", 1) + 1;
 }
 
+/** Whether every UTF-16 code unit in `text` equals `charCode` (used for ASCII fence characters `` ` `` and `~`). */
+function isAllCharCode(text: string, charCode: number): boolean {
+  for (let k = 0; k < text.length; k++)
+    if (text.charCodeAt(k) !== charCode) return false;
+  return true;
+}
+
 /**
  * The prose lines of a Markdown file: CRLF becomes LF, then the frontmatter and every fenced code block are dropped.
  * A fence closes on a line whose trimmed text is only a run of the opening character at least as long as the opener;
@@ -49,29 +56,32 @@ export function proseLines(text: string): ProseLine[] {
   const lines = lf.split("\n");
   const out: ProseLine[] = [];
   let fence: string | undefined;
+  let fenceCharCode = 0;
   let quoted = false;
   for (let i = frontmatterLength(lines, lf); i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const quote = QUOTE.exec(line);
+    const quote = line.includes(">") ? QUOTE.exec(line) : null;
     const body = quote ? line.slice(quote[0].length) : line;
     if (fence !== undefined) {
       if (!quoted || quote) {
         const trimmed = (quoted ? body : line).trim();
-        const char = fence.charAt(0);
         if (
           trimmed.length >= fence.length &&
-          [...trimmed].every((c) => c === char)
+          isAllCharCode(trimmed, fenceCharCode)
         )
           fence = undefined;
         continue;
       }
       fence = undefined;
     }
-    const open = FENCE_OPEN.exec(body);
-    if (open) {
-      fence = open[1];
-      quoted = quote !== null;
-      continue;
+    if (body.includes("```") || body.includes("~~~")) {
+      const open = FENCE_OPEN.exec(body);
+      if (open) {
+        fence = open[1]!;
+        fenceCharCode = fence.charCodeAt(0);
+        quoted = quote !== null;
+        continue;
+      }
     }
     out.push({ number: i + 1, text: line });
   }

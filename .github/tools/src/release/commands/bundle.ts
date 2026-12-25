@@ -21,7 +21,7 @@ import {
 } from "../assets.ts";
 import { parseArgs } from "../args.ts";
 import { describeExit, git, gitBuffer, runGit, succeeded } from "../github.ts";
-import { buildCommittedHooks } from "../hooks-build.ts";
+import { buildCommittedHooksWithDigests } from "../hooks-build.ts";
 import {
   EXIT_FAILURE,
   EXIT_OK,
@@ -253,7 +253,7 @@ async function writePluginArchive(
   out: string,
   env: Env,
   launcher: Buffer,
-): Promise<void> {
+): Promise<string> {
   const blobs = await pluginBlobs(repo, sha, env);
   const prefix = `agentics-plugin-${tag}/`;
   const scratch = mkdtempSync(join(tmpdir(), "agentics-plugin-"));
@@ -285,9 +285,11 @@ async function writePluginArchive(
       { env },
     );
     verifyPluginTar(archive, prefix, blobs, launcher);
-    writeFileSync(join(out, pluginTarballName(tag)), gzipSync(archive), {
+    const gzipped = gzipSync(archive);
+    writeFileSync(join(out, pluginTarballName(tag)), gzipped, {
       mode: 0o644,
     });
+    return createHash("sha256").update(gzipped).digest("hex");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -302,28 +304,45 @@ export async function writeBundle(
   env: Env,
 ): Promise<void> {
   const archiveName = tarballName(tag);
-  // --output makes git write the file, so the compressed bytes never pass through this process.
-  await git(
-    repo,
-    [
-      "archive",
-      "--format=tar.gz",
-      `--prefix=agentics-${tag}/`,
-      `--output=${join(out, archiveName)}`,
-      sha,
-    ],
-    { env },
-  );
-
-  const launcher = await buildCommittedHooks(repo, sha, out, env);
-  await writePluginArchive(repo, sha, tag, out, env, launcher);
-  await writeCommittedFile(
-    repo,
-    sha,
-    NOTICES_NAME,
-    join(out, NOTICES_NAME),
-    env,
-  );
+  // Overlap the independent source archive, hook build/plugin archive, and notices copy,
+  // while preserving original sequential error precedence (archive -> hooks/plugin -> notices).
+  const [archiveResult, hooksResult, noticesResult] = await Promise.allSettled([
+    // --output makes git write the file, so the compressed bytes never pass through this process.
+    git(
+      repo,
+      [
+        "archive",
+        "--format=tar.gz",
+        `--prefix=agentics-${tag}/`,
+        `--output=${join(out, archiveName)}`,
+        sha,
+      ],
+      { env },
+    ),
+    (async () => {
+      const { launcher, digests } = await buildCommittedHooksWithDigests(
+        repo,
+        sha,
+        out,
+        env,
+      );
+      const pluginDigest = await writePluginArchive(
+        repo,
+        sha,
+        tag,
+        out,
+        env,
+        launcher,
+      );
+      return { digests, pluginDigest };
+    })(),
+    writeCommittedFile(repo, sha, NOTICES_NAME, join(out, NOTICES_NAME), env),
+  ]);
+  if (archiveResult.status === "rejected") throw archiveResult.reason;
+  if (hooksResult.status === "rejected") throw hooksResult.reason;
+  if (noticesResult.status === "rejected") throw noticesResult.reason;
+  const { digests, pluginDigest } = hooksResult.value;
+  const noticesDigest = noticesResult.value;
 
   // The four Unix binaries run straight from the download, so they carry the executable bit.
   // Windows derives that from the file extension instead, so the two .exe binaries are chmod'd back
@@ -333,7 +352,10 @@ export async function writeBundle(
     chmodSync(join(out, name), name.endsWith(".exe") ? 0o644 : 0o755);
   }
 
-  writeChecksums(out, checksumAssetNames(tag));
+  const precomputed = new Map<string, string>(digests);
+  precomputed.set(NOTICES_NAME, noticesDigest);
+  precomputed.set(pluginTarballName(tag), pluginDigest);
+  writeChecksums(out, checksumAssetNames(tag), precomputed);
 }
 
 // Copies one path out of the target commit, never out of the working tree, so a dirty checkout
@@ -348,15 +370,21 @@ async function writeCommittedFile(
   path: string,
   destination: string,
   env: Env,
-): Promise<void> {
+): Promise<string> {
   const contents = await gitBuffer(repo, ["show", `${sha}:${path}`], { env });
   writeFileSync(destination, contents, { mode: 0o644 });
+  return createHash("sha256").update(contents).digest("hex");
 }
 
 // Writes each asset's digest, two spaces, and its name in the supplied C-locale order.
-function writeChecksums(out: string, names: readonly string[]): void {
+function writeChecksums(
+  out: string,
+  names: readonly string[],
+  precomputed: ReadonlyMap<string, string> = new Map(),
+): void {
   const lines = names.map(
-    (name) => `${fileDigest(join(out, name))}  ${name}\n`,
+    (name) =>
+      `${precomputed.get(name) ?? fileDigest(join(out, name))}  ${name}\n`,
   );
   writeFileSync(join(out, CHECKSUMS_NAME), lines.join(""), { mode: 0o644 });
 }

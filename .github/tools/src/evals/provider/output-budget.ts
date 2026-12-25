@@ -1,5 +1,10 @@
-import { decodeStruct, decodeValues } from "../evidence/json-stream.ts";
+import {
+  decodeStruct,
+  decodeValues,
+  type JsonValue,
+} from "../evidence/json-stream.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
+import type { ParsedJsonStream } from "./response-core.ts";
 
 /**
  * The largest command output, in UTF-8 bytes, each lane's provider shows its
@@ -38,38 +43,43 @@ export interface OverBudget {
 export function scanOutputBudget(
   budget: number | undefined,
   raw: Uint8Array,
+  parsed?: ParsedJsonStream,
 ): { over: OverBudget[]; scanned: number } {
   const over: OverBudget[] = [];
   let scanned = 0;
   if (budget === undefined) return { over, scanned };
-  try {
-    for (const value of decodeValues(decodeByteString(raw))) {
-      try {
-        const event = decodeStruct(value, { type: "string", item: "raw" });
-        if (event.type !== "item.completed" || event.item === undefined)
-          continue;
-        const item = decodeStruct(event.item, {
-          type: "string",
-          command: "raw",
-          aggregated_output: "raw",
+  const visit = (value: JsonValue) => {
+    try {
+      const event = decodeStruct(value, { type: "string", item: "raw" });
+      if (event.type !== "item.completed" || event.item === undefined) return;
+      const item = decodeStruct(event.item, {
+        type: "string",
+        command: "raw",
+        aggregated_output: "raw",
+      });
+      if (item.type !== "command_execution") return;
+      const output = item.aggregated_output;
+      if (output?.kind !== "string") return;
+      scanned++;
+      const bytes = Buffer.byteLength(output.value as string, "utf8");
+      if (bytes > budget)
+        over.push({
+          command:
+            item.command?.kind === "string"
+              ? (item.command.value as string)
+              : "",
+          bytes,
         });
-        if (item.type !== "command_execution") continue;
-        const output = item.aggregated_output;
-        if (output?.kind !== "string") continue;
-        scanned++;
-        const bytes = Buffer.byteLength(output.value as string, "utf8");
-        if (bytes > budget)
-          over.push({
-            command:
-              item.command?.kind === "string"
-                ? (item.command.value as string)
-                : "",
-            bytes,
-          });
-      } catch {
-        // An event that does not decode is not a command.
-      }
+    } catch {
+      // An event that does not decode is not a command.
     }
+  };
+  if (parsed !== undefined) {
+    for (const value of parsed.values) visit(value);
+    return { over, scanned };
+  }
+  try {
+    for (const value of decodeValues(decodeByteString(raw))) visit(value);
   } catch {
     // A stream that stops decoding keeps what came before.
   }

@@ -6,12 +6,16 @@ import (
 	"debug/buildinfo"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
@@ -69,6 +73,24 @@ func RunModuleGates(repoRoot string) ([]Failure, error) {
 // set, naming both gates it leaves out.
 const skipTestsLine = "SKIP: hooks module-test and module-coverage-floor (--skip-tests); run hooktool audit without --skip-tests for the module tests and the 90% coverage gate"
 
+// resolveModuleTools verifies the hooks module directory and required Go tools
+// before any module gate or concurrent freshness check starts.
+func resolveModuleTools(repoRoot string) (hooksDir, goBin, gofmtBin string, err error) {
+	hooksDir = filepath.Join(repoRoot, engineRel)
+	if info, err := os.Stat(hooksDir); err != nil || !info.IsDir() {
+		return "", "", "", fmt.Errorf("hooks module gates: %s is not a directory", hooksDir)
+	}
+	goBin, err = exec.LookPath("go")
+	if err != nil {
+		return "", "", "", fmt.Errorf("hooks module gates: the Go toolchain is required (go not found on PATH)")
+	}
+	gofmtBin, err = exec.LookPath("gofmt")
+	if err != nil {
+		return "", "", "", fmt.Errorf("hooks module gates: gofmt is required and was not found on PATH")
+	}
+	return hooksDir, goBin, gofmtBin, nil
+}
+
 // runModuleGates runs RunModuleGates' gates. With skipTests set it leaves out
 // module-test and module-coverage-floor on every host and prints
 // skipTestsLine to stderr instead; every other gate still runs.
@@ -79,57 +101,90 @@ func runModuleGates(repoRoot string, options AuditOptions) ([]Failure, error) {
 			return found, err
 		}
 	}
-	var failures []Failure
-	hooksDir := filepath.Join(repoRoot, engineRel)
-	if info, err := os.Stat(hooksDir); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("hooks module gates: %s is not a directory", hooksDir)
+	hooksDir, goBin, gofmtBin, err := resolveModuleTools(repoRoot)
+	if err != nil {
+		return nil, err
 	}
+	return runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin, options, nil)
+}
+
+func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options AuditOptions, shared *auditShared) ([]Failure, error) {
 	// The committed binaries are NOT in the module: they ship with the plugin.
 	binDir := filepath.Join(repoRoot, "hooks", "bin")
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		return nil, fmt.Errorf("hooks module gates: the Go toolchain is required (go not found on PATH)")
-	}
-	gofmtBin, err := exec.LookPath("gofmt")
-	if err != nil {
-		return nil, fmt.Errorf("hooks module gates: gofmt is required and was not found on PATH")
-	}
+	manifestPath := filepath.Join(repoRoot, "hooks", "SHA256SUMS")
 
-	// Gate: no third-party dependencies. A third-party import would put
-	// unvetted code inside a hook that runs on every tool call. Parsing go.mod
-	// finds dependencies without a network-capable toolchain call.
-	if f, err := checkNoThirdParty(hooksDir); err != nil {
-		return failures, err
-	} else {
-		failures = append(failures, f...)
-	}
+	var (
+		noThirdPartyFailures, gofmtFailures, vetFailures, hostTestFailures []Failure
+		buildContractFailures, committedBinaryFailures                     []Failure
+		noThirdPartyErr, gofmtErr, hostTestErr, buildContractErr           error
+		buildDir                                                           string
+	)
+	defer func() {
+		if buildDir != "" {
+			os.RemoveAll(buildDir)
+		}
+	}()
 
-	if f, err := checkGofmt(hooksDir, gofmtBin); err != nil {
-		return failures, err
-	} else {
-		failures = append(failures, f...)
+	// Run the read-only module gates concurrently; each writes to its own
+	// result slot and never modifies the checkout.
+	var wg sync.WaitGroup
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		noThirdPartyFailures, noThirdPartyErr = checkNoThirdParty(hooksDir)
+	}()
+	go func() {
+		defer wg.Done()
+		gofmtFailures, gofmtErr = checkGofmt(hooksDir, gofmtBin)
+	}()
+	go func() {
+		defer wg.Done()
+		vetFailures = checkVet(hooksDir, goBin)
+	}()
+	go func() {
+		defer wg.Done()
+		buildContractFailures, buildDir, buildContractErr = checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin, options.SourceOnly, shared)
+	}()
+	go func() {
+		defer wg.Done()
+		if !options.SourceOnly {
+			committedBinaryFailures = checkCommittedBinaries(binDir)
+		} else {
+			committedBinaryFailures = checkBinRoster(binDir)
+		}
+	}()
+	if !options.SkipTests {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hostTestFailures, hostTestErr = checkHostTests(hooksDir, goBin, runtime.GOOS)
+		}()
 	}
-	failures = append(failures, checkVet(hooksDir, goBin)...)
+	wg.Wait()
+
+	// Assemble findings and operational errors in exact deterministic gate order.
+	var failures []Failure
+	if noThirdPartyErr != nil {
+		return failures, noThirdPartyErr
+	}
+	failures = append(failures, noThirdPartyFailures...)
+	if gofmtErr != nil {
+		return failures, gofmtErr
+	}
+	failures = append(failures, gofmtFailures...)
+	failures = append(failures, vetFailures...)
 	if options.SkipTests {
 		fmt.Fprintln(os.Stderr, skipTestsLine)
-	} else if f, err := checkHostTests(hooksDir, goBin, runtime.GOOS); err != nil {
-		return failures, err
 	} else {
-		failures = append(failures, f...)
+		if hostTestErr != nil {
+			return failures, hostTestErr
+		}
+		failures = append(failures, hostTestFailures...)
 	}
-
-	buildContractFailures, buildDir, err := checkBuildContract(hooksDir, binDir, filepath.Join(repoRoot, "hooks", "SHA256SUMS"), goBin, options.SourceOnly)
-	if err != nil {
-		return failures, err
+	if buildContractErr != nil {
+		return failures, buildContractErr
 	}
-	defer os.RemoveAll(buildDir)
 	failures = append(failures, buildContractFailures...)
-	var committedBinaryFailures []Failure
-	if !options.SourceOnly {
-		committedBinaryFailures = checkCommittedBinaries(binDir)
-	} else {
-		committedBinaryFailures = checkBinRoster(binDir)
-	}
 	failures = append(failures, committedBinaryFailures...)
 
 	// Gate: the argv/dispatch smoke, against the freshly rebuilt HOST binary
@@ -315,11 +370,25 @@ func checkTestsAndCoverage(hooksDir, goBin string) ([]Failure, error) {
 // function returns, so it must not be removed here. buildDir is "" when err
 // is non-nil.
 func checkBuildContract(hooksDir, binDir, manifestPath, goBin string, sourceOnly bool) ([]Failure, string, error) {
-	digest, err := hookprovenance.SourceDigest(hooksDir)
+	return checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin, sourceOnly, nil)
+}
+
+func checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin string, sourceOnly bool, shared *auditShared) ([]Failure, string, error) {
+	var digest, pin string
+	var err error
+	if shared != nil {
+		digest, err = shared.sourceDigest()
+	} else {
+		digest, err = hookprovenance.SourceDigest(hooksDir)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("hooks module gates: %w", err)
 	}
-	pin, err := hookprovenance.PinnedToolchain(hooksDir)
+	if shared != nil {
+		pin, err = shared.pinnedToolchain()
+	} else {
+		pin, err = hookprovenance.PinnedToolchain(hooksDir)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("hooks module gates: %w", err)
 	}
@@ -331,7 +400,13 @@ func checkBuildContract(hooksDir, binDir, manifestPath, goBin string, sourceOnly
 	// An unreadable manifest, or one that vouches for nothing, is
 	// freshness-manifest's finding (RunFreshness), not repeated here; the
 	// rebuild-manifest comparison below simply does not run.
-	manifest, manifestErr := hookprovenance.LoadManifest(manifestPath)
+	var manifest hookprovenance.Manifest
+	var manifestErr error
+	if shared != nil {
+		manifest, manifestErr = shared.loadManifest()
+	} else {
+		manifest, manifestErr = hookprovenance.LoadManifest(manifestPath)
+	}
 	if manifestErr == nil {
 		manifestErr = manifest.Unusable()
 	}
@@ -345,60 +420,124 @@ func checkBuildContract(hooksDir, binDir, manifestPath, goBin string, sourceOnly
 		return nil, "", fmt.Errorf("hooks module gates: %w", err)
 	}
 
-	var failures []Failure
-	toolchainChecked, compare := false, true
-	for _, built := range result.Targets {
+	targetFailures := make([][]Failure, len(result.Targets))
+	targetOK := make([]bool, len(result.Targets))
+	firstGood := -1
+	for i, built := range result.Targets {
 		name, fresh := built.Name, built.Path
 		target := hookbuild.ContractTargets[name]
 		if built.Err != nil {
-			failures = append(failures, Failure{
+			targetFailures[i] = []Failure{{
 				Rule: "module-build-contract", Path: "hooks",
 				Message: fmt.Sprintf("go build for %s/%s (%s) failed:\n%s", target[0], target[1], name, tail(built.Output, 30)),
-			})
+			}}
 			continue
 		}
 		if msg := checkMachineFormat(fresh, name); msg != "" {
-			failures = append(failures, Failure{
+			targetFailures[i] = []Failure{{
 				Rule: "module-build-contract", Path: "hooks",
 				Message: fmt.Sprintf("fresh build %s: %s", name, msg),
-			})
+			}}
 			continue
 		}
-		if sourceOnly {
-			failures = append(failures, checkGeneratedStamp(fresh, "hooks/bin/"+name, digest)...)
+		targetOK[i] = true
+		if firstGood < 0 {
+			firstGood = i
 		}
-		// One toolchain builds all six targets, so the first good artifact
-		// answers for the run.
-		if !toolchainChecked {
-			toolchainChecked = true
-			if f := checkRebuildToolchain(fresh, pin); f != nil {
-				failures = append(failures, *f)
-				compare = false
-			}
+	}
+
+	// One toolchain builds all six targets, so the first good artifact
+	// answers for the run.
+	compare := true
+	var toolchainFailure *Failure
+	if firstGood >= 0 {
+		if f := checkRebuildToolchain(result.Targets[firstGood].Path, pin); f != nil {
+			toolchainFailure = f
+			compare = false
 		}
-		if compare {
-			if manifestErr == nil {
-				failures = append(failures, checkRebuildManifest(name, fresh, manifest)...)
-			}
-			if !sourceOnly {
-				failures = append(failures, checkRebuildMatches("hooks/bin/"+name, fresh, filepath.Join(binDir, name))...)
-			}
+	}
+
+	var launcherFailures []Failure
+	var wg sync.WaitGroup
+	for i, built := range result.Targets {
+		if !targetOK[i] {
+			continue
 		}
+		wg.Add(1)
+		go func(i int, built hookbuild.Target) {
+			defer wg.Done()
+			name, fresh := built.Name, built.Path
+			var found []Failure
+			needBytes := sourceOnly || compare
+			var freshData []byte
+			var readErr error
+			if needBytes {
+				freshData, readErr = os.ReadFile(fresh)
+			}
+			if sourceOnly {
+				found = append(found, checkGeneratedStampData(freshData, readErr, "hooks/bin/"+name, digest)...)
+			}
+			if i == firstGood && toolchainFailure != nil {
+				found = append(found, *toolchainFailure)
+			}
+			if compare {
+				var freshSum [32]byte
+				haveFreshSum := false
+				if manifestErr == nil {
+					if want, ok := manifest.Hash("bin/" + name); ok {
+						if readErr != nil {
+							found = append(found, Failure{
+								Rule: "module-rebuild-manifest", Path: manifestRel,
+								Message: fmt.Sprintf("hashing the fresh build of %s: hookbuild: %v", name, readErr),
+							})
+						} else {
+							freshSum = sha256.Sum256(freshData)
+							haveFreshSum = true
+							if have := hex.EncodeToString(freshSum[:]); have != want {
+								found = append(found, Failure{
+									Rule: "module-rebuild-manifest", Path: manifestRel,
+									Message: fmt.Sprintf("this source builds %s as sha256 %s, but hooks/SHA256SUMS records %s — a fetched binary would be discarded; rebuild with the pinned toolchain (make -C hooks/go build-all) and commit the manifest", name, have, want),
+								})
+							}
+						}
+					}
+				}
+				if !sourceOnly {
+					found = append(found, checkRebuildMatchesData("hooks/bin/"+name, freshData, readErr, freshSum, haveFreshSum, filepath.Join(binDir, name))...)
+				}
+			}
+			targetFailures[i] = found
+		}(i, built)
 	}
 
 	// The launcher is rebuilt the way hooks/go/Makefile builds bin/agx.exe and
 	// compared with the committed copy under the same toolchain gate. It has
 	// no manifest entry, so only the byte comparison applies.
 	if launcher := result.Launcher; launcher.Err != nil {
-		failures = append(failures, Failure{
+		launcherFailures = []Failure{{
 			Rule: "module-build-contract", Path: "hooks",
 			Message: fmt.Sprintf("building the agx launcher failed:\n%s", tail(launcher.Err.Error(), 30)),
-		})
+		}}
 	} else if sourceOnly {
-		failures = append(failures, checkGeneratedLauncher(launcher.Path, pin, digest)...)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			launcherFailures = checkGeneratedLauncher(launcher.Path, pin, digest)
+		}()
 	} else if compare {
-		failures = append(failures, checkRebuildMatches(hookbuild.LauncherOutput, launcher.Path, launcherPath(hooksDir))...)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			launcherFailures = checkRebuildMatches(hookbuild.LauncherOutput, launcher.Path, launcherPath(hooksDir))
+		}()
 	}
+	wg.Wait()
+
+	var failures []Failure
+	for _, found := range targetFailures {
+		failures = append(failures, found...)
+	}
+	failures = append(failures, launcherFailures...)
 	return failures, buildDir, nil
 }
 
@@ -415,10 +554,15 @@ func checkGeneratedLauncher(path, pin, digest string) []Failure {
 
 func checkGeneratedStamp(path, rel, digest string) []Failure {
 	data, err := os.ReadFile(path)
-	if err != nil {
-		return []Failure{{Rule: "module-build-contract", Path: rel, Message: err.Error()}}
+	return checkGeneratedStampData(data, err, rel, digest)
+}
+
+func checkGeneratedStampData(data []byte, readErr error, rel, digest string) []Failure {
+	if readErr != nil {
+		return []Failure{{Rule: "module-build-contract", Path: rel, Message: readErr.Error()}}
 	}
-	if !bytes.Equal(digestStampPattern.Find(data), []byte("agentics-src-"+digest)) {
+	start, end, ok := findDigestStamp(data)
+	if !ok || string(data[start+len(digestStampPrefix):end]) != digest {
 		return []Failure{{Rule: "module-build-contract", Path: rel, Message: "fresh artifact does not embed the current source digest"}}
 	}
 	return nil
@@ -429,32 +573,6 @@ func checkGeneratedStamp(path, rel, digest string) []Failure {
 // launcher sits at <repo>/bin/agx.exe, outside the plugin's hooks/ directory.
 func launcherPath(hooksChild string) string {
 	return filepath.Join(hooksChild, "..", "..", filepath.FromSlash(hookbuild.LauncherOutput))
-}
-
-// checkRebuildManifest compares a fresh artifact with the hooks/SHA256SUMS
-// entry run-hook.cmd verifies a download against. With no committed
-// binaries this is the only thing tying the manifest to the source.
-func checkRebuildManifest(name, fresh string, manifest hookprovenance.Manifest) []Failure {
-	want, ok := manifest.Hash("bin/" + name)
-	if !ok {
-		// freshness reports a missing entry; this rule only speaks to a
-		// present one that disagrees with the source.
-		return nil
-	}
-	have, err := hookbuild.FileSHA256(fresh)
-	if err != nil {
-		return []Failure{{
-			Rule: "module-rebuild-manifest", Path: manifestRel,
-			Message: fmt.Sprintf("hashing the fresh build of %s: %v", name, err),
-		}}
-	}
-	if have == want {
-		return nil
-	}
-	return []Failure{{
-		Rule: "module-rebuild-manifest", Path: manifestRel,
-		Message: fmt.Sprintf("this source builds %s as sha256 %s, but hooks/SHA256SUMS records %s — a fetched binary would be discarded; rebuild with the pinned toolchain (make -C hooks/go build-all) and commit the manifest", name, have, want),
-	}}
 }
 
 // checkRebuildToolchain reads the Go version the linker recorded in the
@@ -494,10 +612,31 @@ func checkRebuildMatches(rel, fresh, committed string) []Failure {
 	if err != nil {
 		return []Failure{{Rule: "module-rebuild-mismatch", Path: rel, Message: fmt.Sprintf("fresh build unreadable: %v", err)}}
 	}
+	return compareRebuildBytes(rel, freshData, [32]byte{}, false, committedData)
+}
+
+func checkRebuildMatchesData(rel string, freshData []byte, freshErr error, freshSum [32]byte, haveFreshSum bool, committed string) []Failure {
+	committedData, err := os.ReadFile(committed)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return []Failure{{Rule: "module-rebuild-mismatch", Path: rel, Message: fmt.Sprintf("unreadable: %v", err)}}
+	}
+	if freshErr != nil {
+		return []Failure{{Rule: "module-rebuild-mismatch", Path: rel, Message: fmt.Sprintf("fresh build unreadable: %v", freshErr)}}
+	}
+	return compareRebuildBytes(rel, freshData, freshSum, haveFreshSum, committedData)
+}
+
+func compareRebuildBytes(rel string, freshData []byte, freshSum [32]byte, haveFreshSum bool, committedData []byte) []Failure {
 	if bytes.Equal(freshData, committedData) {
 		return nil
 	}
-	committedSum, freshSum := sha256.Sum256(committedData), sha256.Sum256(freshData)
+	committedSum := sha256.Sum256(committedData)
+	if !haveFreshSum {
+		freshSum = sha256.Sum256(freshData)
+	}
 	return []Failure{{
 		Rule: "module-rebuild-mismatch", Path: rel,
 		Message: fmt.Sprintf("the committed binary (sha256 %s) is not what this source builds with hooks/go/Makefile's flags (sha256 %s) — the source stamp, the toolchain, and the manifest are data the artifact carries, and a binary nobody built from this checkout can satisfy all three; rebuild with the pinned toolchain and commit the rebuilt binaries and manifest (make -C hooks/go build-all), and if a rebuild still differs do not run these hooks", hex.EncodeToString(committedSum[:]), hex.EncodeToString(freshSum[:])),
@@ -571,37 +710,46 @@ func checkBinRoster(binDir string) []Failure {
 }
 
 // checkMachineFormat verifies a binary's magic bytes match its contract
-// platform. Returns "" on success, a violation message otherwise.
+// platform by reading only the executable header (64 bytes, plus 26 bytes at
+// peOffset for PE images). Returns "" on success, a violation message otherwise.
 func checkMachineFormat(path, name string) string {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Sprintf("unreadable: %v", err)
 	}
-	if len(data) < 64 {
-		return fmt.Sprintf("too small to be an executable (%d bytes)", len(data))
+	defer f.Close()
+
+	var header [64]byte
+	n, err := io.ReadFull(f, header[:])
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Sprintf("too small to be an executable (%d bytes)", n)
 	}
+	if err != nil {
+		return fmt.Sprintf("unreadable: %v", err)
+	}
+
 	switch name {
 	case "agx-darwin-amd64":
 		// Mach-O 64-bit little-endian magic, cputype x86_64.
-		if !bytes.Equal(data[:4], []byte{0xCF, 0xFA, 0xED, 0xFE}) {
+		if !bytes.Equal(header[:4], []byte{0xCF, 0xFA, 0xED, 0xFE}) {
 			return "not a 64-bit Mach-O binary"
 		}
-		if binary.LittleEndian.Uint32(data[4:8]) != 0x01000007 {
+		if binary.LittleEndian.Uint32(header[4:8]) != 0x01000007 {
 			return "Mach-O binary is not x86_64"
 		}
 	case "agx-darwin-arm64":
 		// Mach-O 64-bit little-endian magic, cputype ARM64.
-		if !bytes.Equal(data[:4], []byte{0xCF, 0xFA, 0xED, 0xFE}) {
+		if !bytes.Equal(header[:4], []byte{0xCF, 0xFA, 0xED, 0xFE}) {
 			return "not a 64-bit Mach-O binary"
 		}
-		if binary.LittleEndian.Uint32(data[4:8]) != 0x0100000C {
+		if binary.LittleEndian.Uint32(header[4:8]) != 0x0100000C {
 			return "Mach-O binary is not arm64"
 		}
 	case "agx-linux-amd64", "agx-linux-arm64":
-		if !bytes.Equal(data[:4], []byte{0x7F, 'E', 'L', 'F'}) {
+		if !bytes.Equal(header[:4], []byte{0x7F, 'E', 'L', 'F'}) {
 			return "not an ELF binary"
 		}
-		machine := binary.LittleEndian.Uint16(data[18:20])
+		machine := binary.LittleEndian.Uint16(header[18:20])
 		want := uint16(0x3E) // EM_X86_64
 		wantName := "x86-64"
 		if name == "agx-linux-arm64" {
@@ -611,32 +759,31 @@ func checkMachineFormat(path, name string) string {
 		if machine != want {
 			return fmt.Sprintf("ELF machine 0x%X is not %s", machine, wantName)
 		}
-	case "agx-windows-amd64.exe":
-		if !bytes.Equal(data[:2], []byte{'M', 'Z'}) {
+	case "agx-windows-amd64.exe", "agx-windows-arm64.exe":
+		if header[0] != 'M' || header[1] != 'Z' {
 			return "not a PE binary (missing MZ header)"
 		}
-		peOffset := binary.LittleEndian.Uint32(data[0x3C:0x40])
-		if int(peOffset)+26 > len(data) || !bytes.Equal(data[peOffset:peOffset+4], []byte{'P', 'E', 0, 0}) {
+		peOffset := int64(binary.LittleEndian.Uint32(header[0x3C:0x40]))
+		var peHeader [26]byte
+		if _, readErr := f.ReadAt(peHeader[:], peOffset); readErr != nil {
+			if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
+				return "not a PE binary (missing PE signature)"
+			}
+			return fmt.Sprintf("unreadable: %v", readErr)
+		}
+		if !bytes.Equal(peHeader[:4], []byte{'P', 'E', 0, 0}) {
 			return "not a PE binary (missing PE signature)"
 		}
-		if binary.LittleEndian.Uint16(data[peOffset+4:peOffset+6]) != 0x8664 {
-			return "PE binary is not x86-64"
+		wantMachine := uint16(0x8664)
+		wantName := "x86-64"
+		if name == "agx-windows-arm64.exe" {
+			wantMachine = 0xAA64
+			wantName = "arm64"
 		}
-		if binary.LittleEndian.Uint16(data[peOffset+24:peOffset+26]) != 0x20B {
-			return "PE binary is not PE32+"
+		if binary.LittleEndian.Uint16(peHeader[4:6]) != wantMachine {
+			return "PE binary is not " + wantName
 		}
-	case "agx-windows-arm64.exe":
-		if !bytes.Equal(data[:2], []byte{'M', 'Z'}) {
-			return "not a PE binary (missing MZ header)"
-		}
-		peOffset := binary.LittleEndian.Uint32(data[0x3C:0x40])
-		if int(peOffset)+26 > len(data) || !bytes.Equal(data[peOffset:peOffset+4], []byte{'P', 'E', 0, 0}) {
-			return "not a PE binary (missing PE signature)"
-		}
-		if binary.LittleEndian.Uint16(data[peOffset+4:peOffset+6]) != 0xAA64 {
-			return "PE binary is not arm64"
-		}
-		if binary.LittleEndian.Uint16(data[peOffset+24:peOffset+26]) != 0x20B {
+		if binary.LittleEndian.Uint16(peHeader[24:26]) != 0x20B {
 			return "PE binary is not PE32+"
 		}
 	default:
@@ -646,9 +793,9 @@ func checkMachineFormat(path, name string) string {
 }
 
 // argvSmoke runs the 12-pair dispatch truth table and the 4 negative argv
-// cases against hostBin, the freshly rebuilt host binary.
+// cases concurrently against hostBin, the freshly rebuilt host binary, and
+// returns findings in deterministic table order.
 func argvSmoke(hostBin string) []Failure {
-	var failures []Failure
 	hostName := filepath.Base(hostBin)
 
 	type expectation struct {
@@ -661,19 +808,23 @@ func argvSmoke(hostBin string) []Failure {
 		"codex":       {exit: 0, stdout: "{}"},
 		"antigravity": {exit: 0, stdout: `{"decision":"allow"}`},
 	}
+	type smokeCase struct {
+		provider string
+		hook     string
+		want     expectation
+		negative bool
+		args     []string
+	}
+	cases := make([]smokeCase, 0, 16)
 	for _, provider := range []string{"claude-code", "copilot", "codex", "antigravity"} {
 		want := perProvider[provider]
 		for _, hook := range []string{"command-guardian", "secrets-guardian", "release-guardian"} {
-			exit, stdout := runSmoke(hostBin, provider, hook)
-			// Trim trailing newlines before comparing the response body because
-			// the contract concerns payload bytes, not line termination.
-			got := strings.TrimRight(stdout, "\n")
-			if exit != want.exit || got != want.stdout {
-				failures = append(failures, Failure{
-					Rule: "module-argv-contract", Path: "hooks/bin/" + hostName,
-					Message: fmt.Sprintf("%s %s exited %d with stdout %q, want exit %d stdout %q", provider, hook, exit, got, want.exit, want.stdout),
-				})
-			}
+			cases = append(cases, smokeCase{
+				provider: provider,
+				hook:     hook,
+				want:     want,
+				args:     []string{provider, hook},
+			})
 		}
 	}
 	for _, bad := range [][]string{
@@ -682,13 +833,50 @@ func argvSmoke(hostBin string) []Failure {
 		{"claude-code"},
 		{},
 	} {
-		exit, _ := runSmoke(hostBin, bad...)
-		if exit != 1 {
-			failures = append(failures, Failure{
-				Rule: "module-argv-contract", Path: "hooks/bin/" + hostName,
-				Message: fmt.Sprintf("argv %q exited %d, want 1 (usage) — argv validation must never read as a guardrail deny", strings.Join(bad, " "), exit),
-			})
-		}
+		cases = append(cases, smokeCase{negative: true, args: bad})
+	}
+
+	var results [16][]Failure
+	workers := min(len(cases), max(4, runtime.GOMAXPROCS(0)))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(cases) {
+					return
+				}
+				tc := cases[idx]
+				exit, stdout := runSmoke(hostBin, tc.args...)
+				if tc.negative {
+					if exit != 1 {
+						results[idx] = []Failure{{
+							Rule: "module-argv-contract", Path: "hooks/bin/" + hostName,
+							Message: fmt.Sprintf("argv %q exited %d, want 1 (usage) — argv validation must never read as a guardrail deny", strings.Join(tc.args, " "), exit),
+						}}
+					}
+					continue
+				}
+				// Trim trailing newlines before comparing the response body because
+				// the contract concerns payload bytes, not line termination.
+				got := strings.TrimRight(stdout, "\n")
+				if exit != tc.want.exit || got != tc.want.stdout {
+					results[idx] = []Failure{{
+						Rule: "module-argv-contract", Path: "hooks/bin/" + hostName,
+						Message: fmt.Sprintf("%s %s exited %d with stdout %q, want exit %d stdout %q", tc.provider, tc.hook, exit, got, tc.want.exit, tc.want.stdout),
+					}}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	var failures []Failure
+	for _, r := range results {
+		failures = append(failures, r...)
 	}
 	return failures
 }

@@ -830,3 +830,44 @@ test("cross-provider changes invalidate deltas even when grader model names matc
     "incompatible: grader provider differs",
   );
 });
+
+test("Map-indexed attachPrevious preserves multi-configuration, multi-provider, and duplicate previous ordering", async () => {
+  const { current, previous } = await pair();
+  for (const side of [current, previous]) {
+    for (const cfg of side.Configurations!) {
+      for (const o of cfg.Observations!.slice()) {
+        cfg.Observations!.push({ ...o, Provider: "claude" });
+      }
+    }
+  }
+  // Add a duplicate previous entry for without_skill/edge/claude with a different score to ensure
+  // all matching observations are visited in original order.
+  const withoutPrev = previous.Configurations!.find(
+    (c) => c.Name === "without_skill",
+  )!;
+  const claudeEdge = withoutPrev.Observations!.find(
+    (o) => o.Scenario === "edge" && o.Provider === "claude",
+  )!;
+  withoutPrev.Observations!.push({
+    ...claudeEdge,
+    Card: {
+      ...claudeEdge.Card!,
+      scores: { ...claudeEdge.Card!.scores, routing_accuracy: 1 },
+    },
+  });
+
+  attach(current, previous);
+  assert.equal(current.Complete, true);
+  const currentWithout = current.Configurations!.find(
+    (c) => c.Name === "without_skill",
+  )!;
+  const target = currentWithout.Observations!.find(
+    (o) => o.Scenario === "edge" && o.Provider === "claude",
+  )!;
+  assert.equal(target.PreviousStatus, "compatible");
+  assert.equal(target.PreviousCriteria!.length, 2 * Criteria.length);
+  const deltas = target
+    .PreviousCriteria!.filter((row) => row.Name === "routing_accuracy")
+    .map((row) => row.Delta);
+  assert.deepEqual(deltas, [0, target.Card!.scores.routing_accuracy! - 1]);
+});

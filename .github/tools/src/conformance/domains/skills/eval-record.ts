@@ -6,6 +6,7 @@ import { errorMessage, type Failure } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
 import { oneLine } from "../../text.ts";
 import { assetFiles, auditFileError, checkedRepoPath } from "./files.ts";
+import type { SkillsTreeModel } from "./tree-model.ts";
 
 const RECORD = ".github/evals/skills.yaml";
 
@@ -182,7 +183,10 @@ function parseEntries(bytes: Buffer): Map<string, Entry> {
 }
 
 /** Returns findings and the validated entries with matching skill assets. Other read failures stop the audit. */
-export function checkEvalRecord(root: string): {
+export function checkEvalRecord(
+  root: string,
+  tree?: SkillsTreeModel,
+): {
   failures: Failure[];
   entries: Map<string, Entry>;
 } {
@@ -192,7 +196,10 @@ export function checkEvalRecord(root: string): {
   });
   let bytes: Buffer;
   try {
-    bytes = readFileSync(checkedRepoPath(root, RECORD));
+    const file = tree
+      ? tree.checkedPath(RECORD)
+      : checkedRepoPath(root, RECORD);
+    bytes = readFileSync(file);
   } catch (cause) {
     const error = repoFileErrorOf(cause, RECORD);
     if (error.kind === "missing")
@@ -209,7 +216,8 @@ export function checkEvalRecord(root: string): {
   const unmatched = (message: string) =>
     failures.push({ rule: "eval-record-entry", path: RECORD, message });
   const present = new Set<string>();
-  for (const rel of assetFiles(root)) {
+  const assets = tree ? tree.declarationFiles() : assetFiles(root);
+  for (const rel of assets) {
     const name = path.posix.basename(path.posix.dirname(rel));
     present.add(name);
     if (!entries.has(name))

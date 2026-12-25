@@ -1,5 +1,6 @@
 import type { Failure } from "../../check.ts";
 import { isFileErrorOfKind, readRepoFile } from "./files.ts";
+import type { SkillsTreeModel } from "./tree-model.ts";
 
 // The rendered shape of a triage rollup (Status banner plus drawers, Pure GFM): an execution key line as the second line
 // and no other, `## agentics:triage summary` followed by one status banner, a `> [!TIP]` alert when nothing needs the
@@ -842,14 +843,19 @@ export function checkRollupBody(body: string): string[] {
  * examples reference. A fence holding a `{PLACEHOLDER}` is the layout skeleton, not an example. A read error on the
  * template, or a non-missing read error on the sibling reference, is thrown unchanged.
  */
-export function rollupShapeFailures(repoRoot: string): Failure[] {
+export function rollupShapeFailures(
+  repoRoot: string,
+  tree?: SkillsTreeModel,
+): Failure[] {
+  const read = (rel: string) =>
+    tree ? tree.read(rel) : readRepoFile(repoRoot, rel);
   const sources: Array<{ rel: string; text: string }> = [
-    { rel: TEMPLATE_PATH, text: readRepoFile(repoRoot, TEMPLATE_PATH) },
+    { rel: TEMPLATE_PATH, text: read(TEMPLATE_PATH) },
   ];
   try {
     sources.push({
       rel: EXAMPLES_PATH,
-      text: readRepoFile(repoRoot, EXAMPLES_PATH),
+      text: read(EXAMPLES_PATH),
     });
   } catch (error) {
     if (!isFileErrorOfKind(error, "missing")) throw error;

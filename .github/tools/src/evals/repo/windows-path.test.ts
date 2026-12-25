@@ -10,10 +10,29 @@ test("ordinary and exact reserved paths never query native classification", () =
   const valid = createWindowsPathValidator(() => {
     throw new Error("unexpected native query");
   });
-  for (const path of ["skills/a/SKILL.md", "normal.txt", "CONTEXT.txt"])
-    assert.equal(valid(path), true);
-  for (const path of ["NUL", "folder/COM¹", "CONOUT$", "a:b", "a\\b"])
-    assert.equal(valid(path), false);
+  for (const path of [
+    "skills/a/SKILL.md",
+    "normal.txt",
+    "CONTEXT.txt",
+    "CONIN",
+    "CONOUT$X",
+    "COM0",
+    "LPT0",
+  ])
+    assert.equal(valid(path), true, path);
+  for (const path of [
+    "NUL",
+    "con",
+    "prn",
+    "aux",
+    "folder/COM¹",
+    "folder/lpt³",
+    "CONIN$",
+    "conout$",
+    "a:b",
+    "a\\b",
+  ])
+    assert.equal(valid(path), false, path);
 });
 
 test("suffix candidates are batched, classified by the host, and cached exactly", () => {

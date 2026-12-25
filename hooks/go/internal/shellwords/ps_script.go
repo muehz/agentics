@@ -2,6 +2,7 @@ package shellwords
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -257,6 +258,8 @@ type psParser struct {
 	src               string
 	mode              psParseMode
 	origin            *ScriptOrigin
+	originChain       []string
+	originSlab        []ScriptOrigin
 	nextPipeEdge      *int
 	pos               int
 	line              int
@@ -275,11 +278,16 @@ func parsePowerShell(ctx context.Context, src string, mode psParseMode, origin *
 	if nextPipeEdge == nil {
 		nextPipeEdge = &localEdge
 	}
+	var originChain []string
+	if origin != nil && len(origin.Chain) > 0 {
+		originChain = slices.Clip(slices.Clone(origin.Chain))
+	}
 	p := psParser{
 		ctx:          ctx,
 		src:          src,
 		mode:         mode,
 		origin:       origin,
+		originChain:  originChain,
 		nextPipeEdge: nextPipeEdge,
 		line:         1,
 	}
@@ -373,11 +381,16 @@ func (p *psParser) makeOrigin(line int) *ScriptOrigin {
 	if p.origin == nil {
 		return nil
 	}
-	return &ScriptOrigin{
-		Path:  p.origin.Path,
-		Chain: append([]string(nil), p.origin.Chain...),
-		Line:  line,
+	if len(p.originSlab) == cap(p.originSlab) {
+		p.originSlab = make([]ScriptOrigin, 0, 32)
 	}
+	idx := len(p.originSlab)
+	p.originSlab = append(p.originSlab, ScriptOrigin{
+		Path:  p.origin.Path,
+		Chain: p.originChain,
+		Line:  line,
+	})
+	return &p.originSlab[idx]
 }
 
 func (p *psParser) appendInvocation(inv Invocation, meta psInvocationMeta) int {
@@ -1038,7 +1051,9 @@ func (p *psParser) scanSingleQuotedString() (text, raw string, ok bool) {
 	start := p.pos
 	openLine := p.line
 	p.pos++
+	contentStart := p.pos
 	var b strings.Builder
+	dirty := false
 	for p.pos < len(p.src) {
 		if !p.step() {
 			return "", p.src[start:p.pos], false
@@ -1046,7 +1061,9 @@ func (p *psParser) scanSingleQuotedString() (text, raw string, ok bool) {
 		c := p.src[p.pos]
 		if c == '\n' {
 			p.line++
-			b.WriteByte(c)
+			if dirty {
+				b.WriteByte(c)
+			}
 			p.pos++
 			continue
 		}
@@ -1054,23 +1071,38 @@ func (p *psParser) scanSingleQuotedString() (text, raw string, ok bool) {
 			if p.pos+1 >= len(p.src) || p.src[p.pos+1] != '\n' {
 				p.line++
 			}
-			b.WriteByte(c)
+			if dirty {
+				b.WriteByte(c)
+			}
 			p.pos++
 			continue
 		}
 		if c == '\'' {
+			endContent := p.pos
 			p.pos++
 			if p.pos < len(p.src) && p.src[p.pos] == '\'' {
+				if !dirty {
+					b.WriteString(p.src[contentStart:endContent])
+					dirty = true
+				}
 				b.WriteByte('\'')
 				p.pos++
 				continue
 			}
+			if !dirty {
+				return p.src[contentStart:endContent], p.src[start:p.pos], true
+			}
 			return b.String(), p.src[start:p.pos], true
 		}
-		b.WriteByte(c)
+		if dirty {
+			b.WriteByte(c)
+		}
 		p.pos++
 	}
 	p.noteOpaque(psOpaqueUnsupportedSyntax, openLine)
+	if !dirty {
+		return p.src[contentStart:p.pos], p.src[start:p.pos], false
+	}
 	return b.String(), p.src[start:p.pos], false
 }
 
@@ -1078,25 +1110,44 @@ func (p *psParser) scanDoubleQuotedString(parent int, deferred *[]psDeferredSpan
 	start := p.pos
 	openLine := p.line
 	p.pos++
+	contentStart := p.pos
 	literal = true
 	var b strings.Builder
+	dirty := false
+	materialize := func(upTo int) {
+		if !dirty {
+			b.WriteString(p.src[contentStart:upTo])
+			dirty = true
+		}
+	}
+	textUpTo := func(end int) string {
+		if !dirty {
+			return p.src[contentStart:end]
+		}
+		return b.String()
+	}
 	for p.pos < len(p.src) {
 		if !p.step() {
-			return b.String(), p.src[start:p.pos], false, substituted, false
+			return textUpTo(p.pos), p.src[start:p.pos], false, substituted, false
 		}
 		c := p.src[p.pos]
 		switch c {
 		case '\n':
 			p.line++
-			b.WriteByte(c)
+			if dirty {
+				b.WriteByte(c)
+			}
 			p.pos++
 		case '\r':
 			if p.pos+1 >= len(p.src) || p.src[p.pos+1] != '\n' {
 				p.line++
 			}
-			b.WriteByte(c)
+			if dirty {
+				b.WriteByte(c)
+			}
 			p.pos++
 		case '`':
+			materialize(p.pos)
 			litOK, escOK := p.decodePSBacktick(&b)
 			if !litOK {
 				literal = false
@@ -1111,7 +1162,9 @@ func (p *psParser) scanDoubleQuotedString(parent int, deferred *[]psDeferredSpan
 				subRawStart := p.pos
 				p.pos++ // at '('
 				inStart, inEnd, subLine, good := p.scanBalancedSpan(')')
-				b.WriteString(p.src[subRawStart:p.pos])
+				if dirty {
+					b.WriteString(p.src[subRawStart:p.pos])
+				}
 				if deferred != nil {
 					*deferred = append(*deferred, psDeferredSpan{
 						start: inStart, end: inEnd, line: subLine, kind: Substitution, stmtList: true,
@@ -1120,13 +1173,15 @@ func (p *psParser) scanDoubleQuotedString(parent int, deferred *[]psDeferredSpan
 					p.runSubParser(inStart, inEnd, subLine, parent, Substitution, true, false)
 				}
 				if !good {
-					return b.String(), p.src[start:p.pos], false, substituted, false
+					return textUpTo(p.pos), p.src[start:p.pos], false, substituted, false
 				}
 				continue
 			}
 			if p.pos+1 < len(p.src) && (p.src[p.pos+1] == '"' || p.src[p.pos+1] == ' ' || p.src[p.pos+1] == '\t' || p.src[p.pos+1] == '\r' || p.src[p.pos+1] == '\n') {
 				// Bare '$' before space or closing quote is literal in PowerShell.
-				b.WriteByte('$')
+				if dirty {
+					b.WriteByte('$')
+				}
 				p.pos++
 				continue
 			}
@@ -1134,22 +1189,28 @@ func (p *psParser) scanDoubleQuotedString(parent int, deferred *[]psDeferredSpan
 			varStart := p.pos
 			varName := p.scanVariableToken()
 			p.observeVariableRead(varName, p.line, parent, deferred)
-			b.WriteString(p.src[varStart:p.pos])
+			if dirty {
+				b.WriteString(p.src[varStart:p.pos])
+			}
 		case '"':
+			endContent := p.pos
 			p.pos++
 			if p.pos < len(p.src) && p.src[p.pos] == '"' {
+				materialize(endContent)
 				b.WriteByte('"')
 				p.pos++
 				continue
 			}
-			return b.String(), p.src[start:p.pos], literal, substituted, true
+			return textUpTo(endContent), p.src[start:p.pos], literal, substituted, true
 		default:
-			b.WriteByte(c)
+			if dirty {
+				b.WriteByte(c)
+			}
 			p.pos++
 		}
 	}
 	p.noteOpaque(psOpaqueUnsupportedSyntax, openLine)
-	return b.String(), p.src[start:p.pos], false, substituted, false
+	return textUpTo(p.pos), p.src[start:p.pos], false, substituted, false
 }
 
 func (p *psParser) scanHereString(parent int, deferred *[]psDeferredSpan) (text, raw string, literal, substituted, ok bool) {
@@ -4400,19 +4461,59 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 		}
 	}
 
+	// Fast path for a standalone single- or double-quoted token with nothing attached.
+	if p.src[p.pos] == '\'' || p.src[p.pos] == '"' {
+		isSingle := p.src[p.pos] == '\''
+		var qTxt, qRaw string
+		qLit, qSub, qOK := true, false, false
+		if isSingle {
+			qTxt, qRaw, qOK = p.scanSingleQuotedString()
+		} else {
+			qTxt, qRaw, qLit, qSub, qOK = p.scanDoubleQuotedString(-1, &deferred)
+		}
+		if !qOK {
+			return Word{Text: qTxt, Raw: qRaw, Quoted: true, Literal: false, Substituted: qSub}, deferred, false
+		}
+		if p.pos >= len(p.src) || isPSArgDelim(p.src[p.pos]) {
+			return Word{Text: qTxt, Raw: qRaw, Quoted: true, Literal: qLit, Substituted: qSub}, deferred, true
+		}
+		// Composite token continues after the leading quote; seed builder with the quoted piece.
+		var text strings.Builder
+		text.WriteString(qTxt)
+		return p.finishCompositeArgUnit(start, &text, true, true, qLit, qSub, deferred)
+	}
+
 	// Composite word token (adjacent bare chars, quotes, variables, $(...), brackets, and -Flag:<value>).
 	var text strings.Builder
-	literal := true
-	quoted := false
-	substituted := false
+	return p.finishCompositeArgUnit(start, &text, false, false, true, false, deferred)
+}
+
+func isPSArgDelim(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ';' || c == '|' || c == '&' ||
+		c == '(' || c == ')' || c == '{' || c == '}' || c == '<' || c == '>' || c == ','
+}
+
+func (p *psParser) finishCompositeArgUnit(start int, text *strings.Builder, dirty, quoted, literal, substituted bool, deferred []psDeferredSpan) (Word, []psDeferredSpan, bool) {
+	materialize := func(upTo int) {
+		if !dirty {
+			text.WriteString(p.src[start:upTo])
+			dirty = true
+		}
+	}
+	textResult := func() string {
+		if !dirty {
+			return p.src[start:p.pos]
+		}
+		return text.String()
+	}
 	for p.pos < len(p.src) {
 		c := p.src[p.pos]
-		if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ';' || c == '|' || c == '&' ||
-			c == '(' || c == ')' || c == '{' || c == '}' || c == '<' || c == '>' || c == ',' {
+		if isPSArgDelim(c) {
 			break
 		}
 		switch c {
 		case '\'':
+			materialize(p.pos)
 			quoted = true
 			sTxt, _, ok := p.scanSingleQuotedString()
 			text.WriteString(sTxt)
@@ -4420,6 +4521,7 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 				return Word{Text: text.String(), Raw: p.src[start:p.pos], Quoted: quoted, Literal: false}, deferred, false
 			}
 		case '"':
+			materialize(p.pos)
 			quoted = true
 			dTxt, _, dLit, dSub, ok := p.scanDoubleQuotedString(-1, &deferred)
 			text.WriteString(dTxt)
@@ -4439,9 +4541,10 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 				if isUnquotedFlagHead(raw) {
 					quoted = false
 				}
-				return Word{Text: text.String(), Raw: raw, Quoted: quoted, Literal: literal, Substituted: substituted}, deferred, true
+				return Word{Text: textResult(), Raw: raw, Quoted: quoted, Literal: literal, Substituted: substituted}, deferred, true
 			}
-			litOK, escOK := p.decodePSBacktick(&text)
+			materialize(p.pos)
+			litOK, escOK := p.decodePSBacktick(text)
 			if !litOK {
 				literal = false
 			}
@@ -4458,9 +4561,11 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 				deferred = append(deferred, psDeferredSpan{
 					start: inS, end: inE, line: sL, kind: Substitution, stmtList: true,
 				})
-				text.WriteString(p.src[subStart:p.pos])
+				if dirty {
+					text.WriteString(p.src[subStart:p.pos])
+				}
 				if !ok {
-					return Word{Text: text.String(), Raw: p.src[start:p.pos], Quoted: quoted, Literal: false, Substituted: true}, deferred, false
+					return Word{Text: textResult(), Raw: p.src[start:p.pos], Quoted: quoted, Literal: false, Substituted: true}, deferred, false
 				}
 				continue
 			}
@@ -4471,9 +4576,13 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 				(p.src[p.pos] == '[' || (p.src[p.pos] == '.' && (p.pos+1 >= len(p.src) || p.src[p.pos+1] != '.'))) {
 				p.consumeAttachedExprPostfix(&deferred, false)
 			}
-			text.WriteString(p.src[varRawStart:p.pos])
+			if dirty {
+				text.WriteString(p.src[varRawStart:p.pos])
+			}
 		case ':':
-			text.WriteByte(':')
+			if dirty {
+				text.WriteByte(':')
+			}
 			p.pos++
 			// When '-Flag:' ends an unquoted flag head and is immediately followed
 			// by an expression/comma-list value (-ArgumentList:@('a','b'), -Verb:'runas', -Flag:($x)),
@@ -4481,9 +4590,15 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 			curRaw := p.src[start:p.pos]
 			if isUnquotedFlagHead(curRaw[:len(curRaw)-1]) && p.pos < len(p.src) &&
 				!strings.ContainsRune(" \t\r\n;|&)}", rune(p.src[p.pos])) {
+				valStart := p.pos
 				valW, valDef, valOK := p.scanArgumentElement(true)
 				deferred = append(deferred, valDef...)
-				text.WriteString(valW.Text)
+				if !dirty && valW.Text == p.src[valStart:p.pos] {
+					// Attached value is verbatim source; keep zero-copy slice.
+				} else {
+					materialize(valStart)
+					text.WriteString(valW.Text)
+				}
 				if !valW.Literal {
 					literal = false
 				}
@@ -4491,7 +4606,7 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 					substituted = true
 				}
 				return Word{
-					Text:        text.String(),
+					Text:        textResult(),
 					Raw:         p.src[start:p.pos],
 					Quoted:      false,
 					Literal:     literal,
@@ -4499,8 +4614,23 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 				}, deferred, valOK
 			}
 		default:
+			if c < utf8.RuneSelf {
+				if dirty {
+					text.WriteByte(c)
+				}
+				p.pos++
+				continue
+			}
 			r, w := utf8.DecodeRuneInString(p.src[p.pos:])
-			text.WriteRune(r)
+			if r == utf8.RuneError && w == 1 {
+				materialize(p.pos)
+				text.WriteRune(r)
+				p.pos++
+				continue
+			}
+			if dirty {
+				text.WriteString(p.src[p.pos : p.pos+w])
+			}
 			p.pos += w
 		}
 	}
@@ -4510,7 +4640,7 @@ func (p *psParser) scanSingleArgUnit() (Word, []psDeferredSpan, bool) {
 		quoted = false
 	}
 	return Word{
-		Text:        text.String(),
+		Text:        textResult(),
 		Raw:         raw,
 		Quoted:      quoted,
 		Literal:     literal,
@@ -5488,14 +5618,31 @@ var powershellSwitches = map[string]bool{
 	"verbose": true, "debug": true, "asbytestream": true,
 }
 
-func bindPSProviderOptions(canon string, args []Word) (named map[string]Word, positional []Word, ok bool) {
-	return bindPSOptions(canon, args, psProviderOptions[canon], nil)
+var psProviderOptionLists = buildPSOptionLists(psProviderOptions)
+
+func buildPSOptionLists(table map[string]string) map[string][]string {
+	out := make(map[string][]string, len(table))
+	for k, v := range table {
+		fields := strings.Fields(v)
+		opts := make([]string, 0, len(fields)+len(psProviderCommonOptions))
+		opts = append(opts, fields...)
+		opts = append(opts, psProviderCommonOptions...)
+		out[k] = opts
+	}
+	return out
 }
 
-// bindPSOptions keeps named values, switches and positional words separate. Each caller
-// supplies the vocabulary for the command it is inspecting.
-func bindPSOptions(canon string, args []Word, parameters string, extraSwitches map[string]bool) (named map[string]Word, positional []Word, ok bool) {
-	options := append(strings.Fields(parameters), psProviderCommonOptions...)
+func bindPSProviderOptions(canon string, args []Word) (named map[string]Word, positional []Word, ok bool) {
+	opts := psProviderOptionLists[canon]
+	if opts == nil {
+		opts = psProviderCommonOptions
+	}
+	return bindPSOptionsList(canon, args, opts, nil)
+}
+
+// bindPSOptionsList keeps named values, switches and positional words separate.
+// Each caller supplies the pre-split vocabulary for the command it is inspecting.
+func bindPSOptionsList(canon string, args []Word, options []string, extraSwitches map[string]bool) (named map[string]Word, positional []Word, ok bool) {
 	named = make(map[string]Word)
 	for i := 0; i < len(args); i++ {
 		w := args[i]

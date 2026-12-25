@@ -3,6 +3,7 @@ package hookbuild_test
 import (
 	"debug/buildinfo"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
+	"github.com/muehz/agentics/hooks/go/internal/hookutil/hookutiltest"
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
 
@@ -287,5 +289,160 @@ func TestBuildArgsMatchMakefile(t *testing.T) {
 	}
 	if got, exp := strings.Join(strings.Fields(strings.Join(hookbuild.BuildOpts, " ")+` -ldflags="$(LDFLAGS)"`), " "), want["BUILDOPTS"]; got != exp {
 		t.Errorf("BuildOpts render %q, but hooks/go/Makefile BUILDOPTS is %q", got, exp)
+	}
+}
+
+// goStub stands in for $(GO). It records its arguments and answers the two
+// cmd/sourcedigest calls the Makefile makes while it is parsed.
+const goStub = `printf '%s\n' "$*" >>calls
+case "$*" in
+"run ./cmd/sourcedigest") printf '%s' "$STUB_DIGEST" ;;
+"run ./cmd/sourcedigest --list") printf '%s' "$STUB_SOURCES" ;;
+esac
+`
+
+// dryRunMake runs `make -n` for goals on a copy of hooks/go/Makefile with
+// goStub as $(GO). It returns the combined output, how often make asked for the
+// digest and for the source list, and the exit error. The copy keeps a
+// guard regression from reaching the checkout's own binaries.
+func dryRunMake(t *testing.T, makeBin, shell, stubDigest, stubSources string, goals ...string) (out string, digests, lists int, err error) {
+	t.Helper()
+	makefile, readErr := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "go", "Makefile"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	dir := filepath.Join(t.TempDir(), "hooks", "go")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"Makefile": makefile, "stub.sh": []byte(goStub)} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(makeBin, append([]string{"-n", "GO=sh ./stub.sh"}, goals...)...)
+	cmd.Dir = dir
+	// A test started by `make test` inherits that make's flags and overrides.
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(name) {
+		case "PATH", "MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKELEVEL", "MAKEOVERRIDES", "MAKECMDGOALS":
+			continue
+		}
+		cmd.Env = append(cmd.Env, entry)
+	}
+	// make on Windows takes the first sh on PATH as its shell and falls back
+	// to cmd.exe, which cannot run the Makefile.
+	cmd.Env = append(cmd.Env,
+		"PATH="+filepath.Dir(shell)+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"STUB_DIGEST="+stubDigest, "STUB_SOURCES="+stubSources)
+	combined, err := cmd.CombinedOutput()
+	calls, readErr := os.ReadFile(filepath.Join(dir, "calls"))
+	if readErr != nil && !os.IsNotExist(readErr) {
+		t.Fatal(readErr)
+	}
+	for line := range strings.Lines(string(calls)) {
+		switch call := strings.TrimSpace(line); call {
+		case "run ./cmd/sourcedigest":
+			digests++
+		case "run ./cmd/sourcedigest --list":
+			lists++
+		default:
+			t.Errorf("make -n %q ran $(GO) %s", goals, call)
+		}
+	}
+	return string(combined), digests, lists, err
+}
+
+// TestMakefileGuardsLazyDigestEvaluation proves goals that build nothing skip
+// cmd/sourcedigest, verify asks only for the digest, and every other goal asks
+// for the digest and the source list exactly once. It also proves an empty
+// answer stops each goal that needs it, so no artifact gets an empty stamp.
+func TestMakefileGuardsLazyDigestEvaluation(t *testing.T) {
+	makeBin, err := exec.LookPath("make")
+	if err != nil {
+		t.Skip("make unavailable on this host")
+	}
+	shell := hookutiltest.RequireInterpreter(t, "sh")
+	const (
+		digest, sources = "0123456789abcdef", "Makefile"
+		noDigest        = "cmd/sourcedigest printed no digest;"
+		noSources       = "cmd/sourcedigest --list printed no files;"
+	)
+	for _, tc := range []struct {
+		name            string
+		goals           []string
+		digest, sources string
+		digests, lists  int
+		stop            string // the $(error) text that must end the run
+	}{
+		{"non-build", []string{"test", "mutation", "vet", "fmt", "bench", "bench-update", "bench-e2e", "clean"}, digest, sources, 0, 0, ""},
+		{"non-build without a digest", []string{"test"}, "", "", 0, 0, ""},
+		{"default", nil, digest, sources, 1, 1, ""},
+		{"build-all", []string{"build-all"}, digest, sources, 1, 1, ""},
+		{"one binary", []string{"../bin/agx-linux-amd64"}, digest, sources, 1, 1, ""},
+		{"mixed non-build and build", []string{"test", "build-all"}, digest, sources, 1, 1, ""},
+		{"verify", []string{"verify"}, digest, sources, 1, 0, ""},
+		{"mixed non-build and verify", []string{"vet", "verify"}, digest, sources, 1, 0, ""},
+		{"verify without sources", []string{"verify"}, digest, "", 1, 0, ""},
+		{"default without a digest", nil, "", sources, 1, 0, noDigest},
+		{"build-all without a digest", []string{"build-all"}, "", sources, 1, 0, noDigest},
+		{"verify without a digest", []string{"verify"}, "", sources, 1, 0, noDigest},
+		{"build-all without sources", []string{"build-all"}, digest, "", 1, 1, noSources},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out, digests, lists, err := dryRunMake(t, makeBin, shell, tc.digest, tc.sources, tc.goals...)
+			if digests != tc.digests || lists != tc.lists {
+				t.Errorf("make asked for the digest %d times and the source list %d times, want %d and %d", digests, lists, tc.digests, tc.lists)
+			}
+			if tc.stop != "" {
+				if err == nil || !strings.Contains(out, tc.stop) {
+					t.Errorf("make must stop with %q, got error %v and output:\n%s", tc.stop, err, out)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("make -n: %v\n%s", err, out)
+			}
+			if tc.digests > 0 && !strings.Contains(out, "agentics-src-"+tc.digest) {
+				t.Errorf("the recipes do not carry the stamp agentics-src-%s:\n%s", tc.digest, out)
+			}
+		})
+	}
+}
+
+func BenchmarkRebuildAll(b *testing.B) {
+	hooksDir := filepath.Join(hosttest.Checkout(b), "hooks", "go")
+	digest, err := hookprovenance.SourceDigest(hooksDir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	req := hookbuild.Request{
+		SourceDir: hooksDir,
+		GoBin:     "go",
+		OutDir:    b.TempDir(),
+		Digest:    digest,
+		Names:     hookbuild.ContractBinaries,
+		Launcher:  true,
+	}
+	// Warm the Go build cache before timing.
+	if _, err := hookbuild.Rebuild(req); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for range b.N {
+		res, err := hookbuild.Rebuild(req)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, target := range res.Targets {
+			if target.Err != nil {
+				b.Fatal(target.Err)
+			}
+		}
+		if res.Launcher == nil || res.Launcher.Err != nil {
+			b.Fatalf("launcher failed: %+v", res.Launcher)
+		}
 	}
 }

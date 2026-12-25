@@ -36,8 +36,11 @@ type threatReport struct {
 	diag                             io.Writer
 	mode                             guardmode.Mode
 	warning                          string // the unusable-mode warning, or ""
-	fields                           normalizedFields
+	fields                           *normalizedFields
 	redactor                         *shellwords.Redactor
+	redactorReady                    bool
+	parsed                           *shellwords.Result
+	scanBody                         string
 	scripts                          []shellwords.ScriptRecord
 	threats, blocking, fixedBlocking []threat
 	blockingKeys, adviceKeys         []settings.Key
@@ -47,9 +50,23 @@ type threatReport struct {
 
 // newThreatReport builds a report that reads workflow settings through source;
 // a nil source reads the settings files.
-func newThreatReport(diag io.Writer, mode guardmode.Mode, warning string, fields normalizedFields,
-	redactor *shellwords.Redactor, scripts []shellwords.ScriptRecord, source *settings.Source) *threatReport {
-	return &threatReport{diag: diag, mode: mode, warning: warning, fields: fields, redactor: redactor, scripts: scripts, source: source}
+func newThreatReport(diag io.Writer, mode guardmode.Mode, warning string, fields *normalizedFields,
+	redactor *shellwords.Redactor, scripts []shellwords.ScriptRecord, source *settings.Source) threatReport {
+	return threatReport{
+		diag: diag, mode: mode, warning: warning, fields: fields,
+		redactor: redactor, redactorReady: true, scripts: scripts, source: source,
+	}
+}
+
+// newLazyThreatReport builds a report whose script redactor is constructed on
+// demand when the first threat is reported, avoiding redactor setup on clean
+// invocations.
+func newLazyThreatReport(diag io.Writer, mode guardmode.Mode, warning string, fields *normalizedFields,
+	parsed *shellwords.Result, scanBody string, scripts []shellwords.ScriptRecord, source *settings.Source) threatReport {
+	return threatReport{
+		diag: diag, mode: mode, warning: warning, fields: fields,
+		parsed: parsed, scanBody: scanBody, scripts: scripts, source: source,
+	}
 }
 
 // reportMessage leads message with the unusable-mode warning when there is
@@ -100,6 +117,12 @@ func (r *threatReport) record(rl rule, match, suggestion, location string) {
 }
 
 func (r *threatReport) report(rl rule, match, suggestion string) {
+	if !r.redactorReady {
+		r.redactorReady = true
+		if r.parsed != nil && len(r.parsed.Scripts) > 0 {
+			r.redactor = shellwords.NewRedactor(*r.parsed, r.fields.command, r.scanBody)
+		}
+	}
 	shown, label, _ := r.redactor.Redact(match)
 	r.record(rl, shown, suggestion, label)
 }

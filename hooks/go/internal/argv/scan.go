@@ -158,6 +158,9 @@ type Scan struct {
 type Spec struct {
 	options []Option
 	byName  map[string]int
+	// byLower maps strings.ToLower(option.Name) to its index in options for
+	// O(1) FoldNames lookup without allocating on ASCII words.
+	byLower map[string]int
 	// letters maps a letter byte to its single-letter row's index plus one,
 	// so a cluster resolves each letter without building a name string.
 	letters *[256]int32
@@ -209,26 +212,26 @@ func (s Spec) With(traits ...Trait) Spec {
 		s.traits |= 1 << trait
 	}
 	if s.has(FoldNames) && s.folded == nil {
-		s.folded = foldedRows(s.options)
+		s.folded, s.byLower = foldedRows(s.options)
 	}
 	return s
 }
 
-func foldedRows(options []Option) []int {
+func foldedRows(options []Option) ([]int, map[string]int) {
 	folded := make([]int, 0, len(options))
-next:
+	byLower := make(map[string]int, len(options))
 	for i, option := range options {
-		for _, j := range folded {
-			if foldEqual(options[j].Name, option.Name) {
-				if options[j].Arity != option.Arity {
-					panic("argv: option rows that fold to one name with different arities: " + option.Name)
-				}
-				continue next
+		lower := strings.ToLower(option.Name)
+		if j, dup := byLower[lower]; dup {
+			if options[j].Arity != option.Arity {
+				panic("argv: option rows that fold to one name with different arities: " + option.Name)
 			}
+			continue
 		}
+		byLower[lower] = i
 		folded = append(folded, i)
 	}
-	return folded
+	return folded, byLower
 }
 
 func (s Spec) has(trait Trait) bool {
@@ -280,6 +283,27 @@ func (s Spec) lookup(name string) (option Option, exact, ok bool) {
 		return Option{}, false, false
 	}
 	if s.has(FoldNames) {
+		if len(name) <= 64 {
+			var buf [64]byte
+			ascii := true
+			for k := 0; k < len(name); k++ {
+				c := name[k]
+				if c >= utf8.RuneSelf {
+					ascii = false
+					break
+				}
+				if c >= 'A' && c <= 'Z' {
+					c += 'a' - 'A'
+				}
+				buf[k] = c
+			}
+			if ascii {
+				if i, found := s.byLower[string(buf[:len(name)])]; found {
+					return s.options[i], s.options[i].Name == name, true
+				}
+				return Option{}, false, false
+			}
+		}
 		for _, i := range s.folded {
 			if foldEqual(s.options[i].Name, name) {
 				return s.options[i], s.options[i].Name == name, true

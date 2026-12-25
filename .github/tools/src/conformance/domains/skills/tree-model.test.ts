@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { writeFile } from "../../testing/files.ts";
 import { git } from "../../testing/git-checkout.ts";
+import { canLinkDirectory, linkDirectory } from "../../testing/host.ts";
 import {
   contractFixtureMD,
   withSkillsRepo,
 } from "../../testing/skills-repo.ts";
+import { FAMILY as ARTIFACT_FAMILY } from "./artifacts.ts";
 import { assetFiles, seams, walkSkillText, withSeams } from "./files.ts";
+import {
+  cachedFrontmatter,
+  EVAL_FRONTMATTER_CLEAN_FAMILY,
+  EVAL_METADATA_FAMILY,
+  FRONTMATTER_FAMILY,
+  INLINE_FAMILY,
+} from "./frontmatter.ts";
 import { DOMAIN_FAMILIES, run } from "./index.ts";
 import { questionFormatRules } from "./question-format.ts";
 import { FLOW_STATE_PATH, RECORD_KEEPING_FILES } from "./record-keeping.ts";
@@ -500,4 +509,201 @@ test("a failed read retains the old visit prefix and fault for each family", (t)
       assert.equal(attempts, 2);
     },
   );
+});
+
+test("ancestor directory lstat caching avoids repeated ancestor stats while still catching ancestor and leaf symlinks", (t) => {
+  const root = fixture(t);
+  writeFile(root, "skills/alpha/references/a.md", "one");
+  writeFile(root, "skills/alpha/references/b.md", "two");
+  writeFile(root, "skills/alpha/references/c.md", "three");
+  const lstatCounts = new Map<string, number>();
+  const realLstat = seams.lstat;
+  withSeams(
+    {
+      lstat(file) {
+        const rel = path.relative(root, file).split(path.sep).join("/");
+        lstatCounts.set(rel, (lstatCounts.get(rel) ?? 0) + 1);
+        return realLstat(file);
+      },
+    },
+    () => {
+      const model = new SkillsTreeModel(root);
+      assert.equal(model.read("skills/alpha/references/a.md"), "one");
+      assert.equal(model.read("skills/alpha/references/b.md"), "two");
+      assert.equal(model.read("skills/alpha/references/c.md"), "three");
+      assert.equal(lstatCounts.get("skills"), 1);
+      assert.equal(lstatCounts.get("skills/alpha"), 1);
+      assert.equal(lstatCounts.get("skills/alpha/references"), 1);
+      assert.equal(lstatCounts.get("skills/alpha/references/a.md"), 1);
+      assert.equal(lstatCounts.get("skills/alpha/references/b.md"), 1);
+      assert.equal(lstatCounts.get("skills/alpha/references/c.md"), 1);
+      // Leaf size captured during lstat is reused by fileSize without another stat.
+      assert.equal(model.fileSize("skills/alpha/references/a.md"), 3);
+    },
+  );
+
+  // Ancestor symlinks and leaf symlinks are still refused.
+  if (canLinkDirectory()) {
+    const outside = fixture(t);
+    writeFileSync(path.join(outside, "escape.md"), "outside");
+    assert.ok(
+      linkDirectory(outside, path.join(root, "skills", "linked-dir")),
+      "link directory",
+    );
+    const linkModel = new SkillsTreeModel(root);
+    assert.throws(() => linkModel.read("skills/linked-dir/escape.md"), {
+      kind: "symlink",
+      message: "skills/linked-dir: passes through a link",
+    });
+    const leafLink = path.join(root, "skills", "alpha", "leaf-link.md");
+    try {
+      symlinkSync(path.join(outside, "escape.md"), leafLink, "file");
+      assert.throws(() => linkModel.readVerified("skills/alpha/leaf-link.md"), {
+        kind: "symlink",
+        message: "skills/alpha/leaf-link.md: passes through a link",
+      });
+    } catch {
+      // File symlinks may be disallowed without Developer Mode; directory link already covered above.
+    }
+  }
+});
+
+test("cachedFrontmatter reuses one parsed YAML mapping across families and INLINE_FAMILY walks once", async () => {
+  await withSkillsRepo(async (root) => {
+    const model = new SkillsTreeModel(root);
+    const first = cachedFrontmatter(model, "skills/docs/SKILL.md");
+    const second = cachedFrontmatter(model, "skills/docs/SKILL.md");
+    assert.equal(first.kind, "ok");
+    assert.strictEqual(first, second);
+
+    const readCounts = new Map<string, number>();
+    const dirCounts = new Map<string, number>();
+    const realRead = seams.readFile;
+    const realReadDir = seams.readDir;
+    await withSeams(
+      {
+        readFile(file) {
+          const rel = path.relative(root, file).split(path.sep).join("/");
+          readCounts.set(rel, (readCounts.get(rel) ?? 0) + 1);
+          return realRead(file);
+        },
+        readDir(dir) {
+          const rel = path.relative(root, dir).split(path.sep).join("/") || ".";
+          dirCounts.set(rel, (dirCounts.get(rel) ?? 0) + 1);
+          return realReadDir(dir);
+        },
+      },
+      async () => {
+        const result = await run(
+          root,
+          {
+            short: false,
+            fast: false,
+            env: process.env,
+            diagnostics: () => {},
+          },
+          {
+            families: [
+              INLINE_FAMILY,
+              FRONTMATTER_FAMILY,
+              EVAL_METADATA_FAMILY,
+              EVAL_FRONTMATTER_CLEAN_FAMILY,
+              ARTIFACT_FAMILY,
+            ],
+          },
+        );
+        assert.deepEqual(result, { failures: [] });
+        assert.equal(dirCounts.get("."), 1);
+        assert.equal(readCounts.get("skills/docs/SKILL.md"), 1);
+      },
+    );
+  });
+});
+
+test("sharedFiles reuses verified regular text and byte sizes while respecting seams and symlink refusal", async (t) => {
+  const root = fixture(t);
+  const content = "hello \u2014 world\n";
+  writeFile(root, skill, content);
+  const full = path.join(root, ...skill.split("/"));
+  const shared = new Map([
+    [full, { text: content, bytes: Buffer.byteLength(content, "utf8") }],
+  ]);
+
+  const model = new SkillsTreeModel(root, proseLines, shared);
+  assert.equal(model.read(skill), content);
+  assert.equal(model.fileSize(skill), Buffer.byteLength(content, "utf8"));
+  await model.preloadFiles([skill, "skills/missing/SKILL.md"]);
+  assert.throws(() => model.read("skills/missing/SKILL.md"), {
+    kind: "missing",
+  });
+
+  // When seams override readFile, sharedFiles is bypassed so mocked seams still observe reads.
+  let seamReads = 0;
+  withSeams(
+    {
+      readFile() {
+        seamReads += 1;
+        return "from-seam";
+      },
+    },
+    () => {
+      const seamed = new SkillsTreeModel(root, proseLines, shared);
+      assert.equal(seamed.read(skill), "from-seam");
+      assert.equal(seamReads, 1);
+    },
+  );
+});
+
+test("preloadFiles caches regular files via opened descriptors while refusing directories and symlinks", async (t) => {
+  const root = fixture(t);
+  const outside = fixture(t);
+  writeFile(root, skill, "original\n");
+  writeFile(outside, "secret.md", "outside-secret\n");
+
+  const targets = [skill, "skills/alpha", "skills/missing/SKILL.md"];
+  let hasDirLink = false;
+  let hasFileLink = false;
+  if (canLinkDirectory()) {
+    hasDirLink =
+      linkDirectory(outside, path.join(root, "skills", "linked-dir")) !==
+      undefined;
+    if (hasDirLink) targets.push("skills/linked-dir/secret.md");
+  }
+  const leafLink = path.join(root, "skills", "alpha", "leaf-link.md");
+  try {
+    symlinkSync(path.join(outside, "secret.md"), leafLink, "file");
+    hasFileLink = true;
+    targets.push("skills/alpha/leaf-link.md");
+  } catch {
+    // File symlinks may require Developer Mode on Windows; directory link and directory checks still run.
+  }
+
+  const model = new SkillsTreeModel(root);
+  await model.preloadFiles(targets);
+
+  // On Windows, preloadFiles populated the physical cache; verify by mutating disk before read.
+  writeFile(root, skill, "mutated-after-preload\n");
+  assert.equal(
+    model.read(skill),
+    process.platform === "win32" ? "original\n" : "mutated-after-preload\n",
+  );
+  // Directory and missing entries were not cached as regular files.
+  assert.throws(() => model.read("skills/alpha"), { name: "RepoFileError" });
+  assert.throws(() => model.read("skills/missing/SKILL.md"), {
+    kind: "missing",
+  });
+  // Symlinks still fail closed even after preloadFiles saw their paths.
+  if (hasDirLink) {
+    assert.throws(() => model.read("skills/linked-dir/secret.md"), {
+      kind: "symlink",
+      message: "skills/linked-dir: passes through a link",
+    });
+  }
+  if (hasFileLink) {
+    assert.throws(() => model.read("skills/alpha/leaf-link.md"), {
+      kind: "symlink",
+      message: "skills/alpha/leaf-link.md: passes through a link",
+    });
+    assert.equal(model.fileSize("skills/alpha/leaf-link.md"), undefined);
+  }
 });

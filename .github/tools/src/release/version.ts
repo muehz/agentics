@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { VERSIONED_PLUGIN_MANIFESTS } from "../plugin-manifests.ts";
 import { FileError, fileErrorOf, writeFile } from "./files.ts";
 import { describeExit, runGit, succeeded } from "./github.ts";
+import type { Env } from "./io.ts";
 
 export type Version = {
   readonly major: bigint;
@@ -343,16 +344,82 @@ export function readSnapshot(root: string): Snapshot {
   return snapshotOf(readValues(root));
 }
 
-// The same read from an immutable commit, through `git show`.
-export async function readSnapshotAt(
+export type BatchBlobResult =
+  { ok: true; data: Buffer } | { ok: false; missing: boolean };
+
+const BATCH_HEADER = /^[0-9a-f]{40,64} (blob|tree|commit|tag) (0|[1-9]\d*)$/;
+
+// Reads multiple Git blobs in one `git cat-file --batch` invocation without
+// textconv. Returns undefined when git fails or the stream cannot be parsed so
+// callers can fall back to individual reads with their exact diagnostics.
+export async function readBlobsBatch(
+  root: string,
+  specs: readonly string[],
+  env?: Env,
+): Promise<BatchBlobResult[] | undefined> {
+  if (specs.length === 0) return [];
+  for (const spec of specs) {
+    if (/[\r\n\0]/.test(spec)) return undefined;
+  }
+  const result = await runGit(root, ["cat-file", "--batch"], {
+    env,
+    input: `${specs.join("\n")}\n`,
+  });
+  if (!succeeded(result)) return undefined;
+  const buf = result.stdout;
+  const results: BatchBlobResult[] = [];
+  let offset = 0;
+  for (let i = 0; i < specs.length; i++) {
+    if (offset >= buf.length) return undefined;
+    const nl = buf.indexOf(0x0a, offset);
+    if (nl === -1) return undefined;
+    const header = buf.toString("utf8", offset, nl);
+    offset = nl + 1;
+    const match = BATCH_HEADER.exec(header);
+    if (!match) {
+      if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
+        results.push({ ok: false, missing: true });
+        continue;
+      }
+      return undefined;
+    }
+    const type = match[1]!;
+    const size = Number(match[2]!);
+    if (
+      !Number.isSafeInteger(size) ||
+      offset + size >= buf.length ||
+      buf[offset + size] !== 0x0a
+    ) {
+      return undefined;
+    }
+    if (type === "blob") {
+      results.push({ ok: true, data: buf.subarray(offset, offset + size) });
+    } else {
+      results.push({ ok: false, missing: false });
+    }
+    offset += size + 1;
+  }
+  return offset === buf.length ? results : undefined;
+}
+
+async function readOutcomesAt(
   root: string,
   commit: string,
-): Promise<Snapshot> {
-  if (!FULL_SHA.test(commit)) {
-    throw new Error(`invalid commit SHA: ${JSON.stringify(commit)}`);
-  }
+  prefetched?: readonly BatchBlobResult[],
+): Promise<Outcome[]> {
+  const batch =
+    prefetched ??
+    (await readBlobsBatch(
+      root,
+      MANIFESTS.map(({ path }) => `${commit}:${path}`),
+    ));
   const outcomes: Outcome[] = [];
-  for (const { path } of MANIFESTS) {
+  for (const [index, { path }] of MANIFESTS.entries()) {
+    const entry = batch?.[index];
+    if (entry?.ok) {
+      outcomes.push({ data: entry.data });
+      continue;
+    }
     const result = await runGit(root, ["show", `${commit}:${path}`]);
     outcomes.push(
       succeeded(result)
@@ -363,7 +430,19 @@ export async function readSnapshotAt(
           },
     );
   }
-  return snapshotOf(evaluate(outcomes));
+  return outcomes;
+}
+
+// The same read from an immutable commit, batched through `git cat-file --batch`
+// with per-entry fallback to `git show` for exact failure diagnostics.
+export async function readSnapshotAt(
+  root: string,
+  commit: string,
+): Promise<Snapshot> {
+  if (!FULL_SHA.test(commit)) {
+    throw new Error(`invalid commit SHA: ${JSON.stringify(commit)}`);
+  }
+  return snapshotOf(evaluate(await readOutcomesAt(root, commit)));
 }
 
 // A "version" member with any JSON white space around its colon; group 1 is the
@@ -561,15 +640,48 @@ export async function verifyReleaseCommit(
   parent: string,
   commit: string,
 ): Promise<Version> {
+  if (!FULL_SHA.test(parent)) {
+    throw new Error(`parent: invalid commit SHA: ${JSON.stringify(parent)}`);
+  }
+  if (!FULL_SHA.test(commit)) {
+    try {
+      await readSnapshotAt(root, parent);
+    } catch (error) {
+      throw new Error(`parent: ${(error as Error).message}`);
+    }
+    throw new Error(
+      `release commit: invalid commit SHA: ${JSON.stringify(commit)}`,
+    );
+  }
+
+  const count = MANIFESTS.length;
+  const specs = [
+    ...MANIFESTS.map(({ path }) => `${parent}:${path}`),
+    ...MANIFESTS.map(({ path }) => `${commit}:${path}`),
+  ];
+  // Read all ten blobs in one batch concurrently with diff-tree, capturing any
+  // diff-tree error so snapshot and version checks still report first.
+  const [batch, changedError] = await Promise.all([
+    readBlobsBatch(root, specs),
+    checkChangedEntries(root, parent, commit).then(
+      () => undefined,
+      (error: unknown) => error,
+    ),
+  ]);
+
   let before: Snapshot;
+  let parentOutcomes: Outcome[];
   try {
-    before = await readSnapshotAt(root, parent);
+    parentOutcomes = await readOutcomesAt(root, parent, batch?.slice(0, count));
+    before = snapshotOf(evaluate(parentOutcomes));
   } catch (error) {
     throw new Error(`parent: ${(error as Error).message}`);
   }
   let after: Snapshot;
+  let commitOutcomes: Outcome[];
   try {
-    after = await readSnapshotAt(root, commit);
+    commitOutcomes = await readOutcomesAt(root, commit, batch?.slice(count));
+    after = snapshotOf(evaluate(commitOutcomes));
   } catch (error) {
     throw new Error(`release commit: ${(error as Error).message}`);
   }
@@ -578,11 +690,17 @@ export async function verifyReleaseCommit(
       `release commit version ${formatVersion(after.version)} is not greater than parent version ${formatVersion(before.version)}`,
     );
   }
-  await checkChangedEntries(root, parent, commit);
+  if (changedError !== undefined) throw changedError;
 
-  for (const { path } of MANIFESTS) {
-    const parentBytes = await blobAt(root, parent, path);
-    const commitBytes = await blobAt(root, commit, path);
+  for (const [index, { path }] of MANIFESTS.entries()) {
+    const parentBatch = batch?.[index];
+    const commitBatch = batch?.[count + index];
+    const parentBytes = parentBatch?.ok
+      ? parentBatch.data
+      : await blobAt(root, parent, path);
+    const commitBytes = commitBatch?.ok
+      ? commitBatch.data
+      : await blobAt(root, commit, path);
     const expected = rewriteVersion(path, parentBytes, before.raw, after.raw);
     if (!expected.equals(commitBytes)) {
       throw new Error(`${path} changes more than the version field`);
