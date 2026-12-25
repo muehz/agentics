@@ -505,6 +505,12 @@ async function runNodeTest(
     : undefined;
 
   const normalizedFiles = files.map((file) => path.normalize(file));
+  // run() collects into its own NODE_V8_COVERAGE directory, but a test process
+  // given an env that still names an outer run's directory writes there instead.
+  if (coveragePath !== undefined) {
+    env = { ...env };
+    delete env.NODE_V8_COVERAGE;
+  }
   const stream = runTests({
     files: normalizedFiles.length > 0 ? normalizedFiles : undefined,
     concurrency: limit,
