@@ -603,8 +603,12 @@ test("negative: only a case with a sixth conversation is reported as crowded", (
     Array.from({ length: count }, () => ["%% independent", ...turn("Go.")]);
   const input = [
     "%% scenario happy",
-    ...["%% case", "### Five", ...conversations(5).flat()],
-    ...["%% case", "### Six", ...conversations(6).flat()],
+    "%% case",
+    "### Five",
+    ...conversations(5).flat(),
+    "%% case",
+    "### Six",
+    ...conversations(6).flat(),
   ];
   const cases = bankCases(
     "## happy\n\n### Five\n\n### Six\n",
@@ -1378,8 +1382,11 @@ const cachingCases: [string, LiveCase, string[]][] = [
   [
     "split into two sessions",
     cachingCase(
-      ...["%% independent", ...cachingWish, ...cachingPush],
-      ...["%% independent", ...cachingDetails],
+      "%% independent",
+      ...cachingWish,
+      ...cachingPush,
+      "%% independent",
+      ...cachingDetails,
     ),
     ["2 sessions instead of 1"],
   ],
