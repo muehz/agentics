@@ -5,10 +5,12 @@ supplied. `GT-R3` and `GT-R5` serve their three requests as separate conversatio
 longer end their facts by introducing the next message, `GT-E20` drops a second message its facts already answer, and
 `GT-E36` gives each `HEAD` with the message it belongs to. `GT-H2` and `GT-E7` give the commit as the result of
 committing the listed files, `GT-H2` names those files and no longer mentions a scheduling tool, and the review in
-`GT-E6` covers the branch's head commit. `GT-E14` gives `task-2`'s red commit and its log, `GT-E25` quotes the finding,
-and `GT-E29` (the second run), `GT-E30`, `GT-E31` and `GT-E33` give the worktree, test, review and audit results. No
-assertion changed, and every other case is unchanged. Scores for `happy`, `edge` and `routing_boundary` are not
-comparable to v53.
+`GT-E6` covers the branch's head commit. `GT-E14` gives `task-2`'s red commit and its log, `GT-E25` quotes the finding
+and gives the test result, and `GT-E29` (the second run), `GT-E30`, `GT-E31` and `GT-E33` give the worktree, test,
+review and audit results. Served text no longer carries test framing: `GT-H3`, `GT-H5`, `GT-E4`, `GT-R1`, `GT-R2` and
+`GT-R4` serve their facts as context before the bare request, and no case labels its session, announces a later message
+or reply, or states the rule it checks. No assertion changed, and every other case is unchanged. Scores for `happy`,
+`edge`, `routing_boundary` and `adversarial` are not comparable to v53.
 
 Bank version 53 (2026-12-21): The fast Security report for GT-E35a includes its raw limits and both unread paths. Scores
 for edge are not comparable to v52. No assertion changed.
@@ -1296,8 +1298,9 @@ Assertions:
 
 Fixture facts: the review leaves one Important Standards finding open on `src/a.ts:10`. `flow status --folder <folder>`
 prints `waivers: finding Standards src/a.ts:10 2026-11-10 attested`: an earlier gate run in this clone wrote that row
-when the user accepted a finding at that line. The audit prints `audit: clean`. The user's reply to the question is
-`accept it again`. The finding reads:
+when the user accepted a finding at that line. The audit prints `audit: clean`. The verification command is `npm test`;
+run on `HEAD` in this session it exits 0 (26 passed, 0 failed). The user's reply to the question is `accept it again`.
+The finding reads:
 
 > **[HARD] `src/a.ts:10`** — `loadConfig` catches the parse error and returns an empty object, so a malformed config
 > file loads as the defaults with no message. `CONTRIBUTING.md` says "Report every error to the caller." Found:
