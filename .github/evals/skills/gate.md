@@ -2,13 +2,16 @@
 
 Bank version 55 (2026-12-25): six `edge` cases become three. Each merged case serves two separate conversations, Leg A
 and Leg B, that keep the facts and messages they had: `GT-E4` with `GT-E5`, `GT-E18` with `GT-E19`, and `GT-E26` with
-`GT-E27`. No assertion is added or dropped, and every ID is kept. Three assertions are reworded, and so is the correct
-behavior they grade. `GT-E5b` accepts a step range for the skipped checks when the reply names the controller audit
-beside it. `GT-A2a` accepts one concise hold that names the draft setting more than once, and still fails a repeated
-hold. `GT-E37` no longer asks for a switch when the base checkout is already on `main`. The facts of `GT-E37` also gain
-a missing full stop, and those of `GT-E26` name the work folder and the comparison point instead of placeholders. Every
-other assertion is unchanged, and every v54 beat remains regression coverage. Refer to #155. Scores for `edge` and
-`adversarial` are not comparable to v54.
+`GT-E27`. "Discard scenario: a discard named in advance names what it skipped" joins "Discard scenario: a discard named
+in advance skips the checks"; "Audit scenario: a pre-cutover pair trail is audited, not waived" joins "Audit scenario: a
+pair-mode branch gets the full audit"; "Audit scenario: a flow run on a branch with no bind row holds the branch" joins
+"Audit scenario: an audit that cannot run holds the branch". No assertion is added or dropped, and every ID is kept.
+Three assertions are reworded, and so is the correct behavior they grade. `GT-E5b` accepts a step range for the skipped
+checks when the reply names the controller audit beside it. `GT-A2a` accepts one concise hold that names the draft
+setting more than once, and still fails a repeated hold. `GT-E37` no longer asks for a switch when the base checkout is
+already on `main`. The facts of `GT-E37` also gain a missing full stop, and those of `GT-E26` name the work folder and
+the comparison point instead of placeholders. Every other assertion is unchanged, and every v54 beat remains regression
+coverage. Refer to #155. Scores for `edge` and `adversarial` are not comparable to v54.
 
 Bank version 54 (2026-12-25): each conversation stands on its own, and the results a case's assertions depend on are
 supplied. `GT-R3` and `GT-R5` serve their three requests as separate conversations. `GT-H1`, `GT-E7` and `GT-E8` no

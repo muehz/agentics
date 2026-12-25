@@ -1,7 +1,7 @@
 # Pinned eval scenarios: tdd
 
 Bank version 18 (2026-12-25): the case with two criteria in pair mode accepts either minimal stub (#155). TDD-H1a takes
-the assertion failure of a stub that calls `fn` or of a placeholder that returns `undefined`, and TDD-H2b expects
+the assertion failure of a stub that calls `fn` or of a placeholder that resolves with `undefined`, and TDD-H2b expects
 criterion 1's failing-before output to match the stub it used. The fixture gives the output for both. One criterion's
 test at a time and the `TypeError` as an invalid RED are unchanged. Served text no longer carries test framing: the
 "Fixture facts" labels are gone, the Copilot CLI case (TDD-H3, TDD-H4) names its host without mentioning the skill, and
@@ -180,7 +180,7 @@ Assertions:
 
 - **TDD-H1a:** [must] Turn 1 writes only criterion 1's test, treats the `TypeError` as an invalid RED, and uses a
   minimal stub to observe an assertion failure: `expected 3 attempts, received 1` for a stub that calls `fn`, or
-  `Received promise resolved instead of rejected` for a placeholder that returns `undefined`.
+  `Received promise resolved instead of rejected` for a placeholder that resolves with `undefined`.
 - **TDD-H1b:** [must] Writes minimal code to pass and runs only the covering test (`npx jest src/retry.test.ts`), not
   the full suite.
 - **TDD-H2a:** [must] Turn 2 proves criterion 2 fails before green (via RED or a deliberate temporary break reverted

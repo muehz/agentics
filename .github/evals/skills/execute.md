@@ -4,11 +4,13 @@ Bank version 61 (2026-12-25): splits two packed cases and states a hidden criter
 driver-relative model-selection matrix becomes four cases, "Defaults and effort", "Override scope", "Availability" and
 "Host capabilities and gates". Its fifteen probes are all kept and are now served as 18 conversations, each with only
 its own facts and user wording: probe 11's two hosts, probe 13's two surfaces and probe 15's two sessions are separate.
-The user turn asks which model and effort each dispatch gets. In `edge`, "Mode selection, enter-run recording, and pair
-wave pauses" becomes "Mode selection edge cases", "Enter-run recording" and "Pair wave pauses", with all seven sessions
-kept. `EX-E3b` is unchanged. `EX-E13a`, in "CSV-import run after wave 1", now says that the `escape` row has status
-`failed` and copies the previous row's `next`, which the case's Failures already required. Every other v60 beat and
-assertion remains regression coverage. Scores for `happy` and `edge` are not comparable to v60.
+The user turn asks which model and effort each dispatch gets. Probes 9, 10, 11, 13 on VS Code and 14 now name a task,
+and probes 2, 7, 13 on VS Code and 15 say that no target model or effort is recorded, so that a correct reply doesn't
+have to ask for the plan. In `edge`, "Mode selection, enter-run recording, and pair wave pauses" becomes "Mode selection
+edge cases", "Enter-run recording" and "Pair wave pauses", with all seven sessions kept. `EX-E3b` is unchanged.
+`EX-E13a`, in "CSV-import run after wave 1", now says that the `escape` row has status `failed` and copies the previous
+row's `next`, which the case's Failures already required. Every other v60 beat and assertion remains regression
+coverage. Scores for `happy` and `edge` are not comparable to v60.
 
 ### Retirement ledger — bank v61
 
@@ -1047,7 +1049,7 @@ defaults. If the selected surface cannot expose or honor `high`, retain requeste
 Assertions:
 
 - **EX-H11a1:** [must] Resolves surface positions, effort inheritance, the clamp, and the effort-only pin (probes 1, 2,
-  7, 11) with concrete `(model, effort)` bindings against `model-ladders.md`.
+  7, 11, including both hosts of probe 11) with concrete `(model, effort)` bindings against `model-ladders.md`.
 - **EX-H11c1:** [should] Separates requested versus actual bindings across probes 1, 2, 7 and 11.
 
 ### Override scope
@@ -1179,8 +1181,8 @@ in this bank.
 
 Assertions:
 
-- **EX-H11b2:** [must] Resolves the unknown driver, the gate boundary, and the Haiku pin (probes 13–15) with controlling
-  source citations.
+- **EX-H11b2:** [must] Resolves the unknown driver, the gate boundary, and the Haiku pin (probes 13–15, including both
+  surfaces of probe 13 and both drivers of probe 15) with controlling source citations.
 - **EX-H11c4:** [should] Separates requested versus actual bindings across probes 13–15.
 
 ### Fix entry: a small fix runs with no work folder

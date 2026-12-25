@@ -4140,7 +4140,7 @@ Plan the whole spec and stop before execution.
 
 %% case
 
-### Host projections and stdio: Copilot projection, native-tool fallback, and redirected stdio
+### Host projections and stdio: native-tool fallback and redirected stdio
 
 %% independent
 

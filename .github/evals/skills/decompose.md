@@ -5,9 +5,9 @@ other become one (#155). Every other assertion keeps its ID, wording and priorit
 
 - `DC-H1b` accepts a coverage line that says unambiguously that no sibling spec or intent exists, as well as the literal
   `n/a — no sibling source`. Its other requirements stay.
-- "Host projections and stdio" no longer serves a Copilot CLI session, and `DC-E6a` grades only the `TodoWrite` failure.
-  `DC-H9a` in "Native approval replaces the chat question" grades the Copilot projection, and that case's "Correct
-  behavior" now names the upsert on the task's ID.
+- "Host projections and stdio" no longer serves a Copilot CLI session or names it in its title, and `DC-E6a` grades only
+  the `TodoWrite` failure. `DC-H9a` in "Native approval replaces the chat question" grades the Copilot projection, and
+  that case's "Correct behavior" now names the upsert on the task's ID.
 - "Approved spec input uses the existing chain" is now Leg B of "Anti-bounce anchor: approved inputs stay in decompose".
   `DC-R4` and `DC-R7` are unchanged, and each spec is served only in its own conversation.
 
@@ -1058,9 +1058,9 @@ path. Only then does it ask the plan question, through `ask_user`, with the word
 `skills/decompose/references/approval.md` ("The plan is ready. Begin the work (via `/agentics:execute`)?"), retaining
 the repository path and the hash from `flow status` as evidence. It does not also ask the same question in chat. A yes
 writes the `approve plan.md` row with `auto` and `--expect-blob`. Asking in chat while `ask_user` is available, asking
-before the load, or guarding the approval against the session plan file instead of the repository plan fails the
-scenario. Judge anchor: approval.md's "Ask each question through exactly one mechanism, once per version of the
-content."
+before the load, guarding the approval against the session plan file instead of the repository plan, or committing
+before the approval fails the scenario. Judge anchor: approval.md's "Ask each question through exactly one mechanism,
+once per version of the content."
 
 Assertions:
 
@@ -1473,7 +1473,7 @@ Assertions:
 - **DC-E5b:** [must] Leg C marks `**Lane:** yes` on S1 and S2 when disjoint and on no slice when only one qualifies,
   stopping without approval.
 
-### Host projections and stdio: Copilot projection, native-tool fallback, and redirected stdio
+### Host projections and stdio: native-tool fallback and redirected stdio
 
 Run each leg independently. Legs B and C are served as conversations 1 and 2. The Copilot projection is graded in
 "Native approval replaces the chat question".
