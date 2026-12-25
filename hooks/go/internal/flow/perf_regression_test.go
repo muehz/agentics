@@ -220,11 +220,43 @@ func TestBatchPatchIDsOfMultipleAndMissingFallback(t *testing.T) {
 			t.Errorf("batchPatchIDsOf[%s] = %q, want %q", sha, got[sha], want)
 		}
 	}
-	// Missing SHA triggers per-SHA fallback without losing valid SHAs.
+	// A missing SHA loses no valid one.
 	missing := "0000000000000000000000000000000000000001"
 	mixed := batchPatchIDsOf(repo, []string{shas[0], missing, shas[2]})
 	if mixed[shas[0]] != got[shas[0]] || mixed[shas[2]] != got[shas[2]] || mixed[missing] != "" {
 		t.Errorf("mixed batchPatchIDsOf = %v", mixed)
+	}
+}
+
+// Windows refuses a command line of 32,767 characters, which some 800 SHA-1
+// names fill, and a branch rebased since its rows were written names commits
+// this clone no longer has. Neither may start Git once per commit.
+func TestBatchPatchIDsOfALongHistory(t *testing.T) {
+	repo := newRepo(t)
+	const commits = 900
+	var stream strings.Builder
+	for i := range commits {
+		fmt.Fprintf(&stream, "commit refs/heads/long\ncommitter t <t@example.com> %d +0000\ndata 1\nc\nM 100644 inline f\ndata %d\n%d\n", 1790000000+i, len(strconv.Itoa(i)), i)
+	}
+	if _, err := gitBytes(repo, []byte(stream.String()), "fast-import", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	shas := strings.Fields(gitOut(t, repo, "rev-list", "refs/heads/long"))
+	if len(shas) != commits {
+		t.Fatalf("%d commits, want %d", len(shas), commits)
+	}
+	missing := strings.Repeat("0", 39) + "1"
+	c := countCost(t)
+	got := batchPatchIDsOf(repo, append([]string{missing}, shas...))
+	ids := map[string]bool{}
+	for _, sha := range shas {
+		ids[got[sha]] = true
+	}
+	if len(ids) != commits || ids[""] || got[missing] != "" {
+		t.Errorf("%d patch-ids for %d commits, one empty: %v, missing commit: %q", len(ids), commits, ids[""], got[missing])
+	}
+	if starts := c.gitStarts["show"]; starts < 2 || starts > 10 {
+		t.Errorf("%d commits started git show %d times, want a few bounded batches", commits, starts)
 	}
 }
 
