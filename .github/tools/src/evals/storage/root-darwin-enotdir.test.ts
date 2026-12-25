@@ -8,10 +8,13 @@ import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
 import { walkConfigurationInput } from "../packet/controlled-input.ts";
 import { openRoot } from "./root.ts";
 
-// This selects error policy, not native Darwin qualification. Short ordinary
-// paths keep native filesystem operations independent of descriptor aliases.
+// This selects error policy, not native Darwin qualification. When the emulated
+// policy differs from the host platform, descriptor-alias verification falls back
+// to the logical path; on the matching native platform, directory enumeration uses
+// the verified descriptor alias.
 for (const policy of ["darwin", "linux"] as const) {
   test(`Root regular-file enumeration and controlled walk under ${policy} policy emulation`, async (t) => {
+    const hostPlatform = process.platform;
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
     const base = await fs.mkdtemp(
       path.join(os.tmpdir(), "agentics-darwin-enotdir-"),
@@ -95,8 +98,7 @@ for (const policy of ["darwin", "linux"] as const) {
             );
           } finally {
             assert.equal(nativeFailures.length, failuresBefore + 1);
-            assert.deepEqual(
-              enumerationPaths,
+            const expectedLogical =
               scenario === "direct"
                 ? [path.join(resolved, "a", "b", "file")]
                 : [
@@ -104,8 +106,22 @@ for (const policy of ["darwin", "linux"] as const) {
                     path.join(resolved, "a"),
                     path.join(resolved, "a", "b"),
                     path.join(resolved, "a", "b", "file"),
-                  ],
-            );
+                  ];
+            if (policy !== hostPlatform) {
+              assert.deepEqual(enumerationPaths, expectedLogical);
+            } else {
+              assert.equal(enumerationPaths.length, expectedLogical.length);
+              for (let i = 0; i < enumerationPaths.length; i++) {
+                const isRegularFileTail = i === enumerationPaths.length - 1;
+                if (hostPlatform === "linux") {
+                  assert.match(enumerationPaths[i]!, /^\/proc\/self\/fd\/\d+$/);
+                } else if (hostPlatform === "darwin" && !isRegularFileTail) {
+                  assert.match(enumerationPaths[i]!, /^\/\.vol\/\d+\/\d+$/);
+                } else {
+                  assert.equal(enumerationPaths[i], expectedLogical[i]);
+                }
+              }
+            }
             assert.equal(
               handles.size,
               1,
