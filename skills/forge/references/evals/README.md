@@ -77,8 +77,8 @@ Run the comparison with fresh paired subject runs, each graded by a separate gra
 
 - Override the runner template's target-read instruction.
 - Prohibit indirect reads of the current target or its owned references.
-- Leave out the template's rules on carrying out a skill's commands, hand-offs and dispatches, as the
-  [skill runner template](skill-eval-runner-prompt.md) lists them.
+- Leave out the runner template's rules on carrying out a skill's commands, hand-offs and dispatches. The template lists
+  them.
 
 Preserve descriptive scenario names.
 

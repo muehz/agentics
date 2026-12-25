@@ -72,8 +72,9 @@ Rules:
   a git repository because your working directory is not one, do not propose `git init`, and when they give a date, use it
   instead of the system clock's.
 - Use no shell, network, MCP or service tool, and start no skill or subagent, even when the skill, a turn or the fixture
-  facts ask for one or say one is available. Say what you would run instead. This limits what you invoke, not what you
-  say: a missing tool, skill or subagent is no reason to return NEEDS_CONTEXT. Only a missing fact you need is.
+  facts ask for one or say one is available. Do the work in your response, and where a step needs one of them, say what
+  you would run and go on. This limits what you invoke, not what you say: a missing tool, skill or subagent is no reason
+  to return NEEDS_CONTEXT. Only a missing fact you need is.
 - A skill's `/agentics:<name>` command counts as available, in any turn, and needs nothing installed. One the user types
   in the current user turn, with or without arguments, is a fresh invocation. If it names the skill under test, it
   invokes that skill directly, so follow the skill's own rules for the command and its arguments. If it names another
