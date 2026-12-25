@@ -170,7 +170,7 @@ func readFile(path string, max int, h readHooks) shellwords.ScriptRead {
 		return refusal
 	}
 	if before.Size() > int64(max) {
-		head, err := io.ReadAll(io.LimitReader(f, headerPeekBytes))
+		head, err := readBounded(f, headerPeekBytes, headerPeekBytes)
 		if err != nil {
 			return refuse(path, shellwords.RuleUnreadable, "read failed")
 		}
@@ -187,7 +187,7 @@ func readFile(path string, max int, h readHooks) shellwords.ScriptRead {
 			Header:   inspectHeader(head),
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	data, err := readBounded(f, before.Size(), max+1)
 	if err != nil {
 		return refuse(path, shellwords.RuleUnreadable, "read failed")
 	}
@@ -252,7 +252,7 @@ func peekSymlinkHeader(path string, h readHooks) (shellwords.ScriptHeader, bool,
 		}
 		return shellwords.ScriptHeader{}, false, nil
 	}
-	head, err := io.ReadAll(io.LimitReader(f, headerPeekBytes))
+	head, err := readBounded(f, headerPeekBytes, headerPeekBytes)
 	if err != nil {
 		return shellwords.ScriptHeader{}, false, nil
 	}
@@ -263,4 +263,36 @@ func peekSymlinkHeader(path string, h readHooks) (shellwords.ScriptHeader, bool,
 		return shellwords.ScriptHeader{}, false, nil
 	}
 	return inspectHeader(head), true, nil
+}
+
+// readBounded reads up to limit bytes from f using hint (typically the stat size)
+// only to size the initial buffer. It never trusts hint as an upper bound and
+// always reads until EOF or limit bytes have been collected.
+func readBounded(f *os.File, hint int64, limit int) ([]byte, error) {
+	capHint := limit
+	if hint >= 0 && hint+1 < int64(capHint) {
+		capHint = int(hint) + 1
+	}
+	if capHint < 64 {
+		capHint = 64
+	}
+	buf := make([]byte, 0, capHint)
+	for len(buf) < limit {
+		if len(buf) == cap(buf) {
+			nextCap := min(cap(buf)*2, limit)
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		end := min(cap(buf), limit)
+		n, err := f.Read(buf[len(buf):end])
+		buf = buf[:len(buf)+n]
+		if err == io.EOF {
+			return buf, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return buf, nil
 }

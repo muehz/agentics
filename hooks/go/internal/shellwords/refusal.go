@@ -105,7 +105,7 @@ func (r Rule) MarshalText() ([]byte, error) {
 }
 
 // construct names a script construct that hides the commands it runs. It renders after script-opaque:.
-type construct int
+type construct uint8
 
 const (
 	constructNone construct = iota
@@ -188,7 +188,7 @@ func (c construct) MarshalText() ([]byte, error) {
 // wrapper or shell executable, an option from a wrapper's fixed set, a redirection operator, or, for the three
 // option kinds, the whole dash word the wrapper does not accept. That dash word can hold an attached value or the
 // source of a substitution, which is why these kinds are not content-free.
-type formKind int
+type formKind uint8
 
 const (
 	formNone formKind = iota
@@ -260,7 +260,7 @@ func (k formKind) MarshalText() ([]byte, error) {
 func formArity(k formKind) int { return strings.Count(formTemplates[k], "%s") }
 
 // cancelKind is an inspection cut short by its context, one per dialect.
-type cancelKind int
+type cancelKind uint8
 
 const (
 	cancelNone cancelKind = iota
@@ -326,13 +326,13 @@ func (g GuardReason) MarshalText() ([]byte, error) {
 // with an optional construct and script location, a typed-form template over classified words, a cancellation, or a
 // guard reason. The zero value refuses nothing and renders "".
 type Refusal struct {
-	rule      Rule
-	construct construct
 	origin    *ScriptOrigin
+	args      *[2]string
+	rule      uint8
+	construct construct
 	form      formKind
-	args      [2]string
 	cancel    cancelKind
-	guard     GuardReason
+	guard     uint8
 }
 
 // CallerArgumentRefusal refuses a script call for the arguments its caller passes, located at the script's path.
@@ -349,7 +349,7 @@ func GuardRefusal(g GuardReason) Refusal {
 	if !g.valid() {
 		panic(fmt.Sprintf("shellwords: GuardRefusal of unknown GuardReason(%d)", int(g)))
 	}
-	return Refusal{guard: g}
+	return Refusal{guard: uint8(g)}
 }
 
 // ruleRefusal refuses under a named rule. A nil origin renders the bare name; RuleNone gives the zero Refusal.
@@ -357,12 +357,12 @@ func ruleRefusal(r Rule, origin *ScriptOrigin) Refusal {
 	if r == RuleNone {
 		return Refusal{}
 	}
-	return Refusal{rule: r, origin: copyOrigin(origin)}
+	return Refusal{rule: uint8(r), origin: copyOrigin(origin)}
 }
 
 // opaqueRefusal refuses a script construct that hides the commands it runs, as script-opaque:<construct>.
 func opaqueRefusal(c construct, origin *ScriptOrigin) Refusal {
-	return Refusal{rule: RuleOpaque, construct: c, origin: copyOrigin(origin)}
+	return Refusal{rule: uint8(RuleOpaque), construct: c, origin: copyOrigin(origin)}
 }
 
 // formRefusal refuses a typed command form, quoting args in the kind's template. The depth form takes only the
@@ -373,7 +373,11 @@ func formRefusal(k formKind, args ...string) Refusal {
 		panic(fmt.Sprintf("shellwords: formRefusal(%d) with %d arguments", int(k), len(args)))
 	}
 	r := Refusal{form: k}
-	copy(r.args[:], args)
+	if len(args) > 0 {
+		a := new([2]string)
+		copy(a[:], args)
+		r.args = a
+	}
 	return r
 }
 
@@ -395,7 +399,7 @@ func (r Refusal) locatedAt(o *ScriptOrigin) Refusal {
 }
 
 // isNamedRule reports a refusal under a script- rule, the kinds that carry a remedy.
-func (r Refusal) isNamedRule() bool { return r.rule != RuleNone }
+func (r Refusal) isNamedRule() bool { return Rule(r.rule) != RuleNone }
 
 func copyOrigin(o *ScriptOrigin) *ScriptOrigin {
 	if o == nil {
@@ -408,15 +412,15 @@ func copyOrigin(o *ScriptOrigin) *ScriptOrigin {
 
 // Refused reports whether there is a refusal at all.
 func (r Refusal) Refused() bool {
-	return r.rule != RuleNone || r.form != formNone || r.cancel != cancelNone || r.guard != GuardNone
+	return Rule(r.rule) != RuleNone || r.form != formNone || r.cancel != cancelNone || GuardReason(r.guard) != GuardNone
 }
 
 // Rule returns the named rule, RuleNone for any other kind.
-func (r Refusal) Rule() Rule { return r.rule }
+func (r Refusal) Rule() Rule { return Rule(r.rule) }
 
 // Construct returns the construct name of a script-opaque refusal, "" otherwise.
 func (r Refusal) Construct() string {
-	if r.rule != RuleOpaque {
+	if Rule(r.rule) != RuleOpaque {
 		return ""
 	}
 	return r.construct.String()
@@ -424,7 +428,7 @@ func (r Refusal) Construct() string {
 
 // IsOpaqueEval reports whether the refusal is specifically script-opaque:eval.
 func (r Refusal) IsOpaqueEval() bool {
-	return r.rule == RuleOpaque && r.construct == constructEval
+	return Rule(r.rule) == RuleOpaque && r.construct == constructEval
 }
 
 // Origin returns a copy of the script location the refusal renders, nil when none was appended.
@@ -432,7 +436,7 @@ func (r Refusal) Origin() *ScriptOrigin { return copyOrigin(r.origin) }
 
 // Canceled reports a refusal caused by a canceled inspection, from the parser or from secrets-guardian.
 func (r Refusal) Canceled() bool {
-	return r.cancel != cancelNone || r.guard == GuardSearchCanceled || r.guard == GuardBashCanceled
+	return r.cancel != cancelNone || GuardReason(r.guard) == GuardSearchCanceled || GuardReason(r.guard) == GuardBashCanceled
 }
 
 // ContentFree reports whether the text renders nothing from the command beyond script and chain paths. Only the
@@ -440,14 +444,14 @@ func (r Refusal) Canceled() bool {
 func (r Refusal) ContentFree() bool { return r.form == formNone }
 
 // Hint returns the remedy of a named rule, "" for any other kind.
-func (r Refusal) Hint() string { return r.rule.Hint() }
+func (r Refusal) Hint() string { return Rule(r.rule).Hint() }
 
 // String renders the refusal as the parser and guards have always spelled it.
 func (r Refusal) String() string {
 	switch {
-	case r.rule != RuleNone:
-		s := r.rule.String()
-		if r.rule == RuleOpaque {
+	case Rule(r.rule) != RuleNone:
+		s := Rule(r.rule).String()
+		if Rule(r.rule) == RuleOpaque {
 			s += ":" + r.construct.String()
 		}
 		if r.origin != nil {
@@ -455,9 +459,17 @@ func (r Refusal) String() string {
 		}
 		return s
 	case r.form == formWrapperDepth:
-		return fmt.Sprintf(formTemplates[r.form], maxWrapperDepth, r.args[0])
+		arg0 := ""
+		if r.args != nil {
+			arg0 = r.args[0]
+		}
+		return fmt.Sprintf(formTemplates[r.form], maxWrapperDepth, arg0)
 	case r.form != formNone:
-		args := make([]any, formArity(r.form))
+		arity := formArity(r.form)
+		if arity == 0 {
+			return formTemplates[r.form]
+		}
+		args := make([]any, arity)
 		for i := range args {
 			args[i] = r.args[i]
 		}
@@ -465,7 +477,7 @@ func (r Refusal) String() string {
 	case r.cancel != cancelNone:
 		return cancelTexts[r.cancel]
 	}
-	return r.guard.String()
+	return GuardReason(r.guard).String()
 }
 
 // Remedy returns the hint followed by the refusal in parentheses, the form a guard shows, and true for a named rule.

@@ -20,7 +20,6 @@ package pathshape
 
 import (
 	"path"
-	"regexp"
 	"runtime"
 	"strings"
 )
@@ -71,13 +70,13 @@ func (h Host) Native(p string) string {
 //
 // A leading run of .. is not covered: whether it is safe depends on the directory it starts from.
 func (h Host) ChangedByCleaning(word string) bool {
-	if strings.HasPrefix(word, `\`) || strings.HasPrefix(strings.ReplaceAll(word, `\`, "/"), "//") {
+	if len(word) > 0 && (word[0] == '\\' || (word[0] == '/' && len(word) >= 2 && (word[1] == '/' || word[1] == '\\'))) {
 		return true
 	}
 	if h.Windows() {
 		return false
 	}
-	return strings.Contains(word, `\`) || parentAfterName(word)
+	return strings.IndexByte(word, '\\') >= 0 || parentAfterName(word)
 }
 
 // MayNameAnotherFile reports a word that may name another file than it shows: one [Host.ChangedByCleaning] reports,
@@ -110,40 +109,97 @@ const (
 	ProblemTrailingDotOrSpace Problem = "trailing dot or space"
 )
 
+func isPathSep(c byte) bool { return c == '/' || c == '\\' }
+
+func asciiLowerByte(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+func isProcOrDevComponent(part string) bool {
+	switch len(part) {
+	case 3:
+		return asciiLowerByte(part[0]) == 'd' && asciiLowerByte(part[1]) == 'e' && asciiLowerByte(part[2]) == 'v'
+	case 4:
+		return asciiLowerByte(part[0]) == 'p' && asciiLowerByte(part[1]) == 'r' && asciiLowerByte(part[2]) == 'o' && asciiLowerByte(part[3]) == 'c'
+	default:
+		return false
+	}
+}
+
+func isProcOrDevPath(p string) bool {
+	if len(p) == 0 || !isPathSep(p[0]) {
+		return false
+	}
+	if !strings.Contains(p, "..") {
+		// Without "..", path.Clean only drops empty and "." segments, so the
+		// first cleaned component is the first segment other than "" or ".".
+		for i := 1; i < len(p); {
+			for i < len(p) && isPathSep(p[i]) {
+				i++
+			}
+			start := i
+			for i < len(p) && !isPathSep(p[i]) {
+				i++
+			}
+			part := p[start:i]
+			if part == "" || part == "." {
+				continue
+			}
+			return isProcOrDevComponent(part)
+		}
+		return false
+	}
+	slash := p
+	if strings.IndexByte(p, '\\') >= 0 {
+		slash = strings.ReplaceAll(p, `\`, "/")
+	}
+	clean := strings.ToLower(path.Clean(slash))
+	return clean == "/proc" || strings.HasPrefix(clean, "/proc/") || clean == "/dev" || strings.HasPrefix(clean, "/dev/")
+}
+
 // LocalFileProblem names why p cannot be a plain local file, or returns [NoProblem]. The rules are host-independent,
 // so a spelling hazardous on any host is refused everywhere. The named-pipe namespace (`\\.\pipe\x`) and the NT
 // object namespace (`\??\`) are covered by the namespace rule.
 func LocalFileProblem(p string) Problem {
-	slash := strings.ReplaceAll(p, `\`, "/")
-	if strings.HasPrefix(slash, "//") || strings.HasPrefix(slash, "/??/") || slash == "/??" {
+	if len(p) >= 2 && isPathSep(p[0]) && isPathSep(p[1]) {
 		return ProblemNamespace
 	}
-	rest := slash
-	drive := HasDrive(slash)
+	if len(p) >= 3 && isPathSep(p[0]) && p[1] == '?' && p[2] == '?' && (len(p) == 3 || isPathSep(p[3])) {
+		return ProblemNamespace
+	}
+	rest := p
+	drive := HasDrive(p)
 	if drive {
-		rest = slash[2:]
-		if rest == "" || rest[0] != '/' {
+		rest = p[2:]
+		if rest == "" || !isPathSep(rest[0]) {
 			return ProblemDriveRelative
 		}
 	}
-	if strings.Contains(rest, ":") {
+	if strings.IndexByte(rest, ':') >= 0 {
 		return ProblemStream
 	}
-	if !drive {
-		// Case-insensitive because the same spelling reaches the object on a case-insensitive host.
-		clean := strings.ToLower(path.Clean(slash))
-		if clean == "/proc" || strings.HasPrefix(clean, "/proc/") || clean == "/dev" || strings.HasPrefix(clean, "/dev/") {
-			return ProblemProcessOrDevice
-		}
+	if !drive && isProcOrDevPath(p) {
+		return ProblemProcessOrDevice
 	}
-	for _, part := range strings.Split(rest, "/") {
+	for i := 0; i < len(rest); {
+		start := i
+		for i < len(rest) && !isPathSep(rest[i]) {
+			i++
+		}
+		part := rest[start:i]
+		if i < len(rest) {
+			i++
+		}
 		if part == "" || part == "." || part == ".." {
 			continue
 		}
 		if ReservedDeviceName(part) {
 			return ProblemReservedName
 		}
-		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+		if last := part[len(part)-1]; last == '.' || last == ' ' {
 			return ProblemTrailingDotOrSpace
 		}
 	}
@@ -159,26 +215,59 @@ func HasDrive(p string) bool {
 	return c >= 'a' && c <= 'z'
 }
 
-// reservedName matches the base name of a Windows legacy device, which the system opens as a device whatever
-// extension or trailing spaces follow it. The superscript digits are reserved too. The match folds case as the
-// regular expression engine does, by simple folding; strings.ToUpper would map the dotless i to I and refuse a name
-// Windows does not reserve.
-var reservedName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\x{00b9}\x{00b2}\x{00b3}])$`)
-
 // ReservedDeviceName reports one path element whose base, the text before its first dot with trailing spaces
 // trimmed, is a Windows legacy device name in any letter case.
+//
+// Matches the closed Windows legacy device set (CON, PRN, AUX, NUL, CONIN$, CONOUT$, and COM/LPT followed by ASCII
+// 0-9 or Unicode superscripts U+00B9/U+00B2/U+00B3). Folding is strictly ASCII A-Z -> a-z (matching simple regexp
+// folding, since no non-ASCII rune simple-folds to any letter in these names; strings.ToUpper would map dotless i).
 func ReservedDeviceName(element string) bool {
 	base := element
 	if i := strings.IndexByte(base, '.'); i >= 0 {
 		base = base[:i]
 	}
-	return reservedName.MatchString(strings.TrimRight(base, " "))
+	for len(base) > 0 && base[len(base)-1] == ' ' {
+		base = base[:len(base)-1]
+	}
+	n := len(base)
+	if n < 3 || n > 7 {
+		return false
+	}
+	var lo [7]byte
+	for i := 0; i < n; i++ {
+		lo[i] = asciiLowerByte(base[i])
+	}
+	switch n {
+	case 3:
+		s := string(lo[:3])
+		return s == "con" || s == "prn" || s == "aux" || s == "nul"
+	case 4:
+		s := string(lo[:3])
+		return (s == "com" || s == "lpt") && base[3] >= '0' && base[3] <= '9'
+	case 5:
+		s := string(lo[:3])
+		return (s == "com" || s == "lpt") && base[3] == 0xC2 && (base[4] == 0xB9 || base[4] == 0xB2 || base[4] == 0xB3)
+	case 6:
+		return string(lo[:6]) == "conin$"
+	case 7:
+		return string(lo[:7]) == "conout$"
+	}
+	return false
 }
 
 // parentAfterName reports a .. component that follows a named component, splitting on / only.
 func parentAfterName(p string) bool {
 	named := false
-	for _, part := range strings.Split(p, "/") {
+	for i := 0; i < len(p); {
+		j := strings.IndexByte(p[i:], '/')
+		var part string
+		if j < 0 {
+			part = p[i:]
+			i = len(p)
+		} else {
+			part = p[i : i+j]
+			i += j + 1
+		}
 		switch part {
 		case "", ".":
 		case "..":
@@ -199,17 +288,25 @@ func windowsNameHazard(text string) bool {
 	if HasDrive(rest) {
 		rest = rest[2:]
 	}
-	if strings.Contains(rest, ":") {
+	if strings.IndexByte(rest, ':') >= 0 {
 		return true
 	}
-	for _, part := range strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '\\' }) {
-		if part == "." || part == ".." {
+	for i := 0; i < len(rest); {
+		for i < len(rest) && isPathSep(rest[i]) {
+			i++
+		}
+		start := i
+		for i < len(rest) && !isPathSep(rest[i]) {
+			i++
+		}
+		part := rest[start:i]
+		if part == "" || part == "." || part == ".." {
 			continue
 		}
-		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+		if last := part[len(part)-1]; last == '.' || last == ' ' {
 			return true
 		}
-		if i := strings.IndexByte(part, '~'); i >= 0 && i+1 < len(part) && part[i+1] >= '0' && part[i+1] <= '9' {
+		if tilde := strings.IndexByte(part, '~'); tilde >= 0 && tilde+1 < len(part) && part[tilde+1] >= '0' && part[tilde+1] <= '9' {
 			return true
 		}
 	}

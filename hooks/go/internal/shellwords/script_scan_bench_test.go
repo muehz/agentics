@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
+	"github.com/muehz/agentics/hooks/go/internal/pathshape"
 )
 
 // benignScriptBody returns at least n bytes of varied benign shell: assignments, tests, loops, substitutions, a
@@ -76,7 +77,79 @@ func BenchmarkParseScriptsFlow(b *testing.B) {
 func BenchmarkScanTextConstructs64KiB(b *testing.B) {
 	text := benignScriptBody(64 << 10)
 	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		scanTextConstructs(text)
+	}
+}
+
+func BenchmarkCompoundWithDirectoryChange(b *testing.B) {
+	text := benignScriptBody(16 << 10)
+	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = compoundWithDirectoryChange(text)
+	}
+}
+
+func BenchmarkExecutableName(b *testing.B) {
+	names := []string{"/usr/bin/git.exe", `C:\Windows\System32\cmd.EXE`, "bash", "./scripts/deploy.sh"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = ExecutableName(names[i%len(names)])
+	}
+}
+
+func BenchmarkNormalizeLeadingDashes(b *testing.B) {
+	flags := []string{"-Path", "--Force", "-LiteralPath:C:/tmp", "\u2013Force"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		f := flags[i%len(flags)]
+		if isUnquotedFlagHead(f) {
+			_ = normalizeLeadingDashes(f)
+		}
+	}
+}
+
+func BenchmarkOwnRedirects(b *testing.B) {
+	res := Parse(`cat > "$TMPDIR/draft.md" <<'EOF' 3>&1`, POSIX)
+	inv := res.Invocations[0]
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		redirs, complete := inv.OwnRedirects()
+		if !complete || len(redirs) != 3 {
+			b.Fatalf("redirs=%d complete=%v", len(redirs), complete)
+		}
+	}
+}
+
+func BenchmarkParsePowerShellScript(b *testing.B) {
+	block := strings.Join([]string{
+		"# benign powershell script",
+		"$items = @('alpha', 'beta', 'gamma')",
+		"Write-Output 'starting build'",
+		"Get-ChildItem -Path ./docs -Filter '*.md' | Select-Object -First 5",
+		"Get-Content -LiteralPath ./README.md | Select-String -Pattern 'Agentics'",
+		"git status --short",
+		"",
+	}, "\n")
+	var sb strings.Builder
+	for sb.Len() < 16<<10 {
+		sb.WriteString(block)
+	}
+	text := sb.String()
+	files := fakeReader{"/ws/s.ps1": {Text: text, Bytes: len(text)}}
+	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res := ParseScripts(context.Background(), "pwsh -File /ws/s.ps1", PowerShell, ScriptOptions{
+			Reader:  files,
+			Context: ExecutionContext{Dialect: PowerShell, Proven: true},
+			Cwd:     "/ws",
+			Host:    pathshape.For("linux"),
+		})
+		if len(res.Scripts) != 1 || len(res.Invocations) == 0 {
+			b.Fatalf("scripts=%d invocations=%d", len(res.Scripts), len(res.Invocations))
+		}
 	}
 }

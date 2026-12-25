@@ -5,16 +5,19 @@
 // prefilter needs.
 package asciifold
 
-import "unicode/utf8"
-
 // String returns s with ASCII A-Z lowered and the two non-ASCII runes that
 // fold into ASCII letters replaced by their ASCII fold. Every other byte is
 // copied unchanged, invalid UTF-8 included. It returns s itself when no
 // byte changes.
 func String(s string) string {
+	// UTF-8 is self-synchronizing: U+017F (0xC5 0xBF) and U+212A (0xE2 0x84 0xAA)
+	// cannot appear inside any other rune's encoding, so matching their exact byte
+	// sequences keeps lowercase UTF-8 zero-alloc while preserving invalid UTF-8.
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if (c >= 'A' && c <= 'Z') || c >= utf8.RuneSelf {
+		if (c >= 'A' && c <= 'Z') ||
+			(c == 0xC5 && i+1 < len(s) && s[i+1] == 0xBF) ||
+			(c == 0xE2 && i+2 < len(s) && s[i+1] == 0x84 && s[i+2] == 0xAA) {
 			return fold(s, i)
 		}
 	}
@@ -23,35 +26,28 @@ func String(s string) string {
 
 func fold(s string, start int) string {
 	out := make([]byte, 0, len(s))
-	out = append(out, s[:start]...)
-	changed := false
+	runStart := 0
 	for i := start; i < len(s); {
 		c := s[i]
-		switch {
-		case c >= 'A' && c <= 'Z':
+		if c >= 'A' && c <= 'Z' {
+			out = append(out, s[runStart:i]...)
 			out = append(out, c+('a'-'A'))
-			changed = true
 			i++
-		case c < utf8.RuneSelf:
-			out = append(out, c)
+			runStart = i
+		} else if c == 0xC5 && i+1 < len(s) && s[i+1] == 0xBF {
+			out = append(out, s[runStart:i]...)
+			out = append(out, 's')
+			i += 2
+			runStart = i
+		} else if c == 0xE2 && i+2 < len(s) && s[i+1] == 0x84 && s[i+2] == 0xAA {
+			out = append(out, s[runStart:i]...)
+			out = append(out, 'k')
+			i += 3
+			runStart = i
+		} else {
 			i++
-		default:
-			r, size := utf8.DecodeRuneInString(s[i:])
-			switch r {
-			case 0x017F:
-				out = append(out, 's')
-				changed = true
-			case 0x212A:
-				out = append(out, 'k')
-				changed = true
-			default:
-				out = append(out, s[i:i+size]...)
-			}
-			i += size
 		}
 	}
-	if !changed {
-		return s
-	}
+	out = append(out, s[runStart:]...)
 	return string(out)
 }

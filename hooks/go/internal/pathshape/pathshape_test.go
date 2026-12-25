@@ -1,9 +1,11 @@
 package pathshape
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 // rules applies each rule to one input on one host, so a single table can hold every rule's expectations.
@@ -274,6 +276,163 @@ func TestProblemTexts(t *testing.T) {
 	} {
 		if got := string(p); got != want {
 			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+// TestReservedDeviceNameMatchesSimpleFoldExhaustive proves that no non-ASCII Unicode rune
+// folds to any ASCII letter used in Windows device names, and pins ReservedDeviceName
+// against the original case-insensitive regular expression across edge cases.
+func TestReservedDeviceNameMatchesSimpleFoldExhaustive(t *testing.T) {
+	deviceLetters := "conprauxltimCONPRAUXLTIM"
+	for r := rune(0x80); r <= unicode.MaxRune; r++ {
+		if !unicode.IsPrint(r) && !unicode.IsLetter(r) {
+			continue
+		}
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if f < 0x80 && strings.IndexByte(deviceLetters, byte(f)) >= 0 {
+				t.Fatalf("non-ASCII rune U+%04X folds to device letter %q; ASCII folding is insufficient", r, f)
+			}
+		}
+	}
+
+	re := regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\x{00b9}\x{00b2}\x{00b3}])$`)
+	refReserved := func(element string) bool {
+		base := element
+		if i := strings.IndexByte(base, '.'); i >= 0 {
+			base = base[:i]
+		}
+		return re.MatchString(strings.TrimRight(base, " "))
+	}
+	samples := []string{
+		"", ".", "..", "CON", "con", "Con.", "con ", "con.txt", "con .tar.gz", "con\t", "con\u00a0",
+		"CON x", "PRN", "AUX", "NUL", "CONIN$", "conin$.txt", "CONIN$X", "CONOUT$", "conout$ ", "CONOUT$1",
+		"COM", "COM0", "COM9", "COM10", "COM\u00b9", "com\u00b2.sh", "COM\u00b3 ", "COM\u00b3x",
+		"LPT", "LPT0", "LPT9", "LPT10", "LPT\u00b9", "lpt\u00b2.bat", "LPT\u00b3.", "LPT\xc2", "LPT\xc2\xb8",
+		"COM\xc2\xb9", "COM\xc2\xba", "CON\n", "CON.sh\n", "COM1\x00",
+	}
+	for _, s := range samples {
+		if got, want := ReservedDeviceName(s), refReserved(s); got != want {
+			t.Errorf("ReservedDeviceName(%q) = %v, regex = %v", s, got, want)
+		}
+	}
+}
+
+func TestLocalFileProblemDotDotAndNamespaceEdges(t *testing.T) {
+	cases := []struct {
+		in   string
+		want Problem
+	}{
+		{"/proc/..", NoProblem},
+		{"/a/../proc", ProblemProcessOrDevice},
+		{"/a/../dev/null", ProblemProcessOrDevice},
+		{"/a/..b/c", NoProblem},
+		{"/./proc", ProblemProcessOrDevice},
+		{"/./dev", ProblemProcessOrDevice},
+		{"/proc/.", ProblemProcessOrDevice},
+		{`\??`, ProblemNamespace},
+		{`\??\`, ProblemNamespace},
+		{`\\`, ProblemNamespace},
+		{`//`, ProblemNamespace},
+		{`/\`, ProblemNamespace},
+		{`\/`, ProblemNamespace},
+		{`dir/..`, NoProblem},
+		{`a/../b`, NoProblem},
+		{`C:/a/..`, NoProblem},
+		{`C:\a\..\proc`, NoProblem},
+		{"COM\u00b9.sh", ProblemReservedName},
+		{"dir/LPT\u00b3", ProblemReservedName},
+		{`dir/a..`, ProblemTrailingDotOrSpace},
+		{`dir/.. `, ProblemTrailingDotOrSpace},
+		{`dir/. `, ProblemTrailingDotOrSpace},
+	}
+	for _, tc := range cases {
+		if got := LocalFileProblem(tc.in); got != tc.want {
+			t.Errorf("LocalFileProblem(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestPathShapeZeroAllocs(t *testing.T) {
+	hosts := []Host{For("linux"), For("windows")}
+	paths := []string{
+		"/workspace/hooks/go/internal/shellwords/words.go",
+		`C:\Users\dev\repo\scripts\deploy.sh`,
+		"/proc/self/environ",
+		"dir/COM1.sh",
+		"dir/file.",
+	}
+	for _, h := range hosts {
+		for _, p := range paths {
+			if n := testing.AllocsPerRun(50, func() { _ = h.ChangedByCleaning(p) }); n != 0 {
+				t.Errorf("%s.ChangedByCleaning(%q) allocated %v", h.goos, p, n)
+			}
+			if n := testing.AllocsPerRun(50, func() { _ = h.MayNameAnotherFile(p) }); n != 0 {
+				t.Errorf("%s.MayNameAnotherFile(%q) allocated %v", h.goos, p, n)
+			}
+			if n := testing.AllocsPerRun(50, func() { _ = h.ParentAfterNameOffHost(p) }); n != 0 {
+				t.Errorf("%s.ParentAfterNameOffHost(%q) allocated %v", h.goos, p, n)
+			}
+		}
+	}
+	for _, p := range paths {
+		if n := testing.AllocsPerRun(50, func() { _ = LocalFileProblem(p) }); n != 0 {
+			t.Errorf("LocalFileProblem(%q) allocated %v", p, n)
+		}
+	}
+	for _, name := range []string{"script.sh", "CON.sh", "COM1.bat", "COM\u00b9.sh", "CONOUT$"} {
+		if n := testing.AllocsPerRun(50, func() { _ = ReservedDeviceName(name) }); n != 0 {
+			t.Errorf("ReservedDeviceName(%q) allocated %v", name, n)
+		}
+	}
+}
+
+func BenchmarkLocalFileProblem(b *testing.B) {
+	p := "/workspace/hooks/go/internal/shellwords/testdata/flow.sh"
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if LocalFileProblem(p) != NoProblem {
+			b.Fatal("unexpected problem")
+		}
+	}
+}
+
+func BenchmarkLocalFileProblemWithDotDot(b *testing.B) {
+	p := "/workspace/hooks/go/internal/../internal/shellwords/words.go"
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if LocalFileProblem(p) != NoProblem {
+			b.Fatal("unexpected problem")
+		}
+	}
+}
+
+func BenchmarkReservedDeviceName(b *testing.B) {
+	names := []string{"script.sh", "CON.sh", "COM1.bat", "console.sh", "LPT\u00b3.ps1"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = ReservedDeviceName(names[i%len(names)])
+	}
+}
+
+func BenchmarkChangedByCleaning(b *testing.B) {
+	h := For("linux")
+	p := "/workspace/hooks/go/internal/shellwords/words.go"
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if h.ChangedByCleaning(p) {
+			b.Fatal("unexpected")
+		}
+	}
+}
+
+func BenchmarkMayNameAnotherFile(b *testing.B) {
+	h := For("windows")
+	p := `C:\Users\dev\repo\hooks\go\internal\shellwords\words.go`
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if h.MayNameAnotherFile(p) {
+			b.Fatal("unexpected")
 		}
 	}
 }

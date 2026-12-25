@@ -1174,3 +1174,64 @@ func FuzzScan(f *testing.F) {
 		scan.Flag("--dry-run", "--no-dry-run")
 	})
 }
+
+func TestFoldNamesLookupEdgeCasesAndAllocs(t *testing.T) {
+	longOpt := "--" + strings.Repeat("a", 80)
+	longUpper := "--" + strings.Repeat("A", 80)
+	spec := NewSpec(
+		Option{Name: "--stack", Arity: ArityValue},
+		Option{Name: "--kind", Arity: ArityValue},
+		Option{Name: "--dry-run", Arity: ArityFlag},
+		Option{Name: longOpt, Arity: ArityFlag},
+	).With(FoldNames)
+
+	if opt, exact, ok := spec.lookup("--STACK"); !ok || exact || opt.Name != "--stack" {
+		t.Fatalf("ASCII folded lookup failed: opt=%+v exact=%v ok=%v", opt, exact, ok)
+	}
+	if opt, exact, ok := spec.lookup("--stack"); !ok || !exact || opt.Name != "--stack" {
+		t.Fatalf("exact lookup failed: opt=%+v exact=%v ok=%v", opt, exact, ok)
+	}
+	// Long names (>64 bytes) spill past the stack buffer and still match case-insensitively.
+	if opt, exact, ok := spec.lookup(longUpper); !ok || exact || opt.Name != longOpt {
+		t.Fatalf(">64B folded lookup failed: opt=%+v exact=%v ok=%v", opt, exact, ok)
+	}
+	// Kelvin sign U+212A folds to 'k' under strings.ToLower; long s U+017F must NOT fold to 's'.
+	if opt, exact, ok := spec.lookup("--\u212aind"); !ok || exact || opt.Name != "--kind" {
+		t.Fatalf("Kelvin sign lookup failed: opt=%+v exact=%v ok=%v", opt, exact, ok)
+	}
+	if _, _, ok := spec.lookup("--\u017ftack"); ok {
+		t.Fatalf("long s U+017F must not match --stack")
+	}
+
+	// ASCII lookups (exact, mixed-case, and unknown) must not allocate.
+	for _, probe := range []string{"--stack", "--STACK", "--Dry-Run", "--unknown-option"} {
+		if n := testing.AllocsPerRun(100, func() { _, _, _ = spec.lookup(probe) }); n != 0 {
+			t.Errorf("lookup(%q) allocated %v times, want 0", probe, n)
+		}
+	}
+}
+
+func BenchmarkLookupFoldNames(b *testing.B) {
+	spec := NewSpec(
+		Option{Name: "--stack", Arity: ArityValue},
+		Option{Name: "--kind", Arity: ArityValue},
+		Option{Name: "--dry-run", Arity: ArityOptional, Spellings: []string{"client", "server", "true", "false"}},
+		Option{Name: "--namespace", Arity: ArityValue},
+	).With(FoldNames)
+	probes := []string{"--Dry-Run", "--STACK", "--namespace", "--Unknown-Flag"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, _, _ = spec.lookup(probes[i%len(probes)])
+	}
+}
+
+func BenchmarkScanBuiltins(b *testing.B) {
+	spec := NewSpec(readOptions...).With(Clusters, AnyLetter)
+	in := words("-r", "-p", "prompt: ", "-a", "items", "var1", "var2")
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if s := spec.Scan(in); len(s.Args) != len(in) {
+			b.Fatal(len(s.Args))
+		}
+	}
+}
