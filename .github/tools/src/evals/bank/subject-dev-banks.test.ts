@@ -5,7 +5,7 @@
  * The check finds grading paragraphs in the bank with its own, deliberately
  * plain rule, so it catches grading text copied into a subject file.
  *
- * Banks listed in `cleanedTrackBSkills` are also checked for text that only
+ * Banks listed in `structurallyCleanSkills` are also checked for text that only
  * makes sense to a reader of the whole bank: a context that stops where a
  * transcript would continue, a header announcing several sessions, and a
  * reference to a session the subject never saw.
@@ -154,9 +154,9 @@ for (const file of files)
  * Skills whose subject input is free of structural defects. Add a skill when its
  * subject file is cleaned, so the defects cannot return.
  */
-const cleanedTrackBSkills: readonly string[] = [];
+const structurallyCleanSkills: readonly string[] = [];
 
-for (const skill of cleanedTrackBSkills)
+for (const skill of structurallyCleanSkills)
   test(`every message served for ${skill} stands on its own`, () => {
     const file = `${skill}.md`;
     const bank = readFileSync(join(banks, file), "utf8");
