@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -712,8 +713,21 @@ func TestRepoViewFallbacksAndEdgeCases(t *testing.T) {
 		if _, _, ok := inspectEnvGitConfigs("git", envOf(map[string]string{"GIT_CONFIG_NOSYSTEM": "maybe"})); ok {
 			t.Error("unknown GIT_CONFIG_NOSYSTEM should fallback")
 		}
+		// On macOS, an unrecognized binary name fails closed whenever
+		// GIT_CONFIG_NOSYSTEM is unset because Apple Git still reads its own
+		// share/git-core/gitconfig alongside GIT_CONFIG_SYSTEM.
+		knownGit := "git"
+		if runtime.GOOS == "darwin" {
+			knownGit = "/opt/homebrew/bin/git"
+			if _, _, ok := inspectEnvGitConfigs("git", envOf(map[string]string{
+				"GIT_CONFIG_SYSTEM": cleanCfg,
+				"GIT_CONFIG_GLOBAL": cleanCfg,
+			})); ok {
+				t.Error("unrecognized git binary on darwin with GIT_CONFIG_SYSTEM should fallback")
+			}
+		}
 		// Explicit GIT_CONFIG_SYSTEM + GIT_CONFIG_GLOBAL with clean files.
-		safe, hasStor, ok := inspectEnvGitConfigs("git", envOf(map[string]string{
+		safe, hasStor, ok := inspectEnvGitConfigs(knownGit, envOf(map[string]string{
 			"GIT_CONFIG_SYSTEM": cleanCfg,
 			"GIT_CONFIG_GLOBAL": cleanCfg,
 		}))
@@ -721,14 +735,14 @@ func TestRepoViewFallbacksAndEdgeCases(t *testing.T) {
 			t.Errorf("clean explicit configs = (%v, %v, %v), want true, false, true", safe, hasStor, ok)
 		}
 		// Missing explicit GIT_CONFIG_SYSTEM or GIT_CONFIG_GLOBAL -> fallback.
-		if _, _, ok := inspectEnvGitConfigs("git", envOf(map[string]string{"GIT_CONFIG_SYSTEM": filepath.Join(tmp, "missing")})); ok {
+		if _, _, ok := inspectEnvGitConfigs(knownGit, envOf(map[string]string{"GIT_CONFIG_SYSTEM": filepath.Join(tmp, "missing")})); ok {
 			t.Error("missing GIT_CONFIG_SYSTEM should fallback")
 		}
-		if _, _, ok := inspectEnvGitConfigs("git", envOf(map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": filepath.Join(tmp, "missing")})); ok {
+		if _, _, ok := inspectEnvGitConfigs(knownGit, envOf(map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": filepath.Join(tmp, "missing")})); ok {
 			t.Error("missing GIT_CONFIG_GLOBAL should fallback")
 		}
 		// Global config with flowStorage flags hasStorage=true.
-		safe, hasStor, ok = inspectEnvGitConfigs("git", envOf(map[string]string{
+		safe, hasStor, ok = inspectEnvGitConfigs(knownGit, envOf(map[string]string{
 			"GIT_CONFIG_NOSYSTEM": "1",
 			"GIT_CONFIG_GLOBAL":   localStorCfg,
 		}))
@@ -736,7 +750,7 @@ func TestRepoViewFallbacksAndEdgeCases(t *testing.T) {
 			t.Errorf("global flowStorage = (%v, %v, %v), want true, true, true", safe, hasStor, ok)
 		}
 		// System config with [include] flags safeDiscovery=false, hasStorage=true.
-		safe, hasStor, ok = inspectEnvGitConfigs("git", envOf(map[string]string{
+		safe, hasStor, ok = inspectEnvGitConfigs(knownGit, envOf(map[string]string{
 			"GIT_CONFIG_SYSTEM": includeCfg,
 			"GIT_CONFIG_GLOBAL": cleanCfg,
 		}))
