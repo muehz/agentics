@@ -164,22 +164,67 @@ const LEDGER = path.join(
   ".github/tools/src/scripts/mutation-equivalents.json",
 );
 
+function ledgerKey(
+  tool: string,
+  file: string,
+  mutator: string,
+  source: string,
+): string {
+  return `${tool.length}:${tool}:${file.length}:${file}:${mutator.length}:${mutator}:${source}`;
+}
+
 // A ledger entry records a survivor that no test can kill. It matches on tool, file, mutator, and the trimmed source
 // line, so an edit to that line makes the entry stale instead of hiding a new survivor.
 function applyLedger<T>(rows: readonly Survivor[], ledger: readonly T[]) {
+  if (rows.length === 0) {
+    return { rows: [], dropped: 0, stale: [...ledger] };
+  }
+  const byKey = new Map<string, number>();
+  const fallbackIndices: number[] = [];
+  for (let i = 0; i < ledger.length; i++) {
+    const e = ledger[i];
+    const tool = property(e, "tool");
+    const file = property(e, "file");
+    const mutator = property(e, "mutator");
+    const source = property(e, "source");
+    if (typeof source !== "string") continue;
+    if (
+      typeof tool === "string" &&
+      typeof file === "string" &&
+      typeof mutator === "string"
+    ) {
+      const key = ledgerKey(tool, file, mutator, source.trim());
+      if (!byKey.has(key)) byKey.set(key, i);
+    } else {
+      fallbackIndices.push(i);
+    }
+  }
   const used = new Set<number>();
   const kept = rows.filter((row) => {
-    const index = ledger.findIndex((e) => {
-      if (
-        property(e, "tool") !== row.tool ||
-        property(e, "file") !== row.file ||
-        property(e, "mutator") !== row.mutator
-      )
-        return false;
-      const source = property(e, "source");
-      return typeof source === "string" && source.trim() === row.original;
-    });
-    if (index === -1) return true;
+    let index: number | undefined;
+    if (
+      typeof row.tool === "string" &&
+      typeof row.file === "string" &&
+      typeof row.mutator === "string"
+    ) {
+      index = byKey.get(
+        ledgerKey(row.tool, row.file, row.mutator, row.original),
+      );
+    } else {
+      for (const candidate of fallbackIndices) {
+        const e = ledger[candidate];
+        if (
+          property(e, "tool") === row.tool &&
+          property(e, "file") === row.file &&
+          property(e, "mutator") === row.mutator &&
+          (property(e, "source") as string).trim() === row.original
+        ) {
+          index = candidate;
+          break;
+        }
+      }
+    }
+    if (index === undefined) return true;
     used.add(index);
     return false;
   });
@@ -209,6 +254,7 @@ function table(rows: readonly Survivor[]) {
 function strykerMarkdown(
   { inScope, results, error }: ToolInput<unknown>,
   ledger: readonly unknown[],
+  merged?: Section,
 ) {
   if (!inScope) return "### Stryker: no in-scope change\n";
   if (results.length === 0)
@@ -219,9 +265,9 @@ function strykerMarkdown(
       ...(error ? ["", "```text", error, "```"] : []),
       "",
     ].join("\n");
-  const merged = merge(results.map(strykerSection));
-  const { rows, dropped } = applyLedger(merged.rows, ledger);
-  const counts = merged.counts;
+  const section = merged ?? merge(results.map(strykerSection));
+  const { rows, dropped } = applyLedger(section.rows, ledger);
+  const counts = section.counts;
   return [
     "### Stryker",
     "",
@@ -289,12 +335,18 @@ function gremlinsSection(
 function gremlinsMarkdown(
   { inScope, results }: ToolInput<unknown>,
   ledger: readonly unknown[],
+  precomputed?: {
+    sections: ReturnType<typeof gremlinsSection>[];
+    merged: Section;
+  },
 ) {
   if (!inScope) return "### gremlins: no in-scope change\n";
   if (results.length === 0)
     return "### gremlins: no result\n\nThe gremlins run wrote no result file. See the step log.\n";
-  const sections = results.map((r) => gremlinsSection(r));
-  const merged = merge(sections);
+  const sections = precomputed
+    ? precomputed.sections
+    : results.map((r) => gremlinsSection(r));
+  const merged = precomputed ? precomputed.merged : merge(sections);
   const { rows, dropped } = applyLedger(merged.rows, ledger);
   const counts = merged.counts;
   return [
@@ -321,19 +373,30 @@ function excludedTestsMarkdown() {
 
 function render(input: ReportInput) {
   const ledger = input.ledger ?? [];
+  const gremlinsInput = input.gremlins ?? { inScope: false, results: [] };
+  const strykerMerged =
+    input.stryker.results.length > 0 && (input.stryker.inScope || input.full)
+      ? merge(input.stryker.results.map(strykerSection))
+      : undefined;
+  const gremlinsData =
+    gremlinsInput.results.length > 0 && (gremlinsInput.inScope || input.full)
+      ? (() => {
+          const sections = gremlinsInput.results.map((r) => gremlinsSection(r));
+          return { sections, merged: merge(sections) };
+        })()
+      : undefined;
   const parts = [
     "## Mutation testing",
     "",
-    strykerMarkdown(input.stryker, ledger),
-    gremlinsMarkdown(input.gremlins ?? { inScope: false, results: [] }, ledger),
+    strykerMarkdown(input.stryker, ledger, strykerMerged),
+    gremlinsMarkdown(gremlinsInput, ledger, gremlinsData),
     ...(input.stryker.inScope ? [excludedTestsMarkdown()] : []),
   ];
   if (input.full) {
     // An entry is stale only when no survivor of the whole run matched it, so this needs every row of the run.
     const all = [
-      ...merge(input.stryker.results.map(strykerSection)).rows,
-      ...merge((input.gremlins?.results ?? []).map((r) => gremlinsSection(r)))
-        .rows,
+      ...(strykerMerged?.rows ?? []),
+      ...(gremlinsData?.merged.rows ?? []),
     ];
     const { stale } = applyLedger(all, ledger);
     if (stale.length > 0) {
@@ -362,6 +425,18 @@ function readJson(file: string | undefined): unknown {
   }
 }
 
+function createJsonReader() {
+  const results = new Map<string, unknown>();
+  return (file: string | undefined): unknown => {
+    if (file === undefined) return null;
+    const key = path.resolve(file);
+    if (results.has(key)) return results.get(key);
+    const result = readJson(file);
+    results.set(key, result);
+    return result;
+  };
+}
+
 function filesAfter(argv: readonly string[], flag: string) {
   return argv.flatMap((arg, i) => (arg === flag ? [argv[i + 1]!] : []));
 }
@@ -383,6 +458,7 @@ function createGremlinsReader() {
 function collect(
   dir: string,
   readGremlins: (file: string) => GremlinsReport | null = readGremlinsReport,
+  readStrykerJson: (file: string | undefined) => unknown = readJson,
 ) {
   const found: Collected = { stryker: [], gremlins: [], entries: [] };
   if (!fs.existsSync(dir)) return found;
@@ -411,7 +487,7 @@ function collect(
         ? files.every((file) =>
             path.basename(file) === GREMLINS_FILE
               ? hasGremlinsResult(readGremlins(file))
-              : Boolean(readJson(file)),
+              : Boolean(readStrykerJson(file)),
           )
           ? "result"
           : "no result"
@@ -723,8 +799,9 @@ function main(argv: string[]) {
     return 0;
   }
   const readGremlins = createGremlinsReader();
+  const readStrykerJson = createJsonReader();
   const found = argv.includes("--dir")
-    ? collect(argv[argv.indexOf("--dir") + 1]!, readGremlins)
+    ? collect(argv[argv.indexOf("--dir") + 1]!, readGremlins, readStrykerJson)
     : { stryker: [], gremlins: [], entries: [] };
   const strykerFiles = [...filesAfter(argv, "--stryker"), ...found.stryker];
   const gremlinsFiles = [...filesAfter(argv, "--gremlins"), ...found.gremlins];
@@ -738,7 +815,7 @@ function main(argv: string[]) {
     ledger: ledgerEntries,
     stryker: {
       inScope: scope.stryker,
-      results: strykerFiles.map(readJson).filter(Boolean),
+      results: strykerFiles.map(readStrykerJson).filter(Boolean),
       error: strykerFiles
         .map((file) => path.join(path.dirname(file), "stryker-error.txt"))
         .filter((file) => fs.existsSync(file))
