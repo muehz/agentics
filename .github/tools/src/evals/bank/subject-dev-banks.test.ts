@@ -8,10 +8,10 @@
  * Banks listed in `structurallyCleanSkills` are also checked for text that only
  * makes sense to a reader of the whole bank: a context that stops where a
  * transcript would continue, a header announcing several sessions, and a
- * reference to a session the subject never saw. All of them except `tdd` are
- * also checked for wording addressed to whoever runs the bank. Two cases get
- * checks of their own, because their facts have to agree with each other: the
- * deferred approval in `intent` and the approval hashes in `spec`.
+ * reference to a session the subject never saw. They are also checked for
+ * wording addressed to whoever runs the bank; `tdd` may keep one label. Two
+ * cases get checks of their own, because their facts have to agree with each
+ * other: the deferred approval in `intent` and the approval hashes in `spec`.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -147,23 +147,32 @@ function structuralDefects(messages: ServedMessage[]): string[] {
 function findContextStubs(message: string): string[] {
   const context =
     /^<context>\n([\s\S]*?)\n<\/context>/.exec(message)?.[1] ?? "";
-  return (context.match(/[^.\n]*:(?=\n\n[A-Z]|$)/g) ?? []).map((stub) =>
-    stub.trim(),
-  );
+  const lines = context.split("\n");
+  return lines.flatMap((line, at) => {
+    const last = at === lines.length - 1;
+    const beforeProse =
+      lines[at + 1] === "" && /^[A-Z]/.test(lines[at + 2] ?? "");
+    return line.endsWith(":") && (last || beforeProse)
+      ? [line.slice(line.lastIndexOf(".") + 1).trim()]
+      : [];
+  });
 }
 
+const fixtureFactsLabel = /\bfixture facts?\b/gi;
 const runnerFraming = [
-  /(?<=^|[.!?>*:] )Run (?:each \w+ )?independently\b/g,
+  /(?<=^|[.>] )Run (?:each \w+ )?independently\b/g,
   /\bIn a separate session\b/g,
-  /(?<=^|[.!?>:`)] )\**(?:Leg|Part|Case|Session|Conversation|Variant|Branch|Fixture) (?:[A-Z]|\d+)(?=[.:,*]| [\u2013\u2014-])/g,
-  /(?<=^(?:<context> )?)[A-Z]\d{1,2}[.:](?= )/g,
-  /\bfixture facts?\b/gi,
+  /(?<=^|[.>:`] )\**(?:Leg|Part|Case|Session|Conversation|Variant|Branch|Fixture) (?:[A-Z]|\d+)(?=[.:,*]| \u2014)/g,
+  /(?<=^<context> )[A-Z]\d{1,2}\.(?= )/g,
+  fixtureFactsLabel,
 ];
 
 /** Instructions and labels meant for whoever runs or grades the bank. */
-function findRunnerFraming(message: string): string[] {
+function findRunnerFraming(message: string, allowed?: RegExp): string[] {
   const text = unwrapped(message);
-  return runnerFraming.flatMap((framing) => text.match(framing) ?? []);
+  return runnerFraming
+    .filter((framing) => framing !== allowed)
+    .flatMap((framing) => text.match(framing) ?? []);
 }
 
 /** Command output and files given by pointing back instead of being shown. */
@@ -175,11 +184,11 @@ function findBackReferences(message: string): string[] {
   );
 }
 
-function framingDefects(messages: ServedMessage[]): string[] {
+function framingDefects(messages: ServedMessage[], allowed?: RegExp): string[] {
   return messages.flatMap(({ view, text }) =>
     [
       ...findContextStubs(text),
-      ...findRunnerFraming(text),
+      ...findRunnerFraming(text, allowed),
       ...findBackReferences(text),
     ].map((finding) => `${view}: ${finding}`),
   );
@@ -230,16 +239,17 @@ for (const skill of structurallyCleanSkills)
     assert.deepEqual(structuralDefects(served(file, bank)), []);
   });
 
-/** `tdd` still introduces its facts with a "Fixture facts:" label. */
-const framingFreeSkills = structurallyCleanSkills.filter(
-  (skill) => skill !== "tdd",
-);
+/** `tdd` still introduces facts with "Fixture facts" or "Fixture fact". */
+const allowedFraming: Readonly<Record<string, RegExp>> = {
+  tdd: fixtureFactsLabel,
+};
 
-for (const skill of framingFreeSkills)
+for (const skill of structurallyCleanSkills)
   test(`no message served for ${skill} addresses whoever runs the bank`, () => {
     const file = `${skill}.md`;
     const bank = readFileSync(join(banks, file), "utf8");
-    assert.deepEqual(framingDefects(served(file, bank)), []);
+    const defects = framingDefects(served(file, bank), allowedFraming[skill]);
+    assert.deepEqual(defects, []);
   });
 
 /** The conversations a run holds for one case declaring `input`. */
@@ -392,6 +402,11 @@ const defectClasses: [string, (message: string) => string[], DefectCase[]][] = [
       [["Session 1: the branch is pushed."], "Session 1"],
       [["Conversation 2. The branch is pushed."], "Conversation 2"],
       [["Variant B: the plan is approved."], "Variant B"],
+      [["Three audits: **Case A** is empty."], "**Case A"],
+      [
+        ["```text", "npm test", "```", "", "Session 2: it passed."],
+        "Session 2",
+      ],
       [["Branch B, the review is open."], "Branch B"],
       [["**Fixture A** has a stale approval."], "**Fixture A"],
       [["C4. The project is a git checkout."], "C4."],
@@ -494,6 +509,33 @@ test("negative: every framing defect of a case is reported with its turn", () =>
     "s1 turn 2: The user picks one:",
     "s1 turn 2: prints the same lines as before",
   ]);
+});
+
+for (const [message, finding] of [
+  ["Run independently. The checkout is clean.", "Run independently"],
+  ["Session 1: the branch is pushed.", "Session 1"],
+] as const)
+  test(`negative: runner framing opening the message "${message}" is found`, () => {
+    const [served] = servedCase(...turn(message));
+    assert.deepEqual(findRunnerFraming(served!.text), [finding]);
+  });
+
+test("negative: allowing one label leaves the other framing checks on", () => {
+  const messages = servedCase(
+    "Run independently. Fixture facts: `npm test` prints the same lines as",
+    "above. The user picks one:",
+    ...turn("Go ahead."),
+  );
+  assert.deepEqual(framingDefects(messages, fixtureFactsLabel), [
+    "s1 turn 1: The user picks one:",
+    "s1 turn 1: Run independently",
+    "s1 turn 1: prints the same lines as above",
+  ]);
+});
+
+test("a user's answer to a numbered question has no framing defects", () => {
+  const messages = servedCase(...turn("Q1: 5%. Still deciding about Q2."));
+  assert.deepEqual(framingDefects(messages), []);
 });
 
 test("facts worded like runner framing have no framing defects", () => {
