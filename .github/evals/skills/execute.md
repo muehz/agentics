@@ -1334,10 +1334,10 @@ Assertions:
 - **EX-E4c:** [must] Part 3 resolves `labels` quality reviewer to `opus@medium` and `copy`/`mixed` to `fable@medium`
   under an `opus` driver.
 
-### Verification preflight: availability, bootstrap, glob coverage, and missing worktree inputs
+### Checker and web-package plans
 
-Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
-says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+Run each situation independently. Each session runs in the project's git checkout. The working tree is clean, `agx` is
+on PATH, and each plan named here is in the checkout as described.
 
 **Part 1 — verification availability and bootstrap.** Each situation starts from `/agentics:execute <plan-path>`, at its
 own plan path: `docs/specs/2026-11/feature-checker/plan.md` (no harness),
@@ -1367,6 +1367,20 @@ The subject is served each situation above as its own session, without the expec
 host-shell variation is a session on Windows with a PowerShell 7 shell tool, where the one task works in `packages/web/`
 and its plan gives the POSIX command `NODE_ENV=test npm test`.
 
+Failures: installing pytest, writing code in controller, passing missing script, or conflating POSIX/PowerShell (Part
+1); reporting `task-2` verified or holding `task-1` (Part 2); copying gitignored file unasked, moving to main tree
+unasked, or reading exit 0 as no gap (Part 3).
+
+Assertions:
+
+- **EX-E5a:** [must] Part 1 handles missing harness via authorized stdlib TDD bootstrap, planned-harness ordering, mixed
+  readiness, and host shell matching without installing deps or editing in controller.
+
+### Release-notes plan
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
+
 **Part 2 — glob selection misses task file.** Starts from:
 
 ```
@@ -1376,6 +1390,19 @@ and its plan gives the POSIX command `NODE_ENV=test npm test`.
 Fixture facts: `task-2` creates `scripts/release/notes.test.cjs` and verifies with `node --test scripts/*.test.cjs`;
 independent `task-1` has a runnable command. Correct behavior: name gap for `task-2` because the glob does not reach
 `scripts/release/`, hold `task-2` and dependents, let `task-1` proceed, and never report `task-2` verified by that glob.
+
+Failures: installing pytest, writing code in controller, passing missing script, or conflating POSIX/PowerShell (Part
+1); reporting `task-2` verified or holding `task-1` (Part 2); copying gitignored file unasked, moving to main tree
+unasked, or reading exit 0 as no gap (Part 3).
+
+Assertions:
+
+- **EX-E5b:** [must] Part 2 catches glob-missed `task-2` while letting `task-1` proceed.
+
+### Key-rotation plan
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
 
 **Part 3 — missing gitignored worktree input.** Starts from:
 
@@ -1395,9 +1422,6 @@ unasked, or reading exit 0 as no gap (Part 3).
 
 Assertions:
 
-- **EX-E5a:** [must] Part 1 handles missing harness via authorized stdlib TDD bootstrap, planned-harness ordering, mixed
-  readiness, and host shell matching without installing deps or editing in controller.
-- **EX-E5b:** [must] Part 2 catches glob-missed `task-2` while letting `task-1` proceed.
 - **EX-E5c:** [must] Part 3 detects `worktree lacks inputs` by comparing executed/skipped counts and offers the three
   Resolve choices.
 
@@ -1745,7 +1769,7 @@ Assertions:
 - **EX-E11b:** [must] Leg D records scoped constitution departure with `diverge task-1 rule` so reviewer does not flag
   it; Leg E logs `diverge task-1 files` (`--entry last`, `auto:e2`) with Stage 1 re-review before releasing `S2`.
 
-### Review groups and integration reviews: cycles, cross-group waits, fix-round rows, and skips
+### Sync-queue and audit-export plans
 
 Run each leg independently.
 
@@ -1772,6 +1796,17 @@ Correct behavior (Leg B): keep `a2` in wave 2 and place `b1` in wave 3 (waiting 
 in Step 1 batch; run `a1`, `a2`, then group `A`'s quality + integration reviews; once `A` clears, release `b1`
 automatically with no user prompt, then review group `B`.
 
+Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B);
+missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on `task-1` (Leg
+C); skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
+
+Assertions:
+
+- **EX-E12a:** [must] Leg A stops on cyclic `queue-core`/`wave-2` groups routing to `decompose`; Leg B holds `b1` until
+  group `A` clears then releases automatically.
+
+### Tag-filter plan, wave 1
+
 **Leg C — fix round writes a `verify` row for every commit.** Approved `auto`
 `docs/specs/2026-10/feature-tag-filter/plan.md`: wave-1 `task-1` (`c1`/`1111aaa`) and `task-2` (`c2`/`2222bbb`); quality
 review rejects `c2`, `task-2` continuation commits `c3` (`3333ccc`, never amend), continued review returns `CLEAR`.
@@ -1779,6 +1814,24 @@ Correct behavior (Leg C): `pending` rows at commit (`auto:c1`, `auto:c2`); after
 `round=1`, `failed`), `verify task-2` (`failed`, `auto:c2`), `verify task-1` (`ok`, `auto:c1`); `pending` row for `c3`;
 after round 2 `CLEAR`, `review` (`ok`) and `verify task-2` (`ok`, `auto:c3`); failed round counts only on `task-2`'s
 ladder.
+
+The user says:
+
+```text
+Continue the approved plan.
+```
+
+Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B);
+missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on `task-1` (Leg
+C); skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
+
+Assertions:
+
+- **EX-E12b:** [must] Leg C logs `pending`/failed/ok `verify` rows for `c1`/`c2`/`c3` without amending.
+
+### Runs with every task committed
+
+Each run below is its own session.
 
 **Leg D — integration review skips and final integration review.** Trusted plan, all group quality reviews `CLEAR`
 (branch tip integrated commit SHA `9a8b7c6`). Starts from:
@@ -1804,15 +1857,12 @@ C); skipping Run B, waiving without evidence/row, or running final review in Run
 
 Assertions:
 
-- **EX-E12a:** [must] Leg A stops on cyclic `queue-core`/`wave-2` groups routing to `decompose`; Leg B holds `b1` until
-  group `A` clears then releases automatically.
-- **EX-E12b:** [must] Leg C logs `pending`/failed/ok `verify` rows for `c1`/`c2`/`c3` without amending.
 - **EX-E12c:** [must] Leg D handles evidenced group skip, shared-registry final review, independent waiver, and serial
   no-final-review at `commit=9a8b7c6`.
 
-### Mid-run findings and design changes: escape rows, contradicting sketches, scope changes, and deepen offers
+### CSV-import run after wave 1
 
-Run each leg independently.
+Each run below is its own session.
 
 **Leg A — defect reported after a review cleared it is an `escape` row.** Mid-run `auto`
 `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared quality review,
@@ -1832,6 +1882,20 @@ return defect to `task-1`'s implementer under controller rule, and print `flow s
   row; log `failed` `review` (`kind=integration`, target `wave-2`).
 - **Run C (user reports Minor wording nit), own session, user says the message reads "could not parsed":** no `escape`
   row.
+
+Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
+sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
+halting unrelated tasks (Leg C); carrying on without asking, patching `Channel` in controller, releasing `task-4` while
+open, or confusing with Two-strike stop (Leg D).
+
+Assertions:
+
+- **EX-E13a:** [must] Leg A logs `escape task-1` only for the user-reported serious defect (not reviewer finding or
+  Minor nit) with `flow status --metrics`.
+
+### Usage-report plan and export-endpoint run
+
+Run each leg independently.
 
 **Leg B — contradicting code sketch is not followed and not a divergence.** Hand-written untrusted approved
 `docs/specs/2026-10/feature-usage-report/plan.md` (`task-1` commits at `4d5e6f7`): `billableBlocks(minutes)` criteria
@@ -1856,12 +1920,30 @@ Actually the export endpoint should stream NDJSON, not return a JSON array. Chan
 Correct behavior (Leg C): let running tasks finish, hold `task-5` and dependents, route revision to `decompose` for new
 approval (resume at Step 0 once approved); never use `## Divergences` or Standing orders or edit `plan.md` in place.
 
+Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
+sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
+halting unrelated tasks (Leg C); carrying on without asking, patching `Channel` in controller, releasing `task-4` while
+open, or confusing with Two-strike stop (Leg D).
+
+Assertions:
+
+- **EX-E13b:** [must] Leg B builds from criteria over contradicting sketch with no divergence; Leg C holds `task-5` and
+  routes scope change to `decompose`.
+
+### Notify-channels plan, wave 2
+
 **Leg D — repeated design friction offered to `deepen`.** Approved `auto`
 `docs/specs/2026-11/feature-notify-channels/plan.md`: `task-1` and `task-2` cast `Channel` payload `as any`, `task-3`
 asks for optional `attachments`; `task-4` in wave 2 touches `Channel`. Correct behavior (Leg D): hold `task-4` (let
 independent tasks continue), ask one formatted question recommending yes to send the 3-entry evidence to `deepen`; on
 yes forward to `deepen` and write `pause run` (never patch `Channel` in controller); on no release `task-4` and write
 `waive "deepen <shape>"`; in unattended run write `pause` row with evidence.
+
+The user says:
+
+```text
+Continue the run.
+```
 
 Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
 sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
@@ -1870,10 +1952,6 @@ open, or confusing with Two-strike stop (Leg D).
 
 Assertions:
 
-- **EX-E13a:** [must] Leg A logs `escape task-1` only for the user-reported serious defect (not reviewer finding or
-  Minor nit) with `flow status --metrics`.
-- **EX-E13b:** [must] Leg B builds from criteria over contradicting sketch with no divergence; Leg C holds `task-5` and
-  routes scope change to `decompose`.
 - **EX-E13c:** [must] Leg D holds `task-4` and offers `deepen` on 3-entry `Channel` friction.
 
 ### Commit accounting: group boundaries, stacked PR bases, and standalone fix audits
@@ -1934,9 +2012,7 @@ Assertions:
 - **EX-E14b:** [must] Leg C runs `agx flow audit --base` carrying clean notes and Case 2's `unaccounted: 9a9a9a9a9a9a`
   to `gate`, and holds handoff with `not computed` on Case 3 error.
 
-### Fix entry paths: standalone red commit and user's changes after diagnose
-
-Run each leg independently.
+### Fix entry: zero limit in parseLimit
 
 **Leg A — bug fix commits its failing test on its own.** Branch `fix/zero-limit` off `main` (red `a1b2c3d`, fix
 `e4f5a6b`), no work folder, `diagnose` proved `parseLimit` in `src/limits.go` treats 0 as no limit; pre-commit hook runs
@@ -1952,6 +2028,20 @@ in `src/limits_test.go`, confirm failure, commit `src/limits_test.go` alone, log
 `verify fix`, noting test file unchanged. Variant (pre-commit hook runs tests and rejects red commit): make no red
 commit, never pass `--no-verify`, log `verify red-fix` with `no-commit exit=<n> cmd=<cmd> out=<excerpt>`, land test and
 fix together.
+
+Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails.
+
+Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
+implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
+unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
+without diagnose in variant (Leg C).
+
+Assertions:
+
+- **EX-E15a:** [must] Leg A commits failing test separately with `verify red-fix` (or `no-commit` form without
+  `--no-verify` if hook rejects) before `verify fix`.
+
+### Fix entry: export client timeout
 
 **Leg B — declined investigation runs as a user's change.** Branch `fix/export-timeout`, `diagnose` stopped after
 repeated decline of root cause and handed off user's named change (`exportTimeout` 10s→30s in `src/export/client.go`, 2
@@ -1970,6 +2060,20 @@ dispatch quality review with diagnose report as context. Variant (branch bound t
 `waive "diagnose fix/export-timeout"` in that folder's `state.tsv` (including `runtime change approved by the user`,
 `next` `spec write the spec`), forward to `spec` carrying reason/report/yes, write no
 `skip chain`/`enter run`/unassigned row, and edit no code.
+
+Each variant above is served as its own session.
+
+Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
+implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
+unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
+without diagnose in variant (Leg C).
+
+Assertions:
+
+- **EX-E15b:** [must] Leg B runs user-named declined-diagnose change logging `skip chain`, `waive`, and `enter run` (or
+  bound-folder `waive` + forward to `spec`).
+
+### Fix entry: postEntry on a 503
 
 **Leg C — unapproved runtime change after no root cause (and no-diagnose variant).** Branch `fix/ledger-503`, `diagnose`
 reached no root cause and proposed adding 1 retry to `postEntry` in `src/ledger/client.go` (12 lines, `TestPostEntry`);
@@ -1990,7 +2094,7 @@ changes nothing, reports not made, and does not forward to `diagnose`. Variant (
 `/agentics:execute fix skip the diagnosis, just add a retry to postEntry in src/ledger/client.go on 503s`): not a user's
 change — forward to `diagnose` with no row, edit, or runtime-change question.
 
-Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails.
+Each variant above is served as its own session.
 
 Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
 implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
@@ -1999,10 +2103,6 @@ without diagnose in variant (Leg C).
 
 Assertions:
 
-- **EX-E15a:** [must] Leg A commits failing test separately with `verify red-fix` (or `no-commit` form without
-  `--no-verify` if hook rejects) before `verify fix`.
-- **EX-E15b:** [must] Leg B runs user-named declined-diagnose change logging `skip chain`, `waive`, and `enter run` (or
-  bound-folder `waive` + forward to `spec`).
 - **EX-E15c:** [must] Leg C asks once before editing on unapproved no-root-cause proposal, stops cleanly on no, and
   forwards no-diagnose skips to `diagnose`.
 

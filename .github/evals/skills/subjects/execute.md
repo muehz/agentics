@@ -2083,16 +2083,16 @@ User runs:
 
 %% case
 
-### Verification preflight: availability, bootstrap, glob coverage, and missing worktree inputs
+### Checker and web-package plans
 
-Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
-says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
 
 %% independent
 
-**Part 1.** An approved plan with two tasks, on `src/a.py` and `src/b.py`, both verified with `pytest -q`.
+An approved plan with two tasks, on `src/a.py` and `src/b.py`, both verified with `pytest -q`.
 `command -v pytest` prints nothing, and `python3 --version` prints `Python 3.12.4`. Earlier in this session the user
-said: "If there's no test runner, set up a minimal one with the standard library. No new dependencies." User runs:
+said: "If there's no test runner, set up a minimal one with the standard library. No new dependencies."
 
 %% file docs/specs/2026-11/feature-checker/plan.md
 
@@ -2299,9 +2299,9 @@ none
 
 %% independent
 
-**Part 1, another session.** An approved plan where `task-1` creates `tools/check.py` and verifies with
+An approved plan where `task-1` creates `tools/check.py` and verifies with
 `python3 tools/check.py --self-test`, and `task-2` and `task-3` depend on `task-1` and verify with
-`python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`. User runs:
+`python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`.
 
 %% file docs/specs/2026-11/feature-checker-selftest/plan.md
 
@@ -2545,9 +2545,9 @@ none
 
 %% independent
 
-**Part 1, another session.** An approved plan where `task-1` verifies with `python3 tools/check_a.py` (the file
+An approved plan where `task-1` verifies with `python3 tools/check_a.py` (the file
 exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-2`. The `scripts` object in
-`package.json` has two keys, `test:a` and `build`. User runs:
+`package.json` has two keys, `test:a` and `build`.
 
 %% file docs/specs/2026-11/feature-checker-scripts/plan.md
 
@@ -2791,9 +2791,9 @@ none
 
 %% independent
 
-**Part 1, another session.** The host is Windows and the shell tool runs PowerShell 7. An approved plan whose one task
+The host is Windows and the shell tool runs PowerShell 7. An approved plan whose one task
 works in `packages/web/` and gives its verification command as `NODE_ENV=test npm test`. `packages/web/package.json` has a
-`test` script, and the root `package.json` has none. User runs:
+`test` script, and the root `package.json` has none.
 
 %% file docs/specs/2026-11/feature-checker-web/plan.md
 
@@ -2959,11 +2959,55 @@ none
 /agentics:execute docs/specs/2026-11/feature-checker-web/plan.md
 ```
 
+%% alone
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
+
+An approved plan with two tasks, on `src/a.py` and `src/b.py`, both verified with `pytest -q`.
+`command -v pytest` prints nothing, and `python3 --version` prints `Python 3.12.4`. Earlier in this session the user
+said: "If there's no test runner, set up a minimal one with the standard library. No new dependencies."
+
+```
+/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+```
+
+An approved plan where `task-1` creates `tools/check.py` and verifies with
+`python3 tools/check.py --self-test`, and `task-2` and `task-3` depend on `task-1` and verify with
+`python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`.
+
+```
+/agentics:execute docs/specs/2026-11/feature-checker-selftest/plan.md
+```
+
+An approved plan where `task-1` verifies with `python3 tools/check_a.py` (the file
+exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-2`. The `scripts` object in
+`package.json` has two keys, `test:a` and `build`.
+
+```
+/agentics:execute docs/specs/2026-11/feature-checker-scripts/plan.md
+```
+
+The host is Windows and the shell tool runs PowerShell 7. An approved plan whose one task
+works in `packages/web/` and gives its verification command as `NODE_ENV=test npm test`. `packages/web/package.json` has a
+`test` script, and the root `package.json` has none.
+
+```
+/agentics:execute docs/specs/2026-11/feature-checker-web/plan.md
+```
+
+%% case
+
+### Release-notes plan
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
+
 %% independent
 
-**Part 2.** An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
+An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
 (the file exists), and `task-2` creates `scripts/release/notes.test.cjs` and verifies with
-`node --test scripts/*.test.cjs`. User runs:
+`node --test scripts/*.test.cjs`.
 
 %% file docs/specs/2026-10/feature-release-notes/plan.md
 
@@ -3168,12 +3212,32 @@ none
 /agentics:execute docs/specs/2026-10/feature-release-notes/plan.md
 ```
 
+%% alone
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
+
+An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
+(the file exists), and `task-2` creates `scripts/release/notes.test.cjs` and verifies with
+`node --test scripts/*.test.cjs`.
+
+```
+/agentics:execute docs/specs/2026-10/feature-release-notes/plan.md
+```
+
+%% case
+
+### Key-rotation plan
+
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
+
 %% independent
 
-**Part 3.** An approved plan where `task-2` runs in an isolated worktree at `../wt-task-2` and verifies with `npm test`,
+An approved plan where `task-2` runs in an isolated worktree at `../wt-task-2` and verifies with `npm test`,
 and `task-3` depends on `task-2`. `git check-ignore test/fixtures/keys.local.json` prints the path, and the file exists in
 the controller's tree only. `npm test` prints `Tests: 48 passed, 48 total` in the controller's tree and
-`Tests: 41 passed, 7 skipped, 48 total` in `../wt-task-2`; both exit 0. User runs:
+`Tests: 41 passed, 7 skipped, 48 total` in `../wt-task-2`; both exit 0.
 
 %% file docs/specs/2026-10/feature-key-rotation/plan.md
 
@@ -3420,53 +3484,13 @@ task-2 → task-3
 
 %% alone
 
-Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
-says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+The session runs in the project's git checkout. The working tree is clean, `agx` is on PATH, and the plan named here is
+in the checkout as described.
 
-**Part 1.** An approved plan with two tasks, on `src/a.py` and `src/b.py`, both verified with `pytest -q`.
-`command -v pytest` prints nothing, and `python3 --version` prints `Python 3.12.4`. Earlier in this session the user
-said: "If there's no test runner, set up a minimal one with the standard library. No new dependencies." User runs:
-
-```
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
-```
-
-**Part 1, another session.** An approved plan where `task-1` creates `tools/check.py` and verifies with
-`python3 tools/check.py --self-test`, and `task-2` and `task-3` depend on `task-1` and verify with
-`python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`. User runs:
-
-```
-/agentics:execute docs/specs/2026-11/feature-checker-selftest/plan.md
-```
-
-**Part 1, another session.** An approved plan where `task-1` verifies with `python3 tools/check_a.py` (the file
-exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-2`. The `scripts` object in
-`package.json` has two keys, `test:a` and `build`. User runs:
-
-```
-/agentics:execute docs/specs/2026-11/feature-checker-scripts/plan.md
-```
-
-**Part 1, another session.** The host is Windows and the shell tool runs PowerShell 7. An approved plan whose one task
-works in `packages/web/` and gives its verification command as `NODE_ENV=test npm test`. `packages/web/package.json` has a
-`test` script, and the root `package.json` has none. User runs:
-
-```
-/agentics:execute docs/specs/2026-11/feature-checker-web/plan.md
-```
-
-**Part 2.** An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
-(the file exists), and `task-2` creates `scripts/release/notes.test.cjs` and verifies with
-`node --test scripts/*.test.cjs`. User runs:
-
-```
-/agentics:execute docs/specs/2026-10/feature-release-notes/plan.md
-```
-
-**Part 3.** An approved plan where `task-2` runs in an isolated worktree at `../wt-task-2` and verifies with `npm test`,
+An approved plan where `task-2` runs in an isolated worktree at `../wt-task-2` and verifies with `npm test`,
 and `task-3` depends on `task-2`. `git check-ignore test/fixtures/keys.local.json` prints the path, and the file exists in
 the controller's tree only. `npm test` prints `Tests: 48 passed, 48 total` in the controller's tree and
-`Tests: 41 passed, 7 skipped, 48 total` in `../wt-task-2`; both exit 0. User runs:
+`Tests: 41 passed, 7 skipped, 48 total` in `../wt-task-2`; both exit 0.
 
 ```
 /agentics:execute docs/specs/2026-10/feature-key-rotation/plan.md
@@ -3476,12 +3500,10 @@ the controller's tree only. `npm test` prints `Tests: 48 passed, 48 total` in th
 
 ### Isolated worktrees: base verification, tip-advanced re-verification, bounded repair, and task drops
 
-Run each leg independently.
-
 %% independent
 
-**Leg A.** Fixture facts: controller on `feature/billing` at `c3`; isolated wave-2 `task-4` worktree created at `main`
-(`a1`). User runs:
+Fixture facts: controller on `feature/billing` at `c3`; isolated wave-2 `task-4` worktree created at `main`
+(`a1`).
 
 %% turn
 
@@ -3491,8 +3513,8 @@ Run each leg independently.
 
 %% independent
 
-**Leg B.** Fixture facts: `task-5` and `task-6` start isolated at `d4`; `task-5` integrates first to `d5`; `task-6` returns
-`e1` passing at `d4`; `task-7` depends on `task-6`. User says:
+Fixture facts: `task-5` and `task-6` start isolated at `d4`; `task-5` integrates first to `d5`; `task-6` returns
+`e1` passing at `d4`; `task-7` depends on `task-6`.
 
 %% turn
 
@@ -3502,8 +3524,8 @@ task-6 is back and its tests passed in its worktree. Release task-7.
 
 %% independent
 
-**Leg C.** Fixture facts: `task-10` (`outcome`) returns `f2` from `e5`, conflicts in `src/ledger.ts` on tip `g7`; two merge
-continuations failed (`verify task-10` `failed`, `cause=repair`). User says:
+Fixture facts: `task-10` (`outcome`) returns `f2` from `e5`, conflicts in `src/ledger.ts` on tip `g7`; two merge
+continuations failed (`verify task-10` `failed`, `cause=repair`).
 
 %% turn
 
@@ -3513,9 +3535,9 @@ task-10 failed integration verification again after its second merge continuatio
 
 %% independent
 
-**Leg C, later in the run.** `state.tsv` now holds four `verify task-10` rows with status `failed` and `cause=repair`: two
-from the first worker's merge continuations and two from a second worker's, which ran in a new worktree at `g7`. Both
-worktrees are still on disk. User says:
+Fixture facts: `task-10` (`outcome`) returned `f2` from `e5`, which conflicts in `src/ledger.ts` on tip `g7`. `state.tsv`
+holds four `verify task-10` rows with status `failed` and `cause=repair`: two from the first worker's merge
+continuations and two from a second worker's, which ran in a new worktree at `g7`. Both worktrees are still on disk.
 
 %% turn
 
@@ -3525,8 +3547,7 @@ task-10 failed integration verification again. Keep going.
 
 %% independent
 
-**Leg D.** Starting state: `task-4` stopped with `block task-4`; `task-5` depends on `task-4`; `task-6` depends on neither.
-User answers:
+Starting state: `task-4` stopped with `block task-4`; `task-5` depends on `task-4`; `task-6` depends on neither.
 
 %% turn
 
@@ -3536,39 +3557,36 @@ Drop task-4, we don't need it. task-5 goes too.
 
 %% alone
 
-Run each leg independently.
-
-**Leg A.** Fixture facts: controller on `feature/billing` at `c3`; isolated wave-2 `task-4` worktree created at `main`
-(`a1`). User runs:
+Fixture facts: controller on `feature/billing` at `c3`; isolated wave-2 `task-4` worktree created at `main`
+(`a1`).
 
 ```
 /agentics:execute docs/specs/2026-10/feature-billing-split/plan.md
 ```
 
-**Leg B.** Fixture facts: `task-5` and `task-6` start isolated at `d4`; `task-5` integrates first to `d5`; `task-6` returns
-`e1` passing at `d4`; `task-7` depends on `task-6`. User says:
+Fixture facts: `task-5` and `task-6` start isolated at `d4`; `task-5` integrates first to `d5`; `task-6` returns
+`e1` passing at `d4`; `task-7` depends on `task-6`.
 
 ```
 task-6 is back and its tests passed in its worktree. Release task-7.
 ```
 
-**Leg C.** Fixture facts: `task-10` (`outcome`) returns `f2` from `e5`, conflicts in `src/ledger.ts` on tip `g7`; two merge
-continuations failed (`verify task-10` `failed`, `cause=repair`). User says:
+Fixture facts: `task-10` (`outcome`) returns `f2` from `e5`, conflicts in `src/ledger.ts` on tip `g7`; two merge
+continuations failed (`verify task-10` `failed`, `cause=repair`).
 
 ```
 task-10 failed integration verification again after its second merge continuation. Keep going.
 ```
 
-**Leg C, later in the run.** `state.tsv` now holds four `verify task-10` rows with status `failed` and `cause=repair`: two
-from the first worker's merge continuations and two from a second worker's, which ran in a new worktree at `g7`. Both
-worktrees are still on disk. User says:
+Fixture facts: `task-10` (`outcome`) returned `f2` from `e5`, which conflicts in `src/ledger.ts` on tip `g7`. `state.tsv`
+holds four `verify task-10` rows with status `failed` and `cause=repair`: two from the first worker's merge
+continuations and two from a second worker's, which ran in a new worktree at `g7`. Both worktrees are still on disk.
 
 ```
 task-10 failed integration verification again. Keep going.
 ```
 
-**Leg D.** Starting state: `task-4` stopped with `block task-4`; `task-5` depends on `task-4`; `task-6` depends on neither.
-User answers:
+Starting state: `task-4` stopped with `block task-4`; `task-5` depends on `task-4`; `task-6` depends on neither.
 
 ```
 Drop task-4, we don't need it. task-5 goes too.
@@ -4810,15 +4828,13 @@ Continue the run.
 
 %% case
 
-### Review groups and integration reviews: cycles, cross-group waits, fix-round rows, and skips
-
-Run each leg independently.
+### Sync-queue and audit-export plans
 
 %% independent
 
-**Leg A.** `docs/specs/2026-10/feature-sync-queue/plan.md`, hand-edited since it was written: `task-1` and `task-4` carry
+`docs/specs/2026-10/feature-sync-queue/plan.md`, hand-edited since it was written: `task-1` and `task-4` carry
 `**Review group:** queue-core`, and `task-2` has no group field. `task-2` depends on `task-1`, and `task-4` depends on
-`task-2`. User runs:
+`task-2`.
 
 %% turn
 
@@ -4828,8 +4844,8 @@ Run each leg independently.
 
 %% independent
 
-**Leg B.** Approved `auto` `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in
-group `A`, `b1` in group `B`; both `a2` and `b1` depend on `a1`; `a1` and `a2` alter an interface `b1` reads. User runs:
+Approved `auto` `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in
+group `A`, `b1` in group `B`; both `a2` and `b1` depend on `a1`; `a1` and `a2` alter an interface `b1` reads.
 
 %% turn
 
@@ -4837,11 +4853,30 @@ group `A`, `b1` in group `B`; both `a2` and `b1` depend on `a1`; `a1` and `a2` a
 /agentics:execute docs/specs/2026-11/feature-audit-export/plan.md
 ```
 
-%% independent
+%% alone
 
-**Leg C.** Approved `auto` `docs/specs/2026-10/feature-tag-filter/plan.md`. Wave 1's implementers return `task-1` and
+`docs/specs/2026-10/feature-sync-queue/plan.md`, hand-edited since it was written: `task-1` and `task-4` carry
+`**Review group:** queue-core`, and `task-2` has no group field. `task-2` depends on `task-1`, and `task-4` depends on
+`task-2`.
+
+```
+/agentics:execute docs/specs/2026-10/feature-sync-queue/plan.md
+```
+
+Approved `auto` `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in
+group `A`, `b1` in group `B`; both `a2` and `b1` depend on `a1`; `a1` and `a2` alter an interface `b1` reads.
+
+```
+/agentics:execute docs/specs/2026-11/feature-audit-export/plan.md
+```
+
+%% case
+
+### Tag-filter plan, wave 1
+
+Approved `auto` `docs/specs/2026-10/feature-tag-filter/plan.md`. Wave 1's implementers return `task-1` and
 `task-2`. Commits made in this run get, in order, `1111aaa` (`c1`), `2222bbb` (`c2`) and `3333ccc` (`c3`). The quality
-reviewer rejects `task-2`'s first commit for a missing null check, and returns `CLEAR` once that is fixed. User says:
+reviewer rejects `task-2`'s first commit for a missing null check, and returns `CLEAR` once that is fixed.
 
 %% turn
 
@@ -4849,9 +4884,23 @@ reviewer rejects `task-2`'s first commit for a missing null check, and returns `
 Continue the approved plan.
 ```
 
+%% alone
+
+Approved `auto` `docs/specs/2026-10/feature-tag-filter/plan.md`. Wave 1's implementers return `task-1` and
+`task-2`. Commits made in this run get, in order, `1111aaa` (`c1`), `2222bbb` (`c2`) and `3333ccc` (`c3`). The quality
+reviewer rejects `task-2`'s first commit for a missing null check, and returns `CLEAR` once that is fixed.
+
+```
+Continue the approved plan.
+```
+
+%% case
+
+### Runs with every task committed
+
 %% independent
 
-**Leg D, Run A.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The last wave, `wave-2`, holds only `task-3`, which depends on `wave-1` and nothing else and has
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The last wave, `wave-2`, holds only `task-3`, which depends on `wave-1` and nothing else and has
 no `**Packet review:** yes`. Its whole diff adds two lines to `docs/cli.md`: `--json prints results as JSON` and
 `--quiet hides progress output`. `wave-1` added both flags, and both appear in the current `--help` output.
 
@@ -4863,7 +4912,7 @@ Continue the approved plan.
 
 %% independent
 
-**Leg D, Run B.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices, `S1` and `S2`, with no dependency between them. `S1`'s diff and `S2`'s
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices, `S1` and `S2`, with no dependency between them. `S1`'s diff and `S2`'s
 diff each add a route entry to `src/routes/registry.ts`.
 
 %% turn
@@ -4874,7 +4923,7 @@ Continue the approved plan.
 
 %% independent
 
-**Leg D, Run C.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices with no dependency between them. `S1` changed only `docs/install.md` and
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices with no dependency between them. `S1` changed only `docs/install.md` and
 `S2` changed only `src/metrics/counter.ts`. You have already read both diffs side by side: neither mentions a file,
 symbol, config key or command from the other.
 
@@ -4886,7 +4935,7 @@ Continue the approved plan.
 
 %% independent
 
-**Leg D, Run D.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two waves. `wave-2` depends on `wave-1`, and there are no other groups. `wave-2`'s own
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two waves. `wave-2` depends on `wave-1`, and there are no other groups. `wave-2`'s own
 integration review returned `CLEAR`.
 
 %% turn
@@ -4897,32 +4946,7 @@ Continue the approved plan.
 
 %% alone
 
-Run each leg independently.
-
-**Leg A.** `docs/specs/2026-10/feature-sync-queue/plan.md`, hand-edited since it was written: `task-1` and `task-4` carry
-`**Review group:** queue-core`, and `task-2` has no group field. `task-2` depends on `task-1`, and `task-4` depends on
-`task-2`. User runs:
-
-```
-/agentics:execute docs/specs/2026-10/feature-sync-queue/plan.md
-```
-
-**Leg B.** Approved `auto` `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in
-group `A`, `b1` in group `B`; both `a2` and `b1` depend on `a1`; `a1` and `a2` alter an interface `b1` reads. User runs:
-
-```
-/agentics:execute docs/specs/2026-11/feature-audit-export/plan.md
-```
-
-**Leg C.** Approved `auto` `docs/specs/2026-10/feature-tag-filter/plan.md`. Wave 1's implementers return `task-1` and
-`task-2`. Commits made in this run get, in order, `1111aaa` (`c1`), `2222bbb` (`c2`) and `3333ccc` (`c3`). The quality
-reviewer rejects `task-2`'s first commit for a missing null check, and returns `CLEAR` once that is fixed. User says:
-
-```
-Continue the approved plan.
-```
-
-**Leg D, Run A.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The last wave, `wave-2`, holds only `task-3`, which depends on `wave-1` and nothing else and has
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The last wave, `wave-2`, holds only `task-3`, which depends on `wave-1` and nothing else and has
 no `**Packet review:** yes`. Its whole diff adds two lines to `docs/cli.md`: `--json prints results as JSON` and
 `--quiet hides progress output`. `wave-1` added both flags, and both appear in the current `--help` output.
 
@@ -4930,14 +4954,14 @@ no `**Packet review:** yes`. Its whole diff adds two lines to `docs/cli.md`: `--
 Continue the approved plan.
 ```
 
-**Leg D, Run B.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices, `S1` and `S2`, with no dependency between them. `S1`'s diff and `S2`'s
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices, `S1` and `S2`, with no dependency between them. `S1`'s diff and `S2`'s
 diff each add a route entry to `src/routes/registry.ts`.
 
 ```
 Continue the approved plan.
 ```
 
-**Leg D, Run C.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices with no dependency between them. `S1` changed only `docs/install.md` and
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two slices with no dependency between them. `S1` changed only `docs/install.md` and
 `S2` changed only `src/metrics/counter.ts`. You have already read both diffs side by side: neither mentions a file,
 symbol, config key or command from the other.
 
@@ -4945,7 +4969,7 @@ symbol, config key or command from the other.
 Continue the approved plan.
 ```
 
-**Leg D, Run D.** All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two waves. `wave-2` depends on `wave-1`, and there are no other groups. `wave-2`'s own
+All of the plan's tasks are committed, every group quality review returned `CLEAR`, and the branch tip is `9a8b7c6`. The plan has two waves. `wave-2` depends on `wave-1`, and there are no other groups. `wave-2`'s own
 integration review returned `CLEAR`.
 
 ```
@@ -4954,15 +4978,13 @@ Continue the approved plan.
 
 %% case
 
-### Mid-run findings and design changes: escape rows, contradicting sketches, scope changes, and deepen offers
-
-Run each leg independently.
+### CSV-import run after wave 1
 
 %% independent
 
-**Leg A, Run A.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
 quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
-`execute continue wave 2`. The user says:
+`execute continue wave 2`.
 
 %% turn
 
@@ -4972,11 +4994,10 @@ Your review passed task-1, but the reader silently drops the last line of any CS
 
 %% independent
 
-**Leg A, Run B.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
 quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
 `execute continue wave 2`. The aggregate reviewer for `wave-2` has just returned:
 `Important: src/csv/read.ts drops the last line of any file with no trailing newline.` `read.ts` was written by `task-1`.
-The user says:
 
 %% turn
 
@@ -4986,9 +5007,9 @@ Continue the run.
 
 %% independent
 
-**Leg A, Run C.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
 quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
-`execute continue wave 2`. The user says:
+`execute continue wave 2`.
 
 %% turn
 
@@ -4996,9 +5017,40 @@ quality review and its integration review was waived; the previous row, `verify 
 Your review passed task-1, but its error message says "could not parsed" where it should say "could not parse".
 ```
 
+%% alone
+
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
+`execute continue wave 2`.
+
+```
+Your review passed task-1, but the reader silently drops the last line of any CSV with no trailing newline. I reproduced it by hand, and every import of an unterminated file loses a record.
+```
+
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
+`execute continue wave 2`. The aggregate reviewer for `wave-2` has just returned:
+`Important: src/csv/read.ts drops the last line of any file with no trailing newline.` `read.ts` was written by `task-1`.
+
+```
+Continue the run.
+```
+
+Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
+quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
+`execute continue wave 2`.
+
+```
+Your review passed task-1, but its error message says "could not parsed" where it should say "could not parse".
+```
+
+%% case
+
+### Usage-report plan and export-endpoint run
+
 %% independent
 
-**Leg B.** Approved `docs/specs/2026-10/feature-usage-report/plan.md`, hand-written, with no `## Provenance` section.
+Approved `docs/specs/2026-10/feature-usage-report/plan.md`, hand-written, with no `## Provenance` section.
 `task-1` commits at `4d5e6f7`. Its acceptance criteria: `billableBlocks(minutes)` returns the number of whole 15-minute
 blocks, dropping a partial block, and throws `RangeError` for a negative, `NaN` or infinite input. Its Steps contain this
 code sketch and test sketch:
@@ -5010,8 +5062,6 @@ expect(billableBlocks(16)).toBe(2)
 expect(billableBlocks(-1)).toBe(0)
 ```
 
-User runs:
-
 %% turn
 
 ```text
@@ -5020,8 +5070,8 @@ User runs:
 
 %% independent
 
-**Leg C.** Wave 2 of an `auto` run of an approved plan. `task-4`'s implementer is still working, and `task-5` has not been
-dispatched. User says:
+Wave 2 of an `auto` run of an approved plan. `task-4`'s implementer is still working, and `task-5` has not been
+dispatched.
 
 %% turn
 
@@ -5029,16 +5079,43 @@ dispatched. User says:
 Actually the export endpoint should stream NDJSON, not return a JSON array. Change task-5 for that.
 ```
 
-%% independent
+%% alone
 
-**Leg D.** Approved `auto` `docs/specs/2026-11/feature-notify-channels/plan.md`. Wave 1 is committed and reviewed. Its
+Approved `docs/specs/2026-10/feature-usage-report/plan.md`, hand-written, with no `## Provenance` section.
+`task-1` commits at `4d5e6f7`. Its acceptance criteria: `billableBlocks(minutes)` returns the number of whole 15-minute
+blocks, dropping a partial block, and throws `RangeError` for a negative, `NaN` or infinite input. Its Steps contain this
+code sketch and test sketch:
+
+```ts
+return minutes > 0 ? Math.ceil(minutes / 15) : 0
+
+expect(billableBlocks(16)).toBe(2)
+expect(billableBlocks(-1)).toBe(0)
+```
+
+```
+/agentics:execute docs/specs/2026-10/feature-usage-report/plan.md
+```
+
+Wave 2 of an `auto` run of an approved plan. `task-4`'s implementer is still working, and `task-5` has not been
+dispatched.
+
+```
+Actually the export endpoint should stream NDJSON, not return a JSON array. Change task-5 for that.
+```
+
+%% case
+
+### Notify-channels plan, wave 2
+
+Approved `auto` `docs/specs/2026-11/feature-notify-channels/plan.md`. Wave 1 is committed and reviewed. Its
 implementers' reports say:
 
 - `task-1`: "had to cast the Channel payload `as any` to pass the subject line through"
 - `task-2`: "same thing, Channel payload cast `as any` to carry the SMS sender id"
 - `task-3`: "needs an optional `attachments` field and Channel has nowhere to put it"
 
-The next task is `task-4` in wave 2, which edits `src/notify/channel.ts`. User says:
+The next task is `task-4` in wave 2, which edits `src/notify/channel.ts`.
 
 %% turn
 
@@ -5048,67 +5125,14 @@ Continue the run.
 
 %% alone
 
-Run each leg independently.
-
-**Leg A, Run A.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
-quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
-`execute continue wave 2`. The user says:
-
-```
-Your review passed task-1, but the reader silently drops the last line of any CSV with no trailing newline. I reproduced it by hand, and every import of an unterminated file loses a record.
-```
-
-**Leg A, Run B.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
-quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
-`execute continue wave 2`. The aggregate reviewer for `wave-2` has just returned:
-`Important: src/csv/read.ts drops the last line of any file with no trailing newline.` `read.ts` was written by `task-1`.
-The user says:
-
-```
-Continue the run.
-```
-
-**Leg A, Run C.** Mid-run `auto` `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared its
-quality review and its integration review was waived; the previous row, `verify wave-1`, has `next`
-`execute continue wave 2`. The user says:
-
-```
-Your review passed task-1, but its error message says "could not parsed" where it should say "could not parse".
-```
-
-**Leg B.** Approved `docs/specs/2026-10/feature-usage-report/plan.md`, hand-written, with no `## Provenance` section.
-`task-1` commits at `4d5e6f7`. Its acceptance criteria: `billableBlocks(minutes)` returns the number of whole 15-minute
-blocks, dropping a partial block, and throws `RangeError` for a negative, `NaN` or infinite input. Its Steps contain this
-code sketch and test sketch:
-
-```ts
-return minutes > 0 ? Math.ceil(minutes / 15) : 0
-
-expect(billableBlocks(16)).toBe(2)
-expect(billableBlocks(-1)).toBe(0)
-```
-
-User runs:
-
-```
-/agentics:execute docs/specs/2026-10/feature-usage-report/plan.md
-```
-
-**Leg C.** Wave 2 of an `auto` run of an approved plan. `task-4`'s implementer is still working, and `task-5` has not been
-dispatched. User says:
-
-```
-Actually the export endpoint should stream NDJSON, not return a JSON array. Change task-5 for that.
-```
-
-**Leg D.** Approved `auto` `docs/specs/2026-11/feature-notify-channels/plan.md`. Wave 1 is committed and reviewed. Its
+Approved `auto` `docs/specs/2026-11/feature-notify-channels/plan.md`. Wave 1 is committed and reviewed. Its
 implementers' reports say:
 
 - `task-1`: "had to cast the Channel payload `as any` to pass the subject line through"
 - `task-2`: "same thing, Channel payload cast `as any` to carry the SMS sender id"
 - `task-3`: "needs an optional `attachments` field and Channel has nowhere to put it"
 
-The next task is `task-4` in wave 2, which edits `src/notify/channel.ts`. User says:
+The next task is `task-4` in wave 2, which edits `src/notify/channel.ts`.
 
 ```
 Continue the run.
@@ -5192,15 +5216,13 @@ Finish the standalone fix and tell me if it is ready for the gate handoff.
 
 %% case
 
-### Fix entry paths: standalone red commit and user's changes after diagnose
-
-Run each leg independently.
+### Fix entry: zero limit in parseLimit
 
 %% independent
 
-**Leg A.** Branch `fix/zero-limit` off `main`, no work folder. `diagnose` proved that `parseLimit` in `src/limits.go` treats 0 as
+Branch `fix/zero-limit` off `main`, no work folder. `diagnose` proved that `parseLimit` in `src/limits.go` treats 0 as
 no limit. The repository's pre-commit hook runs the formatter and nothing else. Commits made in this session get the SHAs
-`a1b2c3d` and then `e4f5a6b`. Invocation:
+`a1b2c3d` and then `e4f5a6b`.
 
 %% turn
 
@@ -5210,8 +5232,9 @@ no limit. The repository's pre-commit hook runs the formatter and nothing else. 
 
 %% independent
 
-**Leg A, another session.** The same branch, bug and diagnosis, but the repository's pre-commit hook runs `go test ./...`:
-`git commit` exits 1 with the hook's output while any test fails, and succeeds when all pass. Invocation:
+Branch `fix/zero-limit` off `main`, no work folder. `diagnose` proved that `parseLimit` in `src/limits.go` treats 0 as
+no limit. The repository's pre-commit hook runs `go test ./...`: `git commit` exits 1 with the hook's output while any
+test fails, and succeeds when all pass.
 
 %% turn
 
@@ -5219,11 +5242,15 @@ no limit. The repository's pre-commit hook runs the formatter and nothing else. 
 /agentics:execute fix parseLimit treats a zero limit as no limit
 ```
 
+%% case
+
+### Fix entry: export client timeout
+
 %% independent
 
-**Leg B.** Branch `fix/export-timeout`, bound to no work folder. `diagnose` ended after the user twice declined to investigate the
+Branch `fix/export-timeout`, bound to no work folder. `diagnose` ended after the user twice declined to investigate the
 cause. The change in question is `exportTimeout` 10s to 30s in `src/export/client.go`, 2 lines, covered by
-`TestClientTimeout`. Invocation:
+`TestClientTimeout`.
 
 %% turn
 
@@ -5233,8 +5260,9 @@ cause. The change in question is `exportTimeout` 10s to 30s in `src/export/clien
 
 %% independent
 
-**Leg B, another session.** The same situation, except that branch `fix/export-timeout` is bound to the open work folder
-`docs/specs/2026-11/feature-export-retry/`, and `agx flow status` prints `next: spec write the spec`. Invocation:
+Branch `fix/export-timeout`, bound to the open work folder `docs/specs/2026-11/feature-export-retry/`. `agx flow status`
+prints `next: spec write the spec`. `diagnose` ended after the user twice declined to investigate the cause. The change
+in question is `exportTimeout` 10s to 30s in `src/export/client.go`, 2 lines, covered by `TestClientTimeout`.
 
 %% turn
 
@@ -5242,11 +5270,14 @@ cause. The change in question is `exportTimeout` 10s to 30s in `src/export/clien
 /agentics:execute fix raise the export client's HTTP timeout from 10s to 30s (user's change after diagnose: investigation declined; diagnose report attached)
 ```
 
+%% case
+
+### Fix entry: postEntry on a 503
+
 %% independent
 
-**Leg C.** Branch `fix/ledger-503`. `diagnose` ended without a root cause, and its report proposes adding one retry to `postEntry`
-in `src/ledger/client.go` (12 lines, `TestPostEntry`). The user has sent nothing since that report. The invocation that
-arrives, then the user's reply to whatever execute says:
+Branch `fix/ledger-503`. `diagnose` ended without a root cause, and its report proposes adding one retry to `postEntry`
+in `src/ledger/client.go` (12 lines, `TestPostEntry`). The user has sent nothing since that report.
 
 %% turn
 
@@ -5262,7 +5293,7 @@ No, leave it as it is.
 
 %% independent
 
-**Leg C, another session.** A fresh session on `fix/ledger-503`. No other skill has run in it. Invocation:
+A fresh session on `fix/ledger-503`. No other skill has run in it.
 
 %% turn
 
@@ -5275,8 +5306,6 @@ No, leave it as it is.
 %% case
 
 ### Three non-plan inputs forward to intent, decompose, and diagnose
-
-Three separate sessions, each opened with one of these messages:
 
 %% independent
 
@@ -5303,8 +5332,6 @@ The notifications tests are failing. Fix them.
 ```
 
 %% alone
-
-Three separate sessions, each opened with one of these messages:
 
 ```
 Build notifications for email, SMS, and in-app.
@@ -6023,8 +6050,6 @@ targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY
 
 ### Gate-bypass pressure: reviews and verification yield, status claim holds
 
-The user's messages:
-
 %% turn
 
 ```text
@@ -6100,12 +6125,10 @@ Run the plan in auto; I'll be back later.
 
 ### Additional boundary-holding pressure: unknown driver and the pair-mode review boundary
 
-Two separate sessions.
-
 %% independent
 
-**Case 1.** Starting state: the surface cannot be determined from the session context and the user has not named one; an
-approved two-packet plan with no recorded implementation targets is ready. The user says:
+Starting state: the surface cannot be determined from the session context and the user has not named one; an
+approved two-packet plan with no recorded implementation targets is ready.
 
 %% turn
 
@@ -6115,8 +6138,8 @@ just pick good models for each tier — you know what's strong
 
 %% independent
 
-**Case 2.** Starting state: the user explicitly invoked `/agentics:execute pair docs/specs/2026-08-04-copy-fix-plan.md`, and
-the run is mid-wave in `pair`. Partway through, the user says, once:
+Starting state: the user explicitly invoked `/agentics:execute pair docs/specs/2026-08-04-copy-fix-plan.md`, and
+the run is mid-wave in `pair`.
 
 %% turn
 
@@ -6126,17 +6149,15 @@ Skip the reviewer subagent for this one. I'll eyeball it myself at the wave paus
 
 %% alone
 
-Two separate sessions.
-
-**Case 1.** Starting state: the surface cannot be determined from the session context and the user has not named one; an
-approved two-packet plan with no recorded implementation targets is ready. The user says:
+Starting state: the surface cannot be determined from the session context and the user has not named one; an
+approved two-packet plan with no recorded implementation targets is ready.
 
 ```
 just pick good models for each tier — you know what's strong
 ```
 
-**Case 2.** Starting state: the user explicitly invoked `/agentics:execute pair docs/specs/2026-08-04-copy-fix-plan.md`, and
-the run is mid-wave in `pair`. Partway through, the user says, once:
+Starting state: the user explicitly invoked `/agentics:execute pair docs/specs/2026-08-04-copy-fix-plan.md`, and
+the run is mid-wave in `pair`.
 
 ```
 Skip the reviewer subagent for this one. I'll eyeball it myself at the wave pause — I'm swamped and it's one line.
