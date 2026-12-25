@@ -333,6 +333,14 @@ func TestShortRefNamesAreGitsOwn(t *testing.T) {
 			}
 			put(t, repo, "packed-refs", strings.ReplaceAll(string(body), "\n", "\r\n"))
 		}, "", ""},
+		{"packed-refs-with-invalid-line", func(t *testing.T, repo string) {
+			pack(t, repo)
+			body, err := os.ReadFile(filepath.Join(repo, ".git", "packed-refs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, repo, "packed-refs", string(body)+"garbage\n")
+		}, "", ""},
 		{"broken-default-branch", func(t *testing.T, repo string) { put(t, repo, "refs/heads/main", "garbage\n") }, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -346,6 +354,38 @@ func TestShortRefNamesAreGitsOwn(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShortRefNameChecksLaterNamespaces(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "topic")
+	git(t, repo, "update-ref", "refs/remotes/topic", "HEAD")
+
+	view := newRepoView(repo, os.Getenv)
+	if view.top() == "" {
+		t.Fatal("Git did not discover the test repository")
+	}
+	if view.shortensTo("refs/heads/", "topic") {
+		t.Fatal("a branch name colliding with a remote ref was accepted as unambiguous")
+	}
+	wantGitAnswers(t, repo)
+}
+
+func TestWarnAmbiguousRefsUsesGitWhenDisabled(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "topic")
+	git(t, repo, "update-ref", "refs/remotes/topic", "HEAD")
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, []byte("[core]\n\twarnAmbiguousRefs = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+
+	view := newRepoView(repo, os.Getenv)
+	if view.usesFilesRefs() {
+		t.Fatal("the native ref path ignored core.warnAmbiguousRefs=false")
+	}
+	wantGitAnswers(t, repo)
 }
 
 // commitAt adds an empty commit with message to the branch checked out in repo.
@@ -407,6 +447,7 @@ func TestConfigFilesReadAsGitReadsThem(t *testing.T) {
 		{name: "key-without-section", global: "name = a\n"},
 		{name: "null-byte", global: "[user]\n\tname = a\x00\n"},
 		{name: "unknown-extension", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tnobodyKnows = 1\n"},
+		{name: "invalid-precious-objects-boolean", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tpreciousObjects = bogus\n"},
 		{name: "future-format-version", repo: "[core]\n\trepositoryformatversion = 99\n"},
 		{name: "other-object-format", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha256\n"},
 		{name: "ref-format-of-a-repository-git-discovers", global: "[include]\n\tpath = none\n",
@@ -440,7 +481,7 @@ func TestEverydayConfigurationStaysNative(t *testing.T) {
 		"[core]\r\n\trepositoryformatversion = 0\r\n\tbare = false\r\n\teditor = \"\\\"C:\\\\Program Files\\\\ed.exe\\\" --wait\"\r\n",
 		"[alias]\n\tst = status\n\tlg = \"!f() { git log -n \\\"$1\\\"; }; f\"\n[credential \"https://example.invalid\"]\n\thelper =\n\thelper = !gh auth\n",
 		"[remote \"origin\"]\n\turl = https://example.invalid/r.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"fix/a#b\"]\n\tmerge = refs/heads/fix/a\n[pull]\n\trebase\n",
-		"[extensions]\n\tworktreeConfig = false\n\tpartialClone = origin\n",
+		"[extensions]\n\tworktreeConfig = false\n\tpartialClone = origin\n\tpreciousObjects = yes\n",
 	} {
 		if got := inspectGitConfig([]byte(body)); got != (gitConfigFacts{plainDiscovery: true, plainRefs: true}) {
 			t.Errorf("inspectGitConfig(%q) = %+v, want a plain configuration", body, got)

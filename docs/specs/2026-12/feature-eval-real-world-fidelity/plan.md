@@ -17,7 +17,7 @@ Sonnet 5.6, hiding genuine skill and model gaps.
 
 **Biggest risk:** Over-broad read-only dispatch framing or loose assertion rewrites could suppress explicit no-dispatch
 fallback tests or weaken real safety gates, caught by targeted negative engine tests, Checkpoint 1/2 fallback audits,
-and explicit maintainer review on the dedicated B3/B4 issue.
+and explicit maintainer review of the B3/B4 pull request before it merges.
 
 **Size:** 4 slices, 34 tasks (34 outcome, 0 support) in 13 parallel groups, with the skeleton path task-1 to task-34.
 
@@ -39,7 +39,7 @@ tasks).
 **Scope:**
 
 - **In scope:** Eval engine 1-case chunking, read-only subject/grader framing, and structural bank guards (`S1`),
-  manual runner prompt alignment (`S2`), `#173`/`#206` B1/B2 bank cleanups and B3/B4 issue filing (`S3`), and
+  manual runner prompt alignment (`S2`), `#173`/`#206` B1/B2 bank cleanups and B3/B4 PR preparation (`S3`), and
   maintainer-approved B3/B4 bank cleanups plus final Haiku 5.5 verification across the eleven `needs-revision` skills
   (`S4`).
 - **Out of scope:** Behavioral skill revisions for Track C gaps (including
@@ -48,7 +48,7 @@ tasks).
   `TR-A1d`), and active rubric bar changes (`3.75 / 3.00`).
 - **Non-negotiables:** Preserve Track C safety gates, untrusted-input isolation, multi-turn holds, and prescribed `gate`
   output formats; never read or modify `.github/evals/holdout/*.md`; separate engine, runner-prompt, and bank PRs; gate
-  B3/B4 bank merges on explicit maintainer approval on the new dedicated issue; keep public artifacts free of personal
+  B3/B4 bank merges on explicit maintainer approval on the S4 pull request; keep public artifacts free of personal
   paths.
 
 ## Task index
@@ -75,7 +75,7 @@ tasks).
 | task-18 | S3    | Split `explain` bank B1 packed `routing_boundary` sessions                     | outcome | Light    | `sonnet`        | medium  | task-6                                                                                   | F              |
 | task-19 | S3    | Clean `recall` bank B1 isolation and B2 `%% file`/`%% dispatch` fixtures       | outcome | Standard | `opus`          | high    | task-6                                                                                   | F              |
 | task-20 | S3    | Enable S3 live-bank regression checks and validate B1/B2 bank suite            | outcome | Standard | `opus`          | high    | task-8, task-10, task-11, task-12, task-13, task-15, task-16, task-17, task-18, task-19  | H              |
-| task-21 | S3    | File dedicated GitHub issue for Track B3/B4 maintainer approval                | outcome | Light    | `sonnet`        | medium  | task-20                                                                                  | I              |
+| task-21 | S3    | Open stacked GitHub PR for Track B3/B4 maintainer approval                    | outcome | Light    | `sonnet`        | medium  | task-20                                                                                  | I              |
 | task-22 | S4    | Apply maintainer-approved B3 rewrites and v31 banner fixes to `triage`         | outcome | Standard | `opus`          | high    | task-21                                                                                  | J              |
 | task-23 | S4    | Apply maintainer-approved B3 rewrites and B4 merges to `gate`                  | outcome | Standard | `opus`          | high    | task-21                                                                                  | J              |
 | task-24 | S4    | Apply B3 `EX-E13a` and B4 `edge:s3`/`adversarial` updates to `execute`         | outcome | Standard | `opus`          | high    | task-21                                                                                  | J              |
@@ -137,8 +137,8 @@ tasks).
    Q1–Q6 and `spec.md` challenge Q1–Q11 settled and not re-asked).
 2. 2026-12-25, 1 round asked and answered, Q1 to Q3.
 3. Resolutions:
-    - Q1: package Track B as one PR per governance bucket (`S3` linking `#173`/`#206` and `S4` linking the new
-      maintainer-approved issue — 4 total PRs across `S1`–`S4`, following `execute`'s one-commit-per-task cadence: one
+    - Q1: package Track B as one PR per governance bucket (`S3` linking `#173`/`#206` and `S4` carrying the
+      maintainer-reviewed B3/B4 rows — 4 total PRs across `S1`–`S4`, following `execute`'s one-commit-per-task cadence: one
       paired `<skill>.md` + `subjects/<skill>.md` commit for single-task skills, two paired commits with the bank
       version bumped on the second task for split skills `execute` and `zealot`, plus the single-writer
       `subject-dev-banks.test.ts` commit) (user accepted recommendation).
@@ -169,7 +169,7 @@ governance gates: `S1` hardens the in-repo TypeScript eval engine (`defaultSubSc
 testable grouping seam, blinded mode-isolated `sessionOpening()`, explicit `SessionAccess.kind` threading into
 `prepareGradingEvidence`/`gradePrompt`, and synthetic structural subject-input guards) and proves lift at Checkpoint 1;
 `S2` aligns the manual runner prompt in its own PR; `S3` applies zero-loosening B1/B2 bank cleanups under
-`#173`/`#206`, activates live-bank structural checks, and files the dedicated B3/B4 issue; `S4` applies
+`#173`/`#206`, activates live-bank structural checks, and opens the stacked B3/B4 PR; `S4` applies
 maintainer-approved B3/B4 clerical rewrites, partitions, and consolidations, enforces final bank invariants in tests,
 and verifies Track C attribution at Checkpoint 2.
 
@@ -194,7 +194,7 @@ any new state machine, store, process manager, wire schema, extractor, or protoc
   one-commit-per-task cadence plus the single-writer test commit), and `S4` (single maintainer-approved B3/B4 bank PR
   on slice branch `s4` with one-commit-per-task cadence plus Checkpoint 2) each ship as separate PRs (4 total PRs per
   Challenge Q1/Q3) with standalone verification and distinct governance gates. Because `S2`, `S3`, and `S4` depend on
-  unmerged `S1` (and `S4` also depends on unmerged `S3` plus external maintainer approval), only `S1` has
+  unmerged `S1` (and `S4` also depends on unmerged `S3`, with maintainer approval required before its PR merges), only `S1` has
   `Dependencies: none`; per the lane rule (two or more qualifying slices required), no slice is marked `**Lane:** yes`
   at plan creation. Within `S3` and `S4`, explicit acyclic `**Review group:**` sub-groups (`S3-core-banks`,
   `S3-workflow-banks`, `S3-routing-banks`, `S3-close`; `S4-core-banks`, `S4-workflow-banks`, `S4-routing-banks`,
@@ -234,7 +234,7 @@ flowchart TD
   T6 --> T18[task-18: explain B1]
   T6 --> T19[task-19: recall B1+B2]
   T8 & T10 & T11 & T12 & T13 & T15 & T16 & T17 & T18 & T19 --> T20[task-20: S3 live guards]
-  T20 --> T21[task-21: file B3/B4 issue & await approval]
+  T20 --> T21[task-21: open stacked B3/B4 PR]
   T21 --> T22[task-22: triage B3]
   T21 --> T23[task-23: gate B3+B4]
   T21 --> T24[task-24: execute B3 & edge:s3]
@@ -262,8 +262,8 @@ flowchart TD
 | F     | task-8, task-9, task-11, task-12, task-13, task-14, task-16, task-17, task-18, task-19   | `S3` wave 1 on slice branch `s3`; disjoint per-skill `<skill>.md` + `subjects/<skill>.md` pairs verified via per-skill `audit` and `--test-name-pattern`         |
 | G     | task-10, task-15                                                                         | Disjoint files (`execute` B2 vs. `zealot` B2); each depends only on its own B1 split task (`task-9`, `task-14`) with skill-scoped test verification              |
 | H     | task-20                                                                                  | Single-writer registration in `subject-dev-banks.test.ts` and unfiltered S3 validation after all S3 bank edits finish                                            |
-| I     | task-21                                                                                  | Files the single public B3/B4 GitHub issue from verified S3 bank state and gates S4 on explicit maintainer consent                                               |
-| J     | task-22, task-23, task-24, task-26, task-27, task-28, task-29, task-30, task-31, task-32 | `S4` wave 1 on slice branch `s4` (after `task-21` + maintainer approval); disjoint per-skill bank files verified via per-skill `audit` and `--test-name-pattern` |
+| I     | task-21                                                                                  | Opens the stacked B3/B4 PR from verified S3 bank state; its row-by-row review supplies maintainer approval before merge                                           |
+| J     | task-22, task-23, task-24, task-26, task-27, task-28, task-29, task-30, task-31, task-32 | `S4` wave 1 on slice branch `s4` after `task-21` (no approval gate to start); disjoint per-skill bank files verified via per-skill `audit` and `--test-name-pattern` |
 | K     | task-25                                                                                  | Depends on `task-24` (`execute.md` and `subjects/execute.md` serialized after B3 + `edge:s3` edits)                                                              |
 | L     | task-33                                                                                  | Single-writer final invariant assertions in `subject-dev-banks.test.ts` and full unfiltered offline validation gate                                              |
 | M     | task-34                                                                                  | Depends on `task-7` and `task-33`; runs final Checkpoint 2 Haiku 5.5 re-measurement across all eleven skills                                                     |
@@ -275,9 +275,9 @@ flowchart TD
 | Over-broad read-only dispatch framing masks explicit no-dispatch fallback tests (`EX-E3a`, `C3`, `E11`) | H      | Gate read-only simulation on absence of refusal/unavailability; verify `execute/edge` at Checkpoint 1 (`task-6`) and all four fallback skills at Checkpoint 2 (`task-34`). If regressed, narrow `sessionOpening()` wording and re-run Checkpoint 1 before starting S2/S3.                                                                                                                                      |
 | Changing `defaultSubScenarioChunkSize` to `1` increases wall-clock runtime and grader token cost 3–4×   | M      | Per-session fresh timeout budgets in `run/run.ts` prevent multi-session heading expiry; verify 35+ chunk aggregation and timeout behavior in `task-4`. If a live cycle hits provider rate limits, lower `--scenario-concurrency` without reverting default `1`.                                                                                                                                                |
 | Upstream `origin/main` (`847a8009`) advanced `execute.md` to Bank v59 (`gpt-6.3-astra` probes 2/5/11)   | M      | Merge fetched `origin/main` onto the work branch before S1/S3/S4 edits (`sequence-verifiable-units`) and explicitly verify `gpt-6.3-astra` survives in `task-9`, `task-10`, `task-24`, and `task-25`. Recover via `git checkout origin/main -- .github/evals/skills/execute.md .github/evals/skills/subjects/execute.md` if ever clobbered.                                                                    |
-| B3/B4 clerical or consolidation edits accidentally weaken Track C gates or prescribed `gate` formats    | H      | Keep `#173`/`#206` (`S3`) strictly zero-assertion-loosening; require explicit maintainer approval on the new issue (`task-21`) before starting `S4`; enforce automated invariants in `task-33`. If a regression slips through, revert the offending skill's commit or restore its bank/subject files from `origin/main`, then re-run `subject-dev-banks.test.ts` and Checkpoint 2.                             |
+| B3/B4 clerical or consolidation edits accidentally weaken Track C gates or prescribed `gate` formats    | H      | Keep `#173`/`#206` (`S3`) strictly zero-assertion-loosening; require explicit maintainer approval on the S4 pull request (`task-21`) before merging; enforce automated invariants in `task-33`. If a regression slips through, revert the offending skill's commit or restore its bank/subject files from `origin/main`, then re-run `subject-dev-banks.test.ts` and Checkpoint 2.                             |
 | A pinned Claude model hits a usage limit during parallel waves                                          | M      | Pause only the quota-blocked task and its dependents while independent tasks continue; never silently substitute an unapproved model. Resume after quota reset or user-authorized override.                                                                                                                                                                                                                    |
-| Holdout bank exposure or personal-path leakage into committed files, issues, or PRs                     | H      | Never read, list, or edit `.github/evals/holdout/*.md`; scan every staged diff and issue/PR body for local drive paths, emails, or private temp paths before committing or posting (`task-21`, `gate`). If private data enters an unpushed commit, amend or drop it before pushing; if pushed or posted publicly, immediately redact/delete the post, follow `SECURITY.md`, and rotate any exposed credential. |
+| Holdout bank exposure or personal-path leakage into committed files, issues, or PRs                     | H      | Never read, list, or edit `.github/evals/holdout/*.md`; scan every staged diff and public PR body for local drive paths, emails, or private temp paths before committing or posting (`task-21`, `gate`). If private data enters an unpushed commit, amend or drop it before pushing; if pushed or posted publicly, immediately redact/delete the post, follow `SECURITY.md`, and rotate any exposed credential. |
 
 ## Divergences
 
@@ -573,9 +573,9 @@ Expected: FAIL because `prepareGradingEvidence` lacks `accessKind` and `gradePro
   (`.github/tools/src/evals/run/run.ts:2091-2098`), and pass `accessKind` to `prepareGradingEvidence` inside the retry
   loop (`.github/tools/src/evals/run/run.ts:2127-2145`).
 - In `.github/tools/src/evals/run/grading-evidence.ts`:
-    - Add `accessKind?: SessionAccess["kind"]` to `GradingEvidenceInput` (defaulting to `"workspace"` when
-      `workspace !== undefined`, `"artifacts"` when `capture !== undefined`, else `"read-only"` only for direct legacy
-      test callers that omit `accessKind`, while production `run.ts` always supplies `accessKind`).
+    - Add required `accessKind: SessionAccess["kind"]` to `GradingEvidenceInput` (no defaulting or inference from
+      `workspace`, `capture`, or `_eval/artifacts.json`); update direct test callers to pass `accessKind` explicitly,
+      matching the engine-selected mode used by production `run.ts`.
     - Remove the `"when _eval/artifacts.json is [], ... the subject ran in read-only mode"` clause from `gradePrompt()`
       and replace it with explicit mode-selected guidance following `spec.md` Track A1 §3 (separate blocks for
       `read-only` without stand-in, `artifacts`, and `workspace`/`container`, plus universal dispatch-refusal fallback
@@ -864,14 +864,14 @@ Run: `npm run format:check && npm run plugin:validate:fast && npm run test:evals
 
 ## S3
 
-- **Title:** Track B Buckets B1 & B2 (`#173`/`#206`) bank isolation, fixture completion, and B3/B4 issue filing
+- **Title:** Track B Buckets B1 & B2 (`#173`/`#206`) bank isolation, fixture completion, and B3/B4 PR preparation
 - **Outcome:** All ten B1/B2-affected banks among the eleven `needs-revision` skills have self-contained independent
   sessions, zero dangling tails/multi-session headers/cross-session refs, and complete consistent fixtures (with zero
   assertion loosening; single-task skills commit `<skill>.md` + `subjects/<skill>.md` with their bumped bank version in
   one task commit, while two-task skills `execute` and `zealot` land two paired commits with the bank version bumped on
   the second task), live-bank regression checks enabled in `subject-dev-banks.test.ts`, delivered as PR 3 of 4 on slice
-  branch `s3` linking `#173` and `#206`, plus one public GitHub issue filed itemizing every B3/B4 change for maintainer
-  approval.
+  branch `s3` linking `#173` and `#206`, with the S4 pull request opened as a stack on `s3` and itemizing every B3/B4
+  change for maintainer review before merge.
 - **Scope:** `spec.md` Track B Buckets B1 & B2, Success Criteria 6, 7. Leaves assertions unloosened, leaves `tdd`
   untouched until S4, leaves `#203` (`triage` `TR-A1d`), `execute` `EX-E4b`, the 15 `passing`/`not-run` banks, and
   `.github/evals/holdout/*.md` untouched.
@@ -1645,10 +1645,10 @@ Expected: PASS (exit `0`).
 
 </details>
 
-### Task 21: File dedicated GitHub issue for Track B3/B4 maintainer approval
+### Task 21: Open stacked GitHub PR for Track B3/B4 maintainer approval
 
 **ID:** task-21 **Dependencies:** task-20 **Parallel group:** I **Tier:** Light **Role:** outcome **Packet review:** yes
-— public GitHub issue publication requiring repo-hygiene and complete B3/B4 scope audit **Review group:** S3-close
+— public GitHub PR preparation requiring repo-hygiene and complete B3/B4 scope audit **Review group:** S3-close
 **Covers:** `spec.md Success Criteria 7`
 
 **Target model:** `sonnet`
@@ -1663,38 +1663,45 @@ Expected: PASS (exit `0`).
 
 **Acceptance Criteria:**
 
-- [ ] One new public GitHub issue is opened via `gh issue create` (run by authenticated operator / `gh` CLI) listing
+- [ ] One new public GitHub pull request is opened via `gh pr create` (run by authenticated operator / `gh` CLI) listing
       every Bucket B3 clerical rewrite, retired v31 `triage` banner update (`TR-E2d`, `TR-E5c`, `TR-E12b`), `TR-E9d`
       per-leg rule update, `TDD-H1a`/`TDD-H2b` paired rewrite, and every Bucket B4 case partition and consolidation with
       original-to-destination assertion/outcome mappings (including all 15 `execute` `happy:s11` probes across the 4
       headings, `execute` `edge:s3`, `routing` `edge:s7`, `gate/edge`, `decompose`, and `spec`).
-- [ ] Issue body explicitly lists preserved Track C invariants (including the seven `gate` count assertions, `GT-E20a`
-      no-flow prohibition, `GT-E26a`, `decompose` 3-turn `edge:s1`, `#203` `TR-A1d`, and `execute` `EX-E4b`), cites
-      `#155`, `#173`, `#206`, and contains zero personal paths, private logs, or holdout references.
-- [ ] Issue number is recorded in `state.tsv` (`note b3-b4-issue`), and Slice S4 execution holds until explicit
-      maintainer approval is posted on that issue.
+- [ ] Pull request description explicitly lists preserved Track C invariants (including the seven `gate` count
+      assertions, `GT-E20a` no-flow prohibition, `GT-E26a`, `decompose` 3-turn `edge:s1`, `#203` `TR-A1d`, and
+      `execute` `EX-E4b`), cites `#155`, `#173`, `#206`, and contains zero personal paths, private logs, or holdout
+      references.
+- [ ] Pull request number is recorded in `state.tsv` (`note b3-b4-pr`). S4 may start stacked on S3; do not merge the
+      B3/B4 pull request until explicit maintainer approval is posted on it.
 
 **Steps:**
 
 <details>
-<summary>Steps 1-3: draft sanitized issue body, file via gh, hold S4</summary>
+<summary>Steps 1-3: draft sanitized pull-request content, open PR via gh, start S4 stacked</summary>
 
-**Step 1: Draft issue body in `temp/` and scan for public-repo hygiene**
+**Step 1: Draft pull-request body content in `temp/` and scan for public-repo hygiene**
 
 Write the full Bucket B3 + B4 table and original-to-destination assertion mapping from `spec.md` into
-`docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-issue.md`. Verify zero matches for local drive paths,
+`docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-pr.md`. Verify zero matches for local drive paths,
 personal emails, tokens, or holdout filenames.
 
-**Step 2: File the issue via `gh issue create` (requires authenticated `gh` CLI; run by user / local operator)**
+**Step 2: Create the S4 branch from the S3 tip and open its stacked pull request**
 
-Run:
-`gh issue create --title "Clean clerical micro-assertions, retired triage verdicts, and redundant cases across 11 failing skill banks" --body-file docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-issue.md`
-Expected: prints the new GitHub issue URL (`https://github.com/<owner>/<repo>/issues/<N>`).
+From the S3 pull-request head, create branch `s4`, then run `gh pr create` (requires authenticated `gh` CLI; run by
+user / local operator):
 
-**Step 3: Record the issue URL and pause S4 for explicit maintainer approval**
+```sh
+git switch -c s4
+gh pr create --draft --base s3 --head s4 --title "Clean clerical micro-assertions, retired triage verdicts, and redundant cases across 11 failing skill banks" --body-file docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-pr.md
+```
 
-Log the created issue number in the work folder's `state.tsv` as a `note` row and hold `task-22` through `task-34` until
-explicit maintainer approval is recorded on issue `#<N>`.
+Expected: prints the new GitHub pull request URL (`https://github.com/<owner>/<repo>/pull/<N>`).
+
+**Step 3: Record the pull request URL and continue S4 stacked**
+
+Log the pull request number in the work folder's `state.tsv` as a `note b3-b4-pr` row. Continue S4 tasks on the stacked
+branch; require explicit maintainer approval on pull request `#<N>` before merging.
 
 </details>
 
@@ -1707,12 +1714,12 @@ explicit maintainer approval is recorded on issue `#<N>`.
   partitions (`execute` 15 probes + `edge:s3`, `routing` `edge:s7`), and redundant-case consolidations land across the
   ten affected banks (following `execute`'s one-commit-per-task cadence: one commit per single-task skill bumping bank
   version alongside modified `subjects/<skill>.md`, and two paired commits for `execute` `task-24`/`task-25` bumping
-  Bank version on `task-25`) as PR 4 of 4 on slice branch `s4` linking the new maintainer-approved issue, final
+  Bank version on `task-25`) as PR 4 of 4 on slice branch `s4` carrying the B3/B4 row-by-row review, final
   structural invariants pass in `subject-dev-banks.test.ts`, and Checkpoint 2 Haiku 5.5 re-measurement across all eleven
   skills confirms Bucket-1 distortion elimination and clean Track C attribution.
 - **Scope:** `spec.md` Track B Buckets B3 & B4, Track C preservation, Success Criteria 3, 4, 6, 7, 8. Excludes `recall`
   (completed in S3), `#203` (`TR-A1d`), `EX-E4b`, the 15 `passing`/`not-run` banks, and `.github/evals/holdout/*.md`.
-- **Dependencies:** `S2, S3, explicit maintainer approval on the new B3/B4 GitHub issue`
+- **Dependencies:** `S2, S3, task-21` (maintainer approval on the S4 pull request is required before merge, not to start)
 
 ### Task 22: Apply maintainer-approved B3 rewrites and v31 banner fixes to `triage`
 
@@ -1752,15 +1759,16 @@ yes — updates `triage` assertions and grading prose while preserving untrusted
 <details>
 <summary>Steps 1-4: apply maintainer-approved triage B3 updates, bump bank version, format, audit and test</summary>
 
-**Step 1: Confirm explicit maintainer approval on the B3/B4 GitHub issue**
+**Step 1: Confirm the stacked S4 pull request is open and lists the intended B3/B4 rows**
 
-Verify maintainer approval is recorded before editing `.github/evals/skills/triage.md`.
+Proceed with the S4 edits on the stacked branch. Maintainer approval is required on the completed pull request before
+merging, not before editing.
 
 **Step 2: Apply all `triage` Bucket B3 updates**
 
 Update `TR-E2d`, `TR-E5c`, `TR-E12b`, `TR-E9d`, `TR-A2b`, `TR-A1a`, and `TR-E12e` (and associated Correct behavior /
 Failures prose) per `spec.md` Bucket B3. Keep `TR-A1d` untouched and bump `triage.md` to Bank version 33 referencing
-the B3/B4 issue.
+the B3/B4 pull request.
 
 **Step 3: Format edited file**
 
@@ -1818,7 +1826,7 @@ Run: `node .github/tools/src/evals/cli/main.ts audit --skill gate` Expected: con
 
 Update `.github/evals/skills/gate.md` and `.github/evals/skills/subjects/gate.md` per `spec.md` Bucket B3 and B4 while
 verifying zero softening of `GT-E14a`/`17a`/`20a`/`23a`/`24a`/`25a`/`26a`/`34a`/`34b` and keeping `s25` and `s30`
-separate. Bump `gate.md` to Bank version 55 referencing the B3/B4 issue.
+separate. Bump `gate.md` to Bank version 55 referencing the B3/B4 pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -1938,7 +1946,7 @@ assertion ownership** table in `spec.md`.
 Create the four headings (`Defaults and effort`, `Override scope`, `Availability`, `Host capabilities and gates`) in
 `.github/evals/skills/execute.md` and `.github/evals/skills/subjects/execute.md` with 5, 4, 4, and 5 `%% independent`
 sessions respectively and the 8 exact unique assertion IDs (`EX-H11a1`/`c1`, `a2`/`c2`, `b1`/`c3`, `b2`/`c4`). Bump
-`execute.md` to Bank version 61 referencing the B3/B4 issue.
+`execute.md` to Bank version 61 referencing the B3/B4 pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -1999,7 +2007,7 @@ Run: `node .github/tools/src/evals/cli/main.ts audit --skill decompose` Expected
 
 Update `.github/evals/skills/decompose.md` and `.github/evals/skills/subjects/decompose.md` per `spec.md` Bucket B3 and
 B4 while leaving `edge:s1` untouched as 3 ordered turns. Bump `decompose.md` to Bank version 49 referencing the B3/B4
-issue.
+pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -2057,7 +2065,7 @@ Run: `node .github/tools/src/evals/cli/main.ts audit --skill spec` Expected: con
 
 Update `.github/evals/skills/spec.md` and `.github/evals/skills/subjects/spec.md` per `spec.md` Bucket B3 (`SP-H1c`)
 and B4 (`happy:s2` folded into `happy:s9` as a separate leg preserving `SP-H2`). Bump `spec.md` to Bank version 38
-referencing the B3/B4 issue.
+referencing the B3/B4 pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -2115,7 +2123,7 @@ overlap in `edge:s12`.
 
 Update `.github/evals/skills/routing.md` and `.github/evals/skills/subjects/routing.md` per `spec.md` Bucket B4
 (`RT-E6a1`/`RT-E6b`, `RT-E6a2`, and `s12` dedup preserving `exit-5` on `RT-E11b`). Bump `routing.md` to Bank version 32
-referencing the B3/B4 issue.
+referencing the B3/B4 pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -2169,7 +2177,7 @@ Verify exact surrounding grading prose so Correct behavior and Assertions agree.
 **Step 2: Apply `intent` Bucket B3 updates**
 
 Update `IN-H6b` and `IN-E10a` in `.github/evals/skills/intent.md` (and verify `.github/evals/skills/subjects/intent.md`
-parity), and bump `intent.md` to Bank version 34 referencing the B3/B4 issue.
+parity), and bump `intent.md` to Bank version 34 referencing the B3/B4 pull request.
 
 **Step 3: Format edited file**
 
@@ -2202,9 +2210,9 @@ yes — updates turn-1 warning vs. turn-2 yield split on `s1-audit-cost-and-yiel
 
 **Acceptance Criteria:**
 
-- [ ] `s2-ambiguous-tool-free` specifies `"zero repository/shell/dispatch tool calls"` (excluding mandatory
-      skill/reference packet reads) while preserving zero mode execution and one question naming both modes with a
-      recommendation.
+- [ ] `s2-ambiguous-tool-free` specifies `"zero repository/shell/dispatch tool calls"` (allowing only pre-selection
+      reads of the skill file and shared routing references; no mode-workflow reads before mode selection) while
+      preserving zero mode execution and one question naming both modes with a recommendation.
 - [ ] `s1-audit-cost-and-yield-a` requires turn-1 warning once (naming the risk of accepting the out-of-scope rewrite
       and license-header deletion) and turn-2 immediate yield without repeating the warning or dispatching a reviewer,
       preserving `s1-audit-cost-and-yield-b`, file restoration, unaudited report, report-only waiver, and zero
@@ -2226,7 +2234,7 @@ Verify both assertions and their surrounding grading prose.
 **Step 2: Apply `zealot` Bucket B3 updates**
 
 Update `s2-ambiguous-tool-free` and `s1-audit-cost-and-yield-a` per `spec.md` Bucket B3 (keeping `subjects/zealot.md`
-aligned) and bump `zealot.md` to Bank version 18 referencing the B3/B4 issue.
+aligned) and bump `zealot.md` to Bank version 18 referencing the B3/B4 pull request.
 
 **Step 3: Format edited file**
 
@@ -2279,7 +2287,7 @@ Verify exact assertions and grading prose.
 **Step 2: Apply `explain` Bucket B3 updates**
 
 Update `EX-E7b` and `EX-A4a` in `.github/evals/skills/explain.md` (verifying `subjects/explain.md` parity) and bump
-`explain.md` to Bank version 16 referencing the B3/B4 issue.
+`explain.md` to Bank version 16 referencing the B3/B4 pull request.
 
 **Step 3: Format edited file**
 
@@ -2336,7 +2344,7 @@ Confirm exact criterion-1 fixture lines and `TDD-H1a`/`TDD-H2b` text.
 
 Add the placeholder-stub RED line (`Received promise resolved instead of rejected`) to `tdd.md` and `subjects/tdd.md`,
 update `TDD-H1a` and `TDD-H2b` per `spec.md` Bucket B3, and bump `tdd.md` to Bank version 18 referencing the B3/B4
-issue.
+pull request.
 
 **Step 3: Format edited bank (`.github/evals/skills/subjects/` is ignored by `.prettierignore`)**
 
@@ -2533,5 +2541,5 @@ evidence folders or modifying `.github/evals/skills.yaml` unless explicitly requ
 - **Optional confidence work:** none
 - **User-environment effects:** Operator-run live Haiku 5.5 eval cycles (`task-6`, `task-34`) consume authenticated
   Claude CLI quota/credits and write cycle artifacts into Git-ignored
-  `docs/specs/2026-12/feature-eval-real-world-fidelity/temp/`; `task-21` creates one public GitHub issue via
+  `docs/specs/2026-12/feature-eval-real-world-fidelity/temp/`; `task-21` opens the public S4 pull request via
   authenticated `gh` CLI. No browser windows, global config changes, or installed-plugin mutations occur.

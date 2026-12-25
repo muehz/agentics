@@ -27,6 +27,7 @@ if "%~1"=="--provision-only" goto provision_only
 if "%~2"=="startup" goto startup
 call :resolve_key
 if not defined HOOK_KEY goto missing_binary
+if /i "%~1"=="antigravity" if /i "%~2"=="pre-tool" goto antigravity_pre_tool
 "%HOOK_EXE%" %*
 set "HOOK_STATUS=%ERRORLEVEL%"
 if /i "%~2"=="pre-tool" goto pre_tool_status
@@ -41,6 +42,21 @@ if not defined HOOK_KEY exit /b 1
 set "HOOK_EXE=%LOCALAPPDATA%\%HOOK_KEY%"
 if "%HOOK_KEY%"=="installed" set "HOOK_EXE=%HOOK_ROOT%bin\%HOOK_NAME%"
 exit /b 0
+
+:antigravity_pre_tool
+set "HOOK_STDOUT="
+for /f "usebackq delims=" %%f in (`"%HOOK_PS%" -NoProfile -NonInteractive -Command "[System.IO.Path]::GetTempFileName()" 2^>nul`) do set "HOOK_STDOUT=%%f"
+if not defined HOOK_STDOUT goto antigravity_pre_tool_buffer_failed
+"%HOOK_EXE%" %* >"%HOOK_STDOUT%"
+set "HOOK_STATUS=%ERRORLEVEL%"
+if "%HOOK_STATUS%"=="0" type "%HOOK_STDOUT%"
+del /q "%HOOK_STDOUT%" >nul 2>nul
+if "%HOOK_STATUS%"=="0" exit /b 0
+goto pre_tool_status
+
+:antigravity_pre_tool_buffer_failed
+set "HOOK_STATUS=1"
+goto pre_tool_status
 
 :startup
 if not "%~3"=="" exit /b 0
@@ -350,9 +366,13 @@ if resolve_runtime; then
   # a child process and converts any non-zero exit (launch failure, crash, or
   # usage error) into a fail-closed deny document on exit 0.
   if [ "${1:-}" = "antigravity" ] && [ "${2:-}" = "pre-tool" ]; then
-    if "$HOOK_BIN" "$@"; then
+    stdout_buffer="$(command -p mktemp "${TMPDIR:-/tmp}/agx-pretool-stdout.XXXXXX" 2>/dev/null)" || missing_runtime "$@"
+    if "$HOOK_BIN" "$@" >"$stdout_buffer"; then
+      command -p cat "$stdout_buffer"
+      command -p rm -f "$stdout_buffer"
       exit 0
     fi
+    command -p rm -f "$stdout_buffer"
     missing_runtime "$@"
   fi
   # A present executable can still lack its interpreter. Only grouped events

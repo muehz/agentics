@@ -646,9 +646,18 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 			facts.plainDiscovery = facts.plainDiscovery && value == "false"
 		case "core.repositoryformatversion":
 			facts.plainDiscovery = facts.plainDiscovery && (value == "0" || value == "1")
+		case "core.warnambiguousrefs":
+			enabled, valid := gitBoolean(value)
+			if !valid || !enabled {
+				facts.plainDiscovery, facts.plainRefs = false, false
+			}
 		case "core.worktree", "safe.barerepository":
 			facts.plainDiscovery = false
-		case "extensions.partialclone", "extensions.preciousobjects":
+		case "extensions.partialclone":
+		case "extensions.preciousobjects":
+			if _, valid := gitBoolean(value); !valid {
+				facts.plainDiscovery, facts.plainRefs, facts.mayHoldStorage = false, false, true
+			}
 		case "extensions.worktreeconfig":
 			if value != "false" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
@@ -665,6 +674,17 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 		}
 	}
 	return facts
+}
+
+func gitBoolean(value string) (enabled, valid bool) {
+	switch value {
+	case "true", "yes", "on", "1":
+		return true, true
+	case "false", "no", "off", "0":
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 // configSection returns the section a header line opens, in lower case and
@@ -745,11 +765,9 @@ func configNameByte(c byte) bool {
 }
 
 // usesFilesRefs reports whether the repository uses Git's standard files ref
-// backend and SHA-1: no other format in the environment or the configuration, no
+// backend and SHA-1: no other format in the environment or effective config, no
 // reftable directory, and a HEAD that readHead reads, which the stub of the
-// reftable backend is not. Only the repository's own configuration file can name
-// a format, not the files it includes, so this holds for a repository Git had to
-// discover too.
+// reftable backend is not.
 func (v *repoView) usesFilesRefs() bool {
 	if v.filesBackendChecked {
 		return v.filesBackend
@@ -760,6 +778,14 @@ func (v *repoView) usesFilesRefs() bool {
 		return false
 	}
 	if !plainGitEnviron(os.Environ()) {
+		return false
+	}
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return false
+	}
+	safeDiscovery, _, ok := v.checkEnvConfigs(gitBin)
+	if !ok || !safeDiscovery {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
@@ -1014,19 +1040,24 @@ func (v *repoView) defaultRefFast() (ref string, ok bool) {
 var refNamespaces = []string{"", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"}
 
 // shortensTo reports whether Git shortens the ref prefix+short to short: no
-// namespace it tries before prefix holds that name too, and the ref itself is
-// no symbolic one, which Git would follow to another name first.
+// namespace it tries resolves that name too, and the ref itself is no symbolic
+// one, which Git would follow to another name first.
 func (v *repoView) shortensTo(prefix, short string) bool {
+	validAtPrefix := false
 	for _, namespace := range refNamespaces {
 		_, state := v.readRef(namespace + short)
 		if namespace == prefix {
-			return state != refUnclear
+			if state == refUnclear {
+				return false
+			}
+			validAtPrefix = true
+			continue
 		}
 		if state != refAbsent {
 			return false
 		}
 	}
-	return false
+	return validAtPrefix
 }
 
 // refSHA returns the object ref, a short name such as "main" or "origin/main",
@@ -1089,18 +1120,59 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 }
 
 // packedRefs returns the packed-refs file, read once per view and empty when
-// the repository has none. ok is false for a file whose lines do not end as Git
-// ends them, in which a name could not be found.
+// the repository has none. ok is false for malformed content, in which a name
+// could not be found reliably.
 func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	if !v.packedRead {
 		v.packedRead = true
 		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
-		if read && (len(data) == 0 || data[len(data)-1] == '\n') && bytes.IndexByte(data, '\r') < 0 {
+		if read && validPackedRefs(data) {
 			v.packed, v.packedOK = data, true
 		}
 		v.packedOK = v.packedOK || absent
 	}
 	return v.packed, v.packedOK
+}
+
+// validPackedRefs reports whether data is syntactically valid packed-refs
+// content for the subset this package relies on.
+func validPackedRefs(data []byte) bool {
+	if len(data) == 0 {
+		return true
+	}
+	if data[len(data)-1] != '\n' || bytes.IndexByte(data, '\r') >= 0 {
+		return false
+	}
+	peelable := false
+	seen := make(map[string]struct{})
+	for _, line := range bytes.Split(data[:len(data)-1], []byte{'\n'}) {
+		if len(line) == 0 {
+			return false
+		}
+		switch line[0] {
+		case '#':
+			continue
+		case '^':
+			if !peelable || len(line) != 41 || !isFullHexSHA(string(line[1:])) {
+				return false
+			}
+			peelable = false
+		default:
+			if len(line) < 42 || line[40] != ' ' || !isFullHexSHA(string(line[:40])) {
+				return false
+			}
+			name := string(line[41:])
+			if !strings.HasPrefix(name, "refs/") || !plainRefName(strings.TrimPrefix(name, "refs/")) {
+				return false
+			}
+			if _, duplicate := seen[name]; duplicate {
+				return false
+			}
+			seen[name] = struct{}{}
+			peelable = strings.HasPrefix(name, "refs/tags/")
+		}
+	}
+	return true
 }
 
 // onDefault reports whether the repository is on its default branch. A
