@@ -18,7 +18,7 @@ import {
   digestProtectedPaths,
 } from "./digest.ts";
 
-test("only eligible destinations enter guidance observations, even when absent or directories", () => {
+test("only eligible owned destinations enter guidance observations, even when absent or directories", () => {
   const excluded = [
     ".github/evals/skills.yaml",
     "evals/SKILLS.YAML",
@@ -28,18 +28,20 @@ test("only eligible destinations enter guidance observations, even when absent o
     "Fixtures/a/file.md",
     "shared/.GiT/config",
     "skills/a/references/.git/data",
+    "skills/other/SKILL.md",
+    "outside.md",
   ];
   const asset = "skills/a/SKILL.md";
   const bank = ".github/evals/skills/a.md";
   const tree = treeFromFiles([
     {
       path: asset,
-      data: [...excluded, "missing.md", "folder"]
+      data: [...excluded, "skills/a/missing.md", "skills/a/folder"]
         .map((rel) => `[x](../../${rel})`)
         .join("\n"),
     },
     { path: bank, data: "bank" },
-    { path: "folder/child", data: "ignored" },
+    { path: "skills/a/folder/child", data: "ignored" },
     { path: "shared/hidden.md", data: "never reached" },
     ...excluded.map((path) => ({
       path,
@@ -51,7 +53,9 @@ test("only eligible destinations enter guidance observations, even when absent o
       ...tree,
       lstat(path) {
         assert.ok(
-          !/(?:^|\/)\.git(?:\/|$)|fixtures|skills\.yaml/i.test(path),
+          !/(?:^|\/)\.git(?:\/|$)|fixtures|skills\.yaml|skills\/other|outside\.md/i.test(
+            path,
+          ),
           path,
         );
         return tree.lstat(path);
@@ -59,7 +63,10 @@ test("only eligible destinations enter guidance observations, even when absent o
     },
     "a",
   );
-  assert.deepEqual(result.guidance, new Set([asset, "missing.md", "folder"]));
+  assert.deepEqual(
+    result.guidance,
+    new Set([asset, "skills/a/missing.md", "skills/a/folder"]),
+  );
   assert.deepEqual(new Set(result.files.keys()), new Set([asset, bank]));
 });
 
@@ -134,19 +141,25 @@ test("unversioned frames reproduce every historical Go digest, including fixture
     );
 });
 
-test("V2 versions the historical frames even when membership is unchanged", () => {
+test("V3 versions the historical frames even when membership is unchanged", () => {
   for (const vector of vectors) {
     // Go hashed checkout fixtures. The next test covers their exclusion.
     if (vector.name === "fixture") continue;
     const sandbox = fixture(vector);
     try {
+      const frames = vectorFrames(adaptVectorFiles(vector.files));
       const expected = createHash("sha256")
+        .update("eval-digest-v3\n")
+        .update(frames)
+        .digest("hex");
+      const v2 = createHash("sha256")
         .update("eval-digest-v2\n")
-        .update(vectorFrames(adaptVectorFiles(vector.files)))
+        .update(frames)
         .digest("hex");
       const actual = computeRootDigest(sandbox.root, "a");
       assert.equal(actual, expected, vector.name);
       assert.notEqual(actual, vector.digest, vector.name);
+      assert.notEqual(actual, v2, vector.name);
     } finally {
       sandbox.dispose();
     }
@@ -458,27 +471,28 @@ test("stamp-like keys in unrelated mappings remain digest input", () => {
   }
 });
 
-test("guidance frames count each reachable path once despite cycles and overlap", () => {
+test("guidance frames count each reachable owned path once despite cycles and overlap", () => {
   const inputs = {
     "skills/a/SKILL.md": [
       "[guide](references/guide.md) [again](references/guide.md#top)",
-      "[short](../../shared.md) `scripts/run.sh`",
+      "[short](docs/shared.md) [foreign](../other/SKILL.md) `scripts/run.sh`",
       "~~~",
-      "[fenced](../../ignored.md)",
+      "[fenced](docs/ignored.md)",
       "~~~",
     ].join("\r\n"),
     "skills/a/references/guide.md":
-      "[cycle](../SKILL.md) [long](../../../shared.md)",
-    "skills/a/references/unlinked.md": "[other](../../../ignored.md)",
-    ".github/evals/skills/a.md": "[other](../../ignored.md)",
-    "shared.md": "[leaf](é.bin) [again](é.bin)",
-    "é.bin": Buffer.from([0xff, 13, 10, 0]),
+      "[cycle](../SKILL.md) [long](../docs/shared.md)",
+    "skills/a/references/unlinked.md": "[other](../docs/ignored.md)",
+    ".github/evals/skills/a.md": "[other](../../skills/a/docs/ignored.md)",
+    "skills/a/docs/shared.md": "[leaf](é.bin) [again](é.bin)",
+    "skills/a/docs/é.bin": Buffer.from([0xff, 13, 10, 0]),
   };
   const entries = Object.entries(inputs);
   const tree = treeFromFiles([
     ...entries.map(([path, data]) => ({ path, data })),
-    { path: "ignored.md", data: "decoy" },
+    { path: "skills/a/docs/ignored.md", data: "decoy" },
     { path: "skills/a/scripts/run.sh", data: "inline only" },
+    { path: "skills/other/SKILL.md", data: "other skill" },
   ]);
   const reads: string[] = [];
   const result = captureDigest(
@@ -495,31 +509,36 @@ test("guidance frames count each reachable path once despite cycles and overlap"
     entries.map(([path, data]) => [path, Buffer.from(data).toString("base64")]),
   );
   const expected = createHash("sha256")
-    .update("eval-digest-v2\n")
+    .update("eval-digest-v3\n")
     .update(vectorFrames(encoded))
     .digest("hex");
   assert.equal(result.digest, expected);
   assert.deepEqual(reads.sort(), Object.keys(inputs).sort());
-  assert.deepEqual(result.files.get("é.bin"), inputs["é.bin"]);
+  assert.deepEqual(
+    result.files.get("skills/a/docs/é.bin"),
+    inputs["skills/a/docs/é.bin"],
+  );
   assert.ok(!result.guidance.has("skills/a/references/unlinked.md"));
+  assert.ok(!result.files.has("skills/other/SKILL.md"));
+  assert.ok(!result.guidance.has("skills/other/SKILL.md"));
 });
 
-test("guidance additions, renames and removals change the digest with the source unchanged", (t) => {
+test("owned guidance additions, renames and removals change the digest with the source unchanged", (t) => {
   const s = createSandbox();
   t.after(() => s.dispose());
-  s.write("skills/a/SKILL.md", "[guide](../../guide.md)");
+  s.write("skills/a/SKILL.md", "[guide](docs/guide.md)");
   s.write(".github/evals/skills/a.md", "bank");
-  s.write("guide.md", "[a](a.txt) [b](b.txt)");
+  s.write("skills/a/docs/guide.md", "[a](a.txt) [b](b.txt)");
   const digest = () => computeRootDigest(s.root, "a");
   const missing = digest();
-  s.write("a.txt", "same");
+  s.write("skills/a/docs/a.txt", "same");
   const first = digest();
   assert.notEqual(first, missing);
-  s.remove("a.txt");
-  s.write("b.txt", "same");
+  s.remove("skills/a/docs/a.txt");
+  s.write("skills/a/docs/b.txt", "same");
   assert.notEqual(digest(), first);
   assert.notEqual(digest(), missing);
-  s.remove("b.txt");
+  s.remove("skills/a/docs/b.txt");
   assert.equal(digest(), missing);
 });
 
@@ -529,16 +548,23 @@ test("guidance expands the runner only for its owner, and never seeds from the r
     { path: ".github/evals/skills/forge.md", data: "bank" },
     { path: "skills/a/SKILL.md", data: "a" },
     { path: ".github/evals/skills/a.md", data: "bank" },
-    { path: SKILL_RUNNER_FILE, data: "[runner](../../../../runner.md)" },
-    { path: RUBRIC_FILE, data: "[rubric](../../../../rubric.md)" },
-    { path: "runner.md", data: "runner" },
-    { path: "rubric.md", data: "rubric" },
+    {
+      path: SKILL_RUNNER_FILE,
+      data: "[runner](../../scripts/runner.md) [ext](../../../../ext.md)",
+    },
+    { path: RUBRIC_FILE, data: "[rubric](../../scripts/rubric.md)" },
+    { path: "skills/forge/scripts/runner.md", data: "runner" },
+    { path: "skills/forge/scripts/rubric.md", data: "rubric" },
+    { path: "ext.md", data: "external" },
   ]);
   const owner = captureDigest(tree, "forge");
-  assert.ok(owner.files.has("runner.md"));
+  assert.ok(owner.files.has("skills/forge/scripts/runner.md"));
+  assert.ok(!owner.files.has("ext.md"));
   assert.ok(owner.files.has(RUBRIC_FILE));
-  assert.ok(!owner.files.has("rubric.md"));
-  assert.ok(!captureDigest(tree, "a").files.has("runner.md"));
+  assert.ok(!owner.files.has("skills/forge/scripts/rubric.md"));
+  assert.ok(
+    !captureDigest(tree, "a").files.has("skills/forge/scripts/runner.md"),
+  );
 });
 
 test("guidance rejects unsafe and reserved references, aliases, links and failed reads", () => {
@@ -602,36 +628,50 @@ test("membership names two required files and one walked directory", () => {
   });
 });
 
-test("each revision discovers its own root template without opening unrelated blobs", () => {
+test("each revision discovers its own owned template without opening unrelated or foreign blobs", () => {
   const s = createSandbox();
   try {
     s.initGit();
     s.write(".github/evals/skills/a.md", "bank\n");
     s.write("unrelated.txt", "unrelated");
-    s.write("one.txt", "first");
-    s.write("two.txt", "second");
-    s.write("skills/a/SKILL.md", "[one](../../one.txt)");
+    s.write("skills/b/SKILL.md", "foreign");
+    s.write("skills/a/templates/one.txt", "first");
+    s.write("skills/a/templates/two.txt", "second");
+    s.write("skills/a/SKILL.md", "[one](templates/one.txt) [b](../b/SKILL.md)");
     s.commitAll("one", "2026-01-01T00:00:00Z");
     const first = computeRootDigest(s.root, "a");
-    s.write("skills/a/SKILL.md", "[two](../../two.txt)");
+    s.write("skills/a/SKILL.md", "[two](templates/two.txt) [b](../b/SKILL.md)");
     s.commitAll("two", "2026-01-02T00:00:00Z");
     const second = computeRootDigest(s.root, "a");
-    s.write("two.txt", "dirty");
-    const oid = execFileSync(
-      "git",
-      ["-C", s.root, "rev-parse", "HEAD:unrelated.txt"],
-      { encoding: "utf8" },
-    ).trim();
-    s.remove(".git/objects/" + oid.slice(0, 2) + "/" + oid.slice(2));
+    s.write("skills/a/templates/two.txt", "dirty");
+    for (const ignoredPath of ["unrelated.txt", "skills/b/SKILL.md"]) {
+      const oid = execFileSync(
+        "git",
+        ["-C", s.root, "rev-parse", `HEAD:${ignoredPath}`],
+        { encoding: "utf8" },
+      ).trim();
+      s.remove(".git/objects/" + oid.slice(0, 2) + "/" + oid.slice(2));
+    }
     for (const [ref, selected, ignored, expected] of [
-      ["HEAD~1", "one.txt", "two.txt", first],
-      ["HEAD", "two.txt", "one.txt", second],
+      [
+        "HEAD~1",
+        "skills/a/templates/one.txt",
+        "skills/a/templates/two.txt",
+        first,
+      ],
+      [
+        "HEAD",
+        "skills/a/templates/two.txt",
+        "skills/a/templates/one.txt",
+        second,
+      ],
     ] as const) {
       const tree = revisionTree(s.root, resolve(s.root, ref));
       const result = captureDigest(tree, "a");
       assert.equal(result.digest, expected);
       assert.ok(result.files.has(selected));
       assert.ok(!result.files.has(ignored));
+      assert.ok(!result.files.has("skills/b/SKILL.md"));
     }
   } finally {
     s.dispose();
@@ -661,20 +701,25 @@ test("fixtures in the evaluated checkout are not digest input", () => {
   assert.equal(computeDigest(linked, "demo"), without);
 });
 
-test("linked submodule directories agree across disk, load, and revisionTree", () => {
+test("linked owned submodule directories agree across disk, load, and revisionTree", () => {
   const s = createSandbox();
   try {
     s.initGit();
     s.write(
       "skills/alpha/SKILL.md",
-      "[sub](../../vendor/sub) [missing](../../vendor/sub/absent.md)\n",
+      "[sub](vendor/sub) [missing](vendor/sub/absent.md)\n",
     );
     s.write(".github/evals/skills/alpha.md", "bank\n");
     s.commitAll("base", "2026-01-01T00:00:00Z");
     const base = resolve(s.root, "HEAD");
     const git = (args: string[], input?: string) =>
       execFileSync("git", ["-C", s.root, ...args], { input, encoding: "utf8" });
-    git(["update-index", "--add", "--cacheinfo", `160000,${base},vendor/sub`]);
+    git([
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${base},skills/alpha/vendor/sub`,
+    ]);
     const treeId = git(["write-tree"]).trim();
     const commit = git(
       [
@@ -691,8 +736,11 @@ test("linked submodule directories agree across disk, load, and revisionTree", (
     ).trim();
     // Simulate an initialized submodule directory on disk; linking the directory
     // or a missing file inside it must agree across dirTree, revisionTree, and load.
-    s.write("vendor/sub/.git", "gitdir: ../../.git/modules/vendor/sub\n");
-    s.write("vendor/sub/other.md", "unlinked submodule file\n");
+    s.write(
+      "skills/alpha/vendor/sub/.git",
+      "gitdir: ../../../../.git/modules/skills/alpha/vendor/sub\n",
+    );
+    s.write("skills/alpha/vendor/sub/other.md", "unlinked submodule file\n");
     const fromDisk = computeDigest(dirTree(s.root), "alpha");
     const fromRevision = computeDigest(revisionTree(s.root, commit), "alpha");
     const fromLoad = computeDigest(load(s.root, commit), "alpha");
@@ -738,4 +786,78 @@ test("a skill's declared subject input is protected before the file exists", (t)
       ".github/evals/skills/subjects/a.md",
     ),
   );
+});
+
+test("negative: cross-skill and external links do not affect the digest while remaining protected from progress writes", (t) => {
+  const sandbox = createSandbox();
+  t.after(() => sandbox.dispose());
+  sandbox.write(
+    "skills/a/SKILL.md",
+    [
+      "[own](scripts/run.sh)",
+      "[other](../b/SKILL.md)",
+      "[contract](../routing/references/contracts/gates.md)",
+      "[ext](../../templates/shared.txt)",
+    ].join("\n"),
+  );
+  sandbox.write("skills/a/scripts/run.sh", "echo v1\n");
+  sandbox.write(".github/evals/skills/a.md", "bank\n");
+  sandbox.write("skills/b/SKILL.md", "[leaf](references/leaf.md)\n");
+  sandbox.write("skills/b/references/leaf.md", "leaf v1\n");
+  sandbox.write("skills/routing/references/contracts/gates.md", "gate v1\n");
+  sandbox.write("templates/shared.txt", "shared v1\n");
+
+  const before = computeRootDigest(sandbox.root, "a");
+  const protectedRepo = digestProtectedPaths(sandbox.root, "a").repo;
+  assert.ok(protectedRepo.includes("skills/a/scripts/run.sh"));
+  assert.ok(protectedRepo.includes("skills/b/SKILL.md"));
+  assert.ok(protectedRepo.includes("skills/b/references/leaf.md"));
+  assert.ok(
+    protectedRepo.includes("skills/routing/references/contracts/gates.md"),
+  );
+  assert.ok(protectedRepo.includes("templates/shared.txt"));
+
+  // Editing or removing linked files owned by another skill or outside skills/a/
+  // must leave skills/a's digest completely unchanged.
+  sandbox.write("skills/b/SKILL.md", "edited skill b\n");
+  sandbox.write("skills/b/references/leaf.md", "edited leaf\n");
+  sandbox.write(
+    "skills/routing/references/contracts/gates.md",
+    "edited gate\n",
+  );
+  sandbox.write("templates/shared.txt", "edited shared\n");
+  assert.equal(computeRootDigest(sandbox.root, "a"), before);
+
+  sandbox.remove("skills/b/SKILL.md");
+  sandbox.remove("templates/shared.txt");
+  assert.equal(computeRootDigest(sandbox.root, "a"), before);
+
+  // Even unreadable or symlinked non-owned links must never be stat'd or read.
+  const real = dirTree(sandbox.root);
+  const trapped: Tree = {
+    ...real,
+    lstat(rel) {
+      if (
+        rel.startsWith("skills/b") ||
+        rel.startsWith("skills/routing") ||
+        rel.startsWith("templates")
+      )
+        throw new Error(`foreign path should not be stat'd: ${rel}`);
+      return real.lstat(rel);
+    },
+    readFile(rel) {
+      if (
+        rel.startsWith("skills/b") ||
+        rel.startsWith("skills/routing") ||
+        rel.startsWith("templates")
+      )
+        throw new Error(`foreign path should not be read: ${rel}`);
+      return real.readFile(rel);
+    },
+  };
+  assert.equal(computeDigest(trapped, "a"), before);
+
+  // Editing an owned file outside references/ still invalidates the digest.
+  sandbox.write("skills/a/scripts/run.sh", "echo v2\n");
+  assert.notEqual(computeRootDigest(sandbox.root, "a"), before);
 });

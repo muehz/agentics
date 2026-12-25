@@ -284,17 +284,23 @@ test("resolves head first and compares a Git branch to its fork point", () => {
     s.initGit();
     for (const [path, data] of Object.entries(files({ alpha: "not-run" })))
       s.write(path, data);
-    s.write("skills/alpha/SKILL.md", "[template](../../template.txt)\n");
-    s.write("template.txt", "original\n");
+    s.write("skills/alpha/SKILL.md", "[template](templates/template.txt)\n");
+    s.write("skills/alpha/templates/template.txt", "original\n");
     s.commitAll("fork", "2026-01-01T00:00:00Z");
     const fork = git(["rev-parse", "HEAD"]);
-    s.write("template.txt", "same edit on both branches\n");
+    s.write(
+      "skills/alpha/templates/template.txt",
+      "same edit on both branches\n",
+    );
     s.commitAll("main later", "2026-01-02T00:00:00Z");
     git(["checkout", "-b", "feature", fork]);
-    s.write("template.txt", "same edit on both branches\n");
+    s.write(
+      "skills/alpha/templates/template.txt",
+      "same edit on both branches\n",
+    );
     s.commitAll("feature", "2026-01-03T00:00:00Z");
     const head = git(["rev-parse", "HEAD"]);
-    s.write("template.txt", "original\n");
+    s.write("skills/alpha/templates/template.txt", "original\n");
     s.write("skills/alpha/SKILL.md", "no links here\n");
     const result = stampReportBetween(s.root, "main", "feature");
     assert.throws(() => stampReportBetween(s.root, "", "feature"), {
@@ -330,7 +336,7 @@ function committedBytes(sandbox: Sandbox, args: string[]): Buffer {
   });
 }
 
-test("V2 frames the same bytes on disk and in Git in either listing order", () => {
+test("V3 frames the same bytes on disk and in Git in either listing order", () => {
   const sandbox = createSandbox();
   try {
     sandbox.initGit();
@@ -372,7 +378,7 @@ test("V2 frames the same bytes on disk and in Git in either listing order", () =
       Buffer.from([0xff, 0, 10, 13, 0x80]),
     ]);
     const expected = createHash("sha256")
-      .update("eval-digest-v2\n")
+      .update("eval-digest-v3\n")
       .update(frames)
       .digest("hex");
     const paths = ["skills", ".github/evals"];
@@ -456,5 +462,30 @@ test("committed CRLF reference bytes retain their digest after dirty worktree ed
     );
   } finally {
     sandbox.dispose();
+  }
+});
+
+test("negative: compareStamps ignores edits to another linked skill", () => {
+  const record =
+    "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: not-run\n  beta:\n    last-evaluated: never\n    eval-status: not-run\n";
+  const base = createSandbox();
+  const head = createSandbox();
+  try {
+    for (const s of [base, head]) {
+      s.write("skills/alpha/SKILL.md", "[beta](../beta/SKILL.md)\n");
+      s.write(".github/evals/skills/alpha.md", "alpha bank\n");
+      s.write("skills/beta/SKILL.md", "beta v1\n");
+      s.write(".github/evals/skills/beta.md", "beta bank\n");
+      s.write(".github/evals/skills.yaml", record);
+    }
+    head.write("skills/beta/SKILL.md", "beta v2\n");
+    const report = compareStamps(dirTree(base.root), dirTree(head.root));
+    assert.deepEqual(
+      report.changed.map((c) => c.path),
+      ["skills/beta/SKILL.md"],
+    );
+  } finally {
+    base.dispose();
+    head.dispose();
   }
 });

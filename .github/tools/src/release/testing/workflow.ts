@@ -482,8 +482,7 @@ const quote = (text: string): string => JSON.stringify(text);
 // table cannot pass silently. Prose and generated step names stay out of the tables below: they break on a harmless
 // rename.
 export function releaseWorkflowContractViolations(source: string): string[] {
-  const level = workflowJobSection(source, "level", "approve-major");
-  const approve = workflowJobSection(source, "approve-major", "release");
+  const level = workflowJobSection(source, "level", "release");
   const releaseJob = workflowJobSection(source, "release", "prepare");
   const prepare = workflowJobSection(source, "prepare", "stage");
   const stage = workflowJobSection(source, "stage", "agent");
@@ -512,18 +511,16 @@ export function releaseWorkflowContractViolations(source: string): string[] {
         "semantic-release.js --dry-run --no-ci -e ./.github/release/.releaserc.json",
         // A draft that a failed stage left behind is not a published release.
         "--limit 1000 --exclude-drafts",
+        // The level is on the run page before the release approval.
+        '>> "$GITHUB_STEP_SUMMARY"',
       ],
-    ],
-    [
-      "approve-major",
-      approve,
-      ["environment: github-release", "needs.level.outputs.level == 'major'"],
     ],
     [
       "release",
       releaseJob,
       [
         "environment: release-commit",
+        "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})",
         "github.ref == 'refs/heads/main'",
         "npm ci --ignore-scripts",
         "actions/create-github-app-token@",
@@ -632,7 +629,6 @@ export function releaseWorkflowContractViolations(source: string): string[] {
   const contentsWrite = /^\s*contents: write\s*$/m;
   for (const [name, section] of [
     ["level", level],
-    ["approve-major", approve],
     ["release", releaseJob],
     ["prepare", prepare],
     ["agent", agent],
@@ -641,8 +637,8 @@ export function releaseWorkflowContractViolations(source: string): string[] {
       violations.push(`${name} must not hold contents: write`);
   }
 
-  // A skipped approve-major counts as a skipped ancestor, and the implicit success() then skips every job after it.
-  // Each downstream condition opts out with !cancelled() and tests its direct upstream instead.
+  // Each downstream condition opts out of the implicit success(), which a skipped ancestor would turn into a skip,
+  // and tests its direct upstream instead.
   for (const [name, section, cond] of [
     ["prepare", prepare, "!cancelled() && needs.release.result == 'success'"],
     ["stage", stage, "!cancelled() && needs.prepare.result == 'success'"],
@@ -654,7 +650,7 @@ export function releaseWorkflowContractViolations(source: string): string[] {
   ] as const) {
     if (workflowJobCondition(section) !== "${{ " + cond + " }}") {
       violations.push(
-        `${name} must run after a skipped approve-major: want if: ` +
+        `${name} must test its direct upstream: want if: ` +
           "${{ " +
           cond +
           " }}",
@@ -662,28 +658,19 @@ export function releaseWorkflowContractViolations(source: string): string[] {
     }
   }
 
-  // A major release runs only once a reviewer approved it: release waits for level and for approve-major to succeed
-  // or be skipped, and tells the plugin whether the approval happened.
+  // The release approval covers every level, and the job name shows it. The plugin refuses a major unless the level
+  // job reported one, so a release cannot turn out major after the maintainer approved something lower.
   const releaseCondition = workflowJobCondition(releaseJob);
   if (!releaseCondition.includes("needs.level.result == 'success'")) {
     violations.push("release must run only after level succeeded");
   }
   if (
-    !releaseCondition.includes(
-      'contains(fromJSON(\'["success","skipped"]\'), needs.approve-major.result)',
-    )
-  ) {
-    violations.push(
-      "release must run only after approve-major succeeded or was skipped",
-    );
-  }
-  if (
     !workflowStepBody(releaseJob, "Run semantic-release").includes(
-      "AGX_MAJOR_APPROVED: ${{ needs.approve-major.result == 'success' && 'true' || 'false' }}\n",
+      "AGX_MAJOR_APPROVED: ${{ needs.level.outputs.level == 'major' }}\n",
     )
   ) {
     violations.push(
-      "release must derive AGX_MAJOR_APPROVED from the approve-major result",
+      "release must derive AGX_MAJOR_APPROVED from the level the approver saw",
     );
   }
   // A dispatch reruns the head: an operator cannot pick the target or the version. The one input chooses the
@@ -933,18 +920,16 @@ export function releaseWorkflowContractViolations(source: string): string[] {
     }
   }
 
-  // Environments gate two jobs and no others: approve-major waits for a reviewer, and release holds the App secrets.
-  if (countOf(source, "environment:") !== 2) {
-    violations.push(
-      "exactly approve-major and release may name an environment",
-    );
+  // One environment: the release job waits for a reviewer there and holds the App secrets.
+  if (countOf(source, "environment:") !== 1) {
+    violations.push("exactly the release job may name an environment");
   }
   for (const section of [level, prepare, stage, agent]) {
     if (section.includes("environment:")) {
-      violations.push("only approve-major and release may name an environment");
+      violations.push("only the release job may name an environment");
     }
   }
-  for (const section of [level, approve, prepare, stage, agent]) {
+  for (const section of [level, prepare, stage, agent]) {
     if (withoutYAMLComments(section).includes("secrets.")) {
       violations.push("secrets reach only the release job");
     }
@@ -1132,10 +1117,7 @@ export function compiledReleaseLockViolations(compiled: string): string[] {
   ) {
     violations.push("compiled agent has write permission");
   }
-  if (
-    !compiled.includes("environment: release-commit") ||
-    !compiled.includes("environment: github-release")
-  ) {
+  if (!compiled.includes("environment: release-commit")) {
     violations.push("compiled workflow lost an environment");
   }
   return violations;

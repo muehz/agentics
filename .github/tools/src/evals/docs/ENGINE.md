@@ -1192,7 +1192,7 @@ provider's `name` and `requested_model`, in selection order), `scenarios` (the s
 `configurations.json`. It holds no verdict.
 
 Before writing `cycle.json` or launching a provider, the cycle checks every `with_skill` and `old_skill` scenario,
-including legacy packets, against the [V2 digest inputs](#content-digest-contract). The target and bank must be present
+including legacy packets, against the [V3 digest inputs](#content-digest-contract). The target and bank must be present
 (`_eval/bank.md` counts as a bank copy). Each selected guidance path must hold a regular file exactly when the digest
 captured one there. This catches additions at missing or directory destinations as well as removals. Unlinked owned
 references may be absent. Every staged copy of a digest input must match the raw captured bytes before CRLF
@@ -2563,56 +2563,59 @@ content. For a cycle run, [`evals stamp`](#stamp-from-a-cycle-run) makes this co
 `evals digest` prints a digest only. It runs no evaluators and does not write stamps or certify a passing result.
 Packet/run/cycle continue to gather evidence only.
 
-### V2 inputs
+### V3 inputs
 
-V2 requires `skills/<name>/SKILL.md` and the pinned bank `.github/evals/skills/<name>.md`, and includes the bank's
+V3 requires `skills/<name>/SKILL.md` and the pinned bank `.github/evals/skills/<name>.md`, and includes the bank's
 declared subject input at `.github/evals/skills/subjects/<name>.md` when that file exists. It includes every file
-recursively under the skill's optional `references/`, even unlinked files. It also follows the default `with_skill`
-configuration packet rules for guidance.
+recursively under the skill's optional `references/`, even unlinked files. It also follows owned links inside
+`skills/<name>/` using the default `with_skill` configuration packet rules for guidance.
 
 1. Start at depth zero with `SKILL.md` and the runner prompt if the target owns it. The bank, rubric, common harness and
    unlinked references do not start searches. A file already in the digest can still expand when reached by a link.
-2. Visit each exact path once at its shallowest depth, breadth first. Only `.md` files expand. Resolve Markdown links
-   relative to the file after stripping fragments. Follow backticked `.md` paths under `skills/`, `evals/`, `.claude/`
-   or local `references/`. A link may select a script or template outside `skills/`. A backticked `scripts/run.sh` alone
-   selects nothing. Skip HTTP(S) links, fragment-only links and documentation placeholders. As in configuration packets,
-   validation removes fenced lines once and discovery removes them twice.
-3. Stop at depth two, except at another skill's `skills/<other>/SKILL.md`. From that index include only links resolving
-   under `skills/<other>/references/`. Those depth-three files are terminal.
+2. Visit each exact skill-owned path (`skills/<name>/...`) once at its shallowest depth, breadth first, up to depth two.
+   Only `.md` files expand. Resolve Markdown links relative to the file after stripping fragments. Follow backticked
+   `.md` paths under `skills/`, `evals/`, `.claude/` or local `references/`. A link may select a skill-owned script or
+   template under `skills/<name>/` outside `references/`. A backticked `scripts/run.sh` alone selects nothing. Skip
+   HTTP(S) links, fragment-only links and documentation placeholders. As in configuration packets, validation removes
+   fenced lines once and discovery removes them twice.
+3. Ignore non-owned destinations (other skills under `skills/<other>/` and files outside `skills/<name>/`) for digest
+   membership and expansion, so editing another skill never invalidates this skill's stamp. Configuration and legacy
+   packets still stage linked shared references at eval runtime.
 
 Exclude `.github/evals/skills.yaml`, `evals/fixtures/`, `fixtures/` and paths containing a `.git` component in any case,
-even when linked. Skip missing optional links and directory destinations. Reject unsafe or reserved `_eval/` guidance,
-ambiguous or mismatched case, symlinks anywhere in selected paths and non-regular inputs. Missing required files and
-failed reads prevent a digest.
+even when linked. Skip missing optional owned links and directory destinations. Reject unsafe or reserved `_eval/`
+guidance referenced from owned files, ambiguous or mismatched case, symlinks anywhere in selected paths and non-regular
+inputs. Missing required files and failed reads prevent a digest.
 
-### V2 bytes and comparisons
+### V3 bytes and comparisons
 
-Hash the ASCII marker `eval-digest-v2` followed by one LF, then one frame per unique repository-relative slash path in
+Hash the ASCII marker `eval-digest-v3` followed by one LF, then one frame per unique repository-relative slash path in
 UTF-8 byte order. Each frame concatenates the decimal path byte count, a colon, the UTF-8 path, the decimal normalized
 content byte count, a colon and the normalized content. Replace CRLF with LF and preserve lone CR and all other bytes.
 The result is SHA-256 in 64 lowercase hex characters. The marker is inside the hash. A rename changes the digest.
 
 Each input is captured once for discovery, hashing and packet checks. An `old_skill` control follows the snapshot's
-guidance, using the snapshot for target-owned paths and the evaluated checkout for shared files and the bank. Shared
-files added for packet parity do not start searches. A `without_skill` control has no digest. A baseline from before
-stamps moved out of `SKILL.md` still hashes those lines. `decide` refuses runs with different control digests.
+owned guidance, using the snapshot for target-owned paths and the evaluated checkout for the bank. Shared files staged
+for packet parity do not enter the digest or start searches. A `without_skill` control has no digest. A baseline from
+before stamps moved out of `SKILL.md` still hashes those lines. `decide` refuses runs with different control digests.
 
-`evals stamps --base <ref> --head <ref>` compares V2 inputs in the merge base and head independently of the worktree.
-For skills marked `not-run` on both sides, a changed shared file puts each dependent skill in the content report.
-Identical trees show no content change from the version upgrade alone. Resets from `passing` appear separately.
+`evals stamps --base <ref> --head <ref>` compares V3 inputs in the merge base and head independently of the worktree.
+For skills marked `not-run` on both sides, only changes to a skill's own files or pinned bank put it in the content
+report; editing another linked skill does not. Identical trees show no content change from the version upgrade alone.
+Resets from `passing` appear separately.
 
-### Adopting V2
+### Adopting V3
 
-Every V1 pass is stale, even when the files are identical. `evals check --json` reports a missing, mismatched or
+Every V1 or V2 pass is stale, even when the files are identical. `evals check --json` reports a missing, mismatched or
 unverifiable digest on a `passing` entry under `eval-digest` (exit 1). A malformed digest fails `eval-record-valid`. A
 symlink caught by the required bank precheck aborts the audit (exit 2).
 
-1. In `.github/evals/skills.yaml`, change each V1 `passing` entry to `eval-status: not-run`. Keep `last-evaluated` and
-   any `eval-digest` unchanged and remove `grading-method`. Use the same reset after an unevaluated edit or for a pass
-   missing its digest. Existing `not-run` and `needs-revision` entries need no current digest.
+1. In `.github/evals/skills.yaml`, change each prior `passing` entry to `eval-status: not-run`. Keep `last-evaluated`
+   and any `eval-digest` unchanged and remove `grading-method`. Use the same reset after an unevaluated edit or for a
+   pass missing its digest. Existing `not-run` and `needs-revision` entries need no current digest.
 2. Run `evals check --json` to validate the record. Leave historical runs and scorecards intact. Neither `check` nor
-   `digest` rewrites the record. `stamp` refuses an old run with a digest mismatch. There is no V1 fallback.
-3. Restore `passing` only from a fresh eligible evaluation with a matching V2 digest. For a cycle, use
+   `digest` rewrites the record. `stamp` refuses an old run with a digest mismatch. There is no V1 or V2 fallback.
+3. Restore `passing` only from a fresh eligible evaluation with a matching V3 digest. For a cycle, use
    [`evals stamp --results <run-dir> --skill <name>`](#stamp-from-a-cycle-run). Computing today's hash cannot establish
    what an earlier evaluation read.
 

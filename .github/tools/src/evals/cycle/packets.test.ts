@@ -476,7 +476,7 @@ test(
 );
 
 test(
-  "unpaired legacy packets expand a linked rubric to match V2 digest agreement without seeding unlinked rubrics",
+  "unpaired legacy packets expand a linked rubric to match packet staging and digest agreement without seeding unlinked rubrics",
   { timeout },
   async (t) => {
     const repo = await tempDir(t);

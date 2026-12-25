@@ -208,7 +208,7 @@ function dropGrading(file: string) {
   writeFileSync(file, JSON.stringify(rest));
 }
 
-test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
+test("only a fresh V3 run can restore a reset V2 pass", async (t) => {
   const repo = createSandbox();
   t.after(() => repo.dispose());
   tinyCheckout(repo, {
@@ -219,8 +219,8 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   const stamp = (dir: string) =>
     cli("stamp", "--skill", "alpha", "--results", dir);
 
-  // The same three LF-only inputs under both versions, in byte order.
-  const hash = createHash("sha256");
+  // The same three LF-only inputs under V2 and V3, in byte order.
+  const hash = createHash("sha256").update("eval-digest-v2\n");
   for (const rel of [
     ".github/evals/skills/alpha.md",
     "skills/alpha/SKILL.md",
@@ -231,13 +231,13 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
       .update(`${Buffer.byteLength(rel)}:${rel}${bytes.length}:`)
       .update(bytes);
   }
-  const v1 = hash.digest("hex");
-  const v2 = computeRootDigest(repo.root, "alpha");
-  assert.notEqual(v1, v2);
+  const v2 = hash.digest("hex");
+  const v3 = computeRootDigest(repo.root, "alpha");
+  assert.notEqual(v2, v3);
   const runs = path.join(repo.root, "runs");
   for (const [dir, digest, date] of [
-    ["old", v1, "2025-12-01"],
-    ["fresh", v2, "2026-01-02"],
+    ["old", v2, "2025-12-01"],
+    ["fresh", v3, "2026-01-02"],
   ] as const) {
     const runDir = path.join(runs, dir);
     writeCurrentRun(runDir, {
@@ -279,7 +279,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
     .toString()
     .replace(
       "last-evaluated: never\n    eval-status: not-run",
-      `last-evaluated: 2025-12-01\n    eval-status: passing\n    eval-digest: ${v1}\n    grading-method: separate-provider-v1`,
+      `last-evaluated: 2025-12-01\n    eval-status: passing\n    eval-digest: ${v2}\n    grading-method: separate-provider-v1`,
     );
   assert.match(
     await audit(passing, 1),
@@ -297,14 +297,14 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   assert.deepEqual(parseRecord(repo.read(record)).skills.alpha, {
     status: "not-run",
     lastEvaluated: "2025-12-01",
-    digest: v1,
+    digest: v2,
   });
 
   const refused = await stamp("runs/old");
   assert.equal(refused.exitCode, 1);
   assert.equal(
     refused.stderr.toString(),
-    `evals stamp: content changed after the run: results evaluated ${v1}, current ${v2}; rerun the cycle\n`,
+    `evals stamp: content changed after the run: results evaluated ${v2}, current ${v3}; rerun the cycle\n`,
   );
   assert.deepEqual(repo.read(record), Buffer.from(reset));
   assert.deepEqual(evidence(), original);
@@ -314,7 +314,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   assert.deepEqual(parseRecord(repo.read(record)).skills.alpha, {
     status: "passing",
     lastEvaluated: "2026-01-02",
-    digest: v2,
+    digest: v3,
     gradingMethod: "separate-provider-v1",
   });
   assert.deepEqual(evidence(), original);

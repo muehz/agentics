@@ -40,9 +40,10 @@ calls) is the sole valid grading method for evaluated stamps and model-scored sc
 subagent and arm no wakeup, record each call with its full arguments, and answer from the results the case scripts. It
 is unrelated to the `dispatch` verb, which sends provider runs out.
 
-**Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/ENGINE.md#content-digest-contract)
-includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
-limit, including linked scripts, templates and shared files.
+**Digest**: A 64-character SHA-256 hash of input paths and content. [V3](docs/ENGINE.md#content-digest-contract)
+includes only a skill's own files (`SKILL.md`, all its `references/`, and any other skill-owned linked files under
+`skills/<name>/` within the depth limit) plus its own bank (`.github/evals/skills/<name>.md` and optional
+`subjects/<name>.md`). Links to other skills do not enter the digest.
 
 **Eval record**: Agentics's `.github/evals/skills.yaml`, the one place for eval results and settings.
 
@@ -60,7 +61,7 @@ is a breaking change.
 - A **Scenario bank** holds many **Scenarios**, and a **Skill** has exactly one bank.
 - A **Cycle** builds one **Packet** per **Scenario** and **Configuration**, and runs each on every **Lane**.
 - A **Scorecard** belongs to one **Lane**, and a **Stamp** is written from the scorecards of one **Cycle**.
-- A `passing` **Stamp** requires a matching V2 **Digest**. A V1 pass needs a new evaluation.
+- A `passing` **Stamp** requires a matching V3 **Digest**. Prior V1/V2 passes need a new evaluation.
 - A change to a **Bundled fixture** changes the inputs of every **Scenario** that stages it, so it is judged against the
   **Contract**.
 

@@ -39,9 +39,9 @@ test("replaceOnce refuses a text that holds the target zero or two times", () =>
 });
 
 test("workflowSection and workflowJobSection bound a job by its neighbour", () => {
-  const level = workflowJobSection(md, "level", "approve-major");
+  const level = workflowJobSection(md, "level", "release");
   assert.ok(level.includes("command: resume-check"));
-  assert.ok(!level.includes("environment: github-release"));
+  assert.ok(!level.includes("environment: release-commit"));
   const agent = workflowJobSection(md, "agent", "");
   assert.ok(agent.includes("copilot-requests: write"));
 });
@@ -259,16 +259,16 @@ test("the real release.md holds the whole contract", () => {
 // The full mutation table lives in workflow-mutations.test.ts. These cases show that the checker itself reports each
 // family of rule, so a rule dropped from the checker fails here even before the table runs.
 test("independent breakages of the contract are each reported", () => {
-  const levelSection = workflowJobSection(md, "level", "approve-major");
+  const levelSection = workflowJobSection(md, "level", "release");
   const cases: [string, string, string][] = [
     [
       "an environment on prepare",
       replaceFirst(
         md,
         "    prepare:\n",
-        "    prepare:\n        environment: github-release\n",
+        "    prepare:\n        environment: release-commit\n",
       ),
-      "only approve-major and release may name an environment",
+      "only the release job may name an environment",
     ],
     [
       "contents: write on level",
@@ -283,8 +283,8 @@ test("independent breakages of the contract are each reported", () => {
       "a retired publish job",
       replaceFirst(
         md,
-        "\n    approve-major:\n",
-        "\n    publish:\n        runs-on: ubuntu-latest\n\n    approve-major:\n",
+        "\n    release:\n",
+        "\n    publish:\n        runs-on: ubuntu-latest\n\n    release:\n",
       ),
       'retired publication path "\\n    publish:\\n"',
     ],

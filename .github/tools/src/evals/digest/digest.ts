@@ -142,13 +142,11 @@ export function captureDigest(tree: DigestTree, name: string) {
   }
   tree.prefetch?.(paths);
   for (const path of paths) files.set(path, tree.readFile(path));
+  const subject = skillTarget(name);
   const guidance = new Set<string>();
-  for (const item of configurationGuidance(
-    skillTarget(name),
-    2,
-    "with_skill",
-  )) {
-    const { rel } = item;
+  for (const item of configurationGuidance(subject, 2, "with_skill")) {
+    const { rel, owned } = item;
+    if (!owned) continue;
     guidance.add(rel);
     const kind = lookup(rel);
     if (kind !== "file") {
@@ -159,7 +157,7 @@ export function captureDigest(tree: DigestTree, name: string) {
     files.set(rel, bytes);
     item.expand(bytes);
   }
-  const hash = createHash("sha256").update("eval-digest-v2\n", "ascii");
+  const hash = createHash("sha256").update("eval-digest-v3\n", "ascii");
   for (const path of sortBytes([...files.keys()])) {
     const content = normalizeCRLF(files.get(path)!);
     hash.update(`${Buffer.byteLength(path)}:${path}${content.length}:`);
@@ -177,10 +175,10 @@ export function computeRootDigest(root: string, name: string): string {
 }
 
 /**
- * Best-effort repository-relative paths a V2 digest walks or reads on `root`
- * (or on an `old_skill` overlay of `snapshotRoot` over `root`), used before
- * opening a `--progress` file so the stream cannot create or overwrite a
- * linked script, template, or reference that the cycle later hashes.
+ * Best-effort repository-relative paths a cycle digests or stages as packet
+ * guidance on `root` (or on an `old_skill` overlay of `snapshotRoot` over
+ * `root`), used before opening a `--progress` file so the stream cannot create
+ * or overwrite an owned digest input or non-owned shared guidance file.
  */
 export function digestProtectedPaths(
   root: string,

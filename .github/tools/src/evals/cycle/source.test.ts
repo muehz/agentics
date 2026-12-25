@@ -788,38 +788,48 @@ function provenance(root: string, subject: PacketTarget = skillTarget("a")) {
   );
 }
 
-test("worktree provenance follows HEAD's shared guidance and root template", () => {
-  const guide = "skills/b/references/guide.md";
+test("worktree provenance follows HEAD's owned guidance and ignores linked foreign files", () => {
+  const ownedGuide = "skills/a/docs/guide.md";
+  const ownedTemplate = "skills/a/templates/template.txt";
+  const foreignGuide = "skills/b/references/guide.md";
   const s = repo({
-    "skills/a/SKILL.md": "[guide](../b/references/guide.md)\n",
+    "skills/a/SKILL.md":
+      "[owned](docs/guide.md) [foreign](../b/references/guide.md)\n",
     ".github/evals/skills/a.md": "bank\n",
-    [guide]: "[template](../../../template.txt)\n",
-    "template.txt": "template\n",
+    [ownedGuide]: "[template](../templates/template.txt)\n",
+    [ownedTemplate]: "template\n",
+    [foreignGuide]: "[template](../../../template.txt)\n",
+    "template.txt": "external\n",
   });
   try {
     s.write("skills/b/references/other.md", "untracked\n");
+    s.write(foreignGuide, "edited foreign\n");
+    s.write("template.txt", "edited external\n");
     assert.equal(provenance(s.root).dirty, false);
-    s.write("template.txt", "edited\n");
+    s.remove(foreignGuide);
+    assert.equal(provenance(s.root).dirty, false);
+    s.write(ownedTemplate, "edited\n");
     assert.equal(provenance(s.root).dirty, true);
-    s.write("template.txt", "template\n");
-    s.remove(guide);
+    s.write(ownedTemplate, "template\n");
+    s.remove(ownedGuide);
     assert.equal(provenance(s.root).dirty, true);
   } finally {
     s.dispose();
   }
 });
 
-test("only an unavailable selected blob makes HEAD provenance unknown", () => {
+test("only an unavailable owned selected blob makes HEAD provenance unknown", () => {
   const s = repo({
-    "skills/a/SKILL.md": "[template](../../template.txt)\n",
+    "skills/a/SKILL.md":
+      "[template](templates/template.txt) [other](../b/SKILL.md)\n",
     ".github/evals/skills/a.md": "bank\n",
-    "template.txt": "selected\n",
-    "skills/b/SKILL.md": "unrelated\n",
+    "skills/a/templates/template.txt": "selected\n",
+    "skills/b/SKILL.md": "foreign\n",
   });
   try {
     const head = git(s.root, ["rev-parse", "HEAD"]);
     const id = (rel: string) => git(s.root, ["rev-parse", "HEAD:" + rel]);
-    const selected = id("template.txt");
+    const selected = id("skills/a/templates/template.txt");
     const other = id("skills/b/SKILL.md");
     assert.notEqual(selected, other);
     const removeBlob = (oid: string) =>

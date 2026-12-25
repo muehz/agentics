@@ -27,7 +27,7 @@ const ASSET = "skills/demo/SKILL.md";
 const REFS = "skills/demo/references";
 const NESTED = REFS + "/nested/\u03a9.md";
 const DIGEST =
-  "3062007178b715e87b708d2dc377f8f844a16afc5e218b7985d34f56a582ee94";
+  "f7894c6d489f1071dcca90d7ccc7d64a94c9acbc47a67eebf986871a8ac3bf2e";
 const bank = ["happy", "edge", "routing_boundary", "adversarial"]
   .map(
     (category) =>
@@ -85,16 +85,24 @@ test("references are optional and other skill files are excluded", (t) => {
   writeFile(root, "skills/demo/scripts/run.ts", "example");
   assert.equal(
     computeEvalDigest(root, "demo"),
-    "c86ddd39c5b54fc62b6f5d5ad2505f23a39175355f04232af80f4180094b3fd4",
+    "873190b5f81dc18dc239f4b9984fd438c7e22db0cc6309e485140d1aa59c0b23",
   );
 });
 
-test("the in-repo digest covers linked guidance outside references", (t) => {
+test("the in-repo digest covers owned linked guidance outside references and ignores other skills", (t) => {
   const root = fixture(t);
   const script = "skills/demo/scripts/run.sh";
-  writeFile(root, ASSET, "[run](scripts/run.sh)\n");
+  const other = "skills/other/references/guide.md";
+  writeFile(
+    root,
+    ASSET,
+    "[run](scripts/run.sh) [other](../other/references/guide.md)\n",
+  );
   writeFile(root, script, "first\n");
+  writeFile(root, other, "other v1\n");
   const before = computeEvalDigest(root, "demo");
+  writeFile(root, other, "other v2\n");
+  assert.equal(computeEvalDigest(root, "demo"), before);
   writeFile(root, script, "second\n");
   assert.notEqual(computeEvalDigest(root, "demo"), before);
 });
