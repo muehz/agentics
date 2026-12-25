@@ -910,18 +910,40 @@ func TestLauncherShFastPath(t *testing.T) {
 			t.Skip("openssl unavailable on this host")
 		}
 		root, _, cacheEnv := setupRoot(t, true)
+		// Record the actual agx_hash_kind executed inside agx_verify_file on the
+		// fixture copy so reversing the OpenSSL/shasum preference fails even when
+		// system shasum is installed (command -p bypasses caller PATH).
+		launcherPath := filepath.Join(root, "bin", "agx")
+		script, err := os.ReadFile(launcherPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		needle := []byte("  if [ \"$agx_hash_kind\" = sha256sum ]; then\n")
+		if bytes.Count(script, needle) != 1 {
+			t.Fatal("cannot locate agx_verify_file hash dispatch in bin/agx")
+		}
+		patched := bytes.Replace(script, needle, append([]byte("  printf '%s\\n' \"$agx_hash_kind\" >> \"$AGX_TEST_HASH_LOG\"\n"), needle...), 1)
+		if err := os.WriteFile(launcherPath, patched, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		bin := t.TempDir()
 		if err := os.Symlink(opensslPath, filepath.Join(bin, "openssl")); err != nil {
 			t.Fatal(err)
 		}
-		shasumMarker := filepath.Join(bin, "shasum-called")
-		if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_SHASUM_MARKER\"\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
+		if shasumPath, err := exec.LookPath("shasum"); err == nil {
+			if err := os.Symlink(shasumPath, filepath.Join(bin, "shasum")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
-		got := runWith(t, "/bin/sh", root, append(cacheEnv, "PATH="+bin, "AGX_NO_FETCH=1", "AGX_TEST_SHASUM_MARKER="+shasumMarker)...)
+		hashLog := filepath.Join(t.TempDir(), "hash-kind.log")
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "PATH="+bin, "AGX_NO_FETCH=1", "AGX_TEST_HASH_LOG="+hashLog)...)
 		assertLauncherArgv(t, got)
-		if _, err := os.Stat(shasumMarker); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("bin/agx called shasum when openssl was available: %v", err)
+		if gotLog, err := os.ReadFile(hashLog); err != nil || string(gotLog) != "openssl\n" {
+			t.Fatalf("bin/agx selected hash kind %q (err=%v), want %q", string(gotLog), err, "openssl\n")
 		}
 	})
 
