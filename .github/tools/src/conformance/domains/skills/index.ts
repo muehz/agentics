@@ -26,14 +26,21 @@ import { FAMILY as INBOUND_ANCHOR_FAMILY } from "./inbound-anchor.ts";
 import { FAMILY as INDEPENDENCE_FAMILY } from "./independence.ts";
 import { FAMILY as LEAN_CADENCE_FAMILY } from "./lean-cadence.ts";
 import { FAMILY as LEGACY_NAMES_FAMILY } from "./legacy-names.ts";
-import { FAMILY as ORCHESTRATION_FAMILY } from "./orchestration.ts";
+import {
+  FAMILY as ORCHESTRATION_FAMILY,
+  SHARED_FILES_EXTRA,
+  SURFACE_FILES,
+} from "./orchestration.ts";
 import { FAMILY as QUESTION_FORMAT_FAMILY } from "./question-format.ts";
 import { FAMILY as RECORD_KEEPING_FAMILY } from "./record-keeping.ts";
 import {
   REFERENCE_LINK_FAMILY,
   REFERENCE_NAMING_FAMILY,
 } from "./references.ts";
-import { FAMILY as RETIRED_SKILL_FAMILY } from "./renames.ts";
+import {
+  FAMILY as RETIRED_SKILL_FAMILY,
+  ROOTS as RETIRED_ROOTS,
+} from "./renames.ts";
 import { FAMILY as SHARED_CONTRACTS_FAMILY } from "./shared-contracts.ts";
 import { FAMILY as SHELL_DATA_FAMILY } from "./shell-data.ts";
 import { FAMILY as SPEC_PASS_FAMILY } from "./spec-pass.ts";
@@ -181,12 +188,96 @@ export const RULE_FAMILY: Readonly<Record<string, string>> =
  * once a walk reaches a work folder's `temp` directory or a `.worktrees` directory; the other options are accepted for
  * the domain signature and ignored.
  */
+/** Collects non-symlink files under `roots` for best-effort Windows async preloading without changing audit errors. */
+function collectTreeFiles(
+  tree: SkillsTreeModel,
+  roots: readonly string[],
+  filter?: (name: string) => boolean,
+): string[] {
+  const rels: string[] = [];
+  for (const root of roots) {
+    let dir: string;
+    try {
+      dir = tree.checkedPath(root);
+    } catch {
+      continue;
+    }
+    try {
+      tree.walkDir(
+        dir,
+        (inner, entry) => {
+          if (entry.isDirectory || entry.isSymlink) return;
+          if (filter && !filter(entry.name)) return;
+          rels.push(inner === "." ? root : `${root}/${inner}`);
+        },
+        root,
+      );
+    } catch {
+      // Leave walk errors for the family itself to report.
+    }
+  }
+  return rels;
+}
+
+/** Preloads files the upcoming family will read on Windows so NTFS latency runs concurrently in libuv. */
+async function preloadForFamily(
+  family: Family,
+  tree: SkillsTreeModel,
+  tracked: () => Tracked,
+): Promise<void> {
+  if (process.platform !== "win32") return;
+  if (family === ORCHESTRATION_FAMILY) {
+    await tree.preloadFiles([
+      ...SHARED_FILES_EXTRA,
+      ...SURFACE_FILES,
+      ...collectTreeFiles(tree, ["skills"], (name) => name.endsWith(".md")),
+    ]);
+  } else if (family === RETIRED_SKILL_FAMILY) {
+    await tree.preloadFiles(collectTreeFiles(tree, RETIRED_ROOTS));
+  } else if (family === INBOUND_ANCHOR_FAMILY) {
+    let files: ReadonlySet<string>;
+    try {
+      files = tracked().files;
+    } catch {
+      return;
+    }
+    const candidates: string[] = [];
+    for (const source of files) {
+      if (
+        source.endsWith(".md") &&
+        !source.startsWith("skills/") &&
+        !source.startsWith("docs/specs/")
+      )
+        candidates.push(source);
+    }
+    await tree.preloadFiles(candidates);
+  }
+}
+
 export async function run(
   repoRoot: string,
   options: RunOptions,
   context: SkillsContext = {},
 ): Promise<AuditResult> {
   const { evalsInvocation } = context;
+  const tree = new SkillsTreeModel(
+    repoRoot,
+    context.parseLines,
+    options.sharedFiles,
+  );
+  const tracked =
+    context.tracked ??
+    (options.tracked
+      ? () => {
+          try {
+            return options.tracked!();
+          } catch (error) {
+            throw new Error(`skills: ${errorMessage(error)}`, {
+              cause: error,
+            });
+          }
+        }
+      : skillsTrackedLookup(repoRoot, options.env));
   const resolved: ResolvedSkillsContext = {
     families: context.families ?? DOMAIN_FAMILIES,
     evalsCheck:
@@ -195,13 +286,14 @@ export async function run(
         ? runEvalsCheck
         : (root) => runEvalsCheck(root, evalsInvocation.env)),
     evalsInvocation,
-    tracked: context.tracked ?? skillsTrackedLookup(repoRoot, options.env),
-    tree: new SkillsTreeModel(repoRoot, context.parseLines),
+    tracked,
+    tree,
   };
   const failures: Failure[] = [];
   for (const family of resolved.families) {
     let found: Failure[];
     try {
+      await preloadForFamily(family, tree, tracked);
       found = await family.run(repoRoot, resolved);
     } catch (cause) {
       if (cause instanceof SupplementalEvalError)

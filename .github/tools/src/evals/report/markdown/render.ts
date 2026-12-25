@@ -42,6 +42,16 @@ function signed(value: number): string {
   return value >= 0 ? `+${value}` : String(value);
 }
 
+const fenceCloseCache: Buffer[] = [];
+function closeFenceBuffer(length: number): Buffer {
+  let cached = fenceCloseCache[length];
+  if (cached === undefined) {
+    cached = Buffer.from(`\n${"`".repeat(length)}\n\n`);
+    fenceCloseCache[length] = cached;
+  }
+  return cached;
+}
+
 /**
  * Accumulates the report as byte chunks. Evidence stays bytes end to end, so
  * text that is not valid UTF-8 reaches the output unchanged.
@@ -60,18 +70,23 @@ class Chunks {
    */
   literal(label: string, value: string | Uint8Array): void {
     const bytes = typeof value === "string" ? encodeByteString(value) : value;
+    const buf = Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let longest = 0;
-    let current = 0;
-    for (const byte of bytes) {
-      if (byte === backtick) {
-        current++;
-        if (current > longest) longest = current;
-      } else current = 0;
+    let pos = buf.indexOf(backtick);
+    while (pos !== -1) {
+      let end = pos + 1;
+      while (end < buf.length && buf[end] === backtick) end++;
+      const run = end - pos;
+      if (run > longest) longest = run;
+      pos = buf.indexOf(backtick, end);
     }
-    const fence = "`".repeat(Math.max(3, longest + 1));
+    const fenceLen = Math.max(3, longest + 1);
+    const fence = fenceLen === 3 ? "```" : "`".repeat(fenceLen);
     this.text(`${label}\n\n${fence}\n`);
-    this.parts.push(bytes);
-    this.text(`\n${fence}\n\n`);
+    this.parts.push(buf);
+    this.parts.push(closeFenceBuffer(fenceLen));
   }
 
   bytes(): Buffer {

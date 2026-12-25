@@ -33,6 +33,7 @@ export function anchorFindings(
   for (const source of docs.values()) {
     if (!source.scanned) continue;
     for (const line of lines(source.text)) {
+      if (!line.text.includes("#") || !line.text.includes("](")) continue;
       for (const match of line.text.matchAll(LINK)) {
         const target = match[1] ?? "";
         const hash = target.indexOf("#");

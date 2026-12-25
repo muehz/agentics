@@ -6,6 +6,7 @@ import {
   member,
   pluginList,
   type JsonObject,
+  type ManifestCache,
 } from "./files.ts";
 
 const CLAUDE_MANIFEST = ".claude-plugin/plugin.json";
@@ -121,9 +122,10 @@ export function marketplaceParity(
 export function providerParity(
   root: string,
   values: readonly ValueResult[],
+  cache?: ManifestCache,
 ): Failure[] {
   const failures: Failure[] = [];
-  const claude = loadJson(root, CLAUDE_MANIFEST, "object");
+  const claude = loadJson(root, CLAUDE_MANIFEST, "object", cache);
   if (!claude.found)
     failures.push({
       rule: "provider-manifest-present",
@@ -166,9 +168,10 @@ export function parityRules(
   root: string,
   parsed: ReadonlyMap<string, JsonObject>,
   values: readonly ValueResult[],
+  cache?: ManifestCache,
 ): Failure[] {
   return [
     ...marketplaceParity(parsed, values),
-    ...providerParity(root, values),
+    ...providerParity(root, values, cache),
   ];
 }

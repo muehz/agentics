@@ -151,8 +151,9 @@ async function observe(
   }
   const pids = recordedPids(rows);
   const census = () => recordedPidCensus(pids, { scope, deadlineMs });
+  const initial = await census();
   const instances: SurvivorInstance[] = [];
-  for (const member of (await census()).members) {
+  for (const member of initial.members) {
     if (member.state !== "live") continue;
     for (const { value } of rows) {
       if (value.pid !== member.pid) continue;
@@ -170,11 +171,20 @@ async function observe(
       });
     }
   }
+  // Dead recorded PIDs cannot resurrect with the same birth identity, and an
+  // empty record set has no workload to settle. Keep the full 2 s grace period
+  // whenever any recorded process is live or the initial census is incomplete.
+  const settled =
+    pids.length === 0 ||
+    (initial.complete &&
+      initial.errors.length === 0 &&
+      initial.members.every((member) => member.state !== "live"));
   return survivorProblems(recordDir, {
     scope,
     baseline: [],
     instances,
     deadlineMs,
+    ...(settled ? { graceMs: 0 } : {}),
     observe: census,
   });
 }

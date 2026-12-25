@@ -16,10 +16,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
 )
+
+// maxBuildWorkers caps concurrent cross-compiles and verification hashes to
+// the full contract roster plus launcher (6 + 1) so larger hosts do not
+// over-subscribe the Go compiler or disk.
+const maxBuildWorkers = 7
 
 // ContractBinaries is the hooks/go/Makefile output contract — run-hook.cmd
 // selects a binary by GOOS/GOARCH name, so the six names are load-bearing.
@@ -133,11 +141,12 @@ type Result struct {
 	Launcher *Target
 }
 
-// Rebuild builds each name in req.Names, in order (nil builds none), into
-// <OutDir>/<name>, and with req.Launcher the launcher into <OutDir>/agx.exe,
-// built with the Makefile's exact flag set and stamped with the source digest.
-// It attempts every target: one failing build is recorded in its Target and the
-// rest still run, so a caller sees every broken platform at once.
+// Rebuild builds each name in req.Names (nil builds none) into <OutDir>/<name>,
+// and with req.Launcher the launcher into <OutDir>/agx.exe, built with the
+// Makefile's exact flag set and stamped with the source digest. Targets are
+// compiled concurrently up to a bounded worker pool and returned in request
+// order. It attempts every target: one failing build is recorded in its Target
+// and the rest still run, so a caller sees every broken platform at once.
 //
 // Its error covers only what stops every target, checked in this order: a
 // name outside ContractTargets ("hookbuild: <name> is not a contract
@@ -167,18 +176,78 @@ func Rebuild(req Request) (Result, error) {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return Result{}, fmt.Errorf("hookbuild: %w", err)
 	}
-	stamp := "agentics-src-" + digest
-	build := func(name string, target [2]string, args func(stamp, out string) []string) Target {
-		out := filepath.Join(outDir, name)
-		output, err := goBuild(req.SourceDir, req.GoBin, target, args(stamp, out))
-		return Target{Name: name, Path: out, Output: string(output), Err: err}
+
+	totalJobs := len(req.Names)
+	if req.Launcher {
+		totalJobs++
 	}
+	if totalJobs == 0 {
+		return Result{}, nil
+	}
+
+	type buildJob struct {
+		name   string
+		target [2]string
+		args   func(stamp, out string) []string
+		dst    *Target
+	}
+
 	var res Result
-	for _, name := range req.Names {
-		res.Targets = append(res.Targets, build(name, ContractTargets[name], BuildArgs))
+	var launcher Target
+	jobs := make([]buildJob, 0, totalJobs)
+	if len(req.Names) > 0 {
+		res.Targets = make([]Target, len(req.Names))
+		for i, name := range req.Names {
+			jobs = append(jobs, buildJob{
+				name:   name,
+				target: ContractTargets[name],
+				args:   BuildArgs,
+				dst:    &res.Targets[i],
+			})
+		}
 	}
 	if req.Launcher {
-		launcher := build(filepath.Base(LauncherOutput), LauncherTarget, LauncherBuildArgs)
+		jobs = append(jobs, buildJob{
+			name:   filepath.Base(LauncherOutput),
+			target: LauncherTarget,
+			args:   LauncherBuildArgs,
+			dst:    &launcher,
+		})
+	}
+
+	stamp := "agentics-src-" + digest
+	baseEnv := os.Environ()
+	runJob := func(job buildJob) {
+		out := filepath.Join(outDir, job.name)
+		output, err := goBuild(req.SourceDir, req.GoBin, baseEnv, job.target, job.args(stamp, out))
+		*job.dst = Target{Name: job.name, Path: out, Output: string(output), Err: err}
+	}
+
+	workers := min(len(jobs), max(1, runtime.GOMAXPROCS(0)), maxBuildWorkers)
+	if workers == 1 {
+		for _, job := range jobs {
+			runJob(job)
+		}
+	} else {
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for {
+					idx := int(next.Add(1) - 1)
+					if idx >= len(jobs) {
+						return
+					}
+					runJob(jobs[idx])
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
+	if req.Launcher {
 		res.Launcher = &launcher
 	}
 	return res, nil
@@ -215,7 +284,7 @@ func (r Result) Verify(pin string, m hookprovenance.Manifest) error {
 	if !hookprovenance.ToolchainSatisfiesPin(info.GoVersion, pin) {
 		return fmt.Errorf("the hook binaries were built with %s, but go.mod pins %s; build with that toolchain", info.GoVersion, pin)
 	}
-	for _, target := range r.Targets {
+	checkTarget := func(target Target) error {
 		want, ok := m.Hash("bin/" + target.Name)
 		if !ok {
 			return fmt.Errorf("hookbuild: hooks/SHA256SUMS has no entry for bin/%s", target.Name)
@@ -226,6 +295,38 @@ func (r Result) Verify(pin string, m hookprovenance.Manifest) error {
 		}
 		if have != want {
 			return fmt.Errorf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", target.Name, have, want)
+		}
+		return nil
+	}
+	workers := min(len(r.Targets), max(1, runtime.GOMAXPROCS(0)), maxBuildWorkers)
+	if workers == 1 {
+		for _, target := range r.Targets {
+			if err := checkTarget(target); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	errs := make([]error, len(r.Targets))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(r.Targets) {
+					return
+				}
+				errs[idx] = checkTarget(r.Targets[idx])
+			}
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -257,8 +358,10 @@ func ManifestRoster(m hookprovenance.Manifest) (missing, extra []string) {
 // goBuild runs goBin with args from hooksDir for target and returns its
 // combined output. cgo is off and the tuning knobs are pinned last, so an
 // inherited host setting cannot change the bytes.
-func goBuild(hooksDir, goBin string, target [2]string, args []string) ([]byte, error) {
-	env := append(os.Environ(), "CGO_ENABLED=0", "GOOS="+target[0], "GOARCH="+target[1])
+func goBuild(hooksDir, goBin string, baseEnv []string, target [2]string, args []string) ([]byte, error) {
+	env := make([]string, 0, len(baseEnv)+3+len(ArchTuningEnv))
+	env = append(env, baseEnv...)
+	env = append(env, "CGO_ENABLED=0", "GOOS="+target[0], "GOARCH="+target[1])
 	env = append(env, ArchTuningEnv...)
 	cmd := exec.Command(goBin, args...)
 	cmd.Dir = hooksDir

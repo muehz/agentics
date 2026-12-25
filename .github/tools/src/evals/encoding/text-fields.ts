@@ -1,5 +1,3 @@
-import { trimSpace } from "./text.ts";
-
 export { fields, trimSpace } from "./text.ts";
 
 const runeError = 0xfffd;
@@ -8,7 +6,20 @@ const runeError = 0xfffd;
  * Uses the same Unicode White_Space table as trimSpace.
  */
 export function isWhitespaceCodePoint(codePoint: number): boolean {
-  return trimSpace(String.fromCodePoint(codePoint)) === "";
+  if (codePoint <= 0x20)
+    return codePoint === 0x20 || (codePoint >= 0x09 && codePoint <= 0x0d);
+  if (codePoint < 0x85 || codePoint > 0x3000) return false;
+  return (
+    codePoint === 0x0085 ||
+    codePoint === 0x00a0 ||
+    codePoint === 0x1680 ||
+    (codePoint >= 0x2000 && codePoint <= 0x200a) ||
+    codePoint === 0x2028 ||
+    codePoint === 0x2029 ||
+    codePoint === 0x202f ||
+    codePoint === 0x205f ||
+    codePoint === 0x3000
+  );
 }
 
 /**

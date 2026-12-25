@@ -143,13 +143,22 @@ var powershellCopyVerbs = map[string]bool{"copy-item": true, "cpi": true, "copy"
 // because a script that runs no command leaves no invocation to carry them
 // while the shell still opens, and may truncate, the target.
 func checkSettingsFileWrites(invocations []shellwords.Invocation, scriptCalls []shellwords.ScriptCall, report reportFunc) {
-	for _, inv := range invocations {
-		if !inv.Inspectable {
-			continue
-		}
-		if target, ok := settingsShellTarget(inv); ok {
-			report(ruleSettingsFileEdit, target, settingsEditSuggestion)
-			return
+	checkSettingsFileWritesWithCache(invocations, nil, scriptCalls, report)
+}
+
+func checkSettingsFileWritesWithCache(invocations []shellwords.Invocation, cache *runCache, scriptCalls []shellwords.ScriptCall, report reportFunc) {
+	if cache == nil || cache.unionFlags&exeSettingsWrite != 0 || cache.hasOutRedir {
+		for idx, inv := range invocations {
+			if !inv.Inspectable {
+				continue
+			}
+			if cache != nil && len(inv.OutputRedirects) == 0 && cache.meta[idx].flags&exeSettingsWrite == 0 {
+				continue
+			}
+			if target, ok := settingsShellTarget(inv, idx, cache); ok {
+				report(ruleSettingsFileEdit, target, settingsEditSuggestion)
+				return
+			}
 		}
 	}
 	for _, call := range scriptCalls {
@@ -170,7 +179,7 @@ func settingsRedirectTarget(redirects []shellwords.Redirection) (string, bool) {
 	return "", false
 }
 
-func settingsShellTarget(inv shellwords.Invocation) (string, bool) {
+func settingsShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (string, bool) {
 	// OutputRedirects carries the command's own write redirects as well as those of the wrapper, script call, or group
 	// it runs under.
 	if target, ok := settingsRedirectTarget(inv.OutputRedirects); ok {
@@ -179,7 +188,12 @@ func settingsShellTarget(inv shellwords.Invocation) (string, bool) {
 	if len(inv.Words) == 0 {
 		return "", false
 	}
-	name := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	var name string
+	if cache != nil {
+		name = cache.meta[idx].exe
+	} else {
+		name = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	}
 	verb := settingsWriteVerbs[name]
 	if verb == operandsNone {
 		return "", false

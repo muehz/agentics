@@ -1,6 +1,7 @@
 import { trimSpace } from "../encoding/text.ts";
 import type { UsageCounts } from "../results/usage.ts";
 import { decodeStream, type JsonValue } from "./json-stream.ts";
+import type { ParsedJsonStream } from "./response-core.ts";
 
 const maxCount = (1n << 63n) - 1n;
 
@@ -136,13 +137,18 @@ function sameEndpoint(first: JsonValue, next: JsonValue): boolean {
   return true;
 }
 
-function copilotUsage(raw: Uint8Array): UsageCounts | undefined {
+function copilotUsage(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): UsageCounts | undefined {
   const starts = new Map<string, JsonValue>();
   const ends = new Map<string, JsonValue>();
   let validTurns = true;
   // undefined until the first shutdown, null once fallback is disqualified.
   let metrics: Member;
-  for (const event of decodeStream(raw)) {
+  const events: Iterable<JsonValue> =
+    parsed !== undefined ? parsed.values : decodeStream(raw);
+  for (const event of events) {
     const data = member(event, "data");
     const root = copilotRoot(event);
     // The answer decoder accepts case aliases. Do not mistake a masked
@@ -232,11 +238,16 @@ function terminalResult(lane: string, last: JsonValue): Member {
 export function acceptedUsage(
   lane: string,
   raw: Uint8Array,
+  parsed?: ParsedJsonStream,
 ): UsageCounts | undefined {
-  if (lane === "copilot") return copilotUsage(raw);
+  if (lane === "copilot") return copilotUsage(raw, parsed);
   if (lane !== "codex" && lane !== "claude" && lane !== "agy") return undefined;
   let last: JsonValue | undefined;
-  for (const event of decodeStream(raw)) last = event;
+  if (parsed !== undefined) {
+    last = parsed.values.at(-1);
+  } else {
+    for (const event of decodeStream(raw)) last = event;
+  }
   const terminal = last && terminalResult(lane, last);
   if (!terminal) return undefined;
   return resultUsage(lane, terminal);

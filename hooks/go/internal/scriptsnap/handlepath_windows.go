@@ -14,18 +14,27 @@ var procGetFinalPathNameByHandle = syscall.NewLazyDLL("kernel32.dll").NewProc("G
 // handlePath returns the normalized DOS path of the file behind an open handle. Path resolution cannot follow a
 // junction on Windows, but the handle always names the file actually opened, whatever links led to it.
 func handlePath(f *os.File) (string, bool, error) {
-	buf := make([]uint16, 512)
+	resolved, err := finalPathByHandle(syscall.Handle(f.Fd()))
+	if err != nil {
+		return "", false, err
+	}
+	return resolved, true, nil
+}
+
+func finalPathByHandle(h syscall.Handle) (string, error) {
+	var stackBuf [512]uint16
+	buf := stackBuf[:]
 	for {
 		// The volume and name flags are both zero: a DOS drive name and the normalized file name.
-		n, _, callErr := procGetFinalPathNameByHandle.Call(f.Fd(), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0)
+		n, _, callErr := procGetFinalPathNameByHandle.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0)
 		switch {
 		case n == 0:
-			return "", false, callErr
-		case int(n) > len(buf):
+			return "", callErr
+		case int(n) >= len(buf):
 			buf = make([]uint16, n+1)
 			continue
 		}
-		return stripNamespace(syscall.UTF16ToString(buf[:n])), true, nil
+		return stripNamespace(syscall.UTF16ToString(buf[:n])), nil
 	}
 }
 

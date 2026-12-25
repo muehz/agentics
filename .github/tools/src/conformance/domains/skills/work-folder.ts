@@ -107,29 +107,37 @@ export const WORK_FOLDER_PINS: readonly WorkFolderPin[] = [
  * as a source-present failure; the second reports the dropped sentences in table order. Any other read failure is an
  * audit error. The literals are compared as written, against the whitespace-folded text.
  */
-export function workFolderRules(repoRoot: string): Failure[] {
-  return checkPinnedText(repoRoot, WORK_FOLDER_PINS, {
-    projection: "folded-source",
-    readOrder: "before-pins",
-    mismatch: (pin, rel) => ({
-      rule: "work-folder-pin",
-      path: rel,
-      message: pin.message,
-    }),
-    sourceError: (_pin, rel, action, error) => {
-      if (!isFileErrorOfKind(error, "missing"))
-        throw auditFileError(action, rel, error);
-      return {
-        rule: "work-folder-source-present",
+export function workFolderRules(
+  repoRoot: string,
+  read?: (rel: string) => string,
+): Failure[] {
+  return checkPinnedText(
+    repoRoot,
+    WORK_FOLDER_PINS,
+    {
+      projection: "folded-source",
+      readOrder: "before-pins",
+      mismatch: (pin, rel) => ({
+        rule: "work-folder-pin",
         path: rel,
-        message: "not found: the work-folder contract pins cannot be checked",
-      };
+        message: pin.message,
+      }),
+      sourceError: (_pin, rel, action, error) => {
+        if (!isFileErrorOfKind(error, "missing"))
+          throw auditFileError(action, rel, error);
+        return {
+          rule: "work-folder-source-present",
+          path: rel,
+          message: "not found: the work-folder contract pins cannot be checked",
+        };
+      },
     },
-  });
+    read,
+  );
 }
 
 export const FAMILY: Family = {
   name: "workfolder",
   rules: ["work-folder-source-present", "work-folder-pin"],
-  run: (root) => workFolderRules(root),
+  run: (root, context) => workFolderRules(root, context?.tree?.read),
 };

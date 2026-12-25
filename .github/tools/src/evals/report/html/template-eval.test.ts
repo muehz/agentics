@@ -422,3 +422,34 @@ test("ordinary markup and plain attributes pass", () => {
   ].join("\n");
   assert.equal(analyzeContexts(parseTemplate(source)).size, 3);
 });
+
+test("compiled template caching and scope elision preserve variable shadowing and mutation across repeated executions", () => {
+  const tmpl = parseTemplate(
+    "{{$sum := 0}}" +
+      "{{range $i, $v := .Items}}" +
+      "{{if $v}}" +
+      "{{$sum = $v}}" +
+      "{{$shadow := $i}}" +
+      "[{{$i}}:{{$v}}:{{$shadow}}]" +
+      "{{end}}" +
+      "{{end}}" +
+      "|final={{$sum}}",
+  );
+  const first = executeTemplate(tmpl, { Items: ["a", "", "b"] }, {}).toString(
+    "utf8",
+  );
+  const second = executeTemplate(tmpl, { Items: ["x", "y"] }, {}).toString(
+    "utf8",
+  );
+  assert.equal(first, "[0:a:0][2:b:2]|final=b");
+  assert.equal(second, "[0:x:0][1:y:1]|final=y");
+
+  // Scope reuse in a range without body declarations must not leak outer mutations or stale loop vars.
+  const reused = parseTemplate(
+    "{{$last := 0}}{{range $i, $v := .Items}}{{$last = $v}}{{$i}}={{$v}};{{end}}last={{$last}}",
+  );
+  assert.equal(
+    executeTemplate(reused, { Items: [10, 20, 30] }, {}).toString("utf8"),
+    "0=10;1=20;2=30;last=30",
+  );
+});

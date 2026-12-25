@@ -28,9 +28,11 @@ import {
 } from "./assets.ts";
 import {
   buildCommittedHooks,
+  buildCommittedHooksWithDigests,
   checkBuildToolchain,
   pinnedHookToolchain,
   readHookManifest,
+  verifyBuiltRuntimes,
 } from "./hooks-build.ts";
 import {
   binaryContent,
@@ -858,3 +860,211 @@ test("readHookManifest refuses a manifest with no entries and a file that cannot
     /^Error: reading the checksum manifest: /,
   );
 });
+
+test(
+  "buildCommittedHooksWithDigests returns exact runtime SHA-256 digests and verifies batched tracked runtimes",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const tracked: Record<string, Buffer> = {};
+    for (const name of HOOK_BINARIES)
+      tracked[`hooks/bin/${name}`] = binaryContent(name);
+    const sha = commitFiles(fixture.repo, tracked, "track all six runtimes");
+    const out = emptyOut(fixture);
+    const built = await buildCommittedHooksWithDigests(
+      fixture.repo,
+      sha,
+      out,
+      hookEnv(fixture),
+    );
+    assert.deepEqual(built.launcher, Buffer.from(LAUNCHER));
+    assert.equal(built.digests.size, HOOK_BINARIES.length);
+    for (const name of HOOK_BINARIES) {
+      assert.equal(
+        built.digests.get(name),
+        sha256(readFileSync(join(out, name))),
+        name,
+      );
+    }
+  },
+);
+
+test("verifyBuiltRuntimes keeps batched reads while preserving per-runtime diagnostic precedence", async () => {
+  const buildOut = scratchDir("agentics-verify-runtimes-");
+  const fullManifest = new Map<string, string>();
+  const blobs = new Map<string, string>();
+  const committedByOid = new Map<string, Buffer>();
+  for (const [index, name] of HOOK_BINARIES.entries()) {
+    const bytes = binaryContent(name);
+    writeFileSync(join(buildOut, name), bytes);
+    fullManifest.set(`bin/${name}`, sha256(bytes));
+    const oid = String(index + 1).padStart(40, "0");
+    blobs.set(`hooks/bin/${name}`, oid);
+    committedByOid.set(oid, bytes);
+  }
+
+  // Happy path: all six tracked runtimes verified with a single batch read and zero fallbacks.
+  let batchCalls = 0;
+  let fallbackCalls = 0;
+  const ok = await verifyBuiltRuntimes(
+    buildOut,
+    fullManifest,
+    blobs,
+    async (oids) => {
+      batchCalls += 1;
+      assert.equal(oids.length, HOOK_BINARIES.length);
+      return oids.map((oid) => ({
+        ok: true as const,
+        data: committedByOid.get(oid)!,
+      }));
+    },
+    async () => {
+      fallbackCalls += 1;
+      throw new Error("unexpected fallback");
+    },
+  );
+  assert.equal(batchCalls, 1);
+  assert.equal(fallbackCalls, 0);
+  assert.equal(ok.runtimes.size, HOOK_BINARIES.length);
+  assert.equal(ok.digests.size, HOOK_BINARIES.length);
+
+  // Earlier committed-runtime mismatch takes precedence over a later runtime's bad checksum or missing entry.
+  const first = HOOK_BINARIES[0]!;
+  const second = HOOK_BINARIES[1]!;
+  const staleFirstOid = blobs.get(`hooks/bin/${first}`)!;
+  const badSecondManifest = new Map(fullManifest);
+  badSecondManifest.set(`bin/${second}`, "0".repeat(64));
+  let mismatchBatchCalls = 0;
+  await rejectsMatching(
+    verifyBuiltRuntimes(
+      buildOut,
+      badSecondManifest,
+      blobs,
+      async (oids) => {
+        mismatchBatchCalls += 1;
+        return oids.map((oid) => ({
+          ok: true as const,
+          data:
+            oid === staleFirstOid
+              ? Buffer.from("stale")
+              : committedByOid.get(oid)!,
+        }));
+      },
+      async () => {
+        throw new Error("unexpected fallback");
+      },
+    ),
+    new RegExp(
+      `^${first} built from hooks/go does not match the committed hooks/bin/${first}$`,
+    ),
+  );
+  assert.equal(mismatchBatchCalls, 1);
+
+  const missingSecondManifest = new Map(fullManifest);
+  missingSecondManifest.delete(`bin/${second}`);
+  await rejectsMatching(
+    verifyBuiltRuntimes(
+      buildOut,
+      missingSecondManifest,
+      blobs,
+      async (oids) =>
+        oids.map((oid) => ({
+          ok: true as const,
+          data:
+            oid === staleFirstOid
+              ? Buffer.from("stale")
+              : committedByOid.get(oid)!,
+        })),
+      async () => {
+        throw new Error("unexpected fallback");
+      },
+    ),
+    new RegExp(
+      `^${first} built from hooks/go does not match the committed hooks/bin/${first}$`,
+    ),
+  );
+
+  // Earlier checksum failure reports before reading any later tracked runtime blob.
+  const badFirstManifest = new Map(fullManifest);
+  badFirstManifest.set(`bin/${first}`, "0".repeat(64));
+  let earlyFailBatchCalls = 0;
+  await rejectsMatching(
+    verifyBuiltRuntimes(
+      buildOut,
+      badFirstManifest,
+      blobs,
+      async () => {
+        earlyFailBatchCalls += 1;
+        return undefined;
+      },
+      async () => {
+        throw new Error("unexpected fallback");
+      },
+    ),
+    new RegExp(`^${first} built as sha256 `),
+  );
+  assert.equal(earlyFailBatchCalls, 0);
+
+  // Per-entry batch miss falls back to single-blob read in per-runtime order ahead of a later checksum error.
+  let fallbackOid: string | undefined;
+  await rejectsMatching(
+    verifyBuiltRuntimes(
+      buildOut,
+      badSecondManifest,
+      blobs,
+      async (oids) =>
+        oids.map((oid) =>
+          oid === staleFirstOid
+            ? { ok: false as const, missing: true }
+            : { ok: true as const, data: committedByOid.get(oid)! },
+        ),
+      async (oid) => {
+        fallbackOid = oid;
+        return Buffer.from("stale-from-fallback");
+      },
+    ),
+    new RegExp(
+      `^${first} built from hooks/go does not match the committed hooks/bin/${first}$`,
+    ),
+  );
+  assert.equal(fallbackOid, staleFirstOid);
+});
+
+test(
+  "buildCommittedHooks reports an earlier tracked runtime mismatch ahead of a later runtime checksum error",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const first = HOOK_BINARIES[0]!;
+    const second = HOOK_BINARIES[1]!;
+    const manifest = sh(
+      fixture.repo,
+      "git",
+      "show",
+      `${fixture.sha}:hooks/SHA256SUMS`,
+    )
+      .split("\n")
+      .map((line) =>
+        line.endsWith(`bin/${second}`)
+          ? `${"0".repeat(64)}  bin/${second}`
+          : line,
+      )
+      .join("\n");
+    const sha = commitFiles(
+      fixture.repo,
+      {
+        [`hooks/bin/${first}`]: Buffer.from("stale committed runtime"),
+        "hooks/SHA256SUMS": manifest,
+      },
+      "stale first runtime and bad second manifest digest",
+    );
+    const out = emptyOut(fixture);
+    await rejectsMatching(
+      buildCommittedHooks(fixture.repo, sha, out, hookEnv(fixture)),
+      new RegExp(
+        `^${first} built from hooks/go does not match the committed hooks/bin/${first}$`,
+      ),
+    );
+    assert.deepEqual(readdirSync(out), []);
+  },
+);

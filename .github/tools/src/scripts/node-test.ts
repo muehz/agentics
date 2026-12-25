@@ -17,18 +17,20 @@
 // By default, fast pure-logic suites run at max(4, cpus - 1), while process-launching
 // suites (Windows Jobs, CLI shims, git workspaces, POSIX roots) run in a separate group
 // at bounded concurrency with known long-tail files scheduled first.
+import { once } from "node:events";
 import {
   appendFileSync,
   globSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
-import { spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import path from "node:path";
+import { PassThrough, type Readable } from "node:stream";
+import { run as runTests } from "node:test";
+import * as testReporters from "node:test/reporters";
 import type {
   SummaryDocument,
   SummaryGroup,
@@ -250,6 +252,26 @@ const LONG_TAIL_PATTERNS: readonly RegExp[] = [
   /^src\/evals\/cycle\/inventory\.test\.ts$/,
   /^src\/evals\/run\/grading-input\.test\.ts$/,
   /^src\/evals\/run\/run.*\.test\.ts$/,
+  // Heaviest tools suites (ordered by measured Linux CI duration so both
+  // single-runner test:tools and sharded CI runs start long tails first).
+  /^src\/scripts\/setup-worktree\.test\.ts$/,
+  /^src\/entrypoint\/stage\.test\.ts$/,
+  /^src\/scripts\/analysis-tools\.test\.ts$/,
+  /^src\/scripts\/ci-summary\.test\.ts$/,
+  /^src\/release\/plugin\.e2e\.test\.ts$/,
+  /^src\/scripts\/ci-scope\.test\.ts$/,
+  /^src\/release\/commands\/bundle\.test\.ts$/,
+  /^src\/scripts\/fixture-capture\.test\.ts$/,
+  /^src\/entrypoint\/contract\.test\.ts$/,
+  /^src\/scripts\/mutation-gremlins\.test\.ts$/,
+  /^src\/scripts\/pr-version-fields\.test\.ts$/,
+  /^src\/release\/level-parity\.test\.ts$/,
+  /^src\/scripts\/ci-workflow\.test\.ts$/,
+  /^src\/scripts\/mutation-stryker\.test\.ts$/,
+  /^src\/scripts\/mutation-report\.test\.ts$/,
+  /^src\/conformance\/domains\/skills\/index\.test\.ts$/,
+  /^src\/scripts\/cloud-setup\.test\.ts$/,
+  /^src\/conformance\/domains\/hooks\/index\.test\.ts$/,
 ];
 
 function normalizeRelative(filePath: string, cwd = process.cwd()): string {
@@ -312,6 +334,18 @@ export function selectShard(
   return files.filter((_, i) => i % shard.total === shard.index - 1);
 }
 
+/** Orders test files with known long-tail files first, then lexicographically. */
+export function orderLongTailFirst(
+  files: readonly string[],
+  cwd = process.cwd(),
+): string[] {
+  return [...files].sort((a, b) => {
+    const rankDiff = longTailRank(a, cwd) - longTailRank(b, cwd);
+    if (rankDiff !== 0) return rankDiff;
+    return a.localeCompare(b);
+  });
+}
+
 /** Splits test files into fast pure-logic and process-heavy groups, scheduling long-tail files first. */
 export function partitionTestFiles(
   files: readonly string[],
@@ -323,14 +357,10 @@ export function partitionTestFiles(
     if (isProcessHeavyTest(file, cwd)) heavy.push(file);
     else fast.push(file);
   }
-  const byLongTailThenName = (a: string, b: string) => {
-    const rankDiff = longTailRank(a, cwd) - longTailRank(b, cwd);
-    if (rankDiff !== 0) return rankDiff;
-    return a.localeCompare(b);
+  return {
+    fast: orderLongTailFirst(fast, cwd),
+    heavy: orderLongTailFirst(heavy, cwd),
   };
-  fast.sort(byLongTailThenName);
-  heavy.sort(byLongTailThenName);
-  return { fast, heavy };
 }
 
 /** Expands glob patterns relative to cwd while preserving literal file paths. */
@@ -367,22 +397,169 @@ export function expandPatterns(
   return resolved;
 }
 
-function runNodeTest(
+type ReporterName = "spec" | "tap" | "dot" | "junit" | "lcov";
+
+function createBuiltinReporter(name: ReporterName) {
+  if (name === "spec") return new testReporters.spec();
+  if (name === "lcov") return new testReporters.lcov();
+  if (name === "tap") return testReporters.tap;
+  if (name === "dot") return testReporters.dot;
+  return testReporters.junit;
+}
+
+export interface ReporterTarget {
+  readonly reporter: Parameters<PassThrough["compose"]>[0];
+  readonly onChunk: (chunk: string | Uint8Array) => void | Promise<void>;
+  readonly highWaterMark?: number;
+}
+
+export async function writeStream(
+  dest: NodeJS.WriteStream,
+  chunk: string | Uint8Array,
+): Promise<void> {
+  if (!dest.write(chunk)) await once(dest, "drain");
+}
+
+/**
+ * Fans out a `node:test` event stream to every reporter through piped `PassThrough` taps so delivery pauses whenever
+ * any blocked tap applies backpressure. Returns whether any non-todo test failure or stream error occurred.
+ */
+export async function fanOutTestStream(
+  stream: Readable,
+  targets: readonly ReporterTarget[],
+  onStreamError: (error: Error) => void = (error) => {
+    console.error(error.message);
+  },
+): Promise<boolean> {
+  const taps: PassThrough[] = [];
+  const consumers: Promise<void>[] = [];
+  for (const target of targets) {
+    const tap = new PassThrough({
+      objectMode: true,
+      ...(target.highWaterMark !== undefined
+        ? { highWaterMark: target.highWaterMark }
+        : {}),
+    });
+    taps.push(tap);
+    const composed = tap.compose(target.reporter);
+    consumers.push(
+      (async () => {
+        try {
+          for await (const chunk of composed) {
+            await target.onChunk(chunk as string | Uint8Array);
+          }
+        } finally {
+          stream.unpipe(tap);
+        }
+      })(),
+    );
+  }
+
+  let failed = false;
+  stream.on("error", (error: Error) => {
+    failed = true;
+    onStreamError(error);
+    for (const tap of taps) {
+      stream.unpipe(tap);
+      if (!tap.writableEnded && !tap.destroyed) tap.end();
+    }
+  });
+  stream.on("data", (event: { type?: string; data?: { todo?: unknown } }) => {
+    if (event.type === "test:fail" && !event.data?.todo) failed = true;
+  });
+  for (const tap of taps) stream.pipe(tap);
+
+  const settled = await Promise.allSettled(consumers);
+  const rejected = settled.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (rejected !== undefined) throw rejected.reason;
+  return failed;
+}
+
+// Uses node:test run() directly because the `node --test` CLI sorts positional
+// file arguments alphabetically before scheduling, defeating long-tail ordering.
+async function runNodeTest(
   limit: number,
-  extra: readonly string[],
   files: readonly string[],
   env: NodeJS.ProcessEnv,
-): number {
-  const result = spawnSync(
-    process.execPath,
-    ["--test", `--test-concurrency=${limit}`, ...extra, ...files],
-    { stdio: "inherit", env },
-  );
-  if (result.error) {
-    console.error(result.error.message);
-    return 1;
+  {
+    timeoutMs,
+    reporterName,
+    profile,
+    collectSummary,
+    coveragePath,
+  }: {
+    timeoutMs?: number;
+    reporterName: ReporterName;
+    profile: boolean;
+    collectSummary: boolean;
+    coveragePath?: string;
+  },
+): Promise<{ exitCode: number; summary?: TestSummary }> {
+  const profileReporter = profile
+    ? (await import("../evals/scripts/profile-reporter.ts")).default
+    : undefined;
+  const summaryReporter = collectSummary
+    ? (await import("../evals/scripts/summary-reporter.ts")).default
+    : undefined;
+
+  const normalizedFiles = files.map((file) => path.normalize(file));
+  const stream = runTests({
+    files: normalizedFiles.length > 0 ? normalizedFiles : undefined,
+    concurrency: limit,
+    timeout: timeoutMs,
+    coverage: coveragePath !== undefined,
+    coverageIncludeGlobs: coveragePath !== undefined ? ["src/**"] : undefined,
+    env,
+  });
+
+  const targets: ReporterTarget[] = [
+    {
+      reporter: createBuiltinReporter(reporterName),
+      onChunk: (chunk) => writeStream(process.stdout, chunk),
+    },
+  ];
+  if (profileReporter !== undefined) {
+    targets.push({
+      reporter: profileReporter,
+      onChunk: (chunk) => writeStream(process.stderr, chunk),
+    });
   }
-  return result.status ?? 1;
+  const summaryChunks: string[] = [];
+  if (summaryReporter !== undefined) {
+    targets.push({
+      reporter: summaryReporter,
+      onChunk: (chunk) => {
+        summaryChunks.push(String(chunk));
+      },
+    });
+  }
+  const lcovChunks: string[] = [];
+  if (coveragePath !== undefined) {
+    targets.push({
+      reporter: new testReporters.lcov(),
+      onChunk: (chunk) => {
+        lcovChunks.push(String(chunk));
+      },
+    });
+  }
+
+  const failed = await fanOutTestStream(stream, targets);
+
+  if (coveragePath !== undefined && lcovChunks.length > 0) {
+    writeFileSync(coveragePath, lcovChunks.join(""));
+  }
+
+  let summary: TestSummary | undefined;
+  if (collectSummary && summaryChunks.length > 0) {
+    try {
+      summary = JSON.parse(summaryChunks.join("")) as TestSummary;
+    } catch {
+      summary = undefined;
+    }
+  }
+  return { exitCode: failed ? 1 : 0, summary };
 }
 
 interface TestGroup {
@@ -390,15 +567,6 @@ interface TestGroup {
   readonly limit: number;
   readonly files: number;
   readonly args: readonly string[];
-}
-
-function readGroupSummary(file: string): TestSummary | undefined {
-  try {
-    return JSON.parse(readFileSync(file, "utf8")) as TestSummary;
-  } catch {
-    // A node process that died before its reporters finished leaves no counts.
-    return undefined;
-  }
 }
 
 async function writeSummary(
@@ -461,52 +629,55 @@ async function runGroups(
   // or coverage reports.
   delete env.AGENTICS_TEST_SUMMARY;
   delete env.AGENTICS_TEST_COVERAGE;
-  const scratch =
-    summaryPath === undefined
-      ? undefined
-      : mkdtempSync(path.join(tmpdir(), "agentics-test-summary-"));
+  const timeoutRaw = process.env.AGENTICS_TEST_TIMEOUT;
+  const timeoutMs =
+    timeoutRaw !== undefined && timeoutRaw !== ""
+      ? Number(timeoutRaw)
+      : undefined;
+  const reporterRaw = process.env.AGENTICS_TEST_REPORTER;
+  const reporterName: ReporterName =
+    reporterRaw !== undefined && reporterRaw !== ""
+      ? (reporterRaw as ReporterName)
+      : "spec";
+  const profile = process.env.AGENTICS_TEST_PROFILE === "1";
+
   const results: SummaryGroup[] = [];
   const summaries: TestSummary[] = [];
   let exitCode = 0;
-  try {
-    for (const group of groups) {
-      const { name, files } = group;
-      if (exitCode !== 0) {
-        results.push({ name, files, exitCode: null, reported: false });
-        continue;
-      }
-      const destination = scratch && path.join(scratch, `${name}.json`);
-      const coverage = coverageDir && coverageReportPath(coverageDir, name);
-      exitCode = runNodeTest(
-        group.limit,
-        extraFlags(process.env, destination, coverage),
-        group.args,
-        env,
-      );
-      if (coverage) {
-        try {
-          await coalesceCoverageReport(coverage);
-        } catch (error) {
-          console.error(
-            `could not finish the coverage report: ${String(error)}`,
-          );
-          exitCode ||= 1;
-        }
-      }
-      const summary = destination ? readGroupSummary(destination) : undefined;
-      if (summary) summaries.push(summary);
-      results.push({ name, files, exitCode, reported: summary !== undefined });
+  for (const group of groups) {
+    const { name, files } = group;
+    if (exitCode !== 0) {
+      results.push({ name, files, exitCode: null, reported: false });
+      continue;
     }
-    if (summaryPath !== undefined) {
+    const coverage = coverageDir && coverageReportPath(coverageDir, name);
+    const runResult = await runNodeTest(group.limit, group.args, env, {
+      timeoutMs,
+      reporterName,
+      profile,
+      collectSummary: summaryPath !== undefined,
+      coveragePath: coverage,
+    });
+    exitCode = runResult.exitCode;
+    if (coverage) {
       try {
-        await writeSummary(summaryPath, shard, exitCode, results, summaries);
+        await coalesceCoverageReport(coverage);
       } catch (error) {
-        console.error(`could not write the test summary: ${String(error)}`);
-        return exitCode || 1;
+        console.error(`could not finish the coverage report: ${String(error)}`);
+        exitCode ||= 1;
       }
     }
-  } finally {
-    if (scratch) rmSync(scratch, { recursive: true, force: true });
+    const { summary } = runResult;
+    if (summary) summaries.push(summary);
+    results.push({ name, files, exitCode, reported: summary !== undefined });
+  }
+  if (summaryPath !== undefined) {
+    try {
+      await writeSummary(summaryPath, shard, exitCode, results, summaries);
+    } catch (error) {
+      console.error(`could not write the test summary: ${String(error)}`);
+      return exitCode || 1;
+    }
   }
   return exitCode;
 }
@@ -593,4 +764,6 @@ async function main(patterns: string[]): Promise<number> {
 }
 
 if (import.meta.main)
-  void main(process.argv.slice(2)).then((code) => process.exit(code));
+  void main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });

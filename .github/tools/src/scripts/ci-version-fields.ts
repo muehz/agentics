@@ -31,6 +31,58 @@ const parse = (text: string): unknown => {
 const show = (version: unknown): string =>
   version === null ? "absent" : JSON.stringify(version);
 
+const BATCH_HEADER = /^[0-9a-f]{40,64} (blob|tree|commit|tag) (0|[1-9]\d*)$/;
+
+// Prefetches blobs in one git cat-file --batch call; any unreadable, non-blob,
+// or failed read is omitted so callers fall back to git("show", ...) with exact diagnostics.
+function prefetchBlobs(
+  cwd: string,
+  specs: readonly string[],
+): Map<string, string> {
+  const blobs = new Map<string, string>();
+  if (specs.length === 0) return blobs;
+  let output: Buffer;
+  try {
+    output = execFileSync("git", ["cat-file", "--batch"], {
+      cwd,
+      input: `${specs.join("\n")}\n`,
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return blobs;
+  }
+  let offset = 0;
+  for (const spec of specs) {
+    if (offset >= output.length) return new Map();
+    const nl = output.indexOf(0x0a, offset);
+    if (nl === -1) return new Map();
+    const header = output.toString("utf8", offset, nl);
+    offset = nl + 1;
+    const match = BATCH_HEADER.exec(header);
+    if (!match) {
+      if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
+        continue;
+      }
+      return new Map();
+    }
+    const type = match[1]!;
+    const size = Number(match[2]!);
+    if (
+      !Number.isSafeInteger(size) ||
+      offset + size >= output.length ||
+      output[offset + size] !== 0x0a
+    ) {
+      return new Map();
+    }
+    if (type === "blob") {
+      blobs.set(spec, output.toString("utf8", offset, offset + size));
+    }
+    offset += size + 1;
+  }
+  return offset === output.length ? blobs : new Map();
+}
+
 function verify(env: Env, cwd: string): void {
   const fail: (message: string) => never = (message) => {
     throw new Rejection(message);
@@ -78,16 +130,58 @@ function verify(env: Env, cwd: string): void {
   }
   const baseRev = mergeBuilt ? "HEAD^1" : baseSha;
 
+  const allPaths = [
+    ...new Set([
+      ...VERSIONED_PLUGIN_MANIFESTS.map(({ path }) => path),
+      CANONICAL_MANIFEST,
+    ]),
+  ];
+  const treeCache = new Map<string, Set<string>>();
+  const listTree = (rev: string): Set<string> => {
+    let entries = treeCache.get(rev);
+    if (entries === undefined) {
+      const output = git(
+        "ls-tree",
+        "-z",
+        "--name-only",
+        rev,
+        "--",
+        ...allPaths,
+      );
+      entries = new Set(output.split("\0").filter(Boolean));
+      treeCache.set(rev, entries);
+    }
+    return entries;
+  };
+
+  const baseFiles = listTree(baseRev);
+  const headFiles = listTree("HEAD");
+  const specs: string[] = [];
+  for (const file of allPaths) {
+    if (baseFiles.has(file)) specs.push(`${baseRev}:${file}`);
+    if (headFiles.has(file)) specs.push(`HEAD:${file}`);
+  }
+  const prefetched = prefetchBlobs(cwd, specs);
+  const docCache = new Map<string, Record<string, unknown> | undefined>();
+
   const readDocument = (rev: string, where: string, file: string) => {
-    if (!git("ls-tree", "-z", "--name-only", rev, "--", file)) {
+    const cacheKey = `${rev}\0${file}`;
+    if (docCache.has(cacheKey)) {
+      return docCache.get(cacheKey);
+    }
+    if (!listTree(rev).has(file)) {
+      docCache.set(cacheKey, undefined);
       return undefined;
     }
-    const doc = parse(git("show", `${rev}:${file}`));
+    const spec = `${rev}:${file}`;
+    const text = prefetched.get(spec) ?? git("show", spec);
+    const doc = parse(text);
     if (!isObject(doc)) {
       fail(
         `${file} ${where} is not a JSON object, so its plugin version cannot be read.`,
       );
     }
+    docCache.set(cacheKey, doc);
     return doc;
   };
 

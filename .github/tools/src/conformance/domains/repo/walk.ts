@@ -46,11 +46,13 @@ export function walkCheckout(
   tracked: Tracked,
   mode: WalkMode,
   visit: (file: WalkedFile) => void,
+  visitArea?: (file: WalkedFile) => void,
 ): void {
   walk(root, {
     mode: mode === "area" ? "repo-area" : "repo-hygiene",
     skipDirs: SKIP_DIRS,
     tracked,
     visit,
+    ...(mode === "hygiene" && visitArea !== undefined ? { visitArea } : {}),
   });
 }

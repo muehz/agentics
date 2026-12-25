@@ -166,3 +166,18 @@ test(
     await run(process.execPath, ["--input-type=module", "-e", script], options);
   },
 );
+
+test("negative: single-pass decode preserves invalid JSON > unpaired surrogate > duplicate precedence", async (t) => {
+  await checkInvalid(t, '{"a":"\\ud800","b":}', "invalid JSON");
+  await checkInvalid(t, '{"a":1,"a":2,"b":}', "invalid JSON");
+  await checkInvalid(t, '{"a":1,"a":2,"b":"\\ud800"}', "unpaired surrogate");
+  await checkInvalid(t, '{"a":"\\ud800","b":1,"b":2}', "unpaired surrogate");
+  await checkInvalid(t, '{"a":"\\ud800","a":"ok"}', "duplicate JSON property");
+  await checkInvalid(
+    t,
+    '{"a":{"nested":"\\ud800"},"a":"ok"}',
+    "duplicate JSON property",
+  );
+  await checkInvalid(t, '{"\\ud800":1,"\\ud800":2}', "unpaired surrogate");
+  await checkInvalid(t, '{"a":"\\ud800","a":"\\ud801"}', "unpaired surrogate");
+});

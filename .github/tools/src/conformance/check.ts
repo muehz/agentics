@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import type { Tracked } from "./checkout-walk.ts";
 
 /** One rule violation found in the audited checkout. `path` is "" for a repo-level rule. */
 export interface Failure {
@@ -17,6 +18,12 @@ export interface AuditResult {
   error?: string;
 }
 
+/** A verified regular non-symlink UTF-8 text file and its byte length, shared across domains in one `all` run. */
+export interface SharedFile {
+  text: string;
+  bytes: number;
+}
+
 export interface RunOptions {
   /** Skip the gates that spawn a full toolchain run (today only tools-module-test). */
   short: boolean;
@@ -26,6 +33,10 @@ export interface RunOptions {
   diagnostics: (text: string) => void;
   /** The environment child commands receive. */
   env: Record<string, string | undefined>;
+  /** Optional shared lazy lookup of tracked files across domains in one `all` run. */
+  tracked?: () => Tracked;
+  /** Optional shared map of verified regular text files populated by `repo` for reuse across domains in `all`. */
+  sharedFiles?: Map<string, SharedFile>;
 }
 
 /** The text of a thrown value: an Error's message, or the value itself as a string. */

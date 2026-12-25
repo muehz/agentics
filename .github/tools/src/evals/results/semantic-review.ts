@@ -1,8 +1,7 @@
 import { digest } from "../evidence/validate.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
-import { parseStrict } from "../encoding/json-read.ts";
+import { parseStrictSpanned, type StrictNode } from "../encoding/json-read.ts";
 import { quoteDiagnostic, simpleFoldKey, trimSpace } from "../encoding/text.ts";
-import { children, nodeAt, skipSpace, type JsonNode } from "./json-nodes.ts";
 import type { Scorecard } from "./scorecard.ts";
 
 /** Records review agreement with one assertion grade. */
@@ -32,15 +31,38 @@ export interface SemanticReview {
  * nullable array of records.
  */
 type ReceiptKind = "string" | "int" | "bool" | "raw" | { list: ReceiptStruct };
+type ReceiptField = readonly [
+  json: string,
+  property: string,
+  kind: ReceiptKind,
+];
 
 /** Describes a record's type name and its fields as [JSON name, property, kind]. */
 export interface ReceiptStruct {
   type: string;
-  fields: readonly (readonly [
-    json: string,
-    property: string,
-    kind: ReceiptKind,
-  ])[];
+  fields: readonly ReceiptField[];
+}
+
+interface CompiledReceiptStruct {
+  readonly exact: ReadonlyMap<string, ReceiptField>;
+  readonly folded: ReadonlyMap<string, ReceiptField>;
+}
+
+const structCache = new WeakMap<ReceiptStruct, CompiledReceiptStruct>();
+
+function compileStruct(struct: ReceiptStruct): CompiledReceiptStruct {
+  let compiled = structCache.get(struct);
+  if (compiled !== undefined) return compiled;
+  const exact = new Map<string, ReceiptField>();
+  const folded = new Map<string, ReceiptField>();
+  for (const field of struct.fields) {
+    exact.set(field[0], field);
+    const key = simpleFoldKey(field[0]);
+    if (!folded.has(key)) folded.set(key, field);
+  }
+  compiled = { exact, folded };
+  structCache.set(struct, compiled);
+  return compiled;
 }
 
 const assertionStruct: ReceiptStruct = {
@@ -69,12 +91,13 @@ const reviewStruct: ReceiptStruct = {
 };
 
 function zero(struct: ReceiptStruct): Record<string, unknown> {
-  return Object.fromEntries(
-    struct.fields.map(([, property, kind]) => [
-      property,
-      kind === "string" || kind === "raw" ? "" : kind === "int" ? 0 : null,
-    ]),
-  );
+  const out: Record<string, unknown> = {};
+  for (let i = 0; i < struct.fields.length; i++) {
+    const [, property, kind] = struct.fields[i]!;
+    out[property] =
+      kind === "string" || kind === "raw" ? "" : kind === "int" ? 0 : null;
+  }
+  return out;
 }
 
 function mismatch(
@@ -94,9 +117,11 @@ function mismatch(
   );
 }
 
+const intPattern = /^-?(?:0|[1-9][0-9]*)$/;
+
 function decodeStruct(
-  bytes: Uint8Array,
-  node: JsonNode,
+  bytes: Buffer,
+  node: StrictNode,
   struct: ReceiptStruct,
   path: readonly string[],
   root: string,
@@ -105,32 +130,32 @@ function decodeStruct(
   if (node.kind === "null") return result;
   if (node.kind !== "object")
     throw mismatch(node.kind, struct.type, path, root);
-  for (const { key, value } of children(bytes, node)) {
-    const field =
-      struct.fields.find(([name]) => name === key) ??
-      struct.fields.find(
-        ([name]) => simpleFoldKey(name) === simpleFoldKey(key),
-      );
+  const { exact, folded } = compileStruct(struct);
+  for (let i = 0; i < node.entries.length; i++) {
+    const [key, value] = node.entries[i]!;
+    const field = exact.get(key) ?? folded.get(simpleFoldKey(key));
     if (!field) throw new Error(`json: unknown field ${quoteDiagnostic(key)}`);
     const [, property, kind] = field;
     const where = [...path, key];
-    const slice = bytes.subarray(value.start, value.end);
-    if (kind === "raw") result[property] = decodeByteString(slice);
-    else if (value.kind === "null") {
+    if (kind === "raw") {
+      result[property] = value.ascii
+        ? bytes.toString("latin1", value.start, value.end)
+        : decodeByteString(bytes.subarray(value.start, value.end));
+    } else if (value.kind === "null") {
       if (kind !== "string" && kind !== "int") result[property] = null;
     } else if (kind === "string") {
       if (value.kind !== "string")
         throw mismatch(value.kind, "string", where, root);
-      result[property] = parseStrict(slice) as string;
+      result[property] = value.value;
     } else if (kind === "bool") {
       if (value.kind !== "bool")
         throw mismatch(value.kind, "bool", where, root);
-      result[property] = slice[0] === 0x74;
+      result[property] = value.value;
     } else if (kind === "int") {
       if (value.kind !== "number")
         throw mismatch(value.kind, "int", where, root);
-      const text = decodeByteString(slice);
-      const integer = /^-?(?:0|[1-9][0-9]*)$/.test(text) ? BigInt(text) : null;
+      const text = value.text;
+      const integer = intPattern.test(text) ? BigInt(text) : null;
       if (integer === null || integer < -(1n << 63n) || integer >= 1n << 63n)
         throw mismatch(`number ${text}`, "int", where, root);
       result[property] =
@@ -141,15 +166,20 @@ function decodeStruct(
     } else {
       if (value.kind !== "array")
         throw mismatch(value.kind, `[]${kind.list.type}`, where, root);
-      result[property] = children(bytes, value).map((element, index) =>
-        decodeStruct(
-          bytes,
-          element.value,
-          kind.list,
-          [...where, String(index)],
-          root,
-        ),
-      );
+      const items = value.items;
+      const list: Record<string, unknown>[] = [];
+      for (let j = 0; j < items.length; j++) {
+        list.push(
+          decodeStruct(
+            bytes,
+            items[j]!,
+            kind.list,
+            [...where, String(j)],
+            root,
+          ),
+        );
+      }
+      result[property] = list;
     }
   }
   return result;
@@ -161,10 +191,10 @@ function decodeStruct(
  * source order wins. The caller prefixes its own context.
  */
 export function decodeReceipt<T>(data: Uint8Array, struct: ReceiptStruct): T {
-  parseStrict(data);
+  const { bytes, root } = parseStrictSpanned(data, { foldCase: true });
   return decodeStruct(
-    data,
-    nodeAt(data, skipSpace(data, 0)),
+    bytes,
+    root,
     struct,
     [],
     struct.type.slice(struct.type.indexOf(".") + 1),

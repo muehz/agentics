@@ -57,7 +57,7 @@ type Call struct {
 // its own posture for an input that cannot be decoded. A nil tool name or a nil
 // event cwd reads as the empty string.
 func Read(event contract.NeutralEvent) (Call, error) {
-	input, err := event.Tool.DecodeInput()
+	input, err := event.Tool.ReadInput()
 	if err != nil {
 		return Call{}, err
 	}
@@ -101,6 +101,16 @@ func (c Call) Layers() []map[string]any {
 	return layers
 }
 
+// layersInto populates buf with the lenient layers without heap allocation.
+func (c Call) layersInto(buf *[2]map[string]any) []map[string]any {
+	buf[0] = c.input
+	if nested, ok := c.input["value"].(map[string]any); ok {
+		buf[1] = nested
+		return buf[:2]
+	}
+	return buf[:1]
+}
+
 // ProofLayers returns the strict reading. It is the same layers as Layers, but
 // ok is false, with a nil slice, when value is present and is not an object, or
 // when the value object holds a value key. Absent and null are different here:
@@ -110,6 +120,14 @@ func (c Call) ProofLayers() ([]map[string]any, bool) {
 		return nil, false
 	}
 	return c.Layers(), true
+}
+
+// proofLayersInto populates buf with the strict layers without heap allocation.
+func (c Call) proofLayersInto(buf *[2]map[string]any) ([]map[string]any, bool) {
+	if c.envelopeFault() != faultNone {
+		return nil, false
+	}
+	return c.layersInto(buf), true
 }
 
 // fault names why the strict reading of the layers failed.

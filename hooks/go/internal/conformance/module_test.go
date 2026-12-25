@@ -1,15 +1,18 @@
 package conformance
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
+	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
 
 // The module-gate bite checks run the owning gate against a tiny hook module
@@ -575,5 +578,182 @@ func TestModuleTestArgsRunFreshWithCoverageAndSkipNothing(t *testing.T) {
 	}
 	if strings.Contains(args, "-skip") || strings.Contains(args, "-run") {
 		t.Fatalf("the module gate must execute every test in the module: %s", args)
+	}
+}
+
+// TestCheckMachineFormatHeadersAndErrors exercises every branch of the
+// header-only ELF, Mach-O, and PE verifier, including truncated headers,
+// exact-EOF PE headers, deep PE offsets past 64 bytes, and bad magic/machine.
+func TestCheckMachineFormatHeadersAndErrors(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	machHeader := func(magic, cpu uint32) []byte {
+		b := make([]byte, 64)
+		binary.LittleEndian.PutUint32(b[0:4], magic)
+		binary.LittleEndian.PutUint32(b[4:8], cpu)
+		return b
+	}
+	elfHeader := func(magic []byte, machine uint16) []byte {
+		b := make([]byte, 64)
+		copy(b[0:4], magic)
+		binary.LittleEndian.PutUint16(b[18:20], machine)
+		return b
+	}
+	peHeader := func(peOff uint32, totalSize int, mz, sig []byte, machine, optMagic uint16) []byte {
+		b := make([]byte, totalSize)
+		copy(b[0:2], mz)
+		if len(b) >= 64 {
+			binary.LittleEndian.PutUint32(b[0x3C:0x40], peOff)
+		}
+		if int(peOff)+4 <= len(b) {
+			copy(b[peOff:peOff+4], sig)
+		}
+		if int(peOff)+6 <= len(b) {
+			binary.LittleEndian.PutUint16(b[peOff+4:peOff+6], machine)
+		}
+		if int(peOff)+26 <= len(b) {
+			binary.LittleEndian.PutUint16(b[peOff+24:peOff+26], optMagic)
+		}
+		return b
+	}
+
+	cases := []struct {
+		label      string
+		path       string
+		contract   string
+		wantSubstr string
+	}{
+		{"missing file", filepath.Join(dir, "missing"), "agx-linux-amd64", "unreadable:"},
+		{"directory path", dir, "agx-linux-amd64", "unreadable:"},
+		{"empty file", write("empty", nil), "agx-linux-amd64", "too small to be an executable (0 bytes)"},
+		{"63-byte truncated", write("short63", make([]byte, 63)), "agx-linux-amd64", "too small to be an executable (63 bytes)"},
+		{"unknown contract", write("ok64", make([]byte, 64)), "agx-plan9-amd64", "unknown contract name"},
+		{"darwin-amd64 valid", write("d-amd64", machHeader(0xFEEDFACF, 0x01000007)), "agx-darwin-amd64", ""},
+		{"darwin-amd64 bad magic", write("d-amd64-mag", machHeader(0x11223344, 0x01000007)), "agx-darwin-amd64", "not a 64-bit Mach-O binary"},
+		{"darwin-amd64 wrong cpu", write("d-amd64-cpu", machHeader(0xFEEDFACF, 0x0100000C)), "agx-darwin-amd64", "Mach-O binary is not x86_64"},
+		{"darwin-arm64 valid", write("d-arm64", machHeader(0xFEEDFACF, 0x0100000C)), "agx-darwin-arm64", ""},
+		{"darwin-arm64 bad magic", write("d-arm64-mag", machHeader(0x11223344, 0x0100000C)), "agx-darwin-arm64", "not a 64-bit Mach-O binary"},
+		{"darwin-arm64 wrong cpu", write("d-arm64-cpu", machHeader(0xFEEDFACF, 0x01000007)), "agx-darwin-arm64", "Mach-O binary is not arm64"},
+		{"linux-amd64 valid", write("l-amd64", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0x3E)), "agx-linux-amd64", ""},
+		{"linux-amd64 bad magic", write("l-amd64-mag", elfHeader([]byte("NOPE"), 0x3E)), "agx-linux-amd64", "not an ELF binary"},
+		{"linux-amd64 wrong machine", write("l-amd64-cpu", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0xB7)), "agx-linux-amd64", "ELF machine 0xB7 is not x86-64"},
+		{"linux-arm64 valid", write("l-arm64", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0xB7)), "agx-linux-arm64", ""},
+		{"linux-arm64 wrong machine", write("l-arm64-cpu", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0x3E)), "agx-linux-arm64", "ELF machine 0x3E is not aarch64"},
+		{"windows-amd64 valid deep offset", write("w-amd64-deep", peHeader(4096, 4096+64, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", ""},
+		{"windows-amd64 exact EOF", write("w-amd64-eof", peHeader(128, 128+26, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", ""},
+		{"windows-amd64 truncated PE", write("w-amd64-trunc", peHeader(128, 128+25, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", "missing PE signature"},
+		{"windows-amd64 offset past EOF", write("w-amd64-past", peHeader(0x10000, 128, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", "missing PE signature"},
+		{"windows-amd64 missing MZ", write("w-amd64-mz", peHeader(128, 256, []byte{'N', 'O'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", "missing MZ header"},
+		{"windows-amd64 bad PE sig", write("w-amd64-sig", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 1}, 0x8664, 0x20B)), "agx-windows-amd64.exe", "missing PE signature"},
+		{"windows-amd64 wrong machine", write("w-amd64-cpu", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0xAA64, 0x20B)), "agx-windows-amd64.exe", "PE binary is not x86-64"},
+		{"windows-amd64 PE32 not PE32+", write("w-amd64-pe32", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x10B)), "agx-windows-amd64.exe", "PE binary is not PE32+"},
+		{"windows-arm64 valid", write("w-arm64", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0xAA64, 0x20B)), "agx-windows-arm64.exe", ""},
+		{"windows-arm64 wrong machine", write("w-arm64-cpu", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-arm64.exe", "PE binary is not arm64"},
+		{"windows-arm64 PE32 not PE32+", write("w-arm64-pe32", peHeader(128, 256, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0xAA64, 0x10B)), "agx-windows-arm64.exe", "PE binary is not PE32+"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			got := checkMachineFormat(tc.path, tc.contract)
+			if tc.wantSubstr == "" {
+				if got != "" {
+					t.Fatalf("checkMachineFormat = %q, want empty", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.wantSubstr) {
+				t.Fatalf("checkMachineFormat = %q, want substring %q", got, tc.wantSubstr)
+			}
+		})
+	}
+}
+
+// TestArgvSmokeDeterministicFailureOrder proves concurrent execution of all 16
+// argvSmoke checks produces failures in exact provider x hook + negative-argv
+// order on every run.
+func TestArgvSmokeDeterministicFailureOrder(t *testing.T) {
+	skipIfShort(t)
+	bin := filepath.Join(t.TempDir(), "always42")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	buildAlwaysExit42(t, bin)
+
+	first := argvSmoke(bin)
+	if len(first) != 16 {
+		t.Fatalf("got %d failures, want 16: %+v", len(first), first)
+	}
+	wantPrefixes := []string{
+		"claude-code command-guardian exited 42",
+		"claude-code secrets-guardian exited 42",
+		"claude-code release-guardian exited 42",
+		"copilot command-guardian exited 42",
+		"copilot secrets-guardian exited 42",
+		"copilot release-guardian exited 42",
+		"codex command-guardian exited 42",
+		"codex secrets-guardian exited 42",
+		"codex release-guardian exited 42",
+		"antigravity command-guardian exited 42",
+		"antigravity secrets-guardian exited 42",
+		"antigravity release-guardian exited 42",
+		`argv "bogus-provider command-guardian" exited 42`,
+		`argv "claude-code bogus-hook" exited 42`,
+		`argv "claude-code" exited 42`,
+		`argv "" exited 42`,
+	}
+	for i, prefix := range wantPrefixes {
+		if !strings.HasPrefix(first[i].Message, prefix) {
+			t.Errorf("failure[%d] = %q, want prefix %q", i, first[i].Message, prefix)
+		}
+	}
+	for range 3 {
+		again := argvSmoke(bin)
+		if !reflect.DeepEqual(again, first) {
+			t.Fatalf("argvSmoke order varied across runs:\n got: %+v\nwant: %+v", again, first)
+		}
+	}
+}
+
+func BenchmarkCheckMachineFormat(b *testing.B) {
+	hooksDir := filepath.Join(hosttest.Checkout(b), engineRel)
+	outDir := b.TempDir()
+	targets := []struct {
+		label string
+		name  string
+	}{
+		{"ELF", "agx-linux-amd64"},
+		{"MachO", "agx-darwin-arm64"},
+		{"PE", "agx-windows-amd64.exe"},
+	}
+	names := make([]string, len(targets))
+	for i, tc := range targets {
+		names[i] = tc.name
+	}
+	res, err := hookbuild.Rebuild(hookbuild.Request{
+		SourceDir: hooksDir, GoBin: "go", OutDir: outDir, Names: names,
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i, tc := range targets {
+		if res.Targets[i].Err != nil {
+			b.Fatal(res.Targets[i].Err)
+		}
+		path := res.Targets[i].Path
+		b.Run(tc.label, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if msg := checkMachineFormat(path, tc.name); msg != "" {
+					b.Fatalf("checkMachineFormat(%s) = %q", tc.name, msg)
+				}
+			}
+		})
 	}
 }

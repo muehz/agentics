@@ -53,9 +53,11 @@ import {
   scanOutputBudget,
 } from "../provider/output-budget.ts";
 import {
+  decodeRetainedOutput,
   detectAgyCompaction,
-  readOutput,
+  parseJsonStream,
   readRetainedStdout,
+  type ParsedJsonStream,
 } from "../provider/response.ts";
 import {
   homeToolchainReadPaths,
@@ -1310,18 +1312,47 @@ async function attempt(
   };
 }
 
+interface TurnStdoutCache {
+  loadRaw(): Promise<{ ok: true; raw: Buffer } | { ok: false; error: unknown }>;
+  loadParsed(): Promise<
+    | { ok: true; raw: Buffer; parsed: ParsedJsonStream }
+    | { ok: false; error: unknown }
+  >;
+}
+
+/** Reads and parses one immutable retained stdout file at most once per turn. */
+function createTurnStdoutCache(stdoutPath: string): TurnStdoutCache {
+  let state:
+    | { ok: true; raw: Buffer; parsed?: ParsedJsonStream }
+    | { ok: false; error: unknown }
+    | undefined;
+  const loadRaw = async () => {
+    if (state === undefined) {
+      try {
+        state = { ok: true, raw: await readRetainedStdout(stdoutPath) };
+      } catch (error) {
+        state = { ok: false, error };
+      }
+    }
+    return state;
+  };
+  const loadParsed = async () => {
+    const loaded = await loadRaw();
+    if (!loaded.ok) return loaded;
+    loaded.parsed ??= parseJsonStream(loaded.raw);
+    return { ok: true as const, raw: loaded.raw, parsed: loaded.parsed };
+  };
+  return { loadRaw, loadParsed };
+}
+
 async function checkAgyCompaction(
   lane: string,
-  stdoutPath: string,
+  turnStdout: TurnStdoutCache,
 ): Promise<void> {
   if (lane !== "agy") return;
-  let raw: Buffer;
-  try {
-    raw = await readRetainedStdout(stdoutPath);
-  } catch {
-    return;
-  }
-  const reason = detectAgyCompaction(raw);
+  const loaded = await turnStdout.loadParsed();
+  if (!loaded.ok) return;
+  const reason = detectAgyCompaction(loaded.raw, loaded.parsed);
   if (reason !== null)
     throw new Failure(FailureKind.Truncated, new Error(`agy ${reason}`));
 }
@@ -1329,16 +1360,12 @@ async function checkAgyCompaction(
 // Fails a lane whose provider cut a command output before its model saw it:
 // the card would grade evidence the model never read. A lane without a budget
 // is not read, and unreadable stdout is left for the card parse to report.
-async function checkOutputBudget(lane: string, stdoutPath: string) {
+async function checkOutputBudget(lane: string, turnStdout: TurnStdoutCache) {
   const budget = outputBudgets.get(lane);
   if (budget === undefined) return;
-  let raw: Buffer;
-  try {
-    raw = await readRetainedStdout(stdoutPath);
-  } catch {
-    return;
-  }
-  const { over, scanned } = scanOutputBudget(budget, raw);
+  const loaded = await turnStdout.loadParsed();
+  if (!loaded.ok) return;
+  const { over, scanned } = scanOutputBudget(budget, loaded.raw, loaded.parsed);
   if (over.length === 0) return;
   const largest = over.reduce((a, b) => (b.bytes > a.bytes ? b : a));
   // Cut before escaping, so the cut never splits an escape and the excerpt
@@ -1374,7 +1401,7 @@ async function checkReader(
   lane: string,
   logPaths: readonly string[],
   required: readonly string[],
-  stdout: OutputHandle,
+  turnStdout: TurnStdoutCache,
 ): Promise<{ turn: ReaderReceiptSummary; conversation: ReaderReceiptSummary }> {
   const logs: (string | null)[] = [];
   for (const path of logPaths) {
@@ -1395,13 +1422,9 @@ async function checkReader(
       conversation: summarizeReaderReceipts(joined, required),
     };
     if ((lane !== "copilot" && lane !== "agy") || log === null) return receipts;
-    let raw: Buffer;
-    try {
-      raw = await readRetainedStdout(stdout.path);
-    } catch {
-      return receipts;
-    }
-    checkDelivery(lane, log, raw.toString("utf8"));
+    const loaded = await turnStdout.loadRaw();
+    if (!loaded.ok) return receipts;
+    checkDelivery(lane, log, loaded.raw.toString("utf8"));
     return receipts;
   } catch (error) {
     if (error instanceof CoverageError) throw new Failure(error.kind, error);
@@ -1932,8 +1955,9 @@ async function runSubjectSessions(params: {
           await input.release();
         }
         budget.remainingMs();
-        await checkOutputBudget(selection.name, outputs.stdout.path);
-        await checkAgyCompaction(selection.name, outputs.stdout.path);
+        const turnStdout = createTurnStdoutCache(outputs.stdout.path);
+        await checkOutputBudget(selection.name, turnStdout);
+        await checkAgyCompaction(selection.name, turnStdout);
         let turnReceipts: ReaderReceiptSummary | undefined;
         if (turnRequest.reader) {
           logPaths.push(turnRequest.reader.log.path);
@@ -1943,7 +1967,7 @@ async function runSubjectSessions(params: {
             // Read after the provider call, so a prompt the reader rules
             // cannot parse does not hide a provider failure.
             requiredGuidance(frozen.prompt),
-            outputs.stdout,
+            turnStdout,
           );
           turnReceipts = checked.turn;
           receipts = checked.conversation;
@@ -1977,12 +2001,17 @@ async function runSubjectSessions(params: {
         });
 
         onPhase("subject evidence");
-        let output: Awaited<ReturnType<typeof readOutput>>;
+        let output: ReturnType<typeof decodeRetainedOutput>;
+        let turnRawBytes: Buffer;
         try {
-          output = await readOutput({
-            lane: selection.name,
-            stdoutPath: outputs.stdout.path,
-          });
+          const loaded = await turnStdout.loadParsed();
+          if (!loaded.ok) throw loaded.error;
+          turnRawBytes = loaded.raw;
+          output = decodeRetainedOutput(
+            { lane: selection.name },
+            loaded.raw,
+            loaded.parsed,
+          );
         } catch (cause) {
           if (cause instanceof ProviderTransportError) throw cause;
           throw new ProviderTransportError(message(cause), { cause });
@@ -2000,7 +2029,7 @@ async function runSubjectSessions(params: {
           conversation = continueConversation(
             selection.name,
             conversation,
-            await readRetainedStdout(outputs.stdout.path),
+            turnRawBytes,
           );
       }
 
@@ -2230,15 +2259,18 @@ async function gradeWithRetries(params: {
       continue;
     }
     budget.remainingMs();
-    await checkAgyCompaction(grader.lane, grader.stdout.path);
+    const graderStdout = createTurnStdoutCache(grader.stdout.path);
+    await checkAgyCompaction(grader.lane, graderStdout);
     if (cross) {
-      await checkOutputBudget(lane, grader.stdout.path);
+      await checkOutputBudget(lane, graderStdout);
       if (grader.reader && (lane === "agy" || lane === "copilot")) {
         try {
+          const loaded = await graderStdout.loadRaw();
+          if (!loaded.ok) throw loaded.error;
           checkDelivery(
             lane,
             await readFile(nodeFsPath(grader.reader.log.path), "utf8"),
-            (await readRetainedStdout(grader.stdout.path)).toString("utf8"),
+            loaded.raw.toString("utf8"),
           );
         } catch (error) {
           if (error instanceof CoverageError)
@@ -2248,7 +2280,7 @@ async function gradeWithRetries(params: {
       }
     }
     try {
-      const output = await readGrade(grader);
+      const output = await readGrade(grader, graderStdout);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
       parsed = parseLaneOutput(output, lane, frozen, selection.model);
@@ -2797,18 +2829,24 @@ async function readGrade(
     ProviderRequest,
     "lane" | "stdout" | "jsonSchema" | "outputSchemaPath"
   >,
+  turnStdout: TurnStdoutCache,
 ) {
   try {
-    return await readOutput({
-      lane: request.lane,
-      stdoutPath: request.stdout.path,
-      ...(request.jsonSchema !== undefined && {
-        jsonSchema: request.jsonSchema,
-      }),
-      ...(request.outputSchemaPath !== undefined && {
-        outputSchemaPath: request.outputSchemaPath,
-      }),
-    });
+    const loaded = await turnStdout.loadParsed();
+    if (!loaded.ok) throw loaded.error;
+    return decodeRetainedOutput(
+      {
+        lane: request.lane,
+        ...(request.jsonSchema !== undefined && {
+          jsonSchema: request.jsonSchema,
+        }),
+        ...(request.outputSchemaPath !== undefined && {
+          outputSchemaPath: request.outputSchemaPath,
+        }),
+      },
+      loaded.raw,
+      loaded.parsed,
+    );
   } catch (error) {
     throw new Failure(FailureKind.Transport, asError(error));
   }
@@ -2816,7 +2854,7 @@ async function readGrade(
 
 // Validate the returned grade against the frozen packet and the actual judge.
 function parseLaneOutput(
-  output: Awaited<ReturnType<typeof readOutput>>,
+  output: ReturnType<typeof decodeRetainedOutput>,
   lane: string,
   frozen: FrozenInputs,
   subjectModel: string,

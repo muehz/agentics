@@ -2,22 +2,13 @@ import type { AssertionTier } from "../bank/structure.ts";
 import type { Artifact, Binding } from "../evidence/bindings.ts";
 import { strictJSON } from "../evidence/validate.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
-import {
-  parseStrict,
-  rejectDuplicateProperties,
-} from "../encoding/json-read.ts";
+import { parseStrictSpanned, type StrictNode } from "../encoding/json-read.ts";
 import {
   quoteDiagnostic,
   simpleFoldKey,
   sortBytes,
   trimSpace,
 } from "../encoding/text.ts";
-import {
-  children as spanChildren,
-  nodeAt,
-  skipSpace,
-  type JsonNode,
-} from "./json-nodes.ts";
 import type { AssetKind } from "./kind.ts";
 import {
   Recommendations,
@@ -66,47 +57,65 @@ export interface RawScorecard {
   recommendation: string;
 }
 
-interface Node extends RawValue {
-  readonly source: Uint8Array;
-  readonly start: number;
+class SpannedNode implements RawValue {
+  readonly source: Buffer;
+  readonly strict: StrictNode;
+  private cachedBytes: Uint8Array | undefined;
+  private cachedText: string | undefined;
+
+  constructor(source: Buffer, strict: StrictNode) {
+    this.source = source;
+    this.strict = strict;
+  }
+
+  get kind(): RawValue["kind"] {
+    return this.strict.kind;
+  }
+
+  get bytes(): Uint8Array {
+    return (this.cachedBytes ??= this.source.subarray(
+      this.strict.start,
+      this.strict.end,
+    ));
+  }
+
+  get text(): string {
+    if (this.cachedText === undefined) {
+      const s = this.strict;
+      this.cachedText =
+        s.kind === "number"
+          ? s.text
+          : s.ascii
+            ? this.source.toString("latin1", s.start, s.end)
+            : decodeByteString(this.bytes);
+    }
+    return this.cachedText;
+  }
 }
 
-function fromSpan(source: Uint8Array, span: JsonNode): Node {
-  const bytes = source.subarray(span.start, span.end);
-  return {
-    kind: span.kind,
-    bytes,
-    text: decodeByteString(bytes),
-    source,
-    start: span.start,
-  };
-}
-
-const node = (source: Uint8Array, start: number): Node =>
-  fromSpan(source, nodeAt(source, start));
-
-function children(parent: Node): { key: string; value: Node }[] {
-  const { source } = parent;
-  return spanChildren(source, {
-    kind: parent.kind,
-    start: parent.start,
-    end: parent.start + parent.bytes.length,
-  }).map(({ key, value }) => ({ key, value: fromSpan(source, value) }));
-}
-
-function asNode(value: RawValue): Node {
-  return "source" in value
-    ? (value as Node)
-    : node(value.bytes, skipSpace(value.bytes, 0));
-}
-
-function stringValue(value: Node): string {
-  return parseStrict(value.bytes) as string;
+function asSpanned(value: RawValue): SpannedNode {
+  if (value instanceof SpannedNode) return value;
+  const parsed = parseStrictSpanned(value.bytes, { foldCase: true });
+  return new SpannedNode(parsed.bytes, parsed.root);
 }
 
 type FieldKind = "string" | "bool" | "raw" | "map";
 type Fields = Readonly<Record<string, FieldKind>>;
-type FieldValue = string | boolean | null | Node | Map<string, Node>;
+type FieldValue =
+  string | boolean | null | SpannedNode | Map<string, SpannedNode>;
+
+interface CompiledFields {
+  readonly fields: Fields;
+  readonly entries: readonly (readonly [string, FieldKind])[];
+  readonly folded: ReadonlyMap<string, string>;
+}
+
+function compileFields(fields: Fields): CompiledFields {
+  const entries = Object.entries(fields) as [string, FieldKind][];
+  const folded = new Map<string, string>();
+  for (const [name] of entries) folded.set(simpleFoldKey(name), name);
+  return { fields, entries, folded };
+}
 
 const fieldTypes: Record<FieldKind, string> = {
   string: "string",
@@ -133,69 +142,87 @@ function describeJsonObjectType(
  * source order is the error. `path` locates the value in the diagnostic.
  */
 function decodeStruct(
-  input: Node,
-  fields: Fields,
+  input: SpannedNode,
+  compiled: CompiledFields,
   expectedType: string,
   path = "",
 ): Record<string, FieldValue | undefined> {
   const result: Record<string, FieldValue | undefined> = {};
-  for (const [name, kind] of Object.entries(fields))
+  for (let i = 0; i < compiled.entries.length; i++) {
+    const [name, kind] = compiled.entries[i]!;
     result[name] = kind === "string" ? "" : kind === "bool" ? null : undefined;
-  if (input.kind === "null") return result;
-  if (input.kind !== "object")
+  }
+  const strict = input.strict;
+  if (strict.kind === "null") return result;
+  if (strict.kind !== "object")
     throw new TypeError(
-      `json: cannot unmarshal ${input.kind} into ${path || "Go value"} of type ${expectedType}`,
+      `json: cannot unmarshal ${strict.kind} into ${path || "Go value"} of type ${expectedType}`,
     );
-  const names = Object.keys(fields);
+  const { fields, folded } = compiled;
+  const source = input.source;
   // The duplicate guard leaves at most one name per folded spelling.
-  for (const { key, value } of children(input)) {
-    const name = names.find(
-      (name) => simpleFoldKey(name) === simpleFoldKey(key),
-    );
+  for (let i = 0; i < strict.entries.length; i++) {
+    const [key, childStrict] = strict.entries[i]!;
+    const name = Object.hasOwn(fields, key)
+      ? key
+      : folded.get(simpleFoldKey(key));
     if (name === undefined) continue;
     const kind = fields[name]!;
     const mismatch = (): never => {
       throw new TypeError(
-        `json: cannot unmarshal ${value.kind} into Go struct field ${path}.${key} of type ${fieldTypes[kind]}`,
+        `json: cannot unmarshal ${childStrict.kind} into Go struct field ${path}.${key} of type ${fieldTypes[kind]}`,
       );
     };
-    if (kind === "raw") result[name] = value;
-    else if (value.kind === "null")
+    if (kind === "raw") {
+      result[name] = new SpannedNode(source, childStrict);
+    } else if (childStrict.kind === "null") {
       result[name] = kind === "string" ? result[name] : null;
-    else if (kind === "string")
-      result[name] = value.kind === "string" ? stringValue(value) : mismatch();
-    else if (kind === "bool")
+    } else if (kind === "string") {
       result[name] =
-        value.kind === "bool" ? value.bytes[0] === 0x74 : mismatch();
-    else if (value.kind !== "object") mismatch();
-    else
-      result[name] = new Map(
-        children(value).map(({ key, value }) => [key, value]),
-      );
+        childStrict.kind === "string" ? childStrict.value : mismatch();
+    } else if (kind === "bool") {
+      result[name] =
+        childStrict.kind === "bool" ? childStrict.value : mismatch();
+    } else if (childStrict.kind !== "object") {
+      mismatch();
+    } else {
+      const map = new Map<string, SpannedNode>();
+      for (let j = 0; j < childStrict.entries.length; j++) {
+        const [mk, mv] = childStrict.entries[j]!;
+        map.set(mk, new SpannedNode(source, mv));
+      }
+      result[name] = map;
+    }
   }
   return result;
 }
 
 function decodeList<T>(
-  input: Node,
+  input: SpannedNode,
   element: string,
-  decode: (child: Node, path: string) => T,
+  decode: (child: SpannedNode, path: string) => T,
 ): T[] {
-  if (input.kind !== "array")
+  const strict = input.strict;
+  if (strict.kind !== "array")
     throw new TypeError(
-      `json: cannot unmarshal ${input.kind} into Go value of type []${element}`,
+      `json: cannot unmarshal ${strict.kind} into Go value of type []${element}`,
     );
-  return children(input).map(({ value }, index) => decode(value, `.${index}`));
+  const items = strict.items;
+  const source = input.source;
+  const out: T[] = [];
+  for (let i = 0; i < items.length; i++)
+    out.push(decode(new SpannedNode(source, items[i]!), `.${i}`));
+  return out;
 }
 
 /** Distinguishes an omitted optional field from an explicit null before decoding it. */
 function decodeOptional<T>(
   name: string,
   input: RawValue | undefined,
-  decode: (value: Node) => T,
+  decode: (value: SpannedNode) => T,
 ): T | undefined {
   if (input === undefined) return undefined;
-  const value = asNode(input);
+  const value = asSpanned(input);
   if (value.kind === "null") throw new Error(`${name} must not be null`);
   try {
     return decode(value);
@@ -204,20 +231,22 @@ function decodeOptional<T>(
   }
 }
 
+const intPattern = /^-?(?:0|[1-9][0-9]*)$/;
+
 /** Accepts only an omitted cost or a nonnegative integer that fits int64. */
 function optionalCost(
   name: string,
   input: RawValue | undefined,
 ): bigint | null {
   if (input === undefined) return null;
-  if (input.kind === "number" && /^-?(?:0|[1-9][0-9]*)$/.test(input.text)) {
+  if (input.kind === "number" && intPattern.test(input.text)) {
     const value = BigInt(input.text);
     if (value >= 0n && value < 1n << 63n) return value;
   }
   throw new Error(`${name} must be a nonnegative int64`);
 }
 
-const assertionFields: Fields = {
+const assertionFields = compileFields({
   id: "string",
   tier: "raw",
   text: "string",
@@ -226,18 +255,18 @@ const assertionFields: Fields = {
   invalid: "raw",
   leaked_text: "raw",
   rejected_leak: "raw",
-};
+});
 const assertionType = describeJsonObjectType([
   ["ID", "id", "string"],
   ["Text", "text", "string"],
   ["Passed", "passed", "bool"],
   ["Evidence", "evidence", "raw"],
 ]);
-const claimFields: Fields = {
+const claimFields = compileFields({
   text: "string",
   verified: "bool",
   evidence: "raw",
-};
+});
 const claimType = describeJsonObjectType([
   ["Text", "text", "string"],
   ["Verified", "verified", "bool"],
@@ -252,16 +281,187 @@ const feedbackLists = [
     "UnverifiableAssertions",
   ],
 ] as const;
-const feedbackFields: Fields = Object.fromEntries(
-  feedbackLists.map(([name]) => [name, "raw"]),
+const feedbackFields = compileFields(
+  Object.fromEntries(feedbackLists.map(([name]) => [name, "raw"])),
 );
 const feedbackType = describeJsonObjectType(
   feedbackLists.map(([name, , fieldName]) => [fieldName, name, "raw"] as const),
 );
 const digestPattern = /^[0-9a-f]{64}$/;
 
-function evidenceOf(value: FieldValue | undefined): string {
-  return (value as Node | undefined)?.text ?? "";
+const artifactFieldMap = new Map<string, string>(
+  [
+    "file",
+    "source",
+    "path",
+    "assertion_id",
+    "present",
+    "bytes",
+    "sha256",
+    "matches",
+  ].map((k) => [simpleFoldKey(k), k]),
+);
+const bindingFieldMap = new Map<string, string>(
+  [
+    "rubric_sha256",
+    "inputs_sha256",
+    "case_sha256",
+    "transcript_sha256",
+    "bank_sha256",
+  ].map((k) => [simpleFoldKey(k), k]),
+);
+
+function decodeInt64Node(node: StrictNode): number | bigint | null {
+  if (node.kind !== "number" || !intPattern.test(node.text)) return null;
+  const integer = BigInt(node.text);
+  if (integer < -(1n << 63n) || integer >= 1n << 63n) return null;
+  return integer >= BigInt(Number.MIN_SAFE_INTEGER) &&
+    integer <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(integer)
+    : integer;
+}
+
+function decodeArtifactsFromStrict(node: StrictNode): Artifact[] | null {
+  if (node.kind !== "array") return null;
+  const out: Artifact[] = [];
+  for (let i = 0; i < node.items.length; i++) {
+    const item = node.items[i]!;
+    const art: Artifact = {
+      file: "",
+      source: "",
+      path: "",
+      assertion_id: "",
+      present: null,
+      bytes: 0,
+      sha256: "",
+      matches: null,
+    };
+    if (item.kind === "null") {
+      out.push(art);
+      continue;
+    }
+    if (item.kind !== "object") return null;
+    for (let j = 0; j < item.entries.length; j++) {
+      const [key, child] = item.entries[j]!;
+      const name = artifactFieldMap.get(simpleFoldKey(key));
+      if (name === undefined) return null;
+      if (child.kind === "null") {
+        if (name === "present") art.present = null;
+        else if (name === "matches") art.matches = null;
+        continue;
+      }
+      if (name === "present" || name === "matches") {
+        if (child.kind !== "bool") return null;
+        art[name] = child.value;
+      } else if (name === "bytes") {
+        const parsed = decodeInt64Node(child);
+        if (parsed === null) return null;
+        art.bytes = parsed;
+      } else {
+        if (child.kind !== "string") return null;
+        art[name as "file" | "source" | "path" | "assertion_id" | "sha256"] =
+          child.value;
+      }
+    }
+    out.push(art);
+  }
+  return out;
+}
+
+function decodeBindingFromStrict(node: StrictNode): Binding | null {
+  if (node.kind !== "object") return null;
+  const binding: Binding = {
+    rubric_sha256: "",
+    inputs_sha256: "",
+    case_sha256: "",
+    transcript_sha256: "",
+    bank_sha256: "",
+  };
+  for (let i = 0; i < node.entries.length; i++) {
+    const [key, child] = node.entries[i]!;
+    const name = bindingFieldMap.get(simpleFoldKey(key));
+    if (name === undefined) return null;
+    if (child.kind === "null") continue;
+    if (child.kind !== "string") return null;
+    binding[name as keyof Binding] = child.value;
+  }
+  return binding;
+}
+
+function strictNodeHasOverflow(root: StrictNode): boolean {
+  const pending: StrictNode[] = [root];
+  while (pending.length > 0) {
+    const cur = pending.pop()!;
+    if (cur.kind === "number") {
+      if (!Number.isFinite(Number(cur.text))) return true;
+    } else if (cur.kind === "array") {
+      for (let i = 0; i < cur.items.length; i++) pending.push(cur.items[i]!);
+    } else if (cur.kind === "object") {
+      for (let i = 0; i < cur.entries.length; i++)
+        pending.push(cur.entries[i]![1]);
+    }
+  }
+  return false;
+}
+
+function isEmptyStrictEvidence(node: SpannedNode | undefined): boolean {
+  if (node === undefined) return true;
+  const s = node.strict;
+  if (s.kind === "null") return true;
+  if (s.kind === "string") return trimSpace(s.value) === "";
+  if (s.kind === "number") return !Number.isFinite(Number(s.text));
+  if (s.kind === "bool") return false;
+  if (s.kind === "array")
+    return s.items.length === 0 || strictNodeHasOverflow(s);
+  return s.entries.length === 0 || strictNodeHasOverflow(s);
+}
+
+function isValidStrictCitationEvidence(node: SpannedNode | undefined): boolean {
+  if (node === undefined) return false;
+  const s = node.strict;
+  if (s.kind === "string") return trimSpace(s.value) !== "";
+  if (s.kind === "object") return s.entries.length > 0;
+  return false;
+}
+
+function setOwnProperty<T>(
+  target: Record<string, T>,
+  key: string,
+  value: T,
+): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  } else {
+    target[key] = value;
+  }
+}
+
+function strictNodeToPlain(node: StrictNode, checkTopFold: boolean): unknown {
+  if (node.kind === "null") return null;
+  if (node.kind === "bool" || node.kind === "string") return node.value;
+  if (node.kind === "number") return { text: node.text };
+  if (node.kind === "array")
+    return node.items.map((item) => strictNodeToPlain(item, false));
+  const out: Record<string, unknown> = {};
+  const seen = checkTopFold ? new Set<string>() : null;
+  for (let i = 0; i < node.entries.length; i++) {
+    const [key, val] = node.entries[i]!;
+    if (seen !== null) {
+      const folded = simpleFoldKey(key);
+      if (seen.has(folded))
+        throw new SyntaxError(
+          `duplicate JSON property ${quoteDiagnostic(key)}`,
+        );
+      seen.add(folded);
+    }
+    setOwnProperty(out, key, strictNodeToPlain(val, false));
+  }
+  return out;
 }
 
 /**
@@ -277,13 +477,18 @@ export function validateScorecard(
   let artifacts: Artifact[] = [];
   if (raw.artifacts !== undefined) {
     let decoded: Artifact[] | null = null;
-    try {
-      decoded = strictJSON(raw.artifacts.bytes, "Artifact[]");
-    } catch {
-      // Every decoding failure is the same refusal.
+    if (raw.artifacts instanceof SpannedNode) {
+      decoded = decodeArtifactsFromStrict(raw.artifacts.strict);
+    } else {
+      try {
+        decoded = strictJSON(raw.artifacts.bytes, "Artifact[]");
+      } catch {
+        // Every decoding failure is the same refusal.
+      }
     }
     if (decoded === null) throw new Error("invalid artifact records");
-    decoded.forEach((a, i) => {
+    for (let i = 0; i < decoded.length; i++) {
+      const a = decoded[i]!;
       if (
         trimSpace(a.file) === "" ||
         trimSpace(a.source) === "" ||
@@ -295,26 +500,29 @@ export function validateScorecard(
         throw new Error(
           `artifacts[${i}] requires file, source, path, assertion_id, and explicit present and matches booleans`,
         );
-    });
+    }
     artifacts = decoded;
   }
   let observation: Binding | null = null;
   if (raw.observation !== undefined) {
-    try {
-      observation = strictJSON(raw.observation.bytes, "Binding");
-    } catch {
-      // Every decoding failure is the same refusal.
+    if (raw.observation instanceof SpannedNode) {
+      observation = decodeBindingFromStrict(raw.observation.strict);
+    } else {
+      try {
+        observation = strictJSON(raw.observation.bytes, "Binding");
+      } catch {
+        // Every decoding failure is the same refusal.
+      }
     }
     if (observation === null) throw new Error("invalid observation binding");
-    for (const digest of [
-      observation.case_sha256,
-      observation.transcript_sha256,
-      observation.bank_sha256,
-      observation.inputs_sha256,
-      observation.rubric_sha256,
-    ])
-      if (!digestPattern.test(digest))
-        throw new Error("invalid observation digest");
+    if (
+      !digestPattern.test(observation.case_sha256) ||
+      !digestPattern.test(observation.transcript_sha256) ||
+      !digestPattern.test(observation.bank_sha256) ||
+      !digestPattern.test(observation.inputs_sha256) ||
+      !digestPattern.test(observation.rubric_sha256)
+    )
+      throw new Error("invalid observation digest");
   }
 
   const rawAssertions =
@@ -323,12 +531,14 @@ export function validateScorecard(
         decodeStruct(child, assertionFields, assertionType, path),
       ),
     ) ?? [];
-  const assertions: ScorecardAssertion[] = rawAssertions.map((a, i) => {
-    const evidence = evidenceOf(a.evidence);
+  const assertions: ScorecardAssertion[] = [];
+  for (let i = 0; i < rawAssertions.length; i++) {
+    const a = rawAssertions[i]!;
+    const evNode = a.evidence as SpannedNode | undefined;
     if (
       trimSpace(a.id as string) === "" ||
       trimSpace(a.text as string) === "" ||
-      citationEvidenceShape(evidence) !== null ||
+      !isValidStrictCitationEvidence(evNode) ||
       a.passed === null
     )
       throw new Error(
@@ -336,10 +546,10 @@ export function validateScorecard(
       );
     let tier: AssertionTier | undefined;
     if (a.tier !== undefined) {
-      const tierNode = a.tier as Node;
-      if (tierNode.kind !== "string")
+      const tierNode = a.tier as SpannedNode;
+      if (tierNode.strict.kind !== "string")
         throw new Error(`assertions[${i}].tier must be "must" or "should"`);
-      const tierValue = stringValue(tierNode);
+      const tierValue = tierNode.strict.value;
       if (tierValue !== "must" && tierValue !== "should")
         throw new Error(
           `assertions[${i}].tier ${quoteDiagnostic(tierValue)} must be "must" or "should"`,
@@ -351,17 +561,17 @@ export function validateScorecard(
     const nonblankText = (
       field: "invalid" | "leaked_text" | "rejected_leak",
     ): string | undefined => {
-      const node = a[field] as Node | undefined;
+      const node = a[field] as SpannedNode | undefined;
       if (node === undefined) return undefined;
-      if (node.kind !== "string")
+      if (node.strict.kind !== "string")
         throw new Error(`assertions[${i}].${field} must be a string`);
-      const value = stringValue(node);
+      const value = node.strict.value;
       return trimSpace(value) === "" ? undefined : value;
     };
     const invalid = nonblankText("invalid");
     const leakedText = nonblankText("leaked_text");
     const rejectedLeak = nonblankText("rejected_leak");
-    return {
+    assertions.push({
       id: a.id as string,
       ...(tier !== undefined && { tier }),
       text: a.text as string,
@@ -371,31 +581,34 @@ export function validateScorecard(
       ...(rejectedLeak !== undefined && { rejectedLeak }),
       ...(invalid !== undefined &&
         leakedText !== undefined && { judgedPassed: a.passed as boolean }),
-      evidence,
-    };
-  });
+      evidence: evNode!.text,
+    });
+  }
+
   const rawClaims =
     decodeOptional("claims", raw.claims, (value) =>
       decodeList(value, claimType, (child, path) =>
         decodeStruct(child, claimFields, claimType, path),
       ),
     ) ?? [];
-  const claims: ScorecardClaim[] = rawClaims.map((c, i) => {
-    const evidence = evidenceOf(c.evidence);
+  const claims: ScorecardClaim[] = [];
+  for (let i = 0; i < rawClaims.length; i++) {
+    const c = rawClaims[i]!;
+    const evNode = c.evidence as SpannedNode | undefined;
     if (
       trimSpace(c.text as string) === "" ||
-      citationEvidenceShape(evidence) !== null ||
+      !isValidStrictCitationEvidence(evNode) ||
       c.verified === null
     )
       throw new Error(
         `claims[${i}] requires nonblank text, evidence, and explicit verified boolean`,
       );
-    return {
+    claims.push({
       text: c.text as string,
       verified: c.verified as boolean,
-      evidence,
-    };
-  });
+      evidence: evNode!.text,
+    });
+  }
 
   let bankFeedback: ScorecardBankFeedback | null = null;
   const lists = decodeOptional("bank_feedback", raw.bankFeedback, (value) =>
@@ -410,20 +623,20 @@ export function validateScorecard(
     for (const [field, property] of feedbackLists) {
       const name = `bank_feedback.${field}`;
       const entries =
-        decodeOptional(name, lists[field] as Node | undefined, (value) =>
+        decodeOptional(name, lists[field] as SpannedNode | undefined, (value) =>
           decodeList(value, "string", (child, path) => {
-            if (child.kind === "null") return "";
-            if (child.kind !== "string")
+            if (child.strict.kind === "null") return "";
+            if (child.strict.kind !== "string")
               throw new TypeError(
-                `json: cannot unmarshal ${child.kind} into ${path} of type string`,
+                `json: cannot unmarshal ${child.strict.kind} into ${path} of type string`,
               );
-            return stringValue(child);
+            return child.strict.value;
           }),
         ) ?? [];
-      entries.forEach((entry, i) => {
-        if (trimSpace(entry) === "")
+      for (let i = 0; i < entries.length; i++) {
+        if (trimSpace(entries[i]!) === "")
           throw new Error(`${name}[${i}] must be a nonblank string`);
-      });
+      }
       bankFeedback[property] = entries;
     }
   }
@@ -432,12 +645,12 @@ export function validateScorecard(
   const costTokens = optionalCost("tokens", raw.tokens);
   let configuration = "with_skill";
   if (raw.configuration !== undefined) {
-    const value = asNode(raw.configuration);
+    const value = asSpanned(raw.configuration);
     configuration = "";
-    if (value.kind === "string") configuration = stringValue(value);
-    else if (value.kind !== "null")
+    if (value.strict.kind === "string") configuration = value.strict.value;
+    else if (value.strict.kind !== "null")
       throw new Error(
-        `configuration: json: cannot unmarshal ${value.kind} into Go value of type string`,
+        `configuration: json: cannot unmarshal ${value.strict.kind} into Go value of type string`,
       );
     if (
       configuration !== "with_skill" &&
@@ -455,41 +668,52 @@ export function validateScorecard(
 
   const want = criteriaForAsset(kind);
   const scores: Record<string, number> = {};
-  for (const criterion of want) {
+  for (let i = 0; i < want.length; i++) {
+    const criterion = want[i]!;
     const score = raw.scores?.get(criterion);
     if (score === undefined) throw new Error(`scores.${criterion} missing`);
     // Judge the retained spelling: 4.0, 4e0 and "4" are not integers even
     // though they denote one.
-    const value = /^-?[0-9]+$/.test(score.text) ? BigInt(score.text) : null;
+    const scoreText = score.text;
+    const value = /^-?[0-9]+$/.test(scoreText) ? BigInt(scoreText) : null;
     if (value === null || value < -(1n << 63n) || value >= 1n << 63n)
-      throw new Error(`scores.${criterion} = ${score.text}, want an integer`);
+      throw new Error(`scores.${criterion} = ${scoreText}, want an integer`);
     if (value < 0n || value > 5n)
       throw new Error(`scores.${criterion} = ${value}, want 0 through 5`);
     scores[criterion] = Number(value);
   }
-  const names = [...(raw.scores?.keys() ?? [])];
-  if (names.length !== want.length)
+  const scoreCount = raw.scores?.size ?? 0;
+  if (scoreCount !== want.length) {
+    const names = [...(raw.scores?.keys() ?? [])];
     throw new Error(
       `scores has unknown criteria: ${sortBytes(
         names.filter((name) => !want.includes(name)),
       ).join(", ")}`,
     );
+  }
   if (!Recommendations.includes(raw.recommendation))
     throw new Error(
       `recommendation ${quoteDiagnostic(raw.recommendation)} is not one of ${Recommendations.join(", ")}`,
     );
-  for (const [name, value] of [
-    ["provider", raw.provider],
-    ["requested_model", requestedModel],
-    ["model", raw.model],
-    ["asset", raw.asset],
-    ["scenario", raw.scenario],
-    ["highest_risk", raw.highestRisk],
-    ["top_fix", raw.topFix],
-  ] as const)
-    if (trimSpace(value) === "") throw new Error(`${name} is empty`);
-  const evidence = raw.evidence?.text ?? "";
-  if (emptyEvidence(evidence)) throw new Error("evidence is empty");
+  if (trimSpace(raw.provider) === "") throw new Error("provider is empty");
+  if (trimSpace(requestedModel) === "")
+    throw new Error("requested_model is empty");
+  if (trimSpace(raw.model) === "") throw new Error("model is empty");
+  if (trimSpace(raw.asset) === "") throw new Error("asset is empty");
+  if (trimSpace(raw.scenario) === "") throw new Error("scenario is empty");
+  if (trimSpace(raw.highestRisk) === "")
+    throw new Error("highest_risk is empty");
+  if (trimSpace(raw.topFix) === "") throw new Error("top_fix is empty");
+
+  let evidence: string;
+  if (raw.evidence instanceof SpannedNode) {
+    if (isEmptyStrictEvidence(raw.evidence))
+      throw new Error("evidence is empty");
+    evidence = raw.evidence.text;
+  } else {
+    evidence = raw.evidence?.text ?? "";
+    if (emptyEvidence(evidence)) throw new Error("evidence is empty");
+  }
 
   return {
     artifacts,
@@ -533,19 +757,27 @@ const rawScorecardFields: Fields = {
   recommendation: "string",
 };
 
-function decodeScorecard(
-  data: Uint8Array,
+const rawScorecardCompiled = compileFields(rawScorecardFields);
+
+const storedType =
+  'struct { results.RawScorecard; RequestedModel string "json:\\"requested_model\\""; ReportedModel string "json:\\"reported_model\\"" }';
+const storedScorecardCompiled = compileFields({
+  ...rawScorecardFields,
+  observed_usage: "raw",
+  requested_model: "string",
+  grader_model: "string",
+  reported_model: "string",
+  grading: "raw",
+});
+
+function decodeScorecardFromSpanned(
+  root: SpannedNode,
   expectedType: string,
   path: string,
-  extra: Fields,
+  compiled: CompiledFields,
 ) {
-  const decoded = decodeStruct(
-    node(data, skipSpace(data, 0)),
-    { ...rawScorecardFields, ...extra },
-    expectedType,
-    path,
-  );
-  const retained = (name: string) => decoded[name] as Node | undefined;
+  const decoded = decodeStruct(root, compiled, expectedType, path);
+  const retained = (name: string) => decoded[name] as SpannedNode | undefined;
   const text = (name: string) => decoded[name] as string;
   const raw: RawScorecard = {
     observation: retained("observation"),
@@ -560,7 +792,7 @@ function decodeScorecard(
     model: text("model"),
     asset: text("asset"),
     scenario: text("scenario"),
-    scores: (decoded.scores as Map<string, Node> | undefined) ?? null,
+    scores: (decoded.scores as Map<string, SpannedNode> | undefined) ?? null,
     evidence: retained("evidence"),
     highestRisk: text("highest_risk"),
     topFix: text("top_fix"),
@@ -570,52 +802,49 @@ function decodeScorecard(
 }
 
 /**
- * Decodes the RawScorecard properties of a syntactically valid, duplicate-free
- * provider object, plus requested `extra` string properties. `expectedType` and
- * `path` name the destination in type-mismatch diagnostics.
+ * Decodes the RawScorecard properties from an already strictly parsed spanned
+ * tree, avoiding redundant parsing on the provider-output hot path.
  */
-export function decodeRawScorecard(
-  data: Uint8Array,
+export function decodeRawScorecardSpanned(
+  bytes: Buffer,
+  root: StrictNode,
   expectedType: string,
   path: string,
-  extra: readonly string[] = [],
-): { raw: RawScorecard; extra: ReadonlyMap<string, string> } {
-  const { raw, text } = decodeScorecard(
-    data,
+): RawScorecard {
+  return decodeScorecardFromSpanned(
+    new SpannedNode(bytes, root),
     expectedType,
     path,
-    Object.fromEntries(extra.map((name) => [name, "string" as const])),
-  );
-  return {
-    raw,
-    extra: new Map(extra.map((name) => [name, text(name)])),
-  };
+    rawScorecardCompiled,
+  ).raw;
 }
 
-const storedType =
-  'struct { results.RawScorecard; RequestedModel string "json:\\"requested_model\\""; ReportedModel string "json:\\"reported_model\\"" }';
-const storedFields: Fields = {
-  observed_usage: "raw",
-  requested_model: "string",
-  grader_model: "string",
-  reported_model: "string",
-  grading: "raw",
-};
-
-function decodeUsage(input: Node): unknown {
-  if (input.kind !== "object")
+function decodeUsage(input: SpannedNode): unknown {
+  const strict = input.strict;
+  if (strict.kind !== "object")
     throw new Error("observed_usage must be an object");
-  return Object.fromEntries(
-    children(input).map(({ key: role, value }) => {
-      const path = `observed_usage[${quoteDiagnostic(role)}]`;
-      if (value.kind !== "object") throw new Error(`${path} must be an object`);
-      const counts = children(value).map(({ key, value: count }) => [
+  const out: Record<string, Record<string, bigint | null>> = {};
+  const source = input.source;
+  for (let i = 0; i < strict.entries.length; i++) {
+    const [role, roleNode] = strict.entries[i]!;
+    const path = `observed_usage[${quoteDiagnostic(role)}]`;
+    if (roleNode.kind !== "object")
+      throw new Error(`${path} must be an object`);
+    const counts: Record<string, bigint | null> = {};
+    for (let j = 0; j < roleNode.entries.length; j++) {
+      const [key, countNode] = roleNode.entries[j]!;
+      setOwnProperty(
+        counts,
         key,
-        optionalCost(`${path}[${quoteDiagnostic(key)}]`, count),
-      ]);
-      return [role, Object.fromEntries(counts)];
-    }),
-  );
+        optionalCost(
+          `${path}[${quoteDiagnostic(key)}]`,
+          new SpannedNode(source, countNode),
+        ),
+      );
+    }
+    setOwnProperty(out, role, counts);
+  }
+  return out;
 }
 
 /** Validates canonical retained JSON without provider repairs. */
@@ -643,11 +872,15 @@ export function parseStoredScorecardForAsset(
   asset: string,
   kindForAsset: (asset: string) => AssetKind,
 ): Scorecard {
-  const duplicate = rejectDuplicateProperties(data);
-  if (duplicate !== null) throw new Error(`invalid JSON: ${duplicate}`);
-  let decoded: ReturnType<typeof decodeScorecard>;
+  let decoded: ReturnType<typeof decodeScorecardFromSpanned>;
   try {
-    decoded = decodeScorecard(data, storedType, "", storedFields);
+    const parsed = parseStrictSpanned(data, { foldCase: true });
+    decoded = decodeScorecardFromSpanned(
+      new SpannedNode(parsed.bytes, parsed.root),
+      storedType,
+      "",
+      storedScorecardCompiled,
+    );
   } catch (cause) {
     throw new Error(`invalid JSON: ${(cause as Error).message}`, { cause });
   }
@@ -683,7 +916,7 @@ export function parseStoredScorecardForAsset(
   const validatedGrading =
     grading === undefined
       ? undefined
-      : validateScorecardGrading(parseStrict(grading.bytes));
+      : validateScorecardGrading(strictNodeToPlain(grading.strict, true));
   if (
     validatedGrading === undefined &&
     card.observation === null &&

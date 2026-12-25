@@ -118,9 +118,27 @@ func (p *program) audit(args []string) int {
 		}
 	}
 	short := abbrev(baseSHA)
-	commits, err := checkedRangeCommits(top, "HEAD", baseSHA)
+	scan, err := scanRangeCommits(top, "HEAD", baseSHA)
 	if err != nil {
 		return p.auditFailed("the commits of " + short + "..HEAD: " + gitErrorText(err))
+	}
+	commits := scan.commits
+	branchPatchIDsRead := false
+	ensureBranchPatchIDs := func() {
+		if branchPatchIDsRead {
+			return
+		}
+		branchPatchIDsRead = true
+		if len(commits) == 0 {
+			return
+		}
+		if err := populateRangePatchIDs(top, "HEAD", baseSHA, commits); err != nil {
+			fail("the commits of "+short+"..HEAD", err)
+		}
+	}
+	branchPatchIDSet := func() map[string]bool {
+		ensureBranchPatchIDs()
+		return patchIDSet(commits)
 	}
 	// mergeBaseWith returns the merge base of tip and the base, read in dir,
 	// or "" when the histories share no commit or the read failed.
@@ -175,19 +193,15 @@ func (p *program) audit(args []string) int {
 	// the supersession and commit checks read: a small fix's record alone.
 	var evidence, naming []trailRow
 	checked := t
-	patchID := patchIDsIn(gitDir)
 	if smallFix {
-		// HEAD reaches every commit of the branch and the base none, merges
-		// included, so this listing holds each commit a row may name.
-		out, err := gitBytes(top, nil, "rev-list", "HEAD", "--not", baseSHA, "--")
-		if err != nil {
-			fail("the commits of "+short+"..HEAD", err)
-		}
-		record := smallFixRecord(t.rows, branch, strings.Fields(string(out)), patchIDSet(commits),
+		// The rows of every small fix share this trail, so the commits are read
+		// as the record asks for them, never all at once.
+		patchID := patchIDsIn(gitDir, nil)
+		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet,
 			func(r trailRow) bool { return t.commitAttested(r, patchID) })
 		checked, evidence, naming = t.within(record.rows), record.counting, record.naming
 	} else {
-		evidence = t.accounting(patchID)
+		evidence = t.accounting(patchIDsIn(gitDir, batchPatchIDsOf(gitDir, t.attestedCommitSHAs())))
 		naming = t.valid()
 	}
 
@@ -195,12 +209,13 @@ func (p *program) audit(args []string) int {
 	// needs no row, and unaccounted otherwise.
 	var unaccounted []rangeCommit
 	exempt := map[string][]string{}
-	unnamed := unnamedCommits(commits, evidence, func(rangeCommit) bool { return true }, inRange)
+	unnamed := unnamedCommitsLazy(commits, evidence, func(rangeCommit) bool { return true }, inRange, ensureBranchPatchIDs)
 	isUnnamed := make(map[string]bool, len(unnamed))
 	for _, sha := range unnamed {
 		isUnnamed[sha] = true
 	}
-	for _, commit := range commits {
+	for i := range commits {
+		commit := &commits[i]
 		if !isUnnamed[commit.sha] {
 			continue
 		}
@@ -209,10 +224,13 @@ func (p *program) audit(args []string) int {
 			exempt["work-folder"] = append(exempt["work-folder"], commit.sha)
 		case len(commit.paths) == 0:
 			exempt["empty"] = append(exempt["empty"], commit.sha)
-		case commit.patchID != "" && baseIDsOf()[commit.patchID]:
-			exempt["from-base"] = append(exempt["from-base"], commit.sha)
 		default:
-			unaccounted = append(unaccounted, commit)
+			ensureBranchPatchIDs()
+			if commit.patchID != "" && baseIDsOf()[commit.patchID] {
+				exempt["from-base"] = append(exempt["from-base"], commit.sha)
+			} else {
+				unaccounted = append(unaccounted, *commit)
+			}
 		}
 	}
 	var findings []string
@@ -224,15 +242,11 @@ func (p *program) audit(args []string) int {
 			open[commit.sha] = true
 		}
 		stillOpen := map[string]bool{}
-		for _, sha := range unnamedCommits(commits, naming, func(c rangeCommit) bool { return open[c.sha] }, inRange) {
+		for _, sha := range unnamedCommitsLazy(commits, naming, func(c rangeCommit) bool { return open[c.sha] }, inRange, ensureBranchPatchIDs) {
 			stillOpen[sha] = true
 		}
-		subjects, err := commitSubjects(top, baseSHA)
-		if err != nil {
-			fail("the subjects of "+short+"..HEAD", err)
-		}
 		for _, commit := range unaccounted {
-			line := "unaccounted: " + abbrev(commit.sha) + " " + subjects[commit.sha]
+			line := "unaccounted: " + abbrev(commit.sha) + " " + commit.subject
 			if !stillOpen[commit.sha] {
 				line += " (row not attested here)"
 			}
@@ -247,10 +261,20 @@ func (p *program) audit(args []string) int {
 	// base and HEAD share the rewritten layer, so the range from their merge
 	// base would hold none of it. A row whose commit this clone lacks has no
 	// fork point, so it is looked for since HEAD's.
-	lowerLayer := func(r trailRow) bool {
+	var baseAncestors map[string]bool
+	lowerLayer := func(r trailRow, resolved map[string]string, pending []trailRow) bool {
+		if baseAncestors == nil {
+			resolvedBaseList := make([]string, 0, len(pending))
+			for _, pr := range pending {
+				if full := resolved[pr.cell.textLast("commit")]; full != "" {
+					resolvedBaseList = append(resolvedBaseList, full)
+				}
+			}
+			baseAncestors = batchIsAncestor(gitDir, resolvedBaseList, baseSHA)
+		}
 		cell := r.cell
 		sha := cell.textLast("commit")
-		if _, err := gitBytes(gitDir, nil, "merge-base", "--is-ancestor", sha, baseSHA); err == nil {
+		if full := resolved[sha]; full != "" && baseAncestors[full] {
 			return true
 		}
 		if !cell.textHasValue("patch-id") {
@@ -259,14 +283,13 @@ func (p *program) audit(args []string) int {
 		id := cell.textLast("patch-id")
 		// Only a hex value reaches Git as a revision, so a cell cannot pass
 		// it an option.
-		if hexAtLeast4(sha) {
-			if _, err := gitBytes(gitDir, nil, "cat-file", "-e", sha+"^{commit}"); err == nil {
-				return idsSince(mergeBaseWith(gitDir, sha, abbrev(sha)))[id]
-			}
+		if hexAtLeast4(sha) && resolved[sha] != "" {
+			return idsSince(mergeBaseWith(gitDir, sha, abbrev(sha)))[id]
 		}
 		return baseIDsOf()[id]
 	}
-	findings = append(findings, mismatchLines(checked.commitChecks(), gitDir, func() map[string]bool { return patchIDSet(commits) }, lowerLayer)...)
+	checks := checked.commitChecks()
+	findings = append(findings, mismatchLines(checks, gitDir, p.knownAncestors(scan.all, checks, gitDir), branchPatchIDSet, lowerLayer)...)
 
 	// A changed path is in scope when an in-scope task lists it, a recorded
 	// divergence entry names it, it lies in the work folder, or every commit
@@ -279,7 +302,7 @@ func (p *program) audit(args []string) int {
 	scopeNote := "note: scope not checked (small fix: the size signal applies)"
 	if !smallFix {
 		var planned bool
-		scope, planned = readPlanScope(t.flow.stored.dir, t.divergenceRecorded())
+		scope, planned = readPlanScopeCached(t.artifactCache(), t.divergenceRecorded())
 		// The audit never reads the default branch, so on it a hand-written
 		// bind row scopes the check to that row's slices while flow status
 		// prints slice: not bound. That is harmless: gate does not run from
@@ -303,7 +326,7 @@ func (p *program) audit(args []string) int {
 			}
 		}
 		notByCommitRow := make(map[string]bool)
-		for _, sha := range unnamedCommits(commits, commitRows, func(rangeCommit) bool { return true }, inRange) {
+		for _, sha := range unnamedCommitsLazy(commits, commitRows, func(rangeCommit) bool { return true }, inRange, ensureBranchPatchIDs) {
 			notByCommitRow[sha] = true
 		}
 		// A commit is accounted for without a task when an attested commit
@@ -317,8 +340,9 @@ func (p *program) audit(args []string) int {
 				changedBy[changed] = append(changedBy[changed], commit.sha)
 			}
 		}
+		matcher := newScopeMatcher(scope.divergencePaths, tasks)
 		for _, changed := range paths {
-			if underFolder(changed, workFolder) || listedIn(changed, scope.divergencePaths) || slices.ContainsFunc(tasks, func(task planTask) bool { return listedIn(changed, task.paths) }) {
+			if underFolder(changed, workFolder) || matcher.matches(changed) {
 				continue
 			}
 			// A path no commit of the range changes reached the branch only
@@ -340,10 +364,6 @@ func (p *program) audit(args []string) int {
 		}
 	}
 
-	merges, err := gitBytes(top, nil, "rev-list", "--merges", "--reverse", "HEAD", "--not", baseSHA, "--")
-	if err != nil {
-		fail("the merge commits of "+short+"..HEAD", err)
-	}
 	if failure != "" {
 		return p.auditFailed(failure)
 	}
@@ -362,7 +382,7 @@ func (p *program) audit(args []string) int {
 	if scopeNote != "" {
 		fmt.Fprintln(p.stdout, scopeNote)
 	}
-	for _, sha := range strings.Fields(string(merges)) {
+	for _, sha := range scan.merges {
 		fmt.Fprintln(p.stdout, "note: merge commit "+abbrev(sha)+" not audited")
 	}
 	if len(findings) == 0 {
@@ -402,7 +422,7 @@ type smallFixSet struct {
 // with status ok that is an execute verify row not in the no-commit form, or
 // an attested commit row. A row that only counts for checks 2 and 4, such as a
 // failed verify row, accounts for no commit.
-func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDs map[string]bool, attested func(trailRow) bool) smallFixSet {
+func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDsOf func() map[string]bool, attested func(trailRow) bool) smallFixSet {
 	var set smallFixSet
 	start := -1
 	for i, r := range rows {
@@ -413,6 +433,25 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 	if start < 0 {
 		return set
 	}
+	exact := make(map[string]int, len(branchCommits))
+	maxLen := 0
+	for _, sha := range branchCommits {
+		exact[sha]++
+		if len(sha) > maxLen {
+			maxLen = len(sha)
+		}
+	}
+	matchCommit := func(value string) bool {
+		if !hexAtLeast4(value) {
+			return false
+		}
+		lower := strings.ToLower(value)
+		if len(lower) >= maxLen {
+			return exact[lower] == 1
+		}
+		return uniquePrefix(branchCommits, lower)
+	}
+	var rangeIDs map[string]bool
 	// A quoted no-commit cell still places its row, by the words as written.
 	onBranch := func(r trailRow, keys ...string) bool {
 		for _, token := range r.cell.asWritten().pairs() {
@@ -420,10 +459,15 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 				continue
 			}
 			if token.key == "patch-id" {
-				if token.value != "" && rangeIDs[token.value] {
-					return true
+				if token.value != "" {
+					if rangeIDs == nil {
+						rangeIDs = rangeIDsOf()
+					}
+					if rangeIDs[token.value] {
+						return true
+					}
 				}
-			} else if uniquePrefix(branchCommits, token.value) {
+			} else if matchCommit(token.value) {
 				return true
 			}
 		}
@@ -548,6 +592,55 @@ func branchPaths(top, base, mergeBase string) ([]string, error) {
 // underFolder reports whether path lies in the repository-relative folder.
 func underFolder(path, folder string) bool {
 	return folder != "" && strings.HasPrefix(path, strings.TrimSuffix(folder, "/")+"/")
+}
+
+// scopeMatcher holds pre-expanded scope entries from task and divergence
+// lists so matching changed files does O(1) exact lookups without re-expanding
+// braces on every file.
+type scopeMatcher struct {
+	exact    map[string]struct{}
+	prefixes []string
+	globs    []string
+}
+
+func newScopeMatcher(divergencePaths []string, tasks []planTask) scopeMatcher {
+	m := scopeMatcher{exact: make(map[string]struct{})}
+	addList := func(listed []string) {
+		for _, entry := range listed {
+			for _, alt := range expandBraces(strings.ReplaceAll(entry, `\`, "/")) {
+				switch {
+				case strings.HasSuffix(alt, "/"):
+					m.prefixes = append(m.prefixes, alt)
+				case strings.ContainsAny(alt, "*?["):
+					m.globs = append(m.globs, alt)
+				default:
+					m.exact[alt] = struct{}{}
+				}
+			}
+		}
+	}
+	addList(divergencePaths)
+	for _, task := range tasks {
+		addList(task.paths)
+	}
+	return m
+}
+
+func (m scopeMatcher) matches(p string) bool {
+	if _, ok := m.exact[p]; ok {
+		return true
+	}
+	for _, prefix := range m.prefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	for _, glob := range m.globs {
+		if ok, _ := path.Match(glob, p); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // listedIn reports whether any of listed names p. A listed path names p
@@ -679,23 +772,6 @@ func isHex(value string) bool {
 		}
 	}
 	return value != ""
-}
-
-// commitSubjects returns the subject of each commit of base..HEAD by its full
-// sha, read in one Git call however long the range is, and the error of a
-// failed call.
-func commitSubjects(top, base string) (map[string]string, error) {
-	subjects := make(map[string]string)
-	out, err := gitBytes(top, nil, "log", "--no-show-signature", "--format=%H%x00%s", "HEAD", "--not", base, "--")
-	if err != nil {
-		return subjects, err
-	}
-	for _, line := range bytes.Split(out, []byte{'\n'}) {
-		if sha, subject, ok := bytes.Cut(line, []byte{0}); ok {
-			subjects[string(sha)] = string(subject)
-		}
-	}
-	return subjects, nil
 }
 
 // abbrev returns the first twelve characters of sha.

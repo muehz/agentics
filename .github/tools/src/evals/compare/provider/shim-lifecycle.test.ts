@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createSandbox } from "../fixture.ts";
 import type { ScenarioService } from "../scenario.ts";
+import { providerFixture } from "./fixture.ts";
 import {
   captureServiceLifecycle,
   runWithShimLifecycle,
 } from "./shim-lifecycle.ts";
+import { shimServices } from "./shim-services.ts";
 
 function fakeService(
   overrides: Partial<ScenarioService> = {},
@@ -104,4 +108,45 @@ test("captureServiceLifecycle supports legacy services without observeSurvivors"
   assert.deepEqual(completed.observationErrors, []);
   assert.equal(completed.records.get("requests")?.toString(), "a\n");
   assert.equal(completed.exactRecords.get("raw")?.toString(), "b");
+});
+
+test("providerFixture template cache isolates writable sandboxes and shimServices skips 2 s grace on zero recorded pids", async () => {
+  const repoRoot = fileURLToPath(
+    new URL("../../../../../../", import.meta.url),
+  );
+  const first = createSandbox();
+  const second = createSandbox();
+  try {
+    providerFixture({ sandbox: first, repoRoot });
+    first.write("skills/handoff/SKILL.md", "mutated\n");
+    providerFixture({ sandbox: second, repoRoot });
+    assert.notEqual(
+      second.read("skills/handoff/SKILL.md").toString(),
+      "mutated\n",
+    );
+
+    const service = await shimServices({ lanes: ["claude"] })({
+      sandbox: second,
+      repoRoot,
+    });
+    try {
+      const start = performance.now();
+      const observed = await service.observeSurvivors!(
+        service.observationDeadlineMs!,
+      );
+      const elapsed = performance.now() - start;
+      assert.deepEqual(observed.survivors, []);
+      assert.deepEqual(observed.problems, []);
+      assert.deepEqual(observed.observationErrors, []);
+      assert.ok(
+        elapsed < 1500,
+        `expected zero-pid observation without 2 s grace sleep, took ${elapsed.toFixed(1)} ms`,
+      );
+    } finally {
+      await service.finish();
+    }
+  } finally {
+    first.dispose();
+    second.dispose();
+  }
 });

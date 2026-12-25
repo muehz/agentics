@@ -233,3 +233,18 @@ test(
     }
   },
 );
+
+test("dirTree readDir orders non-ASCII and astral filenames by UTF-8 bytes rather than UTF-16 code units", () => {
+  const root = mkdtempSync(join(tmpdir(), "agentics-tree-order-"));
+  try {
+    const names = ["z.txt", "é.txt", "\ue000.txt", "\u{1f600}.txt"];
+    for (const name of names) writeFileSync(join(root, name), "x");
+    const tree = dirTree(root);
+    assert.deepEqual(
+      tree.readDir(".").map((entry) => entry.name),
+      ["z.txt", "é.txt", "\ue000.txt", "\u{1f600}.txt"],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

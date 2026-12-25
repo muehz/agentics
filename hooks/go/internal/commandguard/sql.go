@@ -40,7 +40,14 @@ type sqlCandidate struct {
 }
 
 func checkDestructiveSQL(fields normalizedFields, invocations []shellwords.Invocation, report reportFunc) {
-	for _, candidate := range sqlCandidates(fields, invocations) {
+	checkDestructiveSQLWithCache(fields, invocations, nil, report)
+}
+
+func checkDestructiveSQLWithCache(fields normalizedFields, invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
+	if fields.commandPresent && toolname.IsShell(fields.toolName) && cache != nil && cache.unionFlags&exeSQL == 0 {
+		return
+	}
+	for _, candidate := range sqlCandidatesWithCache(fields, invocations, cache) {
 		dialects := []sqlDialect{candidate.dialect}
 		if candidate.dialect == sqlUnknown {
 			// A structured SQL tool does not identify its database dialect. No
@@ -64,20 +71,36 @@ func checkDestructiveSQL(fields normalizedFields, invocations []shellwords.Invoc
 }
 
 func sqlCandidates(fields normalizedFields, invocations []shellwords.Invocation) []sqlCandidate {
+	return sqlCandidatesWithCache(fields, invocations, nil)
+}
+
+func sqlCandidatesWithCache(fields normalizedFields, invocations []shellwords.Invocation, cache *runCache) []sqlCandidate {
 	var out []sqlCandidate
 	if fields.commandPresent {
-		for _, inv := range invocations {
-			if len(inv.Words) == 0 {
-				continue
-			}
-			dialect := sqlDialect(strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text)))
-			switch dialect {
-			case sqlPostgres, sqlMySQL, sqlMariaDB, sqlServer, sqlSQLite:
-			default:
-				dialect = sqlUnknown
-			}
-			for _, text := range sqlArguments(inv) {
-				out = append(out, sqlCandidate{text, dialect})
+		if cache == nil || cache.unionFlags&exeSQL != 0 {
+			for idx, inv := range invocations {
+				if len(inv.Words) == 0 {
+					continue
+				}
+				var name string
+				if cache != nil {
+					meta := cache.meta[idx]
+					if meta.flags&exeSQL == 0 {
+						continue
+					}
+					name = meta.exe
+				} else {
+					name = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+				}
+				dialect := sqlDialect(name)
+				switch dialect {
+				case sqlPostgres, sqlMySQL, sqlMariaDB, sqlServer, sqlSQLite:
+				default:
+					dialect = sqlUnknown
+				}
+				for _, text := range sqlArgumentsWithExe(inv, name) {
+					out = append(out, sqlCandidate{text, dialect})
+				}
 			}
 		}
 		// Bash promotes its command and deliberately ignores sibling prose. Other
@@ -188,23 +211,29 @@ var (
 // written without an equals sign.
 var sqliteTwoValueOptions = map[string]bool{"-lookaside": true, "-pagecache": true}
 
-// sqlArguments reads the SQL operands of a client invocation from the
-// shared option walk.
 func sqlArguments(inv shellwords.Invocation) []string {
 	if !inv.Inspectable || len(inv.Words) < 2 || !inv.Words[0].Literal {
 		return nil
 	}
-	name := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	return sqlArgumentsWithExe(inv, strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text)))
+}
+
+// sqlArgumentsWithExe reads the SQL operands of a client invocation from the
+// shared option walk using its pre-normalized executable name.
+func sqlArgumentsWithExe(inv shellwords.Invocation, name string) []string {
+	if !inv.Inspectable || len(inv.Words) < 2 || !inv.Words[0].Literal {
+		return nil
+	}
+	client, ok := sqlClients[name]
+	if !ok {
+		return nil
+	}
 	words := inv.Words[1:]
 	for i, word := range words {
 		if isPosixCommentWord(word) {
 			words = words[:i]
 			break
 		}
-	}
-	client, ok := sqlClients[name]
-	if !ok {
-		return nil
 	}
 	return client(inv, words)
 }

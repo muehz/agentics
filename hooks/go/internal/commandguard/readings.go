@@ -12,8 +12,10 @@ import (
 type readings struct {
 	// texts are the threat bank's scan texts in the order the bank reads them:
 	// the scan text, then its continuation-joined form when that differs, then
-	// each inspected script's text.
-	texts []string
+	// each inspected script's text (or, in Run, scripts are carried separately
+	// in scriptTexts to avoid allocating script.Text+"\n").
+	texts       []string
+	scriptTexts []string
 
 	// scanBody is the text the redactor is built from, before the trailing
 	// newline the bank texts carry.
@@ -40,8 +42,11 @@ type readings struct {
 // Bash data view and the cat and tee strip. The PowerShell data view and its
 // proof are the inspection's. The context is unused: the inspection has
 // already read everything that needed it.
-func newReadings(_ context.Context, source scanSource, fields normalizedFields, in toolcall.Inspection) readings {
-	combined := fields.toolName + " " + source.text
+func newReadings(ctx context.Context, source scanSource, fields normalizedFields, in toolcall.Inspection) readings {
+	return newReadingsWithCache(ctx, source, fields, in, fields.toolName+" "+source.text, nil, true)
+}
+
+func newReadingsWithCache(_ context.Context, source scanSource, fields normalizedFields, in toolcall.Inspection, combined string, cache *runCache, appendScripts bool) readings {
 	dialect := fields.call.Execution().Dialect
 	parsed, policyParsed := in.Source, in.Policy
 	invocations := policyParsed.Invocations
@@ -50,10 +55,16 @@ func newReadings(_ context.Context, source scanSource, fields normalizedFields, 
 	// cat and tee strip still runs over a Bash call that has none.
 	bashData := bashDataDialect(fields.call)
 	var view shellwords.HeredocView
+	var pager lazyGitPager
 	proven := false
 	if bashData {
-		view = shellwords.QuotedHeredocView(fields.command)
-		proven = view.Complete && view.Reliable && fullInertInvocationProof(view.Text, parsed, emptyGitPager(fields.call))
+		if strings.Contains(fields.command, "<<") {
+			view = shellwords.QuotedHeredocView(fields.command)
+		} else {
+			view = shellwords.HeredocView{Text: fields.command, Complete: true, Reliable: true}
+		}
+		pager = lazyGitPager{call: fields.call}
+		proven = view.Complete && view.Reliable && fullInertInvocationProof(view.Text, parsed, &pager, cache)
 	}
 
 	// Both text scanners consume the same proven data view. PowerShell's
@@ -63,27 +74,23 @@ func newReadings(_ context.Context, source scanSource, fields normalizedFields, 
 	// available as evidence.
 	dataCommand, dataProven := in.DataView, in.DataProven
 	if dialect != shellwords.PowerShell {
-		dataCommand, dataProven = bashDataView(fields, parsed, view, proven)
+		dataCommand, dataProven = bashDataView(fields, parsed, view, proven, &pager, cache)
 	}
 	scanBody := combined
+	reusedCommitStrip := false
 	if dataProven {
-		if encoded, err := encodeCompact(map[string]string{"command": dataCommand}); err == nil {
-			scanBody = fields.toolName + " " + encoded
-		}
+		scanBody = fields.toolName + " " + encodeCompactCommand(dataCommand)
 	} else if bashData {
-		if stripped := stripHeredocsFor(combined, fields.command, invocations, proven); stripped != "" {
+		if stripped := stripHeredocsForWithCache(combined, fields.command, invocations, proven, cache); stripped != "" {
 			scanBody = stripped
 		}
+		reusedCommitStrip = !proven
 	}
 	scanText := scanBody + "\n"
-	redactor := shellwords.NewRedactor(parsed, fields.command, scanBody)
-
-	// scanLines almost always holds exactly one element: the scan body is
-	// the tool name plus a compact JSON document, so every newline inside the
-	// data is the two-character escape \n, not a newline byte. The one case
-	// that produces a second element is a tool name containing a newline,
-	// which the contract admits.
-	scanLines := strings.Split(scanBody, "\n")
+	var redactor *shellwords.Redactor
+	if appendScripts {
+		redactor = shellwords.NewRedactor(parsed, fields.command, scanBody)
+	}
 
 	// A second scan text with backslash-newline continuations joined, kept
 	// separate from the first so the join can never destroy a boundary
@@ -101,35 +108,54 @@ func newReadings(_ context.Context, source scanSource, fields normalizedFields, 
 	// The text rules see only the typed command, so each inspected script's text
 	// is scanned as well; otherwise a rule with no parsed counterpart would never
 	// fire on a command that runs from a script.
-	for _, script := range parsed.Scripts {
-		texts = append(texts, script.Text+"\n")
+	var scriptTexts []string
+	if len(parsed.Scripts) > 0 {
+		if appendScripts {
+			for _, script := range parsed.Scripts {
+				texts = append(texts, script.Text+"\n")
+			}
+		} else {
+			scriptTexts = make([]string, len(parsed.Scripts))
+			for i, script := range parsed.Scripts {
+				scriptTexts[i] = script.Text
+			}
+		}
 	}
 
 	gh := scanSource{
 		promotedCommand: source.promotedCommand,
 		text:            source.text,
 		command:         source.command,
-		lines:           scanLines,
 	}
-	if gh.promotedCommand {
-		if dataProven {
-			gh.command = dataCommand
-		} else {
-			// The gh rules read the command with only git commit message
-			// heredocs stripped; cat/tee bodies stay visible to them because
-			// text written to a file can be executed later in the same command.
-			ghCommand := gh.command
-			if bashData {
-				if commitOnly := stripHeredocsFor(combined, fields.command, invocations, false); commitOnly != combined {
-					ghCommand = ghCommandFromStripped(fields.toolName, commitOnly, ghCommand)
-				}
+	if !source.promotedCommand {
+		// scanLines almost always holds exactly one element: the scan body is
+		// the tool name plus a compact JSON document, so every newline inside
+		// the data is the two-character escape \n, not a newline byte.
+		gh.lines = strings.Split(scanBody, "\n")
+	} else if dataProven {
+		gh.command = dataCommand
+	} else {
+		// The gh rules read the command with only git commit message
+		// heredocs stripped; cat/tee bodies stay visible to them because
+		// text written to a file can be executed later in the same command.
+		ghCommand := gh.command
+		if bashData {
+			var commitOnly string
+			if reusedCommitStrip {
+				commitOnly = scanBody
+			} else {
+				commitOnly = stripHeredocsForWithCache(combined, fields.command, invocations, false, cache)
 			}
-			gh.command = blankedGhCommand(ghCommand, invocations, dialect)
+			if commitOnly != combined {
+				ghCommand = ghCommandFromStripped(fields.toolName, commitOnly, ghCommand)
+			}
 		}
+		gh.command = blankedGhCommand(ghCommand, invocations, dialect, cache)
 	}
 
 	return readings{
 		texts:       texts,
+		scriptTexts: scriptTexts,
 		scanBody:    scanBody,
 		redactor:    redactor,
 		gh:          gh,

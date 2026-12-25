@@ -254,7 +254,7 @@ func TestStaleLineUnrecordedEvidenceRunsNoSearch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the trace shows whether Git ran: %v", err)
 			}
-			if strings.Contains(string(body), "--show-prefix") {
+			if strings.Contains(string(body), "log -n 20") {
 				t.Fatalf("an approval with no recorded hash must not search history:\n%s", body)
 			}
 		})
@@ -764,7 +764,7 @@ func TestStalePointerSharedWithPlanReadiness(t *testing.T) {
 		t.Fatalf("missing comparison: %s", res.stdout)
 	}
 	body, err := os.ReadFile(trace)
-	if err != nil || strings.Count(string(body), "--show-prefix") != 1 {
+	if err != nil || strings.Count(string(body), "log -n 20") != 1 {
 		t.Fatalf("expected one history lookup: %v\n%s", err, body)
 	}
 }
@@ -990,7 +990,7 @@ func TestStalePointerSearchChangesNothingCommand(t *testing.T) {
 	res := statusCommandRun(t, repo, []string{"GIT_TRACE=" + trace}, "status", "--folder", folderX)
 	mustExit(t, res, 0, "status")
 	body, _ := os.ReadFile(trace)
-	if strings.Contains(string(body), "--show-prefix") {
+	if strings.Contains(string(body), "log -n 20") {
 		t.Fatalf("a current approval must not search history:\n%s", body)
 	}
 	writeFile(t, repo, folderX+"/spec.md", "v2\n")
@@ -1004,7 +1004,7 @@ func TestStalePointerSearchChangesNothingCommand(t *testing.T) {
 	}
 	res = statusCommandRun(t, repo, []string{"GIT_TRACE=" + trace}, "status", "--folder", folderX)
 	mustExit(t, res, 0, "status")
-	if body, _ = os.ReadFile(trace); !strings.Contains(string(body), "--show-prefix") {
+	if body, _ = os.ReadFile(trace); !strings.Contains(string(body), "log -n 20") {
 		t.Fatalf("a stale approval should search history:\n%s", body)
 	}
 	after, err := os.ReadFile(index)

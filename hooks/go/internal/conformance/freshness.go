@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"debug/buildinfo"
 	"encoding/hex"
@@ -8,15 +9,58 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strings"
+	"sync"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
 )
 
-var digestStampPattern = regexp.MustCompile(`agentics-src-[0-9a-f]{64}`)
+var digestStampPrefix = []byte("agentics-src-")
+
+const (
+	digestHexLen   = 64
+	digestStampLen = len("agentics-src-") + digestHexLen
+)
+
+// findDigestStamp locates the first "agentics-src-<64 lowercase hex>" stamp
+// in data and returns its [start, end] offsets, or (0, 0, false) when absent.
+// Scanning with bytes.Index leverages Go's SIMD substring search while keeping
+// the exact semantics of `agentics-src-[0-9a-f]{64}`.
+func findDigestStamp(data []byte) (start, end int, ok bool) {
+	offset := 0
+	for len(data)-offset >= digestStampLen {
+		idx := bytes.Index(data[offset:], digestStampPrefix)
+		if idx < 0 {
+			return 0, 0, false
+		}
+		pos := offset + idx
+		hexStart := pos + len(digestStampPrefix)
+		hexEnd := hexStart + digestHexLen
+		if hexEnd > len(data) {
+			return 0, 0, false
+		}
+		if isLowerHex64(data[hexStart:hexEnd]) {
+			return pos, hexEnd, true
+		}
+		// "agentics-src-" has no non-trivial prefix/suffix overlap, so no
+		// valid stamp can begin inside [pos+1, pos+len(digestStampPrefix)-1].
+		offset = hexStart
+	}
+	return 0, 0, false
+}
+
+func isLowerHex64(b []byte) bool {
+	if len(b) != digestHexLen {
+		return false
+	}
+	for _, c := range b {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
 
 // RunFreshness is the staleness guard for the committed hook binaries in
 // hooks/bin/ and the committed agx launcher bin/agx.exe. It is a PROVENANCE
@@ -57,6 +101,10 @@ func RunFreshness(repoRoot string) ([]Failure, error) {
 }
 
 func runFreshness(repoRoot string, sourceOnly bool) ([]Failure, error) {
+	return runFreshnessWithShared(repoRoot, sourceOnly, nil)
+}
+
+func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShared) ([]Failure, error) {
 	// The bin-launchers checks read only files, so they run first and their
 	// findings survive a source digest that cannot be computed.
 	failures := checkBinLaunchers(repoRoot, sourceOnly)
@@ -68,65 +116,137 @@ func runFreshness(repoRoot string, sourceOnly bool) ([]Failure, error) {
 
 	// The manifest is the anchor whether or not binaries are committed:
 	// run-hook.cmd verifies every download against it.
-	manifestFailures, manifest := manifestFindings(filepath.Join(repoRoot, "hooks", "SHA256SUMS"))
+	manifestFailures, manifest := manifestFindingsWithShared(filepath.Join(repoRoot, "hooks", "SHA256SUMS"), shared)
 	failures = append(failures, manifestFailures...)
 
 	if sourceOnly {
 		return failures, nil
 	}
 
+	// Read committed hook binaries and the launcher once each in parallel so
+	// stamp, buildinfo, and manifest hashing never reopen the same artifact.
+	type committedFile struct {
+		data []byte
+		err  error
+	}
+	nBin := len(hookbuild.ContractBinaries)
+	files := make([]committedFile, nBin+1)
+	var readWG sync.WaitGroup
+	for i, name := range hookbuild.ContractBinaries {
+		readWG.Add(1)
+		go func(i int, path string) {
+			defer readWG.Done()
+			data, err := os.ReadFile(path)
+			files[i] = committedFile{data: data, err: err}
+		}(i, filepath.Join(binDir, name))
+	}
+	launcherPath := filepath.Join(repoRoot, filepath.FromSlash(hookbuild.LauncherOutput))
+	readWG.Add(1)
+	go func() {
+		defer readWG.Done()
+		data, err := os.ReadFile(launcherPath)
+		files[nBin] = committedFile{data: data, err: err}
+	}()
+	readWG.Wait()
+
 	// The digest is computed once, on the first committed binary, so a
-	// checkout with none never needs a readable module.
+	// checkout with none never needs a readable module. Preserve the exact
+	// pre-provenance unreadable findings in contract order before returning
+	// any provenance error.
 	var digest, pin string
 	provenance := func() error {
 		if digest != "" {
 			return nil
 		}
-		d, err := hookprovenance.SourceDigest(hooksDir)
+		var d, p string
+		var err error
+		if shared != nil {
+			d, err = shared.sourceDigest()
+		} else {
+			d, err = hookprovenance.SourceDigest(hooksDir)
+		}
 		if err != nil {
 			return fmt.Errorf("freshness: could not compute the source digest: %w", err)
 		}
-		p, err := hookprovenance.PinnedToolchain(hooksDir)
+		if shared != nil {
+			p, err = shared.pinnedToolchain()
+		} else {
+			p, err = hookprovenance.PinnedToolchain(hooksDir)
+		}
 		if err != nil {
 			return fmt.Errorf("freshness: %w", err)
 		}
 		digest, pin = d, p
 		return nil
 	}
-	for _, name := range hookbuild.ContractBinaries {
-		rel := "hooks/bin/" + name
-		path := filepath.Join(binDir, name)
-		data, err := os.ReadFile(path)
-		if os.IsNotExist(err) {
+
+	perSlot := make([][]Failure, nBin+1)
+	var readable []int
+	for i, name := range hookbuild.ContractBinaries {
+		f := files[i]
+		if os.IsNotExist(f.err) {
 			// Not committed: the dispatcher fetches it and checks it against
 			// the manifest above.
 			continue
 		}
-		if err != nil {
-			failures = append(failures, Failure{Rule: "freshness-manifest", Path: rel, Message: fmt.Sprintf("unreadable: %v", err)})
+		if f.err != nil {
+			perSlot[i] = []Failure{{Rule: "freshness-manifest", Path: "hooks/bin/" + name, Message: fmt.Sprintf("unreadable: %v", f.err)}}
 			continue
 		}
 		if err := provenance(); err != nil {
+			for j := range i {
+				failures = append(failures, perSlot[j]...)
+			}
 			return failures, err
 		}
-		failures = append(failures, checkSourceStamp(rel, data, digest)...)
-		failures = append(failures, checkToolchainStamp(rel, path, pin)...)
-		// A missing entry is checkManifestRoster's finding; report it once.
-		if _, ok := manifest.Hash("bin/" + name); ok {
-			failures = append(failures, checkManifestEntry(name, data, manifest)...)
-		}
+		readable = append(readable, i)
 	}
-
 	// The launcher gets the source and toolchain verdicts but no manifest
 	// verdict: nothing downloads it, so hooks/SHA256SUMS does not list it. A
 	// missing or unreadable launcher is bin-launchers' finding.
-	launcherPath := filepath.Join(repoRoot, filepath.FromSlash(hookbuild.LauncherOutput))
-	if data, err := os.ReadFile(launcherPath); err == nil {
+	launcherReadable := files[nBin].err == nil
+	if launcherReadable {
 		if err := provenance(); err != nil {
+			for j := range nBin {
+				failures = append(failures, perSlot[j]...)
+			}
 			return failures, err
 		}
-		failures = append(failures, checkSourceStamp(hookbuild.LauncherOutput, data, digest)...)
-		failures = append(failures, checkToolchainStamp(hookbuild.LauncherOutput, launcherPath, pin)...)
+	}
+
+	var checkWG sync.WaitGroup
+	for _, i := range readable {
+		checkWG.Add(1)
+		go func(i int) {
+			defer checkWG.Done()
+			name := hookbuild.ContractBinaries[i]
+			rel := "hooks/bin/" + name
+			data := files[i].data
+			var found []Failure
+			found = append(found, checkSourceStamp(rel, data, digest)...)
+			found = append(found, checkToolchainStamp(rel, data, pin)...)
+			// A missing entry is checkManifestRoster's finding; report it once.
+			if _, ok := manifest.Hash("bin/" + name); ok {
+				found = append(found, checkManifestEntry(name, data, manifest)...)
+			}
+			perSlot[i] = found
+		}(i)
+	}
+	if launcherReadable {
+		checkWG.Add(1)
+		go func() {
+			defer checkWG.Done()
+			data := files[nBin].data
+			var found []Failure
+			found = append(found, checkSourceStamp(hookbuild.LauncherOutput, data, digest)...)
+			found = append(found, checkToolchainStamp(hookbuild.LauncherOutput, data, pin)...)
+			perSlot[nBin] = found
+		}()
+	}
+	checkWG.Wait()
+
+	for _, slot := range perSlot {
+		failures = append(failures, slot...)
 	}
 	return failures, nil
 }
@@ -138,7 +258,17 @@ func runFreshness(repoRoot string, sourceOnly bool) ([]Failure, error) {
 // Otherwise the roster findings come first, then one per faulted line in line
 // order, as the legacy reading reports them.
 func manifestFindings(path string) ([]Failure, hookprovenance.Manifest) {
-	manifest, err := hookprovenance.LoadManifest(path)
+	return manifestFindingsWithShared(path, nil)
+}
+
+func manifestFindingsWithShared(path string, shared *auditShared) ([]Failure, hookprovenance.Manifest) {
+	var manifest hookprovenance.Manifest
+	var err error
+	if shared != nil {
+		manifest, err = shared.loadManifest()
+	} else {
+		manifest, err = hookprovenance.LoadManifest(path)
+	}
 	if err == nil {
 		err = manifest.Unusable()
 	}
@@ -230,17 +360,18 @@ func checkManifestEntry(name string, data []byte, manifest hookprovenance.Manife
 // executing is what lets the guard verify the three platforms this host
 // cannot run.
 func checkSourceStamp(rel string, data []byte, digest string) []Failure {
-	embedded := digestStampPattern.Find(data)
-	if embedded == nil {
+	start, end, ok := findDigestStamp(data)
+	if !ok {
 		return []Failure{{
 			Rule: "freshness-no-digest", Path: rel,
 			Message: "embeds no source digest — it predates digest stamping; rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)",
 		}}
 	}
-	if string(embedded) != "agentics-src-"+digest {
+	hexPart := data[start+len(digestStampPrefix) : end]
+	if len(hexPart) != len(digest) || string(hexPart) != digest {
 		return []Failure{{
 			Rule: "freshness-stale-digest", Path: rel,
-			Message: fmt.Sprintf("STALE: embedded source digest %s does not match the checkout's %s — rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)", strings.TrimPrefix(string(embedded), "agentics-src-"), digest),
+			Message: fmt.Sprintf("STALE: embedded source digest %s does not match the checkout's %s — rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)", string(hexPart), digest),
 		}}
 	}
 	return nil
@@ -250,8 +381,8 @@ func checkSourceStamp(rel string, data []byte, digest string) []Failure {
 // go.mod pin. The recorded version is read from the binary's build info, not
 // from an -X stamp: the linker writes it itself, for every GOOS/GOARCH, and a
 // build flag cannot forge it.
-func checkToolchainStamp(rel, path, pin string) []Failure {
-	info, err := buildinfo.ReadFile(path)
+func checkToolchainStamp(rel string, data []byte, pin string) []Failure {
+	info, err := buildinfo.Read(bytes.NewReader(data))
 	if err != nil {
 		return []Failure{{
 			Rule: "freshness-no-toolchain", Path: rel,

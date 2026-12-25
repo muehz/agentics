@@ -221,3 +221,19 @@ test(
     assert.deepEqual(mismatches, []);
   },
 );
+
+test("unescaped string fast path and escape decoder handle controls, surrogate pairs, and lone surrogates", () => {
+  const sample = one(
+    '{"plain":"ascii_value","escaped":"a\\b\\f\\n\\r\\t\\"\\\\\\/\\u0041\\ud83d\\ude00\\ud800x\\udc00z","Key":"folded"}',
+  );
+  assert.equal(structField(sample, "plain")?.value, "ascii_value");
+  assert.equal(
+    structField(sample, "escaped")?.value,
+    'a\b\f\n\r\t"\\/A😀\ufffdx\ufffdz',
+  );
+  assert.equal(structField(sample, "key")?.value, "folded");
+  assert.equal(
+    decodeStruct(sample, { plain: "string", key: "string" }).key,
+    "folded",
+  );
+});

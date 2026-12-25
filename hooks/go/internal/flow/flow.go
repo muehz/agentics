@@ -4,6 +4,8 @@ package flow
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -14,6 +16,11 @@ func Run(args []string, dir string, getenv func(string) string, now func() time.
 	return p.run(args, map[string]command{"log": p.log, "status": p.status, "where": p.where, "bind": p.bind, "path": p.path, "audit": p.audit})
 }
 
+type cachedStateFile struct {
+	body []byte
+	rows []stateRow
+}
+
 type program struct {
 	dir            string
 	getenv         func(string) string
@@ -22,6 +29,44 @@ type program struct {
 	// repo holds the Git facts of dir, asked once for the whole command,
 	// including the log that bind runs.
 	repo *repoView
+	// stateCache caches read state.tsv bodies and parsed rows for the lifetime
+	// of one command invocation, invalidated when appendState writes a file.
+	stateCache map[string]cachedStateFile
+	// notClosedByMerge records repository-relative committed folders that
+	// openSet already checked against the default-branch tip and found open, so
+	// bind need not fetch the tip copy again.
+	notClosedByMerge map[string]bool
+}
+
+func (p *program) readStateCached(path string) (cachedStateFile, bool) {
+	key := filepath.Clean(path)
+	if p.stateCache != nil {
+		if entry, ok := p.stateCache[key]; ok {
+			return entry, true
+		}
+	}
+	countStateRead(path)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return cachedStateFile{}, false
+	}
+	entry := cachedStateFile{body: body, rows: parseRows(body, nil)}
+	if p.stateCache == nil {
+		p.stateCache = make(map[string]cachedStateFile)
+	}
+	p.stateCache[key] = entry
+	return entry, true
+}
+
+func (p *program) cachedRows(path string) []stateRow {
+	entry, _ := p.readStateCached(path)
+	return entry.rows
+}
+
+func (p *program) invalidateState(path string) {
+	if p.stateCache != nil {
+		delete(p.stateCache, filepath.Clean(path))
+	}
 }
 
 type command func([]string) int

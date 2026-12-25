@@ -530,3 +530,38 @@ test("Claude may run workspace cases on Windows only with a container image", ()
     null,
   );
 });
+
+test("docker info rootless check is memoized per (run, host) and does not cache failed probes", async () => {
+  let infoCalls = 0;
+  let infoCode = 0;
+  const run: Docker = async (args) => {
+    if (args[0] === "info") {
+      infoCalls++;
+      return { code: infoCode, output: "[name=seccomp]" };
+    }
+    return { code: 0, output: "" };
+  };
+  await startWorkspaceContainer("img", "/tmp/r", run, linuxUser);
+  await containerCommandRunner(
+    "img",
+    run,
+    linuxUser,
+  )({ repoDir: "/tmp/c", baseCommit: "a", command: "true" });
+  assert.equal(infoCalls, 1);
+
+  // Non-zero docker info must not poison the memoized cache.
+  let retryCalls = 0;
+  const flakyRun: Docker = async (args) => {
+    if (args[0] === "info") {
+      retryCalls++;
+      return retryCalls === 1
+        ? { code: 1, output: "daemon unavailable" }
+        : { code: 0, output: "[name=rootless]" };
+    }
+    return { code: 0, output: "" };
+  };
+  await startWorkspaceContainer("img", "/tmp/r", flakyRun, linuxUser);
+  await startWorkspaceContainer("img", "/tmp/r", flakyRun, linuxUser);
+  await startWorkspaceContainer("img", "/tmp/r", flakyRun, linuxUser);
+  assert.equal(retryCalls, 2);
+});

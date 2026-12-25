@@ -153,6 +153,8 @@ export function assertRemoteHasContainer(
   }
 }
 
+const maxNestedFixtureDepth = 16;
+
 async function readRegularTree(
   root: Root,
   basePrefix: string,
@@ -162,21 +164,29 @@ async function readRegularTree(
   skipRootNames: ReadonlySet<string>,
   context: string,
 ): Promise<void> {
-  const walk = async (rel: string): Promise<void> => {
-    const entries = [...(await root.readDir(rel))].sort((a, b) =>
+  const walk = async (
+    dirRoot: Root,
+    relPrefix: string,
+    relInRoot: string,
+    depth: number,
+  ): Promise<void> => {
+    const entries = [...(await dirRoot.readDir(relInRoot))].sort((a, b) =>
       compareBytes(a.name, b.name),
     );
     for (const entry of entries) {
-      const full = rel === "." ? entry.name : `${rel}/${entry.name}`;
+      const full =
+        relPrefix === "." ? entry.name : `${relPrefix}/${entry.name}`;
+      const entryRel =
+        relInRoot === "." ? entry.name : `${relInRoot}/${entry.name}`;
       const relativeToBase =
         basePrefix === "."
           ? full
           : full.startsWith(basePrefix + "/")
             ? full.slice(basePrefix.length + 1)
             : full;
-      if (rel === basePrefix && skipRootNames.has(entry.name)) continue;
+      if (relPrefix === basePrefix && skipRootNames.has(entry.name)) continue;
 
-      const info = await root.lstat(full);
+      const info = await dirRoot.lstat(entryRel);
       if (info.isSymbolicLink()) {
         throw new WorkspaceContainmentError(
           `${context}: fixture contains symlink ${quoteDiagnostic(relativeToBase)}`,
@@ -195,7 +205,16 @@ async function readRegularTree(
         );
       }
       if (info.isDirectory()) {
-        await walk(full);
+        if (dirRoot.openRoot && depth < maxNestedFixtureDepth) {
+          const subRoot = await dirRoot.openRoot(entryRel);
+          try {
+            await walk(subRoot, full, ".", depth + 1);
+          } finally {
+            await subRoot.close();
+          }
+        } else {
+          await walk(dirRoot, full, entryRel, depth + 1);
+        }
         continue;
       }
       if (!info.isFile()) {
@@ -210,7 +229,7 @@ async function readRegularTree(
           `${context}: fixture exceeds ${maxWorkspaceFiles}-file limit`,
         );
       }
-      const handle = await root.open(full);
+      const handle = await dirRoot.open(entryRel);
       let executable = false;
       try {
         if (process.platform !== "win32") {
@@ -236,7 +255,16 @@ async function readRegularTree(
       if (executable) executableFiles.add(relativeToBase);
     }
   };
-  await walk(basePrefix);
+  if (basePrefix !== "." && root.openRoot) {
+    const baseRoot = await root.openRoot(basePrefix);
+    try {
+      await walk(baseRoot, basePrefix, ".", 1);
+    } finally {
+      await baseRoot.close();
+    }
+  } else {
+    await walk(root, basePrefix, basePrefix, 0);
+  }
 }
 
 /**

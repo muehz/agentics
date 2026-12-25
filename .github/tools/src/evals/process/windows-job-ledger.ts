@@ -5,6 +5,7 @@ import { WindowsNativeError } from "./windows-native.ts";
 const BATCH_SIZE = 64;
 const MAX_MEMBERS = 4096;
 const POLL_INTERVAL_MS = 25;
+const POLL_BACKOFF_MS = [1, 2, 5, 10, 25] as const;
 const NEW_PROCESS = 6;
 const PID_HEADER_BYTES = 8;
 const PID_SLOT_BYTES = 8;
@@ -85,6 +86,7 @@ export class WindowsJobLedger {
   readonly #port: bigint;
   readonly #clock: () => number;
   readonly #sleep: (ms: number) => Promise<void>;
+  readonly #useBackoff: boolean;
   readonly #members: Member[] = [];
   readonly #byPid = new Map<bigint, Member[]>();
   readonly #failures: Error[] = [];
@@ -101,6 +103,8 @@ export class WindowsJobLedger {
     this.#port = options.port;
     this.#clock = options.clock ?? (() => performance.now());
     this.#sleep = options.sleep ?? delay;
+    this.#useBackoff =
+      options.clock === undefined && options.sleep === undefined;
   }
 
   /** Seed the ledger with the verified, borrowed launcher handle. */
@@ -157,6 +161,7 @@ export class WindowsJobLedger {
     };
     try {
       reportPending();
+      let pollStep = 0;
       for (;;) {
         this.#ensureOpen();
         this.#remaining(deadlineMs);
@@ -175,9 +180,10 @@ export class WindowsJobLedger {
           }
         }
         reportPending();
-        await this.#sleep(
-          Math.min(POLL_INTERVAL_MS, this.#remaining(deadlineMs)),
-        );
+        const pollMs = this.#useBackoff
+          ? POLL_BACKOFF_MS[Math.min(pollStep++, POLL_BACKOFF_MS.length - 1)]!
+          : POLL_INTERVAL_MS;
+        await this.#sleep(Math.min(pollMs, this.#remaining(deadlineMs)));
       }
     } catch (cause) {
       const deadline = cause instanceof CompletionDeadline;

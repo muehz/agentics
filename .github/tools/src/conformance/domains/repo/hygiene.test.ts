@@ -19,6 +19,8 @@ import {
   hygieneWalk,
   invisibleUnicode,
   readText,
+  readTextAsync,
+  runHygieneWalk,
 } from "./hygiene.ts";
 import { type Tracked } from "./walk.ts";
 import { canSymlink, removeTree, SYMLINK_SKIP } from "../../testing/host.ts";
@@ -514,4 +516,210 @@ test("an untracked conflict block outside the skipped directories is still scann
       failures: blockAt("docs/x.md"),
     });
   });
+});
+
+test("CANDIDATE single character class matches every code point in all 13 invisible ranges and rejects immediate neighbors", () => {
+  const ranges: ReadonlyArray<readonly [number, number]> = [
+    [0x061c, 0x061c],
+    [0x115f, 0x1160],
+    [0x180e, 0x180e],
+    [0x200b, 0x200d],
+    [0x200e, 0x200f],
+    [0x202a, 0x202e],
+    [0x2060, 0x2064],
+    [0x2066, 0x2069],
+    [0x3164, 0x3164],
+    [0xfe00, 0xfe0f],
+    [0xfeff, 0xfeff],
+    [0xe0000, 0xe007f],
+    [0xe0100, 0xe01ef],
+  ];
+  const inRange = new Set<number>();
+  for (const [lo, hi] of ranges) {
+    for (let point = lo; point <= hi; point += 1) {
+      inRange.add(point);
+      const found = invisibleUnicode("x.md", `a${cp(point)}b\n`);
+      assert.equal(
+        found.length,
+        1,
+        `U+${point.toString(16).toUpperCase()} should be flagged`,
+      );
+    }
+  }
+  for (const [lo, hi] of ranges) {
+    for (const neighbor of [lo - 1, hi + 1]) {
+      if (inRange.has(neighbor)) continue;
+      const found = invisibleUnicode("x.md", `a${cp(neighbor)}b\n`);
+      assert.deepEqual(
+        found,
+        [],
+        `U+${neighbor.toString(16).toUpperCase()} outside range should not be flagged`,
+      );
+    }
+  }
+});
+
+test("readText and readTextAsync agree across empty, 8000-byte NUL boundary, 64 KB buffer edge, and multi-chunk files", async () => {
+  await withRepoRepo(async (root) => {
+    const cases: Array<[string, Buffer, boolean]> = [
+      ["empty.txt", Buffer.alloc(0), false],
+      ["small.txt", Buffer.from("hello\nworld\n", "utf8"), false],
+      [
+        "nul-7999.bin",
+        (() => {
+          const b = Buffer.alloc(8001, 0x61);
+          b[7999] = 0;
+          return b;
+        })(),
+        true,
+      ],
+      [
+        "nul-8000.txt",
+        (() => {
+          const b = Buffer.alloc(8001, 0x61);
+          b[8000] = 0;
+          return b;
+        })(),
+        false,
+      ],
+      ["buf-minus-1.txt", Buffer.alloc(65535, 0x62), false],
+      ["buf-exact.txt", Buffer.alloc(65536, 0x63), false],
+      ["buf-plus-1.txt", Buffer.alloc(65537, 0x64), false],
+      [
+        "multi-chunk.txt",
+        Buffer.concat([
+          Buffer.alloc(140_000, 0x65),
+          Buffer.from("\n<<<<<<< HEAD\n"),
+        ]),
+        false,
+      ],
+    ];
+    for (const [name, data, expectBinary] of cases) {
+      writeBytes(root, name, data);
+      const full = path.join(root, name);
+      const syncOut = readText(full);
+      const asyncOut = await readTextAsync(full);
+      assert.equal(syncOut, asyncOut, name);
+      if (expectBinary) {
+        assert.equal(syncOut, undefined, name);
+      } else {
+        assert.equal(syncOut, data.toString("utf8"), name);
+      }
+    }
+  });
+});
+
+test("invisibleUnicode handles astral symbols before U+FE0F, mixed valid/invalid selectors, and CRLF line numbers", () => {
+  const fe0f = cp(0xfe0f);
+  const astralSymbol = cp(0x1f6e0); // HAMMER AND WRENCH (category So, surrogate pair in UTF-16)
+  const bmpSymbol = cp(0x26a0); // WARNING SIGN (category So)
+  const text = [
+    `prefix ${astralSymbol}${fe0f} and ${bmpSymbol}${fe0f} ok`,
+    `second ${astralSymbol}${fe0f}${fe0f} bad`,
+    `third ${cp(0x200b)} then ${astralSymbol}${fe0f} then ${cp(0xe0041)}`,
+    `${fe0f} at line start`,
+  ].join("\r\n");
+  assert.deepEqual(
+    invisibleUnicode("mix.md", text).map((f) => f.message),
+    [
+      message(2, "FE0F", "variation selector"),
+      message(3, "200B", "zero-width character", " and 1 more"),
+      message(4, "FE0F", "variation selector"),
+    ],
+  );
+});
+
+test("invisibleUnicode scans long lines with many invisible candidates linearly and tracks line numbers accurately", () => {
+  const exemptRuns = `${cp(0x26a0, 0xfe0f)} `.repeat(10_000);
+  const flaggedLine = `start ${cp(0x200b).repeat(5_000)} ${"x".repeat(50_000)}`;
+  const trailingLine = `${"y".repeat(50_000)}${cp(0x200d)}${cp(0x200e)}`;
+  const text = `${exemptRuns}\n${flaggedLine}\n\n${trailingLine}`;
+  assert.deepEqual(
+    invisibleUnicode("long.md", text).map((f) => f.message),
+    [
+      message(2, "200B", "zero-width character", " and 4999 more"),
+      message(4, "200D", "zero-width character", " and 1 more"),
+    ],
+  );
+  // Single long line with no trailing newline at all.
+  assert.deepEqual(
+    invisibleUnicode("one-line.md", flaggedLine).map((f) => f.message),
+    [message(1, "200B", "zero-width character", " and 4999 more")],
+  );
+});
+
+test("runHygieneWalk reports an earlier prefix read failure ahead of a later directory traversal failure", async () => {
+  const walkErr = new RepoFileError("unreadable", "z");
+  const shared = new Map<string, { text: string; bytes: number }>();
+
+  // Case 1: earlier a.md fails to read and later z/ fails to list -> a.md wins.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, shared, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          visit({ absolute: "/repo/b.md", rel: "b.md", name: "b.md" });
+          throw walkErr;
+        },
+        async readAsync(file) {
+          if (file === "/repo/a.md")
+            throw Object.assign(new Error("EACCES: open"), {
+              code: "EACCES",
+            });
+          return { text: "ok\n", bytes: 3 };
+        },
+      }),
+    (error) =>
+      error instanceof RepoFileError &&
+      error.kind === "unreadable" &&
+      error.message === "a.md: EACCES",
+  );
+  assert.equal(shared.size, 0);
+
+  // Case 2: prefix reads succeed and later z/ fails to list -> z/ error is reported.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, shared, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          throw walkErr;
+        },
+        async readAsync() {
+          return { text: "ok\n", bytes: 3 };
+        },
+      }),
+    (error) => error === walkErr,
+  );
+  assert.equal(shared.size, 0);
+
+  // Case 3: walk throws immediately with an empty prefix -> walk error is reported.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, undefined, {
+        walk() {
+          throw walkErr;
+        },
+      }),
+    (error) => error === walkErr,
+  );
+
+  // Case 4: earlier a.md rejects slower than later b.md -> a.md still wins.
+  await assert.rejects(
+    () =>
+      runHygieneWalk("/repo", NONE, undefined, undefined, {
+        walk(_root, _tracked, _mode, visit) {
+          visit({ absolute: "/repo/a.md", rel: "a.md", name: "a.md" });
+          visit({ absolute: "/repo/b.md", rel: "b.md", name: "b.md" });
+        },
+        async readAsync(file) {
+          if (file === "/repo/a.md") {
+            await new Promise((resolve) => setTimeout(resolve, 25));
+            throw Object.assign(new Error("EACCES: a"), { code: "EACCES" });
+          }
+          throw Object.assign(new Error("EACCES: b"), { code: "EACCES" });
+        },
+      }),
+    (error) =>
+      error instanceof RepoFileError && error.message === "a.md: EACCES",
+  );
 });

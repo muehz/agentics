@@ -14,6 +14,7 @@ import {
   captureDigest,
   computeDigest,
   computeRootDigest,
+  createRootDigestCache,
   digestMembership,
   digestProtectedPaths,
 } from "./digest.ts";
@@ -860,4 +861,103 @@ test("negative: cross-skill and external links do not affect the digest while re
   // Editing an owned file outside references/ still invalidates the digest.
   sandbox.write("skills/a/scripts/run.sh", "echo v2\n");
   assert.notEqual(computeRootDigest(sandbox.root, "a"), before);
+});
+
+test("createRootDigestCache matches computeRootDigest across LF, CRLF, lone-CR, and subject inputs", (t) => {
+  const s = createSandbox();
+  t.after(() => s.dispose());
+  s.write("skills/lf/SKILL.md", "No carriage returns here\n");
+  s.write(".github/evals/skills/lf.md", "## happy\n");
+  s.write("skills/crlf/SKILL.md", "Line 1\r\n\r\nLine 2\r\r\nEnd\r");
+  s.write("skills/crlf/references/ref.md", "Ref\r\n");
+  s.write(".github/evals/skills/crlf.md", "## happy\r\n");
+  s.write(".github/evals/skills/subjects/crlf.md", "%% scenario happy\n");
+
+  const cache = createRootDigestCache(s.root);
+  for (const name of ["lf", "crlf"]) {
+    assert.equal(
+      cache.computeDigest(name),
+      computeRootDigest(s.root, name),
+      name,
+    );
+  }
+  assert.equal(
+    cache.cachedFile(".github/evals/skills/lf.md")?.toString("utf8"),
+    "## happy\n",
+  );
+  assert.equal(cache.cachedFile("skills/nonexistent/SKILL.md"), undefined);
+});
+
+test("negative: standalone computeDigest catches duplicate dir entries, late leaf swaps, and late parent swaps", () => {
+  const base = treeFromFiles([
+    { path: "skills/a/SKILL.md", data: "[guide](docs/guide.md)\n" },
+    { path: "skills/a/docs/guide.md", data: "guide\n" },
+    { path: ".github/evals/skills/a.md", data: "bank\n" },
+  ]);
+  const duplicateDir: Tree = {
+    ...base,
+    readDir(rel) {
+      const entries = base.readDir(rel);
+      if (rel === "skills/a")
+        return [...entries, { name: "SKILL.md", kind: "file" }];
+      return entries;
+    },
+  };
+  assert.throws(() => computeDigest(duplicateDir, "a"), /ambiguous case alias/);
+
+  let skillChecks = 0;
+  const lateLink: Tree = {
+    ...base,
+    lstat(rel) {
+      if (rel === "skills/a/SKILL.md" && ++skillChecks >= 2)
+        return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateLink, "a"),
+    /skills\/a\/SKILL\.md: symlinks are not supported/,
+  );
+
+  let fixedRead = false;
+  let guideRead = false;
+  const lateParentAfterFixed: Tree = {
+    ...base,
+    lstat(rel) {
+      if (rel === "skills/a" && fixedRead) return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+    readFile(rel) {
+      if (rel === "skills/a/SKILL.md") fixedRead = true;
+      if (rel === "skills/a/docs/guide.md") guideRead = true;
+      return base.readFile(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateParentAfterFixed, "a"),
+    /skills\/a: symlinks are not supported/,
+  );
+  assert.equal(guideRead, false);
+
+  let parentChecks = 0;
+  let guideReadLate = false;
+  const lateParentBeforeGuide: Tree = {
+    ...base,
+    lstat(rel) {
+      // Checks 1 & 2 are fixed-file and guidance-root lookups of SKILL.md;
+      // check 3 is the guidance lookup of skills/a/docs/guide.md.
+      if (rel === "skills/a" && ++parentChecks >= 3)
+        return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+    readFile(rel) {
+      if (rel === "skills/a/docs/guide.md") guideReadLate = true;
+      return base.readFile(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateParentBeforeGuide, "a"),
+    /skills\/a: symlinks are not supported/,
+  );
+  assert.equal(guideReadLate, false);
 });

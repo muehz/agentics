@@ -103,6 +103,10 @@ func alternateGitConfigName(name string, windows bool) bool {
 // be copied by any finding's diagnostic match. This is output provenance only:
 // it grants no data exemption and never changes the source seen by policy.
 func gitConfigurationDiagnosticSource(ctx context.Context, parsed shellwords.Result) bool {
+	return gitConfigurationDiagnosticSourceWithCache(ctx, parsed, nil)
+}
+
+func gitConfigurationDiagnosticSourceWithCache(ctx context.Context, parsed shellwords.Result, cache *runCache) bool {
 	relevantName := func(name string) bool {
 		return alternateGitConfigName(name, runtime.GOOS == "windows") || strings.EqualFold(name, "GIT_CONFIG_PARAMETERS") || powerShellKeyEnvironment(name)
 	}
@@ -129,7 +133,8 @@ func gitConfigurationDiagnosticSource(ctx context.Context, parsed shellwords.Res
 			return true
 		}
 	}
-	for _, inv := range parsed.Invocations {
+	useCache := cache != nil && sameInvocationSlice(parsed.Invocations, cache.invocations)
+	for idx, inv := range parsed.Invocations {
 		if ctx.Err() != nil {
 			return true
 		}
@@ -151,7 +156,13 @@ func gitConfigurationDiagnosticSource(ctx context.Context, parsed shellwords.Res
 		if !head.Literal {
 			continue
 		}
-		switch strings.ToLower(shellwords.ExecutableName(head.Text)) {
+		var exe string
+		if useCache {
+			exe = cache.meta[idx].exe
+		} else {
+			exe = strings.ToLower(shellwords.ExecutableName(head.Text))
+		}
+		switch exe {
 		case "env", "export", "declare", "typeset":
 			// Failed env unwrapping retains argument words rather than lifted
 			// assignments. Their explicit names still establish output privacy,
@@ -175,7 +186,13 @@ func gitConfigurationDiagnosticSource(ctx context.Context, parsed shellwords.Res
 				}
 			}
 		case "git":
-			if gitLineIsPrivate(ctx, argv.ReadGit(inv.Words[1:])) {
+			var g argv.Git
+			if useCache {
+				g, _ = cache.readGit(idx)
+			} else if len(inv.Words) >= 2 {
+				g = argv.ReadGit(inv.Words[1:])
+			}
+			if gitLineIsPrivate(ctx, g) {
 				return true
 			}
 		}
@@ -310,7 +327,7 @@ func hooksPathAssignment(ctx context.Context, inv shellwords.Invocation) gitHook
 	if len(inv.Words) > 0 {
 		head := inv.Words[0].Text
 		switch {
-		case strings.EqualFold(head, "export") || strings.EqualFold(head, "declare") || strings.EqualFold(head, "typeset"):
+		case isEnvironmentDeclaration(head):
 			candidates = append(candidates, inv.Words[1:]...)
 			for _, word := range inv.Words[1:] {
 				if alternateGitConfigName(word.Text, runtime.GOOS == "windows") {
@@ -350,6 +367,14 @@ func hooksPathAssignment(ctx context.Context, inv shellwords.Invocation) gitHook
 		}
 	}
 	return preferGitIssue(issue, hooksPathCandidate(candidates))
+}
+
+// isEnvironmentDeclaration reports a head whose arguments hooksPathAssignment
+// reads as assignments. runCache asks the same question before it skips an
+// invocation: EqualFold also accepts U+017F for "s", which ToLower leaves as it
+// is, so a lower-cased name cannot answer it.
+func isEnvironmentDeclaration(head string) bool {
+	return strings.EqualFold(head, "export") || strings.EqualFold(head, "declare") || strings.EqualFold(head, "typeset")
 }
 
 func posixEnvironmentReset(inv shellwords.Invocation) gitHookIssue {

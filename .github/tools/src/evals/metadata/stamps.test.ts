@@ -489,3 +489,40 @@ test("negative: compareStamps ignores edits to another linked skill", () => {
     head.dispose();
   }
 });
+
+test("batched stampReportBetween across multiple skills with owned guidance matches compareStamps", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    for (const [rel, data] of Object.entries(
+      files({ alpha: "not-run", beta: "not-run", gamma: "passing" }),
+    ))
+      s.write(rel, data);
+    s.write("skills/alpha/SKILL.md", "[g](guides/g1.md)\n");
+    s.write("skills/alpha/guides/g1.md", "[g2](g2.md)\n");
+    s.write("skills/alpha/guides/g2.md", "depth 2 v1\n");
+    s.write("skills/beta/references/r.md", "ref v1\n");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = committedBytes(s, ["rev-parse", "HEAD"]).toString().trim();
+
+    s.write("skills/alpha/guides/g2.md", "depth 2 v2\n");
+    s.write(
+      ".github/evals/skills.yaml",
+      record({ alpha: "not-run", beta: "not-run", gamma: "not-run" }),
+    );
+    s.commitAll("head", "2026-01-02T00:00:00Z");
+    const head = committedBytes(s, ["rev-parse", "HEAD"]).toString().trim();
+
+    const batched = stampReportBetween(s.root, base, head).report;
+    const unbatched = compareStamps(load(s.root, base), load(s.root, head));
+    assert.deepEqual(batched, unbatched);
+    assert.deepEqual(batched.reset, [
+      { path: "skills/gamma/SKILL.md", from: "passing", to: "not-run" },
+    ]);
+    assert.deepEqual(batched.changed, [
+      { path: "skills/alpha/SKILL.md", from: "not-run", to: "not-run" },
+    ]);
+  } finally {
+    s.dispose();
+  }
+});

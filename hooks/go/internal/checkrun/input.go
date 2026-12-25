@@ -1,9 +1,12 @@
 package checkrun
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookspec"
 )
@@ -17,15 +20,78 @@ var errPayloadTooLarge = errors.New("hook payload exceeds 64 MiB limit")
 // readPayload reads the whole payload, refusing one over maxPayloadBytes. It
 // reads one byte past the bound so an exact-size payload still passes.
 func readPayload(reader io.Reader) ([]byte, error) {
-	limited := &io.LimitedReader{R: reader, N: maxPayloadBytes + 1}
-	payload, err := io.ReadAll(limited)
+	// Pre-size in-memory readers in one exact allocation instead of io.ReadAll's
+	// 512 B doubling loop.
+	switch r := reader.(type) {
+	case *bytes.Reader:
+		return readExactSized(r, r.Len())
+	case *strings.Reader:
+		return readExactSized(r, r.Len())
+	case *bytes.Buffer:
+		return readExactSized(r, r.Len())
+	}
+
+	const maxInitialAlloc = 1 << 20
+	initCap := 4096
+	if f, ok := reader.(*os.File); ok {
+		if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+			size := info.Size()
+			if off, err := f.Seek(0, io.SeekCurrent); err == nil && off >= 0 && off <= size {
+				size -= off
+			}
+			if size > 0 {
+				want := size + 1
+				if want > maxInitialAlloc {
+					want = maxInitialAlloc
+				}
+				initCap = int(want)
+			}
+		}
+	}
+
+	limit := int(maxPayloadBytes) + 1
+	buf := make([]byte, 0, initCap)
+	for {
+		if len(buf) == cap(buf) {
+			nextCap := cap(buf) * 2
+			if nextCap > limit {
+				nextCap = limit
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		end := cap(buf)
+		if end > limit {
+			end = limit
+		}
+		n, err := reader.Read(buf[len(buf):end])
+		buf = buf[:len(buf)+n]
+		if int64(len(buf)) > maxPayloadBytes {
+			return nil, errPayloadTooLarge
+		}
+		if err != nil {
+			if err == io.EOF {
+				return buf, nil
+			}
+			return nil, err
+		}
+	}
+}
+
+func readExactSized(r io.Reader, n int) ([]byte, error) {
+	if int64(n) > maxPayloadBytes {
+		return nil, errPayloadTooLarge
+	}
+	if n == 0 {
+		return []byte{}, nil
+	}
+	buf := make([]byte, n)
+	_, err := io.ReadFull(r, buf)
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(payload)) > maxPayloadBytes {
-		return nil, errPayloadTooLarge
-	}
-	return payload, nil
+	return buf, nil
 }
 
 // eventInput is what the input goroutine hands back.

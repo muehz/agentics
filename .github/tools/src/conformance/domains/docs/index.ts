@@ -58,7 +58,7 @@ export async function run(
   const areas: Array<() => AuditResult> = [
     () => rosterCountRules(repoRoot),
     () => ledgerRules(repoRoot, maxAge, now()),
-    () => modelIdRules(repoRoot),
+    () => modelIdRules(repoRoot, options.sharedFiles),
   ];
   const failures: Failure[] = [];
   for (const area of areas) {

@@ -11,6 +11,7 @@ import {
   selectedScorecards,
   type ConfigurationComparison,
 } from "../results/comparison.ts";
+import { cachedReadRoot } from "../packet/batch-write.ts";
 import { criteriaForAsset } from "../results/scorecard.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import {
@@ -33,6 +34,7 @@ import {
 import {
   configurationRoot,
   validateConfigurationManifest,
+  validateConfigurationManifestWithRoot,
   type AssessmentHooks,
 } from "./assessment.ts";
 import {
@@ -238,6 +240,44 @@ export function loadAggregateRunForReport(
 }
 
 /**
+ * Loads available retained evidence for a report using a caller-owned already
+ * opened & vetted `Root`, sharing its read cache across manifest assessment
+ * and card loading without opening or closing a duplicate root.
+ */
+export function loadAggregateRunForReportWithRoot(
+  reader: AggregateRunHooks,
+  results: string,
+  scenarios: readonly string[] | null,
+  providers: readonly string[] | null,
+  explicitScenarios: boolean,
+  explicitProviders: boolean,
+  openRun: Root,
+  manifest?: RetainedManifestRead,
+): Promise<AggregateRunResult> {
+  const r: AggregateRun = {
+    Scenarios: scenarios === null ? null : [...scenarios],
+    Providers: providers === null ? null : [...providers],
+    Manifest: null,
+    Current: emptyLeaf(),
+    Controls: {},
+    Comparisons: null,
+    CardLoadingStarted: false,
+  };
+  return load(
+    reader,
+    cachedReadRoot(openRun),
+    results,
+    r,
+    explicitScenarios,
+    explicitProviders,
+    true,
+    hostEnvironment,
+    manifest,
+    undefined,
+  );
+}
+
+/**
  * Supports historical reports that retain missing captured inputs. Without a
  * manifest the run is a single legacy configuration. With one, the manifest
  * supplies any selection the caller did not give explicitly, and an explicit
@@ -266,13 +306,14 @@ export async function loadAggregateRunWithOptions(
     Comparisons: null,
     CardLoadingStarted: false,
   };
-  let root: Root;
+  let rawRoot: Root;
   try {
     environment.checkRoot(results);
-    root = await environment.openRoot(results);
+    rawRoot = await environment.openRoot(results);
   } catch (cause) {
     return stopped(r, cause);
   }
+  const root = cachedReadRoot(rawRoot);
   try {
     return await load(
       reader,
@@ -288,7 +329,7 @@ export async function loadAggregateRunWithOptions(
     );
   } finally {
     try {
-      await root.close();
+      await rawRoot.close();
     } catch {
       // A close failure on a read-only root does not affect the result.
     }
@@ -375,12 +416,21 @@ async function load(
     );
   }
   try {
-    await environment.validateManifest(
-      reader,
-      results,
-      m,
-      tolerateMissingInputs,
-    );
+    if (environment === hostEnvironment) {
+      await validateConfigurationManifestWithRoot(
+        reader,
+        m,
+        tolerateMissingInputs,
+        root,
+      );
+    } else {
+      await environment.validateManifest(
+        reader,
+        results,
+        m,
+        tolerateMissingInputs,
+      );
+    }
   } catch (cause) {
     validationError = cause;
   }

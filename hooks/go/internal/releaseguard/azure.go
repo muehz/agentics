@@ -16,8 +16,11 @@ var azureGlobalOptionRows = optionRows(
 var azureGlobalGrammar = argv.NewSpec(azureGlobalOptionRows...).With(argv.FoldNames)
 
 func matchAzure(inv shellwords.Invocation) (deployShape, bool, error) {
-	if inv.Complete && len(inv.Words) == 2 && inv.Words[1].Literal && names("--help", "-h", "--version")[inv.Words[1].Text] {
-		return deployShape{}, false, nil
+	if inv.Complete && len(inv.Words) == 2 && inv.Words[1].Literal {
+		switch inv.Words[1].Text {
+		case "--help", "-h", "--version":
+			return deployShape{}, false, nil
+		}
 	}
 	parts, reason := leadingCommandScan(inv.Words, 1, azureGlobalGrammar)
 	if reason != "" {
@@ -30,10 +33,15 @@ func matchAzure(inv shellwords.Invocation) (deployShape, bool, error) {
 	if reason != "" {
 		return deployShape{}, false, errors.New("az deployment " + reason)
 	}
-	if len(parts) == 0 || !names("group", "sub", "mg", "tenant")[parts[0].Text] {
+	if len(parts) == 0 {
 		return deployShape{}, false, nil
 	}
 	scope := parts[0].Text
+	switch scope {
+	case "group", "sub", "mg", "tenant":
+	default:
+		return deployShape{}, false, nil
+	}
 	parts, reason = leadingCommandScan(parts, 1, azureGlobalGrammar)
 	if reason != "" {
 		return deployShape{}, false, errors.New("az deployment " + scope + " " + reason)
@@ -81,12 +89,11 @@ func azureWhatIfScan(args []shellwords.Word, complete bool) bool {
 			}
 			continue
 		case argv.RoleUnknown:
-			name := strings.ToLower(arg.Word.Text)
-			if name == "-whatif" {
+			switch strings.ToLower(arg.Word.Text) {
+			case "-whatif":
 				seen = true
 				continue
-			}
-			if names("-verbose", "-debug", "-asjob", "-force", "-skiptemplateparameterprompt")[name] {
+			case "-verbose", "-debug", "-asjob", "-force", "-skiptemplateparameterprompt":
 				continue
 			}
 		}

@@ -164,6 +164,7 @@ async function instrumentedAdapter(run: string, mode: string) {
     "types.ts",
     "windows-job-ledger.ts",
     "windows-native.ts",
+    "windows-native-launcher.ts",
     "windows-cleanup.ps1",
   ]) {
     adapter = replaceUnique(

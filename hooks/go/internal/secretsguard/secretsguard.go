@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/argv"
@@ -198,7 +199,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// would see no path and no content, and allow the very read it exists to
 	// stop. Copilot and Codex deliberately fail open on provider faults, so an
 	// error outcome would still permit the call on those surfaces.
-	call, err := toolcall.Read(event)
+	call, err := req.Shared.Read(event)
 	if err != nil {
 		return contract.Deny(reportMessage(modeDiagnostic, errRead.Error()))
 	}
@@ -233,7 +234,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		command, _ := call.Command()
 		var parsed toolcall.Inspection
 		if command != "" {
-			parsed = call.Inspect(req.ExecutionContext(), req.Scripts)
+			parsed = req.Shared.Inspect(req.ExecutionContext(), call, req.Scripts)
 		}
 		if parsed.DataCanceled {
 			mode = guardmode.Block
@@ -356,38 +357,54 @@ func scanTexts(texts []writeText, target string) writeScan {
 	}
 
 	var hits []writeHit
-	seen := map[string]bool{}
+	var seen map[string]bool
 	blocking, valueHit, markerHit := false, false, false
 	for _, t := range texts {
-		folded := asciifold.String(t.text)
-		var foldedOld string
-		if t.old != "" {
-			foldedOld = asciifold.String(t.old)
+		matches := secretpatterns.ScanAll(t.text)
+		if len(matches) == 0 {
+			continue
 		}
-		for _, pattern := range secretpatterns.All() {
-			carried := carriedSecrets(pattern, t.old, foldedOld)
-			for _, match := range secretpatterns.FindAllFolded(pattern, t.text, folded) {
-				if carried[match.Secret] > 0 {
-					carried[match.Secret]--
-					continue
-				}
-				key := pattern.Name + "\x00" + match.Full + "\x00" + t.path
-				if seen[key] {
-					continue
-				}
-				seen[key] = true
-				hits = append(hits, writeHit{
-					name: pattern.Name, severity: pattern.Severity,
-					redacted: maskAfterPrefix(match.Secret), path: t.path,
-					advisory: pattern.Advisory,
-				})
-				if !pattern.Advisory {
-					blocking = true
-					if pattern.MarkerOnly {
-						markerHit = true
-					} else {
-						valueHit = true
+		var foldedOld string
+		oldFolded := false
+		var lastPattern string
+		var carried map[string]int
+		for _, match := range matches {
+			pattern := match.Pattern
+			if pattern.Name != lastPattern {
+				lastPattern = pattern.Name
+				if t.old != "" && !pattern.MarkerOnly {
+					if len(pattern.Keywords) > 0 && !oldFolded {
+						foldedOld = asciifold.String(t.old)
+						oldFolded = true
 					}
+					carried = carriedSecrets(pattern, t.old, foldedOld)
+				} else {
+					carried = nil
+				}
+			}
+			if carried[match.Secret] > 0 {
+				carried[match.Secret]--
+				continue
+			}
+			if seen == nil {
+				seen = map[string]bool{}
+			}
+			key := pattern.Name + "\x00" + match.Full + "\x00" + t.path
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			hits = append(hits, writeHit{
+				name: pattern.Name, severity: pattern.Severity,
+				redacted: maskAfterPrefix(match.Secret), path: t.path,
+				advisory: pattern.Advisory,
+			})
+			if !pattern.Advisory {
+				blocking = true
+				if pattern.MarkerOnly {
+					markerHit = true
+				} else {
+					valueHit = true
 				}
 			}
 		}
@@ -510,29 +527,43 @@ func maskAfterPrefix(match string) string {
 // and returns the findings sorted: critical before high, then by path, so the
 // message reads the same way for the same call.
 func collect(candidates []string, allowlist []string) []finding {
-	seen := map[string]bool{}
+	if len(candidates) == 0 {
+		return nil
+	}
+	hostOverrides := normalizedOverridePaths(hostCredentialOverridePaths())
+	var seen map[string]bool
+	if len(candidates) > 1 {
+		seen = make(map[string]bool, len(candidates))
+	}
 	var out []finding
 	for _, candidate := range candidates {
-		if candidate == "" || seen[candidate] {
+		if candidate == "" {
 			continue
 		}
-		seen[candidate] = true
+		if seen != nil {
+			if seen[candidate] {
+				continue
+			}
+			seen[candidate] = true
+		}
 		if allowed(candidate, allowlist) {
 			continue
 		}
-		if f, ok := classify(candidate); ok {
+		if f, ok := classifyWithOverrideSets(candidate, hostOverrides, nil); ok {
 			out = append(out, f)
 		}
 	}
-	slices.SortFunc(out, func(a, b finding) int {
-		if a.severity != b.severity {
-			if a.severity == sevCritical {
-				return -1
+	if len(out) > 1 {
+		slices.SortFunc(out, func(a, b finding) int {
+			if a.severity != b.severity {
+				if a.severity == sevCritical {
+					return -1
+				}
+				return 1
 			}
-			return 1
-		}
-		return strings.Compare(a.path, b.path)
-	})
+			return strings.Compare(a.path, b.path)
+		})
+	}
 	return out
 }
 
@@ -541,15 +572,24 @@ func collect(candidates []string, allowlist []string) []finding {
 // retried a different way.
 func renderMessage(findings []finding) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d credential file read(s) blocked — this content would enter the transcript:", len(findings))
+	b.Grow(160 + len(findings)*64)
+	b.WriteString(strconv.Itoa(len(findings)))
+	b.WriteString(" credential file read(s) blocked — this content would enter the transcript:")
 	for _, f := range findings {
 		shown := f.path
 		if f.origin != nil {
 			shown = shellwords.RedactedMatch(f.origin.Location())
 		}
-		fmt.Fprintf(&b, "\n- %s (%s, %s)", shown, f.category, f.severity)
+		b.WriteString("\n- ")
+		b.WriteString(shown)
+		b.WriteString(" (")
+		b.WriteString(f.category)
+		b.WriteString(", ")
+		b.WriteString(f.severity)
+		b.WriteByte(')')
 	}
-	fmt.Fprintf(&b, "\n%s", suggestionFor(findings[0].category))
+	b.WriteByte('\n')
+	b.WriteString(suggestionFor(findings[0].category))
 	return b.String()
 }
 
@@ -590,6 +630,8 @@ type shellInspection struct {
 // credential path outside the allowlist, or are an unquoted pattern that expands to names the call does not show.
 // Matching is on whole words. The reason never repeats an argument.
 func callerArgumentReason(calls []shellwords.ScriptCall, allowlist []string) (string, bool) {
+	var hostOverrides map[string]bool
+	overridesLoaded := false
 	for _, call := range calls {
 		if !call.ConsumesParams {
 			continue
@@ -597,7 +639,11 @@ func callerArgumentReason(calls []shellwords.ScriptCall, allowlist []string) (st
 		denied := call.PatternArgs
 		for _, word := range call.CallerWords() {
 			if !allowed(word, allowlist) {
-				if _, hit := classify(word); hit {
+				if !overridesLoaded {
+					hostOverrides = normalizedOverridePaths(hostCredentialOverridePaths())
+					overridesLoaded = true
+				}
+				if _, hit := classifyWithOverrideSets(word, hostOverrides, nil); hit {
 					denied = true
 				}
 			}
@@ -613,18 +659,50 @@ func callerArgumentReason(calls []shellwords.ScriptCall, allowlist []string) (st
 
 // readUncertainty records what the call's overrides or the host environment
 // leave unknown for a shell read: the ripgrep configuration, CDPATH, and the
-// glob options.
-type readUncertainty struct{ searchConfig, cdpath, globOptions bool }
+// glob options. Each flag is evaluated lazily on first demand so commands with
+// no ripgrep, relative cd, or expanded glob pay no environment syscalls.
+type readUncertainty struct {
+	call         toolcall.Call
+	envLoaded    bool
+	overrides    toolcall.Overrides
+	searchLoaded bool
+	searchConfig bool
+	cdpathLoaded bool
+	cdpath       bool
+	globLoaded   bool
+	globOptions  bool
+}
 
-// newReadUncertainty reads the call's override containers once and derives
-// all three flags from that one reading.
-func newReadUncertainty(call toolcall.Call) readUncertainty {
-	overrides := call.Environment()
-	return readUncertainty{
-		searchConfig: searchConfigUncertain(overrides),
-		cdpath:       cdpathUncertain(overrides),
-		globOptions:  globOptionsUncertain(overrides),
+func (u *readUncertainty) env() toolcall.Overrides {
+	if !u.envLoaded {
+		u.overrides = u.call.Environment()
+		u.envLoaded = true
 	}
+	return u.overrides
+}
+
+func (u *readUncertainty) searchConfigUncertain() bool {
+	if !u.searchLoaded {
+		u.searchConfig = searchConfigUncertain(u.env())
+		u.searchLoaded = true
+	}
+	return u.searchConfig
+}
+
+func (u *readUncertainty) cdpathUncertain() bool {
+	if !u.cdpathLoaded {
+		u.cdpath = cdpathUncertain(u.env())
+		u.cdpathLoaded = true
+	}
+	return u.cdpath
+}
+
+func (u *readUncertainty) globOptionsUncertain() bool {
+	if !u.globLoaded {
+		u.globOptions = globOptionsUncertain(u.env())
+		u.globLoaded = true
+	}
+	return u.globOptions
 }
 
 // inspectShellReads gathers the reads of one shell call from its inspection,
@@ -638,14 +716,13 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 		return shellInspection{}
 	}
 	dialect := call.Execution().Dialect
-	uncertainty := newReadUncertainty(call)
-	configUnknown := uncertainty.searchConfig
-	globUnknown := uncertainty.globOptions
+	uncertainty := &readUncertainty{call: call}
+	configUnknown := false
 	parsed, policyParsed := inspection.Source, inspection.Policy
 	result := shellInspection{Invocations: policyParsed.Invocations, Scripts: parsed.Scripts, Calls: parsed.ScriptCalls}
 	searchProofAttempted := false
 	inspectionProofAttempted := false
-	context := shellGlobContext{cwd: call.ProvenCwd(), cdpath: uncertainty.cdpath}
+	context := shellGlobContext{cwd: call.ProvenCwd(), uncertainty: uncertainty}
 	for _, assignment := range policyParsed.BareAssignments {
 		context.observeAssignment(assignment)
 		configUnknown = configUnknown || searchConfigAssignment(assignment)
@@ -703,10 +780,13 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 		if readerCommands[verb] {
 			candidateCwd, candidateDialect := context.candidateContext(invocation, dialect)
 			makePath := func(word shellwords.Word, expand bool) shellPath {
+				if !expand {
+					return shellPath{Text: word.Text, Cwd: candidateCwd, Dialect: candidateDialect, Origin: invocation.Script}
+				}
 				reason := context.globReason
 				// Preserve the resolver's location diagnostic when a relative
 				// operand already has no proven directory.
-				if globUnknown && candidateDialect == shellwords.POSIX && (candidateCwd != "" || filepath.IsAbs(nativeShellPath(word.Text))) {
+				if candidateDialect == shellwords.POSIX && (candidateCwd != "" || filepath.IsAbs(nativeShellPath(word.Text))) && uncertainty.globOptionsUncertain() {
 					reason = "inherited or tool glob options are unsupported"
 				}
 				pattern := ""
@@ -717,13 +797,13 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 						reason = err.Error()
 					}
 				}
-				if !word.Literal && expand {
+				if !word.Literal {
 					reason = "dynamic wildcard operand"
 				}
-				if expand && (strings.HasPrefix(word.Raw, "~") || candidateDialect == shellwords.PowerShell && strings.HasPrefix(word.Text, "~")) {
+				if strings.HasPrefix(word.Raw, "~") || candidateDialect == shellwords.PowerShell && strings.HasPrefix(word.Text, "~") {
 					reason = "home expansion in wildcard operands is unsupported"
 				}
-				return shellPath{Text: word.Text, Pattern: pattern, ExpandPattern: expand, Cwd: candidateCwd, Dialect: candidateDialect, GlobReason: reason, Origin: invocation.Script}
+				return shellPath{Text: word.Text, Pattern: pattern, ExpandPattern: true, Cwd: candidateCwd, Dialect: candidateDialect, GlobReason: reason, Origin: invocation.Script}
 			}
 			literalPath := hasLiteralPathFlag(invocation.Words[1:])
 			var pathWords [][]shellwords.Word
@@ -745,7 +825,11 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 					result.Paths = append(result.Paths, makePath(redirect.Target, expand))
 				}
 			}
-			search := searchReadArguments(ctx, verb, invocation.Words[1:], candidateDialect, configUnknown)
+			searchConfigUnknown := configUnknown
+			if verb == "rg" && !searchConfigUnknown {
+				searchConfigUnknown = uncertainty.searchConfigUncertain()
+			}
+			search := searchReadArguments(ctx, verb, invocation.Words[1:], candidateDialect, searchConfigUnknown)
 			if candidateDialect == shellwords.PowerShell && (verb == "rg" || verb == "grep") {
 				searchProofAttempted = true
 			}
@@ -1025,6 +1109,16 @@ func normalizeGlobPattern(pattern string) string {
 // credential. The verb is matched with EqualFold, because a lower-cased copy
 // would miss spellings such as U+017F that fold to it.
 func gitShowObjectPaths(words []shellwords.Word) []string {
+	hasShow := false
+	for _, word := range words {
+		if strings.EqualFold(word.Text, "show") {
+			hasShow = true
+			break
+		}
+	}
+	if !hasShow {
+		return nil
+	}
 	g := argv.ReadGit(words)
 	if g.State != argv.GitVerb || !strings.EqualFold(g.Verb.Text, "show") {
 		return nil
@@ -1048,11 +1142,16 @@ func gitShowObjectPaths(words []shellwords.Word) []string {
 // classifyLiteralCandidate classifies literal operands and Git object patterns.
 // Local active globs must be resolved before reaching this classifier.
 func classifyLiteralCandidate(candidate shellPath, commandOverrides []string) (finding, bool) {
-	if direct, ok := classify(candidate.Text); ok {
-		return direct, true
-	}
-	if override, ok := classifyWithOverrides(candidate.Text, commandOverrides); ok {
-		return override, true
+	return classifyLiteralCandidateWithSets(
+		candidate,
+		normalizedOverridePaths(hostCredentialOverridePaths()),
+		normalizedOverridePaths(commandOverrides),
+	)
+}
+
+func classifyLiteralCandidateWithSets(candidate shellPath, hostOverrides, commandOverrides map[string]bool) (finding, bool) {
+	if result, ok := classifyWithOverrideSets(candidate.Text, hostOverrides, commandOverrides); ok {
+		return result, true
 	}
 	if !candidate.GitObject || !candidate.ExpandPattern {
 		return finding{}, false
@@ -1066,7 +1165,7 @@ func classifyLiteralCandidate(candidate shellPath, commandOverrides []string) (f
 	if !strings.ContainsAny(basePattern, "*?[") {
 		return finding{}, false
 	}
-	result, ok := classifyPattern(path.Dir(normalized), basePattern)
+	result, ok := classifyPatternWithOverrides(path.Dir(normalized), basePattern, hostOverrides)
 	if !ok {
 		return finding{}, false
 	}
@@ -1075,43 +1174,63 @@ func classifyLiteralCandidate(candidate shellPath, commandOverrides []string) (f
 }
 
 func collectShell(candidates []shellPath, allowlist, commandOverrides []string) ([]finding, error) {
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	hostRaw := hostCredentialOverridePaths()
+	hostSet := normalizedOverridePaths(hostRaw)
+	cmdSet := normalizedOverridePaths(commandOverrides)
 	budget := globBudget{}
-	seenCandidates := map[shellPath]bool{}
-	seenFindings := map[string]bool{}
+	var seenCandidates map[shellPath]bool
+	if len(candidates) > 1 {
+		seenCandidates = make(map[shellPath]bool, len(candidates))
+	}
+	var seenFindings map[string]bool
 	var out []finding
 	for _, candidate := range candidates {
 		if candidate.Text == "" || allowed(candidate.Text, allowlist) {
 			continue
 		}
-		if seenCandidates[candidate] {
-			continue
+		if seenCandidates != nil {
+			if seenCandidates[candidate] {
+				continue
+			}
+			seenCandidates[candidate] = true
 		}
-		seenCandidates[candidate] = true
-		resolved := []shellPath{candidate}
-		overrides := commandOverrides
+		resolved := [1]shellPath{candidate}
+		actuals := resolved[:]
+		activeCmdSet := cmdSet
 		if !candidate.GitObject && candidate.ExpandPattern && strings.ContainsAny(candidate.Text, "*?[") {
-			overrides = globOverridePaths(append(append([]string(nil), commandOverrides...), hostCredentialOverridePaths()...), candidate.Cwd)
+			if len(commandOverrides) > 0 || len(hostRaw) > 0 {
+				combined := make([]string, 0, len(commandOverrides)+len(hostRaw))
+				combined = append(combined, commandOverrides...)
+				combined = append(combined, hostRaw...)
+				activeCmdSet = normalizedOverridePaths(globOverridePaths(combined, candidate.Cwd))
+			}
 			matches, err := budget.resolveShellGlob(candidate)
 			if err != nil {
 				return nil, candidate.globError(err)
 			}
-			resolved = nil
+			actuals = nil
 			for _, match := range matches {
 				paths, err := matchedCredentialPaths(match)
 				if err != nil {
 					return nil, candidate.globError(err)
 				}
 				for _, p := range paths {
-					resolved = append(resolved, shellPath{Text: p})
+					actuals = append(actuals, shellPath{Text: p})
 				}
 			}
 		}
-		for _, actual := range resolved {
+		for _, actual := range actuals {
 			if allowed(actual.Text, allowlist) {
 				continue
 			}
-			if result, ok := classifyLiteralCandidate(actual, overrides); ok {
+			if result, ok := classifyLiteralCandidateWithSets(actual, hostSet, activeCmdSet); ok {
 				result.path, result.origin = candidate.Text, candidate.Origin
+				if seenFindings == nil {
+					seenFindings = map[string]bool{}
+				}
 				findingKey := result.path + "\x00" + result.category + "\x00" + result.severity
 				if seenFindings[findingKey] {
 					continue
@@ -1121,15 +1240,17 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b finding) int {
-		if a.severity != b.severity {
-			if a.severity == sevCritical {
-				return -1
+	if len(out) > 1 {
+		slices.SortFunc(out, func(a, b finding) int {
+			if a.severity != b.severity {
+				if a.severity == sevCritical {
+					return -1
+				}
+				return 1
 			}
-			return 1
-		}
-		return strings.Compare(a.path, b.path)
-	})
+			return strings.Compare(a.path, b.path)
+		})
+	}
 	return out, nil
 }
 
@@ -1165,6 +1286,9 @@ func allowed(candidate string, allowlist []string) bool {
 // It is deliberately not hookutil.SplitCommaList: that helper splits a list
 // and nothing else, and the two guardians' allowlists compare differently.
 func parsePathAllowlist(raw string) []string {
+	if raw == "" {
+		return nil
+	}
 	var out []string
 	for _, part := range strings.Split(raw, ",") {
 		if trimmed := strings.ToLower(strings.TrimSpace(part)); trimmed != "" {

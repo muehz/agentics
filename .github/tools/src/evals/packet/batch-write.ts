@@ -14,17 +14,21 @@ export type LinkFile = (source: string, destination: string) => Promise<void>;
 const defaultLinkFile: LinkFile = (source, destination) =>
   fs.link(nodeFsPath(source), nodeFsPath(destination));
 
+const cachedRoots = new WeakSet<Root>();
+
 /**
  * Memoizes read-only metadata queries on an open `Root` for the duration of a
- * single packet snapshot pass, avoiding repeated directory listings and lstats
- * on shared ancestors (`skills/`, `skills/<name>/references/`, etc.).
+ * single packet snapshot or validation pass, avoiding repeated directory
+ * listings and lstats on shared ancestors (`skills/`, `packets/`, etc.).
+ * Idempotent: passing an already-cached root returns it unchanged.
  */
 export function cachedReadRoot(root: Root): Root {
+  if (cachedRoots.has(root)) return root;
   const dirs = new Map<string, ReturnType<Root["readDir"]>>();
   const lstats = new Map<string, Promise<RootedInfo>>();
   const stats = new Map<string, Promise<RootedInfo>>();
   const links = new Map<string, Promise<string>>();
-  return {
+  const wrapped: Root = {
     open: (rel, flags) => root.open(rel, flags),
     lstat(rel) {
       let pending = lstats.get(rel);
@@ -64,6 +68,8 @@ export function cachedReadRoot(root: Root): Root {
     }),
     close: () => root.close(),
   };
+  cachedRoots.add(wrapped);
+  return wrapped;
 }
 
 /**

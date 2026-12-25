@@ -67,12 +67,7 @@ func WithPathPolicy(policy func(path string) string) Option {
 
 // New returns an empty snapshot.
 func New(opts ...Option) *Snapshot {
-	s := &Snapshot{
-		entries:  map[string]*entry{},
-		probes:   map[string]*probeEntry{},
-		observed: map[string]shellwords.ScriptRead{},
-		byID:     map[string]struct{}{},
-	}
+	s := &Snapshot{}
 	for _, o := range opts {
 		o(s)
 	}
@@ -94,6 +89,9 @@ func (s *Snapshot) ProbeExists(path string) (bool, shellwords.Rule) {
 	deadline := s.deadline
 	pe := s.probes[key]
 	if pe == nil {
+		if s.probes == nil {
+			s.probes = make(map[string]*probeEntry)
+		}
 		pe = &probeEntry{}
 		s.probes[key] = pe
 	}
@@ -201,6 +199,9 @@ func (s *Snapshot) inspectEntry(path string) *entry {
 			s.mu.Unlock()
 			return &entry{read: refuse(key, shellwords.RuleTooManyFiles, "exceeds the per-event file limit")}
 		}
+		if s.entries == nil {
+			s.entries = make(map[string]*entry)
+		}
 		e = &entry{}
 		s.entries[key] = e
 	}
@@ -264,6 +265,9 @@ func (s *Snapshot) observe(r shellwords.ScriptRead) shellwords.ScriptRead {
 		}
 		return first
 	}
+	if s.observed == nil {
+		s.observed = make(map[string]shellwords.ScriptRead)
+	}
 	s.observed[r.ID] = r
 	return r
 }
@@ -282,6 +286,9 @@ func (s *Snapshot) chargeScript(r shellwords.ScriptRead) shellwords.ScriptRead {
 	}
 	s.bytes += r.Bytes
 	if r.ID != "" {
+		if s.byID == nil {
+			s.byID = make(map[string]struct{})
+		}
 		s.byID[r.ID] = struct{}{}
 	}
 	return r

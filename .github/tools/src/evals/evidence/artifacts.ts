@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { isNotExist } from "../platform/fs-error.ts";
 import {
-  quoteDiagnostic,
-  simpleFoldKey,
-  toLower,
-  trimSpace,
-} from "../encoding/text.ts";
+  decodeScannedString,
+  quoteCharacter,
+  scanStringFast,
+  type StringScanFlags,
+} from "../encoding/json-lex.ts";
+import { simpleFoldKey, toLower } from "../encoding/text.ts";
 import { portablePath } from "../storage/paths.ts";
 import { readFileBounded, type RootedOpener } from "../storage/read.ts";
 import type {
@@ -14,7 +15,7 @@ import type {
   Case,
   Transcript,
 } from "./bindings.ts";
-import { decodeValues, type JsonValue } from "./json-stream.ts";
+import type { JsonValue } from "./json-stream.ts";
 
 export const maxArtifactBytes = 1 << 20;
 export const maxArtifactTotalBytes = 4 << 20;
@@ -110,249 +111,249 @@ export function preflightArtifacts(
   }
 }
 
-// Replace each malformed UTF-8 byte separately to preserve byte positions.
-function inputText(bytes: Buffer): string {
-  const text = bytes.toString("utf8");
-  if (!text.includes("\ufffd")) return text;
-  const chunks: string[] = [];
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  let start = 0;
-  for (let offset = 0; offset < bytes.length;) {
-    const first = bytes[offset]!;
-    if (first < 0x80) {
-      offset++;
-      continue;
-    }
-    const width =
-      first >= 0xc2 && first <= 0xdf
-        ? 2
-        : first >= 0xe0 && first <= 0xef
-          ? 3
-          : first >= 0xf0 && first <= 0xf4
-            ? 4
-            : 0;
-    if (width && offset + width <= bytes.length) {
-      try {
-        decoder.decode(bytes.subarray(offset, offset + width));
-        offset += width;
-        continue;
-      } catch {
-        /* An invalid leading byte consumes one byte. */
-      }
-    }
-    chunks.push(bytes.subarray(start, offset).toString("utf8"), "\ufffd");
-    start = ++offset;
-  }
-  chunks.push(bytes.subarray(start).toString("utf8"));
-  return chunks.join("");
-}
+const BASE64_VALID = (() => {
+  const table = new Uint8Array(256);
+  for (let i = 65; i <= 90; i++) table[i] = 1; // A-Z
+  for (let i = 97; i <= 122; i++) table[i] = 1; // a-z
+  for (let i = 48; i <= 57; i++) table[i] = 1; // 0-9
+  table[43] = 1; // +
+  table[47] = 1; // /
+  return table;
+})();
 
-// Validate complete syntax before typed assignment, as json.Unmarshal does.
-// The ordered stream decoder supplies raw numbers and duplicate map members.
+// Single-pass byte-level JSON parser matching json.Unmarshal syntax diagnostics
+// and Go per-byte invalid UTF-8 replacement while preserving duplicate members.
 function inputValue(input: Uint8Array): JsonValue {
-  const bytes = Buffer.from(input);
-  // Latin-1 keeps scanner offsets in original bytes, including malformed UTF-8.
-  const text = bytes.toString("latin1");
+  const buf = Buffer.isBuffer(input)
+    ? input
+    : Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  const len = buf.length;
   let position = 0;
-  type Frame = {
-    kind: "object" | "array";
-    state: "first" | "key" | "colon" | "value" | "after";
-  };
-  const stack: Frame[] = [];
+  const strFlags: StringScanFlags = { hasEscape: false, hasNonAscii: false };
+
   const space = () => {
-    while (/[ \t\r\n]/.test(text[position] ?? "")) position++;
-  };
-  const fail = (context: string): never => {
-    if (position >= text.length)
-      throw new SyntaxError("unexpected end of JSON input");
-    const char = String.fromCodePoint(
-      bytes.subarray(position).toString("utf8").codePointAt(0)!,
-    );
-    const invalid =
-      char === "\ufffd" &&
-      !bytes.subarray(position, position + 3).equals(Buffer.from("\ufffd"));
-    const quoted = invalid
-      ? `\\x${bytes[position]!.toString(16).padStart(2, "0")}`
-      : char === "'"
-        ? "\\'"
-        : char === '"'
-          ? '"'
-          : quoteDiagnostic(char).slice(1, -1);
-    throw new SyntaxError(`invalid character '${quoted}' ${context}`);
-  };
-  const escapeError = (start: number, end: number): never => {
-    const sequence = bytes.subarray(start, end);
-    const decoded = sequence.toString("utf8");
-    const needsQuote = Array.from(decoded).some(
-      (char) =>
-        char === "`" ||
-        char === "\ufffd" ||
-        trimSpace(char) === "" ||
-        (char !== "\\" &&
-          char !== '"' &&
-          quoteDiagnostic(char).slice(1, -1).startsWith("\\")),
-    );
-    let quoted = `\`${decoded}\``;
-    if (needsQuote) {
-      quoted = '"';
-      for (let offset = 0; offset < sequence.length;) {
-        const char = String.fromCodePoint(
-          sequence.subarray(offset).toString("utf8").codePointAt(0)!,
-        );
-        const encoded = Buffer.from(char);
-        if (
-          !sequence.subarray(offset, offset + encoded.length).equals(encoded)
-        ) {
-          quoted += `\\x${sequence[offset++]!.toString(16).padStart(2, "0")}`;
-        } else {
-          quoted += quoteDiagnostic(char).slice(1, -1);
-          offset += encoded.length;
-        }
-      }
-      quoted += '"';
+    while (position < len) {
+      const b = buf[position]!;
+      if (b === 32 || b === 9 || b === 13 || b === 10) position++;
+      else break;
     }
-    throw new SyntaxError(`invalid escape sequence ${quoted} in string`);
   };
-  const string = () => {
-    position++;
-    while (position < text.length) {
-      const char = text[position++]!;
-      if (char === '"') return;
-      if (char.charCodeAt(0) < 32) {
-        position--;
-        fail("in string");
-      }
-      if (char !== "\\") continue;
-      const start = position - 1;
-      const escaped = text[position++];
-      if (escaped === undefined) fail("");
-      if (escaped === "u") {
-        for (let i = 0; i < 4; i++) {
-          if (position >= text.length) fail("");
-          if (!/[0-9a-fA-F]/.test(text[position]!)) {
-            escapeError(start, Math.min(start + 6, text.length));
-          }
-          position++;
-        }
-      } else if (!'"\\/bfnrt'.includes(escaped!)) {
-        escapeError(start, position);
-      }
-    }
-    fail("");
+
+  function failMessage(message: string): never {
+    throw new SyntaxError(message);
+  }
+  function truncated(): never {
+    return failMessage("unexpected end of JSON input");
+  }
+  function fail(context: string, at = position): never {
+    if (at >= len) return truncated();
+    return failMessage(
+      `invalid character ${quoteCharacter(buf, at, len)} ${context}`,
+    );
+  }
+
+  const readString = (): string => {
+    const start = position;
+    position = scanStringFast(buf, position, truncated, failMessage, strFlags);
+    return decodeScannedString(
+      buf,
+      start,
+      position,
+      strFlags.hasEscape,
+      strFlags.hasNonAscii,
+      false,
+    );
   };
-  const value = () => {
+
+  type Frame =
+    | {
+        kind: "object";
+        state: number; // 0=first, 1=key, 2=after
+        key: string;
+        members: [string, JsonValue][];
+      }
+    | {
+        kind: "array";
+        state: number; // 0=first, 2=after
+        elements: JsonValue[];
+      };
+  const stack: Frame[] = [];
+
+  const readAtomOrOpen = (): JsonValue | undefined => {
     space();
-    const char = text[position];
-    if (char === "{" || char === "[") {
+    if (position >= len) truncated();
+    const b = buf[position]!;
+    if (b === 123) {
       if (stack.length === 10000) fail("exceeded max depth");
-      stack.push({ kind: char === "{" ? "object" : "array", state: "first" });
+      stack.push({ kind: "object", state: 0, key: "", members: [] });
       position++;
-    } else if (char === '"') string();
-    else if (char === "t" || char === "f" || char === "n") {
-      const literal = char === "t" ? "true" : char === "f" ? "false" : "null";
-      for (const expected of literal) {
-        if (text[position] !== expected)
-          fail(`in literal ${literal} (expecting '${expected}')`);
-        position++;
-      }
-    } else if (char === "-" || /[0-9]/.test(char ?? "")) {
-      if (char === "-") position++;
-      if (text[position] === "0") position++;
-      else {
-        if (!/[1-9]/.test(text[position] ?? "")) fail("in numeric literal");
-        while (/[0-9]/.test(text[position] ?? "")) position++;
-      }
-      if (text[position] === ".") {
-        position++;
-        if (!/[0-9]/.test(text[position] ?? "")) fail("in numeric literal");
-        while (/[0-9]/.test(text[position] ?? "")) position++;
-      }
-      if (text[position] === "e" || text[position] === "E") {
-        position++;
-        if (text[position] === "+" || text[position] === "-") position++;
-        if (!/[0-9]/.test(text[position] ?? "")) fail("in numeric literal");
-        while (/[0-9]/.test(text[position] ?? "")) position++;
-      }
-    } else fail("looking for beginning of value");
-  };
-  value();
-  while (stack.length) {
-    space();
-    const frame = stack.at(-1)!;
-    const close = frame.kind === "object" ? "}" : "]";
-    if (frame.state === "first" && text[position] === close) {
-      stack.pop();
-      position++;
-      continue;
+      return undefined;
     }
-    if (frame.state === "first" || frame.state === "key") {
-      if (frame.kind === "object") {
-        if (text[position] !== '"')
-          fail("looking for beginning of object key string");
-        string();
-        frame.state = "colon";
-      } else {
-        frame.state = "after";
-        value();
-      }
-    } else if (frame.state === "colon") {
-      if (text[position] !== ":") fail("after object key");
+    if (b === 91) {
+      if (stack.length === 10000) fail("exceeded max depth");
+      stack.push({ kind: "array", state: 0, elements: [] });
       position++;
-      frame.state = "value";
-    } else if (frame.state === "value") {
-      frame.state = "after";
-      value();
-    } else {
-      if (text[position] === close) {
+      return undefined;
+    }
+    if (b === 34) {
+      return { kind: "string", raw: "", value: readString() };
+    }
+    if (b === 116 || b === 102 || b === 110) {
+      const lit = b === 116 ? "true" : b === 102 ? "false" : "null";
+      for (let i = 1; i < lit.length; i++) {
+        const at = position + i;
+        if (at >= len) truncated();
+        if (buf[at] !== lit.charCodeAt(i))
+          fail(`in literal ${lit} (expecting '${lit[i]}')`, at);
+      }
+      position += lit.length;
+      return b === 110
+        ? { kind: "null", raw: "null", value: null }
+        : { kind: "boolean", raw: lit, value: b === 116 };
+    }
+    if (b === 45 || (b >= 48 && b <= 57)) {
+      const start = position;
+      if (b === 45) position++;
+      if (position >= len) fail("in numeric literal");
+      const first = buf[position]!;
+      if (first === 48) {
+        position++;
+      } else if (first >= 49 && first <= 57) {
+        position++;
+        while (position < len && buf[position]! >= 48 && buf[position]! <= 57)
+          position++;
+      } else {
+        fail("in numeric literal");
+      }
+      if (position < len && buf[position] === 46) {
+        position++;
+        if (position >= len || buf[position]! < 48 || buf[position]! > 57)
+          fail("in numeric literal");
+        position++;
+        while (position < len && buf[position]! >= 48 && buf[position]! <= 57)
+          position++;
+      }
+      if (position < len && (buf[position] === 101 || buf[position] === 69)) {
+        position++;
+        if (position < len && (buf[position] === 43 || buf[position] === 45))
+          position++;
+        if (position >= len || buf[position]! < 48 || buf[position]! > 57)
+          fail("in numeric literal");
+        position++;
+        while (position < len && buf[position]! >= 48 && buf[position]! <= 57)
+          position++;
+      }
+      const raw = buf.toString("latin1", start, position);
+      return { kind: "number", raw, value: Number(raw) };
+    }
+    return fail("looking for beginning of value");
+  };
+
+  let current = readAtomOrOpen();
+  while (true) {
+    if (current !== undefined) {
+      if (stack.length === 0) break;
+      const top = stack[stack.length - 1]!;
+      if (top.kind === "object") top.members.push([top.key, current]);
+      else top.elements.push(current);
+      top.state = 2;
+      current = undefined;
+    }
+    space();
+    if (position >= len) truncated();
+    const top = stack[stack.length - 1]!;
+    const b = buf[position]!;
+    if (top.kind === "object") {
+      if (top.state === 0 && b === 125) {
+        position++;
         stack.pop();
+        current = { kind: "object", raw: "", members: top.members };
+        continue;
+      }
+      if (top.state === 2) {
+        if (b === 125) {
+          position++;
+          stack.pop();
+          current = { kind: "object", raw: "", members: top.members };
+          continue;
+        }
+        if (b !== 44) fail("after object key:value pair");
         position++;
-      } else if (text[position] === ",") {
+        space();
+        if (position >= len) truncated();
+        if (buf[position] !== 34)
+          fail("looking for beginning of object key string");
+      } else if (b !== 34) {
+        fail("looking for beginning of object key string");
+      }
+      top.key = readString();
+      space();
+      if (position >= len) truncated();
+      if (buf[position] !== 58) fail("after object key");
+      position++;
+      current = readAtomOrOpen();
+    } else {
+      if (top.state === 0 && b === 93) {
         position++;
-        frame.state = frame.kind === "object" ? "key" : "value";
-      } else
-        fail(
-          frame.kind === "object"
-            ? "after object key:value pair"
-            : "after array element",
-        );
+        stack.pop();
+        current = { kind: "array", raw: "", elements: top.elements };
+        continue;
+      }
+      if (top.state === 2) {
+        if (b === 93) {
+          position++;
+          stack.pop();
+          current = { kind: "array", raw: "", elements: top.elements };
+          continue;
+        }
+        if (b !== 44) fail("after array element");
+        position++;
+      }
+      current = readAtomOrOpen();
     }
   }
   space();
-  if (position !== text.length) fail("after top-level value");
-  return decodeValues(inputText(bytes)).next().value!;
+  if (position !== len) fail("after top-level value");
+  return current;
 }
 
 // Standard padded base64 ignores CR/LF, accepts nonzero padding bits, and reports
 // corrupt offsets in UTF-8 bytes. Buffer.from alone silently accepts bad input.
 function byteString(text: string): Buffer {
-  const bytes = Buffer.from(text);
-  const alphabet =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const len = text.length;
   let position = 0;
   const corrupt = (offset: number): never => {
     throw new Error(`illegal base64 data at input byte ${offset}`);
   };
-  while (position < bytes.length) {
+  while (position < len) {
     for (let j = 0; j < 4; j++) {
-      if (position === bytes.length) {
+      if (position === len) {
         if (j === 0) return Buffer.from(text, "base64");
         corrupt(position - j);
       }
-      const byte = bytes[position++]!;
-      if (alphabet.includes(String.fromCharCode(byte))) continue;
-      if (byte === 10 || byte === 13) {
+      const code = text.charCodeAt(position++);
+      if (code < 128 && BASE64_VALID[code] === 1) continue;
+      if (code === 10 || code === 13) {
         j--;
         continue;
       }
-      if (byte !== 61 || j < 2) corrupt(position - 1);
+      if (code !== 61 || j < 2) corrupt(position - 1);
       if (j === 2) {
-        while (bytes[position] === 10 || bytes[position] === 13) position++;
-        if (position === bytes.length) corrupt(bytes.length);
-        if (bytes[position] !== 61) corrupt(position - 1);
+        while (
+          position < len &&
+          (text.charCodeAt(position) === 10 || text.charCodeAt(position) === 13)
+        )
+          position++;
+        if (position === len) corrupt(len);
+        if (text.charCodeAt(position) !== 61) corrupt(position - 1);
         position++;
       }
-      while (bytes[position] === 10 || bytes[position] === 13) position++;
-      if (position < bytes.length) corrupt(position);
+      while (
+        position < len &&
+        (text.charCodeAt(position) === 10 || text.charCodeAt(position) === 13)
+      )
+        position++;
+      if (position < len) corrupt(position);
       return Buffer.from(text, "base64");
     }
   }

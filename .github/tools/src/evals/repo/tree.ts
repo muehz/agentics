@@ -50,8 +50,25 @@ function kind(value: Stats | Dirent): TreeKind {
   return "other";
 }
 
+const highCodeUnit = /[\ud800-\uffff]/;
+
 function byteOrder(a: string, b: string): number {
-  return Buffer.compare(Buffer.from(a), Buffer.from(b));
+  if (a === b) return 0;
+  if (!highCodeUnit.test(a) && !highCodeUnit.test(b)) return a < b ? -1 : 1;
+  const lenA = a.length;
+  const lenB = b.length;
+  const minLen = lenA < lenB ? lenA : lenB;
+  // Below U+D800, UTF-16 code-unit order matches UTF-8 byte order exactly.
+  for (let i = 0; i < minLen; i++) {
+    const ca = a.charCodeAt(i);
+    const cb = b.charCodeAt(i);
+    if (ca !== cb) {
+      if (ca < 0xd800 && cb < 0xd800) return ca < cb ? -1 : 1;
+      return Buffer.compare(Buffer.from(a), Buffer.from(b));
+    }
+    if (ca >= 0xd800) return Buffer.compare(Buffer.from(a), Buffer.from(b));
+  }
+  return lenA < lenB ? -1 : 1;
 }
 
 export function dirTree(root: string): Tree {

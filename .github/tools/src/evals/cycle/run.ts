@@ -6,7 +6,13 @@ import { classifyLanes } from "../results/classification.ts";
 import { loadAggregateLeaf } from "../runs/aggregate.ts";
 import type { CycleRecord } from "../runs/schema.ts";
 import { mkdirAll } from "../storage/directories.ts";
-import { artifactLanes, artifactPlan } from "./artifacts.ts";
+import {
+  openRoot,
+  type ReadDirOptions,
+  type Root,
+  type RootedFile,
+} from "../storage/root.ts";
+import { artifactLanes, artifactPlan, type RootOpener } from "./artifacts.ts";
 import { readBundledFixture } from "./bundled-fixtures.ts";
 import {
   cyclePaired,
@@ -199,32 +205,151 @@ export async function run(
 
     const scenarios = cycleScenarios(cycle);
     const paired = cyclePaired(cycle);
+    const cycleSubject = subject(cycle);
+
+    // Share one confined Root and cached bank bytes across artifactPlan and
+    // workspacePlan so the scenario bank is read and walked once per cycle.
+    let sharedRepoRoot: Root | undefined;
+    let cachedBank:
+      | { bytes: Buffer; stat: Awaited<ReturnType<RootedFile["stat"]>> }
+      | undefined;
+    const dirCache = new Map<
+      string,
+      Promise<readonly { name: string; isDirectory: boolean }[]>
+    >();
+    const lstatCache = new Map<string, ReturnType<Root["lstat"]>>();
+    const statCache = new Map<string, ReturnType<Root["stat"]>>();
+    const readlinkCache = new Map<string, ReturnType<Root["readlink"]>>();
+    const openBankRoot: RootOpener = async (dir) => {
+      if (dir !== cycle.repoRoot || cycleSubject.kind !== "skill")
+        return openRoot(dir);
+      sharedRepoRoot ??= await openRoot(dir);
+      const real = sharedRepoRoot;
+      return {
+        async open(name, flags) {
+          const normalized =
+            process.platform === "win32" ? name.replaceAll("\\", "/") : name;
+          if (normalized !== cycleSubject.bank) return real.open(name, flags);
+          if (cachedBank !== undefined) {
+            const { bytes, stat } = cachedBank;
+            let offset = 0;
+            return {
+              name,
+              fd: -1,
+              stat: (async () => stat) as RootedFile["stat"],
+              async read(buffer, destOffset, length) {
+                const remaining = bytes.length - offset;
+                if (remaining <= 0) return { bytesRead: 0 };
+                const count = Math.min(length, remaining);
+                bytes.copy(buffer, destOffset, offset, offset + count);
+                offset += count;
+                return { bytesRead: count };
+              },
+              async close() {},
+            };
+          }
+          const handle = await real.open(name, flags);
+          const chunks: Buffer[] = [];
+          let fileStat: Awaited<ReturnType<RootedFile["stat"]>> | undefined;
+          return {
+            name: handle.name,
+            get fd() {
+              return handle.fd;
+            },
+            stat: (async (...args: Parameters<RootedFile["stat"]>) => {
+              const info = await handle.stat(...args);
+              if (args.length === 0) fileStat = info;
+              return info;
+            }) as RootedFile["stat"],
+            async read(buffer, destOffset, length, position) {
+              const res = await handle.read(
+                buffer,
+                destOffset,
+                length,
+                position,
+              );
+              if (res.bytesRead > 0) {
+                chunks.push(
+                  Buffer.from(
+                    buffer.subarray(destOffset, destOffset + res.bytesRead),
+                  ),
+                );
+              } else if (fileStat !== undefined && cachedBank === undefined) {
+                cachedBank = { bytes: Buffer.concat(chunks), stat: fileStat };
+              }
+              return res;
+            },
+            close: () => handle.close(),
+          };
+        },
+        lstat(name) {
+          let pending = lstatCache.get(name);
+          if (pending === undefined) {
+            pending = real.lstat(name);
+            lstatCache.set(name, pending);
+          }
+          return pending;
+        },
+        stat(name) {
+          let pending = statCache.get(name);
+          if (pending === undefined) {
+            pending = real.stat(name);
+            statCache.set(name, pending);
+          }
+          return pending;
+        },
+        readDir(name, options?: ReadDirOptions) {
+          if (options?.limit !== undefined) return real.readDir(name, options);
+          let pending = dirCache.get(name);
+          if (pending === undefined) {
+            pending = real.readDir(name);
+            dirCache.set(name, pending);
+          }
+          return pending;
+        },
+        readlink(name) {
+          let pending = readlinkCache.get(name);
+          if (pending === undefined) {
+            pending = real.readlink(name);
+            readlinkCache.set(name, pending);
+          }
+          return pending;
+        },
+        async close() {
+          // Owned by the cycle planning scope below so both plans share one root.
+        },
+      };
+    };
 
     // A ref export is removed before launch, so its fixture bytes are
     // retained now.
     let plan: Awaited<ReturnType<typeof artifactPlan>>;
-    try {
-      plan = await artifactPlan(
-        cycle.repoRoot,
-        subject(cycle),
-        scenarios,
-        undefined,
-        deps.fixtureRoot,
-      );
-    } catch (cause) {
-      return fail(Status.PreflightRejected, asError(cause));
-    }
     let wsPlan: Awaited<ReturnType<typeof workspacePlan>>;
     try {
-      wsPlan = await workspacePlan(
-        cycle.repoRoot,
-        subject(cycle),
-        scenarios,
-        undefined,
-        deps.fixtureRoot,
-      );
-    } catch (cause) {
-      return fail(Status.PreflightRejected, asError(cause));
+      try {
+        plan = await artifactPlan(
+          cycle.repoRoot,
+          cycleSubject,
+          scenarios,
+          openBankRoot,
+          deps.fixtureRoot,
+        );
+      } catch (cause) {
+        return fail(Status.PreflightRejected, asError(cause));
+      }
+      try {
+        wsPlan = await workspacePlan(
+          cycle.repoRoot,
+          cycleSubject,
+          scenarios,
+          openBankRoot,
+          deps.fixtureRoot,
+        );
+      } catch (cause) {
+        return fail(Status.PreflightRejected, asError(cause));
+      }
+    } finally {
+      await sharedRepoRoot?.close();
     }
     for (const scenario of scenarios) {
       if (plan.has(scenario) && wsPlan.has(scenario)) {
@@ -375,13 +500,17 @@ export async function run(
       join(cycle.outputDir, configuration.root.replaceAll("/", sep));
 
     // Every configuration serves the same bank, so the first one speaks for all.
-    const unsupplied: string[] = [];
-    for (const scenario of scenarios)
-      unsupplied.push(
-        ...(await unsuppliedReadWarnings(
-          packetDir(outputOf(configurations[0]!), scenario),
-        )),
-      );
+    // Workspace scenarios read from their own disposable repository, so skip them.
+    const perScenarioUnsupplied = await Promise.all(
+      scenarios.map((scenario) =>
+        wsPlan.has(scenario)
+          ? Promise.resolve<string[]>([])
+          : unsuppliedReadWarnings(
+              packetDir(outputOf(configurations[0]!), scenario),
+            ),
+      ),
+    );
+    const unsupplied = perScenarioUnsupplied.flat();
     if (unsupplied.length > 0)
       emitMilestone({ kind: "unsupplied-reads", warnings: unsupplied });
 

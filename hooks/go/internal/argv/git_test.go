@@ -331,3 +331,124 @@ func FuzzReadGit(f *testing.F) {
 		}
 	})
 }
+
+// readGitReference runs the general Spec.Scan walker to pin ReadGit's fast loop against the table spec.
+func readGitReference(in []Word) Git {
+	g := Git{State: GitUnread, VerbAt: -1, RestAt: len(in), words: in}
+	scan := gitSpec.Scan(in)
+	for _, arg := range scan.Args {
+		if arg.Role == RoleValue {
+			continue
+		}
+		word := arg.Word
+		option, _, ok := gitSpec.lookup(arg.Name)
+		isFlag := ok && option.Arity == ArityFlag
+		switch {
+		case arg.Role == RoleOperand && word.Literal:
+			g.State = GitVerb
+			g.Verb, g.VerbAt = word, arg.At
+			if arg.At+1 < len(in) {
+				g.Args = in[arg.At+1:]
+			}
+			return g
+		case arg.Role == RoleOperand:
+			g.stop(GitUnread, arg.At, false)
+			return g
+		case gitPrinting(word.Text):
+			g.stop(GitPrints, arg.At, word.Literal)
+			return g
+		case arg.Role != RoleOption, arg.HasValue && isFlag:
+			g.stop(GitUnread, arg.At, word.Literal)
+			return g
+		}
+		g.Globals = append(g.Globals, GitGlobal{
+			Name: arg.Name, Option: word, At: arg.At,
+			Value: arg.Value, HasValue: arg.HasValue, ValueAt: arg.ValueAt,
+		})
+	}
+	return g
+}
+
+func TestReadGitMatchesSpecScan(t *testing.T) {
+	cases := [][]Word{
+		nil,
+		words("status"),
+		words("status", "--short"),
+		words("-C", "repo", "-c", "a=1", "--no-pager", "push", "origin", "main"),
+		words("-Crepo", "-ca=1", "--exec-path=/opt/git", "reset", "--hard"),
+		words("--exec-path", "clean", "-fd"),
+		words("--bare", "--version", "status"),
+		words("--bare=1", "status"),
+		words("-P=1", "status"),
+		words("-C"),
+		words("--config-env"),
+		words("--", "status"),
+		words("--unknown", "status"),
+		words("--unknown=x", "status"),
+		words("-Pp", "status"),
+		{expanded("$VERB"), lit("arg")},
+		{expanded("--$OPT"), lit("status")},
+		{expanded("-c$K=$V"), lit("status")},
+		{expanded("--git-dir=$D"), lit("status")},
+		{expanded("--bare=$X"), lit("status")},
+		{expanded("--help"), lit("status")},
+		{lit("-C"), expanded("$DIR"), lit("status")},
+		{{Text: "", Raw: `""`, Quoted: true, Literal: true}, lit("status")},
+		words("-", "status"),
+		words("-c", "a=b"),
+	}
+	for _, in := range cases {
+		got := ReadGit(in)
+		want := readGitReference(in)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("ReadGit(%s)\n got %#v\nwant %#v", gitText(in), got, want)
+		}
+	}
+}
+
+func TestReadGitZeroAllocFastPaths(t *testing.T) {
+	cases := map[string][]Word{
+		"empty":    nil,
+		"verb":     words("status", "--short"),
+		"printing": words("--help", "clean"),
+		"unknown":  words("--attr-source", "HEAD"),
+		"end":      words("--", "status"),
+	}
+	for name, in := range cases {
+		if n := testing.AllocsPerRun(100, func() { _ = ReadGit(in) }); n != 0 {
+			t.Errorf("ReadGit(%s) allocated %v times, want 0", name, n)
+		}
+	}
+}
+
+func BenchmarkReadGitSimple(b *testing.B) {
+	in := words("status", "--short", "--branch")
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if g := ReadGit(in); g.State != GitVerb {
+			b.Fatal(g.State)
+		}
+	}
+}
+
+func BenchmarkReadGitGlobals(b *testing.B) {
+	in := words("--no-pager", "-C", "/repo", "-c", "core.autocrlf=false", "diff", "--stat")
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if g := ReadGit(in); g.State != GitVerb {
+			b.Fatal(g.State)
+		}
+	}
+}
+
+func BenchmarkReadGitConfigSpecs(b *testing.B) {
+	in := words("-C", "/repo", "-c", "a=1", "--config-env=b=B", "status")
+	g := ReadGit(in)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		specs, missing := g.ConfigSpecs()
+		if len(specs) != 2 || missing {
+			b.Fatalf("specs=%d missing=%v", len(specs), missing)
+		}
+	}
+}

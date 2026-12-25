@@ -1,10 +1,5 @@
 import type { Failure } from "../../check.ts";
-import {
-  assetFiles,
-  auditFileError,
-  isFileErrorOfKind,
-  readRepoFile,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import { skillName } from "./frontmatter.ts";
 import type { Family, ResolvedSkillsContext } from "./index.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
@@ -123,11 +118,11 @@ function flowEmissionRules(
   { tree = new SkillsTreeModel(root) }: ResolvedSkillsContext,
 ): Failure[] {
   const byName = new Map<string, string>();
-  for (const rel of assetFiles(root)) {
+  for (const rel of tree.declarationFiles()) {
     if (!rel.endsWith("/SKILL.md")) continue;
     let text: string;
     try {
-      text = readRepoFile(root, rel);
+      text = tree.read(rel);
     } catch (error) {
       throw auditFileError("reading", rel, error);
     }

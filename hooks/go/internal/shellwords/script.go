@@ -173,7 +173,7 @@ func (p *parser) dispatchFile(inv Invocation, form scriptForm, shell *Word, reas
 	if !p.script.opts.Context.AllowsNewProof() {
 		reason = ruleRefusal(RuleContextUnqualified, nil)
 	} else if !reason.Refused() {
-		form.fed = p.ownBefore(inv.Before) == Pipe || inv.PipelineInput || len(inv.InputRedirects) > 0 || inv.Dialect == POSIX && rawRedirectsStdin(inv.Raw, POSIX)
+		form.fed = p.ownBefore(inv.Before) == Pipe || inv.PipelineInput || len(inv.InputRedirects) > 0 || inv.Dialect == POSIX && invRedirectsStdin(&inv)
 		if form.sourced && len(p.lists) > 0 {
 			marks := p.lists[len(p.lists)-1].segments
 			if len(marks) > 0 {
@@ -219,7 +219,7 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 	}
 	childWrappers := wrappers
 	if shell != nil {
-		childWrappers = append(append([]Word(nil), wrappers...), *shell)
+		childWrappers = slices.Clip(append(append([]Word(nil), wrappers...), *shell))
 	}
 	callDir, callOK, unprovenByCD := p.cwdBefore()
 	resolved, reason := resolveScriptPath(p.script.host, form.path, callDir, callOK, form.caller)
@@ -270,7 +270,7 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 		// variant reaches a file already in the chain under another path; its identity still matches.
 		return RuleCycle
 	}
-	origin := &ScriptOrigin{Path: read.Path, Chain: slices.Clone(p.script.chain)}
+	origin := &ScriptOrigin{Path: read.Path, Chain: slices.Clip(slices.Clone(p.script.chain))}
 	raw := read.Raw
 	if raw == "" {
 		raw = read.Text
@@ -371,7 +371,7 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 		if form.dialect == PowerShell {
 			child.dispatchPowerShell(ps, origin, childWrappers, complete, before, parent, depth+1)
 		} else {
-			child.parseCommand(source, POSIX, childWrappers, complete, before, parent, depth+1)
+			child.parseCommandStripped(lines.stripped, POSIX, childWrappers, complete, before, parent, depth+1)
 		}
 	}) {
 		// A refused script is not one the guard inspected.
@@ -381,9 +381,21 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 	}
 	// Each child gets an origin of its own so it can carry the line it came from. A child that already has one was
 	// produced by a nested script and keeps that script's path and line.
+	total := len(p.result.Invocations) - start
+	needOrigins := 0
+	for i := start; i < len(p.result.Invocations); i++ {
+		if p.result.Invocations[i].Script == nil {
+			needOrigins++
+		}
+	}
+	var originSlab []ScriptOrigin
+	if needOrigins > 0 {
+		originSlab = make([]ScriptOrigin, needOrigins)
+	}
+	originIdx := 0
 	cursor := 0
 	var wrapperLines map[int]int
-	var own []int
+	own := make([]int, 0, total)
 	for i := start; i < len(p.result.Invocations); i++ {
 		inv := &p.result.Invocations[i]
 		if inv.Script != nil {
@@ -394,23 +406,24 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 		}
 		var line int
 		if lines != nil {
-			if inv.wrapperSource != "" {
-				if known, ok := wrapperLines[inv.wrapperSourceID]; ok {
+			if inv.wrapperMeta != nil {
+				if known, ok := wrapperLines[inv.wrapperMeta.id]; ok {
 					line = known
 				} else {
-					line, cursor = lines.locate(cursor, inv.wrapperSource)
+					line, cursor = lines.locate(cursor, inv.wrapperMeta.source)
 					if wrapperLines == nil {
 						wrapperLines = map[int]int{}
 					}
-					wrapperLines[inv.wrapperSourceID] = line
+					wrapperLines[inv.wrapperMeta.id] = line
 				}
-				inv.wrapperSourceID = 0
-				inv.wrapperSource = ""
+				inv.wrapperMeta = nil
 			} else {
 				line, cursor = lines.locate(cursor, inv.Raw)
 			}
 		}
-		inv.Script = &ScriptOrigin{Path: origin.Path, Chain: origin.Chain, Line: line}
+		originSlab[originIdx] = ScriptOrigin{Path: origin.Path, Chain: origin.Chain, Line: line}
+		inv.Script = &originSlab[originIdx]
+		originIdx++
 		own = append(own, i)
 	}
 	if lines != nil {

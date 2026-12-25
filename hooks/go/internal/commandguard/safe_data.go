@@ -20,7 +20,7 @@ var inertPrintfConversion = regexp.MustCompile(`%(?:%|[-+ #0]*[0-9]*(?:\.[0-9]+)
 // over view, which the caller computes once. One unknown consumer can execute
 // earlier output from a pipe or file, so it retains the original command's
 // evidence everywhere.
-func bashDataView(fields normalizedFields, parsed shellwords.Result, view shellwords.HeredocView, proven bool) (string, bool) {
+func bashDataView(fields normalizedFields, parsed shellwords.Result, view shellwords.HeredocView, proven bool, pager *lazyGitPager, cache *runCache) (string, bool) {
 	if !bashDataDialect(fields.call) || !fields.commandPresent {
 		return fields.command, false
 	}
@@ -32,10 +32,13 @@ func bashDataView(fields normalizedFields, parsed shellwords.Result, view shellw
 	if strings.Contains(fields.command, "<<") && view.Text == fields.command {
 		return fields.command, false
 	}
-	pagerDisabled := emptyGitPager(fields.call)
+	if pager == nil {
+		pager = &lazyGitPager{call: fields.call}
+	}
+	useCache := cache != nil && sameInvocationSlice(parsed.Invocations, cache.invocations)
 	out := []byte(view.Text)
 	cursor := 0
-	for _, inv := range parsed.Invocations {
+	for idx, inv := range parsed.Invocations {
 		// The unchanged introducer/argument bytes locate each invocation in
 		// source order. A failed association never falls back to value matching.
 		at := strings.Index(view.Text[cursor:], inv.Raw)
@@ -48,7 +51,11 @@ func bashDataView(fields normalizedFields, parsed shellwords.Result, view shellw
 		if !ok {
 			return fields.command, false
 		}
-		_, data := inertDataInvocation(inv, pagerDisabled)
+		var gitCache *runCache
+		if useCache {
+			gitCache = cache
+		}
+		_, data := inertDataInvocationWithCache(inv, idx, pager, gitCache, true)
 		for i, span := range spans {
 			if !data[i] {
 				continue
@@ -145,13 +152,14 @@ func emptyGitPager(call toolcall.Call) bool {
 	return len(values) == 1 && values[0] == ""
 }
 
-func fullInertInvocationProof(command string, parsed shellwords.Result, pagerDisabled bool) bool {
+func fullInertInvocationProof(command string, parsed shellwords.Result, pager *lazyGitPager, cache *runCache) bool {
 	if len(parsed.Invocations) == 0 || len(parsed.BareAssignments) != 0 ||
 		strings.Contains(command, "$(") || strings.ContainsAny(command, "`#") ||
 		strings.Contains(command, "<(") || strings.Contains(command, ">(") || strings.Contains(command, "\\\n") {
 		return false
 	}
-	for _, inv := range parsed.Invocations {
+	useCache := cache != nil && sameInvocationSlice(parsed.Invocations, cache.invocations)
+	for idx, inv := range parsed.Invocations {
 		if !inv.Inspectable || !inv.Complete || len(inv.Wrappers) != 0 || len(inv.Assignments) != 0 || inv.Parent >= 0 ||
 			inv.Before == shellwords.Group || inv.Before == shellwords.Substitution || inv.Before == shellwords.Background {
 			return false
@@ -161,7 +169,11 @@ func fullInertInvocationProof(command string, parsed shellwords.Result, pagerDis
 				return false
 			}
 		}
-		if ok, _ := inertDataInvocation(inv, pagerDisabled); !ok {
+		var gitCache *runCache
+		if useCache {
+			gitCache = cache
+		}
+		if ok, _ := inertDataInvocationWithCache(inv, idx, pager, gitCache, false); !ok {
 			return false
 		}
 		redirects, ok := inv.OwnRedirects()
@@ -306,15 +318,38 @@ var (
 	// for: rg's value options. Only they matter there, because any other word
 	// consumes nothing.
 	inertRGConfigOptions = valueRows(inertRGOptions)
+)
 
-	inertCatSpec     = argv.NewSpec(inertCatOptions...)
-	inertTeeSpec     = argv.NewSpec(inertTeeOptions...)
-	inertMkdirSpec   = argv.NewSpec(inertMkdirOptions...)
-	inertCdSpec      = argv.NewSpec(inertCdOptions...)
-	inertEchoSpec    = argv.NewSpec(inertEchoOptions...)
-	inertGrepSpec    = argv.NewSpec(inertGrepOptions...)
-	inertRGSpec      = argv.NewSpec(inertRGOptions...)
-	inertGitGrepSpec = argv.NewSpec(inertGitGrepOptions...)
+// dataGrammar pairs a compiled argv.Spec with its precomputed set of value
+// option names (nil when the grammar has no value options) so decodeDataScan
+// tests arity in O(1) without allocating a single-word argv.Scan per option.
+type dataGrammar struct {
+	spec       argv.Spec
+	valueNames map[string]bool
+}
+
+func newDataGrammar(options []argv.Option) dataGrammar {
+	var values map[string]bool
+	for _, opt := range options {
+		if opt.Arity == argv.ArityValue {
+			if values == nil {
+				values = make(map[string]bool)
+			}
+			values[opt.Name] = true
+		}
+	}
+	return dataGrammar{spec: argv.NewSpec(options...), valueNames: values}
+}
+
+var (
+	inertCatGrammar     = newDataGrammar(inertCatOptions)
+	inertTeeGrammar     = newDataGrammar(inertTeeOptions)
+	inertMkdirGrammar   = newDataGrammar(inertMkdirOptions)
+	inertCdGrammar      = newDataGrammar(inertCdOptions)
+	inertEchoGrammar    = newDataGrammar(inertEchoOptions)
+	inertGrepGrammar    = newDataGrammar(inertGrepOptions)
+	inertRGGrammar      = newDataGrammar(inertRGOptions)
+	inertGitGrepGrammar = newDataGrammar(inertGitGrepOptions)
 	// The pre-scan reads each word's text whether or not it is literal, so a
 	// non-literal value option still hides the word after it from the
 	// --no-config test; skipping it would let that word count.
@@ -326,13 +361,22 @@ var (
 // command heads. It judges every arg rather than only Scan.Problem, which holds just the first word the grammar could not read.
 // Any word it cannot prove is a flag, a value, or an operand fails the whole
 // line, so an unreadable line is never treated as data.
-func decodeDataScan(words []shellwords.Word, start int, spec argv.Spec, prose []string, operandsData, variablePaths bool) (bool, map[int]bool) {
-	marks := map[int]bool{}
+func decodeDataScan(words []shellwords.Word, start int, g dataGrammar, prose []string, operandsData, variablePaths, needMarks bool) (bool, map[int]bool) {
 	if start >= len(words) {
-		return true, marks
+		return true, nil
+	}
+	var marks map[int]bool
+	mark := func(at int) {
+		if !needMarks {
+			return
+		}
+		if marks == nil {
+			marks = map[int]bool{}
+		}
+		marks[at] = true
 	}
 	ended := false
-	for _, arg := range spec.Scan(words[start:]).Args {
+	for _, arg := range g.spec.Scan(words[start:]).Args {
 		at := start + arg.At
 		word := arg.Word
 		if !word.Literal && (!variablePaths || word.Substituted || !plainDataPath.MatchString(word.Text)) {
@@ -350,20 +394,20 @@ func decodeDataScan(words []shellwords.Word, start int, spec argv.Spec, prose []
 			ended = true
 		case argv.RoleOperand:
 			if operandsData && word.Literal {
-				marks[at] = true
+				mark(at)
 			}
 		case argv.RoleValue:
 			if !word.Literal {
 				return false, nil
 			}
 			if slices.Contains(prose, arg.Name) {
-				marks[at] = true
+				mark(at)
 			}
 		case argv.RoleOption:
 			if !word.Literal {
 				return false, nil
 			}
-			value := dataValueOption(spec, arg.Name)
+			value := g.valueNames[arg.Name]
 			switch {
 			case !value && arg.HasValue:
 				// A flag spelled with `=` is no row of the closed list.
@@ -376,7 +420,7 @@ func decodeDataScan(words []shellwords.Word, start int, spec argv.Spec, prose []
 					return false, nil
 				}
 				if slices.Contains(prose, arg.Name) {
-					marks[at] = true
+					mark(at)
 				}
 			}
 		case argv.RoleUnknown:
@@ -384,7 +428,7 @@ func decodeDataScan(words []shellwords.Word, start int, spec argv.Spec, prose []
 			case word.Text == "-":
 				// A lone `-` names standard input, an operand.
 				if operandsData && word.Literal {
-					marks[at] = true
+					mark(at)
 				}
 			case !word.Literal && word.Text == "--":
 				ended = true
@@ -396,15 +440,6 @@ func decodeDataScan(words []shellwords.Word, start int, spec argv.Spec, prose []
 		}
 	}
 	return true, marks
-}
-
-// dataValueOption reports whether name is a value row of spec. A Scan names
-// the row an arg matched but not its arity, and records only its first
-// problem, so reading the name alone is how a missing or joined value is told
-// apart from a flag.
-func dataValueOption(spec argv.Spec, name string) bool {
-	problem := spec.Scan([]shellwords.Word{{Text: name, Raw: name, Literal: true}}).Problem
-	return problem != nil && problem.Kind == argv.MissingValue
 }
 
 // rgNoConfigScan is the rg case's --no-config pre-scan
@@ -432,7 +467,7 @@ func rgNoConfigScan(words []shellwords.Word) bool {
 // ghDataGrammar is the closed data grammar of one group of gh verbs that
 // inertGhArgsScan reads.
 type ghDataGrammar struct {
-	spec argv.Spec
+	grammar dataGrammar
 	// presence holds the value rows alone: the presence test reads only
 	// whether a content option occurs, and skips each one's value. It reads
 	// each word's text whether or not it is literal, as the presence test
@@ -443,7 +478,7 @@ type ghDataGrammar struct {
 
 func newGhDataGrammar(flags, values, prose []string) *ghDataGrammar {
 	return &ghDataGrammar{
-		spec:     argv.NewSpec(dataOptions(flags, values)...),
+		grammar:  newDataGrammar(dataOptions(flags, values)),
 		presence: argv.NewSpec(dataOptions(nil, values)...).With(argv.ReadNonLiteral),
 		prose:    prose,
 	}
@@ -493,7 +528,7 @@ func ghDataPresentScan(args []shellwords.Word, presence argv.Spec) map[string]bo
 // inertGhArgsScan reads the gh data verbs. Each verb's flags are independent:
 // -n, -t and -b have different meanings on other gh commands. A named file is
 // data; its contents are never read here.
-func inertGhArgsScan(words []shellwords.Word) (bool, map[int]bool) {
+func inertGhArgsScan(words []shellwords.Word, needMarks bool) (bool, map[int]bool) {
 	if len(words) < 3 || !words[1].Literal || !words[2].Literal {
 		return false, nil
 	}
@@ -502,7 +537,7 @@ func inertGhArgsScan(words []shellwords.Word) (bool, map[int]bool) {
 	if !ok {
 		return false, nil
 	}
-	ok, marks := decodeDataScan(words, 3, grammar.spec, grammar.prose, false, false)
+	ok, marks := decodeDataScan(words, 3, grammar.grammar, grammar.prose, false, false, needMarks)
 	if !ok {
 		return false, nil
 	}
@@ -527,11 +562,21 @@ func inertGhArgsScan(words []shellwords.Word) (bool, map[int]bool) {
 }
 
 func inertDataInvocation(inv shellwords.Invocation, pagerDisabled bool) (bool, map[int]bool) {
+	pager := lazyGitPager{loaded: true, value: pagerDisabled}
+	return inertDataInvocationWithCache(inv, 0, &pager, nil, true)
+}
+
+func inertDataInvocationWithCache(inv shellwords.Invocation, idx int, pager *lazyGitPager, cache *runCache, needMarks bool) (bool, map[int]bool) {
 	words := inv.Words
 	if len(words) == 0 || !words[0].Literal {
 		return false, nil
 	}
-	head := strings.ToLower(shellwords.ExecutableName(words[0].Text))
+	var head string
+	if cache != nil {
+		head = cache.meta[idx].exe
+	} else {
+		head = strings.ToLower(shellwords.ExecutableName(words[0].Text))
+	}
 	// A file merely named cat/gh may be an arbitrary script. The widened
 	// exemption recognizes ordinary command names, not arbitrary executables.
 	if words[0].Text != head {
@@ -547,18 +592,18 @@ func inertDataInvocation(inv shellwords.Invocation, pagerDisabled bool) (bool, m
 	}
 	switch head {
 	case "cat":
-		return decodeDataScan(words, 1, inertCatSpec, nil, false, true)
+		return decodeDataScan(words, 1, inertCatGrammar, nil, false, true, needMarks)
 	case "tee":
-		return decodeDataScan(words, 1, inertTeeSpec, nil, false, true)
+		return decodeDataScan(words, 1, inertTeeGrammar, nil, false, true, needMarks)
 	case "mkdir":
-		return decodeDataScan(words, 1, inertMkdirSpec, nil, false, true)
+		return decodeDataScan(words, 1, inertMkdirGrammar, nil, false, true, needMarks)
 	case "cd":
 		if len(words) > 3 {
 			return false, nil
 		}
-		return decodeDataScan(words, 1, inertCdSpec, nil, false, true)
+		return decodeDataScan(words, 1, inertCdGrammar, nil, false, true, needMarks)
 	case "echo":
-		return decodeDataScan(words, 1, inertEchoSpec, nil, true, false)
+		return decodeDataScan(words, 1, inertEchoGrammar, nil, true, false, needMarks)
 	case "printf":
 		start := 1
 		if start < len(words) && words[start].Text == "--" {
@@ -568,29 +613,40 @@ func inertDataInvocation(inv shellwords.Invocation, pagerDisabled bool) (bool, m
 			strings.Contains(inertPrintfConversion.ReplaceAllString(words[start].Text, ""), "%") {
 			return false, nil
 		}
-		marks := map[int]bool{}
+		var marks map[int]bool
+		if needMarks {
+			marks = make(map[int]bool, len(words)-start)
+		}
 		for i := start; i < len(words); i++ {
 			if !words[i].Literal {
 				return false, nil
 			}
-			marks[i] = true
+			if needMarks {
+				marks[i] = true
+			}
 		}
 		return true, marks
 	case "grep":
-		return decodeDataScan(words, 1, inertGrepSpec, []string{"-e", "--regexp"}, true, false)
+		return decodeDataScan(words, 1, inertGrepGrammar, []string{"-e", "--regexp"}, true, false, needMarks)
 	case "rg":
 		if !rgNoConfigScan(words) {
 			return false, nil
 		}
-		return decodeDataScan(words, 1, inertRGSpec, []string{"-e", "--regexp"}, true, false)
+		return decodeDataScan(words, 1, inertRGGrammar, []string{"-e", "--regexp"}, true, false, needMarks)
 	case "git":
-		start, ok := gitGrepArgStart(argv.ReadGit(words[1:]), pagerDisabled)
+		var g argv.Git
+		if cache != nil {
+			g, _ = cache.readGit(idx)
+		} else if len(words) >= 2 {
+			g = argv.ReadGit(words[1:])
+		}
+		start, ok := gitGrepArgStart(g, pager)
 		if !ok {
 			return false, nil
 		}
-		return decodeDataScan(words, start, inertGitGrepSpec, []string{"-e"}, true, false)
+		return decodeDataScan(words, start, inertGitGrepGrammar, []string{"-e"}, true, false, needMarks)
 	case "gh":
-		return inertGhArgsScan(words)
+		return inertGhArgsScan(words, needMarks)
 	}
 	return false, nil
 }
@@ -600,12 +656,16 @@ func inertDataInvocation(inv shellwords.Invocation, pagerDisabled bool) (bool, m
 // first word after `grep`. A line that is not read to its verb, or that has
 // any global option other than one literal `--no-pager` or `-P`, is no data
 // command, so a pattern on it is never treated as inert.
-func gitGrepArgStart(g argv.Git, pagerDisabled bool) (argStart int, ok bool) {
+func gitGrepArgStart(g argv.Git, pager *lazyGitPager) (argStart int, ok bool) {
 	if g.State != argv.GitVerb || g.Verb.Text != "grep" {
 		return 0, false
 	}
+	pagerDisabled := false
 	switch len(g.Globals) {
 	case 0:
+		if pager != nil {
+			pagerDisabled = pager.disabled()
+		}
 	case 1:
 		option := g.Globals[0].Option
 		if !option.Literal || option.Text != "--no-pager" && option.Text != "-P" {

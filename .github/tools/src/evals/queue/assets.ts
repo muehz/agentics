@@ -16,7 +16,10 @@ function messageOf(error: unknown): string {
 export function preflightQueueAssets(
   entries: readonly { line: number; config: Config }[],
 ): void {
-  for (const { line, config } of entries) {
+  const resolvedRefs = new Map<string, string>();
+  const assetTrees = new Map<string, ReturnType<typeof load>>();
+  for (let i = 0; i < entries.length; i++) {
+    const { line, config } = entries[i]!;
     const target = subject(config);
     if (config.ref === "") {
       let regular: boolean;
@@ -33,15 +36,39 @@ export function preflightQueueAssets(
         );
       continue;
     }
-    let tree;
-    try {
-      tree = load(
-        config.repoRoot,
-        resolve(config.repoRoot, config.ref),
-        target.asset,
-      );
-    } catch (error) {
-      throw new Error(`line ${line}: ${messageOf(error)}`, { cause: error });
+    const refKey = `${config.repoRoot}\0${config.ref}`;
+    let commit = resolvedRefs.get(refKey);
+    if (commit === undefined) {
+      try {
+        commit = resolve(config.repoRoot, config.ref);
+      } catch (error) {
+        throw new Error(`line ${line}: ${messageOf(error)}`, { cause: error });
+      }
+      resolvedRefs.set(refKey, commit);
+    }
+    const assetKey = `${config.repoRoot}\0${commit}\0${target.asset}`;
+    let tree = assetTrees.get(assetKey);
+    if (tree === undefined) {
+      // Batch all distinct asset paths sharing the same (repoRoot, ref) into one
+      // git ls-tree/cat-file call while preserving first-failing-line order.
+      const batch = new Set<string>([target.asset]);
+      for (let j = i + 1; j < entries.length; j++) {
+        const peer = entries[j]!.config;
+        if (peer.repoRoot !== config.repoRoot || peer.ref !== config.ref)
+          continue;
+        const peerAsset = subject(peer).asset;
+        if (!assetTrees.has(`${config.repoRoot}\0${commit}\0${peerAsset}`)) {
+          batch.add(peerAsset);
+        }
+      }
+      try {
+        tree = load(config.repoRoot, commit, ...batch);
+      } catch (error) {
+        throw new Error(`line ${line}: ${messageOf(error)}`, { cause: error });
+      }
+      for (const asset of batch) {
+        assetTrees.set(`${config.repoRoot}\0${commit}\0${asset}`, tree);
+      }
     }
     let regular: boolean;
     try {

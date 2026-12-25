@@ -6,9 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync"
 )
 
 // Storage settings: committed keeps a new work folder under the work root;
@@ -36,7 +34,13 @@ type storedFolder struct {
 	dir, store string
 }
 
-var monthName = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`) })
+// isMonthName reports whether s matches YYYY-MM (four ASCII digits, '-', two ASCII digits).
+func isMonthName(s string) bool {
+	return len(s) == 7 &&
+		asciiDigit(s[0]) && asciiDigit(s[1]) && asciiDigit(s[2]) && asciiDigit(s[3]) &&
+		s[4] == '-' &&
+		asciiDigit(s[5]) && asciiDigit(s[6])
+}
 
 // workRootName is the work root in force as a root-relative forward-slash
 // folder, the form logical folders start with.
@@ -59,7 +63,7 @@ func (p *program) mappedShape(logical string) bool {
 		return true
 	}
 	month, name, ok := strings.Cut(rest, "/")
-	return ok && monthName().MatchString(month) && name != "" && !strings.Contains(name, "/")
+	return ok && isMonthName(month) && name != "" && !strings.Contains(name, "/")
 }
 
 // localDir returns the local-store directory of logical, or "" without a

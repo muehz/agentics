@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
@@ -82,34 +83,69 @@ func stageDev(args []string) (err error) {
 		}
 	}
 	bin := filepath.Join(dest, "hooks", "bin")
-	binaries, err := hookbuild.Rebuild(hookbuild.Request{SourceDir: source, GoBin: "go", OutDir: bin, Names: hookbuild.ContractBinaries})
+	binaries, err := hookbuild.Rebuild(hookbuild.Request{
+		SourceDir: source, GoBin: "go", OutDir: bin,
+		Names: hookbuild.ContractBinaries, Launcher: true,
+	})
 	if err != nil {
 		return err
 	}
-	var manifest strings.Builder
 	for _, target := range binaries.Targets {
 		if target.Err != nil {
 			return target.Err
 		}
-		if err := checkDevBinary(target.Path, hookbuild.ContractTargets[target.Name], pin); err != nil {
+	}
+	launcherDest := filepath.Join(dest, filepath.FromSlash(hookbuild.LauncherOutput))
+	if binaries.Launcher.Err == nil {
+		if err := os.MkdirAll(filepath.Dir(launcherDest), 0o755); err != nil {
 			return err
 		}
-		digest, err := hookbuild.FileSHA256(target.Path)
-		if err != nil {
+		if err := os.Rename(binaries.Launcher.Path, launcherDest); err != nil {
 			return err
 		}
-		fmt.Fprintf(&manifest, "%s  bin/%s\n", digest, target.Name)
 	}
-	launcherDir := filepath.Dir(filepath.Join(dest, filepath.FromSlash(hookbuild.LauncherOutput)))
-	result, err := hookbuild.Rebuild(hookbuild.Request{SourceDir: source, GoBin: "go", OutDir: launcherDir, Launcher: true})
-	if err != nil {
-		return err
+
+	digests := make([]string, len(binaries.Targets))
+	targetErrs := make([]error, len(binaries.Targets))
+	var launcherErr error
+	var wg sync.WaitGroup
+	for i, target := range binaries.Targets {
+		wg.Add(1)
+		go func(i int, target hookbuild.Target) {
+			defer wg.Done()
+			if err := checkDevBinary(target.Path, hookbuild.ContractTargets[target.Name], pin); err != nil {
+				targetErrs[i] = err
+				return
+			}
+			digest, err := hookbuild.FileSHA256(target.Path)
+			if err != nil {
+				targetErrs[i] = err
+				return
+			}
+			digests[i] = digest
+		}(i, target)
 	}
-	if result.Launcher.Err != nil {
-		return result.Launcher.Err
+	if binaries.Launcher.Err == nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			launcherErr = checkDevBinary(launcherDest, hookbuild.LauncherTarget, pin)
+		}()
 	}
-	if err := checkDevBinary(result.Launcher.Path, hookbuild.LauncherTarget, pin); err != nil {
-		return err
+	wg.Wait()
+
+	var manifest strings.Builder
+	for i, target := range binaries.Targets {
+		if targetErrs[i] != nil {
+			return targetErrs[i]
+		}
+		fmt.Fprintf(&manifest, "%s  bin/%s\n", digests[i], target.Name)
+	}
+	if binaries.Launcher.Err != nil {
+		return binaries.Launcher.Err
+	}
+	if launcherErr != nil {
+		return launcherErr
 	}
 	return os.WriteFile(filepath.Join(dest, "hooks", "SHA256SUMS"), []byte(manifest.String()), 0644)
 }

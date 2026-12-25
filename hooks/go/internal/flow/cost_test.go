@@ -127,10 +127,10 @@ func TestCost(t *testing.T) {
 		c := countCost(t)
 		whereTwice(t, none, c)
 		noneStarts, noneReads := maps.Clone(c.gitStarts), c.reads()
-		// The top level, and the common directory, which the local store, the
-		// closed-flow cache and the match's locate share.
-		if noneStarts["rev-parse"] != 2 {
-			t.Errorf("rev-parse processes for one lookup: %d, want 2 (%v)", noneStarts["rev-parse"], noneStarts)
+		// Repository discovery runs at most one rev-parse process (zero on the
+		// standard-repo fast path), never one per fact.
+		if noneStarts["rev-parse"] > 1 {
+			t.Errorf("rev-parse processes for one lookup: %d, want at most 1 (%v)", noneStarts["rev-parse"], noneStarts)
 		}
 		whereTwice(t, many, c)
 		if !maps.Equal(c.gitStarts, noneStarts) {

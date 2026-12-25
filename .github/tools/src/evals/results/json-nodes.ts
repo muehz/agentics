@@ -1,4 +1,4 @@
-import { parseStrict } from "../encoding/json-read.ts";
+import { decodeString } from "../encoding/json-lex.ts";
 
 /** The syntactic kind of a JSON value, read from its first byte. */
 type JsonKind = "object" | "array" | "string" | "number" | "bool" | "null";
@@ -15,7 +15,7 @@ const isSpace = (byte: number | undefined) =>
 
 /** Returns the offset of the first byte at or after `offset` that is not JSON whitespace. */
 export function skipSpace(bytes: Uint8Array, offset: number): number {
-  while (isSpace(bytes[offset])) offset++;
+  while (offset < bytes.length && isSpace(bytes[offset])) offset++;
   return offset;
 }
 
@@ -32,8 +32,9 @@ export function stringEnd(bytes: Uint8Array, offset: number): number {
 
 /** Locates the value starting at `start`, which must hold a syntactically valid value. */
 export function nodeAt(bytes: Uint8Array, start: number): JsonNode {
-  let offset = start,
-    depth = 0;
+  const len = bytes.length;
+  let offset = start;
+  let depth = 0;
   do {
     const byte = bytes[offset]!;
     if (byte === 0x22) offset = stringEnd(bytes, offset);
@@ -43,14 +44,23 @@ export function nodeAt(bytes: Uint8Array, start: number): JsonNode {
     } else if (byte === 0x7d || byte === 0x5d) {
       depth--;
       offset++;
-    } else if (depth === 0)
-      while (
-        offset < bytes.length &&
-        !isSpace(bytes[offset]) &&
-        ![0x2c, 0x3a, 0x5d, 0x7d].includes(bytes[offset]!)
-      )
+    } else if (depth === 0) {
+      while (offset < len) {
+        const b = bytes[offset]!;
+        if (
+          b === 0x20 ||
+          b === 0x09 ||
+          b === 0x0a ||
+          b === 0x0d ||
+          b === 0x2c ||
+          b === 0x3a ||
+          b === 0x5d ||
+          b === 0x7d
+        )
+          break;
         offset++;
-    else offset++;
+      }
+    } else offset++;
   } while (depth > 0);
   const first = bytes[start];
   const kind: JsonKind =
@@ -84,7 +94,7 @@ export function children(
     let key = "";
     if (object) {
       const end = stringEnd(bytes, offset);
-      key = parseStrict(bytes.subarray(offset, end)) as string;
+      key = decodeString(bytes, offset, end);
       offset = skipSpace(bytes, skipSpace(bytes, end) + 1);
     }
     const value = nodeAt(bytes, offset);

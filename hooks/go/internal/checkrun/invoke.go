@@ -1,9 +1,9 @@
 package checkrun
 
 import (
-	"bytes"
 	"context"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hooks"
@@ -21,12 +21,6 @@ type checkResult struct {
 	diagnostic     []byte
 	fault          string
 	cleanupPending bool
-}
-
-// indexedResult carries a result back to its check's place in the list.
-type indexedResult struct {
-	index  int
-	result checkResult
 }
 
 // boundStep is one rule set of a check, resolved to its handler.
@@ -82,13 +76,28 @@ func call(run handler, req hookspec.Request) (outcome hookspec.Outcome, panicked
 	return run(req), nil
 }
 
+// lazyDiag avoids allocating a byte slice unless a handler writes to Diag.
+type lazyDiag struct {
+	buf []byte
+}
+
+func (d *lazyDiag) Write(p []byte) (int, error) {
+	d.buf = append(d.buf, p...)
+	return len(p), nil
+}
+
+func (d *lazyDiag) WriteString(s string) (int, error) {
+	d.buf = append(d.buf, s...)
+	return len(s), nil
+}
+
 // invokeCheck runs a resolved check against req with a diagnostic buffer of
 // its own, and applies the plan's panic and invalid-outcome cells. Steps share
 // the request, its context and the buffer, and run in order whether or not
 // the context has ended, so every rule set answers.
 func invokeCheck(pl plan, run runnable, check hooks.EventCheck, req hookspec.Request) (result checkResult) {
 	result.check = check
-	var diagnostic bytes.Buffer
+	var diagnostic lazyDiag
 	req.Diag = &diagnostic
 	keepChatter := true
 	if run.steps != nil {
@@ -109,8 +118,8 @@ func invokeCheck(pl plan, run runnable, check hooks.EventCheck, req hookspec.Req
 		result.fault = invalidCell.fault
 		keepChatter = invalidCell.keepChatter
 	}
-	if keepChatter {
-		result.diagnostic = append([]byte(nil), diagnostic.Bytes()...)
+	if keepChatter && len(diagnostic.buf) > 0 {
+		result.diagnostic = append([]byte(nil), diagnostic.buf...)
 	}
 	return result
 }
@@ -139,7 +148,7 @@ func runCheck(parent context.Context, stages Stages, p posture, base hookspec.Re
 	defer cancel()
 	req := base
 	req.Hook = check.Name
-	req.Context = ctx
+	req.Context = base.Shared.BindContext(ctx)
 	done := make(chan checkResult, 1)
 	go func() { done <- invokeCheck(pl, run, check, req) }()
 	select {
@@ -170,28 +179,41 @@ func runCheck(parent context.Context, stages Stages, p posture, base hookspec.Re
 	}
 }
 
+// runCheckIsolated runs one check and converts any infrastructure panic around
+// it into the worker-panic cell.
+func runCheckIsolated(parent context.Context, stages Stages, p posture, base hookspec.Request, check hooks.EventCheck) (result checkResult) {
+	defer func() {
+		if recover() != nil {
+			worker := p.event.cells[faultWorkerPanic]
+			result = checkResult{check: check, outcome: worker.outcome(check.Name, nil, nil), fault: worker.fault}
+		}
+	}()
+	return runCheck(parent, stages, p, base, check)
+}
+
 // runChecks runs every check of one event concurrently and returns the
 // results in the checks' order. Every check gets the same base request, so
-// all of them read identical script bytes through its one snapshot.
+// all of them read identical script bytes through its one snapshot. Check 0
+// executes on the calling goroutine so N checks spawn N-1 outer goroutines
+// (zero for a single check).
 func runChecks(parent context.Context, stages Stages, p posture, base hookspec.Request, checks []hooks.EventCheck) []checkResult {
-	completed := make(chan indexedResult, len(checks))
-	for index, check := range checks {
-		go func(index int, check hooks.EventCheck) {
-			var result checkResult
-			defer func() {
-				if recover() != nil {
-					worker := p.event.cells[faultWorkerPanic]
-					result = checkResult{check: check, outcome: worker.outcome(check.Name, nil, nil), fault: worker.fault}
-				}
-				completed <- indexedResult{index: index, result: result}
-			}()
-			result = runCheck(parent, stages, p, base, check)
-		}(index, check)
+	if len(checks) == 0 {
+		return nil
 	}
 	results := make([]checkResult, len(checks))
-	for range checks {
-		result := <-completed
-		results[result.index] = result.result
+	if len(checks) == 1 {
+		results[0] = runCheckIsolated(parent, stages, p, base, checks[0])
+		return results
 	}
+	var wg sync.WaitGroup
+	wg.Add(len(checks) - 1)
+	for index := 1; index < len(checks); index++ {
+		go func(index int, check hooks.EventCheck) {
+			defer wg.Done()
+			results[index] = runCheckIsolated(parent, stages, p, base, check)
+		}(index, checks[index])
+	}
+	results[0] = runCheckIsolated(parent, stages, p, base, checks[0])
+	wg.Wait()
 	return results
 }

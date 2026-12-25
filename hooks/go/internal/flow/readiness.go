@@ -29,7 +29,7 @@ func (t *trail) approvalRows() (map[string]int, map[string]string) {
 // matching record in the revoke's own second is not after it.
 func (t *trail) checkApproval(dir, target, key, want, revoked string) (state, current string, body []byte) {
 	if key == "text" {
-		current, body = textHashAndBytes(t.flow.stored.dir, target)
+		current, body = t.artifactCache().textHashAndBytes(target)
 	} else {
 		current, body = blobAndBytes(dir, t.flow.stored.dir, t.flow.dir, target)
 	}
@@ -62,8 +62,11 @@ func (t *trail) approvalConfirmed(index int, revoked string) bool {
 // document returns an empty name with ok true. A legacy design is a source
 // for an existing spec or plan, never a link in the full approval chain.
 func derivedFrom(artifact string, body []byte) (source string, ok bool) {
-	lines := artifactLines(body)
-	if string(lines[0].text) != "---" {
+	return derivedFromLines(artifact, artifactLines(body))
+}
+
+func derivedFromLines(artifact string, lines []artifactLine) (source string, ok bool) {
+	if len(lines) == 0 || string(lines[0].text) != "---" {
 		return "", artifact == "intent.md"
 	}
 	if len(lines) < 3 || string(lines[2].text) != "---" {
@@ -109,7 +112,7 @@ func (t *trail) hasPlanHistory() bool {
 
 // planReadiness reports evidence only. A comparison still needs a scope
 // review. Its second result supplies the action on a stale plan diagnostic.
-func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
+func (t *trail) planReadiness(repo *repoView, approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
 	const plan = "plan.md"
 	const exact = "Review it, then approve it again; execute will not start until you do."
 	dir := t.flow.stored.dir
@@ -129,7 +132,15 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 	if !t.approvalConfirmed(index, revoked[plan]) {
 		return "blocked", exact
 	}
-	source, ok := derivedFrom(plan, p.body)
+	derivedOf := func(artifact string, a approvalCheck) (string, bool) {
+		if a.key == "text" {
+			if lines, ok := t.artifactCache().linesOf(artifact); ok {
+				return derivedFromLines(artifact, lines)
+			}
+		}
+		return derivedFrom(artifact, a.body)
+	}
+	source, ok := derivedOf(plan, p)
 	if !ok {
 		return "blocked", exact
 	}
@@ -145,7 +156,7 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 		if source == "intent.md" && !full {
 			// A direct link predates the intent approval gate. A spec's
 			// governing intent must still carry a current approval.
-			if !fiveSectionIntent(dir) {
+			if !fiveSectionIntent(t.artifactCache()) {
 				return "blocked", "Resolve intent.md first."
 			}
 			break
@@ -154,7 +165,7 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 		if a.state != "current" || !t.approvalConfirmed(approvals[source], revoked[source]) {
 			return "blocked", "Resolve " + source + " first."
 		}
-		next, valid := derivedFrom(source, a.body)
+		next, valid := derivedOf(source, a)
 		if !valid {
 			return "blocked", "Resolve " + source + " first."
 		}
@@ -165,22 +176,22 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 	if p.state == "current" && !later {
 		return "current", ""
 	}
-	if full && t.originalPlanSources(repoDir, index, revoked[plan], p, checked["spec.md"]) {
+	if full && t.originalPlanSources(repo, index, revoked[plan], p, checked["spec.md"]) {
 		return "compare", "Compare the plan with the approved scope before proceeding."
 	}
 	return "blocked", exact
 }
 
-func fiveSectionIntent(dir string) bool {
-	body, err := os.ReadFile(filepath.Join(dir, "intent.md"))
-	if err != nil {
+func fiveSectionIntent(cache *artifactCache) bool {
+	lines, ok := cache.linesOf("intent.md")
+	if !ok {
 		return false
 	}
-	if _, ok := derivedFrom("intent.md", body); !ok {
+	if _, ok := derivedFromLines("intent.md", lines); !ok {
 		return false
 	}
 	sections := []string{"## Problem", "## Outcome", "## Constraints", "## Decisions", "## Open questions"}
-	for _, line := range artifactLines(body) {
+	for _, line := range lines {
 		if !line.section || string(line.text) == divergencesHeading {
 			continue
 		}
@@ -194,7 +205,7 @@ func fiveSectionIntent(dir string) bool {
 
 // Older approvals and interrupted ledger writes can lack a plan-source
 // record. In that case both links must come from verified original copies.
-func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
+func (t *trail) originalPlanSources(repo *repoView, index int, revoked string, plan, spec approvalCheck) bool {
 	if plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked {
 		return true
 	}
@@ -221,10 +232,10 @@ func (t *trail) originalPlanSources(dir string, index int, revoked string, plan,
 	body = spec.body
 	match := key == spec.key && want == spec.current
 	if key != spec.key {
-		match = matchesApproval(dir, t.flow.dir, "spec.md", key, want, body)
+		match = matchesApproval(repo.dir, t.flow.dir, "spec.md", key, want, body)
 	}
 	if !match {
-		_, body = approvedPointer(dir, t.flow, "spec.md", key, want)
+		_, body = approvedPointer(repo, t.flow, "spec.md", key, want)
 	}
 	source, ok := derivedFrom("spec.md", body)
 	return ok && source == "intent.md"
@@ -241,7 +252,7 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 	}
 	events := make(approvalEvents)
 	rows := readRows(filepath.Join(dir, "state.tsv"), events.count)
-	t := newTrail(loc, "", rows, loc.gitDir, p.repo.common())
+	t := newApprovalTrail(loc, rows, loc.gitDir, p.repo.common())
 	t.events = events
 	approvals, revoked := t.approvalRows()
 	planIndex, found := approvals["plan.md"]

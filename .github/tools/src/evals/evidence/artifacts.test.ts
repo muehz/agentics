@@ -1196,3 +1196,38 @@ test("negative: output collisions follow Go simple lowercase rather than EqualFo
     },
   );
 });
+
+test("negative: stored inputs base64 lookup handles CRLF, padding, escaped keys, and invalid bytes", async () => {
+  const payload = Buffer.from([0x00, 0x01, 0xfe, 0xff, 0x7a]);
+  const b64 = payload.toString("base64");
+  const wrapped = `${b64.slice(0, 4)}\\r\\n${b64.slice(4)}`;
+  await validateStoredArtifacts(
+    rootWith(payload),
+    fixture(),
+    transcript("codex", [record(payload)]),
+    Buffer.from(`{"\\u0069nput":"${wrapped}"}`),
+  );
+
+  for (const [badB64, offset] of [
+    ["YWJ!", 3],
+    ["YW-j", 2],
+    ["YW_j", 2],
+    ["YW j", 2],
+    ["YW\u0080j", 2],
+    ["Y=Jj", 1],
+    ["YWJj=", 4],
+  ] as const) {
+    await assert.rejects(
+      validateStoredArtifacts(
+        rootWith(payload),
+        fixture(),
+        transcript("codex", [record(payload)]),
+        Buffer.from(JSON.stringify({ input: badB64 })),
+      ),
+      {
+        message: `observation artifact retained inputs: json: cannot unmarshal string into Go struct field .input of type []uint8: illegal base64 data at input byte ${offset}`,
+      },
+      badB64,
+    );
+  }
+});

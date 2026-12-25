@@ -317,7 +317,10 @@ function effectiveSelection(
   configured: readonly string[],
   {
     sampling = false,
-    glob = (pattern: string) => fs.globSync(pattern, { cwd: ROOT }),
+    glob,
+  }: {
+    sampling?: boolean;
+    glob?: (pattern: string) => string[];
   } = {},
 ): EffectiveSelection {
   const { namedFiles, explicitlyEmpty } = request;
@@ -340,6 +343,9 @@ function effectiveSelection(
     patterns === null
       ? list(configured, "globs", "filter")
       : patterns.join(",").split(",").filter(Boolean);
+  const useInMemoryExclusions = glob === undefined;
+  const runGlob =
+    glob ?? ((pattern: string) => fs.globSync(pattern, { cwd: ROOT }));
   const matches = new Map<string, SelectedFile>();
   for (const pattern of active) {
     const exclude = startsWith(pattern, "!");
@@ -357,7 +363,24 @@ function effectiveSelection(
           },
         }
       : null;
-    for (const name of glob(normalizedTarget(source))) {
+    const target = normalizedTarget(source);
+    if (exclude && useInMemoryExclusions) {
+      if (matches.size === 0) continue;
+      let matchedInMemory = true;
+      const toDelete: string[] = [];
+      try {
+        for (const key of matches.keys()) {
+          if (path.posix.matchesGlob(key, target)) toDelete.push(key);
+        }
+      } catch {
+        matchedInMemory = false;
+      }
+      if (matchedInMemory) {
+        for (const key of toDelete) matches.delete(key);
+        continue;
+      }
+    }
+    for (const name of runGlob(target)) {
       const key = normalizedTarget(name);
       if (configTarget(name)) continue;
       if (exclude) {
@@ -558,28 +581,48 @@ function sampleMutants<T extends LocatedMutant>(
   size: number,
   seed: unknown,
 ) {
-  const mutants = input.filter((mutant) => !configTarget(mutant.fileName));
+  const configCache = new Map<string, boolean>();
+  const isConfigFile = (fileName: string): boolean => {
+    let cached = configCache.get(fileName);
+    if (cached === undefined) {
+      cached = configTarget(fileName);
+      configCache.set(fileName, cached);
+    }
+    return cached;
+  };
+  const mutants = input.filter((mutant) => !isConfigFile(mutant.fileName));
   const next = random(seed);
   const order = mutants.map((mutant, index) => ({ mutant, index }));
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1));
     [order[i], order[j]] = [order[j]!, order[i]!];
   }
+  const byFile = new Map<string, number[]>();
+  for (let i = 0; i < mutants.length; i++) {
+    const file = mutants[i]!.fileName;
+    let indices = byFile.get(file);
+    if (indices === undefined) {
+      indices = [];
+      byFile.set(file, indices);
+    }
+    indices.push(i);
+  }
   const taken = new Set<number>();
   const ranges: string[] = [];
   for (const { mutant, index } of order) {
     if (taken.size >= size) break;
     if (taken.has(index)) continue;
-    const nested = mutants
-      .map((other, otherIndex) => ({ other, otherIndex }))
-      .filter(
-        ({ other, otherIndex }) =>
-          other.fileName === mutant.fileName &&
-          !taken.has(otherIndex) &&
-          contains(mutant.location, other.location),
-      );
+    const nested: number[] = [];
+    for (const otherIndex of byFile.get(mutant.fileName)!) {
+      if (
+        !taken.has(otherIndex) &&
+        contains(mutant.location, mutants[otherIndex]!.location)
+      ) {
+        nested.push(otherIndex);
+      }
+    }
     if (taken.size + nested.length > size) continue;
-    for (const { otherIndex } of nested) taken.add(otherIndex);
+    for (const otherIndex of nested) taken.add(otherIndex);
     ranges.push(rangeOf(mutant));
   }
   return { ranges: ranges.sort(), selected: taken.size };

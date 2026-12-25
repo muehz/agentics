@@ -1,9 +1,17 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { globSync, mkdirSync } from "node:fs";
+import { globSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { run as runTests } from "node:test";
+import * as testReporters from "node:test/reporters";
+import timings from "./ci-test-timing.ts";
+import {
+  fanOutTestStream,
+  orderLongTailFirst,
+  writeStream,
+  type ReporterTarget,
+} from "./node-test.ts";
 
 const plans = {
   "windows-tools": { workspace: ".github/tools", count: 3 },
@@ -48,7 +56,7 @@ export function partitionTests(plan: Plan, files: string[]): string[][] {
   return shards;
 }
 
-function main(args: string[]): number {
+async function main(args: string[]): Promise<number> {
   const [plan, shard, workers] = args;
   assert(plan && Object.hasOwn(plans, plan), "unknown CI test plan");
   const selected = plan as Plan;
@@ -64,42 +72,72 @@ function main(args: string[]): number {
     "invalid CI test concurrency",
   );
 
-  const files = partitionTests(
-    selected,
-    globSync("src/**/*.test.ts", { cwd: workspace }).filter(
-      (file) => !isExcluded(file),
-    ),
-  )[Number(shard) - 1]!;
+  const files = orderLongTailFirst(
+    partitionTests(
+      selected,
+      globSync("src/**/*.test.ts", { cwd: workspace }).filter(
+        (file) => !isExcluded(file),
+      ),
+    )[Number(shard) - 1]!,
+  );
   console.log(
     `Test plan ${selected}, shard ${shard}/${count}, ${files.length} files, concurrency ${workers}`,
   );
-  const reporter = new URL("./ci-test-timing.ts", import.meta.url).href;
-  const options = [
-    "--test",
-    `--test-concurrency=${workers}`,
-    "--test-reporter=spec",
-    "--test-reporter-destination=stdout",
-    `--test-reporter=${reporter}`,
-    "--test-reporter-destination=stderr",
-  ];
   if (coverage) {
     mkdirSync(path.join(workspace, "coverage"), { recursive: true });
-    options.push(
-      "--experimental-test-coverage",
-      "--test-coverage-exclude=**/*.test.ts",
-      "--test-coverage-exclude=**/testing/**",
-      "--test-reporter=lcov",
-      "--test-reporter-destination=coverage/lcov.info",
-    );
   }
-  const result = spawnSync(process.execPath, [...options, "--", ...files], {
-    cwd: workspace,
-    stdio: "inherit",
-  });
-  if (result.error) console.error(result.error.message);
-  return result.status ?? 1;
+
+  // Use node:test run() directly from workspace so long-tail-first file order
+  // is preserved (`node --test` CLI sorts positional arguments alphabetically)
+  // and ci-test-timing's path.relative(process.cwd(), file) matches event names.
+  const previousCwd = process.cwd();
+  process.chdir(workspace);
+  try {
+    const stream = runTests({
+      files: files.map((file) => path.normalize(file)),
+      concurrency: Number(workers),
+      coverage,
+      coverageExcludeGlobs: coverage
+        ? ["**/*.test.ts", "**/testing/**"]
+        : undefined,
+    });
+    const targets: ReporterTarget[] = [
+      {
+        reporter: new testReporters.spec(),
+        onChunk: (chunk) => writeStream(process.stdout, chunk),
+      },
+      {
+        reporter: timings,
+        onChunk: (chunk) => writeStream(process.stderr, chunk),
+      },
+    ];
+    const lcovChunks: string[] = [];
+    if (coverage) {
+      targets.push({
+        reporter: new testReporters.lcov(),
+        onChunk: (chunk) => {
+          lcovChunks.push(String(chunk));
+        },
+      });
+    }
+    const failed = await fanOutTestStream(stream, targets);
+    if (coverage && lcovChunks.length > 0) {
+      writeFileSync("coverage/lcov.info", lcovChunks.join(""));
+    }
+    return failed ? 1 : 0;
+  } finally {
+    process.chdir(previousCwd);
+  }
 }
 
 if (import.meta.main) {
-  process.exit(main(process.argv.slice(2)));
+  void main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      console.error(error);
+      process.exitCode = 1;
+    },
+  );
 }

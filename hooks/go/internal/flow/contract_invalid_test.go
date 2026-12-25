@@ -2,6 +2,7 @@ package flow
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -274,7 +275,11 @@ func TestInvalidContract(t *testing.T) {
 // refuses. Run from the repository root, the test still reads the commits.
 func TestInvalidMergeTestRunsAtTheRepositoryRoot(t *testing.T) {
 	fx := resolveRepo(t)
-	git(t, fx.repo, "init", "-q", "--separate-git-dir="+filepath.Join(t.TempDir(), "store.git"))
+	separateGit := filepath.Join(t.TempDir(), "store.git")
+	if runtime.GOOS == "windows" {
+		t.Cleanup(func() { makeDirObjectsWritable(filepath.Join(separateGit, "objects")) })
+	}
+	git(t, fx.repo, "init", "-q", "--separate-git-dir="+separateGit)
 	common := gitOut(t, fx.repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	verify := func(ts, target, evidence string) string {
 		return row("2026-11-01T"+ts+":00Z", "execute", "verify", target, "ok", "green", evidence, "execute go")

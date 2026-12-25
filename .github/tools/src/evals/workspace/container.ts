@@ -99,12 +99,42 @@ function currentHost(): HostIdentity {
  * rootless engine already maps container root to the host user, so both keep
  * the image's default. A root host owns the files as root already.
  */
+// Memoize `docker info --format {{.SecurityOptions}}` per (run, host) so
+// repeated container starts and command checks avoid redundant daemon probes.
+const rootlessCache = new WeakMap<Docker, Map<string, Promise<boolean>>>();
+
+function isRootlessDaemon(run: Docker, hostKey: string): Promise<boolean> {
+  let byHost = rootlessCache.get(run);
+  if (byHost === undefined) {
+    byHost = new Map();
+    rootlessCache.set(run, byHost);
+  }
+  const existing = byHost.get(hostKey);
+  if (existing !== undefined) return existing;
+  const hostMap = byHost;
+  const pending = run(["info", "--format", "{{.SecurityOptions}}"]).then(
+    (info) => {
+      if (info.code !== 0) {
+        hostMap.delete(hostKey);
+        return false;
+      }
+      return /rootless/i.test(info.output);
+    },
+    (error) => {
+      hostMap.delete(hostKey);
+      throw error;
+    },
+  );
+  byHost.set(hostKey, pending);
+  return pending;
+}
+
 async function ownerArgs(run: Docker, host: HostIdentity): Promise<string[]> {
   const { platform, uid, gid } = host;
   if (platform !== "linux" || uid === undefined || gid === undefined) return [];
   if (uid === 0) return [];
-  const info = await run(["info", "--format", "{{.SecurityOptions}}"]);
-  if (info.code === 0 && /rootless/i.test(info.output)) return [];
+  const hostKey = `${platform}:${uid}:${gid}`;
+  if (await isRootlessDaemon(run, hostKey)) return [];
   // The image has no passwd entry for this user, so give it a writable home.
   return ["--user", `${uid}:${gid}`, "--env", "HOME=/tmp"];
 }

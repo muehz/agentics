@@ -40,6 +40,13 @@ export function legacyNamesRules(
 ): Failure[] {
   const failures: Failure[] = [];
   tree.walkText("legacy names", (rel, text) => {
+    if (
+      !text.includes("chain state") &&
+      !text.includes("internal/chain") &&
+      !text.includes("events.tsv") &&
+      !text.includes("log-row")
+    )
+      return;
     for (const match of text.matchAll(LEGACY_NAME_TOKENS)) {
       const start = match.index;
       failures.push({

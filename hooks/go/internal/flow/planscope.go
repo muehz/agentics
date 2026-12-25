@@ -1,8 +1,6 @@
 package flow
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -45,25 +43,31 @@ type planScope struct {
 // nor a brief, or the plan names no task, so a caller cannot mistake an
 // unreadable folder for one that declares nothing in scope.
 func readPlanScope(dir string, recorded func(artifact, hash string) bool) (scope planScope, ok bool) {
-	if body, exists, err := readRegular(dir, "plan.md"); exists {
+	return readPlanScopeCached(newArtifactCache(dir), recorded)
+}
+
+func readPlanScopeCached(cache *artifactCache, recorded func(artifact, hash string) bool) (scope planScope, ok bool) {
+	if _, exists, err := cache.readRegular("plan.md"); exists {
 		if err != nil {
 			return planScope{}, false
 		}
-		scope.tasks, scope.slices = planTasks(body)
+		lines, _ := cache.linesOf("plan.md")
+		scope.tasks, scope.slices = planTasks(lines)
 		if len(scope.tasks) == 0 {
 			return planScope{}, false
 		}
-	} else if body, exists, err := readRegular(dir, "brief.md"); exists {
+	} else if _, exists, err := cache.readRegular("brief.md"); exists {
 		if err != nil {
 			return planScope{}, false
 		}
-		scope.tasks = []planTask{{id: briefTaskID, paths: briefFiles(body)}}
+		lines, _ := cache.linesOf("brief.md")
+		scope.tasks = []planTask{{id: briefTaskID, paths: briefFiles(lines)}}
 		scope.slices = map[string][]string{}
 	} else {
 		return planScope{}, false
 	}
 	for _, artifact := range textArtifacts {
-		entries, _ := artifactEntries(dir, artifact, divergencesHeading)
+		entries, _ := artifactEntriesCached(cache, artifact, divergencesHeading)
 		for _, entry := range entries {
 			if !recorded(artifact, entry.hash) {
 				continue
@@ -76,22 +80,11 @@ func readPlanScope(dir string, recorded func(artifact, hash string) bool) (scope
 	return scope, true
 }
 
-// readRegular reads artifact in dir; exists is false when it is not a regular
-// file, so a directory of that name counts as absent.
-func readRegular(dir, artifact string) (body []byte, exists bool, err error) {
-	file := filepath.Join(dir, artifact)
-	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-		return nil, false, nil
-	}
-	body, err = os.ReadFile(file)
-	return body, true, err
-}
-
-// scopeLines returns body's lines outside fenced code blocks, trimmed as
+// scopeLines returns parsed lines outside fenced code blocks, trimmed as
 // sectionEntries trims them, so a quoted example of a plan declares nothing.
-func scopeLines(body []byte) []string {
-	var lines []string
-	for _, l := range artifactLines(body) {
+func scopeLines(parsed []artifactLine) []string {
+	lines := make([]string, 0, len(parsed))
+	for _, l := range parsed {
 		if !l.fenced {
 			lines = append(lines, string(l.text))
 		}
@@ -101,14 +94,14 @@ func scopeLines(body []byte) []string {
 
 // planTasks returns the tasks of a plan in file order and the task IDs of
 // each slice.
-func planTasks(body []byte) ([]planTask, map[string][]string) {
+func planTasks(parsed []artifactLine) ([]planTask, map[string][]string) {
 	var tasks []planTask
 	bySlice := map[string][]string{}
 	slice := ""
 	current := -1
 	idSeen := false
 	var files filesBlock
-	for _, line := range scopeLines(body) {
+	for _, line := range scopeLines(parsed) {
 		switch {
 		case strings.HasPrefix(line, "## "):
 			slice = ""
@@ -152,11 +145,11 @@ func headingTaskID(line string) string {
 }
 
 // briefFiles returns the paths of the Files item in the brief's Task section.
-func briefFiles(body []byte) []string {
+func briefFiles(parsed []artifactLine) []string {
 	var paths []string
 	inTask := false
 	var files filesBlock
-	for _, line := range scopeLines(body) {
+	for _, line := range scopeLines(parsed) {
 		if strings.HasPrefix(line, "## ") || line == "##" {
 			inTask = line == "## Task"
 		}

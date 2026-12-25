@@ -7,6 +7,7 @@ import (
 )
 
 func TestArtifactLines(t *testing.T) {
+	t.Parallel()
 	line := func(text string, fenced, section bool) artifactLine {
 		return artifactLine{text: []byte(text), fenced: fenced, section: section}
 	}

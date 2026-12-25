@@ -13,6 +13,7 @@ import fs, {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import fsp from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -646,3 +647,95 @@ test(
       });
   },
 );
+
+test("stage copy: concurrent worker pool copies nested trees and skips vanished files without ghost dirs", async (t) => {
+  const c = checkout(t);
+  const cache = path.join(temporary(t), "cache");
+  for (let d = 0; d < 20; d++) {
+    const dir = path.join(c.root, "skills", `dir-${d}`, "nested");
+    mkdirSync(dir, { recursive: true });
+    for (let f = 0; f < 5; f++) {
+      writeFileSync(path.join(dir, `file-${f}.md`), `dir=${d} file=${f}\n`);
+    }
+  }
+  const ghostDir = path.join(c.root, "skills", "vanished", "deep");
+  mkdirSync(ghostDir, { recursive: true });
+  writeFileSync(path.join(ghostDir, "gone.md"), "bye\n");
+  git(c.root, "add", "-A");
+  git(
+    c.root,
+    "-c",
+    "user.email=fixture@agentics.test",
+    "-c",
+    "user.name=fixture",
+    "commit",
+    "-q",
+    "-m",
+    "many files",
+  );
+  rmSync(path.join(c.root, "skills", "vanished"), { recursive: true });
+
+  const s = fakeSignals(process.platform);
+  assert.equal(await refresh(c, cache, s.source), 0);
+  const stage = path.join(cache, STAGE_NAME);
+  for (let d = 0; d < 20; d++) {
+    for (let f = 0; f < 5; f++) {
+      assert.equal(
+        readFileSync(
+          path.join(stage, "skills", `dir-${d}`, "nested", `file-${f}.md`),
+          "utf8",
+        ),
+        `dir=${d} file=${f}\n`,
+      );
+    }
+  }
+  assertAbsent(path.join(stage, "skills", "vanished"));
+});
+
+test("stage copy: concurrent worker failures always report the earliest path in list order", async (t) => {
+  const c = checkout(t);
+  const cache = path.join(temporary(t), "cache");
+  const s = fakeSignals(process.platform);
+
+  // skills/one/SKILL.md precedes skills/two/SKILL.md in git ls-files order.
+  // Force skills/two/SKILL.md to fail first and hold skills/one/SKILL.md until
+  // after that rejection so the test fails if first-to-reject wins.
+  const laterFailed = gate();
+  const realCopyFile = fsp.copyFile.bind(fsp);
+  t.mock.method(
+    fsp,
+    "copyFile",
+    async (
+      src: Parameters<typeof fsp.copyFile>[0],
+      dest: Parameters<typeof fsp.copyFile>[1],
+      mode?: Parameters<typeof fsp.copyFile>[2],
+    ) => {
+      const target = String(dest).replaceAll("\\", "/");
+      if (target === "skills/one/SKILL.md") {
+        await laterFailed.opened;
+        throw new Error("earlier copy failed: skills/one/SKILL.md");
+      }
+      if (target === "skills/two/SKILL.md") {
+        laterFailed.open();
+        throw new Error("later copy failed: skills/two/SKILL.md");
+      }
+      return realCopyFile(src, dest, mode);
+    },
+  );
+
+  let stderr = "";
+  const status = await refreshStage({
+    repoRoot: c.root,
+    cacheRoot: cache,
+    env: c.env,
+    signals: s.source,
+    out: (stream, chunk) => {
+      if (stream === "stderr") stderr += chunk;
+    },
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /earlier copy failed: skills\/one\/SKILL\.md/);
+  assert.doesNotMatch(stderr, /later copy failed: skills\/two\/SKILL\.md/);
+  assertEmptyLeaf(cache);
+  assertAbsent(path.join(cache, LOCK_NAME));
+});

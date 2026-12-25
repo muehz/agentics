@@ -1110,3 +1110,55 @@ test("negative: a skill card is graded on the skill rubric and both schemas requ
       provider,
     );
 });
+
+test("negative: compactRaw validates and normalizes bare strings, whitespace, escapes, and rejects malformed raw JSON", () => {
+  // Bare plain ASCII string, padded container, HTML-escaped characters, and lone surrogate.
+  const html = text(base({ evidence: '  "a<b&c>d\\n\\u2028"  ' }));
+  assert.ok(html.includes('"evidence": "a\\u003cb\\u0026c\\u003ed\\n\\u2028"'));
+
+  const padded = text(
+    base({ evidence: '  { "k" : [ 1 , true , null , "x\\"y\\\\z" ] }  ' }),
+  );
+  assert.ok(
+    padded.includes(
+      [
+        '  "evidence": {',
+        '    "k": [',
+        "      1,",
+        "      true,",
+        "      null,",
+        '      "x\\"y\\\\z"',
+        "    ]",
+        "  },",
+      ].join("\n"),
+    ),
+  );
+
+  const lone = text(base({ evidence: '"\ud800"' }));
+  assert.ok(lone.includes('"evidence": "\ufffd"'));
+
+  assert.ok(text(base({ evidence: "" })).includes('"evidence": null'));
+
+  for (const invalidEvidence of [
+    "   ",
+    "{",
+    "[1,]",
+    '{"a":1,}',
+    "01",
+    "-01",
+    "1.",
+    "1e",
+    '"unterminated',
+    '"bad\ncontrol"',
+    '"\\x"',
+    '"\\u123g"',
+    "{} {}",
+    "tru",
+  ]) {
+    assert.throws(
+      () => marshalNormalizedScorecard(base({ evidence: invalidEvidence })),
+      /serialize scorecard|invalid JSON|MarshalJSON/,
+      JSON.stringify(invalidEvidence),
+    );
+  }
+});

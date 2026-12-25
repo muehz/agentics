@@ -11,16 +11,13 @@ import {
 } from "yaml";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
 import {
-  assetFiles,
   auditFileError,
-  checkedRepoPath,
   isFileErrorOfKind,
-  readRepoFile,
   seams,
   skillsTrackedLookup,
-  walkTree,
 } from "./files.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 import { inWorktreesDir } from "../../checkout-walk.ts";
 import { inWorkFolderTemp } from "../../work-folder-temp.ts";
 import type { Tracked } from "../repo/walk.ts";
@@ -58,36 +55,27 @@ const HEAD_LINES = 19;
 const FRONTMATTER_MESSAGE =
   "missing required frontmatter (name/description/version) in the first 20 lines";
 
-/** Every directory named `skills` that the tree walk delivers, in default sort order. */
-function skillParents(root: string, tracked: () => Tracked): string[] {
+/** Every `skills` directory and every `SKILL.md` file delivered by one tree walk, each in default sort order. */
+function collectSkillTree(
+  tree: SkillsTreeModel,
+  tracked: () => Tracked,
+): { parents: string[]; files: string[] } {
   const parents: string[] = [];
-  walkTree(
-    root,
-    (rel, entry) => {
-      if (entry.isDirectory && entry.name === "skills") parents.push(rel);
-    },
-    tracked,
-  );
-  return parents.sort();
-}
-
-/** Every file named `SKILL.md` that the tree walk delivers, in default sort order. */
-function skillFiles(root: string, tracked: () => Tracked): string[] {
   const files: string[] = [];
-  walkTree(
-    root,
-    (rel, entry) => {
-      if (!entry.isDirectory && entry.name === "SKILL.md") files.push(rel);
-    },
-    tracked,
-  );
-  return files.sort();
+  tree.walkTree((rel, entry) => {
+    if (entry.isDirectory) {
+      if (entry.name === "skills") parents.push(rel);
+    } else if (entry.name === "SKILL.md") {
+      files.push(rel);
+    }
+  }, tracked);
+  return { parents: parents.sort(), files: files.sort() };
 }
 
 /** Whether `${rel}/SKILL.md` exists; a symbolic link on the way to it is an audit error. */
-function skillMdOnDisk(root: string, rel: string): boolean {
+function skillMdOnDisk(tree: SkillsTreeModel, rel: string): boolean {
   try {
-    statSync(checkedRepoPath(root, `${rel}/SKILL.md`));
+    statSync(tree.checkedPath(`${rel}/SKILL.md`));
     return true;
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink"))
@@ -102,13 +90,17 @@ function skillMdOnDisk(root: string, rel: string): boolean {
  * present: the disk is not consulted there, so an untracked file or link can neither satisfy the rule nor raise an
  * audit error, matching what the walk delivers and what a checkout of the committed tree would hold.
  */
-function missingSkillMd(root: string, tracked: () => Tracked): Failure[] {
+function missingSkillMd(
+  tree: SkillsTreeModel,
+  parents: readonly string[],
+  tracked: () => Tracked,
+): Failure[] {
   const failures: Failure[] = [];
-  for (const parent of skillParents(root, tracked)) {
+  for (const parent of parents) {
     const trackedOnly = inWorkFolderTemp(parent) || inWorktreesDir(parent);
     let dir: string;
     try {
-      dir = checkedRepoPath(root, parent);
+      dir = tree.checkedPath(parent);
     } catch (error) {
       throw auditFileError("reading", parent, error);
     }
@@ -124,7 +116,7 @@ function missingSkillMd(root: string, tracked: () => Tracked): Failure[] {
       if (trackedOnly && !tracked().dirs.has(rel)) continue;
       const present = trackedOnly
         ? tracked().files.has(`${rel}/SKILL.md`)
-        : skillMdOnDisk(root, rel);
+        : skillMdOnDisk(tree, rel);
       if (!present)
         failures.push({
           rule: "skill-md-present",
@@ -136,13 +128,16 @@ function missingSkillMd(root: string, tracked: () => Tracked): Failure[] {
   return failures;
 }
 
-function skillFindings(root: string, tracked: () => Tracked): Failure[] {
+function skillFindings(
+  tree: SkillsTreeModel,
+  files: readonly string[],
+): Failure[] {
   const failures: Failure[] = [];
   const names = new Map<string, string>();
-  for (const rel of skillFiles(root, tracked)) {
+  for (const rel of files) {
     let text: string;
     try {
-      text = readRepoFile(root, rel);
+      text = tree.read(rel);
     } catch (error) {
       throw auditFileError("reading", rel, error);
     }
@@ -185,8 +180,13 @@ export const INLINE_FAMILY: Family = {
   name: "inline",
   rules: ["skill-md-present", "skill-frontmatter", "skill-name-unique"],
   run: (root, context) => {
-    const tracked = context.tracked ?? skillsTrackedLookup(root, process.env);
-    return [...missingSkillMd(root, tracked), ...skillFindings(root, tracked)];
+    const tree = context?.tree ?? new SkillsTreeModel(root);
+    const tracked = context?.tracked ?? skillsTrackedLookup(root, process.env);
+    const { parents, files } = collectSkillTree(tree, tracked);
+    return [
+      ...missingSkillMd(tree, parents, tracked),
+      ...skillFindings(tree, files),
+    ];
   },
 };
 
@@ -395,10 +395,54 @@ export function render(node: FrontmatterNode): string {
   return printable(String(node.value));
 }
 
+/** Cached frontmatter parse outcome per `SkillsTreeModel` instance so YAML 1.2 runs once per asset file. */
+export type CachedFrontmatter =
+  | { kind: "empty" }
+  | { kind: "unclosed"; block: string }
+  | { kind: "ok"; block: string; doc: FrontmatterMap }
+  | { kind: "error"; block: string; error: unknown };
+
+const frontmatterCache = new WeakMap<
+  SkillsTreeModel,
+  Map<string, CachedFrontmatter>
+>();
+
+/** Reads and caches the frontmatter block and parsed YAML mapping for `rel` on `tree`. */
+export function cachedFrontmatter(
+  tree: SkillsTreeModel,
+  rel: string,
+): CachedFrontmatter {
+  let byRel = frontmatterCache.get(tree);
+  if (byRel === undefined) {
+    byRel = new Map();
+    frontmatterCache.set(tree, byRel);
+  }
+  const hit = byRel.get(rel);
+  if (hit !== undefined) return hit;
+  const text = readAsset(tree, rel);
+  const found = frontmatterBlock(text);
+  let entry: CachedFrontmatter;
+  if (found.block === "") entry = { kind: "empty" };
+  else if (!found.closed) entry = { kind: "unclosed", block: found.block };
+  else {
+    try {
+      entry = {
+        kind: "ok",
+        block: found.block,
+        doc: parseFrontmatter(found.block),
+      };
+    } catch (error) {
+      entry = { kind: "error", block: found.block, error };
+    }
+  }
+  byRel.set(rel, entry);
+  return entry;
+}
+
 /** The text of the file at `rel`, or the audit error for a file that cannot be read. */
-function readAsset(root: string, rel: string): string {
+function readAsset(tree: SkillsTreeModel, rel: string): string {
   try {
-    return readRepoFile(root, rel);
+    return tree.read(rel);
   } catch (error) {
     throw auditFileError("reading", rel, error);
   }
@@ -406,12 +450,15 @@ function readAsset(root: string, rel: string): string {
 
 const UNCLOSED_MESSAGE = "frontmatter block is never closed by a bare ---";
 
-function frontmatterRules(root: string): Failure[] {
+function frontmatterRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
   const failures: Failure[] = [];
-  for (const rel of assetFiles(root)) {
-    const found = frontmatterBlock(readAsset(root, rel));
-    if (found.block === "") continue;
-    if (!found.closed) {
+  for (const rel of tree.declarationFiles()) {
+    const parsed = cachedFrontmatter(tree, rel);
+    if (parsed.kind === "empty" || parsed.kind === "ok") continue;
+    if (parsed.kind === "unclosed") {
       failures.push({
         rule: "frontmatter-yaml",
         path: rel,
@@ -419,15 +466,11 @@ function frontmatterRules(root: string): Failure[] {
       });
       continue;
     }
-    try {
-      parseFrontmatter(found.block);
-    } catch (error) {
-      failures.push({
-        rule: "frontmatter-yaml",
-        path: rel,
-        message: `frontmatter is not a YAML mapping: ${oneLine(errorMessage(error))}`,
-      });
-    }
+    failures.push({
+      rule: "frontmatter-yaml",
+      path: rel,
+      message: `frontmatter is not a YAML mapping: ${oneLine(errorMessage(parsed.error))}`,
+    });
   }
   return failures;
 }
@@ -440,7 +483,7 @@ function frontmatterRules(root: string): Failure[] {
 export const FRONTMATTER_FAMILY: Family = {
   name: "frontmatter",
   rules: ["frontmatter-yaml"],
-  run: frontmatterRules,
+  run: (root, context) => frontmatterRules(root, context?.tree),
 };
 
 const EM_DASH = String.fromCodePoint(0x2014);
@@ -450,16 +493,19 @@ const HISTORY_FOOTER = /(?<![^\n])## Validation history/;
 
 const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
 
-function evalMetadataRules(root: string): Failure[] {
-  const files = assetFiles(root);
+function evalMetadataRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
+  const files = tree.declarationFiles();
   if (files.length === 0)
     throw new Error(
       `skills: no SKILL.md assets found ${EM_DASH} nothing to audit`,
     );
   const failures: Failure[] = [];
   for (const rel of files) {
-    const text = readAsset(root, rel);
-    if (frontmatter(text) === "")
+    const text = readAsset(tree, rel);
+    if (cachedFrontmatter(tree, rel).kind === "empty")
       failures.push({
         rule: "eval-frontmatter-present",
         path: rel,
@@ -482,7 +528,7 @@ function evalMetadataRules(root: string): Failure[] {
 export const EVAL_METADATA_FAMILY: Family = {
   name: "eval-metadata",
   rules: ["eval-frontmatter-present", "eval-history-footer"],
-  run: evalMetadataRules,
+  run: (root, context) => evalMetadataRules(root, context?.tree),
 };
 
 /** The eval keys a skill's frontmatter no longer holds. */
@@ -517,19 +563,16 @@ function movedEvalKeys(
   }
 }
 
-function evalFrontmatterCleanRules(root: string): Failure[] {
+function evalFrontmatterCleanRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
   const failures: Failure[] = [];
-  for (const rel of assetFiles(root)) {
-    const found = frontmatterBlock(readAsset(root, rel));
-    if (found.block === "" || !found.closed) continue;
-    let doc: FrontmatterMap;
-    try {
-      doc = parseFrontmatter(found.block);
-    } catch {
-      continue;
-    }
+  for (const rel of tree.declarationFiles()) {
+    const parsed = cachedFrontmatter(tree, rel);
+    if (parsed.kind !== "ok") continue;
     const keys: string[] = [];
-    movedEvalKeys(doc, "", keys);
+    movedEvalKeys(parsed.doc, "", keys);
     keys.sort();
     for (const key of keys)
       failures.push({
@@ -548,5 +591,5 @@ function evalFrontmatterCleanRules(root: string): Failure[] {
 export const EVAL_FRONTMATTER_CLEAN_FAMILY: Family = {
   name: "eval-frontmatter-clean",
   rules: ["eval-frontmatter-clean"],
-  run: evalFrontmatterCleanRules,
+  run: (root, context) => evalFrontmatterCleanRules(root, context?.tree),
 };

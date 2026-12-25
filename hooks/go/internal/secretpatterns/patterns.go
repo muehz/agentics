@@ -85,6 +85,11 @@ func All() []Pattern {
 	return allRows
 }
 
+const (
+	genericSecretSource = `(?i)(secret|token|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret)[[:space:]]*['"]?[[:space:]]*[:=][[:space:]]*['"]?(\$\{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*|\{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*|[A-Za-z0-9_/+=~.$:{}-]{8,})`
+	discordTokenSource  = `[MN][A-Za-z0-9]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}`
+)
+
 func buildAll() []Pattern {
 	return []Pattern{
 		withAllowlist(legacy("AWS_ACCESS_KEY", "critical", `AKIA[0-9A-Z]{16}`), `.+EXAMPLE$`),
@@ -99,12 +104,12 @@ func buildAll() []Pattern {
 		legacy("GITHUB_FINE_GRAINED_PAT", "critical", `github_pat_[0-9A-Za-z_]{82}`),
 		markerOnly(legacy("PRIVATE_KEY", "critical", `-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----`)),
 		markerOnly(legacy("PGP_PRIVATE_BLOCK", "critical", `-----BEGIN PGP PRIVATE`+` KEY BLOCK-----`)),
-		keyed(goPattern("GENERIC_SECRET", "high", `(?i)(secret|token|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret)[[:space:]]*['"]?[[:space:]]*[:=][[:space:]]*['"]?(\$\{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*|\{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*|[A-Za-z0-9_/+=~.$:{}-]{8,})`, 2, PlaceholderWholeValue), "secret", "token", "passw", "pwd", "key"),
+		keyed(goPattern("GENERIC_SECRET", "high", genericSecretSource, 2, PlaceholderWholeValue), "secret", "token", "passw", "pwd", "apikey", "api_key", "api-key", "accesskey", "access_key", "access-key"),
 		keyed(legacy("CONNECTION_STRING", "high", `(mongodb(\+srv)?|postgres(ql)?|mysql|redis|amqp|mssql)://[^[:space:]'"]{10,}`), "://"),
 		keyed(legacy("BEARER_TOKEN", "medium", `[Bb]earer[[:space:]]+[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}`), "earer"),
 		legacy("SLACK_TOKEN", "high", `xox[baprs]-[0-9]{10,}-[0-9A-Za-z-]+`),
 		legacy("SLACK_WEBHOOK", "high", `https://hooks\.slack\.com/services/T[0-9A-Z]{8,}/B[0-9A-Z]{8,}/[0-9A-Za-z]{24}`),
-		legacy("DISCORD_TOKEN", "high", `[MN][A-Za-z0-9]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}`),
+		legacy("DISCORD_TOKEN", "high", discordTokenSource),
 		legacy("TWILIO_API_KEY", "high", `SK[0-9a-fA-F]{32}`),
 		legacy("SENDGRID_API_KEY", "high", `SG\.[0-9A-Za-z_-]{22}\.[0-9A-Za-z_-]{43}`),
 		legacy("STRIPE_SECRET_KEY", "critical", `sk_live_[0-9A-Za-z]{24,}`),
@@ -181,9 +186,22 @@ func IsPlaceholder(candidate string) bool {
 		(value[0] == '"' && value[len(value)-1] == '"')) {
 		value = value[1 : len(value)-1]
 	}
+	if len(value) == 0 {
+		return false
+	}
+	switch value[0] {
+	case '$':
+		return environmentReference.MatchString(value) ||
+			userConfigReference.MatchString(value) ||
+			templateReference.MatchString(value)
+	case '{':
+		return templateReference.MatchString(value)
+	}
+	if len(value) < 4 {
+		return false
+	}
 	normalized := strings.ReplaceAll(strings.ToLower(value), "-", "_")
-	return placeholderValues[normalized] || environmentReference.MatchString(value) ||
-		userConfigReference.MatchString(value) || templateReference.MatchString(value)
+	return placeholderValues[normalized]
 }
 
 // FindAll folds the input itself; callers that scan many patterns over one
@@ -203,8 +221,22 @@ func FindAllFolded(pattern Pattern, input, folded string) []Match {
 	if !hasKeyword(pattern, folded) {
 		return nil
 	}
-	indices := pattern.RE.FindAllStringSubmatchIndex(input, -1)
-	matches := make([]Match, 0, len(indices))
+	var indices [][]int
+	switch {
+	case pattern.Name == "GENERIC_SECRET" && pattern.Source == genericSecretSource:
+		indices = findGenericSecretIndices(input)
+	case pattern.Name == "DISCORD_TOKEN" && pattern.Source == discordTokenSource:
+		indices = findDiscordTokenIndices(input)
+	default:
+		indices = pattern.RE.FindAllStringSubmatchIndex(input, -1)
+	}
+	if len(indices) == 0 {
+		return nil
+	}
+	return appendFilteredMatches(make([]Match, 0, len(indices)), pattern, input, indices)
+}
+
+func appendFilteredMatches(matches []Match, pattern Pattern, input string, indices [][]int) []Match {
 	for _, index := range indices {
 		full := input[index[0]:index[1]]
 		secret := full
@@ -330,7 +362,7 @@ func opensQuote(operator string) bool {
 
 // isRegexpSpace matches the bytes of the row's [[:space:]] class.
 func isRegexpSpace(b byte) bool {
-	return strings.IndexByte(" \t\n\v\f\r", b) >= 0
+	return isRegexpSpaceByte[b]
 }
 
 // hasKeyword is the prefilter: folded is the asciifold of the input, so a
@@ -359,6 +391,27 @@ func matchesAny(expressions []*regexp.Regexp, value string) bool {
 func shannonEntropy(value string) float64 {
 	if value == "" {
 		return 0
+	}
+	var ascii [128]int
+	nonASCII := false
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b >= utf8.RuneSelf {
+			nonASCII = true
+			break
+		}
+		ascii[b]++
+	}
+	if !nonASCII {
+		length := float64(len(value))
+		entropy := 0.0
+		for _, count := range ascii {
+			if count > 0 {
+				probability := float64(count) / length
+				entropy -= probability * math.Log2(probability)
+			}
+		}
+		return entropy
 	}
 	counts := make(map[rune]int)
 	length := 0

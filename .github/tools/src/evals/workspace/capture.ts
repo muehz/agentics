@@ -191,53 +191,128 @@ export async function captureWorkspaceEvidence(params: {
       },
     );
 
-    // 2. Capture git branch, head commit, status, diffs, and log using bounded
-    //    streaming capture against the frozen engine-only snapshot copy.
-    const branchRes = await runIsolatedGitBounded(
-      captureRepoDir,
-      [...safeFlags, "symbolic-ref", "--short", "HEAD"],
-      captureEnv,
-      { maxBytes: 4096, allowNonZero: true },
-    );
+    // 2. Capture git branch, head commit, status, diffs, log, and untracked
+    //    names concurrently against the frozen engine-only snapshot copy with
+    //    GIT_OPTIONAL_LOCKS=0 so parallel read-only git processes never contend
+    //    on `.git/index.lock`.
+    const captureReadEnv: Record<string, string> = {
+      ...captureEnv,
+      GIT_OPTIONAL_LOCKS: "0",
+    };
+    const [
+      branchRes,
+      headRes,
+      statusCapture,
+      workingDiffCapture,
+      stagedDiffCapture,
+      untrackedListCapture,
+    ] = await Promise.all([
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "symbolic-ref", "--short", "HEAD"],
+        captureReadEnv,
+        { maxBytes: 4096, allowNonZero: true },
+      ),
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "rev-parse", "HEAD"],
+        captureReadEnv,
+        { maxBytes: 4096 },
+      ),
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "status", "--porcelain=v1", "-uall"],
+        captureReadEnv,
+        { maxBytes: maxWorkspaceStatusBytes },
+      ),
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "diff", "--no-ext-diff", "--no-textconv", "HEAD"],
+        captureReadEnv,
+        { maxBytes: spec.maxDiffBytes },
+      ),
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [
+          ...safeFlags,
+          "diff",
+          "--cached",
+          "--no-ext-diff",
+          "--no-textconv",
+          "HEAD",
+        ],
+        captureReadEnv,
+        { maxBytes: spec.maxDiffBytes },
+      ),
+      runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "ls-files", "--others", "--exclude-standard", "-z"],
+        captureReadEnv,
+        { maxBytes: params.maxUntrackedListBytes ?? maxWorkspaceStatusBytes },
+      ),
+    ]);
+
     const branch =
       branchRes.status === 0
         ? branchRes.stdout.toString("utf8").trim()
         : "HEAD";
+    const headCommit = headRes.stdout.toString("utf8").trim();
 
-    const headCommit = (
-      await runIsolatedGitBounded(
-        captureRepoDir,
-        [...safeFlags, "rev-parse", "HEAD"],
-        captureEnv,
-        { maxBytes: 4096 },
-      )
-    ).stdout
-      .toString("utf8")
-      .trim();
+    let commitCount: number;
+    let diffCapture: typeof workingDiffCapture;
+    let logCapture: typeof workingDiffCapture;
+    if (headCommit === workspace.baseCommitSha) {
+      commitCount = 0;
+      diffCapture = workingDiffCapture;
+      logCapture = {
+        status: 0,
+        stdout: Buffer.alloc(0),
+        stderr: Buffer.alloc(0),
+        truncated: false,
+      };
+    } else {
+      const [countRes, baseDiffRes, baseLogRes] = await Promise.all([
+        runIsolatedGitBounded(
+          captureRepoDir,
+          [
+            ...safeFlags,
+            "rev-list",
+            "--count",
+            `${workspace.baseCommitSha}..HEAD`,
+          ],
+          captureReadEnv,
+          { maxBytes: 4096 },
+        ),
+        runIsolatedGitBounded(
+          captureRepoDir,
+          [
+            ...safeFlags,
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            workspace.baseCommitSha,
+          ],
+          captureReadEnv,
+          { maxBytes: spec.maxDiffBytes },
+        ),
+        runIsolatedGitBounded(
+          captureRepoDir,
+          [
+            ...safeFlags,
+            "log",
+            "--oneline",
+            `${workspace.baseCommitSha}..HEAD`,
+          ],
+          captureReadEnv,
+          { maxBytes: maxWorkspaceLogBytes },
+        ),
+      ]);
+      commitCount =
+        Number.parseInt(countRes.stdout.toString("utf8").trim(), 10) || 0;
+      diffCapture = baseDiffRes;
+      logCapture = baseLogRes;
+    }
 
-    const countRaw = (
-      await runIsolatedGitBounded(
-        captureRepoDir,
-        [
-          ...safeFlags,
-          "rev-list",
-          "--count",
-          `${workspace.baseCommitSha}..HEAD`,
-        ],
-        captureEnv,
-        { maxBytes: 4096 },
-      )
-    ).stdout
-      .toString("utf8")
-      .trim();
-    const commitCount = Number.parseInt(countRaw, 10) || 0;
-
-    const statusCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [...safeFlags, "status", "--porcelain=v1", "-uall"],
-      captureEnv,
-      { maxBytes: maxWorkspaceStatusBytes },
-    );
     const statusRaw = applyRedaction(
       statusCapture.stdout,
       secrets,
@@ -246,18 +321,8 @@ export async function captureWorkspaceEvidence(params: {
     const statusBounded = boundUtf8(statusRaw, maxWorkspaceStatusBytes);
     const statusTruncated = statusCapture.truncated || statusBounded.truncated;
 
-    const diffCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [
-        ...safeFlags,
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        workspace.baseCommitSha,
-      ],
-      captureEnv,
-      { maxBytes: spec.maxDiffBytes },
-    );
+    // Run applyRedaction on both diff and workingDiff even when reused so exact
+    // redactionTally counts remain identical.
     const diffRaw = applyRedaction(diffCapture.stdout, secrets, redactionTally);
     const diffBounded = boundUtf8(diffRaw, spec.maxDiffBytes);
     const diffTruncated =
@@ -265,12 +330,6 @@ export async function captureWorkspaceEvidence(params: {
       diffBounded.truncated ||
       truncatedTrackedFiles.length > 0;
 
-    const workingDiffCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [...safeFlags, "diff", "--no-ext-diff", "--no-textconv", "HEAD"],
-      captureEnv,
-      { maxBytes: spec.maxDiffBytes },
-    );
     const workingDiffRaw = applyRedaction(
       workingDiffCapture.stdout,
       secrets,
@@ -282,19 +341,6 @@ export async function captureWorkspaceEvidence(params: {
       workingDiffBounded.truncated ||
       truncatedTrackedFiles.length > 0;
 
-    const stagedDiffCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [
-        ...safeFlags,
-        "diff",
-        "--cached",
-        "--no-ext-diff",
-        "--no-textconv",
-        "HEAD",
-      ],
-      captureEnv,
-      { maxBytes: spec.maxDiffBytes },
-    );
     const stagedDiffRaw = applyRedaction(
       stagedDiffCapture.stdout,
       secrets,
@@ -304,23 +350,11 @@ export async function captureWorkspaceEvidence(params: {
     const stagedDiffTruncated =
       stagedDiffCapture.truncated || stagedDiffBounded.truncated;
 
-    const logCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [...safeFlags, "log", "--oneline", `${workspace.baseCommitSha}..HEAD`],
-      captureEnv,
-      { maxBytes: maxWorkspaceLogBytes },
-    );
     const logRaw = applyRedaction(logCapture.stdout, secrets, redactionTally);
     const logBounded = boundUtf8(logRaw, maxWorkspaceLogBytes);
     const logTruncated = logCapture.truncated || logBounded.truncated;
 
     // 3. Capture untracked non-ignored files safely through openRoot (rejecting symlinks/traversal).
-    const untrackedListCapture = await runIsolatedGitBounded(
-      captureRepoDir,
-      [...safeFlags, "ls-files", "--others", "--exclude-standard", "-z"],
-      captureEnv,
-      { maxBytes: params.maxUntrackedListBytes ?? maxWorkspaceStatusBytes },
-    );
     const { names: untrackedNames, listTruncated: untrackedListTruncated } =
       parseUntrackedListZ(
         untrackedListCapture.stdout,
@@ -664,23 +698,24 @@ export async function persistWorkspaceEvidence(
   const diff = Buffer.from(evidence.diff, "utf8");
   const workingTreeDiff = Buffer.from(evidence.working_tree_diff, "utf8");
   const stagedDiff = Buffer.from(evidence.staged_diff, "utf8");
-  await publishMetadata(resultsDir, `${lane}.workspace.json`, summary);
-  await publishMetadata(resultsDir, `${lane}.workspace.checks.json`, checks);
-  await publishMetadata(resultsDir, `${lane}.workspace.diff`, diff);
-  await publishMetadata(
-    resultsDir,
-    `${lane}.workspace.working-tree.diff`,
-    workingTreeDiff,
-  );
-  await publishMetadata(
-    resultsDir,
-    `${lane}.workspace.staged.diff`,
-    stagedDiff,
-  );
-  if (evidence.commands !== undefined)
-    await publishMetadata(
+  await Promise.all([
+    publishMetadata(resultsDir, `${lane}.workspace.json`, summary),
+    publishMetadata(resultsDir, `${lane}.workspace.checks.json`, checks),
+    publishMetadata(resultsDir, `${lane}.workspace.diff`, diff),
+    publishMetadata(
       resultsDir,
-      `${lane}.workspace.commands.jsonl`,
-      Buffer.from(evidence.commands, "utf8"),
-    );
+      `${lane}.workspace.working-tree.diff`,
+      workingTreeDiff,
+    ),
+    publishMetadata(resultsDir, `${lane}.workspace.staged.diff`, stagedDiff),
+    ...(evidence.commands !== undefined
+      ? [
+          publishMetadata(
+            resultsDir,
+            `${lane}.workspace.commands.jsonl`,
+            Buffer.from(evidence.commands, "utf8"),
+          ),
+        ]
+      : []),
+  ]);
 }

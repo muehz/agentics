@@ -7,6 +7,7 @@ import { marshal } from "../encoding/json-write.ts";
 import { own } from "../encoding/record.ts";
 import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
 import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
+import { cachedReadRoot } from "../packet/batch-write.ts";
 import { join } from "../packet/slash-path.ts";
 import { evidenceText } from "../results/scorecard-parse.ts";
 import type { Scorecard } from "../results/scorecard.ts";
@@ -16,6 +17,7 @@ import { readRetainedManifest } from "../runs/assessment-run.ts";
 import {
   cycleRecordFile,
   loadAggregateRunForReport,
+  loadAggregateRunForReportWithRoot,
   readCycleSelection,
   type AggregateRunHooks,
   type CycleSelection,
@@ -142,14 +144,15 @@ export async function prepare(
     (d.Diagnostics ??= []).push(message(cause));
   };
   const roots = environment ?? hostRoots;
-  let root: Root;
+  let rawRoot: Root;
   try {
     roots.checkRoot(runRoot);
-    root = await roots.openRoot(runRoot);
+    rawRoot = await roots.openRoot(runRoot);
   } catch (cause) {
     fail(cause);
     return d;
   }
+  const root = cachedReadRoot(rawRoot);
   try {
     await prepareInto(
       d,
@@ -165,7 +168,7 @@ export async function prepare(
     );
   } finally {
     try {
-      await root.close();
+      await rawRoot.close();
     } catch {
       // A close failure on a read-only root does not affect the result.
     }
@@ -265,16 +268,31 @@ async function prepareInto(
     fail(new Error("no discoverable scorecard matrix"));
     return;
   }
-  const loaded = await loadRun(
-    d.WorkspaceSmoke ? workspaceReader(reader, d.WorkspaceSmoke) : reader,
-    d.Results,
-    scenarios,
-    providers,
-    explicitScenarios,
-    explicitProviders,
-    environment,
-    manifest,
-  );
+  const effectiveReader = d.WorkspaceSmoke
+    ? workspaceReader(reader, d.WorkspaceSmoke)
+    : reader;
+  const loaded =
+    environment === undefined && loadRun === loadAggregateRunForReport
+      ? await loadAggregateRunForReportWithRoot(
+          effectiveReader,
+          d.Results,
+          scenarios,
+          providers,
+          explicitScenarios,
+          explicitProviders,
+          root,
+          manifest,
+        )
+      : await loadRun(
+          effectiveReader,
+          d.Results,
+          scenarios,
+          providers,
+          explicitScenarios,
+          explicitProviders,
+          environment,
+          manifest,
+        );
   d.Run = loaded.run;
   if (loaded.error !== null) {
     fail(loaded.error);
@@ -336,6 +354,30 @@ async function prepareConfiguration(
       l.Verdict === "error"
     )
       d.Complete = false;
+  type CaptureRead = { ok: true; data: Buffer } | { ok: false; error: unknown };
+  const sharedReadCache = new Map<string, Promise<CaptureRead>>();
+  const readCached = (rel: string): Promise<CaptureRead> => {
+    let pending = sharedReadCache.get(rel);
+    if (pending === undefined) {
+      pending = (async (): Promise<CaptureRead> => {
+        try {
+          return {
+            ok: true,
+            data: await readInputBounded(root, rel, MaxEvidenceBytes),
+          };
+        } catch (error) {
+          return { ok: false, error };
+        }
+      })();
+      sharedReadCache.set(rel, pending);
+    }
+    return pending;
+  };
+
+  type ObservationTask =
+    | { skipped: true; cause: unknown }
+    | { skipped: false; observation: Observation; failures: unknown[] };
+  const tasks: ObservationTask[] = [];
   for (const s of runScenarios) {
     for (const p of runProviders) {
       const o: Observation = {
@@ -406,14 +448,48 @@ async function prepareConfiguration(
             p,
           );
         } catch (cause) {
-          fail(cause);
+          tasks.push({ skipped: true, cause });
           continue;
         }
       }
       o.FeedbackKey = marshal([s, feedbackConfiguration, p, o.RequestedModel]);
-      await captureEvidence(d, fail, root, record, o);
-      (config.Observations ??= []).push(o);
+      tasks.push({ skipped: false, observation: o, failures: [] });
     }
+  }
+
+  const activeTasks = tasks.filter(
+    (task): task is Extract<ObservationTask, { skipped: false }> =>
+      !task.skipped,
+  );
+  if (activeTasks.length > 0) {
+    const limit = Math.min(16, activeTasks.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: limit }, async () => {
+        while (next < activeTasks.length) {
+          const task = activeTasks[next++]!;
+          await captureEvidence(
+            d,
+            (cause) => {
+              task.failures.push(cause);
+            },
+            root,
+            record,
+            task.observation,
+            readCached,
+          );
+        }
+      }),
+    );
+  }
+
+  for (const task of tasks) {
+    if (task.skipped) {
+      fail(task.cause);
+      continue;
+    }
+    for (const cause of task.failures) fail(cause);
+    (config.Observations ??= []).push(task.observation);
   }
   if (d.WorkspaceSmoke) {
     try {
@@ -425,6 +501,9 @@ async function prepareConfiguration(
   return config;
 }
 
+type CaptureReadResult =
+  { ok: true; data: Buffer } | { ok: false; error: unknown };
+
 /** Reads one retained input as a material; a failure is a diagnostic when it matters. */
 async function capture(
   fail: (cause: unknown) => void,
@@ -433,24 +512,14 @@ async function capture(
   label: string,
   rel: string,
   required: boolean,
+  readFile: (path: string) => Promise<CaptureReadResult>,
   ...fallbacks: string[]
 ): Promise<Buffer | null> {
-  type Read = { ok: true; data: Buffer } | { ok: false; error: unknown };
-  const read = async (): Promise<Read> => {
-    try {
-      return {
-        ok: true,
-        data: await readInputBounded(root, rel, MaxEvidenceBytes),
-      };
-    } catch (error) {
-      return { ok: false, error };
-    }
-  };
-  let result = await read();
+  let result = await readFile(rel);
   for (const fallback of fallbacks) {
     if (fallback === "" || result.ok || !isNotExist(result.error)) break;
     rel = fallback;
-    result = await read();
+    result = await readFile(rel);
   }
   if (result.ok) {
     (o.Materials ??= []).push({
@@ -483,17 +552,34 @@ async function captureEvidence(
   root: Root,
   record: ConfigurationRecord,
   o: Observation,
+  readShared: (rel: string) => Promise<CaptureReadResult>,
 ): Promise<void> {
   const s = o.Scenario;
   const p = o.Provider;
-  const cap = (
+  const readOwn = async (rel: string): Promise<CaptureReadResult> => {
+    try {
+      return {
+        ok: true,
+        data: await readInputBounded(root, rel, MaxEvidenceBytes),
+      };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  };
+  const capOwn = (
     label: string,
     rel: string,
     required: boolean,
     ...fallbacks: string[]
-  ) => capture(fail, root, o, label, rel, required, ...fallbacks);
-  await cap("Raw stdout", join(record.root, s, `${p}.stdout`), true);
-  await cap("Stderr", join(record.root, s, `${p}.stderr`), false);
+  ) => capture(fail, root, o, label, rel, required, readOwn, ...fallbacks);
+  const capShared = (
+    label: string,
+    rel: string,
+    required: boolean,
+    ...fallbacks: string[]
+  ) => capture(fail, root, o, label, rel, required, readShared, ...fallbacks);
+  await capOwn("Raw stdout", join(record.root, s, `${p}.stdout`), true);
+  await capOwn("Stderr", join(record.root, s, `${p}.stderr`), false);
   const failurePath = join(record.root, s, `${p}.failure.json`);
   let sidecar: Buffer | null = null;
   let sidecarError: unknown = null;
@@ -521,18 +607,18 @@ async function captureEvidence(
   if (d.WorkspaceSmoke) {
     await captureWorkspaceLane(
       join(s, `${p}.workspace`),
-      (label, path) => cap(label, path, true),
+      (label, path) => capOwn(label, path, true),
       fail,
     );
     return;
   }
   if (o.Card !== null && o.Card.observation !== null) {
-    await cap(
+    await capOwn(
       "Semantic review",
       join(record.root, s, `${p}.review.json`),
       false,
     );
-    const transcript = await cap(
+    const transcript = await capOwn(
       "Observed subject transcript",
       join(record.root, s, `${p}.transcript.json`),
       true,
@@ -543,7 +629,7 @@ async function captureEvidence(
         for (const turn of decoded.turns ?? [])
           for (const artifact of turn.artifacts ?? [])
             if (artifact.present === true)
-              await cap(
+              await capOwn(
                 `Preserved artifact ${artifact.path}`,
                 join(record.root, s, artifact.file),
                 true,
@@ -552,22 +638,22 @@ async function captureEvidence(
         // A transcript that does not decode contributes no preserved artifacts.
       }
     }
-    await cap(
+    await capOwn(
       "Observed grader prompt",
       join(record.root, s, `${p}.prompt.txt`),
       true,
     );
-    await cap(
+    await capShared(
       "Captured scenario bank",
       join(record.root, s, "observation.bank.md"),
       true,
     );
-    await cap(
+    await capShared(
       "Observed case",
       join(record.root, s, "observation.case.json"),
       true,
     );
-    await cap(
+    await capShared(
       "Observed inputs",
       join(record.root, s, "observation.inputs.json"),
       true,
@@ -575,7 +661,7 @@ async function captureEvidence(
     return;
   }
   const packetDirectory = join(record.root, "packets", s);
-  await cap("Captured prompt", join(packetDirectory, "prompt.md"), true);
+  await capShared("Captured prompt", join(packetDirectory, "prompt.md"), true);
   if (d.Run.Manifest !== null) {
     let captured: RetainedPacket = interpretRetainedPacket(null);
     try {
@@ -590,7 +676,7 @@ async function captureEvidence(
     }
     for (const input of captured.inputs ?? [])
       if (input.role === "bank" || input.role === "fixture")
-        await cap(
+        await capShared(
           `Captured ${input.role}`,
           join(packetDirectory, input.path),
           true,
@@ -613,7 +699,7 @@ async function captureEvidence(
         ),
       );
     else
-      await cap(
+      await capShared(
         "Captured scenario bank",
         join(packetDirectory, EVALS_SKILLS_DIR, `${skill}.md`),
         true,

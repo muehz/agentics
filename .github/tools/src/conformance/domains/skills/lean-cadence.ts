@@ -8,6 +8,7 @@ import {
   walkDir,
 } from "./files.ts";
 import type { Family } from "./index.ts";
+import type { SkillsTreeModel } from "./tree-model.ts";
 
 /** The rule id of a present pin that is gone or an absent pin that returned. */
 const LEAN_CADENCE_RULE = "lean-cadence-pins";
@@ -99,10 +100,16 @@ const NOT_FOUND = "not found: the lean-cadence pins cannot be checked";
  * subtree would otherwise let every retired phrase pass unchecked. A root that cannot be inspected throws the
  * `RepoFileError` of `checkedRepoPath`, of kind `missing` when it does not exist.
  */
-export function leanCadenceMarkdown(repoRoot: string, dir: string): string[] {
+export function leanCadenceMarkdown(
+  repoRoot: string,
+  dir: string,
+  tree?: SkillsTreeModel,
+): string[] {
+  // Keep the root check direct on checkedRepoPath so seam tests can distinguish scans from file reads.
   const root = checkedRepoPath(repoRoot, dir);
   const out: string[] = [];
-  walkDir(
+  const walk = tree ? tree.walkDir.bind(tree) : walkDir;
+  walk(
     root,
     (inner, entry) => {
       const rel = inner === "." ? dir : `${dir}/${inner}`;
@@ -120,35 +127,47 @@ export function leanCadenceMarkdown(repoRoot: string, dir: string): string[] {
  * directory that does not exist is one failure per path, reported when it is first met; any other read or scan failure
  * is an audit error.
  */
-export function leanCadenceRules(repoRoot: string): Failure[] {
-  return checkPinnedText(repoRoot, LEAN_CADENCE_PINS, {
-    projection: "folded-source",
-    check: (pin) => ({
-      kind: pin.absent || pin.dir ? "forbidden" : "required",
-    }),
-    directory: {
-      matches: (pin) => pin.dir === true,
-      // The direct scan call lets the filesystem test seam distinguish it from file reads.
-      files: (root, rel) => leanCadenceMarkdown(root, rel),
+export function leanCadenceRules(
+  repoRoot: string,
+  tree?: SkillsTreeModel,
+): Failure[] {
+  return checkPinnedText(
+    repoRoot,
+    LEAN_CADENCE_PINS,
+    {
+      projection: "folded-source",
+      check: (pin) => ({
+        kind: pin.absent || pin.dir ? "forbidden" : "required",
+      }),
+      directory: {
+        matches: (pin) => pin.dir === true,
+        // The direct scan call lets the filesystem test seam distinguish it from file reads.
+        files: (root, rel) => leanCadenceMarkdown(root, rel, tree),
+      },
+      mismatch: (pin, rel, failure) => ({
+        rule: LEAN_CADENCE_RULE,
+        path: rel,
+        message:
+          failure.kind === "forbidden"
+            ? `retired text present: ${pin.literal}`
+            : `missing: ${pin.literal}`,
+      }),
+      sourceError: (_pin, rel, action, error) => {
+        if (!isFileErrorOfKind(error, "missing"))
+          throw auditFileError(action, rel, error);
+        return {
+          rule: LEAN_CADENCE_SOURCE_RULE,
+          path: rel,
+          message: NOT_FOUND,
+        };
+      },
     },
-    mismatch: (pin, rel, failure) => ({
-      rule: LEAN_CADENCE_RULE,
-      path: rel,
-      message:
-        failure.kind === "forbidden"
-          ? `retired text present: ${pin.literal}`
-          : `missing: ${pin.literal}`,
-    }),
-    sourceError: (_pin, rel, action, error) => {
-      if (!isFileErrorOfKind(error, "missing"))
-        throw auditFileError(action, rel, error);
-      return { rule: LEAN_CADENCE_SOURCE_RULE, path: rel, message: NOT_FOUND };
-    },
-  });
+    tree?.read,
+  );
 }
 
 export const FAMILY: Family = {
   name: "lean-cadence",
   rules: [LEAN_CADENCE_RULE, LEAN_CADENCE_SOURCE_RULE],
-  run: (root) => leanCadenceRules(root),
+  run: (root, context) => leanCadenceRules(root, context?.tree),
 };

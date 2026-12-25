@@ -1,5 +1,6 @@
 import { encodeByteString } from "../../encoding/byte-string.ts";
 import { formatFloatV } from "../../encoding/float-v.ts";
+import { compareBytes } from "../../encoding/text.ts";
 import { escapeHtmlBytes, escapeHtmlText } from "./escape.ts";
 import {
   TemplateError,
@@ -362,7 +363,131 @@ function contextOf(
   return context;
 }
 
-const analyses = new WeakMap<Template, ReadonlyMap<PrintNode, PrintContext>>();
+interface CompiledTemplate {
+  readonly contexts: ReadonlyMap<PrintNode, PrintContext>;
+  readonly textBuffers: ReadonlyMap<Node, Buffer>;
+  readonly blockDeclares: ReadonlyMap<
+    Node,
+    { readonly body: boolean; readonly otherwise: boolean }
+  >;
+  readonly requiredFunctions: readonly (readonly [string, number])[];
+}
+
+function listHasDeclaration(nodes: readonly Node[]): boolean {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!;
+    if (node.kind === "declare" && !node.assign) return true;
+  }
+  return false;
+}
+
+function collectCompiledData(
+  nodes: readonly Node[],
+  textBuffers: Map<Node, Buffer>,
+  blockDeclares: Map<Node, { body: boolean; otherwise: boolean }>,
+  seenFuncs: Set<string>,
+  requiredFunctions: [string, number][],
+): void {
+  const recordFunc = (command: Command): void => {
+    const name = command.function;
+    if (name === null || builtins.has(name) || seenFuncs.has(name)) return;
+    seenFuncs.add(name);
+    requiredFunctions.push([name, command.line]);
+  };
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!;
+    switch (node.kind) {
+      case "text":
+        textBuffers.set(node, Buffer.from(node.text));
+        break;
+      case "print":
+      case "declare":
+        recordFunc(node.command);
+        break;
+      case "if":
+        recordFunc(node.condition);
+        blockDeclares.set(node, {
+          body: listHasDeclaration(node.body),
+          otherwise: node.otherwise
+            ? listHasDeclaration(node.otherwise)
+            : false,
+        });
+        collectCompiledData(
+          node.body,
+          textBuffers,
+          blockDeclares,
+          seenFuncs,
+          requiredFunctions,
+        );
+        if (node.otherwise)
+          collectCompiledData(
+            node.otherwise,
+            textBuffers,
+            blockDeclares,
+            seenFuncs,
+            requiredFunctions,
+          );
+        break;
+      case "with":
+      case "range":
+        recordFunc(node.subject);
+        blockDeclares.set(node, {
+          body: listHasDeclaration(node.body),
+          otherwise: node.otherwise
+            ? listHasDeclaration(node.otherwise)
+            : false,
+        });
+        collectCompiledData(
+          node.body,
+          textBuffers,
+          blockDeclares,
+          seenFuncs,
+          requiredFunctions,
+        );
+        if (node.otherwise)
+          collectCompiledData(
+            node.otherwise,
+            textBuffers,
+            blockDeclares,
+            seenFuncs,
+            requiredFunctions,
+          );
+        break;
+    }
+  }
+}
+
+const compiledTemplates = new WeakMap<Template, CompiledTemplate>();
+
+function compileTemplate(template: Template): CompiledTemplate {
+  const cached = compiledTemplates.get(template);
+  if (cached) return cached;
+  const contexts = new Map<PrintNode, PrintContext>();
+  const end = contextOf(template.nodes, textContext, contexts);
+  if (end.kind !== "text")
+    throw new TemplateContextError(
+      1,
+      `template ends in a non-text context: ${describe(end)}`,
+    );
+  const textBuffers = new Map<Node, Buffer>();
+  const blockDeclares = new Map<Node, { body: boolean; otherwise: boolean }>();
+  const requiredFunctions: [string, number][] = [];
+  collectCompiledData(
+    template.nodes,
+    textBuffers,
+    blockDeclares,
+    new Set(),
+    requiredFunctions,
+  );
+  const compiled: CompiledTemplate = {
+    contexts,
+    textBuffers,
+    blockDeclares,
+    requiredFunctions,
+  };
+  compiledTemplates.set(template, compiled);
+  return compiled;
+}
 
 /**
  * Classifies every printed action of the template as text or a double-quoted
@@ -373,17 +498,7 @@ const analyses = new WeakMap<Template, ReadonlyMap<PrintNode, PrintContext>>();
 export function analyzeContexts(
   template: Template,
 ): ReadonlyMap<PrintNode, PrintContext> {
-  const cached = analyses.get(template);
-  if (cached) return cached;
-  const contexts = new Map<PrintNode, PrintContext>();
-  const end = contextOf(template.nodes, textContext, contexts);
-  if (end.kind !== "text")
-    throw new TemplateContextError(
-      1,
-      `template ends in a non-text context: ${describe(end)}`,
-    );
-  analyses.set(template, contexts);
-  return contexts;
+  return compileTemplate(template).contexts;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,12 +577,8 @@ function isTrue(value: Value): boolean {
   return Object.keys(value).length > 0;
 }
 
-function bytewiseCompare(a: string, b: string): number {
-  return Buffer.compare(encodeByteString(a), encodeByteString(b));
-}
-
 function sortedKeys(keys: Iterable<string>): string[] {
-  return [...keys].sort(bytewiseCompare);
+  return [...keys].sort(compareBytes);
 }
 
 function fieldOf(receiver: Value, name: string): Value {
@@ -504,19 +615,22 @@ function notEqual(a: Value, b: Value): boolean {
   throw new Error("incompatible types for comparison");
 }
 
+const BUF_TRUE = Buffer.from("true");
+const BUF_FALSE = Buffer.from("false");
+
 class Executor {
   private readonly funcs: TemplateFunctions;
-  private readonly contexts: ReadonlyMap<PrintNode, PrintContext>;
+  private readonly compiled: CompiledTemplate;
   private readonly root: Value;
   private readonly chunks: Buffer[] = [];
 
   constructor(
     funcs: TemplateFunctions,
-    contexts: ReadonlyMap<PrintNode, PrintContext>,
+    compiled: CompiledTemplate,
     root: Value,
   ) {
     this.funcs = funcs;
-    this.contexts = contexts;
+    this.compiled = compiled;
     this.root = root;
   }
 
@@ -526,16 +640,20 @@ class Executor {
   }
 
   private walk(nodes: readonly Node[], dot: Value, scope: Scope): void {
-    for (const node of nodes) {
+    const textBuffers = this.compiled.textBuffers;
+    const blockDeclares = this.compiled.blockDeclares;
+    const contexts = this.compiled.contexts;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!;
       switch (node.kind) {
         case "text":
-          this.chunks.push(Buffer.from(node.text));
+          this.chunks.push(textBuffers.get(node)!);
           break;
         case "print":
           this.chunks.push(
             this.print(
               this.command(node.command, dot, scope),
-              this.contexts.get(node) ?? "text",
+              contexts.get(node) ?? "text",
               node.line,
             ),
           );
@@ -547,17 +665,29 @@ class Executor {
           else scope.define(node.name, value);
           break;
         }
-        case "if":
+        case "if": {
+          const decl = blockDeclares.get(node)!;
           if (isTrue(this.command(node.condition, dot, scope)))
-            this.walk(node.body, dot, new Scope(scope));
+            this.walk(node.body, dot, decl.body ? new Scope(scope) : scope);
           else if (node.otherwise)
-            this.walk(node.otherwise, dot, new Scope(scope));
+            this.walk(
+              node.otherwise,
+              dot,
+              decl.otherwise ? new Scope(scope) : scope,
+            );
           break;
+        }
         case "with": {
+          const decl = blockDeclares.get(node)!;
           const subject = this.command(node.subject, dot, scope);
-          if (isTrue(subject)) this.walk(node.body, subject, new Scope(scope));
+          if (isTrue(subject))
+            this.walk(node.body, subject, decl.body ? new Scope(scope) : scope);
           else if (node.otherwise)
-            this.walk(node.otherwise, dot, new Scope(scope));
+            this.walk(
+              node.otherwise,
+              dot,
+              decl.otherwise ? new Scope(scope) : scope,
+            );
           break;
         }
         case "range":
@@ -573,26 +703,60 @@ class Executor {
     scope: Scope,
   ): void {
     const subject = this.command(node.subject, dot, scope);
+    const decl = this.compiled.blockDeclares.get(node)!;
+    const hasVars = node.keyVariable !== null || node.valueVariable !== null;
+    const needsPerIterScope = decl.body;
+
+    if (Array.isArray(subject)) {
+      if (subject.length === 0) {
+        if (node.otherwise)
+          this.walk(
+            node.otherwise,
+            dot,
+            decl.otherwise ? new Scope(scope) : scope,
+          );
+        return;
+      }
+      const reusedScope =
+        !needsPerIterScope && hasVars ? new Scope(scope) : scope;
+      for (let i = 0; i < subject.length; i++) {
+        const value = subject[i]!;
+        const inner = needsPerIterScope ? new Scope(scope) : reusedScope;
+        if (node.keyVariable !== null) inner.define(node.keyVariable, i);
+        if (node.valueVariable !== null)
+          inner.define(node.valueVariable, value);
+        this.walk(node.body, value, inner);
+      }
+      return;
+    }
+
     const entries: [Value, Value][] = [];
-    if (Array.isArray(subject))
-      subject.forEach((element, index) => entries.push([index, element]));
-    else if (subject instanceof Map)
+    if (subject instanceof Map) {
       for (const key of sortedKeys(subject.keys()))
         entries.push([key, subject.get(key)]);
-    else if (isPlainObject(subject))
+    } else if (isPlainObject(subject)) {
       for (const key of sortedKeys(Object.keys(subject)))
         entries.push([key, subject[key]]);
-    else if (subject !== null && subject !== undefined)
+    } else if (subject !== null && subject !== undefined) {
       throw new TemplateExecError(
         node.line,
         `range can't iterate over a value of type ${kindName(subject)}`,
       );
+    }
     if (entries.length === 0) {
-      if (node.otherwise) this.walk(node.otherwise, dot, new Scope(scope));
+      if (node.otherwise)
+        this.walk(
+          node.otherwise,
+          dot,
+          decl.otherwise ? new Scope(scope) : scope,
+        );
       return;
     }
-    for (const [key, value] of entries) {
-      const inner = new Scope(scope);
+    const reusedScope =
+      !needsPerIterScope && hasVars ? new Scope(scope) : scope;
+    for (let i = 0; i < entries.length; i++) {
+      const [key, value] = entries[i]!;
+      const inner = needsPerIterScope ? new Scope(scope) : reusedScope;
       if (node.keyVariable !== null) inner.define(node.keyVariable, key);
       if (node.valueVariable !== null) inner.define(node.valueVariable, value);
       this.walk(node.body, value, inner);
@@ -635,19 +799,28 @@ class Executor {
 
   private chain(base: Value, names: readonly string[], line: number): Value {
     let value = base;
-    for (const name of names) {
-      const current = value;
-      value = this.guard(line, () => fieldOf(current, name));
+    for (let i = 0; i < names.length; i++) {
+      try {
+        value = fieldOf(value, names[i]!);
+      } catch (cause) {
+        if (cause instanceof TemplateError) throw cause;
+        throw new TemplateExecError(
+          line,
+          cause instanceof Error ? cause.message : String(cause),
+        );
+      }
     }
     return value;
   }
 
   private command(command: Command, dot: Value, scope: Scope): Value {
-    const args = command.args.map((arg) =>
-      this.operand(arg, dot, scope, command.line),
-    );
     const name = command.function;
-    if (name === null) return args[0];
+    if (name === null)
+      return this.operand(command.args[0]!, dot, scope, command.line);
+    const argNodes = command.args;
+    const args: Value[] = [];
+    for (let i = 0; i < argNodes.length; i++)
+      args.push(this.operand(argNodes[i]!, dot, scope, command.line));
     const user = Object.hasOwn(this.funcs, name) ? this.funcs[name] : undefined;
     if (user) {
       try {
@@ -674,56 +847,25 @@ class Executor {
   }
 
   private print(value: Value, context: PrintContext, line: number): Buffer {
-    return this.guard(line, () => {
-      if (typeof value === "string") return escapeHtmlText(value);
-      if (value instanceof Uint8Array) return escapeHtmlBytes(value);
-      if (typeof value === "boolean") return Buffer.from(String(value));
-      if (typeof value === "number") return escapeHtmlText(formatFloatV(value));
-      if (typeof value === "bigint") return Buffer.from(value.toString());
-      if (value instanceof TrustedHtml) {
-        if (context === "attribute")
-          throw new Error(
-            "a trusted HTML value in a quoted attribute is not supported (html/template would strip its tags)",
-          );
-        return Buffer.from(encodeByteString(value.html));
-      }
-      if (value === null || value === undefined)
-        throw new Error("cannot print a nil value");
-      throw new Error(`cannot print a value of type ${kindName(value)}`);
-    });
-  }
-}
-
-function checkFunctions(
-  nodes: readonly Node[],
-  funcs: TemplateFunctions,
-): void {
-  const check = (command: Command): void => {
-    const name = command.function;
-    if (name === null || builtins.has(name) || Object.hasOwn(funcs, name))
-      return;
-    throw new TemplateExecError(command.line, `function "${name}" not defined`);
-  };
-  for (const node of nodes) {
-    switch (node.kind) {
-      case "print":
-      case "declare":
-        check(node.command);
-        break;
-      case "if":
-        check(node.condition);
-        break;
-      case "with":
-      case "range":
-        check(node.subject);
-        break;
-      case "text":
-        break;
+    if (typeof value === "string") return escapeHtmlText(value);
+    if (value instanceof Uint8Array) return escapeHtmlBytes(value);
+    if (typeof value === "boolean") return value ? BUF_TRUE : BUF_FALSE;
+    if (typeof value === "number") return escapeHtmlText(formatFloatV(value));
+    if (typeof value === "bigint") return Buffer.from(value.toString());
+    if (value instanceof TrustedHtml) {
+      if (context === "attribute")
+        throw new TemplateExecError(
+          line,
+          "a trusted HTML value in a quoted attribute is not supported (html/template would strip its tags)",
+        );
+      return Buffer.from(encodeByteString(value.html));
     }
-    if (node.kind === "if" || node.kind === "with" || node.kind === "range") {
-      checkFunctions(node.body, funcs);
-      if (node.otherwise) checkFunctions(node.otherwise, funcs);
-    }
+    if (value === null || value === undefined)
+      throw new TemplateExecError(line, "cannot print a nil value");
+    throw new TemplateExecError(
+      line,
+      `cannot print a value of type ${kindName(value)}`,
+    );
   }
 }
 
@@ -738,7 +880,12 @@ export function executeTemplate(
   data: Value,
   funcs: TemplateFunctions = {},
 ): Buffer {
-  const contexts = analyzeContexts(template);
-  checkFunctions(template.nodes, funcs);
-  return new Executor(funcs, contexts, data).run(template.nodes);
+  const compiled = compileTemplate(template);
+  const req = compiled.requiredFunctions;
+  for (let i = 0; i < req.length; i++) {
+    const [name, line] = req[i]!;
+    if (!Object.hasOwn(funcs, name))
+      throw new TemplateExecError(line, `function "${name}" not defined`);
+  }
+  return new Executor(funcs, compiled, data).run(template.nodes);
 }
