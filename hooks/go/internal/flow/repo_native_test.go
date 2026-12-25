@@ -687,6 +687,18 @@ func TestSystemGitConfigPathsCrossPlatform(t *testing.T) {
 			wantOK: false,
 		},
 		{
+			name:   "darwin-usr-local-custom-install-fails-closed",
+			goos:   "darwin",
+			gitBin: "/usr/local/custom-git/bin/git",
+			wantOK: false,
+		},
+		{
+			name:   "darwin-usr-local-cellar-other-formula-fails-closed",
+			goos:   "darwin",
+			gitBin: "/usr/local/Cellar/git-custom/1.0/bin/git",
+			wantOK: false,
+		},
+		{
 			name:   "darwin-arm-homebrew-cellar-default",
 			goos:   "darwin",
 			gitBin: "/opt/homebrew/Cellar/git/2.49.0/bin/git",
@@ -903,11 +915,17 @@ func TestSystemGitConfigPathsCrossPlatform(t *testing.T) {
 			wantOK:  true,
 		},
 		{
-			name:   "linux-usr-local-cellar",
+			name:   "linux-usr-local-bin",
 			goos:   "linux",
-			gitBin: "/usr/local/Cellar/git/2.49.0/bin/git",
+			gitBin: "/usr/local/bin/git",
 			want:   []configCandidate{{path: "/usr/local/etc/gitconfig"}, {path: "/etc/gitconfig"}},
 			wantOK: true,
+		},
+		{
+			name:   "linux-usr-local-custom-install-fails-closed",
+			goos:   "linux",
+			gitBin: "/usr/local/custom-git/bin/git",
+			wantOK: false,
 		},
 		{
 			name:   "linux-opt-homebrew",

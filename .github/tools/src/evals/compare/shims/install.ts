@@ -87,15 +87,17 @@ function exposedLane(
   env: ShimEnvironment,
 ): ShimLane | undefined {
   // Enumeration avoids expensive native probes of names that cannot exist. A candidate still uses actual lookPath.
+  // Normalize case on POSIX too so case-insensitive filesystems (such as default macOS APFS) do not miss CLAUDE
+  // before lookPath distinguishes case-sensitive vs. case-insensitive lookups.
   const names = readdirSync(extra);
   for (const lane of unselected) {
     if (
-      !names.some((name) =>
-        process.platform === "win32"
-          ? name.toLowerCase() === lane ||
-            name.toLowerCase().startsWith(lane + ".")
-          : name === lane,
-      )
+      !names.some((name) => {
+        const lower = name.toLowerCase();
+        return process.platform === "win32"
+          ? lower === lane || lower.startsWith(lane + ".")
+          : lower === lane;
+      })
     )
       continue;
     try {

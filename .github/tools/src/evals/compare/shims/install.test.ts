@@ -187,3 +187,52 @@ test(
     assert.deepEqual(readdirSync(shimDir), []);
   },
 );
+
+test(
+  "negative: uppercase vendor CLI in canonical git directory fails closed on case-insensitive POSIX and is ignored when case-sensitive",
+  posixOnly,
+  async (t) => {
+    const root = makeScratch(t);
+    const sharedBin = join(root, "bin");
+    const cellarBin = join(root, "cellar", "git", "bin");
+    const shimDir = join(root, "shim");
+    mkdirSync(sharedBin, { recursive: true });
+    mkdirSync(cellarBin, { recursive: true });
+    mkdirSync(shimDir, { recursive: true });
+    writeExecutable(join(cellarBin, "git"));
+    writeExecutable(join(cellarBin, "CLAUDE"));
+    symlinkSync(join(cellarBin, "git"), join(sharedBin, "git"));
+    writeExecutable(join(sharedBin, "claude"));
+
+    const caseInsensitive = existsSync(join(cellarBin, "claude"));
+    if (caseInsensitive) {
+      await assert.rejects(
+        installShims(shimDir, {
+          lanes: ["codex"],
+          env: { ...process.env, PATH: sharedBin },
+        }),
+        { message: `shim PATH would expose a real claude in ${sharedBin}` },
+      );
+      assert.deepEqual(readdirSync(shimDir), []);
+    } else {
+      const installed = await installShims(shimDir, {
+        lanes: ["codex"],
+        env: { ...process.env, PATH: sharedBin },
+      });
+      assert.deepEqual(installed.env.PATH!.split(delimiter), [
+        installed.binDir,
+        dirname(process.execPath),
+        cellarBin,
+      ]);
+      assert.throws(
+        () =>
+          lookPath("claude", {
+            env: installed.env,
+            platform: process.platform,
+            cwd: root,
+          }),
+        /executable file not found/,
+      );
+    }
+  },
+);

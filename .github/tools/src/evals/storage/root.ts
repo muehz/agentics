@@ -599,6 +599,8 @@ class CheckedRoot implements Root {
       let directory: Awaited<ReturnType<typeof fs.opendir>> | undefined;
       try {
         await this.checkSnapshot(before, name, "open", lease);
+        const lstatMocked =
+          fs.lstat !== originalLstat || fsSync.lstatSync !== originalLstatSync;
         let directoryPath = before.path;
         let descriptorAlias: string | undefined;
         if (
@@ -610,6 +612,16 @@ class CheckedRoot implements Root {
           // Keep the owned descriptor alive and verify the public fd alias.
           descriptorAlias = await posixDescriptorAlias(file);
           directoryPath = descriptorAlias;
+        } else if (!lstatMocked) {
+          try {
+            // Bind both opendir and entry lstat to the already-opened directory
+            // descriptor so a pre-opendir ABA swap cannot hide entries.
+            descriptorAlias = await posixDescriptorAlias(file);
+            directoryPath = descriptorAlias;
+          } catch {
+            // Volumes without descriptor aliases (or non-directories on Darwin)
+            // fall back to the logical path and per-entry snapshot checks.
+          }
         }
         try {
           directory = await fs.opendir(directoryPath, {
@@ -624,15 +636,6 @@ class CheckedRoot implements Root {
             openedName,
             cause,
           );
-        }
-        const lstatMocked =
-          fs.lstat !== originalLstat || fsSync.lstatSync !== originalLstatSync;
-        if (!lstatMocked && descriptorAlias === undefined) {
-          try {
-            descriptorAlias = await posixDescriptorAlias(file);
-          } catch {
-            // Volumes without descriptor aliases fall back to per-entry snapshot checks.
-          }
         }
         for (;;) {
           let entryName: string;
