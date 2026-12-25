@@ -10,6 +10,7 @@ import {
   readRepoFile,
   seams,
 } from "./files.ts";
+import type { SkillsTreeModel } from "./tree-model.ts";
 
 const DIRECTORY = ".github/evals/skills";
 const REQUIRED = new Set(["happy", "edge", "routing_boundary", "adversarial"]);
@@ -33,11 +34,18 @@ export function checkEvalBanks(
     _,
     findings,
   ) => findings.map((item) => item.failure),
+  tree?: SkillsTreeModel,
 ): Failure[] {
+  const checkPath = (rel: string) =>
+    tree ? tree.checkedPath(rel) : checkedRepoPath(root, rel);
+  const readDir = (dir: string) =>
+    tree ? tree.readDir(dir) : seams.readDir(dir);
+  const read = (rel: string) =>
+    tree ? tree.read(rel) : readRepoFile(root, rel);
   const failures: Failure[] = [];
   const readme = `${DIRECTORY}/README.md`;
   try {
-    checkedRepoPath(root, readme);
+    checkPath(readme);
   } catch (error) {
     if (!isFileErrorOfKind(error, "missing"))
       throw auditFileError("checking", readme, error);
@@ -49,8 +57,7 @@ export function checkEvalBanks(
   }
   let skills: string[];
   try {
-    skills = seams
-      .readDir(checkedRepoPath(root, "skills"))
+    skills = readDir(checkPath("skills"))
       .filter((entry) => entry.isDirectory && !entry.isSymlink)
       .map((entry) => entry.name)
       .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
@@ -65,7 +72,7 @@ export function checkEvalBanks(
     const path = `${DIRECTORY}/${skill}.md`;
     let text: string;
     try {
-      text = readRepoFile(root, path);
+      text = read(path);
     } catch (error) {
       if (!isFileErrorOfKind(error, "missing"))
         throw auditFileError("reading", path, error);
@@ -97,8 +104,16 @@ type Report = (
 ) => void;
 
 // The pinned reader includes U+0085 in whitespace and preserves U+FEFF.
+// Native String.prototype.trim() matches \p{White_Space} identically whenever neither U+0085 nor U+FEFF appears.
 function trim(text: string): string {
+  if (!text.includes("\u0085") && !text.includes("\uFEFF")) return text.trim();
   return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}
+
+function makeTrimmer(wholeText: string): (line: string) => string {
+  return wholeText.includes("\u0085") || wholeText.includes("\uFEFF")
+    ? trim
+    : (line) => line.trim();
 }
 
 function isFixture(label: string): boolean {
@@ -120,21 +135,31 @@ function isFixture(label: string): boolean {
 
 // Any complete fence counts as a request for presence. Only prompt-like
 // fences participate in the check for independent prompts without headings.
-function scan(text: string): Line[] {
+function scan(text: string, trimLine: (line: string) => string): Line[] {
   const fence = new FenceState();
+  const hasSpecial = text.includes("\u0085") || text.includes("\uFEFF");
   let label = "";
   let prompt = false;
   return text.split("\n").map((raw) => {
     const open = fence.open();
-    const fenced = fence.step(
-      raw.replaceAll("\u0085", "\t").replaceAll("\uFEFF", "_"),
-    );
+    const normalized =
+      hasSpecial && (raw.includes("\u0085") || raw.includes("\uFEFF"))
+        ? raw.replaceAll("\u0085", "\t").replaceAll("\uFEFF", "_")
+        : raw;
+    const fenced = fence.step(normalized);
     if (!open && fenced) {
-      const info = trim(trim(raw).replace(/^(`+|~+)/, "")).split(/\s/)[0]!;
+      const info = trimLine(trimLine(raw).replace(/^(`+|~+)/, "")).split(
+        /\s/,
+      )[0]!;
       prompt =
         /^(text|txt|plain|plaintext|prompt)?$/i.test(info) && !isFixture(label);
     }
-    if (fenced || trim(raw)) label = fenced ? "" : trim(raw);
+    if (fenced) {
+      label = "";
+    } else {
+      const trimmed = trimLine(raw);
+      if (trimmed) label = trimmed;
+    }
     return { raw, fenced, closed: open && !fence.open(), prompt };
   });
 }
@@ -144,6 +169,7 @@ function auditBank(
   text: string,
   names: Set<string>,
 ): BankFinding[] {
+  const trimLine = makeTrimmer(text);
   const findings: BankFinding[] = [];
   const report: Report = (rule, message, violation) => {
     const failure = { rule, path, message };
@@ -151,7 +177,7 @@ function auditBank(
   };
   const sections: { name: string; lines: Line[] }[] = [];
   const present = new Set<string>();
-  for (const line of scan(text)) {
+  for (const line of scan(text, trimLine)) {
     if (!line.fenced && line.raw.startsWith("## ")) {
       const name = line.raw.slice(3);
       sections.push({ name, lines: [] });
@@ -159,7 +185,7 @@ function auditBank(
     } else {
       if (!present.size && !line.fenced && line.raw.startsWith("Not skills:")) {
         for (const token of line.raw.slice("Not skills:".length).split(",")) {
-          const name = /^\/([a-z][a-z0-9-]*)$/.exec(trim(token))?.[1];
+          const name = /^\/([a-z][a-z0-9-]*)$/.exec(trimLine(token))?.[1];
           if (name) names.add(name);
         }
       }
@@ -186,7 +212,7 @@ function auditBank(
         `duplicate canonical heading '## ${name}'`,
       );
     seen.add(name);
-    if (!lines.some((line) => trim(line.raw)))
+    if (!lines.some((line) => trimLine(line.raw)))
       report(
         "eval-bank-category-empty",
         `category '${name}' has an empty body`,
@@ -196,7 +222,7 @@ function auditBank(
         "eval-bank-category-request",
         `category '${name}' has no fenced user request`,
       );
-    else auditCategory(name, lines, names, previous, report);
+    else auditCategory(name, lines, names, previous, report, trimLine);
   }
   return findings;
 }
@@ -210,6 +236,7 @@ function qualifier(text: string): string | undefined {
 // A closing delimiter must have exactly the width of its opener. Index
 // backtick runs once so unmatched delimiters don't rescan the whole line.
 function collectNames(raw: string, names: Set<string>): void {
+  if (!raw.includes("`")) return;
   const runs = [...raw.matchAll(/`+/g)];
   const next = new Map<number, number>();
   const end: number[] = [];
@@ -259,6 +286,7 @@ function readScenario(
   title: string,
   lines: Line[],
   tierErrors: string[],
+  trimLine: (line: string) => string,
 ): Scenario {
   const names = new Set<string>();
   let criterion = false,
@@ -266,7 +294,7 @@ function readScenario(
     listing = false;
   for (const { raw, fenced } of lines) {
     if (fenced) continue;
-    const text = trim(raw);
+    const text = trimLine(raw);
     collectNames(raw, names);
     if (qualifier(text) !== undefined) criterion = true;
     if (raw.startsWith("#") || text === "Workspace:" || text === "Artifacts:")
@@ -275,8 +303,8 @@ function readScenario(
     if (!listing || !text.startsWith("- **")) continue;
     const sep = text.indexOf(":**", 4);
     if (sep < 0) continue;
-    const id = trim(text.slice(4, sep));
-    const content = trim(text.slice(sep + 3));
+    const id = trimLine(text.slice(4, sep));
+    const content = trimLine(text.slice(sep + 3));
     if (!id || !content) continue;
     const issue = tierError(content);
     if (issue)
@@ -296,6 +324,7 @@ function readScenario(
 function barePromptProblem(
   lead: Scenario,
   hasSubs: boolean,
+  trimLine: (line: string) => string,
 ): string | undefined {
   const prompts = lead.lines.filter((line) => line.closed && line.prompt);
   if (!prompts.length) return;
@@ -313,7 +342,7 @@ function barePromptProblem(
     if (line === prompts[0]) between = true;
     if (line === prompts.at(-1)) between = false;
     if (line.fenced) continue;
-    const text = trim(line.raw);
+    const text = trimLine(line.raw);
     const label = qualifier(text);
     if (
       /\bturn\b/i.test(label ?? "") ||
@@ -348,23 +377,24 @@ function auditCategory(
   accepted: Set<string>,
   previous: Map<string, string>,
   report: Report,
+  trimLine: (line: string) => string,
 ): void {
   const tierErrors: string[] = [];
   const groups = [{ title: "(lead)", lines: [] as Line[] }];
   for (const line of lines) {
     if (!line.fenced && /^###(?: |$)/.test(line.raw))
       groups.push({
-        title: trim(line.raw.slice(3)) || "(untitled)",
+        title: trimLine(line.raw.slice(3)) || "(untitled)",
         lines: [],
       });
     else groups.at(-1)!.lines.push(line);
   }
   const scenarios = groups.map((group) =>
-    readScenario(group.title, group.lines, tierErrors),
+    readScenario(group.title, group.lines, tierErrors, trimLine),
   );
   const lead = scenarios[0]!;
   const prefix = `category '${category}' `;
-  const problem = barePromptProblem(lead, scenarios.length > 1);
+  const problem = barePromptProblem(lead, scenarios.length > 1, trimLine);
   if (problem) report("eval-bank-bare-multi-prompt", prefix + problem);
   for (const issue of tierErrors)
     report("eval-bank-assertion-tier", prefix + issue);
@@ -393,7 +423,7 @@ function auditCategory(
       violation("eval-bank-scenario-request", "has no fenced user request");
     if (!criterion && !inventory)
       violation("eval-bank-scenario-criterion", "states no expected behaviour");
-    const key = trim(body);
+    const key = trimLine(body);
     const earlier = previous.get(key);
     if (earlier)
       violation("eval-bank-scenario-duplicate", "repeats " + earlier);

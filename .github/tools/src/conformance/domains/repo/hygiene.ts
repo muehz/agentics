@@ -1,11 +1,54 @@
 import { closeSync, openSync, readFileSync, readSync } from "node:fs";
-import type { Failure } from "../../check.ts";
+import { open as openAsync } from "node:fs/promises";
+import type { Failure, SharedFile } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
 import { isOtherSymbol } from "../../text.ts";
-import { walkCheckout, type Tracked } from "./walk.ts";
+import { walkCheckout, type Tracked, type WalkedFile } from "./walk.ts";
 
 /** How many leading bytes the binary test reads, as git does. */
 const BINARY_WINDOW = 8000;
+
+/** Shared scratch buffer for single-read small files; sized well above BINARY_WINDOW so typical files never allocate. */
+const READ_BUFFER_SIZE = 64 * 1024;
+const readScratch = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+
+/** Captured at module load so Windows async reads fall back to sync `readText` when tests mock `fs.openSync`. */
+const REAL_OPEN_SYNC = openSync;
+
+/** Bounded concurrency for Windows async reads; amortizes NTFS / AV open latency without starving libuv. */
+const WIN32_READ_CONCURRENCY = 32;
+
+function readTextWithSize(file: string): SharedFile | undefined {
+  const fd = openSync(file, "r");
+  try {
+    let read = 0;
+    let eof = false;
+    let checkedWindow = false;
+    while (read < READ_BUFFER_SIZE) {
+      const n = readSync(fd, readScratch, read, READ_BUFFER_SIZE - read, null);
+      if (n === 0) {
+        eof = true;
+        break;
+      }
+      read += n;
+      if (!checkedWindow && read >= BINARY_WINDOW) {
+        checkedWindow = true;
+        if (readScratch.subarray(0, BINARY_WINDOW).includes(0))
+          return undefined;
+      }
+    }
+    if (!checkedWindow && readScratch.subarray(0, read).includes(0))
+      return undefined;
+    if (eof)
+      return { text: readScratch.toString("utf8", 0, read), bytes: read };
+    const prefix = Buffer.from(readScratch.subarray(0, read));
+    const tail = readFileSync(fd);
+    const all = tail.length === 0 ? prefix : Buffer.concat([prefix, tail]);
+    return { text: all.toString("utf8"), bytes: all.length };
+  } finally {
+    closeSync(fd);
+  }
+}
 
 /**
  * A text file's whole contents, or undefined once a NUL byte in the first 8,000 bytes marks it binary (the rest of a
@@ -13,21 +56,7 @@ const BINARY_WINDOW = 8000;
  * byte order mark is kept, and an invalid byte decodes to U+FFFD, which is itself a symbol.
  */
 export function readText(file: string): string | undefined {
-  const fd = openSync(file, "r");
-  try {
-    const head = Buffer.alloc(BINARY_WINDOW);
-    let read = 0;
-    while (read < BINARY_WINDOW) {
-      const n = readSync(fd, head, read, BINARY_WINDOW - read, null);
-      if (n === 0) break;
-      read += n;
-    }
-    const start = head.subarray(0, read);
-    if (start.includes(0)) return undefined;
-    return Buffer.concat([start, readFileSync(fd)]).toString("utf8");
-  } finally {
-    closeSync(fd);
-  }
+  return readTextWithSize(file)?.text;
 }
 
 const START_MARKER = "<<<<<<<";
@@ -73,13 +102,15 @@ const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [0xe0100, 0xe01ef, "variation selector"],
 ];
 
-/** Built from the table so a file with none of these code points skips the per-character loop. */
-const CANDIDATE = new RegExp(
-  INVISIBLE_RANGES.map(
-    ([lo, hi]) => `[${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}]`,
-  ).join("|"),
-  "u",
-);
+/** Built as one Unicode character class so V8 uses its bitmap fast path to skip clean files. */
+const CANDIDATE_SOURCE = `[${INVISIBLE_RANGES.map(([lo, hi]) =>
+  lo === hi
+    ? String.fromCodePoint(lo)
+    : `${String.fromCodePoint(lo)}-${String.fromCodePoint(hi)}`,
+).join("")}]`;
+
+const CANDIDATE = new RegExp(CANDIDATE_SOURCE, "u");
+const CANDIDATE_GLOBAL = new RegExp(CANDIDATE_SOURCE, "gu");
 
 const EMOJI_PRESENTATION = 0xfe0f;
 
@@ -87,6 +118,18 @@ function invisibleClass(codePoint: number): string | undefined {
   for (const [lo, hi, klass] of INVISIBLE_RANGES)
     if (codePoint >= lo && codePoint <= hi) return klass;
   return undefined;
+}
+
+/** The Unicode code point immediately before UTF-16 offset `index`, or -1 at the start of `text`. */
+function previousCodePoint(text: string, index: number): number {
+  if (index <= 0) return -1;
+  const lo = text.charCodeAt(index - 1);
+  if (lo >= 0xdc00 && lo <= 0xdfff && index >= 2) {
+    const hi = text.charCodeAt(index - 2);
+    if (hi >= 0xd800 && hi <= 0xdbff)
+      return ((hi - 0xd800) << 10) + (lo - 0xdc00) + 0x10000;
+  }
+  return lo;
 }
 
 /**
@@ -98,7 +141,7 @@ export function invisibleUnicode(rel: string, text: string): Failure[] {
   if (!CANDIDATE.test(text)) return [];
   const failures: Failure[] = [];
   let line = 1;
-  let previous = -1;
+  let lastPos = 0;
   let first = 0;
   let firstClass = "";
   let count = 0;
@@ -113,19 +156,25 @@ export function invisibleUnicode(rel: string, text: string): Failure[] {
     });
     count = 0;
   };
-  for (const char of text) {
-    const point = char.codePointAt(0) ?? 0;
-    if (point === 0x0a) {
+  CANDIDATE_GLOBAL.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CANDIDATE_GLOBAL.exec(text)) !== null) {
+    const index = match.index;
+    let nl = text.indexOf("\n", lastPos);
+    if (nl !== -1 && nl < index) {
       flush();
-      line += 1;
-      previous = point;
-      continue;
+      do {
+        line += 1;
+        nl = text.indexOf("\n", nl + 1);
+      } while (nl !== -1 && nl < index);
     }
+    lastPos = index + match[0].length;
+    const point = match[0].codePointAt(0) ?? 0;
     let klass = invisibleClass(point);
     if (
       klass !== undefined &&
       point === EMOJI_PRESENTATION &&
-      isOtherSymbol(previous)
+      isOtherSymbol(previousCodePoint(text, index))
     )
       klass = undefined;
     if (klass !== undefined) {
@@ -135,36 +184,180 @@ export function invisibleUnicode(rel: string, text: string): Failure[] {
       }
       count += 1;
     }
-    previous = point;
   }
   flush();
   return failures;
 }
 
+async function readTextAsyncWithSize(
+  file: string,
+  scratch: Buffer = Buffer.allocUnsafe(READ_BUFFER_SIZE),
+): Promise<SharedFile | undefined> {
+  const handle = await openAsync(file, "r");
+  try {
+    let read = 0;
+    let eof = false;
+    let checkedWindow = false;
+    while (read < scratch.length) {
+      const { bytesRead } = await handle.read(
+        scratch,
+        read,
+        scratch.length - read,
+        null,
+      );
+      if (bytesRead === 0) {
+        eof = true;
+        break;
+      }
+      read += bytesRead;
+      if (!checkedWindow && read >= BINARY_WINDOW) {
+        checkedWindow = true;
+        if (scratch.subarray(0, BINARY_WINDOW).includes(0)) return undefined;
+      }
+    }
+    if (!checkedWindow && scratch.subarray(0, read).includes(0))
+      return undefined;
+    if (eof) return { text: scratch.toString("utf8", 0, read), bytes: read };
+    const chunks: Buffer[] = [Buffer.from(scratch.subarray(0, read))];
+    let totalBytes = read;
+    for (;;) {
+      const { bytesRead } = await handle.read(scratch, 0, scratch.length, null);
+      if (bytesRead === 0) break;
+      chunks.push(Buffer.from(scratch.subarray(0, bytesRead)));
+      totalBytes += bytesRead;
+    }
+    return { text: Buffer.concat(chunks).toString("utf8"), bytes: totalBytes };
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Async equivalent of `readText` using a caller-owned reusable scratch buffer. Used only on Windows where overlapping
+ * `open` syscalls amortizes NTFS open latency; Linux stays on sync `readText` to avoid libuv threadpool overhead.
+ */
+export async function readTextAsync(
+  file: string,
+  scratch: Buffer = Buffer.allocUnsafe(READ_BUFFER_SIZE),
+): Promise<string | undefined> {
+  return (await readTextAsyncWithSize(file, scratch))?.text;
+}
+
+/**
+ * Runs `hygieneWalk`, using a bounded async worker pool on Windows (when `fs.openSync` is not mocked) and synchronous
+ * reads on POSIX where sync I/O avoids libuv threadpool overhead. Findings and first-error reporting keep exact walk
+ * order on every platform. When `sharedFiles` is provided, every regular text file read is recorded for downstream
+ * domains in the same `all` run.
+ */
+export async function runHygieneWalk(
+  root: string,
+  tracked: Tracked,
+  visitArea?: (file: WalkedFile) => void,
+  sharedFiles?: Map<string, SharedFile>,
+): Promise<{ failures: Failure[]; scanned: number }> {
+  if (process.platform !== "win32" || openSync !== REAL_OPEN_SYNC) {
+    return hygieneWalk(
+      root,
+      tracked,
+      sharedFiles
+        ? (file) => {
+            const loaded = readTextWithSize(file);
+            if (loaded !== undefined) sharedFiles.set(file, loaded);
+            return loaded?.text;
+          }
+        : readText,
+      visitArea,
+    );
+  }
+  const files: WalkedFile[] = [];
+  walkCheckout(
+    root,
+    tracked,
+    "hygiene",
+    (file) => {
+      files.push(file);
+    },
+    visitArea,
+  );
+  if (files.length === 0) return { failures: [], scanned: 0 };
+  type Outcome =
+    | { ok: true; loaded: SharedFile | undefined }
+    | { ok: false; error: unknown };
+  const outcomes: Array<Outcome | undefined> = Array.from({
+    length: files.length,
+  });
+  let next = 0;
+  let firstErrorIndex = files.length;
+  const workerCount = Math.min(WIN32_READ_CONCURRENCY, files.length);
+  const worker = async (): Promise<void> => {
+    const scratch = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+    for (;;) {
+      const index = next;
+      if (index >= files.length || index >= firstErrorIndex) return;
+      next += 1;
+      const file = files[index]!;
+      try {
+        const loaded = await readTextAsyncWithSize(file.absolute, scratch);
+        outcomes[index] = { ok: true, loaded };
+      } catch (error) {
+        if (index < firstErrorIndex) firstErrorIndex = index;
+        outcomes[index] = {
+          ok: false,
+          error: repoFileErrorOf(error, file.rel),
+        };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  const failures: Failure[] = [];
+  let scanned = 0;
+  for (let i = 0; i < files.length; i += 1) {
+    const outcome = outcomes[i]!;
+    if (!outcome.ok) throw outcome.error;
+    if (outcome.loaded === undefined) continue;
+    const file = files[i]!;
+    sharedFiles?.set(file.absolute, outcome.loaded);
+    scanned += 1;
+    failures.push(
+      ...conflictMarkers(file.rel, outcome.loaded.text),
+      ...invisibleUnicode(file.rel, outcome.loaded.text),
+    );
+  }
+  return { failures, scanned };
+}
+
 /**
  * Scans every text file the hygiene walk reaches. A file that cannot be read stops the audit with a `RepoFileError`. `read` lets
- * a test make a read fail, because an unreadable file cannot be built portably.
+ * a test make a read fail, because an unreadable file cannot be built portably. When `visitArea` is supplied, the same
+ * walk also delivers area-mode entries (including symlinks, excluding `testdata`) to avoid walking the checkout twice.
  */
 export function hygieneWalk(
   root: string,
   tracked: Tracked,
   read: (file: string) => string | undefined = readText,
+  visitArea?: (file: WalkedFile) => void,
 ): { failures: Failure[]; scanned: number } {
   const failures: Failure[] = [];
   let scanned = 0;
-  walkCheckout(root, tracked, "hygiene", (file) => {
-    let text: string | undefined;
-    try {
-      text = read(file.absolute);
-    } catch (error) {
-      throw repoFileErrorOf(error, file.rel);
-    }
-    if (text === undefined) return;
-    scanned += 1;
-    failures.push(
-      ...conflictMarkers(file.rel, text),
-      ...invisibleUnicode(file.rel, text),
-    );
-  });
+  walkCheckout(
+    root,
+    tracked,
+    "hygiene",
+    (file) => {
+      let text: string | undefined;
+      try {
+        text = read(file.absolute);
+      } catch (error) {
+        throw repoFileErrorOf(error, file.rel);
+      }
+      if (text === undefined) return;
+      scanned += 1;
+      failures.push(
+        ...conflictMarkers(file.rel, text),
+        ...invisibleUnicode(file.rel, text),
+      );
+    },
+    visitArea,
+  );
   return { failures, scanned };
 }

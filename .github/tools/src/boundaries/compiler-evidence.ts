@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
 import path from "node:path";
 import {
   parseExplainFiles,
@@ -14,13 +15,46 @@ export interface TscResult {
 
 export type TscRunner = (args: string[], cwd: string) => TscResult;
 
-/** Runs the local compiler through Node. Type errors can accompany a usable file listing. */
-export const defaultTsc: TscRunner = (args, cwd) => {
-  const result = spawnSync(
-    process.execPath,
-    [path.join(cwd, "node_modules", "typescript", "bin", "tsc"), ...args],
-    { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+/**
+ * Resolves the platform-native TypeScript 7 (`tsgo`) compiler binary under `cwd/node_modules/@typescript/`,
+ * avoiding a Node wrapper process when installed. Returns undefined so callers fall back to `node bin/tsc`
+ * when the native binary is absent (such as in fake-compiler fixtures or symlinked test workspaces).
+ */
+function nativeTscBinary(cwd: string): string | undefined {
+  const exe = process.platform === "win32" ? "tsc.exe" : "tsc";
+  let candidate = path.resolve(
+    cwd,
+    "node_modules",
+    "@typescript",
+    `typescript-${process.platform}-${process.arch}`,
+    "lib",
+    exe,
   );
+  if (process.platform === "win32" && candidate.length >= 248)
+    candidate = `\\\\?\\${candidate}`;
+  try {
+    if (statSync(candidate).isFile()) return candidate;
+  } catch {
+    // Missing or unreadable native binary falls back to the Node wrapper.
+  }
+  return undefined;
+}
+
+/** Runs the local compiler directly when its native binary is present, or through Node otherwise. Type errors can accompany a usable file listing. */
+export const defaultTsc: TscRunner = (args, cwd) => {
+  const native = nativeTscBinary(cwd);
+  const result =
+    native !== undefined
+      ? spawnSync(native, args, {
+          cwd,
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        })
+      : spawnSync(
+          process.execPath,
+          [path.join(cwd, "node_modules", "typescript", "bin", "tsc"), ...args],
+          { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+        );
   if (result.error) return { stdout: "", error: result.error.message };
   return { stdout: `${result.stdout}\n${result.stderr}`, error: null };
 };

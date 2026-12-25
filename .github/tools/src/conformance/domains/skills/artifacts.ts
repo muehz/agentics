@@ -1,7 +1,7 @@
 import type { Failure } from "../../check.ts";
-import { assetFiles, auditFileError, readRepoFile } from "./files.ts";
+import { auditFileError } from "./files.ts";
 import {
-  frontmatter,
+  cachedFrontmatter,
   isMap,
   isScalar,
   isSeq,
@@ -12,6 +12,7 @@ import {
   type FrontmatterNode,
 } from "./frontmatter.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 /**
  * The skills the chain boundary design assigns an artifact, keyed by the `name:` value the file declares. A skill
@@ -52,13 +53,16 @@ function equal(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, at) => item === b[at]);
 }
 
-function artifactRules(root: string): Failure[] {
+function artifactRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
   const failures: Failure[] = [];
   const seen = new Map<string, string[]>();
-  for (const rel of assetFiles(root)) {
+  for (const rel of tree.declarationFiles()) {
     let text: string;
     try {
-      text = readRepoFile(root, rel);
+      text = tree.read(rel);
     } catch (error) {
       throw auditFileError("reading", rel, error);
     }
@@ -66,10 +70,17 @@ function artifactRules(root: string): Failure[] {
     const name = skillName(text);
     if (name === undefined) continue;
     const want = ARTIFACT_OWNERS.get(name);
+    const parsed = cachedFrontmatter(tree, rel);
     let doc: FrontmatterMap;
-    try {
-      doc = parseFrontmatter(frontmatter(text));
-    } catch {
+    if (parsed.kind === "ok") {
+      doc = parsed.doc;
+    } else if (parsed.kind === "unclosed") {
+      try {
+        doc = parseFrontmatter(parsed.block);
+      } catch {
+        continue;
+      }
+    } else {
       continue;
     }
     const got = declaredArtifacts(doc);
@@ -126,5 +137,5 @@ export const FAMILY: Family = {
     "skill-artifact-expected",
     "skill-artifact-unique",
   ],
-  run: artifactRules,
+  run: (root, context) => artifactRules(root, context?.tree),
 };

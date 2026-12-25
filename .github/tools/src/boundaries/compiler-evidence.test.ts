@@ -19,6 +19,7 @@ const areaDir = ".github/tools";
 const areaFile = `${areaDir}/src/input.ts`;
 const areaArgs = [
   "--noEmit",
+  "--noCheck",
   "--explainFiles",
   "-p",
   `${areaDir}/tsconfig.json`,

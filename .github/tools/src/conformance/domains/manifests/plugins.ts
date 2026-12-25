@@ -15,6 +15,7 @@ import {
   walkTree,
   type Contained,
   type JsonValue,
+  type ManifestCache,
 } from "./files.ts";
 
 const CLAUDE_MANIFEST = ".claude-plugin/plugin.json";
@@ -47,18 +48,25 @@ const processTracked = (root: string): (() => Tracked) =>
 export function pluginJsonRules(
   root: string,
   tracked: () => Tracked = processTracked(root),
+  cache?: ManifestCache,
 ): {
   found: string[];
   failures: Failure[];
 } {
   const failures: Failure[] = [];
   const found: string[] = [];
+  const mcpFiles: string[] = [];
   walkTree(
     root,
     (rel, entry) => {
-      if (entry.isDirectory() || entry.name !== "plugin.json") return;
+      if (entry.isDirectory()) return;
+      if (entry.name === ".mcp.json" || entry.name === "mcp_config.json") {
+        mcpFiles.push(rel);
+        return;
+      }
+      if (entry.name !== "plugin.json") return;
       found.push(rel);
-      if (!loadJson(root, rel, "any").ok)
+      if (!loadJson(root, rel, "any", cache).ok)
         failures.push({
           rule: "plugin-json-valid",
           path: rel,
@@ -67,6 +75,7 @@ export function pluginJsonRules(
     },
     tracked,
   );
+  if (cache !== undefined) cache.mcpFiles = mcpFiles;
   return { found: found.sort(), failures };
 }
 
@@ -74,10 +83,13 @@ export function pluginJsonRules(
  * `plugin-path-references`: the skills, apps, hooks, mcpServers and logo paths the root-installing manifests name exist
  * and are the right kind. An audit error is thrown as a PartialAuditError carrying every failure found so far.
  */
-export function pathReferenceRules(root: string): Failure[] {
+export function pathReferenceRules(
+  root: string,
+  cache?: ManifestCache,
+): Failure[] {
   const failures: Failure[] = [];
   for (const rel of ROOT_MANIFESTS) {
-    const { ok, value: data } = loadJson(root, rel, "object");
+    const { ok, value: data } = loadJson(root, rel, "object", cache);
     if (!ok) continue; // a missing file is tolerated and a parse error is plugin-json-valid's; neither is ok
     const check = (
       field: string,
@@ -94,7 +106,12 @@ export function pathReferenceRules(root: string): Failure[] {
         );
       let contained: Contained;
       try {
-        contained = containedManifestPath(root, reference);
+        contained = containedManifestPath(
+          root,
+          reference,
+          process.platform,
+          cache,
+        );
       } catch (error) {
         throw audit(error);
       }
@@ -158,8 +175,15 @@ function baseName(name: string): string {
  * `plugin-registers-shipped`: every directory under skills/ is named by the Claude manifest's `skills` list, compared by
  * the last path element, so a new skill cannot ship unregistered.
  */
-export function registrationRules(root: string): Failure[] {
-  const { found, ok, value: data } = loadJson(root, CLAUDE_MANIFEST, "object");
+export function registrationRules(
+  root: string,
+  cache?: ManifestCache,
+): Failure[] {
+  const {
+    found,
+    ok,
+    value: data,
+  } = loadJson(root, CLAUDE_MANIFEST, "object", cache);
   if (!found || !ok) return []; // reported by plugin-json-valid
   const skills = member(data, "skills");
   const registered = new Set<string>();
@@ -188,8 +212,15 @@ export function registrationRules(root: string): Failure[] {
 }
 
 /** `claude-hooks-field`: the Claude manifest names its hook config explicitly. */
-export function claudeProviderRules(root: string): Failure[] {
-  const { found, ok, value: data } = loadJson(root, CLAUDE_MANIFEST, "object");
+export function claudeProviderRules(
+  root: string,
+  cache?: ManifestCache,
+): Failure[] {
+  const {
+    found,
+    ok,
+    value: data,
+  } = loadJson(root, CLAUDE_MANIFEST, "object", cache);
   if (!found || !ok) return [];
   if (member(data, "hooks") === "./hooks/hooks.claude.json") return [];
   return [
@@ -209,25 +240,35 @@ export function noMcpRules(
   root: string,
   pluginJsons: readonly string[],
   tracked: () => Tracked = processTracked(root),
+  cache?: ManifestCache,
 ): Failure[] {
   const failures: Failure[] = [];
-  walkTree(
-    root,
-    (rel, entry) => {
-      if (
-        !entry.isDirectory() &&
-        (entry.name === ".mcp.json" || entry.name === "mcp_config.json")
-      )
-        failures.push({
-          rule: "no-mcp-json",
-          path: rel,
-          message: "Agentics ships no MCP configuration — remove it",
-        });
-    },
-    tracked,
-  );
+  if (cache?.mcpFiles !== undefined) {
+    for (const rel of cache.mcpFiles)
+      failures.push({
+        rule: "no-mcp-json",
+        path: rel,
+        message: "Agentics ships no MCP configuration — remove it",
+      });
+  } else {
+    walkTree(
+      root,
+      (rel, entry) => {
+        if (
+          !entry.isDirectory() &&
+          (entry.name === ".mcp.json" || entry.name === "mcp_config.json")
+        )
+          failures.push({
+            rule: "no-mcp-json",
+            path: rel,
+            message: "Agentics ships no MCP configuration — remove it",
+          });
+      },
+      tracked,
+    );
+  }
   for (const rel of pluginJsons) {
-    const { ok, value: data } = loadJson(root, rel, "object");
+    const { ok, value: data } = loadJson(root, rel, "object", cache);
     if (!ok) continue;
     if (truthy(member(data, "mcpServers")))
       failures.push({

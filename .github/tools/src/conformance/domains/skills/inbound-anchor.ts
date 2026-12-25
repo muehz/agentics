@@ -46,8 +46,9 @@ function inboundAnchorRules(
     )
       continue;
     const text = readIfPresent(tree, source);
-    if (text === undefined) continue;
+    if (text === undefined || !text.includes("skills/")) continue;
     for (const line of tree.lines(text)) {
+      if (!line.text.includes("skills/") || !line.text.includes("](")) continue;
       for (const match of line.text.matchAll(LINK)) {
         const link = match[1] ?? "";
         if (link.startsWith("<") || SCHEME.test(link)) continue;

@@ -9,7 +9,11 @@ import { lazyTrackedLookup } from "../../work-folder-temp.ts";
 import { trackedPaths } from "../repo/walk.ts";
 import { catalogRules, marketplaceSourceRules } from "./catalogs.ts";
 import { copilotProviderRules } from "./copilot.ts";
-import { assertVersionsReadable, PartialAuditError } from "./files.ts";
+import {
+  assertVersionsReadable,
+  createManifestCache,
+  PartialAuditError,
+} from "./files.ts";
 import { parityRules } from "./parity.ts";
 import {
   claudeMdRule,
@@ -76,11 +80,14 @@ export async function run(
     return { failures: [], error: errorMessage(cause) };
   }
 
-  const tracked = lazyTrackedLookup(() => trackedPaths(repoRoot, options.env));
+  const tracked =
+    options.tracked ??
+    lazyTrackedLookup(() => trackedPaths(repoRoot, options.env));
+  const cache = createManifestCache();
   const failures: Failure[] = [];
   let catalogs: ReturnType<typeof catalogRules>;
   try {
-    catalogs = steps.catalogRules(repoRoot);
+    catalogs = steps.catalogRules(repoRoot, cache);
   } catch (cause) {
     return { failures: [], error: errorMessage(cause) };
   }
@@ -88,18 +95,19 @@ export async function run(
 
   let plugins: ReturnType<typeof pluginJsonRules>;
   try {
-    plugins = steps.pluginJsonRules(repoRoot, tracked);
+    plugins = steps.pluginJsonRules(repoRoot, tracked, cache);
   } catch (cause) {
     return { failures: [], error: errorMessage(cause) };
   }
   failures.push(...plugins.failures);
 
   const later: Array<() => Failure[]> = [
-    () => steps.marketplaceSourceRules(repoRoot, catalogs.parsed),
-    () => steps.pathReferenceRules(repoRoot),
-    () => steps.registrationRules(repoRoot),
-    () => steps.claudeProviderRules(repoRoot),
-    () => steps.copilotProviderRules(repoRoot, values),
+    () => steps.marketplaceSourceRules(repoRoot, catalogs.parsed, cache),
+    () => steps.pathReferenceRules(repoRoot, cache),
+    () => steps.registrationRules(repoRoot, cache),
+    () => steps.claudeProviderRules(repoRoot, cache),
+    () =>
+      steps.copilotProviderRules(repoRoot, values, undefined, undefined, cache),
   ];
   for (const rule of later) {
     try {
@@ -111,8 +119,10 @@ export async function run(
   }
 
   try {
-    failures.push(...steps.noMcpRules(repoRoot, plugins.found, tracked));
-    failures.push(...steps.parityRules(repoRoot, catalogs.parsed, values));
+    failures.push(...steps.noMcpRules(repoRoot, plugins.found, tracked, cache));
+    failures.push(
+      ...steps.parityRules(repoRoot, catalogs.parsed, values, cache),
+    );
   } catch (cause) {
     return { failures: [], error: errorMessage(cause) };
   }

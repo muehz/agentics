@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { repoRoot } from "../check.ts";
 import { goStringLiterals, goTokens } from "./lexer.ts";
 
 test("interpreted and raw literals are returned in order, unquoted", () => {
@@ -194,4 +198,41 @@ test("goTokens is lazy: a malformed literal after the last token read is never r
   assert.throws(() => {
     for (;;) if (iterator.next().done) break;
   }, /string literal not terminated/);
+});
+
+test("goStringLiterals matches goTokens string values across edge cases and real hooks/go sources", () => {
+  const fromTokens = (source: string): string[] =>
+    [...goTokens(source)]
+      .filter((token) => token.kind === "string")
+      .map((token) => token.value);
+
+  const synthetic = [
+    'package p\nconst a, b, c = "", "plain", "esc\\n\\t\\"\\\\\\x41\\u00e9\\U0001F600"\n',
+    "var r = `raw\\n\"quote\"` + `with\r\ncrlf` + ''\n",
+    '// "commented" `raw`\n/* block "comment" */\nvar q = \'"\'\nvar s = "kept"\n',
+    'var slashes = "a/b" // trailing /\nvar after = "ok"\n',
+  ];
+  for (const sample of synthetic) {
+    assert.deepEqual(goStringLiterals(sample), fromTokens(sample));
+  }
+
+  const root = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const goDir = path.join(root, "hooks", "go");
+  let checked = 0;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "testdata") walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith(".go") || entry.name.endsWith("_test.go"))
+        continue;
+      const source = readFileSync(full, "utf8");
+      assert.deepEqual(goStringLiterals(source), fromTokens(source), full);
+      checked += 1;
+    }
+  };
+  walk(goDir);
+  assert.ok(checked > 0, "expected real hooks/go source files");
 });

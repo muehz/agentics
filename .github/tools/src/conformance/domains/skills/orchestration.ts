@@ -1,13 +1,7 @@
-import { statSync } from "node:fs";
 import type { Failure } from "../../check.ts";
-import {
-  auditFileError,
-  checkedRepoPath,
-  isFileErrorOfKind,
-  readRepoFile,
-  walkDir,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 /** The shared documents outside the `skills` tree. */
 export const SHARED_FILES_EXTRA: readonly string[] = [
@@ -59,22 +53,29 @@ const NATIVE_NAMES =
  * emphasised lowercase task tool, the eight native names and the /fleet command.
  */
 export const NATIVE_IDENT_RES: readonly RegExp[] = [
-  new RegExp(`[${MARK}]*Agent[${MARK}]+[${SPACE}]*tool`, "u"),
-  new RegExp(`[${MARK}]*Task[${MARK}]+[${SPACE}]*tool`, "u"),
+  new RegExp(`Agent[${MARK}]+[${SPACE}]*tool`, "u"),
+  new RegExp(`Task[${MARK}]+[${SPACE}]*tool`, "u"),
   new RegExp(`[\`*_]+task[\`*_]+[${SPACE}]*tool`, "u"),
-  new RegExp(`(^|[^${WORD}])(${NATIVE_NAMES})([^${WORD}]|$)`, "u"),
-  new RegExp(`(^|[${SPACE}])/fleet([^${WORD}-]|$)`, "u"),
+  new RegExp(`(?<![${WORD}])(?:${NATIVE_NAMES})(?![${WORD}])`, "u"),
+  new RegExp(`(?<![^${SPACE}])/fleet(?![${WORD}-])`, "u"),
 ];
+
+const STALE_PRE = new RegExp(
+  STALE_PHRASES.map((phrase) =>
+    phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  ).join("|"),
+);
+const TOOL_PRE = /(?:Agent|Task|[`*_]task)[`*_ \t\v\f\r]+tool/;
 
 const ZERO_SELECTION =
   "skills: the orchestration scan selected 0 files " +
   String.fromCodePoint(0x2014) +
   " a guard that inspects nothing must never report success";
 
-/** Whether `rel` resolves below the root without a link and `stat`s; a link is thrown, anything else is false. */
-function present(repoRoot: string, rel: string): boolean {
+/** Whether `rel` resolves below the root without a link; a link is thrown, anything else is false. */
+function present(tree: SkillsTreeModel, rel: string): boolean {
   try {
-    statSync(checkedRepoPath(repoRoot, rel));
+    tree.checkedPath(rel);
     return true;
   } catch (error) {
     if (isFileErrorOfKind(error, "symlink"))
@@ -89,20 +90,22 @@ function present(repoRoot: string, rel: string): boolean {
  * skipped). A link on the way to an extra is an audit error; a linked root is skipped. Selecting nothing is an audit
  * error, never a pass.
  */
-export function sharedSet(repoRoot: string): string[] {
+export function sharedSet(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): string[] {
   const seen = new Set<string>();
-  for (const rel of SHARED_FILES_EXTRA)
-    if (present(repoRoot, rel)) seen.add(rel);
+  for (const rel of SHARED_FILES_EXTRA) if (present(tree, rel)) seen.add(rel);
   for (const root of SHARED_ROOTS) {
     let base: string;
     try {
-      base = checkedRepoPath(repoRoot, root);
+      base = tree.checkedPath(root);
     } catch (error) {
       if (isFileErrorOfKind(error, "symlink")) continue;
       throw auditFileError("walking", root, error);
     }
     try {
-      walkDir(
+      tree.walkDir(
         base,
         (inner, entry) => {
           if (
@@ -132,19 +135,29 @@ export function checkOrchestrationFile(
   text: string,
   isAdapter: boolean,
 ): Failure[] {
+  const hasStale = STALE_PRE.test(text);
+  const hasNative =
+    !isAdapter &&
+    ((text.includes("tool") && TOOL_PRE.test(text)) ||
+      NATIVE_IDENT_RES[3]!.test(text) ||
+      text.includes("/fleet"));
+  if (!hasStale && !hasNative) return [];
+
   const failures: Failure[] = [];
   const lines = text.split("\n");
-  lines.forEach((line, index) => {
-    for (const phrase of STALE_PHRASES) {
-      if (line.includes(phrase))
-        failures.push({
-          rule: "orchestration-stale-phrase",
-          path: rel,
-          message: `line ${index + 1}: stale universal claim: ${JSON.stringify(phrase)}`,
-        });
-    }
-  });
-  if (!isAdapter) {
+  if (hasStale) {
+    lines.forEach((line, index) => {
+      for (const phrase of STALE_PHRASES) {
+        if (line.includes(phrase))
+          failures.push({
+            rule: "orchestration-stale-phrase",
+            path: rel,
+            message: `line ${index + 1}: stale universal claim: ${JSON.stringify(phrase)}`,
+          });
+      }
+    });
+  }
+  if (hasNative) {
     lines.forEach((line, index) => {
       if (NATIVE_IDENT_RES.some((pattern) => pattern.test(line)))
         failures.push({
@@ -162,12 +175,15 @@ export function checkOrchestrationFile(
  * does is appended to the scan list, which already holds the adapters (they are shared markdown), so an adapter is
  * scanned twice and a stale phrase in one is reported twice.
  */
-function orchestrationRules(repoRoot: string): Failure[] {
+function orchestrationRules(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): Failure[] {
   const failures: Failure[] = [];
   const exempt = new Set([...ADAPTER_FILES, ...SURFACE_FILES]);
-  const all = sharedSet(repoRoot);
+  const all = sharedSet(repoRoot, tree);
   for (const rel of [...ADAPTER_FILES, ...SURFACE_FILES]) {
-    if (present(repoRoot, rel)) {
+    if (present(tree, rel)) {
       all.push(rel);
       continue;
     }
@@ -181,7 +197,7 @@ function orchestrationRules(repoRoot: string): Failure[] {
   for (const rel of all) {
     let text: string;
     try {
-      text = readRepoFile(repoRoot, rel);
+      text = tree.read(rel);
     } catch (error) {
       if (isFileErrorOfKind(error, "missing")) continue;
       throw auditFileError("reading", rel, error);
@@ -198,5 +214,5 @@ export const FAMILY: Family = {
     "orchestration-stale-phrase",
     "orchestration-native-identifier",
   ],
-  run: (root) => orchestrationRules(root),
+  run: (root, context) => orchestrationRules(root, context?.tree),
 };

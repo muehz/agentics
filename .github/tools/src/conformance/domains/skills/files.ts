@@ -59,7 +59,10 @@ export type Seams = {
 export type FileOptions = {
   lstat?: Seams["lstat"];
   readFile?: Seams["readFile"];
+  readDir?: Seams["readDir"];
   readSkillDirectory?: Seams["readSkillDirectory"];
+  verifiedDirs?: Set<string>;
+  isVerifiedFile?: (full: string) => boolean;
   platform?: string;
 };
 
@@ -207,11 +210,17 @@ function resolveRepoPath(
   const name = windows ? rel.replaceAll("/", "\\") : rel;
   if (!isLocal(name, platform)) throw new RepoFileError("outside-repo", rel);
   const parts = cleanComponents(name, windows ? "\\" : "/");
+  const verifiedDirs = options.verifiedDirs;
+  const isVerifiedFile = options.isVerifiedFile;
   let current = repoRoot;
   let shown = "";
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i]!;
     current = path.join(current, part);
     shown = shown === "" ? part : `${shown}/${part}`;
+    const isLeaf = i === parts.length - 1;
+    if (isLeaf ? isVerifiedFile?.(current) : verifiedDirs?.has(current))
+      continue;
     let info: FileInfo;
     try {
       info = lstat(current);
@@ -219,6 +228,7 @@ function resolveRepoPath(
       throw repoFileErrorOf(error, shown);
     }
     if (info.isSymbolicLink()) throw new RepoFileError("symlink", shown);
+    if (!isLeaf && info.isDirectory()) verifiedDirs?.add(current);
   }
   return { full: current, rel: shown };
 }
@@ -511,9 +521,14 @@ export function visitSkillText(
     throw error;
   }
   let scanned = 0;
-  walkDir(
-    base,
-    (inner, entry) => {
+  walkCheckout(base, {
+    mode: "skills-dir",
+    base: "skills",
+    source: {
+      lstat: options.lstat ?? seams.lstat,
+      readDir: options.readDir ?? seams.readDir,
+    },
+    visit: (inner, entry) => {
       if (entry.isDirectory || entry.isSymlink) return;
       const rel = inner === "." ? "skills" : `skills/${inner}`;
       if (rel === INDEPENDENCE_EXEMPT_FILE) return;
@@ -527,8 +542,7 @@ export function visitSkillText(
       scanned += 1;
       visit(rel, text);
     },
-    "skills",
-  );
+  });
   return scanned;
 }
 

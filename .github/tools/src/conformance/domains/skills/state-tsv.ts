@@ -1,8 +1,8 @@
 import type { Failure } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import { checkedRepoPath, readRepoFile, walkDir } from "./files.ts";
 import { inWorkFolderTemp } from "../../work-folder-temp.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 /** Whether a path lies under a work folder's `temp/`; the state check skips such files. */
 export { inWorkFolderTemp };
@@ -212,23 +212,26 @@ export function checkStateFile(rel: string, body: string): Failure[] {
  * `state.tsv` is never read. A file under a work folder's `temp/` is skipped. A `docs/specs` that cannot be resolved,
  * for any reason, passes silently; any other walk or read failure is an audit error.
  */
-function stateTSVShapeRules(root: string): Failure[] {
+function stateTSVShapeRules(
+  root: string,
+  tree = new SkillsTreeModel(root),
+): Failure[] {
   let base: string;
   try {
-    base = checkedRepoPath(root, SPECS_ROOT);
+    base = tree.checkedPath(SPECS_ROOT);
   } catch {
     return [];
   }
   const failures: Failure[] = [];
   try {
-    walkDir(
+    tree.walkDir(
       base,
       (inner, entry) => {
         if (inner === "." || entry.isDirectory || entry.isSymlink) return;
         if (entry.name !== "state.tsv") return;
         const rel = `${SPECS_ROOT}/${inner}`;
         if (inWorkFolderTemp(rel)) return;
-        failures.push(...checkStateFile(rel, readRepoFile(root, rel)));
+        failures.push(...checkStateFile(rel, tree.read(rel)));
       },
       SPECS_ROOT,
     );
@@ -243,5 +246,5 @@ function stateTSVShapeRules(root: string): Failure[] {
 export const FAMILY: Family = {
   name: "state-tsv",
   rules: [RULE],
-  run: stateTSVShapeRules,
+  run: (root, context) => stateTSVShapeRules(root, context?.tree),
 };

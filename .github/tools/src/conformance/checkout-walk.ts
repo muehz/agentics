@@ -109,6 +109,8 @@ type RepoWalk = {
   skipDirs: ReadonlySet<string>;
   tracked: Tracked;
   visit: (file: WalkedFile) => void;
+  /** Optional area-mode visitor piggybacked on a `repo-hygiene` walk (skips `testdata` and includes symlinks). */
+  visitArea?: (file: WalkedFile) => void;
 };
 type ManifestWalk = {
   mode: "manifests";
@@ -188,6 +190,7 @@ type Entries<E> = {
     entry: E,
     absolute: string,
     kind: EntryKind,
+    inTestdata: boolean,
   ) => "skip" | void;
 };
 
@@ -204,6 +207,7 @@ function walkChildren<E extends { name: string }>(
     prefix: string,
     shown: string,
     partial?: Tracked,
+    inTestdata = false,
   ): void => {
     for (const entry of readAt(shown, () => entries.read(dir))) {
       const kind = entries.kind(entry);
@@ -223,9 +227,15 @@ function walkChildren<E extends { name: string }>(
       )
         continue;
       const absolute = path.join(dir, entry.name);
-      const result = entries.visit(rel, entry, absolute, kind);
+      const result = entries.visit(rel, entry, absolute, kind, inTestdata);
       if (kind === "directory" && result !== "skip")
-        descend(absolute, rel, base === "." ? rel : `${base}/${rel}`, inside);
+        descend(
+          absolute,
+          rel,
+          base === "." ? rel : `${base}/${rel}`,
+          inside,
+          inTestdata || entry.name === "testdata",
+        );
     }
   };
   descend(root, "", base);
@@ -290,6 +300,8 @@ export function walkCheckout(root: string, walk: Walk): void {
       if (!info.isDirectory()) {
         if (walk.mode === "repo-area" || info.isFile())
           walk.visit({ absolute: root, rel: ".", name });
+        if (walk.mode === "repo-hygiene")
+          walk.visitArea?.({ absolute: root, rel: ".", name });
         return;
       }
       if (
@@ -301,12 +313,16 @@ export function walkCheckout(root: string, walk: Walk): void {
       walkChildren(root, ".", walk, {
         read: nativeEntries,
         kind: nativeKind,
-        visit: (rel, entry, absolute, kind) => {
+        visit: (rel, entry, absolute, kind, inTestdata) => {
+          if (kind === "directory") return;
+          const file: WalkedFile = { absolute, rel, name: entry.name };
+          if (walk.mode === "repo-area" || entry.isFile()) walk.visit(file);
           if (
-            kind !== "directory" &&
-            (walk.mode === "repo-area" || entry.isFile())
+            walk.mode === "repo-hygiene" &&
+            !inTestdata &&
+            walk.visitArea !== undefined
           )
-            walk.visit({ absolute, rel, name: entry.name });
+            walk.visitArea(file);
         },
       });
     }

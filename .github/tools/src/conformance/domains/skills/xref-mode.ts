@@ -38,6 +38,7 @@ export function modeFindings(
   for (const doc of docs.values()) {
     if (!doc.scanned) continue;
     for (const { number, text } of lines(doc.text)) {
+      if (!text.includes("agentics:")) continue;
       for (const match of text.matchAll(mode)) {
         const skill = match[1] ?? "";
         const word = match[2] ?? "";
@@ -55,11 +56,14 @@ export function modeFindings(
           message: `line ${number}: /agentics:${skill} ${word}: ${reason}`,
         });
       }
+      if (!text.includes("`")) continue;
       for (const match of text.matchAll(span)) {
         const skill = match[1] ?? "";
         const declaration = declarations.get(skill);
         if (declaration === undefined) continue;
-        for (const [flag] of (match[2] ?? "").matchAll(FLAG)) {
+        const body = match[2] ?? "";
+        if (!body.includes("--")) continue;
+        for (const [flag] of body.matchAll(FLAG)) {
           if (declaration.flags.has(flag)) continue;
           out.push({
             rule: FLAG_RULE,

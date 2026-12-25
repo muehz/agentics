@@ -43,6 +43,8 @@ const REQUIRED = new Set(
 
 const TITLE = /<question title>[^\n]*<question body\b[^>]*>/i;
 const RECOMMENDATION = /<your recommended answer>/i;
+const QUESTION_COPY_PRE =
+  /<question title>|decision[\s*_]+questions\.|format[\s*_]+each[\s*_]+question[\s*_]+exactly[\s*_]+like[\s*_]+so/i;
 
 function hasTemplate(text: string): boolean {
   const lines = text.split(/\r?\n/);
@@ -143,6 +145,9 @@ export function questionFormatRules(
   const failures = checkContract(tree);
   for (const { rel, text, scanned } of tree.docs().values()) {
     if (!scanned || rel === CONTRACT) continue;
+    const isRequired = REQUIRED.has(rel);
+    if (!isRequired && !text.includes("<!--") && !QUESTION_COPY_PRE.test(text))
+      continue;
     const { visible, prose } = tree.questionProse(text);
     if (isLocalCopy(visible, prose)) {
       failures.push({
@@ -150,7 +155,7 @@ export function questionFormatRules(
         path: rel,
         message: `replace the local decision-question format with a link to ${CONTRACT}`,
       });
-    } else if (REQUIRED.has(rel) && !linksToContract(rel, prose)) {
+    } else if (isRequired && !linksToContract(rel, prose)) {
       failures.push({
         rule: RULE,
         path: rel,

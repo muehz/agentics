@@ -1712,3 +1712,35 @@ test("five-manifest parity enforces .antigravity-plugin/plugin.json version, log
     });
   }
 });
+
+test("pluginJsonRules and noMcpRules share a single checkout walk while preserving MCP findings", async (t) => {
+  await withCheckout(async (root) => {
+    writeFile(root, "nested/.mcp.json", "{}");
+    const realReaddir = fs.readdirSync;
+    let rootListings = 0;
+    const mocked = t.mock.method(
+      fs,
+      "readdirSync",
+      (...args: Parameters<typeof fs.readdirSync>) => {
+        if (args[0] === root) rootListings += 1;
+        return realReaddir(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      assert.deepEqual(await run(root, options), {
+        failures: [
+          {
+            rule: "no-mcp-json",
+            path: "nested/.mcp.json",
+            message: "Agentics ships no MCP configuration — remove it",
+          },
+        ],
+      });
+      assert.equal(rootListings, 1);
+    } finally {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});

@@ -31,11 +31,21 @@ export function commandFormFindings(
   const out: KeyedFailure[] = [];
   for (const doc of docs.values()) {
     if (!doc.scanned) continue;
+    const isSkillMd = doc.rel.endsWith("/SKILL.md");
     let printsQualified = false;
     let namesCodexForm = false;
     for (const { number, text } of lines(doc.text)) {
-      if (qualified.test(text)) printsQualified = true;
-      if (text.includes("$agentics:")) namesCodexForm = true;
+      if (isSkillMd) {
+        if (
+          !printsQualified &&
+          text.includes("/agentics:") &&
+          qualified.test(text)
+        )
+          printsQualified = true;
+        if (!namesCodexForm && text.includes("$agentics:"))
+          namesCodexForm = true;
+      }
+      if (!text.includes("/")) continue;
       for (const match of text.matchAll(bare)) {
         const skill = match[1] ?? "";
         out.push({
@@ -46,7 +56,7 @@ export function commandFormFindings(
         });
       }
     }
-    if (printsQualified && doc.rel.endsWith("/SKILL.md") && !namesCodexForm) {
+    if (printsQualified && isSkillMd && !namesCodexForm) {
       out.push({
         rule: CODEX_FORM_RULE,
         path: doc.rel,

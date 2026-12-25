@@ -1,13 +1,8 @@
-import { readdirSync, statSync } from "node:fs";
 import type { Failure } from "../../check.ts";
 import { FenceContainer } from "../../markdown-fence.ts";
-import {
-  auditFileError,
-  checkedRepoPath,
-  isFileErrorOfKind,
-  readRepoFile,
-} from "./files.ts";
+import { auditFileError, isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 /** The rule id reported when a scenario bank criterion or assertion requires a placeholder with no concrete fixture value. */
 export const BANK_FIXTURE_COMPLETENESS_RULE = "eval-bank-fixture-completeness";
@@ -124,16 +119,14 @@ const FIXTURE_SLOTS: readonly FixtureSlot[] = [
   },
 ];
 
-type NumberedLine = { num: number; text: string };
+type NumberedLine = { num: number; text: string; inFence: boolean };
 type SubScenario = { title: string; lines: NumberedLine[] };
 
 function hasCompletedFence(lines: readonly NumberedLine[]): boolean {
-  const fence = new FenceContainer();
   let wasInside = false;
-  for (const { text } of lines) {
-    const inside = fence.step(text);
-    if (wasInside && !inside) return true;
-    wasInside = inside;
+  for (const { inFence } of lines) {
+    if (wasInside && !inFence) return true;
+    wasInside = inFence;
   }
   return false;
 }
@@ -147,10 +140,9 @@ function checkSubScenario(
   let mode: "fixture" | "expected" | "assert" | "fail" = "fixture";
   const fixtureLines: string[] = sharedSetup === "" ? [] : [sharedSetup];
   const expectedLines: NumberedLine[] = [];
-  const fence = new FenceContainer();
 
   for (const item of sub.lines) {
-    if (fence.step(item.text)) {
+    if (item.inFence) {
       fixtureLines.push(item.text);
       continue;
     }
@@ -181,12 +173,13 @@ function checkSubScenario(
     else if (mode === "fixture") fixtureLines.push(item.text);
   }
 
-  const fixtureText = fixtureLines.join("\n");
-  const normalizedFixture = fixtureText.replace(/\s+/g, " ");
+  let fixtureText: string | undefined;
+  let normalizedFixture: string | undefined;
   const failures: Failure[] = [];
   const reported = new Set<string>();
 
   for (const item of expectedLines) {
+    if (!item.text.includes("<") && !item.text.includes("{")) continue;
     for (const match of item.text.matchAll(TOKEN_RE)) {
       const token = match[1] ?? "";
       const index = match.index ?? 0;
@@ -201,7 +194,14 @@ function checkSubScenario(
         if (!slot.token.test(token)) continue;
         const key = `${slot.kind}:${token}`;
         if (reported.has(key)) continue;
-        if (fixtureText.includes(token) || !slot.satisfied(normalizedFixture)) {
+        if (fixtureText === undefined) {
+          fixtureText = fixtureLines.join("\n");
+          normalizedFixture = fixtureText.replace(/\s+/g, " ");
+        }
+        if (
+          fixtureText.includes(token) ||
+          !slot.satisfied(normalizedFixture!)
+        ) {
           reported.add(key);
           failures.push({
             rule: BANK_FIXTURE_COMPLETENESS_RULE,
@@ -271,7 +271,7 @@ export function auditBankText(rel: string, text: string): Failure[] {
       }
     }
     if (category !== undefined) {
-      const numbered: NumberedLine = { num: i + 1, text: line };
+      const numbered: NumberedLine = { num: i + 1, text: line, inFence };
       if (currentSub !== undefined) currentSub.lines.push(numbered);
       else leadLines.push(numbered);
     }
@@ -281,20 +281,20 @@ export function auditBankText(rel: string, text: string): Failure[] {
 }
 
 /** Lists sorted `evals/skills/*.md` and `evals/holdout/*.md` bank paths (excluding `README.md`). */
-function bankFiles(repoRoot: string): string[] {
+function bankFiles(tree: SkillsTreeModel): string[] {
   const results: string[] = [];
   for (const dir of BANK_DIRS) {
     let banksRoot: string;
     try {
-      banksRoot = checkedRepoPath(repoRoot, dir);
-      if (!statSync(banksRoot).isDirectory()) continue;
+      banksRoot = tree.checkedPath(dir);
+      if (!tree.lstat(banksRoot).isDirectory()) continue;
     } catch (error) {
       if (isFileErrorOfKind(error, "missing")) continue;
       throw auditFileError("checking", dir, error);
     }
     let entries: string[];
     try {
-      entries = readdirSync(banksRoot);
+      entries = tree.readDir(banksRoot).map((entry) => entry.name);
     } catch (error) {
       throw auditFileError("reading", dir, error);
     }
@@ -308,12 +308,15 @@ function bankFiles(repoRoot: string): string[] {
 }
 
 /** Checks every scenario bank under `evals/skills/` and `evals/holdout/` for fixture completeness. */
-export function bankFixtureCompletenessRules(repoRoot: string): Failure[] {
+export function bankFixtureCompletenessRules(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): Failure[] {
   const failures: Failure[] = [];
-  for (const rel of bankFiles(repoRoot)) {
+  for (const rel of bankFiles(tree)) {
     let text: string;
     try {
-      text = readRepoFile(repoRoot, rel);
+      text = tree.read(rel);
     } catch (error) {
       throw auditFileError("reading", rel, error);
     }
@@ -325,5 +328,5 @@ export function bankFixtureCompletenessRules(repoRoot: string): Failure[] {
 export const FAMILY: Family = {
   name: BANK_FIXTURE_COMPLETENESS_RULE,
   rules: [BANK_FIXTURE_COMPLETENESS_RULE],
-  run: (root) => bankFixtureCompletenessRules(root),
+  run: (root, context) => bankFixtureCompletenessRules(root, context?.tree),
 };

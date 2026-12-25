@@ -87,6 +87,30 @@ const CONTRACTS: readonly Contract[] = [
   },
 ];
 
+const CONTRACT_CONSUMERS: ReadonlyArray<ReadonlySet<string>> = CONTRACTS.map(
+  ({ consumers }) => new Set(consumers),
+);
+const ALL_CONSUMERS: ReadonlySet<string> = new Set(
+  CONTRACTS.flatMap(({ consumers }) => consumers),
+);
+
+/**
+ * Formatting-tolerant anchor prefilter covering every pattern in `CONTRACTS[].copies`.
+ * A doc or paragraph without any of these phrases (and without both `shortlist` and `principle`) cannot match any
+ * local policy copy.
+ */
+const SC_EXACT_PRE =
+  /todo[\s*_"“”]+list|instead[\s*_"“”]+of[\s*_"“”]+replacing|task-specific|does[\s*_"“”]+not[\s*_"“”]+count[\s*_"“”]+as[\s*_"“”]+evidence|run[\s*_"“”]+can[\s*_"“”]+observe|observation[\s*_"“”]+can[\s*_"“”]+settle/i;
+const SC_SHORTLIST_PRE = /shortlist/i;
+const SC_PRINCIPLE_PRE = /principle/i;
+
+function mayContainPolicyCopy(text: string): boolean {
+  return (
+    SC_EXACT_PRE.test(text) ||
+    (SC_SHORTLIST_PRE.test(text) && SC_PRINCIPLE_PRE.test(text))
+  );
+}
+
 function checkCanonicalFile(tree: SkillsTreeModel, rel: string): void {
   try {
     const text = tree.read(rel);
@@ -100,21 +124,29 @@ function checkCanonicalFile(tree: SkillsTreeModel, rel: string): void {
   }
 }
 
-function policyParagraphs(prose: string): string[] {
-  return prose.split(/\n[ \t]*\n/).map((paragraph) =>
-    paragraph
-      .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1")
-      .replace(/(\x60+)([^\x60]+)\1/g, (_span, _ticks, content: string) =>
-        /^(?:\/?principles|prototype|applies when)$/i.test(content.trim())
-          ? content
-          : " ",
-      )
-      .replace(/[*_"“”]/g, "")
-      .replace(/’/g, "'")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase(),
-  );
+function normalizeParagraph(paragraph: string): string {
+  return paragraph
+    .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1")
+    .replace(/(\x60+)([^\x60]+)\1/g, (_span, _ticks, content: string) =>
+      /^(?:\/?principles|prototype|applies when)$/i.test(content.trim())
+        ? content
+        : " ",
+    )
+    .replace(/[*_"“”]/g, "")
+    .replace(/’/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function candidatePolicyParagraphs(prose: string): string[] {
+  if (!mayContainPolicyCopy(prose)) return [];
+  const out: string[] = [];
+  for (const paragraph of prose.split(/\n[ \t]*\n/)) {
+    if (!mayContainPolicyCopy(paragraph)) continue;
+    out.push(normalizeParagraph(paragraph));
+  }
+  return out;
 }
 
 /** Returns the targets of navigable inline citations in active skill prose. */
@@ -136,21 +168,33 @@ function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
   const failures: Failure[] = [];
   for (const { rel, text, scanned } of tree.docs().values()) {
     if (!scanned) continue;
+    const isConsumer = ALL_CONSUMERS.has(rel);
+    if (!isConsumer && !text.includes("<!--") && !mayContainPolicyCopy(text))
+      continue;
     const prose = tree.contractProse(text);
-    const paragraphs = policyParagraphs(prose);
-    const directory = path.posix.dirname(rel);
-    const links = new Set(
-      policyLinks(prose).map((target) => path.posix.join(directory, target)),
-    );
-    for (const { filename, consumers, copies } of CONTRACTS) {
+    const paragraphs = candidatePolicyParagraphs(prose);
+    const links = isConsumer
+      ? new Set(
+          policyLinks(prose).map((target) =>
+            path.posix.join(path.posix.dirname(rel), target),
+          ),
+        )
+      : undefined;
+    for (let i = 0; i < CONTRACTS.length; i += 1) {
+      const { filename, copies } = CONTRACTS[i]!;
       const canonical = CONTRACT_DIR + "/" + filename;
-      if (consumers.includes(rel) && !links.has(canonical))
+      if (
+        links !== undefined &&
+        CONTRACT_CONSUMERS[i]!.has(rel) &&
+        !links.has(canonical)
+      )
         failures.push({
           rule: RULE,
           path: rel,
           message: "must link to " + canonical,
         });
       if (
+        paragraphs.length > 0 &&
         rel !== canonical &&
         paragraphs.some((paragraph) =>
           copies.some((copy) => copy.test(paragraph)),

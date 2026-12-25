@@ -113,6 +113,57 @@ export type LoadedAny = {
   value: JsonValue | undefined;
 };
 
+type RawJsonEntry =
+  | { kind: "missing" }
+  | { kind: "invalid" }
+  | { kind: "ok"; value: JsonValue }
+  | { kind: "error"; error: unknown };
+
+type RealRootEntry =
+  { kind: "ok"; value: string | undefined } | { kind: "error"; error: unknown };
+
+/** Per-run cache sharing root realpath, parsed JSON manifests, and walked MCP files across steps. */
+export interface ManifestCache {
+  json: Map<string, RawJsonEntry>;
+  realRoots: Map<string, RealRootEntry>;
+  mcpFiles?: string[];
+}
+
+export function createManifestCache(): ManifestCache {
+  return { json: new Map(), realRoots: new Map() };
+}
+
+function readRawJson(
+  root: string,
+  rel: string,
+  cache?: ManifestCache,
+): RawJsonEntry {
+  const cached = cache?.json.get(rel);
+  if (cached !== undefined) return cached;
+  let entry: RawJsonEntry;
+  try {
+    const data = ifPresent(path.join(root, ...rel.split("/")), rel, (file) =>
+      readFileSync(file),
+    );
+    if (data === undefined) {
+      entry = { kind: "missing" };
+    } else {
+      try {
+        entry = {
+          kind: "ok",
+          value: JSON.parse(data.toString("utf8")) as JsonValue,
+        };
+      } catch {
+        entry = { kind: "invalid" };
+      }
+    }
+  } catch (error) {
+    entry = { kind: "error", error };
+  }
+  cache?.json.set(rel, entry);
+  return entry;
+}
+
 /**
  * Reads the repo-relative JSON file `rel` below `root` with `JSON.parse`. A file that does not exist is
  * `found: false`; any other read failure throws a `RepoFileError`. Otherwise `ok` holds when the text parses and, for
@@ -123,24 +174,27 @@ export function loadJson(
   root: string,
   rel: string,
   shape: "object",
+  cache?: ManifestCache,
 ): LoadedObject;
-export function loadJson(root: string, rel: string, shape: "any"): LoadedAny;
+export function loadJson(
+  root: string,
+  rel: string,
+  shape: "any",
+  cache?: ManifestCache,
+): LoadedAny;
 export function loadJson(
   root: string,
   rel: string,
   shape: "object" | "any",
+  cache?: ManifestCache,
 ): LoadedObject | LoadedAny {
   const empty = shape === "object" ? {} : undefined;
-  const data = ifPresent(path.join(root, ...rel.split("/")), rel, (file) =>
-    readFileSync(file),
-  );
-  if (data === undefined) return { found: false, ok: false, value: empty };
-  let parsed: JsonValue;
-  try {
-    parsed = JSON.parse(data.toString("utf8")) as JsonValue;
-  } catch {
-    return { found: true, ok: false, value: empty };
-  }
+  const entry = readRawJson(root, rel, cache);
+  if (entry.kind === "error") throw entry.error;
+  if (entry.kind === "missing")
+    return { found: false, ok: false, value: empty };
+  if (entry.kind === "invalid") return { found: true, ok: false, value: empty };
+  const parsed = entry.value;
   if (shape === "any") return { found: true, ok: true, value: parsed };
   if (parsed === null) return { found: true, ok: true, value: {} };
   if (isJsonObject(parsed)) return { found: true, ok: true, value: parsed };
@@ -198,10 +252,30 @@ export type Contained =
  * fails; the caller names what it was auditing. `platform` selects the rules for the local-path test and defaults to
  * the host's.
  */
+function resolveRealRoot(
+  root: string,
+  cache?: ManifestCache,
+): string | undefined {
+  const cached = cache?.realRoots.get(root);
+  if (cached !== undefined) {
+    if (cached.kind === "error") throw cached.error;
+    return cached.value;
+  }
+  try {
+    const value = ifPresent(root, ROOT_REL, (file) => realpathSync(file));
+    cache?.realRoots.set(root, { kind: "ok", value });
+    return value;
+  } catch (error) {
+    cache?.realRoots.set(root, { kind: "error", error });
+    throw error;
+  }
+}
+
 export function containedManifestPath(
   root: string,
   reference: string,
   platform: string = process.platform,
+  cache?: ManifestCache,
 ): Contained {
   const escape: Contained = {
     kind: "escape",
@@ -210,7 +284,7 @@ export function containedManifestPath(
   const name =
     platform === "win32" ? reference.replaceAll("/", "\\") : reference;
   if (!isLocal(name, platform)) return escape;
-  const canonicalRoot = ifPresent(root, ROOT_REL, (file) => realpathSync(file));
+  const canonicalRoot = resolveRealRoot(root, cache);
   if (canonicalRoot === undefined) return { kind: "missing" };
   const target = ifPresent(
     path.join(canonicalRoot, name),

@@ -1,8 +1,9 @@
 import path from "node:path";
 import type { Failure } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
-import { checkedRepoPath, isFileErrorOfKind, seams, walkDir } from "./files.ts";
+import { isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 const RULE = "retired-skill-reference";
 
@@ -176,18 +177,27 @@ function auditError(error: unknown, rel: string): Error {
   return new Error(fileError.message, { cause: fileError });
 }
 
+/** Per-group exact necessary conditions so common words like "planning" never trigger unrelated skill regexes. */
+const PLANNING_PRE = /ideation|planning/;
+const WORK_PRE = /(?:skills\/|\.\.\/|`(?:\/(?:agentics:)?|agentics:)?)work/;
+const SYNTAX_SKILLS_PRE =
+  /(?:skills\/|\.\.\/|`(?:\/(?:agentics:)?|agentics:))(?:understand|teach|incident|runbook|blast-radius|uiux|rig|bro|peer)/;
+
 /**
  * The retired-skill-reference rule: one finding per retired skill that a scanned file owns by path or mentions, in
  * default sort order of the paths (stable) with the entries in table order. A file below `evals/` is read from its
  * first `## happy` heading: the preamble before it records measurement history. A root that is a link or missing is
  * skipped; any other inspection, walk or read failure is an audit error.
  */
-export function retiredSkillRules(repoRoot: string): Failure[] {
+export function retiredSkillRules(
+  repoRoot: string,
+  tree = new SkillsTreeModel(repoRoot),
+): Failure[] {
   const failures: Failure[] = [];
   for (const root of ROOTS) {
     let dir: string;
     try {
-      dir = checkedRepoPath(repoRoot, root);
+      dir = tree.checkedPath(root);
     } catch (error) {
       if (
         isFileErrorOfKind(error, "symlink") ||
@@ -197,7 +207,7 @@ export function retiredSkillRules(repoRoot: string): Failure[] {
       throw auditError(error, root);
     }
     try {
-      walkDir(
+      tree.walkDir(
         dir,
         (inner, entry) => {
           if (entry.isDirectory || entry.isSymlink) return;
@@ -205,7 +215,7 @@ export function retiredSkillRules(repoRoot: string): Failure[] {
           const rel = inner === "." ? root : `${root}/${inner}`;
           let text: string;
           try {
-            text = seams.readFile(
+            text = tree.readPhysical(
               inner === "." ? dir : path.join(dir, ...inner.split("/")),
             );
           } catch (error) {
@@ -216,9 +226,23 @@ export function retiredSkillRules(repoRoot: string): Failure[] {
             const start = active.indexOf("\n## happy");
             if (start >= 0) active = active.slice(start);
           }
-          for (const skill of RETIRED_SKILLS)
-            if (owns(skill, rel) || referencedIn(skill, active))
+          const mayPlan = PLANNING_PRE.test(active);
+          const mayWork = WORK_PRE.test(active);
+          const maySyntax = SYNTAX_SKILLS_PRE.test(active);
+          const mayTestAdvisor = active.includes("test-advisor");
+          for (let i = 0; i < RETIRED_SKILLS.length; i += 1) {
+            const skill = RETIRED_SKILLS[i]!;
+            const mayRef =
+              i === 0
+                ? mayPlan
+                : i === 1
+                  ? mayWork
+                  : i === RETIRED_SKILLS.length - 1
+                    ? mayTestAdvisor
+                    : maySyntax;
+            if (owns(skill, rel) || (mayRef && referencedIn(skill, active)))
               failures.push({ rule: RULE, path: rel, message: skill.message });
+          }
         },
         root,
       );
@@ -235,5 +259,5 @@ export function retiredSkillRules(repoRoot: string): Failure[] {
 export const FAMILY: Family = {
   name: "retired-skill",
   rules: [RULE],
-  run: (repoRoot) => retiredSkillRules(repoRoot),
+  run: (repoRoot, context) => retiredSkillRules(repoRoot, context?.tree),
 };

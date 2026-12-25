@@ -401,3 +401,22 @@ test("local history compares an older base without a bank directory and ignores 
   git(root, "replace", base, head);
   assert.deepEqual(checkEvalHistory(root, base), [added("alpha", 2)]);
 });
+
+test("OID-diff batching skips unchanged companions and decodes multiple multibyte UTF-8 blobs accurately", (t) => {
+  const { root, write, commit } = checkout(t);
+  const utf8Row =
+    "S-01\t2026-08-01\tcaf\u00e9 \u2014 \ud83e\uddea baseline rationale";
+  const utf8Added =
+    "S-02\t2026-08-02\tmulti-byte \u2014 \ud83d\ude00 added row";
+  write("unchanged", [utf8Row]);
+  write("modified", [utf8Row]);
+  const base = commit();
+  // Leave unchanged untouched (identical blob OID), edit modified, and add brand-new added-skill.
+  write("modified", [utf8Row, utf8Added]);
+  write("added-skill", [utf8Added]);
+  commit();
+  assert.deepEqual(checkEvalHistory(root, base), [
+    added("added-skill", 2),
+    added("modified", 3),
+  ]);
+});

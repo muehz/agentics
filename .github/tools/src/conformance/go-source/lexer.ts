@@ -152,7 +152,61 @@ export function* goTokens(source: string): Generator<GoToken> {
 /** The unquoted string literals of one Go file, in order. See `goTokens` for what is and is not checked. */
 export function goStringLiterals(source: string): string[] {
   const literals: string[] = [];
-  for (const token of goTokens(source))
-    if (token.kind === "string") literals.push(token.value);
+  const len = source.length;
+  let i = 0;
+  while (i < len) {
+    const code = source.charCodeAt(i);
+    if (code === 0x2f /* / */) {
+      const next = source.charCodeAt(i + 1);
+      if (next === 0x2f /* / */) {
+        const end = source.indexOf("\n", i + 2);
+        i = end === -1 ? len : end;
+      } else if (next === 0x2a /* * */) {
+        const end = source.indexOf("*/", i + 2);
+        if (end === -1) throw new Error("comment not terminated");
+        i = end + 2;
+      } else {
+        i += 1;
+      }
+    } else if (code === 0x60 /* ` */) {
+      const end = source.indexOf("`", i + 1);
+      if (end === -1) throw new Error("raw string literal not terminated");
+      const raw = source.slice(i + 1, end);
+      literals.push(raw.includes("\r") ? raw.replaceAll("\r", "") : raw);
+      i = end + 1;
+    } else if (code === 0x22 /* " */ || code === 0x27 /* ' */) {
+      let j = i + 1;
+      let hasEscape = false;
+      for (;;) {
+        if (j >= len)
+          throw new Error(
+            `${code === 0x22 ? "string" : "rune"} literal not terminated`,
+          );
+        const c = source.charCodeAt(j);
+        if (c === 0x0a /* \n */)
+          throw new Error(
+            `${code === 0x22 ? "string" : "rune"} literal not terminated`,
+          );
+        if (c === 0x5c /* \ */) {
+          hasEscape = true;
+          j += 2;
+        } else if (c === code) {
+          break;
+        } else {
+          j += 1;
+        }
+      }
+      if (code === 0x22) {
+        const body = source.slice(i + 1, j);
+        literals.push(hasEscape ? unquoteInterpreted(body, '"') : body);
+      } else if (hasEscape) {
+        // Validate escape sequences in rune literals identically to goTokens.
+        unquoteInterpreted(source.slice(i + 1, j), "'");
+      }
+      i = j + 1;
+    } else {
+      i += 1;
+    }
+  }
   return literals;
 }

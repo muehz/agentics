@@ -1244,3 +1244,48 @@ test("--exclude errors exit 1 with a reason and the usage before any domain runs
     assert.equal(host.stderr(), `${reason}${abcUsage}`, argv.join(" "));
   }
 });
+
+test("all runs independent domains concurrently, flushes buffered output in sorted domain order, and shares one tracked lookup", async () => {
+  await withCheckout(async (root) => {
+    initCheckout(root);
+    const completionOrder: string[] = [];
+    const trackedRefs: unknown[] = [];
+    const sharedFileRefs: unknown[] = [];
+    let releaseAlpha!: () => void;
+    const alphaGate = new Promise<void>((resolve) => {
+      releaseAlpha = resolve;
+    });
+    const host = fakeHost();
+    const code = await main(["all", "--repo", root], host, {
+      alpha: async (_repo, options) => {
+        trackedRefs.push(options.tracked?.());
+        sharedFileRefs.push(options.sharedFiles);
+        await alphaGate;
+        options.diagnostics("alpha diagnostic\n");
+        completionOrder.push("alpha");
+        return { failures: [] };
+      },
+      zeta: async (_repo, options) => {
+        trackedRefs.push(options.tracked?.());
+        sharedFileRefs.push(options.sharedFiles);
+        options.diagnostics("zeta diagnostic\n");
+        completionOrder.push("zeta");
+        releaseAlpha();
+        return {
+          failures: [{ rule: "r", path: "p", message: "zeta fail" }],
+        };
+      },
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(completionOrder, ["zeta", "alpha"]);
+    assert.equal(host.stdout(), "PASS alpha\n");
+    assert.equal(
+      host.stderr(),
+      "alpha diagnostic\nzeta diagnostic\nFAIL zeta [r] p: zeta fail\nzeta: 1 failure(s)\n",
+    );
+    assert.equal(trackedRefs.length, 2);
+    assert.strictEqual(trackedRefs[0], trackedRefs[1]);
+    assert.ok(sharedFileRefs[0] instanceof Map);
+    assert.strictEqual(sharedFileRefs[0], sharedFileRefs[1]);
+  });
+});

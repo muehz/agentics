@@ -25,45 +25,91 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The reference patterns for the given name alternation; each names its `skill` and either `step` or `name` group. */
-function patterns(names: string): RegExp[] {
-  const step = `Step (?<step>${STEP_NUMBER})`;
-  const named = String.raw`\*\*(?<name>[^*]+?)\*\* (?:step|rule)\b`;
-  return [
-    // Backticked: `skill` Step N
-    new RegExp(`\`(?<skill>${names})\` ${step}`, "g"),
-    // Bare: skill Step N
-    new RegExp(`${FREE}(?<skill>${names}) ${step}`, "g"),
-    // Step N of `skill`
-    new RegExp(`${step} of \`(?<skill>${names})\``, "g"),
-    // Step N of `skills/skill/path.md`
-    new RegExp(`${step} of \`skills/(?<skill>${names})/[^\`]+\\.md\``, "g"),
-    // **Name** step or rule in `skills/skill/path.md`
-    new RegExp(`${named} in \`skills/(?<skill>${names})/[^\`]+\\.md\``, "g"),
-    // Plain possessive: skill's **Name** step or rule
-    new RegExp(`${FREE}(?<skill>${names})'s ${named}`, "g"),
-    // Backticked possessive: `skill`'s **Name** step or rule
-    new RegExp(`\`(?<skill>${names})\`'s ${named}`, "g"),
-    // Backticked possessive: `skill`'s Step N
-    new RegExp(`\`(?<skill>${names})\`'s ${step}`, "g"),
-  ];
+interface CompiledPatterns {
+  readonly stepBacktick: RegExp;
+  readonly stepBare: RegExp;
+  readonly stepOfBacktick: RegExp;
+  readonly stepOfPath: RegExp;
+  readonly namedInPath: RegExp;
+  readonly namedPossessive: RegExp;
+  readonly namedBacktickPossessive: RegExp;
+  readonly stepBacktickPossessive: RegExp;
 }
 
-/** Every reference on one line, in the order it appears. */
-function references(line: string, regexps: readonly RegExp[]): Reference[] {
+/** The reference patterns for the given name alternation; each names its `skill` and either `step` or `name` group. */
+function patterns(names: string): CompiledPatterns {
+  const step = `Step (?<step>${STEP_NUMBER})`;
+  const named = String.raw`\*\*(?<name>[^*]+?)\*\* (?:step|rule)\b`;
+  return {
+    // Backticked: `skill` Step N
+    stepBacktick: new RegExp(`\`(?<skill>${names})\` ${step}`, "g"),
+    // Bare: skill Step N
+    stepBare: new RegExp(`${FREE}(?<skill>${names}) ${step}`, "g"),
+    // Step N of `skill`
+    stepOfBacktick: new RegExp(`${step} of \`(?<skill>${names})\``, "g"),
+    // Step N of `skills/skill/path.md`
+    stepOfPath: new RegExp(
+      `${step} of \`skills/(?<skill>${names})/[^\`]+\\.md\``,
+      "g",
+    ),
+    // **Name** step or rule in `skills/skill/path.md`
+    namedInPath: new RegExp(
+      `${named} in \`skills/(?<skill>${names})/[^\`]+\\.md\``,
+      "g",
+    ),
+    // Plain possessive: skill's **Name** step or rule
+    namedPossessive: new RegExp(`${FREE}(?<skill>${names})'s ${named}`, "g"),
+    // Backticked possessive: `skill`'s **Name** step or rule
+    namedBacktickPossessive: new RegExp(
+      `\`(?<skill>${names})\`'s ${named}`,
+      "g",
+    ),
+    // Backticked possessive: `skill`'s Step N
+    stepBacktickPossessive: new RegExp(`\`(?<skill>${names})\`'s ${step}`, "g"),
+  };
+}
+
+function collectMatches(line: string, regexp: RegExp, out: Reference[]): void {
+  for (const match of line.matchAll(regexp)) {
+    const groups = match.groups ?? {};
+    const skill = groups["skill"] ?? "";
+    const step = groups["step"];
+    const name = groups["name"];
+    const target: Target = step !== undefined ? { step } : { name: name ?? "" };
+    out.push({ index: match.index, text: match[0], skill, target });
+  }
+}
+
+/** Every reference on one line, in the order it appears. Dispatches only patterns whose literal anchors exist on the line. */
+function references(
+  line: string,
+  compiled: CompiledPatterns,
+  hasStep: boolean,
+  hasNamed: boolean,
+): Reference[] {
   const out: Reference[] = [];
-  for (const regexp of regexps) {
-    for (const match of line.matchAll(regexp)) {
-      const groups = match.groups ?? {};
-      const skill = groups["skill"] ?? "";
-      const step = groups["step"];
-      const name = groups["name"];
-      const target: Target =
-        step !== undefined ? { step } : { name: name ?? "" };
-      out.push({ index: match.index, text: match[0], skill, target });
+  if (hasStep) {
+    const hasBacktick = line.includes("`");
+    if (hasBacktick) collectMatches(line, compiled.stepBacktick, out);
+    collectMatches(line, compiled.stepBare, out);
+    if (hasBacktick && line.includes(" of `")) {
+      collectMatches(line, compiled.stepOfBacktick, out);
+      if (line.includes(" of `skills/"))
+        collectMatches(line, compiled.stepOfPath, out);
+    }
+    if (hasBacktick && line.includes("`'s Step "))
+      collectMatches(line, compiled.stepBacktickPossessive, out);
+  }
+  if (hasNamed) {
+    if (line.includes(" in `skills/"))
+      collectMatches(line, compiled.namedInPath, out);
+    if (line.includes("'s **")) {
+      collectMatches(line, compiled.namedPossessive, out);
+      if (line.includes("`'s **"))
+        collectMatches(line, compiled.namedBacktickPossessive, out);
     }
   }
-  return out.sort((a, b) => a.index - b.index);
+  return out.length > 1 ? out.sort((a, b) => a.index - b.index) : out;
 }
 
 /** The headings and bold lead-ins of every doc of the skill, each with one trailing `.` or `:` removed. */
@@ -85,18 +131,19 @@ function skillLabels(
 }
 
 /**
- * Whether a label declares the target: by `Step N`, by a leading `N.` or `N:`, or for a name by containing it. A `.`
- * after `Step N` ends the number unless a digit follows it, so `Step 0. Preflight` declares Step 0 but `Step 2.45` does
- * not declare Step 2.4 or Step 2.
+ * Compiles one predicate that checks whether a label declares `target`: by `Step N`, by a leading `N.` or `N:`,
+ * or for a name by containing it. A `.` after `Step N` ends the number unless a digit follows it, so
+ * `Step 0. Preflight` declares Step 0 but `Step 2.45` does not declare Step 2.4 or Step 2.
  */
-function declares(label: string, target: Target): boolean {
-  if ("name" in target)
-    return label.toLowerCase().includes(target.name.toLowerCase());
+function compileDeclares(target: Target): (label: string) => boolean {
+  if ("name" in target) {
+    const needle = target.name.toLowerCase();
+    return (label) => label.toLowerCase().includes(needle);
+  }
   const number = escapeRegExp(target.step);
-  return (
-    new RegExp(`(?:^|\\W)Step ${number}(?!\\w|\\.\\d)`, "i").test(label) ||
-    new RegExp(`^${number}[.:](?:\\s|$)`).test(label)
-  );
+  const stepRe = new RegExp(`(?:^|\\W)Step ${number}(?!\\w|\\.\\d)`, "i");
+  const leadRe = new RegExp(`^${number}[.:](?:\\s|$)`);
+  return (label) => stepRe.test(label) || leadRe.test(label);
 }
 
 function describe(target: Target): string {
@@ -114,19 +161,23 @@ export function stepFindings(
   lines = proseLines,
 ): KeyedFailure[] {
   if (skills.size === 0) return [];
-  const regexps = patterns(names);
+  const compiled = patterns(names);
   const labels = new Map<string, string[]>();
   const out: KeyedFailure[] = [];
   for (const source of docs.values()) {
     if (!source.scanned) continue;
     for (const { number, text } of lines(source.text)) {
-      for (const ref of references(text, regexps)) {
+      const hasStep = text.includes("Step ");
+      const hasNamed = text.includes("** step") || text.includes("** rule");
+      if (!hasStep && !hasNamed) continue;
+      for (const ref of references(text, compiled, hasStep, hasNamed)) {
         let known = labels.get(ref.skill);
         if (known === undefined) {
           known = skillLabels(docs, ref.skill, lines);
           labels.set(ref.skill, known);
         }
-        if (known.some((label) => declares(label, ref.target))) continue;
+        const matches = compileDeclares(ref.target);
+        if (known.some(matches)) continue;
         out.push({
           rule: STEP_RULE,
           path: source.rel,
