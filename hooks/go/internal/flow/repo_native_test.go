@@ -159,3 +159,65 @@ func TestNativeDiscoveryKnowsTheGitEnvironment(t *testing.T) {
 		}
 	}
 }
+
+// put writes content to rel below the Git directory of repo, in place of
+// whatever is there.
+func put(t *testing.T, repo, rel, content string) {
+	t.Helper()
+	writeFile(t, repo, ".git/"+rel, content)
+}
+
+// With core.preferSymlinkRefs, HEAD is a symbolic link to its branch, and
+// reading through the link finds the commit of the branch, as a detached HEAD
+// holds one.
+func TestSymlinkedHeadNamesItsBranch(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "feature")
+	head := filepath.Join(repo, ".git", "HEAD")
+	if err := os.Rename(head, head+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("refs/heads/feature", head); err != nil {
+		t.Skipf("cannot make a symbolic link here: %v", err)
+	}
+	if a := wantGitAnswers(t, repo); a.branch != "feature" {
+		t.Fatalf("Git names the branch %q, want feature", a.branch)
+	}
+}
+
+// Git reads as a repository only a directory whose HEAD, refs and commondir it
+// understands. Whatever it makes of these, the view must say the same.
+func TestUnusualGitDirectories(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		build func(t *testing.T, repo string)
+	}{
+		{"head-garbage", func(t *testing.T, repo string) { put(t, repo, "HEAD", "garbage\n") }},
+		{"head-empty", func(t *testing.T, repo string) { put(t, repo, "HEAD", "") }},
+		{"head-outside-heads", func(t *testing.T, repo string) { put(t, repo, "HEAD", "ref: refs/remotes/origin/main\n") }},
+		{"head-invalid-name", func(t *testing.T, repo string) { put(t, repo, "HEAD", "ref: refs/heads/a..b\n") }},
+		{"head-trailing-blanks", func(t *testing.T, repo string) { put(t, repo, "HEAD", "ref: refs/heads/main \t\r\n") }},
+		{"head-two-lines", func(t *testing.T, repo string) { put(t, repo, "HEAD", "ref: refs/heads/main\nmore\n") }},
+		{"head-extra-blanks", func(t *testing.T, repo string) { put(t, repo, "HEAD", "ref:   refs/heads/main\n") }},
+		{"head-upper-case-id", func(t *testing.T, repo string) {
+			put(t, repo, "HEAD", strings.ToUpper(gitOut(t, repo, "rev-parse", "HEAD"))+"\n")
+		}},
+		{"head-short-id", func(t *testing.T, repo string) { put(t, repo, "HEAD", "0123456789\n") }},
+		{"no-refs", func(t *testing.T, repo string) {
+			if err := os.Rename(filepath.Join(repo, ".git", "refs"), filepath.Join(repo, ".git", "moved")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"commondir", func(t *testing.T, repo string) {
+			other := newRepo(t)
+			git(t, other, "config", "agentics.flowStorage", "local")
+			put(t, repo, "commondir", filepath.Join(other, ".git")+"\n")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := newRepo(t)
+			c.build(t, repo)
+			wantGitAnswers(t, repo)
+		})
+	}
+}

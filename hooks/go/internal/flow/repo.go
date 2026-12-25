@@ -203,6 +203,11 @@ func (v *repoView) discoverFast() bool {
 		if info.IsDir() {
 			gitDir = dotGit
 			commonDir = dotGit
+			// Git follows a commondir file in any Git directory, but only a
+			// linked worktree has one.
+			if _, err := os.Lstat(filepath.Join(gitDir, "commondir")); !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
 		} else if info.Mode().IsRegular() {
 			data, err := os.ReadFile(dotGit)
 			if err != nil {
@@ -244,11 +249,15 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 		}
-		if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); err != nil {
+		// Git takes a directory for a repository only when it holds a HEAD it can
+		// read, objects and refs, and otherwise walks on.
+		if _, ok := readHead(gitDir); !ok {
 			return false
 		}
-		if objInfo, err := os.Stat(filepath.Join(commonDir, "objects")); err != nil || !objInfo.IsDir() {
-			return false
+		for _, name := range []string{"objects", "refs"} {
+			if info, err := os.Stat(filepath.Join(commonDir, name)); err != nil || !info.IsDir() {
+				return false
+			}
 		}
 		if _, err := os.Stat(filepath.Join(commonDir, "reftable")); err == nil {
 			return false
@@ -520,7 +529,8 @@ func inspectGitConfig(data []byte) (safeDiscovery, hasFlowStorage bool) {
 }
 
 // usesFilesRefs reports whether the repository uses Git's standard files ref
-// backend (no reftable directory and HEAD is not the reftable stub).
+// backend: no reftable directory, and a HEAD that readHead reads, which the
+// stub of the reftable backend is not.
 func (v *repoView) usesFilesRefs() bool {
 	if v.filesBackendChecked {
 		return v.filesBackend
@@ -533,16 +543,8 @@ func (v *repoView) usesFilesRefs() bool {
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(v.gitDirText, "HEAD"))
-	if err != nil {
-		return false
-	}
-	head := strings.TrimRight(string(data), "\r\n")
-	if head == "ref: refs/heads/.invalid" {
-		return false
-	}
-	v.filesBackend = true
-	return true
+	_, v.filesBackend = readHead(v.gitDirText)
+	return v.filesBackend
 }
 
 func isFullHexSHA(s string) bool {
@@ -598,7 +600,7 @@ func (v *repoView) branch() string {
 		return ""
 	}
 	if v.usesFilesRefs() {
-		if b, ok := readBranchFast(v.gitDirText); ok {
+		if b, ok := readHead(v.gitDirText); ok {
 			v.branchText = b
 			return b
 		}
@@ -607,23 +609,52 @@ func (v *repoView) branch() string {
 	return v.branchText
 }
 
-func readBranchFast(gitDir string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+// readHead returns the branch HEAD of gitDir names, or "" when HEAD holds a
+// SHA-1 commit. ok is false for a HEAD that is not a regular file in one of the two
+// forms Git writes, such as the symbolic link of core.preferSymlinkRefs, which
+// opening would follow to the commit of the branch.
+func readHead(gitDir string) (branch string, ok bool) {
+	data, _, ok := readPlainFile(filepath.Join(gitDir, "HEAD"))
+	if !ok {
+		return "", false
+	}
+	line := strings.TrimSuffix(string(data), "\n")
+	if branch, named := strings.CutPrefix(line, "ref: refs/heads/"); named {
+		return branch, plainRefName(branch)
+	}
+	return "", len(line) == 40 && isFullHexSHA(line)
+}
+
+// readPlainFile returns the bytes of the regular file at path. absent reports
+// that nothing exists there; a link, a directory or an unreadable file gives
+// neither.
+func readPlainFile(path string) (data []byte, absent, ok bool) {
+	info, err := os.Lstat(path)
 	if err != nil {
-		return "", false
+		return nil, errors.Is(err, fs.ErrNotExist), false
 	}
-	line := strings.TrimRight(string(data), "\r\n")
-	if target, ok := strings.CutPrefix(line, "ref: "); ok {
-		target = strings.TrimSpace(target)
-		if short, ok := strings.CutPrefix(target, "refs/heads/"); ok && short != "" && !strings.ContainsAny(short, " \t\r\n") {
-			return short, true
+	if !info.Mode().IsRegular() {
+		return nil, false, false
+	}
+	data, err = os.ReadFile(path)
+	return data, false, err == nil
+}
+
+// plainRefName reports whether name is a ref name, below its refs/heads/ or
+// other prefix, that Git accepts and that no filesystem spells in another way.
+func plainRefName(name string) bool {
+	for part := range strings.SplitSeq(name, "/") {
+		if part == "" || part[0] == '.' || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") || strings.Contains(part, "..") {
+			return false
 		}
-		return "", false
+		for i := 0; i < len(part); i++ {
+			c := part[i]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("._-+#@=", c) >= 0) {
+				return false
+			}
+		}
 	}
-	if isFullHexSHA(strings.ToLower(line)) {
-		return "", true
-	}
-	return "", false
+	return true
 }
 
 // defaultRef returns the default branch: the branch origin/HEAD names, else
