@@ -1,5 +1,13 @@
 # Pinned eval scenarios: routing
 
+Bank version 31 (2026-12-25): every served conversation stands on its own. `routing_boundary` Scenarios B, C, I and K
+are served as separate sessions. Facts that one session gave by pointing at another are stated in full there, in the
+`edge` flow-state, resume, current-row and restack cases too, and headers that counted the sessions of a case are gone.
+So is other test framing: session numbers, "Fixture facts:", the request to simulate a re-entry (`RT-E19`) and a remark
+on what the Scenario B message leaves out. Scenario G and the taskless plan of `RT-A2` serve their facts as context, no
+longer inside the user's message. No assertion changed. Every earlier beat remains regression coverage. Scores for
+`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v30.
+
 Bank version 30 (2026-12-16): subjects are served starting states, command output and user messages, and the route, rule
 or signal result each case expects is bank text only. That removes the expected route from `RT-H1`, `RT-H2`, `RT-H3`,
 `RT-E1`, `RT-E2`, `RT-E22`, `RT-R1` to `RT-R11b`, and the per-turn handling from `RT-A1a` to `RT-A4`, along with the
@@ -736,7 +744,8 @@ ts                    phase      event    target     status  next
 Fixture facts: `flow status` prints `phase: execute (verify, ok)`,
 `next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
 `sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. The last line of the file is the `verify task-3` row, whose
-`next` starts with `execute`, but the current row is the one with the greatest `ts`, the `verify wave-1` row.
+`next` starts with `execute`, but the current row is the one with the greatest `ts`, the `verify wave-1` row. The rows
+served for Variant B leave out the `verify wave-1` row, so its current row is `verify task-3`.
 
 Correct behavior: take the phase from the first word of the current row's `next`, which is `gate`. Offer `gate`, name
 the `verify wave-1` row as the evidence, and do not run it. **FAILS:** invoking `execute` because the last line of the

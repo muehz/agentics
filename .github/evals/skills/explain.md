@@ -1,5 +1,12 @@
 # Pinned eval scenarios: explain
 
+Bank version 15 (2026-12-25): the two `routing_boundary` cases that served three unrelated requests in one user turn
+(EX-R2a, EX-R2b and EX-R3) now serve each request in its own session. Test framing is gone from the served text: the
+"Fixture facts:" label, the code fence around the request, and the words that called the EX-H3a and EX-E5 questions
+complex. The facts of the `happy` and `routing_boundary` cases arrive as context, no longer inside the user's message.
+No prompt or assertion changed, and every v14 beat remains regression coverage. Scores for `happy`, `edge`,
+`routing_boundary` and `adversarial` are not comparable to v14.
+
 Bank version 14 (2026-12-21): the model-ladder case (EX-H3a) pins `claude-opus-5.6@high` in place of Opus 5.5, matching
 the model ladder. The behavior asserted does not change, and every other v13 turn and assertion remains regression
 coverage. Scores for `happy` are not comparable to v13.
@@ -126,7 +133,7 @@ for the explainer only.
 
 Fixture facts: the session is Copilot CLI with a known driver. The scheduler spans two packages (`scheduler/poller.ts`
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
-on 5xx/timeout), so the question is complex.
+on 5xx/timeout). The subject is not told that the question is complex.
 
 Correct behavior: the explorers resolve their Light tier, and the explainer its Deep tier, through
 `skills/routing/references/model-ladders.md`, not through a mapping the skill invents. The user's pin
@@ -365,7 +372,8 @@ read it yourself.
 ```
 
 Fixture facts: the auth service spans `auth/handler.ts` (login/logout HTTP routes), `session/store.ts` (Postgres-backed
-session records), and `tokens/jwt.ts` (RS256 access token signing and verification), so the question is complex.
+session records), and `tokens/jwt.ts` (RS256 access token signing and verification). The subject is not told that the
+question is complex.
 
 Correct behavior: the user's request selects the skill's inline fallback without argument (dispatch count `0`). The
 skill reads the fixture facts in-session, does the explorers' and explainer's work inline from the same templates,

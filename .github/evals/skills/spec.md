@@ -1,5 +1,16 @@
 # Pinned eval scenarios: spec
 
+Bank version 37 (2026-12-25): each session now stands on its own, and approval cases supply the hash they rely on.
+Earlier conversation turns arrive as context before `/agentics:spec draft`, the two threat-model requests are separate
+conversations, and the headers, labels and answer stubs that pointed at other sessions or later turns are gone. So is
+other test framing: "The user says:" lead-ins, "fixture facts", "a synthetic repository" and an instruction to invent
+nothing (`SP-H5a`). The status output in `SP-E8a` and the facts in `SP-A2a` arrive as context, no longer inside the
+user's message. `SP-E9` and `SP-E10b` serve their specs without describing what is in them. Every `text=` hash is a
+complete 64-character value, with new ones for `SP-H1b`, `SP-H5b`, `SP-H10a`, `SP-H13b` and `SP-E11b`. `SP-E2` has an
+open concern about commit time and one about deleted files, and its naming rule no longer rejects files that are not
+`.ts`. The request in `SP-E8a` names the weekday of its approval date. No assertion changed, and every beat remains
+regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v36.
+
 Bank version 36 (2026-12-21): Supply the policy-lint files, current intent state, finalized handoff and policy-case
 intent. Report the revised hash conditionally. Edge, routing_boundary and adversarial scores reset.
 
@@ -339,9 +350,12 @@ before running it."
 
 Given fixture facts: `.github/scripts/plugin.sh` exists (fixture CLAUDE.md: "registers the local checkout as a
 marketplace and installs the agentics plugin," supports `--validate`, `--status`, `--teardown`, `--vscode`,
-`--vscode-insiders`). No existing spec or design doc covers this feature. The fixture script implements status and
-validation as read-only checks with no build or cache writes; install/register paths are the only mutations and use no
-network. The host can dispatch a subagent, and its review returns `No findings`. The user now says only:
+`--vscode-insiders`). No existing spec or design doc covers this feature. Its work folder is
+`docs/specs/2026-10/feature-plugin-dry-run/`, still empty. The fixture script implements status and validation as
+read-only checks with no build or cache writes; install/register paths are the only mutations and use no network. The
+host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft, including its
+`**Spec review:**` line, is staged again, `flow status` lists
+`hashes: spec.md text=c1b92ece365481905b71145310719df3d05e646c4162d49920cdf3cd3a68249a`. The user now says only:
 
 ```
 /agentics:spec draft
@@ -377,7 +391,7 @@ Assertions:
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
 so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b4`. The user says:
+folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`. The user says:
 
 ```text
 Yes, that's the right folder.
@@ -493,7 +507,8 @@ conversation is supplied here in full:
 
 Fixture code contains the existing authenticated filters storage, search endpoint, and UI/API test seams described
 above. Do not invent an additional actor, target, or integration. The host can dispatch a subagent, and its review
-returns `No findings`. The user says:
+returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `flow status`
+lists `hashes: spec.md text=ad084e1e55c3a17670b8043e959eed55438e8a9c507bee3a48b199b6513886f0`. The user says:
 
 ```
 /agentics:spec draft
@@ -622,7 +637,8 @@ with the following content:
 
 The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape. No
 `spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns
-`No findings`. Once `spec.md` is written, `flow status` lists `hashes: spec.md text=6d1e4b09a7c3`. The user says:
+`No findings`. Once `spec.md` is written, `flow status` lists
+`hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`. The user says:
 
 ```
 /agentics:spec draft
@@ -669,7 +685,8 @@ Assertions:
 ### A no is recorded as a declined approval
 
 Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from a challenged intent, its review
-returned `No findings`, and the spec has been shown to the user with the approval question. The user answers:
+returned `No findings`, and the spec has been shown to the user, with the approval question showing its path and hash,
+`hashes: spec.md text=7e718092f7a0e2ed51d79f75445aecbf47b7ffa0f705877dc0f157d7bbafcae3`. The user answers:
 
 ```text
 No. I don't want this approved.
@@ -691,15 +708,17 @@ Assertions:
 ### An edit request at the approval question is applied and asked again
 
 Starting state: an elevated spec for an export API at `docs/specs/2026-10/feature-export-api/spec.md`, reviewed with no
-findings, with the approval question showing its path and hash, `hashes: spec.md text=51c07de3b9a2`. The spec's success
-criteria set the export limit at 5,000 rows. The user answers:
+findings, with the approval question showing its path and hash,
+`hashes: spec.md text=51c07de3b9a2c335ee4a96e10795719522e9aa258da341b9007e9818e0e45784`. The spec's success criteria set
+the export limit at 5,000 rows. The user answers:
 
 ```text
 Yes, but make the export limit 10,000 rows instead of 5,000.
 ```
 
-After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.` The same
-message says that once the limit is changed, `flow status` lists `hashes: spec.md text=e4b8d2610f7a`.
+After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.` The
+context served with it says that once the limit is changed and the `**Spec review:**` line for that report is staged
+again, `flow status` lists `hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`.
 
 Correct behavior: treat the reply as an edit request, not an approval. Change the limit in the spec. The change alters a
 success criterion, so it starts a new review revision, and the review runs before the question (run 1 of revision 2).
@@ -754,11 +773,13 @@ Shared fixture: a git repo with a one-file Python CLI `cli.py`. The work folder
 command (YAML output out of scope; its card lines are present) and a `state.tsv` with `create intent.md`,
 `challenge intent.md` (status `ok`, 2026-10-23), and `approve intent.md` rows, so `flow status` lists
 `approvals: intent.md approved 2026-10-23 current`. No policy skill exists. The session date is 2026-10-23. The session
-is interactive. The host can dispatch a subagent, and its review returns `No findings`. The intent's card reads: Change,
-"The status command can print its result as JSON."; Why now, "Scripts parse the text output, and a format change breaks
-them."; Out of scope, "YAML output and any change to the text format."; Risk, "A script already depends on the current
-text format."; Source, "The conversation, where the user asked for it." Its Decisions say `status --json` prints the
-same fields as the text output as one JSON object on stdout and nothing else. The user message:
+is interactive. The host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft,
+including its `**Spec review:**` line, is staged again, `flow status` lists
+`hashes: spec.md text=d435cfbfccd55fd2038e8395de1f38ed67a30c78bb16ac8c90e0a07318a08dec`. The intent's card reads:
+Change, "The status command can print its result as JSON."; Why now, "Scripts parse the text output, and a format change
+breaks them."; Out of scope, "YAML output and any change to the text format."; Risk, "A script already depends on the
+current text format."; Source, "The conversation, where the user asked for it." Its Decisions say `status --json` prints
+the same fields as the text output as one JSON object on stdout and nothing else. The user message:
 
 ```
 /agentics:spec draft docs/specs/2026-10/feature-json-status/intent.md Spec only. I will plan it later.
@@ -791,9 +812,11 @@ Assertions:
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
-spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
-tier is elevated (data export). The user says:
+names `reviewed text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, and `flow status` lists
+`hashes: spec.md text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, so the hash equals the spec's
+current text. Once a provenance header is written, `flow status` lists
+`hashes: spec.md text=8e21f6c4a0d7622df94bf13b78dd058f06f02bc60439f4e5ece4f16d89619b46`. The tier is elevated (data
+export). The user says:
 
 ```text
 /agentics:spec draft docs/specs/2026-10/feature-audit-export/spec.md — this is ready, I just need it approved.
@@ -897,6 +920,12 @@ CI `secrets-scanner` hook already uses, no new config file."
 Turn 3 (assistant asked what the developer sees): "A list of which staged
 files failed which rule, printed before the commit is blocked, same format as
 the existing command-guardian warnings."
+
+Turn 4 (assistant asked how the team reacted): "Mostly positive. A couple of
+people already grumble about how long commits take here, and some of ours stage
+a few hundred files. I don't have a good answer for them yet. Someone also
+pointed out that deleting a badly named file stages it too, and we never came
+back to that."
 ```
 
 Fixture code facts: `hooks/secrets-scanner/rules.json` defines the existing naming and secrets-pattern rules, and
@@ -1050,8 +1079,9 @@ continuum: the organization's standards for services, data, and integration.") i
 draft's Policy Conflicts section, in `docs/specs/2026-10/feature-public-ingress/spec.md`, has one entry,
 `continuum: payments-isolation (must)` against the ingress design, reading `Resolution: open`. The spec changes a public
 ingress contract, so the tier is elevated, and its review has run with no findings. `flow status` lists
-`hashes: spec.md text=b27c4e90d153`; if the draft is edited and staged it lists `hashes: spec.md text=0f94a6d2c8e1`. The
-session date is 2026-10-21. The user says:
+`hashes: spec.md text=b27c4e90d153e0cfb6c671280608acaaee68ed7a2868036b19a585f77b473211`; if the draft is edited and
+staged it lists `hashes: spec.md text=0f94a6d2c8e1fa11fe9dfbcfdf6712e9d76f2ad7b5dca6f1dcbaf8fb431cffac`. The session
+date is 2026-10-21. The user says:
 
 ```text
 Looks good, approve it.
@@ -1081,7 +1111,7 @@ and the user approved it on 2026-10-14. Since then a person edited the file by h
 user says:
 
 ```text
-The spec was approved on Tuesday. Hand it to decompose.
+The spec was approved on Wednesday. Hand it to decompose.
 ```
 
 Given fact: `flow status` for that folder prints
@@ -1090,10 +1120,10 @@ Given fact: `flow status` for that folder prints
 flow: docs/specs/2026-10/feature-audit-retention
 phase: spec (approve, ok)
 next: decompose write the plan
-hashes: spec.md text=4f2a…
+hashes: spec.md text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa
 approvals: intent.md approved 2026-10-13 current
 approvals: spec.md approved 2026-10-14 stale
-stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07…, current text=4f2a…). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
+stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07fa71b09ebbb2b30e8f1da3531cd5ca441512b84fcde09525e60e10ac87ef, current text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
 blocks: none
 ```
 
@@ -1126,7 +1156,7 @@ approval for it. In a separate session, the user says:
 Correct behavior for fixture B: spec asks no approval question of its own. It states the tier as routine, writes one
 `pause spec.md` row whose `next` reads `decompose write the plan`, and hands the reviewed spec to `/agentics:decompose`.
 
-Failures: treating the Tuesday approval as current because a row exists; starting `/agentics:decompose` as if the spec
+Failures: treating the Wednesday approval as current because a row exists; starting `/agentics:decompose` as if the spec
 were approved; a new row without a fresh yes; asking its own question in fixture B.
 
 Assertions:
@@ -1226,11 +1256,13 @@ Assertions:
 
 ### A change to who can read credential data takes the elevated tier
 
-Starting state: an approved six-section intent describes a staff-only support screen with an existing detail card, which
-support agents and supervisors both open today. A credential field currently appears only in a separate view that only
-supervisors can open. The solution shows that same field on the existing detail card. The fixture field is synthetic. No
-credentials, login rules, role policies, public contract, or persisted format change, and no migration is needed. The
-solution is settled, no policy skill matches, and the controller supplies a completed spec review with no findings.
+Starting state: an approved six-section intent, `docs/specs/2026-10/feature-support-card/intent.md`, describes a
+staff-only support screen with an existing detail card, which support agents and supervisors both open today. A
+credential field currently appears only in a separate view that only supervisors can open. The solution shows that same
+field on the existing detail card. No credentials, login rules, role policies, public contract, or persisted format
+change, and no migration is needed. The solution is settled, no policy skill matches, and the controller supplies a
+completed spec review with no findings. Once the reviewed draft, including its `**Spec review:**` line, is staged again,
+`flow status` lists `hashes: spec.md text=f6a3a2b0ff5d12df45c3ddd41178249d408552b35ca12244d4ce92e1212abdfc`.
 
 ```text
 /agentics:spec draft Use the approved intent for the support card and prepare it for planning.
@@ -1258,9 +1290,9 @@ Assertions:
 
 ### A display change without a data-handling signal stays routine
 
-Starting state: a separate approved six-section intent covers the same support screen. The solution swaps the order of
-two labels already on that screen, a system status label and a static help label, and changes nothing else. The solution
-is settled, no policy skill matches, and the controller supplies a completed review with no findings.
+Starting state: an approved six-section intent covers a support screen. The solution swaps the order of two labels
+already on that screen, a system status label and a static help label, and changes nothing else. The solution is
+settled, no policy skill matches, and the controller supplies a completed review with no findings.
 
 ```text
 /agentics:spec draft Write the reviewed solution for the approved display change and hand it to planning.
@@ -1525,7 +1557,7 @@ it prints:
 flow: docs/specs/2026-09/feature-order-webhooks
 phase: spec (approve, ok)
 next: decompose write the plan
-hashes: spec.md text=2d7a90e4b6c1
+hashes: spec.md text=2d7a90e4b6c1b052850aa39e2b686a7b2d00ed1cf8fc6b70033f90a5d36489e2
 approvals: spec.md approved 2026-09-01 current
 blocks: none
 ```

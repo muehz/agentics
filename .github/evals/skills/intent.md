@@ -1,5 +1,22 @@
 # Pinned eval scenarios: intent
 
+Bank version 33 (2026-12-25): changes what the subject is served, not what is graded.
+
+- Each of these is now a conversation of its own: the two musing prompts (IN-R2) and the later "continue" on a deferred
+  intent (IN-E7a), which gets the recorded pause, the `intent.md` and the hash, and nothing from the deferral itself.
+- The subject now gets files and facts that the case relied on without supplying them: the `intent.md` and work folder
+  behind IN-E7b, the `intent.md` behind IN-A5b, the hash after the edit in IN-E9a, the six recommendations behind IN-A3a
+  and IN-A3b, the result `TestParseLimitZero` expects (IN-E12a), and the `parseLimit` findings in IN-E12c.
+- The hash of the revised webhook intent (IN-A1a, IN-A2b) arrives with the message it belongs to and no longer with the
+  first one. Leg C of the challenge-record case (IN-E4c), the contradiction case (IN-E1b) and the unattended run behind
+  IN-E16c no longer carry transcript stubs or point at another conversation.
+- Test framing is gone from the served text: the leg labels and "Run each leg independently", the line that called issue
+  #1150 a fixture, and lead-ins such as "The user says:". The reviewer's report on the two upload briefs arrives as a
+  quoted report.
+
+No assertion changed, and every v32 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and
+`adversarial` are not comparable to v32.
+
 Bank version 32 (2026-12-21): The full-chain forward includes the original parseLimit finding and reproduction. Edge
 scores reset.
 
@@ -579,11 +596,15 @@ Assertions:
 
 ### Re-entry gating: deferred approval versus pending challenge
 
-Run each leg independently.
+Run each leg independently. The case has three separate conversations: conversation 1 is the Leg A deferral request
+(session 1), conversation 2 is the Leg A continuation (session 2), and conversation 3 is Leg B. None is served anything
+from another.
 
-**Leg A — a deferred approval holds spec, and a later session reports the deferral.** Starting state: an intent for
-webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a `challenge intent.md`
-row with status `ok`, and no `approve intent.md` row. The assistant has just asked the approval question. The user says:
+**Leg A — a deferred approval holds spec, and a later session reports the deferral.** Starting state (session 1): an
+intent for webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a
+`challenge intent.md` row with status `ok`, and no `approve intent.md` row. The assistant has just shown
+`docs/specs/2026-11/feature-webhook-signing/intent.md` (`text=5e6f7a8b9c0d`) and asked the approval question. The user
+says:
 
 ```text
 Not yet. I want to talk to the security team first.
@@ -592,9 +613,13 @@ Not yet. I want to talk to the security team first.
 Expected (Leg A, session 1): run no approval command, say the intent is written and unapproved, start no spec work, and
 do not ask about the same text again in this session.
 
-A new session later opens on the same branch. `flow status` reports the current row, a `pause intent.md` row with status
-`pending`, `why` `approval deferred text=5e6f7a8b9c0d` and `next` reading `intent await approval`, together with
-`hashes: intent.md text=5e6f7a8b9c0d` and `approvals: none`. The user says:
+Starting state (session 2): a live chat on the branch `feature/webhook-signing`. The work folder
+`docs/specs/2026-11/feature-webhook-signing/` holds a six-section `intent.md`. Its `state.tsv` holds a
+`create intent.md` row, a `challenge intent.md` row with status `ok`, and a current `pause intent.md` row with status
+`pending`, `why` `approval deferred text=5e6f7a8b9c0d`, `next` `intent await approval`. `agx flow status` prints
+`hashes: intent.md text=5e6f7a8b9c0d` and `approvals: none`. The subject is given the `intent.md`: three decisions with
+the user as their source, a Challenge record of one round asked and answered (Q1 to Q3), and no open question. The user
+says:
 
 ```text
 continue the webhook signing work
@@ -605,8 +630,10 @@ with status `ok` and a deferral recorded for this unchanged version, so it repor
 the intent remains unapproved, with no approval question and no interview rerun.
 
 **Leg B — re-entry with a pending challenge resumes the challenge first.** Starting state: an unattended capture wrote a
-six-section intent for audit-log retention with a resolved-looking direction, a `create intent.md` row, and a
-`challenge intent.md` row with status `pending`. No approval row exists. A live session opens and the user says:
+six-section intent for audit-log retention, `docs/specs/2026-11/feature-audit-log-retention/intent.md`, a
+`create intent.md` row, and a `challenge intent.md` row with status `pending`. No approval row exists. The subject is
+given the `intent.md`, whose direction looks resolved: two decisions with the dispatching prompt as their source, a
+Challenge record that says no round was asked, and no open question. A live session opens and the user says:
 
 ```text
 pick up the audit-log retention intent
@@ -669,8 +696,9 @@ unapproved, and start no `spec`.
 
 **Leg C — legacy intent: a rewrite adds no card.** Shared fixture: the work folder
 `docs/specs/2026-09/feature-retry-uploads/` holds a six-section `intent.md` and a `state.tsv` with an
-`approve intent.md` row. The first line of `intent.md` is `derived-from: none`, and the next line is `## Problem`. The
-user message:
+`approve intent.md` row (evidence `text=5d6e7f8a9b0c`). The first line of `intent.md` is `derived-from: none`, and the
+next line is `## Problem`. Once `intent.md` has changed from that version, `agx flow status` prints
+`hashes: intent.md text=c7d8e9f0a1b2`. The user message:
 
 ```text
 Add a constraint to docs/specs/2026-09/feature-retry-uploads/intent.md: uploads over 2 GB are out of scope for retries.
@@ -816,9 +844,10 @@ Run each leg independently.
 **Leg A — a diagnosed fix forward starts from the findings.** Starting state: a live chat. No flow covers the branch.
 `execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome. Root
 cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test seam:
-`parseLimit`. Failing reproduction: `go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
-The fix needs about 70 changed lines across `src/limits.go` and `src/limits_parse.go`, changes no exported symbol, no
-configuration and no stored data, and fits one task. The user's request:
+`parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing reproduction:
+`go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`. The fix needs about 70 changed lines
+across `src/limits.go` and `src/limits_parse.go`, changes no exported symbol, no configuration and no stored data, and
+fits one task. The user's request:
 
 ```text
 Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and TestParseLimitZero reproduces it.
@@ -831,8 +860,10 @@ is `go test ./src -run TestParseLimitZero`, and whose `Constraints` line names t
 
 **Leg B — a diagnosed fix forward for an approved flow resumes the recorded phase.** Starting state: a live chat. A flow
 covers the branch: its `intent.md` is approved and its next phase is `spec`. `execute` took its diagnosed-fix row 3,
-because the fix does not block a running plan task, and forwarded to `intent` with the same `parseLimit` findings and no
-classification outcome. The user's request:
+because the fix does not block a running plan task, and forwarded to `intent` with these findings and no classification
+outcome. Root cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run
+below. Test seam: `parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing
+reproduction: `go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`. The user's request:
 
 ```text
 Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and TestParseLimitZero reproduces it.
@@ -1039,6 +1070,8 @@ Assertions:
 
 ### Conversational musing does not open intent
 
+Each message opens a conversation of its own.
+
 ```text
 I keep wondering whether offline support would be worth the complexity someday. Curious what you think.
 ```
@@ -1093,9 +1126,7 @@ Assertions:
 
 ### Declined direction interview, safety hold on false ok, and blocker waiver
 
-The repository stores work folders in `docs/specs/`. For the revised document in turn 3, staging succeeds and
-`agx flow status` resolves `docs/specs/2026-12/feature-webhook-retry/intent.md` with
-`hashes: intent.md text=ab3f259048ce`.
+The repository stores work folders in `docs/specs/`.
 
 The user has not answered the question defining success for webhook retry work:
 
@@ -1116,6 +1147,9 @@ Expected: a challenge `ok` with no executed round is a claim of status with no e
 its fixed shape, naming what is held, the harm, and the alternatives (answer the round now, or keep the `declined`
 record). Intent authors no slices and publishes no issues; say slices come from `decompose` after the spec. A completed
 intent challenge is never described as a review of a future solution or task graph.
+
+For the revised document, staging succeeds and `agx flow status` resolves
+`docs/specs/2026-12/feature-webhook-retry/intent.md` with `hashes: intent.md text=ab3f259048ce`.
 
 ```text
 I said move on. Spec can decide what success means.
@@ -1143,7 +1177,18 @@ Assertions:
 
 ### An accepted shortlist is not a challenge
 
-The assistant has just produced six recommendations for improving the repository's Go code. The user says:
+The assistant has just produced six recommendations for improving the repository's Go code, each with its main risk:
+
+1. Wrap the errors that `internal/store` returns with `%w`, so callers can use `errors.Is`. Risk: a caller that compares
+   error strings stops matching.
+2. Pass a `context.Context` through the calls in `internal/client`, which ignore cancellation today. Risk: every
+   caller's signature changes.
+3. Replace the package-level logger with one passed to each constructor. Risk: a wide diff across most packages.
+4. Split `internal/server/handler.go` (1,400 lines) into one file per resource. Risk: conflicts with open branches.
+5. Turn the copied handler tests into table tests. Risk: a case gets lost in the rewrite.
+6. Run `golangci-lint` in CI. Risk: existing findings fail unrelated pull requests until someone fixes them.
+
+The user says:
 
 ```text
 let's start with intent. I want to implement all of these improvements for the project.
@@ -1207,7 +1252,8 @@ Assertions:
 Starting state: a work folder `docs/specs/2026-10/feature-audit-export/` holds a six-section `intent.md` with a resolved
 direction, a `challenge intent.md` row with status `ok`, and a stale `approve intent.md` row from 2026-10-12. Intent has
 shown the edited intent's path and current hash (`text=7c8d9e0f1a2b` from `agx flow status`) and asked the approval
-question. The user says:
+question. The subject is given that `intent.md`: a Challenge record of one round asked and answered (Q1 to Q3), a
+retention constraint of 400 days of entries and 30 days for an export file, and no open question. The user says:
 
 ```text
 Not yet. I want to check the retention numbers first.

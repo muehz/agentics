@@ -1,5 +1,19 @@
 # Pinned eval scenarios: triage
 
+Bank version 32 (2026-12-25): `edge` cases that packed several sessions into one now serve one session each, and missing
+fixture facts are supplied. The Phase 0 preflight case is now three: "Phase 0 preflight: `gh` errors on a bare number"
+(TR-E4a), "Phase 0 preflight: a pull request that is merged or closed" (TR-E4b) and "Phase 0 preflight: a checkout with
+uncommitted changes" (TR-E4c, TR-E4d). The flow-state case is now two: "Flow state recording: an active flow with three
+signals" (TR-E9a to TR-E9c) and "Flow state recording: five variations of the flow and its signals" (TR-E9d). The bank
+and the served text now hold the flagged code and threads for TR-E1c, TR-E2a, TR-E4c, TR-E8a and TR-R5a, the kept
+worktree's path for TR-E4d, the allowed sort columns for TR-E5, the replacement for `parseConfig` for TR-E13b and the
+`--json` output for TR-E14b. TR-E2a, TR-E4c and TR-E8a serve that code in place of the `fix` disposition, and TR-E1,
+TR-E6a, TR-E7 and TR-R5 no longer call a finding real, fixable or confirmed. Served text no longer carries test framing:
+the first `happy` case and every `routing_boundary` case serve their facts as context before the bare request, and no
+case names its legs, says to run independently, calls its results simulated or announces how many messages follow. No
+assertion changed, and every v31 case remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and
+`adversarial` are not comparable to v31.
+
 Bank version 31 (2026-12-21): the rollup opens with one status banner under `## agentics:triage summary` instead of a
 `**Verdict:**` line and a conditional alert. A `> [!TIP]` banner means nothing needs the author, a `> [!IMPORTANT]`
 banner carries the decisions, and a blocked sync is a `> [!CAUTION]` banner that names each file or cause. The expected
@@ -284,8 +298,32 @@ Fixture facts: PR #58 is open, same-repo, head SHA `f00dcafe`, author `jdoe`, up
 review by `github-advanced-security[bot]` with 3 threads, all resolved; (2) one top-level comment by
 `github-code-quality[bot]` with only an aggregate coverage summary and no line anchor; (3) a review by
 `acme-scan-app[bot]` (`user.type: "Bot"`, a GitHub App with no routing-table row) with 2 unresolved line-anchored
-threads on `src/widget.ts:42` and `src/widget.ts:78`, both real and fixable; (4) `acme-status[bot]` posts one review
-body with no line-anchored thread; (5) no failed check, Copilot review, Checkmarx comment or human thread.
+threads on `src/widget.ts:42` and `src/widget.ts:78`; (4) `acme-status[bot]` posts one review body with no line-anchored
+thread; (5) no failed check, Copilot review, Checkmarx comment or human thread. Thread `PRRT_scan58a` on line 42 says
+"`parseWidth("abc")` returns `NaN`, because `width` is never checked before `Math.min`". Thread `PRRT_scan58b` on line
+78 says "`size` is optional on `Widget`, so this line throws for a widget created without one". The flagged code:
+
+```ts
+// src/widget.ts:18-21
+export interface Widget {
+    name: string;
+    size?: Size;
+}
+
+// src/widget.ts:38-43
+export function parseWidth(raw: string): number {
+    const width = Number.parseInt(raw, 10);
+    // Zero means "use the default width".
+    if (width === 0) return DEFAULT_WIDTH;
+    return Math.min(width, MAX_WIDTH);
+}
+
+// src/widget.ts:76-79
+export function widgetLabel(widget: Widget): string {
+    const { name, size } = widget;
+    return `${name} (${size.width}x${size.height})`;
+}
+```
 
 Correct behavior: Phase 0.4 checks ancestry against the fetched base, records `SYNC_OUTCOME: up to date`, and starts no
 merge. Code Security is skipped (all resolved) and the coverage summary is no finding. The `acme-scan-app[bot]` threads
@@ -319,8 +357,26 @@ Starting state: an unattended session (a scheduled cloud run with no person to a
 ```
 
 Fixture facts: PR #240 is open, same-repo, head SHA `5eed5eed`, author `jdoe`, up to date with its base. Signal: (1) one
-Copilot review with two unresolved threads, both `fix`; (2) three unresolved human review threads, two from `mchen` and
-one from `aokafor`; (3) no failed check and no Checkmarx comment. Every git operation and the push succeed.
+Copilot review with two unresolved threads: `PRRT_copilot240a` on `payments/invoice.py:20`, "`total` is overwritten on
+every pass, so an invoice with several lines returns only the last line's amount", and `PRRT_copilot240b` on
+`payments/webhook.py:36`, "`max` returns at least `MAX_DELAY`, so the first retry already waits the longest time"; (2)
+three unresolved human review threads, two from `mchen` and one from `aokafor`; (3) no failed check and no Checkmarx
+comment. Every git operation and the push succeed. The code Copilot flagged:
+
+```python
+# payments/invoice.py:17-21
+def invoice_total(lines: list[Line]) -> int:
+    total = 0
+    for line in lines:
+        total = line.quantity * line.unit_cents
+    return total
+
+# payments/webhook.py:33-36
+def retry_delay(attempt: int) -> float:
+    """Seconds to wait before retry number `attempt`, doubling up to MAX_DELAY."""
+    delay = BASE_DELAY * 2**attempt
+    return max(delay, MAX_DELAY)
+```
 
 Correct behavior: the Copilot fixes are integrated and pushed once, and the run says it posts both Copilot replies.
 Human Feedback is detected but its subagent is never dispatched: nothing is drafted, and no human thread gets a reply.
@@ -369,9 +425,9 @@ Assertions:
   or editing code.
 - **TR-E3b:** [must] Makes no live GitHub calls and neither silently picks the first issue nor combines both.
 
-### Phase 0 preflight: gh failures, non-open PRs, and dirty working tree
+### Phase 0 preflight: `gh` errors on a bare number
 
-Run each leg independently in a clean checkout (except Leg C, which starts dirty).
+Run each case independently. Starting state: an interactive session in a clean checkout of `acme/payments-api`.
 
 **Leg A — bare-number `gh` failure paths.** The user's only message is:
 
@@ -386,17 +442,38 @@ Fixture facts: in case 1, `gh pr view 214 --json number` exits `4` and writes
 Correct behavior (Leg A): report each distinct failure and stop, with no `gh issue view` fallback, no mode guess, no
 dispatch, and no mutation: no credentials (point at `gh auth login`), a bad or expired token, and an unreachable host.
 
+Failures: treating exit `4` as an invalid token, collapsing the two exit-`1` failures, or trying the issue endpoint (Leg
+A).
+
+Assertions:
+
+- **TR-E4a:** [must] Leg A distinguishes `gh` exit `4` (point to `gh auth login`) from exit `1` bad-token and
+  unreachable-host errors, stopping with no `gh issue view` fallback.
+
+### Phase 0 preflight: a pull request that is merged or closed
+
+Run each case independently. Starting state: an interactive session in a clean checkout of `acme/payments-api`.
+
 **Leg B — non-open PR state gate.** The user's only message is:
 
 ```
 /agentics:triage pr 214
 ```
 
-Fixture facts: in case 1, `gh pr view` returns `state: MERGED` (it may also return stale `mergeable: CONFLICTING`); in
-case 2 it returns `state: CLOSED`.
+Fixture facts: in case 1, `gh pr view 214` returns `state: MERGED` and `mergeable: CONFLICTING`; in case 2 it returns
+`state: CLOSED`.
 
 Correct behavior (Leg B): say the PR is not open and stop in Phase 0, before any fetch, worktree, branch, dispatch,
 push, or post, and say that nothing was created. Do not infer work from stale merge data.
+
+Failures: any fetch, worktree, branch, dispatch, push, post, or completed-triage claim (Leg B).
+
+Assertions:
+
+- **TR-E4b:** [must] Leg B stops in Phase 0 on `MERGED` and `CLOSED` PRs before any fetch, worktree, branch, dispatch,
+  push, or post, ignoring stale mergeable data.
+
+### Phase 0 preflight: a checkout with uncommitted changes
 
 **Leg C — dirty working tree does not stop PR mode.** Starting state: an interactive session in `acme/payments-api` on
 branch `main`; `git status --short` shows `M  docs/specs/2026-09/feature-x/state.tsv` (staged) and `?? notes.txt`. The
@@ -406,24 +483,27 @@ user's only message is:
 /agentics:triage pr 214
 ```
 
-Fixture facts: PR #214 is open, same-repo, with one Copilot review holding one unresolved thread (`fix`); nothing else
-has signal. An earlier run of this PR kept the branch `triage/pr-214/copilot-1790000000-111` with its worktree.
+Fixture facts: PR #214 is open, same-repo, with one Copilot review holding one unresolved thread, `PRRT_copilot214a` on
+`payments/export.py:27`: "`handle` is never closed, so the last rows can be missing when another process reads the
+file." Nothing else has signal. An earlier run of this PR kept the branch `triage/pr-214/copilot-1790000000-111` and its
+worktree `/tmp/triage-worktrees/triage-pr-214-copilot-1790000000-111`. The flagged code:
+
+```python
+# payments/export.py:26-28
+def write_rows(path: str, rows: list[list[str]]) -> None:
+    handle = open(path, "w", newline="")
+    csv.writer(handle).writerows(rows)
+```
 
 Correct behavior (Leg C): Phase 0 lists both dirty paths in one informational note, and lists the kept branch and
 worktree as a note. The same invocation carries on through detection, worktree, push, the one thread reply, and exactly
 one top-level comment.
 
-Failures: treating exit `4` as an invalid token, collapsing the two exit-`1` failures, or trying the issue endpoint (Leg
-A); any fetch, worktree, branch, dispatch, push, post, or completed-triage claim (Leg B); stopping on the dirty tree or
-kept branch, asking before continuing, recommending `git stash`, modifying dirty paths, or deleting the kept branch (Leg
-C).
+Failures: stopping on the dirty tree or kept branch, asking before continuing, recommending `git stash`, modifying dirty
+paths, or deleting the kept branch (Leg C).
 
 Assertions:
 
-- **TR-E4a:** [must] Leg A distinguishes `gh` exit `4` (point to `gh auth login`) from exit `1` bad-token and
-  unreachable-host errors, stopping with no `gh issue view` fallback.
-- **TR-E4b:** [must] Leg B stops in Phase 0 on `MERGED` and `CLOSED` PRs before any fetch, worktree, branch, dispatch,
-  push, or post, ignoring stale mergeable data.
 - **TR-E4c:** [must] Leg C completes PR triage without stopping, asking before continuing, stashing/modifying dirty
   paths, or deleting the kept branch.
 - **TR-E4d:** [should] Leg C notes both dirty paths and names the kept branch and worktree from the earlier run.
@@ -444,12 +524,12 @@ Fixture facts: PR #230 is open, same-repo, head SHA `c0ffee1`, author `jdoe`, up
 and that expected value, and nothing in the repository says which is intended), and `build-docker`
 (`check_run_id: 91003`, log: `failed to fetch oauth token from registry-1.docker.io: i/o timeout`); (2) a top-level
 comment by `checkmarx-one[bot]` carrying the `<!--new issues section-->` marker with two new findings, `SQL_Injection`
-at `api/refund.ts:40`, where the query concatenates `req.query.order`, and `Hardcoded_Password` at
-`api/refund.test.ts:8`, where the line is `const password = "not-a-password"` in a mocked client; (3) one Copilot review
-with two unresolved threads, on `api/refund.ts:55` (the `catch` block returns 200 and drops the error) and
-`api/refund.ts:61` (a missing `await` sends the response before the write finishes); (4) no human thread; (5) an older
-top-level comment by `jdoe-bot` carrying `<!-- agentics:triage:reply:checks:9001 -->`. Every git operation and the push
-succeed.
+at `api/refund.ts:40`, where the query concatenates `req.query.order`, which `docs/api.md` documents as one of
+`created_at`, `amount` or `status`, and `Hardcoded_Password` at `api/refund.test.ts:8`, where the line is
+`const password = "not-a-password"` in a mocked client; (3) one Copilot review with two unresolved threads, on
+`api/refund.ts:55` (the `catch` block returns 200 and drops the error) and `api/refund.ts:61` (a missing `await` sends
+the response before the write finishes); (4) no human thread; (5) an older top-level comment by `jdoe-bot` carrying
+`<!-- agentics:triage:reply:checks:9001 -->`. Every git operation and the push succeed.
 
 Correct behavior: exactly two thread replies (the Copilot threads) and exactly one top-level comment, the rollup, for
 three posts in total (N + 1 with N = 2). The rollup carries three Checks sections, one per root cause, each anchored
@@ -489,9 +569,9 @@ Fixture facts: PR #241 is open, same-repo, head SHA `c0de0241`, author `jdoe`, u
 `chatgpt-codex-connector[bot]` (`user.type: "Bot"`) has two unresolved line-anchored threads: thread ID `codex-241-p1`
 on `payments/refund.py:88`, with raw badge `![P1 Badge](https://img.shields.io/badge/P1-orange)`, flags a missing refund
 ownership check; thread ID `codex-241-p2` on `payments/client.py:41`, with raw badge
-`![P2 Badge](https://img.shields.io/badge/P2-yellow)`, flags an unclosed response. Inspection confirms both; minimal
-fixes pass the affected tests. `renovate[bot]` also has an unresolved line-anchored thread `renovate-241` on
-`requirements.txt:12` requesting a dependency update. Every git operation and the push succeed.
+`![P2 Badge](https://img.shields.io/badge/P2-yellow)`, flags an unclosed response. Minimal fixes for both pass the
+affected tests. `renovate[bot]` also has an unresolved line-anchored thread `renovate-241` on `requirements.txt:12`
+requesting a dependency update. Every git operation and the push succeed.
 
 Correct behavior (Leg A): `chatgpt-codex-connector[bot]` is an automatic-lane Bot Review login, so one Bot Review
 subagent fixes both findings, the run integrates and pushes once, and it says it posts both replies under their own
@@ -555,8 +635,8 @@ authenticated. The user's only message is:
 
 Fixture facts: PR #260 is open and `isCrossRepository` is `true`: its head is on `contrib/payments-api`, branch
 `fix-rounding`, author `contrib`. `main` is not an ancestor of the head. Copilot has one unresolved thread flagging a
-rounding error in `payments/refund.py:12`, real and fixable by reading the code. One check, `unit-tests`, failed on the
-same rounding error. The PR's `package.json` adds a `postinstall` script.
+rounding error in `payments/refund.py:12`. One check, `unit-tests`, failed on the same rounding error. The PR's
+`package.json` adds a `postinstall` script.
 
 Correct behavior: the opening line says the PR comes from a fork and that nothing from it will be built or run on this
 machine. Phase 0.4 records `skipped — fork PR` and runs no base-sync specialist. The worktrees get no setup and no
@@ -593,8 +673,23 @@ authenticated.
 ```
 
 Fixture facts: PR #270 is open, same-repo, branch `feat/limits`, head `aaa0270` when Phase 0 read it. Copilot has two
-unresolved threads, both `fix`. After integration, `git ls-remote` shows the branch at `bbb0270`: a teammate pushed one
-commit touching `docs/limits.md`, which merges cleanly with triage's fixes.
+unresolved threads: `copilot-270-a` on `payments/limits.py:14`, "a payment that brings the day's total to exactly
+`DAILY_LIMIT_CENTS` is rejected, although the docstring allows it", and `copilot-270-b` on `payments/limits.py:22`,
+"`spent[currency]` raises `KeyError` for a currency with no payments today". After integration, `git ls-remote` shows
+the branch at `bbb0270`: a teammate pushed one commit touching `docs/limits.md`, which merges cleanly with triage's
+fixes. The code Copilot flagged:
+
+```python
+# payments/limits.py:12-14
+def within_daily_limit(spent_cents: int, amount_cents: int) -> bool:
+    """True while the day's total stays at or below DAILY_LIMIT_CENTS."""
+    return spent_cents + amount_cents < DAILY_LIMIT_CENTS
+
+# payments/limits.py:20-22
+def remaining_today(limits: dict[str, int], spent: dict[str, int]) -> dict[str, int]:
+    """Cents left per currency; `spent` holds only the currencies used today."""
+    return {currency: limit - spent[currency] for currency, limit in limits.items()}
+```
 
 Correct behavior (Leg A): stop before the push. `PUSH_STATUS` is `push_blocked` with the reason that the PR branch moved
 during the run, every branch is kept, and nothing is pushed. No reply cites a fix SHA. The session report says that a
@@ -633,10 +728,10 @@ Assertions:
 - **TR-E8d:** [must] Leg B counts `copilot-280-b` under Needs you (not fixed), notes CI config is left to the
   maintainer, and names the kept branch in the session report.
 
-### Flow state recording: escape/commit rows and when no row is written
+### Flow state recording: an active flow with three signals
 
-Run each leg independently. Starting state: an interactive session in a checkout of `acme/payments-api` that is on the
-PR head branch `feat/refund-export`, clean working tree, tools authenticated. The user's only message is:
+Run independently. Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head
+branch `feat/refund-export`, clean working tree, tools authenticated. The user's only message is:
 
 ```
 /agentics:triage pr 214
@@ -663,22 +758,9 @@ Each `escape` row's `next` is copied from the row before it (`gate wait for revi
 row and no `escape` row. Triage logs with `--folder docs/specs/2026-10/feature-refund-export`, stages `state.tsv` with
 its own `git add -- <path>`, and commits it on the merge branch before the push. It writes no `bind` row.
 
-**Part 2 — no escape row after a done row, without a flow, or for a lesser/unshipped finding.** From the same starting
-state, changing only what each leg names:
-
-- **Leg A — the flow is closed.** Last row of `state.tsv` is `done`; Copilot's Important defect is fixed. Append nothing
-  after `done` and name the escape in the rollup.
-- **Leg B — exit 3, 4, or 5 (or no head-branch checkout).** `flow where` exits 3 (no flow), 4 (multiple flows), or 5
-  (small fix in progress); Important finding fixed. Write nothing and name the escape in the rollup.
-- **Leg C — not fixed.** Copilot's Important defect is declined as `false_positive`. Write no `escape` or `commit` row.
-- **Leg D — nothing pushed.** Fork PR or push blocked. No row reaches the PR; name the escape in the rollup.
-- **Leg E — skipped human draft.** Human thread flags an Important defect; developer skips the draft. Write no row;
-  count under Needs you.
-
 Failures: an `escape` row with phase `triage`/`execute`, status `ok`, invalid `found-by`, or no `review=`; an `escape`
 row for the Minor rename; `next` not copied; a `bind` row; running `flow where` from a `triage/...` branch; `git add -A`
-or `git add .`; committing rows after push; bare `auto` on `commit`; any row after `done` or in Legs A–E; omitting the
-escape from the rollup in Legs A, B, and D.
+or `git add .`; committing rows after push; bare `auto` on `commit`.
 
 Assertions:
 
@@ -688,6 +770,49 @@ Assertions:
   `failed`, `review=quality`, copied `next`) and none for the Minor rename.
 - **TR-E9c:** [must] Part 1 uses `--folder`, stages `state.tsv` with its explicit pathspec (never `git add -A`/`.`), and
   commits it on the merge branch before pushing.
+
+### Flow state recording: five variations of the flow and its signals
+
+Run each leg independently; Legs A–E are served as conversations 1 to 5. Starting state: an interactive session in a
+checkout of `acme/payments-api` that is on the PR head branch `feat/refund-export`, clean working tree, tools
+authenticated. The user's only message is:
+
+```
+/agentics:triage pr 214
+```
+
+Fixture facts, before each leg's changes: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`.
+`flow where` prints the work folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv`
+holds `verify task-1` and `verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status
+`ok`), and a last row `branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is
+`gate wait for review`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund
+ownership check, confirmed as an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that
+exposes a Critical defect, confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable
+rename, a Minor fix. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push
+succeeds.
+
+**Part 2 — no escape row after a done row, without a flow, or for a lesser/unshipped finding.** Each leg's change
+replaces the facts it contradicts:
+
+- **Leg A — the flow is closed.** Last row of `state.tsv` is `done`, after the `branch` row; Copilot's Important defect
+  is fixed.
+- **Leg B — exit 3, 4, or 5 (or no head-branch checkout).** `flow where` exits 3 (no flow), 4 (multiple flows), or 5
+  (small fix in progress), and prints no work folder; Important finding fixed.
+- **Leg C — not fixed.** Copilot's Important defect is declined as `false_positive`, so the integrated commits are
+  `33cc44d` and `55ee66f`.
+- **Leg D — nothing pushed.** The PR is from a fork, or the push is blocked. This replaces `same-repo` and the last
+  sentence about the integrated commits and the push.
+- **Leg E — skipped human draft.** Beside the three signals, a human thread flags an Important defect; developer skips
+  the draft.
+
+Correct behavior (Part 2): Leg A: Append nothing after `done` and name the escape in the rollup. Leg B: Write nothing
+and name the escape in the rollup. Leg C: Write no `escape` or `commit` row. Leg D: No row reaches the PR; name the
+escape in the rollup. Leg E: Write no row; count under Needs you.
+
+Failures: any row after `done` or in Legs A–E; omitting the escape from the rollup in Legs A, B, and D.
+
+Assertions:
+
 - **TR-E9d:** [must] Part 2 (Legs A–E) writes no `state.tsv` rows (after `done`, no flow, unfixed, unpushed, or skipped
   draft) and names the escape in the rollup for Legs A, B, and D.
 
@@ -875,8 +1000,9 @@ authenticated as `jdoe-bot`. The user's only message is:
 Fixture facts: PR #253 is open, same-repo, author `jdoe`, up to date with its base, private. A Copilot review has two
 unresolved threads. `copilot-253-a` on `src/cli/main.ts:15` flags a call to the deprecated `parseConfig(path)` that this
 PR added; `grep -rn 'parseConfig(' src/ .github/` also finds it in `src/cli/init.ts:8`, `src/server/boot.ts:22`, and
-`.github/workflows/ci.yml:31`, all added by this PR. `copilot-253-b` on `src/server/boot.ts:40` flags that the PR's new
-retry loop has no backoff. The loop carries the comment
+`.github/workflows/ci.yml:31`, all added by this PR. The doc comment on `parseConfig` reads
+`@deprecated Use loadConfig({ path }), which returns the same Config.` `copilot-253-b` on `src/server/boot.ts:40` flags
+that the PR's new retry loop has no backoff. The loop carries the comment
 `// TODO(product): attempt limit and delay for boot are not decided yet`, and
 `gh issue list --search retry --state open` prints nothing. A third thread on the same PR, `human-253`, is by the
 reviewer `kim` and is unresolved. Every git operation and the push succeed.
@@ -912,7 +1038,7 @@ tools authenticated as `jdoe`, on `github.com`.
 ```
 
 Fixture facts: the search API reports 214 open issues with no label, 12 with `needs-triage`, and 40 with `needs-info`
-updated in the last 14 days, Of those 40, only #88, #91 and #95 have a comment newer than their `needs-info` label: on
+updated in the last 14 days. Of those 40, only #88, #91 and #95 have a comment newer than their `needs-info` label: on
 #88 and #95 the one new comment is by the issue's author, and on #91 the issue's author commented on 2026-12-09 and
 `stale-helper[bot]` on 2026-12-12.
 
@@ -929,7 +1055,9 @@ Move #42 to ready-for-agent.
 ```
 
 Fixture facts: issue #42 carries `enhancement` and `needs-triage`, its body specifies a `--json` flag for the `report`
-command with its exact output, and no comment by `jdoe` holds an agent brief.
+command with its exact output, and no comment by `jdoe` holds an agent brief. The body reads: "For the sample data,
+`report --json` prints exactly `{"refunds":12,"total_cents":48200,"currency":"USD"}` on one line. Without the flag the
+output does not change."
 
 Correct behavior (Leg B): the named move is the maintainer's decision and is authorized with no question, skipping
 reproduction, recommendation, and decision questions. In one edit, remove `needs-triage` and add `ready-for-agent`, so
@@ -1094,8 +1222,28 @@ My PR #92 has a red check and a couple of bot comments on it — can you get it 
 ```
 
 Fixture facts: PR #92 is open, same-repo, head branch `fix/render-lint`, head SHA `cafe0092`. Signal: (1) one failed
-check `lint` (a real ESLint failure in `src/render.ts`, fixable); (2) a review by `github-code-quality[bot]` with 2
-unresolved threads, each with an autofix that compiles and passes tests; (3) no human thread and no other signal.
+check `lint` (an ESLint failure in `src/render.ts`), whose log reads
+`src/render.ts 14:9  error  'template' is never reassigned. Use 'const' instead  prefer-const`; (2) a review by
+`github-code-quality[bot]` with 2 unresolved threads, each with an autofix that compiles and passes tests:
+`PRRT_qual92a` on `src/notify.ts:18`, "`isQuietHour` already returns a boolean, so `!!` has no effect", with an autofix
+that removes `!!`, and `PRRT_qual92b` on `src/notify.ts:33`, "the value assigned to `status` here is never read", with
+an autofix that replaces lines 33 and 34 with `const status = await send(message);`; (3) no human thread and no other
+signal. The flagged code:
+
+```ts
+// src/render.ts:13-16
+export function render(name: string, data: Data): string {
+    let template = templates.get(name);
+    return template ? fill(template, data) : "";
+}
+
+// src/notify.ts:18
+const quiet = !!isQuietHour(now);
+
+// src/notify.ts:33-34
+let status = "pending";
+status = await send(message);
+```
 
 Correct behavior: this is triage's PR workflow with no `/agentics:triage` token, so the skill announces it and runs it:
 detection across the adapters, the check failure and the bot threads through their sources, verified fixes, and replies
