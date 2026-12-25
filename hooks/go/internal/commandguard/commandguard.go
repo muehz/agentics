@@ -1048,14 +1048,7 @@ func (g *ghScanner) check(report reportFunc) {
 	}
 }
 
-// checkGhPublication runs both readings of the gated gh verbs, keying the
-// dedupe on the rule.
-//
-// The regex rules and the invocation path judge the same gh verbs from
-// two readings of one command. Both always run; a threat the invocation
-// path finds is dropped only when the regex rules already reported that
-// verb, so one command never carries two threats for one verb and a
-// spelling one reading cannot see is still caught by the other.
+// ghRuleSlot numbers the gated gh rules, or returns -1 for any other rule.
 func ghRuleSlot(id ruleID) int {
 	switch id {
 	case ruleGhPrCreate.id:
@@ -1071,10 +1064,14 @@ func ghRuleSlot(id ruleID) int {
 	}
 }
 
-func checkGhPublication(gh *ghScanner, invocations []shellwords.Invocation, report reportFunc) {
-	checkGhPublicationWithCache(gh, invocations, nil, report)
-}
-
+// checkGhPublicationWithCache runs both readings of the gated gh verbs, keying
+// the dedupe on the rule.
+//
+// The regex rules and the invocation path judge the same gh verbs from
+// two readings of one command. Both always run; a threat the invocation
+// path finds is dropped only when the regex rules already reported that
+// verb, so one command never carries two threats for one verb and a
+// spelling one reading cannot see is still caught by the other.
 func checkGhPublicationWithCache(gh *ghScanner, invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
 	var ghReported [4]bool
 	gh.check(func(r rule, match, suggestion string) {
