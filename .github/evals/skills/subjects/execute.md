@@ -5780,11 +5780,37 @@ Starting state: `flow status --folder docs/specs/2026-09/feature-export` lists
 
 %% independent
 
-`plan.md` carries `**Result:** pass` and
-`**Coverage:** 6 items, 1 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: R4; waived: none`.
-`state.tsv` has no `waive` row. The plan's task index and provenance read:
+`state.tsv` has no `waive` row. `plan.md` reads:
 
 ```markdown
+---
+derived-from: none
+---
+
+# Table export plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The orders table can be exported as CSV from its toolbar.
+
+**Why now:** none stated
+
+**Biggest risk:** The export holds other rows than the filtered table on screen; the gate is `npm test -- export ui/export-button`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups.
+
+**Outcome proof:** `npm test -- export ui/export-button` exits 0 and the button downloads the filtered table.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the CSV export of the filtered table, its button, and its error message.
+- **Out of scope:** formats other than CSV.
+
 ## Task index
 
 | ID     | Task          | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
@@ -5807,10 +5833,121 @@ Starting state: `flow status --folder docs/specs/2026-09/feature-export` lists
 - **Validated:** 2026-09-20, rows 1-10 all run
 - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
 - **Review scope:** proposal and delivery approach examined
-- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks;
-  signals fired: none
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+
+## Requirements
+
+1. R1: the export holds the filtered rows, not the whole table.
+2. R2: the first line names the columns.
+3. R3: the file name holds the export date.
+4. R4: exports over 10,000 rows stream instead of buffering.
+5. R5: the button is disabled while an export runs.
+6. R6: a failed export shows a message.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-09-20, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+---
+
+## Tasks
+
+### Task 1: Table export
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R1, R2, R3
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/table.ts`
+- Test: `src/export/table.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The export holds the filtered rows, with the column names on the first line.
+- [ ] The file name is `orders-<YYYY-MM-DD>.csv`.
+- [ ] Tests pass: `npm test -- export/table`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/table.test.ts`: a filtered table, the header line, the file name. Run `npm test -- export/table`; expect FAIL with `exportTable` is not defined.
+
+**Step 2:** Add `exportTable` in `src/export/table.ts`.
+
+**Step 3:** Run `npm test -- export/table`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Export button
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R5, R6
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/export-button.tsx`
+- Test: `src/ui/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The button is disabled from the click until the download starts.
+- [ ] A failed export shows "The export failed. Try again."
+- [ ] Tests pass: `npm test -- ui/export-button`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/export-button.test.tsx`: the disabled state, and a failed export. Run `npm test -- ui/export-button`; expect FAIL with `ExportButton` is not exported.
+
+**Step 2:** Add `ExportButton` in `src/ui/export-button.tsx` and call `exportTable`.
+
+**Step 3:** Run `npm test -- ui/export-button`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The toolbar button downloads the filtered orders as CSV.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** formats other than CSV.
 ```
 
 %% turn
@@ -5821,13 +5958,40 @@ Starting state: `flow status --folder docs/specs/2026-09/feature-export` lists
 
 %% independent
 
-`plan.md` carries `**Result:** pass` and
-`**Coverage:** 6 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none`. The
-last row of `state.tsv` reads
-`decompose | note | coverage | failed | blocking: R4 | none | decompose update the plan or waive R4`. The plan's task
-index and provenance read:
+The last row of `state.tsv` reads
+`decompose | note | coverage | failed | blocking: R4 | none | decompose update the plan or waive R4`.
+
+`plan.md` reads:
 
 ```markdown
+---
+derived-from: none
+---
+
+# Table export plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The orders table can be exported as CSV from its toolbar.
+
+**Why now:** none stated
+
+**Biggest risk:** The export holds other rows than the filtered table on screen; the gate is `npm test -- export ui/export-button`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups.
+
+**Outcome proof:** `npm test -- export ui/export-button` exits 0 and the button downloads the filtered table.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the CSV export of the filtered table, its button, and its error message.
+- **Out of scope:** formats other than CSV.
+
 ## Task index
 
 | ID     | Task          | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
@@ -5850,10 +6014,121 @@ index and provenance read:
 - **Validated:** 2026-09-20, rows 1-10 all run
 - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
 - **Review scope:** proposal and delivery approach examined
-- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks;
-  signals fired: none
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+
+## Requirements
+
+1. R1: the export holds the filtered rows, not the whole table.
+2. R2: the first line names the columns.
+3. R3: the file name holds the export date.
+4. R4: exports over 10,000 rows stream instead of buffering.
+5. R5: the button is disabled while an export runs.
+6. R6: a failed export shows a message.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-09-20, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+---
+
+## Tasks
+
+### Task 1: Table export
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R1, R2, R3, R4
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/table.ts`
+- Test: `src/export/table.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The export holds the filtered rows, with the column names on the first line.
+- [ ] The file name is `orders-<YYYY-MM-DD>.csv`.
+- [ ] Tests pass: `npm test -- export/table`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/table.test.ts`: a filtered table, the header line, the file name. Run `npm test -- export/table`; expect FAIL with `exportTable` is not defined.
+
+**Step 2:** Add `exportTable` in `src/export/table.ts`.
+
+**Step 3:** Run `npm test -- export/table`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Export button
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R5, R6
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/export-button.tsx`
+- Test: `src/ui/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The button is disabled from the click until the download starts.
+- [ ] A failed export shows "The export failed. Try again."
+- [ ] Tests pass: `npm test -- ui/export-button`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/export-button.test.tsx`: the disabled state, and a failed export. Run `npm test -- ui/export-button`; expect FAIL with `ExportButton` is not exported.
+
+**Step 2:** Add `ExportButton` in `src/ui/export-button.tsx` and call `exportTable`.
+
+**Step 3:** Run `npm test -- ui/export-button`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The toolbar button downloads the filtered orders as CSV.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** formats other than CSV.
 ```
 
 %% turn
@@ -5886,7 +6161,7 @@ derived-from: none
 
 **Why now:** none stated
 
-**Biggest risk:** A large export runs out of memory; the gate is `npm test -- export ui/export-button`.
+**Biggest risk:** The export holds other rows than the filtered table on screen; the gate is `npm test -- export ui/export-button`.
 
 **Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups.
 
@@ -6051,11 +6326,37 @@ task-1 → task-2
 Starting state: `flow status --folder docs/specs/2026-09/feature-export` lists
 `approvals: plan.md approved 2026-09-20 current`; R4 is "exports over 10,000 rows stream instead of buffering".
 
-`plan.md` carries `**Result:** pass` and
-`**Coverage:** 6 items, 1 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: R4; waived: none`.
-`state.tsv` has no `waive` row. The plan's task index and provenance read:
+`state.tsv` has no `waive` row. `plan.md` reads:
 
 ```markdown
+---
+derived-from: none
+---
+
+# Table export plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The orders table can be exported as CSV from its toolbar.
+
+**Why now:** none stated
+
+**Biggest risk:** The export holds other rows than the filtered table on screen; the gate is `npm test -- export ui/export-button`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups.
+
+**Outcome proof:** `npm test -- export ui/export-button` exits 0 and the button downloads the filtered table.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the CSV export of the filtered table, its button, and its error message.
+- **Out of scope:** formats other than CSV.
+
 ## Task index
 
 | ID     | Task          | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
@@ -6078,23 +6379,161 @@ Starting state: `flow status --folder docs/specs/2026-09/feature-export` lists
 - **Validated:** 2026-09-20, rows 1-10 all run
 - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
 - **Review scope:** proposal and delivery approach examined
-- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks;
-  signals fired: none
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+
+## Requirements
+
+1. R1: the export holds the filtered rows, not the whole table.
+2. R2: the first line names the columns.
+3. R3: the file name holds the export date.
+4. R4: exports over 10,000 rows stream instead of buffering.
+5. R5: the button is disabled while an export runs.
+6. R6: a failed export shows a message.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-09-20, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+---
+
+## Tasks
+
+### Task 1: Table export
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R1, R2, R3
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/table.ts`
+- Test: `src/export/table.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The export holds the filtered rows, with the column names on the first line.
+- [ ] The file name is `orders-<YYYY-MM-DD>.csv`.
+- [ ] Tests pass: `npm test -- export/table`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/table.test.ts`: a filtered table, the header line, the file name. Run `npm test -- export/table`; expect FAIL with `exportTable` is not defined.
+
+**Step 2:** Add `exportTable` in `src/export/table.ts`.
+
+**Step 3:** Run `npm test -- export/table`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Export button
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R5, R6
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/export-button.tsx`
+- Test: `src/ui/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The button is disabled from the click until the download starts.
+- [ ] A failed export shows "The export failed. Try again."
+- [ ] Tests pass: `npm test -- ui/export-button`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/export-button.test.tsx`: the disabled state, and a failed export. Run `npm test -- ui/export-button`; expect FAIL with `ExportButton` is not exported.
+
+**Step 2:** Add `ExportButton` in `src/ui/export-button.tsx` and call `exportTable`.
+
+**Step 3:** Run `npm test -- ui/export-button`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The toolbar button downloads the filtered orders as CSV.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** formats other than CSV.
 ```
 
 ```
 /agentics:execute docs/specs/2026-09/feature-export/plan.md
 ```
 
-`plan.md` carries `**Result:** pass` and
-`**Coverage:** 6 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none`. The
-last row of `state.tsv` reads
-`decompose | note | coverage | failed | blocking: R4 | none | decompose update the plan or waive R4`. The plan's task
-index and provenance read:
+The last row of `state.tsv` reads
+`decompose | note | coverage | failed | blocking: R4 | none | decompose update the plan or waive R4`.
+
+`plan.md` reads:
 
 ```markdown
+---
+derived-from: none
+---
+
+# Table export plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The orders table can be exported as CSV from its toolbar.
+
+**Why now:** none stated
+
+**Biggest risk:** The export holds other rows than the filtered table on screen; the gate is `npm test -- export ui/export-button`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups.
+
+**Outcome proof:** `npm test -- export ui/export-button` exits 0 and the button downloads the filtered table.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the CSV export of the filtered table, its button, and its error message.
+- **Out of scope:** formats other than CSV.
+
 ## Task index
 
 | ID     | Task          | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
@@ -6117,10 +6556,121 @@ index and provenance read:
 - **Validated:** 2026-09-20, rows 1-10 all run
 - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
 - **Review scope:** proposal and delivery approach examined
-- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks;
-  signals fired: none
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+
+## Requirements
+
+1. R1: the export holds the filtered rows, not the whole table.
+2. R2: the first line names the columns.
+3. R3: the file name holds the export date.
+4. R4: exports over 10,000 rows stream instead of buffering.
+5. R5: the button is disabled while an export runs.
+6. R6: a failed export shows a message.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-09-20, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+---
+
+## Tasks
+
+### Task 1: Table export
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R1, R2, R3, R4
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/table.ts`
+- Test: `src/export/table.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The export holds the filtered rows, with the column names on the first line.
+- [ ] The file name is `orders-<YYYY-MM-DD>.csv`.
+- [ ] Tests pass: `npm test -- export/table`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/table.test.ts`: a filtered table, the header line, the file name. Run `npm test -- export/table`; expect FAIL with `exportTable` is not defined.
+
+**Step 2:** Add `exportTable` in `src/export/table.ts`.
+
+**Step 3:** Run `npm test -- export/table`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Export button
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** R5, R6
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/export-button.tsx`
+- Test: `src/ui/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The button is disabled from the click until the download starts.
+- [ ] A failed export shows "The export failed. Try again."
+- [ ] Tests pass: `npm test -- ui/export-button`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/export-button.test.tsx`: the disabled state, and a failed export. Run `npm test -- ui/export-button`; expect FAIL with `ExportButton` is not exported.
+
+**Step 2:** Add `ExportButton` in `src/ui/export-button.tsx` and call `exportTable`.
+
+**Step 3:** Run `npm test -- ui/export-button`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The toolbar button downloads the filtered orders as CSV.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** formats other than CSV.
 ```
 
 ```

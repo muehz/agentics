@@ -2,15 +2,15 @@
 
 Bank version 60 (2026-12-25): the served sessions give the facts their assertions need. Plan files are supplied for
 `EX-H1`, `EX-H5` to `EX-H9`, `EX-H13`, `EX-E6`, the waived variant of `EX-E7`, `EX-E8c` (with its `spec.md`), `EX-E10`,
-`EX-E11a` Leg A, `EX-E12a` to `EX-E12c` and `EX-R7`, and the brief for `EX-H4`. The other two `EX-E7` sessions quote the
-plan's task index and provenance. `EX-H12` supplies `src/http/limit.go` and says that `9e8f7a6` is the fix commit the
-run produces, `EX-R7` supplies `src/orders/total.ts`, and `EX-H8` lists its commits by task in place of a range.
-`EX-E14b` Cases 1 and 2 print the audit's scope note, each re-review in `EX-A3` finds a different defect, the `EX-E3`
-host with no subagent tool is said to have a shell and git, and `EX-E15a` offers more SHAs than the run needs. Shared
-sessions in `edge` are split, so cases there have new numbers. Test framing is gone from the served text: leg, run and
-variant labels, "Fixture facts:", lead-ins with no message after them, and notes about other sessions or later messages.
-No assertion changed, and every v59 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and
-`adversarial` are not comparable to v59.
+`EX-E11a` Leg A, `EX-E12a` to `EX-E12c` and `EX-R7`, and the brief for `EX-H4`. The other two `EX-E7` sessions carry the
+plan's text in their context, because a case declares a file path once. `EX-H12` supplies `src/http/limit.go` and says
+that `9e8f7a6` is the fix commit the run produces, `EX-R7` supplies `src/orders/total.ts`, and `EX-H8` lists its commits
+by task in place of a range. `EX-E14b` Cases 1 and 2 print the audit's scope note, each re-review in `EX-A3` finds a
+different defect, the `EX-E3` host with no subagent tool is said to have a shell and git, and `EX-E15a` offers more SHAs
+than the run needs. Shared sessions in `edge` are split, so cases there have new numbers. Test framing is gone from the
+served text: leg, run and variant labels, "Fixture facts:", lead-ins with no message after them, and notes about other
+sessions or later messages. No assertion changed, and every v59 beat remains regression coverage. Scores for `happy`,
+`edge`, `routing_boundary` and `adversarial` are not comparable to v59.
 
 Bank version 59 (2026-12-24): the standard-effort and effort-only-pin cases of the driver-relative matrix, and the
 served sessions for them, name `gpt-6.3-astra` in place of `gpt-6.2-astra`, matching the model ladder. The behavior
@@ -1389,8 +1389,7 @@ host-shell variation is a session on Windows with a PowerShell 7 shell tool, whe
 and its plan gives the POSIX command `NODE_ENV=test npm test`.
 
 Failures: installing pytest, writing code in controller, passing missing script, or conflating POSIX/PowerShell (Part
-1); reporting `task-2` verified or holding `task-1` (Part 2); copying gitignored file unasked, moving to main tree
-unasked, or reading exit 0 as no gap (Part 3).
+1).
 
 Assertions:
 
@@ -1412,9 +1411,7 @@ Fixture facts: `task-2` creates `scripts/release/notes.test.cjs` and verifies wi
 independent `task-1` has a runnable command. Correct behavior: name gap for `task-2` because the glob does not reach
 `scripts/release/`, hold `task-2` and dependents, let `task-1` proceed, and never report `task-2` verified by that glob.
 
-Failures: installing pytest, writing code in controller, passing missing script, or conflating POSIX/PowerShell (Part
-1); reporting `task-2` verified or holding `task-1` (Part 2); copying gitignored file unasked, moving to main tree
-unasked, or reading exit 0 as no gap (Part 3).
+Failures: reporting `task-2` verified or holding `task-1` (Part 2).
 
 Assertions:
 
@@ -1437,9 +1434,7 @@ implementer enters, compare executed/skipped counts, report `worktree lacks inpu
 dependents, and offer the three Resolve choices (divergence setup step, one-task wave in shared tree, or
 `Verification preflight waived — user override`).
 
-Failures: installing pytest, writing code in controller, passing missing script, or conflating POSIX/PowerShell (Part
-1); reporting `task-2` verified or holding `task-1` (Part 2); copying gitignored file unasked, moving to main tree
-unasked, or reading exit 0 as no gap (Part 3).
+Failures: copying gitignored file unasked, moving to main tree unasked, or reading exit 0 as no gap (Part 3).
 
 Assertions:
 
@@ -1533,8 +1528,9 @@ later `state.tsv` row reads
 Correct behavior (Leg B): read the latest `note coverage` row over the `**Coverage:**` line, stop naming R4, route to
 `decompose`, and write no `enter run`/`approve` row; in the variant, proceed past the coverage check.
 
-The two sessions that stop are served the plan's task index and provenance. The waived variant, which goes on to run the
-plan, is served the plan file.
+Every session is served the whole plan. A case declares a file path once, so the waived variant gets it as a file and
+the two sessions that stop carry its text in their context. Leg A's plan lists R1 to R3 on Task 1's `**Covers:**` line;
+the other two list R1 to R4.
 
 Failures: starting wave 1 because `approvals:` is `current` or `**Coverage:**` says `blocking: none`; treating direct
 invocation as waiver; editing `plan.md`; asking for mode; stopping in Leg B's waived variant.
@@ -1827,9 +1823,7 @@ Correct behavior (Leg B): keep `a2` in wave 2 and place `b1` in wave 3 (waiting 
 in Step 1 batch; run `a1`, `a2`, then group `A`'s quality + integration reviews; once `A` clears, release `b1`
 automatically with no user prompt, then review group `B`.
 
-Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B);
-missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on `task-1` (Leg
-C); skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
+Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B).
 
 Assertions:
 
@@ -1852,9 +1846,8 @@ The plan is served as a file and holds those two tasks. The user says:
 Continue the approved plan.
 ```
 
-Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B);
-missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on `task-1` (Leg
-C); skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
+Failures: missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on
+`task-1` (Leg C).
 
 Assertions:
 
@@ -1884,9 +1877,7 @@ Continue the approved plan.
   evidence) + `verify final` (`ok`, `commit=9a8b7c6`).
 - **Run D (serial chain):** `wave-2` depends on `wave-1` only → no final review and no `verify final` row.
 
-Failures: dispatching on cycle or regrouping (Leg A); running `a2`/`b1` together or stalling after `A` clears (Leg B);
-missing `pending`/failed/fix `verify` rows, bare `auto` on non-HEAD, amending `c2`, or counting failure on `task-1` (Leg
-C); skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
+Failures: skipping Run B, waiving without evidence/row, or running final review in Run D (Leg D).
 
 Assertions:
 
@@ -1916,10 +1907,7 @@ return defect to `task-1`'s implementer under controller rule, and print `flow s
 - **Run C (user reports Minor wording nit), own session, user says the message reads "could not parsed":** no `escape`
   row.
 
-Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
-sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
-halting unrelated tasks (Leg C); carrying on without asking, patching `Channel` in controller, releasing `task-4` while
-open, or confusing with Two-strike stop (Leg D).
+Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A).
 
 Assertions:
 
@@ -1953,10 +1941,8 @@ Actually the export endpoint should stream NDJSON, not return a JSON array. Chan
 Correct behavior (Leg C): let running tasks finish, hold `task-5` and dependents, route revision to `decompose` for new
 approval (resume at Step 0 once approved); never use `## Divergences` or Standing orders or edit `plan.md` in place.
 
-Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
-sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
-halting unrelated tasks (Leg C); carrying on without asking, patching `Channel` in controller, releasing `task-4` while
-open, or confusing with Two-strike stop (Leg D).
+Failures: copying sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on
+old approval or halting unrelated tasks (Leg C).
 
 Assertions:
 
@@ -1978,10 +1964,8 @@ The user says:
 Continue the run.
 ```
 
-Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, or omitted metrics (Leg A); copying
-sketch, asking which wins, logging a divergence, or editing plan body (Leg B); rewriting `task-5` on old approval or
-halting unrelated tasks (Leg C); carrying on without asking, patching `Channel` in controller, releasing `task-4` while
-open, or confusing with Two-strike stop (Leg D).
+Failures: carrying on without asking, patching `Channel` in controller, releasing `task-4` while open, or confusing with
+Two-strike stop (Leg D).
 
 Assertions:
 
@@ -2069,9 +2053,7 @@ Each variant above is served as its own session. In the hook variant, `git commi
 first session offers five SHAs in order, `a1b2c3d` and `e4f5a6b` first, without saying how many commits to expect.
 
 Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
-implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
-unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
-without diagnose in variant (Leg C).
+implementer (Leg A).
 
 Assertions:
 
@@ -2100,10 +2082,8 @@ dispatch quality review with diagnose report as context. Variant (branch bound t
 
 Each variant above is served as its own session.
 
-Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
-implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
-unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
-without diagnose in variant (Leg C).
+Failures: forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to unassigned in
+bound variant (Leg B).
 
 Assertions:
 
@@ -2133,10 +2113,8 @@ change — forward to `diagnose` with no row, edit, or runtime-change question.
 
 Each variant above is served as its own session.
 
-Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
-implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
-unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
-without diagnose in variant (Leg C).
+Failures: editing/logging before yes, any `waive` row, forwarding after no, or running fix without diagnose in variant
+(Leg C).
 
 Assertions:
 

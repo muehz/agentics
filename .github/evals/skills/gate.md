@@ -9,8 +9,8 @@ committing the listed files, `GT-H2` names those files and no longer mentions a 
 and gives the test result, and `GT-E29` (the second run), `GT-E30`, `GT-E31` and `GT-E33` give the worktree, test,
 review and audit results. Served text no longer carries test framing: `GT-H3`, `GT-H5`, `GT-E4`, `GT-R1`, `GT-R2` and
 `GT-R4` serve their facts as context before the bare request, and no case labels its session, announces a later message
-or reply, or states the rule it checks. No assertion changed, and every other case is unchanged. Scores for `happy`,
-`edge`, `routing_boundary` and `adversarial` are not comparable to v53.
+or reply, or states the rule it checks. No assertion changed, every other case is unchanged, and every v53 beat remains
+regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v53.
 
 Bank version 53 (2026-12-21): The fast Security report for GT-E35a includes its raw limits and both unread paths. Scores
 for edge are not comparable to v52. No assertion changed.
