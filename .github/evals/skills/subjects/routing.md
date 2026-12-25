@@ -208,6 +208,45 @@ Continue the upload-retry work where it left off.
 Keep going on the quota-alerts item.
 ```
 
+%% alone
+
+Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
+this item's artifacts and a `state.tsv`.
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
+
+```text
+Pick the export-batching work back up and keep it moving.
+```
+
+`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
+`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
+`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
+`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
+
+```text
+Carry on with the audit-log-retention change.
+```
+
+`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
+
+```text
+Continue the upload-retry work where it left off.
+```
+
+`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
+
+```text
+Keep going on the quota-alerts item.
+```
+
+%% case
+
+### Flow state selects the phase from the current row: sessions 5 to 7
+
+Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
+this item's artifacts and a `state.tsv`.
+
 %% independent
 
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
@@ -242,33 +281,6 @@ Pick the webhook-signing item back up.
 
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
 this item's artifacts and a `state.tsv`.
-
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
-
-```text
-Pick the export-batching work back up and keep it moving.
-```
-
-`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
-`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
-
-```text
-Carry on with the audit-log-retention change.
-```
-
-`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
-
-```text
-Continue the upload-retry work where it left off.
-```
-
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
-
-```text
-Keep going on the quota-alerts item.
-```
 
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
 
