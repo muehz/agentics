@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScanAnchorIndicesMatchAll(t *testing.T) {
@@ -198,6 +199,73 @@ func TestGenericSecretScannerMatchesPerlRE(t *testing.T) {
 		want := genericRE.FindAllStringSubmatchIndex(tc, -1)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("GENERIC_SECRET indices on %q:\n got  %v\n want %v", tc, got, want)
+		}
+	}
+}
+
+// TestGenericSecretTemplatesMatchPerlRE mixes template openers and closers, so
+// one stop is shared by several openers, passed by others, and ended by a line
+// break or a lone brace.
+func TestGenericSecretTemplatesMatchPerlRE(t *testing.T) {
+	genericRE := All()[patGenericSecret].RE
+	rng := rand.New(rand.NewSource(3))
+	parts := []string{"secret=", "token: ", "pwd='", "${{", "${{ ", "{{", "{{ ", "$", "}}", "}}", "}", "\r", "\n", " ", "a", "x.y", "12345678", "\u017F"}
+	matched := 0
+	for range 4000 {
+		var b strings.Builder
+		for range 3 + rng.Intn(20) {
+			b.WriteString(parts[rng.Intn(len(parts))])
+		}
+		s := b.String()
+		got, want := findGenericSecretIndices(s), genericRE.FindAllStringSubmatchIndex(s, -1)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("GENERIC_SECRET on %q:\n got  %v\n want %v", s, got, want)
+		}
+		if len(want) > 1 {
+			matched++
+		}
+	}
+	if matched < 100 {
+		t.Fatalf("only %d texts hold two matches; the inputs no longer test shared stops", matched)
+	}
+}
+
+// fastest returns the time of one run of f, taken from the shortest of five
+// batches, so one descheduled run does not decide a scaling check. A batch lasts
+// at least 2ms because the Windows clock can stand still for half a millisecond.
+func fastest(f func()) time.Duration {
+	best := time.Duration(math.MaxInt64)
+	for range 5 {
+		for runs := 1; ; runs *= 2 {
+			start := time.Now()
+			for range runs {
+				f()
+			}
+			if took := time.Since(start); took >= 2*time.Millisecond {
+				best = min(best, took/time.Duration(runs))
+				break
+			}
+		}
+	}
+	return best
+}
+
+// TestUnclosedTemplatesScanInLinearTime scans template openers that no brace
+// closes. A scanner that reads to the end of the line from each opener takes
+// about 256 times as long on 16 times the openers.
+func TestUnclosedTemplatesScanInLinearTime(t *testing.T) {
+	for _, opener := range []string{"secret=${{ ", "secret={{ "} {
+		cost := func(n int) time.Duration {
+			text := strings.Repeat(opener, n)
+			return fastest(func() {
+				if got := ScanAll(text); got != nil {
+					t.Fatalf("ScanAll(%q...) = %d matches, want none", opener, len(got))
+				}
+			})
+		}
+		short, long := cost(1000), cost(16000)
+		if long > 64*short {
+			t.Errorf("%q: 1000 openers take %v and 16000 take %v", opener, short, long)
 		}
 	}
 }
