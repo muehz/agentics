@@ -978,7 +978,8 @@ interface ProbeCase {
   /**
    * The probe each conversation serves, and its facts. A fact that several
    * probes share is listed for each of them, so finding it anywhere else means
-   * that a probe was given facts of another one.
+   * that a probe was given facts of another one. "Copilot," keeps its comma so
+   * that it doesn't match "Copilot CLI".
    */
   conversations: [probe: number, ...facts: string[]][];
 }
@@ -1342,7 +1343,11 @@ function lateRequirementDefects({ sessions, bankText }: LiveCase): string[] {
   for (const requirement of cachingRequirements) {
     const first = messages.findIndex((message) => requirement.test(message));
     if (first !== 2)
-      defects.push(`${requirement.source} first given in turn ${first + 1}`);
+      defects.push(
+        first === -1
+          ? `${requirement.source} never given`
+          : `${requirement.source} first given in turn ${first + 1}`,
+      );
   }
   return defects;
 }
@@ -1400,6 +1405,15 @@ const cachingCases: [string, LiveCase, string[]][] = [
       "\\binvalidat first given in turn 2",
       "\\b100 ms\\b first given in turn 2",
     ],
+  ],
+  [
+    "whose third turn leaves out the latency target",
+    cachingCase(
+      ...cachingWish,
+      ...cachingPush,
+      ...turn("Redis, 60-second TTL, invalidated on update."),
+    ),
+    ["\\b100 ms\\b never given"],
   ],
   [
     "graded in two cases",
