@@ -1,8 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, watch, type FSWatcher } from "node:fs";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {
+  existsSync,
+  lstatSync,
+  realpathSync,
+  statSync,
+  watch,
+  type FSWatcher,
+} from "node:fs";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -763,6 +769,147 @@ export interface WindowsManagedLauncherOptions {
 const MAX_COMPILE_TIMEOUT_MS = 15_000;
 const MIN_COMPILE_BUDGET_MS = 2_000;
 const ABORT_SETTLE_WAIT_MS = 250;
+const DEFAULT_CACHE_SEGMENTS = ["agentics", "managed-launcher"] as const;
+const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
+
+interface DefaultWindowsCache {
+  readonly base: string;
+  readonly dir: string;
+}
+
+type CachedExecutableState = "valid" | "missing" | "invalid";
+
+function envValue(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+): string | undefined {
+  const wanted = name.toUpperCase();
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined && key.toUpperCase() === wanted) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function canonicalLocalAppDataBase(candidate: string): string | null {
+  if (
+    candidate === "" ||
+    candidate.includes("\0") ||
+    !WINDOWS_DRIVE_PATH.test(candidate)
+  ) {
+    return null;
+  }
+  try {
+    const resolved = realpathSync.native(candidate);
+    if (
+      resolved.includes("\0") ||
+      !WINDOWS_DRIVE_PATH.test(resolved) ||
+      !statSync(resolved).isDirectory()
+    ) {
+      return null;
+    }
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+
+function verifyExistingDefaultSegments(base: string): boolean {
+  let current = base;
+  for (const segment of DEFAULT_CACHE_SEGMENTS) {
+    current = path.win32.join(current, segment);
+    try {
+      const stat = lstatSync(current);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+      return false;
+    }
+  }
+  return true;
+}
+
+function verifyDefaultCachePresent(cache: DefaultWindowsCache): boolean {
+  let current = cache.base;
+  for (const segment of DEFAULT_CACHE_SEGMENTS) {
+    current = path.win32.join(current, segment);
+    try {
+      const stat = lstatSync(current);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    } catch {
+      return false;
+    }
+  }
+  return current === cache.dir;
+}
+
+async function ensureDefaultCacheDir(
+  cache: DefaultWindowsCache,
+): Promise<boolean> {
+  let current = cache.base;
+  for (const segment of DEFAULT_CACHE_SEGMENTS) {
+    current = path.win32.join(current, segment);
+    try {
+      await mkdir(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
+    }
+    try {
+      const stat = lstatSync(current);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    } catch {
+      return false;
+    }
+  }
+  return current === cache.dir;
+}
+
+/**
+ * Resolve the per-user Windows cache root (`%LOCALAPPDATA%\agentics\managed-launcher`,
+ * falling back to `%USERPROFILE%\AppData\Local\agentics\managed-launcher` when
+ * `LOCALAPPDATA` is unset in an allowlisted environment). Never falls back to
+ * `TEMP`/`TMP` so private caller temp directories stay empty after a run.
+ */
+function resolveDefaultWindowsCacheDir(
+  hostEnv: Readonly<Record<string, string | undefined>> = process.env,
+): DefaultWindowsCache | null {
+  const localAppData = envValue(hostEnv, "LOCALAPPDATA");
+  let baseCandidate: string | null = null;
+  if (localAppData !== undefined && localAppData !== "") {
+    baseCandidate = localAppData;
+  } else {
+    const userProfile = envValue(hostEnv, "USERPROFILE");
+    if (
+      userProfile !== undefined &&
+      userProfile !== "" &&
+      !userProfile.includes("\0") &&
+      WINDOWS_DRIVE_PATH.test(userProfile)
+    ) {
+      baseCandidate = path.win32.join(userProfile, "AppData", "Local");
+    }
+  }
+  if (baseCandidate === null) return null;
+  const base = canonicalLocalAppDataBase(baseCandidate);
+  if (base === null || !verifyExistingDefaultSegments(base)) return null;
+  return {
+    base,
+    dir: path.win32.join(base, ...DEFAULT_CACHE_SEGMENTS),
+  };
+}
+
+function inspectCachedExecutable(filePath: string): CachedExecutableState {
+  try {
+    const stat = lstatSync(filePath);
+    return stat.isFile() && !stat.isSymbolicLink() && stat.size > 0
+      ? "valid"
+      : "invalid";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? "missing"
+      : "invalid";
+  }
+}
 
 interface InFlightCompilation {
   promise: Promise<string | null>;
@@ -818,8 +965,8 @@ function startCompilation(
   compiler: string,
   target: string,
   cacheDir: string,
+  defaultCache: DefaultWindowsCache | null,
   systemRoot: string,
-  env: Readonly<Record<string, string>>,
 ): InFlightCompilation {
   let aborted = false;
   let timedOut = false;
@@ -857,6 +1004,19 @@ function startCompilation(
     let cacheable = true;
     let scratch: string | undefined;
     try {
+      if (defaultCache !== null) {
+        const ready = await ensureDefaultCacheDir(defaultCache);
+        if (!ready) {
+          cacheable = false;
+          return null;
+        }
+      } else {
+        await mkdir(cacheDir, { recursive: true });
+      }
+      if (aborted) {
+        cacheable = false;
+        return null;
+      }
       scratch = await mkdtemp(path.join(cacheDir, "agentics-launcher-build-"));
       if (aborted) {
         cacheable = false;
@@ -869,10 +1029,12 @@ function startCompilation(
         cacheable = false;
         return null;
       }
+      // Keep csc.exe scratch files inside our private build directory so the
+      // caller's TEMP/TMP directory is never touched during compilation.
       const compilerEnv: Record<string, string> = {
         SYSTEMROOT: systemRoot,
-        TEMP: env.TEMP ?? cacheDir,
-        TMP: env.TMP ?? cacheDir,
+        TEMP: scratch,
+        TMP: scratch,
       };
       const outcome = await new Promise<{
         code: number | null;
@@ -937,18 +1099,30 @@ function startCompilation(
       if (timedOut || aborted) {
         cacheable = false;
       } else if (outcome.code === 0 && !outcome.error && existsSync(built)) {
-        if (!existsSync(target)) {
-          const pending = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-          try {
-            await rename(built, pending);
-            await rename(pending, target);
-          } catch {
-            await rm(pending, { force: true }).catch(() => {
-              // Best-effort cleanup after a concurrent publisher won the race.
-            });
+        if (defaultCache !== null && !verifyDefaultCachePresent(defaultCache)) {
+          cacheable = false;
+        } else {
+          const existingState = inspectCachedExecutable(target);
+          if (existingState === "missing") {
+            const pending = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+            try {
+              await rename(built, pending);
+              await rename(pending, target);
+            } catch {
+              await rm(pending, { force: true }).catch(() => {
+                // Best-effort cleanup after a concurrent publisher won the race.
+              });
+            }
+          }
+          if (
+            inspectCachedExecutable(target) === "valid" &&
+            (defaultCache === null || verifyDefaultCachePresent(defaultCache))
+          ) {
+            executable = target;
+          } else {
+            cacheable = false;
           }
         }
-        if (existsSync(target)) executable = target;
       }
     } catch {
       // Any host without a usable framework keeps the PowerShell fallback.
@@ -1040,21 +1214,33 @@ async function awaitCompilation(
 /**
  * Asynchronously compile (once per content hash, coalescing concurrent
  * resolutions) and cache the native C# managed-process launcher `.exe` outside
- * any Job Object. Returns `null` when unavailable or when the caller's compile
- * budget/signal expires so the caller falls back cleanly to
- * `powershell.exe -File windows-launcher.ps1`.
+ * any Job Object under `%LOCALAPPDATA%\agentics\managed-launcher` (or
+ * `%USERPROFILE%\AppData\Local\agentics\managed-launcher` when `LOCALAPPDATA`
+ * is unset), keeping caller `TEMP`/`TMP` directories clean. Returns `null` when
+ * unavailable, when no safe per-user cache directory can be resolved, or when
+ * the caller's compile budget/signal expires so the caller falls back cleanly
+ * to `powershell.exe -File windows-launcher.ps1`.
  */
 export async function resolveWindowsManagedLauncher(
   systemRoot: string,
-  env: Readonly<Record<string, string>>,
+  _env: Readonly<Record<string, string>>,
   options: WindowsManagedLauncherOptions = {},
 ): Promise<string | null> {
   if (process.platform !== "win32" || options.signal?.aborted) return null;
-  const cacheDir = options.cacheDir ?? tmpdir();
+  const defaultCache =
+    options.cacheDir === undefined ? resolveDefaultWindowsCacheDir() : null;
+  const cacheDir = options.cacheDir ?? defaultCache?.dir ?? null;
+  if (cacheDir === null) return null;
   const cacheKey = `${systemRoot.toLowerCase()}\0${cacheDir.toLowerCase()}\0${options.cscPath?.toLowerCase() ?? ""}`;
   const cached = compiledLaunchers.get(cacheKey);
   if (cached !== undefined) {
-    if (cached === null || existsSync(cached)) return cached;
+    if (cached === null) return null;
+    if (
+      inspectCachedExecutable(cached) === "valid" &&
+      (defaultCache === null || verifyDefaultCachePresent(defaultCache))
+    ) {
+      return cached;
+    }
     compiledLaunchers.delete(cacheKey);
   }
   const compiler = findCompiler(systemRoot, options.cscPath);
@@ -1071,10 +1257,15 @@ export async function resolveWindowsManagedLauncher(
     .digest("hex")
     .slice(0, 16);
   const target = path.join(cacheDir, `agentics-managed-launcher-${hash}.exe`);
-  if (existsSync(target)) {
-    compiledLaunchers.set(cacheKey, target);
-    return target;
+  const targetState = inspectCachedExecutable(target);
+  if (targetState === "valid") {
+    if (defaultCache === null || verifyDefaultCachePresent(defaultCache)) {
+      compiledLaunchers.set(cacheKey, target);
+      return target;
+    }
+    return null;
   }
+  if (targetState === "invalid") return null;
   const rawTimeout = options.compileTimeoutMs ?? MAX_COMPILE_TIMEOUT_MS;
   const compileBudget = Number.isFinite(rawTimeout)
     ? Math.min(MAX_COMPILE_TIMEOUT_MS, Math.floor(rawTimeout))
@@ -1087,8 +1278,8 @@ export async function resolveWindowsManagedLauncher(
       compiler,
       target,
       cacheDir,
+      defaultCache,
       systemRoot,
-      env,
     );
   }
   return awaitCompilation(entry, compileBudget, options.signal);
