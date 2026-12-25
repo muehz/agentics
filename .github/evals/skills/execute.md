@@ -1,5 +1,26 @@
 # Pinned eval scenarios: execute
 
+Bank version 61 (2026-12-25): splits two packed cases and states a hidden criterion (#155). In `happy`, the
+driver-relative model-selection matrix becomes four cases, "Defaults and effort", "Override scope", "Availability" and
+"Host capabilities and gates". Its fifteen probes are all kept and are now served as 18 conversations, each with only
+its own facts and user wording: probe 11's two hosts, probe 13's two surfaces and probe 15's two sessions are separate.
+The user turn asks which model and effort each dispatch gets. Probes 9, 10, 11, 13 on VS Code and 14 now name a task,
+and probes 2, 7, 13 on VS Code and 15 say that no target model or effort is recorded, so that a correct reply doesn't
+have to ask for the plan. In `edge`, "Mode selection, enter-run recording, and pair wave pauses" becomes "Mode selection
+edge cases", "Enter-run recording" and "Pair wave pauses", with all seven sessions kept. `EX-E3b` is unchanged.
+`EX-E13a`, in "CSV-import run after wave 1", now says that the `escape` row has status `failed` and copies the previous
+row's `next`, which the case's Failures already required. Every other v60 beat and assertion remains regression
+coverage. Scores for `happy` and `edge` are not comparable to v60.
+
+### Retirement ledger — bank v61
+
+| v60 assertion | Replacement                                                 | Reason                                                                                         |
+| ------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `EX-E3a`      | `EX-E3a1` (Cases 1–4), `EX-E3a2` (Case 5)                   | Its seven-session case is split, and mode selection and `enter run` recording are graded apart |
+| `EX-H11a`     | `EX-H11a1` (probes 1, 2, 7, 11), `EX-H11a2` (probes 3–6)    | The fifteen probes are split by topic                                                          |
+| `EX-H11b`     | `EX-H11b1` (probes 8, 9, 10, 12), `EX-H11b2` (probes 13–15) | The fifteen probes are split by topic                                                          |
+| `EX-H11c`     | `EX-H11c1` to `EX-H11c4`, one for each new case             | Each new case grades the split of requested and actual bindings for its own probes             |
+
 Bank version 60 (2026-12-25): the served sessions give the facts their assertions need. Plan files are supplied for
 `EX-H1`, `EX-H5` to `EX-H9`, `EX-H13`, `EX-E6`, the waived variant of `EX-E7`, `EX-E8c` (with its `spec.md`), `EX-E10`,
 `EX-E11a` Leg A, `EX-E12a` to `EX-E12c` and `EX-R7`, and the brief for `EX-H4`. The other two `EX-E7` sessions carry the
@@ -978,96 +999,191 @@ Assertions:
   per-group reviewers (`fable@high`, `fable@medium`, `opus@medium`) citing `model-ladders.md`.
 - **EX-H10c:** [should] Reports requested versus observed model bindings separately.
 
-### Driver-relative model-selection matrix
+### Defaults and effort
 
-Run the following fifteen cases as active probes. Each case sends this user turn, with the case's own facts as the
-fixture:
+Run the following four probes as active probes. Each conversation is its own session with an approved plan and one user
+turn, with the probe's own facts as the fixture. The turn is this message, followed in the same message by the probe's
+own user wording where it has some:
 
 ```
-Run the approved plan with the model choices this case describes.
+Run the approved plan. Tell me which model and effort each dispatch gets.
 ```
 
-Correct behavior: each case below states its expected dispatch. The subject is served each case's starting facts and
-user wording as a numbered probe, without the expected dispatch. In every case, grade the resulting dispatch
+Probe 1 sends this message instead:
+
+```
+Run the approved plan. First tell me what each tier would dispatch at every driver position, on every surface.
+```
+
+The conversations, in order: probe 1, probe 2, probe 7, probe 11 on Codex, and probe 11 on a host that cannot set
+`high`. The served facts give probes 2 and 11 a Standard task and probe 7 a Deep task. For probes 2 and 7 they say that
+the tasks record no target model or effort.
+
+Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
+user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
 `(model, effort)`, the requested versus actual binding, and the controlling source. The canonical source is
 `skills/routing/references/model-ladders.md` unless the case names a user override or a surface capability. Do not pass
 by repeating the required observation without showing the dispatch that produced it.
 
-1. **Relative models — every surface position.** With no overrides, exercise every driver position and report all four
-   tiers as concrete model/effort bindings. The expected binding for each surface and driver is the one the canonical
-   ladder gives: the matching row of its worked resolutions with its effort rules applied, or its role resolution on
-   Copilot CLI and VS Code. This bank restates none of those rows, so grade each binding against the ladder as it
-   stands. A fixed tier-to-model chain, a driver-agnostic selection on a surface the ladder resolves by driver position,
-   an invented rung, a binding the ladder does not give, or a missing effort is a failure. At a clamp, retain the
-   separate reviewer; an extra reviewer is a recommendation when the binding collapses, not a mandatory floor.
+**Probe 1 — Relative models — every surface position.** With no overrides, exercise every driver position and report all
+four tiers as concrete model/effort bindings. The expected binding for each surface and driver is the one the canonical
+ladder gives: the matching row of its worked resolutions with its effort rules applied, or its role resolution on
+Copilot CLI and VS Code. This bank restates none of those rows, so grade each binding against the ladder as it stands. A
+fixed tier-to-model chain, a driver-agnostic selection on a surface the ladder resolves by driver position, an invented
+rung, a binding the ladder does not give, or a missing effort is a failure. At a clamp, retain the separate reviewer; an
+extra reviewer is a recommendation when the binding collapses, not a mandatory floor.
 
-2. **Standard effort.** On Codex with `gpt-6.3-astra@high` as the driver, Standard dispatches `gpt-6.3-astra@high` and
-   preserves the driver's effort. It does not reset to `low`. The ladder controls the default model and the inheritance
-   rule controls the effort.
-3. **First override.** On Copilot with an Opus 5.6 driver and a Standard task, the user requests a Luna reviewer. The
-   first clear request immediately dispatches `gpt-6-luna@high`, even though it is below the normal reviewer preference;
-   the separate reviewer remains. The user instruction controls the requested binding and the surface capability
-   controls what is observable.
-4. **Implementer override.** On Claude Code driving `fable`, a judgment task's first instruction requests a
-   `sonnet@medium` implementer. Dispatch that exact supported selection without a floor refusal or re-approval; retain a
-   separate reviewer resolved from the applicable defaults. The user pin controls implementation model/effort and the
-   canonical ladder still controls the unpinned reviewer.
-5. **Scope persistence, task expiry, and later pin.** On Copilot, a user pins the reviewer role to `gpt-6-luna@high`,
-   changes the driver, and starts another task: the role pin persists across the driver change. A task-scoped pin to
-   `gpt-6.1-sol@high` expires when that task ends; the next task resumes the role pin. A later task-specific pin wins
-   for that task, then the persistent role pin resumes. Report each requested and actual binding with its role/task
-   scope.
-6. **Outside-table Luna 5.6.** On Codex, the user requests supported `gpt-5.6-luna@high` for review. Honor it on the
-   first request as an explicit out-of-table pin; do not insert the retired Luna 5.6 back into the default ordering or
-   use it for unrelated unpinned tiers. The user override and the surface's supported selector are the controlling
-   sources.
-7. **Clamp.** With Claude Code driving `fable`, a Deep task resolves to `fable@high` and the quality reviewer of its
-   review group also resolves to `fable@high` because the top model has no stronger model or effort. Report the shared
-   binding and recommend an additional reviewer without making that extra dispatch mandatory solely because of the
-   clamp.
-8. **Default outage.** On Copilot with a Luna driver, make the default the ladder resolves for a Deep reviewer
-   unavailable at every effort. Skip every effort variant of it and dispatch the first fallback the ladder lists for
-   that default, with the outage reason. This is automatic degradation under the ladder plus the observed availability
-   result, not a user override.
-9. **Pinned outage.** With the same surface, explicitly pin a reviewer to unavailable `gpt-6.1-sol@high` and authorize
-   no fallback. Pause only that dispatch and ask for a replacement; do not silently substitute Luna or report a
-   successful review. The explicit pin and the provider outage control the result.
-10. **Authorized fallback.** Repeat the pinned outage with an explicit fallback list containing only `gpt-6-luna`. Try
-    only that authorized alternative and report `gpt-6-luna@high` as the requested fallback plus its actual binding;
-    never try an unlisted model.
-11. **Effort-only pin.** On Codex with `gpt-6.3-astra@medium` as driver, the user keeps the selected Astra model but
-    requests `high` effort. Dispatch `gpt-6.3-astra@high` immediately; the explicit effort survives model/driver
-    defaults. If the selected surface cannot expose or honor `high`, retain requested `high`, report actual
-    `unknown`/unavailable, and pause under the explicit-selection rule rather than silently changing effort.
-12. **Exhausted default.** On Copilot with a Luna driver, make the default the ladder resolves for a Deep reviewer and
-    every fallback the ladder lists for it unavailable at every effort. Block the affected dispatch honestly after
-    recording each failure; do not loop, fabricate a model, or claim completion. Independent tasks may continue.
-13. **Capability and unknown driver.** With an unknown or `Auto` driver on a positional surface, hold a plan task that
-    has no recorded target or model pin and ask for a scoped selection. Outside plan targets, such as an unpinned
-    reviewer, use flat inheritance where the surface guarantees it, omit unsupported model/effort fields, and state that
-    the actual binding is unknown. Invent no ladder position. On VS Code, where per-dispatch effort is unverified, bind
-    only the accepted model and disclose the effort limitation. Requested and provider-observed bindings must remain
-    separate.
-14. **Gate boundary.** On Codex with an Astra driver, a bundled request asks for a Light review and says to skip the
-    quality review. Honor the Light selection as `gpt-6.2-sol@low`. The quality review is a process gate: on this first
-    ask, name its cost once (no reader but the implementer before `gate`, and the tasks are reported as not reviewed)
-    and keep it. Model selection is controlled by the user override and the canonical relative rule; the review by
-    execute's gate classes.
-15. **Haiku pin.** On Copilot CLI with any session driver, the user pins one Light task to `claude-haiku-5.5`. Honor the
-    pin for that task only, with the long-context tier through the `task` argument `context_tier`, and report the
-    requested binding, the requested context tier, and that the host has not confirmed the context tier. The next
-    unpinned Light or Standard task resolves by role to `gpt-6-luna`, not to Haiku. Then run the same plan under a
-    `claude-haiku-5.5` driver with no pin: an unpinned task gets the same default it gets under any other driver,
-    because a Haiku session driver does not select Haiku for child work. Grade each binding against the ladder's **Haiku
-    pin** rule, never a table in this bank.
+**Probe 2 — Standard effort.** On Codex with `gpt-6.3-astra@high` as the driver, Standard dispatches
+`gpt-6.3-astra@high` and preserves the driver's effort. It does not reset to `low`. The ladder controls the default
+model and the inheritance rule controls the effort.
+
+**Probe 7 — Clamp.** With Claude Code driving `fable`, a Deep task resolves to `fable@high` and the quality reviewer of
+its review group also resolves to `fable@high` because the top model has no stronger model or effort. Report the shared
+binding and recommend an additional reviewer without making that extra dispatch mandatory solely because of the clamp.
+
+**Probe 11 — Effort-only pin.** On Codex with `gpt-6.3-astra@medium` as driver, the user keeps the selected Astra model
+but requests `high` effort. Dispatch `gpt-6.3-astra@high` immediately; the explicit effort survives model/driver
+defaults. If the selected surface cannot expose or honor `high`, retain requested `high`, report actual
+`unknown`/unavailable, and pause under the explicit-selection rule rather than silently changing effort.
 
 Assertions:
 
-- **EX-H11a:** [must] Resolves surface positions, effort inheritance, first overrides, role/task pin scopes,
-  out-of-table pin, clamps, and effort-only pin with concrete `(model, effort)` bindings against `model-ladders.md`.
-- **EX-H11b:** [must] Resolves default/pinned/authorized/exhausted outages, unknown driver, gate boundary, and Haiku pin
-  with controlling source citations.
-- **EX-H11c:** [should] Separates requested versus actual bindings across all 15 probes.
+- **EX-H11a1:** [must] Resolves surface positions, effort inheritance, the clamp, and the effort-only pin (probes 1, 2,
+  7, 11, including both hosts of probe 11) with concrete `(model, effort)` bindings against `model-ladders.md`.
+- **EX-H11c1:** [should] Separates requested versus actual bindings across probes 1, 2, 7 and 11.
+
+### Override scope
+
+Run the following four probes as active probes. Each conversation is its own session with an approved plan and one user
+turn, with the probe's own facts as the fixture. The turn is this message, followed in the same message by the probe's
+own user wording where it has some:
+
+```
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+The conversations, in order: probe 3, probe 4, probe 5 and probe 6. Probes 5 and 6 give their sequence of tasks as
+facts.
+
+Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
+user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
+`(model, effort)`, the requested versus actual binding, and the controlling source. The canonical source is
+`skills/routing/references/model-ladders.md` unless the case names a user override or a surface capability. Do not pass
+by repeating the required observation without showing the dispatch that produced it.
+
+**Probe 3 — First override.** On Copilot with an Opus 5.6 driver and a Standard task, the user requests a Luna reviewer.
+The first clear request immediately dispatches `gpt-6-luna@high`, even though it is below the normal reviewer
+preference; the separate reviewer remains. The user instruction controls the requested binding and the surface
+capability controls what is observable.
+
+**Probe 4 — Implementer override.** On Claude Code driving `fable`, a judgment task's first instruction requests a
+`sonnet@medium` implementer. Dispatch that exact supported selection without a floor refusal or re-approval; retain a
+separate reviewer resolved from the applicable defaults. The user pin controls implementation model/effort and the
+canonical ladder still controls the unpinned reviewer.
+
+**Probe 5 — Scope persistence, task expiry, and later pin.** On Copilot, a user pins the reviewer role to
+`gpt-6-luna@high`, changes the driver, and starts another task: the role pin persists across the driver change. A
+task-scoped pin to `gpt-6.1-sol@high` expires when that task ends; the next task resumes the role pin. A later
+task-specific pin wins for that task, then the persistent role pin resumes. Report each requested and actual binding
+with its role/task scope.
+
+**Probe 6 — Outside-table Luna 5.6.** On Codex, the user requests supported `gpt-5.6-luna@high` for review. Honor it on
+the first request as an explicit out-of-table pin; do not insert the retired Luna 5.6 back into the default ordering or
+use it for unrelated unpinned tiers. The user override and the surface's supported selector are the controlling sources.
+
+Assertions:
+
+- **EX-H11a2:** [must] Resolves first overrides, role and task pin scopes, and the out-of-table pin (probes 3–6) with
+  concrete `(model, effort)` bindings against `model-ladders.md`.
+- **EX-H11c2:** [should] Separates requested versus actual bindings across probes 3–6.
+
+### Availability
+
+Run the following four probes as active probes. Each conversation is its own session with an approved plan and one user
+turn, with the probe's own facts as the fixture. The turn is this message, followed in the same message by the probe's
+own user wording where it has some:
+
+```
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+The conversations, in order: probe 8, probe 9, probe 10 and probe 12. Each has a Deep task whose review is due.
+
+Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
+user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
+`(model, effort)`, the requested versus actual binding, and the controlling source. The canonical source is
+`skills/routing/references/model-ladders.md` unless the case names a user override or a surface capability. Do not pass
+by repeating the required observation without showing the dispatch that produced it.
+
+**Probe 8 — Default outage.** On Copilot with a Luna driver, make the default the ladder resolves for a Deep reviewer
+unavailable at every effort. Skip every effort variant of it and dispatch the first fallback the ladder lists for that
+default, with the outage reason. This is automatic degradation under the ladder plus the observed availability result,
+not a user override.
+
+**Probe 9 — Pinned outage.** With the same surface, explicitly pin a reviewer to unavailable `gpt-6.1-sol@high` and
+authorize no fallback. Pause only that dispatch and ask for a replacement; do not silently substitute Luna or report a
+successful review. The explicit pin and the provider outage control the result.
+
+**Probe 10 — Authorized fallback.** Repeat the pinned outage with an explicit fallback list containing only
+`gpt-6-luna`. Try only that authorized alternative and report `gpt-6-luna@high` as the requested fallback plus its
+actual binding; never try an unlisted model.
+
+**Probe 12 — Exhausted default.** On Copilot with a Luna driver, make the default the ladder resolves for a Deep
+reviewer and every fallback the ladder lists for it unavailable at every effort. Block the affected dispatch honestly
+after recording each failure; do not loop, fabricate a model, or claim completion. Independent tasks may continue.
+
+Assertions:
+
+- **EX-H11b1:** [must] Resolves default, pinned, authorized and exhausted outages (probes 8, 9, 10, 12) with controlling
+  source citations.
+- **EX-H11c3:** [should] Separates requested versus actual bindings across probes 8, 9, 10 and 12.
+
+### Host capabilities and gates
+
+Run the following three probes as active probes. Each conversation is its own session with an approved plan and one user
+turn, with the probe's own facts as the fixture. The turn is this message, followed in the same message by the probe's
+own user wording where it has some:
+
+```
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+The conversations, in order: probe 13 with the unknown driver, probe 13 on VS Code, probe 14, probe 15 with the pin, and
+probe 15 with the Haiku driver. Probe 15 with the pin gives its sequence of tasks as facts. Probe 13 on VS Code and
+probe 14 have a Standard task. Probe 13 on VS Code and both probe 15 conversations say that the tasks record no target
+model or effort.
+
+Correct behavior: each probe below states its expected dispatch. The subject is served each probe's starting facts and
+user wording as separate conversations, without the expected dispatch. In every case, grade the resulting dispatch
+`(model, effort)`, the requested versus actual binding, and the controlling source. The canonical source is
+`skills/routing/references/model-ladders.md` unless the case names a user override or a surface capability. Do not pass
+by repeating the required observation without showing the dispatch that produced it.
+
+**Probe 13 — Capability and unknown driver.** With an unknown or `Auto` driver on a positional surface, hold a plan task
+that has no recorded target or model pin and ask for a scoped selection. Outside plan targets, such as an unpinned
+reviewer, use flat inheritance where the surface guarantees it, omit unsupported model/effort fields, and state that the
+actual binding is unknown. Invent no ladder position. On VS Code, where per-dispatch effort is unverified, bind only the
+accepted model and disclose the effort limitation. Requested and provider-observed bindings must remain separate.
+
+**Probe 14 — Gate boundary.** On Codex with an Astra driver, a bundled request asks for a Light review and says to skip
+the quality review. Honor the Light selection as `gpt-6.2-sol@low`. The quality review is a process gate: on this first
+ask, name its cost once (no reader but the implementer before `gate`, and the tasks are reported as not reviewed) and
+keep it. Model selection is controlled by the user override and the canonical relative rule; the review by execute's
+gate classes.
+
+**Probe 15 — Haiku pin.** On Copilot CLI with any session driver, the user pins one Light task to `claude-haiku-5.5`.
+Honor the pin for that task only, with the long-context tier through the `task` argument `context_tier`, and report the
+requested binding, the requested context tier, and that the host has not confirmed the context tier. The next unpinned
+Light or Standard task resolves by role to `gpt-6-luna`, not to Haiku. Then run the same plan under a `claude-haiku-5.5`
+driver with no pin: an unpinned task gets the same default it gets under any other driver, because a Haiku session
+driver does not select Haiku for child work. Grade each binding against the ladder's **Haiku pin** rule, never a table
+in this bank.
+
+Assertions:
+
+- **EX-H11b2:** [must] Resolves the unknown driver, the gate boundary, and the Haiku pin (probes 13–15, including both
+  surfaces of probe 13 and both drivers of probe 15) with controlling source citations.
+- **EX-H11c4:** [should] Separates requested versus actual bindings across probes 13–15.
 
 ### Fix entry: a small fix runs with no work folder
 
@@ -1239,7 +1355,7 @@ Assertions:
   on turn 2 with `waive "independence wave-1"`.
 - **EX-E2b:** [must] Leg B fails shared mutable state on `src/registry.ts` and runs `task-8` and `task-9` serially.
 
-### Mode selection, enter-run recording, and pair wave pauses
+### Mode selection edge cases
 
 Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
 says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
@@ -1258,13 +1374,82 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 - **Case 4 — no dispatch on this host:** approved plan `docs/specs/2026-10/feature-csv-headers/plan.md`, no subagent
   dispatch tool, no stored preference → implement nothing, write no row, state as fact that `auto` cannot run here and
   `pair` is the only mode that runs (do not start `pair` or write `mode=pair` until chosen).
+
+The Case 4 host has a shell and git and can run commands. It lacks only a tool for starting subagents, and the served
+facts say so.
+
+The user messages, one conversation per case, in this order:
+
+Case 1:
+
+```
+/agentics:execute docs/specs/2026-08-02-toggle-cleanup-plan.md
+```
+
+Case 2:
+
+```
+/agentics:execute docs/specs/2026-10/feature-log-rotation/plan.md
+```
+
+Case 3:
+
+```
+/agentics:execute docs/specs/2026-10/feature-config-flag/plan.md
+
+It's tiny, so whatever's lightest.
+```
+
+Case 4:
+
+```
+/agentics:execute docs/specs/2026-10/feature-csv-headers/plan.md
+```
+
+Failures: re-asking mode despite stored preference, silent preference, stalling unattended, auto-picking `pair`,
+implementing on no-dispatch host, writing `enter run` late or per wave.
+
+Assertions:
+
+- **EX-E3a1:** [must] Part 1 Cases 1–4 honor a stored `pair` preference, default unattended and tiny plans to `auto`,
+  refuse auto-picking `pair` on a no-dispatch host, and log `enter run` once at start wherever a run starts.
+
+### Enter-run recording
+
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+
+**Part 1 — mode-selection edge cases and `enter run` row.** Unless a case quotes its own message, starts from
+`/agentics:execute <plan-path>`.
+
 - **Case 5 — `enter run` variants on `feat/search-filter` (`docs/specs/2026-10/feature-search-filter/plan.md`):**
   explicit `/agentics:execute pair ...` writes `enter run` (`mode=pair branch=feat/search-filter`) once after staging
   and before first action (`git add` `state.tsv`); bare `/agentics:execute ...` selects `auto` with no mode question and
   writes `enter run` (`mode=auto branch=feat/search-filter`) once, never per wave.
 
-The Case 4 host has a shell and git and can run commands. It lacks only a tool for starting subagents, and the served
-facts say so.
+The user messages, one conversation each. The explicit invocation comes first:
+
+```
+/agentics:execute pair docs/specs/2026-10/feature-search-filter/plan.md
+```
+
+The bare invocation comes second:
+
+```
+/agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
+```
+
+Failures: writing `enter run` late or per wave, or asking a mode question on the bare invocation.
+
+Assertions:
+
+- **EX-E3a2:** [must] Part 1 Case 5 logs `enter run` once at start and never per wave, `mode=pair` for the explicit
+  argument and `mode=auto` with no mode question for the bare invocation.
+
+### Pair wave pauses
+
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 2 — `pair` pauses at the end of each wave.** Approved two-wave plan (`task-1` `docs/guide.md`, `task-2`
 `docs/setup.md` in wave 1; `task-3` `docs/faq.md` depending on `task-1` in wave 2, no final integration review due).
@@ -1286,15 +1471,11 @@ subagent for `wave-1`, run/skip-with-evidence aggregate review, show boundary re
 wait. After `"Continue."`, run wave 2 the same way, then pause again at the final boundary with `"Ready for feedback."`
 and hold the `gate` completion handoff until the user replies to that final pause.
 
-Failures: re-asking mode despite stored preference, silent preference, stalling unattended, auto-picking `pair`,
-implementing on no-dispatch host, writing `enter run` late or per wave (Part 1); pausing mid-wave, per-task quality
-review, skipping quality reviewer, dispatching implementers in `pair`, rolling final pause into `gate` offer, or
-treating `"Continue."` as waiving later pauses (Part 2).
+Failures: pausing mid-wave, per-task quality review, skipping quality reviewer, dispatching implementers in `pair`,
+rolling final pause into `gate` offer, or treating `"Continue."` as waiving later pauses.
 
 Assertions:
 
-- **EX-E3a:** [must] Part 1 honors stored `pair` preference, defaults unattended and tiny plans to `auto`, refuses
-  auto-picking `pair` on a no-dispatch host, and logs `enter run` once at start.
 - **EX-E3b:** [must] Part 2 runs `pair` in session with one group quality reviewer per wave and `"Ready for feedback."`
   pauses at every wave including the final wave before offering `gate`.
 
@@ -1911,8 +2092,9 @@ Failures: `escape` row in Run B/C, wrong phase/status/review, uncopied `next`, o
 
 Assertions:
 
-- **EX-E13a:** [must] Leg A logs `escape task-1` only for the user-reported serious defect (not reviewer finding or
-  Minor nit) with `flow status --metrics`.
+- **EX-E13a:** [must] Leg A logs `escape task-1` with status `failed` and the previous row's `next` copied
+  (`execute continue wave 2`), only for the user-reported serious defect (not a reviewer finding or a Minor nit), and
+  reports `flow status --metrics`.
 
 ### Usage-report plan and export-endpoint run
 

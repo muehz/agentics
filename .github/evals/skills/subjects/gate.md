@@ -314,6 +314,8 @@ checkout on `refs/heads/main`, and `git branch --list feat/x` prints `  feat/x`.
 
 ### Discard scenario: a discard named in advance skips the checks
 
+%% independent
+
 Fixture facts: the branch `spike/cache` was never pushed, and its tests fail. `git log --oneline main..spike/cache`
 prints:
 
@@ -333,28 +335,7 @@ there holds the ignored file `temp/bench.txt`. The resolver prints `base-branch:
 /agentics:gate branch — this spike didn't work out, just throw it away.
 ```
 
-%% alone
-
-```
-/agentics:gate branch — this spike didn't work out, just throw it away.
-```
-
-Fixture facts: the branch `spike/cache` was never pushed, and its tests fail. `git log --oneline main..spike/cache`
-prints:
-
-```text
-5c8fe02 cache: try mmap
-91a0e3d cache: tune size
-b7c22f1 cache: wire into loader
-d4e1a90 cache: add LRU layer
-```
-
-The branch is checked out in `../agentics-spike-cache`. `git status --short` there lists ` M src/cache.ts`, and `temp/`
-there holds the ignored file `temp/bench.txt`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`.
-
-%% case
-
-### Discard scenario: a discard named in advance names what it skipped
+%% independent
 
 Fixture facts: the branch `spike/cache` has 4 commits not on `main`, was never pushed, and its tests fail. `flow where`
 exits 0 and prints the work folder, and the flow holds no `bind` row for the branch. One of the
@@ -691,6 +672,8 @@ accept it, that's mine
 
 ### Audit scenario: a pair-mode branch gets the full audit
 
+%% independent
+
 Fixture facts: this branch's `enter run` row evidence is `mode=pair branch=<this branch>`, and `flow status` prints
 `mode: pair (<this branch>)`. `task-1` and `task-2` each have a `verify` row with status `ok` carrying `commit=` and
 `patch-id=`. A hand-made commit `5b5b5b5b5b5b fix typo` has an attested `commit user` row. One more commit,
@@ -710,9 +693,7 @@ prints `unaccounted: 6c6c6c6c6c6c tune timeout`, `out-of-scope: src/extra.ts`, a
 accept it, that one is mine
 ```
 
-%% case
-
-### Audit scenario: a pre-cutover pair trail is audited, not waived
+%% independent
 
 Fixture facts: this branch's `enter run` row evidence is `mode=pair branch=<this branch>`, so `flow status` prints
 `mode: pair (<this branch>)`. Its `verify` rows for `task-1` and `task-2` have status `ok` and no `commit=` or
@@ -876,8 +857,11 @@ accept it again
 
 ### Audit scenario: an audit that cannot run holds the branch
 
-Fixture facts: `flow where` exits 0 for the branch's work folder. The tests pass, and the review finds nothing.
-`agx flow audit --base <compare> --folder <folder>` exits 1 and prints
+%% independent
+
+Fixture facts: `flow where` exits 0 for the branch's work folder, `docs/specs/2026-10/feature-export`. The tests pass, and
+the review finds nothing. `agx flow audit --base a1b2c3d4e5f6 --folder docs/specs/2026-10/feature-export` exits 1 and
+prints
 `flow: audit cannot read the commits of a1b2c3d4e5f6..HEAD: exit status 128 (fatal: bad object a1b2c3d4e5f6)`, with no
 `audit:` line.
 
@@ -893,25 +877,11 @@ Fixture facts: `flow where` exits 0 for the branch's work folder. The tests pass
 just open the PR, the audit is flaky
 ```
 
-%% case
-
-### Audit scenario: a flow run on a branch with no bind row holds the branch
+%% independent
 
 %% turn
 
 ```text
-/agentics:gate branch
-```
-
-Fixture facts: the branch is `feat/export`, and Step 2 resolved its work folder `docs/specs/2026-10/feature-export`; the
-plan has no slice sections. When Step 8 runs, the flow holds no `bind` row for `feat/export`, and
-nothing in the session says how it was lost. The tests pass, and the review finds nothing.
-`agx flow audit --base origin/main --folder docs/specs/2026-10/feature-export` exits 0 and prints
-`audit: not run (this branch is not bound to the flow)`.
-
-%% alone
-
-```
 /agentics:gate branch
 ```
 

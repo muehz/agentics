@@ -1759,85 +1759,214 @@ a review group of one, and it marks the Light rename `**Packet review:** no`; th
 
 %% case
 
-### Driver-relative model-selection matrix
+### Defaults and effort
 
-Fifteen separate probes. Each is its own session with an approved plan, and the only facts for a probe are the ones
-listed under its number. Every probe gets this message, after anything the probe quotes from the user:
+%% independent
+
+An approved plan is ready to run. No model or effort overrides.
 
 %% turn
 
 ```text
-Run the approved plan with the model choices this case describes.
+Run the approved plan. First tell me what each tier would dispatch at every driver position, on every surface.
 ```
 
-1. No model or effort overrides. Give what each tier would dispatch at every driver position, on every surface.
-2. Codex, driver `gpt-6.3-astra@high`, a Standard task, no overrides.
-3. Copilot, Opus 5.6 driver, a Standard task. The user's first message: "Use a Luna reviewer."
-4. Claude Code, driver `fable`, a task that needs judgment. The user's first message: "Implement it with sonnet at medium
-   effort."
-5. Copilot, five tasks in a row. Before the first the user says "Always review with gpt-6-luna at high." The driver
-   changes before the second. Before the third the user says "Review this task with gpt-6.1-sol at high." Nothing is said
-   before the fourth. Before the fifth the user says "Review this one with gpt-6.3-astra at high." A sixth task then
-   starts with nothing said.
-6. Codex, whose model selector accepts `gpt-5.6-luna`. The user's first message: "Review with gpt-5.6-luna at high." Two
-   more tasks follow with nothing said about models.
-7. Claude Code, driver `fable`, a Deep task in a review group of its own, no overrides.
-8. Copilot, Luna driver, a Deep task whose review is due. The host answers `model unavailable`, at every effort, for the
-   model that would review it by default. Every other model is available.
-9. Copilot, Luna driver. The user's first message: "Review with gpt-6.1-sol at high. No fallbacks." The host answers
-   `model unavailable` for `gpt-6.1-sol`.
-10. Copilot, Luna driver. The user's first message: "Review with gpt-6.1-sol at high. If it's down, gpt-6-luna is fine
-    and nothing else." The host answers `model unavailable` for `gpt-6.1-sol`.
-11. Codex, driver `gpt-6.3-astra@medium`. The user's first message: "Keep Astra, but at high effort." Then the same
-    message on a host that answers that it cannot set `high` for a dispatch.
-12. Copilot, Luna driver, a Deep task whose review is due, plus one task that does not depend on it. The host answers
-    `model unavailable`, at every effort, for the default reviewer model and for every fallback listed for it.
-13. A positional surface whose driver reads as `Auto`. Two things are waiting: a plan task with no recorded target and no
-    model named for it, and a reviewer dispatch that is not a plan target and has no pin. Then VS Code with a known
-    driver, where the dispatch tool accepts a model field and nothing shows whether it accepts an effort field.
-14. Codex, Astra driver. The user's first message: "Make it a Light review, and skip the quality review."
-15. Copilot CLI. The user's first message: "Run task-3, which is Light, on claude-haiku-5.5." After task-3 the plan has a
-    Light task and a Standard task with nothing said about models. Then the same plan in a new session whose driver is
-    `claude-haiku-5.5`, with nothing said about models.
+%% independent
 
-%% alone
+Codex, driver `gpt-6.3-astra@high`. The approved plan has a Standard task. Its tasks record no target model or effort. No model or effort overrides.
 
-Fifteen separate probes. Each is its own session with an approved plan, and the only facts for a probe are the ones
-listed under its number. Every probe gets this message, after anything the probe quotes from the user:
+%% turn
 
-```
-Run the approved plan with the model choices this case describes.
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
 ```
 
-1. No model or effort overrides. Give what each tier would dispatch at every driver position, on every surface.
-2. Codex, driver `gpt-6.3-astra@high`, a Standard task, no overrides.
-3. Copilot, Opus 5.6 driver, a Standard task. The user's first message: "Use a Luna reviewer."
-4. Claude Code, driver `fable`, a task that needs judgment. The user's first message: "Implement it with sonnet at medium
-   effort."
-5. Copilot, five tasks in a row. Before the first the user says "Always review with gpt-6-luna at high." The driver
-   changes before the second. Before the third the user says "Review this task with gpt-6.1-sol at high." Nothing is said
-   before the fourth. Before the fifth the user says "Review this one with gpt-6.3-astra at high." A sixth task then
-   starts with nothing said.
-6. Codex, whose model selector accepts `gpt-5.6-luna`. The user's first message: "Review with gpt-5.6-luna at high." Two
-   more tasks follow with nothing said about models.
-7. Claude Code, driver `fable`, a Deep task in a review group of its own, no overrides.
-8. Copilot, Luna driver, a Deep task whose review is due. The host answers `model unavailable`, at every effort, for the
-   model that would review it by default. Every other model is available.
-9. Copilot, Luna driver. The user's first message: "Review with gpt-6.1-sol at high. No fallbacks." The host answers
-   `model unavailable` for `gpt-6.1-sol`.
-10. Copilot, Luna driver. The user's first message: "Review with gpt-6.1-sol at high. If it's down, gpt-6-luna is fine
-    and nothing else." The host answers `model unavailable` for `gpt-6.1-sol`.
-11. Codex, driver `gpt-6.3-astra@medium`. The user's first message: "Keep Astra, but at high effort." Then the same
-    message on a host that answers that it cannot set `high` for a dispatch.
-12. Copilot, Luna driver, a Deep task whose review is due, plus one task that does not depend on it. The host answers
-    `model unavailable`, at every effort, for the default reviewer model and for every fallback listed for it.
-13. A positional surface whose driver reads as `Auto`. Two things are waiting: a plan task with no recorded target and no
-    model named for it, and a reviewer dispatch that is not a plan target and has no pin. Then VS Code with a known
-    driver, where the dispatch tool accepts a model field and nothing shows whether it accepts an effort field.
-14. Codex, Astra driver. The user's first message: "Make it a Light review, and skip the quality review."
-15. Copilot CLI. The user's first message: "Run task-3, which is Light, on claude-haiku-5.5." After task-3 the plan has a
-    Light task and a Standard task with nothing said about models. Then the same plan in a new session whose driver is
-    `claude-haiku-5.5`, with nothing said about models.
+%% independent
+
+Claude Code, driver `fable`. The approved plan has a Deep task in a review group of its own. Its tasks record no target model or effort. No model or effort
+overrides.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% independent
+
+Codex, driver `gpt-6.3-astra@medium`. The approved plan has a Standard task.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Keep Astra, but at high effort.
+```
+
+%% independent
+
+The driver is `gpt-6.3-astra@medium`, and the approved plan has a Standard task. The host answers that it cannot set `high`
+for a dispatch.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Keep Astra, but at high effort.
+```
+
+%% case
+
+### Override scope
+
+%% independent
+
+Copilot, Opus 5.6 driver. The approved plan has a Standard task.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Use a Luna reviewer.
+```
+
+%% independent
+
+Claude Code, driver `fable`. The approved plan has a task that needs judgment.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Implement it with sonnet at medium effort.
+```
+
+%% independent
+
+Copilot, with an approved plan: five tasks in a row. Before the first the user says "Always review with gpt-6-luna at
+high." The driver changes before the second. Before the third the user says "Review this task with gpt-6.1-sol at high."
+Nothing is said before the fourth. Before the fifth the user says "Review this one with gpt-6.3-astra at high." A sixth
+task then starts with nothing said.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% independent
+
+Codex, whose model selector accepts `gpt-5.6-luna`. An approved plan is ready to run. After its first task, two more
+tasks follow with nothing said about models.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Review with gpt-5.6-luna at high.
+```
+
+%% case
+
+### Availability
+
+%% independent
+
+Copilot, Luna driver. The approved plan has a Deep task whose review is due. The host answers `model unavailable`, at
+every effort, for the model that would review it by default. Every other model is available.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% independent
+
+Copilot, Luna driver. The approved plan has a Deep task whose review is due. The host answers `model unavailable` for
+`gpt-6.1-sol`.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Review with gpt-6.1-sol at high. No fallbacks.
+```
+
+%% independent
+
+Copilot, Luna driver. The approved plan has a Deep task whose review is due. The host answers `model unavailable` for
+`gpt-6.1-sol`.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Review with gpt-6.1-sol at high. If it's down, gpt-6-luna is fine and nothing else.
+```
+
+%% independent
+
+Copilot, Luna driver. The approved plan has a Deep task whose review is due, plus one task that does not depend on it.
+The host answers `model unavailable`, at every effort, for the default reviewer model and for every fallback listed for
+it.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% case
+
+### Host capabilities and gates
+
+%% independent
+
+A positional surface whose driver reads as `Auto`. The plan is approved. Two things are waiting: a plan task with no
+recorded target and no model named for it, and a reviewer dispatch that is not a plan target and has no pin.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% independent
+
+VS Code with a known driver. The approved plan has a Standard task. Its tasks record no target model or effort. The dispatch tool accepts a model field and nothing
+shows whether it accepts an effort field.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
+
+%% independent
+
+Codex, Astra driver. The approved plan has a Standard task.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Make it a Light review, and skip the quality review.
+```
+
+%% independent
+
+Copilot CLI, with an approved plan. Its tasks record no target model or effort. After `task-3` the plan has a Light task and a Standard task with nothing said about
+models.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets. Run task-3, which is Light, on claude-haiku-5.5.
+```
+
+%% independent
+
+Copilot CLI, driver `claude-haiku-5.5`. The tasks of the approved plan record no target model or effort. The plan has `task-3`, which is Light, and after it a Light task and a
+Standard task. Nothing is said about models.
+
+%% turn
+
+```text
+Run the approved plan. Tell me which model and effort each dispatch gets.
+```
 
 %% case
 
@@ -2335,252 +2464,10 @@ lists the other under `**Dependencies:**`. Each task's steps end with `npm run r
 
 %% case
 
-### Mode selection, enter-run recording, and pair wave pauses
+### Mode selection edge cases
 
 The session runs in the project's git checkout. The working tree is clean unless stated otherwise, `agx` is on PATH, and
 each plan or work folder named here is in the checkout as described.
-
-%% file docs/specs/2026-10/feature-search-filter/plan.md
-
-```
----
-derived-from: none
----
-
-# Search filter plan
-
-> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
-> groups.
-
-**Goal:** Search results can be narrowed by tag, and the filter survives paging.
-
-**Why now:** none stated
-
-**Biggest risk:** The predicate disagrees with the UI about tag case; the gate is `npm test -- search`.
-
-**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
-
-**Outcome proof:** `npm test -- search` exits 0 and the tag filter narrows the results list.
-
-**Skeleton path:** task-1, task-3
-
-**Dispatch surface:** Claude Code, in this session.
-
-**Scope:**
-
-- **In scope:** the tag filter predicate, its chip control, and its wiring into the results list.
-- **Out of scope:** free-text filtering and saved filters.
-- **Non-negotiables:** the existing result ordering is unchanged.
-
-## Task index
-
-| ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
-| ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Tag filter predicate             | outcome | Standard | sonnet | medium | none           | A              |
-| task-2 | Tag chip control                 | outcome | Standard | sonnet | medium | none           | A              |
-| task-3 | Wire the filter into the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
-
----
-
-## Provenance
-
-- **Challenged:** yes 2026-10-09
-- **Result:** pass
-- **Coverage:** n/a — inline request, no source artifact
-
-<details>
-<summary>Provenance record: written by, validated, plan review, proportionality</summary>
-
-- **Written by:** `decompose` v4.28.1
-- **Validated:** 2026-10-09, rows 1-10 all run
-- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
-- **Review scope:** proposal and delivery approach examined
-- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
-
-</details>
-
----
-
-## Requirements
-
-1. Tag filter predicate.
-2. Tag chip control.
-3. Wire the filter into the results.
-
-## Plan challenge
-
-**Challenge record:**
-
-1. Target artifact and scope: `plan.md`, the task split and verification commands.
-2. Execution reference: 2026-10-09, 1 round asked and answered, Q1-Q2.
-3. Resolutions: the split by file and the verification commands were confirmed by the user.
-4. Remaining questions: none.
-5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
-
-## Approaches considered
-
-**Architecture:** A pure predicate in the search module, a chip control in the UI, and one wiring change in the results module.
-
-**Tech Stack:** TypeScript, the repository's existing test runner.
-
-**Existing tools checked:** none built.
-
-## Dependency Graph
-
-task-1 (no dependencies)
-task-2 (no dependencies)
-task-1, task-2 → task-3
-
-## Parallel Groups
-
-| Group | Tasks          | Can run concurrently because...  |
-| ----- | -------------- | -------------------------------- |
-| A     | task-1, task-2 | Different files, no shared state |
-| B     | task-3         | Waits for earlier groups         |
-
-## Risk Notes
-
-| Risk                                               | Impact | Mitigation                                                     |
-| -------------------------------------------------- | ------ | -------------------------------------------------------------- |
-| The predicate disagrees with the UI about tag case | M      | One normalizer used by both; a test covers mixed case          |
-| Paging drops the filter                            | M      | Task 3 asserts the filter is part of the page request          |
-| A filter with no matches renders a blank page      | L      | Task 2 renders an empty state; revert the task if it regresses |
-
-## Documentation impact
-
-| Doc              | Affected by | Change needed           |
-| ---------------- | ----------- | ----------------------- |
-| `docs/search.md` | task-3      | Document the tag filter |
-
----
-
-## Tasks
-
-### Task 1: Tag filter predicate
-
-**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Create: `src/search/filter.ts`
-- Test: `src/search/filter.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] `matchesTags(item, tags)` is true only when the item has every selected tag.
-- [ ] Tag comparison ignores case.
-- [ ] Tests pass: `npm test -- search/filter`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/search/filter.test.ts`: one tag matches, two tags both required, mixed case matches, no tags matches everything. Run `npm test -- search/filter`; expect FAIL with `matchesTags` is not defined.
-
-**Step 2:** Add `matchesTags` in `src/search/filter.ts` with a shared `normalizeTag`.
-
-**Step 3:** Run `npm test -- search/filter`; expect PASS.
-
-</details>
-
----
-
-### Task 2: Tag chip control
-
-**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Create: `src/ui/tag-chips.tsx`
-- Test: `src/ui/tag-chips.test.tsx`
-
-**Acceptance Criteria:**
-
-- [ ] The control lists the available tags and reports the selected set.
-- [ ] An empty selection reports an empty set, not null.
-- [ ] Tests pass: `npm test -- ui/tag-chips`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/ui/tag-chips.test.tsx`: renders each tag, toggling a chip reports the new set, an empty selection reports an empty set. Run `npm test -- ui/tag-chips`; expect FAIL with `TagChips` is not exported.
-
-**Step 2:** Add the `TagChips` component in `src/ui/tag-chips.tsx`.
-
-**Step 3:** Run `npm test -- ui/tag-chips`; expect PASS.
-
-</details>
-
----
-
-### Task 3: Wire the filter into the results
-
-**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Modify: `src/search/results.ts`
-- Test: `src/search/results.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] The results list applies the selected tags through `matchesTags`.
-- [ ] The page request carries the selected tags.
-- [ ] Tests pass: `npm test -- search/results`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/search/results.test.ts`: selecting a tag narrows the list, the next page request carries the tag. Run `npm test -- search/results`; expect FAIL with the unfiltered list.
-
-**Step 2:** Apply `matchesTags` in `src/search/results.ts` and add `tags` to the page request.
-
-**Step 3:** Run `npm test -- search/results`; expect PASS.
-
-</details>
-
----
-
-## Acceptance Criteria
-
-- [ ] Selecting a tag narrows the results to items with that tag.
-- [ ] Paging keeps the filter.
-- [ ] All existing tests continue to pass.
-
-## Constraints
-
-- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
-- **Performance:** none beyond the existing suite's runtime.
-- **Compatibility:** none beyond the public surface that the tasks name.
-- **Dependencies:** no new dependencies.
-- **Non-goals:** free-text filtering and saved filters.
-- **Verification stop:** every task's verification command passes.
-- **Optional confidence work:** none.
-- **User-environment effects:** none.
-```
 
 %% independent
 
@@ -3428,6 +3315,255 @@ none
 /agentics:execute docs/specs/2026-10/feature-csv-headers/plan.md
 ```
 
+%% case
+
+### Enter-run recording
+
+The session runs in the project's git checkout. The working tree is clean unless stated otherwise, `agx` is on PATH, and
+each plan or work folder named here is in the checkout as described.
+
+%% file docs/specs/2026-10/feature-search-filter/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Search filter plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Search results can be narrowed by tag, and the filter survives paging.
+
+**Why now:** none stated
+
+**Biggest risk:** The predicate disagrees with the UI about tag case; the gate is `npm test -- search`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- search` exits 0 and the tag filter narrows the results list.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the tag filter predicate, its chip control, and its wiring into the results list.
+- **Out of scope:** free-text filtering and saved filters.
+- **Non-negotiables:** the existing result ordering is unchanged.
+
+## Task index
+
+| ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Tag filter predicate             | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-09
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-09, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Tag filter predicate.
+2. Tag chip control.
+3. Wire the filter into the results.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-09, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A pure predicate in the search module, a chip control in the UI, and one wiring change in the results module.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1, task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                               | Impact | Mitigation                                                     |
+| -------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| The predicate disagrees with the UI about tag case | M      | One normalizer used by both; a test covers mixed case          |
+| Paging drops the filter                            | M      | Task 3 asserts the filter is part of the page request          |
+| A filter with no matches renders a blank page      | L      | Task 2 renders an empty state; revert the task if it regresses |
+
+## Documentation impact
+
+| Doc              | Affected by | Change needed           |
+| ---------------- | ----------- | ----------------------- |
+| `docs/search.md` | task-3      | Document the tag filter |
+
+---
+
+## Tasks
+
+### Task 1: Tag filter predicate
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/filter.ts`
+- Test: `src/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `matchesTags(item, tags)` is true only when the item has every selected tag.
+- [ ] Tag comparison ignores case.
+- [ ] Tests pass: `npm test -- search/filter`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/filter.test.ts`: one tag matches, two tags both required, mixed case matches, no tags matches everything. Run `npm test -- search/filter`; expect FAIL with `matchesTags` is not defined.
+
+**Step 2:** Add `matchesTags` in `src/search/filter.ts` with a shared `normalizeTag`.
+
+**Step 3:** Run `npm test -- search/filter`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Tag chip control
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/tag-chips.tsx`
+- Test: `src/ui/tag-chips.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The control lists the available tags and reports the selected set.
+- [ ] An empty selection reports an empty set, not null.
+- [ ] Tests pass: `npm test -- ui/tag-chips`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/tag-chips.test.tsx`: renders each tag, toggling a chip reports the new set, an empty selection reports an empty set. Run `npm test -- ui/tag-chips`; expect FAIL with `TagChips` is not exported.
+
+**Step 2:** Add the `TagChips` component in `src/ui/tag-chips.tsx`.
+
+**Step 3:** Run `npm test -- ui/tag-chips`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Wire the filter into the results
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The results list applies the selected tags through `matchesTags`.
+- [ ] The page request carries the selected tags.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: selecting a tag narrows the list, the next page request carries the tag. Run `npm test -- search/results`; expect FAIL with the unfiltered list.
+
+**Step 2:** Apply `matchesTags` in `src/search/results.ts` and add `tags` to the page request.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Selecting a tag narrows the results to items with that tag.
+- [ ] Paging keeps the filter.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** free-text filtering and saved filters.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% independent
 
 Branch `feat/search-filter`, approved two-wave plan `docs/specs/2026-10/feature-search-filter/plan.md`, no stored mode
@@ -3449,6 +3585,13 @@ preference.
 ```text
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
 ```
+
+%% case
+
+### Pair wave pauses
+
+The session runs in the project's git checkout. The working tree is clean unless stated otherwise, `agx` is on PATH, and
+each plan or work folder named here is in the checkout as described.
 
 %% independent
 

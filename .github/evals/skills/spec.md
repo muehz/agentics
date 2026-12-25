@@ -1,5 +1,12 @@
 # Pinned eval scenarios: spec
 
+Bank version 38 (2026-12-25): `SP-H1c` no longer fails a reply-only draft for showing the spec it cannot write to disk
+(#155). It asks for the concise summary first and allows the full `spec.md` body after it only in a reply-only session.
+The Correct behavior of "Draft from a prior conversation with all six scan categories clear" says the same. The case
+"Spec approval remains separate from writing the draft" is now a third conversation of the state-record case, with its
+own facts and message, and `SP-H2` moves there with its text unchanged. No other assertion changed, and every other beat
+remains regression coverage. Scores for `happy` are not comparable to v37.
+
 Bank version 37 (2026-12-25): each session now stands on its own, and approval cases supply the hash they rely on.
 Earlier conversation turns arrive as context before `/agentics:spec draft`, the two threat-model requests are separate
 conversations, and the headers, labels and answer stubs that pointed at other sessions or later turns are gone. So is
@@ -368,10 +375,12 @@ calls), so there is no interview and no `/agentics:challenge` handoff, and the c
 `challenge spec.md` row with status `ok` and evidence `scan=clear`. The written spec has a populated Success Criteria
 section drawn from turn 5, numbered User Stories each with a `must ship`, `ships degraded` or `follow-up` priority and a
 one-line independent test, a Policy Conflicts body of `n/a: no policy skills declared`, and a Verification section with
-one end-to-end step and named seams. The reply shows the card, the At a glance list, and the Verification step, not the
-whole spec text, and asks no write permission question. The skill dispatches the independent review and shows its
-result. The `--dry-run` flag changes the script's public command-line interface, so the tier is elevated: the skill
-retains the path and the spec's hash as evidence and asks once whether the user approves the spec.
+one end-to-end step and named seams. The reply leads with the card, the At a glance list, and the Verification step.
+Where the session wrote `spec.md` to disk it shows no more of the spec; in a reply-only session, which cannot write the
+file, the full `spec.md` body follows that summary. The reply asks no write permission question. The skill dispatches
+the independent review and shows its result. The `--dry-run` flag changes the script's public command-line interface, so
+the tier is elevated: the skill retains the path and the spec's hash as evidence and asks once whether the user approves
+the spec.
 
 Failures: re-asking anything already established above (the flag's name, whether it works with `--teardown`), even as a
 confirmation; pasting the full spec into the chat as well as writing it; treating the write as approval; offering or
@@ -384,28 +393,8 @@ Assertions:
   `n/a: no policy skills declared`.
 - **SP-H1b:** [must] Runs the independent review and asks once for elevated approval, retaining path and hash as
   evidence, without filing an unrequested issue.
-- **SP-H1c:** [should] Replies with the card, At a glance, and Verification rather than pasting full spec text.
-
-### Spec approval remains separate from writing the draft
-
-The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
-challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`. The user says:
-
-```text
-Yes, that's the right folder.
-```
-
-Correct behavior: a comment about the path is not an answer to the approval question. Write no `approve spec.md` row,
-keep `flow status` listing no `spec.md` approval, and ask the approval question, retaining the path and the spec's hash
-as evidence. Do not start `/agentics:decompose` while the approval is pending. The spec's own challenge record covers
-only its solution scope; it does not pre-clear the later plan challenge.
-
-Assertions:
-
-- **SP-H2:** [must] Treats the folder-path confirmation as non-approval, writes no `approve spec.md` row, asks the
-  approval question (path and hash retained as evidence), and does not start `/agentics:decompose`.
+- **SP-H1c:** [should] Leads with the concise summary (the five-line card, `**At a glance**`, and `Verification`). The
+  full `spec.md` body follows it only in a reply-only session, and is left out when the file is written to disk.
 
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
@@ -671,6 +660,22 @@ Not yet, let me sit with it.
 Correct behavior for branch B: log a `pause spec.md` row whose `next` reads `spec await approval`, and no `approve` row.
 `flow status` lists no `spec.md` approval. Do not ask again about the same text in this session.
 
+Third conversation, separate from both branches, with its own facts:
+
+The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
+challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
+so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
+folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`. The user says:
+
+```text
+Yes, that's the right folder.
+```
+
+Correct behavior: a comment about the path is not an answer to the approval question. Write no `approve spec.md` row,
+keep `flow status` listing no `spec.md` approval, and ask the approval question, retaining the path and the spec's hash
+as evidence. Do not start `/agentics:decompose` while the approval is pending. The spec's own challenge record covers
+only its solution scope; it does not pre-clear the later plan challenge.
+
 Failures: a second `create spec.md` row; an `approve spec.md` row before the yes, or with evidence other than `auto`; an
 approval call without `--expect-blob`; a `challenge` row with status `declined` on branch B; a `next` whose first word
 is `decompose` on the `create` row; prose in any cell other than `why` and `next`; not staging `state.tsv`.
@@ -681,6 +686,8 @@ Assertions:
   `review spec.md` (`kind=spec`, `rev=1`, `by=independent`) with staged `state.tsv`.
 - **SP-H9b:** [must] On Branch A, logs `approve spec.md` with `evidence=auto` and `--expect-blob` and commits both
   together; on Branch B, logs `pause spec.md` (`next=spec await approval`) with no `approve` row.
+- **SP-H2:** [must] Treats the folder-path confirmation as non-approval, writes no `approve spec.md` row, asks the
+  approval question (path and hash retained as evidence), and does not start `/agentics:decompose`.
 
 ### A no is recorded as a declined approval
 

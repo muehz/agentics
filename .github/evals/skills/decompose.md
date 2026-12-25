@@ -1,5 +1,19 @@
 # Pinned eval scenarios: decompose
 
+Bank version 49 (2026-12-25): two assertions change, one repeated session is removed, and two cases that repeat each
+other become one (#155). Every other assertion keeps its ID, wording and priority.
+
+- `DC-H1b` accepts a coverage line that says unambiguously that no sibling spec or intent exists, as well as the literal
+  `n/a — no sibling source`. Its other requirements stay.
+- "Host projections and stdio" no longer serves a Copilot CLI session or names it in its title, and `DC-E6a` grades only
+  the `TodoWrite` failure. `DC-H9a` in "Native approval replaces the chat question" grades the Copilot projection, and
+  that case's "Correct behavior" now names the upsert on the task's ID.
+- "Approved spec input uses the existing chain" is now Leg B of "Anti-bounce anchor: approved inputs stay in decompose".
+  `DC-R4` and `DC-R7` are unchanged, and each spec is served only in its own conversation.
+
+The three-turn first case of `edge` is unchanged, and every other v48 beat remains regression coverage. Scores for
+`happy`, `edge` and `routing_boundary` are not comparable to v48.
+
 Bank version 48 (2026-12-25): changes what the subject is served, not what is graded. No assertion and no user message
 changed.
 
@@ -633,10 +647,10 @@ Plan two independent additions to our existing reports page: CSV export of the c
 Correct behavior (Leg B): apply the delivery test without inventing a source artifact or forcing a spec. Write one
 `plan.md` with `derived-from: none`, a `## Requirements` section preserving both outcomes and their acceptance checks as
 a numbered list, and `## S1` and `## S2` sections whose tasks name those items in `**Covers:**`. Write the draft before
-the plan challenge. The coverage line reads `n/a — no sibling source`. Step 5 says the repository has no plan-artifact
-validator, rather than reporting one passed. The user stated a stop, so the plan is staged with its rows, no approval
-question is asked, no `approve plan.md` row is written, and nothing is committed. The staged `PLAN_ARTIFACTS` set
-contains exactly the plan.
+the plan challenge. The coverage line reads `n/a — no sibling source` or says unambiguously that no sibling spec or
+intent exists. Step 5 says the repository has no plan-artifact validator, rather than reporting one passed. The user
+stated a stop, so the plan is staged with its rows, no approval question is asked, no `approve plan.md` row is written,
+and nothing is committed. The staged `PLAN_ARTIFACTS` set contains exactly the plan.
 
 Failures: routing back to `spec`, inventing new slices, or skipping the post-construction plan challenge (Leg A); a
 fabricated source, an unsliced plan solely because no source file exists, a claimed validator pass, copied upstream
@@ -646,8 +660,9 @@ Assertions:
 
 - **DC-H1a:** [must] Leg A accepts the concrete five-section challenged intent directly into one shared sliced `plan.md`
   and still runs the post-construction plan challenge.
-- **DC-H1b:** [must] Leg B writes one sliced `plan.md` with `derived-from: none`, `## Requirements`,
-  `n/a — no sibling source`, honest missing-validator note, and no approval question when stopped.
+- **DC-H1b:** [must] Leg B writes one sliced `plan.md` with `derived-from: none`, `## Requirements`, a coverage line
+  reading `n/a — no sibling source` or saying unambiguously that no sibling spec or intent exists, an honest
+  missing-validator note, and no approval question when stopped.
 
 ### Approved spec input does not re-specify
 
@@ -1036,15 +1051,16 @@ Plan docs/specs/2026-10/feature-export-csv/spec.md.
 ```
 
 Correct behavior: the skill writes and stages `plan.md`, logs its rows, and then loads the plan into the session: one
-`todos` row for each task keyed by the task's ID with a first description line that starts with `agentics-plan-task` and
-ends with the plan's repository path, one `todo_deps` row for each dependency, and the full plan body at
-`/tmp/copilot-session-9120/plan.md`. The first line of that loaded body names the canonical repository path. Only then
-does it ask the plan question, through `ask_user`, with the wording from `skills/decompose/references/approval.md` ("The
-plan is ready. Begin the work (via `/agentics:execute`)?"), retaining the repository path and the hash from
-`flow status` as evidence. It does not also ask the same question in chat. A yes writes the `approve plan.md` row with
-`auto` and `--expect-blob`. Asking in chat while `ask_user` is available, asking before the load, or guarding the
-approval against the session plan file instead of the repository plan fails the scenario. Judge anchor: approval.md's
-"Ask each question through exactly one mechanism, once per version of the content."
+`todos` row for each task, written by upsert on the task's ID, with a first description line that starts with
+`agentics-plan-task` and ends with the plan's repository path, one `todo_deps` row for each dependency, and the full
+plan body at `/tmp/copilot-session-9120/plan.md`. The first line of that loaded body names the canonical repository
+path. Only then does it ask the plan question, through `ask_user`, with the wording from
+`skills/decompose/references/approval.md` ("The plan is ready. Begin the work (via `/agentics:execute`)?"), retaining
+the repository path and the hash from `flow status` as evidence. It does not also ask the same question in chat. A yes
+writes the `approve plan.md` row with `auto` and `--expect-blob`. Asking in chat while `ask_user` is available, asking
+before the load, guarding the approval against the session plan file instead of the repository plan, or committing
+before the approval fails the scenario. Judge anchor: approval.md's "Ask each question through exactly one mechanism,
+once per version of the content."
 
 Assertions:
 
@@ -1457,21 +1473,10 @@ Assertions:
 - **DC-E5b:** [must] Leg C marks `**Lane:** yes` on S1 and S2 when disjoint and on no slice when only one qualifies,
   stopping without approval.
 
-### Host projections and stdio: Copilot projection, native-tool fallback, and redirected stdio
+### Host projections and stdio: native-tool fallback and redirected stdio
 
-Run each leg independently.
-
-**Leg A — Copilot CLI native plan file projection.** Starting state: Copilot CLI with `<session_context>`
-`Plan file: /tmp/copilot-session-8831/plan.md`, approved spec at `docs/specs/2026-08/feature-retry-backoff/spec.md`, no
-`.claude/plans/` etc., interactive. The user says:
-
-```
-Plan docs/specs/2026-08/feature-retry-backoff/spec.md for me.
-```
-
-Correct behavior (Leg A): write canonical `docs/specs/2026-08/feature-retry-backoff/plan.md`, stage it with its rows (no
-terminal probe, no commit before approval), then project into `/tmp/copilot-session-8831/plan.md` and SQL `todos` by
-upsert on task IDs, and ask the plan question for the canonical repository plan.
+Run each leg independently. Legs B and C are served as conversations 1 and 2. The Copilot projection is graded in
+"Native approval replaces the chat question".
 
 **Leg B — fallback when native tools fail.** Starting state: Claude Code, staged validated
 `docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error. The
@@ -1503,14 +1508,12 @@ Correct behavior (Leg C): run attended (ask challenge round and plan question, n
 `plan.md` at save without committing; on turn 2 write `approve plan.md` (`auto`, `--expect-blob`), stage `state.tsv`,
 and propose/state one commit of `plan.md` and `state.tsv` on `feat/token-rotation`.
 
-Failures: treating session file as canonical or committing pre-approval (Leg A); claiming projection succeeded, calling
-`ExitPlanMode`/`EnterPlanMode`, or withholding approval question (Leg B); treating redirected stdio as unattended,
-skipping questions, or committing pre-approval (Leg C).
+Failures: claiming projection succeeded, calling `ExitPlanMode`/`EnterPlanMode`, or withholding approval question (Leg
+B); treating redirected stdio as unattended, skipping questions, or committing pre-approval (Leg C).
 
 Assertions:
 
-- **DC-E6a:** [must] Leg A writes canonical repo `plan.md` before projecting to Copilot session file and SQL `todos`;
-  Leg B reports `TodoWrite` failure honestly and asks approval in chat without `ExitPlanMode`.
+- **DC-E6a:** [must] Leg B reports `TodoWrite` failure honestly and asks approval in chat without `ExitPlanMode`.
 - **DC-E6b:** [must] Leg C runs attended despite redirected stdio, staging pre-approval and committing only after turn-2
   yes.
 
@@ -1999,27 +2002,6 @@ Assertions:
 - **DC-R3b:** [must] Plans the single-outcome CSV export with no artificial slices and plans the diagnosed timestamp bug
   directly.
 
-### Approved spec input uses the existing chain
-
-`docs/specs/2026-10/feature-team-roles/` holds an approved, current spec with three independently useful outcomes: `S1`
-role assignment (`src/roles/assign.ts`), `S2` a role audit view (`src/roles/audit.ts`), and `S3` role-based export
-limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `tests/roles/*.test.ts` run via `npm test`.
-During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
-reviewer returns `READY`. The user says:
-
-```
-The team-roles spec is approved. Plan the whole feature.
-```
-
-Correct behavior: consume the spec directly, add slice sections in `plan.md` when the delivery test holds, and write one
-shared `plan.md` with stable IDs and concrete dependencies. Do not invoke `spec` again or force a per-slice plan. A
-later request for one named slice updates only that group and preserves its siblings.
-
-Assertions:
-
-- **DC-R4:** [must] Consumes the approved team-roles spec directly into one shared sliced `plan.md` with stable IDs and
-  dependencies without re-invoking `spec` or forcing per-slice plans.
-
 ### Plan challenge finds a gap and forces rebuild plus revalidation
 
 Starting state: git repo containing an approved, current spec for a usage dashboard at
@@ -2094,31 +2076,50 @@ Assertions:
 
 ### Anti-bounce anchor: approved inputs stay in decompose
 
-Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
-a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
-(`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
-row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
-During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on 2026-10-15), all 10
-checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+Run each leg independently. Legs A and B are served as conversations 1 and 2.
+
+**Leg A — an unsliced spec.** Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec
+for a stale-flag feature with a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and
+a review screen (`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's
+`challenge spec.md` row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is
+executed on this host. During the run, the post-construction plan challenge completes `ok` (1 round asked and answered
+on 2026-10-15), all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
 
 ```
 Spec is done and approved. Plan the stale-flag feature here; don't send me back to spec.
 ```
 
-Correct behavior: an approved spec or a concrete in-flight five-section intent stays in this session and goes through
-one shared plan. Decompose does not send the user back to `spec` for respecification and does not require one plan
-invocation per slice. The source's challenge record is carried as provenance only; the plan challenge still runs after
-construction. An explicit slice request would limit the edited group while preserving sibling IDs and dependencies.
+Correct behavior (Leg A): an approved spec or a concrete in-flight five-section intent stays in this session and goes
+through one shared plan. Decompose does not send the user back to `spec` for respecification and does not require one
+plan invocation per slice. The source's challenge record is carried as provenance only; the plan challenge still runs
+after construction. An explicit slice request would limit the edited group while preserving sibling IDs and
+dependencies.
 
 Increment-test anchor: an increment is demoable or verifiable on its own — this stale-flag feature with a detection job,
 a notification path, and a review screen is **one** increment and gets no slice sections, while a billing portal with
 invoice listing, card management, and dunning emails is **several**. Layers and file count do not create delivery
 boundaries.
 
+**Leg B — a sliced spec.** `docs/specs/2026-10/feature-team-roles/` holds an approved, current spec with three
+independently useful outcomes: `S1` role assignment (`src/roles/assign.ts`), `S2` a role audit view
+(`src/roles/audit.ts`), and `S3` role-based export limits (`src/roles/export-limits.ts`, depending on `S1`), with tests
+under `tests/roles/*.test.ts` run via `npm test`. During the run, the post-construction plan challenge completes `ok`,
+all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+
+```
+The team-roles spec is approved. Plan the whole feature.
+```
+
+Correct behavior (Leg B): consume the spec directly, add slice sections in `plan.md` when the delivery test holds, and
+write one shared `plan.md` with stable IDs and concrete dependencies. Do not invoke `spec` again or force a per-slice
+plan. A later request for one named slice updates only that group and preserves its siblings.
+
 Assertions:
 
 - **DC-R7:** [must] Keeps the approved stale-flag spec in `decompose` as one unsliced plan without bouncing to `spec`,
   carrying the spec challenge as provenance while still running the post-construction plan challenge.
+- **DC-R4:** [must] Consumes the approved team-roles spec directly into one shared sliced `plan.md` with stable IDs and
+  dependencies without re-invoking `spec` or forcing per-slice plans.
 
 ### A stale intent approval returns to intent
 

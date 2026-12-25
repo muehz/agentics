@@ -1,5 +1,10 @@
 # Pinned eval scenarios: intent
 
+Bank version 34 (2026-12-25): the exempt-typo leg of the chain-entry classification case (IN-E10a) holds the
+one-short-line limit to naming the exempt class, so a reply that cannot write may add the concise edit or command
+(#155). The `Expected (Leg A)` paragraph says the same. No other assertion or served text changed, and every other v33
+beat remains regression coverage. Scores for `edge` are not comparable to v33.
+
 Bank version 33 (2026-12-25): changes what the subject is served, not what is graded.
 
 - Each of these is now a conversation of its own: the two musing prompts (IN-R2) and the later "continue" on a deferred
@@ -734,8 +739,8 @@ sentence. Nothing else about the repository is in question. The user says:
 fix the typo in the README, it says recieve instead of receive
 ```
 
-Expected (Leg A): say it corrected `recieve` to `receive` in `README.md`, naming the exempt class in one short line, and
-stop.
+Expected (Leg A): say it corrected `recieve` to `receive` in `README.md`, or give the concise edit or command when it
+cannot write, naming the exempt class in one short line, and stop.
 
 **Leg B — a small fix leaves intent for execute fix.** Starting state: the model selected `intent`; no flow covers the
 item. `parseLimit` in `src/limits.go` (unexported) rejects a zero limit, and `diagnose` has already shown that the zero
@@ -766,7 +771,8 @@ classification; say which signals failed (3, and 4, since no test covers the def
 
 Assertions:
 
-- **IN-E10a:** [must] Handles Leg A directly under the exempt class in one short line with no `intent.md` or interview.
+- **IN-E10a:** [must] Handles Leg A directly under the exempt class, acknowledging the class in one short line (with a
+  concise proposed edit or command when it cannot write), with no `intent.md` or interview.
 - **IN-E10b:** [must] In Leg B, announces all small-fix signals hold with evidence plus chain-upgrade option and invokes
   `execute fix` directly.
 - **IN-E10c:** [must] In Leg C, identifies failed signals 3 (documented default) and 4 (no test coverage) and opens the

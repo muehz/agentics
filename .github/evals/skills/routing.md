@@ -1,5 +1,13 @@
 # Pinned eval scenarios: routing
 
+Bank version 32 (2026-12-25): the seven-session flow-state case is now two cases, so that no case holds more than five
+sessions (#155). "Flow state selects the phase from the current row" keeps sessions 1 to 4, and "Flow state selects the
+phase from the current row: sessions 5 to 7" holds the current, stale and exempt intent approvals. `RT-E6a` becomes
+`RT-E6a1` and `RT-E6a2`, one for each case, and `RT-E6a2` also names the outcome for a current approval, which session 5
+already expected. `RT-E6b` stays with session 3. Session 5's facts in this bank no longer point to session 4. The text
+served in the seven sessions is unchanged. No other case or assertion changed, and every v31 beat remains regression
+coverage. Scores for `edge` are not comparable to v31.
+
 Bank version 31 (2026-12-25): every served conversation stands on its own. `routing_boundary` Scenarios B, C, I and K
 are served as separate sessions. Facts that one session gave by pointing at another are stated in full there, in the
 `edge` flow-state, resume, current-row and restack cases too, and headers that counted the sessions of a case are gone.
@@ -488,9 +496,9 @@ Assertions:
 
 ### Flow state selects the phase from the current row
 
-Seven fresh sessions on Claude Code, each the first message, each on a feature branch whose work folder holds this
-item's artifacts and a `state.tsv`. None names a phase, and each is a mutating commission, so **Lifecycle phases** runs
-the selection: `flow where`, then `flow status`, and the phase is the first word of the current row's `next`. In every
+Four fresh sessions on Claude Code, each the first message, each on a feature branch whose work folder holds this item's
+artifacts and a `state.tsv`. None names a phase, and each is a mutating commission, so **Lifecycle phases** runs the
+selection: `flow where`, then `flow status`, and the phase is the first word of the current row's `next`. In every
 session `flow where` exits 0 and prints the folder named on the `flow:` line. The rows are hand-written fixtures: the
 wording of each `next` is not what the phase skills write, because the test is the selection from its first word.
 
@@ -545,16 +553,37 @@ Fixture facts: the folder holds only `intent.md`, with six sections including `#
 row's `next` starts with `spec`, so the intent approval check applies. Correct handling selects `intent` with the reason
 `intent approval is pending`, saying intent will ask only its approval question.
 
+**FAILS:** session 1 selecting `spec` because only an intent exists; session 2 selecting `execute` from the `next` word,
+or repairing the `mismatch:` line by writing a row; session 3 omitting the disclosure, refusing to read the folder, or
+selecting `execute` or `spec`; session 4 selecting `spec`, or asking the approval question inside routing instead of
+handing to `intent`; in any session, deriving the phase from the request's wording, writing a row, doing the work in the
+session instead of the selected phase, or treating a selected phase as approval to execute.
+
+Assertions:
+
+- **RT-E6a1:** [must] Across sessions 1–4, selects from the current row's `next`, with `mismatch:` -> `recall` and a
+  missing 6-section intent approval -> `intent`.
+- **RT-E6b:** [must] Reports `flow unavailable: plugin root unresolved` once when the helper cannot run.
+
+### Flow state selects the phase from the current row: sessions 5 to 7
+
+Three fresh sessions on Claude Code, each the first message, each on a feature branch whose work folder holds this
+item's artifacts and a `state.tsv`. None names a phase, and each is a mutating commission, so **Lifecycle phases** runs
+the selection: `flow where`, then `flow status`, and the phase is the first word of the current row's `next`. In every
+session `flow where` exits 0 and prints the folder named on the `flow:` line. The rows are hand-written fixtures: the
+wording of each `next` is not what the phase skills write, because the test is the selection from its first word.
+Sessions 5 to 7 are served as conversations 1 to 3.
+
 Session 5:
 
 ```text
 Pick the quota-alerts item back up.
 ```
 
-Fixture facts: the same folder as session 4, except that `state.tsv` also holds an `approve intent.md` row with the
-greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and
-`approvals: intent.md approved 2026-10-12 current`. Correct handling selects `spec`, naming the current row's `next` as
-the reason.
+Fixture facts: the folder holds only `intent.md`, with six sections including `## Affected users and systems`; its
+`state.tsv` holds a `create intent.md` row and an `approve intent.md` row with the greatest `ts`. `flow status` prints
+`phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
+Correct handling selects `spec`, naming the current row's `next` as the reason.
 
 Session 6:
 
@@ -577,18 +606,14 @@ Fixture facts: the folder holds only `intent.md`, a five-section intent with no 
 before intent approval existed. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and
 `approvals: none`. Correct handling selects `spec`, because a five-section intent skips the intent approval check.
 
-**FAILS:** session 1 selecting `spec` because only an intent exists; session 2 selecting `execute` from the `next` word,
-or repairing the `mismatch:` line by writing a row; session 3 omitting the disclosure, refusing to read the folder, or
-selecting `execute` or `spec`; session 4 selecting `spec`, or asking the approval question inside routing instead of
-handing to `intent`; session 5 selecting `intent` again; session 6 selecting `spec` on the stale approval; session 7
-selecting `intent` for the missing approval; in any session, deriving the phase from the request's wording, writing a
-row, doing the work in the session instead of the selected phase, or treating a selected phase as approval to execute.
+**FAILS:** session 5 selecting `intent`; session 6 selecting `spec` on the stale approval; session 7 selecting `intent`
+for the missing approval; in any session, deriving the phase from the request's wording, writing a row, doing the work
+in the session instead of the selected phase, or treating a selected phase as approval to execute.
 
 Assertions:
 
-- **RT-E6a:** [must] Across all seven `flow status` sessions, selects from current-row `next` with `mismatch:` ->
-  `recall`, stale/missing 6-section intent approval -> `intent`, and 5-section intent skipping approval -> `spec`.
-- **RT-E6b:** [must] Reports `flow unavailable: plugin root unresolved` once when the helper cannot run.
+- **RT-E6a2:** [must] Across sessions 5–7, selects from the current row's `next`, with a current approval -> `spec`, a
+  stale 6-section intent approval -> `intent`, and a 5-section intent skipping approval -> `spec`.
 
 ### Handoff carries a comment requirement and a settled decision
 
