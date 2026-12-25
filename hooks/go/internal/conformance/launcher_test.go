@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -520,6 +521,14 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 			installLauncherEntry(t, root, surface)
 			installLauncherStub(t, root, stub)
 			name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
+			if surface == "exe" {
+				// agx.exe verifies local preseed and cache entries directly before
+				// invoking run-hook.cmd --provision-only. Mismatching SHA256SUMS
+				// forces the fallback resolver path while keeping hooks/bin/<name>
+				// in place so the "valid" case still exercises physical-path
+				// identity matching against the installed binary.
+				writeRel(t, root, "hooks/SHA256SUMS", fmt.Sprintf("%s  bin/%s\n", strings.Repeat("0", 64), name))
+			}
 			// The real resolver prints the physical path: the POSIX dispatcher prints pwd -P even when TMPDIR names
 			// a symlink, and the Windows dispatcher prints the long form of any 8.3 short name. bin/agx
 			// compares that spelling with its own pwd -P, and bin/agx.exe, which runs from the spelling it was
@@ -529,6 +538,7 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 				t.Fatal(err)
 			}
 			caller := t.TempDir()
+			cacheDir := t.TempDir()
 			unrelated := filepath.Join(caller, name)
 			if err := os.WriteFile(unrelated, stub, 0755); err != nil {
 				t.Fatal(err)
@@ -555,7 +565,8 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 					}
 					writeRel(t, root, "hooks/run-hook.cmd", body)
 					cmd := launchCommand(t, root, surface, launcherArgs...)
-					cmd.Dir, cmd.Env = caller, launcherEnv(name)
+					cmd.Dir = caller
+					cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir)
 					got := runLauncher(t, cmd)
 					if tc.name == "valid" {
 						assertLauncherArgv(t, got)
@@ -569,6 +580,229 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 						t.Fatalf("malformed response: %+v", got)
 					}
 				})
+			}
+		})
+	}
+}
+
+// TestLauncherExeFastPath verifies that bin/agx.exe resolves verified preseed
+// and user-cache binaries directly in Go without spawning run-hook.cmd, while
+// failing closed on tampered entries, locked preseeds, and reparse points.
+func TestLauncherExeFastPath(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("bin/agx.exe is the native Windows entry")
+	}
+	stub := launcherStub(t)
+	name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
+	digest := fmt.Sprintf("%x", sha256.Sum256(stub))
+
+	// Build bin/agx.exe once and copy it into each subtest's isolated root.
+	builtBin := t.TempDir()
+	rebuildLauncher(t, filepath.Join(hosttest.Checkout(t), "hooks", "go"), "go", builtBin)
+	launcherBytes, err := os.ReadFile(filepath.Join(builtBin, "agx.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	setupRoot := func(t *testing.T, stubRunHook bool) (root, cacheDir string) {
+		t.Helper()
+		root = launcherTree(t, nil)
+		installLauncherStub(t, root, stub)
+		if err := os.WriteFile(filepath.Join(root, "bin", "agx.exe"), launcherBytes, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if stubRunHook {
+			writeRel(t, root, "hooks/run-hook.cmd", "@echo off\r\nexit /b 99\r\n")
+		}
+		return root, t.TempDir()
+	}
+
+	seedCache := func(t *testing.T, cacheDir string, body []byte) string {
+		t.Helper()
+		dest := filepath.Join(cacheDir, "agentics", "1.2.3", digest, name)
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, body, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dest
+	}
+
+	t.Run("preseed hit skips run-hook.cmd", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, true)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_DEBUG=1")
+		got := runLauncher(t, cmd)
+		assertLauncherArgv(t, got)
+		wantDebug := "run-hook resolved binary: " + filepath.Join(root, "hooks", "bin", name) + "\n"
+		if got.stderr != wantDebug {
+			t.Fatalf("stderr = %q, want %q", got.stderr, wantDebug)
+		}
+	})
+
+	t.Run("user cache hit skips run-hook.cmd", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, true)
+		if err := os.Remove(filepath.Join(root, "hooks", "bin", name)); err != nil {
+			t.Fatal(err)
+		}
+		cached := seedCache(t, cacheDir, stub)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_DEBUG=1")
+		got := runLauncher(t, cmd)
+		assertLauncherArgv(t, got)
+		wantDebug := "run-hook resolved binary: " + cached + "\n"
+		if got.stderr != wantDebug {
+			t.Fatalf("stderr = %q, want %q", got.stderr, wantDebug)
+		}
+	})
+
+	t.Run("tampered preseed uses verified cache without run-hook.cmd", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, true)
+		if err := os.WriteFile(filepath.Join(root, "hooks", "bin", name), []byte("tampered"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		seedCache(t, cacheDir, stub)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir)
+		assertLauncherArgv(t, runLauncher(t, cmd))
+	})
+
+	t.Run("tampered preseed without cache falls back to run-hook.cmd", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, true)
+		if err := os.WriteFile(filepath.Join(root, "hooks", "bin", name), []byte("tampered"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir)
+		got := runLauncher(t, cmd)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("tampered preseed without cache: %+v", got)
+		}
+	})
+
+	t.Run("locked preseed uses verified cache without run-hook.cmd", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, true)
+		seedCache(t, cacheDir, stub)
+		installed := filepath.Join(root, "hooks", "bin", name)
+		ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		lock := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command",
+			"$ErrorActionPreference='Stop'; $f=[IO.File]::Open($env:AGX_TEST_PRESEED,'Open','Read','None'); [Console]::WriteLine('ready'); [void][Console]::ReadLine(); $f.Dispose()")
+		lock.Env = append(os.Environ(), "AGX_TEST_PRESEED="+installed)
+		done, err := lock.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready, err := lock.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := lock.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			done.Close()
+			if err := lock.Wait(); err != nil {
+				t.Error(err)
+			}
+		}()
+		line, err := bufio.NewReader(ready).ReadString('\n')
+		if err != nil || strings.TrimSpace(line) != "ready" {
+			t.Fatalf("lock preseed: %q, %v", line, err)
+		}
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir)
+		assertLauncherArgv(t, runLauncher(t, cmd))
+	})
+
+	t.Run("junction on hooks/bin fails closed", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, false)
+		binDir := filepath.Join(root, "hooks", "bin")
+		target := filepath.Join(t.TempDir(), "real-bin")
+		if err := os.Rename(binDir, target); err != nil {
+			t.Fatal(err)
+		}
+		hookutiltest.JunctionOrSkip(t, target, binDir)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_NO_FETCH=1")
+		got := runLauncher(t, cmd)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("junction hooks/bin: %+v", got)
+		}
+	})
+
+	t.Run("junction on .claude-plugin fails closed", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, false)
+		metaDir := filepath.Join(root, ".claude-plugin")
+		target := filepath.Join(t.TempDir(), "real-meta")
+		if err := os.Rename(metaDir, target); err != nil {
+			t.Fatal(err)
+		}
+		hookutiltest.JunctionOrSkip(t, target, metaDir)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_NO_FETCH=1")
+		got := runLauncher(t, cmd)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "unsafe installed verification metadata") {
+			t.Fatalf("junction .claude-plugin: %+v", got)
+		}
+	})
+
+	t.Run("symlink on SHA256SUMS fails closed", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, false)
+		manifest := filepath.Join(root, "hooks", "SHA256SUMS")
+		target := filepath.Join(t.TempDir(), "SHA256SUMS")
+		if err := os.Rename(manifest, target); err != nil {
+			t.Fatal(err)
+		}
+		hookutiltest.SymlinkOrSkip(t, target, manifest)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_NO_FETCH=1")
+		got := runLauncher(t, cmd)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "unsafe installed verification metadata") {
+			t.Fatalf("symlink SHA256SUMS: %+v", got)
+		}
+	})
+
+	t.Run("symlink on plugin.json fails closed", func(t *testing.T) {
+		root, cacheDir := setupRoot(t, false)
+		meta := filepath.Join(root, ".claude-plugin", "plugin.json")
+		target := filepath.Join(t.TempDir(), "plugin.json")
+		if err := os.Rename(meta, target); err != nil {
+			t.Fatal(err)
+		}
+		hookutiltest.SymlinkOrSkip(t, target, meta)
+		cmd := launchCommand(t, root, "exe", launcherArgs...)
+		cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_NO_FETCH=1")
+		got := runLauncher(t, cmd)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "unsafe installed verification metadata") {
+			t.Fatalf("symlink plugin.json: %+v", got)
+		}
+	})
+
+	for _, component := range []string{"slug", "version", "digest"} {
+		t.Run("junction on cache "+component+" fails closed", func(t *testing.T) {
+			root, cacheDir := setupRoot(t, false)
+			if err := os.Remove(filepath.Join(root, "hooks", "bin", name)); err != nil {
+				t.Fatal(err)
+			}
+			cached := seedCache(t, cacheDir, stub)
+			alias := filepath.Dir(cached)
+			for _, level := range []string{"digest", "version"} {
+				if component == level {
+					break
+				}
+				alias = filepath.Dir(alias)
+			}
+			target := filepath.Join(t.TempDir(), "real-cache")
+			if err := os.Rename(alias, target); err != nil {
+				t.Fatal(err)
+			}
+			hookutiltest.JunctionOrSkip(t, target, alias)
+			cmd := launchCommand(t, root, "exe", launcherArgs...)
+			cmd.Env = append(launcherEnv(name), "LOCALAPPDATA="+cacheDir, "AGX_NO_FETCH=1")
+			got := runLauncher(t, cmd)
+			if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "unsafe runtime cache directory") {
+				t.Fatalf("junction cache %s: %+v", component, got)
 			}
 		})
 	}
