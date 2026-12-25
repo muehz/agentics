@@ -325,6 +325,70 @@ test("parseGoProfile handles CRLF, colon filenames, same-line blocks, overflow l
   assert.equal(empty.files.size, 0);
 });
 
+test("convertGoProfile keeps the blocks of a crowded source line apart", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentics-goprofile-crowded-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const mod = join(root, "mod");
+  mkdirSync(mod);
+  writeFileSync(join(mod, "go.mod"), "module example.test/one\n\ngo 1.27.3\n");
+  // Every function is on line 1 and has one block, counted 1, 2, 3 and so on.
+  let line = "package one";
+  const rows: string[] = [];
+  for (let i = 1; i <= 60; i++) {
+    line += `; func F${i}() `;
+    rows.push(
+      `example.test/one/one.go:1.${line.length + 1},1.${line.length + 13} 1 ${i}`,
+    );
+    line += "{ return 1 }";
+  }
+  writeFileSync(join(mod, "one.go"), `${line}\n`);
+  const profile = ["mode: count", ...rows, ...rows.toReversed(), ""].join("\n");
+  const xml = convertGoProfile(profile, { module: "mod", sourceRoot: root }, 0);
+  const hits = [
+    ...xml.matchAll(/<method name="F(\d+)"[\s\S]*?<line number="1" hits="(\d+)"/g),
+  ].map((match) => [Number(match[1]), Number(match[2])]);
+  assert.deepEqual(
+    hits,
+    rows.map((_, index) => [index + 1, 2 * (index + 1)]),
+  );
+});
+
+// Deduplication never changes the report, so only its cost can show that a
+// crowded line stopped scanning every earlier block. The same number of blocks
+// on separate lines gives the reference time on the same machine.
+test("blocks on one source line cost about as much as blocks on separate lines", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentics-goprofile-scaling-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const mod = join(root, "mod");
+  mkdirSync(mod);
+  writeFileSync(join(mod, "go.mod"), "module example.test/one\n\ngo 1.27.3\n");
+  writeFileSync(join(mod, "one.go"), "package one\n");
+  const blocks = 20_000;
+  const profile = (range: (index: number) => string) => {
+    const rows = Array.from(
+      { length: blocks },
+      (_, index) => `example.test/one/one.go:${range(index)} 1 1`,
+    );
+    return ["mode: count", ...rows, ...rows, ""].join("\n");
+  };
+  const fastest = (text: string) => {
+    let best = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const start = performance.now();
+      convertGoProfile(text, { module: "mod", sourceRoot: root }, 0);
+      best = Math.min(best, performance.now() - start);
+    }
+    return best;
+  };
+  const separate = fastest(profile((i) => `${i + 1}.1,${i + 1}.9`));
+  const crowded = fastest(profile((i) => `1.${i + 1},1.${i + 2}`));
+  t.diagnostic(`separate ${separate.toFixed(1)} ms, one line ${crowded.toFixed(1)} ms`);
+  assert.ok(
+    crowded < 20 * separate,
+    `one line took ${crowded} ms, separate lines ${separate} ms`,
+  );
+});
+
 test("convertGoProfile deduplicates blocks with line numbers >= 65536", (t) => {
   const root = mkdtempSync(join(tmpdir(), "agentics-goprofile-bigline-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

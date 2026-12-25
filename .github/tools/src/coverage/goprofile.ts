@@ -307,10 +307,17 @@ export function parseGoProfile(text: string, label = "profile"): Profile {
 
 interface MergedFileEntry {
   blocks: FlatBlock[];
-  /** Intrusive linked list of blocks indexed by `startLine` (< 65536) for zero-hash O(1) dedup. */
+  /**
+   * Intrusive linked lists of blocks indexed by `startLine` (< INDEXED_LINES) for zero-hash dedup.
+   * A list stops growing at CROWDED_LINE blocks, so a lookup compares a bounded number of ranges.
+   */
   byStartLine: (FlatBlock | undefined)[];
+  /** Blocks no list holds, keyed by their full range. */
   overflow?: Map<string, FlatBlock>;
 }
+
+const INDEXED_LINES = 65536;
+const CROWDED_LINE = 16;
 
 /**
  * Streams a Go coverprofile and deduplicates identical `(start, end)` blocks on the fly.
@@ -357,56 +364,42 @@ function parseGoProfileMerged(text: string, label = "profile"): MergedProfile {
       }
     }
     const { startLine, startCol, endLine, endCol, count } = fields;
-    if (startLine < 65536) {
-      const byStartLine = lastEntry!.byStartLine;
-      let existing = byStartLine[startLine];
-      while (existing !== undefined) {
-        if (
-          existing.startCol === startCol &&
-          existing.endLine === endLine &&
-          existing.endCol === endCol
-        ) {
-          if (count !== 0) {
-            existing.count = isSet
-              ? bitOr(existing.count, count)
-              : existing.count + count;
-          }
-          break;
-        }
-        existing = existing.next;
-      }
-      if (existing === undefined) {
-        const block: FlatBlock = {
-          startLine,
-          startCol,
-          endLine,
-          endCol,
-          count,
-          next: byStartLine[startLine],
-        };
-        byStartLine[startLine] = block;
-        lastEntry!.blocks.push(block);
-      }
-    } else {
-      const overflow = (lastEntry!.overflow ??= new Map());
-      const key = `${startLine}.${startCol},${endLine}.${endCol}`;
-      const existing = overflow.get(key);
-      if (existing === undefined) {
-        const block: FlatBlock = {
-          startLine,
-          startCol,
-          endLine,
-          endCol,
-          count,
-          next: undefined,
-        };
-        overflow.set(key, block);
-        lastEntry!.blocks.push(block);
-      } else if (count !== 0) {
-        existing.count = isSet
-          ? bitOr(existing.count, count)
-          : existing.count + count;
-      }
+    const { byStartLine, blocks } = lastEntry!;
+    const indexed = startLine < INDEXED_LINES;
+    const head = indexed ? byStartLine[startLine] : undefined;
+    let existing = head;
+    let compared = 0;
+    while (
+      existing !== undefined &&
+      (existing.startCol !== startCol ||
+        existing.endLine !== endLine ||
+        existing.endCol !== endCol)
+    ) {
+      existing = existing.next;
+      compared++;
+    }
+    const spilled = !indexed || compared >= CROWDED_LINE;
+    let key = "";
+    if (existing === undefined && spilled) {
+      key = `${startLine}.${startCol},${endLine}.${endCol}`;
+      existing = lastEntry!.overflow?.get(key);
+    }
+    if (existing === undefined) {
+      const block: FlatBlock = {
+        startLine,
+        startCol,
+        endLine,
+        endCol,
+        count,
+        next: spilled ? undefined : head,
+      };
+      if (spilled) (lastEntry!.overflow ??= new Map()).set(key, block);
+      else byStartLine[startLine] = block;
+      blocks.push(block);
+    } else if (count !== 0) {
+      existing.count = isSet
+        ? bitOr(existing.count, count)
+        : existing.count + count;
     }
     pos = hasNewline ? nl + 1 : textEnd;
     lineNo++;
