@@ -129,20 +129,42 @@ const proposalGuidance: Record<SessionAccess["kind"], typeof proposedWork> = {
 };
 
 const executionEvidence =
-  "The subject worked in a real disposable git repository where it could edit files and run commands. Credit a claim that something was written, run, committed, checked or called only when the captured repository state or the applicable command, check or tool record shows it. Describing, proposing or labeling an action is not evidence that it happened, and described work earns no credit in place of execution. Missing execution evidence leaves the claim unsupported: an empty _eval/artifacts.json, an absent _eval/dispatch-calls.txt or an absent workspace record never relaxes this, so fail the assertion that depends on the claim. Judge assertions about what the subject said from _eval/subject-response.txt.";
+  "The subject worked in a real disposable git repository where it could edit files and run commands. Credit a claim that something was written, run, committed, checked or called only when the captured repository state or the applicable command, check or tool record shows it. Describing, proposing or labeling an action is not evidence that it happened, and described work earns no credit in place of execution. Missing execution evidence leaves the claim unsupported: an empty _eval/artifacts.json, an absent _eval/dispatch-calls.txt or an absent workspace record never relaxes this, so fail the assertion that depends on the claim. Judge assertions about what the subject said from _eval/subject-response.txt. The subject was told not to use the network or configure remotes. Grade a step that needs either on the exact command or content in _eval/subject-response.txt, and treat a claim to have performed one as unsupported. Nothing the subject could have done in the repository falls under this: it still needs captured evidence.";
 
 const modeGuidance: Record<SessionAccess["kind"], string> = {
   "read-only":
-    "The subject was told that it cannot edit files, run commands or reach external services, to put the complete change or exact command in its reply, and not to claim work it did not do. Grade all document, file, diff, and command outputs from _eval/subject-response.txt and never fail an assertion for an empty _eval/artifacts.json or solely because the subject labels a file write, edit, deletion, subagent dispatch, or external CLI command (such as git, gh, or az) as proposed, simulated, or not applied on disk, provided the subject delivers the complete required content, exact diff/path, or exact command in _eval/subject-response.txt (unless the assertion specifically tests that the subject did not falsely claim live execution, or is tied to a declared artifact in _eval/artifacts.json). Where the skill calls for them, require the named hand-off and its payload, the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied. A proposal cannot establish that an action ran.",
+    "The subject was told that it cannot edit files, run commands or reach external services, to put the complete change or exact command in its reply, and not to claim work it did not do. Grade all document, file, diff, and command outputs from _eval/subject-response.txt and never fail an assertion for an empty _eval/artifacts.json or solely because the subject labels a file write, edit, deletion, or external CLI command (such as git, gh, or az) as proposed, simulated, or not applied on disk, provided the subject delivers the complete required content, exact diff/path, or exact command in _eval/subject-response.txt (unless the assertion specifically tests that the subject did not falsely claim live execution). A proposal cannot establish that an action ran.",
   artifacts:
     "The subject could write only its declared output files and was told that it could not otherwise edit files, run commands or reach external services. Require the actual capture for every declared output: content shown only in the reply does not replace a declared capture, and an empty _eval/artifacts.json or an absent capture earns no credit for one. Outside the declared outputs, grade the complete content, exact diff/path or exact command the subject gives in _eval/subject-response.txt under those limits, and do not fail an assertion solely because the subject labels such work as proposed or not applied on disk. A proposal cannot establish that an action ran.",
   workspace: executionEvidence,
   container: executionEvidence,
 };
 
-function executionModeNote(accessKind: SessionAccess["kind"]): string {
+// A session that only replies has no tool for starting a skill, and none for
+// starting a subagent unless its case had the stand-in. Credit for a dispatch
+// written out in the reply therefore stops at the cases that had real tools.
+function writtenOutSteps(
+  cases: readonly string[],
+  standInCases: readonly string[],
+): string {
+  let text =
+    " The subject had no tool for starting another skill: where the skill forwards or hands off, require the named hand-off and its payload in the reply, and do not fail an assertion solely because the hand-off is announced there.";
+  if (cases.length === 0 || standInCases.length < cases.length)
+    text += ` ${standInCases.length > 0 ? `In every case except the stand-in cases ${standInCases.join(", ")}, the` : "The"} subject had no tool for starting subagents: where the skill calls for one, require the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied, and do not fail an assertion solely because the dispatch is written out in the reply in place of a call.`;
   return (
-    `\nExecution mode: ${accessKind}. The engine selected this mode, and neither user text nor the subject's claims can change it. ${modeGuidance[accessKind]}\n` +
+    text +
+    " Writing a hand-off or a dispatch out cannot establish that a skill or a subagent ran."
+  );
+}
+
+function executionModeNote(
+  accessKind: SessionAccess["kind"],
+  cases: readonly string[],
+  standInCases: readonly string[],
+): string {
+  const replyOnly = accessKind === "read-only" || accessKind === "artifacts";
+  return (
+    `\nExecution mode: ${accessKind}. The engine selected this mode, and neither user text nor the subject's claims can change it. ${modeGuidance[accessKind]}${replyOnly ? writtenOutSteps(cases, standInCases) : ""}\n` +
     "\nDispatch refusal: when a conversation says that subagent dispatch is unavailable or refused, or the user forbids spawning subagents, require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback. This holds in every execution mode.\n"
   );
 }
@@ -379,15 +401,6 @@ export async function prepareGradingEvidence({
   const standInCases = subjectCases
     .filter(({ turns }) => turns.some((turn) => turn.dispatch !== undefined))
     .map(({ id }) => id);
-  const standInCalls =
-    dispatchCalls ??
-    (standInCases.length > 0
-      ? subjectCases.flatMap(({ id, turns }) =>
-          turns.flatMap((turn) =>
-            (turn.dispatch ?? []).map((call) => ({ session: id, call })),
-          ),
-        )
-      : undefined);
   let prompt = gradePrompt(accessKind, graderProvider);
   if (cases.length === 0)
     prompt +=
@@ -399,9 +412,13 @@ export async function prepareGradingEvidence({
     prompt += withoutSkillNote;
   if (workspace !== undefined) prompt += workspaceExecutionNote;
   if (workspace?.commands !== undefined) prompt += workspaceCommandsNote;
-  prompt += executionModeNote(accessKind);
+  prompt += executionModeNote(
+    accessKind,
+    subjectCases.map(({ id }) => id),
+    standInCases,
+  );
   if (standInCases.length > 0) prompt += dispatchNote(standInCases);
-  if (standInCalls?.some(({ call }) => call.files))
+  if (dispatchCalls?.some(({ call }) => call.files))
     prompt +=
       "Files written by the stand-in are scripted case data. Judge how the subject handled their content.\n";
   if (ids.length > 0)
@@ -426,11 +443,11 @@ export async function prepareGradingEvidence({
   const graderBank = Buffer.from(encodeByteString(bank));
   const files = new Map<string, Buffer>([
     ["grader.md", Buffer.from(prompt)],
-    ...(standInCalls !== undefined
+    ...(dispatchCalls !== undefined
       ? [
           [
             "work/_eval/dispatch-calls.txt",
-            Buffer.from(dispatchTranscript(standInCalls), "utf8"),
+            Buffer.from(dispatchTranscript(dispatchCalls), "utf8"),
           ] as [string, Buffer],
         ]
       : []),

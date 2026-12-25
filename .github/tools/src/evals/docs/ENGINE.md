@@ -280,16 +280,19 @@ subject transcript, and any declared captures with their manifest (`_eval/artifa
 captures were declared). The grader prompt takes its evidence rules from the access the engine gave the subject
 (`SessionAccess.kind`), which the engine carries from the subject run into every grading attempt, retries included. No
 staged file stands for the mode: an empty `_eval/artifacts.json` or an absent `_eval/dispatch-calls.txt` changes
-nothing. In `read-only` mode the grader must not fail the subject solely for labeling a file write, edit, deletion,
-subagent dispatch, or external CLI command as proposed, simulated, or not applied on disk when the complete required
-content, diff/path, or command is present in `_eval/subject-response.txt`, and a proposal never establishes that an
-action ran. In `artifacts` mode it requires the actual capture for every declared output and grades other proposals
-under the subject's limits. In `workspace` and `container` modes it credits a claim of execution only from the captured
-repository state and the command, check or tool records, with no credit for proposed work. In every mode it requires the
-skill's no-dispatch fallback once a conversation refuses dispatch, and it requires the recorded calls in
-`_eval/dispatch-calls.txt` for each case that had the dispatch stand-in, named by case id, while the other cases keep
-the mode's access. On reader lanes, the grader also receives the read-only MCP packet reader (with its own
-`<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
+nothing. In `read-only` mode the grader must not fail the subject solely for labeling a file write, edit, deletion, or
+external CLI command as proposed, simulated, or not applied on disk when the complete required content, diff/path, or
+command is present in `_eval/subject-response.txt`, and a proposal never establishes that an action ran. In `artifacts`
+mode it requires the actual capture for every declared output and grades other proposals under the subject's limits. In
+both of these modes it credits a hand-off announced in the reply, and a dispatch written out there (preview, exact
+prompts and the steps that follow) in every case that had no dispatch stand-in, without taking either as proof that a
+skill or a subagent ran. In `workspace` and `container` modes it credits a claim of execution only from the captured
+repository state and the command, check or tool records, with no credit for proposed work; only a step that needs the
+network or a remote, which those subjects are told not to use, is graded on the exact command or content in the reply.
+In every mode it requires the skill's no-dispatch fallback once a conversation refuses dispatch, and it requires the
+recorded calls in `_eval/dispatch-calls.txt` for each case that had the dispatch stand-in, named by case id, while the
+other cases keep the mode's access. On reader lanes, the grader also receives the read-only MCP packet reader (with its
+own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
 `<lane>.reader.jsonl` and `_eval/reader-receipts.json`) so evidence reads return bounded UTF-8 pages directly without
 shell codepage conversion (and disabling Codex's `shell_tool` on Windows). Non-reader graders read the staged evidence
 directly with explicit Windows/PowerShell UTF-8 guidance. Access outside the staged workspace follows the provider's

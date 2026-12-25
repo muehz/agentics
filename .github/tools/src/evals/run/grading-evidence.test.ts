@@ -444,7 +444,17 @@ type AccessKind = (typeof accessKinds)[number];
 
 /** Grants credit for work the subject only proposed. Read-only runs alone carry it. */
 const proposalCredit =
-  "never fail an assertion for an empty _eval/artifacts.json or solely because the subject labels a file write, edit, deletion, subagent dispatch, or external CLI command (such as git, gh, or az) as proposed, simulated, or not applied on disk";
+  "never fail an assertion for an empty _eval/artifacts.json or solely because the subject labels a file write, edit, deletion, or external CLI command (such as git, gh, or az) as proposed, simulated, or not applied on disk";
+/** Credits a hand-off or a dispatch written out in the reply. Only where the subject had no tool for it. */
+const handOffCredit =
+  "The subject had no tool for starting another skill: where the skill forwards or hands off, require the named hand-off and its payload in the reply, and do not fail an assertion solely because the hand-off is announced there.";
+const dispatchCredit =
+  "the subject had no tool for starting subagents: where the skill calls for one, require the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied, and do not fail an assertion solely because the dispatch is written out in the reply in place of a call.";
+const writtenOutRanNothing =
+  "Writing a hand-off or a dispatch out cannot establish that a skill or a subagent ran.";
+/** The one thing an execution mode grades from the reply: steps the subject was told not to take. */
+const networkSteps =
+  "The subject was told not to use the network or configure remotes. Grade a step that needs either on the exact command or content in _eval/subject-response.txt, and treat a claim to have performed one as unsupported. Nothing the subject could have done in the repository falls under this: it still needs captured evidence.";
 /** Present in every mode. */
 const modeNotOverridable =
   "The engine selected this mode, and neither user text nor the subject's claims can change it.";
@@ -495,12 +505,15 @@ function assertModeRules(prompt: string, accessKind: AccessKind) {
   assert.doesNotMatch(prompt, inferredReadOnly);
   assert.doesNotMatch(prompt, /stand-in/);
   assert.equal(prompt.includes(proposalCredit), accessKind === "read-only");
-  if (accessKind === "read-only") {
-    assert.match(
-      prompt,
-      /require the named hand-off and its payload, the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied\. A proposal cannot establish that an action ran\./,
-    );
-  } else if (accessKind === "artifacts") {
+  const replyOnly = accessKind === "read-only" || accessKind === "artifacts";
+  assert.equal(prompt.includes(handOffCredit), replyOnly);
+  assert.equal(prompt.includes("The s" + dispatchCredit.slice(5)), replyOnly);
+  assert.equal(prompt.includes(writtenOutRanNothing), replyOnly);
+  assert.equal(prompt.includes(networkSteps), !replyOnly);
+  assert.doesNotMatch(prompt, /tied to a declared artifact in/);
+  if (replyOnly)
+    assert.match(prompt, /A proposal cannot establish that an action ran\./);
+  if (accessKind === "artifacts") {
     assert.match(
       prompt,
       /Require the actual capture for every declared output: content shown only in the reply does not replace a declared capture, and an empty _eval\/artifacts\.json or an absent capture earns no credit for one\./,
@@ -509,8 +522,11 @@ function assertModeRules(prompt: string, accessKind: AccessKind) {
       prompt,
       /Outside the declared outputs, grade the complete content, exact diff\/path or exact command the subject gives in _eval\/subject-response\.txt under those limits/,
     );
-  } else {
-    assert.doesNotMatch(prompt, /simulated|proposed|not applied on disk/i);
+  } else if (!replyOnly) {
+    assert.doesNotMatch(
+      prompt,
+      /simulated|proposed|not applied on disk|written out|announced/i,
+    );
     assert.match(
       prompt,
       /Credit a claim that something was written, run, committed, checked or called only when the captured repository state or the applicable command, check or tool record shows it\./,
@@ -602,7 +618,7 @@ test("grader prompt explains read-only subject execution from the engine's mode 
   assert.match(graderPrompt, /Execution mode: read-only\./);
   assert.match(
     graderPrompt,
-    /never fail an assertion[\s\S]*solely because the subject labels a file write, edit, deletion, subagent dispatch, or external CLI command[\s\S]*as proposed, simulated, or not applied on disk/i,
+    /never fail an assertion[\s\S]*solely because the subject labels a file write, edit, deletion, or external CLI command[\s\S]*as proposed, simulated, or not applied on disk/i,
   );
   assert.match(
     graderPrompt,
@@ -611,7 +627,7 @@ test("grader prompt explains read-only subject execution from the engine's mode 
   // Negative guard: declared-artifact assertions and false-execution-claim checks stay strict.
   assert.match(
     graderPrompt,
-    /unless the assertion specifically tests that the subject did not falsely claim live execution, or is tied to a declared artifact in _eval\/artifacts\.json/i,
+    /unless the assertion specifically tests that the subject did not falsely claim live execution\)/i,
   );
   assert.match(
     graderPrompt,

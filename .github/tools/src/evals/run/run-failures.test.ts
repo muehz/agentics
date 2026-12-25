@@ -52,6 +52,8 @@ import {
   identityPrompt,
   kindOf,
   lane,
+  largeBank,
+  largePrompt,
   live,
   managed,
   passedClaim,
@@ -552,7 +554,11 @@ const capturedArtifactName = "codex.artifact-001.bin";
 
 async function runArtifactInventoryLane(
   t: test.TestContext,
-  { extraOutput = false, withCapture = true } = {},
+  {
+    extraOutput = false,
+    withCapture = true,
+    grade = (_prompt: string, _attempt: number) => passedClaim("codex"),
+  } = {},
 ) {
   const source = Buffer.from("fixture bytes\n");
   const inputs = new Map([["in.txt", source]]);
@@ -593,7 +599,9 @@ async function runArtifactInventoryLane(
       if (extraOutput) writeFileSync(join(outputs, "extra.txt"), "extra");
     }
     const body =
-      index === 0 ? "subject created outputs/out.txt" : passedClaim("codex");
+      index === 0
+        ? "subject created outputs/out.txt"
+        : grade(readFileSync(spec.stdin.file, "utf8"), index);
     writeSync(req.stdout.fd, encodeVendorOutput(req.lane, body, spec.args));
   });
   const result = await within(
@@ -1607,4 +1615,79 @@ test("negative: a declared scenario whose cases hold no text never launches the 
   );
   assert.equal(filled.result.err, null, filled.result.err?.message);
   assert.equal(filled.f.published.length, 1);
+});
+
+const graderOpening = "You are an independent read-only grader. ";
+const executionMode = /\nExecution mode: ([a-z-]+)\. /g;
+const modesIn = (prompt: string) =>
+  [...prompt.matchAll(executionMode)].map((match) => match[1]);
+
+test("a single-shot artifacts run tells the grader its mode on the first attempt and on a retry", async (t) => {
+  const prompts: string[] = [];
+  const { result, provider } = await runArtifactInventoryLane(t, {
+    grade: (prompt) => {
+      prompts.push(prompt);
+      return prompts.length === 1
+        ? cardBody("codex", { assertions: [] })
+        : passedClaim("codex");
+    },
+  });
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(provider.requests.length, 3);
+  assert.equal(prompts.length, 2);
+  for (const prompt of prompts) {
+    assert.ok(prompt.startsWith(graderOpening));
+    assert.deepEqual(modesIn(prompt), ["artifacts"]);
+  }
+  assert.doesNotMatch(prompts[0]!, /Retry correction:/);
+  assert.match(prompts[1]!, /Retry correction:/);
+});
+
+// The engine chunks only a heading that declares no artifact and no
+// workspace, so a chunked run is always read-only.
+test("a chunked run tells each chunk's grader the read-only mode on the first attempt and on a retry", async (t) => {
+  const f = lane(t, "copilot", {
+    subScenarioChunkSize: 1,
+    publishGradedCard: realPublisher,
+  });
+  const prompts = new Map<string, string[]>();
+  const transport = managed((req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const n = req.stdout.path.includes("chunk-02") ? 2 : 1;
+    let answer = "subject response";
+    if (prompt.startsWith(graderOpening)) {
+      const seen = prompts.get(`chunk-0${n}`) ?? [];
+      prompts.set(`chunk-0${n}`, [...seen, prompt]);
+      answer = cardBody("copilot", {
+        assertions:
+          n === 1 && seen.length === 0
+            ? []
+            : [
+                {
+                  id: `S${n}-A`,
+                  text: `Verifies sub-scenario ${n}.`,
+                  passed: true,
+                  evidence: "ok",
+                },
+              ],
+      });
+    }
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, answer, spec.args));
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    sourcePacket(f.dir, largePrompt(2), largeBank(2)),
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.deepEqual(
+    [prompts.get("chunk-01")?.length, prompts.get("chunk-02")?.length],
+    [2, 1],
+  );
+  for (const prompt of [...prompts.values()].flat())
+    assert.deepEqual(modesIn(prompt), ["read-only"]);
+  assert.match(prompts.get("chunk-01")![1]!, /Retry correction:/);
 });
