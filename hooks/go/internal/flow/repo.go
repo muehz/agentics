@@ -18,10 +18,11 @@ import (
 // discovery. Building a view starts no Git process; facts are resolved when
 // first read.
 //
-// In standard repositories without Git environment overrides or complex config
-// directives, discovery, ref inspection, and unset-config detection read Git
-// metadata files directly with zero subprocesses; any non-standard environment,
-// config, bare repository, or reftable layout falls back to Git.
+// In standard repositories that the current user owns, without Git environment
+// overrides or complex config directives, discovery, ref inspection, and
+// unset-config detection read Git metadata files directly with zero
+// subprocesses; any other owner, non-standard environment, config, bare
+// repository, or reftable layout falls back to Git.
 //
 // The view holds no fact that a flow command changes during its run: the top
 // level, the common directory, the Git directory, the branch name, the default
@@ -116,39 +117,44 @@ func cleanGitPath(base, raw string) string {
 	return filepath.Clean(p)
 }
 
-// gitDiscoveryBlockingEnv lists process environment variables that alter Git's
-// repository discovery or inject inline configuration. When any is set,
-// repository discovery delegates to Git.
-var gitDiscoveryBlockingEnv = []string{
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_COMMON_DIR",
-	"GIT_CEILING_DIRECTORIES",
-	"GIT_DISCOVERY_ACROSS_FILESYSTEM",
-	"GIT_CONFIG_COUNT",
-	"GIT_CONFIG_PARAMETERS",
-	"GIT_CONFIG",
-	"GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-}
-
-func hasAnyEnv(getenv func(string) string, names []string) bool {
-	if getenv == nil {
+// plainGitEnviron reports whether environ holds no GIT_ variable but ones known
+// to leave discovery, configuration and refs as the files on disk state them.
+// Git keeps adding variables, so an unknown one, even an empty one, counts as a
+// change of Git's answer.
+func plainGitEnviron(environ []string) bool {
+	for _, entry := range environ {
+		name, _, _ := strings.Cut(entry, "=")
+		// Windows finds a variable whatever its letter case.
+		name = strings.ToUpper(name)
+		if !strings.HasPrefix(name, "GIT_") {
+			continue
+		}
+		switch name {
+		case "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL":
+			// inspectEnvGitConfigs reads the files these name.
+			continue
+		case "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT",
+			"GIT_SSH", "GIT_SSH_COMMAND", "GIT_OPTIONAL_LOCKS", "GIT_MERGE_AUTOEDIT", "GIT_INSTALL_ROOT":
+			continue
+		}
+		if strings.HasPrefix(name, "GIT_AUTHOR_") || strings.HasPrefix(name, "GIT_COMMITTER_") ||
+			strings.HasPrefix(name, "GIT_TRACE") || strings.HasPrefix(name, "GIT_PS1_") {
+			continue
+		}
 		return false
 	}
-	for _, name := range names {
-		if getenv(name) != "" {
-			return true
-		}
-	}
-	return false
+	return true
 }
+
+// ownedByCurrentUser is pathOwnedByCurrentUser, held in a variable so that a
+// test can stand in for a file of another user.
+var ownedByCurrentUser = pathOwnedByCurrentUser
 
 // discoverFast walks upward from v.dir for a standard .git directory or
 // gitdir: pointer file when no Git environment override or discovery-altering
 // config directive is active. Returns false whenever Git must be consulted.
 func (v *repoView) discoverFast() bool {
-	if v.dir == "" || v.getenv == nil || hasAnyEnv(v.getenv, gitDiscoveryBlockingEnv) {
+	if v.dir == "" || v.getenv == nil || !plainGitEnviron(os.Environ()) {
 		return false
 	}
 	gitBin, err := exec.LookPath("git")
@@ -224,6 +230,19 @@ func (v *repoView) discoverFast() bool {
 			}
 		} else {
 			return false
+		}
+		// Git refuses a repository when another user owns one of these paths and
+		// safe.directory does not allow it. Everything read below, the approval
+		// ledger included, is the owner's to forge, so Git decides about any path
+		// that is not plainly the current user's.
+		checked := []string{cur, gitDir}
+		if gitDir != dotGit {
+			checked = append(checked, dotGit)
+		}
+		for _, path := range checked {
+			if !ownedByCurrentUser(path) {
+				return false
+			}
 		}
 		if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); err != nil {
 			return false
@@ -799,7 +818,7 @@ func (v *repoView) resolvedCommon() string {
 // setting might be defined (or config cannot be fully inspected), in which
 // case storage() falls back to git config --get.
 func (v *repoView) storageConfigUnsetFast() bool {
-	if v.getenv == nil || hasAnyEnv(v.getenv, gitDiscoveryBlockingEnv) {
+	if v.getenv == nil || !plainGitEnviron(os.Environ()) {
 		return false
 	}
 	gitBin, err := exec.LookPath("git")
