@@ -1,5 +1,5 @@
 import { lstatSync, statSync } from "node:fs";
-import { open as openAsync, type FileHandle } from "node:fs/promises";
+import { readFile as readFileAsync } from "node:fs/promises";
 import path from "node:path";
 import type { SharedFile } from "../../check.ts";
 import { walkCheckout, type Tracked } from "../../checkout-walk.ts";
@@ -176,11 +176,10 @@ export class SkillsTreeModel {
 
   /**
    * Concurrently preloads regular file contents into this run's physical-read cache on Windows, where NTFS open/read
-   * latency dominates synchronous reads. No-op on POSIX or when test seams override the filesystem. Each path is opened
-   * once and verified with `handle.stat().isFile()` on the opened descriptor before reading, eliminating path-based
-   * TOCTOU races; symlink checks and file-size metadata still come from `lstat` on Windows because `O_NOFOLLOW` is
-   * unavailable there. Non-files, missing files, and unreadable entries are left uncached so the synchronous rule path
-   * raises the exact original error in walk order.
+   * latency dominates synchronous reads. No-op on POSIX or when test seams override the filesystem. Each path is read
+   * directly with `readFileAsync` without a preceding `stat` call; symlink checks and file-size metadata still come
+   * from `lstat` before any cached text is returned. Directories, missing files, and unreadable entries fail the read
+   * and stay uncached so the synchronous rule path raises the exact original error in walk order.
    */
   async preloadFiles(rels: readonly string[]): Promise<void> {
     if (process.platform !== "win32" || !this.#usingRealSeams()) return;
@@ -206,17 +205,11 @@ export class SkillsTreeModel {
         if (i >= pending.length) return;
         next += 1;
         const full = pending[i]!;
-        let handle: FileHandle | undefined;
         try {
-          handle = await openAsync(full, "r");
-          const info = await handle.stat();
-          if (!info.isFile()) continue;
-          const text = await handle.readFile("utf8");
+          const text = await readFileAsync(full, "utf8");
           this.#physicalResults.set(full, { value: text });
         } catch {
           // Leave failures uncached so the synchronous audit reports them in original order.
-        } finally {
-          await handle?.close().catch(() => {});
         }
       }
     };

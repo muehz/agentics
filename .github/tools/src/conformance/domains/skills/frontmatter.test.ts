@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   mkdirSync,
+  mkdtempSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -820,11 +821,10 @@ test("a SKILL.md that becomes a link after the presence check is refused by the 
   });
 });
 
-test("a repository path that does not exist is the walk error", async () => {
-  const missing = path.join(
-    tmpdir(),
-    `agentics-inline-missing-${process.pid}-${Date.now()}`,
-  );
+test("a repository path that does not exist is the walk error", async (t) => {
+  const parent = mkdtempSync(path.join(tmpdir(), "agentics-inline-missing-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const missing = path.join(parent, "absent");
   const result = await inline(missing);
   assert.deepEqual(result.failures, []);
   assert.equal(result.error, ".: does not exist");
