@@ -44,7 +44,8 @@ type entry struct {
 // layer the containers sort by key bytes, so env comes before environment.
 func (c Call) Environment() Overrides {
 	var overrides Overrides
-	for _, layer := range c.Layers() {
+	var layerBuf [2]map[string]any
+	for _, layer := range c.layersInto(&layerBuf) {
 		var keys []string
 		for key := range layer {
 			if strings.EqualFold(key, "env") || strings.EqualFold(key, "environment") {

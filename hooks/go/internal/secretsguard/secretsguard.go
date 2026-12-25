@@ -198,7 +198,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	// would see no path and no content, and allow the very read it exists to
 	// stop. Copilot and Codex deliberately fail open on provider faults, so an
 	// error outcome would still permit the call on those surfaces.
-	call, err := toolcall.Read(event)
+	call, err := req.Shared.Read(event)
 	if err != nil {
 		return contract.Deny(reportMessage(modeDiagnostic, errRead.Error()))
 	}
@@ -233,7 +233,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		command, _ := call.Command()
 		var parsed toolcall.Inspection
 		if command != "" {
-			parsed = call.Inspect(req.ExecutionContext(), req.Scripts)
+			parsed = req.Shared.Inspect(req.ExecutionContext(), call, req.Scripts)
 		}
 		if parsed.DataCanceled {
 			mode = guardmode.Block

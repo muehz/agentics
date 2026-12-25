@@ -117,7 +117,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	if err != nil {
 		return contract.Deny(reportMessage(warning, errValidate.Error()))
 	}
-	fields, err := extractFields(event)
+	fields, err := extractFieldsWith(event, req.Shared)
 	if err != nil {
 		return contract.Deny(reportMessage(warning, err.Error()))
 	}
@@ -173,7 +173,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 
 	// A bash or sh script call is expanded into the script's own commands, so
 	// every rule below judges what the script runs, not the call that names it.
-	inspection := fields.call.Inspect(req.ExecutionContext(), req.Scripts)
+	inspection := req.Shared.Inspect(req.ExecutionContext(), fields.call, req.Scripts)
 	parsed, policyParsed := inspection.Source, inspection.Policy
 	rd := newReadings(req.ExecutionContext(), source, fields, inspection)
 	invocations := rd.invocations
@@ -325,23 +325,23 @@ func (s scanSource) strictSegmentation() bool { return !s.promotedCommand }
 // extractFields reads the guard's fields out of a validated event. Every
 // failure is errExtract.
 func extractFields(event contract.NeutralEvent) (normalizedFields, error) {
+	return extractFieldsWith(event, nil)
+}
+
+func extractFieldsWith(event contract.NeutralEvent, shared *toolcall.Shared) (normalizedFields, error) {
 	// The decode is separate from the event validation on purpose: an
 	// integer literal too large for a float64 survives the contract and fails
 	// here, so it reports the extract message rather than the validate one.
 	// See toolcall.Read.
-	call, err := toolcall.Read(event)
+	call, err := shared.Read(event)
 	if err != nil {
 		return normalizedFields{}, errExtract
 	}
 	inputObject := call.Input()
 
 	fields := normalizedFields{
-		// The contract's own compact bytes: the scan reads them as text, and
-		// they keep '<', '>' and '&' raw, which the rules and the allowlist
-		// match literally.
-		inputJSON: string(event.Tool.InputRaw),
-		input:     inputObject,
-		call:      call,
+		input: inputObject,
+		call:  call,
 	}
 	if event.Tool.Name != nil {
 		fields.toolName = *event.Tool.Name
@@ -359,20 +359,38 @@ func extractFields(event contract.NeutralEvent) (normalizedFields, error) {
 	if event.Cwd != nil {
 		fields.cwd = *event.Cwd
 	}
-	if fields.commandPresent {
-		scanInput, err := encodeCompact(map[string]string{"command": fields.command})
-		if err != nil {
-			return normalizedFields{}, errExtract
-		}
-		fields.scanInput = scanInput
+	if toolname.IsShell(fields.toolName) && fields.commandPresent {
+		fields.scanInput = encodeCommandJSON(fields.command)
+	} else {
+		// The contract's own compact bytes: the scan reads them as text, and
+		// they keep '<', '>' and '&' raw, which the rules and the allowlist
+		// match literally.
+		fields.inputJSON = string(event.Tool.InputRaw)
 	}
 	return fields, nil
+}
+
+// encodeCommandJSON encodes {"command":command} as compact JSON with HTML
+// escaping off, matching encodeCompact(map[string]string{"command": command})
+// without reflection or map allocation.
+func encodeCommandJSON(command string) string {
+	const prefix = `{"command":`
+	buf := make([]byte, 0, len(prefix)+len(command)+3)
+	buf = append(buf, prefix...)
+	buf = contract.AppendJSONString(buf, command)
+	buf = append(buf, '}')
+	return string(buf)
 }
 
 // encodeCompact renders v as compact JSON with HTML escaping off and no
 // trailing newline: the same spelling the contract uses for the tool input,
 // so the promoted command scans as the contract would have written it.
 func encodeCompact(v any) (string, error) {
+	if m, ok := v.(map[string]string); ok && len(m) == 1 {
+		if cmd, hasCmd := m["command"]; hasCmd {
+			return encodeCommandJSON(cmd), nil
+		}
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)

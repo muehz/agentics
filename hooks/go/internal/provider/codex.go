@@ -85,16 +85,29 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 		return contract.EventParts{}, fieldError(codexTraits, "tool_input", "present")
 	}
 
-	optional := map[string]*string{}
-	for _, name := range []string{
-		"session_id", "turn_id", "transcript_path", "model", "permission_mode",
-		"tool_use_id", "agent_id", "agent_type",
-	} {
-		value, err := optionalString(codexTraits, payload, name)
-		if err != nil {
+	var slots stringSlots
+	sessionID, err := optionalStringInto(codexTraits, payload, "session_id", &slots)
+	if err != nil {
+		return contract.EventParts{}, err
+	}
+	turnID, err := optionalStringInto(codexTraits, payload, "turn_id", &slots)
+	if err != nil {
+		return contract.EventParts{}, err
+	}
+	if err := validateOptionalString(codexTraits, payload, "transcript_path"); err != nil {
+		return contract.EventParts{}, err
+	}
+	if err := validateOptionalString(codexTraits, payload, "model"); err != nil {
+		return contract.EventParts{}, err
+	}
+	permissionMode, err := optionalStringInto(codexTraits, payload, "permission_mode", &slots)
+	if err != nil {
+		return contract.EventParts{}, err
+	}
+	for _, name := range [3]string{"tool_use_id", "agent_id", "agent_type"} {
+		if err := validateOptionalString(codexTraits, payload, name); err != nil {
 			return contract.EventParts{}, err
 		}
-		optional[name] = value
 	}
 
 	normalizedToolInput, patchParseError := normalizeCodexToolInput(providerEvent, toolName, rawToolInput)
@@ -112,15 +125,19 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 	if mapped, known := codexToolNames[toolName]; known {
 		toolName = mapped
 	}
+	var nulOnly []*string
+	if permissionMode != nil {
+		nulOnly = []*string{permissionMode}
+	}
 	return contract.EventParts{
 		Surface:   surface.Codex,
-		SessionID: optional["session_id"],
-		TurnID:    optional["turn_id"],
-		Cwd:       &cwd,
-		Runtime:   runtimeRoots("PLUGIN_ROOT", "PLUGIN_DATA"),
+		SessionID: sessionID,
+		TurnID:    turnID,
+		Cwd:       slots.put(cwd),
+		Runtime:   runtimeRootsInto(&slots, "PLUGIN_ROOT", "PLUGIN_DATA"),
 		ToolName:  toolName,
 		ToolInput: toolInput,
-		NULOnly:   []*string{optional["permission_mode"]},
+		NULOnly:   nulOnly,
 	}, nil
 }
 
@@ -144,7 +161,10 @@ type codexPatchWriteState struct {
 // Copilot CLI's apply_patch (docs/surfaces/copilot-cli.md) share this
 // grammar, so this parser serves both surfaces.
 func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
-	lines := strings.Split(strings.ReplaceAll(command, "\r", ""), "\n")
+	if strings.IndexByte(command, '\r') >= 0 {
+		command = strings.ReplaceAll(command, "\r", "")
+	}
+	lines := strings.Split(command, "\n")
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}

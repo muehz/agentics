@@ -45,12 +45,14 @@ import (
 	"context"
 	"io"
 	"runtime/debug"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hooks"
 	"github.com/muehz/agentics/hooks/go/internal/hookspec"
 	"github.com/muehz/agentics/hooks/go/internal/provider"
 	"github.com/muehz/agentics/hooks/go/internal/settings"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
+	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
 // preToolVerb is the hook name that runs the grouped event.
@@ -165,11 +167,24 @@ func runEvent(parent context.Context, stages Stages, p posture, name, event, ver
 	if err != nil {
 		return stages.Render(name, event, pl.cells[faultSelection].outcome("", nil, nil), nil)
 	}
+	var shared *toolcall.Shared
+	if len(checks) > 1 || (len(checks) == 1 && len(checks[0].Steps) > 1) {
+		var maxBudget time.Duration
+		for _, check := range checks {
+			if budget := p.budgetFor(check.Name); budget > maxBudget {
+				maxBudget = budget
+			}
+		}
+		sharedCtx, sharedCancel := context.WithTimeout(parent, maxBudget)
+		defer sharedCancel()
+		shared = toolcall.NewShared(sharedCtx).RequireBoundContext()
+	}
 	base := hookspec.Request{
 		Provider: name,
 		Event:    normalized,
 		Scripts:  hooks.NewScriptSnapshot(),
 		Settings: settings.NewSource(settings.Resolve),
+		Shared:   shared,
 	}
 	return foldResults(stages, pl, name, event, runChecks(parent, stages, p, base, checks))
 }

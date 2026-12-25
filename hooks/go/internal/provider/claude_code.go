@@ -57,15 +57,16 @@ func claudeNormalize(providerEvent string, payload map[string]any) (contract.Eve
 		return contract.EventParts{}, fieldError(claudeTraits, "tool_input", "a present object")
 	}
 
-	sessionID, err := optionalString(claudeTraits, payload, "session_id")
+	var slots stringSlots
+	sessionID, err := optionalStringInto(claudeTraits, payload, "session_id", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	cwd, err := optionalString(claudeTraits, payload, "cwd")
+	cwd, err := optionalStringInto(claudeTraits, payload, "cwd", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
-	turnID, err := optionalString(claudeTraits, payload, "turn_id")
+	turnID, err := optionalStringInto(claudeTraits, payload, "turn_id", &slots)
 	if err != nil {
 		return contract.EventParts{}, err
 	}
@@ -75,7 +76,7 @@ func claudeNormalize(providerEvent string, payload map[string]any) (contract.Eve
 		SessionID: sessionID,
 		TurnID:    turnID,
 		Cwd:       cwd,
-		Runtime:   runtimeRoots("CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"),
+		Runtime:   runtimeRootsInto(&slots, "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"),
 		ToolName:  toolName,
 		ToolInput: toolInput,
 	}, nil

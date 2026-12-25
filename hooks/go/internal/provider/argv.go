@@ -35,6 +35,12 @@ func dispatchForSurface(t traits, id surface.ID, hook string, args []string) (st
 // argument is an error, and the flag package's own wording is used for the
 // faults it detects.
 func parseBlockArgs(args []string) error {
+	if len(args) == 2 && args[0] == "--mode" && args[1] == "block" {
+		return nil
+	}
+	if len(args) == 1 && args[0] == "--mode=block" {
+		return nil
+	}
 	flags := flag.NewFlagSet("", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	mode := flags.String("mode", "", "")

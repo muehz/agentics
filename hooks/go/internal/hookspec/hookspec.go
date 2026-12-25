@@ -20,6 +20,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/contract"
 	"github.com/muehz/agentics/hooks/go/internal/settings"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
+	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
 // Exit codes. They cross a process boundary into the hosts' hook protocols,
@@ -89,6 +90,11 @@ type Request struct {
 	// check of a grouped event so the rule sets judge one snapshot; nil reads
 	// the files on each call.
 	Settings *settings.Source
+
+	// Shared caches one toolcall.Call decode and one shell Inspection across
+	// every check of a grouped event. Nil delegates directly to toolcall.Read
+	// and Call.Inspect under the caller's own context.
+	Shared *toolcall.Shared
 }
 
 // ExecutionContext returns the invocation context, with a legacy background default.

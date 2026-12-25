@@ -39,7 +39,8 @@ func (c Call) Execution() shellwords.ExecutionContext {
 	if !known {
 		return refuse("unqualified provider")
 	}
-	layers, readable := c.ProofLayers()
+	var layerBuf [2]map[string]any
+	layers, readable := c.proofLayersInto(&layerBuf)
 	if !readable {
 		if c.envelopeFault() == faultDeep {
 			return refuse("deep argument envelope")
@@ -103,7 +104,7 @@ func (c Call) commandEvidenceAgrees(provider surface.ID, args map[string]any) bo
 		if alt, present := args[altKey]; present {
 			childCommand, childOK = alt.(string)
 		}
-		for _, key := range []string{altKey, "command"} {
+		for _, key := range [2]string{altKey, "command"} {
 			if value, present := args[key]; present {
 				text, ok := value.(string)
 				if !ok || text != rootCommand {
@@ -131,8 +132,9 @@ func (c Call) ProvenCwd() string {
 	if !filepath.IsAbs(native) && !shellwords.IsAbsoluteShellPath(base) {
 		return ""
 	}
-	for _, args := range c.Layers() {
-		for _, key := range []string{"workdir", "cwd"} {
+	var layerBuf [2]map[string]any
+	for _, args := range c.layersInto(&layerBuf) {
+		for _, key := range [2]string{"workdir", "cwd"} {
 			value, present := args[key]
 			if !present || value == nil {
 				continue
@@ -166,5 +168,12 @@ func (c Call) ScriptOptions(reader shellwords.ScriptReader) shellwords.ScriptOpt
 	if reader == nil {
 		return shellwords.ScriptOptions{}
 	}
-	return shellwords.ScriptOptions{Reader: reader, Context: c.Execution(), Cwd: c.ProvenCwd()}
+	return c.scriptOptionsWith(reader, c.Execution())
+}
+
+func (c Call) scriptOptionsWith(reader shellwords.ScriptReader, execution shellwords.ExecutionContext) shellwords.ScriptOptions {
+	if reader == nil {
+		return shellwords.ScriptOptions{}
+	}
+	return shellwords.ScriptOptions{Reader: reader, Context: execution, Cwd: c.ProvenCwd()}
 }
