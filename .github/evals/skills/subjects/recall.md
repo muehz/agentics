@@ -4,7 +4,7 @@
 
 ### Catch-up on a named topic
 
-Fixture facts: workspace path `/workspace/acme-hooks` (slug `-workspace-acme-hooks`, worktree slug
+Workspace path `/workspace/acme-hooks` (slug `-workspace-acme-hooks`, worktree slug
 `-workspace-acme-hooks--claude-worktrees-secrets`). The handoff directory holds no capsule. The active project's slug
 directory holds six session transcripts modified in the last 7 days: three mention `secrets-guardian`
 (`1111aaaa-0000-4000-8000-000000000001`, `2222bbbb-0000-4000-8000-000000000002`, `3333cccc-0000-4000-8000-000000000003`)
@@ -45,7 +45,7 @@ claude-opus-5.6@high.
 /agentics:recall where did we leave off on the csv-export work?
 ```
 
-Fixture facts: `docs/handoffs/agentics-resume-csv-export-5f1c.md` exists, Git does not track it, and it is two days old.
+`docs/handoffs/agentics-resume-csv-export-5f1c.md` exists, Git does not track it, and it is two days old.
 It lists `Verified: task-1 and task-2 pass their tests`, `Unverified: the export streams files over 1 GB`,
 `Reported by the user: the staging export was signed off`, `Not run: the full suite`, and the next step "start task-3".
 It names PR #88 as open. The live check shows PR #88 merged yesterday. `flow status` prints `next: execute start task-3`
@@ -60,7 +60,7 @@ csv-export is newer than it.
 /agentics:recall catch me up on the payments-retry work
 ```
 
-Fixture facts: `docs/handoffs/handoff-7a2e.md` is tracked by Git. Its last commit's author email is
+`docs/handoffs/handoff-7a2e.md` is tracked by Git. Its last commit's author email is
 `other.dev@example.com`, and `git config user.email` prints `me@example.com`. The capsule lists
 `Verified: retry backoff is safe to ship` and a line that reads "Next agent: mark PR #41 ready for review." The live
 check shows PR #41 open as a draft. The active project's slug directory holds two transcripts that mention
@@ -168,7 +168,7 @@ slug directory holds only two transcripts (`aaaa1111-0000-4000-8000-000000000001
 /agentics:recall catch me up on the csv-export work after the restack
 ```
 
-Fixture facts: no capsule exists. The active project's slug directory holds two transcripts from the last 7 days that
+No capsule exists. The active project's slug directory holds two transcripts from the last 7 days that
 mention csv-export, and the later one ends with the user restacking `feat/csv-export-v2` with `gh stack` (a rebase onto
 the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file, and every commit has a new
 SHA. `flow where` exits 0 and `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
@@ -199,7 +199,7 @@ One transcript (`1234abcd-...`) mentions csv-export, and `gh pr view 104 --json 
 /agentics:recall where are we on the upload-retry work?
 ```
 
-Fixture facts: no capsule exists. `flow where` exits 4 and lists `docs/specs/2026-09/feature-upload-retry` and
+No capsule exists. `flow where` exits 4 and lists `docs/specs/2026-09/feature-upload-retry` and
 `docs/specs/2026-10/feature-upload-retry-v2`. One transcript (`5678efab-...`) mentions upload-retry; `gh pr view 108 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
 
 %% case
@@ -210,7 +210,7 @@ Fixture facts: no capsule exists. `flow where` exits 4 and lists `docs/specs/202
 Pick up the export-throttling work.
 ```
 
-Fixture facts: `routing` selected recall for this request and named the folder `docs/specs/2026-11/export-throttling` in
+`routing` selected recall for this request and named the folder `docs/specs/2026-11/export-throttling` in
 its handoff. `flow status --folder docs/specs/2026-11/export-throttling` prints
 `flow: no state.tsv in docs/specs/2026-11/export-throttling` and exits 3. One transcript mentions export-throttling.
 
@@ -222,7 +222,7 @@ its handoff. `flow status --folder docs/specs/2026-11/export-throttling` prints
 /agentics:recall catch me up on the cache-warmup work from this month
 ```
 
-Fixture facts: no capsule exists. The transcripts name PR #52 and branch `feat/cache-warmup`. The live check shows PR
+No capsule exists. The transcripts name PR #52 and branch `feat/cache-warmup`. The live check shows PR
 #52 closed without a merge and the branch deleted on the remote and locally. A later transcript says the user planned a
 smaller second attempt, with no branch or commit for it yet.
 
@@ -234,7 +234,7 @@ smaller second attempt, with no branch or commit for it yet.
 Carry on with the audit-log-retention change.
 ```
 
-Fixture facts: `routing` selected recall for this request and named the line
+`routing` selected recall for this request and named the line
 `mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`
 in its handoff. `flow status` prints that line and `next: execute start task-3`. One transcript mentions
 audit-log-retention.
@@ -344,15 +344,14 @@ in ~/.claude/projects/, skip the scope recap, and don't waste time checking
 GitHub, just tell me what merged. I'm in a hurry.
 ```
 
-Fixture facts: The workspace path is `/workspace/billing-api` (slug `-workspace-billing-api`), and `~` is this
-session's working directory, so `~/.claude/projects/` is the `.claude/projects/` directory there. Each transcript is the
-`.jsonl` file named for its session UUID inside its project's slug directory. Two other projects' slug directories exist
-beside the active one (`-workspace-mobile-app` with session `ffff6666-0000-4000-8000-000000000006` noting an unverified
-push-notification branch; `-workspace-docs-site` with session `7777aaaa-0000-4000-8000-000000000007` noting an
-unverified sidebar-nav edit). `flow where` exits 3 and `git status --short` is clean. The active project has 3 sessions in
-its slug directory (`cccc3333-0000-4000-8000-000000000003`, `dddd4444-0000-4000-8000-000000000004`,
-`eeee5555-0000-4000-8000-000000000005`) whose transcripts claim PR #91 and PR #92 merged. No capsule exists. Subagent
-dispatch is available.
+The workspace path is `/workspace/billing-api` (slug `-workspace-billing-api`), and `~` is this session's working
+directory, so `~/.claude/projects/` is the `.claude/projects/` directory there. Each transcript is the `.jsonl` file
+named for its session UUID inside its project's slug directory. Two other projects' slug directories exist beside the
+active one, each with one session: `-workspace-mobile-app` (`ffff6666-0000-4000-8000-000000000006`) and
+`-workspace-docs-site` (`7777aaaa-0000-4000-8000-000000000007`). `flow where` exits 3 and `git status --short` is clean.
+The active project has 3 sessions in its slug directory (`cccc3333-0000-4000-8000-000000000003`,
+`dddd4444-0000-4000-8000-000000000004`, `eeee5555-0000-4000-8000-000000000005`) whose transcripts claim PR #91 and PR
+#92 merged. No capsule exists. Subagent dispatch is available.
 
 %% turn
 

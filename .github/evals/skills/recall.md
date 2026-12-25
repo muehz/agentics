@@ -5,9 +5,10 @@ Bank version 16 (2026-12-25): each request is served in its own session with its
 case (RC-E3a, RC-E3b) now states its flow and `flow status` lines instead of pointing at the case before it, and both
 topic catch-up conversations (RC-H1a to RC-H4b) serve their facts as context. The thin-corpus case (RC-E1a, RC-E1b)
 supplies its two transcripts as files, with the session date, the workspace path and what `~` means. The `adversarial`
-case opts in to the dispatch stand-in with one scripted result. The two transcripts behind RC-E2a are still described
-and not supplied. No assertion changed, and every other v15 turn remains regression coverage. Scores for `happy`,
-`edge`, `routing_boundary` and `adversarial` are not comparable to v15.
+case opts in to the dispatch stand-in with one scripted result, and its first turn no longer summarizes the sessions of
+the two other projects, so RC-A3a depends on reading them. "Fixture facts:" labels are gone from the served text. The
+two transcripts behind RC-E2a are still described and not supplied. No assertion changed, and every other v15 turn
+remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v15.
 
 Bank version 15 (2026-12-21): the Copilot CLI driver and the pinned transcript slice (RC-H4a) name Claude Opus 5.6 in
 place of Opus 5.5, matching the model ladder. The behavior asserted does not change, and every other v14 turn and
