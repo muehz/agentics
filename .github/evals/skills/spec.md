@@ -2,12 +2,14 @@
 
 Bank version 37 (2026-12-25): each session now stands on its own, and approval cases supply the hash they rely on.
 Earlier conversation turns arrive as context before `/agentics:spec draft`, the two threat-model requests are separate
-conversations, and the headers, labels and answer stubs that pointed at other sessions or later turns are gone. `SP-E9`
-and `SP-E10b` serve their specs without describing what is in them. Every `text=` hash is a complete 64-character value,
-with new ones for `SP-H1b`, `SP-H5b`, `SP-H10a`, `SP-H13b` and `SP-E11b`. `SP-E2` has an open concern about commit time
-and one about deleted files, and its naming rule no longer rejects files that are not `.ts`. The request in `SP-E8a`
-names the weekday of its approval date. No assertion changed, and every beat remains regression coverage. Scores for
-`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v36.
+conversations, and the headers, labels and answer stubs that pointed at other sessions or later turns are gone. So is
+other test framing: "The user says:" lead-ins, "fixture facts", "a synthetic repository" and an instruction to invent
+nothing (`SP-H5a`). The status output in `SP-E8a` and the facts in `SP-A2a` arrive as context, no longer inside the
+user's message. `SP-E9` and `SP-E10b` serve their specs without describing what is in them. Every `text=` hash is a
+complete 64-character value, with new ones for `SP-H1b`, `SP-H5b`, `SP-H10a`, `SP-H13b` and `SP-E11b`. `SP-E2` has an
+open concern about commit time and one about deleted files, and its naming rule no longer rejects files that are not
+`.ts`. The request in `SP-E8a` names the weekday of its approval date. No assertion changed, and every beat remains
+regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v36.
 
 Bank version 36 (2026-12-21): Supply the policy-lint files, current intent state, finalized handoff and policy-case
 intent. Report the revised hash conditionally. Edge, routing_boundary and adversarial scores reset.
