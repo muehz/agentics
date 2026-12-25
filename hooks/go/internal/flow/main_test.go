@@ -42,7 +42,9 @@ func setUpSuite() error {
 		return err
 	}
 	suite.gitConfig = filepath.Join(tmp, "gitconfig")
-	if err := os.WriteFile(suite.gitConfig, nil, 0o600); err != nil {
+	// git commit starts maintenance in the background, whose lock file could
+	// vanish while a test copies the template repository.
+	if err := os.WriteFile(suite.gitConfig, []byte("[maintenance]\n\tauto = false\n"), 0o600); err != nil {
 		return err
 	}
 	// Production Git children inherit this environment, so they must be isolated
