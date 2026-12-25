@@ -10,6 +10,7 @@ import {
   expandPatterns,
   extraFlags,
   isProcessHeavyTest,
+  orderLongTailFirst,
   parseShard,
   partitionTestFiles,
   processConcurrency,
@@ -258,6 +259,69 @@ test("isProcessHeavyTest and partitionTestFiles isolate evals process suites and
     "src/evals/storage/posix-root.test.ts",
     "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
     "src/evals/cli/verbs/check.test.ts",
+  ]);
+});
+
+test("partitionTestFiles and orderLongTailFirst front-load heavy tools suites without marking them process-heavy", () => {
+  const toolsSuites = [
+    "src/boundaries/rules.test.ts",
+    "src/conformance/domains/skills/index.test.ts",
+    "src/entrypoint/stage.test.ts",
+    "src/release/commands/bundle.test.ts",
+    "src/scripts/analysis-tools.test.ts",
+    "src/scripts/node-test.test.ts",
+    "src/scripts/setup-worktree.test.ts",
+  ];
+  for (const file of toolsSuites) {
+    assert.equal(isProcessHeavyTest(file), false, file);
+  }
+  const { fast, heavy } = partitionTestFiles(toolsSuites);
+  assert.deepEqual(heavy, []);
+  const expected = [
+    "src/scripts/setup-worktree.test.ts",
+    "src/entrypoint/stage.test.ts",
+    "src/scripts/analysis-tools.test.ts",
+    "src/release/commands/bundle.test.ts",
+    "src/conformance/domains/skills/index.test.ts",
+    "src/boundaries/rules.test.ts",
+    "src/scripts/node-test.test.ts",
+  ];
+  assert.deepEqual(fast, expected);
+  assert.deepEqual(orderLongTailFirst([...toolsSuites].reverse()), expected);
+});
+
+test("the launcher executes long-tail files ahead of alphabetically earlier files", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-longtail-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const orderFile = path.join(root, "order.txt");
+  const scriptsDir = path.join(root, "src", "scripts");
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  for (const name of ["aaa.test.ts", "setup-worktree.test.ts"]) {
+    fs.writeFileSync(
+      path.join(scriptsDir, name),
+      `import fs from "node:fs";
+import test from "node:test";
+test(${JSON.stringify(name)}, () => {
+  fs.appendFileSync(${JSON.stringify(orderFile)}, ${JSON.stringify(name + "\n")});
+});
+`,
+    );
+  }
+  const result = spawnSync(
+    process.execPath,
+    [path.join(import.meta.dirname, "node-test.ts"), "src/**/*.test.ts"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 15_000,
+      env: cleanLauncherEnv({ AGX_TEST_CONCURRENCY: "1" }),
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(fs.readFileSync(orderFile, "utf8").trim().split("\n"), [
+    "setup-worktree.test.ts",
+    "aaa.test.ts",
   ]);
 });
 

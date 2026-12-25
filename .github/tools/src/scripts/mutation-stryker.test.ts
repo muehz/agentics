@@ -1315,3 +1315,40 @@ test("an excluded-only or empty scope CLI run skips before configuration or Stry
   assert.equal(scalar.stdout, "");
   assert.equal(scalar.stderr, "Stryker is not installed. Run npm ci first.\n");
 });
+
+test("effectiveSelection in-memory exclusions match filesystem fs.globSync exclusions across areas", () => {
+  const root = path.resolve(import.meta.dirname, "../../../..");
+  const fsGlob = (pattern: string) => fs.globSync(pattern, { cwd: root });
+  for (const area of [
+    "tools-rest",
+    "release-rest",
+    ".github/tools/src/scripts",
+    ".github/tools/src/conformance",
+  ]) {
+    const req = selectionRequest({ area });
+    const fast = resolveSelection(req, []);
+    const baseline = resolveSelection(req, [], { glob: fsGlob });
+    assert.deepEqual([...fast.files.keys()], [...baseline.files.keys()], area);
+    assert.deepEqual(fast.patterns, baseline.patterns, area);
+  }
+});
+
+test("sampleMutants per-file index produces deterministic nested spans across multiple files and seeds", () => {
+  const mutants = [
+    mutant("a.ts", 0, 0, 10, 0),
+    mutant("a.ts", 1, 2, 1, 8),
+    mutant("a.ts", 2, 2, 4, 8),
+    mutant("a.ts", 3, 4, 3, 6),
+    mutant("b.ts", 0, 0, 5, 0),
+    mutant("b.ts", 1, 0, 1, 5),
+    mutant("c.ts", 0, 0, 0, 4),
+  ];
+  for (const seed of ["s1", "s2", "s3", "s4"]) {
+    const first = sampleMutants(mutants, 4, seed);
+    const second = sampleMutants(mutants, 4, seed);
+    assert.deepEqual(first, second, seed);
+    assert.ok(first.selected <= 4, seed);
+  }
+  const full = sampleMutants(mutants, mutants.length, "full");
+  assert.equal(full.selected, mutants.length);
+});

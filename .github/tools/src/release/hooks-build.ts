@@ -24,6 +24,7 @@ import {
 } from "./github.ts";
 import type { Env } from "./io.ts";
 import { extractTar } from "./tar.ts";
+import { readBlobsBatch } from "./version.ts";
 
 interface Completed {
   // stdout and stderr in arrival order.
@@ -102,14 +103,19 @@ async function selectedBlobs(
   return blobs;
 }
 
-// Writes the six verified runtimes to out and returns the launcher for the installable archive.
+export interface BuiltCommittedHooks {
+  readonly launcher: Buffer;
+  readonly digests: ReadonlyMap<string, string>;
+}
+
+// Writes the six verified runtimes to out and returns the launcher and runtime SHA-256 digests.
 // Tracked executables, when present at sha, must match the independently built bytes.
-export async function buildCommittedHooks(
+export async function buildCommittedHooksWithDigests(
   repo: string,
   sha: string,
   out: string,
   env: Env,
-): Promise<Buffer> {
+): Promise<BuiltCommittedHooks> {
   const src = mkdtempSync(join(tmpdir(), "agentics-release-hooks."));
   try {
     return await buildInto(src, repo, sha, out, env);
@@ -118,13 +124,43 @@ export async function buildCommittedHooks(
   }
 }
 
+// Writes the six verified runtimes to out and returns the launcher for the installable archive.
+// Tracked executables, when present at sha, must match the independently built bytes.
+export async function buildCommittedHooks(
+  repo: string,
+  sha: string,
+  out: string,
+  env: Env,
+): Promise<Buffer> {
+  return (await buildCommittedHooksWithDigests(repo, sha, out, env)).launcher;
+}
+
+async function readBlobsOrFallback(
+  repo: string,
+  oids: readonly string[],
+  env: Env,
+): Promise<Buffer[]> {
+  if (oids.length === 0) return [];
+  const batch = await readBlobsBatch(repo, oids, env);
+  const buffers: Buffer[] = [];
+  for (const [index, oid] of oids.entries()) {
+    const entry = batch?.[index];
+    buffers.push(
+      entry?.ok
+        ? entry.data
+        : await gitBuffer(repo, ["cat-file", "blob", oid], { env }),
+    );
+  }
+  return buffers;
+}
+
 async function buildInto(
   src: string,
   repo: string,
   sha: string,
   out: string,
   env: Env,
-): Promise<Buffer> {
+): Promise<BuiltCommittedHooks> {
   const blobs = await selectedBlobs(repo, sha, env);
   const manifestOid = blobs.get(MANIFEST_PATH);
   if (manifestOid === undefined)
@@ -156,15 +192,15 @@ async function buildInto(
     throw new Error("AGX_HOOK_VERIFIER must name an absolute trusted verifier");
   const buildOut = mkdtempSync(join(src, "build-"));
   const manifestPath = join(src, "hooks", "SHA256SUMS");
-  writeFileSync(
-    manifestPath,
-    await gitBuffer(repo, ["cat-file", "blob", manifestOid], { env }),
-  );
   const launcherOid = blobs.get(LAUNCHER_PATH);
-  const launcherReference =
-    launcherOid === undefined
-      ? undefined
-      : await gitBuffer(repo, ["cat-file", "blob", launcherOid], { env });
+  const initialOids =
+    launcherOid === undefined ? [manifestOid] : [manifestOid, launcherOid];
+  const [manifestBytes, launcherReference] = await readBlobsOrFallback(
+    repo,
+    initialOids,
+    env,
+  );
+  writeFileSync(manifestPath, manifestBytes!);
   let launcherArgs = ["--build-launcher"];
   if (launcherReference !== undefined) {
     const referencePath = join(src, LAUNCHER_PATH);
@@ -196,6 +232,13 @@ async function buildInto(
 
   const manifest = readHookManifest(manifestPath);
   const runtimes = new Map<string, Buffer>();
+  const digests = new Map<string, string>();
+  const trackedChecks: {
+    name: string;
+    path: string;
+    oid: string;
+    bytes: Buffer;
+  }[] = [];
   for (const name of HOOK_BINARIES) {
     const want = manifest.get(`bin/${name}`);
     if (want === undefined)
@@ -208,14 +251,22 @@ async function buildInto(
       );
     const path = `hooks/bin/${name}`;
     const oid = blobs.get(path);
-    if (
-      oid !== undefined &&
-      !bytes.equals(await gitBuffer(repo, ["cat-file", "blob", oid], { env }))
-    )
-      throw new Error(
-        `${name} built from hooks/go does not match the committed ${path}`,
-      );
+    if (oid !== undefined) trackedChecks.push({ name, path, oid, bytes });
     runtimes.set(name, bytes);
+    digests.set(name, got);
+  }
+  if (trackedChecks.length > 0) {
+    const committed = await readBlobsOrFallback(
+      repo,
+      trackedChecks.map((check) => check.oid),
+      env,
+    );
+    for (const [index, { name, path, bytes }] of trackedChecks.entries()) {
+      if (!bytes.equals(committed[index]!))
+        throw new Error(
+          `${name} built from hooks/go does not match the committed ${path}`,
+        );
+    }
   }
   const rebuilt = readBuiltFile(buildOut, LAUNCHER_PATH);
   if (launcherReference !== undefined && !rebuilt.equals(launcherReference))
@@ -238,7 +289,7 @@ async function buildInto(
       mode: 0o644,
     });
   }
-  return rebuilt;
+  return { launcher: rebuilt, digests };
 }
 
 function readBuiltFile(dir: string, name: string): Buffer {

@@ -138,6 +138,24 @@ function staleFeatures(
     .sort((a, b) => a.number - b.number);
 }
 
+function indexPullsByIssue(snapshot: BacklogSnapshot): Map<number, number[]> {
+  const pullsByIssue = new Map<number, number[]>();
+  for (const pull of snapshot.pulls) {
+    const seen = new Set<number>();
+    for (const ref of pull.refs) {
+      if (seen.has(ref)) continue;
+      seen.add(ref);
+      let list = pullsByIssue.get(ref);
+      if (list === undefined) {
+        list = [];
+        pullsByIssue.set(ref, list);
+      }
+      list.push(pull.number);
+    }
+  }
+  return pullsByIssue;
+}
+
 function pullsFor(snapshot: BacklogSnapshot, number: number): number[] {
   return snapshot.pulls
     .filter((p) => p.refs.includes(number))
@@ -156,6 +174,7 @@ function agentInput(
   selection: BatchSelection,
   movable: MovableChild[],
 ) {
+  const pullsByIssue = indexPullsByIssue(snapshot);
   return {
     caps: CAPS,
     queued: selection.queued,
@@ -170,7 +189,7 @@ function agentInput(
         author: c.author,
         body: clip(c.body, COMMENT_LIMIT),
       })),
-      pulls: pullsFor(snapshot, issue.number),
+      pulls: [...(pullsByIssue.get(issue.number) ?? [])],
     })),
     features: snapshot.issues.filter(isListedFeature).map((f) => ({
       number: f.number,
@@ -195,6 +214,7 @@ export {
   selectBatch,
   movableChildren,
   staleFeatures,
+  indexPullsByIssue,
   pullsFor,
   isListedFeature,
   agentInput,

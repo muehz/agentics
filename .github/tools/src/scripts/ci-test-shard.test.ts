@@ -148,3 +148,39 @@ test("the instrumented shard writes LCOV for the files it exercises and skips sr
   assert.doesNotMatch(report, /^SF:.*fixture\.test\.ts$/m);
   assert.doesNotMatch(report, /^SF:.*evals/m);
 });
+
+test("the shard launcher schedules long-tail files first while keeping partitionTests sorted", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-ci-order-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scriptsDir = path.join(root, ".github", "tools", "src", "scripts");
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  for (const name of ["aaa.test.ts", "setup-worktree.test.ts"]) {
+    fs.writeFileSync(
+      path.join(scriptsDir, name),
+      `import test from 'node:test'; test(${JSON.stringify(name)}, () => {});\n`,
+    );
+  }
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  // coverage-tools uses concurrency 1, making START order deterministic.
+  const result = spawnSync(
+    process.execPath,
+    [launcher, "coverage-tools", "1", "1"],
+    {
+      cwd: root,
+      env,
+      encoding: "utf8",
+      timeout: 10_000,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const longTail = JSON.stringify(
+    path.join("src", "scripts", "setup-worktree.test.ts"),
+  );
+  const alpha = JSON.stringify(path.join("src", "scripts", "aaa.test.ts"));
+  const longTailAt = result.stderr.indexOf(`START ${longTail}`);
+  const alphaAt = result.stderr.indexOf(`START ${alpha}`);
+  assert.ok(longTailAt >= 0 && alphaAt >= 0, result.stderr);
+  assert.ok(longTailAt < alphaAt, result.stderr);
+});

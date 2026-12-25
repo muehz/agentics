@@ -820,3 +820,20 @@ test("the initial-creation version-match rejection dies when its equality check 
   assertRejects(run(fx), ADDED);
   assertPasses(run(fx, { source: mutated }));
 });
+
+test("batched manifest reads handle multibyte UTF-8 descriptions without misaligning records", () => {
+  const fx = repo((root) => {
+    for (const rel of MANIFESTS) {
+      const doc = readJson(root, rel);
+      doc.description = "Café — 日本語 — 🚀";
+      if (isMarketplace(rel)) {
+        doc.plugins![0]!.description = "Überprüft ✓";
+      }
+      writeJson(root, rel, doc);
+    }
+  });
+  assertPasses(run(fx));
+  bumpVersion(ANTIGRAVITY)(fx.root);
+  commitAll(fx.root, "bump after utf8");
+  assertRejects(run(fx), REJECTED);
+});

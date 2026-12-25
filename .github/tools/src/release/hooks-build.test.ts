@@ -28,6 +28,7 @@ import {
 } from "./assets.ts";
 import {
   buildCommittedHooks,
+  buildCommittedHooksWithDigests,
   checkBuildToolchain,
   pinnedHookToolchain,
   readHookManifest,
@@ -858,3 +859,31 @@ test("readHookManifest refuses a manifest with no entries and a file that cannot
     /^Error: reading the checksum manifest: /,
   );
 });
+
+test(
+  "buildCommittedHooksWithDigests returns exact runtime SHA-256 digests and verifies batched tracked runtimes",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const tracked: Record<string, Buffer> = {};
+    for (const name of HOOK_BINARIES)
+      tracked[`hooks/bin/${name}`] = binaryContent(name);
+    const sha = commitFiles(fixture.repo, tracked, "track all six runtimes");
+    const out = emptyOut(fixture);
+    const built = await buildCommittedHooksWithDigests(
+      fixture.repo,
+      sha,
+      out,
+      hookEnv(fixture),
+    );
+    assert.deepEqual(built.launcher, Buffer.from(LAUNCHER));
+    assert.equal(built.digests.size, HOOK_BINARIES.length);
+    for (const name of HOOK_BINARIES) {
+      assert.equal(
+        built.digests.get(name),
+        sha256(readFileSync(join(out, name))),
+        name,
+      );
+    }
+  },
+);

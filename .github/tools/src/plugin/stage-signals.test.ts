@@ -646,3 +646,47 @@ test(
       });
   },
 );
+
+test("stage copy: concurrent worker pool copies nested trees and skips vanished files without ghost dirs", async (t) => {
+  const c = checkout(t);
+  const cache = path.join(temporary(t), "cache");
+  for (let d = 0; d < 20; d++) {
+    const dir = path.join(c.root, "skills", `dir-${d}`, "nested");
+    mkdirSync(dir, { recursive: true });
+    for (let f = 0; f < 5; f++) {
+      writeFileSync(path.join(dir, `file-${f}.md`), `dir=${d} file=${f}\n`);
+    }
+  }
+  const ghostDir = path.join(c.root, "skills", "vanished", "deep");
+  mkdirSync(ghostDir, { recursive: true });
+  writeFileSync(path.join(ghostDir, "gone.md"), "bye\n");
+  git(c.root, "add", "-A");
+  git(
+    c.root,
+    "-c",
+    "user.email=fixture@agentics.test",
+    "-c",
+    "user.name=fixture",
+    "commit",
+    "-q",
+    "-m",
+    "many files",
+  );
+  rmSync(path.join(c.root, "skills", "vanished"), { recursive: true });
+
+  const s = fakeSignals(process.platform);
+  assert.equal(await refresh(c, cache, s.source), 0);
+  const stage = path.join(cache, STAGE_NAME);
+  for (let d = 0; d < 20; d++) {
+    for (let f = 0; f < 5; f++) {
+      assert.equal(
+        readFileSync(
+          path.join(stage, "skills", `dir-${d}`, "nested", `file-${f}.md`),
+          "utf8",
+        ),
+        `dir=${d} file=${f}\n`,
+      );
+    }
+  }
+  assertAbsent(path.join(stage, "skills", "vanished"));
+});

@@ -351,6 +351,16 @@ function sha256(file: string): string | undefined {
   }
 }
 
+async function sha256Async(file: string): Promise<string | undefined> {
+  try {
+    return createHash("sha256")
+      .update(await fsp.readFile(file))
+      .digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Checks the two ways a stage can be broken without looking broken: a file `run-hook.cmd`
  * needs is missing, or the hook roster disagrees with `hooks/SHA256SUMS`. The roster is the six contract names,
@@ -360,10 +370,19 @@ function sha256(file: string): string | undefined {
 export function verifyStage(
   repoRoot: string,
   stageDir: string,
+  options: VerifyStageOptions = {},
+): boolean {
+  return verifyStageWithDigests(repoRoot, stageDir, options);
+}
+
+function verifyStageWithDigests(
+  repoRoot: string,
+  stageDir: string,
   {
     platform = process.platform,
     write = (line) => process.stderr.write(line),
   }: VerifyStageOptions = {},
+  knownDigests?: ReadonlyMap<string, string | undefined>,
 ): boolean {
   let ok = true;
   const fail = (message: string) => {
@@ -422,7 +441,10 @@ export function verifyStage(
           fail(`: ${rel} is missing.`);
         continue;
       }
-      if (sha256(staged) !== want) {
+      const actual = knownDigests?.has(rel)
+        ? knownDigests.get(rel)
+        : sha256(staged);
+      if (actual !== want) {
         fail(`: ${rel} does not match hooks/SHA256SUMS.`);
         continue;
       }
@@ -558,6 +580,10 @@ class InterruptCleanup {
   enter(scope: CleanupScope, cache?: string): void {
     this.#scope = scope;
     if (cache !== undefined) this.#cache = cache;
+  }
+
+  get interrupted(): boolean {
+    return this.#interrupted;
   }
 
   disarm(): void {
@@ -720,13 +746,15 @@ function cwdIs(expected: string, platform: NodeJS.Platform): boolean {
   }
 }
 
+const COPY_CONCURRENCY = 32;
+
 /**
- * Creates the parent directories of `rel` below the working directory, one component at a time. A component that
+ * Creates the directory path `dir` below the working directory, one component at a time. A component that
  * already exists must be a real directory, never a link: the file list can name a path below a link (a stale index
  * entry under a directory the maintainer replaced with a symlink), and writing through it would leave the stage.
  */
-async function makeParents(rel: string, made: Set<string>): Promise<void> {
-  const parts = rel.split("/").slice(0, -1);
+async function ensureDir(dir: string, made: Set<string>): Promise<void> {
+  const parts = dir.split("/");
   let current = "";
   for (const part of parts) {
     current = current === "" ? part : `${current}/${part}`;
@@ -742,6 +770,10 @@ async function makeParents(rel: string, made: Set<string>): Promise<void> {
   }
 }
 
+type StageEntry =
+  | { rel: string; source: string; kind: "symlink" }
+  | { rel: string; source: string; kind: "file"; size: number; mode: number };
+
 /**
  * Copies the listed paths from the checkout into the working directory, which is the stage leaf. Every destination is
  * relative, so the copy stays in the directory that was entered even if the leaf's name is moved meanwhile. Regular
@@ -753,29 +785,122 @@ async function copyStage(
   repo: string,
   paths: readonly string[],
   platform: NodeJS.Platform,
+  cleanup: InterruptCleanup,
 ): Promise<number> {
-  const made = new Set<string>();
-  let size = 0;
-  for (const rel of paths) {
-    const source = path.join(repo, rel);
-    const info = await fsp.lstat(source).catch(() => undefined);
-    if (info === undefined) continue;
-    if (info.isSymbolicLink()) {
-      const target = await fsp.readlink(source);
-      await makeParents(rel, made);
-      if (platform === "win32")
-        await fsp.writeFile(rel, target, { flag: "wx" });
-      else await fsp.symlink(target, rel);
-      size += Buffer.byteLength(target);
-    } else if (info.isFile()) {
-      await makeParents(rel, made);
-      // EXCL refuses an existing destination, so a copy never writes through a link already in the stage.
-      await fsp.copyFile(source, rel, fsConstants.COPYFILE_EXCL);
-      if (platform !== "win32") await fsp.chmod(rel, info.mode & 0o7777);
-      size += info.size;
+  if (paths.length === 0 || cleanup.interrupted) return 0;
+
+  // Phase 1: stat sources concurrently to skip vanished files and submodules before creating any parent directory.
+  const entries: (StageEntry | undefined)[] = Array.from({
+    length: paths.length,
+  });
+  let statIndex = 0;
+  const statWorker = async (): Promise<void> => {
+    while (!cleanup.interrupted) {
+      const i = statIndex++;
+      if (i >= paths.length) return;
+      const rel = paths[i]!;
+      const source = path.join(repo, rel);
+      const info = await fsp.lstat(source).catch(() => undefined);
+      if (info === undefined) continue;
+      if (info.isSymbolicLink()) {
+        entries[i] = { rel, source, kind: "symlink" };
+      } else if (info.isFile()) {
+        entries[i] = {
+          rel,
+          source,
+          kind: "file",
+          size: info.size,
+          mode: info.mode,
+        };
+      }
+      // A directory entry is a nested repository or a submodule, which the stage does not carry.
     }
-    // A directory entry is a nested repository or a submodule, which the stage does not carry.
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(COPY_CONCURRENCY, paths.length) },
+      statWorker,
+    ),
+  );
+  if (cleanup.interrupted) return 0;
+
+  const active: StageEntry[] = [];
+  const symlinks = new Set<string>();
+  const parentDirs = new Set<string>();
+  for (const entry of entries) {
+    if (entry === undefined) continue;
+    active.push(entry);
+    if (entry.kind === "symlink") symlinks.add(entry.rel);
+    const slash = entry.rel.lastIndexOf("/");
+    if (slash > 0) parentDirs.add(entry.rel.slice(0, slash));
   }
+
+  // Phase 2: refuse any path whose ancestor is a symlink in this file list, then create unique parents sequentially
+  // with lstat verification on every component.
+  const sortedDirs = [...parentDirs].sort();
+  if (symlinks.size > 0) {
+    for (const dir of sortedDirs) {
+      const parts = dir.split("/");
+      let current = "";
+      for (const part of parts) {
+        current = current === "" ? part : `${current}/${part}`;
+        if (symlinks.has(current))
+          throw new Error(`${current} is not a directory in the stage`);
+      }
+    }
+  }
+  const made = new Set<string>();
+  for (const dir of sortedDirs) {
+    if (cleanup.interrupted) return 0;
+    await ensureDir(dir, made);
+  }
+
+  // Phase 3: copy files and recreate symlinks with bounded concurrency. On any error, stop starting new work and wait
+  // for in-flight workers to settle so the caller's emptyWorkingDirectory cleanup sees no concurrent writers.
+  let size = 0;
+  let copyIndex = 0;
+  let failed = false;
+  let firstError: unknown;
+  const copyWorker = async (): Promise<void> => {
+    while (!failed && !cleanup.interrupted) {
+      const i = copyIndex++;
+      if (i >= active.length) return;
+      const entry = active[i]!;
+      try {
+        if (entry.kind === "symlink") {
+          const target = await fsp.readlink(entry.source);
+          if (failed || cleanup.interrupted) return;
+          if (platform === "win32")
+            await fsp.writeFile(entry.rel, target, { flag: "wx" });
+          else await fsp.symlink(target, entry.rel);
+          size += Buffer.byteLength(target);
+        } else {
+          // EXCL refuses an existing destination, so a copy never writes through a link already in the stage.
+          await fsp.copyFile(
+            entry.source,
+            entry.rel,
+            fsConstants.COPYFILE_EXCL,
+          );
+          if (platform !== "win32")
+            await fsp.chmod(entry.rel, entry.mode & 0o7777);
+          size += entry.size;
+        }
+      } catch (error) {
+        if (!failed) {
+          failed = true;
+          firstError = error;
+        }
+        return;
+      }
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(COPY_CONCURRENCY, active.length) },
+      copyWorker,
+    ),
+  );
+  if (failed) throw firstError;
   return size;
 }
 
@@ -949,10 +1074,16 @@ async function buildDevelopmentFiles(
     "--out",
     overlay,
   ]);
+  const digestResults = await Promise.all(
+    DEVELOPMENT_FILES.map(async (rel) => {
+      const file = path.join(overlay, rel);
+      const info = await fsp.lstat(file).catch(() => undefined);
+      const digest = info?.isFile() ? await sha256Async(file) : undefined;
+      return { rel, digest };
+    }),
+  );
   const digests = new Map<string, string>();
-  for (const rel of DEVELOPMENT_FILES) {
-    const file = path.join(overlay, rel);
-    const digest = lstatSync(file).isFile() && sha256(file);
+  for (const { rel, digest } of digestResults) {
     if (!digest) throw new Error(`unreadable development artifact: ${rel}`);
     digests.set(rel, digest);
   }
@@ -1090,23 +1221,54 @@ async function fillLeaf(
           );
         })
       : paths;
-    size = await copyStage(resolved.repo, sourcePaths, platform);
+    size = await copyStage(resolved.repo, sourcePaths, platform, cleanup);
+    const stagedDigests = new Map<string, string | undefined>();
     if (overlay) {
-      size += await copyStage(overlay.root, DEVELOPMENT_FILES, platform);
-      for (const [rel, digest] of overlay.digests) {
-        if (sha256(rel) !== digest)
+      size += await copyStage(
+        overlay.root,
+        DEVELOPMENT_FILES,
+        platform,
+        cleanup,
+      );
+      const overlayEntries = [...overlay.digests.entries()];
+      const verifiedDigests = await Promise.all(
+        overlayEntries.map(async ([rel]) => ({
+          rel,
+          got: await sha256Async(rel),
+        })),
+      );
+      for (const [index, [rel, digest]] of overlayEntries.entries()) {
+        const got = verifiedDigests[index]!.got;
+        if (got !== digest)
           throw new Error(`development artifact differs after copy: ${rel}`);
+        stagedDigests.set(rel, got);
       }
       if (
         !isFile("bin/agx") ||
         (platform !== "win32" && !(statSync("bin/agx").mode & 0o111))
       )
         throw new Error("missing executable POSIX launcher bin/agx");
+    } else {
+      const hashed = await Promise.all(
+        CONTRACT_BINARIES.map(async (name) => {
+          const rel = `hooks/bin/${name}`;
+          if (!existsFollowing(rel)) return undefined;
+          return { rel, got: await sha256Async(rel) };
+        }),
+      );
+      for (const item of hashed) {
+        if (item !== undefined) stagedDigests.set(item.rel, item.got);
+      }
     }
-    const verified = verifyStage(overlay?.root ?? resolved.repo, ".", {
-      platform,
-      write: (line) => out("stderr", line),
-    });
+    const verified = verifyStageWithDigests(
+      overlay?.root ?? resolved.repo,
+      ".",
+      {
+        platform,
+        write: (line) => out("stderr", line),
+      },
+      stagedDigests,
+    );
     if (!verified) throw new VerifyFailed();
     // A complete, verified stage is kept if an interrupt arrives from here on.
     cleanup.enter("locked");
