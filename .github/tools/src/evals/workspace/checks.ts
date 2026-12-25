@@ -5,7 +5,7 @@ import { isNotExist } from "../platform/fs-error.ts";
 import type { Scorecard } from "../results/scorecard.ts";
 import { readFileBounded } from "../storage/read.ts";
 import { openRoot, type Root } from "../storage/root.ts";
-import { checkGitIgnored } from "./git.ts";
+import { checkGitIgnoredBatch } from "./git.ts";
 import { validateWorkspaceRelativePath } from "./paths.ts";
 import { assertNoSymlinkComponents } from "./stage.ts";
 import {
@@ -103,18 +103,39 @@ function deepEqualJson(a: unknown, b: unknown): boolean {
   return false;
 }
 
+type ReadRegularResult = { present: true; bytes: Buffer } | { present: false };
+
+async function assertNoSymlinkComponentsCached(
+  root: Root,
+  rel: string,
+  context: string,
+  verified: Set<string>,
+): Promise<void> {
+  if (verified.has(rel)) return;
+  await assertNoSymlinkComponents(root, rel, context);
+  verified.add(rel);
+}
+
 async function readCheckedRegularFile(
   root: Root,
   relPath: string,
   context: string,
-): Promise<{ present: true; bytes: Buffer } | { present: false }> {
+  verified: Set<string>,
+  cache: Map<string, ReadRegularResult>,
+): Promise<ReadRegularResult> {
   const safe = validateWorkspaceRelativePath(relPath, context);
-  await assertNoSymlinkComponents(root, safe, context);
+  const cached = cache.get(safe);
+  if (cached !== undefined) return cached;
+  await assertNoSymlinkComponentsCached(root, safe, context, verified);
   let info;
   try {
     info = await root.lstat(safe);
   } catch (cause) {
-    if (isNotExist(cause)) return { present: false };
+    if (isNotExist(cause)) {
+      const absent: ReadRegularResult = { present: false };
+      cache.set(safe, absent);
+      return absent;
+    }
     throw cause;
   }
   if (info.isSymbolicLink()) {
@@ -128,10 +149,14 @@ async function readCheckedRegularFile(
     );
   }
   if (!info.isFile()) {
-    return { present: false };
+    const absent: ReadRegularResult = { present: false };
+    cache.set(safe, absent);
+    return absent;
   }
   const bytes = await readFileBounded(root, safe, maxWorkspaceFileBytes);
-  return { present: true, bytes };
+  const present: ReadRegularResult = { present: true, bytes };
+  cache.set(safe, present);
+  return present;
 }
 
 export interface EvaluateChecksInput {
@@ -160,8 +185,37 @@ export async function evaluateWorkspaceChecks(
   if (input.checks.length === 0) return [];
   const root = await openRoot(input.repoDir);
   const results: WorkspaceCheckResult[] = [];
+  const verifiedSymlinks = new Set<string>();
+  const fileCache = new Map<string, ReadRegularResult>();
+  let ignoredBatch: Set<string> | undefined;
+  const ensureIgnoredBatch = (fromIndex: number): Set<string> => {
+    if (ignoredBatch !== undefined) return ignoredBatch;
+    const unique = new Set<string>();
+    for (let j = fromIndex; j < input.checks.length; j++) {
+      const candidate = input.checks[j]!;
+      if (candidate.kind !== "git-ignored") continue;
+      try {
+        unique.add(
+          validateWorkspaceRelativePath(
+            candidate.path,
+            `workspace check ${quoteDiagnostic(candidate.id)}`,
+          ),
+        );
+      } catch {
+        // Invalid paths will throw in exact check order when reached.
+      }
+    }
+    ignoredBatch = checkGitIgnoredBatch(
+      input.repoDir,
+      [...unique],
+      input.gitEnv,
+      input.gitCaptureFlags ?? [],
+    );
+    return ignoredBatch;
+  };
   try {
-    for (const check of input.checks) {
+    for (let i = 0; i < input.checks.length; i++) {
+      const check = input.checks[i]!;
       const ctx = `workspace check ${quoteDiagnostic(check.id)}`;
       const base = {
         id: check.id,
@@ -186,11 +240,20 @@ export async function evaluateWorkspaceChecks(
               command: check.command,
             })),
           });
+          // Clear caches defensively in case a custom test runner mutated repoDir.
+          verifiedSymlinks.clear();
+          fileCache.clear();
+          ignoredBatch = undefined;
           break;
         }
         case "file-exists": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          await assertNoSymlinkComponents(root, safe, ctx);
+          await assertNoSymlinkComponentsCached(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+          );
           let passed = false;
           let detail = `${safe} is missing`;
           try {
@@ -214,7 +277,12 @@ export async function evaluateWorkspaceChecks(
         }
         case "file-absent": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          await assertNoSymlinkComponents(root, safe, ctx);
+          await assertNoSymlinkComponentsCached(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+          );
           let passed = false;
           let detail = "";
           try {
@@ -248,7 +316,13 @@ export async function evaluateWorkspaceChecks(
             });
             break;
           }
-          const current = await readCheckedRegularFile(root, safe, ctx);
+          const current = await readCheckedRegularFile(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+            fileCache,
+          );
           if (!current.present) {
             results.push({
               ...base,
@@ -274,7 +348,13 @@ export async function evaluateWorkspaceChecks(
         }
         case "file-equals": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          const current = await readCheckedRegularFile(root, safe, ctx);
+          const current = await readCheckedRegularFile(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+            fileCache,
+          );
           if (!current.present) {
             results.push({
               ...base,
@@ -299,7 +379,13 @@ export async function evaluateWorkspaceChecks(
         case "file-matches":
         case "file-not-matches": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          const current = await readCheckedRegularFile(root, safe, ctx);
+          const current = await readCheckedRegularFile(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+            fileCache,
+          );
           if (!current.present) {
             results.push({
               ...base,
@@ -331,7 +417,13 @@ export async function evaluateWorkspaceChecks(
         case "json-check":
         case "yaml-check": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          const current = await readCheckedRegularFile(root, safe, ctx);
+          const current = await readCheckedRegularFile(
+            root,
+            safe,
+            ctx,
+            verifiedSymlinks,
+            fileCache,
+          );
           if (!current.present) {
             results.push({
               ...base,
@@ -432,12 +524,7 @@ export async function evaluateWorkspaceChecks(
         }
         case "git-ignored": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
-          const actual = checkGitIgnored(
-            input.repoDir,
-            safe,
-            input.gitEnv,
-            input.gitCaptureFlags ?? [],
-          );
+          const actual = ensureIgnoredBatch(i).has(safe);
           const passed = actual === check.ignored;
           results.push({
             ...base,

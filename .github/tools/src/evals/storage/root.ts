@@ -90,7 +90,12 @@ const cleanWindowsRootPath = createWindowsRootPathCleaner();
 const changed = () => new Error("path changed during rooted open");
 const escapes = () => new Error("path escapes from parent");
 type Entry = { path: string; info: BigIntStats };
-type Resolution = { path: string; info: BigIntStats; entries: Entry[] };
+type Resolution = {
+  path: string;
+  info: BigIntStats;
+  entries: Entry[];
+  fastVerify?: boolean;
+};
 type RelativePath = { parts: string[]; endsInSlash: boolean };
 
 class RootLookupError extends Error {
@@ -360,6 +365,7 @@ class CheckedRoot implements Root {
           path: location.logicalPath,
           info: location.info,
           entries: location.entries,
+          fastVerify: location.fastVerify,
         }),
         lease,
       );
@@ -456,6 +462,10 @@ class CheckedRoot implements Root {
     operation: "open" | "lstat" | "readlink",
     lease?: PosixLease,
   ): Promise<void> {
+    if (this.posix && before.fastVerify && before.entries.length > 0) {
+      await this.posix.verifySnapshot(before.entries, lease);
+      return;
+    }
     const after = await this.resolve(name, operation, lease);
     if (
       before.path !== after.path ||
@@ -609,7 +619,7 @@ class CheckedRoot implements Root {
         try {
           directory = await fs.opendir(directoryPath, {
             encoding: "latin1",
-            bufferSize: 1,
+            bufferSize: 64,
           });
         } catch (cause) {
           // The platform is read at call time, not through DIRECTORY_OPEN_OP: the Darwin policy test swaps
@@ -621,7 +631,6 @@ class CheckedRoot implements Root {
           );
         }
         for (;;) {
-          await this.checkSnapshot(before, name, "open", lease);
           let entryName: string;
           try {
             const entry = await directory.read();
@@ -842,18 +851,7 @@ class CheckedRoot implements Root {
         : await fs.open(nodeFsPath(before.path), flags);
       if (!sameFileIdentity(before.info, await file.stat({ bigint: true })))
         throw changed();
-      const after = await this.resolve(name, "open", lease);
-      if (
-        before.path !== after.path ||
-        before.entries.length !== after.entries.length ||
-        !sameFileIdentity(before.info, after.info) ||
-        before.entries.some(
-          (entry, i) =>
-            entry.path !== after.entries[i]!.path ||
-            !sameFileIdentity(entry.info, after.entries[i]!.info),
-        )
-      )
-        throw changed();
+      await this.checkSnapshot(before, name, "open", lease);
       // os.File.Name keeps the supplied spellings, including aliases and dots.
       const separator =
         this.name.endsWith(path.sep) ||

@@ -25,6 +25,8 @@ import {
 import { evaluateWorkspaceChecks, workspaceClaimError } from "./checks.ts";
 import {
   buildIsolatedGitConfig,
+  checkGitIgnoredBatch,
+  detectRepoFileMode,
   resolveTrustedGitExecutable,
   runIsolatedGit,
   sanitizeAbsolutePathEnv,
@@ -1772,4 +1774,111 @@ test("staging preserves POSIX executable permissions on fixture scripts", async 
   });
   assert.equal(execRes.status, 0, execRes.stderr);
   assert.equal(execRes.stdout.trim(), "EXEC_OK");
+});
+
+test("checkGitIgnoredBatch, detectRepoFileMode, same-commit capture redaction tally, and cached git executable containment", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-rt4-");
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: ["tracked.txt"],
+    checks: [
+      { id: "I1", kind: "git-ignored", path: "a.log", ignored: true },
+      { id: "I2", kind: "git-ignored", path: "-dash.log", ignored: true },
+      { id: "I3", kind: "git-ignored", path: "keep.log", ignored: false },
+      { id: "E1", kind: "file-exists", path: "tracked.txt" },
+      {
+        id: "M1",
+        kind: "file-matches",
+        path: "tracked.txt",
+        pattern: "secret",
+      },
+    ],
+    maxDiffBytes: maxWorkspaceDiffBytes,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  // detectRepoFileMode reads [core] filemode directly from .git/config and falls back when absent.
+  const cfgPath = path.join(ws.repoDir, ".git", "config");
+  const origCfg = await readFile(cfgPath, "utf8");
+  await writeFile(cfgPath, "[core]\n\tfilemode = false\n");
+  assert.equal(detectRepoFileMode(ws.repoDir, ws.gitEnv), false);
+  await writeFile(cfgPath, "[core]\n\tfilemode = true\n");
+  assert.equal(detectRepoFileMode(ws.repoDir, ws.gitEnv), true);
+  await writeFile(cfgPath, origCfg);
+
+  // checkGitIgnoredBatch handles empty, negated, leading-dash, and directory paths in one call.
+  await writeFile(
+    path.join(ws.repoDir, ".gitignore"),
+    "*.log\n!keep.log\nbuild/\n",
+  );
+  await mkdir(path.join(ws.repoDir, "build"), { recursive: true });
+  await writeFile(path.join(ws.repoDir, "a.log"), "1\n");
+  await writeFile(path.join(ws.repoDir, "-dash.log"), "2\n");
+  await writeFile(path.join(ws.repoDir, "keep.log"), "3\n");
+  assert.deepEqual(checkGitIgnoredBatch(ws.repoDir, [], ws.gitEnv), new Set());
+  assert.deepEqual(
+    checkGitIgnoredBatch(
+      ws.repoDir,
+      ["a.log", "-dash.log", "keep.log", "build/", "tracked.txt"],
+      ws.gitEnv,
+    ),
+    new Set(["a.log", "-dash.log", "build/"]),
+  );
+
+  // Same-commit capture (headCommit === baseCommitSha) reuses diff HEAD bytes while
+  // preserving exact redactionTally counts across both diff and working_tree_diff.
+  const secretVal = "sk-test-secret-value-9876543210";
+  await writeFile(path.join(ws.repoDir, "tracked.txt"), "before\n");
+  runIsolatedGit(ws.repoDir, ["add", "tracked.txt"], ws.gitEnv);
+  runIsolatedGit(ws.repoDir, ["commit", "-m", "seed tracked"], ws.gitEnv);
+  const newBase = runIsolatedGit(ws.repoDir, ["rev-parse", "HEAD"], ws.gitEnv)
+    .stdout.toString("utf8")
+    .trim();
+  await writeFile(
+    path.join(ws.repoDir, "tracked.txt"),
+    `before\nsecret=${secretVal}\n`,
+  );
+
+  const evidence = await captureWorkspaceEvidence({
+    workspace: { ...ws, baseCommitSha: newBase },
+    spec: loaded.spec,
+    lane: "codex",
+    parentEnv: { ...process.env, OPENAI_API_KEY: secretVal },
+  });
+  assert.equal(evidence.commit_count, 0);
+  assert.equal(evidence.log, "");
+  assert.equal(evidence.diff, evidence.working_tree_diff);
+  assert.match(evidence.diff, /\[REDACTED:OPENAI_API_KEY\]/);
+  assert.equal(evidence.all_checks_passed, true);
+  // Secret appears once in diff, once in working_tree_diff, and once in snapshot -> 3 total.
+  const tally = evidence.redactions.find((r) => r.name === "OPENAI_API_KEY");
+  assert.equal(tally?.count, 3);
+
+  // Negative containment: cached resolveTrustedGitExecutable still refuses a git
+  // executable located inside repoDir even when cached for an unrelated repo.
+  const fakeDir = path.join(scratch, "fake-bin");
+  await mkdir(fakeDir, { recursive: true });
+  const fakeGit = path.join(
+    fakeDir,
+    process.platform === "win32" ? "git.cmd" : "git",
+  );
+  await writeFile(fakeGit, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  if (process.platform !== "win32") await chmod(fakeGit, 0o755);
+  const pathKey =
+    process.platform === "win32"
+      ? (Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ??
+        "PATH")
+      : "PATH";
+  const envWithFake: Record<string, string> = {
+    [pathKey]: `${fakeDir}${path.delimiter}${process.env[pathKey] ?? ""}`,
+  };
+  // Populate cache with an unrelated repoDir (resolves fakeGit).
+  assert.equal(resolveTrustedGitExecutable(envWithFake, ws.repoDir), fakeGit);
+  // Now pass fakeDir as repoDir: must refuse the cached fakeGit and resolve real git instead.
+  const resolvedOutside = resolveTrustedGitExecutable(envWithFake, fakeDir);
+  assert.notEqual(resolvedOutside, fakeGit);
 });

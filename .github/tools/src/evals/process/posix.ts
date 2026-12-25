@@ -14,6 +14,8 @@ import type {
   PlatformAdapter,
 } from "./types.ts";
 
+const POLL_BACKOFF_MS = [1, 2, 5, 10] as const;
+
 /** Owns a native child through non-reaping observation and group cleanup. */
 export const posixAdapter: PlatformAdapter = {
   async launch(spec, stdio, launchSignal, cleanupContext) {
@@ -46,6 +48,8 @@ export const posixAdapter: PlatformAdapter = {
         const value = native.observe(pid);
         if (value && !observed) {
           observed = Object.freeze(value);
+          clearTimeout(timer);
+          timer = undefined;
           resolveExit(observed);
         }
         return value;
@@ -57,17 +61,31 @@ export const posixAdapter: PlatformAdapter = {
           return;
         if (error instanceof PosixProcessIdentityError) phase = "lost";
         observationError = error;
+        clearTimeout(timer);
+        timer = undefined;
         if (!observed) exitRejection ??= { reason: error };
         rejectExit(error);
         throw error;
       }
     }
 
+    let pollStep = 0;
     function poll() {
       if (phase !== "observing") return;
       try {
         if (observe()) return;
-        timer = setTimeout(poll, 10);
+        const waitMs =
+          POLL_BACKOFF_MS[Math.min(pollStep++, POLL_BACKOFF_MS.length - 1)]!;
+        timer = setTimeout(poll, waitMs);
+      } catch {
+        // Observation failure is terminal; cleanup keeps any retained authority.
+      }
+    }
+
+    function nudgeObserve() {
+      if (phase !== "observing") return;
+      try {
+        observe();
       } catch {
         // Observation failure is terminal; cleanup keeps any retained authority.
       }
@@ -287,11 +305,17 @@ export const posixAdapter: PlatformAdapter = {
           record(error);
         }
       }
+      let closeStep = 0;
       while (
         readers.some((reader) => !reader.closed) &&
         performance.now() < deadline
-      )
-        await delay(Math.max(1, Math.min(10, deadline - performance.now())));
+      ) {
+        const waitMs =
+          POLL_BACKOFF_MS[Math.min(closeStep++, POLL_BACKOFF_MS.length - 1)]!;
+        await delay(
+          Math.max(1, Math.min(waitMs, deadline - performance.now())),
+        );
+      }
       if (readers.some((reader) => !reader.closed))
         record(new Error("native capture reader close timed out"));
       for (const reader of readers) if (reader.error) record(reader.error);
@@ -321,8 +345,10 @@ export const posixAdapter: PlatformAdapter = {
           closed: false,
         };
         readers.push(reader);
+        socket.once("end", nudgeObserve);
         socket.once("close", () => {
           reader.closed = true;
+          nudgeObserve();
         });
         socket.on("error", (error: Error) => {
           if (!handedOff) {

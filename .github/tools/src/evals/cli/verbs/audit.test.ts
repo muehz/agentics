@@ -366,3 +366,35 @@ Last one.
   );
   assert.match(out, /export const one = 1;/);
 });
+
+test("terminalText fast path preserves ASCII, CRLF normalization, astral Unicode, and escapes lone C1/raw bytes", async (t) => {
+  // U+10080 encodes as surrogate pair 0xD800 0xDC80; must NOT be mangled as raw byte 0x80.
+  const astral = "\u{10080}";
+  const rawC1 = Buffer.from([0x9b]);
+  const root = tree(t, {
+    ".github/evals/skills/demo.md":
+      "# Demo bank\r\n\r\n## happy\r\n\r\n```\r\n" +
+      `ASCII — ${astral} ok\r\n` +
+      "```\r\n\r\nAssertions:\r\n\r\n- **D-1:** [must] Ok.\r\n",
+  });
+  const { code, out, err } = await audit(["--skill", "demo", "--repo", root]);
+  assert.equal(code, 0, err);
+  assert.ok(out.includes(`ASCII — ${astral} ok`), out);
+  assert.ok(!out.includes("\r"), out);
+
+  // Raw invalid byte 0x9b in bank must be escaped as \x9b, not emitted raw.
+  const rawRoot = tree(t, {});
+  const bankFile = join(rawRoot, ".github", "evals", "skills", "demo.md");
+  mkdirSync(dirname(bankFile), { recursive: true });
+  writeFileSync(
+    bankFile,
+    Buffer.concat([
+      Buffer.from("# Demo bank\n\n## happy\n\n```\nraw "),
+      rawC1,
+      Buffer.from(" end\n```\n\nAssertions:\n\n- **D-1:** [must] Ok.\n"),
+    ]),
+  );
+  const rawRes = await audit(["--skill", "demo", "--repo", rawRoot]);
+  assert.equal(rawRes.code, 0, rawRes.err);
+  assert.match(rawRes.out, /raw \\x9b end/);
+});

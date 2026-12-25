@@ -34,6 +34,8 @@ const PID_LIMIT = "4294967295";
 const NATIVE_LIMIT = "18446744073709551615";
 const NATURAL_SETTLE_MS = 250;
 const SETTLE_POLL_MS = 20;
+const POLL_BACKOFF_MS = [1, 2, 5, 10, 20] as const;
+const defaultClock = () => performance.now();
 // A deferrable release stops being awaited this long before the deadline, so
 // its last poll expires strictly before the controller's own deadline timer.
 const DEFERRABLE_RESERVE_MS = 2 * SETTLE_POLL_MS;
@@ -67,13 +69,13 @@ async function waitForStatusRelease(
   deadlineMs: number,
   reportFailure: (error: unknown) => void,
   site: StatusReleaseSite,
-  clock = () => performance.now(),
+  clock = defaultClock,
   sleep: (milliseconds: number) => Promise<void> = delay,
 ): Promise<void> {
   const budget = Math.max(0, Math.round(deadlineMs - clock()));
   let outcome: { failed: false } | { failed: true; error: unknown } | undefined;
   let detached = false;
-  void release.then(
+  const settled = release.then(
     () => {
       if (!detached && clock() < deadlineMs) outcome = { failed: false };
     },
@@ -83,6 +85,7 @@ async function waitForStatusRelease(
       reportFailure(error);
     },
   );
+  const useNativeRace = sleep === delay;
   while (!outcome) {
     const remaining = deadlineMs - clock();
     // The release continues on its own; its late outcome is not reported.
@@ -95,7 +98,26 @@ async function waitForStatusRelease(
         `launcher resource cleanup deadline exceeded after ${site.after}; ` +
           `pending: ${site.pending()}; ${budget} ms of the cleanup budget remained when the release wait began`,
       );
-    await sleep(Math.min(SETTLE_POLL_MS, remaining));
+    if (useNativeRace) {
+      const waitMs = site.deferrable
+        ? remaining > DEFERRABLE_RESERVE_MS
+          ? remaining - DEFERRABLE_RESERVE_MS
+          : Math.min(SETTLE_POLL_MS, remaining)
+        : remaining;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          settled,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, waitMs);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      await sleep(Math.min(SETTLE_POLL_MS, remaining));
+    }
   }
   if (outcome.failed) throw outcome.error;
 }
@@ -133,7 +155,7 @@ export async function completeWindowsJob({
   releaseDeferrable,
   operationErrors,
   reportFailure,
-  clock = () => performance.now(),
+  clock = defaultClock,
   sleep = delay,
 }: JobCompletionOptions): Promise<void> {
   const failures: unknown[] = [];
@@ -141,8 +163,10 @@ export async function completeWindowsJob({
     failures.push(error);
     reportFailure(error);
   };
+  const useBackoff = clock === defaultClock && sleep === delay;
   const settleEnd = Math.min(deadlineMs, clock() + NATURAL_SETTLE_MS);
   let active: number | undefined;
+  let settleStep = 0;
   while (isNaturalExit()) {
     if (clock() < deadlineMs) {
       try {
@@ -170,7 +194,10 @@ export async function completeWindowsJob({
         );
       break;
     }
-    await sleep(Math.min(SETTLE_POLL_MS, remaining));
+    const pollMs = useBackoff
+      ? POLL_BACKOFF_MS[Math.min(settleStep++, POLL_BACKOFF_MS.length - 1)]!
+      : SETTLE_POLL_MS;
+    await sleep(Math.min(pollMs, remaining));
   }
   if (active !== 0) {
     // Use the adopted Job for every termination after ownership transfers.
@@ -454,11 +481,21 @@ export const createWindowsAdapter = ({
       resolveExit(value);
     };
     async function waitExit(end: number): Promise<boolean> {
-      while (!terminal) {
-        if (performance.now() >= end) return false;
-        await delay(Math.min(20, Math.max(1, end - performance.now())));
+      if (terminal) return true;
+      const remaining = end - performance.now();
+      if (remaining <= 0) return false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          rawExit,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, remaining);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
       }
-      return true;
+      return terminal !== undefined;
     }
     function decimal(value: unknown, maximum: string): value is string {
       return (
@@ -521,7 +558,6 @@ export const createWindowsAdapter = ({
       try {
         try {
           await file.writeFile(JSON.stringify(record));
-          await file.sync();
         } finally {
           await file.close();
         }
@@ -542,6 +578,7 @@ export const createWindowsAdapter = ({
     async function identity(
       end: number,
     ): Promise<Record<string, string> | undefined> {
+      let step = 0;
       while (!terminal) {
         try {
           const text = await readBounded("job.json", 4096);
@@ -569,9 +606,22 @@ export const createWindowsAdapter = ({
           if (terminal) return undefined;
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
-        if (performance.now() >= end)
+        const remaining = end - performance.now();
+        if (remaining <= 0)
           throw failed("cleanup identity unavailable within deadline");
-        await delay(Math.min(20, Math.max(1, end - performance.now())));
+        const pollMs =
+          POLL_BACKOFF_MS[Math.min(step++, POLL_BACKOFF_MS.length - 1)]!;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            rawExit,
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, Math.min(pollMs, remaining));
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
       }
       return undefined;
     }
@@ -621,45 +671,71 @@ export const createWindowsAdapter = ({
       let output = Buffer.alloc(0),
         ended = false,
         protocolFailure = false;
+      let resolveHelperDone!: () => void;
+      const helperDone = new Promise<void>((resolve) => {
+        resolveHelperDone = resolve;
+      });
+      const checkHelperDone = () => {
+        if ((helperExit && ended) || protocolFailure) resolveHelperDone();
+      };
       helper.stdout!.on("data", (chunk: Buffer) => {
         if (output.length + chunk.length > 4096) {
           protocolFailure = true;
+          checkHelperDone();
           return;
         }
         output = Buffer.concat([output, chunk]);
       });
       helper.stdout!.on("end", () => {
         ended = true;
+        checkHelperDone();
       });
       helper.stdout!.on("error", () => {
         protocolFailure = true;
+        checkHelperDone();
       });
       helper.stderr!.resume();
       helper.stderr!.on("error", () => {
         protocolFailure = true;
+        checkHelperDone();
       });
       helper.stdin!.on("error", () => {
         protocolFailure = true;
+        checkHelperDone();
       });
       helper.on("error", (error) => {
         if (!helper.pid) {
           helperExit = { exitCode: null, error };
           resolveHelper();
+          checkHelperDone();
         } else operationErrors.push(error);
       });
       helper.once("exit", (exitCode) => {
         helperExit = { exitCode };
         resolveHelper();
+        checkHelperDone();
       });
       try {
         helper.stdin!.end(
           JSON.stringify({ version: 1, ...record, timeoutMs: remaining }) +
             "\n",
         );
-        while ((!helperExit || !ended) && !protocolFailure) {
-          if (performance.now() >= end)
+        if ((!helperExit || !ended) && !protocolFailure) {
+          const waitMs = end - performance.now();
+          if (waitMs <= 0) throw failed("cleanup helper deadline exceeded");
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              helperDone,
+              new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, waitMs);
+              }),
+            ]);
+          } finally {
+            clearTimeout(timer);
+          }
+          if ((!helperExit || !ended) && !protocolFailure)
             throw failed("cleanup helper deadline exceeded");
-          await delay(Math.min(20, Math.max(1, end - performance.now())));
         }
         if (protocolFailure || helperExit?.error || helperExit?.exitCode !== 0)
           throw failed("cleanup helper failed");
@@ -828,6 +904,7 @@ export const createWindowsAdapter = ({
       limit: number,
       stage: string,
     ) {
+      let step = 0;
       for (;;) {
         checkStartup();
         let text = await startupFile(name, limit, stage);
@@ -840,7 +917,29 @@ export const createWindowsAdapter = ({
           if (text !== undefined) return text;
           throw failed(await diagnostic(directory, stage));
         }
-        await delay(Math.min(20, Math.max(1, deadline - performance.now())));
+        const pollMs =
+          POLL_BACKOFF_MS[Math.min(step++, POLL_BACKOFF_MS.length - 1)]!;
+        const waitMs = Math.min(
+          pollMs,
+          Math.max(1, deadline - performance.now()),
+        );
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let wake!: () => void;
+        const waiter = new Promise<void>((resolve) => {
+          wake = resolve;
+          timer = setTimeout(resolve, waitMs);
+        });
+        const onAbort = () => {
+          clearTimeout(timer);
+          wake();
+        };
+        launchSignal?.addEventListener("abort", onAbort, { once: true });
+        try {
+          await Promise.race([waiter, rawExit]);
+        } finally {
+          clearTimeout(timer);
+          launchSignal?.removeEventListener("abort", onAbort);
+        }
       }
     }
     try {

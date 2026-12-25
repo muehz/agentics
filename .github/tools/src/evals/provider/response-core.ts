@@ -9,6 +9,23 @@ import {
 import { formatJsonSyntaxError } from "../evidence/json-stream.ts";
 import { ProviderTransportError } from "./types.ts";
 
+export interface ParsedJsonStream {
+  readonly values: readonly JsonValue[];
+  readonly error?: unknown;
+}
+
+/** Decodes a retained stdout byte stream once, capturing any trailing syntax error. */
+export function parseJsonStream(raw: Uint8Array): ParsedJsonStream {
+  const values: JsonValue[] = [];
+  const stream = decodeStream(raw);
+  try {
+    for (const value of stream) values.push(value);
+    return { values };
+  } catch (error) {
+    return { values, error };
+  }
+}
+
 const fail = (message: string): never => {
   throw new ProviderTransportError(message);
 };
@@ -114,7 +131,34 @@ function streamStart(value: JsonValue): boolean {
   );
 }
 
-function firstClaude(raw: Uint8Array) {
+function firstClaude(raw: Uint8Array, parsed?: ParsedJsonStream) {
+  if (parsed !== undefined) {
+    if (parsed.values.length === 0) {
+      if (parsed.error !== undefined)
+        return fail(streamError(raw, parsed.error));
+      return fail("EOF");
+    }
+    const firstValue = parsed.values[0]!;
+    let last = firstValue;
+    if (streamStart(firstValue)) {
+      if (parsed.error !== undefined)
+        return fail(streamError(raw, parsed.error));
+      last = parsed.values[parsed.values.length - 1]!;
+    }
+    const result = decode(last, "claude", decodeClaudeValue);
+    if (
+      last === firstValue &&
+      (parsed.values.length > 1 || parsed.error !== undefined)
+    )
+      return fail("expected one result document");
+    if (
+      result.type !== "result" ||
+      result.subtype !== "success" ||
+      result.isError !== false
+    )
+      return fail("missing successful result");
+    return result;
+  }
   const stream = decodeStream(raw);
   let first: IteratorResult<JsonValue>;
   try {
@@ -163,26 +207,20 @@ function memberOf(value: JsonValue, name: string): JsonValue | undefined {
   return found;
 }
 
-function decodeAgyEnvelope(raw: Uint8Array): {
+function decodeAgyEnvelope(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): {
   status: string;
   response: string | null;
   error: string | null;
   structuredOutput?: JsonValue;
 } {
-  const stream = decodeStream(raw);
   let lastResult: JsonValue | undefined;
   let count = 0;
   let sawStreamEvent = false;
-  for (;;) {
-    let next: IteratorResult<JsonValue>;
-    try {
-      next = stream.next();
-    } catch (e) {
-      return fail(streamError(raw, e));
-    }
-    if (next.done) break;
+  const consume = (value: JsonValue) => {
     count++;
-    const value = next.value;
     if (value.kind !== "object") return fail("expected JSON object");
     const eventField = memberOf(value, "event");
     if (eventField !== undefined) {
@@ -195,11 +233,27 @@ function decodeAgyEnvelope(raw: Uint8Array): {
           return fail("missing result object");
         lastResult = inner;
       }
-      continue;
+      return;
     }
     if (sawStreamEvent || count > 1)
       return fail("expected one result document");
     lastResult = value;
+  };
+  if (parsed !== undefined) {
+    for (const value of parsed.values) consume(value);
+    if (parsed.error !== undefined) return fail(streamError(raw, parsed.error));
+  } else {
+    const stream = decodeStream(raw);
+    for (;;) {
+      let next: IteratorResult<JsonValue>;
+      try {
+        next = stream.next();
+      } catch (e) {
+        return fail(streamError(raw, e));
+      }
+      if (next.done) break;
+      consume(next.value);
+    }
   }
   if (count === 0) return fail("EOF");
   if (!lastResult) return fail("missing completion event");
@@ -229,42 +283,54 @@ function decodeAgyEnvelope(raw: Uint8Array): {
   return { status, response, error, structuredOutput };
 }
 
+function agyCompactionReason(value: JsonValue): string | null {
+  if (value.kind !== "object") return null;
+  const eventField = memberOf(value, "event");
+  if (eventField?.kind === "string" && typeof eventField.value === "string") {
+    if (/compact/i.test(eventField.value))
+      return `context compacted (${eventField.value})`;
+    if (eventField.value === "step_update") {
+      const update = memberOf(value, "step_update");
+      if (update?.kind === "object") {
+        const stepType = memberOf(update, "step_type");
+        if (
+          stepType?.kind === "string" &&
+          typeof stepType.value === "string" &&
+          /compact/i.test(stepType.value)
+        ) {
+          return `context compacted (${stepType.value})`;
+        }
+        const compacted = memberOf(update, "compacted");
+        if (compacted?.kind === "boolean" && compacted.value === true) {
+          return "context compacted during turn";
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Inspects an Antigravity (`agy`) `stream-json` stdout capture for context
  * compaction events. Returns a diagnostic reason when compaction occurred, or
  * `null` when no compaction was observed.
  */
-export function detectAgyCompaction(raw: Uint8Array): string | null {
+export function detectAgyCompaction(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): string | null {
+  if (parsed !== undefined) {
+    for (const value of parsed.values) {
+      const reason = agyCompactionReason(value);
+      if (reason !== null) return reason;
+    }
+    return null;
+  }
   try {
     const stream = decodeStream(raw);
     for (let next = stream.next(); !next.done; next = stream.next()) {
-      const value = next.value;
-      if (value.kind !== "object") continue;
-      const eventField = memberOf(value, "event");
-      if (
-        eventField?.kind === "string" &&
-        typeof eventField.value === "string"
-      ) {
-        if (/compact/i.test(eventField.value))
-          return `context compacted (${eventField.value})`;
-        if (eventField.value === "step_update") {
-          const update = memberOf(value, "step_update");
-          if (update?.kind === "object") {
-            const stepType = memberOf(update, "step_type");
-            if (
-              stepType?.kind === "string" &&
-              typeof stepType.value === "string" &&
-              /compact/i.test(stepType.value)
-            ) {
-              return `context compacted (${stepType.value})`;
-            }
-            const compacted = memberOf(update, "compacted");
-            if (compacted?.kind === "boolean" && compacted.value === true) {
-              return "context compacted during turn";
-            }
-          }
-        }
-      }
+      const reason = agyCompactionReason(next.value);
+      if (reason !== null) return reason;
     }
   } catch {
     // Malformed streams are handled by extractProviderOutput / transport parsing.
@@ -273,16 +339,22 @@ export function detectAgyCompaction(raw: Uint8Array): string | null {
 }
 
 /** Extract the constrained object without changing its original JSON bytes. */
-export function extractClaudeStructuredOutput(raw: Uint8Array): Buffer {
-  const value = firstClaude(raw).structuredOutput;
+export function extractClaudeStructuredOutput(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): Buffer {
+  const value = firstClaude(raw, parsed).structuredOutput;
   if (!value || value.kind !== "object")
     return fail(`missing structured_output (${value?.kind ?? "absent"})`);
   return Buffer.from(encodeByteString(value.raw));
 }
 
 /** Extract Antigravity's constrained `structured_output` object without altering its raw JSON bytes. */
-export function extractAgyStructuredOutput(raw: Uint8Array): Buffer {
-  const value = decodeAgyEnvelope(raw).structuredOutput;
+export function extractAgyStructuredOutput(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): Buffer {
+  const value = decodeAgyEnvelope(raw, parsed).structuredOutput;
   if (!value || value.kind !== "object")
     return fail(`missing structured_output (${value?.kind ?? "absent"})`);
   return Buffer.from(encodeByteString(value.raw));
@@ -292,27 +364,23 @@ export function extractAgyStructuredOutput(raw: Uint8Array): Buffer {
 export function extractProviderOutput(
   lane: string,
   raw: Uint8Array,
+  parsed?: ParsedJsonStream,
 ): { final: Buffer; warnings: string[] } {
   if (lane === "claude")
-    return { final: finalText(firstClaude(raw).result), warnings: [] };
+    return { final: finalText(firstClaude(raw, parsed).result), warnings: [] };
   if (lane === "agy")
-    return { final: finalText(decodeAgyEnvelope(raw).response), warnings: [] };
+    return {
+      final: finalText(decodeAgyEnvelope(raw, parsed).response),
+      warnings: [],
+    };
   if (lane !== "codex" && lane !== "copilot")
     return fail("unsupported provider");
   let final: string | null = null,
     completed = false,
     recovering = false;
   const warnings: string[] = [];
-  const stream = decodeStream(raw);
-  for (;;) {
-    let next: IteratorResult<JsonValue>;
-    try {
-      next = stream.next();
-    } catch (e) {
-      return fail(streamError(raw, e));
-    }
-    if (next.done) break;
-    const event = decode(next.value, "event", decodeEventValue);
+  const consume = (value: JsonValue) => {
+    const event = decode(value, "event", decodeEventValue);
     if (!event.type || completed) return fail("invalid event sequence");
     if (lane === "codex") {
       if (
@@ -341,6 +409,22 @@ export function extractProviderOutput(
         if (event.exitCode !== 0n) return fail("missing successful result");
         completed = true;
       }
+    }
+  };
+  if (parsed !== undefined) {
+    for (const value of parsed.values) consume(value);
+    if (parsed.error !== undefined) return fail(streamError(raw, parsed.error));
+  } else {
+    const stream = decodeStream(raw);
+    for (;;) {
+      let next: IteratorResult<JsonValue>;
+      try {
+        next = stream.next();
+      } catch (e) {
+        return fail(streamError(raw, e));
+      }
+      if (next.done) break;
+      consume(next.value);
     }
   }
   if (recovering)

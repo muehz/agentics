@@ -1,13 +1,19 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { accessSync, constants, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  readFileSync,
+  statSync,
+  type Stats,
+} from "node:fs";
 import { mkdir, open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { tempDirectory } from "../provider/temp-directory.ts";
-import { openRoot, type Root } from "../storage/root.ts";
+import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
 import { removeWorkspaceTree } from "./cleanup.ts";
 import { canonicalForComparison, pathWithin } from "./paths.ts";
 import {
@@ -153,6 +159,25 @@ function sanitizeEnvPath(
   return { sanitizedEnv, pathValue };
 }
 
+const trustedGitCache = new Map<string, { full: string; canon: string }>();
+const maxTrustedGitCacheEntries = 64;
+
+function isUsableGitExecutable(
+  full: string,
+  platform: NodeJS.Platform,
+): boolean {
+  try {
+    const st = statSync(nodeFsPath(full));
+    if (!st.isFile()) return false;
+    if (platform !== "win32") {
+      accessSync(nodeFsPath(full), constants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves `git` strictly from absolute `PATH` entries (never searching `cwd`
  * or relative `PATH` entries) and refuses any executable located inside
@@ -164,35 +189,49 @@ export function resolveTrustedGitExecutable(
   platform: NodeJS.Platform = process.platform,
 ): string {
   const { pathValue } = sanitizeEnvPath(env, platform);
+  const repoCanonical =
+    repoDir !== undefined ? canonicalForComparison(repoDir) : undefined;
+  const cacheKey = `${platform}\0${pathValue}`;
+  const cached = trustedGitCache.get(cacheKey);
+  if (cached !== undefined) {
+    if (
+      repoCanonical === undefined ||
+      !pathWithin(cached.canon, repoCanonical)
+    ) {
+      if (isUsableGitExecutable(cached.full, platform)) {
+        trustedGitCache.delete(cacheKey);
+        trustedGitCache.set(cacheKey, cached);
+        return cached.full;
+      }
+      trustedGitCache.delete(cacheKey);
+    }
+  }
+
   const delim = platform === "win32" ? ";" : ":";
   const dirs = pathValue === "" ? [] : pathValue.split(delim);
   const candidates =
     platform === "win32"
       ? ["git.exe", "git.com", "git.cmd", "git.bat"]
       : ["git"];
-  const repoCanonical =
-    repoDir !== undefined ? canonicalForComparison(repoDir) : undefined;
+  let skippedInRepo = false;
 
   for (const dir of dirs) {
     if (!isAbsoluteSearchDir(dir, platform)) continue;
     for (const name of candidates) {
       const full = path.join(dir, name);
-      try {
-        const st = statSync(nodeFsPath(full));
-        if (!st.isFile()) continue;
-        if (platform !== "win32") {
-          accessSync(nodeFsPath(full), constants.X_OK);
-        }
-        if (
-          repoCanonical !== undefined &&
-          pathWithin(canonicalForComparison(full), repoCanonical)
-        ) {
-          continue;
-        }
-        return full;
-      } catch {
-        // Candidate absent or not executable; keep searching.
+      if (!isUsableGitExecutable(full, platform)) continue;
+      const canon = canonicalForComparison(full);
+      if (repoCanonical !== undefined && pathWithin(canon, repoCanonical)) {
+        skippedInRepo = true;
+        continue;
       }
+      if (!skippedInRepo) {
+        if (trustedGitCache.size >= maxTrustedGitCacheEntries) {
+          trustedGitCache.delete(trustedGitCache.keys().next().value!);
+        }
+        trustedGitCache.set(cacheKey, { full, canon });
+      }
+      return full;
     }
   }
   throw new WorkspaceContainmentError(
@@ -341,11 +380,45 @@ export function subjectGitEnv(params: {
   };
 }
 
+function parseCoreFileMode(configText: string): boolean | undefined {
+  let inCore = false;
+  let result: boolean | undefined;
+  for (const raw of configText.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith(";")) {
+      continue;
+    }
+    if (trimmed.startsWith("[")) {
+      inCore = /^\[\s*core\s*\]\s*(?:[#;].*)?$/i.test(trimmed);
+      continue;
+    }
+    if (!inCore) continue;
+    const match = /^filemode\s*=\s*([^\s#;]+)\s*(?:[#;].*)?$/i.exec(trimmed);
+    if (match) {
+      const val = match[1]!.toLowerCase();
+      if (val === "true") result = true;
+      else if (val === "false") result = false;
+      else return undefined;
+    }
+  }
+  return result;
+}
+
 /** Reads the engine-initialized `core.fileMode` boolean from a freshly staged repository. */
 export function detectRepoFileMode(
   repoDir: string,
   env: Readonly<Record<string, string>>,
 ): boolean {
+  try {
+    const text = readFileSync(
+      nodeFsPath(path.join(repoDir, ".git", "config")),
+      "utf8",
+    );
+    const parsed = parseCoreFileMode(text);
+    if (parsed !== undefined) return parsed;
+  } catch {
+    // Fall back to `git config` if `.git/config` cannot be read directly.
+  }
   const res = runIsolatedGit(
     repoDir,
     ["config", "--local", "--bool", "--get", "core.filemode"],
@@ -702,13 +775,17 @@ function buildSafeLocalGitConfig(hooks: string, fileMode: boolean): string {
 const maxCaptureCopyFiles = 8192;
 const maxCaptureCopyFileBytes = 32 * 1024 * 1024; // 32 MiB per file
 const maxCaptureCopyTotalBytes = 128 * 1024 * 1024; // 128 MiB total
+const maxNestedRootDepth = 16;
 
-async function copyRegularRootFile(
-  root: Root,
+async function copyOpenedRegularFile(
+  src: RootedFile,
+  st: Stats,
   rel: string,
   destPath: string,
   budget: { files: number; totalBytes: number },
   preserveExecBit: boolean,
+  buf: Buffer,
+  ensureDir: (dir: string) => Promise<void>,
   maxPrefixBytes?: number,
   maxFileBytes = maxCaptureCopyFileBytes,
 ): Promise<void> {
@@ -718,63 +795,83 @@ async function copyRegularRootFile(
       `capture snapshot exceeds ${maxCaptureCopyFiles}-file limit`,
     );
   }
-  const src = await root.open(rel);
+  if (!st.isFile()) {
+    throw new WorkspaceContainmentError(
+      `capture snapshot: ${quoteDiagnostic(rel)} is not a regular file`,
+    );
+  }
+  const perm =
+    preserveExecBit && process.platform !== "win32" && (st.mode & 0o111) !== 0
+      ? 0o700
+      : 0o600;
+  await ensureDir(path.dirname(destPath));
+  const dest = await open(nodeFsPath(destPath), "w", perm);
+  try {
+    let fileBytes = 0;
+    for (;;) {
+      const remainingPrefix =
+        maxPrefixBytes !== undefined ? maxPrefixBytes - fileBytes : buf.length;
+      if (remainingPrefix <= 0) break;
+      const remainingTotal =
+        maxPrefixBytes !== undefined
+          ? maxCaptureCopyTotalBytes - budget.totalBytes
+          : buf.length;
+      if (maxPrefixBytes !== undefined && remainingTotal <= 0) break;
+      const want = Math.min(buf.length, remainingPrefix, remainingTotal);
+      const { bytesRead } = await src.read(buf, 0, want, null);
+      if (bytesRead === 0) break;
+      fileBytes += bytesRead;
+      budget.totalBytes += bytesRead;
+      if (maxPrefixBytes === undefined && fileBytes > maxFileBytes) {
+        throw new WorkspaceContainmentError(
+          `capture snapshot: ${quoteDiagnostic(rel)} exceeds ${maxFileBytes}-byte file limit`,
+        );
+      }
+      if (
+        maxPrefixBytes === undefined &&
+        budget.totalBytes > maxCaptureCopyTotalBytes
+      ) {
+        throw new WorkspaceContainmentError(
+          `capture snapshot exceeds ${maxCaptureCopyTotalBytes}-byte total limit`,
+        );
+      }
+      await dest.write(buf, 0, bytesRead);
+    }
+    if (process.platform !== "win32" && perm === 0o700) {
+      await dest.chmod(0o700);
+    }
+  } finally {
+    await dest.close();
+  }
+}
+
+async function copyRegularRootFile(
+  root: Root,
+  openRel: string,
+  logicalRel: string,
+  destPath: string,
+  budget: { files: number; totalBytes: number },
+  preserveExecBit: boolean,
+  buf: Buffer,
+  ensureDir: (dir: string) => Promise<void>,
+  maxPrefixBytes?: number,
+  maxFileBytes = maxCaptureCopyFileBytes,
+): Promise<void> {
+  const src = await root.open(openRel);
   try {
     const st = await src.stat();
-    if (!st.isFile()) {
-      throw new WorkspaceContainmentError(
-        `capture snapshot: ${quoteDiagnostic(rel)} is not a regular file`,
-      );
-    }
-    const perm =
-      preserveExecBit && process.platform !== "win32" && (st.mode & 0o111) !== 0
-        ? 0o700
-        : 0o600;
-    await mkdir(nodeFsPath(path.dirname(destPath)), {
-      recursive: true,
-      mode: 0o700,
-    });
-    const dest = await open(nodeFsPath(destPath), "w", perm);
-    try {
-      const buf = Buffer.allocUnsafe(64 * 1024);
-      let fileBytes = 0;
-      for (;;) {
-        const remainingPrefix =
-          maxPrefixBytes !== undefined
-            ? maxPrefixBytes - fileBytes
-            : buf.length;
-        if (remainingPrefix <= 0) break;
-        const remainingTotal =
-          maxPrefixBytes !== undefined
-            ? maxCaptureCopyTotalBytes - budget.totalBytes
-            : buf.length;
-        if (maxPrefixBytes !== undefined && remainingTotal <= 0) break;
-        const want = Math.min(buf.length, remainingPrefix, remainingTotal);
-        const { bytesRead } = await src.read(buf, 0, want, null);
-        if (bytesRead === 0) break;
-        fileBytes += bytesRead;
-        budget.totalBytes += bytesRead;
-        if (maxPrefixBytes === undefined && fileBytes > maxFileBytes) {
-          throw new WorkspaceContainmentError(
-            `capture snapshot: ${quoteDiagnostic(rel)} exceeds ${maxFileBytes}-byte file limit`,
-          );
-        }
-        if (
-          maxPrefixBytes === undefined &&
-          budget.totalBytes > maxCaptureCopyTotalBytes
-        ) {
-          throw new WorkspaceContainmentError(
-            `capture snapshot exceeds ${maxCaptureCopyTotalBytes}-byte total limit`,
-          );
-        }
-        await dest.write(buf, 0, bytesRead);
-      }
-      if (process.platform !== "win32" && perm === 0o700) {
-        await dest.chmod(0o700);
-      }
-    } finally {
-      await dest.close();
-    }
+    await copyOpenedRegularFile(
+      src,
+      st,
+      logicalRel,
+      destPath,
+      budget,
+      preserveExecBit,
+      buf,
+      ensureDir,
+      maxPrefixBytes,
+      maxFileBytes,
+    );
   } finally {
     await src.close();
   }
@@ -874,31 +971,39 @@ function streamGitBlobDigest(
   });
 }
 
-async function streamRootFileDigest(
-  root: Root,
+async function streamOpenedFileDigest(
+  src: RootedFile,
+  st: Stats,
   relPath: string,
+  buf: Buffer,
 ): Promise<{ sha256: string; bytes: number; executable: boolean }> {
-  const src = await root.open(relPath);
+  if (!st.isFile()) {
+    throw new WorkspaceContainmentError(
+      `capture snapshot: ${quoteDiagnostic(relPath)} is not a regular file`,
+    );
+  }
+  const executable = process.platform !== "win32" && (st.mode & 0o111) !== 0;
+  const hash = createHash("sha256");
+  let bytes = 0;
+  for (;;) {
+    const { bytesRead } = await src.read(buf, 0, buf.length, null);
+    if (bytesRead === 0) break;
+    bytes += bytesRead;
+    hash.update(buf.subarray(0, bytesRead));
+  }
+  return { sha256: hash.digest("hex"), bytes, executable };
+}
+
+function hasNonCommentLines(filePath: string): boolean {
   try {
-    const st = await src.stat();
-    if (!st.isFile()) {
-      throw new WorkspaceContainmentError(
-        `capture snapshot: ${quoteDiagnostic(relPath)} is not a regular file`,
-      );
+    const text = readFileSync(nodeFsPath(filePath), "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed !== "" && !trimmed.startsWith("#")) return true;
     }
-    const executable = process.platform !== "win32" && (st.mode & 0o111) !== 0;
-    const hash = createHash("sha256");
-    const buf = Buffer.allocUnsafe(64 * 1024);
-    let bytes = 0;
-    for (;;) {
-      const { bytesRead } = await src.read(buf, 0, buf.length, null);
-      if (bytesRead === 0) break;
-      bytes += bytesRead;
-      hash.update(buf.subarray(0, bytesRead));
-    }
-    return { sha256: hash.digest("hex"), bytes, executable };
-  } finally {
-    await src.close();
+    return false;
+  } catch {
+    return false;
   }
 }
 
@@ -1011,15 +1116,29 @@ export async function snapshotRepoForCapture(
     }
 
     const budget = { files: 0, totalBytes: 0 };
+    const copyBuf = Buffer.allocUnsafe(64 * 1024);
+    const createdDirs = new Set<string>([destRepoDir]);
+    const ensureDir = async (dirPath: string): Promise<void> => {
+      if (createdDirs.has(dirPath)) return;
+      await mkdir(nodeFsPath(dirPath), { recursive: true, mode: 0o700 });
+      createdDirs.add(dirPath);
+    };
 
     // Pass 1: copy `.git/` first (excluding config/worktree-config/hooks/info-attributes)
     // and write our engine-owned minimal safe `.git/config`.
-    const walkDotGit = async (rel: string): Promise<void> => {
-      const entries = [...(await root.readDir(rel))].sort((a, b) =>
+    const walkDotGit = async (
+      dirRoot: Root,
+      relPrefix: string,
+      relInRoot: string,
+      depth: number,
+    ): Promise<void> => {
+      const entries = [...(await dirRoot.readDir(relInRoot))].sort((a, b) =>
         compareBytes(a.name, b.name),
       );
       for (const entry of entries) {
-        const full = `${rel}/${entry.name}`;
+        const full = `${relPrefix}/${entry.name}`;
+        const entryRel =
+          relInRoot === "." ? entry.name : `${relInRoot}/${entry.name}`;
         if (full === ".git/commondir") {
           throw new WorkspaceContainmentError(
             "capture: .git/commondir redirection is forbidden",
@@ -1043,7 +1162,7 @@ export async function snapshotRepoForCapture(
         }
         let info;
         try {
-          info = await root.lstat(full);
+          info = await dirRoot.lstat(entryRel);
         } catch (cause) {
           if (isNodeNotExist(cause)) continue;
           throw cause;
@@ -1062,8 +1181,17 @@ export async function snapshotRepoForCapture(
           process.platform === "win32" ? full.replaceAll("/", "\\") : full;
         const destFull = path.join(destRepoDir, nativeRel);
         if (info.isDirectory()) {
-          await mkdir(nodeFsPath(destFull), { recursive: true, mode: 0o700 });
-          await walkDotGit(full);
+          await ensureDir(destFull);
+          if (dirRoot.openRoot && depth < maxNestedRootDepth) {
+            const subRoot = await dirRoot.openRoot(entryRel);
+            try {
+              await walkDotGit(subRoot, full, ".", depth + 1);
+            } finally {
+              await subRoot.close();
+            }
+          } else {
+            await walkDotGit(dirRoot, full, entryRel, depth + 1);
+          }
           continue;
         }
         if (!info.isFile()) {
@@ -1075,21 +1203,30 @@ export async function snapshotRepoForCapture(
           ? maxCaptureCopyTotalBytes
           : maxCaptureCopyFileBytes;
         await copyRegularRootFile(
-          root,
+          dirRoot,
+          entryRel,
           full,
           destFull,
           budget,
           false,
+          copyBuf,
+          ensureDir,
           undefined,
           maxGitFileBytes,
         );
       }
     };
-    await mkdir(nodeFsPath(path.join(destRepoDir, ".git")), {
-      recursive: true,
-      mode: 0o700,
-    });
-    await walkDotGit(".git");
+    await ensureDir(path.join(destRepoDir, ".git"));
+    if (root.openRoot) {
+      const dotGitRoot = await root.openRoot(".git");
+      try {
+        await walkDotGit(dotGitRoot, ".git", ".", 1);
+      } finally {
+        await dotGitRoot.close();
+      }
+    } else {
+      await walkDotGit(root, ".git", ".git", 1);
+    }
 
     const hooks = path.join(captureHomeDir, "hooks").replaceAll("\\", "/");
     await writeFile(
@@ -1131,27 +1268,123 @@ export async function snapshotRepoForCapture(
       Math.max((options.maxDiffBytes ?? 512 * 1024) + 64 * 1024, 512 * 1024),
       1024 * 1024,
     );
+    const excludesDisabled = safeFlags.includes("core.excludesFile=");
+    const baseHasIgnoreRules =
+      !excludesDisabled ||
+      hasNonCommentLines(path.join(destRepoDir, ".git", "info", "exclude"));
 
     // Pass 2: walk working tree top-down, copying `.gitignore` before siblings in
-    // each directory so `checkGitIgnored` against `destRepoDir` sees all active
-    // ignore rules and skips irrelevant ignored files/directories (e.g. build outputs).
-    const walkWorkTree = async (rel: string): Promise<void> => {
-      const entries = [...(await root.readDir(rel))].sort((a, b) => {
+    // each directory so batched `checkGitIgnoredBatch` against `destRepoDir` sees
+    // all active ignore rules and skips irrelevant ignored files/directories.
+    const walkWorkTree = async (
+      dirRoot: Root,
+      relPrefix: string,
+      relInRoot: string,
+      hasIgnoreRules: boolean,
+      depth: number,
+    ): Promise<void> => {
+      const entries = [...(await dirRoot.readDir(relInRoot))].sort((a, b) => {
         if (a.name === ".gitignore" && b.name !== ".gitignore") return -1;
         if (b.name === ".gitignore" && a.name !== ".gitignore") return 1;
         return compareBytes(a.name, b.name);
       });
-      for (const entry of entries) {
-        const full = rel === "." ? entry.name : `${rel}/${entry.name}`;
-        if (full === ".git") continue;
 
+      let activeIgnoreRules = hasIgnoreRules;
+      let startIndex = 0;
+
+      // Copy a regular `.gitignore` first so sibling checks in this directory see its rules.
+      if (entries.length > 0 && entries[0]!.name === ".gitignore") {
+        const entry = entries[0]!;
+        const full =
+          relPrefix === "." ? entry.name : `${relPrefix}/${entry.name}`;
+        const entryRel =
+          relInRoot === "." ? entry.name : `${relInRoot}/${entry.name}`;
         let info;
         try {
-          info = await root.lstat(full);
+          info = await dirRoot.lstat(entryRel);
+        } catch (cause) {
+          if (!isNodeNotExist(cause)) throw cause;
+        }
+        if (info === undefined) {
+          startIndex = 1;
+        } else if (
+          !info.isSymbolicLink() &&
+          !info.isIrregular() &&
+          info.isFile()
+        ) {
+          startIndex = 1;
+          const nativeRel =
+            process.platform === "win32" ? full.replaceAll("/", "\\") : full;
+          const destFull = path.join(destRepoDir, nativeRel);
+          await copyRegularRootFile(
+            dirRoot,
+            entryRel,
+            full,
+            destFull,
+            budget,
+            true,
+            copyBuf,
+            ensureDir,
+          );
+          if (!activeIgnoreRules && hasNonCommentLines(destFull)) {
+            activeIgnoreRules = true;
+          }
+        }
+      }
+
+      const inspected: {
+        entry: { name: string; isDirectory: boolean };
+        full: string;
+        entryRel: string;
+        info: Awaited<ReturnType<Root["lstat"]>>;
+      }[] = [];
+      for (let i = startIndex; i < entries.length; i++) {
+        const entry = entries[i]!;
+        const full =
+          relPrefix === "." ? entry.name : `${relPrefix}/${entry.name}`;
+        if (full === ".git") continue;
+        const entryRel =
+          relInRoot === "." ? entry.name : `${relInRoot}/${entry.name}`;
+        let info;
+        try {
+          info = await dirRoot.lstat(entryRel);
         } catch (cause) {
           if (isNodeNotExist(cause)) continue;
           throw cause;
         }
+        inspected.push({ entry, full, entryRel, info });
+      }
+
+      let ignoredSet: Set<string> | undefined;
+      if (canCheckIgnore && activeIgnoreRules) {
+        const candidates: string[] = [];
+        for (const { entry, full, info } of inspected) {
+          if (info.isSymbolicLink() || info.isIrregular()) continue;
+          if (info.isDirectory()) {
+            if (!trackedPrefixes.has(full) && !requiredPrefixes.has(full)) {
+              candidates.push(`${full}/`);
+            }
+          } else if (info.isFile()) {
+            if (
+              entry.name !== ".gitignore" &&
+              !trackedPaths.has(full) &&
+              !requiredPaths.has(full)
+            ) {
+              candidates.push(full);
+            }
+          }
+        }
+        if (candidates.length > 0) {
+          ignoredSet = checkGitIgnoredBatch(
+            destRepoDir,
+            candidates,
+            captureEnv!,
+            safeFlags,
+          );
+        }
+      }
+
+      for (const { entry, full, entryRel, info } of inspected) {
         if (info.isSymbolicLink()) {
           throw new WorkspaceContainmentError(
             `capture: symlink ${quoteDiagnostic(full)} is forbidden`,
@@ -1168,23 +1401,42 @@ export async function snapshotRepoForCapture(
         if (info.isDirectory()) {
           const isIgnoredDir =
             canCheckIgnore &&
+            activeIgnoreRules &&
             !trackedPrefixes.has(full) &&
             !requiredPrefixes.has(full) &&
-            checkGitIgnored(destRepoDir, `${full}/`, captureEnv!, safeFlags);
+            ignoredSet?.has(`${full}/`) === true;
           if (isIgnoredDir) {
             // Preserve the directory itself when a declared check/snapshot targets
             // it directly (for example `file-absent build`), while still skipping
             // ignored payloads inside it.
             if (requiredPaths.has(full)) {
-              await mkdir(nodeFsPath(destFull), {
-                recursive: true,
-                mode: 0o700,
-              });
+              await ensureDir(destFull);
             }
             continue;
           }
-          await mkdir(nodeFsPath(destFull), { recursive: true, mode: 0o700 });
-          await walkWorkTree(full);
+          await ensureDir(destFull);
+          if (dirRoot.openRoot && depth < maxNestedRootDepth) {
+            const subRoot = await dirRoot.openRoot(entryRel);
+            try {
+              await walkWorkTree(
+                subRoot,
+                full,
+                ".",
+                activeIgnoreRules,
+                depth + 1,
+              );
+            } finally {
+              await subRoot.close();
+            }
+          } else {
+            await walkWorkTree(
+              dirRoot,
+              full,
+              entryRel,
+              activeIgnoreRules,
+              depth + 1,
+            );
+          }
           continue;
         }
         if (!info.isFile()) {
@@ -1198,111 +1450,136 @@ export async function snapshotRepoForCapture(
           !requiredPaths.has(full);
         if (
           canCheckIgnore &&
+          activeIgnoreRules &&
           isUntrackedNonRequired &&
-          checkGitIgnored(destRepoDir, full, captureEnv!, safeFlags)
+          ignoredSet?.has(full) === true
         ) {
           continue;
         }
-        // For tracked files not directly targeted by a snapshot/check, handle
-        // oversized payloads (> 32 MiB or exceeding remaining snapshot budget)
-        // without aborting capture or silently altering Git state:
-        // - If byte- and mode-identical to the safe `.git` index blob (committed
-        //   or cleanly staged), mark `--skip-worktree` in `destRepoDir` so status,
-        //   diffs, log, and `git-clean` stay 100% exact without copying the file.
-        // - If modified in the working tree, copy a bounded prefix and record the
-        //   file in `truncatedTrackedFiles` so the grader sees explicit truncation.
-        if (
-          canCheckIgnore &&
-          trackedPaths.has(full) &&
-          !requiredPaths.has(full)
-        ) {
-          const probeHandle = await root.open(full);
-          let fileSize = 0;
-          let srcExecutable = false;
-          try {
-            const st = await probeHandle.stat();
-            if (!st.isFile()) {
-              throw new WorkspaceContainmentError(
-                `capture snapshot: ${quoteDiagnostic(full)} is not a regular file`,
-              );
-            }
-            fileSize = Number(st.size);
-            srcExecutable =
-              process.platform !== "win32" && (st.mode & 0o111) !== 0;
-          } finally {
-            await probeHandle.close();
+        // Open regular files once for both size probing and copying.
+        const src = await dirRoot.open(entryRel);
+        let srcClosed = false;
+        const closeSrc = async () => {
+          if (srcClosed) return;
+          srcClosed = true;
+          await src.close();
+        };
+        try {
+          const st = await src.stat();
+          if (!st.isFile()) {
+            throw new WorkspaceContainmentError(
+              `capture snapshot: ${quoteDiagnostic(full)} is not a regular file`,
+            );
           }
           if (
-            fileSize > maxCaptureCopyFileBytes ||
-            budget.totalBytes + fileSize > maxCaptureCopyTotalBytes
+            canCheckIgnore &&
+            trackedPaths.has(full) &&
+            !requiredPaths.has(full)
           ) {
-            const indexMeta = lookupStage0IndexBlobMeta(
-              destRepoDir,
-              full,
-              captureEnv!,
-              safeFlags,
-            );
-            const metaMatches =
-              indexMeta !== null &&
-              indexMeta.bytes === fileSize &&
-              (!fileMode || (indexMeta.mode === "100755") === srcExecutable);
-            if (metaMatches) {
-              const [srcDigest, indexDigest] = await Promise.all([
-                streamRootFileDigest(root, full),
-                streamGitBlobDigest(
-                  destRepoDir,
-                  indexMeta.oid,
-                  captureEnv!,
-                  safeFlags,
-                ),
-              ]);
-              const modeMatches =
-                !fileMode ||
-                (indexMeta.mode === "100755") === srcDigest.executable;
-              if (
-                indexDigest !== null &&
-                indexDigest.bytes === srcDigest.bytes &&
-                indexDigest.sha256 === srcDigest.sha256 &&
-                modeMatches
-              ) {
-                runIsolatedGit(
-                  destRepoDir,
-                  [...safeFlags, "update-index", "--skip-worktree", "--", full],
-                  captureEnv!,
+            const fileSize = Number(st.size);
+            const srcExecutable =
+              process.platform !== "win32" && (st.mode & 0o111) !== 0;
+            if (
+              fileSize > maxCaptureCopyFileBytes ||
+              budget.totalBytes + fileSize > maxCaptureCopyTotalBytes
+            ) {
+              const indexMeta = lookupStage0IndexBlobMeta(
+                destRepoDir,
+                full,
+                captureEnv!,
+                safeFlags,
+              );
+              const metaMatches =
+                indexMeta !== null &&
+                indexMeta.bytes === fileSize &&
+                (!fileMode || (indexMeta.mode === "100755") === srcExecutable);
+              if (metaMatches) {
+                const [srcDigest, indexDigest] = await Promise.all([
+                  streamOpenedFileDigest(src, st, full, copyBuf),
+                  streamGitBlobDigest(
+                    destRepoDir,
+                    indexMeta.oid,
+                    captureEnv!,
+                    safeFlags,
+                  ),
+                ]);
+                const modeMatches =
+                  !fileMode ||
+                  (indexMeta.mode === "100755") === srcDigest.executable;
+                if (
+                  indexDigest !== null &&
+                  indexDigest.bytes === srcDigest.bytes &&
+                  indexDigest.sha256 === srcDigest.sha256 &&
+                  modeMatches
+                ) {
+                  runIsolatedGit(
+                    destRepoDir,
+                    [
+                      ...safeFlags,
+                      "update-index",
+                      "--skip-worktree",
+                      "--",
+                      full,
+                    ],
+                    captureEnv!,
+                  );
+                  continue;
+                }
+                // File handle was consumed by digest streaming; reopen to copy bounded prefix.
+                await closeSrc();
+                await copyRegularRootFile(
+                  dirRoot,
+                  entryRel,
+                  full,
+                  destFull,
+                  budget,
+                  true,
+                  copyBuf,
+                  ensureDir,
+                  trackedPrefixCap,
                 );
+                truncatedTrackedFiles.push({ path: full, bytes: fileSize });
                 continue;
               }
+              await copyOpenedRegularFile(
+                src,
+                st,
+                full,
+                destFull,
+                budget,
+                true,
+                copyBuf,
+                ensureDir,
+                trackedPrefixCap,
+              );
+              truncatedTrackedFiles.push({ path: full, bytes: fileSize });
+              continue;
             }
-            await copyRegularRootFile(
-              root,
-              full,
-              destFull,
-              budget,
-              true,
-              trackedPrefixCap,
-            );
-            truncatedTrackedFiles.push({ path: full, bytes: fileSize });
-            continue;
           }
+          // For non-ignored untracked files not referenced by a snapshot/check,
+          // copy only the bounded prefix needed by untracked capture (+1 sentinel
+          // byte so `truncated: true` is recorded identically without aborting on
+          // oversized untracked outputs).
+          const maxPrefixBytes = isUntrackedNonRequired
+            ? maxWorkspaceUntrackedFileBytes + 1
+            : undefined;
+          await copyOpenedRegularFile(
+            src,
+            st,
+            full,
+            destFull,
+            budget,
+            true,
+            copyBuf,
+            ensureDir,
+            maxPrefixBytes,
+          );
+        } finally {
+          await closeSrc();
         }
-        // For non-ignored untracked files not referenced by a snapshot/check,
-        // copy only the bounded prefix needed by untracked capture (+1 sentinel
-        // byte so `truncated: true` is recorded identically without aborting on
-        // oversized untracked outputs).
-        const maxPrefixBytes = isUntrackedNonRequired
-          ? maxWorkspaceUntrackedFileBytes + 1
-          : undefined;
-        await copyRegularRootFile(
-          root,
-          full,
-          destFull,
-          budget,
-          true,
-          maxPrefixBytes,
-        );
       }
     };
-    await walkWorkTree(".");
+    await walkWorkTree(root, ".", ".", baseHasIgnoreRules, 0);
 
     // Preserve empty directory nodes for existing directory targets of `git-ignored`
     // checks so directory-only `.gitignore` rules (e.g. `build/`) match identically
@@ -1478,22 +1755,50 @@ export function runIsolatedGitBounded(
   });
 }
 
-/** Returns whether `relPath` is ignored according to the temp repo's `.gitignore` rules. */
-export function checkGitIgnored(
+/** Returns the subset of `relPaths` ignored according to the temp repo's `.gitignore` rules. */
+export function checkGitIgnoredBatch(
   repoDir: string,
-  relPath: string,
+  relPaths: readonly string[],
   env: Readonly<Record<string, string>>,
   extraFlags: readonly string[] = [],
-): boolean {
-  const res = runIsolatedGit(
-    repoDir,
-    [...extraFlags, "check-ignore", "--quiet", "--", relPath],
-    env,
-    { allowNonZero: true },
+): Set<string> {
+  if (relPaths.length === 0) return new Set();
+  const { sanitizedEnv } = sanitizeEnvPath(env);
+  const gitExe = resolveTrustedGitExecutable(sanitizedEnv, repoDir);
+  const input = Buffer.from(relPaths.join("\0") + "\0", "utf8");
+  const result = spawnSync(
+    gitExe,
+    ["-C", repoDir, ...extraFlags, "check-ignore", "--stdin", "-z"],
+    {
+      cwd: path.dirname(repoDir),
+      env: sanitizedEnv,
+      input,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+      shell: false,
+    },
   );
-  if (res.status === 0) return true;
-  if (res.status === 1) return false;
+  if (result.error) {
+    throw new Error(`git check-ignore --stdin -z: ${result.error.message}`, {
+      cause: result.error,
+    });
+  }
+  const status = result.status ?? -1;
+  if (status === 1) return new Set();
+  const stdout = Buffer.isBuffer(result.stdout)
+    ? result.stdout
+    : Buffer.from(result.stdout ?? "");
+  if (status === 0) {
+    const ignored = new Set<string>();
+    for (const item of stdout.toString("utf8").split("\0")) {
+      if (item !== "") ignored.add(item);
+    }
+    return ignored;
+  }
+  const stderr = Buffer.isBuffer(result.stderr)
+    ? result.stderr
+    : Buffer.from(result.stderr ?? "");
   throw new Error(
-    `git check-ignore ${quoteDiagnostic(relPath)} failed (exit ${res.status}): ${res.stderr.toString("utf8").trim()}`,
+    `git check-ignore --stdin -z failed (exit ${status}): ${stderr.toString("utf8").trim()}`,
   );
 }

@@ -127,11 +127,25 @@ export function resolveWindowsSystemRoot(systemRoot?: string): string | null {
 }
 
 const cachedByRoot = new Map<string, WindowsKoffiBindings>();
+// Reused only inside synchronous readDir (never exposed to callers).
+const readDirScratch = Buffer.alloc(65536);
 
 function utf16z(units: readonly number[]): Buffer {
-  const buffer = Buffer.alloc((units.length + 1) * 2);
-  for (let i = 0; i < units.length; i++) buffer.writeUInt16LE(units[i]!, i * 2);
+  const len = units.length;
+  const buffer = Buffer.allocUnsafe((len + 1) * 2);
+  for (let i = 0; i < len; i++) buffer.writeUInt16LE(units[i]!, i * 2);
+  buffer.writeUInt16LE(0, len * 2);
   return buffer;
+}
+
+function utf16zPath(name: string): Buffer {
+  for (let i = 0; i < name.length; i++) {
+    const code = name.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      return utf16z(windowsPathUnits(name));
+    }
+  }
+  return Buffer.from(name + "\0", "utf16le");
 }
 
 function readUtf16Units(
@@ -545,15 +559,8 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
         errorMessage: "invalid argument",
       };
     const handle = BigInt(
-      createFileW(
-        utf16z(windowsPathUnits(name)),
-        0x00120089,
-        7,
-        null,
-        3,
-        0x02200000,
-        0n,
-      ) as number | bigint,
+      createFileW(utf16zPath(name), 0x00120089, 7, null, 3, 0x02200000, 0n) as
+        number | bigint,
     );
     if (handle === invalidHandle) {
       const code = lastError();
@@ -583,15 +590,8 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
     const entries: { nameUnits: number[]; attributes: number; tag: number }[] =
       [];
     const handle = BigInt(
-      createFileW(
-        utf16z(windowsPathUnits(name)),
-        0x00120089,
-        7,
-        null,
-        3,
-        0x02200000,
-        0n,
-      ) as number | bigint,
+      createFileW(utf16zPath(name), 0x00120089, 7, null, 3, 0x02200000, 0n) as
+        number | bigint,
     );
     if (handle === invalidHandle) {
       const code = lastError();
@@ -634,7 +634,7 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
       ) {
         kind = 11;
       }
-      const buffer = Buffer.alloc(65536);
+      const buffer = readDirScratch;
       for (;;) {
         if (!getFileInformationByHandleEx(handle, kind, buffer, 65536)) {
           const code = lastError();
@@ -922,7 +922,7 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
   }
 
   function isDosDeviceName(name: string): boolean {
-    return Number(rtlIsDosDeviceNameU(utf16z(windowsPathUnits(name)))) !== 0;
+    return Number(rtlIsDosDeviceNameU(utf16zPath(name))) !== 0;
   }
 
   function fullPath(name: string): {
@@ -1644,7 +1644,7 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
     if (cwd.includes("\0"))
       throw Object.assign(new Error("invalid argument"), { code: "EINVAL" });
     const previous = currentDirectoryUnits();
-    if (!setCurrentDirectoryW(utf16z(windowsPathUnits(cwd))))
+    if (!setCurrentDirectoryW(utf16zPath(cwd)))
       throw new Error("cannot bind native current directory");
     try {
       return fn();

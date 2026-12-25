@@ -734,3 +734,76 @@ test(
     assert.equal(closes, 1);
   },
 );
+
+test(
+  "negative: POSIX fast snapshot verification reads buffered directories without reopening intermediates and still rejects ancestor swaps",
+  { skip: process.platform !== "linux" },
+  async (t) => {
+    const directory = await fs.mkdtemp(
+      path.join(tmpdir(), "agentics-root-fast-verify-"),
+    );
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const nested = path.join(directory, "a", "b", "c", "d");
+    await fs.mkdir(nested, { recursive: true });
+    const expected: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      const name = `file-${String(i).padStart(3, "0")}`;
+      expected.push(name);
+      await fs.writeFile(path.join(nested, name), "ok");
+    }
+    const root = await openRoot(directory);
+    t.after(() => root.close());
+
+    const open = fs.open.bind(fs);
+    let dirOpens = 0;
+    t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+      const handle = await open(...args);
+      if ((await handle.stat()).isDirectory()) dirOpens++;
+      return handle;
+    });
+    const entries = await root.readDir("a/b/c/d");
+    t.mock.restoreAll();
+    assert.deepEqual(
+      entries.map((entry) => entry.name),
+      expected,
+    );
+    // Initial resolve + openLeased open intermediates, but per-entry checkSnapshot
+    // uses fast lstat verification rather than reopening 4 ancestors per entry.
+    assert.ok(
+      dirOpens < 25,
+      `expected fast verifySnapshot to avoid per-entry directory reopens, got ${dirOpens}`,
+    );
+
+    // Negative: swapping an ancestor during enumeration must still be caught.
+    const originalOpendir = fs.opendir.bind(fs);
+    let swapped = false;
+    t.mock.method(
+      fs,
+      "opendir",
+      async (...args: Parameters<typeof fs.opendir>) => {
+        const dir = await originalOpendir(...args);
+        const read = dir.read.bind(dir);
+        t.mock.method(dir, "read", async () => {
+          const item = await read();
+          if (item && !swapped) {
+            swapped = true;
+            await fs.rename(
+              path.join(directory, "a", "b"),
+              path.join(directory, "a", "b-old"),
+            );
+            await fs.mkdir(path.join(directory, "a", "b", "c", "d"), {
+              recursive: true,
+            });
+          }
+          return item;
+        });
+        return dir;
+      },
+    );
+    await assert.rejects(
+      root.readDir("a/b/c/d"),
+      /path changed during rooted open/,
+    );
+    t.mock.restoreAll();
+  },
+);

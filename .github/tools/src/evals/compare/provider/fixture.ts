@@ -17,10 +17,11 @@
  * description for every listed skill and has none for `alpha` and `beta`;
  * those two stay subjects of `check` and of digests.
  */
-import { existsSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
   copyRepositoryInputs,
+  createSandbox,
   tinyCheckout,
   type Sandbox,
 } from "../fixture.ts";
@@ -41,17 +42,15 @@ const wildcardReference =
   "skills/forge/references/governance/compliance-audit-procedures.md";
 const wildcard = "skills/*/SKILL.md";
 
-/**
- * Write the fixture repository into the sandbox and commit it. Every copied
- * file keeps its bytes except the one forge reference named below.
- */
-export function providerFixture(ctx: {
-  sandbox: Sandbox;
-  repoRoot: string;
-}): void {
-  const { sandbox, repoRoot } = ctx;
+let templateCache: { sourceRoot: string; sandbox: Sandbox } | undefined;
+let templateCleanupRegistered = false;
+
+function buildProviderFixture(
+  sandbox: Sandbox,
+  repoRoot: string,
+  sourceRoot: string,
+): void {
   tinyCheckout(sandbox, { repoRoot });
-  const sourceRoot = requireAgenticsCheckout();
   for (const rel of copies)
     if (!existsSync(path.join(sourceRoot, rel)))
       throw new Error(`provider fixture source missing: ${rel}`);
@@ -88,6 +87,57 @@ export function providerFixture(ctx: {
   );
   sandbox.initGit();
   sandbox.commitAll("provider fixture", fixtureDate);
+}
+
+function getProviderFixtureTemplate(
+  repoRoot: string,
+  sourceRoot: string,
+): string {
+  if (
+    templateCache !== undefined &&
+    templateCache.sourceRoot === sourceRoot &&
+    existsSync(templateCache.sandbox.root)
+  ) {
+    return templateCache.sandbox.root;
+  }
+  const template = createSandbox();
+  try {
+    buildProviderFixture(template, repoRoot, sourceRoot);
+  } catch (cause) {
+    template.dispose();
+    throw cause;
+  }
+  templateCache?.sandbox.dispose();
+  templateCache = { sourceRoot, sandbox: template };
+  if (!templateCleanupRegistered) {
+    templateCleanupRegistered = true;
+    process.once("exit", () => {
+      templateCache?.sandbox.dispose();
+      templateCache = undefined;
+    });
+  }
+  return template.root;
+}
+
+/**
+ * Write the fixture repository into the sandbox and commit it. Every copied
+ * file keeps its bytes except the one forge reference named below.
+ */
+export function providerFixture(ctx: {
+  sandbox: Sandbox;
+  repoRoot: string;
+}): void {
+  const { sandbox, repoRoot } = ctx;
+  const sourceRoot = requireAgenticsCheckout();
+  if (readdirSync(sandbox.root).length === 0) {
+    const templateRoot = getProviderFixtureTemplate(repoRoot, sourceRoot);
+    cpSync(templateRoot, sandbox.root, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    return;
+  }
+  buildProviderFixture(sandbox, repoRoot, sourceRoot);
 }
 
 function files(sandbox: Sandbox, rel: string): string[] {
