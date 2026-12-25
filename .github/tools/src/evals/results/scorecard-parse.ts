@@ -424,6 +424,23 @@ function isValidStrictCitationEvidence(node: SpannedNode | undefined): boolean {
   return false;
 }
 
+function setOwnProperty<T>(
+  target: Record<string, T>,
+  key: string,
+  value: T,
+): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  } else {
+    target[key] = value;
+  }
+}
+
 function strictNodeToPlain(node: StrictNode, checkTopFold: boolean): unknown {
   if (node.kind === "null") return null;
   if (node.kind === "bool" || node.kind === "string") return node.value;
@@ -442,17 +459,7 @@ function strictNodeToPlain(node: StrictNode, checkTopFold: boolean): unknown {
         );
       seen.add(folded);
     }
-    const child = strictNodeToPlain(val, false);
-    if (key === "__proto__") {
-      Object.defineProperty(out, key, {
-        value: child,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-    } else {
-      out[key] = child;
-    }
+    setOwnProperty(out, key, strictNodeToPlain(val, false));
   }
   return out;
 }
@@ -826,12 +833,16 @@ function decodeUsage(input: SpannedNode): unknown {
     const counts: Record<string, bigint | null> = {};
     for (let j = 0; j < roleNode.entries.length; j++) {
       const [key, countNode] = roleNode.entries[j]!;
-      counts[key] = optionalCost(
-        `${path}[${quoteDiagnostic(key)}]`,
-        new SpannedNode(source, countNode),
+      setOwnProperty(
+        counts,
+        key,
+        optionalCost(
+          `${path}[${quoteDiagnostic(key)}]`,
+          new SpannedNode(source, countNode),
+        ),
       );
     }
-    out[role] = counts;
+    setOwnProperty(out, role, counts);
   }
   return out;
 }
