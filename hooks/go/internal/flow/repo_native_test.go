@@ -2,6 +2,7 @@ package flow
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,7 +21,7 @@ type gitAnswers struct {
 func askGit(dir string) gitAnswers {
 	var a gitAnswers
 	a.top = gitText(dir, "rev-parse", "--show-toplevel")
-	a.common = cleanGitPath(dir, gitText(dir, "rev-parse", "--git-common-dir"))
+	a.common = filepath.FromSlash(gitText(dir, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	a.storage = gitText(dir, "config", "--get", "agentics.flowStorage")
 	if a.top == "" {
 		return a
@@ -482,6 +483,117 @@ func TestConfigFilesAreTheOnesGitReads(t *testing.T) {
 			if a.storage != storageLocal {
 				t.Errorf("Git reads the storage setting %q, so the case proves nothing", a.storage)
 			}
+		})
+	}
+}
+
+// linkDirectory makes link lead to target: a junction or a symbolic link on
+// Windows, and a symbolic link elsewhere.
+func linkDirectory(t *testing.T, kind, target, link string) {
+	t.Helper()
+	if kind == "junction" {
+		if runtime.GOOS != "windows" {
+			t.Skip("only Windows has junctions")
+		}
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v\n%s", err, out)
+		}
+		return
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("cannot make a symbolic link here: %v", err)
+	}
+}
+
+// A directory reached through a link has two parents, and Git's choice of the
+// one to walk to differs by platform.
+func TestLinkedDirectoriesAnswerAsGitDoes(t *testing.T) {
+	for _, kind := range []string{"symlink", "junction"} {
+		for _, c := range []struct {
+			name string
+			// build returns the directory to ask in.
+			build func(t *testing.T, outer, inner string) string
+		}{
+			{"to-a-repository", func(t *testing.T, outer, inner string) string {
+				link := filepath.Join(filepath.Dir(outer), "link")
+				linkDirectory(t, kind, inner, link)
+				return link
+			}},
+			{"out-of-a-repository", func(t *testing.T, outer, inner string) string {
+				linkDirectory(t, kind, t.TempDir(), filepath.Join(outer, "link"))
+				return filepath.Join(outer, "link")
+			}},
+			{"from-one-repository-into-another", func(t *testing.T, outer, inner string) string {
+				if err := os.Mkdir(filepath.Join(inner, "sub"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				linkDirectory(t, kind, filepath.Join(inner, "sub"), filepath.Join(outer, "link"))
+				return filepath.Join(outer, "link")
+			}},
+		} {
+			t.Run(kind+"-"+c.name, func(t *testing.T) { wantGitAnswers(t, c.build(t, newRepo(t), newRepo(t))) })
+		}
+	}
+}
+
+// Git stops its search at the edge of a filesystem. deviceOf stands in for a
+// mount, which a test cannot make without privileges.
+func TestNativeDiscoveryStopsAtAFilesystemBoundary(t *testing.T) {
+	repo := newRepo(t)
+	mounted := filepath.Join(repo, "mnt")
+	below := filepath.Join(mounted, "work")
+	if err := os.MkdirAll(below, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !newRepoView(below, os.Getenv).discoverFast() {
+		t.Fatal("the native path does not answer on one filesystem")
+	}
+	old := deviceOf
+	t.Cleanup(func() { deviceOf = old })
+	deviceOf = func(dir string) (uint64, bool) {
+		if strings.HasPrefix(dir, mounted) {
+			return 1, true
+		}
+		return 2, true
+	}
+	if newRepoView(below, os.Getenv).discoverFast() {
+		t.Error("the native path found the repository on the other side of a filesystem boundary")
+	}
+	deviceOf = func(dir string) (uint64, bool) { return 0, false }
+	if newRepoView(below, os.Getenv).discoverFast() {
+		t.Error("the native path walked on without knowing the filesystem")
+	}
+}
+
+// Git follows the pointer file of a linked worktree by its exact bytes and names
+// the directories behind it without links.
+func TestWorktreePointersAnswerAsGitDoes(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// rewrite returns the new content of the pointer file.
+		rewrite func(t *testing.T, repo, gitDir string) string
+	}{
+		{"as-git-writes-it", func(t *testing.T, repo, gitDir string) string { return "gitdir: " + gitDir + "\n" }},
+		{"through-a-link", func(t *testing.T, repo, gitDir string) string {
+			link := filepath.Join(t.TempDir(), "link")
+			linkDirectory(t, "symlink", repo, link)
+			return "gitdir: " + filepath.ToSlash(link) + strings.TrimPrefix(gitDir, filepath.ToSlash(repo)) + "\n"
+		}},
+		{"trailing-blank", func(t *testing.T, repo, gitDir string) string { return "gitdir: " + gitDir + " \n" }},
+		{"leading-blank", func(t *testing.T, repo, gitDir string) string { return "gitdir:  " + gitDir + "\n" }},
+		{"second-line", func(t *testing.T, repo, gitDir string) string { return "gitdir: " + gitDir + "\nmore\n" }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := newRepo(t)
+			linked := filepath.Join(filepath.Dir(repo), "linked")
+			git(t, repo, "worktree", "add", "-q", "-b", "side", linked)
+			body, err := os.ReadFile(filepath.Join(linked, ".git"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gitDir := strings.TrimPrefix(strings.TrimSpace(string(body)), "gitdir: ")
+			writeFile(t, linked, ".git", c.rewrite(t, repo, gitDir))
+			wantGitAnswers(t, linked)
 		})
 	}
 }

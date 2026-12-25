@@ -3,6 +3,8 @@
 package flow
 
 import (
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -18,6 +20,8 @@ var (
 	advapi32                  = syscall.NewLazyDLL("advapi32.dll")
 	procGetNamedSecurityInfoW = advapi32.NewProc("GetNamedSecurityInfoW")
 	procCheckTokenMembership  = advapi32.NewProc("CheckTokenMembership")
+
+	procGetFinalPathNameByHandleW = syscall.NewLazyDLL("kernel32.dll").NewProc("GetFinalPathNameByHandleW")
 )
 
 // currentUserSID is the security identifier of the user the process runs as,
@@ -78,4 +82,42 @@ func pathOwnedByCurrentUser(path string) bool {
 		return false
 	}
 	return sid == currentUserSID() || sid == administratorsSID && runsElevated()
+}
+
+// filesystemOf returns the same device for every directory: Git tells no
+// volumes apart on Windows. A volume or folder mounted below another directory
+// is a link to physicalDir.
+func filesystemOf(string) (device uint64, ok bool) { return 0, true }
+
+// physicalDir returns the absolute directory dir without its links, or "" when
+// it cannot be read. plain reports that dir holds none: no junction, symbolic
+// link, mounted volume, substituted drive or short name. Versions of Git differ
+// in the path they search from when it does.
+func physicalDir(dir string) (path string, plain bool) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", false
+	}
+	name, err := syscall.UTF16PtrFromString(abs)
+	if err != nil {
+		return "", false
+	}
+	// Opening a directory takes the backup flag, and asking for its name no
+	// access right.
+	handle, err := syscall.CreateFile(name, 0, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE,
+		nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = syscall.CloseHandle(handle) }()
+	var buf [1024]uint16
+	n, _, _ := procGetFinalPathNameByHandleW.Call(uintptr(handle), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0)
+	if n == 0 || int(n) >= len(buf) {
+		return "", false
+	}
+	path, extended := strings.CutPrefix(syscall.UTF16ToString(buf[:n]), `\\?\`)
+	if share, remote := strings.CutPrefix(path, `UNC\`); extended && remote {
+		return `\\` + share, false
+	}
+	return path, extended && strings.EqualFold(path, abs)
 }

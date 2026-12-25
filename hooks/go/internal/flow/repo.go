@@ -75,13 +75,19 @@ func (v *repoView) discover() {
 // falling back to --git-common-dir --git-dir alone when inside a bare
 // repository or .git directory where --show-toplevel is rejected.
 func (v *repoView) discoverWithGit() {
+	// Git answers relative to the directory it runs in, whose parent is not the
+	// one a link to it lies in.
+	base := v.dir
+	if physical, _ := physicalDir(v.dir); physical != "" {
+		base = physical
+	}
 	out, err := runGit(v.dir, nil, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-dir")
 	if err == nil {
 		lines := splitTrimLines(string(out))
 		if len(lines) >= 3 {
 			v.topText = lines[0]
-			v.commonText = cleanGitPath(v.dir, lines[1])
-			v.gitDirText = cleanGitPath(v.dir, lines[2])
+			v.commonText = cleanGitPath(base, lines[1])
+			v.gitDirText = cleanGitPath(base, lines[2])
 			return
 		}
 	}
@@ -91,8 +97,8 @@ func (v *repoView) discoverWithGit() {
 		if err2 == nil {
 			lines := splitTrimLines(string(out2))
 			if len(lines) >= 2 {
-				v.commonText = cleanGitPath(v.dir, lines[0])
-				v.gitDirText = cleanGitPath(v.dir, lines[1])
+				v.commonText = cleanGitPath(base, lines[0])
+				v.gitDirText = cleanGitPath(base, lines[1])
 			}
 		}
 	}
@@ -154,6 +160,10 @@ func plainGitEnviron(environ []string) bool {
 // test can stand in for a file of another user.
 var ownedByCurrentUser = pathOwnedByCurrentUser
 
+// deviceOf is filesystemOf, held in a variable so that a test can stand in for
+// a mount.
+var deviceOf = filesystemOf
+
 // discoverFast walks upward from v.dir for a standard .git directory or
 // gitdir: pointer file when no Git environment override or discovery-altering
 // config directive is active. Returns false whenever Git must be consulted.
@@ -169,15 +179,11 @@ func (v *repoView) discoverFast() bool {
 	if !ok || !safeDisc {
 		return false
 	}
-	absDir, err := filepath.Abs(v.dir)
-	if err != nil {
+	cur, plain := physicalDir(v.dir)
+	device, known := deviceOf(cur)
+	if !plain || !known {
 		return false
 	}
-	physDir, err := filepath.EvalSymlinks(absDir)
-	if err != nil {
-		return false
-	}
-	cur := physDir
 	for {
 		// Inside a .git directory or bare repository, --show-toplevel fails
 		// while --git-common-dir may succeed (subject to safe.bareRepository).
@@ -197,6 +203,10 @@ func (v *repoView) discoverFast() bool {
 				v.localConfigHasStorage = false
 				return true
 			}
+			// Git goes no further than the filesystem it started on.
+			if above, known := deviceOf(parent); !known || above != device {
+				return false
+			}
 			cur = parent
 			continue
 		}
@@ -213,28 +223,20 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 		} else if info.Mode().IsRegular() {
-			data, err := os.ReadFile(dotGit)
-			if err != nil {
-				return false
-			}
-			line := strings.TrimRight(string(data), "\r\n")
-			target, ok := strings.CutPrefix(line, "gitdir: ")
+			target, _, ok := readPointer(dotGit, "gitdir: ")
 			if !ok {
 				return false
 			}
-			target = strings.TrimSpace(target)
-			if target == "" {
+			if gitDir, plain = physicalDir(cleanGitPath(cur, target)); !plain {
 				return false
 			}
-			gitDir = cleanGitPath(cur, target)
 			commonDir = gitDir
-			if cdData, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-				cdLine := strings.TrimSpace(string(cdData))
-				if cdLine == "" {
+			target, absent, ok := readPointer(filepath.Join(gitDir, "commondir"), "")
+			if ok {
+				if commonDir, plain = physicalDir(cleanGitPath(gitDir, target)); !plain {
 					return false
 				}
-				commonDir = cleanGitPath(gitDir, cdLine)
-			} else if !errors.Is(err, fs.ErrNotExist) {
+			} else if !absent {
 				return false
 			}
 		} else {
@@ -708,6 +710,18 @@ func readHead(gitDir string) (branch string, ok bool) {
 		return branch, plainRefName(branch)
 	}
 	return "", len(line) == 40 && isFullHexSHA(line)
+}
+
+// readPointer returns the path that the file at path names after prefix, as Git
+// writes it: one line, with no blank at its ends, which Git would take for a
+// part of the path. absent reports that there is no file.
+func readPointer(path, prefix string) (target string, absent, ok bool) {
+	data, absent, ok := readPlainFile(path)
+	if !ok {
+		return "", absent, false
+	}
+	target, ok = strings.CutPrefix(strings.TrimSuffix(string(data), "\n"), prefix)
+	return target, false, ok && target != "" && target == strings.TrimSpace(target) && !strings.ContainsAny(target, "\r\n")
 }
 
 // readPlainFile returns the bytes of the regular file at path. absent reports
