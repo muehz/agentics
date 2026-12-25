@@ -1471,7 +1471,25 @@ func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
 	if err != nil {
 		t.Skip("curl not available on this host")
 	}
+	instrumentHashTool := func(t *testing.T, hooksDir string) {
+		t.Helper()
+		scriptPath := filepath.Join(hooksDir, "run-hook.cmd")
+		script, err := os.ReadFile(scriptPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		needle := []byte(`got="$(command -p "${hash_tool[@]}" < "$1")"`)
+		if bytes.Count(script, needle) != 1 {
+			t.Fatal("cannot locate matches_digest hash invocation in run-hook.cmd")
+		}
+		patched := bytes.Replace(script, needle, append([]byte("printf '%s\\n' \"${hash_tool[0]}\" >> \"$AGX_TEST_HASH_LOG\"\n  "), needle...), 1)
+		if err := os.WriteFile(scriptPath, patched, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	f := newFetchFixture(t)
+	instrumentHashTool(t, f.hooksDir)
 	bin := t.TempDir()
 	for tool, path := range map[string]string{
 		"bash":    f.bash,
@@ -1482,8 +1500,9 @@ func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Put a poison shasum on PATH so selecting shasum instead of openssl leaves
-	// a marker, and link only the utilities needed for fetching without sha256sum.
+	// Expose shasum alongside openssl (without sha256sum) and record the actual
+	// hash_tool[0] invoked via command -p inside matches_digest so reversing the
+	// OpenSSL/shasum preference fails even when system shasum is installed.
 	for _, tool := range []string{"mkdir", "mktemp", "chmod", "mv", "rm"} {
 		p, err := exec.LookPath(tool)
 		if err != nil {
@@ -1493,34 +1512,60 @@ func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	shasumMarker := filepath.Join(bin, "shasum-called")
-	if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_SHASUM_MARKER\"\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
+	if shasumPath != "" {
+		if err := os.Symlink(shasumPath, filepath.Join(bin, "shasum")); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	env := []string{"PATH=" + bin, "AGX_TEST_SHASUM_MARKER=" + shasumMarker}
+	hashLog := filepath.Join(t.TempDir(), "hash-tool.log")
+	env := []string{"PATH=" + bin, "AGX_TEST_HASH_LOG=" + hashLog}
+
+	assertHashToolCalls := func(t *testing.T, logPath, wantTool string, wantMin int) int {
+		t.Helper()
+		raw, err := os.ReadFile(logPath)
+		if err != nil {
+			t.Fatalf("read hash log %s: %v", logPath, err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if len(lines) < wantMin || (len(lines) == 1 && lines[0] == "") {
+			t.Fatalf("hash log %s recorded %q, want at least %d %q call(s)", logPath, string(raw), wantMin, wantTool)
+		}
+		for _, line := range lines {
+			if line != wantTool {
+				t.Fatalf("hash log %s selected %q (all=%q), want only %q", logPath, line, string(raw), wantTool)
+			}
+		}
+		return len(lines)
+	}
 
 	// Fetch and verify using openssl when sha256sum is absent.
 	exit, out, diag := f.dispatch(t, env, "--provision-only")
 	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
 		t.Fatalf("openssl fetch: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
 	}
-	if _, err := os.Stat(shasumMarker); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("dispatcher called shasum when openssl was available: %v", err)
-	}
+	coldCalls := assertHashToolCalls(t, hashLog, "openssl", 1)
 
 	// Verify warm cached hit offline using openssl.
 	exit, out, diag = f.dispatch(t, append(env, "AGX_NO_FETCH=1"), "--provision-only")
 	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
 		t.Fatalf("openssl warm cache: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
 	}
+	assertHashToolCalls(t, hashLog, "openssl", coldCalls+1)
 
 	// Tampered manifest must still discard and fail closed under openssl.
 	tampered := newFetchFixture(t)
+	instrumentHashTool(t, tampered.hooksDir)
 	tampered.tamperManifest(t)
-	exit, _, diag = tampered.dispatch(t, env, "claude-code", "pre-tool")
+	tamperedLog := filepath.Join(t.TempDir(), "tampered-hash-tool.log")
+	exit, _, diag = tampered.dispatch(t, []string{"PATH=" + bin, "AGX_TEST_HASH_LOG=" + tamperedLog}, "claude-code", "pre-tool")
 	if exit != 2 || !strings.Contains(diag, "does not match hooks/SHA256SUMS") || !strings.Contains(diag, "failing closed") {
 		t.Fatalf("openssl mismatch must discard and fail closed: exit %d stderr %q", exit, diag)
 	}
+	assertHashToolCalls(t, tamperedLog, "openssl", 1)
 	if entries := tampered.cacheEntries(t); len(entries) != 0 {
 		t.Fatalf("openssl mismatch left files behind: %v", entries)
 	}
@@ -1535,14 +1580,17 @@ func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
 			t.Fatal(err)
 		}
 		preseeded := newFetchFixture(t)
+		instrumentHashTool(t, preseeded.hooksDir)
+		shasumLog := filepath.Join(t.TempDir(), "shasum-hash-tool.log")
 		installed := filepath.Join(preseeded.hooksDir, "bin", preseeded.name)
 		if err := os.WriteFile(installed, preseeded.binary, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		exit, out, diag = preseeded.dispatch(t, []string{"PATH=" + shasumOnly, "AGX_NO_FETCH=1"}, "--provision-only")
+		exit, out, diag = preseeded.dispatch(t, []string{"PATH=" + shasumOnly, "AGX_NO_FETCH=1", "AGX_TEST_HASH_LOG=" + shasumLog}, "--provision-only")
 		if exit != 0 || strings.TrimRight(out, "\r\n") != installed {
 			t.Fatalf("shasum fallback: exit %d stdout %q stderr %q", exit, out, diag)
 		}
+		assertHashToolCalls(t, shasumLog, "shasum", 1)
 	}
 }
 
