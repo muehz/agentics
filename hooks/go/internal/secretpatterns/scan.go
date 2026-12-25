@@ -398,6 +398,7 @@ func findGenericSecretIndicesFrom(input string, pos int) [][]int {
 		pos = 0
 	}
 	var out [][]int
+	var body templateBody
 	minPos := 0
 	for i := pos; i < n; i++ {
 		c := input[i]
@@ -416,7 +417,7 @@ func findGenericSecretIndicesFrom(input string, pos int) [][]int {
 		if vStart < n && (input[vStart] == '\'' || input[vStart] == '"') {
 			vStart++
 		}
-		vEnd, ok := matchGenericValue(input, vStart)
+		vEnd, ok := matchGenericValue(input, vStart, &body)
 		if !ok {
 			continue
 		}
@@ -546,17 +547,31 @@ func matchFoldedRev(s string, end, minPos int, want string) (int, bool) {
 	return p, true
 }
 
-func matchGenericValue(s string, vStart int) (int, bool) {
+// templateBody finds where the `[^\r\n}]+` body of a template value stops. It
+// keeps the last stop, because every candidate before an unclosed template's
+// stop shares it: reading on from each opener again would be quadratic.
+type templateBody struct{ stop int }
+
+// end returns the first '\r', '\n', or '}' at or after start, or len(s). Calls
+// for one text must not go back to an earlier start.
+func (b *templateBody) end(s string, start int) int {
+	if b.stop < start {
+		b.stop = start
+		for b.stop < len(s) && s[b.stop] != '\r' && s[b.stop] != '\n' && s[b.stop] != '}' {
+			b.stop++
+		}
+	}
+	return b.stop
+}
+
+func matchGenericValue(s string, vStart int, body *templateBody) (int, bool) {
 	n := len(s)
 	if vStart >= n {
 		return 0, false
 	}
 	// Alt 1: \$\{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*
 	if vStart+5 <= n && s[vStart] == '$' && s[vStart+1] == '{' && s[vStart+2] == '{' {
-		j := vStart + 3
-		for j < n && s[j] != '\r' && s[j] != '\n' && s[j] != '}' {
-			j++
-		}
+		j := body.end(s, vStart+3)
 		if j > vStart+3 && j+1 < n && s[j] == '}' && s[j+1] == '}' {
 			end, _ := scanGenericValChars(s, j+2)
 			return end, true
@@ -564,10 +579,7 @@ func matchGenericValue(s string, vStart int) (int, bool) {
 	}
 	// Alt 2: \{\{[^\r\n}]+\}\}[A-Za-z0-9_/+=~.$:{}-]*
 	if vStart+4 <= n && s[vStart] == '{' && s[vStart+1] == '{' {
-		j := vStart + 2
-		for j < n && s[j] != '\r' && s[j] != '\n' && s[j] != '}' {
-			j++
-		}
+		j := body.end(s, vStart+2)
 		if j > vStart+2 && j+1 < n && s[j] == '}' && s[j+1] == '}' {
 			end, _ := scanGenericValChars(s, j+2)
 			return end, true

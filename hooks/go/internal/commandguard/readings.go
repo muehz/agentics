@@ -140,7 +140,7 @@ func newReadingsWithCache(_ context.Context, source scanSource, fields normalize
 		// text written to a file can be executed later in the same command.
 		ghCommand := gh.command
 		if bashData {
-			commitOnly := combined
+			var commitOnly string
 			if reusedCommitStrip {
 				commitOnly = scanBody
 			} else {

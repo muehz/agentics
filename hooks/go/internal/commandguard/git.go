@@ -27,7 +27,7 @@ func checkGitEnvironmentCommandsWithCache(ctx context.Context, invocations []she
 			var g argv.Git
 			var isGit bool
 			if cache != nil {
-				g, isGit = cache.readGit(idx)
+				g, isGit = cache.gitInvocation(idx)
 			} else {
 				g, isGit = readGitInvocation(inv)
 			}

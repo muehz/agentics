@@ -495,14 +495,11 @@ func (p *parser) parseCommandCore(command string, preStripped bool, dialect Dial
 	p.lists = append(p.lists, cl)
 	defer func() { p.lists = p.lists[:list] }()
 	if len(p.script.chain) > 0 {
-		// Scripts are bounded by prescan (<= maxScriptLines / maxScriptTokens); size
-		// directly to avoid repeated doubling and growslice over-allocation.
-		need := len(p.result.Invocations) + len(segments)
-		if cap(p.result.Invocations) < need {
-			grown := make([]Invocation, len(p.result.Invocations), need)
-			copy(grown, p.result.Invocations)
-			p.result.Invocations = grown
-		}
+		// Scripts are bounded by prescan (<= maxScriptLines / maxScriptTokens), so
+		// reserve for the whole list at once. Grow stays geometric when a nested
+		// list extends the result: an exact capacity would copy every earlier
+		// invocation again for each list.
+		p.result.Invocations = slices.Grow(p.result.Invocations, len(segments))
 	} else if depth == 0 && p.result.Invocations == nil {
 		p.result.Invocations = make([]Invocation, 0, min(len(segments), reserveCap))
 	}

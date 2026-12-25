@@ -327,7 +327,7 @@ func hooksPathAssignment(ctx context.Context, inv shellwords.Invocation) gitHook
 	if len(inv.Words) > 0 {
 		head := inv.Words[0].Text
 		switch {
-		case strings.EqualFold(head, "export") || strings.EqualFold(head, "declare") || strings.EqualFold(head, "typeset"):
+		case isEnvironmentDeclaration(head):
 			candidates = append(candidates, inv.Words[1:]...)
 			for _, word := range inv.Words[1:] {
 				if alternateGitConfigName(word.Text, runtime.GOOS == "windows") {
@@ -367,6 +367,14 @@ func hooksPathAssignment(ctx context.Context, inv shellwords.Invocation) gitHook
 		}
 	}
 	return preferGitIssue(issue, hooksPathCandidate(candidates))
+}
+
+// isEnvironmentDeclaration reports a head whose arguments hooksPathAssignment
+// reads as assignments. runCache asks the same question before it skips an
+// invocation: EqualFold also accepts U+017F for "s", which ToLower leaves as it
+// is, so a lower-cased name cannot answer it.
+func isEnvironmentDeclaration(head string) bool {
+	return strings.EqualFold(head, "export") || strings.EqualFold(head, "declare") || strings.EqualFold(head, "typeset")
 }
 
 func posixEnvironmentReset(inv shellwords.Invocation) gitHookIssue {
