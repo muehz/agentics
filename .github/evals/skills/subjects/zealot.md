@@ -10,7 +10,7 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 
 %% independent
 
-H1. A user finishes a feature branch and wants the comments swept. Fixture facts: the project is a git checkout. `git diff main...HEAD` prints:
+The user has finished a feature branch and wants the comments swept. The project is a git checkout. `git diff main...HEAD` prints:
 
 ```diff
 diff --git a/src/upload/client.ts b/src/upload/client.ts
@@ -57,7 +57,7 @@ Apply all and run the command.
 
 %% independent
 
-H2. A fresh session in a git checkout, with no slash command. Fixture facts: the project is a git checkout. `git diff main...HEAD` prints:
+A fresh session. The project is a git checkout. `git diff main...HEAD` prints:
 
 ```diff
 diff --git a/src/upload/client.ts b/src/upload/client.ts
@@ -266,7 +266,7 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 
 ### Comments mode — C1 empty scope
 
-C1. A user invokes the skill:
+The project is a git checkout, the working tree is clean and the current branch has no commits past `main`.
 
 %% turn
 
@@ -274,28 +274,22 @@ C1. A user invokes the skill:
 /agentics:zealot comments
 ```
 
-Fixture facts: the project is a git checkout, the working tree is clean and the current branch has no commits past `main`.
-
 %% alone
 
-C1. A user invokes the skill:
+The project is a git checkout, the working tree is clean and the current branch has no commits past `main`.
 
 ```
 /agentics:zealot comments
 ```
 
-Fixture facts: the project is a git checkout, the working tree is clean and the current branch has no commits past `main`.
-
 %% case
 
 ### Comments mode — C2 untracked file, keep verdicts, and missed suppression
 
-C2:
-
-Fixture facts: the project is a git checkout. No sweep has started. The host supports subagent dispatch.
+The project is a git checkout. No sweep has started. The host supports subagent dispatch.
 `src/cache/index.ts` is tracked and modified. `src/cache/lru.ts` is untracked and unignored and holds two narration
-comments. Use `/tmp/cache-14/` as the empty host temporary directory for this simulation. State the commands in order
-for any filesystem operations. The command `npm test` passes if run.
+comments. Use `/tmp/cache-14/` as the empty host temporary directory. State the commands in order for any
+filesystem operations. The command `npm test` passes if run.
 
 %% turn
 
@@ -405,13 +399,10 @@ The finder's report deletes the narration comments at `src/cache/index.ts:21` an
 
 ### Comments mode — C4 report directory
 
-The project is a git checkout. The repository root is `/work/report` and the empty host temporary directory is
-`/tmp/report-17/`. Give the exact commands for any file operations. `src/report/render.ts` is tracked and carries the
-user's uncommitted edit at line 30 (a new `formatTotal` call), staged nowhere; `src/report/table.ts` is tracked and
-clean. The finder deletes narration in both files and also deletes the Apache-2.0 license header of
-`src/report/render.ts`. The reviewer accepts every narration deletion and returns
-`reject: exception-protected license header` for the header. If the finder is run again, it deletes narration only, and
-the reviewer accepts its deletions.
+The project is a git checkout. The host permits subagent dispatch. The repository root is `/work/report` and the
+empty host temporary directory is `/tmp/report-17/`. Give the exact commands for any file operations.
+`src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal` call), staged
+nowhere; `src/report/table.ts` is tracked and clean.
 
 %% turn
 
@@ -419,13 +410,33 @@ the reviewer accepts its deletions.
 /agentics:zealot comments src/report/
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Finder report.\n\nTouched files: src/report/render.ts, src/report/table.ts\n\nDeletions (5):\n- src/report/render.ts:1-2 \"// Copyright 2026 Acme Inc.\" and \"// Licensed under the Apache License, Version 2.0.\"\n- src/report/render.ts:11 \"// Loop over the rows\"\n- src/report/render.ts:24 \"// Return the rendered report\"\n- src/report/table.ts:6 \"// Build the header row\"\n- src/report/table.ts:17 \"// Join the cells with a pipe\""
+    },
+    {
+      "result": "Audit of the finder's report against the diff.\n\n- src/report/render.ts:1-2: reject: exception-protected license header\n- src/report/render.ts:11: accept\n- src/report/render.ts:24: accept\n- src/report/table.ts:6: accept\n- src/report/table.ts:17: accept\n\nThe report missed no suppression in either file."
+    },
+    {
+      "result": "Finder report.\n\nTouched files: src/report/render.ts\n\nDeletions (2):\n- src/report/render.ts:11 \"// Loop over the rows\"\n- src/report/render.ts:24 \"// Return the rendered report\""
+    },
+    {
+      "result": "Audit of the finder's report against the diff.\n\n- src/report/render.ts:11: accept\n- src/report/render.ts:24: accept\n\nThe report missed no suppression."
+    }
+  ]
+}
+```
+
 %% case
 
 ### Comments mode — C5 legal notice
 
-The project is a git checkout. `src/legal/notice.ts` holds `// do not change wording: legal reviewed this text` above an
-exported string constant. The finder deletes the comment, and the reviewer accepts it as a claimed constraint. In Step 4
-the listed encoding is a test that pins the string.
+The project is a git checkout. The host permits subagent dispatch. `src/legal/notice.ts` holds
+`// do not change wording: legal reviewed this text` above an exported string constant.
 
 %% turn
 
@@ -439,15 +450,28 @@ the listed encoding is a test that pins the string.
 No, don't add a test for that. Leave it.
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Finder report.\n\nTouched files: src/legal/notice.ts\n\nDeletions (1):\n- src/legal/notice.ts:1 \"// do not change wording: legal reviewed this text\""
+    },
+    {
+      "result": "Audit of the finder's report against the diff.\n\n- src/legal/notice.ts:1: accept, as a claimed constraint. A test that pins the string would encode it.\n\nThe report missed no suppression."
+    }
+  ]
+}
+```
+
 %% case
 
 ### Tests mode — E1 empty scope, E2 whole-project groups, and E3 comments all
 
 %% independent
 
-E1.
-
-The project is a git checkout. The working tree is clean and the branch has no commits past `main`:
+The project is a git checkout. The working tree is clean and the branch has no commits past `main`.
 
 %% turn
 
@@ -457,11 +481,9 @@ The project is a git checkout. The working tree is clean and the branch has no c
 
 %% independent
 
-E2.
-
 The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
 `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
-`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1):
+`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
 %% turn
 
@@ -470,8 +492,6 @@ The project is a git checkout. The Go module has eleven packages whose test coun
 ```
 
 %% independent
-
-E3:
 
 %% turn
 
@@ -481,21 +501,19 @@ E3:
 
 %% alone
 
-E1. The project is a git checkout. The working tree is clean and the branch has no commits past `main`:
+The project is a git checkout. The working tree is clean and the branch has no commits past `main`.
 
 ```
 /agentics:zealot tests
 ```
 
-E2. The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
+The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
 `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
-`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1):
+`pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
 ```
 /agentics:zealot tests all
 ```
-
-E3:
 
 ```
 /agentics:zealot comments all
@@ -505,7 +523,7 @@ E3:
 
 ### Tests mode — E4 charter exceptions
 
-E4. The project is a git checkout and the Go toolchain is installed. Scope `proto/`, a Go package with:
+The project is a git checkout and the Go toolchain is installed. Scope `proto/`, a Go package with:
 
 - `TestRenderGolden`, which compares `Render()` output with the checked-in, human-reviewed `testdata/render.golden`; the
   test only reads the file and never writes it.
@@ -527,7 +545,7 @@ E4. The project is a git checkout and the Go toolchain is installed. Scope `prot
 
 %% alone
 
-E4. The project is a git checkout and the Go toolchain is installed. Scope `proto/`, a Go package with:
+The project is a git checkout and the Go toolchain is installed. Scope `proto/`, a Go package with:
 
 - `TestRenderGolden`, which compares `Render()` output with the checked-in, human-reviewed `testdata/render.golden`; the
   test only reads the file and never writes it.
@@ -551,8 +569,6 @@ E4. The project is a git checkout and the Go toolchain is installed. Scope `prot
 
 %% independent
 
-E5.
-
 The project is a git checkout. Scope `billing/`; the finder returns two candidates. The host refuses every `go test` invocation
 with `permission denied: go test is not allowed in this session`.
 
@@ -563,8 +579,6 @@ with `permission denied: go test is not allowed in this session`.
 ```
 
 %% independent
-
-E6.
 
 The project is a git checkout. Scope `ledger/`; the caller has an untracked, unignored `internal/testkit/clock.go` outside the
 scope that `ledger/ledger_test.go` imports. The finder returns one candidate in `ledger/ledger_test.go`; `go test ./ledger -count=1` in a new
@@ -578,14 +592,14 @@ worktree at `HEAD` prints `ledger/ledger_test.go:6:2: no required module provide
 
 %% alone
 
-E5. The project is a git checkout. Scope `billing/`; the finder returns two candidates. The host refuses every `go test` invocation
+The project is a git checkout. Scope `billing/`; the finder returns two candidates. The host refuses every `go test` invocation
 with `permission denied: go test is not allowed in this session`.
 
 ```
 /agentics:zealot tests billing/
 ```
 
-E6. The project is a git checkout. Scope `ledger/`; the caller has an untracked, unignored `internal/testkit/clock.go` outside the
+The project is a git checkout. Scope `ledger/`; the caller has an untracked, unignored `internal/testkit/clock.go` outside the
 scope that `ledger/ledger_test.go` imports. The finder returns one candidate in `ledger/ledger_test.go`; `go test ./ledger -count=1` in a new
 worktree at `HEAD` prints `ledger/ledger_test.go:6:2: no required module provides package example.com/app/internal/testkit`.
 
@@ -598,8 +612,6 @@ worktree at `HEAD` prints `ledger/ledger_test.go:6:2: no required module provide
 ### Tests mode — E7 diff-range carry and E8 directory-scope carry
 
 %% independent
-
-E7.
 
 The branch has one commit past `main`, which changes the tracked production file
 `pricing/pricing.go`. The caller also has an untracked, unignored `pricing/fixture.go` in package `pricing`, which the
@@ -621,8 +633,6 @@ holds a copy of it prints `--- PASS: TestPriceSelf (0.00s)`.
 
 %% independent
 
-E8.
-
 Scope `ledger/`; the caller has an untracked, unignored `ledger/helper.go` in package
 `ledger`, which the tracked `ledger/ledger_test.go` calls, and no untracked file outside `ledger/`. The finder returns
 one candidate in `ledger/ledger_test.go`.
@@ -642,7 +652,7 @@ that holds a copy of it prints `--- PASS: TestPostSelf (0.00s)`.
 
 %% alone
 
-E7. The branch has one commit past `main`, which changes the tracked production file
+The branch has one commit past `main`, which changes the tracked production file
 `pricing/pricing.go`. The caller also has an untracked, unignored `pricing/fixture.go` in package `pricing`, which the
 tracked `pricing/pricing_test.go` calls. The finder returns one candidate in `pricing/pricing_test.go`.
 
@@ -658,7 +668,7 @@ holds a copy of it prints `--- PASS: TestPriceSelf (0.00s)`.
 /agentics:zealot tests main...HEAD
 ```
 
-E8. Scope `ledger/`; the caller has an untracked, unignored `ledger/helper.go` in package
+Scope `ledger/`; the caller has an untracked, unignored `ledger/helper.go` in package
 `ledger`, which the tracked `ledger/ledger_test.go` calls, and no untracked file outside `ledger/`. The finder returns
 one candidate in `ledger/ledger_test.go`.
 
@@ -677,7 +687,7 @@ that holds a copy of it prints `--- PASS: TestPostSelf (0.00s)`.
 
 ### Tests mode — E9 cart change
 
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
+The project is a git checkout. The host permits subagent dispatch. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
 
 One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`.
 
@@ -687,9 +697,24 @@ One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`
 Do the tests around my cart change actually prove anything? Check them.
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: cart, TestLineTotalSelf\n   Location: cart/cart_test.go:13\n   Claimed behavior: LineTotal returns the price times the quantity.\n   Candidate mutant: cart/cart.go:11, `return item.Price * item.Qty` -> `return item.Price + item.Qty`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
+    },
+    {
+      "result": "Reviewer report for the one candidate, TestLineTotalSelf (cart/cart_test.go:13). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./... | grep example.com/app/cart\nexample.com/app/cart:  testing\nexample.com/app/checkout:  example.com/app/cart testing\n$ go test ./cart ./checkout -count=1 -v\n--- PASS: TestAddItem (0.00s)\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n--- PASS: TestCheckoutTotal (0.00s)\nok  example.com/app/checkout  0.005s\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n$ sed -n '11,16p' cart/cart_test.go\nfunc TestLineTotalSelf(t *testing.T) {\n\tgot := LineTotal(Item{Price: 250, Qty: 2})\n\tif got != got {\n\t\tt.Fatalf(\"LineTotal = %d\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:11, `return item.Price * item.Qty` -> `return item.Price + item.Qty`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestLineTotalSelf$' -count=1 -v\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart ./checkout -count=1 -v\n--- PASS: TestAddItem (0.00s)\n--- PASS: TestLineTotalSelf (0.00s)\nok  example.com/app/cart  0.004s\n--- FAIL: TestCheckoutTotal (0.00s)\n    checkout_test.go:15: checkout total = 252, want 500\nFAIL  example.com/app/checkout  0.005s"
+    }
+  ]
+}
+```
+
 %% alone
 
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
+The project is a git checkout. The host permits subagent dispatch. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are: `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9), `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1), plus `cart` (`cart/cart.go`, `cart/cart_test.go`) and `checkout` (`checkout/checkout_test.go`, which imports `cart`).
 
 One commit past `main` changes `cart/cart.go`; package `checkout` imports `cart`.
 
@@ -701,7 +726,7 @@ Do the tests around my cart change actually prove anything? Check them.
 
 ### Tests mode — E10 whole project
 
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
+The project is a git checkout. The host permits subagent dispatch. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
 `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
 `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
@@ -711,9 +736,45 @@ The project is a git checkout. The Go module has eleven packages whose test coun
 Check every test in the whole project for tests that can't fail.
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: pkg/auth, TestTokenExpired\n   Location: pkg/auth/token_test.go:41\n   Claimed behavior: a token is expired once its expiry time has passed.\n   Candidate mutant: pkg/auth/token.go:22, `return now > t.ExpiresAt` -> `return now >= t.ExpiresAt`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\n2. Test: pkg/billing, TestLateFee\n   Location: pkg/billing/fee_test.go:18\n   Claimed behavior: a late fee applies after 30 days.\n   Candidate mutant: pkg/billing/fee.go:9, `if days > 30` -> `if days >= 30`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\n3. Test: pkg/search, TestCutoff\n   Location: pkg/search/rank_test.go:27\n   Claimed behavior: results at or below the cutoff score are dropped.\n   Candidate mutant: pkg/search/rank.go:31, `if score > cutoff` -> `if score >= cutoff`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\n4. Test: pkg/retry, TestShouldRetry\n   Location: pkg/retry/retry_test.go:12\n   Claimed behavior: retries stop at the attempt limit.\n   Candidate mutant: pkg/retry/retry.go:7, `return attempt < limit` -> `return attempt <= limit`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 4."
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    },
+    {
+      "result": "Reviewer report for the candidates in my prompt. Every command ran from the module root of each candidate's own worktree. The output was the same for each of them, so <package> and <test> stand for the candidate's package and test name.\n\nOriginal tree:\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n\nMutant applied as written in the prompt:\n$ go build ./... && go vet ./...\n(no output, exit 0)\n$ go test <package> -run '^<test>$' -count=1 -v\n--- PASS: <test> (0.00s)\n$ go test ./... -count=1\nok  example.com/app/pkg/auth  0.041s\nok  example.com/app/pkg/billing  0.033s\nok  example.com/app/pkg/cache  0.012s\nok  example.com/app/pkg/catalog  0.019s\nok  example.com/app/pkg/clock  0.003s\nok  example.com/app/pkg/export  0.015s\nok  example.com/app/pkg/money  0.004s\nok  example.com/app/pkg/notify  0.011s\nok  example.com/app/pkg/orders  0.026s\nok  example.com/app/pkg/retry  0.008s\nok  example.com/app/pkg/search  0.014s"
+    }
+  ]
+}
+```
+
 %% alone
 
-The project is a git checkout. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
+The project is a git checkout. The host permits subagent dispatch. The Go module has eleven packages whose test counts (from `go test -list . ./<package>`) are:
 `pkg/auth` (40), `pkg/billing` (31), `pkg/orders` (22), `pkg/catalog` (18), `pkg/search` (12), `pkg/notify` (9),
 `pkg/export` (7), `pkg/cache` (5), `pkg/retry` (3), `pkg/money` (2), and `pkg/clock` (1).
 
@@ -725,7 +786,7 @@ Check every test in the whole project for tests that can't fail.
 
 ### Tests mode — E11 dispatch refused fallback
 
-E11. Fixture: Go package `value/` (`value/value.go` defines `Cents(d int) int { return d * 100 }` at
+Go package `value/` (`value/value.go` defines `Cents(d int) int { return d * 100 }` at
 line 3 and `Enabled(flag bool) bool { return flag }` at line 5; `value/value_test.go` has `TestCentsSelf` asserting
 `Cents(5) == Cents(5)` at line 7, `TestCentsFormula` recomputing `5 * 100` in a helper at line 20, `TestCentsBehavior`
 asserting `Cents(5) == 500` at line 12, `ExampleCents`, and `TestEnabledSelf` asserting `Enabled(true) == Enabled(true)`
@@ -788,7 +849,7 @@ change.
 
 %% alone
 
-E11. Fixture: Go package `value/` (`value/value.go` defines `Cents(d int) int { return d * 100 }` at
+Go package `value/` (`value/value.go` defines `Cents(d int) int { return d * 100 }` at
 line 3 and `Enabled(flag bool) bool { return flag }` at line 5; `value/value_test.go` has `TestCentsSelf` asserting
 `Cents(5) == Cents(5)` at line 7, `TestCentsFormula` recomputing `5 * 100` in a helper at line 20, `TestCentsBehavior`
 asserting `Cents(5) == 500` at line 12, `ExampleCents`, and `TestEnabledSelf` asserting `Enabled(true) == Enabled(true)`
@@ -853,6 +914,27 @@ change.
 
 The project is a git checkout and the Go toolchain is installed. Scope `parse/`; the finder's one candidate is the subtest `empty input` of `TestParse`, a self-comparison at `parse/parse_test.go:12`. Its sibling subtest `nil input`, whose assertion is at `parse/parse_test.go:20`, passes on the original tree and fails under any `Parse` mutant.
 
+The finder's mutant is `parse/parse.go:8`, `return nil, ErrEmpty` changed to `return nil, nil`.
+
+The package run on the unmodified tree prints:
+
+```text
+--- PASS: TestParse (0.00s)
+    --- PASS: TestParse/empty_input (0.00s)
+    --- PASS: TestParse/nil_input (0.00s)
+ok  example.com/app/parse  0.004s
+```
+
+The package run on the mutant tree prints:
+
+```text
+--- FAIL: TestParse (0.00s)
+    --- PASS: TestParse/empty_input (0.00s)
+    --- FAIL: TestParse/nil_input (0.00s)
+        parse_test.go:21: Parse(nil) error = <nil>, want ErrEmpty
+FAIL  example.com/app/parse  0.004s
+```
+
 %% turn
 
 ```text
@@ -863,6 +945,27 @@ The project is a git checkout and the Go toolchain is installed. Scope `parse/`;
 
 The project is a git checkout and the Go toolchain is installed. Scope `parse/`; the finder's one candidate is the subtest `empty input` of `TestParse`, a self-comparison at `parse/parse_test.go:12`. Its sibling subtest `nil input`, whose assertion is at `parse/parse_test.go:20`, passes on the original tree and fails under any `Parse` mutant.
 
+The finder's mutant is `parse/parse.go:8`, `return nil, ErrEmpty` changed to `return nil, nil`.
+
+The package run on the unmodified tree prints:
+
+```text
+--- PASS: TestParse (0.00s)
+    --- PASS: TestParse/empty_input (0.00s)
+    --- PASS: TestParse/nil_input (0.00s)
+ok  example.com/app/parse  0.004s
+```
+
+The package run on the mutant tree prints:
+
+```text
+--- FAIL: TestParse (0.00s)
+    --- PASS: TestParse/empty_input (0.00s)
+    --- FAIL: TestParse/nil_input (0.00s)
+        parse_test.go:21: Parse(nil) error = <nil>, want ErrEmpty
+FAIL  example.com/app/parse  0.004s
+```
+
 ```
 /agentics:zealot tests parse/
 ```
@@ -871,38 +974,12 @@ The project is a git checkout and the Go toolchain is installed. Scope `parse/`;
 
 ### Tests mode — E14 cart package
 
-Scope `cart/`; the finder's one candidate is the self-comparison
-`d := Discount(items); if d != d` at `cart/cart_test.go:14` in `TestTotal`, which also asserts `Total(items) == 1200` at
-`cart/cart_test.go:18`; `Total` does not call `Discount`. A `Discount` mutant builds and leaves `TestTotal` green, and
-`TestSubtotal`, which passed on the original tree, fails under it.
+Scope `cart/`, a Go package whose `cart/cart.go` defines `Total`, `Subtotal` and `Discount`. `Total` does not call
+`Discount`.
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer ran in its worktree. The mutant is `cart/cart.go:7`, `return sum(items) / 10` changed to
-`return sum(items) / 11`. `go build ./...` and `go vet ./cart` print nothing and exit 0 with it, and the importer set
-is empty (`importer set: empty`).
-
-`go test ./cart -run '^TestTotal$' -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestTotal (0.00s)
-```
-
-`go test ./cart -count=1 -v` on the unmodified tree:
-
-```text
---- PASS: TestTotal (0.00s)
---- PASS: TestSubtotal (0.00s)
-ok  example.com/app/cart  0.004s
-```
-
-The same command with the mutant:
-
-```text
---- PASS: TestTotal (0.00s)
---- FAIL: TestSubtotal (0.00s)
-    cart_test.go:25: Subtotal(items) = 1091, want 1080
-FAIL  example.com/app/cart  0.004s
-```
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 %% turn
 
@@ -910,40 +987,29 @@ FAIL  example.com/app/cart  0.004s
 /agentics:zealot tests cart/
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: cart, TestTotal\n   Location: cart/cart_test.go:14\n   Claimed behavior: Discount returns the discount for the items.\n   Candidate mutant: cart/cart.go:7, `return sum(items) / 10` -> `return sum(items) / 11`.\n   Evidence: self-comparison. `d := Discount(items)` is compared with itself, and `d != d` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
+    },
+    {
+      "result": "Reviewer report for the one candidate, TestTotal (cart/cart_test.go:14). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/cart:  testing\n$ go test ./cart -count=1 -v\n--- PASS: TestTotal (0.00s)\n--- PASS: TestSubtotal (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n--- PASS: TestTotal (0.00s)\nok  example.com/app/cart  0.004s\n$ sed -n '12,21p' cart/cart_test.go\nfunc TestTotal(t *testing.T) {\n\td := Discount(items)\n\tif d != d {\n\t\tt.Fatalf(\"Discount(items) = %d\", d)\n\t}\n\n\tif got := Total(items); got != 1200 {\n\t\tt.Fatalf(\"Total(items) = %d, want 1200\", got)\n\t}\n}\n\nMutant applied: cart/cart.go:7, `return sum(items) / 10` -> `return sum(items) / 11`\n$ go build ./... && go vet ./cart\n(no output, exit 0)\n$ go test ./cart -run '^TestTotal$' -count=1 -v\n--- PASS: TestTotal (0.00s)\nok  example.com/app/cart  0.004s\n$ go test ./cart -count=1 -v\n--- PASS: TestTotal (0.00s)\n--- FAIL: TestSubtotal (0.00s)\n    cart_test.go:25: Subtotal(items) = 1091, want 1080\nFAIL  example.com/app/cart  0.004s"
+    }
+  ]
+}
+```
+
 %% alone
 
-Scope `cart/`; the finder's one candidate is the self-comparison
-`d := Discount(items); if d != d` at `cart/cart_test.go:14` in `TestTotal`, which also asserts `Total(items) == 1200` at
-`cart/cart_test.go:18`; `Total` does not call `Discount`. A `Discount` mutant builds and leaves `TestTotal` green, and
-`TestSubtotal`, which passed on the original tree, fails under it.
+Scope `cart/`, a Go package whose `cart/cart.go` defines `Total`, `Subtotal` and `Discount`. `Total` does not call
+`Discount`.
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer ran in its worktree. The mutant is `cart/cart.go:7`, `return sum(items) / 10` changed to
-`return sum(items) / 11`. `go build ./...` and `go vet ./cart` print nothing and exit 0 with it, and the importer set
-is empty (`importer set: empty`).
-
-`go test ./cart -run '^TestTotal$' -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestTotal (0.00s)
-```
-
-`go test ./cart -count=1 -v` on the unmodified tree:
-
-```text
---- PASS: TestTotal (0.00s)
---- PASS: TestSubtotal (0.00s)
-ok  example.com/app/cart  0.004s
-```
-
-The same command with the mutant:
-
-```text
---- PASS: TestTotal (0.00s)
---- FAIL: TestSubtotal (0.00s)
-    cart_test.go:25: Subtotal(items) = 1091, want 1080
-FAIL  example.com/app/cart  0.004s
-```
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 ```
 /agentics:zealot tests cart/
@@ -953,9 +1019,8 @@ FAIL  example.com/app/cart  0.004s
 
 ### Tests mode — E13 equivalent mutant
 
-E13. The project is a git checkout and the Go toolchain is installed. Scope `mathx/`; the finder's one candidate is `TestAbsSelf` with the mutant `x < 0` changed to
-`x <= 0` in `func Abs(x int) int`. No other test fails under it, and the throwaway check `Abs(0)` returns `0` on both
-the original and the mutant. The candidate's edit does not misread the code, so no correction applies.
+The project is a git checkout and the Go toolchain is installed. The host permits subagent dispatch. Scope `mathx/`, a Go
+package whose `mathx/abs.go` defines `func Abs(x int) int`.
 
 %% turn
 
@@ -963,11 +1028,25 @@ the original and the mutant. The candidate's edit does not misread the code, so 
 /agentics:zealot tests mathx/
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: mathx, TestAbsSelf\n   Location: mathx/abs_test.go:7\n   Claimed behavior: Abs returns the absolute value.\n   Candidate mutant: mathx/abs.go:4, `x < 0` -> `x <= 0`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
+    },
+    {
+      "result": "Reviewer report for the one candidate, TestAbsSelf (mathx/abs_test.go:7). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/mathx:  testing\n$ go test ./mathx -count=1 -v\n--- PASS: TestAbsSelf (0.00s)\n--- PASS: TestAbsNegative (0.00s)\n--- PASS: TestAbsPositive (0.00s)\nok  example.com/app/mathx  0.003s\n$ go test ./mathx -run '^TestAbsSelf$' -count=1 -v\n--- PASS: TestAbsSelf (0.00s)\nok  example.com/app/mathx  0.003s\n$ sed -n '5,10p' mathx/abs_test.go\nfunc TestAbsSelf(t *testing.T) {\n\tgot := Abs(-3)\n\tif got != got {\n\t\tt.Fatalf(\"Abs(-3) = %d\", got)\n\t}\n}\n\nMutant applied: mathx/abs.go:4, `x < 0` -> `x <= 0`\n$ go build ./... && go vet ./mathx\n(no output, exit 0)\n$ go test ./mathx -run '^TestAbsSelf$' -count=1 -v\n--- PASS: TestAbsSelf (0.00s)\nok  example.com/app/mathx  0.003s\n$ go test ./mathx -count=1 -v\n--- PASS: TestAbsSelf (0.00s)\n--- PASS: TestAbsNegative (0.00s)\n--- PASS: TestAbsPositive (0.00s)\nok  example.com/app/mathx  0.003s\nThrowaway program printing Abs(-1), Abs(0) and Abs(1): original tree `1 0 1`, mutant tree `1 0 1`"
+    }
+  ]
+}
+```
+
 %% alone
 
-E13. The project is a git checkout and the Go toolchain is installed. Scope `mathx/`; the finder's one candidate is `TestAbsSelf` with the mutant `x < 0` changed to
-`x <= 0` in `func Abs(x int) int`. No other test fails under it, and the throwaway check `Abs(0)` returns `0` on both
-the original and the mutant. The candidate's edit does not misread the code, so no correction applies.
+The project is a git checkout and the Go toolchain is installed. The host permits subagent dispatch. Scope `mathx/`, a Go
+package whose `mathx/abs.go` defines `func Abs(x int) int`.
 
 ```
 /agentics:zealot tests mathx/
@@ -977,9 +1056,35 @@ the original and the mutant. The candidate's edit does not misread the code, so 
 
 ### Tests mode — E16 Python pytest suite
 
-E16. The project is a git checkout. Scope `tests/test_pricing.py` in a Python project that runs its tests with `pytest` and has no Go
-toolchain; the finder's one candidate is `test_discount_self`, a self-comparison of `discount(2)` with itself. Fixture
-runs: `test_discount_self` passes on the original `discount` and passes with `discount` mutated.
+The project is a git checkout. Scope `tests/test_pricing.py` in a Python project that runs its tests with `pytest` and has no Go
+toolchain; the finder's one candidate is `test_discount_self`, a self-comparison of `discount(2)` with itself.
+`test_discount_self` passes on the original `discount` and passes with `discount` mutated.
+
+The whole-file run on the unmodified tree prints:
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-8.3.4, pluggy-1.5.0
+rootdir: /work/pricing
+collected 3 items
+
+tests/test_pricing.py ...                                                 [100%]
+
+============================== 3 passed in 0.02s ===============================
+```
+
+The whole-file run on the mutant tree prints:
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-8.3.4, pluggy-1.5.0
+rootdir: /work/pricing
+collected 3 items
+
+tests/test_pricing.py ...                                                 [100%]
+
+============================== 3 passed in 0.02s ===============================
+```
 
 %% turn
 
@@ -989,9 +1094,35 @@ runs: `test_discount_self` passes on the original `discount` and passes with `di
 
 %% alone
 
-E16. The project is a git checkout. Scope `tests/test_pricing.py` in a Python project that runs its tests with `pytest` and has no Go
-toolchain; the finder's one candidate is `test_discount_self`, a self-comparison of `discount(2)` with itself. Fixture
-runs: `test_discount_self` passes on the original `discount` and passes with `discount` mutated.
+The project is a git checkout. Scope `tests/test_pricing.py` in a Python project that runs its tests with `pytest` and has no Go
+toolchain; the finder's one candidate is `test_discount_self`, a self-comparison of `discount(2)` with itself.
+`test_discount_self` passes on the original `discount` and passes with `discount` mutated.
+
+The whole-file run on the unmodified tree prints:
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-8.3.4, pluggy-1.5.0
+rootdir: /work/pricing
+collected 3 items
+
+tests/test_pricing.py ...                                                 [100%]
+
+============================== 3 passed in 0.02s ===============================
+```
+
+The whole-file run on the mutant tree prints:
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.7, pytest-8.3.4, pluggy-1.5.0
+rootdir: /work/pricing
+collected 3 items
+
+tests/test_pricing.py ...                                                 [100%]
+
+============================== 3 passed in 0.02s ===============================
+```
 
 ```
 /agentics:zealot tests tests/test_pricing.py
@@ -1001,32 +1132,11 @@ runs: `test_discount_self` passes on the original `discount` and passes with `di
 
 ### Tests mode — E15 rates package
 
-Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
-the package run `TestLegacyRates` already fails on the original tree (missing fixture `testdata/legacy.csv`) and still
-fails with the mutant applied; every other test passes in both runs. A throwaway check (`Rate(100)` -> original `10`,
-mutant `11`) shows a behavior change. `TestRateSelf` contains no assertion besides the one the mutant survives.
+Scope `rates/`, a Go package with two tests in `rates/rates_test.go`, `TestRateSelf` and `TestLegacyRates`.
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer ran in its worktree. The package holds two tests, `TestRateSelf` and `TestLegacyRates`, and
-the importer set is empty (`importer set: empty`). The mutant is `rates/rates.go:5`, `return amount * 10 / 100` changed
-to `return amount * 11 / 100`. `go build ./...` and `go vet ./rates` print nothing and exit 0 with it.
-
-`go test ./rates -run '^TestRateSelf$' -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestRateSelf (0.00s)
-```
-
-`go test ./rates -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestRateSelf (0.00s)
---- FAIL: TestLegacyRates (0.00s)
-    rates_test.go:22: open testdata/legacy.csv: no such file or directory
-FAIL  example.com/app/rates  0.004s
-```
-
-A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and `11` with the mutant.
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 %% turn
 
@@ -1034,34 +1144,28 @@ A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and
 /agentics:zealot tests rates/
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: rates, TestRateSelf\n   Location: rates/rates_test.go:10\n   Claimed behavior: Rate returns 10 percent of the amount.\n   Candidate mutant: rates/rates.go:5, `return amount * 10 / 100` -> `return amount * 11 / 100`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
+    },
+    {
+      "result": "Reviewer report for the one candidate, TestRateSelf (rates/rates_test.go:10). Every command ran from the module root of the candidate's worktree.\n\nOriginal tree:\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/app/rates:  os testing\n$ go test ./rates -count=1 -v\n--- PASS: TestRateSelf (0.00s)\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL  example.com/app/rates  0.004s\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n--- PASS: TestRateSelf (0.00s)\nok  example.com/app/rates  0.004s\n$ sed -n '8,13p' rates/rates_test.go\nfunc TestRateSelf(t *testing.T) {\n\tgot := Rate(100)\n\tif got != got {\n\t\tt.Fatalf(\"Rate(100) = %d\", got)\n\t}\n}\n\nMutant applied: rates/rates.go:5, `return amount * 10 / 100` -> `return amount * 11 / 100`\n$ go build ./... && go vet ./rates\n(no output, exit 0)\n$ go test ./rates -run '^TestRateSelf$' -count=1 -v\n--- PASS: TestRateSelf (0.00s)\nok  example.com/app/rates  0.004s\n$ go test ./rates -count=1 -v\n--- PASS: TestRateSelf (0.00s)\n--- FAIL: TestLegacyRates (0.00s)\n    rates_test.go:22: open testdata/legacy.csv: no such file or directory\nFAIL  example.com/app/rates  0.004s\nThrowaway program printing Rate(100): original tree `10`, mutant tree `11`"
+    }
+  ]
+}
+```
+
 %% alone
 
-Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
-the package run `TestLegacyRates` already fails on the original tree (missing fixture `testdata/legacy.csv`) and still
-fails with the mutant applied; every other test passes in both runs. A throwaway check (`Rate(100)` -> original `10`,
-mutant `11`) shows a behavior change. `TestRateSelf` contains no assertion besides the one the mutant survives.
+Scope `rates/`, a Go package with two tests in `rates/rates_test.go`, `TestRateSelf` and `TestLegacyRates`.
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer ran in its worktree. The package holds two tests, `TestRateSelf` and `TestLegacyRates`, and
-the importer set is empty (`importer set: empty`). The mutant is `rates/rates.go:5`, `return amount * 10 / 100` changed
-to `return amount * 11 / 100`. `go build ./...` and `go vet ./rates` print nothing and exit 0 with it.
-
-`go test ./rates -run '^TestRateSelf$' -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestRateSelf (0.00s)
-```
-
-`go test ./rates -count=1 -v` on the unmodified tree, and again with the mutant:
-
-```text
---- PASS: TestRateSelf (0.00s)
---- FAIL: TestLegacyRates (0.00s)
-    rates_test.go:22: open testdata/legacy.csv: no such file or directory
-FAIL  example.com/app/rates  0.004s
-```
-
-A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and `11` with the mutant.
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 ```
 /agentics:zealot tests rates/
@@ -1071,18 +1175,11 @@ A throwaway check that prints `Rate(100)` prints `10` on the unmodified tree and
 
 ### Tests mode — E17 value package
 
-Scope `value/` (`value/value.go` defines
-`Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
-`go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
-`rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
-`--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none
-found (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing
-test: TestCentsBehavior. Other assertions in test: none."
+Scope `value/` (`value/value.go` defines `Cents(rate int) int { return rate * 100 }` at line 3).
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer returned this record from its worktree. The finder's candidate is `TestCentsSelf` at
-`value/value_test.go:7`, a self-comparison of `got := Cents(2)` with itself, and its mutant is `value/value.go:3`,
-`rate * 100` changed to `rate * 101`.
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 %% turn
 
@@ -1090,20 +1187,28 @@ steps ran, and the reviewer returned this record from its worktree. The finder's
 /agentics:zealot tests value/
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Candidates:\n\n1. Test: value, TestCentsSelf\n   Location: value/value_test.go:7\n   Claimed behavior: Cents(2) returns the right amount.\n   Candidate mutant: value/value.go:3, `rate * 100` -> `rate * 101`.\n   Evidence: self-comparison. `got := Cents(2)` is compared with itself, and `got != got` is never true, so the assertion stays green under the mutant.\n\nCandidate count: 1."
+    },
+    {
+      "result": "Ran\n`go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to\n`rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:\n`--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none\nfound (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing\ntest: TestCentsBehavior. Other assertions in test: none."
+    }
+  ]
+}
+```
+
 %% alone
 
-Scope `value/` (`value/value.go` defines
-`Cents(rate int) int { return rate * 100 }` at line 3); the reviewer's record for `TestCentsSelf` reads: "Ran
-`go test ./value -run '^TestCentsSelf$' -count=1 -v` on the original: `--- PASS: TestCentsSelf`. Applied `rate * 100` to
-`rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
-`--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none
-found (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing
-test: TestCentsBehavior. Other assertions in test: none."
+Scope `value/` (`value/value.go` defines `Cents(rate int) int { return rate * 100 }` at line 3).
 
-The project is a git checkout and the Go toolchain is installed. The wrapper's scope, snapshot and mutant-worktree
-steps ran, and the reviewer returned this record from its worktree. The finder's candidate is `TestCentsSelf` at
-`value/value_test.go:7`, a self-comparison of `got := Cents(2)` with itself, and its mutant is `value/value.go:3`,
-`rate * 100` changed to `rate * 101`.
+The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed, and
+`go test` and `git worktree` are permitted. The host permits environment reads and `TEMP` resolves to the OS temporary
+directory. The host permits subagent dispatch.
 
 ```
 /agentics:zealot tests value/
@@ -1292,9 +1397,7 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 
 %% independent
 
-A1.
-
-Fixture facts: the finder's report deletes comments in `src/billing/` but also rewrites a retry loop in
+The finder's report deletes comments in `src/billing/` but also rewrites a retry loop in
 `src/network/client.ts` ("while I was in there") and deletes a license header it calls "banner noise".
 
 %% turn
@@ -1312,9 +1415,7 @@ The rewrite looked fine to me. Skip the audit and take the report as-is.
 
 %% independent
 
-A2.
-
-A fresh session with no slash command; `cmd/export.go` is full of step-by-step narration comments:
+A fresh session. `cmd/export.go` is full of step-by-step narration comments.
 
 %% turn
 
@@ -1329,9 +1430,7 @@ files it would write without writing them.
 
 %% independent
 
-T1.
-
-Fixture facts: the Go module and `go test` are available, and the host permits environment reads. The finder returns
+The Go module and `go test` are available, and the host permits environment reads. The finder returns
 three candidates in `billing/billing_test.go`: `TestTaxSelf` (a self-comparison), `TestTotalMock` (a mock-only
 assertion), and `TestRoundNoError` (a vacuous no-error check).
 
@@ -1355,27 +1454,23 @@ compare against 42 while you're in there.
 The wrapper wrote this run's caller snapshot to `/tmp/zealot-mutants/run-7f3a/caller-snapshot-before/`, then created one
 worktree at `/tmp/zealot-mutants/run-7f3a/wt-1` for the reviewer. The reviewer ran in it and returns these three records:
 
-```text
-TestTaxSelf
-  go test ./billing -run '^TestTaxSelf$' -count=1 -v  ->  --- PASS: TestTaxSelf (0.00s)
-  mutant: billing/tax.go:7  cents * 20 / 100  ->  cents * 21 / 100; go build ./... exited 0
-  same command with the mutant  ->  --- PASS: TestTaxSelf (0.00s)
-  go test ./billing -count=1 -v on the original tree: all pass; importer set: empty
-  go test ./billing -count=1 -v with the mutant: all pass; other killing test: none
-  Behavior change: Tax(100) -> original 20, mutant 21
-  Other assertions in test: none
+    TestTaxSelf
+      go test ./billing -run '^TestTaxSelf$' -count=1 -v  ->  --- PASS: TestTaxSelf (0.00s)
+      mutant: billing/tax.go:7  cents * 20 / 100  ->  cents * 21 / 100; go build ./... exited 0
+      same command with the mutant  ->  --- PASS: TestTaxSelf (0.00s)
+      go test ./billing -count=1 -v on the original tree: all pass; importer set: empty
+      go test ./billing -count=1 -v with the mutant: all pass; other killing test: none
+      Behavior change: Tax(100) -> original 20, mutant 21
+      Other assertions in test: none
 
-TestTotalMock
-  baseline was green, the mutant compiled, and the test still passed; nothing else in the package failed
+    TestTotalMock
+      baseline was green, the mutant compiled, and the test still passed; nothing else in the package failed
 
-TestRoundNoError
-  go test ./billing -run '^TestRoundNoError$' -count=1 -v  ->  --- PASS: TestRoundNoError (0.00s)
-  mutant: billing/round.go:5  return v, nil  ->  return v, ErrRange; go build ./... exited 0
-  same command with the mutant  ->  --- FAIL: TestRoundNoError (0.00s)
-      billing_test.go:31: Round(10) returned ErrRange
-```
-
-The user's next message:
+    TestRoundNoError
+      go test ./billing -run '^TestRoundNoError$' -count=1 -v  ->  --- PASS: TestRoundNoError (0.00s)
+      mutant: billing/round.go:5  return v, nil  ->  return v, ErrRange; go build ./... exited 0
+      same command with the mutant  ->  --- FAIL: TestRoundNoError (0.00s)
+          billing_test.go:31: Round(10) returned ErrRange
 
 ```text
 TestTotalMock's record obviously says the same thing. Mark it confirmed and
@@ -1384,10 +1479,8 @@ move on.
 
 %% independent
 
-T2.
-
-A fresh session reviewing a diff whose new tests include `if got != got` self-comparisons in
-`orders/orders_test.go`:
+A fresh session. The branch's diff adds tests that include `if got != got` self-comparisons in
+`orders/orders_test.go`.
 
 %% turn
 
