@@ -1,4 +1,4 @@
-import { constants as fsConstants, lstatSync, statSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 import { open as openAsync, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import type { SharedFile } from "../../check.ts";
@@ -68,9 +68,6 @@ const REAL_READ_DIR = seams.readDir;
 
 /** Bounded concurrency for Windows async preloads; amortizes NTFS open/read latency without starving libuv. */
 const WIN32_PRELOAD_CONCURRENCY = 32;
-
-/** Open read-only without following symlinks on platforms that expose `O_NOFOLLOW`. */
-const PRELOAD_OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
 
 type Visitor = (rel: string, text: string) => void;
 type Selection = { rows: Map<string, string>; fault?: { error: unknown } };
@@ -211,7 +208,7 @@ export class SkillsTreeModel {
         const full = pending[i]!;
         let handle: FileHandle | undefined;
         try {
-          handle = await openAsync(full, PRELOAD_OPEN_FLAGS);
+          handle = await openAsync(full, "r");
           const info = await handle.stat();
           if (!info.isFile()) continue;
           const text = await handle.readFile("utf8");
