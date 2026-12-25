@@ -175,3 +175,64 @@ func TestSourceOnlyMissingPromisorBlob(t *testing.T) {
 		t.Fatalf("local promisor control returned %q", got)
 	}
 }
+
+// TestCheckTrackedNativeDeduplicatesIdenticalBlobs verifies that multiple
+// index paths referencing the same blob OID are all reported in deterministic
+// index order even though git cat-file --batch inspects each unique OID once.
+func TestCheckTrackedNativeDeduplicatesIdenticalBlobs(t *testing.T) {
+	root := t.TempDir()
+	fixtureGit(t, root, "", "init", "-q")
+	elf := make([]byte, 64)
+	copy(elf, elfHeader64LE())
+	for _, rel := range []string{"dup-text-1.txt", "dup-text-2.txt"} {
+		writeRel(t, root, rel, "same plain text\n")
+	}
+	wantPaths := []string{"bin-a", "bin-b", "nested/bin-c"}
+	for _, rel := range wantPaths {
+		dest := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, elf, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixtureGit(t, root, "", "-c", "core.autocrlf=false", "add", ".")
+	found, err := checkTrackedNative(root)
+	if err != nil {
+		t.Fatalf("checkTrackedNative: %v", err)
+	}
+	var gotPaths []string
+	for _, f := range found {
+		if f.Rule != "tracked-native-executable" || !strings.Contains(f.Message, "ELF") {
+			t.Fatalf("unexpected finding: %+v", f)
+		}
+		gotPaths = append(gotPaths, f.Path)
+	}
+	if !slices.Equal(gotPaths, wantPaths) {
+		t.Fatalf("duplicate native blob paths = %v, want %v", gotPaths, wantPaths)
+	}
+
+	// An unreadable/missing blob later in the index stops reporting at that OID
+	// while retaining earlier findings from already-inspected unique blobs.
+	oid := fixtureGit(t, root, "", "rev-parse", ":bin-a")
+	fixtureGit(t, root, "", "update-index", "--add", "--cacheinfo", "100644,"+strings.Repeat("2", len(oid))+",zzz-missing")
+	partial, err := checkTrackedNative(root)
+	if err == nil || !strings.Contains(err.Error(), "zzz-missing") {
+		t.Fatalf("expected missing blob error, got %v", err)
+	}
+	if len(partial) != len(wantPaths) {
+		t.Fatalf("partial findings before missing blob = %+v, want %d", partial, len(wantPaths))
+	}
+}
+
+func elfHeader64LE() []byte {
+	b := make([]byte, 64)
+	copy(b, elf.ELFMAG)
+	b[4], b[5], b[6] = byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB), 1
+	binary.LittleEndian.PutUint16(b[16:], uint16(elf.ET_EXEC))
+	binary.LittleEndian.PutUint16(b[18:], uint16(elf.EM_X86_64))
+	binary.LittleEndian.PutUint32(b[20:], 1)
+	binary.LittleEndian.PutUint16(b[52:], 64)
+	return b
+}

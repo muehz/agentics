@@ -289,3 +289,61 @@ func TestBuildArgsMatchMakefile(t *testing.T) {
 		t.Errorf("BuildOpts render %q, but hooks/go/Makefile BUILDOPTS is %q", got, exp)
 	}
 }
+
+// TestMakefileGuardsLazyDigestEvaluation pins that non-build goals skip
+// parse-time cmd/sourcedigest invocations while build/verify goals keep the
+// hard-stop $(error ...) guard.
+func TestMakefileGuardsLazyDigestEvaluation(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "go", "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	for _, needle := range []string{
+		"NO_DIGEST_GOALS",
+		"NO_SOURCES_GOALS",
+		"$(filter-out $(NO_DIGEST_GOALS),$(MAKECMDGOALS))",
+		"$(filter-out $(NO_SOURCES_GOALS),$(MAKECMDGOALS))",
+		"$(error cmd/sourcedigest printed no digest;",
+		"$(error cmd/sourcedigest --list printed no files;",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Errorf("hooks/go/Makefile missing %q", needle)
+		}
+	}
+}
+
+func BenchmarkRebuildAll(b *testing.B) {
+	hooksDir := filepath.Join(hosttest.Checkout(b), "hooks", "go")
+	digest, err := hookprovenance.SourceDigest(hooksDir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	req := hookbuild.Request{
+		SourceDir: hooksDir,
+		GoBin:     "go",
+		OutDir:    b.TempDir(),
+		Digest:    digest,
+		Names:     hookbuild.ContractBinaries,
+		Launcher:  true,
+	}
+	// Warm the Go build cache before timing.
+	if _, err := hookbuild.Rebuild(req); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for range b.N {
+		res, err := hookbuild.Rebuild(req)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, target := range res.Targets {
+			if target.Err != nil {
+				b.Fatal(target.Err)
+			}
+		}
+		if res.Launcher == nil || res.Launcher.Err != nil {
+			b.Fatalf("launcher failed: %+v", res.Launcher)
+		}
+	}
+}

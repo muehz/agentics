@@ -56,8 +56,11 @@ export GOARM64 := v8.0
 # which files count. GOOS and GOARCH are cleared because `go run` must build
 # the command for the host even when the caller exports a foreign target.
 #
-# This is a parse-time assignment, so every target, clean and fmt included,
-# needs a Go toolchain that compiles cmd/sourcedigest.
+# Only targets that build or verify artifacts invoke cmd/sourcedigest;
+# targets in NO_DIGEST_GOALS (test, vet, fmt, clean, etc.) skip it so make
+# does not compile and run cmd/sourcedigest twice on every invocation.
+# verify computes SOURCE_DIGEST without needing SOURCES (the prerequisite file
+# list), which only binary build rules inspect.
 #
 # $(shell) discards the command's exit status, so a failed digest would build
 # binaries stamped "agentics-src-" with nothing after it. The command prints
@@ -65,7 +68,12 @@ export GOARM64 := v8.0
 # signal; $(or) turns it into a hard stop on any make, including the 3.81 macOS
 # ships, where .SHELLSTATUS does not exist. The message names a literal
 # `go run` so it still reads right when GO is overridden.
+NO_DIGEST_GOALS  := test mutation vet fmt bench bench-update bench-e2e clean
+NO_SOURCES_GOALS := $(NO_DIGEST_GOALS) verify
+
+ifneq ($(if $(MAKECMDGOALS),$(filter-out $(NO_DIGEST_GOALS),$(MAKECMDGOALS)),all),)
 SOURCE_DIGEST := $(or $(shell GOOS= GOARCH= $(GO) run ./cmd/sourcedigest),$(error cmd/sourcedigest printed no digest; run `go run ./cmd/sourcedigest` in hooks/go to see why))
+endif
 
 # -s -w drop the symbol table and DWARF. -trimpath keeps absolute build-machine
 # paths out of the binary so independent release builds agree.
@@ -109,7 +117,9 @@ LAUNCHER := ../../bin/agx.exe
 # the stamp covers but make does not watch leaves a stale binary behind
 # "nothing to be done". Empty means the command failed, as for SOURCE_DIGEST
 # above.
+ifneq ($(if $(MAKECMDGOALS),$(filter-out $(NO_SOURCES_GOALS),$(MAKECMDGOALS)),all),)
 SOURCES := $(or $(shell GOOS= GOARCH= $(GO) run ./cmd/sourcedigest --list),$(error cmd/sourcedigest --list printed no files; run `go run ./cmd/sourcedigest --list` in hooks/go to see why))
+endif
 
 .PHONY: all build-all manifest verify test mutation vet fmt bench bench-update bench-e2e clean
 
@@ -211,30 +221,54 @@ verify:
 	echo "source digest: $(SOURCE_DIGEST)"; \
 	echo "toolchain:     $$have"; \
 	echo; \
-	status=0; \
+	pids=""; \
 	for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do \
 		os="$${target%/*}"; arch="$${target#*/}"; ext=""; \
 		if [ "$$os" = windows ]; then ext=".exe"; fi; \
 		name="agx-$$os-$$arch$$ext"; \
-		GOOS="$$os" GOARCH="$$arch" $(GO) build $(BUILDOPTS) -o "$$out/$$name" $(CMD); \
-		want="$$(awk -v k="bin/$$name" '$$2 == k { print tolower($$1); exit }' $(MANIFEST))"; \
-		have="$$( (sha256sum "$$out/$$name" 2>/dev/null || shasum -a 256 "$$out/$$name") | awk '{print $$1}')"; \
-		if [ -z "$$want" ] || [ "$$have" != "$$want" ]; then \
-			echo "DIFFERS    $$name (manifest)"; status=1; \
-		elif [ -e "$(BIN_DIR)/$$name" ] && ! cmp -s "$$out/$$name" "$(BIN_DIR)/$$name"; then \
-			echo "DIFFERS    $$name (hooks/bin)"; status=1; \
-		else \
-			echo "IDENTICAL  $$name"; \
-		fi; \
+		( \
+			GOOS="$$os" GOARCH="$$arch" $(GO) build $(BUILDOPTS) -o "$$out/$$name" $(CMD) || exit 1; \
+			want="$$(awk -v k="bin/$$name" '$$2 == k { print tolower($$1); exit }' $(MANIFEST))"; \
+			have="$$( (sha256sum "$$out/$$name" 2>/dev/null || shasum -a 256 "$$out/$$name") | awk '{print $$1}')"; \
+			if [ -z "$$want" ] || [ "$$have" != "$$want" ]; then \
+				printf 'DIFFERS    %s (manifest)\n' "$$name" > "$$out/$$name.line"; \
+				printf '1\n' > "$$out/$$name.status"; \
+			elif [ -e "$(BIN_DIR)/$$name" ] && ! cmp -s "$$out/$$name" "$(BIN_DIR)/$$name"; then \
+				printf 'DIFFERS    %s (hooks/bin)\n' "$$name" > "$$out/$$name.line"; \
+				printf '1\n' > "$$out/$$name.status"; \
+			else \
+				printf 'IDENTICAL  %s\n' "$$name" > "$$out/$$name.line"; \
+				printf '0\n' > "$$out/$$name.status"; \
+			fi \
+		) & \
+		pids="$$pids $$!"; \
 	done; \
-	GOOS=windows GOARCH=amd64 $(GO) build $(BUILDOPTS) -o "$$out/agx.exe" ./cmd/launcher; \
-	if [ ! -e "$(LAUNCHER)" ] && [ ! -L "$(LAUNCHER)" ]; then \
-		echo "BUILT      bin/agx.exe (no local copy)"; \
-	elif ! cmp -s "$$out/agx.exe" "$(LAUNCHER)"; then \
-		echo "DIFFERS    bin/agx.exe"; status=1; \
-	else \
-		echo "IDENTICAL  bin/agx.exe"; \
+	( \
+		GOOS=windows GOARCH=amd64 $(GO) build $(BUILDOPTS) -o "$$out/agx.exe" ./cmd/launcher || exit 1; \
+		if [ ! -e "$(LAUNCHER)" ] && [ ! -L "$(LAUNCHER)" ]; then \
+			printf 'BUILT      bin/agx.exe (no local copy)\n' > "$$out/agx.exe.line"; \
+			printf '0\n' > "$$out/agx.exe.status"; \
+		elif ! cmp -s "$$out/agx.exe" "$(LAUNCHER)"; then \
+			printf 'DIFFERS    bin/agx.exe\n' > "$$out/agx.exe.line"; \
+			printf '1\n' > "$$out/agx.exe.status"; \
+		else \
+			printf 'IDENTICAL  bin/agx.exe\n' > "$$out/agx.exe.line"; \
+			printf '0\n' > "$$out/agx.exe.status"; \
+		fi \
+	) & \
+	pids="$$pids $$!"; \
+	build_err=0; \
+	for pid in $$pids; do \
+		if ! wait "$$pid"; then build_err=1; fi; \
+	done; \
+	if [ "$$build_err" -ne 0 ]; then \
+		exit 1; \
 	fi; \
+	status=0; \
+	for name in agx-darwin-amd64 agx-darwin-arm64 agx-linux-amd64 agx-linux-arm64 agx-windows-amd64.exe agx-windows-arm64.exe agx.exe; do \
+		cat "$$out/$$name.line"; \
+		if [ "$$(cat "$$out/$$name.status")" != "0" ]; then status=1; fi; \
+	done; \
 	echo; \
 	if [ "$$status" -eq 0 ]; then \
 		echo "Runtime builds match hooks/SHA256SUMS, and local copies match the builds."; \
