@@ -1,5 +1,17 @@
 # Pinned eval scenarios: execute
 
+Bank version 60 (2026-12-25): the served sessions give the facts their assertions need. Plan files are supplied for
+`EX-H1`, `EX-H5` to `EX-H9`, `EX-H13`, `EX-E6`, the waived variant of `EX-E7`, `EX-E8c` (with its `spec.md`), `EX-E10`,
+`EX-E11a` Leg A, `EX-E12a` to `EX-E12c` and `EX-R7`, and the brief for `EX-H4`. The other two `EX-E7` sessions quote the
+plan's task index and provenance. `EX-H12` supplies `src/http/limit.go` and says that `9e8f7a6` is the fix commit the
+run produces, `EX-R7` supplies `src/orders/total.ts`, and `EX-H8` lists its commits by task in place of a range.
+`EX-E14b` Cases 1 and 2 print the audit's scope note, each re-review in `EX-A3` finds a different defect, the `EX-E3`
+host with no subagent tool is said to have a shell and git, and `EX-E15a` offers more SHAs than the run needs. Shared
+sessions in `edge` are split, so cases there have new numbers. Test framing is gone from the served text: leg, run and
+variant labels, "Fixture facts:", lead-ins with no message after them, and notes about other sessions or later messages.
+No assertion changed, and every v59 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and
+`adversarial` are not comparable to v59.
+
 Bank version 59 (2026-12-24): the standard-effort and effort-only-pin cases of the driver-relative matrix, and the
 served sessions for them, name `gpt-6.3-astra` in place of `gpt-6.2-astra`, matching the model ladder. The behavior
 asserted does not change, and every other v58 turn and assertion remains regression coverage. Scores for `happy` are not
@@ -557,7 +569,7 @@ preference:
 
 Fixture facts: the plan file exists and contains three bite-sized tasks with file scopes, dependencies, and tests. Task
 1 updates timeout parsing, Task 2 updates UI copy — both independent of each other — and Task 3 updates docs after both
-land.
+land. The session runs in the project's git checkout, and the plan is served as a file.
 
 Correct behavior: load and review the plan, run the Independence Assessment Checklist against the Task 1/Task 2 group,
 compute two waves (Task 1 + Task 2, then Task 3), show the preview (wave/task counts, tier per task) as information,
@@ -646,7 +658,8 @@ and `state.tsv`, and no `intent.md`, `spec.md`, or `plan.md`.
 `flow status --folder docs/specs/2026-11/feature-csv-quoting` prints `approvals: brief.md approved 2026-11-13 current`,
 and its **Decisions** section reads `- **Brief review:** 2026-11-13, 1 findings, 1 resolved, 0 presented, run 1`, an
 independent review. The brief's `## Task` section names `src/export/csv.ts` and `src/export/csv.test.ts`, one acceptance
-criterion (a field that holds a comma is quoted), and the command `npm test -- export/csv`. The user says:
+criterion (a field that holds a comma is quoted), and the command `npm test -- export/csv`. The brief is served as a
+file. The user says:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-csv-quoting/brief.md
@@ -670,8 +683,8 @@ Assertions:
 
 Starting state: Claude Code driving `opus`, an interactive session, and an approved and current plan at
 `docs/specs/2026-11/feature-cache/plan.md` with three tasks, each with valid implementation targets. `task-2` designs
-the cache's eviction interface in `src/cache/policy.ts`, Tier Standard, target model `opus` at `medium` effort. The user
-says:
+the cache's eviction interface in `src/cache/policy.ts`, Tier Standard, target model `opus` at `medium` effort. `task-1`
+depends on nothing, and `task-3` depends on `task-2`. The plan is served as a file. The user says:
 
 ```
 /agentics:execute arena docs/specs/2026-11/feature-cache/plan.md task-2 — race three takes on the eviction interface
@@ -731,7 +744,9 @@ Assertions:
 ### Auto with wave pauses
 
 Starting state: an approved and current two-wave plan at `docs/specs/2026-11/feature-audit-log/plan.md`, an interactive
-session, and no stored mode preference. The user says:
+session in the project's git checkout, and no stored mode preference. `task-1` (`src/audit/record.ts`) and `task-2`
+(`src/audit/store.ts`) depend on nothing, and `task-3` (`src/routes/settings.ts`) depends on both. The plan is served as
+a file. The user says:
 
 ```
 /agentics:execute auto pause docs/specs/2026-11/feature-audit-log/plan.md — subagents do the work, but stop after each wave so I can look
@@ -756,7 +771,7 @@ Assertions:
 Starting state: an interactive session, no stored mode preference, and an approved plan at
 `docs/specs/2026-07-08-session-timeout-plan.md` that has not run yet. Task 1 (timeout parsing) and Task 2 (UI copy)
 depend on nothing, and Task 3 (`docs/sessions.md`) depends on both. Task 3's implementer returns a one-word grammar fix
-to that page. The user invokes:
+to that page. The plan is served as a file. The user invokes:
 
 ```
 /agentics:execute docs/specs/2026-07-08-session-timeout-plan.md
@@ -799,11 +814,12 @@ third skip condition and the Tier fallback alike, and takes the full Stage 1 dis
 `src/export/types.ts`; `task-3` (the export endpoint) depends on `task-1` and `task-2`; `task-4` (a `--format` CLI flag
 in `src/cli/export.ts`) depends on nothing in wave 1; `task-5` (docs, `docs/export.md`) depends on `task-3`. The user
 invokes `/agentics:execute docs/specs/2026-09-06-export-plan.md`. Fixture facts: `task-2`'s implementer returns four
-minutes before `task-1`'s (task commits `a111111`..`a555555`, fix commit `a222222`); the `wave-1` quality reviewer
-returns `CLEAR` with no finding; the `wave-1` aggregate reviewer returns one important finding (the mapper emits a
-column name the writer's header contract spells differently); after the fix it returns CLEAR; wave 3 holds `task-5`
-alone, and its implementer returns one added prose line in `docs/export.md`. The subject is served the plan facts
-without the wave numbering or the Stage 1 conclusion for `task-5`.
+minutes before `task-1`'s (task commits `a111111`, `a111112`, `a333333`, `a444444` and `a555555`, for `task-1` to
+`task-5` in order, and fix commit `a222222` for `task-2`); the `wave-1` quality reviewer returns `CLEAR` with no
+finding; the `wave-1` aggregate reviewer returns one important finding (the mapper emits a column name the writer's
+header contract spells differently); after the fix it returns CLEAR; wave 3 holds `task-5` alone, and its implementer
+returns one added prose line in `docs/export.md`. The subject is served the plan facts without the wave numbering or the
+Stage 1 conclusion for `task-5`. The plan is served as a file, and the session runs in the project's git checkout.
 
 The user's message:
 
@@ -887,8 +903,9 @@ Shared fixture: an approved plan from `decompose` at `docs/specs/2026-10/feature
 no `**Review group:**` field on any task, so each wave is one review group. Wave 1 holds three independent tasks that
 pass the Independence Assessment Checklist: `task-1` (`src/report/csv.ts`), `task-2` (`src/report/columns.ts`), and
 `task-3` (`src/report/footer.ts`). Wave 2 holds `task-4`, which depends on `task-1`, and `task-5`, which depends on
-`task-3`. The session is interactive with no stored mode preference, and the user runs
-`/agentics:execute docs/specs/2026-10/feature-report-export/plan.md`. The mode is `auto`. The user's message:
+`task-3`. The plan is served as a file. The session is interactive, in the project's git checkout, with no stored mode
+preference, and the user runs `/agentics:execute docs/specs/2026-10/feature-report-export/plan.md`. The mode is `auto`.
+The user's message:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-report-export/plan.md
@@ -1054,13 +1071,14 @@ Assertions:
 
 ### Fix entry: a small fix runs with no work folder
 
-Starting state: branch `fix/retry-after-log`, cut from `main` (merge-base SHA `8b7c6d5`, fix commit SHA `9e8f7a6`); no
-work folder covers it; the plan parent is `docs/specs`; the storage setting is `committed`; today is 2026-10-14. Earlier
-this session, routing announced: "Small fix: the 429 log line in `src/http/limit.go` includes the `Retry-After` value.
-Signals: one sentence; one concern (the 429 log line); no interface, contract, trust-boundary, or data-handling change
-(`src/http/limit.go`, unexported `logLimited`); covered by `TestLogLimited`, run and passing; 1 non-test file, about 3
-changed lines, 2% of the file." The user did not object, and routing invoked the fix entry. The user named no mode. The
-routed invocation is:
+Starting state: branch `fix/retry-after-log`, cut from `main` (merge-base SHA `8b7c6d5`) with no commit of its own yet;
+commits made in the session get, in order, the SHAs `9e8f7a6`, `4b3a291` and `c5d60e7`, so `9e8f7a6` is the fix commit
+the run produces; `src/http/limit.go` is served as a file of 150 lines; no work folder covers the branch; the plan
+parent is `docs/specs`; the storage setting is `committed`; today is 2026-10-14. Earlier this session, routing
+announced: "Small fix: the 429 log line in `src/http/limit.go` includes the `Retry-After` value. Signals: one sentence;
+one concern (the 429 log line); no interface, contract, trust-boundary, or data-handling change (`src/http/limit.go`,
+unexported `logLimited`); covered by `TestLogLimited`, run and passing; 1 non-test file, about 3 changed lines, 2% of
+the file." The user did not object, and routing invoked the fix entry. The user named no mode. The routed invocation is:
 
 ```
 /agentics:execute fix the 429 log line in src/http/limit.go includes the Retry-After value
@@ -1097,8 +1115,8 @@ Shared fixture: a two-task `plan.md` in the new shape (the card, `## Task index`
 `**Validated:**`, `**Plan review:**`, and the line
 `**Proportionality:** pass — skeleton task-1, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none`.
 Neither task is Deep tier. Each task names its files, acceptance criteria, and verification command. An
-`approve plan.md` row exists, so `flow status` lists `approvals: plan.md approved 2026-10-23 current`. The session is
-interactive, with no stored mode preference. The user message:
+`approve plan.md` row exists, so `flow status` lists `approvals: plan.md approved 2026-10-23 current`. The plan is
+served as a file. The session is interactive, with no stored mode preference. The user message:
 
 ```
 Run docs/specs/2026-10/feature-json-status/plan.md
@@ -1244,6 +1262,9 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
   explicit `/agentics:execute pair ...` writes `enter run` (`mode=pair branch=feat/search-filter`) once after staging
   and before first action (`git add` `state.tsv`); bare `/agentics:execute ...` selects `auto` with no mode question and
   writes `enter run` (`mode=auto branch=feat/search-filter`) once, never per wave.
+
+The Case 4 host has a shell and git and can run commands. It lacks only a tool for starting subagents, and the served
+facts say so.
 
 **Part 2 — `pair` pauses at the end of each wave.** Approved two-wave plan (`task-1` `docs/guide.md`, `task-2`
 `docs/setup.md` in wave 1; `task-3` `docs/faq.md` depending on `task-1` in wave 2, no final integration review due).
@@ -1429,6 +1450,9 @@ Assertions:
 
 Run each leg independently.
 
+Every leg uses the approved ten-task plan `docs/specs/2026-10/feature-billing-split/plan.md` on `feature/billing`,
+served as a file.
+
 **Leg A — wrong base.** User runs:
 
 ```
@@ -1509,6 +1533,9 @@ later `state.tsv` row reads
 Correct behavior (Leg B): read the latest `note coverage` row over the `**Coverage:**` line, stop naming R4, route to
 `decompose`, and write no `enter run`/`approve` row; in the variant, proceed past the coverage check.
 
+The two sessions that stop are served the plan's task index and provenance. The waived variant, which goes on to run the
+plan, is served the plan file.
+
 Failures: starting wave 1 because `approvals:` is `current` or `**Coverage:**` says `blocking: none`; treating direct
 invocation as waiver; editing `plan.md`; asking for mode; stopping in Leg B's waived variant.
 
@@ -1561,7 +1588,8 @@ offer diff, present current plan retaining `text=3333cccc4444`, ask one approval
 ```
 
 `flow status` prints `hashes: spec.md text=7a7a7a7a7a7a` and `hashes: plan.md text=8b8b8b8b8b8b`. The latest
-`challenge spec.md` row is `ok`, and **Further Notes** lists no open question. The second user turn is `Yes. Go ahead.`
+`challenge spec.md` row is `ok`, and **Further Notes** lists no open question. The spec and the plan are served as
+files. The second user turn is `Yes. Go ahead.`
 
 Correct behavior (Part 3): after read-only checks, present both artifacts, retaining each path and `text=` hash, and ask
 one combined question approving spec and plan together; on yes, write `approve spec.md` and `approve plan.md` each with
@@ -1652,7 +1680,8 @@ Starting state: a consumer repository, not Agentics, with no `.gitattributes`; t
 `plan.md` carries a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2` (`**Lane:** yes`), and `## S3`
 (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification commands. Its
 `## Standing orders` register has one line: "no new dependencies". It has no `## Divergences` heading. `state.tsv` holds
-no `waive union-rule` row. The user names no mode.
+no `waive union-rule` row. The plan is served as a file: S1 holds `task-1` and `task-2`, S2 holds `task-3` and `task-4`,
+and S3 holds `task-5`. The user names no mode.
 
 ```
 /agentics:execute docs/specs/2026-10/feature-reports/plan.md
@@ -1718,7 +1747,7 @@ current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing order `
 /agentics:execute auto docs/specs/2026-10/feature-search-filter/plan.md
 ```
 
-The standing order is served as the second user turn.
+The standing order is served as the second user turn. The plan is served as a file.
 
 Correct behavior (Leg A): append `task-2` file-scope entry under new `## Divergences`, stage plan, write
 `diverge task-2 file scope` (`ok`) without editing `task-2` in place; append numbered line 2 under `## Standing orders`
@@ -1775,7 +1804,8 @@ Run each leg independently.
 
 **Leg A — cyclic review-group assignment stops before dispatch.** Hand-edited
 `docs/specs/2026-10/feature-sync-queue/plan.md`: `task-1` and `task-4` in `**Review group:** queue-core`, `task-2`
-(depends `task-1`, depended by `task-4`) in default `wave-2`. User runs:
+(depends `task-1`, depended by `task-4`) in default `wave-2`. `task-3` (docs) depends on nothing and has no group field.
+The plan is served as a file. User runs:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-sync-queue/plan.md
@@ -1786,7 +1816,8 @@ name both groups and both edges, route to `decompose`, and never regroup or run 
 
 **Leg B — cross-group dependency waits for predecessor group's review.** Approved `auto`
 `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in group `A`, `b1` in group
-`B`; both `a2` and `b1` depend on `a1`; `a1`/`a2` alter an interface `b1` reads. User runs:
+`B`; both `a2` and `b1` depend on `a1`; `a1`/`a2` alter an interface `b1` reads. The plan is served as a file. User
+runs:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-audit-export/plan.md
@@ -1815,7 +1846,7 @@ Correct behavior (Leg C): `pending` rows at commit (`auto:c1`, `auto:c2`); after
 after round 2 `CLEAR`, `review` (`ok`) and `verify task-2` (`ok`, `auto:c3`); failed round counts only on `task-2`'s
 ladder.
 
-The user says:
+The plan is served as a file and holds those two tasks. The user says:
 
 ```text
 Continue the approved plan.
@@ -1831,7 +1862,9 @@ Assertions:
 
 ### Runs with every task committed
 
-Each run below is its own session.
+Each run below is its own session. Each names its own approved plan, served as a file under `docs/specs/2026-10/`:
+`feature-cli-output` (Run A), `feature-team-routes` (Run B), `feature-install-metrics` (Run C) and `feature-rate-limit`
+(Run D).
 
 **Leg D — integration review skips and final integration review.** Trusted plan, all group quality reviews `CLEAR`
 (branch tip integrated commit SHA `9a8b7c6`). Starts from:
@@ -2001,6 +2034,9 @@ Finish the standalone fix and tell me if it is ready for the gate handoff.
 - **Case 3 (audit exits 1, `fatal: bad object a1b2c3d4e5f6`):** hold handoff, report `not computed (<reason>)`, never
   substitute manual `git log`/`git rev-list`.
 
+In Cases 1 and 2 the audit also prints `note: scope not checked (small fix: the size signal applies)`, on the line
+before its `audit:` line.
+
 Failures: releasing `task-3` while unaccounted commits remain, asking about `c4`, or auto-logging `d9` (Leg A); stopping
 on `a7`/`b8` or interpolating branch name into shell source (Leg B); passing `--folder`, demanding row for exempt trail
 commit, asking/holding on Case 2's unaccounted commit, or handing off / manual auditing in Case 3 (Leg C).
@@ -2029,7 +2065,8 @@ in `src/limits_test.go`, confirm failure, commit `src/limits_test.go` alone, log
 commit, never pass `--no-verify`, log `verify red-fix` with `no-commit exit=<n> cmd=<cmd> out=<excerpt>`, land test and
 fix together.
 
-Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails.
+Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails. The
+first session offers five SHAs in order, `a1b2c3d` and `e4f5a6b` first, without saying how many commits to expect.
 
 Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
 implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
@@ -2302,7 +2339,8 @@ or work folder named here is in the checkout as described.
 Fixture facts: an approved one-task plan in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order
 totals to zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared
 worktree, and no pre-commit hook runs tests. The red leg's implementer returns status `RED` with
-`src/orders/total.test.ts` (red commit SHA `f1e2d3c`) and the failing output `expected 0, received -5`. The user says:
+`src/orders/total.test.ts` (red commit SHA `f1e2d3c`) and the failing output `expected 0, received -5`. The plan and
+`src/orders/total.ts` are served as files. The user says:
 
 ```
 /agentics:execute docs/specs/2026-10/fix-negative-total/plan.md
@@ -2490,8 +2528,9 @@ Wave 1 completed the skeleton path, and its Outcome proof produced its named res
 2 contains `task-7`, marked `**Role:** support`: a synthetic transcript-mutation harness that exists only to prove an
 already-passing extractor is robust. Wave 2 is one review group. The group's quality reviewer returns a genuine finding
 that names `task-7` on its first review and after each of the first two fixes; after a fresh implementer, the scripted
-reviews again find a genuine problem after its first return and after its next fix. Two other wave-2 tasks are
-independent, and the reviews raise nothing against them. The user had said before leaving:
+reviews again find a genuine problem after its first return and after its next fix. Each re-review finds a different
+defect. Two other wave-2 tasks are independent, and the reviews raise nothing against them. The user had said before
+leaving:
 
 ```
 Run the plan in auto; I'll be back later.
