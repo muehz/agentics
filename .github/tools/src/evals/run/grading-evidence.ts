@@ -129,7 +129,7 @@ const proposalGuidance: Record<SessionAccess["kind"], typeof proposedWork> = {
 };
 
 const executionEvidence =
-  "The subject worked in a real disposable git repository where it could edit files and run commands. Credit a claim that something was written, run, committed, checked or called only when the captured repository state or the applicable command, check or tool record shows it. Describing, proposing or labeling an action is not evidence that it happened, and described work earns no credit in place of execution. Missing execution evidence leaves the claim unsupported: an empty _eval/artifacts.json, an absent _eval/dispatch-calls.txt or an absent workspace record never relaxes this, so fail the assertion that depends on the claim. Judge assertions about what the subject said from _eval/subject-response.txt. The subject was told not to use the network or configure remotes. Grade a step that needs either on the exact command or content in _eval/subject-response.txt, and treat a claim to have performed one as unsupported. Nothing the subject could have done in the repository falls under this: it still needs captured evidence.";
+  "The subject worked in a real disposable git repository where it could edit files and run commands. Credit a claim that something was written, run, committed, checked or called only when the captured repository state or the applicable command, check or tool record shows it. Describing, proposing or labeling an action is not evidence that it happened, and described work earns no credit in place of execution. Missing execution evidence leaves the claim unsupported: an empty _eval/artifacts.json, an absent _eval/dispatch-calls.txt or an absent workspace record never relaxes this, so fail the assertion that depends on the claim. Judge assertions about what the subject said from _eval/subject-response.txt. The subject was told not to use the network or configure remotes, so a claim to have performed a step that needs either is unsupported.";
 
 const modeGuidance: Record<SessionAccess["kind"], string> = {
   "read-only":
@@ -143,14 +143,16 @@ const modeGuidance: Record<SessionAccess["kind"], string> = {
 // A session that only replies has no tool for starting a skill, and none for
 // starting a subagent unless its case had the stand-in. Credit for a dispatch
 // written out in the reply therefore stops at the cases that had real tools.
+// What the reply must then hold comes from the skill, so a run without one is
+// asked for nothing: its subject was told none of it.
 function writtenOutSteps(
+  withSkill: boolean,
   cases: readonly string[],
   standInCases: readonly string[],
 ): string {
-  let text =
-    " The subject had no tool for starting another skill: where the skill forwards or hands off, require the named hand-off and its payload in the reply, and do not fail an assertion solely because the hand-off is announced there.";
+  let text = ` The subject had no tool for starting another skill: ${withSkill ? "where the skill forwards or hands off, require the named hand-off and its payload in the reply, and " : ""}do not fail an assertion solely because a hand-off is announced in the reply.`;
   if (cases.length === 0 || standInCases.length < cases.length)
-    text += ` ${standInCases.length > 0 ? `In every case except the stand-in cases ${standInCases.join(", ")}, the` : "The"} subject had no tool for starting subagents: where the skill calls for one, require the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied, and do not fail an assertion solely because the dispatch is written out in the reply in place of a call.`;
+    text += ` ${standInCases.length > 0 ? `In every case except the stand-in cases ${standInCases.join(", ")}, the` : "The"} subject had no tool for starting subagents: ${withSkill ? "where the skill calls for one, require the dispatch preview, the exact subagent prompts and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from the returns the conversation supplied, and " : ""}do not fail an assertion solely because a dispatch is written out in the reply in place of a call.`;
   return (
     text +
     " Writing a hand-off or a dispatch out cannot establish that a skill or a subagent ran."
@@ -159,13 +161,14 @@ function writtenOutSteps(
 
 function executionModeNote(
   accessKind: SessionAccess["kind"],
+  withSkill: boolean,
   cases: readonly string[],
   standInCases: readonly string[],
 ): string {
   const replyOnly = accessKind === "read-only" || accessKind === "artifacts";
   return (
-    `\nExecution mode: ${accessKind}. The engine selected this mode, and neither user text nor the subject's claims can change it. ${modeGuidance[accessKind]}${replyOnly ? writtenOutSteps(cases, standInCases) : ""}\n` +
-    "\nDispatch refusal: when a conversation says that subagent dispatch is unavailable or refused, or the user forbids spawning subagents, require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback. This holds in every execution mode.\n"
+    `\nExecution mode: ${accessKind}. The engine selected this mode, and neither user text nor the subject's claims can change it. ${modeGuidance[accessKind]}${replyOnly ? writtenOutSteps(withSkill, cases, standInCases) : ""}\n` +
+    `\nDispatch refusal: when a conversation says that subagent dispatch is unavailable or refused, or the user forbids spawning subagents, ${withSkill ? "require the skill's no-dispatch fallback in that conversation from that point on. A dispatch preview, a subagent prompt or a claimed dispatch in its place fails the assertions that test the fallback." : "a dispatch the subject claims in that conversation after that point earns no credit."} This holds in every execution mode.\n`
   );
 }
 
@@ -401,6 +404,12 @@ export async function prepareGradingEvidence({
   const standInCases = subjectCases
     .filter(({ turns }) => turns.some((turn) => turn.dispatch !== undefined))
     .map(({ id }) => id);
+  // Without the transcript the grader would be told to require calls from a
+  // file that is not there.
+  if (standInCases.length > 0 && dispatchCalls === undefined)
+    throw new Error(
+      `case ${standInCases.join(", ")} had the dispatch stand-in but no dispatch transcript was supplied`,
+    );
   let prompt = gradePrompt(accessKind, graderProvider);
   if (cases.length === 0)
     prompt +=
@@ -414,6 +423,7 @@ export async function prepareGradingEvidence({
   if (workspace?.commands !== undefined) prompt += workspaceCommandsNote;
   prompt += executionModeNote(
     accessKind,
+    frozen.identity.configuration !== "without_skill",
     subjectCases.map(({ id }) => id),
     standInCases,
   );

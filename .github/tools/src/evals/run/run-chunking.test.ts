@@ -1156,19 +1156,30 @@ test("negative: without a chunk size a heading with fewer than two sub-scenarios
     "Category lead instructions.\n",
     "Category lead instructions.\nWorkspace:\n- **fixture:** `empty`\n",
   );
-  for (const [shape, subjects, prompt, bank] of [
-    ["no sub-scenario", 1, identityPrompt, "## happy\nDo the task.\n"],
-    ["one sub-scenario", 1, largePrompt(1), largeBank(1)],
-    ["Artifacts:", 1, largePrompt(2), artifacts],
-    ["Workspace:", 2, largePrompt(2), workspace],
+  for (const [shape, subjects, mode, prompt, bank] of [
+    [
+      "no sub-scenario",
+      1,
+      "read-only",
+      identityPrompt,
+      "## happy\nDo the task.\n",
+    ],
+    ["one sub-scenario", 1, "read-only", largePrompt(1), largeBank(1)],
+    // The lane stages no capture, so the declaration gives the session no
+    // file it may write.
+    ["Artifacts:", 1, "read-only", largePrompt(2), artifacts],
+    ["Workspace:", 2, "workspace", largePrompt(2), workspace],
   ] as const) {
     // Codex is the one lane that runs a workspace on every platform.
     const f = lane(t, "codex", {
       env: { [windowsCodexWorkspaceOptInEnv]: "1" },
     });
     const calls: string[] = [];
-    const transport = gradeStagedBank(({ chunk, role }) => {
+    const modes: (string | undefined)[] = [];
+    const transport = gradeStagedBank(({ chunk, role, prompt: sent }) => {
       calls.push(`${chunk} ${role}`);
+      if (role === "grader")
+        modes.push(/\nExecution mode: ([a-z-]+)\. /.exec(sent)?.[1]);
     });
     const result = await within(
       live(),
@@ -1188,6 +1199,7 @@ test("negative: without a chunk size a heading with fewer than two sub-scenarios
       shape,
     );
     assert.equal(existsSync(join(f.dir, "chunks")), false, shape);
+    assert.deepEqual(modes, [mode], shape);
   }
 });
 

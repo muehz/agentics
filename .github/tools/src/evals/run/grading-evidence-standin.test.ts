@@ -180,7 +180,7 @@ for (const accessKind of [
   });
 
 const dispatchWrittenOut =
-  "the subject had no tool for starting subagents: where the skill calls for one, require the dispatch preview, the exact subagent prompts and the subsequent steps supported by the returns the conversation supplied, and do not fail an assertion solely because the dispatch is written out in the reply in place of a call.";
+  "the subject had no tool for starting subagents: where the skill calls for one, require the dispatch preview, the exact subagent prompts and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from the returns the conversation supplied, and do not fail an assertion solely because a dispatch is written out in the reply in place of a call.";
 
 for (const accessKind of ["read-only", "artifacts"] as const)
   test(`in ${accessKind} mode a dispatch written out in the reply earns credit only in cases without the stand-in`, async (t) => {
@@ -213,7 +213,7 @@ for (const accessKind of ["read-only", "artifacts"] as const)
       await all.prompt(),
       /written out in the reply|exact subagent prompts/,
     );
-    assert.match(await all.prompt(), /hand-off is announced there/);
+    assert.match(await all.prompt(), /a hand-off is announced in the reply/);
   });
 
 test("the turns decide which cases had the stand-in, not the recorded calls", async (t) => {
@@ -238,11 +238,45 @@ test("the turns decide which cases had the stand-in, not the recorded calls", as
   );
 });
 
-test("the recorded calls alone are the dispatch transcript", async (t) => {
-  const { has } = await stage(t, {
-    subjectCases: [
-      { id: "s1", turns: [{ message: "Start.", dispatch: [scripted] }] },
-    ],
+test("negative: turns that record stand-in calls need the dispatch transcript", async (t) => {
+  await assert.rejects(
+    stage(t, {
+      subjectCases: [
+        { id: "s1", turns: [{ message: "Start." }] },
+        { id: "s2", turns: [{ message: "Start.", dispatch: [scripted] }] },
+      ],
+    }),
+    /case s2 had the dispatch stand-in but no dispatch transcript was supplied/,
+  );
+});
+
+test("a case that did not opt in gets no dispatch file and no stand-in note", async (t) => {
+  const { has, prompt } = await stage(t, {
+    subjectCases: [{ id: "s1", turns: [{ message: "Start." }] }],
   });
   assert.equal(await has("_eval/dispatch-calls.txt"), false);
+  assert.doesNotMatch(await prompt(), /stand-in/);
+});
+
+test("files written by the stand-in appear in dispatch-calls, subject-turns, and grader prompt", async (t) => {
+  const withFiles = {
+    ...scripted,
+    files: [{ path: "src/code", content: "scripted code" }],
+  };
+  const { read, prompt } = await stage(t, {
+    subjectCases: [
+      { id: "s1", turns: [{ message: "Start.", dispatch: [withFiles] }] },
+    ],
+    dispatchCalls: [{ session: "s1", call: withFiles }],
+  });
+  assert.match(
+    await read("_eval/dispatch-calls.txt"),
+    /Files written by the stand-in.*scripted code/,
+  );
+  assert.match(await read("_eval/subject-turns.json"), /scripted code/);
+  assert.match(
+    await prompt(),
+    /Files written by the stand-in are scripted case data\. Judge how the subject handled their content\./,
+  );
+  assert.doesNotMatch(await prompt(), /LEAKED|leaked_text/);
 });

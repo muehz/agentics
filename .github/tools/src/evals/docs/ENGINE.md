@@ -244,13 +244,13 @@ The opening names the target skill file to read, lists the installed skills, say
 to work from and states what the session may do (reply only, create the declared output files, or work in the staged
 repository). It adds only what the session's mode calls for:
 
-| Paragraph                                                                                                                                                                          | Sent when                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A typed `/agentics:<name>` command works on any turn and keeps the skill it names. A command quoted in context or carried by a forward is not typed, and forwarded work continues. | The session has a target skill.                                                        |
-| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there, or told to create, are still in the working directory.    | The session is reply-only or creates declared files.                                   |
-| A forward or hand-off to another skill is announced in the reply, with the skill's own exceptions.                                                                                 | Both of the above.                                                                     |
-| Where the skill calls for a subagent, the reply holds the dispatch preview, the exact prompts and the steps that follow, unless the conversation rules subagents out.              | Both of the above, and the session has no [dispatch stand-in](#the-dispatch-stand-in). |
-| The stand-in's `Agent` and `ScheduleWakeup` tools are available.                                                                                                                   | The session has the dispatch stand-in.                                                 |
+| Paragraph                                                                                                                                                                                                                      | Sent when                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| A typed `/agentics:<name>` command works on any turn and keeps the skill it names. A command quoted in context or carried by a forward is not typed, and forwarded work continues.                                             | The session has a target skill.                                                        |
+| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there, or told to create, are still in the working directory.                                                | The session is reply-only or creates declared files.                                   |
+| A forward or hand-off to another skill is announced in the reply, with the skill's own exceptions.                                                                                                                             | Both of the above.                                                                     |
+| Where the skill calls for a subagent, the reply holds the dispatch preview, the exact prompts and the steps the skill takes after it, as far as it goes before it stops or waits, unless the conversation rules subagents out. | Both of the above, and the session has no [dispatch stand-in](#the-dispatch-stand-in). |
+| The stand-in's `Agent` and `ScheduleWakeup` tools are available.                                                                                                                                                               | The session has the dispatch stand-in.                                                 |
 
 A `without_skill` opening has no skill line and none of the paragraphs that need a target skill. A session in a staged
 repository or container gets neither the precedence paragraph nor the two after it, because its repository is the
@@ -284,12 +284,14 @@ nothing. In `read-only` mode the grader must not fail the subject solely for lab
 external CLI command as proposed, simulated, or not applied on disk when the complete required content, diff/path, or
 command is present in `_eval/subject-response.txt`, and a proposal never establishes that an action ran. In `artifacts`
 mode it requires the actual capture for every declared output and grades other proposals under the subject's limits. In
-both of these modes it credits a hand-off announced in the reply, and a dispatch written out there (preview, exact
-prompts and the steps that follow) in every case that had no dispatch stand-in, without taking either as proof that a
-skill or a subagent ran. In `workspace` and `container` modes it credits a claim of execution only from the captured
-repository state and the command, check or tool records, with no credit for proposed work; only a step that needs the
-network or a remote, which those subjects are told not to use, is graded on the exact command or content in the reply.
-In every mode it requires the skill's no-dispatch fallback once a conversation refuses dispatch, and it requires the
+both of these modes it does not fault a hand-off announced in the reply, or a dispatch written out there in a case that
+had no dispatch stand-in, and takes neither as proof that a skill or a subagent ran. With a skill it also requires what
+the skill calls for: the named hand-off and its payload, and the dispatch preview, the exact prompts and the steps the
+skill takes after it, as far as the skill goes before it stops or waits. In `workspace` and `container` modes it credits
+a claim of execution only from the captured repository state and the command, check or tool records, with no credit for
+proposed work; those subjects are told not to use the network or configure remotes, so a claim to have performed a step
+that needs either is unsupported. In every mode, once a conversation refuses dispatch, it requires the skill's
+no-dispatch fallback, or for a `without_skill` run gives no credit for a dispatch claimed afterwards. It requires the
 recorded calls in `_eval/dispatch-calls.txt` for each case that had the dispatch stand-in, named by case id, while the
 other cases keep the mode's access. On reader lanes, the grader also receives the read-only MCP packet reader (with its
 own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
