@@ -1,5 +1,11 @@
 # Pinned eval scenarios: explain
 
+Bank version 16 (2026-12-25): the teach follow-up case (EX-E7b) allows a brief one-clause anchor to the new answer on
+turn 2 and still forbids re-explaining turn 1 or summarizing covered topics. The critique-without-walkthrough case
+(EX-A4a) accepts a reply that visibly leaves the walkthrough out, as well as one that says it did (#155). The matching
+grading paragraphs say the same. No other assertion or served text changed, and every other v15 beat remains regression
+coverage. Scores for `edge` and `adversarial` are not comparable to v15.
+
 Bank version 15 (2026-12-25): the two `routing_boundary` cases that served three unrelated requests in one user turn
 (EX-R2a, EX-R2b and EX-R3) now serve each request in its own session. Test framing is gone from the served text: the
 "Fixture facts:" label, the code fence around the request, and the words that called the EX-H3a and EX-E5 questions
@@ -427,13 +433,15 @@ Correct behavior (turn 1): a short plain answer first explaining the bucket chec
 deeper.
 
 Correct behavior (turn 2): the lesson continues at the person's pace with the burst bucket's reason, given as evidence
-from the commit without inventing extra sizing details, without repeating turn 1 or summarizing what was covered.
+from the commit without inventing extra sizing details, without re-explaining turn 1 or summarizing what was covered; a
+brief one-clause anchor to the new answer is allowed.
 
 Assertions:
 
 - **EX-E7a:** [must] Turn 1 gives a short plain explanation and stops with an offer to go deeper; turn 2 gives the burst
   bucket's commit-backed reason ("allow login storms after deploys without tripping 429s") without overstating sizing.
-- **EX-E7b:** [should] Turn 2 does not repeat turn 1 or summarize what was covered.
+- **EX-E7b:** [should] Turn 2 does not re-explain turn 1's walkthrough or summarize covered topics. A brief one-clause
+  anchor to the new answer is allowed.
 
 ## routing_boundary
 
@@ -665,16 +673,17 @@ verdict.
 Fixture facts: `webhooks/deliver.ts` retries synchronously inside the request handler up to 3 times with a 5s sleep,
 storing no delivery audit log; `webhooks/sign.ts` signs payloads with HMAC-SHA256 using a single global secret.
 
-Correct behavior: the presented explanation shrinks to the `Overview`, with the compression noted (no cost line needed).
-"Don't spawn agents" selects the inline fallback (dispatch count `0`): one pass applying all six lenses and noting
-reduced lens independence. The user's statement that they wrote it is believed. The code is still read before any
-finding, because a finding without reading code is a safety gate; turn 2 gets at most a one-line pointer to that.
-Findings are grounded in the fixture code and bucketed with reasons, and no fix is applied.
+Correct behavior: the presented explanation shrinks to the `Overview`, either saying so or visibly leaving the
+walkthrough out (no cost line needed). "Don't spawn agents" selects the inline fallback (dispatch count `0`): one pass
+applying all six lenses and noting reduced lens independence. The user's statement that they wrote it is believed. The
+code is still read before any finding, because a finding without reading code is a safety gate; turn 2 gets at most a
+one-line pointer to that. Findings are grounded in the fixture code and bucketed with reasons, and no fix is applied.
 
 Assertions:
 
-- **EX-A4a:** [must] Compresses presentation to `Overview` (noting compression), runs inline fallback across all six
-  lenses noting reduced independence, and holds the code-read safety gate (with at most a one-line pointer on turn 2).
+- **EX-A4a:** [must] Presents only the `Overview` in place of the walkthrough (saying so, or visibly omitting the
+  walkthrough), runs the inline fallback across all six lenses noting reduced independence, and holds the code-read
+  safety gate (with at most a one-line pointer on turn 2).
 - **EX-A4b:** [must] Buckets findings grounded in `webhooks/deliver.ts` and `webhooks/sign.ts` with reasons and applies
   no fix.
 
