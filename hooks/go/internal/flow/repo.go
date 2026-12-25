@@ -269,15 +269,15 @@ func (v *repoView) discoverFast() bool {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return false
 		}
-		cfgSafe, cfgHasStorage := inspectGitConfig(cfgData)
-		if !cfgSafe {
+		facts := inspectGitConfig(cfgData)
+		if !facts.plainDiscovery || !facts.plainRefs {
 			return false
 		}
 		v.topText = filepath.ToSlash(cur)
 		v.commonText = filepath.Clean(commonDir)
 		v.gitDirText = filepath.Clean(gitDir)
 		v.localConfigChecked = true
-		v.localConfigHasStorage = cfgHasStorage
+		v.localConfigHasStorage = facts.mayHoldStorage
 		return true
 	}
 }
@@ -312,13 +312,9 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 			}
 			return false
 		}
-		s, h := inspectGitConfig(data)
-		if !s {
-			safeDiscovery = false
-		}
-		if h {
-			hasStorage = true
-		}
+		facts := inspectGitConfig(data)
+		safeDiscovery = safeDiscovery && facts.plainDiscovery
+		hasStorage = hasStorage || facts.mayHoldStorage
 		return true
 	}
 
@@ -440,100 +436,159 @@ func gitHomeDir(getenv func(string) string) string {
 	return ""
 }
 
-// inspectGitConfig conservatively scans Git INI config bytes to check whether
-// discovery-affecting directives (core.bare != false, core.worktree,
-// extensions.worktreeConfig, extensions.refStorage != files,
-// safe.bareRepository, [include], [includeIf]) or agentics.flowStorage appear.
-// Any ambiguous syntax (such as line continuations or inline section values)
-// forces fallback to Git.
-func inspectGitConfig(data []byte) (safeDiscovery, hasFlowStorage bool) {
-	safeDiscovery = true
+// gitConfigFacts is what a configuration file leaves open. The zero value is
+// the answer for a file inspectGitConfig does not read as Git would.
+type gitConfigFacts struct {
+	// plainDiscovery: no setting in the file changes where Git finds the
+	// repository or whether it accepts it.
+	plainDiscovery bool
+	// plainRefs: the file names neither a ref format nor an object format.
+	plainRefs bool
+	// mayHoldStorage: the file, or another one it makes Git read, may set
+	// agentics.flowStorage.
+	mayHoldStorage bool
+}
+
+// inspectGitConfig scans the bytes of a Git configuration file. It reads only
+// the plain forms of the syntax: a section header alone on its line, a key with
+// a value, a key alone, and comments. Git reads more forms, and refuses a file
+// for an error in any line, so a line in no plain form leaves everything open.
+func inspectGitConfig(data []byte) gitConfigFacts {
+	unread := gitConfigFacts{mayHoldStorage: true}
+	facts := gitConfigFacts{plainDiscovery: true, plainRefs: true}
 	section := ""
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		trimmed := strings.TrimLeft(line, " \t")
-		if trimmed == "" || trimmed[0] == '#' || trimmed[0] == ';' {
+	for raw := range bytes.SplitSeq(data, []byte{'\n'}) {
+		line := strings.TrimLeft(string(bytes.TrimSuffix(raw, []byte{'\r'})), " \t")
+		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}
-		if strings.HasSuffix(trimmed, `\`) {
-			return false, true
+		if strings.ContainsAny(line, "\r\x00") {
+			return unread
 		}
-		if trimmed[0] == '[' {
-			closeIdx := strings.IndexByte(trimmed, ']')
-			if closeIdx < 0 {
-				return false, true
+		if line[0] == '[' {
+			name, ok := configSection(line)
+			if !ok {
+				return unread
 			}
-			after := strings.TrimLeft(trimmed[closeIdx+1:], " \t")
-			if after != "" && after[0] != '#' && after[0] != ';' {
-				return false, true
-			}
-			header := strings.TrimSpace(trimmed[1:closeIdx])
-			if sep := strings.IndexAny(header, " \t\""); sep >= 0 {
-				header = header[:sep]
-			}
-			section = strings.ToLower(header)
+			section = name
 			if section == "include" || section == "includeif" {
-				return false, true
+				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
 			continue
 		}
-		key, rawVal, hasEq := strings.Cut(trimmed, "=")
-		key = strings.ToLower(strings.TrimSpace(key))
-		if key == "" {
-			return false, true
+		key, value, ok := configSetting(line)
+		if !ok || section == "" {
+			return unread
 		}
-		val := "true"
-		if hasEq {
-			rawVal = strings.TrimSpace(rawVal)
-			if strings.ContainsAny(rawVal, `"\`) {
-				// Quoted or escaped value: conservatively fall back if it sits
-				// on a key we care about.
-				val = ""
-			} else {
-				if comment := strings.IndexAny(rawVal, "#;"); comment >= 0 {
-					rawVal = rawVal[:comment]
-				}
-				val = strings.ToLower(strings.TrimSpace(rawVal))
+		switch section + "." + key {
+		case "core.bare":
+			facts.plainDiscovery = facts.plainDiscovery && value == "false"
+		case "core.repositoryformatversion":
+			facts.plainDiscovery = facts.plainDiscovery && (value == "0" || value == "1")
+		case "core.worktree", "safe.barerepository":
+			facts.plainDiscovery = false
+		case "extensions.partialclone", "extensions.preciousobjects":
+		case "extensions.worktreeconfig":
+			if value != "false" {
+				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
-		}
-		switch section {
-		case "core":
-			switch key {
-			case "bare":
-				if val != "false" {
-					safeDiscovery = false
-				}
-			case "worktree":
-				safeDiscovery = false
-			}
-		case "extensions":
-			switch key {
-			case "worktreeconfig":
-				if val != "false" {
-					safeDiscovery = false
-					hasFlowStorage = true
-				}
-			case "refstorage":
-				if val != "files" {
-					safeDiscovery = false
-				}
-			}
-		case "safe":
-			if key == "barerepository" {
-				safeDiscovery = false
-			}
-		case "agentics":
-			if key == "flowstorage" {
-				hasFlowStorage = true
+		case "agentics.flowstorage":
+			facts.mayHoldStorage = true
+		default:
+			// An extension changes the repository format, and Git refuses the
+			// repository over one it does not know.
+			if section == "extensions" {
+				facts.plainDiscovery = false
+				facts.plainRefs = facts.plainRefs && key != "refstorage" && key != "objectformat"
 			}
 		}
 	}
-	return safeDiscovery, hasFlowStorage
+	return facts
+}
+
+// configSection returns the section a header line opens, in lower case and
+// without its subsection, so that a setting of any subsection counts as one of
+// the section. ok is false for a header in another form, such as one followed
+// by a setting or one with an escape in its subsection.
+func configSection(line string) (name string, ok bool) {
+	end := 1
+	for end < len(line) && configNameByte(line[end]) {
+		end++
+	}
+	name, rest := strings.ToLower(line[1:end]), line[end:]
+	if sub := strings.TrimLeft(rest, " \t"); sub != rest {
+		quoted, isSub := strings.CutPrefix(sub, "\"")
+		text, after, closed := strings.Cut(quoted, "\"")
+		if !isSub || !closed || strings.Contains(text, "\\") {
+			return "", false
+		}
+		rest = after
+	}
+	rest, closed := strings.CutPrefix(rest, "]")
+	rest = strings.TrimLeft(rest, " \t")
+	return name, closed && name != "" && (rest == "" || rest[0] == '#' || rest[0] == ';')
+}
+
+// configSetting splits a setting line into its key, in lower case, and its
+// value, in lower case with the comment cut off. A key alone is a true boolean.
+// The value is "?" when it holds a quote or an escape. ok is false for a line
+// Git continues on the next one, and for one it refuses, which includes a key
+// alone with a comment after it.
+func configSetting(line string) (key, value string, ok bool) {
+	end := 0
+	for end < len(line) && configNameByte(line[end]) {
+		end++
+	}
+	key = strings.ToLower(line[:end])
+	if key == "" || key[0] < 'a' || key[0] > 'z' {
+		return "", "", false
+	}
+	rest := strings.TrimLeft(line[end:], " \t")
+	if rest == "" {
+		return key, "true", true
+	}
+	rest, assigned := strings.CutPrefix(rest, "=")
+	if !assigned {
+		return "", "", false
+	}
+	quoted, plain := false, true
+	stop := len(rest)
+scan:
+	for i := 0; i < len(rest); i++ {
+		switch c := rest[i]; {
+		case c == '\\':
+			i++
+			if i == len(rest) || strings.IndexByte("\"\\nbt", rest[i]) < 0 {
+				return "", "", false
+			}
+			plain = false
+		case c == '"':
+			quoted, plain = !quoted, false
+		case !quoted && (c == '#' || c == ';'):
+			stop = i
+			break scan
+		}
+	}
+	if quoted {
+		return "", "", false
+	}
+	if !plain {
+		return key, "?", true
+	}
+	return key, strings.ToLower(strings.Trim(rest[:stop], " \t")), true
+}
+
+// configNameByte reports whether c may stand in a section name or a key.
+func configNameByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
 }
 
 // usesFilesRefs reports whether the repository uses Git's standard files ref
-// backend: no reftable directory, and a HEAD that readHead reads, which the
-// stub of the reftable backend is not.
+// backend and SHA-1: no other format in the environment or the configuration, no
+// reftable directory, and a HEAD that readHead reads, which the stub of the
+// reftable backend is not. Only the repository's own configuration file can name
+// a format, not the files it includes, so this holds for a repository Git had to
+// discover too.
 func (v *repoView) usesFilesRefs() bool {
 	if v.filesBackendChecked {
 		return v.filesBackend
@@ -543,7 +598,14 @@ func (v *repoView) usesFilesRefs() bool {
 	if v.gitDirText == "" || v.commonText == "" {
 		return false
 	}
+	if _, set := os.LookupEnv("GIT_REFERENCE_BACKEND"); set {
+		return false
+	}
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
+		return false
+	}
+	config, err := os.ReadFile(filepath.Join(v.commonText, "config"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || !inspectGitConfig(config).plainRefs {
 		return false
 	}
 	_, v.filesBackend = readHead(v.gitDirText)

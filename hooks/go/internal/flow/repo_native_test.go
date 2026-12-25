@@ -350,3 +350,80 @@ func TestWhereReadsATagOfTheDefaultBranchName(t *testing.T) {
 		t.Errorf("where: exit %d, want 3, because this branch changed no flow\n%s", res.code, res.combined())
 	}
 }
+
+// The configuration scan may call a file harmless only when it reads each line
+// as Git does. Whatever else Git makes of a file, even a refusal, stands.
+func TestConfigFilesReadAsGitReadsThem(t *testing.T) {
+	const local = "[agentics]\n\tflowStorage = local\n"
+	for _, c := range []struct {
+		name string
+		// global is the user's file, repo is added to the repository's, and
+		// worktree is its config.worktree, which Git reads only when told to.
+		global, repo, worktree string
+	}{
+		{name: "byte-order-mark", global: "\ufeff" + local},
+		{name: "byte-order-mark-alone", global: "\ufeff"},
+		{name: "worktree-config", repo: "[extensions]\n\tworktreeConfig = true\n", worktree: local},
+		{name: "implicit-boolean-with-comment", repo: "[extensions]\n\tworktreeConfig # per worktree\n", worktree: local},
+		{name: "implicit-boolean-with-semicolon", repo: "[extensions]\n\tworktreeConfig;per worktree\n", worktree: local},
+		{name: "implicit-boolean-with-blanks", repo: "[extensions]\n\tworktreeConfig \t\n", worktree: local},
+		{name: "comment-touching-a-value", repo: "[extensions]\n\tworktreeConfig = true#x\n", worktree: local},
+		{name: "quoted-value", repo: "[extensions]\n\tworktreeConfig = \"true\"\n", worktree: local},
+		{name: "off-value", repo: "[extensions]\n\tworktreeConfig = false ; off\n", worktree: local},
+		{name: "one-line-section", global: "[agentics] flowStorage = local\n"},
+		{name: "section-letter-case", global: "[AGENTICS]\nFLOWSTORAGE=local\n"},
+		{name: "subsection-is-another-key", global: "[agentics \"x\"]\n\tflowStorage = local\n"},
+		{name: "dotted-section", global: "[agentics.x]\n\tflowStorage = local\n"},
+		{name: "vertical-tab", global: "[agentics]\n\v\tflowStorage = local\n"},
+		{name: "carriage-returns", global: "[agentics]\r\n\tflowStorage = local\r\n"},
+		{name: "doubled-carriage-return", global: "[agentics]\r\r\n\tflowStorage = local\r\n"},
+		{name: "continued-comment", global: "# note \\\n" + local},
+		{name: "continued-value", global: "[user]\n\tname = a \\\n[agentics]\n" + local},
+		{name: "unclosed-quote", global: "[user]\n\tname = \"a\n"},
+		{name: "unknown-escape", global: "[user]\n\tname = \"a\\q\"\n"},
+		{name: "unclosed-section", global: "[user\n\tname = a\n"},
+		{name: "bad-subsection", global: "[user x]\n\tname = a\n"},
+		{name: "bad-key", global: "[user]\n\tfull_name = a\n"},
+		{name: "key-without-section", global: "name = a\n"},
+		{name: "null-byte", global: "[user]\n\tname = a\x00\n"},
+		{name: "unknown-extension", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tnobodyKnows = 1\n"},
+		{name: "future-format-version", repo: "[core]\n\trepositoryformatversion = 99\n"},
+		{name: "other-object-format", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha256\n"},
+		{name: "ref-format-of-a-repository-git-discovers", global: "[include]\n\tpath = none\n",
+			repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\trefStorage = reftable\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := newRepo(t)
+			global := filepath.Join(t.TempDir(), "gitconfig")
+			if err := os.WriteFile(global, []byte(c.global), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			body, err := os.ReadFile(filepath.Join(repo, ".git", "config"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, repo, "config", string(body)+c.repo)
+			if c.worktree != "" {
+				put(t, repo, "config.worktree", c.worktree)
+			}
+			t.Setenv("GIT_CONFIG_GLOBAL", global)
+			wantGitAnswers(t, repo)
+		})
+	}
+}
+
+// An everyday configuration must not send every command back to Git.
+func TestEverydayConfigurationStaysNative(t *testing.T) {
+	for _, body := range []string{
+		"",
+		"# note\n; note\n\n[user]\n\tname = Ana Müller # the user\n\temail = ana@example.invalid\n",
+		"[core]\r\n\trepositoryformatversion = 0\r\n\tbare = false\r\n\teditor = \"\\\"C:\\\\Program Files\\\\ed.exe\\\" --wait\"\r\n",
+		"[alias]\n\tst = status\n\tlg = \"!f() { git log -n \\\"$1\\\"; }; f\"\n[credential \"https://example.invalid\"]\n\thelper =\n\thelper = !gh auth\n",
+		"[remote \"origin\"]\n\turl = https://example.invalid/r.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"fix/a#b\"]\n\tmerge = refs/heads/fix/a\n[pull]\n\trebase\n",
+		"[extensions]\n\tworktreeConfig = false\n\tpartialClone = origin\n",
+	} {
+		if got := inspectGitConfig([]byte(body)); got != (gitConfigFacts{plainDiscovery: true, plainRefs: true}) {
+			t.Errorf("inspectGitConfig(%q) = %+v, want a plain configuration", body, got)
+		}
+	}
+}

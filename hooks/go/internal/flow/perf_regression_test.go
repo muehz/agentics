@@ -480,9 +480,9 @@ func TestRepoViewFallbacksAndEdgeCases(t *testing.T) {
 			{"flowStorage", "[agentics]\n\tflowStorage = local\n", true, true},
 			{"line-continuation", "[core]\n\tcomment = a\\\nb\n", false, true},
 		} {
-			safe, hasStore := inspectGitConfig([]byte(tc.snippet))
-			if safe != tc.wantSafeDisc || hasStore != tc.wantHasStore {
-				t.Errorf("%s: inspectGitConfig = (%v, %v), want (%v, %v)", tc.name, safe, hasStore, tc.wantSafeDisc, tc.wantHasStore)
+			facts := inspectGitConfig([]byte(tc.snippet))
+			if facts.plainDiscovery != tc.wantSafeDisc || facts.mayHoldStorage != tc.wantHasStore {
+				t.Errorf("%s: inspectGitConfig = %+v, want discovery %v and storage %v", tc.name, facts, tc.wantSafeDisc, tc.wantHasStore)
 			}
 		}
 
