@@ -148,6 +148,24 @@ test("observed usage requires nonempty retained groups with unique, known keys a
       observed_usage,
     );
   }
+  assert.throws(
+    () =>
+      parse(card({ observed_usage: '{"subject":{"turns":1,"__proto__":0}}' })),
+    { message: 'observed_usage.subject has unknown field "__proto__"' },
+  );
+  assert.throws(
+    () =>
+      parse(
+        card({
+          observed_usage: '{"subject":{"turns":1},"__proto__":{"turns":2}}',
+        }),
+      ),
+    { message: 'observed_usage has unknown field "__proto__"' },
+  );
+  assert.throws(
+    () => parse(card({ observed_usage: '{"__proto__":{"turns":2}}' })),
+    { message: 'observed_usage has unknown field "__proto__"' },
+  );
 });
 
 test("observed usage checks role totals and requires exactly the representable combined total", () => {

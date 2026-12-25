@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  decodeScannedString,
   decodeString,
   quoteCharacter,
   runeAt,
   scanLiteral,
   scanNumber,
   scanString,
+  scanStringFast,
+  UnpairedSurrogateError,
   wholeInput,
   type Window,
 } from "./json-lex.ts";
@@ -137,7 +140,54 @@ test("decodeString replaces invalid bytes and lone escaped surrogates", () => {
     [Buffer.from([0x22, 0xe2, 0x82, 0x22]), "\ufffd\ufffd"],
     [Buffer.from('"\\ud800x\\udc00"'), "\ufffdx\ufffd"],
     [Buffer.from('"\\ud800\\udc80"'), "\u{10080}"],
+    [
+      Buffer.concat([
+        Buffer.from('"a'),
+        Buffer.from([0xe2, 0x82]),
+        Buffer.from('\\nb"'),
+      ]),
+      "a\ufffd\ufffd\nb",
+    ],
   ] as const) {
     assert.equal(decodeString(bytes, 0, bytes.length), expected);
   }
+});
+
+test("negative: scanStringFast and decodeScannedString reject unpaired surrogates when requested", () => {
+  const decode = (bytes: Buffer, rejectUnpaired: boolean) => {
+    const flags = { hasEscape: false, hasNonAscii: false };
+    const end = scanStringFast(bytes, 0, truncated, invalid, flags);
+    assert.equal(end, bytes.length);
+    return decodeScannedString(
+      bytes,
+      0,
+      end,
+      flags.hasEscape,
+      flags.hasNonAscii,
+      rejectUnpaired,
+    );
+  };
+  // Pure ASCII fast path, valid UTF-8 non-ASCII fast path, valid surrogate pair.
+  assert.equal(decode(Buffer.from('"plain-ascii"'), true), "plain-ascii");
+  assert.equal(decode(Buffer.from('"café 😀"'), true), "café 😀");
+  assert.equal(decode(Buffer.from('"\\u003c\\ud83d\\ude00"'), true), "<😀");
+
+  // Unpaired high, low, reversed, and high-followed-by-pair surrogates fail when strict.
+  for (const bad of [
+    '"\\ud800"',
+    '"\\udc00"',
+    '"\\ud800x"',
+    '"\\udc00\\ud800"',
+    '"\\ud800\\ud83d\\ude00"',
+  ]) {
+    assert.throws(
+      () => decode(Buffer.from(bad), true),
+      UnpairedSurrogateError,
+      bad,
+    );
+  }
+  assert.equal(
+    decode(Buffer.from('"\\ud800\\ud83d\\ude00"'), false),
+    "\ufffd😀",
+  );
 });

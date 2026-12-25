@@ -955,3 +955,13 @@ test("tiered assertions render in Markdown lane summary, lane JSON, and scorecar
   assert.ok(out.includes('"ByTier": {'));
   assert.ok(out.includes('"tier": "should"'));
 });
+
+test("literal fence scanning handles backtick-free inputs and runs at start, middle, and end", () => {
+  assert.equal(fenceOf("x".repeat(4096)), "```");
+  assert.equal(fenceOf("````start"), "`````");
+  assert.equal(fenceOf("end`````"), "``````");
+  assert.equal(fenceOf("`a``b```c`````````d``"), "``````````");
+  const trailing = "payload```";
+  const rendered = text(zeroData({ Results: trailing }));
+  assert.ok(rendered.includes("````\npayload```\n````\n\n"));
+});

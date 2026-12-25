@@ -1,20 +1,18 @@
 import { encodeByteString } from "../../encoding/byte-string.ts";
 
 /**
- * Replacements of the escaper that Go's `html/template` applies to a plain
- * value in text and in a quoted attribute (`htmlReplacementTable` with
- * `badRunes` on), indexed by byte. Only these seven bytes change; every other
- * byte, valid UTF-8 or not, is copied as is.
+ * Marks the seven bytes replaced by Go's `html/template` plain escaper
+ * (`htmlReplacementTable` with `badRunes` on), all `<= 0x3e`.
  */
-const replacements: readonly (Buffer | undefined)[] = (() => {
-  const table: (Buffer | undefined)[] = Array.from({ length: 256 });
-  table[0x00] = Buffer.from(String.fromCodePoint(0xfffd));
-  table[0x22] = Buffer.from("&#34;");
-  table[0x26] = Buffer.from("&amp;");
-  table[0x27] = Buffer.from("&#39;");
-  table[0x2b] = Buffer.from("&#43;");
-  table[0x3c] = Buffer.from("&lt;");
-  table[0x3e] = Buffer.from("&gt;");
+const escapableByte = (() => {
+  const table = new Uint8Array(0x3f);
+  table[0x00] = 1; // U+FFFD (3 bytes)
+  table[0x22] = 1; // &#34; (5 bytes)
+  table[0x26] = 1; // &amp; (5 bytes)
+  table[0x27] = 1; // &#39; (5 bytes)
+  table[0x2b] = 1; // &#43; (5 bytes)
+  table[0x3c] = 1; // &lt; (4 bytes)
+  table[0x3e] = 1; // &gt; (4 bytes)
   return table;
 })();
 
@@ -23,27 +21,109 @@ const replacements: readonly (Buffer | undefined)[] = (() => {
  * A byte of a multi-byte character is never in the table, so a byte scan
  * leaves malformed input untouched.
  *
- * The output size is counted first and the result is written into one
- * allocation, so memory stays proportional to the output however many bytes
- * are replaced. Retained evidence can be megabytes of escapable bytes, and a
- * buffer view per replacement would cost many times the output itself.
+ * Returns a zero-copy view when no escapable byte appears. Otherwise writes
+ * into a single growing buffer in one pass using capacity-guarded batches so
+ * the hot loop performs no per-byte bounds or growth checks while keeping
+ * peak memory proportional to output size.
  */
 export function escapeHtmlBytes(bytes: Uint8Array): Buffer {
-  let size = bytes.length;
-  for (let index = 0; index < bytes.length; index++) {
-    const replacement = replacements[bytes[index]!];
-    if (replacement !== undefined) size += replacement.length - 1;
+  const len = bytes.length;
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  let first = -1;
+  for (let i = 0; i < len; i++) {
+    const b = buf[i]!;
+    if (b <= 0x3e && escapableByte[b] !== 0) {
+      first = i;
+      break;
+    }
   }
-  if (size === bytes.length) return Buffer.from(bytes);
-  const out = Buffer.allocUnsafe(size);
-  let position = 0;
-  for (let index = 0; index < bytes.length; index++) {
-    const byte = bytes[index]!;
-    const replacement = replacements[byte];
-    if (replacement === undefined) out[position++] = byte;
-    else position += replacement.copy(out, position);
+  if (first === -1) return buf;
+
+  let cap = len + Math.max(64, len >> 1);
+  let out = Buffer.allocUnsafe(cap);
+  if (first > 0) buf.copy(out, 0, 0, first);
+  let pos = first;
+  let i = first;
+
+  while (i < len) {
+    let avail = ((cap - pos) / 5) | 0;
+    if (avail < 64) {
+      const nextCap = Math.max(cap * 2, pos + (len - i) + 320);
+      const grown = Buffer.allocUnsafe(nextCap);
+      out.copy(grown, 0, 0, pos);
+      out = grown;
+      cap = nextCap;
+      avail = ((cap - pos) / 5) | 0;
+    }
+    const batchEnd = i + avail < len ? i + avail : len;
+    for (; i < batchEnd; i++) {
+      const b = buf[i]!;
+      if (b > 0x3e) {
+        out[pos++] = b;
+        continue;
+      }
+      switch (b) {
+        case 0x22:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x23;
+          out[pos + 2] = 0x33;
+          out[pos + 3] = 0x34;
+          out[pos + 4] = 0x3b;
+          pos += 5;
+          break;
+        case 0x26:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x61;
+          out[pos + 2] = 0x6d;
+          out[pos + 3] = 0x70;
+          out[pos + 4] = 0x3b;
+          pos += 5;
+          break;
+        case 0x27:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x23;
+          out[pos + 2] = 0x33;
+          out[pos + 3] = 0x39;
+          out[pos + 4] = 0x3b;
+          pos += 5;
+          break;
+        case 0x2b:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x23;
+          out[pos + 2] = 0x34;
+          out[pos + 3] = 0x33;
+          out[pos + 4] = 0x3b;
+          pos += 5;
+          break;
+        case 0x3c:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x6c;
+          out[pos + 2] = 0x74;
+          out[pos + 3] = 0x3b;
+          pos += 4;
+          break;
+        case 0x3e:
+          out[pos] = 0x26;
+          out[pos + 1] = 0x67;
+          out[pos + 2] = 0x74;
+          out[pos + 3] = 0x3b;
+          pos += 4;
+          break;
+        case 0x00:
+          out[pos] = 0xef;
+          out[pos + 1] = 0xbf;
+          out[pos + 2] = 0xbd;
+          pos += 3;
+          break;
+        default:
+          out[pos++] = b;
+      }
+    }
   }
-  return out;
+  return pos === out.length ? out : out.subarray(0, pos);
 }
 
 /** Escapes a byte string that carries malformed bytes as reserved surrogates. */

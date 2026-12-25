@@ -91,3 +91,29 @@ test("negative: replacements and plain runs interleave at the right offsets", ()
   ]);
   assert.deepEqual(escapeHtmlBytes(input), expected);
 });
+
+test("escapeHtmlBytes returns plain Buffer inputs without copying and grows cleanly across batch boundaries", () => {
+  const plain = Buffer.from("no escapable bytes here 0123456789 _-./: café 😀");
+  const untouched = escapeHtmlBytes(plain);
+  assert.equal(untouched, plain);
+
+  // Interleave plain spans and dense escapable sequences across multiple growth steps.
+  const dense = Buffer.concat([
+    Buffer.from("a".repeat(250)),
+    Buffer.from("<>&\"'+"),
+    Buffer.from([0x00]),
+    Buffer.from("b".repeat(512)),
+    Buffer.from("\"\"&&<<>>++''"),
+    Buffer.from([0x00, 0x00]),
+  ]);
+  const out = escapeHtmlBytes(dense);
+  const expected = Buffer.concat([
+    Buffer.from("a".repeat(250)),
+    Buffer.from("&lt;&gt;&amp;&#34;&#39;&#43;\ufffd"),
+    Buffer.from("b".repeat(512)),
+    Buffer.from(
+      "&#34;&#34;&amp;&amp;&lt;&lt;&gt;&gt;&#43;&#43;&#39;&#39;\ufffd\ufffd",
+    ),
+  ]);
+  assert.deepEqual(out, expected);
+});

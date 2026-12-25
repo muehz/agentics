@@ -673,3 +673,16 @@ test("withInventoryText returns the input unchanged unless ids match exactly", (
   out.forEach((item, i) => assert.notStrictEqual(item, input[i]));
   assert.deepEqual(input, make(["b", "a"]));
 });
+
+test("negative: parseScorecardForAsset reports syntax errors ahead of earlier duplicate keys", () => {
+  assert.throws(
+    () => parse('{"provider":"copilot","provider":"copilot",broken}'),
+    {
+      message:
+        "invalid JSON: invalid character 'b' looking for beginning of object key string",
+    },
+  );
+  assert.throws(() => parse('{"provider":"copilot","provider":"copilot"'), {
+    message: "invalid JSON: unexpected end of JSON input",
+  });
+});

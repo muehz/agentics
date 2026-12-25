@@ -1,14 +1,16 @@
 import { isNotExist } from "../platform/fs-error.ts";
-import { encodeByteString } from "../encoding/byte-string.ts";
 import {
   entriesInSourceOrder,
   isJSONNumber,
   parseStrict,
-  requireFields,
   type JSONValue,
 } from "../encoding/json-read.ts";
 import { fields, int64, marshal, sortedMap } from "../encoding/json-write.ts";
-import { simpleFoldKey } from "../encoding/text.ts";
+import {
+  compareBytes,
+  quoteDiagnostic,
+  simpleFoldKey,
+} from "../encoding/text.ts";
 import {
   artifactStageName,
   preflightArtifacts,
@@ -152,37 +154,53 @@ const kindOf = (value: JSONValue, numeric = false): string =>
           ? "null"
           : typeof value;
 
+const BASE64_VALID = (() => {
+  const table = new Uint8Array(256);
+  for (let i = 65; i <= 90; i++) table[i] = 1; // A-Z
+  for (let i = 97; i <= 122; i++) table[i] = 1; // a-z
+  for (let i = 48; i <= 57; i++) table[i] = 1; // 0-9
+  table[43] = 1; // +
+  table[47] = 1; // /
+  return table;
+})();
+
 // Standard padded base64 ignores CR/LF, accepts nonzero padding bits, and
 // reports a corrupt offset in input bytes; Buffer.from alone accepts bad input.
 function decodeBase64(text: string): Buffer {
-  const bytes = Buffer.from(text);
-  const alphabet =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const len = text.length;
   let position = 0;
   const corrupt = (offset: number): never => {
     throw new Error(`illegal base64 data at input byte ${offset}`);
   };
-  while (position < bytes.length) {
+  while (position < len) {
     for (let j = 0; j < 4; j++) {
-      if (position === bytes.length) {
+      if (position === len) {
         if (j === 0) return Buffer.from(text, "base64");
         corrupt(position - j);
       }
-      const byte = bytes[position++]!;
-      if (alphabet.includes(String.fromCharCode(byte))) continue;
-      if (byte === 10 || byte === 13) {
+      const code = text.charCodeAt(position++);
+      if (code < 128 && BASE64_VALID[code] === 1) continue;
+      if (code === 10 || code === 13) {
         j--;
         continue;
       }
-      if (byte !== 61 || j < 2) corrupt(position - 1);
+      if (code !== 61 || j < 2) corrupt(position - 1);
       if (j === 2) {
-        while (bytes[position] === 10 || bytes[position] === 13) position++;
-        if (position === bytes.length) corrupt(bytes.length);
-        if (bytes[position] !== 61) corrupt(position - 1);
+        while (
+          position < len &&
+          (text.charCodeAt(position) === 10 || text.charCodeAt(position) === 13)
+        )
+          position++;
+        if (position === len) corrupt(len);
+        if (text.charCodeAt(position) !== 61) corrupt(position - 1);
         position++;
       }
-      while (bytes[position] === 10 || bytes[position] === 13) position++;
-      if (position < bytes.length) corrupt(position);
+      while (
+        position < len &&
+        (text.charCodeAt(position) === 10 || text.charCodeAt(position) === 13)
+      )
+        position++;
+      if (position < len) corrupt(position);
       return Buffer.from(text, "base64");
     }
   }
@@ -276,9 +294,25 @@ function decode(
   return decodeStruct(value, schema, path);
 }
 
+type StructSchema = Extract<Schema, { name: string }>;
+const structFieldMaps = new WeakMap<
+  StructSchema,
+  ReadonlyMap<string, string>
+>();
+
+function foldedFieldMap(schema: StructSchema): ReadonlyMap<string, string> {
+  let map = structFieldMaps.get(schema);
+  if (map !== undefined) return map;
+  const built = new Map<string, string>();
+  for (const key of Object.keys(schema.fields))
+    built.set(simpleFoldKey(key), key);
+  structFieldMaps.set(schema, built);
+  return built;
+}
+
 function decodeStruct(
   value: JSONValue | null,
-  schema: Extract<Schema, { name: string }>,
+  schema: StructSchema,
   path: readonly string[],
 ): unknown {
   const result: Record<string, unknown> = {};
@@ -308,12 +342,13 @@ function decodeStruct(
       } of type ${schema.name}`,
     );
   }
-  const allowed = Object.keys(schema.fields);
+  const folded = foldedFieldMap(schema);
   for (const [key, child] of entriesInSourceOrder(value)) {
-    requireFields({ [key]: child }, allowed, schema.name);
-    const name =
-      allowed.find((name) => name === key) ??
-      allowed.find((name) => simpleFoldKey(name) === simpleFoldKey(key))!;
+    const name = Object.hasOwn(schema.fields, key)
+      ? key
+      : folded.get(simpleFoldKey(key));
+    if (name === undefined)
+      throw new Error(`json: unknown field ${quoteDiagnostic(key)}`);
     result[name] = decode(child, schema.fields[name]!, [...path, key]);
   }
   return result;
@@ -406,9 +441,7 @@ async function validateCaptured(root: Root, card: Scorecard): Promise<void> {
     bank_sha256: "",
     artifacts: declarations,
     turns: [""],
-    files: [...inputs.keys()].sort((a, b) =>
-      Buffer.compare(encodeByteString(a), encodeByteString(b)),
-    ),
+    files: [...inputs.keys()].sort(compareBytes),
     assertions: card.assertions.map((a) => ({ id: a.id, text: a.text })),
   };
   validateDeclarations(c);

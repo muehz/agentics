@@ -1,7 +1,7 @@
 import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { decodeValues, type JsonValue } from "../evidence/json-stream.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
-import { rejectDuplicateProperties } from "../encoding/json-read.ts";
+import { parseStrictSpanned, type StrictNode } from "../encoding/json-read.ts";
 import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
 import { artifactPrompt } from "../packet/artifact-prompt.ts";
 import { bankHasLeadText, bankSubScenarios } from "../packet/bank.ts";
@@ -48,37 +48,64 @@ const identityFields = [
   "fixture",
 ] as const;
 
-function kindName(value: JsonValue): string {
-  return value.kind === "boolean" ? "bool" : value.kind;
+interface FieldLookup<T extends string> {
+  readonly exact: ReadonlySet<T>;
+  readonly folded: ReadonlyMap<string, T>;
 }
 
-/** Field lookup prefers an exact name and then tries simple case folding. */
-function fieldOf<T extends string>(
+function compileFieldLookup<T extends string>(
   fields: readonly T[],
+): FieldLookup<T> {
+  const exact = new Set<T>(fields);
+  const folded = new Map<string, T>();
+  for (const field of fields) folded.set(simpleFoldKey(field), field);
+  return { exact, folded };
+}
+
+function lookupField<T extends string>(
+  table: FieldLookup<T>,
   name: string,
 ): T | undefined {
-  return (
-    fields.find((field) => field === name) ??
-    fields.find((field) => simpleFoldKey(field) === simpleFoldKey(name))
-  );
+  return table.exact.has(name as T)
+    ? (name as T)
+    : table.folded.get(simpleFoldKey(name));
 }
 
-function typeError(
-  value: JsonValue,
+const packetFieldTable = compileFieldLookup(["identity", "inputs"] as const);
+const identityFieldTable = compileFieldLookup(identityFields);
+const inputFieldTable = compileFieldLookup(["path", "role"] as const);
+const contextFieldTable = compileFieldLookup(["Roster", "Category"] as const);
+const categoryFieldTable = compileFieldLookup(["Key", "Desc"] as const);
+
+function kindName(kind: string): string {
+  return kind === "boolean" ? "bool" : kind;
+}
+
+function typeErrorKind(
+  kind: string,
   owner: string,
   path: string,
   type: string,
 ): Error {
   if (path === "")
     return new Error(
-      `json: cannot unmarshal ${kindName(value)} into Go value of type ${type}`,
+      `json: cannot unmarshal ${kindName(kind)} into Go value of type ${type}`,
     );
   // The type diagnostic omits "Go struct field" when the path ends in a numeric index.
   const last = path.slice(path.lastIndexOf(".") + 1);
   const into = /^[0-9]+$/.test(last) ? "" : "Go struct field ";
   return new Error(
-    `json: cannot unmarshal ${kindName(value)} into ${into}${owner}.${path} of type ${type}`,
+    `json: cannot unmarshal ${kindName(kind)} into ${into}${owner}.${path} of type ${type}`,
   );
+}
+
+function skipAsciiWs(text: string, pos: number): number {
+  while (pos < text.length) {
+    const c = text.charCodeAt(pos);
+    if (c === 32 || c === 13 || c === 10 || c === 9) pos++;
+    else break;
+  }
+  return pos;
 }
 
 /** Reads exactly one value with json.Unmarshal's syntax diagnostics. */
@@ -87,12 +114,10 @@ function unmarshalValue(data: Uint8Array): JsonValue {
   try {
     const first = decodeValues(text).next();
     if (first.done) throw new SyntaxError("unexpected end of JSON input");
-    const suffix = text
-      .replace(/^[ \r\n\t]*/, "")
-      .slice(first.value.raw.length)
-      .replace(/^[ \r\n\t]*/, "");
-    if (suffix !== "") {
-      const character = String.fromCodePoint(suffix.codePointAt(0)!);
+    let pos = skipAsciiWs(text, 0) + first.value.raw.length;
+    pos = skipAsciiWs(text, pos);
+    if (pos < text.length) {
+      const character = String.fromCodePoint(text.codePointAt(pos)!);
       const quoted =
         character === "'"
           ? "\\'"
@@ -124,6 +149,102 @@ function assignString(
   return value.value as string;
 }
 
+function decodeStrictPacket(value: StrictNode): RetainedPacket {
+  const packet: RetainedPacket = {
+    identity: {
+      skill: "",
+      shared: "",
+      harness: "",
+      bank: "",
+      rubric: "",
+      scenario: "",
+      fixture: "",
+    },
+    inputs: null,
+  };
+  if (value.kind === "null") return packet;
+  if (value.kind !== "object")
+    throw typeErrorKind(value.kind, "", "", PACKET_TYPE);
+  const unknown = (name: string) =>
+    new Error(`json: unknown field ${quoteDiagnostic(name)}`);
+  let backing: RetainedPacketInput[] = [];
+  for (let i = 0; i < value.entries.length; i++) {
+    const [name, member] = value.entries[i]!;
+    const field = lookupField(packetFieldTable, name);
+    if (field === undefined) throw unknown(name);
+    if (field === "identity") {
+      if (member.kind === "null") continue;
+      if (member.kind !== "object")
+        throw typeErrorKind(
+          member.kind,
+          "ConfigurationPacket",
+          name,
+          "packet.ConfigurationIdentity",
+        );
+      for (let j = 0; j < member.entries.length; j++) {
+        const [key, item] = member.entries[j]!;
+        const target = lookupField(identityFieldTable, key);
+        if (target === undefined) throw unknown(key);
+        if (item.kind === "null") continue;
+        if (item.kind !== "string")
+          throw typeErrorKind(
+            item.kind,
+            "ConfigurationPacket",
+            `${name}.${key}`,
+            "string",
+          );
+        packet.identity[target] = item.value;
+      }
+      continue;
+    }
+    if (member.kind === "null") {
+      backing = [];
+      packet.inputs = null;
+      continue;
+    }
+    if (member.kind !== "array")
+      throw typeErrorKind(
+        member.kind,
+        "ConfigurationPacket",
+        name,
+        "[]packet.ConfigurationInput",
+      );
+    const items = member.items;
+    if (items.length === 0) backing = [];
+    for (let index = 0; index < items.length; index++) {
+      const element = items[index]!;
+      const input = backing[index] ?? { path: "", role: "" };
+      backing[index] = input;
+      if (element.kind === "null") continue;
+      if (element.kind !== "object")
+        throw typeErrorKind(
+          element.kind,
+          "ConfigurationPacket",
+          `${name}.${index}`,
+          "packet.ConfigurationInput",
+        );
+      for (let j = 0; j < element.entries.length; j++) {
+        const [key, item] = element.entries[j]!;
+        const target = lookupField(inputFieldTable, key);
+        if (target === undefined) throw unknown(key);
+        if (item.kind === "null") continue;
+        if (item.kind !== "string")
+          throw typeErrorKind(
+            item.kind,
+            "ConfigurationPacket",
+            `${name}.${index}.${key}`,
+            "string",
+          );
+        input[target] = item.value;
+      }
+    }
+    packet.inputs = backing
+      .slice(0, items.length)
+      .map((input) => ({ ...input }));
+  }
+  return packet;
+}
+
 /**
  * Decodes a packet value and reports the first error in encoded order. A
  * repeated `inputs` field reuses elements from earlier occurrences. Only
@@ -143,12 +264,13 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
     inputs: null,
   };
   if (value.kind === "null") return packet;
-  if (value.kind !== "object") throw typeError(value, "", "", PACKET_TYPE);
+  if (value.kind !== "object")
+    throw typeErrorKind(value.kind, "", "", PACKET_TYPE);
   const unknown = (name: string) =>
     new Error(`json: unknown field ${quoteDiagnostic(name)}`);
   let backing: RetainedPacketInput[] = [];
   for (const [name, member] of value.members!) {
-    const field = fieldOf(["identity", "inputs"] as const, name);
+    const field = lookupField(packetFieldTable, name);
     if (field === undefined) {
       if (strict) throw unknown(name);
       continue;
@@ -156,14 +278,14 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
     if (field === "identity") {
       if (member.kind === "null") continue;
       if (member.kind !== "object")
-        throw typeError(
-          member,
+        throw typeErrorKind(
+          member.kind,
           "ConfigurationPacket",
           name,
           "packet.ConfigurationIdentity",
         );
       for (const [key, item] of member.members!) {
-        const target = fieldOf(identityFields, key);
+        const target = lookupField(identityFieldTable, key);
         if (target === undefined) {
           if (strict) throw unknown(key);
           continue;
@@ -172,7 +294,12 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
           item,
           packet.identity[target],
           () =>
-            typeError(item, "ConfigurationPacket", `${name}.${key}`, "string"),
+            typeErrorKind(
+              item.kind,
+              "ConfigurationPacket",
+              `${name}.${key}`,
+              "string",
+            ),
         );
       }
       continue;
@@ -183,41 +310,42 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
       continue;
     }
     if (member.kind !== "array")
-      throw typeError(
-        member,
+      throw typeErrorKind(
+        member.kind,
         "ConfigurationPacket",
         name,
         "[]packet.ConfigurationInput",
       );
     const elements = member.elements!;
     if (elements.length === 0) backing = [];
-    elements.forEach((element, index) => {
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index]!;
       const input = backing[index] ?? { path: "", role: "" };
       backing[index] = input;
-      if (element.kind === "null") return;
+      if (element.kind === "null") continue;
       if (element.kind !== "object")
-        throw typeError(
-          element,
+        throw typeErrorKind(
+          element.kind,
           "ConfigurationPacket",
           `${name}.${index}`,
           "packet.ConfigurationInput",
         );
       for (const [key, item] of element.members!) {
-        const target = fieldOf(["path", "role"] as const, key);
+        const target = lookupField(inputFieldTable, key);
         if (target === undefined) {
           if (strict) throw unknown(key);
           continue;
         }
         input[target] = assignString(item, input[target], () =>
-          typeError(
-            item,
+          typeErrorKind(
+            item.kind,
             "ConfigurationPacket",
             `${name}.${index}.${key}`,
             "string",
           ),
         );
       }
-    });
+    }
     packet.inputs = backing
       .slice(0, elements.length)
       .map((input) => ({ ...input }));
@@ -232,9 +360,10 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
  * rejects a second value before field validation.
  */
 export function decodeRetainedPacket(raw: Uint8Array): RetainedPacket {
-  const duplicate = rejectDuplicateProperties(raw);
-  if (duplicate !== null) throw new Error(duplicate);
-  return decodePacket(unmarshalValue(raw), true);
+  // Single pass: top-level folds struct keys while identity and inputs are
+  // outside structChildren and enforce exact duplicate detection automatically.
+  const { root } = parseStrictSpanned(raw, { foldCase: true });
+  return decodeStrictPacket(root);
 }
 
 /**
@@ -333,25 +462,26 @@ function decodeContext(data: Uint8Array): {
   const context = { roster: "", category: { key: "", desc: "" } };
   const value = unmarshalValue(data);
   if (value.kind === "null") return context;
-  if (value.kind !== "object") throw typeError(value, "", "", CONTEXT_TYPE);
+  if (value.kind !== "object")
+    throw typeErrorKind(value.kind, "", "", CONTEXT_TYPE);
   for (const [name, member] of value.members!) {
-    const field = fieldOf(["Roster", "Category"] as const, name);
+    const field = lookupField(contextFieldTable, name);
     if (field === "Roster") {
       context.roster = assignString(member, context.roster, () =>
-        typeError(member, "", name, "string"),
+        typeErrorKind(member.kind, "", name, "string"),
       );
     } else if (field === "Category") {
       if (member.kind === "null") continue;
       if (member.kind !== "object")
-        throw typeError(member, "", name, "packet.Category");
+        throw typeErrorKind(member.kind, "", name, "packet.Category");
       for (const [key, item] of member.members!) {
-        const target = fieldOf(["Key", "Desc"] as const, key);
+        const target = lookupField(categoryFieldTable, key);
         if (target === undefined) continue;
         const property = target === "Key" ? "key" : "desc";
         context.category[property] = assignString(
           item,
           context.category[property],
-          () => typeError(item, "", `${name}.${key}`, "string"),
+          () => typeErrorKind(item.kind, "", `${name}.${key}`, "string"),
         );
       }
     }

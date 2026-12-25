@@ -186,3 +186,100 @@ test("uppercase matches the complete Go 1.27.3 scalar table", () => {
     "30b97edbd3e1baa67710c235731b91aa67bd0018cf49e32db26e3317071bea57",
   );
 });
+
+test("trimSpace, trimLeftSpaces, and fields match Go unicode.IsSpace across ASCII and Unicode boundaries", () => {
+  const unchanged = "plain-ascii";
+  assert.equal(trimSpace(unchanged), unchanged);
+  assert.equal(trimLeftSpaces(unchanged), unchanged);
+  assert.equal(trimSpace(""), "");
+  assert.equal(trimLeftSpaces(""), "");
+  assert.equal(trimSpace(" \t\n\v\f\r "), "");
+  assert.equal(trimLeftSpaces(" \t\n\v\f\r "), "");
+  assert.equal(trimSpace(" \t\nabc\r\f\v "), "abc");
+  assert.equal(trimLeftSpaces(" \t\nabc\r\n "), "abc\r\n ");
+
+  // Go unicode.IsSpace includes U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028,
+  // U+2029, U+202F, U+205F, U+3000 and excludes U+FEFF and U+200B.
+  const unicodeSpaces =
+    "\u0085\u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000";
+  assert.equal(trimSpace(`${unicodeSpaces}x${unicodeSpaces}`), "x");
+  assert.equal(trimSpace(unicodeSpaces), "");
+  assert.equal(trimLeftSpaces(`${unicodeSpaces}x `), "x ");
+  assert.equal(trimSpace("\ufeff \tx\t \ufeff"), "\ufeff \tx\t \ufeff");
+  assert.equal(trimLeftSpaces("\ufeff x"), "\ufeff x");
+  assert.equal(trimSpace("\u200b x \u200b"), "\u200b x \u200b");
+  assert.deepEqual(fields(` \u0085a\u00a0\u3000b\ufeffc\t\u2028d `), [
+    "a",
+    "b\ufeffc",
+    "d",
+  ]);
+});
+
+test("ASCII fast paths and non-ASCII chunk transitions preserve Go case and folding semantics", () => {
+  // Pure ASCII fast paths.
+  assert.equal(simpleFoldKey("ALREADY_UPPER_09"), "ALREADY_UPPER_09");
+  assert.equal(simpleFoldKey("MixEd_CaSe-123"), "MIXED_CASE-123");
+  assert.equal(toLower("already_lower_09"), "already_lower_09");
+  assert.equal(toLower("MixEd_CaSe-123"), "mixed_case-123");
+  assert.equal(toUpper("ALREADY_UPPER_09"), "ALREADY_UPPER_09");
+  assert.equal(toUpper("MixEd_CaSe-123"), "MIXED_CASE-123");
+
+  // ASCII prefix followed by non-ASCII (chunk slicing) and astral case pairs.
+  assert.equal(simpleFoldKey("prefix_K_\u212a_\u017f"), "PREFIX_K_K_S");
+  assert.equal(simpleFoldKey("abc\u{10400}XYZ"), "ABC\u{10400}XYZ");
+  assert.equal(simpleFoldKey("abc\u{10428}XYZ"), "ABC\u{10400}XYZ");
+  assert.equal(toLower("abc\u{10400}XYZ"), "abc\u{10428}xyz");
+  assert.equal(toUpper("abc\u{10428}xyz"), "ABC\u{10400}XYZ");
+
+  // Malformed byte markers (U+DC80..U+DCFF) fold/convert as U+FFFD while
+  // other lone surrogates and valid surrogate pairs remain intact.
+  assert.equal(simpleFoldKey("a\udc80b\udcffc"), "A\ufffdB\ufffdC");
+  assert.equal(toLower("A\udc80B\udcffC"), "a\ufffdb\ufffdc");
+  assert.equal(toUpper("a\udc80b\udcffc"), "A\ufffdB\ufffdC");
+  assert.equal(simpleFoldKey("a\ud800b\udc00c"), "A\ud800B\udc00C");
+  assert.equal(toLower("A\ud800B\udc00C"), "a\ud800b\udc00c");
+  assert.equal(toUpper("a\ud800b\udc00c"), "A\ud800B\udc00C");
+  assert.equal(simpleFoldKey("a\ud800\udc80b"), "A\ud800\udc80B");
+});
+
+test("compareBytes and sortBytes agree with UTF-8 byte order across BMP, astral, and raw byte markers", () => {
+  const samples = [
+    "",
+    "a",
+    "ab",
+    "b",
+    "a\u007f",
+    "a\u0080",
+    "a\u07ff",
+    "a\u0800",
+    "a\ud7ff",
+    "a\ue000",
+    "a\ufffd",
+    "a\uffff",
+    "a\u{10000}",
+    "a\u{1f600}",
+    "a\ud800",
+    "a\ud800\udc80",
+    "a" + decodeByteString(Buffer.from([0xfe])),
+    "a" + decodeByteString(Buffer.from([0xff])),
+    "prefix\ud800x",
+    "prefix\ud800\udc00",
+  ];
+  for (const left of samples) {
+    for (const right of samples) {
+      const expected = Math.sign(
+        Buffer.compare(encodeByteString(left), encodeByteString(right)),
+      );
+      assert.equal(
+        compareBytes(left, right),
+        expected,
+        `${JSON.stringify(left)} vs ${JSON.stringify(right)}`,
+      );
+    }
+  }
+  const sorted = sortBytes(samples);
+  const expectedSorted = [...samples].sort((a, b) =>
+    Buffer.compare(encodeByteString(a), encodeByteString(b)),
+  );
+  assert.deepEqual(sorted, expectedSorted);
+});

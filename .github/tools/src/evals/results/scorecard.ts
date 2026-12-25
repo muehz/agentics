@@ -186,7 +186,14 @@ function gradingStage(value: unknown, name: string): GradingStage {
 type Entry = readonly [string, string];
 
 function object(entries: readonly Entry[]): string {
-  return `{${entries.map(([key, value]) => `${marshal(key)}:${value}`).join(",")}}`;
+  const len = entries.length;
+  if (len === 0) return "{}";
+  let out = "{";
+  for (let i = 0; i < len; i++) {
+    const [key, value] = entries[i]!;
+    out += (i === 0 ? '"' : ',"') + key + '":' + value;
+  }
+  return out + "}";
 }
 
 function array(items: readonly string[]): string {
@@ -195,46 +202,332 @@ function array(items: readonly string[]): string {
 
 const strings = (values: readonly string[]) => array(values.map(marshal));
 
+// 1 for unescaped printable ASCII string characters that need no HTML escaping.
+const SAFE_RAW_CHAR = (() => {
+  const table = new Uint8Array(128);
+  for (let i = 0x20; i <= 0x7f; i++) table[i] = 1;
+  table[34] = 0; // "
+  table[38] = 0; // &
+  table[60] = 0; // <
+  table[62] = 0; // >
+  table[92] = 0; // \
+  return table;
+})();
+
+const rawHtmlPattern = /[<>&\u2028\u2029]/g;
+const rawHtmlEscapes: Readonly<Record<string, string>> = {
+  "<": "\\u003c",
+  ">": "\\u003e",
+  "&": "\\u0026",
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+};
+
+function isHexCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+}
+
+function rawMarshalError(detail: string): never {
+  throw new Error(
+    `json: error calling MarshalJSON for type json.RawMessage: ${detail}`,
+  );
+}
+
 /**
  * Compacts raw JSON text for embedding. Insignificant
  * whitespace is dropped and `<`, `>`, `&`, U+2028 and U+2029 inside strings are
  * escaped. Empty text encodes as null.
  */
 export function compactRaw(raw: string): string {
-  if (raw === "") return "null";
-  try {
-    JSON.parse(raw);
-  } catch (error) {
-    throw new Error(
-      `json: error calling MarshalJSON for type json.RawMessage: ${(error as Error).message}`,
-      { cause: error },
-    );
+  const len = raw.length;
+  if (len === 0) return "null";
+
+  // Fast path: bare JSON string literal (common for assertion/claim evidence).
+  if (raw.charCodeAt(0) === 34 && raw.charCodeAt(len - 1) === 34 && len >= 2) {
+    let pos = 1;
+    let needsEscape = false;
+    let validBare = true;
+    while (pos < len) {
+      while (pos < len) {
+        const ch = raw.charCodeAt(pos);
+        if (ch < 128 && SAFE_RAW_CHAR[ch] === 1) pos++;
+        else break;
+      }
+      if (pos >= len) break;
+      const c = raw.charCodeAt(pos++);
+      if (c === 34) {
+        if (pos === len) {
+          return needsEscape
+            ? raw.replace(rawHtmlPattern, (ch) => rawHtmlEscapes[ch]!)
+            : raw;
+        }
+        validBare = false;
+        break;
+      }
+      if (c < 32) rawMarshalError("invalid control character in string");
+      if (c === 92) {
+        if (pos >= len) rawMarshalError("unexpected end of JSON input");
+        const esc = raw.charCodeAt(pos++);
+        if (esc === 117) {
+          if (
+            pos + 4 > len ||
+            !isHexCode(raw.charCodeAt(pos)) ||
+            !isHexCode(raw.charCodeAt(pos + 1)) ||
+            !isHexCode(raw.charCodeAt(pos + 2)) ||
+            !isHexCode(raw.charCodeAt(pos + 3))
+          )
+            rawMarshalError("invalid unicode escape");
+          pos += 4;
+        } else if (
+          esc !== 34 &&
+          esc !== 92 &&
+          esc !== 47 &&
+          esc !== 98 &&
+          esc !== 102 &&
+          esc !== 110 &&
+          esc !== 114 &&
+          esc !== 116
+        ) {
+          rawMarshalError("invalid escape sequence");
+        }
+      } else if (c === 60 || c === 62 || c === 38 || c === 8232 || c === 8233) {
+        needsEscape = true;
+      }
+    }
+    if (validBare) rawMarshalError("unexpected end of JSON input");
   }
-  let output = "";
-  let inString = false;
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw[i]!;
-    if (inString) {
-      if (c === "\\") {
-        output += c + raw[++i]!;
+
+  let pos = 0;
+  const parts: string[] = [];
+  let chunkStart = 0;
+  let dirty = false;
+
+  const flush = (end: number) => {
+    if (end > chunkStart) parts.push(raw.slice(chunkStart, end));
+  };
+
+  const skipWs = () => {
+    const start = pos;
+    while (pos < len) {
+      const c = raw.charCodeAt(pos);
+      if (c === 32 || c === 9 || c === 10 || c === 13) pos++;
+      else break;
+    }
+    if (pos > start) {
+      flush(start);
+      chunkStart = pos;
+      dirty = true;
+    }
+  };
+
+  const scanString = () => {
+    pos++;
+    while (pos < len) {
+      const c = raw.charCodeAt(pos++);
+      if (c === 34) return;
+      if (c < 32) rawMarshalError("invalid control character in string");
+      if (c === 92) {
+        if (pos >= len) rawMarshalError("unexpected end of JSON input");
+        const esc = raw.charCodeAt(pos++);
+        if (esc === 117) {
+          if (
+            pos + 4 > len ||
+            !isHexCode(raw.charCodeAt(pos)) ||
+            !isHexCode(raw.charCodeAt(pos + 1)) ||
+            !isHexCode(raw.charCodeAt(pos + 2)) ||
+            !isHexCode(raw.charCodeAt(pos + 3))
+          )
+            rawMarshalError("invalid unicode escape");
+          pos += 4;
+        } else if (
+          esc !== 34 &&
+          esc !== 92 &&
+          esc !== 47 &&
+          esc !== 98 &&
+          esc !== 102 &&
+          esc !== 110 &&
+          esc !== 114 &&
+          esc !== 116
+        ) {
+          rawMarshalError("invalid escape sequence");
+        }
+      } else if (c === 60 || c === 62 || c === 38 || c === 8232 || c === 8233) {
+        flush(pos - 1);
+        parts.push(
+          c === 60
+            ? "\\u003c"
+            : c === 62
+              ? "\\u003e"
+              : c === 38
+                ? "\\u0026"
+                : c === 8232
+                  ? "\\u2028"
+                  : "\\u2029",
+        );
+        chunkStart = pos;
+        dirty = true;
+      }
+    }
+    rawMarshalError("unexpected end of JSON input");
+  };
+
+  const scanNumber = () => {
+    if (raw.charCodeAt(pos) === 45) pos++;
+    if (pos >= len) rawMarshalError("unexpected end of JSON input");
+    const first = raw.charCodeAt(pos);
+    if (first === 48) {
+      pos++;
+    } else if (first >= 49 && first <= 57) {
+      pos++;
+      while (pos < len) {
+        const d = raw.charCodeAt(pos);
+        if (d >= 48 && d <= 57) pos++;
+        else break;
+      }
+    } else {
+      rawMarshalError("invalid number");
+    }
+    if (pos < len && raw.charCodeAt(pos) === 46) {
+      pos++;
+      const d0 = pos < len ? raw.charCodeAt(pos) : -1;
+      if (d0 < 48 || d0 > 57) rawMarshalError("invalid number");
+      pos++;
+      while (pos < len) {
+        const d = raw.charCodeAt(pos);
+        if (d >= 48 && d <= 57) pos++;
+        else break;
+      }
+    }
+    if (pos < len) {
+      const e = raw.charCodeAt(pos);
+      if (e === 101 || e === 69) {
+        pos++;
+        if (pos < len) {
+          const sign = raw.charCodeAt(pos);
+          if (sign === 43 || sign === 45) pos++;
+        }
+        const d0 = pos < len ? raw.charCodeAt(pos) : -1;
+        if (d0 < 48 || d0 > 57) rawMarshalError("invalid number");
+        pos++;
+        while (pos < len) {
+          const d = raw.charCodeAt(pos);
+          if (d >= 48 && d <= 57) pos++;
+          else break;
+        }
+      }
+    }
+  };
+
+  // Iterative state machine matching RFC 8259 JSON syntax.
+  // Stack entries: 0 = object first, 1 = object comma/end, 2 = array first, 3 = array comma/end.
+  const stack: number[] = [];
+
+  const scanValue = () => {
+    skipWs();
+    if (pos >= len) rawMarshalError("unexpected end of JSON input");
+    const c = raw.charCodeAt(pos);
+    if (c === 34) {
+      scanString();
+    } else if (c === 123) {
+      pos++;
+      stack.push(0);
+    } else if (c === 91) {
+      pos++;
+      stack.push(2);
+    } else if (c === 116) {
+      if (
+        raw.charCodeAt(pos + 1) !== 114 ||
+        raw.charCodeAt(pos + 2) !== 117 ||
+        raw.charCodeAt(pos + 3) !== 101
+      )
+        rawMarshalError("invalid literal");
+      pos += 4;
+    } else if (c === 102) {
+      if (
+        raw.charCodeAt(pos + 1) !== 97 ||
+        raw.charCodeAt(pos + 2) !== 108 ||
+        raw.charCodeAt(pos + 3) !== 115 ||
+        raw.charCodeAt(pos + 4) !== 101
+      )
+        rawMarshalError("invalid literal");
+      pos += 5;
+    } else if (c === 110) {
+      if (
+        raw.charCodeAt(pos + 1) !== 117 ||
+        raw.charCodeAt(pos + 2) !== 108 ||
+        raw.charCodeAt(pos + 3) !== 108
+      )
+        rawMarshalError("invalid literal");
+      pos += 4;
+    } else if (c === 45 || (c >= 48 && c <= 57)) {
+      scanNumber();
+    } else {
+      rawMarshalError("unexpected token");
+    }
+  };
+
+  scanValue();
+  while (stack.length > 0) {
+    skipWs();
+    if (pos >= len) rawMarshalError("unexpected end of JSON input");
+    const topIdx = stack.length - 1;
+    const state = stack[topIdx]!;
+    const c = raw.charCodeAt(pos);
+    if (state === 0) {
+      if (c === 125) {
+        pos++;
+        stack.pop();
         continue;
       }
-      if (c === '"') inString = false;
-      if (
-        c === "<" ||
-        c === ">" ||
-        c === "&" ||
-        c === "\u2028" ||
-        c === "\u2029"
-      )
-        output += `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
-      else output += c;
-      continue;
+      if (c !== 34) rawMarshalError("expected object key");
+      scanString();
+      skipWs();
+      if (pos >= len || raw.charCodeAt(pos) !== 58)
+        rawMarshalError("expected colon");
+      pos++;
+      stack[topIdx] = 1;
+      scanValue();
+    } else if (state === 1) {
+      if (c === 125) {
+        pos++;
+        stack.pop();
+        continue;
+      }
+      if (c !== 44) rawMarshalError("expected comma or }");
+      pos++;
+      skipWs();
+      if (pos >= len || raw.charCodeAt(pos) !== 34)
+        rawMarshalError("expected object key");
+      scanString();
+      skipWs();
+      if (pos >= len || raw.charCodeAt(pos) !== 58)
+        rawMarshalError("expected colon");
+      pos++;
+      scanValue();
+    } else if (state === 2) {
+      if (c === 93) {
+        pos++;
+        stack.pop();
+        continue;
+      }
+      stack[topIdx] = 3;
+      scanValue();
+    } else {
+      if (c === 93) {
+        pos++;
+        stack.pop();
+        continue;
+      }
+      if (c !== 44) rawMarshalError("expected comma or ]");
+      pos++;
+      scanValue();
     }
-    if (c === '"') inString = true;
-    if (c !== " " && c !== "\t" && c !== "\r" && c !== "\n") output += c;
   }
-  return output;
+  skipWs();
+  if (pos !== len) rawMarshalError("unexpected trailing token");
+  if (!dirty) return raw;
+  flush(len);
+  return parts.join("");
 }
 
 /**
@@ -408,21 +701,48 @@ export function indentedScorecard(card: ScorecardWireInput): string {
 /** Fit a newly measured card before publication so aggregation sees exactly what was retained. */
 export function fitObservedUsage(card: Scorecard): Scorecard {
   if (card.observedUsage === undefined) return card;
-  const bytes = Buffer.byteLength(`${indentedScorecard(card)}\n`, "utf8");
-  if (bytes <= MaxNormalizedScorecardBytes) return card;
+  const full = indentedScorecard(card);
+  const fullBytes = Buffer.byteLength(full, "utf8") + 1;
+  if (fullBytes <= MaxNormalizedScorecardBytes) return card;
 
+  // Removing top-level tokens and observed_usage never affects surrounding
+  // fields or indentation depth (mandatory fields always follow them).
+  let removed = 0;
+  if (card.tokens !== null) {
+    removed += Buffer.byteLength(
+      `  "tokens": ${marshal(int64(card.tokens))},\n`,
+      "utf8",
+    );
+  }
+  const usageIndented = indentJson(compactUsage(card.observedUsage)).replaceAll(
+    "\n",
+    "\n  ",
+  );
+  removed += Buffer.byteLength(
+    `  "observed_usage": ${usageIndented},\n`,
+    "utf8",
+  );
+  const baseBytes = fullBytes - removed;
+  if (baseBytes > MaxNormalizedScorecardBytes) {
+    throw new Error(
+      `serialize scorecard: ${baseBytes} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
+    );
+  }
   const { observedUsage: _observedUsage, ...base } = card;
   base.tokens = null;
-  marshalNormalizedScorecard(base);
   return base;
 }
 
 /** Serializes a validated scorecard in its retained byte format. */
 export function marshalNormalizedScorecard(card: Scorecard): Buffer {
-  const data = Buffer.from(`${indentedScorecard(card)}\n`, "utf8");
-  if (data.length > MaxNormalizedScorecardBytes)
+  const body = indentedScorecard(card);
+  const byteLen = Buffer.byteLength(body, "utf8") + 1;
+  if (byteLen > MaxNormalizedScorecardBytes)
     throw new Error(
-      `serialize scorecard: ${data.length} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
+      `serialize scorecard: ${byteLen} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
     );
+  const data = Buffer.allocUnsafe(byteLen);
+  data.write(body, 0, "utf8");
+  data[byteLen - 1] = 10;
   return data;
 }

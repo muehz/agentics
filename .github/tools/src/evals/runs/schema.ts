@@ -1,10 +1,4 @@
-import {
-  entriesInSourceOrder,
-  isJSONNumber,
-  parseStrict,
-  rejectDuplicateProperties,
-  type JSONValue,
-} from "../encoding/json-read.ts";
+import { parseStrictSpanned, type StrictNode } from "../encoding/json-read.ts";
 import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
 import type { ConfigurationProvider } from "./manifest.ts";
 
@@ -57,18 +51,20 @@ export interface CycleRecord {
   startedAt: string;
 }
 
-type Node = JSONValue;
-type JsonObject = { [key: string]: JSONValue };
+type Node = StrictNode;
+type JsonObject = Extract<StrictNode, { kind: "object" }>;
 
-function kindOf(node: Node): string {
-  if (node === null) return "null";
-  if (typeof node === "boolean") return "bool";
-  if (typeof node === "string") return "string";
-  if (isJSONNumber(node)) return "number";
-  return Array.isArray(node) ? "array" : "object";
+interface TagTable<T extends string> {
+  readonly exact: ReadonlySet<T>;
+  readonly folded: ReadonlyMap<string, T>;
 }
 
-const isObject = (node: Node): node is JsonObject => kindOf(node) === "object";
+function compileTags<T extends string>(tags: readonly T[]): TagTable<T> {
+  const exact = new Set<T>(tags);
+  const folded = new Map<string, T>();
+  for (const tag of tags) folded.set(simpleFoldKey(tag), tag);
+  return { exact, folded };
+}
 
 function typeError(value: string, type: string, path: string): Error {
   if (path === "")
@@ -86,21 +82,19 @@ function typeError(value: string, type: string, path: string): Error {
 const unknownField = (name: string) =>
   new Error(`json: unknown field ${quoteDiagnostic(name)}`);
 
-/** Matches a JSON name to a field tag exactly or by simple case folding. */
-function fieldTag(tags: readonly string[], name: string): string | undefined {
-  const folded = simpleFoldKey(name);
-  return tags.find((tag) => tag === name || simpleFoldKey(tag) === folded);
-}
-
 /** Walks an object's members in encoded order, so the first error in the document wins. */
-function members(
+function members<T extends string>(
   node: JsonObject,
-  tags: readonly string[],
+  table: TagTable<T>,
   path: string,
-  apply: (tag: string, value: Node, path: string) => void,
+  apply: (tag: T, value: Node, path: string) => void,
 ): void {
-  for (const [name, value] of entriesInSourceOrder(node)) {
-    const tag = fieldTag(tags, name);
+  const entries = node.entries;
+  for (let i = 0; i < entries.length; i++) {
+    const [name, value] = entries[i]!;
+    const tag = table.exact.has(name as T)
+      ? (name as T)
+      : table.folded.get(simpleFoldKey(name));
     if (tag === undefined) throw unknownField(name);
     apply(tag, value, path === "" ? name : `${path}.${name}`);
   }
@@ -108,22 +102,23 @@ function members(
 
 /** A null value leaves a string field as it was. */
 function stringField(node: Node, current: string, path: string): string {
-  if (node === null) return current;
-  if (typeof node === "string") return node;
-  throw typeError(kindOf(node), "string", path);
+  if (node.kind === "null") return current;
+  if (node.kind === "string") return node.value;
+  throw typeError(node.kind, "string", path);
 }
 
 /** A null value clears a pointer field. */
 function nullableString(node: Node, path: string): string | null {
-  if (node === null || typeof node === "string") return node;
-  throw typeError(kindOf(node), "string", path);
+  if (node.kind === "null") return null;
+  if (node.kind === "string") return node.value;
+  throw typeError(node.kind, "string", path);
 }
 
 const int64Pattern = /^-?(?:0|[1-9][0-9]*)$/;
 
 function intField(node: Node, current: bigint, path: string): bigint {
-  if (node === null) return current;
-  if (!isJSONNumber(node)) throw typeError(kindOf(node), "int", path);
+  if (node.kind === "null") return current;
+  if (node.kind !== "number") throw typeError(node.kind, "int", path);
   const value = int64Pattern.test(node.text) ? BigInt(node.text) : null;
   if (value === null || value < -(1n << 63n) || value >= 1n << 63n)
     throw typeError(`number ${node.text}`, "int", path);
@@ -131,16 +126,21 @@ function intField(node: Node, current: bigint, path: string): bigint {
 }
 
 function sourceValue(node: Node, path: string): CycleSourceValue {
-  if (node === null || typeof node === "boolean" || typeof node === "string")
-    return node;
-  if (isJSONNumber(node)) {
+  if (node.kind === "null") return null;
+  if (node.kind === "bool" || node.kind === "string") return node.value;
+  if (node.kind === "number") {
     const value = Number(node.text);
     if (!Number.isFinite(value))
       throw typeError(`number ${node.text}`, "float64", path);
     return value;
   }
-  if (Array.isArray(node))
-    return node.map((item, index) => sourceValue(item, `${path}.${index}`));
+  if (node.kind === "array") {
+    const items = node.items;
+    const out: CycleSourceValue[] = [];
+    for (let i = 0; i < items.length; i++)
+      out.push(sourceValue(items[i]!, `${path}.${i}`));
+    return out;
+  }
   return sourceObject(node, path);
 }
 
@@ -149,14 +149,22 @@ function sourceObject(
   path: string,
 ): { [key: string]: CycleSourceValue } {
   const result: { [key: string]: CycleSourceValue } = {};
-  for (const [key, value] of entriesInSourceOrder(node))
-    // A key such as __proto__ must stay an own data property.
-    Object.defineProperty(result, key, {
-      value: sourceValue(value, `${path}.${key}`),
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
+  const entries = node.entries;
+  for (let i = 0; i < entries.length; i++) {
+    const [key, value] = entries[i]!;
+    const decoded = sourceValue(value, `${path}.${key}`);
+    if (key === "__proto__") {
+      // A key such as __proto__ must stay an own data property.
+      Object.defineProperty(result, key, {
+        value: decoded,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    } else {
+      result[key] = decoded;
+    }
+  }
   return result;
 }
 
@@ -166,62 +174,57 @@ function list<T>(
   sliceType: string,
   element: (item: Node, path: string) => T,
 ): T[] | null {
-  if (node === null) return null;
-  if (!Array.isArray(node)) throw typeError(kindOf(node), sliceType, path);
-  return node.map((item, index) => element(item, `${path}.${index}`));
+  if (node.kind === "null") return null;
+  if (node.kind !== "array") throw typeError(node.kind, sliceType, path);
+  const items = node.items;
+  const out: T[] = [];
+  for (let i = 0; i < items.length; i++)
+    out.push(element(items[i]!, `${path}.${i}`));
+  return out;
 }
+
+const providerTags = compileTags([
+  "name",
+  "requested_model",
+  "grader_provider",
+  "grader_model",
+  "effort",
+  "grader_effort",
+] as const);
 
 function provider(node: Node, path: string): ConfigurationProvider {
   const result: ConfigurationProvider = { name: "", requestedModel: "" };
-  if (node === null) return result;
-  if (!isObject(node))
-    throw typeError(kindOf(node), "runs.ConfigurationProvider", path);
-  members(
-    node,
-    [
-      "name",
-      "requested_model",
-      "grader_provider",
-      "grader_model",
-      "effort",
-      "grader_effort",
-    ],
-    path,
-    (tag, value, field) => {
-      if (tag === "name") result.name = stringField(value, result.name, field);
-      else if (tag === "requested_model")
-        result.requestedModel = stringField(
-          value,
-          result.requestedModel,
-          field,
-        );
-      else if (tag === "grader_provider")
-        result.graderProvider = stringField(value, "", field);
-      else if (tag === "grader_model") {
-        const grader = stringField(value, result.graderModel ?? "", field);
-        if (grader !== "") result.graderModel = grader;
-      } else if (tag === "effort") {
-        const effort = stringField(value, result.effort ?? "", field);
-        if (effort !== "") result.effort = effort;
-      } else {
-        const graderEffort = stringField(
-          value,
-          result.graderEffort ?? "",
-          field,
-        );
-        if (graderEffort !== "") result.graderEffort = graderEffort;
-      }
-    },
-  );
+  if (node.kind === "null") return result;
+  if (node.kind !== "object")
+    throw typeError(node.kind, "runs.ConfigurationProvider", path);
+  members(node, providerTags, path, (tag, value, field) => {
+    if (tag === "name") result.name = stringField(value, result.name, field);
+    else if (tag === "requested_model")
+      result.requestedModel = stringField(value, result.requestedModel, field);
+    else if (tag === "grader_provider")
+      result.graderProvider = stringField(value, "", field);
+    else if (tag === "grader_model") {
+      const grader = stringField(value, result.graderModel ?? "", field);
+      if (grader !== "") result.graderModel = grader;
+    } else if (tag === "effort") {
+      const effort = stringField(value, result.effort ?? "", field);
+      if (effort !== "") result.effort = effort;
+    } else {
+      const graderEffort = stringField(value, result.graderEffort ?? "", field);
+      if (graderEffort !== "") result.graderEffort = graderEffort;
+    }
+  });
   return result;
 }
 
+const controlTags = compileTags(["configuration", "digest"] as const);
+
 function control(node: Node, path: string): CycleControlRecord | null {
-  if (node === null) return null;
-  if (!isObject(node))
-    throw typeError(kindOf(node), "runs.CycleControlRecord", path);
+  if (node.kind === "null") return null;
+  if (node.kind !== "object")
+    throw typeError(node.kind, "runs.CycleControlRecord", path);
   const result: CycleControlRecord = { configuration: "", digest: null };
-  members(node, ["configuration", "digest"], path, (tag, value, field) => {
+  members(node, controlTags, path, (tag, value, field) => {
     if (tag === "configuration")
       result.configuration = stringField(value, result.configuration, field);
     else result.digest = nullableString(value, field);
@@ -230,12 +233,12 @@ function control(node: Node, path: string): CycleControlRecord | null {
 }
 
 function boolField(node: Node, current: boolean, path: string): boolean {
-  if (node === null) return current;
-  if (typeof node === "boolean") return node;
-  throw typeError(kindOf(node), "bool", path);
+  if (node.kind === "null") return current;
+  if (node.kind === "bool") return node.value;
+  throw typeError(node.kind, "bool", path);
 }
 
-const recordTags = [
+const recordTags = compileTags([
   "version",
   "kind",
   "name",
@@ -248,7 +251,7 @@ const recordTags = [
   "providers",
   "scenarios",
   "started_at",
-] as const;
+] as const);
 
 /**
  * Strictly decodes a version 1 cycle record. Duplicate properties, trailing
@@ -256,11 +259,9 @@ const recordTags = [
  * unknown-field or type error in the document wins. The version is judged last. Readers validate identities separately.
  */
 export function decodeCycleRecord(data: Uint8Array): CycleRecord {
-  const duplicate = rejectDuplicateProperties(data);
-  if (duplicate !== null) throw new Error(duplicate);
-  // The pass above owns the case-folded duplicate and syntax diagnostics; this
-  // parse of input it accepted only builds the tree.
-  const root = parseStrict(data, { foldCase: false });
+  // Single pass: top-level folds struct keys while control/providers/source
+  // are outside structChildren and use exact-key matching automatically.
+  const { root } = parseStrictSpanned(data, { foldCase: true });
   const record: CycleRecord = {
     version: 0n,
     kind: "",
@@ -273,11 +274,11 @@ export function decodeCycleRecord(data: Uint8Array): CycleRecord {
     scenarios: null,
     startedAt: "",
   };
-  if (root !== null && !isObject(root))
-    throw typeError(kindOf(root), "runs.CycleRecord", "");
-  if (root !== null)
+  if (root.kind !== "null" && root.kind !== "object")
+    throw typeError(root.kind, "runs.CycleRecord", "");
+  if (root.kind === "object")
     members(root, recordTags, "", (tag, value, path) => {
-      switch (tag as (typeof recordTags)[number]) {
+      switch (tag) {
         case "version":
           record.version = intField(value, record.version, path);
           break;
@@ -294,9 +295,10 @@ export function decodeCycleRecord(data: Uint8Array): CycleRecord {
           record.digest = nullableString(value, path);
           break;
         case "source":
-          if (value !== null && !isObject(value))
-            throw typeError(kindOf(value), "map[string]interface {}", path);
-          record.source = value === null ? null : sourceObject(value, path);
+          if (value.kind !== "null" && value.kind !== "object")
+            throw typeError(value.kind, "map[string]interface {}", path);
+          record.source =
+            value.kind === "null" ? null : sourceObject(value, path);
           break;
         case "control":
           record.control = control(value, path);
