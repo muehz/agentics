@@ -119,6 +119,9 @@ export async function loadAggregateLeaf(
   return { leaf, errors, error };
 }
 
+/** Caps simultaneously open scenario sub-roots in manifest/rooted mode. */
+const maxOpenScenarioSubRoots = 16;
+
 /**
  * Reads each expected cell and retains safe partial evidence alongside joined
  * read errors. Without a run root, each scenario directory is opened as its
@@ -182,12 +185,24 @@ export async function collectAggregateLeaf(
       }),
     );
   }
-  // Open at most one sub-root per scenario (shared across all providers) in
-  // manifest/rooted mode; legacy `root === null` opens per card as before.
+  // Cache scenario sub-roots across providers up to a bounded handle budget so
+  // large retained runs cannot exhaust file descriptors. Card processing below
+  // is sequential, so evicted idle roots can be closed before opening new ones.
+  // Legacy `root === null` opens per card as before.
   const scenarioSubRoots = new Map<string, { raw: Root; cached: Root }>();
   const getScenarioSubRoot = async (scenario: string): Promise<Root> => {
     const existing = scenarioSubRoots.get(scenario);
-    if (existing !== undefined) return existing.cached;
+    if (existing !== undefined) {
+      scenarioSubRoots.delete(scenario);
+      scenarioSubRoots.set(scenario, existing);
+      return existing.cached;
+    }
+    while (scenarioSubRoots.size >= maxOpenScenarioSubRoots) {
+      const oldestKey = scenarioSubRoots.keys().next().value!;
+      const oldest = scenarioSubRoots.get(oldestKey)!;
+      scenarioSubRoots.delete(oldestKey);
+      await closeQuietly(oldest.raw);
+    }
     const raw = await openSubRoot(cachedRoot!, slashJoin(rel, scenario));
     const cached = cachedReadRoot(raw);
     scenarioSubRoots.set(scenario, { raw, cached });
@@ -404,6 +419,7 @@ export async function collectAggregateLeaf(
     }
   } finally {
     for (const { raw } of scenarioSubRoots.values()) await closeQuietly(raw);
+    scenarioSubRoots.clear();
   }
   const error =
     readErrors.length === 0

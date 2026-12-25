@@ -820,6 +820,94 @@ describe("manifest mode", () => {
         assert.equal(opens.get(happy(name)), 1, name);
     });
   });
+
+  test("negative: bounded scenario sub-root cache closes evicted roots before opening new ones", async () => {
+    const scenarios = Array.from({ length: 24 }, (_, i) => `s${i}`);
+    const providers = ["codex", "claude"];
+    const tree: Tree = {};
+    for (const s of scenarios) {
+      tree[`${s}/codex.scorecard.json`] = card({ scenario: s });
+      tree[`${s}/claude.scorecard.json`] = card({
+        scenario: s,
+        provider: "claude",
+        requestedModel: "claude-model",
+      });
+    }
+
+    const runTracked = async (
+      scenarioList: string[],
+      options: { maxHandles: number; failFirstClose?: boolean },
+    ) => {
+      let activeOpen = 0;
+      let peakOpen = 0;
+      let totalOpened = 0;
+      let totalClosed = 0;
+      let closedCount = 0;
+      const wrap = (inner: Root): Root => ({
+        open: (name, flags) => inner.open(name, flags),
+        lstat: (name) => inner.lstat(name),
+        stat: (name) => inner.stat(name),
+        readDir: (name, opts) => inner.readDir(name, opts),
+        readlink: (name) => inner.readlink(name),
+        openRoot: async (name) => {
+          if (activeOpen >= options.maxHandles) {
+            throw new Error(
+              `EMFILE: open sub-root limit ${options.maxHandles} exceeded for ${name}`,
+            );
+          }
+          const sub = await openSubRoot(inner, name.replaceAll("\\", "/"));
+          activeOpen++;
+          totalOpened++;
+          if (activeOpen > peakOpen) peakOpen = activeOpen;
+          let closed = false;
+          return {
+            ...sub,
+            close: async () => {
+              if (closed) return;
+              closed = true;
+              activeOpen--;
+              totalClosed++;
+              closedCount++;
+              await sub.close();
+              if (options.failFirstClose && closedCount === 1) {
+                throw new Error("simulated close error");
+              }
+            },
+          };
+        },
+        close: () => inner.close(),
+      });
+      const result = await manifest(tree, scenarioList, { providers, wrap });
+      return { result, activeOpen, peakOpen, totalOpened, totalClosed };
+    };
+
+    // Under a strict 16-handle limit, all 24 scenarios x 2 providers succeed
+    // because idle roots are evicted and closed before opening new ones, even
+    // when an evicted handle's close() rejects.
+    const bounded = await runTracked(scenarios, {
+      maxHandles: 16,
+      failFirstClose: true,
+    });
+    assert.equal(bounded.result.error, null);
+    assert.equal(bounded.result.leaf.Lanes[0]!.N, 24);
+    assert.equal(bounded.result.leaf.Lanes[1]!.N, 24);
+    assert.equal(bounded.result.leaf.Lanes[0]!.Diagnostics, null);
+    assert.equal(bounded.result.leaf.Lanes[1]!.Diagnostics, null);
+    assert.equal(bounded.peakOpen, 16);
+    assert.equal(bounded.activeOpen, 0);
+    assert.equal(bounded.totalClosed, bounded.totalOpened);
+    assert.ok(bounded.totalOpened > 24);
+
+    // Within the bound, each scenario sub-root is opened once and reused across providers.
+    const reused = await runTracked(scenarios.slice(0, 4), { maxHandles: 16 });
+    assert.equal(reused.result.error, null);
+    assert.equal(reused.result.leaf.Lanes[0]!.N, 4);
+    assert.equal(reused.result.leaf.Lanes[1]!.N, 4);
+    assert.equal(reused.totalOpened, 4);
+    assert.equal(reused.peakOpen, 4);
+    assert.equal(reused.totalClosed, 4);
+    assert.equal(reused.activeOpen, 0);
+  });
 });
 
 describe("card root view", () => {
