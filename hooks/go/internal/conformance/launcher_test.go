@@ -521,12 +521,12 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 			installLauncherEntry(t, root, surface)
 			installLauncherStub(t, root, stub)
 			name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
-			if surface == "exe" {
-				// agx.exe verifies local preseed and cache entries directly before
-				// invoking run-hook.cmd --provision-only. Mismatching SHA256SUMS
-				// forces the fallback resolver path while keeping hooks/bin/<name>
-				// in place so the "valid" case still exercises physical-path
-				// identity matching against the installed binary.
+			if surface == "exe" || surface == "sh" {
+				// Both bin/agx.exe and bin/agx verify local preseed and cache entries
+				// directly before invoking run-hook.cmd --provision-only. Mismatching
+				// SHA256SUMS forces the fallback resolver path while keeping
+				// hooks/bin/<name> in place so the "valid" case still exercises
+				// installed-binary path validation.
 				writeRel(t, root, "hooks/SHA256SUMS", fmt.Sprintf("%s  bin/%s\n", strings.Repeat("0", 64), name))
 			}
 			// The real resolver prints the physical path: the POSIX dispatcher prints pwd -P even when TMPDIR names
@@ -803,6 +803,266 @@ func TestLauncherExeFastPath(t *testing.T) {
 			got := runLauncher(t, cmd)
 			if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "unsafe runtime cache directory") {
 				t.Fatalf("junction cache %s: %+v", component, got)
+			}
+		})
+	}
+}
+
+// TestLauncherShFastPath verifies that POSIX bin/agx resolves verified preseed
+// and user-cache binaries directly without invoking run-hook.cmd, while failing
+// closed on tampered entries, symlinks, malformed metadata, and shadow PATH
+// binaries across both /bin/sh and /bin/dash (when present).
+func TestLauncherShFastPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX direct fast path runs on Unix; Windows uses bin/agx.exe or cmd.exe")
+	}
+	stub := launcherStub(t)
+	script := launcherScript(t)
+	name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
+	digest := fmt.Sprintf("%x", sha256.Sum256(stub))
+
+	interpreters := []string{"/bin/sh"}
+	if dash, err := exec.LookPath("dash"); err == nil {
+		interpreters = append(interpreters, dash)
+	}
+
+	cacheEnvFor := func(cacheHome string) (cacheDir string, env []string) {
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(cacheHome, "Library", "Caches"), []string{"HOME=" + cacheHome}
+		}
+		return cacheHome, []string{"XDG_CACHE_HOME=" + cacheHome, "HOME=" + cacheHome}
+	}
+
+	setupRoot := func(t *testing.T, stubRunHook bool) (root, cacheDir string, cacheEnv []string) {
+		t.Helper()
+		root = launcherTree(t, script)
+		installLauncherStub(t, root, stub)
+		if stubRunHook {
+			writeRel(t, root, "hooks/run-hook.cmd", "#!/bin/sh\nexit 99\n")
+		}
+		cacheDir, cacheEnv = cacheEnvFor(t.TempDir())
+		return root, cacheDir, cacheEnv
+	}
+
+	seedCache := func(t *testing.T, cacheDir string, body []byte) string {
+		t.Helper()
+		dest := filepath.Join(cacheDir, "agentics", "1.2.3", digest, name)
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, body, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dest
+	}
+
+	runWith := func(t *testing.T, interp, root string, extraEnv ...string) launcherResult {
+		t.Helper()
+		cmd := exec.Command(interp, append([]string{filepath.Join(root, "bin", "agx")}, launcherArgs...)...)
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(launcherEnv(name), extraEnv...)
+		return runLauncher(t, cmd)
+	}
+
+	for _, interp := range interpreters {
+		tag := filepath.Base(interp)
+		t.Run(tag+"/preseed hit skips run-hook.cmd", func(t *testing.T) {
+			root, _, cacheEnv := setupRoot(t, true)
+			got := runWith(t, interp, root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			assertLauncherArgv(t, got)
+		})
+
+		t.Run(tag+"/user cache hit skips run-hook.cmd", func(t *testing.T) {
+			root, cacheDir, cacheEnv := setupRoot(t, true)
+			if err := os.Remove(filepath.Join(root, "hooks", "bin", name)); err != nil {
+				t.Fatal(err)
+			}
+			seedCache(t, cacheDir, stub)
+			got := runWith(t, interp, root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			assertLauncherArgv(t, got)
+		})
+
+		t.Run(tag+"/tampered preseed uses verified cache without run-hook.cmd", func(t *testing.T) {
+			root, cacheDir, cacheEnv := setupRoot(t, true)
+			if err := os.WriteFile(filepath.Join(root, "hooks", "bin", name), []byte("tampered"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			seedCache(t, cacheDir, stub)
+			got := runWith(t, interp, root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			assertLauncherArgv(t, got)
+		})
+
+		t.Run(tag+"/tampered preseed without cache fails closed", func(t *testing.T) {
+			root, _, cacheEnv := setupRoot(t, true)
+			if err := os.WriteFile(filepath.Join(root, "hooks", "bin", name), []byte("tampered"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			got := runWith(t, interp, root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+				t.Fatalf("tampered preseed without cache: %+v", got)
+			}
+		})
+	}
+
+	t.Run("openssl fast path without sha256sum skips run-hook.cmd and shasum", func(t *testing.T) {
+		opensslPath, err := exec.LookPath("openssl")
+		if err != nil {
+			t.Skip("openssl unavailable on this host")
+		}
+		root, _, cacheEnv := setupRoot(t, true)
+		bin := t.TempDir()
+		if err := os.Symlink(opensslPath, filepath.Join(bin, "openssl")); err != nil {
+			t.Fatal(err)
+		}
+		shasumMarker := filepath.Join(bin, "shasum-called")
+		if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_SHASUM_MARKER\"\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "PATH="+bin, "AGX_NO_FETCH=1", "AGX_TEST_SHASUM_MARKER="+shasumMarker)...)
+		assertLauncherArgv(t, got)
+		if _, err := os.Stat(shasumMarker); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("bin/agx called shasum when openssl was available: %v", err)
+		}
+	})
+
+	t.Run("shadow verification tools on PATH are never executed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, true)
+		shadow := t.TempDir()
+		marker := filepath.Join(shadow, "shadow-called")
+		for _, tool := range []string{"sha256sum", "openssl", "shasum", "od", "uname"} {
+			if err := os.WriteFile(filepath.Join(shadow, tool), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_SHADOW_MARKER\"\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "PATH="+shadow+":"+os.Getenv("PATH"), "AGX_NO_FETCH=1", "AGX_TEST_SHADOW_MARKER="+marker)...)
+		assertLauncherArgv(t, got)
+		if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("bin/agx executed shadow verification tool: %v", err)
+		}
+	})
+
+	t.Run("symlink on hooks/bin fails closed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, false)
+		binDir := filepath.Join(root, "hooks", "bin")
+		target := filepath.Join(t.TempDir(), "real-bin")
+		if err := os.Rename(binDir, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, binDir); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("symlink hooks/bin: %+v", got)
+		}
+	})
+
+	t.Run("symlink on hooks/bin/asset fails closed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, false)
+		asset := filepath.Join(root, "hooks", "bin", name)
+		target := filepath.Join(t.TempDir(), name)
+		if err := os.Rename(asset, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, asset); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("symlink hooks/bin/asset: %+v", got)
+		}
+	})
+
+	t.Run("symlink on .claude-plugin fails closed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, false)
+		metaDir := filepath.Join(root, ".claude-plugin")
+		target := filepath.Join(t.TempDir(), "real-meta")
+		if err := os.Rename(metaDir, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, metaDir); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("symlink .claude-plugin: %+v", got)
+		}
+	})
+
+	t.Run("symlink on SHA256SUMS fails closed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, false)
+		manifest := filepath.Join(root, "hooks", "SHA256SUMS")
+		target := filepath.Join(t.TempDir(), "SHA256SUMS")
+		if err := os.Rename(manifest, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, manifest); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("symlink SHA256SUMS: %+v", got)
+		}
+	})
+
+	t.Run("symlink on plugin.json fails closed", func(t *testing.T) {
+		root, _, cacheEnv := setupRoot(t, false)
+		meta := filepath.Join(root, ".claude-plugin", "plugin.json")
+		target := filepath.Join(t.TempDir(), "plugin.json")
+		if err := os.Rename(meta, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, meta); err != nil {
+			t.Fatal(err)
+		}
+		got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+		if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+			t.Fatalf("symlink plugin.json: %+v", got)
+		}
+	})
+
+	for _, component := range []string{"slug", "version", "digest", "asset"} {
+		t.Run("symlink on cache "+component+" fails closed", func(t *testing.T) {
+			root, cacheDir, cacheEnv := setupRoot(t, false)
+			if err := os.Remove(filepath.Join(root, "hooks", "bin", name)); err != nil {
+				t.Fatal(err)
+			}
+			cached := seedCache(t, cacheDir, stub)
+			alias := cached
+			for _, level := range []string{"asset", "digest", "version"} {
+				if component == level {
+					break
+				}
+				alias = filepath.Dir(alias)
+			}
+			target := filepath.Join(t.TempDir(), "real-cache")
+			if err := os.Rename(alias, target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, alias); err != nil {
+				t.Fatal(err)
+			}
+			got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+				t.Fatalf("symlink cache %s: %+v", component, got)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name, manifest, plugin string
+	}{
+		{"duplicate version in plugin.json", fmt.Sprintf("%s  bin/%s\n", digest, name), `{"version":"1.2.3","version":"4.5.6"}` + "\n"},
+		{"binary mode star in SHA256SUMS", fmt.Sprintf("%s *bin/%s\n", digest, name), `{"version":"1.2.3"}` + "\n"},
+		{"path traversal version in plugin.json", fmt.Sprintf("%s  bin/%s\n", digest, name), `{"version":"../../escape"}` + "\n"},
+	} {
+		t.Run("malformed "+tc.name+" fails closed", func(t *testing.T) {
+			root, _, cacheEnv := setupRoot(t, false)
+			writeRel(t, root, "hooks/SHA256SUMS", tc.manifest)
+			writeRel(t, root, ".claude-plugin/plugin.json", tc.plugin)
+			got := runWith(t, "/bin/sh", root, append(cacheEnv, "AGX_NO_FETCH=1")...)
+			if got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, "cannot provision runtime") {
+				t.Fatalf("%s: %+v", tc.name, got)
 			}
 		})
 	}

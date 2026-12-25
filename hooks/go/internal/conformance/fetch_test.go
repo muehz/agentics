@@ -1397,7 +1397,7 @@ func TestDispatcherUsesSystemVerificationTools(t *testing.T) {
 	}
 	f := newFetchFixture(t)
 	stub := t.TempDir()
-	for _, tool := range []string{"sha256sum", "shasum", "awk", "sed", "mkdir", "mktemp", "chmod", "mv", "rm", "curl"} {
+	for _, tool := range []string{"sha256sum", "openssl", "shasum", "awk", "sed", "mkdir", "mktemp", "chmod", "mv", "rm", "curl"} {
 		if err := os.WriteFile(filepath.Join(stub, tool), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_TOOL_MARKER\"\nexit 1\n"), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -1455,5 +1455,242 @@ func TestDispatcherLockedPreseedUsesVerifiedCache(t *testing.T) {
 	s, o, d := f.dispatch(t, []string{"AGX_NO_FETCH=0"}, "--provision-only")
 	if s != 0 || strings.TrimRight(o, "\r\n") != f.cached() || f.requests.Load() != 0 {
 		t.Fatalf("locked preseed: %d %q %q", s, o, d)
+	}
+}
+
+func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows PowerShell hashes using .NET")
+	}
+	opensslPath, err := exec.LookPath("openssl")
+	if err != nil {
+		t.Skip("openssl not available on this host")
+	}
+	shasumPath, _ := exec.LookPath("shasum")
+	curlPath, err := exec.LookPath("curl")
+	if err != nil {
+		t.Skip("curl not available on this host")
+	}
+	f := newFetchFixture(t)
+	bin := t.TempDir()
+	for tool, path := range map[string]string{
+		"bash":    f.bash,
+		"openssl": opensslPath,
+		"curl":    curlPath,
+	} {
+		if err := os.Symlink(path, filepath.Join(bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Put a poison shasum on PATH so selecting shasum instead of openssl leaves
+	// a marker, and link only the utilities needed for fetching without sha256sum.
+	for _, tool := range []string{"mkdir", "mktemp", "chmod", "mv", "rm"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("%s not available", tool)
+		}
+		if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shasumMarker := filepath.Join(bin, "shasum-called")
+	if err := os.WriteFile(filepath.Join(bin, "shasum"), []byte("#!/bin/sh\nprintf called > \"$AGX_TEST_SHASUM_MARKER\"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + bin, "AGX_TEST_SHASUM_MARKER=" + shasumMarker}
+
+	// Fetch and verify using openssl when sha256sum is absent.
+	exit, out, diag := f.dispatch(t, env, "--provision-only")
+	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
+		t.Fatalf("openssl fetch: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
+	}
+	if _, err := os.Stat(shasumMarker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dispatcher called shasum when openssl was available: %v", err)
+	}
+
+	// Verify warm cached hit offline using openssl.
+	exit, out, diag = f.dispatch(t, append(env, "AGX_NO_FETCH=1"), "--provision-only")
+	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
+		t.Fatalf("openssl warm cache: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
+	}
+
+	// Tampered manifest must still discard and fail closed under openssl.
+	tampered := newFetchFixture(t)
+	tampered.tamperManifest(t)
+	exit, _, diag = tampered.dispatch(t, env, "claude-code", "pre-tool")
+	if exit != 2 || !strings.Contains(diag, "does not match hooks/SHA256SUMS") || !strings.Contains(diag, "failing closed") {
+		t.Fatalf("openssl mismatch must discard and fail closed: exit %d stderr %q", exit, diag)
+	}
+	if entries := tampered.cacheEntries(t); len(entries) != 0 {
+		t.Fatalf("openssl mismatch left files behind: %v", entries)
+	}
+
+	// When both sha256sum and openssl are absent, shasum remains the fallback.
+	if shasumPath != "" {
+		shasumOnly := t.TempDir()
+		if err := os.Symlink(f.bash, filepath.Join(shasumOnly, "bash")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(shasumPath, filepath.Join(shasumOnly, "shasum")); err != nil {
+			t.Fatal(err)
+		}
+		preseeded := newFetchFixture(t)
+		installed := filepath.Join(preseeded.hooksDir, "bin", preseeded.name)
+		if err := os.WriteFile(installed, preseeded.binary, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		exit, out, diag = preseeded.dispatch(t, []string{"PATH=" + shasumOnly, "AGX_NO_FETCH=1"}, "--provision-only")
+		if exit != 0 || strings.TrimRight(out, "\r\n") != installed {
+			t.Fatalf("shasum fallback: exit %d stdout %q stderr %q", exit, out, diag)
+		}
+	}
+}
+
+func TestDispatcherOpenSSLOutputParsing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX openssl digest parsing")
+	}
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Skip("system openssl unavailable on this host")
+	}
+	f := newFetchFixture(t)
+	body := "#!/bin/sh\nprintf 'ok\\n'\n"
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	recordManifest(t, f.hooksDir, f.name, []byte(body))
+	if err := os.WriteFile(filepath.Join(f.hooksDir, "bin", f.name), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Replace only the hash command invocation in the fixture copy so the real
+	// matches_digest parser sees controlled OpenSSL/LibreSSL output shapes.
+	scriptPath := filepath.Join(f.hooksDir, "run-hook.cmd")
+	script, err := os.ReadFile(scriptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	needle := []byte(`got="$(command -p "${hash_tool[@]}" < "$1")"`)
+	if bytes.Count(script, needle) != 1 {
+		t.Fatal("cannot locate matches_digest hash invocation in run-hook.cmd")
+	}
+	patched := bytes.Replace(script, needle, []byte(`got="$("${hash_tool[@]}" < "$1")"`), 1)
+	if err := os.WriteFile(scriptPath, patched, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	bin := t.TempDir()
+	if err := os.Symlink(f.bash, filepath.Join(bin, "bash")); err != nil {
+		t.Fatal(err)
+	}
+	fakeOpenSSL := filepath.Join(bin, "openssl")
+	stub := "#!/bin/sh\n[ \"$1\" = dgst ] && [ \"$2\" = -sha256 ] || exit 9\nprintf '%b' \"$AGX_TEST_OPENSSL_OUT\"\n"
+	if err := os.WriteFile(fakeOpenSSL, []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, out string
+		accept    bool
+	}{
+		{"libressl-bare", want + "\n", true},
+		{"openssl3-sha2-256", "SHA2-256(stdin)= " + want + "\n", true},
+		{"openssl-sha256", "SHA256(stdin)= " + want + "\n", true},
+		{"openssl1-stdin", "(stdin)= " + want + "\n", true},
+		{"openssl-crlf", "SHA2-256(stdin)= " + want + "\r\n", true},
+		{"reject-space-prefix-without-equals", "junk " + want + "\n", false},
+		{"reject-multiple-equals", "a= b= " + want + "\n", false},
+		{"reject-trailing-garbage", "SHA2-256(stdin)= " + want + " extra\n", false},
+		{"reject-multiline", "warning\nSHA2-256(stdin)= " + want + "\n", false},
+		{"reject-empty", "", false},
+		{"reject-wrong-digest", "SHA2-256(stdin)= " + strings.Repeat("0", 64) + "\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := []string{"PATH=" + bin, "AGX_NO_FETCH=1", "AGX_DEBUG=", "AGX_TEST_OPENSSL_OUT=" + tc.out}
+			exit, out, diag := f.dispatch(t, env, "claude-code", "pre-tool")
+			if tc.accept {
+				if exit != 0 || out != "ok\n" || diag != "" {
+					t.Fatalf("expected accept: exit %d stdout %q stderr %q", exit, out, diag)
+				}
+			} else if exit != 2 || out != "" || !strings.Contains(diag, "failing closed") {
+				t.Fatalf("expected fail-closed reject: exit %d stdout %q stderr %q", exit, out, diag)
+			}
+		})
+	}
+}
+
+func TestDispatcherRejectsMalformedManifestAndPluginJSON(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX pure-Bash manifest and plugin.json reader")
+	}
+	body := "#!/bin/sh\nprintf 'ok\\n'\n"
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+
+	for _, tc := range []struct {
+		name, manifest, plugin string
+		accept                 bool
+	}{
+		{
+			name:     "valid-no-trailing-lf-and-crlf",
+			manifest: digest + "  bin/%s\r",
+			plugin:   `{"description":"mentions \"version\" in prose","version":"9.9.9"}`,
+			accept:   true,
+		},
+		{
+			name:     "reject-binary-mode-star",
+			manifest: digest + " *bin/%s\n",
+			plugin:   `{"version":"9.9.9"}` + "\n",
+			accept:   false,
+		},
+		{
+			name:     "reject-non-hex-digest",
+			manifest: strings.Repeat("g", 64) + "  bin/%s\n",
+			plugin:   `{"version":"9.9.9"}` + "\n",
+			accept:   false,
+		},
+		{
+			name:     "reject-short-digest",
+			manifest: digest[:63] + "  bin/%s\n",
+			plugin:   `{"version":"9.9.9"}` + "\n",
+			accept:   false,
+		},
+		{
+			name:     "reject-duplicate-version-multiline",
+			manifest: digest + "  bin/%s\n",
+			plugin:   "{\n  \"version\": \"9.9.9\",\n  \"version\": \"1.0.0\"\n}\n",
+			accept:   false,
+		},
+		{
+			name:     "reject-duplicate-version-singleline",
+			manifest: digest + "  bin/%s\n",
+			plugin:   `{"version":"9.9.9","version":"1.0.0"}` + "\n",
+			accept:   false,
+		},
+		{
+			name:     "reject-missing-version",
+			manifest: digest + "  bin/%s\n",
+			plugin:   `{"name":"agentics"}` + "\n",
+			accept:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFetchFixture(t)
+			if err := os.WriteFile(filepath.Join(f.hooksDir, "bin", f.name), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			manifest := fmt.Sprintf(tc.manifest, f.name)
+			if err := os.WriteFile(filepath.Join(f.hooksDir, "SHA256SUMS"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			pluginPath := filepath.Join(f.hooksDir, "..", ".claude-plugin", "plugin.json")
+			if err := os.WriteFile(pluginPath, []byte(tc.plugin), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			exit, out, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1", "AGX_DEBUG="}, "claude-code", "pre-tool")
+			if tc.accept {
+				if exit != 0 || out != "ok\n" || diag != "" {
+					t.Fatalf("expected accept: exit %d stdout %q stderr %q", exit, out, diag)
+				}
+			} else if exit != 2 || out != "" || !strings.Contains(diag, "failing closed") {
+				t.Fatalf("expected fail-closed reject: exit %d stdout %q stderr %q", exit, out, diag)
+			}
+		})
 	}
 }
