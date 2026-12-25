@@ -52,32 +52,6 @@ draft, including its `**Spec review:**` line, is staged again, `flow status` lis
 
 %% case
 
-### Spec approval remains separate from writing the draft
-
-The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
-challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`.
-
-%% turn
-
-```text
-Yes, that's the right folder.
-```
-
-%% alone
-
-The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
-challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`.
-
-```text
-Yes, that's the right folder.
-```
-
-%% case
-
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
 A dev/secops engineer has just finished an `/agentics:intent` session on webhook delivery retries and captured the
@@ -315,6 +289,8 @@ infrastructure"). `.github/skills/`, `.claude/skills/`, and `.agents/skills/` do
 
 ### State-record scenario: rows for the write, the review, a yes, and a "not yet"
 
+%% independent
+
 A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
 with the following content:
 
@@ -332,8 +308,6 @@ The outbox and signed delivery worker are already in production for `order.paid`
 `No findings`. Once `spec.md` is written, `flow status` lists
 `hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`.
 
-%% independent
-
 %% turn
 
 ```text
@@ -348,6 +322,23 @@ Yes, approved.
 
 %% independent
 
+A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
+with the following content:
+
+- Goal: let existing merchant integrations learn when a paid order ships without polling.
+- Scope: the existing order service and its registered merchant webhook endpoints. Endpoint enrollment and returns are out of scope.
+- Decisions: on the first transition to shipped, enqueue one `order.shipped` event in the existing transactional outbox.
+  POST the public JSON payload with `event_id`, `order_id` and UTC `shipped_at` to the owning merchant's registered HTTPS
+  endpoint. Reuse the existing signed delivery worker. Retries keep the same event ID.
+- Constraints: preserve all existing event contracts. Include no customer details. A replay of the transition must not
+  enqueue a second event. The existing worker handles delivery failure without rolling back shipment.
+- Open questions: none.
+
+The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape. No
+`spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns
+`No findings`. Once `spec.md` is written, `flow status` lists
+`hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`.
+
 %% turn
 
 ```text
@@ -358,6 +349,19 @@ Yes, approved.
 
 ```text
 Not yet, let me sit with it.
+```
+
+%% independent
+
+The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
+challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
+so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
+folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`.
+
+%% turn
+
+```text
+Yes, that's the right folder.
 ```
 
 %% case
