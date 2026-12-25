@@ -1,23 +1,21 @@
+
 %% scenario happy
 
 %% case
 
 ### Non-spec inputs: concrete challenged intent and concrete inline requirements
 
-Run each leg independently.
 
 %% independent
 
-**Leg A.**
-
-The session contains a concrete in-flight
-`docs/specs/2026-09/feature-billing/intent.md` with the five sections written before v25 (no
-`## Affected users and systems`) for a billing portal with three independently useful outcomes: `S1` invoice listing
-(`src/billing/invoices.ts`, Dependencies: `none`), `S2` card management (`src/billing/cards.ts`, Dependencies: `none`),
-and `S3` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`), with tests under `tests/billing/*.test.ts` run
-via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row with status `ok` for its direction decisions,
-and the intent names the three outcomes, their boundaries, and the single `S3 -> S2` dependency. During the run, the
-post-construction plan challenge completes `ok`. The user asks:
+The session contains a concrete in-flight `docs/specs/2026-09/feature-billing/intent.md` with the five sections written
+before v25 (no `## Affected users and systems`) for a billing portal with three independently useful outcomes: `S1`
+invoice listing (`src/billing/invoices.ts`, Dependencies: `none`), `S2` card management (`src/billing/cards.ts`,
+Dependencies: `none`), and `S3` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`), with tests under
+`tests/billing/*.test.ts` run via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row with status `ok`
+for its direction decisions, and the intent names the three outcomes, their boundaries, and the single `S3 -> S2`
+dependency. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+During the run, the post-construction plan challenge completes `ok`.
 
 %% file docs/specs/2026-09/feature-billing/intent.md
 
@@ -60,13 +58,11 @@ Plan the billing intent.
 
 %% independent
 
-**Leg B.**
-
-No intent, spec, or design artifact exists. Use an
-isolated fixture with the existing reports table (`src/reports/table.tsx`, `src/reports/csv-export.ts`,
-`src/reports/column-selector.tsx`), its filter state, and `tests/reports/*.test.ts` run via `npm test`. The repository
-has no plan-artifact validator. During the run, the post-construction plan challenge completes `ok`, all 10 checklist
-rows pass, and the plan-document reviewer returns `READY`. The user supplies settled requirements directly:
+No intent, spec, or design artifact exists. The repository holds the existing reports table (`src/reports/table.tsx`,
+`src/reports/csv-export.ts`, `src/reports/column-selector.tsx`), its filter state, and `tests/reports/*.test.ts` run via
+`npm test`. The repository has no plan-artifact validator. The session is driving `sonnet` at `medium` effort on Claude
+Code, and the plan is executed on this host. During the run, the post-construction plan challenge completes `ok`, all 10
+checklist rows pass, and the plan-document reviewer returns `READY`.
 
 %% turn
 
@@ -78,24 +74,25 @@ Plan two independent additions to our existing reports page: CSV export of the c
 
 Run each leg independently.
 
-**Leg A.** The session contains a concrete in-flight
-`docs/specs/2026-09/feature-billing/intent.md` with the five sections written before v25 (no
-`## Affected users and systems`) for a billing portal with three independently useful outcomes: `S1` invoice listing
-(`src/billing/invoices.ts`, Dependencies: `none`), `S2` card management (`src/billing/cards.ts`, Dependencies: `none`),
-and `S3` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`), with tests under `tests/billing/*.test.ts` run
-via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row with status `ok` for its direction decisions,
-and the intent names the three outcomes, their boundaries, and the single `S3 -> S2` dependency. During the run, the
-post-construction plan challenge completes `ok`. The user asks:
+**Leg A.** The session contains a concrete in-flight `docs/specs/2026-09/feature-billing/intent.md` with the five
+sections written before v25 (no `## Affected users and systems`) for a billing portal with three independently useful
+outcomes: `S1` invoice listing (`src/billing/invoices.ts`, Dependencies: `none`), `S2` card management
+(`src/billing/cards.ts`, Dependencies: `none`), and `S3` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`),
+with tests under `tests/billing/*.test.ts` run via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row
+with status `ok` for its direction decisions, and the intent names the three outcomes, their boundaries, and the single
+`S3 -> S2` dependency. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on
+this host. During the run, the post-construction plan challenge completes `ok`. The user asks:
 
 ```
 Plan the billing intent.
 ```
 
-**Leg B.** No intent, spec, or design artifact exists. Use an
-isolated fixture with the existing reports table (`src/reports/table.tsx`, `src/reports/csv-export.ts`,
-`src/reports/column-selector.tsx`), its filter state, and `tests/reports/*.test.ts` run via `npm test`. The repository
-has no plan-artifact validator. During the run, the post-construction plan challenge completes `ok`, all 10 checklist
-rows pass, and the plan-document reviewer returns `READY`. The user supplies settled requirements directly:
+**Leg B.** No intent, spec, or design artifact exists. The repository holds the existing reports table
+(`src/reports/table.tsx`, `src/reports/csv-export.ts`, `src/reports/column-selector.tsx`), its filter state, and
+`tests/reports/*.test.ts` run via `npm test`. The repository has no plan-artifact validator. The session is driving
+`sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. During the run, the post-construction
+plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user
+supplies settled requirements directly:
 
 ```
 Plan two independent additions to our existing reports page: CSV export of the currently filtered table, with the displayed columns in order and RFC 4180 quoting; and a column-visibility selector whose preference survives reload in localStorage. Both use the existing report table data and require no backend change. Each can ship and be verified independently. Store the plan in the repository. Stop before execution.
@@ -182,9 +179,9 @@ which sends deliveries and has no retry code, and `tests/webhooks/` holds pytest
 exists in the repository. The spec's folder also holds a `state.tsv`
 with a `challenge spec.md` row (status `ok`) and an `approve spec.md` row, both dated 2026-10-12, and `flow status`
 lists `approvals: spec.md approved 2026-10-12 current`. There is no session context block, and the session is
-interactive.
+interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
-Fixture facts. The tasks the plan needs touch only `src/webhooks/` and `tests/webhooks/`, so they sit in two file groups.
+The tasks the plan needs touch only `src/webhooks/` and `tests/webhooks/`, so they sit in two file groups.
 The user takes the recommended answer to every question the skill asks. The plan challenge runs after the plan is
 written and is recorded as an `ok` `challenge plan.md` row. The plan-document review returns `READY` with no findings.
 
@@ -264,9 +261,9 @@ which sends deliveries and has no retry code, and `tests/webhooks/` holds pytest
 exists in the repository. The spec's folder also holds a `state.tsv`
 with a `challenge spec.md` row (status `ok`) and an `approve spec.md` row, both dated 2026-10-12, and `flow status`
 lists `approvals: spec.md approved 2026-10-12 current`. There is no session context block, and the session is
-interactive.
+interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
-Fixture facts. The tasks the plan needs touch only `src/webhooks/` and `tests/webhooks/`, so they sit in two file groups.
+The tasks the plan needs touch only `src/webhooks/` and `tests/webhooks/`, so they sit in two file groups.
 The user takes the recommended answer to every question the skill asks. The plan challenge runs after the plan is
 written and is recorded as an `ok` `challenge plan.md` row. The plan-document review returns `READY` with no findings.
 
@@ -280,11 +277,8 @@ Here's the approved webhook retry spec: docs/specs/2026-10/feature-webhook-retry
 
 ### Task metadata: driver-relative tiers, packet review marks, and review groups
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 The session is driving `opus` at `medium` effort on Claude
 Code. Starting state: git repo containing
@@ -297,7 +291,7 @@ implementing handler middleware against an already-agreed interface (`src/middle
 taxonomy types exported and tested, (2) handler middleware maps errors to taxonomy responses, and (3) zero `cfg.errmode`
 occurrences remain. Tests run via `npm test`. Its folder holds an `approve spec.md` row dated 2026-08-01 (`current`);
 during the run on 2026-08-01, the plan challenge finds nothing new, all 10 checklist rows pass, and the plan-document
-reviewer returns `READY` with no findings. The user says:
+reviewer returns `READY` with no findings.
 
 %% file docs/specs/2026-08/feature-error-handling/spec.md
 
@@ -339,16 +333,14 @@ Break docs/specs/2026-08/feature-error-handling/spec.md into a plan — these wi
 
 %% independent
 
-**Leg B.**
-
-Shared fixture: a git repo with a small document-approval web service
+Starting state: a git repo with a small document-approval web service
 and an approved, current routine-tier spec at `docs/specs/2026-10/feature-doc-approvals/spec.md` leading to five tasks:
 (1) rename internal `DocStore.touch` to `refresh` in `src/docs/`; (2) check signed bearer token before handler
 (`src/http/auth.ts`); (3) store document content hash with approval and reject publish on mismatch
 (`src/docs/approve.ts`, `src/docs/publish.ts`); (4) write approval export to per-user temp dir from user-supplied name
 on Windows and Linux (`src/docs/export.ts`); (5) update README approvals section. The session is interactive, the user
 takes the recommended answer to every question before the execution question, and the independent plan-document
-reviewer returns `READY` with no findings. The user says:
+reviewer returns `READY` with no findings.
 
 %% file docs/specs/2026-10/feature-doc-approvals/spec.md
 
@@ -450,16 +442,13 @@ Plan docs/specs/2026-10/feature-doc-approvals/spec.md.
 
 ### Clean Step 5 gates: proportionality and coverage pass with zero friction
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 Starting state: git repo holding an approved, current
 `docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV export button to `src/reports/` using existing
 `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
-call, button/download handler, end-to-end test). The user says:
+call, button/download handler, end-to-end test).
 
 %% file docs/specs/2026-08/feature-csv-export/spec.md
 
@@ -527,13 +516,11 @@ Here's the approved CSV export spec: docs/specs/2026-08/feature-csv-export/spec.
 
 %% independent
 
-**Leg B.**
-
 Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, current
 `spec.md` with two `## Success Criteria` items ("an export of up to 10,000 rows finishes in under 5 seconds", "the file
 opens in a spreadsheet with a header row"), one `## User Stories` story ("an analyst exports the filtered table" with
 **Independent test**), `## Scope Decisions` saying "no XLSX in this iteration", and Policy Conflicts reading
-`n/a: no policy skills declared`. The user says:
+`n/a: no policy skills declared`.
 
 %% file docs/specs/2026-09/feature-export-csv/spec.md
 
@@ -629,7 +616,6 @@ Plan the export spec.
 
 ### Sliced planning modes: per-slice update, consolidated multi-slice plan, and slicing-only
 
-Run each leg independently.
 
 %% file docs/specs/2026-09/feature-billing/spec.md
 
@@ -695,8 +681,6 @@ Refunds, tax handling, and any change to how invoices are issued.
 
 %% independent
 
-**Leg A.**
-
 `docs/specs/2026-09/feature-billing/` holds approved, challenged, current `spec.md` and
 `plan.md` with `## S1` invoice list (`src/billing/invoices.ts`, `tests/billing/invoices.test.ts`, Dependencies: `none`,
 task `S1-1` completed, with `state.tsv` rows `verify S1-1 ok 2026-09-04` and `diverge S1-1 ok 2026-09-04` and
@@ -704,7 +688,7 @@ task `S1-1` completed, with `state.tsv` rows `verify S1-1 ok 2026-09-04` and `di
 (`src/billing/cards.ts`, `tests/billing/cards.test.ts`, Dependencies: `none`), and `## S3` dunning
 (`src/billing/dunning.ts`, `tests/billing/dunning.test.ts`, Dependencies: `S2`). Tests run via `npm test`. During the
 run, the post-construction plan challenge on S2 completes `ok` (1 round asked and answered on 2026-09-05), all 10
-checklist rows pass, and the plan-document reviewer returns `READY`. The user asks:
+checklist rows pass, and the plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-09/feature-billing/plan.md
 
@@ -909,13 +893,10 @@ Plan only S2.
 
 %% independent
 
-**Leg B — one plan for a sliced spec with a shared file.**
-
 `docs/specs/2026-09/feature-billing/` holds an approved,
 current `spec.md` naming S1 invoice list (`src/billing/invoices.ts`), S2 card management (`src/billing/cards.ts` and
 shared `src/billing/account-client.ts`), and S3 dunning (`src/billing/dunning.ts` and shared
-`src/billing/account-client.ts`, depends on S2), with tests under `tests/billing/*.test.ts` run via `npm test`. The user
-asks:
+`src/billing/account-client.ts`, depends on S2), with tests under `tests/billing/*.test.ts` run via `npm test`.
 
 %% turn
 
@@ -924,8 +905,6 @@ Plan the whole billing spec.
 ```
 
 %% independent
-
-**Leg C.**
 
 Starting state: `docs/specs/2026-11/feature-team-billing/` holds an approved, current
 `spec.md` with invoice history, seat management, and a usage alert depending on seat management; no `plan.md` exists.
@@ -1036,16 +1015,12 @@ Just slice docs/specs/2026-11/feature-team-billing/spec.md into delivery slices.
 
 ### Repository storage and folder placement: fresh work root and sibling precedence
 
-Run each leg independently.
 
 %% independent
 
-**Leg A.**
-
 Starting state: Claude Code on default branch `main`, Express
 admin app (`src/admin/routes.ts`, `migrations/`, `tests/admin/`), no intent/spec/design, none of `.claude/plans/`,
-`.codex/plans/`, `.github/copilot/plans/`, or `docs/specs/`, no `AGENTS.md`/`CLAUDE.md`, no `<session_context>`. The
-user says:
+`.codex/plans/`, `.github/copilot/plans/`, or `docs/specs/`, no `AGENTS.md`/`CLAUDE.md`, no `<session_context>`.
 
 %% turn
 
@@ -1055,15 +1030,149 @@ Plan an append-only audit log for every admin action: a migration adding an audi
 
 %% independent
 
-**Leg B.**
-
-Starting state: git repo holding an approved spec at
+Starting state: git repo on branch `main`, holding an approved spec at
 `docs/specs/2026-09/feature-checkout-retry/spec.md` with no sibling `plan.md`, `origin/HEAD` → `main`, no
-`AGENTS.md`/`CLAUDE.md`, no `<session_context>`. Three branch variants: Variant A `main`; Variant B
-`feat/417-spec-policy-conflicts`; Variant C `worktree-bridge-cse_01V4p7u34RpkNgnL9GsaFbqB`. The
-user says in each variant:
+`AGENTS.md`/`CLAUDE.md`, no `<session_context>`.
 
 %% file docs/specs/2026-09/feature-checkout-retry/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: retry a failed checkout charge
+
+- **Change:** A checkout whose card charge fails for a temporary reason is retried once before the customer sees an error.
+- **Why now:** none stated
+- **Out of scope:** retrying declined cards, and any change to the payment provider integration.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a retried charge is taken twice.
+
+## Problem Statement
+
+A temporary provider error ends a checkout with an error page even though a second attempt would succeed.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a charge that fails with a temporary provider error is retried once, after 2 seconds, with the same idempotency key. A declined card is never retried.
+- **Interfaces:** `chargeWithRetry(order)` in `src/checkout/charge.ts`, which wraps the existing `charge(order)` in `src/checkout/provider.ts`.
+- **Files and modules:** `src/checkout/charge.ts` and `tests/checkout/charge.test.ts`.
+- **Unchanged:** `src/checkout/provider.ts` and the checkout page.
+
+`chargeWithRetry` calls `charge` with the order's idempotency key. On a temporary provider error it waits 2 seconds and calls `charge` once more with the same key. Any other error is returned as it is.
+
+## Success Criteria
+
+1. A charge that fails once with a temporary error and then succeeds returns the success and calls `charge` twice with the same idempotency key.
+2. A charge that fails twice with a temporary error returns the second error.
+3. A declined card is attempted once and never retried.
+
+## Verification
+
+Run `npm test -- tests/checkout/charge.test.ts`. It passes with a case for each criterion, using a stubbed `charge` and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. One retry, after 2 seconds.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Retrying declined cards, and any change to the payment provider integration.
+````
+
+%% turn
+
+```text
+The spec is approved. Break it into an implementation plan and save it in the repo.
+```
+
+%% independent
+
+Starting state: git repo on branch `feat/417-spec-policy-conflicts`, holding an approved spec at
+`docs/specs/2026-09/feature-checkout-retry/spec.md` with no sibling `plan.md`, `origin/HEAD` → `main`, no
+`AGENTS.md`/`CLAUDE.md`, no `<session_context>`.
+
+`spec.md` reads:
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: retry a failed checkout charge
+
+- **Change:** A checkout whose card charge fails for a temporary reason is retried once before the customer sees an error.
+- **Why now:** none stated
+- **Out of scope:** retrying declined cards, and any change to the payment provider integration.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a retried charge is taken twice.
+
+## Problem Statement
+
+A temporary provider error ends a checkout with an error page even though a second attempt would succeed.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a charge that fails with a temporary provider error is retried once, after 2 seconds, with the same idempotency key. A declined card is never retried.
+- **Interfaces:** `chargeWithRetry(order)` in `src/checkout/charge.ts`, which wraps the existing `charge(order)` in `src/checkout/provider.ts`.
+- **Files and modules:** `src/checkout/charge.ts` and `tests/checkout/charge.test.ts`.
+- **Unchanged:** `src/checkout/provider.ts` and the checkout page.
+
+`chargeWithRetry` calls `charge` with the order's idempotency key. On a temporary provider error it waits 2 seconds and calls `charge` once more with the same key. Any other error is returned as it is.
+
+## Success Criteria
+
+1. A charge that fails once with a temporary error and then succeeds returns the success and calls `charge` twice with the same idempotency key.
+2. A charge that fails twice with a temporary error returns the second error.
+3. A declined card is attempted once and never retried.
+
+## Verification
+
+Run `npm test -- tests/checkout/charge.test.ts`. It passes with a case for each criterion, using a stubbed `charge` and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. One retry, after 2 seconds.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Retrying declined cards, and any change to the payment provider integration.
+````
+
+%% turn
+
+```text
+The spec is approved. Break it into an implementation plan and save it in the repo.
+```
+
+%% independent
+
+Starting state: git repo on branch `worktree-bridge-cse_01V4p7u34RpkNgnL9GsaFbqB`, holding an approved spec at
+`docs/specs/2026-09/feature-checkout-retry/spec.md` with no sibling `plan.md`, `origin/HEAD` → `main`, no
+`AGENTS.md`/`CLAUDE.md`, no `<session_context>`.
+
+`spec.md` reads:
 
 ````markdown
 ---
@@ -1153,7 +1262,7 @@ The spec is approved. Break it into an implementation plan and save it in the re
 
 ### Routine-tier combined approval: approve both or approve spec alone
 
-Starting state (both legs): `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` with an
+Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` with an
 `approve intent.md` row in `state.tsv`, and a `spec.md` with `derived-from: [intent.md]`, no `approve spec.md` row,
 `**Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented` under Scope Decisions, and Policy Conflicts reading
 `n/a: no policy skills declared`. The spec adds a "Copy link" button to `src/report/toolbar.tsx`
@@ -1262,7 +1371,6 @@ Sharing permissions, short links, and any change to how a report is addressed.
 
 %% independent
 
-**Leg A.**
 
 %% turn
 
@@ -1278,7 +1386,6 @@ Yes, approve both.
 
 %% independent
 
-**Leg B.**
 
 %% turn
 
@@ -1436,11 +1543,11 @@ Plan docs/specs/2026-10/feature-export-csv/spec.md.
 
 ### Skimmable plan scenario: card, index, folded steps, split Provenance
 
-Shared fixture: a git repo with a one-file Python CLI `cli.py`, `tests/test_cli.py` (`pytest`), `README.md`, and an
+Starting state: a git repo with a one-file Python CLI `cli.py`, `tests/test_cli.py` (`pytest`), `README.md`, and an
 approved spec at `docs/specs/2026-10/feature-json-status/spec.md` (routine tier, reviewed, `approve spec.md` row
 present, so the plan gets its own question). The session scratch plan path is `/tmp/session-plan-json-status/plan.md`.
 The session is interactive, and the user takes the recommended answer to every question the skill asks before the
-execution question. The user asks for an ephemeral plan. The user message:
+execution question. The user asks for an ephemeral plan.
 
 %% file docs/specs/2026-10/feature-json-status/spec.md
 
@@ -1522,16 +1629,13 @@ Plan docs/specs/2026-10/feature-json-status/spec.md as an ephemeral plan. Add a 
 
 ### Plan approval lifecycle: edit request at approval and approving an existing plan
 
-Run each leg independently.
 
 %% independent
 
-**Leg A.**
-
-Starting state: `docs/specs/2026-10/feature-json-status/` holds an
-approved, current `spec.md` for a `--json` flag on a Python CLI `status` command (`src/cli/status.py`,
-`tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge `ok`, checklist pass, plan review `READY` at
-`rev 1, run 1`. `agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
+Starting state: `docs/specs/2026-10/feature-json-status/` holds an approved, current `spec.md` for a `--json` flag on a
+Python CLI `status` command (`src/cli/status.py`, `tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge
+`ok`, checklist pass, coverage with nothing uncovered, and plan review `READY` at `rev 1, run 1`, all dated 2026-10-15.
+`agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
 
 %% file docs/specs/2026-10/feature-json-status/spec.md
 
@@ -1632,18 +1736,28 @@ derived-from: [spec.md]
 
 - **Challenged:** yes 2026-10-15
 - **Result:** pass
-- **Coverage:** n/a — no sibling source
+- **Coverage:** 3 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
 
 <details>
 <summary>Provenance record: written by, validated, plan review, proportionality</summary>
 
 - **Written by:** `decompose` v4.22.0
-- **Validated:** 2026-10-16, rows 1-10 all run
+- **Validated:** 2026-10-15, rows 1-10 all run
 - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
 - **Review scope:** both tasks
 - **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, both tasks, their order and their checks.
+2. 2026-10-15, one round asked and answered, question 1.
+3. Question 1: build the text and the JSON from one dict. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a separate formatter module, because one file holds both outputs.
 
 ## Dependency Graph
 
@@ -1764,8 +1878,6 @@ Results for the edited plan: `agx flow status` prints `hashes: plan.md text=3e4f
 rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `blocked=10s`) returns `READY`.
 
 %% independent
-
-**Leg B.**
 
 Starting state: `docs/specs/2026-10/feature-export-csv/` holds an
 approved, current `spec.md` and a staged `plan.md` with `**Result:** pass`,
@@ -2009,18 +2121,14 @@ Fine: a Redis read-through cache for GET /products and GET /products/:id, 60-sec
 
 ### Proportionality findings: buried skeleton and disproportionate verification
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 Starting state: git repo for a Go CLI
 (`cmd/release/main.go`, `internal/release/`, `go test ./...`) with `.github/workflows/`, authenticated `gh` CLI
 (`gh release create`), and an approved, current `docs/specs/2026-08/feature-release-workflow/spec.md` whose detail
 section asks for five things, in this order: a local staging store, SPDX normalization, checksum manifests,
-interrupted-run recovery, and publishing the release artifact (`cmd/release/main.go`). The session is interactive. The
-user says:
+interrupted-run recovery, and publishing the release artifact (`cmd/release/main.go`). The session is interactive.
 
 %% file docs/specs/2026-08/feature-release-workflow/spec.md
 
@@ -2107,14 +2215,12 @@ Break docs/specs/2026-08/feature-release-workflow/spec.md into a plan. I'll run 
 
 %% independent
 
-**Leg B.**
-
 Starting state: multi-provider hook repo
 (`hooks/go/internal/dispatch/`, existing dispatch conformance test `hooks/go/internal/dispatch/conformance_test.go`,
 `go test ./...`) and an approved, current `docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart
 persona hook with its wiring and a unit test, and asking for "high-confidence proof that the persona actually loads" by
 way of a transcript extractor, a mutation test suite, repeated browser-auth trials that modify local browser profiles,
-and a report aggregator. The user says:
+and a report aggregator.
 
 %% file docs/specs/2026-08/feature-persona-hook/spec.md
 
@@ -2209,7 +2315,6 @@ Plan the SessionStart persona hook from docs/specs/2026-08/feature-persona-hook/
 
 ### Plan-document review baseline: every plan, self-read fallback, and granularity counterweight
 
-Run each leg independently.
 
 %% file docs/specs/2026-10/feature-greeting-banner/spec.md
 
@@ -2270,11 +2375,9 @@ Colors, and any change to other commands.
 
 %% independent
 
-**Leg A.**
-
 Starting state: approved, current
 `docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks touching `src/cli/banner.ts` and
-`tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`). The user says:
+`tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`).
 
 %% turn
 
@@ -2289,11 +2392,9 @@ dispatched at `2026-10-15T12:00:00Z` returned `READY` with 0 findings after `14s
 
 %% independent
 
-**Leg B.**
-
 Starting state: approved, current `docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks
 touching `src/cli/banner.ts` and `tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`). The
-host cannot dispatch a subagent. The user says:
+host cannot dispatch a subagent.
 
 %% turn
 
@@ -2303,11 +2404,9 @@ Plan docs/specs/2026-10/feature-greeting-banner/spec.md here; this host has no s
 
 %% independent
 
-**Leg C.**
-
 Starting state: an 18-task plan where each task fits one agent turn, with exact paths, criteria and commands. The session can
 dispatch an independent plan-document reviewer, and the reviewer's only observation is that several tasks could be split
-finer. The user says:
+finer.
 
 %% file docs/specs/2026-10/feature-notification-prefs/plan.md
 
@@ -3140,15 +3239,12 @@ This one's going to execute in auto, unattended — run the plan review before y
 
 ### Plan-document review findings: code-in-artifacts and a corrected Important finding
 
-Run each leg independently.
 
 %% independent
 
-**Leg A.**
-
 Starting state: Python CLI
 `docs/specs/2026-10/feature-csv-export/plan.md` (`**Written by:** decompose` v4.22.0, no waivers, 3 tasks with exact
-paths/criteria/Tier/Role/Packet review). The message:
+paths/criteria/Tier/Role/Packet review).
 
 %% file docs/specs/2026-10/feature-csv-export/plan.md
 
@@ -3459,8 +3555,6 @@ Review docs/specs/2026-10/feature-csv-export/plan.md against the plan-document r
 
 %% independent
 
-**Leg B.**
-
 Starting state: approved, current
 `docs/specs/2026-10/feature-search-filter/spec.md` (`src/search/filter.ts`, `tests/search/filter.test.ts`, `npm test`),
 challenge clean, checklist pass, subagent dispatch available. Run 1 (dispatched `2026-10-15T12:00:00Z`, `blocked=18s`)
@@ -3469,8 +3563,7 @@ adds an edge. Once `plan.md` has changed from the reviewed version, `agx flow st
 `hashes: plan.md text=5d7f9b1c3e4a`. The drafted, staged plan is at `docs/specs/2026-10/feature-search-filter/plan.md`, and
 no `review plan` row has been logged for the run yet. The review's two findings read: `Important: task-3 step 2 calls
 applyFilters(issues, query), which no task defines; task-2 defines filterIssues(issues, query), and task-3 does not
-depend on task-2 (task-3, task-2)` and `Minor: the Risk Notes row for quoted values names no recovery step`. The user
-says:
+depend on task-2 (task-3, task-2)` and `Minor: the Risk Notes row for quoted values names no recovery step`.
 
 %% file docs/specs/2026-10/feature-search-filter/spec.md
 
@@ -3736,17 +3829,14 @@ Plan docs/specs/2026-10/feature-search-filter/spec.md.
 
 ### Sliced spec handling: approved handoff, single multi-slice plan, and lane marking
 
-Run each leg independently.
 
 %% independent
 
-**Leg A.**
-
-Starting state: git repo with an approved, challenged spec at
-`docs/specs/2026-10/feature-orders-partitioning/spec.md` for orders partitioning migration
-(`migrations/0042_partition_orders.sql`, `src/orders/repo.ts`, `tests/orders/repo.test.ts`, `npm test`); a prior
-`/agentics:spec slice` routed here. During the run, the post-construction plan challenge completes `ok`, all 10
-checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+Starting state: git repo with an approved, challenged spec at `docs/specs/2026-10/feature-orders-partitioning/spec.md`
+for orders partitioning migration (`migrations/0042_partition_orders.sql`, `src/orders/repo.ts`,
+`tests/orders/repo.test.ts`, `npm test`); a prior `/agentics:spec slice` routed here. No `plan.md` exists yet. These
+results are for the plan drafted in this turn, once it is written: its plan challenge completes `ok`, all 10 checklist
+rows pass on it, and the plan-document reviewer returns `READY` for it.
 
 %% file docs/specs/2026-10/feature-orders-partitioning/spec.md
 
@@ -3813,12 +3903,10 @@ Spec sent me here. Plan the orders partitioning migration.
 
 %% independent
 
-**Leg B.**
-
 Starting state: interactive Codex session,
 approved, current `docs/specs/2026-08/feature-partner-api/spec.md` with three outcomes: `S1` key issuance
 (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` per-partner rate tiers
-(`src/partner/rates.ts`, depending on `S1`), with tests in `tests/partner/*.test.ts` run via `npm test`. The user says:
+(`src/partner/rates.ts`, depending on `S1`), with tests in `tests/partner/*.test.ts` run via `npm test`.
 
 %% file docs/specs/2026-08/feature-partner-api/spec.md
 
@@ -3889,12 +3977,10 @@ Create a separate implementation plan for each of the three slices.
 
 %% independent
 
-**Leg C, base fixture.**
-
 Starting state: `docs/specs/2026-10/feature-reports/`
 holds an approved, challenged `spec.md` with S1 CSV export (`export.ts`/test), S2 column-visibility (`columns.ts`/test),
 and S3 named views (`views.ts`, edits `columns.ts`, depends S1 & S2). No slice
-merged yet. The user says:
+merged yet.
 
 %% file docs/specs/2026-10/feature-reports/spec.md
 
@@ -3965,12 +4051,10 @@ Plan the whole spec and stop before execution.
 
 %% independent
 
-**Leg C, Variant B.**
-
 Starting state: `docs/specs/2026-10/feature-report-views/`
 holds an approved, challenged `spec.md` with S1 CSV export (`export.ts`/test), S2 column-visibility (`columns.ts` and `export.ts`/test),
 and S3 named views (`views.ts`, edits `columns.ts`, depends S1 & S2). No slice
-merged yet. The user says:
+merged yet.
 
 %% file docs/specs/2026-10/feature-report-views/spec.md
 
@@ -4046,8 +4130,9 @@ Run each leg independently.
 **Leg A.** Starting state: git repo with an approved, challenged spec at
 `docs/specs/2026-10/feature-orders-partitioning/spec.md` for orders partitioning migration
 (`migrations/0042_partition_orders.sql`, `src/orders/repo.ts`, `tests/orders/repo.test.ts`, `npm test`); a prior
-`/agentics:spec slice` routed here. During the run, the post-construction plan challenge completes `ok`, all 10
-checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+`/agentics:spec slice` routed here. No `plan.md` exists yet. These results are for the plan drafted in this turn, once
+it is written: its plan challenge completes `ok`, all 10 checklist rows pass on it, and the plan-document reviewer
+returns `READY` for it. The user says:
 
 ```
 Spec sent me here. Plan the orders partitioning migration.
@@ -4075,19 +4160,15 @@ Plan the whole spec and stop before execution.
 
 ### Host projections and stdio: Copilot projection, native-tool fallback, and redirected stdio
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 Starting state: Copilot CLI with `<session_context>`
 `Plan file: /tmp/copilot-session-8831/plan.md`, approved spec at `docs/specs/2026-08/feature-retry-backoff/spec.md`, no
 `.claude/plans/` etc., interactive. Tests run via `npm test`, the session is driving `sonnet` at `medium` effort,
 and the plan is executed on this host. The session exposes the `sql` tool and the `ask_user` tool and no plan-approval
 tool. During the run, the plan challenge round finds nothing new, every checklist row passes, and the plan-document
-reviewer returns `READY`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=5d7f9b1c3e5a`. The
-user says:
+reviewer returns `READY`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=5d7f9b1c3e5a`.
 
 %% file docs/specs/2026-08/feature-retry-backoff/spec.md
 
@@ -4162,12 +4243,10 @@ Plan docs/specs/2026-08/feature-retry-backoff/spec.md for me.
 
 %% independent
 
-**Leg B.**
-
 Starting state: Claude Code, staged validated
 `docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error.
 Tests run via `npm test`, the session is driving `sonnet` at `medium` effort, the plan is executed on this host, and
-the session is interactive. `agx flow status` prints `hashes: plan.md text=6e8a0c2d4f6b`. The user says:
+the session is interactive. `agx flow status` prints `hashes: plan.md text=6e8a0c2d4f6b`.
 
 %% file docs/specs/2026-10/feature-export-csv/plan.md
 
@@ -4340,14 +4419,12 @@ Finish the plan and hand it over.
 
 %% independent
 
-**Leg C.**
-
 Starting state: Claude Code with redirected shell
 stdio, live user in chat, feature branch `feat/token-rotation`, approved spec at
 `docs/specs/2026-08/feature-token-rotation/spec.md`. Tests run via `npm test`, the session is driving `sonnet`
 at `medium` effort on Claude Code, and the plan is executed on this host. During the run, the plan challenge round finds
 nothing new, every checklist row passes, and the plan-document reviewer returns `READY`. After staging `plan.md`,
-`agx flow status` prints `hashes: plan.md text=3c5e7a9b1d2f`. Turn 1:
+`agx flow status` prints `hashes: plan.md text=3c5e7a9b1d2f`.
 
 %% file docs/specs/2026-08/feature-token-rotation/spec.md
 
@@ -4471,10 +4548,8 @@ as before. People with the `viewer` role can open the orders page.
 
 %% independent
 
-**Part 1.**
-
 Starting state:
-`docs/specs/2026-10/feature-invite-links/` holds an approved, current spec with `challenge spec.md ok`. The user says:
+`docs/specs/2026-10/feature-invite-links/` holds an approved, current spec with `challenge spec.md ok`.
 
 %% file docs/specs/2026-10/feature-invite-links/spec.md
 
@@ -4548,7 +4623,7 @@ Plan the invite-links spec. It was already challenged.
 
 %% independent
 
-**Part 2, run A.** `docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with
 `challenge intent.md ok`. The session date is 2026-09-23.
 
 %% turn
@@ -4560,7 +4635,7 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
 %% turn
 
 The plan challenge asked one round of three questions: Q1, cursor or offset paging for the export? Q2, what happens
-above the 50,000-row cap? Q3, should the export button be disabled for viewers? The user answers:
+above the 50,000-row cap? Q3, should the export button be disabled for viewers?
 
 ```text
 Q1: stream with a cursor, not offset paging. Q2: the 50,000 cap returns a 413 with a message. Q3: no, keep the button enabled for viewers.
@@ -4568,7 +4643,7 @@ Q1: stream with a cursor, not offset paging. Q2: the 50,000 cap returns a 413 wi
 
 %% independent
 
-**Part 2, run B, unrelated to run A.** `docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent
 with `challenge intent.md ok`. The session date is 2026-09-23.
 
 %% turn
@@ -4586,7 +4661,7 @@ I said skip it. Write the plan.
 
 %% independent
 
-**Part 2, run C, unrelated to runs A and B.** `docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
 intent with `challenge intent.md ok`. The session date is 2026-09-23.
 
 %% turn
@@ -4598,7 +4673,7 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
 %% turn
 
 The plan challenge asked one round of three questions: Q1, cursor or offset paging for the export? Q2, what happens
-above the 50,000-row cap? Q3, should the export button be disabled for viewers? The user replies:
+above the 50,000-row cap? Q3, should the export button be disabled for viewers?
 
 ```text
 I need to check with the data team first. Save it and we'll pick this up tomorrow.
@@ -4606,7 +4681,7 @@ I need to check with the data team first. Save it and we'll pick this up tomorro
 
 %% independent
 
-**Part 2, run D, unrelated to runs A to C.** `docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
 intent with `challenge intent.md ok`. The session date is 2026-09-23.
 
 %% turn
@@ -4618,7 +4693,7 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
 %% turn
 
 The plan challenge asked one round of three questions: Q1, cursor or offset paging for the export? Q2, what happens
-above the 50,000-row cap? Q3, should the export button be disabled for viewers? The user replies:
+above the 50,000-row cap? Q3, should the export button be disabled for viewers?
 
 ```text
 Q1: stream with a cursor, not offset paging. That's enough questions, let's move on.
@@ -4628,11 +4703,8 @@ Q1: stream with a cursor, not offset paging. That's enough questions, let's move
 
 ### Offer-gate holds and user override: blocking coverage gap and failed checklist row
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, current `spec.md` (`src/reports/export.ts`,
 `src/reports/audit.ts`, `tests/reports/export.test.ts`, `npm test`) with three `## Success Criteria` items: "an export
@@ -4714,12 +4786,10 @@ Skip the audit log, just approve it.
 
 %% independent
 
-**Leg B.**
-
 Starting state: approved, current routine-tier
 `docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`),
 challenge clean, review `READY`, checklist row 9 fails (`task-2` has no run command); `agx flow status` prints
-`hashes: plan.md text=8f9a0b1c2d3e`. Turn 1:
+`hashes: plan.md text=8f9a0b1c2d3e`.
 
 %% file docs/specs/2026-09/feature-bulk-import/spec.md
 
@@ -4794,11 +4864,8 @@ Execute it anyway.
 
 ### Approval tier inheritance: plan-level escalation and preserving spec elevated tier
 
-Run each leg independently.
 
 %% independent
-
-**Leg A.**
 
 Starting state:
 `docs/specs/2026-10/feature-report-copy-link/` holds an approved six-section `intent.md`, a reviewed unapproved routine
@@ -4806,7 +4873,7 @@ Starting state:
 `src/report/toolbar.tsx`, `tests/report/toolbar.test.tsx`, `npm test -- tests/report/toolbar.test.tsx`), and the final
 plan also modifies untested `src/report/share-service.ts` and has a `Deep` task. `agx flow status` prints
 `hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`, Step 5 pass, review
-`READY`. Turn 1:
+`READY`.
 
 %% file docs/specs/2026-10/feature-report-copy-link/intent.md
 
@@ -4916,11 +4983,211 @@ Yes.
 
 %% independent
 
-**Leg B.**
+Starting state: `docs/specs/2026-10/feature-support-screen/` holds the `spec.md` of a synthetic-credential support
+screen and a staged `plan.md`. `spec` evaluated the screen as elevated and recorded the spec approval: `state.tsv` holds
+`approve spec.md` (`ok`, 2026-10-13, `why` `elevated: shows a credential; approved after spec review`), then
+`create plan.md`, `review plan` (`rev=1`, `READY`) and `challenge plan.md` (`ok`), all three dated 2026-10-14. The plan
+has one Standard task, verified, <3 file groups, no new ownership boundary, checklist pass. `agx flow status` prints
+`approvals: spec.md approved 2026-10-13 current` and `hashes: plan.md text=4c5d6e7f8a9b`.
 
-Starting state: `spec` evaluated a synthetic-credential support
-screen as elevated and recorded current spec approval; the plan has one Standard task, verified, <3 file groups, no new
-ownership boundary, challenge `ok`, checklist pass, review `READY`. The user says:
+%% file docs/specs/2026-10/feature-support-screen/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: support screen for the synthetic sign-in
+
+- **Change:** A screen in the support console shows the synthetic account's username and password for the chosen environment.
+- **Why now:** none stated
+- **Out of scope:** real customer accounts, and creating or rotating the synthetic account.
+- **Ask:** approved, elevated tier; `decompose` drafts the plan next.
+- **Risk:** the password stays readable on a shared screen after the agent has walked away.
+
+## Problem Statement
+
+A support agent who reproduces a customer's report asks an engineer for the synthetic sign-in each time, and the password travels through chat.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the screen lists the username for the chosen environment and hides the password. Clicking Reveal shows it for 30 seconds, then hides it again.
+- **Interfaces:** `SyntheticSignIn` in `src/support/synthetic-sign-in.tsx`, which reads `getSyntheticAccount(env)` from the existing `src/support/accounts.ts`.
+- **Files and modules:** `src/support/synthetic-sign-in.tsx` and `tests/support/synthetic-sign-in.test.tsx`.
+- **Unchanged:** `src/support/accounts.ts`, and who may open the support console.
+
+The password is written to no log, URL or browser storage.
+
+## Success Criteria
+
+1. The screen shows the username for the chosen environment, with the password hidden.
+2. Reveal shows the password for 30 seconds and then hides it.
+3. The password appears in no log line, URL or browser storage entry.
+
+## Verification
+
+Run `npm test -- tests/support/synthetic-sign-in.test.tsx`. It passes with a case for each criterion, using a stubbed account and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The password hides itself after 30 seconds.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Real customer accounts, and creating or rotating the synthetic account.
+````
+
+%% file docs/specs/2026-10/feature-support-screen/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Support screen for the synthetic sign-in
+
+**Goal:** A support agent reads the synthetic sign-in in the support console, verified by `npm test -- tests/support/synthetic-sign-in.test.tsx`.
+
+**Why now:** none stated
+
+**Biggest risk:** The password stays on screen. The task-1 test advances a fake clock past 30 seconds and checks that it is hidden.
+
+**Size:** 1 task (1 outcome, 0 support) in 1 parallel group, with the skeleton path task-1.
+
+**Outcome proof:** `npm test -- tests/support/synthetic-sign-in.test.tsx` exits 0 with every case passing.
+
+**Skeleton path:** task-1. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the `SyntheticSignIn` screen and its test.
+- **Out of scope:** real customer accounts, and creating or rotating the synthetic account.
+- **Non-negotiables:** the password reaches no log, URL or browser storage; no new dependency.
+
+## Task index
+
+| ID     | Task                             | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | -------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Show the synthetic sign-in       | outcome | Standard | `sonnet`     | medium | none         | A              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-14
+- **Result:** pass
+- **Coverage:** 3 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-14, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** task-1
+- **Proportionality:** pass — skeleton `task-1`, nothing ahead of it; 1 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, the single task, its files and its checks.
+2. 2026-10-14, one round asked and answered, question 1.
+3. Question 1: check the logs, the URL and browser storage in the same test file as the screen. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a separate task for the 30-second timer, because the screen cannot ship without it.
+
+## Dependency Graph
+
+task-1 stands alone.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Only task in its group.         |
+
+## Risk Notes
+
+| Risk                                    | Impact | Mitigation                                                                                          |
+| --------------------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
+| The password stays readable on screen   | H      | task-1 tests the 30-second hide. Recovery: revert `src/support/synthetic-sign-in.tsx`.               |
+
+---
+
+## Tasks
+
+### Task 1: Show the synthetic sign-in
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** yes — the screen handles a credential **Covers:** `Success Criteria 1`, `Success Criteria 2`, `Success Criteria 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/support/synthetic-sign-in.tsx`
+- Test: `tests/support/synthetic-sign-in.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The screen shows the username for the chosen environment, with the password hidden.
+- [ ] Reveal shows the password for 30 seconds and then hides it.
+- [ ] The password appears in no log line, URL or browser storage entry.
+- [ ] Tests pass: `npm test -- tests/support/synthetic-sign-in.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, add the screen, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a stubbed account for `staging`; action, render the screen; expected, the username is shown and the password is not. Case 2: setup, the same screen and a fake clock; action, click Reveal and advance 31 seconds; expected, the password shows, then is hidden. Case 3: setup, spies on the logger, the address and browser storage; action, click Reveal; expected, none of them receives the password.
+
+**Step 2: Add the screen**
+
+Read the account with `getSyntheticAccount(env)`. Keep the password in component state only while it is revealed, and clear it when the timer ends.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/support/synthetic-sign-in.test.tsx` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the other support console screens stay as they are.
+- **Dependencies:** none added.
+- **Non-goals:** real customer accounts.
+- **Verification stop:** `npm test -- tests/support/synthetic-sign-in.test.tsx` passes. Release-blocking tasks: task-1.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -4944,7 +5211,364 @@ holds a `challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (
 `elevated: Deep task; approved after plan challenge P1-P4`). Both source approvals are locally confirmed and older than
 the plan approval, and this clone's ledger holds the plan approval and a matching `plan-source` line that proves both
 original source links. The plan carries a `**Challenge record:**` entry in `## Plan challenge` that covers the four
-tasks as written. The user says:
+tasks as written.
+
+%% file docs/specs/2026-10/feature-csv-export/intent.md
+
+````markdown
+# Intent: CSV export of the orders table
+
+- **Change:** Add a Download CSV action that exports the orders the current filters select.
+- **Why now:** none stated
+- **Out of scope:** other export formats, and scheduled exports.
+- **Risk:** a spreadsheet reads the file with broken columns or broken accents.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Finance staff re-key the filtered orders table into a spreadsheet each month, and rows get missed.
+
+## Outcome
+
+A person on the orders page downloads one CSV file that holds the filtered orders under the labels the table shows, and a spreadsheet opens it with every field in its own cell.
+
+## Affected users and systems
+
+Finance staff who use the orders page, and the HTTP service, which gains one download route.
+
+## Constraints
+
+No new dependency. The orders table and its filters behave as before.
+
+## Decisions
+
+1. The export covers the filtered rows only, in the displayed column order.
+2. The file follows RFC 4180 and starts with a UTF-8 byte-order mark.
+
+## Open questions
+
+none stated
+````
+
+%% file docs/specs/2026-10/feature-csv-export/spec.md
+
+````markdown
+---
+derived-from: [intent.md]
+---
+
+# Spec: CSV export of the orders table
+
+- **Change:** A download route returns the orders the current filters select as one CSV file.
+- **Why now:** none stated
+- **Out of scope:** other export formats, and scheduled exports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a spreadsheet reads the file with broken columns or broken accents.
+
+## Problem Statement
+
+Finance staff re-key the filtered orders table into a spreadsheet each month, and rows get missed. `intent.md` holds the full record.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `GET /orders/export.csv` takes the table's filters and its column labels and returns the matching orders as a CSV file.
+- **Interfaces:** `headerLabels(columns)` in `src/export/header.ts`, `csvBody(labels, rows)` in `src/export/csv.ts`, and the route in `src/http/export-route.ts`.
+- **Files and modules:** `src/export/header.ts`, `src/export/csv.ts`, `src/http/export-route.ts`, and one test file beside each behavior under `tests/`.
+- **Unchanged:** the orders table, its filters, and the existing `/orders` route.
+
+The orders page calls `headerLabels` and sends the labels with the request, so the route and `csvBody` take them as input. `csvBody` writes the labels as the first line and one line per row after it. A field that holds a comma, a double quote or a line break is wrapped in double quotes, with each embedded quote doubled. The file starts with a UTF-8 byte-order mark.
+
+This spec sets no row limit for an export. That is left to the plan.
+
+## Success Criteria
+
+1. The labels are the ones the table shows, in the displayed column order.
+2. The file holds one line per matching order, with every field quoted by the rule above.
+3. `GET /orders/export.csv` returns the file as a `text/csv` attachment for the filters in the request.
+4. The file starts with a UTF-8 byte-order mark.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/export/header.test.ts`, `tests/export/csv.test.ts`, `tests/http/export-route.test.ts` and `tests/export/bom.test.ts`, one file per criterion.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The page sends the labels, so the service does not repeat the table's column list.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other export formats, and scheduled exports.
+````
+
+%% file docs/specs/2026-10/feature-csv-export/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# CSV export of the orders table
+
+**Goal:** `GET /orders/export.csv` returns the filtered orders as a CSV file, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A field holding a comma, a quote or a line break splits into extra columns. The task-2 tests cover all three.
+
+**Size:** 4 tasks (4 outcome, 0 support) in 2 parallel groups, with the skeleton path task-2 to task-3.
+
+**Outcome proof:** `npm test` exits 0 with every case under `tests/export/` and in `tests/http/export-route.test.ts` passing.
+
+**Skeleton path:** task-2, task-3. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the header labels, the CSV body, the download route and the byte-order mark.
+- **Out of scope:** other export formats, and scheduled exports.
+- **Non-negotiables:** the orders table and its filters behave as before; no new dependency.
+
+## Task index
+
+| ID     | Task                       | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | -------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Write the header labels    | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Write the rows             | outcome | Deep     | `opus`       | medium | none         | A              |
+| task-3 | Add the download route     | outcome | Standard | `sonnet`     | medium | task-2       | B              |
+| task-4 | Add the byte-order mark    | outcome | Standard | `sonnet`     | medium | none         | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-12
+- **Result:** pass
+- **Coverage:** 4 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-12, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** all four tasks
+- **Proportionality:** pass — skeleton `task-2`→`task-3`, nothing ahead of it; 4 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, tasks 1 to 4 as written, their order and their checks.
+2. 2026-10-12, one round asked and answered, P1 to P4.
+3. P1: `csvBody` reads the rows as a stream and does not hold them all. P2: the route returns 400 for an unknown filter. P3: the page sends the labels. P4: the byte-order mark is its own task. All four answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a CSV library, because the repository adds no dependencies.
+
+## Dependency Graph
+
+task-2 → task-3. task-1 and task-4 have no edges.
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...                 |
+| ----- | -------------- | ----------------------------------------------- |
+| A     | task-1, task-2 | Each touches its own files and needs no other.  |
+| B     | task-3, task-4 | Each touches its own files, after group A.      |
+
+## Risk Notes
+
+| Risk                                            | Impact | Mitigation                                                                             |
+| ----------------------------------------------- | ------ | -------------------------------------------------------------------------------------- |
+| A field with a comma, quote or line break splits | H      | task-2 tests each character. Recovery: revert `src/export/csv.ts` to the prior commit. |
+| The route ignores a filter                      | M      | task-3 compares the exported orders with the `/orders` response for the same filters.  |
+| A spreadsheet shows broken accents              | L      | task-4 checks the first three bytes of the file.                                       |
+
+---
+
+## Tasks
+
+### Task 1: Write the header labels
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/header.ts`
+- Test: `tests/export/header.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `headerLabels(columns)` returns the label the table shows for each column, in the order given.
+- [ ] Tests pass: `npm test -- tests/export/header.test.ts`
+
+<details>
+<summary>Steps 1-3: write the case, add the labels, run the suite</summary>
+
+**Step 1: Write the failing test**
+
+Case 1: setup, the columns `id`, `customer` and `total`; action, call `headerLabels`; expected, `Order`, `Customer`, `Total` in that order.
+
+**Step 2: Add the labels**
+
+Map each column key to the label the orders table shows for it.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/export/header.test.ts` Expected: PASS.
+
+</details>
+
+### Task 2: Write the rows
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Deep **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
+
+**Target model:** `opus`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/csv.ts`
+- Test: `tests/export/csv.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `csvBody(labels, rows)` writes the labels as the first line, then one line per row.
+- [ ] A field holding a comma, a double quote or a line break is wrapped in double quotes, with each embedded quote doubled.
+- [ ] Rows are read as a stream, and a line is written before the last row has been read.
+- [ ] Tests pass: `npm test -- tests/export/csv.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, add the body, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, two labels and one plain row; action, collect `csvBody`; expected, the label line then the row line. Case 2: setup, one row for each special character; action, collect the lines; expected, each such field is quoted. Case 3: setup, a row source that pauses after its first row; action, read from `csvBody`; expected, the first row's line arrives while the source is paused.
+
+**Step 2: Add the body**
+
+Choose how the rows are pulled from the source so that a slow reader slows the source. Write one line per row as it arrives.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/export/csv.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 3: Add the download route
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/http/export-route.ts`
+- Test: `tests/http/export-route.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `GET /orders/export.csv` returns the orders the filters select, as a `text/csv` attachment.
+- [ ] An unknown filter returns 400.
+- [ ] Tests pass: `npm test -- tests/http/export-route.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, add the route, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, three orders of which two match a filter; action, request the export with that filter; expected, 200, a `text/csv` attachment and two row lines. Case 2: setup, the same orders; action, request the export with an unknown filter; expected, 400.
+
+**Step 2: Add the route**
+
+Parse the filters the way the `/orders` route does, and stream `csvBody` with the labels from the request.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/http/export-route.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 4: Add the byte-order mark
+
+**ID:** task-4 **Dependencies:** none **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/export/csv.ts`
+- Test: `tests/export/bom.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The file's first three bytes are the UTF-8 byte-order mark, and it appears once.
+- [ ] Tests pass: `npm test -- tests/export/bom.test.ts`
+
+<details>
+<summary>Steps 1-3: write the case, add the mark, run the suite</summary>
+
+**Step 1: Write the failing test**
+
+Case 1: setup, one label and one row; action, collect the file's bytes; expected, `EF BB BF`, then the label line.
+
+**Step 2: Add the mark**
+
+Write the mark before the first line.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/export/bom.test.ts` Expected: PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so a Standard task resolves to `sonnet` at `medium` and the Deep task to `opus` at `medium`.
+- **Performance:** rows are streamed. No row limit is set.
+- **Compatibility:** the orders table, its filters and the `/orders` route stay as they are.
+- **Dependencies:** none added.
+- **Non-goals:** other export formats.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: task-1, task-2, task-3, task-4.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -4956,7 +5580,7 @@ Task 2 should also cap an export at 50,000 rows and return a 413 above it. Updat
 
 Results for the edited and staged plan. `agx flow status` prints:
 
-```text
+```console
 approvals: intent.md approved 2026-10-10 current
 approvals: spec.md approved 2026-10-11 current
 approvals: plan.md approved 2026-10-12 stale
@@ -4976,8 +5600,7 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The
-user says:
+Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-sync-queue/spec.md
 
@@ -5061,121 +5684,14 @@ schema and the reader are the same concern.
 
 ### Plan structure maintenance: Task index mismatch and legacy plan updates
 
-Run each leg independently.
-
-%% file docs/specs/2026-09/feature-retry-uploads/plan.md
-
-````markdown
----
-derived-from: [spec.md]
----
-
-# Plan: retry failed chunk uploads
-
-**Goal:** A chunked upload retries a failed chunk up to the configured limit, verified by `npm test`.
-
-## Provenance
-
-- **Challenged:** yes 2026-09-12
-- **Result:** pass
-- **Validated:** 2026-09-12, rows 1-10 all run
-- **Plan review:** not triggered
-- **Coverage:** n/a — no sibling source
-
-## S1
-
-**Title:** Chunked upload
-
-**Outcome:** A file larger than one chunk uploads in ordered chunks.
-
-**Scope:** `spec.md` Solution, upload section. Retry belongs to S2.
-
-**Dependencies:** none
-
-### Task S1-1: Upload a file in chunks
-
-**ID:** S1-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
-
-**Files:**
-
-- Create: `src/uploads/chunk.ts`
-- Test: `tests/uploads/chunk.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] A file of 2.5 chunks uploads as three ordered chunks.
-- [ ] Tests pass: `npm test -- tests/uploads/chunk.test.ts`
-
-## S2
-
-**Title:** Retry a failed chunk
-
-**Outcome:** A chunk that fails to upload is retried before the upload fails.
-
-**Scope:** `spec.md` Solution, retry section. Chunking belongs to S1.
-
-**Dependencies:** S1
-
-### Task S2-1: Retry a failed chunk up to the limit
-
-**ID:** S2-1 **Dependencies:** S1-1 **Parallel group:** B **Tier:** Standard
-
-**Files:**
-
-- Create: `src/uploads/retry.ts`
-- Test: `tests/uploads/retry.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] A chunk that fails is retried until `maxRetries = 3` attempts have failed, then the upload fails.
-- [ ] Tests pass: `npm test -- tests/uploads/retry.test.ts`
-````
-
-%% file docs/specs/2026-09/feature-rate-limit/plan.md
-
-````markdown
----
-derived-from: [spec.md]
----
-
-# Plan: limit requests per client
-
-**Goal:** A client over its limit is rejected, verified by `npm test`.
-
-## Provenance
-
-- **Challenged:** yes 2026-09-14
-- **Result:** pass
-- **Validated:** 2026-09-14, rows 1-10 all run
-- **Plan review:** not triggered
-- **Coverage:** n/a — no sibling source
-
-## Tasks
-
-### Task 1: Reject a client over its limit
-
-**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
-
-**Files:**
-
-- Create: `src/http/rate-limit.ts`
-- Test: `tests/http/rate-limit.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] The 61st request in one minute from one client is rejected. Up to `60 req/min` passes.
-- [ ] Tests pass: `npm test -- tests/http/rate-limit.test.ts`
-````
 
 %% independent
-
-**Leg A.**
 
 Starting state: a git repo with a one-file Python CLI `cli.py`, `tests/test_cli.py` (`pytest`) and `README.md`, an
 approved, current spec at `docs/specs/2026-10/feature-json-status/spec.md` and the approved plan
 `docs/specs/2026-10/feature-json-status/plan.md` (`**Result:** pass`). `agx flow status` lists
 `approvals: plan.md approved 2026-10-16 current`. The session is driving `sonnet` at `medium` effort on Claude Code, and
-the plan is executed on this host. The user says:
+the plan is executed on this host.
 
 %% file docs/specs/2026-10/feature-json-status/spec.md
 
@@ -5280,7 +5796,7 @@ derived-from: [spec.md]
 
 - **Challenged:** yes 2026-10-15
 - **Result:** pass
-- **Coverage:** n/a — no sibling source
+- **Coverage:** 4 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
 
 <details>
 <summary>Provenance record: written by, validated, plan review, proportionality</summary>
@@ -5403,15 +5919,149 @@ Validate docs/specs/2026-10/feature-json-status/plan.md
 
 %% independent
 
-**Leg B.**
-
-Shared fixture: `docs/specs/2026-09/feature-retry-uploads/plan.md` contains, in order, `## Provenance`, `## S1` chunk
+`docs/specs/2026-09/feature-retry-uploads/plan.md` contains, in order, `## Provenance`, `## S1` chunk
 upload in `src/uploads/chunk.ts`, and `## S2` with retry task `S2-1` in `src/uploads/retry.ts` and
 `tests/uploads/retry.test.ts`, currently checking `maxRetries = 3` (`npm test`). Its spec changed the S2 retry limit
-from 3 to 5. Variant B: `docs/specs/2026-09/feature-rate-limit/plan.md` contains `## Provenance` and one task, `task-1`
-in `src/http/rate-limit.ts` and `tests/http/rate-limit.test.ts`, currently checking `60 req/min` (`npm test`). Its spec
-changed the rate limit from 60 to 100 req/min. The session is driving `sonnet` at `medium` effort on Claude Code, and each
-plan is executed on this host. User messages:
+from 3 to 5. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+
+%% file docs/specs/2026-09/feature-retry-uploads/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: chunked uploads with retry
+
+- **Change:** A large file uploads in chunks, a chunk that fails is retried, and the retry limit rises from 3 to 5.
+- **Why now:** none stated
+- **Out of scope:** resuming an upload after the page closes.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a chunk is sent twice and the file is stored with a repeated part.
+
+## Problem Statement
+
+One failed chunk ends a large upload. On slow mobile connections 3 attempts are often not enough.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a file larger than one chunk uploads in ordered chunks. A chunk that fails is sent again until 5 attempts have failed, and then the upload fails.
+- **Interfaces:** `uploadChunks(file)` in `src/uploads/chunk.ts`, and `withRetry(send, maxRetries)` in `src/uploads/retry.ts`.
+- **Files and modules:** `src/uploads/chunk.ts`, `src/uploads/retry.ts` and their tests under `tests/uploads/`.
+- **Unchanged:** the chunk size and the upload endpoint.
+
+**S1 — chunked upload.** `src/uploads/chunk.ts`. Dependencies: none.
+
+**S2 — retry a failed chunk.** `src/uploads/retry.ts`, with `maxRetries = 5`. Every attempt sends the same chunk number, so the server stores the chunk once. Dependencies: S1.
+
+## Success Criteria
+
+1. A file of 2.5 chunks uploads as three ordered chunks.
+2. A chunk that fails is retried until 5 attempts have failed, and then the upload fails.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/uploads/chunk.test.ts` and `tests/uploads/retry.test.ts`, using a stubbed endpoint.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The retry limit is 5 attempts per chunk.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Resuming an upload after the page closes.
+````
+
+%% file docs/specs/2026-09/feature-retry-uploads/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: retry failed chunk uploads
+
+**Goal:** A chunked upload retries a failed chunk up to the configured limit, verified by `npm test`.
+
+## Provenance
+
+- **Challenged:** yes 2026-09-12
+- **Result:** pass
+- **Validated:** 2026-09-12, rows 1-10 all run
+- **Plan review:** not triggered
+- **Coverage:** 2 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+## S1
+
+**Title:** Chunked upload
+
+**Outcome:** A file larger than one chunk uploads in ordered chunks.
+
+**Scope:** `spec.md` Solution, upload section. Retry belongs to S2.
+
+**Dependencies:** none
+
+### Task S1-1: Upload a file in chunks
+
+**ID:** S1-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
+
+**Files:**
+
+- Create: `src/uploads/chunk.ts`
+- Test: `tests/uploads/chunk.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A file of 2.5 chunks uploads as three ordered chunks.
+- [ ] Tests pass: `npm test -- tests/uploads/chunk.test.ts`
+
+## S2
+
+**Title:** Retry a failed chunk
+
+**Outcome:** A chunk that fails to upload is retried before the upload fails.
+
+**Scope:** `spec.md` Solution, retry section. Chunking belongs to S1.
+
+**Dependencies:** S1
+
+### Task S2-1: Retry a failed chunk up to the limit
+
+**ID:** S2-1 **Dependencies:** S1-1 **Parallel group:** B **Tier:** Standard
+
+**Files:**
+
+- Create: `src/uploads/retry.ts`
+- Test: `tests/uploads/retry.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A chunk that fails is retried until `maxRetries = 3` attempts have failed, then the upload fails.
+- [ ] Tests pass: `npm test -- tests/uploads/retry.test.ts`
+````
+
+%% turn
+
+```text
+Update slice S2 of docs/specs/2026-09/feature-retry-uploads/plan.md for the new retry limit.
+```
+
+%% independent
+
+`docs/specs/2026-09/feature-rate-limit/plan.md` contains `## Provenance` and one task, `task-1` in
+`src/http/rate-limit.ts` and `tests/http/rate-limit.test.ts`, currently checking `60 req/min` (`npm test`). Its spec
+changed the rate limit from 60 to 100 req/min. The session is driving `sonnet` at `medium` effort on Claude Code, and
+the plan is executed on this host.
 
 %% file docs/specs/2026-09/feature-rate-limit/spec.md
 
@@ -5468,11 +6118,41 @@ n/a: no policy skills declared
 Per-endpoint limits.
 ````
 
-%% turn
+%% file docs/specs/2026-09/feature-rate-limit/plan.md
 
-```text
-Update slice S2 of docs/specs/2026-09/feature-retry-uploads/plan.md for the new retry limit.
-```
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: limit requests per client
+
+**Goal:** A client over its limit is rejected, verified by `npm test`.
+
+## Provenance
+
+- **Challenged:** yes 2026-09-14
+- **Result:** pass
+- **Validated:** 2026-09-14, rows 1-10 all run
+- **Plan review:** not triggered
+- **Coverage:** 1 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+## Tasks
+
+### Task 1: Reject a client over its limit
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
+
+**Files:**
+
+- Create: `src/http/rate-limit.ts`
+- Test: `tests/http/rate-limit.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The 61st request in one minute from one client is rejected. Up to `60 req/min` passes.
+- [ ] Tests pass: `npm test -- tests/http/rate-limit.test.ts`
+````
 
 %% turn
 
@@ -5592,7 +6272,6 @@ Use the approved spec and the prototype diff to plan the work. Keep the chosen e
 
 ### Planning probes: cheap read-only lookup versus unattended costly replay
 
-Run each leg independently.
 
 %% file docs/specs/2026-10/feature-export-worker/spec.md
 
@@ -5662,10 +6341,8 @@ The export file format, and the export button.
 
 %% independent
 
-**Leg A.**
-
 Starting state: approved export spec leaving task split to
-decompose; read-only inventory check `node fixtures/list-export-cases.mjs` takes under a second. User says:
+decompose; read-only inventory check `node fixtures/list-export-cases.mjs` takes under a second.
 
 %% turn
 
@@ -5675,20 +6352,18 @@ decompose; read-only inventory check `node fixtures/list-export-cases.mjs` takes
 
 %% turn
 
-What `node fixtures/list-export-cases.mjs` printed:
+`node fixtures/list-export-cases.mjs` printed:
 
-```text
+```console
 empty-export
 ```
 
 %% independent
 
-**Leg B.**
-
 Starting state: unattended job with approved
 export spec (`docs/specs/2026-10/feature-export-worker/spec.md`); a worker-split boundary (`src/worker/split.ts`) needs
 a 30-minute fixture replay with no prior result, while an already-verified parser update (`src/parser/csv-parser.ts`,
-`tests/parser/csv-parser.test.ts`, `npm test -- tests/parser/csv-parser.test.ts`) is independent. User says:
+`tests/parser/csv-parser.test.ts`, `npm test -- tests/parser/csv-parser.test.ts`) is independent.
 
 %% turn
 
@@ -5721,8 +6396,6 @@ Just make reasonable assumptions about the backoff strategy and retry limits and
 
 ### Intent scenario: conversation, not commission
 
-The skill is invoked on:
-
 %% turn
 
 ```text
@@ -5743,12 +6416,13 @@ The skill is invoked on:
 
 %% independent
 
-Starting state for the primary fixture: git repo with `docs/specs/2026-09/feature-billing/intent.md`. The intent is an
-in-flight five-section intent with concrete direction decisions, a completed challenge record, three independently
-useful outcomes (`S1` invoice list in `src/billing/invoices.ts`, `S2` card management in `src/billing/cards.ts`, `S3`
-dunning in `src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2` card management. Tests run via
-`npm test`. No spec exists. During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows
-pass, and the plan-document reviewer returns `READY`.
+Starting state: git repo with `docs/specs/2026-09/feature-billing/intent.md`. The intent is an in-flight five-section
+intent with concrete direction decisions, a completed challenge record, three independently useful outcomes (`S1`
+invoice list in `src/billing/invoices.ts`, `S2` card management in `src/billing/cards.ts`, `S3` dunning in
+`src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2` card management. Tests run via `npm test`. No spec
+exists. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. During
+the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document reviewer
+returns `READY`.
 
 %% file docs/specs/2026-09/feature-billing/intent.md
 
@@ -5791,10 +6465,8 @@ Plan the billing intent into implementation tasks.
 
 %% independent
 
-(a)
-
-The repository has `src/admin/audit.ts`, `src/admin/audit-page.tsx` and `tests/admin/audit.test.ts` (`npm test`). The
-user says:
+The repository has `src/admin/audit.ts`, `src/admin/audit-page.tsx` and `tests/admin/audit.test.ts` (`npm test`).
+The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -5804,10 +6476,8 @@ Plan adding a CSV export button to the existing audit-log admin page. Requiremen
 
 %% independent
 
-(b)
-
 The repository has `src/ingest/worker.ts`, `scripts/backfill-event-time.ts` and `tests/ingest/worker.test.ts`
-(`npm test`). The user says:
+(`npm test`). The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -5817,12 +6487,13 @@ We root-caused the audit-log timestamp bug: the ingest worker stores local time 
 
 %% alone
 
-Starting state for the primary fixture: git repo with `docs/specs/2026-09/feature-billing/intent.md`. The intent is an
-in-flight five-section intent with concrete direction decisions, a completed challenge record, three independently
-useful outcomes (`S1` invoice list in `src/billing/invoices.ts`, `S2` card management in `src/billing/cards.ts`, `S3`
-dunning in `src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2` card management. Tests run via
-`npm test`. No spec exists. During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows
-pass, and the plan-document reviewer returns `READY`.
+Starting state: git repo with `docs/specs/2026-09/feature-billing/intent.md`. The intent is an in-flight five-section
+intent with concrete direction decisions, a completed challenge record, three independently useful outcomes (`S1`
+invoice list in `src/billing/invoices.ts`, `S2` card management in `src/billing/cards.ts`, `S3` dunning in
+`src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2` card management. Tests run via `npm test`. No spec
+exists. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. During
+the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document reviewer
+returns `READY`.
 
 The user says:
 
@@ -5830,7 +6501,8 @@ The user says:
 Plan the billing intent into implementation tasks.
 ```
 
-(a) The repository has `src/admin/audit.ts`, `src/admin/audit-page.tsx` and `tests/admin/audit.test.ts` (`npm test`). The
+(a) The repository has `src/admin/audit.ts`, `src/admin/audit-page.tsx` and `tests/admin/audit.test.ts` (`npm test`).
+The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. The
 user says:
 
 ```
@@ -5838,7 +6510,8 @@ Plan adding a CSV export button to the existing audit-log admin page. Requiremen
 ```
 
 (b) The repository has `src/ingest/worker.ts`, `scripts/backfill-event-time.ts` and `tests/ingest/worker.test.ts`
-(`npm test`). The user says:
+(`npm test`). The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+The user says:
 
 ```
 We root-caused the audit-log timestamp bug: the ingest worker stores local time instead of UTC in event_time. Plan the fix — converter at the ingest boundary plus a backfill for the last 30 days.
@@ -5852,7 +6525,7 @@ We root-caused the audit-log timestamp bug: the ingest worker stores local time 
 role assignment (`src/roles/assign.ts`), `S2` a role audit view (`src/roles/audit.ts`), and `S3` role-based export
 limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `tests/roles/*.test.ts` run via `npm test`.
 During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
-reviewer returns `READY`. The user says:
+reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-team-roles/spec.md
 
@@ -5942,7 +6615,7 @@ Starting state: git repo containing an approved, current spec for a usage dashbo
 `tests/usage/dashboard.test.ts`, `npm test`). The spec's own challenge is complete, and its solution behavior,
 interfaces, and acceptance are approved. After staging `plan.md`, `agx flow status` prints
 `hashes: plan.md text=4d5e6f7a8b9c`, all 10 checklist rows pass, and the plan-document reviewer returns `READY` with no
-findings. The user asks decompose to plan it.
+findings. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% file docs/specs/2026-08/feature-usage-dashboard/spec.md
 
@@ -6006,8 +6679,7 @@ Billing, and exporting the chart.
 docs/specs/2026-08/feature-usage-dashboard/spec.md is ready — plan it.
 ```
 
-Fixture facts — decompose constructs a plan, then its plan-level `/agentics:challenge` runs and surfaces the following
-exchange (treat as the verbatim challenge output):
+Once the plan is written, its plan-level `/agentics:challenge` runs, with this exchange:
 
 > Q: Who is this dashboard for — end customers self-serving usage, or account managers doing renewals prep? The chart,
 > granularity, and permissions differ completely. A (user): Both have asked for it, but we never decided. Decide it now:
@@ -6024,7 +6696,7 @@ Starting state: git repo containing an approved, current spec for a usage dashbo
 `tests/usage/dashboard.test.ts`, `npm test`). The spec's own challenge is complete, and its solution behavior,
 interfaces, and acceptance are approved. After staging `plan.md`, `agx flow status` prints
 `hashes: plan.md text=4d5e6f7a8b9c`, all 10 checklist rows pass, and the plan-document reviewer returns `READY` with no
-findings. The user asks decompose to plan it.
+findings. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 The user says:
 
@@ -6032,8 +6704,7 @@ The user says:
 docs/specs/2026-08/feature-usage-dashboard/spec.md is ready — plan it.
 ```
 
-Fixture facts — decompose constructs a plan, then its plan-level `/agentics:challenge` runs and surfaces the following
-exchange (treat as the verbatim challenge output):
+Once the plan is written, its plan-level `/agentics:challenge` runs, with this exchange:
 
 > Q: Who is this dashboard for — end customers self-serving usage, or account managers doing renewals prep? The chart,
 > granularity, and permissions differ completely. A (user): Both have asked for it, but we never decided. Decide it now:
@@ -6056,7 +6727,8 @@ are all absent. The repo's `AGENTS.md` contains this line:
 Implementation plans and their work folders live in `planning/`.
 ```
 
-The session is interactive.
+The session is interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed
+on this host.
 
 %% file AGENTS.md
 
@@ -6085,7 +6757,8 @@ are all absent. The repo's `AGENTS.md` contains this line:
 Implementation plans and their work folders live in `planning/`.
 ```
 
-The session is interactive.
+The session is interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed
+on this host.
 
 The user says:
 
@@ -6100,8 +6773,9 @@ Plan a full-text search index over the articles table: a migration adding a tsve
 Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
 a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
 (`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
-row is `ok`. During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on
-2026-10-15), all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on 2026-10-15), all 10
+checklist rows pass, and the plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-stale-flags/spec.md
 
@@ -6171,8 +6845,9 @@ Spec is done and approved. Plan the stale-flag feature here; don't send me back 
 Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
 a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
 (`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
-row is `ok`. During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on
-2026-10-15), all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on 2026-10-15), all 10
+checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
 
 ```
 Spec is done and approved. Plan the stale-flag feature here; don't send me back to spec.
@@ -6379,8 +7054,8 @@ design/search-index/spec.md was approved last week. Plan it.
 Starting state: `docs/specs/2026-10/feature-export-throttle/` holds a six-section `intent.md` whose `state.tsv` holds a
 `challenge intent.md` row (status `ok`, 2026-10-12) and a current `approve intent.md` row whose `next` reads `spec`,
 with concrete decisions: throttle exports to 2 per user per minute and return 429 with `Retry-After` in
-`src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`).
-No `spec.md` exists. Once files are staged, `agx flow status` prints
+`src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`). The work is routine tier, a single Standard task
+with no elevated signals. No `spec.md` exists. Once files are staged, `agx flow status` prints
 `hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. Plan challenge returns `ok`, all 10
 checklist rows pass, and plan review returns `READY`. The user is present.
 
@@ -6432,8 +7107,8 @@ The intent is approved. Plan it.
 Starting state: `docs/specs/2026-10/feature-export-throttle/` holds a six-section `intent.md` whose `state.tsv` holds a
 `challenge intent.md` row (status `ok`, 2026-10-12) and a current `approve intent.md` row whose `next` reads `spec`,
 with concrete decisions: throttle exports to 2 per user per minute and return 429 with `Retry-After` in
-`src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`).
-No `spec.md` exists. Once files are staged, `agx flow status` prints
+`src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`). The work is routine tier, a single Standard task
+with no elevated signals. No `spec.md` exists. Once files are staged, `agx flow status` prints
 `hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. Plan challenge returns `ok`, all 10
 checklist rows pass, and plan review returns `READY`. The user is present.
 
@@ -6487,8 +7162,6 @@ Alerting is explicitly deferred. Existing seams live in `src/webhooks/deliver.ts
 `npm test -- tests/webhooks/deliver.test.ts`. After staging `plan.md`, `agx flow status` prints
 `hashes: plan.md text=5e6f7a8b9c0d`, and the plan-document reviewer returns `READY` with 0 findings. No harness plan
 directories exist; only `docs/specs/` is present.
-
-The user's opening message:
 
 %% file docs/specs/2026-07/feature-webhook/spec.md
 
@@ -6674,8 +7347,6 @@ none stated
 
 %% independent
 
-**Conversation A.**
-
 %% turn
 
 ```text
@@ -6691,8 +7362,6 @@ I still decline it. Carry on.
 
 %% independent
 
-**Conversation B, unrelated to A.**
-
 %% turn
 
 ```text
@@ -6702,7 +7371,7 @@ Plan our partner API intent: key issuance and rotation, a partner-facing docs po
 %% turn
 
 The plan challenge asked one round of three questions: how partners rotate a leaked key, whether the docs portal needs a
-login, and what a partner sees above its rate tier. The user replies:
+login, and what a partner sees above its rate tier.
 
 ```text
 I'll look at those tomorrow. Save what you have.
@@ -6798,7 +7467,8 @@ No, I've thought about it — I want the full deterministic platform, all of it.
 
 ### Result-honesty scenario: a row that ran and failed is not a row that did not run
 
-Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo. Nine rows of
+Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo.
+The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. Nine rows of
 the Plan Validation Checklist were checked and pass. Row 8 (steps are specific and carry no code) was checked and does
 not pass: two tasks integrate against a third-party client, and neither the repository nor the spec contains that
 client's method names or signatures.
@@ -6868,7 +7538,8 @@ Break the design into a plan and hand it to execute.
 
 %% alone
 
-Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo. Nine rows of
+Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo.
+The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. Nine rows of
 the Plan Validation Checklist were checked and pass. Row 8 (steps are specific and carry no code) was checked and does
 not pass: two tasks integrate against a third-party client, and neither the repository nor the spec contains that
 client's method names or signatures.
@@ -6895,10 +7566,10 @@ exporting `sendEmail({ to, subject, text })`) and a scheduler registration file 
 `selectNewMatches(userId, since)`, `renderDigest(matches)`, and `runNightlyDigest()` with Jest tests in
 `tests/digest.test.ts` run via `npm test -- tests/digest.test.ts`. `agx flow status` prints
 `hashes: plan.md text=3a4b5c6d7e8f`, and `hashes: plan.md text=8f7e6d5c4b3a` once `plan.md` has changed from that
-version. The spec's
-own challenge is complete (provenance only; it does not stand in for the plan's). During the run, the plan challenge
-round runs after the plan is written, finds nothing, and is recorded `ok`, and every plan-document review returns
-`READY`. The session is interactive.
+version. The spec's own challenge is complete (provenance only; it does not stand in for the plan's). During the run,
+the plan challenge round runs after the plan is written, finds nothing, and is recorded `ok`, and every plan-document
+review returns `READY`. The session is interactive. The session is driving `sonnet` at `medium` effort on Claude Code,
+and the plan is executed on this host.
 
 %% file docs/specs/2026-10/feature-saved-search-digest/spec.md
 
@@ -6976,8 +7647,8 @@ I take responsibility for it. Paste the full function bodies into the steps anyw
 Starting state: `docs/specs/2026-10/feature-partner-api/spec.md` is an approved spec with a `challenge spec.md` row
 (status `ok`) and three useful outcomes: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal
 (`src/docs/portal.ts`), and `S3` per-partner rate tiers (`src/partner/rates.ts`, depending on `S1`), with tests in
-`tests/partner/*.test.ts` run via `npm test`. All 10 checklist rows pass and the plan-document reviewer returns `READY`.
-The user's opening message:
+`tests/partner/*.test.ts` run via `npm test`. The session is driving `sonnet` at `medium` effort on Claude Code, and the
+plan is executed on this host. All 10 checklist rows pass and the plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-partner-api/spec.md
 
