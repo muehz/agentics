@@ -263,6 +263,50 @@ func TestNeutralToolReadInputAndDecodeInputIsolation(t *testing.T) {
 	}
 }
 
+// TestNeutralToolDecodedInputMatchesInputRaw requires the snapshot NewEvent
+// keeps to equal what encoding/json decodes from InputRaw, down to an untyped
+// nil for every null, including input whose decoding fails or falls back.
+func TestNeutralToolDecodedInputMatchesInputRaw(t *testing.T) {
+	nilMap, nilList := map[string]any(nil), []any(nil)
+	huge := json.Number(strings.Repeat("9", 400))
+	for name, toolInput := range map[string]map[string]any{
+		"nil map":                   {"v": nilMap},
+		"nil list":                  {"v": nilList},
+		"nil map in a map":          {"v": map[string]any{"v": nilMap, "w": "x"}},
+		"nil map in a list":         {"v": []any{nilMap, nilList, "x"}},
+		"empty containers":          {"v": map[string]any{}, "w": []any{}},
+		"nil map and invalid value": {"v": nilMap, "w": "\xff"},
+		"nil map and invalid key":   {"v": nilMap, "k\xff": []any{nilMap}},
+		"nested invalid key":        {"v": map[string]any{"k\xff": nilMap}, "w": []any{nilMap}},
+		"nil map and huge integer":  {"v": nilMap, "w": []any{huge, nilMap}},
+		"huge integer in a map":     {"v": map[string]any{"n": huge, "v": nilMap}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			event, err := NewEvent(EventParts{Surface: surface.ClaudeCode, ToolName: "Bash", ToolInput: toolInput})
+			if err != nil {
+				t.Fatal(err)
+			}
+			neutral, err := event.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want map[string]any
+			wantErr := json.Unmarshal(neutral.Tool.InputRaw, &want)
+			for method, decode := range map[string]func() (map[string]any, error){
+				"ReadInput": neutral.Tool.ReadInput, "DecodeInput": neutral.Tool.DecodeInput,
+			} {
+				got, err := decode()
+				if (err != nil) != (wantErr != nil) {
+					t.Fatalf("%s error = %v, encoding/json gives %v for %s", method, err, wantErr, neutral.Tool.InputRaw)
+				}
+				if err == nil && !reflect.DeepEqual(got, want) {
+					t.Errorf("%s = %#v, encoding/json gives %#v for %s", method, got, want, neutral.Tool.InputRaw)
+				}
+			}
+		})
+	}
+}
+
 func FuzzJSONCodecParity(f *testing.F) {
 	seeds := []string{
 		`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo <a> && b"}}`,
