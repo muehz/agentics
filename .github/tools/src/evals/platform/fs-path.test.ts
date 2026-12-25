@@ -89,3 +89,23 @@ test("Windows native unit transport rejects malformed and sparse arrays", () => 
     [0xd800, 0x61, 0xdcfe, 0],
   );
 });
+
+test("surrogate-free BMP and long paths match canonical UTF-16/UTF-8 round-trip", () => {
+  const longBmp = "é/αβγ/中文/".repeat(600) + "\u0000\ufffd\ufeff";
+  for (const name of [
+    "",
+    "a/b/c",
+    "\ufeffbom",
+    "é/αβγ/中文/\0/\ufffd",
+    longBmp,
+  ]) {
+    const units = windowsPathUnits(name);
+    assert.equal(units.length, name.length);
+    for (let i = 0; i < name.length; i++) {
+      assert.equal(units[i], name.charCodeAt(i));
+    }
+    assert.equal(fromWindowsPathUnits(units), name);
+    assert.equal(nodeFsPath(name, "win32"), name);
+    assert.equal(nodeFsPath(name, "linux"), name);
+  }
+});

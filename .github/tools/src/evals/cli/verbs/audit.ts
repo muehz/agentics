@@ -356,13 +356,28 @@ async function reportWithoutSkill(root: string, io: Io): Promise<number> {
   return 0;
 }
 
+const unsafeTerminalChars = /(?:(?!\n|\t)\p{Cc}|[\udc80-\udcff])/gu;
+
+function isSafeTerminalAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x0a && code !== 0x09) || code >= 0x7f) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Escapes what a terminal could act on, keeping line breaks and tabs. Bank text
  * and scorecards can come from a contributor. Undecodable bytes are escaped
  * too, since a lone 0x9b is a control sequence introducer on some terminals.
  */
 function terminalText(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/[^\n\t]/gu, (char) => {
+  if (isSafeTerminalAscii(text)) return text;
+  const normalized = text.includes("\r\n") ? text.replace(/\r\n/g, "\n") : text;
+  if (isSafeTerminalAscii(normalized)) return normalized;
+  return normalized.replace(unsafeTerminalChars, (char) => {
     const code = char.codePointAt(0)!;
     return code >= 0xdc80 && code <= 0xdcff
       ? `\\x${(code - 0xdc00).toString(16)}`

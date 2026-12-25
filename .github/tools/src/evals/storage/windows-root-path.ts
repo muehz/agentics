@@ -54,6 +54,9 @@ export function queryWindowsRootPaths(
   );
 }
 
+const asciiIdentity =
+  /^\.*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:[\\/]\.*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*$/;
+
 export function createWindowsRootPathCleaner(
   query = queryWindowsRootPaths,
 ): (
@@ -63,15 +66,15 @@ export function createWindowsRootPathCleaner(
 ) => string {
   const cache = new Map<string, WindowsRootPathResult>();
   return (name, prefix = [], suffix = []) => {
-    const joined = [...prefix, name, ...suffix].join("\\");
-    // These components contain no Windows cleanup syntax. Keep terminal dots,
-    // spaces, parent segments, Unicode and repeated separators on the native path.
-    if (
-      /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:[\\/][A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*$/.test(
-        joined,
-      )
-    )
-      return joined.replaceAll("/", "\\");
+    const joined =
+      prefix.length === 0 && suffix.length === 0
+        ? name
+        : [...prefix, name, ...suffix].join("\\");
+    // Leading-dot components with at least one ASCII word/hyphen char (e.g. .git,
+    // .github, .gitignore, ..a) are unchanged by GetFullPathNameW under \\?\?.
+    // Keep pure-dot segments (., .., ...), terminal dots, spaces, Unicode, and
+    // repeated separators on the native path.
+    if (asciiIdentity.test(joined)) return joined.replaceAll("/", "\\");
     const request = { name, prefix, suffix };
     const key = JSON.stringify(request);
     let result = cache.get(key);

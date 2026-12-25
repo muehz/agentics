@@ -506,6 +506,8 @@ async function saveDispatch(
   ];
   if (record.error !== "") entries.push(["error", record.error]);
   const json = `${indentJson(marshal(fields(entries)))}\n`;
+  // Publish run.json strictly before summary.md: if run.json fails, summary.md
+  // must retain its prior state; if summary.md fails, the new run.json stays committed.
   await publishMetadata(root, "run.json", Buffer.from(json, "utf8"));
   await publishMetadata(
     root,

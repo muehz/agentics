@@ -496,3 +496,24 @@ test("windows completion: a release deadline names the call site, the pending st
     /^windows job launcher failed: launcher resource cleanup deadline exceeded after Job completion; pending: launcher raw exit; \d+ ms of the cleanup budget remained when the release wait began$/,
   );
 });
+
+test("windows completion: real-clock status release settles immediately via Promise.race without 20 ms poll lag", async () => {
+  const f = fixture();
+  f.transferTarget();
+  const status = deferred<void>();
+  setTimeout(() => status.resolve(), 1);
+  const start = performance.now();
+  await completeWindowsJob({
+    ...f.options,
+    deadlineMs: start + 5000,
+    releaseStatus: () => status.promise,
+    clock: undefined,
+    sleep: undefined,
+  });
+  const elapsed = performance.now() - start;
+  assert.ok(
+    elapsed < 1000,
+    `expected prompt status release wakeup, took ${elapsed.toFixed(1)} ms`,
+  );
+  assert.deepEqual(f.released, [target, port, job, launcher]);
+});

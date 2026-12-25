@@ -15,7 +15,7 @@ export function redactSecrets(
   secrets: readonly EnvSecret[],
 ): { data: Buffer; redactions: Redaction[] } {
   const input = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  const candidates = secrets
+  const sorted = secrets
     .map((secret, index) => ({
       index,
       value: Buffer.from(encodeByteString(secret.value)),
@@ -26,33 +26,73 @@ export function redactSecrets(
       ]),
     }))
     .filter((candidate) => candidate.value.length >= 8)
-    .sort((a, b) => b.value.length - a.value.length);
-  const counts = Array.from({ length: secrets.length }, () => 0);
-  const byFirstByte: (typeof candidates)[] = Array.from(
-    { length: 256 },
-    () => [],
-  );
-  for (const candidate of candidates)
-    byFirstByte[candidate.value[0]!]!.push(candidate);
-  const parts: Buffer[] = [];
-  let position = 0;
-  let start = 0;
-  while (position < input.length) {
-    const selected = byFirstByte[input[position]!]!.find((candidate) =>
-      input
-        .subarray(position, position + candidate.value.length)
-        .equals(candidate.value),
-    );
-    if (!selected) {
-      position++;
-      continue;
+    // Longest value wins at the same offset; break equal-length ties by
+    // original secret index so duplicate values keep first-seen precedence.
+    .sort((a, b) => b.value.length - a.value.length || a.index - b.index);
+
+  // Deduplicate identical secret byte values (later entries can never win).
+  const candidates: typeof sorted = [];
+  for (const candidate of sorted) {
+    if (
+      !candidates.some(
+        (existing) =>
+          existing.value.length === candidate.value.length &&
+          existing.value.equals(candidate.value),
+      )
+    ) {
+      candidates.push(candidate);
     }
-    parts.push(input.subarray(start, position), selected.marker);
-    counts[selected.index]!++;
-    position += selected.value.length;
-    start = position;
   }
-  parts.push(input.subarray(start));
+
+  if (candidates.length === 0 || input.length < 8) {
+    return { data: Buffer.from(input), redactions: [] };
+  }
+
+  // Native Buffer.indexOf multi-secret scan: track each candidate's earliest
+  // match at or after `cursor`, refreshing only candidates behind `cursor`.
+  const nextPos: number[] = [];
+  let bestIdx = -1;
+  let bestPos = input.length;
+  for (let k = 0; k < candidates.length; k++) {
+    const pos = input.indexOf(candidates[k]!.value, 0);
+    nextPos.push(pos);
+    if (pos !== -1 && pos < bestPos) {
+      bestPos = pos;
+      bestIdx = k;
+    }
+  }
+
+  if (bestIdx === -1) {
+    return { data: Buffer.from(input), redactions: [] };
+  }
+
+  const counts = Array.from({ length: secrets.length }, () => 0);
+  const parts: Buffer[] = [];
+  let start = 0;
+  while (bestIdx !== -1) {
+    const selected = candidates[bestIdx]!;
+    if (bestPos > start) parts.push(input.subarray(start, bestPos));
+    parts.push(selected.marker);
+    counts[selected.index]!++;
+    const cursor = bestPos + selected.value.length;
+    start = cursor;
+
+    bestIdx = -1;
+    bestPos = input.length;
+    for (let k = 0; k < candidates.length; k++) {
+      let pos = nextPos[k]!;
+      if (pos === -1) continue;
+      if (pos < cursor) {
+        pos = input.indexOf(candidates[k]!.value, cursor);
+        nextPos[k] = pos;
+      }
+      if (pos !== -1 && pos < bestPos) {
+        bestPos = pos;
+        bestIdx = k;
+      }
+    }
+  }
+  if (start < input.length) parts.push(input.subarray(start));
   return {
     data: Buffer.concat(parts),
     redactions: secrets.flatMap((secret, index) =>

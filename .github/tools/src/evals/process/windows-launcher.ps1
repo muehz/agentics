@@ -18,18 +18,54 @@ try {
   $name = [Reflection.AssemblyName]::new('AgenticsManagedJobBootstrap')
   $assembly = [AppDomain]::CurrentDomain.DefineDynamicAssembly($name,[Reflection.Emit.AssemblyBuilderAccess]::Run)
   $module = $assembly.DefineDynamicModule('AgenticsManagedJobBootstrap')
-  $type = $module.DefineType('AgenticsManagedJobBootstrapApi',[Reflection.TypeAttributes]'Public,Abstract,Sealed')
+  $type = $module.DefineType('AgenticsManagedWindowsApi',[Reflection.TypeAttributes]'Public,Abstract,Sealed')
   $attributes = [Reflection.MethodAttributes]'Public,Static,PinvokeImpl'
-  function Declare([string]$name,[Type]$result,[Type[]]$arguments) {
-    $method = $type.DefinePInvokeMethod($name,'kernel32.dll',$attributes,[Reflection.CallingConventions]::Standard,$result,$arguments,[Runtime.InteropServices.CallingConvention]::Winapi,[Runtime.InteropServices.CharSet]::Unicode)
+  $import = [Runtime.InteropServices.DllImportAttribute]
+  $importConstructor = $import.GetConstructor([Type[]]@([string]))
+  $importFields = [Reflection.FieldInfo[]]@(
+    $import.GetField('EntryPoint'),
+    $import.GetField('CharSet'),
+    $import.GetField('CallingConvention'),
+    $import.GetField('ExactSpelling'),
+    $import.GetField('SetLastError')
+  )
+  function Declare([string]$entry,[Type]$result,[Type[]]$parameters) {
+    $method = $type.DefineMethod($entry,$attributes,$result,$parameters)
+    $importValues = [object[]]@(
+      $entry,
+      [Runtime.InteropServices.CharSet]::Unicode,
+      [Runtime.InteropServices.CallingConvention]::Winapi,
+      $true,
+      $true
+    )
+    $binding = [Reflection.Emit.CustomAttributeBuilder]::new(
+      $importConstructor,[object[]]@('kernel32.dll'),$importFields,$importValues
+    )
+    $method.SetCustomAttribute($binding)
     $method.SetImplementationFlags($method.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)
   }
+  function DeclareTarget([string]$entry,[Type]$result,[Type[]]$parameters) {
+    Declare $entry $result $parameters
+  }
+  # Bind bootstrap and target operations in a single emitted type without spawning a compiler.
   Declare 'CreateJobObjectW' ([IntPtr]) @([IntPtr],[string])
   Declare 'SetInformationJobObject' ([bool]) @([IntPtr],[int],[IntPtr],[uint32])
   Declare 'AssignProcessToJobObject' ([bool]) @([IntPtr],[IntPtr])
   Declare 'GetHandleInformation' ([bool]) @([IntPtr],[uint32].MakeByRefType())
   Declare 'GetProcessTimes' ([bool]) @([IntPtr],[long].MakeByRefType(),[long].MakeByRefType(),[long].MakeByRefType(),[long].MakeByRefType())
-  $api = $type.CreateType()
+  DeclareTarget 'CreateProcessW' ([bool]) @([string],[IntPtr],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[string],[IntPtr],[IntPtr])
+  DeclareTarget 'GetStdHandle' ([IntPtr]) @([int])
+  DeclareTarget 'DuplicateHandle' ([bool]) @([IntPtr],[IntPtr],[IntPtr],[IntPtr].MakeByRefType(),[uint32],[bool],[uint32])
+  DeclareTarget 'InitializeProcThreadAttributeList' ([bool]) @([IntPtr],[uint32],[uint32],[UIntPtr].MakeByRefType())
+  DeclareTarget 'UpdateProcThreadAttribute' ([bool]) @([IntPtr],[uint32],[UIntPtr],[IntPtr],[UIntPtr],[IntPtr],[IntPtr])
+  DeclareTarget 'DeleteProcThreadAttributeList' ([void]) @([IntPtr])
+  DeclareTarget 'IsProcessInJob' ([bool]) @([IntPtr],[IntPtr],[bool].MakeByRefType())
+  DeclareTarget 'ResumeThread' ([uint32]) @([IntPtr])
+  DeclareTarget 'WaitForSingleObject' ([uint32]) @([IntPtr],[uint32])
+  DeclareTarget 'GetExitCodeProcess' ([bool]) @([IntPtr],[uint32].MakeByRefType())
+  DeclareTarget 'CloseHandle' ([bool]) @([IntPtr])
+  $targetApi = $type.CreateType()
+  $api = $targetApi
   $job = $api::CreateJobObjectW([IntPtr]::Zero,$null)
   if ($job -eq [IntPtr]::Zero) { throw 'cannot create job' }
   $flags = [uint32]0
@@ -59,9 +95,11 @@ try {
   $startupLimit = [int]$description['readyTimeoutMs']
   if ($startupLimit -le 0) { throw 'invalid readiness deadline' }
   $readyPath = [IO.Path]::Combine($status,'ready')
+  $readyPoll = 1
   while (-not [IO.File]::Exists($readyPath)) {
     if ($startupClock.ElapsedMilliseconds -ge $startupLimit) { throw 'readiness deadline exceeded' }
-    [Threading.Thread]::Sleep(10)
+    [Threading.Thread]::Sleep($readyPoll)
+    if ($readyPoll -lt 10) { $readyPoll = if ($readyPoll -eq 1) { 2 } elseif ($readyPoll -eq 2) { 5 } else { 10 } }
   }
   $reader = [IO.File]::Open($readyPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]'Read,Delete')
   try {
@@ -87,47 +125,6 @@ try {
       $ready['creationTime'] -isnot [string] -or $ready['creationTime'] -cne $createdText) { throw 'readiness identity mismatch' }
   if ($startupClock.ElapsedMilliseconds -ge $startupLimit) { throw 'readiness deadline exceeded' }
 
-  # Bind the target bridge here without spawning a compiler inside the Job.
-  $stage = 'bind target operations'
-  $type = $module.DefineType('AgenticsManagedWindowsTargetApi',[Reflection.TypeAttributes]'Public,Abstract,Sealed')
-  $import = [Runtime.InteropServices.DllImportAttribute]
-  $importConstructor = $import.GetConstructor([Type[]]@([string]))
-  $importFields = [Reflection.FieldInfo[]]@(
-    $import.GetField('EntryPoint'),
-    $import.GetField('CharSet'),
-    $import.GetField('CallingConvention'),
-    $import.GetField('ExactSpelling'),
-    $import.GetField('SetLastError')
-  )
-  function DeclareTarget([string]$entry,[Type]$result,[Type[]]$parameters) {
-    $method = $type.DefineMethod($entry,$attributes,$result,$parameters)
-    $importValues = [object[]]@(
-      $entry,
-      [Runtime.InteropServices.CharSet]::Unicode,
-      [Runtime.InteropServices.CallingConvention]::Winapi,
-      $true,
-      $true
-    )
-    $binding = [Reflection.Emit.CustomAttributeBuilder]::new(
-      $importConstructor,[object[]]@('kernel32.dll'),$importFields,$importValues
-    )
-    $method.SetCustomAttribute($binding)
-    $method.SetImplementationFlags($method.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)
-  }
-  DeclareTarget 'CreateProcessW' ([bool]) @([string],[IntPtr],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[string],[IntPtr],[IntPtr])
-  DeclareTarget 'GetStdHandle' ([IntPtr]) @([int])
-  DeclareTarget 'DuplicateHandle' ([bool]) @([IntPtr],[IntPtr],[IntPtr],[IntPtr].MakeByRefType(),[uint32],[bool],[uint32])
-  DeclareTarget 'InitializeProcThreadAttributeList' ([bool]) @([IntPtr],[uint32],[uint32],[UIntPtr].MakeByRefType())
-  DeclareTarget 'UpdateProcThreadAttribute' ([bool]) @([IntPtr],[uint32],[UIntPtr],[IntPtr],[UIntPtr],[IntPtr],[IntPtr])
-  DeclareTarget 'DeleteProcThreadAttributeList' ([void]) @([IntPtr])
-  DeclareTarget 'IsProcessInJob' ([bool]) @([IntPtr],[IntPtr],[bool].MakeByRefType())
-  DeclareTarget 'GetProcessTimes' ([bool]) @([IntPtr],[long].MakeByRefType(),[long].MakeByRefType(),[long].MakeByRefType(),[long].MakeByRefType())
-  DeclareTarget 'ResumeThread' ([uint32]) @([IntPtr])
-  DeclareTarget 'WaitForSingleObject' ([uint32]) @([IntPtr],[uint32])
-  DeclareTarget 'GetExitCodeProcess' ([bool]) @([IntPtr],[uint32].MakeByRefType())
-  DeclareTarget 'CloseHandle' ([bool]) @([IntPtr])
-  $targetApi = $type.CreateType()
-
   function Copy-StandardHandle([IntPtr]$source) {
     if ($source -eq [IntPtr]::Zero -or $source -eq [IntPtr](-1)) { throw 'standard handle unavailable' }
     $copy = [IntPtr]::Zero
@@ -145,7 +142,7 @@ try {
     try {
       $bytes = [Text.Encoding]::UTF8.GetBytes($text)
       $stream.Write($bytes,0,$bytes.Length)
-      $stream.Flush($true)
+      $stream.Flush()
     } finally { $stream.Dispose() }
     [IO.File]::Move($pending,[IO.Path]::Combine($status,$name))
   }
@@ -266,9 +263,11 @@ try {
 
     # The original process handle remains valid even if the target exits here.
     $targetReadyPath = [IO.Path]::Combine($status,'target.ready')
+    $targetPoll = 1
     while (-not [IO.File]::Exists($targetReadyPath)) {
       if ($startupClock.ElapsedMilliseconds -ge $startupLimit) { throw 'target acknowledgement deadline exceeded' }
-      [Threading.Thread]::Sleep(10)
+      [Threading.Thread]::Sleep($targetPoll)
+      if ($targetPoll -lt 10) { $targetPoll = if ($targetPoll -eq 1) { 2 } elseif ($targetPoll -eq 2) { 5 } else { 10 } }
     }
     if ((Read-TargetAcknowledgement $targetReadyPath) -cne ($targetIdentity + '}')) { throw 'target acknowledgement identity mismatch' }
     if ($startupClock.ElapsedMilliseconds -ge $startupLimit) { throw 'target acknowledgement deadline exceeded' }

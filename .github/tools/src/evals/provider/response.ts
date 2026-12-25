@@ -10,6 +10,8 @@ import {
   extractAgyStructuredOutput,
   extractClaudeStructuredOutput,
   extractProviderOutput,
+  parseJsonStream,
+  type ParsedJsonStream,
 } from "./response-core.ts";
 import { ProviderTransportError } from "./types.ts";
 import { acceptedUsage } from "./usage.ts";
@@ -20,6 +22,8 @@ export {
   extractAgyStructuredOutput,
   extractClaudeStructuredOutput,
   extractProviderOutput,
+  parseJsonStream,
+  type ParsedJsonStream,
 };
 
 export interface ReadOutputRequest {
@@ -86,38 +90,54 @@ export async function readRetainedStdout(path: string): Promise<Buffer> {
 
 type OutputOptions = Omit<ReadOutputRequest, "stdoutPath">;
 
-function selectAnswer(request: OutputOptions, raw: Uint8Array) {
+function selectAnswer(
+  request: OutputOptions,
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+) {
   if (
     request.lane === "claude" &&
     request.jsonSchema !== undefined &&
     request.jsonSchema !== ""
   )
-    return { final: extractClaudeStructuredOutput(raw), warnings: [] };
+    return { final: extractClaudeStructuredOutput(raw, parsed), warnings: [] };
   if (
     request.lane === "agy" &&
     ((request.outputSchemaPath !== undefined &&
       request.outputSchemaPath !== "") ||
       (request.jsonSchema !== undefined && request.jsonSchema !== ""))
   )
-    return { final: extractAgyStructuredOutput(raw), warnings: [] };
-  return extractProviderOutput(request.lane, raw);
+    return { final: extractAgyStructuredOutput(raw, parsed), warnings: [] };
+  return extractProviderOutput(request.lane, raw, parsed);
 }
 
 /** Select the answer and optional measurements from the same bounded stdout bytes. */
 export function decodeOutput(
   request: OutputOptions,
   raw: Uint8Array,
+  parsed?: ParsedJsonStream,
 ): { final: Buffer; warnings: string[]; usage?: UsageCounts } {
-  const answer = selectAnswer(request, raw);
-  const usage = acceptedUsage(request.lane, raw);
+  const stream =
+    parsed ??
+    (request.lane === "claude" ||
+    request.lane === "codex" ||
+    request.lane === "copilot" ||
+    request.lane === "agy"
+      ? parseJsonStream(raw)
+      : undefined);
+  const answer = selectAnswer(request, raw, stream);
+  const usage = acceptedUsage(request.lane, raw, stream);
   return usage ? { ...answer, usage } : answer;
 }
 
-/** Selects the provider answer from its bounded retained stdout file. */
-export async function readOutput(request: ReadOutputRequest) {
-  const raw = await readRetainedStdout(request.stdoutPath);
+/** Decodes retained stdout bytes with `readOutput`'s transport error wrapping. */
+export function decodeRetainedOutput(
+  request: OutputOptions,
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+) {
   try {
-    return decodeOutput(request, raw);
+    return decodeOutput(request, raw, parsed);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     throw new ProviderTransportError(
@@ -125,4 +145,10 @@ export async function readOutput(request: ReadOutputRequest) {
       { cause },
     );
   }
+}
+
+/** Selects the provider answer from its bounded retained stdout file. */
+export async function readOutput(request: ReadOutputRequest) {
+  const raw = await readRetainedStdout(request.stdoutPath);
+  return decodeRetainedOutput(request, raw);
 }

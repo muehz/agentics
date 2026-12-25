@@ -25,6 +25,8 @@ import {
 import { evaluateWorkspaceChecks, workspaceClaimError } from "./checks.ts";
 import {
   buildIsolatedGitConfig,
+  checkGitIgnoredBatch,
+  detectRepoFileMode,
   resolveTrustedGitExecutable,
   runIsolatedGit,
   sanitizeAbsolutePathEnv,
@@ -1772,4 +1774,349 @@ test("staging preserves POSIX executable permissions on fixture scripts", async 
   });
   assert.equal(execRes.status, 0, execRes.stderr);
   assert.equal(execRes.stdout.trim(), "EXEC_OK");
+});
+
+test("checkGitIgnoredBatch, detectRepoFileMode, same-commit capture redaction tally, and cached git executable containment", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-rt4-");
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: ["tracked.txt"],
+    checks: [
+      { id: "I1", kind: "git-ignored", path: "a.log", ignored: true },
+      { id: "I2", kind: "git-ignored", path: "-dash.log", ignored: true },
+      { id: "I3", kind: "git-ignored", path: "keep.log", ignored: false },
+      { id: "E1", kind: "file-exists", path: "tracked.txt" },
+      {
+        id: "M1",
+        kind: "file-matches",
+        path: "tracked.txt",
+        pattern: "secret",
+      },
+    ],
+    maxDiffBytes: maxWorkspaceDiffBytes,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  // detectRepoFileMode reads [core] filemode directly from .git/config and falls back when absent.
+  const cfgPath = path.join(ws.repoDir, ".git", "config");
+  const origCfg = await readFile(cfgPath, "utf8");
+  await writeFile(cfgPath, "[core]\n\tfilemode = false\n");
+  assert.equal(detectRepoFileMode(ws.repoDir, ws.gitEnv), false);
+  await writeFile(cfgPath, "[core]\n\tfilemode = true\n");
+  assert.equal(detectRepoFileMode(ws.repoDir, ws.gitEnv), true);
+  await writeFile(cfgPath, origCfg);
+
+  // checkGitIgnoredBatch handles empty, negated, leading-dash, and directory paths in one call.
+  await writeFile(
+    path.join(ws.repoDir, ".gitignore"),
+    "*.log\n!keep.log\nbuild/\n",
+  );
+  await mkdir(path.join(ws.repoDir, "build"), { recursive: true });
+  await writeFile(path.join(ws.repoDir, "a.log"), "1\n");
+  await writeFile(path.join(ws.repoDir, "-dash.log"), "2\n");
+  await writeFile(path.join(ws.repoDir, "keep.log"), "3\n");
+  assert.deepEqual(checkGitIgnoredBatch(ws.repoDir, [], ws.gitEnv), new Set());
+  assert.deepEqual(
+    checkGitIgnoredBatch(
+      ws.repoDir,
+      ["a.log", "-dash.log", "keep.log", "build/", "tracked.txt"],
+      ws.gitEnv,
+    ),
+    new Set(["a.log", "-dash.log", "build/"]),
+  );
+
+  // Same-commit capture (headCommit === baseCommitSha) reuses diff HEAD bytes while
+  // preserving exact redactionTally counts across both diff and working_tree_diff.
+  const secretVal = "sk-test-secret-value-9876543210";
+  await writeFile(path.join(ws.repoDir, "tracked.txt"), "before\n");
+  runIsolatedGit(ws.repoDir, ["add", "tracked.txt"], ws.gitEnv);
+  runIsolatedGit(ws.repoDir, ["commit", "-m", "seed tracked"], ws.gitEnv);
+  const newBase = runIsolatedGit(ws.repoDir, ["rev-parse", "HEAD"], ws.gitEnv)
+    .stdout.toString("utf8")
+    .trim();
+  await writeFile(
+    path.join(ws.repoDir, "tracked.txt"),
+    `before\nsecret=${secretVal}\n`,
+  );
+
+  const evidence = await captureWorkspaceEvidence({
+    workspace: { ...ws, baseCommitSha: newBase },
+    spec: loaded.spec,
+    lane: "codex",
+    parentEnv: { ...process.env, OPENAI_API_KEY: secretVal },
+  });
+  assert.equal(evidence.commit_count, 0);
+  assert.equal(evidence.log, "");
+  assert.equal(evidence.diff, evidence.working_tree_diff);
+  assert.match(evidence.diff, /\[REDACTED:OPENAI_API_KEY\]/);
+  assert.equal(evidence.all_checks_passed, true);
+  // Secret appears once in diff, once in working_tree_diff, and once in snapshot -> 3 total.
+  const tally = evidence.redactions.find((r) => r.name === "OPENAI_API_KEY");
+  assert.equal(tally?.count, 3);
+
+  // Negative containment: cached resolveTrustedGitExecutable still refuses a git
+  // executable located inside repoDir even when cached for an unrelated repo.
+  const fakeDir = path.join(scratch, "fake-bin");
+  await mkdir(fakeDir, { recursive: true });
+  const fakeGit = path.join(
+    fakeDir,
+    process.platform === "win32" ? "git.cmd" : "git",
+  );
+  await writeFile(fakeGit, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  if (process.platform !== "win32") await chmod(fakeGit, 0o755);
+  const pathKey =
+    process.platform === "win32"
+      ? (Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ??
+        "PATH")
+      : "PATH";
+  const envWithFake: Record<string, string> = {
+    [pathKey]: `${fakeDir}${path.delimiter}${process.env[pathKey] ?? ""}`,
+  };
+  // Populate cache with an unrelated repoDir (resolves fakeGit).
+  assert.equal(resolveTrustedGitExecutable(envWithFake, ws.repoDir), fakeGit);
+  // Now pass fakeDir as repoDir: must refuse the cached fakeGit and resolve real git instead.
+  const resolvedOutside = resolveTrustedGitExecutable(envWithFake, fakeDir);
+  assert.notEqual(resolvedOutside, fakeGit);
+});
+
+test("negative security: cached resolveTrustedGitExecutable recomputes canonical path when a PATH symlink is retargeted into repoDir", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-retarget-git-");
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: [],
+    checks: [],
+    maxDiffBytes: maxWorkspaceDiffBytes,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  const gitName = process.platform === "win32" ? "git.cmd" : "git";
+  const safeBin = path.join(scratch, "safe-bin");
+  await mkdir(safeBin, { recursive: true });
+  const writeFakeGit = async (dir: string) => {
+    const target = path.join(dir, gitName);
+    await writeFile(
+      target,
+      process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\nexit 0\n",
+      { mode: 0o755 },
+    );
+    if (process.platform !== "win32") await chmod(target, 0o755);
+  };
+  await writeFakeGit(safeBin);
+  await writeFakeGit(ws.repoDir);
+
+  const binLink = path.join(scratch, "bin-link");
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  await symlink(safeBin, binLink, linkType);
+
+  const pathKey =
+    process.platform === "win32"
+      ? (Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ??
+        "PATH")
+      : "PATH";
+  const envWithLink: Record<string, string> = {
+    [pathKey]: `${binLink}${path.delimiter}${process.env[pathKey] ?? ""}`,
+  };
+  const linkedGit = path.join(binLink, gitName);
+
+  // First lookup caches `linkedGit` while `binLink` points outside `ws.repoDir`.
+  assert.equal(resolveTrustedGitExecutable(envWithLink, ws.repoDir), linkedGit);
+
+  // Retarget `binLink` to `ws.repoDir`: cached lookup must recompute canonical
+  // path and refuse executing `git` from inside `ws.repoDir`.
+  await rm(binLink, { recursive: true, force: true });
+  await symlink(ws.repoDir, binLink, linkType);
+
+  const resolvedAfterRetarget = resolveTrustedGitExecutable(
+    envWithLink,
+    ws.repoDir,
+  );
+  assert.notEqual(resolvedAfterRetarget, linkedGit);
+});
+
+test("evaluateWorkspaceChecks stops git-ignored batching at intervening command checks", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-cmd-batch-");
+  const outsideDir = path.join(scratch, "outside");
+  await mkdir(outsideDir, { recursive: true });
+
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: [],
+    checks: [],
+    maxDiffBytes: maxWorkspaceDiffBytes,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  await writeFile(path.join(ws.repoDir, ".gitignore"), "pre.log\n");
+  const postPath = path.join(ws.repoDir, "post");
+  let createdDirSymlink = false;
+  try {
+    await symlink(outsideDir, postPath, "dir");
+    createdDirSymlink = true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "EPERM" && code !== "EACCES") throw err;
+  }
+
+  let commandRan = false;
+  const results = await evaluateWorkspaceChecks({
+    repoDir: ws.repoDir,
+    gitEnv: ws.gitEnv,
+    baseCommit: ws.baseCommitSha,
+    initialHashes: ws.initialHashes,
+    commitCount: 0,
+    branch: "main",
+    status: "",
+    runCommand: async () => {
+      commandRan = true;
+      if (createdDirSymlink) {
+        await rm(postPath, { recursive: true, force: true });
+      }
+      await mkdir(postPath, { recursive: true });
+      await writeFile(
+        path.join(ws.repoDir, ".gitignore"),
+        "pre.log\npost/sub.log\n",
+      );
+      return { passed: true, detail: "replaced symlink and updated ignore" };
+    },
+    checks: [
+      { id: "IG-PRE", kind: "git-ignored", path: "pre.log", ignored: true },
+      { id: "CMD", kind: "command", command: "fix-post" },
+      {
+        id: "IG-POST",
+        kind: "git-ignored",
+        path: "post/sub.log",
+        ignored: true,
+      },
+    ],
+  });
+
+  assert.equal(commandRan, true);
+  assert.deepEqual(
+    results.map((r) => [r.id, r.passed]),
+    [
+      ["IG-PRE", true],
+      ["CMD", true],
+      ["IG-POST", true],
+    ],
+  );
+});
+
+test("capture honors .gitignore rules with leading space before # instead of misclassifying them as comments", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-space-hash-ignore-");
+  const trapTarget = path.join(scratch, "trap-target");
+  await mkdir(trapTarget, { recursive: true });
+
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: [],
+    checks: [
+      {
+        id: "IG-SPACE-HASH",
+        kind: "git-ignored",
+        path: " #cache/payload.txt",
+        ignored: true,
+      },
+    ],
+    maxDiffBytes: maxWorkspaceDiffBytes,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  // Leading space before `#` is a real Git ignore pattern, NOT a comment.
+  await writeFile(
+    path.join(ws.repoDir, ".gitignore"),
+    "# actual comment\n #cache/\n",
+  );
+  const cacheDir = path.join(ws.repoDir, " #cache");
+  await mkdir(cacheDir, { recursive: true });
+  await writeFile(path.join(cacheDir, "payload.txt"), "ignored\n");
+  // Place a symlink/junction inside ` #cache`: if capture skipped ignore checks
+  // and traversed ` #cache/`, it would abort with WorkspaceContainmentError.
+  await symlink(
+    trapTarget,
+    path.join(cacheDir, "trap"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+
+  const evidence = await captureWorkspaceEvidence({
+    workspace: ws,
+    spec: loaded.spec,
+  });
+  assert.equal(evidence.all_checks_passed, true);
+  assert.deepEqual(
+    evidence.untracked_files.map((u) => u.path),
+    [".gitignore"],
+  );
+});
+
+test("capture applies tracked-file budget policy to oversized clean and modified tracked .gitignore files (>32 MiB)", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-large-gitignore-");
+  const spec: WorkspaceSpec = {
+    fixture: { kind: "empty", identity: "empty" },
+    branch: "main",
+    initialCommitMessage: "init",
+    snapshots: [],
+    checks: [
+      { id: "C1", kind: "commit-count", exact: 1 },
+      { id: "CL", kind: "git-clean", clean: true },
+    ],
+    maxDiffBytes: 2048,
+  };
+  const loaded = await loadWorkspaceFixture(spec, scratch);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+
+  const commentLine = "# gitignore-padding-0123456789abcdef\n";
+  const bigIgnore =
+    "ignored.tmp\n" +
+    commentLine.repeat(Math.ceil((33 * 1024 * 1024) / commentLine.length));
+  const ignorePath = path.join(ws.repoDir, ".gitignore");
+  await writeFile(ignorePath, bigIgnore);
+  runIsolatedGit(ws.repoDir, ["add", ".gitignore"], ws.gitEnv);
+  runIsolatedGit(
+    ws.repoDir,
+    ["commit", "-m", "feat: add large gitignore"],
+    ws.gitEnv,
+  );
+
+  // Clean oversized tracked `.gitignore` is verified against the index and marked
+  // `--skip-worktree` without aborting capture.
+  const cleanEvidence = await captureWorkspaceEvidence({
+    workspace: ws,
+    spec: loaded.spec,
+  });
+  assert.equal(cleanEvidence.commit_count, 1);
+  assert.equal(cleanEvidence.status, "");
+  assert.equal(cleanEvidence.all_checks_passed, true);
+  assert.equal(cleanEvidence.truncated_tracked_files, undefined);
+
+  // Modified oversized tracked `.gitignore` copies a bounded prefix and records
+  // explicit truncation metadata instead of aborting.
+  await writeFile(ignorePath, "extra.tmp\n" + bigIgnore);
+  const dirtyEvidence = await captureWorkspaceEvidence({
+    workspace: ws,
+    spec: loaded.spec,
+  });
+  assert.match(dirtyEvidence.status, /M \.gitignore/);
+  assert.equal(dirtyEvidence.checks.find((c) => c.id === "CL")?.passed, false);
+  assert.equal(dirtyEvidence.truncated_tracked_files?.length, 1);
+  assert.equal(dirtyEvidence.truncated_tracked_files?.[0]!.path, ".gitignore");
+  assert.ok(
+    dirtyEvidence.truncated_tracked_files![0]!.bytes > 33 * 1024 * 1024,
+  );
 });

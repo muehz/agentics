@@ -609,7 +609,7 @@ class CheckedRoot implements Root {
         try {
           directory = await fs.opendir(directoryPath, {
             encoding: "latin1",
-            bufferSize: 1,
+            bufferSize: 64,
           });
         } catch (cause) {
           // The platform is read at call time, not through DIRECTORY_OPEN_OP: the Darwin policy test swaps
@@ -621,7 +621,6 @@ class CheckedRoot implements Root {
           );
         }
         for (;;) {
-          await this.checkSnapshot(before, name, "open", lease);
           let entryName: string;
           try {
             const entry = await directory.read();
@@ -842,18 +841,7 @@ class CheckedRoot implements Root {
         : await fs.open(nodeFsPath(before.path), flags);
       if (!sameFileIdentity(before.info, await file.stat({ bigint: true })))
         throw changed();
-      const after = await this.resolve(name, "open", lease);
-      if (
-        before.path !== after.path ||
-        before.entries.length !== after.entries.length ||
-        !sameFileIdentity(before.info, after.info) ||
-        before.entries.some(
-          (entry, i) =>
-            entry.path !== after.entries[i]!.path ||
-            !sameFileIdentity(entry.info, after.entries[i]!.info),
-        )
-      )
-        throw changed();
+      await this.checkSnapshot(before, name, "open", lease);
       // os.File.Name keeps the supplied spellings, including aliases and dots.
       const separator =
         this.name.endsWith(path.sep) ||
