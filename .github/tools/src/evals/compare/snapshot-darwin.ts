@@ -249,7 +249,14 @@ function snapshotHelperCacheKey(developer: string): string | null {
   }
 }
 
-function verifyCacheDirectory(dir: string, uid: number): boolean {
+const cacheSubpath = [
+  "Library",
+  "Caches",
+  "agentics",
+  "snapshot-darwin",
+] as const;
+
+function openVerifiedDirectory(dir: string) {
   let fd: number;
   try {
     fd = openSync(
@@ -257,39 +264,118 @@ function verifyCacheDirectory(dir: string, uid: number): boolean {
       fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW,
     );
   } catch {
-    return false;
+    return null;
   }
   try {
     const stat = fstatSync(fd);
-    return (
-      stat.isDirectory() && stat.uid === uid && (stat.mode & 0o7777) === 0o700
-    );
+    return stat.isDirectory() ? stat : null;
   } finally {
     closeSync(fd);
   }
 }
 
+function directoryPrefixes(canonicalDir: string): string[] {
+  const prefixes: string[] = [];
+  let current = canonicalDir;
+  for (;;) {
+    prefixes.push(current);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  prefixes.reverse();
+  return prefixes;
+}
+
 /**
- * Create (if absent) and verify the per-user cache directory under the canonical
- * temporary directory. Uses O_DIRECTORY | O_NOFOLLOW + fstat so symlinks,
- * non-directories, wrong owners, and loose modes are refused without a TOCTOU race.
+ * Verify that `homeRoot` and every ancestor back to `/` are real directories
+ * that no other unprivileged user can replace. Ancestors above `homeRoot` must
+ * be owned by root or `uid` and either non-group/world-writable or sticky;
+ * `homeRoot` itself must be owned by `uid` and not group/world-writable.
  */
-function resolveCacheDirectory(): { dir: string; uid: number } | null {
+function verifyTrustedHome(homeRoot: string, uid: number): boolean {
+  if (!path.isAbsolute(homeRoot) || homeRoot.includes("\0")) return false;
+  const prefixes = directoryPrefixes(homeRoot);
+  for (let i = 0; i < prefixes.length; i++) {
+    const stat = openVerifiedDirectory(prefixes[i]!);
+    if (!stat) return false;
+    const isHome = i === prefixes.length - 1;
+    if (isHome) {
+      if (stat.uid !== uid || (stat.mode & 0o022) !== 0) return false;
+    } else {
+      const trustedOwner = stat.uid === 0 || stat.uid === uid;
+      const nonReplaceable =
+        (stat.mode & 0o022) === 0 || (stat.mode & 0o1000) !== 0;
+      if (!trustedOwner || !nonReplaceable) return false;
+    }
+  }
+  return true;
+}
+
+function verifyCacheNamespace(
+  homeRoot: string,
+  cacheDir: string,
+  uid: number,
+): boolean {
+  if (!verifyTrustedHome(homeRoot, uid)) return false;
+  let current = homeRoot;
+  for (let i = 0; i < cacheSubpath.length; i++) {
+    current = path.join(current, cacheSubpath[i]!);
+    const stat = openVerifiedDirectory(current);
+    const isLeaf = i === cacheSubpath.length - 1;
+    if (
+      !stat ||
+      stat.uid !== uid ||
+      (isLeaf ? (stat.mode & 0o7777) !== 0o700 : (stat.mode & 0o022) !== 0)
+    ) {
+      return false;
+    }
+  }
+  return current === cacheDir;
+}
+
+/**
+ * Create (if absent) and verify the per-user cache directory under
+ * `$HOME/Library/Caches/agentics/snapshot-darwin`. Every ancestor from `/`
+ * through the leaf cache directory is checked with O_DIRECTORY | O_NOFOLLOW +
+ * fstat so symlinks, non-directories, wrong owners, loose modes, and writable
+ * non-sticky ancestors are refused without a TOCTOU race.
+ */
+function resolveCacheDirectory(): {
+  homeRoot: string;
+  dir: string;
+  uid: number;
+} | null {
   if (typeof process.geteuid !== "function") return null;
   const uid = process.geteuid();
-  let tmpRoot: string;
+  const home = process.env.HOME;
+  if (!home || !path.isAbsolute(home) || home.includes("\0")) return null;
+  let homeRoot: string;
   try {
-    tmpRoot = realpathSync(tmpdir());
+    homeRoot = realpathSync(home);
   } catch {
     return null;
   }
-  const dir = path.join(tmpRoot, `agentics-snapshot-darwin-cache-${uid}`);
-  try {
-    mkdirSync(dir, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+  if (!verifyTrustedHome(homeRoot, uid)) return null;
+  let current = homeRoot;
+  for (let i = 0; i < cacheSubpath.length; i++) {
+    current = path.join(current, cacheSubpath[i]!);
+    try {
+      mkdirSync(current, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+    }
+    const stat = openVerifiedDirectory(current);
+    const isLeaf = i === cacheSubpath.length - 1;
+    if (
+      !stat ||
+      stat.uid !== uid ||
+      (isLeaf ? (stat.mode & 0o7777) !== 0o700 : (stat.mode & 0o022) !== 0)
+    ) {
+      return null;
+    }
   }
-  return verifyCacheDirectory(dir, uid) ? { dir, uid } : null;
+  return { homeRoot, dir: current, uid };
 }
 
 type CachedBinaryState = "valid" | "missing" | "invalid";
@@ -330,9 +416,11 @@ function inspectCachedBinary(
   }
 }
 
-function resolveCachedSnapshotHelper(
-  deadline?: number,
-): { helper: SnapshotHelper; uid: number } | null {
+function resolveCachedSnapshotHelper(deadline?: number): {
+  helper: SnapshotHelper;
+  homeRoot: string;
+  uid: number;
+} | null {
   const toolchain = resolveDarwinToolchain();
   if (!toolchain.available) return null;
   const cacheKey = snapshotHelperCacheKey(toolchain.developer);
@@ -345,6 +433,7 @@ function resolveCachedSnapshotHelper(
   if (initialState === "valid") {
     return {
       helper: { path: cachedPath, dispose: () => {} },
+      homeRoot: cache.homeRoot,
       uid: cache.uid,
     };
   }
@@ -380,11 +469,12 @@ function resolveCachedSnapshotHelper(
 
   if (
     publishedOrRaced &&
-    verifyCacheDirectory(cache.dir, cache.uid) &&
+    verifyCacheNamespace(cache.homeRoot, cache.dir, cache.uid) &&
     inspectCachedBinary(cachedPath, cache.uid) === "valid"
   ) {
     return {
       helper: { path: cachedPath, dispose: () => {} },
+      homeRoot: cache.homeRoot,
       uid: cache.uid,
     };
   }
@@ -394,7 +484,8 @@ function resolveCachedSnapshotHelper(
 interface SharedHelper {
   readonly helper: SnapshotHelper;
   readonly cached: boolean;
-  readonly tmpdirEnv: string;
+  readonly homeEnv: string;
+  readonly homeRoot: string;
   readonly developerDirEnv: string;
   readonly uid: number;
 }
@@ -404,24 +495,28 @@ let shared: SharedHelper | undefined;
 /**
  * The helper every comparison in this process shares.
  *
- * Uses a verified per-user content-addressed cache under the canonical temporary
- * directory so separate processes reuse the compiled binary without recompiling
- * or re-verifying it, falling back to a private temporary build removed at exit
- * whenever the cache directory or entry fails ownership, mode, or link checks.
+ * Uses a verified per-user content-addressed cache under
+ * `$HOME/Library/Caches/agentics/snapshot-darwin` so separate processes reuse
+ * the compiled binary without recompiling or re-verifying it, falling back to a
+ * private temporary build removed at exit whenever any ancestor, cache
+ * directory, or entry fails trust, ownership, mode, or link checks.
  */
 export function snapshotHelper(deadline?: number): SnapshotHelper {
   if (process.platform !== "darwin" || !["arm64", "x64"].includes(process.arch))
     throw new SnapshotError("SNAPSHOT_CAPABILITY_UNAVAILABLE");
-  const tmpdirEnv = process.env.TMPDIR ?? "";
+  const homeEnv = process.env.HOME ?? "";
   const developerDirEnv = process.env.DEVELOPER_DIR ?? "";
   if (shared) {
     const sameEnv =
-      shared.tmpdirEnv === tmpdirEnv &&
-      shared.developerDirEnv === developerDirEnv;
+      shared.homeEnv === homeEnv && shared.developerDirEnv === developerDirEnv;
     const stillValid =
       sameEnv &&
       (!shared.cached ||
-        verifyCacheDirectory(path.dirname(shared.helper.path), shared.uid)) &&
+        verifyCacheNamespace(
+          shared.homeRoot,
+          path.dirname(shared.helper.path),
+          shared.uid,
+        )) &&
       inspectCachedBinary(shared.helper.path, shared.uid) === "valid";
     if (stillValid) return shared.helper;
     disposeSnapshotHelper();
@@ -432,7 +527,8 @@ export function snapshotHelper(deadline?: number): SnapshotHelper {
     shared = {
       helper: cached.helper,
       cached: true,
-      tmpdirEnv,
+      homeEnv,
+      homeRoot: cached.homeRoot,
       developerDirEnv,
       uid: cached.uid,
     };
@@ -443,7 +539,8 @@ export function snapshotHelper(deadline?: number): SnapshotHelper {
   shared = {
     helper: fallback,
     cached: false,
-    tmpdirEnv,
+    homeEnv,
+    homeRoot: "",
     developerDirEnv,
     uid: typeof process.geteuid === "function" ? process.geteuid() : -1,
   };
