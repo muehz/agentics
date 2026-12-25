@@ -3,12 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
+import { Readable } from "node:stream";
 import test from "node:test";
+import * as testReporters from "node:test/reporters";
 import { fileURLToPath } from "node:url";
 import {
   concurrency,
   expandPatterns,
   extraFlags,
+  fanOutTestStream,
   isProcessHeavyTest,
   orderLongTailFirst,
   parseShard,
@@ -755,4 +758,161 @@ test('plain pass', () => {
   );
   assert.deepEqual(fs.readdirSync(root).sort(), ["argv.json", "src"]);
   assert.doesNotMatch(result.stdout, /coverage report/);
+});
+
+test("fanOutTestStream applies backpressure when a reporter stalls and delivers all events once drained", async () => {
+  const TOTAL = 2000;
+  const bigName = "x".repeat(200);
+  let produced = 0;
+  const src = new Readable({
+    objectMode: true,
+    highWaterMark: 4,
+    read() {
+      if (produced >= TOTAL) {
+        this.push(null);
+        return;
+      }
+      produced += 1;
+      this.push({
+        type: "test:pass",
+        data: {
+          name: `${bigName}-${produced}`,
+          nesting: 0,
+          testNumber: produced,
+          details: { duration_ms: 1 },
+        },
+      });
+    },
+  });
+
+  let producedDuringStall = -1;
+  let stalledChunks = 0;
+  let fastChunks = 0;
+  const failed = await fanOutTestStream(src, [
+    {
+      reporter: new testReporters.spec(),
+      highWaterMark: 4,
+      onChunk: async () => {
+        stalledChunks += 1;
+        if (stalledChunks === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          producedDuringStall = produced;
+        }
+      },
+    },
+    {
+      reporter: testReporters.tap,
+      highWaterMark: 4,
+      onChunk: () => {
+        fastChunks += 1;
+      },
+    },
+  ]);
+
+  assert.equal(failed, false);
+  assert.equal(produced, TOTAL);
+  assert.ok(
+    producedDuringStall > 0 && producedDuringStall < TOTAL,
+    `expected backpressure to pause production while stalled, got ${producedDuringStall}/${TOTAL}`,
+  );
+  assert.equal(stalledChunks, TOTAL);
+  assert.ok(fastChunks >= TOTAL);
+});
+
+test("fanOutTestStream tracks non-todo failures, handles stream errors cleanly, and propagates consumer rejections without deadlocking", async () => {
+  // Non-todo failure sets failed=true; todo failure stays false.
+  for (const [todo, wantFailed] of [
+    [false, true],
+    [true, false],
+  ] as const) {
+    const events = [
+      {
+        type: "test:fail",
+        data: {
+          name: "case",
+          nesting: 0,
+          testNumber: 1,
+          todo,
+          details: { duration_ms: 1, error: new Error("boom") },
+        },
+      },
+    ];
+    let idx = 0;
+    const src = new Readable({
+      objectMode: true,
+      read() {
+        this.push(idx < events.length ? events[idx++]! : null);
+      },
+    });
+    const failed = await fanOutTestStream(src, [
+      { reporter: testReporters.tap, onChunk: () => {} },
+    ]);
+    assert.equal(failed, wantFailed);
+  }
+
+  // Stream error marks run failed, invokes onStreamError, and closes taps so consumers finish.
+  const errSrc = new Readable({
+    objectMode: true,
+    read() {
+      process.nextTick(() => this.destroy(new Error("runner crashed")));
+    },
+  });
+  const streamErrors: string[] = [];
+  const errFailed = await fanOutTestStream(
+    errSrc,
+    [{ reporter: testReporters.tap, onChunk: () => {} }],
+    (error) => {
+      streamErrors.push(error.message);
+    },
+  );
+  assert.equal(errFailed, true);
+  assert.deepEqual(streamErrors, ["runner crashed"]);
+
+  // A backpressured consumer throwing unpipes cleanly so sibling reporters settle without deadlock.
+  let produced = 0;
+  const bigName = "y".repeat(200);
+  const rejectSrc = new Readable({
+    objectMode: true,
+    highWaterMark: 4,
+    read() {
+      if (produced >= 1000) {
+        this.push(null);
+        return;
+      }
+      produced += 1;
+      this.push({
+        type: "test:pass",
+        data: {
+          name: `${bigName}-${produced}`,
+          nesting: 0,
+          testNumber: produced,
+          details: { duration_ms: 1 },
+        },
+      });
+    },
+  });
+  let siblingChunks = 0;
+  await assert.rejects(
+    () =>
+      fanOutTestStream(rejectSrc, [
+        {
+          reporter: new testReporters.spec(),
+          highWaterMark: 4,
+          onChunk: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 40));
+            throw new Error("stalled output failed");
+          },
+        },
+        {
+          reporter: testReporters.tap,
+          highWaterMark: 4,
+          onChunk: () => {
+            siblingChunks += 1;
+          },
+        },
+      ]),
+    /stalled output failed/,
+  );
+  assert.equal(produced, 1000);
+  assert.ok(siblingChunks >= 1000);
 });

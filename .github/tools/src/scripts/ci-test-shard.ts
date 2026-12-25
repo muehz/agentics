@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { globSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { PassThrough } from "node:stream";
 import { run as runTests } from "node:test";
 import * as testReporters from "node:test/reporters";
 import timings from "./ci-test-timing.ts";
-import { orderLongTailFirst } from "./node-test.ts";
+import {
+  fanOutTestStream,
+  orderLongTailFirst,
+  writeStream,
+  type ReporterTarget,
+} from "./node-test.ts";
 
 const plans = {
   "windows-tools": { workspace: ".github/tools", count: 3 },
@@ -98,53 +101,26 @@ async function main(args: string[]): Promise<number> {
         ? ["**/*.test.ts", "**/testing/**"]
         : undefined,
     });
-    const taps: PassThrough[] = [];
-    const consumers: Promise<void>[] = [];
-    const addConsumer = (
-      reporter: Parameters<PassThrough["compose"]>[0],
-      onChunk: (chunk: string | Uint8Array) => void | Promise<void>,
-    ) => {
-      const tap = new PassThrough({ objectMode: true });
-      taps.push(tap);
-      const composed = tap.compose(reporter);
-      consumers.push(
-        (async () => {
-          for await (const chunk of composed) {
-            await onChunk(chunk as string | Uint8Array);
-          }
-        })(),
-      );
-    };
-    const writeStream = async (
-      dest: NodeJS.WriteStream,
-      chunk: string | Uint8Array,
-    ) => {
-      if (!dest.write(chunk)) await once(dest, "drain");
-    };
-    addConsumer(new testReporters.spec(), (chunk) =>
-      writeStream(process.stdout, chunk),
-    );
-    addConsumer(timings, (chunk) => writeStream(process.stderr, chunk));
+    const targets: ReporterTarget[] = [
+      {
+        reporter: new testReporters.spec(),
+        onChunk: (chunk) => writeStream(process.stdout, chunk),
+      },
+      {
+        reporter: timings,
+        onChunk: (chunk) => writeStream(process.stderr, chunk),
+      },
+    ];
     const lcovChunks: string[] = [];
     if (coverage) {
-      addConsumer(new testReporters.lcov(), (chunk) => {
-        lcovChunks.push(String(chunk));
+      targets.push({
+        reporter: new testReporters.lcov(),
+        onChunk: (chunk) => {
+          lcovChunks.push(String(chunk));
+        },
       });
     }
-    let failed = false;
-    stream.on("data", (event: { type?: string; data?: { todo?: unknown } }) => {
-      if (event.type === "test:fail" && !event.data?.todo) failed = true;
-      for (const tap of taps) tap.write(event);
-    });
-    stream.on("error", (error: Error) => {
-      failed = true;
-      console.error(error.message);
-      for (const tap of taps) tap.end();
-    });
-    stream.on("end", () => {
-      for (const tap of taps) tap.end();
-    });
-    await Promise.all(consumers);
+    const failed = await fanOutTestStream(stream, targets);
     if (coverage && lcovChunks.length > 0) {
       writeFileSync("coverage/lcov.info", lcovChunks.join(""));
     }

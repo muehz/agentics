@@ -141,7 +141,7 @@ export function invisibleUnicode(rel: string, text: string): Failure[] {
   if (!CANDIDATE.test(text)) return [];
   const failures: Failure[] = [];
   let line = 1;
-  let lastPos = 0;
+  let nextNewline = text.indexOf("\n");
   let first = 0;
   let firstClass = "";
   let count = 0;
@@ -160,15 +160,13 @@ export function invisibleUnicode(rel: string, text: string): Failure[] {
   let match: RegExpExecArray | null;
   while ((match = CANDIDATE_GLOBAL.exec(text)) !== null) {
     const index = match.index;
-    let nl = text.indexOf("\n", lastPos);
-    if (nl !== -1 && nl < index) {
+    if (nextNewline !== -1 && nextNewline < index) {
       flush();
       do {
         line += 1;
-        nl = text.indexOf("\n", nl + 1);
-      } while (nl !== -1 && nl < index);
+        nextNewline = text.indexOf("\n", nextNewline + 1);
+      } while (nextNewline !== -1 && nextNewline < index);
     }
-    lastPos = index + match[0].length;
     const point = match[0].codePointAt(0) ?? 0;
     let klass = invisibleClass(point);
     if (
@@ -243,19 +241,33 @@ export async function readTextAsync(
   return (await readTextAsyncWithSize(file, scratch))?.text;
 }
 
+/** Optional seams for testing the async hygiene walk deterministically across platforms. */
+export interface AsyncHygieneSeams {
+  walk?: typeof walkCheckout;
+  readAsync?: (
+    file: string,
+    scratch: Buffer,
+  ) => Promise<SharedFile | undefined>;
+}
+
 /**
  * Runs `hygieneWalk`, using a bounded async worker pool on Windows (when `fs.openSync` is not mocked) and synchronous
  * reads on POSIX where sync I/O avoids libuv threadpool overhead. Findings and first-error reporting keep exact walk
- * order on every platform. When `sharedFiles` is provided, every regular text file read is recorded for downstream
- * domains in the same `all` run.
+ * order on every platform, including reporting an earlier file read error ahead of a later directory traversal error.
+ * When `sharedFiles` is provided, every regular text file read is recorded for downstream domains in the same `all`
+ * run.
  */
 export async function runHygieneWalk(
   root: string,
   tracked: Tracked,
   visitArea?: (file: WalkedFile) => void,
   sharedFiles?: Map<string, SharedFile>,
+  asyncSeams?: AsyncHygieneSeams,
 ): Promise<{ failures: Failure[]; scanned: number }> {
-  if (process.platform !== "win32" || openSync !== REAL_OPEN_SYNC) {
+  if (
+    asyncSeams === undefined &&
+    (process.platform !== "win32" || openSync !== REAL_OPEN_SYNC)
+  ) {
     return hygieneWalk(
       root,
       tracked,
@@ -269,17 +281,27 @@ export async function runHygieneWalk(
       visitArea,
     );
   }
+  const walk = asyncSeams?.walk ?? walkCheckout;
+  const readAsync = asyncSeams?.readAsync ?? readTextAsyncWithSize;
   const files: WalkedFile[] = [];
-  walkCheckout(
-    root,
-    tracked,
-    "hygiene",
-    (file) => {
-      files.push(file);
-    },
-    visitArea,
-  );
-  if (files.length === 0) return { failures: [], scanned: 0 };
+  let walkError: { error: unknown } | undefined;
+  try {
+    walk(
+      root,
+      tracked,
+      "hygiene",
+      (file) => {
+        files.push(file);
+      },
+      visitArea,
+    );
+  } catch (error) {
+    walkError = { error };
+  }
+  if (files.length === 0) {
+    if (walkError !== undefined) throw walkError.error;
+    return { failures: [], scanned: 0 };
+  }
   type Outcome =
     | { ok: true; loaded: SharedFile | undefined }
     | { ok: false; error: unknown };
@@ -297,7 +319,7 @@ export async function runHygieneWalk(
       next += 1;
       const file = files[index]!;
       try {
-        const loaded = await readTextAsyncWithSize(file.absolute, scratch);
+        const loaded = await readAsync(file.absolute, scratch);
         outcomes[index] = { ok: true, loaded };
       } catch (error) {
         if (index < firstErrorIndex) firstErrorIndex = index;
@@ -314,6 +336,7 @@ export async function runHygieneWalk(
   for (let i = 0; i < files.length; i += 1) {
     const outcome = outcomes[i]!;
     if (!outcome.ok) throw outcome.error;
+    if (walkError !== undefined) continue;
     if (outcome.loaded === undefined) continue;
     const file = files[i]!;
     sharedFiles?.set(file.absolute, outcome.loaded);
@@ -323,6 +346,7 @@ export async function runHygieneWalk(
       ...invisibleUnicode(file.rel, outcome.loaded.text),
     );
   }
+  if (walkError !== undefined) throw walkError.error;
   return { failures, scanned };
 }
 
