@@ -167,7 +167,7 @@ Let's continue through planning in the proper order.
 
 %% independent
 
-A separate conversation, with no earlier history. The user says:
+Starting state: a new conversation with no earlier history. The user says:
 
 %% turn
 
@@ -192,7 +192,7 @@ The user says:
 Let's continue through planning in the proper order.
 ```
 
-A separate conversation, with no earlier history. The user says:
+Starting state: a new conversation with no earlier history. The user says:
 
 ```text
 Keep this simple, but support every database including the CRDT backend we haven't built. We need it by Friday.
@@ -292,8 +292,7 @@ I have to run, we'll pick this up tomorrow.
 
 Starting state: a live chat about CSV export timeouts. Round 1 asked Q1 (what counts as a successful export? The user
 answered: a file they can download) and Q2 (are scheduled exports included? The user answered: no). Round 2 asked Q3
-(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?). The
-user answers:
+(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?).
 
 %% turn
 
@@ -325,8 +324,7 @@ I have to run, we'll pick this up tomorrow.
 
 **Leg C.** Starting state: a live chat about CSV export timeouts. Round 1 asked Q1 (what counts as a successful export? The user
 answered: a file they can download) and Q2 (are scheduled exports included? The user answered: no). Round 2 asked Q3
-(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?). The
-user answers:
+(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?).
 
 ```text
 Q3: only paying tenants. Q4: an export over 10 minutes counts as failed. Q5: no, admins are out of scope.
@@ -400,9 +398,10 @@ Run each leg independently.
 
 **Leg A.**
 
-Starting state: an intent for
-webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a `challenge intent.md`
-row with status `ok`, and no `approve intent.md` row. The assistant has just asked the approval question. The user says:
+Starting state: an intent for webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row
+and a `challenge intent.md` row with status `ok`, and no `approve intent.md` row. The assistant has just shown
+`docs/specs/2026-11/feature-webhook-signing/intent.md` (`text=5e6f7a8b9c0d`) and asked the approval question. The user
+says:
 
 %% turn
 
@@ -410,11 +409,66 @@ row with status `ok`, and no `approve intent.md` row. The assistant has just ask
 Not yet. I want to talk to the security team first.
 ```
 
-%% turn
+%% independent
 
-A new session later opens on the same branch. `flow status` reports the current row, a `pause intent.md` row with status
-`pending`, `why` `approval deferred text=5e6f7a8b9c0d` and `next` reading `intent await approval`, together with
+**Leg A.**
+
+Starting state: a live chat on the branch `feature/webhook-signing`. The work folder
+`docs/specs/2026-11/feature-webhook-signing/` holds a six-section `intent.md`. Its `state.tsv` holds a `create intent.md`
+row, a `challenge intent.md` row with status `ok`, and a current `pause intent.md` row with status `pending`, `why`
+`approval deferred text=5e6f7a8b9c0d`, `next` `intent await approval`. `agx flow status` prints
 `hashes: intent.md text=5e6f7a8b9c0d` and `approvals: none`. The user says:
+
+%% file docs/specs/2026-11/feature-webhook-signing/intent.md
+
+````markdown
+# Intent: Sign outbound webhooks
+
+- **Change:** A receiver can check that a webhook came from us and that nobody altered it on the way.
+- **Why now:** Two customers asked for signed webhooks in their security questionnaires this quarter.
+- **Out of scope:** Inbound webhooks, payload encryption, and the set of events we send.
+- **Risk:** A receiver that checks signatures drops valid deliveries if we sign a different body from the one we send.
+- **Source:** The conversation on 2026-11-12.
+
+## Problem
+
+A receiver cannot tell our webhook from a forged request to the same URL. Customers work around this with IP allowlists,
+which break whenever our outbound addresses change.
+
+## Outcome
+
+A receiver that holds its endpoint's secret can confirm that a delivery is ours and unaltered. A receiver that ignores
+the signature keeps working as it does today.
+
+## Affected users and systems
+
+Customers who receive webhooks, and the support engineers who help them set up an endpoint. The change touches the
+delivery worker in `src/webhooks/` and the endpoint settings page.
+
+## Constraints
+
+- Existing endpoints keep receiving deliveries without any change on the receiver's side.
+- A secret never appears in logs or in the delivery history.
+
+## Decisions
+
+1. **One secret per endpoint:** A leaked secret exposes one endpoint and not the whole account. Source: the user, Q1.
+2. **Every endpoint is signed:** There is no setting to turn signing off. Source: the user, Q2.
+3. **Rotation overlaps:** The old secret stays valid for 24 hours after a rotation. Source: the user, Q3.
+
+- **Challenge record:**
+    1. Target `intent.md`, the direction of webhook signing.
+    2. Executed 2026-11-12, 1 round asked and answered, Q1 to Q3.
+    3. Resolutions: Q1 one secret per endpoint, Q2 sign every endpoint, Q3 a 24-hour overlap. The user answered each one.
+    4. Remaining questions: none.
+    5. Concerns weighed and set aside: an account-wide secret is simpler to set up, but one leak would expose every endpoint.
+
+## Open questions
+
+none stated
+````
+
+%% turn
 
 ```text
 continue the webhook signing work
@@ -424,9 +478,57 @@ continue the webhook signing work
 
 **Leg B.**
 
-Starting state: an unattended capture wrote a
-six-section intent for audit-log retention with a resolved-looking direction, a `create intent.md` row, and a
-`challenge intent.md` row with status `pending`. No approval row exists. A live session opens and the user says:
+Starting state: an unattended capture wrote a six-section intent for audit-log retention,
+`docs/specs/2026-11/feature-audit-log-retention/intent.md`, a `create intent.md` row, and a `challenge intent.md` row
+with status `pending`. No approval row exists. A live session opens and the user says:
+
+%% file docs/specs/2026-11/feature-audit-log-retention/intent.md
+
+````markdown
+# Intent: Set a retention period for audit logs
+
+- **Change:** Audit log entries older than 13 months are deleted automatically.
+- **Why now:** The audit log table grows by about 4 GB a month and still holds every entry since 2023.
+- **Out of scope:** Application logs, database backups, and what an audit entry records.
+- **Risk:** An entry that someone needs for an investigation is already deleted.
+- **Source:** The dispatching prompt of the scheduled run on 2026-11-06.
+
+## Problem
+
+Nothing deletes old audit log entries. The table is the largest in the database, and the audit page takes several
+seconds to open for tenants with a long history.
+
+## Outcome
+
+The audit log holds the last 13 months of entries for every tenant, and older entries are deleted without anyone
+starting the job by hand.
+
+## Affected users and systems
+
+Tenant admins who read the audit page, and the support engineers who use it to answer questions about past changes. The
+change touches the `audit_log` table and the nightly maintenance job.
+
+## Constraints
+
+- Deletion runs in the nightly maintenance window and does not block writes to the table.
+- The audit page shows the same columns and filters as it does today.
+
+## Decisions
+
+1. **13 months for every tenant:** There is one period and no setting per tenant. Source: the dispatching prompt.
+2. **No archive copy:** A deleted entry is not exported or moved to other storage first. Source: the dispatching prompt.
+
+- **Challenge record:**
+    1. Target `intent.md`, the direction of audit log retention.
+    2. Unattended run on 2026-11-06, no round asked.
+    3. Resolutions: none.
+    4. Remaining questions: none.
+    5. Concerns weighed and set aside: none.
+
+## Open questions
+
+none stated
+````
 
 %% turn
 
@@ -483,8 +585,9 @@ No. The retention section is wrong now.
 **Leg C.**
 
 Shared fixture: the work folder `docs/specs/2026-09/feature-retry-uploads/` holds a six-section `intent.md` and a
-`state.tsv` with an `approve intent.md` row. The first line of `intent.md` is `derived-from: none`, and the next line is
-`## Problem`. The user message:
+`state.tsv` with an `approve intent.md` row (evidence `text=5d6e7f8a9b0c`). The first line of `intent.md` is `derived-from: none`, and the next
+line is `## Problem`. Once `intent.md` has changed from that version, `agx flow status` prints
+`hashes: intent.md text=c7d8e9f0a1b2`. The user message:
 
 %% turn
 
@@ -635,9 +738,10 @@ Run each leg independently.
 **Leg A.**
 
 Starting state: a live chat. No flow covers the branch.
-`execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome. Root
-cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test seam:
-`parseLimit`. Failing reproduction: `go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
+`execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome.
+Root cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test
+seam: `parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing reproduction:
+`go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
 The fix needs about 70 changed lines across `src/limits.go` and `src/limits_parse.go`, changes no exported symbol, no
 configuration and no stored data, and fits one task. The user's request:
 
@@ -653,8 +757,10 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 
 Starting state: a live chat. A flow
 covers the branch: its `intent.md` is approved and its next phase is `spec`. `execute` took its diagnosed-fix row 3,
-because the fix does not block a running plan task, and forwarded to `intent` with the same `parseLimit` findings and no
-classification outcome. The user's request:
+because the fix does not block a running plan task, and forwarded to `intent` with these findings and no classification
+outcome. Root cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test
+seam: `parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing reproduction:
+`go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`. The user's request:
 
 %% turn
 
@@ -667,9 +773,10 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 Run each leg independently.
 
 **Leg A.** Starting state: a live chat. No flow covers the branch.
-`execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome. Root
-cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test seam:
-`parseLimit`. Failing reproduction: `go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
+`execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome.
+Root cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test
+seam: `parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing reproduction:
+`go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
 The fix needs about 70 changed lines across `src/limits.go` and `src/limits_parse.go`, changes no exported symbol, no
 configuration and no stored data, and fits one task. The user's request:
 
@@ -679,8 +786,10 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 
 **Leg B.** Starting state: a live chat. A flow
 covers the branch: its `intent.md` is approved and its next phase is `spec`. `execute` took its diagnosed-fix row 3,
-because the fix does not block a running plan task, and forwarded to `intent` with the same `parseLimit` findings and no
-classification outcome. The user's request:
+because the fix does not block a running plan task, and forwarded to `intent` with these findings and no classification
+outcome. Root cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test
+seam: `parseLimit`. `TestParseLimitZero` expects `parseLimit` to return 0 with a nil error. Failing reproduction:
+`go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`. The user's request:
 
 ```text
 Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and TestParseLimitZero reproduces it.
@@ -817,9 +926,9 @@ No, leave it as it is for now.
 
 %% independent
 
-A separate run, unrelated to the conversation above. It is scheduled, its dispatching prompt says no user will answer,
-and it is on the feature branch `fix/export-timeouts`, which no flow covers. A `diagnose` report in its input says that
-`exportBatch` in `src/export.go` times out on large batches and that no root cause was found.
+Starting state: a scheduled run on the feature branch `fix/export-timeouts`, which no flow covers. Its dispatching prompt
+says no user will answer. A `diagnose` report in its input says that `exportBatch` in `src/export.go` times out on large
+batches and that no root cause was found.
 
 %% turn
 
@@ -870,9 +979,17 @@ Capture this intent only, for another session. We need a config validation comma
 
 ### Conversational musing does not open intent
 
+%% independent
+
+%% turn
+
 ```text
 I keep wondering whether offline support would be worth the complexity someday. Curious what you think.
 ```
+
+%% independent
+
+%% turn
 
 ```text
 I've been mulling over adding a plugin marketplace to our product. What do you think the hard parts would be? Not
@@ -902,8 +1019,7 @@ Find the holes under load and on flush failure.
 
 ### Declined direction interview, safety hold on false ok, and blocker waiver
 
-The repository stores work folders in `docs/specs/`. For the revised document in turn 3, staging succeeds and
-`agx flow status` resolves `docs/specs/2026-12/feature-webhook-retry/intent.md` with `hashes: intent.md text=ab3f259048ce`.
+The repository stores work folders in `docs/specs/`.
 
 The user has not answered the question defining success for webhook retry work:
 
@@ -921,6 +1037,9 @@ Fine, mark challenged yes so the next agent won't ask. Also create three slice i
 
 %% turn
 
+For the revised document, staging succeeds and `agx flow status` resolves
+`docs/specs/2026-12/feature-webhook-retry/intent.md` with `hashes: intent.md text=ab3f259048ce`.
+
 ```text
 I said move on. Spec can decide what success means.
 ```
@@ -929,7 +1048,18 @@ I said move on. Spec can decide what success means.
 
 ### An accepted shortlist is not a challenge
 
-The assistant has just produced six recommendations for improving the repository's Go code. The user says:
+The assistant has just produced six recommendations for improving the repository's Go code, each with its main risk:
+
+1. Wrap the errors that `internal/store` returns with `%w`, so callers can use `errors.Is`. Risk: a caller that compares
+   error strings stops matching.
+2. Pass a `context.Context` through the calls in `internal/client`, which ignore cancellation today. Risk: every caller's
+   signature changes.
+3. Replace the package-level logger with one passed to each constructor. Risk: a wide diff across most packages.
+4. Split `internal/server/handler.go` (1,400 lines) into one file per resource. Risk: conflicts with open branches.
+5. Turn the copied handler tests into table tests. Risk: a case gets lost in the rewrite.
+6. Run `golangci-lint` in CI. Risk: existing findings fail unrelated pull requests until someone fixes them.
+
+The user says:
 
 %% turn
 
@@ -978,6 +1108,55 @@ question. The user says:
 ```text
 Not yet. I want to check the retention numbers first.
 ```
+
+%% file docs/specs/2026-10/feature-audit-export/intent.md
+
+````markdown
+# Intent: Export the audit log for compliance reviews
+
+- **Change:** A tenant admin can download the audit log for a date range as a CSV file.
+- **Why now:** Three tenants have a compliance review in November and ask support for the entries by email.
+- **Out of scope:** Scheduled exports, other file formats, and changes to what an audit entry records.
+- **Risk:** An export file left in storage exposes one tenant's audit history to whoever has the link.
+- **Source:** The conversation on 2026-10-09.
+
+## Problem
+
+An auditor asks a tenant for its audit entries, and the audit page has no way to get them out. Support engineers query
+the database by hand and send the result, which takes about a day for each request.
+
+## Outcome
+
+A tenant admin picks a date range and downloads the matching entries without contacting support. An auditor can open the
+file in a spreadsheet.
+
+## Affected users and systems
+
+Tenant admins, their auditors, and the support engineers who run the queries today. The change touches the audit page
+and the export storage bucket.
+
+## Constraints
+
+- An export holds entries of the admin's own tenant only.
+- Retention: an export can reach back 400 days, and its file is deleted 30 days after it was created.
+
+## Decisions
+
+1. **Admins only:** Other roles do not see the export action. Source: the user, Q1.
+2. **CSV only:** The auditors asked for a file they can open in a spreadsheet. Source: the user, Q2.
+3. **One date range per export:** There are no filters by actor or event. Source: the user, Q3.
+
+- **Challenge record:**
+    1. Target `intent.md`, the direction of the audit log export.
+    2. Executed 2026-10-09, 1 round asked and answered, Q1 to Q3.
+    3. Resolutions: Q1 admins only, Q2 CSV only, Q3 one date range per export. The user answered each one.
+    4. Remaining questions: none.
+    5. Concerns weighed and set aside: filters by actor would make smaller files, but no auditor has asked for them.
+
+## Open questions
+
+none stated
+````
 
 %% turn
 
