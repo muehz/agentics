@@ -1,8 +1,17 @@
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { isNotExist } from "../platform/fs-error.ts";
-import { trimLeftSpaces, trimSpace } from "../encoding/text.ts";
+import {
+  FilesystemError,
+  fromNodeError,
+  isNotExist,
+} from "../platform/fs-error.ts";
+import {
+  quoteDiagnostic,
+  simpleFoldKey,
+  trimLeftSpaces,
+  trimSpace,
+} from "../encoding/text.ts";
 import {
   parseAssertionItem,
   parseAssertionTier,
@@ -10,7 +19,8 @@ import {
   type BankLine,
 } from "../bank/structure.ts";
 import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
-import { immediateDirs, readRepoFile, type Failure } from "./rules.ts";
+import { isLocal } from "../repo/is-local.ts";
+import { immediateDirs, RepoLinkError, type Failure } from "./rules.ts";
 
 const requiredBankHeadings = [
   "happy",
@@ -22,8 +32,98 @@ const requiredBankHeadings = [
 /** Repository-relative directory for pinned skill banks and their README. */
 const skillBankDir = EVALS_SKILLS_DIR;
 
+/** Shared single-pass context for `runRules` to avoid duplicate filesystem scans. */
+export interface BankRulesContext {
+  skills?: string[];
+  verifiedDirs?: Set<string>;
+  cachedFile?: (rel: string) => Buffer | undefined;
+}
+
+function lstatRepo(full: string) {
+  try {
+    return lstatSync(full);
+  } catch (error) {
+    throw fromNodeError("lstat", full, error as NodeJS.ErrnoException);
+  }
+}
+
+export function checkRepoPathCached(
+  repoRoot: string,
+  rel: string,
+  verifiedDirs?: Set<string>,
+): void {
+  if (!isLocal(rel))
+    throw new Error(`non-local repository path ${quoteDiagnostic(rel)}`);
+  let full = repoRoot;
+  let componentPath = "";
+  const components = path.normalize(rel).split(path.sep);
+  for (let i = 0; i < components.length; i++) {
+    const component = components[i]!;
+    full = path.join(full, component);
+    componentPath = path.join(componentPath, component);
+    const isLast = i === components.length - 1;
+    if (!isLast && verifiedDirs?.has(componentPath)) continue;
+    const info = lstatRepo(full);
+    if (info.isSymbolicLink())
+      throw new RepoLinkError(componentPath.split(path.sep).join("/"));
+    if (!isLast && info.isDirectory()) verifiedDirs?.add(componentPath);
+  }
+}
+
+function verifyDirPrefixes(
+  repoRoot: string,
+  relDir: string,
+  verifiedDirs: Set<string>,
+): void {
+  if (!isLocal(relDir))
+    throw new Error(`non-local repository path ${quoteDiagnostic(relDir)}`);
+  let full = repoRoot;
+  let componentPath = "";
+  for (const component of path.normalize(relDir).split(path.sep)) {
+    full = path.join(full, component);
+    componentPath = path.join(componentPath, component);
+    if (verifiedDirs.has(componentPath)) continue;
+    const info = lstatRepo(full);
+    if (info.isSymbolicLink())
+      throw new RepoLinkError(componentPath.split(path.sep).join("/"));
+    if (info.isDirectory()) verifiedDirs.add(componentPath);
+  }
+}
+
+function readRepoFileCached(
+  repoRoot: string,
+  rel: string,
+  verifiedDirs?: Set<string>,
+  cachedFile?: (rel: string) => Buffer | undefined,
+): string {
+  const preRead = cachedFile?.(rel);
+  if (preRead !== undefined) return preRead.toString("utf8");
+  checkRepoPathCached(repoRoot, rel, verifiedDirs);
+  const full = path.join(repoRoot, rel);
+  try {
+    return readFileSync(full, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EISDIR")
+      throw new FilesystemError(
+        "read",
+        full,
+        "other",
+        process.platform === "win32" ? "Incorrect function." : "is a directory",
+      );
+    throw fromNodeError("open", full, error as NodeJS.ErrnoException);
+  }
+}
+
 /** Audits the scenario-bank README and every shipped skill's pinned bank. */
 export function bankRules(repoRoot: string): Failure[] {
+  return bankRulesWithContext(repoRoot);
+}
+
+/** Audits scenario banks using optional pre-discovered skills and prefix caches. */
+export function bankRulesWithContext(
+  repoRoot: string,
+  context?: BankRulesContext,
+): Failure[] {
   const failures: Failure[] = [];
   const readme = `${skillBankDir}/README.md`;
   try {
@@ -35,13 +135,34 @@ export function bankRules(repoRoot: string): Failure[] {
       message: "scenario-bank directory README is missing",
     });
   }
-  const skills = immediateDirs(repoRoot, "skills");
+  const skills = context?.skills ?? immediateDirs(repoRoot, "skills");
   if (skills.length === 0)
     throw new Error(
       "skills: no skill directories found — nothing to audit for eval banks",
     );
+  const verifiedDirs = context?.verifiedDirs ?? new Set<string>();
+  let bankDirFolded: Set<string> | null = null;
+  try {
+    verifyDirPrefixes(repoRoot, skillBankDir, verifiedDirs);
+    bankDirFolded = new Set(
+      readdirSync(path.join(repoRoot, skillBankDir)).map((name) =>
+        simpleFoldKey(name),
+      ),
+    );
+  } catch {
+    // Missing, symlinked, or unreadable bank dir is diagnosed per-skill below.
+  }
   for (const skill of skills)
-    failures.push(...checkBankWithRoster(repoRoot, skill, skills));
+    failures.push(
+      ...checkBankWithRoster(
+        repoRoot,
+        skill,
+        skills,
+        verifiedDirs,
+        bankDirFolded,
+        context?.cachedFile,
+      ),
+    );
   return failures;
 }
 
@@ -102,6 +223,8 @@ interface SubScenario {
   category: string;
   title: string;
   body: string;
+  start: number;
+  end: number;
 }
 
 /**
@@ -129,8 +252,18 @@ function checkBankWithRoster(
   repoRoot: string,
   skill: string,
   knownRoster: string[] | undefined,
+  verifiedDirs?: Set<string>,
+  bankDirLower?: Set<string> | null,
+  cachedFile?: (rel: string) => Buffer | undefined,
 ): Failure[] {
-  const findings = bankFindings(repoRoot, skill, knownRoster);
+  const findings = bankFindings(
+    repoRoot,
+    skill,
+    knownRoster,
+    verifiedDirs,
+    bankDirLower,
+    cachedFile,
+  );
   if (findings === undefined)
     return [
       {
@@ -139,7 +272,31 @@ function checkBankWithRoster(
         message: `missing pinned scenario bank for skill '${skill}'`,
       },
     ];
-  return applyTolerated(repoRoot, skill, findings);
+  return applyTolerated(repoRoot, skill, findings, verifiedDirs, bankDirLower);
+}
+
+function lineTrimmed(line: BankLine): string {
+  if (line.kind === "text" || line.kind === "label") return line.trimmed;
+  const raw = line.raw;
+  const len = raw.length;
+  if (len === 0) return "";
+  const first = raw.charCodeAt(0);
+  const last = raw.charCodeAt(len - 1);
+  if (first > 0x20 && first < 0x80 && last > 0x20 && last < 0x80) return raw;
+  return trimSpace(raw);
+}
+
+function rangeIsBlank(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): boolean {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
+    if (line.kind !== "text") return false;
+    if (line.trimmed !== "") return false;
+  }
+  return true;
 }
 
 /** Reads and checks the bank; a missing bank is `undefined`. */
@@ -147,11 +304,20 @@ function bankFindings(
   repoRoot: string,
   skill: string,
   knownRoster: string[] | undefined,
+  verifiedDirs?: Set<string>,
+  bankDirLower?: Set<string> | null,
+  cachedFile?: (rel: string) => Buffer | undefined,
 ): BankFinding[] | undefined {
   const bankRel = `${skillBankDir}/${skill}.md`;
+  if (
+    bankDirLower !== undefined &&
+    bankDirLower !== null &&
+    !bankDirLower.has(simpleFoldKey(`${skill}.md`))
+  )
+    return undefined;
   let text: string;
   try {
-    text = readRepoFile(repoRoot, bankRel);
+    text = readRepoFileCached(repoRoot, bankRel, verifiedDirs, cachedFile);
   } catch (error) {
     if (isNotExist(error)) return undefined;
     throw new Error(`skills: reading ${bankRel}: ${(error as Error).message}`, {
@@ -180,7 +346,7 @@ function bankFindings(
     if (!seenCanonical.has(heading))
       fail("eval-bank-heading", `missing required heading '## ${heading}'`);
   }
-  const categories: { name: string; body: string }[] = [];
+  const categories: { name: string; start: number; end: number }[] = [];
   for (const [i, heading] of headings.entries()) {
     if (!canonical.has(heading.name))
       fail(
@@ -191,15 +357,16 @@ function bankFindings(
     const end = headings[i + 1]?.line ?? lines.length;
     categories.push({
       name: heading.name,
-      body: lines.slice(heading.line + 1, end).join("\n"),
+      start: heading.line + 1,
+      end,
     });
   }
   const acceptedSlashNames = new Set([
     ...(knownRoster ?? skillRoster(repoRoot)),
-    ...declaredNonSkills(
-      lines
-        .slice(0, firstCanonical === -1 ? lines.length : firstCanonical)
-        .join("\n"),
+    ...declaredNonSkillsInRange(
+      scanned,
+      0,
+      firstCanonical === -1 ? scanned.length : firstCanonical,
     ),
   ]);
   const seen = new Set<string>();
@@ -212,14 +379,16 @@ function bankFindings(
         `duplicate canonical heading '## ${category.name}'`,
       );
     seen.add(category.name);
-    if (trimSpace(category.body) === "") {
+    if (rangeIsBlank(scanned, category.start, category.end)) {
       fail(
         "eval-bank-category-empty",
         `category '${category.name}' has an empty body`,
       );
       continue;
     }
-    if (completedFenceCount(category.body) === 0) {
+    if (
+      completedFenceCountInRange(scanned, category.start, category.end) === 0
+    ) {
       fail(
         "eval-bank-category-request",
         `category '${category.name}' has no fenced user request`,
@@ -228,20 +397,31 @@ function bankFindings(
       // are neither checked nor offered as the earlier side of a duplicate.
       continue;
     }
-    const bareMultiPrompt = bareMultiPromptMessage(
+    const bareMultiPrompt = bareMultiPromptMessageInRange(
       category.name,
-      category.body,
+      scanned,
+      category.start,
+      category.end,
     );
     if (bareMultiPrompt !== null)
       fail("eval-bank-bare-multi-prompt", bareMultiPrompt);
-    for (const detail of categoryAssertionTierErrors(
+    for (const detail of categoryAssertionTierErrorsInRange(
       category.name,
-      category.body,
+      scanned,
+      category.start,
+      category.end,
     )) {
       fail("eval-bank-assertion-tier", detail);
     }
     for (const violation of contentViolations(
-      subScenarios(category.name, category.body),
+      subScenariosInRange(
+        category.name,
+        scanned,
+        lines,
+        category.start,
+        category.end,
+      ),
+      scanned,
       acceptedSlashNames,
       earlierBodies,
     ))
@@ -307,12 +487,20 @@ function applyTolerated(
   repoRoot: string,
   skill: string,
   findings: BankFinding[],
+  verifiedDirs?: Set<string>,
+  bankDirLower?: Set<string> | null,
 ): Failure[] {
   const bankFailures = findings.map((finding) => finding.failure);
   const toleratedRel = `${skillBankDir}/${skill}.tolerated.tsv`;
+  if (
+    bankDirLower !== undefined &&
+    bankDirLower !== null &&
+    !bankDirLower.has(simpleFoldKey(`${skill}.tolerated.tsv`))
+  )
+    return bankFailures;
   let text: string;
   try {
-    text = readRepoFile(repoRoot, toleratedRel);
+    text = readRepoFileCached(repoRoot, toleratedRel, verifiedDirs);
   } catch (error) {
     if (isNotExist(error)) return bankFailures;
     throw new Error(
@@ -382,29 +570,50 @@ function dropCarriageReturn(line: string): string {
 }
 
 /**
- * Splits a category body into its sub-scenarios. Text before the first `###`
+ * Splits a category range into its sub-scenarios. Text before the first `###`
  * heading is shared setup unless it carries a request of its own.
  */
-function subScenarios(category: string, body: string): SubScenario[] {
-  const scanned = scanBank(body, { carriageReturns: "keep" });
-  const lines = scanned.map((line) => line.raw);
+function subScenariosInRange(
+  category: string,
+  scanned: readonly BankLine[],
+  lines: readonly string[],
+  start: number,
+  end: number,
+): SubScenario[] {
   const starts: { title: string; line: number }[] = [];
-  for (const line of scanned) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (line.kind !== "sub") continue;
     starts.push({ title: line.title || untitledTitle, line: line.index });
   }
   const first = starts[0];
-  if (first === undefined) return [{ category, title: leadTitle, body }];
+  if (first === undefined)
+    return [
+      {
+        category,
+        title: leadTitle,
+        body: lines.slice(start, end).join("\n"),
+        start,
+        end,
+      },
+    ];
   const result: SubScenario[] = [];
-  const lead = lines.slice(0, first.line).join("\n");
-  if (completedFenceCount(lead) > 0)
-    result.push({ category, title: leadTitle, body: lead });
-  for (const [i, start] of starts.entries()) {
-    const end = starts[i + 1]?.line ?? lines.length;
+  if (completedFenceCountInRange(scanned, start, first.line) > 0)
     result.push({
       category,
-      title: start.title,
-      body: lines.slice(start.line + 1, end).join("\n"),
+      title: leadTitle,
+      body: lines.slice(start, first.line).join("\n"),
+      start,
+      end: first.line,
+    });
+  for (const [i, sub] of starts.entries()) {
+    const subEnd = starts[i + 1]?.line ?? end;
+    result.push({
+      category,
+      title: sub.title,
+      body: lines.slice(sub.line + 1, subEnd).join("\n"),
+      start: sub.line + 1,
+      end: subEnd,
     });
   }
   return result;
@@ -416,10 +625,13 @@ function subScenarios(category: string, body: string): SubScenario[] {
  */
 function contentViolations(
   subs: SubScenario[],
+  scanned: readonly BankLine[],
   acceptedSlashNames: Set<string>,
   earlierBodies: Map<string, SubScenario>,
 ): ContentViolation[] {
-  const facts = subs.map((sub) => bodyFacts(sub.body));
+  const facts = subs.map((sub) =>
+    bodyFactsInRange(scanned, sub.start, sub.end),
+  );
   const declaresInventory = facts.some((fact) => fact.inventory);
   const violations: ContentViolation[] = [];
   for (const [i, sub] of subs.entries()) {
@@ -432,7 +644,7 @@ function contentViolations(
         message: `${subject} ${detail}`,
         ...(name === undefined ? {} : { name }),
       });
-    if (completedFenceCount(sub.body) === 0)
+    if (completedFenceCountInRange(scanned, sub.start, sub.end) === 0)
       report("eval-bank-scenario-request", "has no fenced user request");
     if (!fact.criterion && !fact.inventory)
       report("eval-bank-scenario-criterion", "states no expected behaviour");
@@ -468,17 +680,22 @@ interface BodyFacts {
   slashNames: string[];
 }
 
-/** Reads a body's criterion line, assertion list and slash names, all outside fences. */
-function bodyFacts(body: string): BodyFacts {
+/** Reads a range's criterion line, assertion list and slash names, all outside fences. */
+function bodyFactsInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): BodyFacts {
   const facts: BodyFacts = {
     criterion: false,
     inventory: false,
     slashNames: [],
   };
   let listing = false;
-  for (const line of scanBank(body, { carriageReturns: "keep" })) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (isFenced(line)) continue;
-    const trimmed = trimSpace(line.raw);
+    const trimmed = lineTrimmed(line);
     // An `Artifacts:` list uses the same item form, and the reader that grades
     // a scenario ends the assertion list there, so its items are no inventory.
     if (
@@ -488,12 +705,34 @@ function bodyFacts(body: string): BodyFacts {
     )
       listing = false;
     else if (line.kind === "label") listing = true;
-    else if (listing && isAssertionItem(trimmed)) facts.inventory = true;
-    if (isCriterionLine(trimmed)) facts.criterion = true;
+    else if (listing && !facts.inventory && isAssertionItem(trimmed))
+      facts.inventory = true;
+    if (!facts.criterion && isCriterionLine(trimmed)) facts.criterion = true;
     for (const name of slashNames(line.raw))
       if (!facts.slashNames.includes(name)) facts.slashNames.push(name);
   }
   return facts;
+}
+
+function hasInventoryInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): boolean {
+  let listing = false;
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
+    if (isFenced(line)) continue;
+    if (
+      line.raw.startsWith("#") ||
+      (line.kind === "label" &&
+        (line.label === "Artifacts" || line.label === "Workspace"))
+    )
+      listing = false;
+    else if (line.kind === "label") listing = true;
+    else if (listing && isAssertionItem(lineTrimmed(line))) return true;
+  }
+  return false;
 }
 
 /** A fence marker or a line inside a fence; the scan reports both as fenced text. */
@@ -509,18 +748,24 @@ function isAssertionItem(trimmed: string): boolean {
 }
 
 /** Reports malformed assertion tier tags inside unfenced `Assertions:` lists across a category. */
-function categoryAssertionTierErrors(category: string, body: string): string[] {
+function categoryAssertionTierErrorsInRange(
+  category: string,
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): string[] {
   const errors: string[] = [];
   let title = leadTitle;
   let listing = false;
-  for (const line of scanBank(body, { carriageReturns: "keep" })) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (isFenced(line)) continue;
     if (line.kind === "sub") {
       title = line.title || untitledTitle;
       listing = false;
       continue;
     }
-    const trimmed = trimSpace(line.raw);
+    const trimmed = lineTrimmed(line);
     if (
       line.raw.startsWith("#") ||
       (line.kind === "label" &&
@@ -616,12 +861,13 @@ const promptFenceLead =
 
 function isLabeledFixtureFence(
   scanned: readonly BankLine[],
+  floor: number,
   openLine: number,
 ): boolean {
-  for (let i = openLine - 1; i >= 0; i--) {
+  for (let i = openLine - 1; i >= floor; i--) {
     const prev = scanned[i]!;
     if (isFenced(prev)) return false;
-    const trimmed = trimSpace(prev.raw);
+    const trimmed = lineTrimmed(prev);
     if (trimmed === "") continue;
     if (prev.kind === "sub" || prev.kind === "section") return false;
     if (!fixtureFenceTrailingColon.test(trimmed)) return false;
@@ -631,17 +877,22 @@ function isLabeledFixtureFence(
   return false;
 }
 
-function completedFences(scanned: readonly BankLine[]): CompletedFence[] {
+function completedFencesInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): CompletedFence[] {
   const out: CompletedFence[] = [];
   let openLine = -1;
   let request = false;
-  for (const line of scanned) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (line.kind !== "text") continue;
     if (line.fenceOpened) {
       openLine = line.index;
       request =
         requestFenceInfo.has(fenceInfoString(line.raw)) &&
-        !isLabeledFixtureFence(scanned, openLine);
+        !isLabeledFixtureFence(scanned, start, openLine);
     } else if (line.fenceClosed && openLine !== -1) {
       out.push({ openLine, closeLine: line.index, request });
       openLine = -1;
@@ -663,38 +914,50 @@ const sequentialTurnMarker =
  * multi-turn single scenarios (with turn labels or turn-qualified criteria)
  * and single-prompt categories with fixture code blocks are accepted.
  */
-function bareMultiPromptMessage(category: string, body: string): string | null {
-  const scanned = scanBank(body, { carriageReturns: "keep" });
-  const requestFences = completedFences(scanned).filter((f) => f.request);
-  const firstSub = scanned.find((line) => line.kind === "sub");
-  const hasInventory = bodyFacts(body).inventory;
+function bareMultiPromptMessageInRange(
+  category: string,
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): string | null {
+  const requestFences = completedFencesInRange(scanned, start, end).filter(
+    (f) => f.request,
+  );
+  let firstSub: BankLine | undefined;
+  for (let i = start; i < end; i++) {
+    if (scanned[i]!.kind === "sub") {
+      firstSub = scanned[i]!;
+      break;
+    }
+  }
 
   if (firstSub !== undefined) {
     const leadRequests = requestFences.filter(
       (f) => f.closeLine < firstSub.index,
     );
     if (leadRequests.length === 0) return null;
-    const leadText = scanned
-      .slice(0, firstSub.index)
-      .map((line) => line.raw)
-      .join("\n");
-    const leadHasInventory = bodyFacts(leadText).inventory;
-    if (leadRequests.length >= 2 || (leadHasInventory && hasInventory))
+    if (
+      leadRequests.length >= 2 ||
+      (hasInventoryInRange(scanned, start, firstSub.index) &&
+        hasInventoryInRange(scanned, start, end))
+    )
       return `category '${category}' mixes bare prompts before '###' sub-headings with an Assertions: inventory; move each prompt under its own '###' sub-heading`;
     return null;
   }
 
   if (requestFences.length < 2) return null;
 
+  const hasInventory = hasInventoryInRange(scanned, start, end);
   let sawNonTurnBetweenCriterion = false;
   let sawBareDivider = false;
   let sawTurnMarker = false;
   const firstClose = requestFences[0]!.closeLine;
   const lastOpen = requestFences[requestFences.length - 1]!.openLine;
 
-  for (const line of scanned) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (isFenced(line)) continue;
-    const trimmed = trimSpace(line.raw);
+    const trimmed = lineTrimmed(line);
     if (trimmed === "") continue;
     const qualifier = criterionQualifier(trimmed);
     if (qualifier !== null && /\bturn\b/i.test(qualifier)) sawTurnMarker = true;
@@ -717,6 +980,7 @@ function bareMultiPromptMessage(category: string, body: string): string | null {
 
 /** Returns the contents of the inline-code spans that open and close on one line. */
 function codeSpans(line: string): string[] {
+  if (!line.includes("`")) return [];
   const spans: string[] = [];
   const runEnd = (from: number) => {
     let end = from;
@@ -762,6 +1026,8 @@ function codeSpans(line: string): string[] {
 const slashName = /^(?:\/(?:agentics:)?|\$agentics:)([a-z][a-z0-9-]*)(?: |$)/;
 
 function slashNames(line: string): string[] {
+  if (!line.includes("`") || (!line.includes("/") && !line.includes("$")))
+    return [];
   const names: string[] = [];
   for (const span of codeSpans(line)) {
     const name = slashName.exec(span)?.[1];
@@ -774,9 +1040,14 @@ const nonSkillsPrefix = "Not skills:";
 const nonSkillName = /^\/([a-z][a-z0-9-]*)$/;
 
 /** Reads the slash names a bank's header declares as deliberately not skills. */
-function declaredNonSkills(header: string): string[] {
+function declaredNonSkillsInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): string[] {
   const names: string[] = [];
-  for (const line of scanBank(header, { carriageReturns: "keep" })) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (isFenced(line) || !line.raw.startsWith(nonSkillsPrefix)) continue;
     for (const entry of line.raw.slice(nonSkillsPrefix.length).split(",")) {
       const name = nonSkillName.exec(trimSpace(entry))?.[1];
@@ -786,9 +1057,15 @@ function declaredNonSkills(header: string): string[] {
   return names;
 }
 
-function completedFenceCount(body: string): number {
+function completedFenceCountInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): number {
   let count = 0;
-  for (const line of scanBank(body, { carriageReturns: "keep" }))
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (line.kind === "text" && line.fenceClosed) count++;
+  }
   return count;
 }

@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { ErrNotExist, isNotExist } from "../platform/fs-error.ts";
+import { cachedReadRoot } from "../packet/batch-write.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import {
   MaxEvidenceBytes,
   readInputBounded,
+  readInputBoundedFromSubRoot,
   validateAggregateSelection,
+  verifyDirectoryPrefix,
 } from "./reader.ts";
 
 async function fixture(t: TestContext) {
@@ -226,4 +229,57 @@ test("negative: a name outside the allowed list is unknown, and only null skips 
   });
   validateAggregateSelection(["x", "y"], null);
   validateAggregateSelection(["b", "a"], ["a", "b", "c"]);
+});
+
+test("readInputBoundedFromSubRoot preserves full prefix diagnostics and reuses cached dir indexes", async (t) => {
+  const { root, directory } = await fixture(t);
+  let readDirCalls = 0;
+  const counted = cachedReadRoot({
+    ...root,
+    open: root.open.bind(root),
+    lstat: root.lstat.bind(root),
+    stat: root.stat.bind(root),
+    readlink: root.readlink.bind(root),
+    openRoot: root.openRoot!.bind(root),
+    close: root.close.bind(root),
+    readDir(name, options) {
+      readDirCalls++;
+      return root.readDir(name, options);
+    },
+  });
+  assert.equal(await verifyDirectoryPrefix(counted, "d/e"), true);
+  assert.equal(await verifyDirectoryPrefix(counted, "d/missing"), false);
+  assert.equal(await verifyDirectoryPrefix(counted, "a"), false);
+
+  const sub = cachedReadRoot(await counted.openRoot!("d"));
+  t.after(() => sub.close());
+  assert.equal(
+    (await readInputBoundedFromSubRoot(sub, "e/f.json", "d", 5)).toString(),
+    "12345",
+  );
+  await assert.rejects(readInputBoundedFromSubRoot(sub, "e/f.json", "d", 4), {
+    message: "read d/e/f.json: input exceeds 4-byte limit",
+  });
+  await assert.rejects(
+    readInputBoundedFromSubRoot(sub, "e/missing.json", "d", 8),
+    { message: "d/e/missing.json: file does not exist" },
+  );
+  await assert.rejects(readInputBoundedFromSubRoot(sub, "E/f.json", "d", 8), {
+    message: "ambiguous case alias d/E/f.json",
+  });
+  await assert.rejects(readInputBoundedFromSubRoot(sub, "e", "d", 8), {
+    message: "packet input d/e is not a regular file",
+  });
+  // verifyDirectoryPrefix listed only "." and "d"; reading "d/e/f.json" adds
+  // only "d/e" on the first read and performs zero further readDir calls after.
+  assert.equal(readDirCalls, 2);
+  await readInputBounded(counted, "d/e/f.json", 8);
+  assert.equal(readDirCalls, 3);
+  await readInputBounded(counted, "d/e/f.json", 8);
+  await readInputBounded(counted, "d/e/f.json", 8);
+  assert.equal(readDirCalls, 3);
+
+  if (await link(t, directory, "link-dir", "target", "dir")) {
+    assert.equal(await verifyDirectoryPrefix(counted, "link-dir"), false);
+  }
 });

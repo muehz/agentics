@@ -6,6 +6,7 @@ import {
   resolve,
   mergeBase,
   load,
+  prefetchOids,
   revisionTree,
   treeFromFiles,
 } from "./tree.ts";
@@ -357,4 +358,65 @@ test("negative: a path that is not a symlink has no stored target", () => {
       message: `readlink ${name}: invalid argument`,
       kind: "other",
     });
+});
+
+test("shared revisionTree blob cache deduplicates identical OIDs across commits", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    s.write("shared.txt", "unchanged content\n");
+    s.write("edited.txt", "v1\n");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = resolve(s.root, "HEAD");
+    s.write("edited.txt", "v2\n");
+    s.commitAll("head", "2026-01-02T00:00:00Z");
+    const head = resolve(s.root, "HEAD");
+
+    const shared = new Map<string, Buffer>();
+    const baseTree = revisionTree(s.root, base, undefined, shared);
+    const headTree = revisionTree(s.root, head, undefined, shared);
+    const sharedOid = baseTree.oidOf("shared.txt")!;
+    assert.equal(sharedOid, headTree.oidOf("shared.txt"));
+    prefetchOids(
+      s.root,
+      [sharedOid, baseTree.oidOf("edited.txt")!, headTree.oidOf("edited.txt")!],
+      shared,
+    );
+    assert.equal(shared.size, 3);
+    // Remove shared blob from .git/objects to prove headTree serves from shared cache.
+    s.remove(
+      ".git/objects/" + sharedOid.slice(0, 2) + "/" + sharedOid.slice(2),
+    );
+    assert.equal(
+      headTree.readFile("shared.txt").toString(),
+      "unchanged content\n",
+    );
+    assert.equal(baseTree.readFile("edited.txt").toString(), "v1\n");
+    assert.equal(headTree.readFile("edited.txt").toString(), "v2\n");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("validPath accepts valid astral surrogate pairs and rejects lone surrogates", () => {
+  const astral = "dir/🚀-note.md";
+  const tree = treeFromFiles([{ path: astral, data: "ok" }]);
+  assert.equal(tree.lstat(astral).kind, "file");
+  assert.equal(tree.readFile(astral).toString(), "ok");
+  assert.deepEqual(tree.readDir("dir"), [{ name: "🚀-note.md", kind: "file" }]);
+
+  for (const invalid of [
+    "dir/\ud800.md",
+    "dir/\udc00.md",
+    "dir/\udc00\ud800.md",
+    "dir/\ud800/\udc00.md",
+    "dir/\ud83d",
+  ]) {
+    assert.throws(() => tree.lstat(invalid), /invalid argument/, invalid);
+    assert.throws(
+      () => treeFromFiles([{ path: invalid, data: "bad" }]),
+      /invalid argument/,
+      invalid,
+    );
+  }
 });

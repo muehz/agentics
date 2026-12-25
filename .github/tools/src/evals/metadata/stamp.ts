@@ -217,7 +217,8 @@ export async function stamp(
     } catch (cause) {
       return refuse(message(cause));
     }
-    if (Buffer.from(updated).equals(original)) return { outcome, error: null };
+    if (Buffer.compare(updated, original) === 0)
+      return { outcome, error: null };
     // The record is shared by every skill, so another stamp may have
     // published since the read. Publishing now would drop its entry; rewrite
     // from the newer bytes instead.

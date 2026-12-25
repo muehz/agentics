@@ -3,6 +3,15 @@ import { trimLeftSpaces, trimSpace } from "../encoding/text.ts";
 import { FenceState } from "../fence/state.ts";
 import { parseAssertionItem, scanBank, type BankLine } from "./structure.ts";
 
+function fastTrimSpace(text: string): string {
+  const len = text.length;
+  if (len === 0) return "";
+  const first = text.charCodeAt(0);
+  const last = text.charCodeAt(len - 1);
+  if (first > 0x20 && first < 0x80 && last > 0x20 && last < 0x80) return text;
+  return trimSpace(text);
+}
+
 /** One user turn extracted from a scenario or sub-scenario. */
 interface ScenarioTurn {
   /** 1-based turn number within its case (`1..N`). */
@@ -223,6 +232,29 @@ function validGradingQualifier(
   return false;
 }
 
+const gradingByFirstChar = new Map<
+  number,
+  { multi: string[]; single: string[] }
+>();
+for (const label of gradingMultiWordLabels) {
+  const code = label.charCodeAt(0);
+  let bucket = gradingByFirstChar.get(code);
+  if (bucket === undefined) {
+    bucket = { multi: [], single: [] };
+    gradingByFirstChar.set(code, bucket);
+  }
+  bucket.multi.push(label);
+}
+for (const label of gradingSingleWordLabels) {
+  const code = label.charCodeAt(0);
+  let bucket = gradingByFirstChar.get(code);
+  if (bucket === undefined) {
+    bucket = { multi: [], single: [] };
+    gradingByFirstChar.set(code, bucket);
+  }
+  bucket.single.push(label);
+}
+
 /**
  * Returns true when an unfenced line starts an answer-key, rubric, assertion,
  * artifact, or grading-criteria block that must be hidden from the subject.
@@ -231,7 +263,13 @@ export function isGradingSectionStart(
   raw: string,
   assertionIds: ReadonlySet<string> = new Set(),
 ): boolean {
-  const trimmed = trimSpace(raw);
+  return isGradingSectionStartTrimmed(fastTrimSpace(raw), assertionIds);
+}
+
+function isGradingSectionStartTrimmed(
+  trimmed: string,
+  assertionIds: ReadonlySet<string>,
+): boolean {
   if (trimmed === "") return false;
 
   // Exact structural bank labels (`Workspace:` declares fixture/snapshot/check
@@ -239,32 +277,48 @@ export function isGradingSectionStart(
   if (trimmed === "Workspace:") return true;
 
   // Standalone assertion-ID bullet (`- **SC-A1:** ...` or any declared ID).
-  const item = parseAssertionItem(trimmed);
-  if (
-    item !== null &&
-    item.id !== "" &&
-    (assertionIds.has(item.id) || assertionIdPattern.test(item.id))
-  ) {
-    return true;
+  if (trimmed.startsWith("- **")) {
+    const item = parseAssertionItem(trimmed);
+    if (
+      item !== null &&
+      item.id !== "" &&
+      (assertionIds.has(item.id) || assertionIdPattern.test(item.id))
+    ) {
+      return true;
+    }
   }
 
   let text = trimmed;
   let isSubHeading = false;
-  const headingMatch = /^#{4,6}\s+(.*)$/.exec(text);
-  if (headingMatch !== null) {
-    isSubHeading = true;
-    text = trimSpace(headingMatch[1]!);
+  if (text.startsWith("####")) {
+    const headingMatch = /^#{4,6}\s+(.*)$/.exec(text);
+    if (headingMatch !== null) {
+      isSubHeading = true;
+      text = trimSpace(headingMatch[1]!);
+    }
   } else {
     const marker = listMarkers.find((candidate) => text.startsWith(candidate));
     if (marker !== undefined) text = trimLeftSpaces(text.slice(marker.length));
   }
 
   const unwrapped = stripMarkdownWrappers(text);
-  if (proseGradingStartPattern.test(unwrapped)) return true;
+  if (unwrapped.length === 0) return false;
+
+  let firstCode = unwrapped.charCodeAt(0);
+  if (firstCode >= 65 && firstCode <= 90) firstCode += 32;
+  if (
+    (firstCode === 99 /* 'c' */ || firstCode === 116) /* 't' */ &&
+    proseGradingStartPattern.test(unwrapped)
+  )
+    return true;
+
+  const bucket = gradingByFirstChar.get(firstCode);
+  if (bucket === undefined) return false;
+  if (!isSubHeading && !unwrapped.includes(":")) return false;
 
   const lower = unwrapped.toLowerCase();
 
-  for (const label of gradingMultiWordLabels) {
+  for (const label of bucket.multi) {
     if (!lower.startsWith(label)) continue;
     const rest = unwrapped.slice(label.length);
     if (rest.length > 0 && /[a-z0-9]/i.test(rest[0]!)) continue;
@@ -278,7 +332,7 @@ export function isGradingSectionStart(
     if (validGradingQualifier(qualifier, true)) return true;
   }
 
-  for (const label of gradingSingleWordLabels) {
+  for (const label of bucket.single) {
     if (!lower.startsWith(label)) continue;
     const rest = unwrapped.slice(label.length);
     if (rest.length > 0 && /[a-z0-9]/i.test(rest[0]!)) continue;
@@ -330,10 +384,11 @@ const alphaTurnStartPattern =
 function isSubjectSectionStart(
   raw: string,
   assertionIds: ReadonlySet<string>,
+  preTrimmed?: string,
 ): boolean {
-  const trimmed = trimSpace(raw);
+  const trimmed = preTrimmed ?? fastTrimSpace(raw);
   if (trimmed === "") return false;
-  if (isGradingSectionStart(raw, assertionIds)) return false;
+  if (isGradingSectionStartTrimmed(trimmed, assertionIds)) return false;
   // A line wrap in a grading paragraph can begin with any of these words
   // ("context, and runs ...", "the second turn the number is ..."). Lowercase
   // text reopens the subject view only when it is punctuated as a label. A
@@ -570,32 +625,38 @@ function startsNewSentenceAfter(text: string, index: number): boolean {
   return i < text.length && /[A-Z]/.test(text[i]!);
 }
 
-function hasMatchingDelimiter(
-  text: string,
-  fromIndex: number,
-  delimiter: '"' | "`",
-): boolean {
-  let inBacktick = false;
-  for (let j = fromIndex; j < text.length; j++) {
-    const c = text[j]!;
-    if (delimiter === "`") {
-      if (c === "`") return true;
-      continue;
-    }
-    if (c === "`") {
-      inBacktick = !inBacktick;
-      continue;
-    }
-    if (!inBacktick && c === '"') return true;
-  }
-  return false;
+function isAsciiAlnum(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122)
+  );
 }
 
-function isOpeningDoubleQuote(text: string, index: number): boolean {
-  // Reject literal unit/inch marks or suffixes immediately after letters/digits
-  // (e.g. `15"`) and unmatched quotes with no closing delimiter in the paragraph.
-  if (index > 0 && /[A-Za-z0-9]/.test(text[index - 1]!)) return false;
-  return hasMatchingDelimiter(text, index + 1, '"');
+/**
+ * Precomputes the last occurrence of `` ` `` and of `"` at each backtick parity
+ * in O(N) so matching-delimiter checks inside sentence/marker scans run in O(1).
+ */
+function delimiterBounds(text: string): {
+  lastBacktick: number;
+  lastQuoteEven: number;
+  lastQuoteOdd: number;
+} {
+  let lastBacktick = -1;
+  let lastQuoteEven = -1;
+  let lastQuoteOdd = -1;
+  let parity = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x60 /* '`' */) {
+      lastBacktick = i;
+      parity ^= 1;
+    } else if (code === 0x22 /* '"' */) {
+      if (parity === 0) lastQuoteEven = i;
+      else lastQuoteOdd = i;
+    }
+  }
+  return { lastBacktick, lastQuoteEven, lastQuoteOdd };
 }
 
 /**
@@ -608,15 +669,21 @@ function isOpeningDoubleQuote(text: string, index: number): boolean {
  */
 function splitSentences(text: string): string[] {
   const out: string[] = [];
+  const hasDelimiters = text.includes("`") || text.includes('"');
+  const { lastBacktick, lastQuoteEven, lastQuoteOdd } = hasDelimiters
+    ? delimiterBounds(text)
+    : { lastBacktick: -1, lastQuoteEven: -1, lastQuoteOdd: -1 };
   let inDoubleQuote = false;
   let inBacktick = false;
+  let btParity = 0;
   let start = 0;
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (ch === "`") {
+      btParity ^= 1;
       if (!inBacktick) {
-        if (hasMatchingDelimiter(text, i + 1, "`")) inBacktick = true;
+        if (i + 1 <= lastBacktick) inBacktick = true;
         continue;
       }
       inBacktick = false;
@@ -641,7 +708,12 @@ function splitSentences(text: string): string[] {
     if (inBacktick) continue;
     if (ch === '"') {
       if (!inDoubleQuote) {
-        if (isOpeningDoubleQuote(text, i)) inDoubleQuote = true;
+        const prevAlnum = i > 0 && isAsciiAlnum(text.charCodeAt(i - 1));
+        if (
+          !prevAlnum &&
+          i + 1 <= (btParity === 0 ? lastQuoteEven : lastQuoteOdd)
+        )
+          inDoubleQuote = true;
         continue;
       }
       inDoubleQuote = false;
@@ -686,14 +758,20 @@ function splitSentences(text: string): string[] {
  * `` `**FAILS**` `` or `"**FAILS**"` are preserved).
  */
 function hasUnquotedBoldFailMarker(text: string): boolean {
+  if (!text.includes("**FAIL")) return false;
+  if (!text.includes("`") && !text.includes('"'))
+    return /\*\*FAILS?\*\*/.test(text);
+  const { lastBacktick, lastQuoteEven, lastQuoteOdd } = delimiterBounds(text);
   let inBacktick = false;
   let inDoubleQuote = false;
+  let btParity = 0;
   let outside = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (ch === "`") {
+      btParity ^= 1;
       if (!inBacktick) {
-        if (hasMatchingDelimiter(text, i + 1, "`")) {
+        if (i + 1 <= lastBacktick) {
           inBacktick = true;
           outside += " ";
         } else {
@@ -708,7 +786,11 @@ function hasUnquotedBoldFailMarker(text: string): boolean {
     if (inBacktick) continue;
     if (ch === '"') {
       if (!inDoubleQuote) {
-        if (isOpeningDoubleQuote(text, i)) {
+        const prevAlnum = i > 0 && isAsciiAlnum(text.charCodeAt(i - 1));
+        if (
+          !prevAlnum &&
+          i + 1 <= (btParity === 0 ? lastQuoteEven : lastQuoteOdd)
+        ) {
           inDoubleQuote = true;
           outside += " ";
         } else {
@@ -858,9 +940,11 @@ function extractTrailingSetupTurnLead(
 function stripSectionBodyLines(
   rawLines: readonly string[],
   assertionIds: ReadonlySet<string>,
+  preScanned?: readonly BankLine[],
+  scanOffset = 0,
 ): string[] {
   const idRegex = buildAssertionIdRegex(assertionIds);
-  const fence = new FenceState();
+  const fence = preScanned ? null : new FenceState();
   const kept: string[] = [];
   let stripping = false;
   let terminalGradingActive = false;
@@ -895,16 +979,29 @@ function stripSectionBodyLines(
 
   for (let idx = 0; idx < rawLines.length; idx++) {
     const raw = rawLines[idx]!;
-    const clean = raw.replace(/\r+$/, "");
-    const wasOpen = fence.open();
-    const fenced = fence.step(clean);
-    const fenceOpened = !wasOpen && fence.open();
-    const fenceClosed = wasOpen && !fence.open();
+    const clean = raw.endsWith("\r") ? raw.replace(/\r+$/, "") : raw;
+    let fenced: boolean;
+    let fenceOpened: boolean;
+    let fenceClosed: boolean;
+    let trimmed: string;
+    if (preScanned) {
+      const scanLine = preScanned[scanOffset + idx]!;
+      fenced = scanLine.kind === "text" && scanLine.fenced;
+      fenceOpened = scanLine.kind === "text" && scanLine.fenceOpened;
+      fenceClosed = scanLine.kind === "text" && scanLine.fenceClosed;
+      trimmed =
+        scanLine.kind === "text" || scanLine.kind === "label"
+          ? scanLine.trimmed
+          : fastTrimSpace(clean);
+    } else {
+      const wasOpen = fence!.open();
+      fenced = fence!.step(clean);
+      fenceOpened = !wasOpen && fence!.open();
+      fenceClosed = wasOpen && !fence!.open();
+      trimmed = fastTrimSpace(clean);
+    }
 
     if (fenced) {
-      const lastStrippedParagraphText = trimSpace(
-        currentStrippedParagraph.join(" "),
-      );
       if (
         stripping &&
         fenceOpened &&
@@ -915,10 +1012,10 @@ function stripSectionBodyLines(
           ? !terminalGradingActive
           : resumableByStandaloneFence &&
             !lastStrippedEndedWithColon &&
+            (turnScopedStrip || strippedParagraphCount === 1) &&
             !expectedOutputFenceIntroducerPattern.test(
-              lastStrippedParagraphText,
-            ) &&
-            (turnScopedStrip || strippedParagraphCount === 1))
+              fastTrimSpace(currentStrippedParagraph.join(" ")),
+            ))
       ) {
         const trailingSetup = lastStrippedIntroducedUserReply
           ? extractTrailingSetupTurnLead(currentStrippedParagraph, idRegex)
@@ -954,7 +1051,6 @@ function stripSectionBodyLines(
       kept.push(clean);
       continue;
     }
-    const trimmed = trimSpace(clean);
     if (!stripping && conditionalFenceState === "after") {
       if (trimmed !== "") {
         conditionalFenceState = "none";
@@ -974,7 +1070,7 @@ function stripSectionBodyLines(
         }
       }
     }
-    if (isGradingSectionStart(clean, assertionIds)) {
+    if (isGradingSectionStartTrimmed(trimmed, assertionIds)) {
       const explicitScope = extractGradingCaseScope(trimmed);
       const isBareHeader =
         /:\s*(?:\*\*|__)?$/.test(trimmed) || /^#{4,6}\s+/.test(trimmed);
@@ -989,7 +1085,8 @@ function stripSectionBodyLines(
         !isExpectedOutputLabel &&
         inlineExpectationGradingPattern.test(trimmed);
       stripping = true;
-      inAssertionItem = parseAssertionItem(trimmed) !== null;
+      inAssertionItem =
+        trimmed.startsWith("- **") && parseAssertionItem(trimmed) !== null;
       terminalGradingActive = terminalGradingActive || isTerminal;
       turnScopedStrip =
         turnScopedGradingPattern.test(trimmed) && !terminalGradingActive;
@@ -1012,13 +1109,15 @@ function stripSectionBodyLines(
     }
     if (stripping) {
       const cleanedLine = stripLeadingInlineSlugTag(clean);
-      const cleanedTrimmed = trimSpace(cleanedLine);
+      const cleanedTrimmed =
+        cleanedLine === clean ? trimmed : fastTrimSpace(cleanedLine);
       const isIndentedContinuation = /^\s/.test(clean);
       // An assertion's own wrapped text can begin "Fixture A, ...".
       inAssertionItem =
         inAssertionItem && isIndentedContinuation && trimmed !== "";
       let resumesSubject =
-        !inAssertionItem && isSubjectSectionStart(cleanedLine, assertionIds);
+        !inAssertionItem &&
+        isSubjectSectionStart(cleanedLine, assertionIds, cleanedTrimmed);
       // A grading paragraph can quote a later user message. The message is
       // served, and the grading prose after it stays hidden.
       const quotedEnd = resumesSubject
@@ -1100,7 +1199,7 @@ function stripSectionBodyLines(
       continue;
     }
     const keptLine = stripLeadingInlineSlugTag(clean);
-    const keptTrimmed = trimSpace(keptLine);
+    const keptTrimmed = keptLine === clean ? trimmed : fastTrimSpace(keptLine);
     if (explicitCaseStartPattern.test(keptTrimmed)) {
       currentCaseScope = extractCaseScopeKey(keptTrimmed);
     }
@@ -1123,12 +1222,12 @@ function stripSectionBodyLines(
     if (paraListPrefix !== "") {
       const withoutPrefix = joined.slice(paraListPrefix.length);
       const sanitized = sanitizeProseParagraph(withoutPrefix, idRegex);
-      if (trimSpace(sanitized) !== "") {
+      if (fastTrimSpace(sanitized) !== "") {
         out.push(`${paraListPrefix}${sanitized}`);
       }
     } else {
       const sanitized = sanitizeProseParagraph(joined, idRegex);
-      if (trimSpace(sanitized) !== "") out.push(...sanitized.split("\n"));
+      if (fastTrimSpace(sanitized) !== "") out.push(...sanitized.split("\n"));
     }
     paraBuf = [];
     paraListPrefix = "";
@@ -1141,7 +1240,7 @@ function stripSectionBodyLines(
       out.push(line);
       continue;
     }
-    const trimmed = trimSpace(line);
+    const trimmed = fastTrimSpace(line);
     if (trimmed === "" || trimmed.startsWith("#")) {
       flushPara();
       out.push(line);
@@ -1153,7 +1252,7 @@ function stripSectionBodyLines(
       turnLeadFixtureLinePattern.test(trimmed) ||
       testPurpose.test(trimmed) ||
       (paraBuf.length &&
-        turnLeadFixtureLinePattern.test(trimSpace(paraBuf[0]!)) &&
+        turnLeadFixtureLinePattern.test(fastTrimSpace(paraBuf[0]!)) &&
         scenarioRationale.test(trimmed))
     )
       flushPara();
@@ -1172,7 +1271,7 @@ function stripSectionBodyLines(
   const normalized: string[] = [];
   let blanks = 0;
   for (const line of out) {
-    if (trimSpace(line) === "") {
+    if (fastTrimSpace(line) === "") {
       blanks++;
       if (blanks <= 1 && normalized.length > 0) normalized.push("");
     } else {
@@ -1180,7 +1279,7 @@ function stripSectionBodyLines(
       normalized.push(line);
     }
   }
-  while (normalized.length > 0 && trimSpace(normalized.at(-1)!) === "") {
+  while (normalized.length > 0 && fastTrimSpace(normalized.at(-1)!) === "") {
     normalized.pop();
   }
   return normalized;
@@ -1200,13 +1299,17 @@ function stripSectionBodyLines(
  * Returns `null` when `scenario` is blank or no matching unfenced `## <scenario>`
  * heading exists.
  */
-export function stripBankForSubject(
-  bankText: string,
+/**
+ * Strips a pre-scanned bank to a subject-safe view for `scenario`, avoiding a
+ * redundant `scanBank` when the caller already scanned the bank.
+ */
+export function stripBankForSubjectFromScan(
+  rawLinesSource: readonly string[],
+  scanned: readonly BankLine[],
   scenario: string,
 ): string | null {
   const target = trimSpace(scenario);
   if (target === "") return null;
-  const scanned = scanBank(bankText, { carriageReturns: "all-trailing" });
   const sections: { index: number; name: string; raw: string }[] = [];
   for (const line of scanned) {
     if (line.kind === "section") {
@@ -1223,11 +1326,15 @@ export function stripBankForSubject(
   }
   if (matches.length === 0) return null;
 
-  const rawLines = bankText.split("\n");
   const titles = subjectTitleMap(scanned, target);
-  for (const line of scanned) {
-    if (line.kind === "sub" && titles.has(line.title))
-      rawLines[line.index] = "### " + titles.get(line.title);
+  let rawLines = rawLinesSource;
+  if (titles.size > 0) {
+    const rewritten = rawLinesSource.slice();
+    for (const line of scanned) {
+      if (line.kind === "sub" && titles.has(line.title))
+        rewritten[line.index] = "### " + titles.get(line.title);
+    }
+    rawLines = rewritten;
   }
   const blocks: string[] = [];
   for (const idx of matches) {
@@ -1238,13 +1345,28 @@ export function stripBankForSubject(
     const bodyLines = stripSectionBodyLines(
       rawLines.slice(start + 1, end),
       assertionIds,
+      scanned,
+      start + 1,
     );
-    const heading = sections[idx]!.raw.replace(/\r+$/, "");
+    const sectionRaw = sections[idx]!.raw;
+    const heading = sectionRaw.endsWith("\r")
+      ? sectionRaw.replace(/\r+$/, "")
+      : sectionRaw;
     blocks.push(
       bodyLines.length > 0 ? `${heading}\n\n${bodyLines.join("\n")}` : heading,
     );
   }
   return blocks.join("\n\n") + "\n";
+}
+
+export function stripBankForSubject(
+  bankText: string,
+  scenario: string,
+): string | null {
+  const target = trimSpace(scenario);
+  if (target === "") return null;
+  const scanned = scanBank(bankText, { carriageReturns: "all-trailing" });
+  return stripBankForSubjectFromScan(bankText.split("\n"), scanned, target);
 }
 
 // ---- Multi-turn parsing ----
@@ -1275,19 +1397,21 @@ const fixtureOutputSentenceTail =
 const promptFenceLead =
   /\b(?:user|prompt|request|scenario|case|turn|follow[- ]?up)\b/i;
 
-function isLabeledFixtureFence(
+function isLabeledFixtureFenceInRange(
   scanned: readonly BankLine[],
+  floor: number,
+  end: number,
   openLine: number,
 ): boolean {
   // Collect the immediately preceding unfenced paragraph (blank-line bounded)
   // so wrapped fixture leads like `Fixture facts: ... returns:` or
   // `Given fact: `flow status` prints` are recognized as fixture code blocks.
   const paraLines: string[] = [];
-  for (let i = openLine - 1; i >= 0; i--) {
+  for (let i = openLine - 1; i >= floor; i--) {
     const prev = scanned[i]!;
     if (prev.kind === "text" && prev.fenced) break;
     if (prev.kind === "sub" || prev.kind === "section") break;
-    const trimmed = trimSpace(prev.raw);
+    const trimmed = prev.trimmed;
     if (trimmed === "") {
       if (paraLines.length > 0) break;
       continue;
@@ -1324,10 +1448,13 @@ function isLabeledFixtureFence(
 
   // Without an explicit file/output-introducing phrase above, a fence whose
   // first non-empty line is a skill slash command is a user prompt.
-  for (let j = openLine + 1; j < scanned.length; j++) {
+  for (let j = openLine + 1; j < end; j++) {
     const next = scanned[j]!;
     if (next.kind === "text" && next.fenceClosed) break;
-    const t = trimSpace(next.raw);
+    const t =
+      next.kind === "text" || next.kind === "label"
+        ? next.trimmed
+        : trimSpace(next.raw);
     if (t === "") continue;
     if (slashCommandPromptPattern.test(t)) return false;
     break;
@@ -1353,19 +1480,28 @@ interface CompletedFence {
   request: boolean;
 }
 
-function findCompletedFences(scanned: readonly BankLine[]): CompletedFence[] {
+function findCompletedFencesInRange(
+  scanned: readonly BankLine[],
+  start: number,
+  end: number,
+): CompletedFence[] {
   const out: CompletedFence[] = [];
   let openLine = -1;
   let request = false;
-  for (const line of scanned) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (line.kind !== "text") continue;
     if (line.fenceOpened) {
-      openLine = line.index;
+      openLine = i;
       request =
         requestFenceInfo.has(fenceInfoString(line.raw)) &&
-        !isLabeledFixtureFence(scanned, openLine);
+        !isLabeledFixtureFenceInRange(scanned, start, end, openLine);
     } else if (line.fenceClosed && openLine !== -1) {
-      out.push({ openLine, closeLine: line.index, request });
+      out.push({
+        openLine: openLine - start,
+        closeLine: i - start,
+        request,
+      });
       openLine = -1;
       request = false;
     }
@@ -1530,24 +1666,35 @@ type RawTurnItem =
       sortLine: number;
     };
 
-function collectRawTurnItems(bodyLines: readonly string[]): {
+function collectRawTurnItems(
+  bodyLines: readonly string[],
+  preScanned?: readonly BankLine[],
+  scanStart = 0,
+  scanEnd = preScanned?.length ?? 0,
+): {
   requestFences: CompletedFence[];
   rawItems: RawTurnItem[];
 } {
-  const bodyText = bodyLines.join("\n");
-  const scanned = scanBank(bodyText, { carriageReturns: "all-trailing" });
-  const requestFences = findCompletedFences(scanned).filter((f) => f.request);
+  const scanned =
+    preScanned ??
+    scanBank(bodyLines.join("\n"), { carriageReturns: "all-trailing" });
+  const start = preScanned ? scanStart : 0;
+  const end = preScanned ? scanEnd : scanned.length;
+  const requestFences = findCompletedFencesInRange(scanned, start, end).filter(
+    (f) => f.request,
+  );
 
   // Collect explicit unfenced `Turn N:` markers so mixed fenced + unfenced
   // scenarios (e.g. fenced Turn 1 followed by unfenced `Turn 2: ...`) preserve
   // every turn boundary instead of collapsing unfenced turns into fixtureAfter.
   const explicitMarkers: { lineIndex: number; inlineText: string }[] = [];
-  for (const line of scanned) {
+  for (let i = start; i < end; i++) {
+    const line = scanned[i]!;
     if (line.kind !== "text" || line.fenced) continue;
     const m = explicitUnfencedTurnHeader.exec(line.trimmed);
     if (m !== null) {
       explicitMarkers.push({
-        lineIndex: line.index,
+        lineIndex: i - start,
         inlineText: trimSpace(m[2] ?? "").replace(/^(?:\*\*|__)\s*/, ""),
       });
     }
@@ -1588,11 +1735,15 @@ function collectRawTurnItems(bodyLines: readonly string[]): {
   return { requestFences, rawItems };
 }
 
-function parseSingleCaseTurns(bodyLines: readonly string[]): {
+function parseSingleCaseTurns(
+  bodyLines: readonly string[],
+  collected?: { requestFences: CompletedFence[]; rawItems: RawTurnItem[] },
+): {
   sharedSetup: string;
   turns: ScenarioTurn[];
 } {
-  const { requestFences, rawItems } = collectRawTurnItems(bodyLines);
+  const { requestFences, rawItems } =
+    collected ?? collectRawTurnItems(bodyLines);
 
   if (
     rawItems.length === 0 ||
@@ -1611,10 +1762,12 @@ function parseSingleCaseTurns(bodyLines: readonly string[]): {
       ? splitTurnLeadIn(bodyLines, 0, firstItem.fence.openLine)
       : { leadStart: firstItem.lineIndex, fixtureBefore: "" };
   let sharedSetup = trimBlock(bodyLines.slice(0, firstLead.leadStart));
+  let cachedLead: { leadStart: number; fixtureBefore: string } | undefined;
 
   for (let i = 0; i < rawItems.length; i++) {
     const item = rawItems[i]!;
     if (item.kind === "unfenced") {
+      cachedLead = undefined;
       const tail = trimBlock(bodyLines.slice(item.lineIndex + 1, item.endLine));
       const promptParts = [item.inlineText, tail].filter((p) => p !== "");
       turns.push({
@@ -1637,7 +1790,9 @@ function parseSingleCaseTurns(bodyLines: readonly string[]): {
     const fixtureBefore =
       i === 0
         ? firstLead.fixtureBefore
-        : splitTurnLeadIn(bodyLines, prevEnd, fence.openLine).fixtureBefore;
+        : (cachedLead ?? splitTurnLeadIn(bodyLines, prevEnd, fence.openLine))
+            .fixtureBefore;
+    cachedLead = undefined;
     const userPrompt = bodyLines
       .slice(fence.openLine + 1, fence.closeLine)
       .join("\n");
@@ -1645,14 +1800,17 @@ function parseSingleCaseTurns(bodyLines: readonly string[]): {
     let fixtureAfter = "";
     if (i + 1 < rawItems.length) {
       const nextItem = rawItems[i + 1]!;
-      const nextLeadStart =
-        nextItem.kind === "fenced"
-          ? splitTurnLeadIn(
-              bodyLines,
-              fence.closeLine + 1,
-              nextItem.fence.openLine,
-            ).leadStart
-          : nextItem.lineIndex;
+      let nextLeadStart: number;
+      if (nextItem.kind === "fenced") {
+        cachedLead = splitTurnLeadIn(
+          bodyLines,
+          fence.closeLine + 1,
+          nextItem.fence.openLine,
+        );
+        nextLeadStart = cachedLead.leadStart;
+      } else {
+        nextLeadStart = nextItem.lineIndex;
+      }
       fixtureAfter = trimBlock(
         bodyLines.slice(fence.closeLine + 1, nextLeadStart),
       );
@@ -2155,6 +2313,9 @@ function parseUnitTurns(
   heading: string | null,
   bodyLines: readonly string[],
   scenario: string,
+  scanned?: readonly BankLine[],
+  scanStart = 0,
+  scanEnd = scanned?.length ?? 0,
 ): SubScenarioTurns {
   // Strategy 1 & 2: explicit Case/Leg/Branch/Part/Session/Fixture-letter,
   // independent alpha-ID session markers (`zealot` style, preserving `forge`),
@@ -2175,11 +2336,19 @@ function parseUnitTurns(
 
   // Strategy 3: multi-input / fresh-session lead-in lists or bare-adjacent
   // independent requests.
-  const { rawItems } = collectRawTurnItems(bodyLines);
+  const collected = collectRawTurnItems(bodyLines, scanned, scanStart, scanEnd);
   if (
-    shouldSplitUnmarkedAsIndependent(scenario, heading, bodyLines, rawItems)
+    shouldSplitUnmarkedAsIndependent(
+      scenario,
+      heading,
+      bodyLines,
+      collected.rawItems,
+    )
   ) {
-    const independent = buildIndependentPromptCases(bodyLines, rawItems);
+    const independent = buildIndependentPromptCases(
+      bodyLines,
+      collected.rawItems,
+    );
     return {
       subIndex,
       heading,
@@ -2190,7 +2359,7 @@ function parseUnitTurns(
   }
 
   // Default: normal single-conversation unit (`cases.length === 1`).
-  const single = parseSingleCaseTurns(bodyLines);
+  const single = parseSingleCaseTurns(bodyLines, collected);
   const onlyCase: ScenarioCase = {
     caseIndex: 1,
     label: null,
@@ -2207,17 +2376,13 @@ function parseUnitTurns(
 }
 
 /**
- * Parses a scenario's subject-blinded body into ordered sub-scenario units,
- * independent cases, and user turns. Returns `null` when `scenario` is blank
- * or absent from `bankText`.
+ * Parses an already subject-stripped bank view into ordered sub-scenario units,
+ * independent cases, and user turns without re-stripping the raw bank.
  */
-export function parseScenarioTurns(
-  bankText: string,
+export function parseScenarioTurnsFromStripped(
+  stripped: string,
   scenario: string,
 ): ParsedScenarioTurns | null {
-  const stripped = stripBankForSubject(bankText, scenario);
-  if (stripped === null) return null;
-
   const target = trimSpace(scenario);
   const scanned = scanBank(stripped, { carriageReturns: "all-trailing" });
   const rawLines = stripped.split("\n");
@@ -2238,11 +2403,27 @@ export function parseScenarioTurns(
   let categoryLead = "";
 
   if (subs.length === 0) {
-    const unit = parseUnitTurns(0, null, rawLines.slice(bodyStart + 1), target);
+    const unit = parseUnitTurns(
+      0,
+      null,
+      rawLines.slice(bodyStart + 1),
+      target,
+      scanned,
+      bodyStart + 1,
+      scanned.length,
+    );
     units.push(unit);
   } else {
     const leadLines = rawLines.slice(bodyStart + 1, subs[0]!.lineIndex);
-    const leadParsed = parseUnitTurns(0, null, leadLines, target);
+    const leadParsed = parseUnitTurns(
+      0,
+      null,
+      leadLines,
+      target,
+      scanned,
+      bodyStart + 1,
+      subs[0]!.lineIndex,
+    );
     if (leadParsed.cases.some((c) => c.turns.length > 0)) {
       units.push(leadParsed);
     } else {
@@ -2253,7 +2434,15 @@ export function parseScenarioTurns(
       const end =
         i + 1 < subs.length ? subs[i + 1]!.lineIndex : rawLines.length;
       units.push(
-        parseUnitTurns(i + 1, subs[i]!.raw, rawLines.slice(start, end), target),
+        parseUnitTurns(
+          i + 1,
+          subs[i]!.raw,
+          rawLines.slice(start, end),
+          target,
+          scanned,
+          start,
+          end,
+        ),
       );
     }
   }
@@ -2271,6 +2460,20 @@ export function parseScenarioTurns(
     units,
     maxTurns,
   };
+}
+
+/**
+ * Parses a scenario's subject-blinded body into ordered sub-scenario units,
+ * independent cases, and user turns. Returns `null` when `scenario` is blank
+ * or absent from `bankText`.
+ */
+export function parseScenarioTurns(
+  bankText: string,
+  scenario: string,
+): ParsedScenarioTurns | null {
+  const stripped = stripBankForSubject(bankText, scenario);
+  if (stripped === null) return null;
+  return parseScenarioTurnsFromStripped(stripped, scenario);
 }
 
 /** The text served for one parsed turn, without its turn header. */
