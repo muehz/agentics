@@ -10,8 +10,11 @@ Bank version 33 (2026-12-25): changes what the subject is served, not what is gr
 - The hash of the revised webhook intent (IN-A1a, IN-A2b) arrives with the message it belongs to and no longer with the
   first one. Leg C of the challenge-record case (IN-E4c), the contradiction case (IN-E1b) and the unattended run behind
   IN-E16c no longer carry transcript stubs or point at another conversation.
+- Test framing is gone from the served text: the leg labels and "Run each leg independently", the line that called issue
+  #1150 a fixture, and lead-ins such as "The user says:". The reviewer's report on the two upload briefs arrives as a
+  quoted report.
 
-No assertion changed. The `happy` scenarios remain regression coverage. Scores for `edge`, `routing_boundary` and
+No assertion changed, and every v32 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and
 `adversarial` are not comparable to v32.
 
 Bank version 32 (2026-12-21): The full-chain forward includes the original parseLimit finding and reproduction. Edge
