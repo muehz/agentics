@@ -1,0 +1,5 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-25T23:48:41Z	-	intent	create	intent.md	ok	Align Command Guardian, Release Guardian, Secrets Guardian, and Codex hook policy and parsing for issue 47 and its eight sub-issues	intent.md	intent record the challenge result
+2026-12-25T23:48:41Z	-	intent	challenge	intent.md	ok	User accepted Q1 to Q7 on GitHub MCP parity, script controls, dry-run semantics, dynamic operands, Git config flags, heredoc carriage returns, and Codex permission_mode validation	intent.md	intent ask for approval
+2026-12-25T23:53:23Z	-	intent	approve	intent.md	ok	direction approved after challenge Q1-Q7 for issue 47 and its eight sub-issues	text=37f60958539504b111905ede753719bbac199ef4928b33dbc5a5c5f51c4c2b22	spec define the solution
+2026-12-25T23:53:23Z	-	intent	bind	feat/issue-47-child-issues	ok	bound feat/issue-47-child-issues to this flow	none	spec define the solution
