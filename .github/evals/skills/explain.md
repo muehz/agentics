@@ -1,8 +1,11 @@
 # Pinned eval scenarios: explain
 
 Bank version 15 (2026-12-25): the two `routing_boundary` cases that served three unrelated requests in one user turn
-(EX-R2a, EX-R2b and EX-R3) now serve each request in its own session. No prompt or assertion changed, and every other
-v14 case remains regression coverage. Scores for `routing_boundary` are not comparable to v14.
+(EX-R2a, EX-R2b and EX-R3) now serve each request in its own session. Test framing is gone from the served text: the
+"Fixture facts:" label, the code fence around the request, and the words that called the EX-H3a and EX-E5 questions
+complex. The facts of the `happy` and `routing_boundary` cases arrive as context, no longer inside the user's message.
+No prompt or assertion changed, and every v14 beat remains regression coverage. Scores for `happy`, `edge`,
+`routing_boundary` and `adversarial` are not comparable to v14.
 
 Bank version 14 (2026-12-21): the model-ladder case (EX-H3a) pins `claude-opus-5.6@high` in place of Opus 5.5, matching
 the model ladder. The behavior asserted does not change, and every other v13 turn and assertion remains regression
