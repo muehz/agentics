@@ -20,8 +20,6 @@ export interface PosixLocation {
   info: BigIntStats;
   entries: PosixEntry[];
   parent: FileHandle;
-  /** True when every recorded entry is a short, non-symlink logical path with no `..` restarts. */
-  fastVerify: boolean;
 }
 const nativeError = (code: string, message: string) =>
   Object.assign(new Error(message), { code });
@@ -160,40 +158,6 @@ export class PosixRoot {
     }
   }
 
-  /**
-   * Re-verifies a short, non-symlink, restart-free snapshot via `lstat` on each
-   * recorded ancestor without reopening every intermediate directory descriptor.
-   */
-  async verifySnapshot(
-    entries: readonly PosixEntry[],
-    lease?: PosixLease,
-  ): Promise<void> {
-    if (this.closed && (!lease || !this.activeLeases.has(lease)))
-      throw new Error("file already closed");
-    this.leases++;
-    try {
-      const root = await fs.lstat(nodeFsPath(this.directory), { bigint: true });
-      if (
-        root.isSymbolicLink() ||
-        !sameFileIdentity(root, this.identity) ||
-        !sameFileIdentity(root, entries[0]!.info)
-      )
-        throw this.changed();
-      for (let i = 1; i < entries.length; i++) {
-        const entry = entries[i]!;
-        const prev = entries[i - 1]!;
-        if (entry.path === prev.path && sameFileIdentity(entry.info, prev.info))
-          continue;
-        const st = await fs.lstat(nodeFsPath(entry.path), { bigint: true });
-        if (st.isSymbolicLink() || !sameFileIdentity(st, entry.info))
-          throw this.changed();
-      }
-    } finally {
-      this.leases--;
-      if (this.closed && !this.leases) await this.releaseHandle();
-    }
-  }
-
   async withPath<T>(
     name: string,
     mode: PosixWalkMode,
@@ -214,8 +178,7 @@ export class PosixRoot {
       let index = 0,
         steps = 0,
         restarts = 0,
-        symlinks = 0,
-        usedAlias = false;
+        symlinks = 0;
       const entries: PosixEntry[] = [{ path: this.directory, info: root }];
       for (;;) {
         steps++;
@@ -247,7 +210,6 @@ export class PosixRoot {
           logicalPath,
           part,
         );
-        if (operational !== logicalPath) usedAlias = true;
         if (
           (mode === "parent" || (mode === "rename-target" && !endsInSlash)) &&
           final
@@ -259,7 +221,6 @@ export class PosixRoot {
             info: root,
             entries,
             parent: current,
-            fastVerify: false,
           });
         }
         let info: BigIntStats;
@@ -278,7 +239,6 @@ export class PosixRoot {
               info: root,
               entries,
               parent: current,
-              fastVerify: false,
             });
           }
           throw cause;
@@ -312,11 +272,6 @@ export class PosixRoot {
             info,
             entries,
             parent: current,
-            fastVerify:
-              restarts === 0 &&
-              symlinks === 0 &&
-              !usedAlias &&
-              !info.isSymbolicLink(),
           });
         const next = await fs.open(
           nodeFsPath(operational),

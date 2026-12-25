@@ -52,7 +52,8 @@ function decode(bytes: Buffer, label: string) {
         if (inner instanceof InputError) throw inner;
         throw new InputError(`${label}: invalid JSON`);
       }
-      if (isSurrogate) throw new InputError(`${label}: unpaired surrogate`);
+      // If parseStrict rejected an unpaired surrogate that the reviver never
+      // saw, a later duplicate property overwrote that value.
       throw new InputError(`${label}: duplicate JSON property`);
     }
     throw new InputError(`${label}: invalid JSON`);
