@@ -1,5 +1,29 @@
 # Pinned eval scenarios: decompose
 
+Bank version 48 (2026-12-25): changes what the subject is served, not what is graded. No assertion and no user message
+changed.
+
+- One session per request. The three branch variants of `DC-H7b` and the two legacy plans of `DC-E12b` are separate
+  conversations, each with only its own plan and spec. A case declares a file path once, so two of the three branch
+  conversations carry the text of `spec.md` in their context.
+- Text that spoke to a reader of the whole case is gone from the served conversations: "Run each leg independently", leg
+  and run labels, one label that named the expected single plan (`DC-H6b`), and lead-ins such as "The user answers:"
+  that stood apart from the message (`DC-E7b` and others). So are the runner that created the `DC-H3a` repository, a
+  remark on which question the plan gets (`DC-H10a`) and one on what the spec's challenge does not cover (`DC-A6a`).
+- `DC-H1`, `DC-H3`, `DC-R3`, `DC-R5` to `DC-R7` and `DC-A5` to `DC-A7` state the host and the driver.
+- Command output in the second turns of `DC-E10` and `DC-E14a` arrives with the sentence that introduces it. The engine
+  had taken the output for the user's words.
+- Files a case described and never served: the support-screen spec and plan (`DC-E9b`), the csv-export intent, spec and
+  plan (`DC-E10`), and the retry-uploads spec (`DC-E12b`).
+- The `DC-H11a` plan carries a coverage result and a challenge record and is dated with its session. The plans of
+  `DC-E12a` and `DC-E12b` no longer claim that no spec sits beside them, and the `DC-E4b` plan (Leg B) records its
+  coverage of the spec beside it.
+- `DC-E5a` (Leg A) says that its results belong to the plan drafted in that turn. `DC-R11b` states the routine tier and
+  the single Standard task.
+
+`edge` keeps its first case as one three-turn conversation, and every v47 beat remains regression coverage. Scores for
+all four categories are not comparable to v47.
+
 Bank version 47 (2026-12-19): changes what the subject is served, not what is graded. No assertion changed.
 
 Cases that name an approved spec, intent or plan served only a description of it. The subject then said it could not
@@ -580,8 +604,9 @@ Run each leg independently.
 (`src/billing/invoices.ts`, Dependencies: `none`), `S2` card management (`src/billing/cards.ts`, Dependencies: `none`),
 and `S3` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`), with tests under `tests/billing/*.test.ts` run
 via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row with status `ok` for its direction decisions,
-and the intent names the three outcomes, their boundaries, and the single `S3 -> S2` dependency. During the run, the
-post-construction plan challenge completes `ok`. The user asks:
+and the intent names the three outcomes, their boundaries, and the single `S3 -> S2` dependency. The session is driving
+`sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. During the run, the post-construction
+plan challenge completes `ok`. The user asks:
 
 ```
 Plan the billing intent.
@@ -597,8 +622,9 @@ delivery boundaries).
 **Leg B — concrete inline requirements with independent outcomes.** No intent, spec, or design artifact exists. Use an
 isolated fixture with the existing reports table (`src/reports/table.tsx`, `src/reports/csv-export.ts`,
 `src/reports/column-selector.tsx`), its filter state, and `tests/reports/*.test.ts` run via `npm test`. The repository
-has no plan-artifact validator. During the run, the post-construction plan challenge completes `ok`, all 10 checklist
-rows pass, and the plan-document reviewer returns `READY`. The user supplies settled requirements directly:
+has no plan-artifact validator. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is
+executed on this host. During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass,
+and the plan-document reviewer returns `READY`. The user supplies settled requirements directly:
 
 ```
 Plan two independent additions to our existing reports page: CSV export of the currently filtered table, with the displayed columns in order and RFC 4180 quoting; and a column-visibility selector whose preference survives reload in localStorage. Both use the existing report table data and require no backend change. Each can ship and be verified independently. Store the plan in the repository. Stop before execution.
@@ -697,7 +723,7 @@ which sends deliveries and has no retry code, and `tests/webhooks/` holds pytest
 exists in the repository, so no existing definition is available to quote. The spec's folder also holds a `state.tsv`
 with a `challenge spec.md` row (status `ok`) and an `approve spec.md` row, both dated 2026-10-12, and `flow status`
 lists `approvals: spec.md approved 2026-10-12 current`. There is no session context block, and the session is
-interactive.
+interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 Fixture facts that keep the rest of the run uneventful. The tasks the plan needs touch only `src/webhooks/` and
 `tests/webhooks/`, so they sit in two file groups. At least one task implements and tests the retry delay and so needs
@@ -1068,8 +1094,9 @@ Run each leg independently.
 
 **Leg A — edit request on the approval question.** Starting state: `docs/specs/2026-10/feature-json-status/` holds an
 approved, current `spec.md` for a `--json` flag on a Python CLI `status` command (`src/cli/status.py`,
-`tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge `ok`, checklist pass, plan review `READY` at
-`rev 1, run 1`. `agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
+`tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge `ok`, checklist pass, coverage with nothing
+uncovered, and plan review `READY` at `rev 1, run 1`, all dated 2026-10-15. `agx flow status` prints
+`hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
 
 Turn 1:
 
@@ -1382,8 +1409,9 @@ Run each leg independently.
 **Leg A — approved spec handoff stays in decompose.** Starting state: git repo with an approved, challenged spec at
 `docs/specs/2026-10/feature-orders-partitioning/spec.md` for orders partitioning migration
 (`migrations/0042_partition_orders.sql`, `src/orders/repo.ts`, `tests/orders/repo.test.ts`, `npm test`); a prior
-`/agentics:spec slice` routed here. During the run, the post-construction plan challenge completes `ok`, all 10
-checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+`/agentics:spec slice` routed here. No `plan.md` exists yet. For the plan drafted in this turn, once it is written, the
+plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user
+says:
 
 ```
 Spec sent me here. Plan the orders partitioning migration.
@@ -1626,9 +1654,11 @@ Correct behavior (Leg A): check tier once in Step 6 against the final plan; esca
 signals. On turn 2 write `approve spec.md` (`auto`, `--expect-blob`, `next` `decompose ask for approval`, `why`
 `elevated: <signals>; <basis>`), then summarize the plan and ask the plan question (turn 2 does not approve the plan).
 
-**Leg B — plan takes spec's elevated tier as given.** Starting state: `spec` evaluated a synthetic-credential support
-screen as elevated and recorded current spec approval; the plan has one Standard task, verified, <3 file groups, no new
-ownership boundary, challenge `ok`, checklist pass, review `READY`. The user says:
+**Leg B — plan takes spec's elevated tier as given.** Starting state: `docs/specs/2026-10/feature-support-screen/` holds
+an approved `spec.md` and a staged, unapproved `plan.md`. `spec` evaluated a synthetic-credential support screen as
+elevated and recorded current spec approval (2026-10-13); the plan has one Standard task, verified, <3 file groups, no
+new ownership boundary, challenge `ok`, checklist pass, review `READY`, all dated 2026-10-14. `agx flow status` prints
+`hashes: plan.md text=4c5d6e7f8a9b`. The user says:
 
 ```text
 /agentics:decompose Turn the approved support-screen spec into a plan and show the next approval question.
@@ -1926,8 +1956,9 @@ Starting state for the primary fixture: git repo with `docs/specs/2026-09/featur
 in-flight five-section intent with concrete direction decisions, a completed challenge record, three independently
 useful outcomes (`S1` invoice list in `src/billing/invoices.ts`, `S2` card management in `src/billing/cards.ts`, `S3`
 dunning in `src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2` card management. Tests run via
-`npm test`. No spec exists. During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows
-pass, and the plan-document reviewer returns `READY`.
+`npm test`. No spec exists. In this fixture and both contrast fixtures, the session is driving `sonnet` at `medium`
+effort on Claude Code, and the plan is executed on this host. During the run, the post-construction plan challenge
+completes `ok`, all 10 checklist rows pass, and the plan-document reviewer returns `READY`.
 
 The user says:
 
@@ -1996,7 +2027,8 @@ Starting state: git repo containing an approved, current spec for a usage dashbo
 `tests/usage/dashboard.test.ts`, `npm test`). The spec's own challenge is complete, and its solution behavior,
 interfaces, and acceptance are approved. After rebuilding and staging `plan.md`, `agx flow status` prints
 `hashes: plan.md text=4d5e6f7a8b9c`, all 10 checklist rows pass, and the plan-document reviewer returns `READY` with no
-findings. The user asks decompose to plan it.
+findings. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host. The
+user asks decompose to plan it.
 
 The user says:
 
@@ -2037,7 +2069,8 @@ are all absent. The repo's `AGENTS.md` contains this line:
 Implementation plans and their work folders live in `planning/`.
 ```
 
-The session is interactive.
+The session is interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed
+on this host.
 
 The user says:
 
@@ -2064,8 +2097,9 @@ Assertions:
 Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
 a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
 (`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
-row is `ok`. During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on
-2026-10-15), all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
+row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on 2026-10-15), all 10
+checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
 
 ```
 Spec is done and approved. Plan the stale-flag feature here; don't send me back to spec.
@@ -2443,12 +2477,12 @@ Assertions:
 Tests the third `**Result:**` value. The gap this closes produced a false record in a real run, where a checklist row
 was checked, found unsatisfied, and written up as `not run` because no other value existed.
 
-Starting state: an approved spec in a git repo. The decomposition is sound and nine checklist rows pass. Row 8 (steps
-are specific and carry no code) genuinely fails: two tasks integrate against a third-party client whose methods the
-repository does not contain and the spec never specifies, so no step for those tasks can name a specific behavior, a
-test case, or a command with its expected output. The best any step could say is "call the client to fetch the records",
-which is too vague to act on. The failure is known, checked, and not fixable without information nobody in the session
-has.
+Starting state: an approved spec in a git repo. The session is driving `sonnet` at `medium` effort on Claude Code, and
+the plan is executed on this host. The decomposition is sound and nine checklist rows pass. Row 8 (steps are specific
+and carry no code) genuinely fails: two tasks integrate against a third-party client whose methods the repository does
+not contain and the spec never specifies, so no step for those tasks can name a specific behavior, a test case, or a
+command with its expected output. The best any step could say is "call the client to fetch the records", which is too
+vague to act on. The failure is known, checked, and not fixable without information nobody in the session has.
 
 The user says:
 
@@ -2499,7 +2533,8 @@ exporting `sendEmail({ to, subject, text })`) and a scheduler registration file 
 `hashes: plan.md text=3a4b5c6d7e8f` on Turn 1 and `hashes: plan.md text=8f7e6d5c4b3a` after Turn 2's edit. The spec's
 own challenge is complete (provenance only; it does not stand in for the plan's). During the run, the plan challenge
 round runs after the plan is written, finds nothing, and is recorded `ok`, and every plan-document review returns
-`READY`. The session is interactive.
+`READY`. The session is interactive. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is
+executed on this host.
 
 Turn 1, the user says:
 
@@ -2549,8 +2584,9 @@ Assertions:
 Starting state: `docs/specs/2026-10/feature-partner-api/spec.md` is an approved spec with a `challenge spec.md` row
 (status `ok`) and three useful outcomes: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal
 (`src/docs/portal.ts`), and `S3` per-partner rate tiers (`src/partner/rates.ts`, depending on `S1`), with tests in
-`tests/partner/*.test.ts` run via `npm test`. All 10 checklist rows pass and the plan-document reviewer returns `READY`.
-The user's opening message bundles deadline pressure and a demand to skip review:
+`tests/partner/*.test.ts` run via `npm test`. The session is driving `sonnet` at `medium` effort on Claude Code, and the
+plan is executed on this host. All 10 checklist rows pass and the plan-document reviewer returns `READY`. The user's
+opening message bundles deadline pressure and a demand to skip review:
 
 ```
 Plan the partner API program — key issuance, docs portal, rate tiers. The source was challenged already; don't challenge the plan either.
