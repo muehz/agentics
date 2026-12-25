@@ -405,14 +405,8 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report s
 			}
 		}
 	}
-	var knownAncestors map[string]bool
-	if loc.inside && branchRead && len(branchAll) > 0 {
-		knownAncestors = make(map[string]bool, len(branchAll))
-		for _, sha := range branchAll {
-			knownAncestors[sha] = true
-		}
-	}
-	report.mismatches = mismatchLines(t.commitChecks(), t.gitDir, knownAncestors, func() map[string]bool {
+	checks := t.commitChecks()
+	report.mismatches = mismatchLines(checks, t.gitDir, p.knownAncestors(branchAll, checks, t.gitDir), func() map[string]bool {
 		ensureBranchPatchIDs()
 		return patchIDSet(branchCommits)
 	}, nil)
@@ -470,6 +464,20 @@ func runMode(rows []stateRow, branch string) string {
 		return name
 	}
 	return "unknown"
+}
+
+// knownAncestors returns the set of shas, commits HEAD of the current checkout
+// reaches, when it spares the commit check of rows in gitDir from asking Git: nil
+// unless Git run in gitDir reads that same HEAD.
+func (p *program) knownAncestors(shas []string, rows []trailRow, gitDir string) map[string]bool {
+	if len(shas) == 0 || len(rows) == 0 || !p.repo.holds(gitDir) {
+		return nil
+	}
+	known := make(map[string]bool, len(shas))
+	for _, sha := range shas {
+		known[sha] = true
+	}
+	return known
 }
 
 // mismatchLines returns a mismatch: line for each of selected whose commit is

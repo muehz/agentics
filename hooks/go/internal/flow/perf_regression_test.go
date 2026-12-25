@@ -326,6 +326,71 @@ func TestLogAutoRefusesAnArtifactCommitUnderRelativeDiffs(t *testing.T) {
 	}
 }
 
+// nestedWorkRoot makes docs/specs of repo a repository of its own with one
+// commit, as a submodule or a separate checkout below repo is.
+func nestedWorkRoot(t *testing.T, repo string) string {
+	t.Helper()
+	nested := filepath.Join(repo, "docs", "specs")
+	writeFile(t, nested, "README.md", "nested\n")
+	git(t, nested, "init", "-q", "-b", "main")
+	git(t, nested, "config", "core.autocrlf", "false")
+	t.Cleanup(func() { makeGitObjectsWritable(nested) })
+	commitAll(t, nested, "nested")
+	return nested
+}
+
+// A row's commit is looked for in the repository that holds the work folder.
+// When that is a checkout below the outer one, the commits of the outer branch
+// are none of its ancestors, however much its path looks like a part of it.
+func TestNestedCheckoutKeepsItsOwnAncestors(t *testing.T) {
+	repo, base := auditRepo(t)
+	nestedWorkRoot(t, repo)
+	outer := commitFile(t, repo, "src/a.txt", "a\n", "outer work")
+	appendRows(t, repo, row("2026-10-14T11:00:00Z", "execute", "verify", "task-1", "ok", "green", "commit="+outer+" patch-id="+strings.Repeat("a", 40), "execute go"))
+	want := "mismatch: verify task-1 commit " + outer + " is not an ancestor of HEAD"
+	if got := statusOf(t, repo, auditFolder); !strings.HasPrefix(lineWith(got, "mismatch:"), want) {
+		t.Errorf("status hides the mismatch:\n%s", strings.Join(got, "\n"))
+	}
+	if got := auditFolderOf(t, repo, base); !hasLine(got, want) {
+		t.Errorf("audit hides the mismatch:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// holds must find the edges of a checkout without Git where it can, and agree
+// with Git where it asks.
+func TestHoldsTellsNestedRepositoriesApart(t *testing.T) {
+	repo := newRepo(t)
+	nested := nestedWorkRoot(t, repo)
+	inside := filepath.Join(repo, "src", "deep")
+	below := filepath.Join(nested, "2026-10")
+	for _, dir := range []string{inside, below, filepath.Join(repo, "bare", "in")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A HEAD marks a directory Git may take for a bare repository.
+	writeFile(t, repo, "bare/HEAD", "ref: refs/heads/main\n")
+	outside := t.TempDir()
+	for _, native := range []bool{true, false} {
+		if !native {
+			t.Setenv("GIT_CONFIG_COUNT", "0")
+		}
+		view := newRepoView(repo, os.Getenv)
+		c := countCost(t)
+		for _, tc := range []struct {
+			dir  string
+			want bool
+		}{{repo, true}, {inside, true}, {nested, false}, {below, false}, {outside, false}, {"", false}} {
+			if got := view.holds(tc.dir); got != tc.want {
+				t.Errorf("native %v: holds(%q) = %v, want %v", native, tc.dir, got, tc.want)
+			}
+		}
+		if native && (c.gitStarts["rev-parse"] != 0 || view.holds(filepath.Join(repo, "bare", "in"))) {
+			t.Errorf("native: %d rev-parse calls, want none, and a directory below a HEAD is Git's to judge", c.gitStarts["rev-parse"])
+		}
+	}
+}
+
 func TestStreamingStalePointerNonBlobAndSingleCatFile(t *testing.T) {
 	repo := newRepo(t)
 	writeFile(t, repo, folderX+"/spec.md", "v1\n")

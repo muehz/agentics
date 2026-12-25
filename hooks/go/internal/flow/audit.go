@@ -287,14 +287,8 @@ func (p *program) audit(args []string) int {
 		}
 		return baseIDsOf()[id]
 	}
-	var knownAncestors map[string]bool
-	if (smallFix || t.flow.inside) && len(scan.all) > 0 {
-		knownAncestors = make(map[string]bool, len(scan.all))
-		for _, sha := range scan.all {
-			knownAncestors[sha] = true
-		}
-	}
-	findings = append(findings, mismatchLines(checked.commitChecks(), gitDir, knownAncestors, branchPatchIDSet, lowerLayer)...)
+	checks := checked.commitChecks()
+	findings = append(findings, mismatchLines(checks, gitDir, p.knownAncestors(scan.all, checks, gitDir), branchPatchIDSet, lowerLayer)...)
 
 	// A changed path is in scope when an in-scope task lists it, a recorded
 	// divergence entry names it, it lies in the work folder, or every commit

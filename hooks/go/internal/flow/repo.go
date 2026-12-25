@@ -49,6 +49,11 @@ type repoView struct {
 
 	packedRead, packedOK bool
 	packed               []byte
+
+	// native reports that discoverFast found the repository, so that the
+	// files on disk also tell which directories belong to it.
+	native bool
+	held   map[string]bool
 }
 
 // newRepoView returns the view of the repository holding dir. getenv supplies
@@ -281,6 +286,7 @@ func (v *repoView) discoverFast() bool {
 		v.gitDirText = filepath.Clean(gitDir)
 		v.localConfigChecked = true
 		v.localConfigHasStorage = facts.mayHoldStorage
+		v.native = true
 		return true
 	}
 }
@@ -664,6 +670,62 @@ func (v *repoView) resolvedTop() string {
 		}
 	}
 	return v.resolvedTopText
+}
+
+// holds reports whether Git run in dir answers for this view's checkout. A path
+// below the top level does not settle that: a submodule or another checkout
+// there has its own history. False means only that it is not proven.
+func (v *repoView) holds(dir string) bool {
+	top := v.top()
+	if top == "" || dir == "" {
+		return false
+	}
+	if filepath.ToSlash(dir) == top {
+		return true
+	}
+	held, known := v.held[dir]
+	if !known {
+		if v.native {
+			held = v.holdsNatively(dir)
+		} else {
+			held = v.holdsByGit(dir)
+		}
+		if v.held == nil {
+			v.held = make(map[string]bool)
+		}
+		v.held[dir] = held
+	}
+	return held
+}
+
+// holdsNatively walks from dir to the top level as Git does, and finds nothing
+// on the way that Git might take for a repository.
+func (v *repoView) holdsNatively(dir string) bool {
+	top := filepath.FromSlash(v.topText)
+	cur, plain := physicalDir(dir)
+	device, known := deviceOf(cur)
+	if !plain || !known {
+		return false
+	}
+	for cur != top {
+		for _, name := range []string{".git", "HEAD"} {
+			if _, err := os.Lstat(filepath.Join(cur, name)); !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
+		}
+		parent := filepath.Dir(cur)
+		if above, known := deviceOf(parent); parent == cur || !known || above != device {
+			return false
+		}
+		cur = parent
+	}
+	return true
+}
+
+func (v *repoView) holdsByGit(dir string) bool {
+	physical, _ := physicalDir(dir)
+	lines := splitTrimLines(gitText(dir, "rev-parse", "--show-toplevel", "--git-dir"))
+	return physical != "" && len(lines) == 2 && lines[0] == v.topText && cleanGitPath(physical, lines[1]) == v.gitDirText
 }
 
 // root returns the directory a relative flow folder resolves against: the top
