@@ -736,13 +736,14 @@ test(
 );
 
 test(
-  "negative: POSIX fast snapshot verification reads buffered directories without reopening intermediates and still rejects ancestor swaps",
+  "negative: POSIX buffered directory reads and checked snapshot verification reject ancestor swaps including symlink-to-original replacements",
   { skip: process.platform !== "linux" },
   async (t) => {
-    const directory = await fs.mkdtemp(
-      path.join(tmpdir(), "agentics-root-fast-verify-"),
+    const base = await fs.mkdtemp(
+      path.join(tmpdir(), "agentics-root-snapshot-verify-"),
     );
-    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    t.after(() => fs.rm(base, { recursive: true, force: true }));
+    const directory = path.join(base, "root");
     const nested = path.join(directory, "a", "b", "c", "d");
     await fs.mkdir(nested, { recursive: true });
     const expected: string[] = [];
@@ -754,25 +755,38 @@ test(
     const root = await openRoot(directory);
     t.after(() => root.close());
 
-    const open = fs.open.bind(fs);
-    let dirOpens = 0;
-    t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-      const handle = await open(...args);
-      if ((await handle.stat()).isDirectory()) dirOpens++;
-      return handle;
-    });
+    // Buffered directory enumeration (bufferSize: 64) reads across multiple refills.
     const entries = await root.readDir("a/b/c/d");
-    t.mock.restoreAll();
     assert.deepEqual(
       entries.map((entry) => entry.name),
       expected,
     );
-    // Initial resolve + openLeased open intermediates, but per-entry checkSnapshot
-    // uses fast lstat verification rather than reopening 4 ancestors per entry.
-    assert.ok(
-      dirOpens < 25,
-      `expected fast verifySnapshot to avoid per-entry directory reopens, got ${dirOpens}`,
-    );
+
+    // Negative: replacing an ancestor with a symlink to its renamed original right
+    // after that ancestor's lstat during snapshot re-verification must be rejected
+    // by the checked O_NOFOLLOW directory reopen (descendant dev/ino stay identical).
+    const lstat = fs.lstat.bind(fs);
+    const ancestorA = path.join(directory, "a");
+    const movedA = path.join(base, "a-moved");
+    let lstatACalls = 0;
+    t.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
+      const info = await lstat(...args);
+      if (String(args[0]) === ancestorA && ++lstatACalls === 2) {
+        await fs.rename(ancestorA, movedA);
+        await fs.symlink(movedA, ancestorA);
+      }
+      return info;
+    });
+    try {
+      await assert.rejects(
+        root.stat("a/b/c/d"),
+        /too many levels of symbolic links|not a directory|path changed during rooted open/,
+      );
+    } finally {
+      t.mock.restoreAll();
+      await fs.unlink(ancestorA).catch(() => {});
+      await fs.rename(movedA, ancestorA).catch(() => {});
+    }
 
     // Negative: swapping an ancestor during enumeration must still be caught.
     const originalOpendir = fs.opendir.bind(fs);
@@ -800,10 +814,13 @@ test(
         return dir;
       },
     );
-    await assert.rejects(
-      root.readDir("a/b/c/d"),
-      /path changed during rooted open/,
-    );
-    t.mock.restoreAll();
+    try {
+      await assert.rejects(
+        root.readDir("a/b/c/d"),
+        /path changed during rooted open/,
+      );
+    } finally {
+      t.mock.restoreAll();
+    }
   },
 );

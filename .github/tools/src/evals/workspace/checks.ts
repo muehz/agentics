@@ -193,6 +193,8 @@ export async function evaluateWorkspaceChecks(
     const unique = new Set<string>();
     for (let j = fromIndex; j < input.checks.length; j++) {
       const candidate = input.checks[j]!;
+      // Stop before any intervening command check, which may mutate repoDir.
+      if (candidate.kind === "command") break;
       if (candidate.kind !== "git-ignored") continue;
       try {
         unique.add(
