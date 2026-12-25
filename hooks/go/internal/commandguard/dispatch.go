@@ -74,6 +74,10 @@ func init() {
 type invMeta struct {
 	exe   string
 	flags exeFlags
+	// gitSlot is one more than the index of this invocation's reading in
+	// runCache.gitReads, or 0 before the first read. Keeping it here makes a
+	// repeated read one lookup, however many git invocations the command has.
+	gitSlot int32
 }
 
 // runCache memoizes normalized executable names, dispatch bitmasks, and
@@ -84,8 +88,7 @@ type runCache struct {
 	invocations []shellwords.Invocation
 	metaBuf     [8]invMeta
 	meta        []invMeta
-	gitIdx      []int
-	gitVal      []argv.Git
+	gitReads    []argv.Git
 	unionFlags  exeFlags
 	hasOutRedir bool
 	hasGitEnv   bool
@@ -142,19 +145,15 @@ func (c *runCache) gitInvocation(idx int) (argv.Git, bool) {
 }
 
 func (c *runCache) readGit(idx int) (argv.Git, bool) {
-	inv := c.invocations[idx]
-	if len(inv.Words) < 2 || !inv.Words[0].Literal || c.meta[idx].flags&exeGit == 0 {
+	words, meta := c.invocations[idx].Words, &c.meta[idx]
+	if len(words) < 2 || !words[0].Literal || meta.flags&exeGit == 0 {
 		return argv.Git{}, false
 	}
-	for i, cachedIdx := range c.gitIdx {
-		if cachedIdx == idx {
-			return c.gitVal[i], true
-		}
+	if meta.gitSlot == 0 {
+		c.gitReads = append(c.gitReads, argv.ReadGit(words[1:]))
+		meta.gitSlot = int32(len(c.gitReads))
 	}
-	g := argv.ReadGit(inv.Words[1:])
-	c.gitIdx = append(c.gitIdx, idx)
-	c.gitVal = append(c.gitVal, g)
-	return g, true
+	return c.gitReads[meta.gitSlot-1], true
 }
 
 func sameInvocationSlice(a, b []shellwords.Invocation) bool {

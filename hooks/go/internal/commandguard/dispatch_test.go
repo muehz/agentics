@@ -2,9 +2,11 @@ package commandguard
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
@@ -132,5 +134,75 @@ func TestDispatchFlagsMatchUncachedChecks(t *testing.T) {
 		if reported[name] == 0 {
 			t.Errorf("no command trips the %s check, so its flag is untested", name)
 		}
+	}
+}
+
+// fastest returns the time of one run of f, taken from the shortest of five
+// batches, so one descheduled run does not decide a scaling check. A batch lasts
+// at least 2ms because the Windows clock can stand still for half a millisecond.
+func fastest(f func()) time.Duration {
+	best := time.Duration(math.MaxInt64)
+	for range 5 {
+		for runs := 1; ; runs *= 2 {
+			start := time.Now()
+			for range runs {
+				f()
+			}
+			if took := time.Since(start); took >= 2*time.Millisecond {
+				best = min(best, took/time.Duration(runs))
+				break
+			}
+		}
+	}
+	return best
+}
+
+// TestCachedGitReadsStayWithTheirInvocation reads out of order and repeatedly:
+// each index keeps its own reading, and a head that is not git has none.
+func TestCachedGitReadsStayWithTheirInvocation(t *testing.T) {
+	invocations := shellwords.Parse("git status; ls -la; git add x; git; git commit -m x", shellwords.POSIX).Invocations
+	var cache runCache
+	cache.init(invocations)
+	want := map[int]string{0: "status", 2: "add", 4: "commit"}
+	for _, idx := range []int{4, 0, 1, 4, 2, 3, 0, 2, 1, 4} {
+		g, ok := cache.readGit(idx)
+		verb, isGit := want[idx]
+		if ok != isGit || ok && g.Subcommand() != verb {
+			t.Errorf("readGit(%d) = %q, %v; want %q, %v", idx, g.Subcommand(), ok, verb, isGit)
+		}
+	}
+	if len(cache.gitReads) != len(want) {
+		t.Errorf("%d git lines were parsed %d times", len(want), len(cache.gitReads))
+	}
+}
+
+// TestCachedGitReadCostIgnoresInvocationCount re-reads the last 4096 git
+// invocations of a short and a long command. The number of reads is the same,
+// so a lookup that searches the earlier readings costs about 16 times as much
+// on the long one.
+func TestCachedGitReadCostIgnoresInvocationCount(t *testing.T) {
+	const reads = 4096
+	cost := func(n int) time.Duration {
+		parsed := shellwords.Parse("git status -s", shellwords.POSIX).Invocations
+		invocations := make([]shellwords.Invocation, n)
+		for i := range invocations {
+			invocations[i] = parsed[0]
+		}
+		var cache runCache
+		cache.init(invocations)
+		for i := range invocations {
+			if g, ok := cache.readGit(i); !ok || g.Subcommand() != "status" {
+				t.Fatalf("readGit(%d) = %q, %v", i, g.Subcommand(), ok)
+			}
+		}
+		return fastest(func() {
+			for i := n - reads; i < n; i++ {
+				cache.readGit(i)
+			}
+		})
+	}
+	short, long := cost(reads), cost(16*reads)
+	if long > 8*short {
+		t.Errorf("%d cached reads take %v with %d invocations and %v with %d", reads, short, reads, long, 16*reads)
 	}
 }
