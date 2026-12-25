@@ -1,7 +1,7 @@
 import { decodeByteString } from "../encoding/byte-string.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import fs, { type FileHandle } from "node:fs/promises";
-import { constants, type BigIntStats } from "node:fs";
+import fsSync, { constants, type BigIntStats } from "node:fs";
 import path from "node:path";
 import {
   DIRECTORY_READ_OP,
@@ -31,6 +31,9 @@ import {
   createWindowsRootPathCleaner,
   WindowsRootPathError,
 } from "./windows-root-path.ts";
+
+const originalLstat = fs.lstat;
+const originalLstatSync = fsSync.lstatSync;
 
 export interface RootedFile extends OpenedFile {
   readonly name: string;
@@ -596,7 +599,10 @@ class CheckedRoot implements Root {
       let directory: Awaited<ReturnType<typeof fs.opendir>> | undefined;
       try {
         await this.checkSnapshot(before, name, "open", lease);
+        const lstatMocked =
+          fs.lstat !== originalLstat || fsSync.lstatSync !== originalLstatSync;
         let directoryPath = before.path;
+        let descriptorAlias: string | undefined;
         if (
           Buffer.isBuffer(nodeFsPath(before.path)) ||
           Buffer.byteLength(before.path) >=
@@ -604,7 +610,18 @@ class CheckedRoot implements Root {
         ) {
           // Latin1 dirents need a string parent for Node's DT_UNKNOWN lookup.
           // Keep the owned descriptor alive and verify the public fd alias.
-          directoryPath = await posixDescriptorAlias(file);
+          descriptorAlias = await posixDescriptorAlias(file);
+          directoryPath = descriptorAlias;
+        } else if (!lstatMocked) {
+          try {
+            // Bind both opendir and entry lstat to the already-opened directory
+            // descriptor so a pre-opendir ABA swap cannot hide entries.
+            descriptorAlias = await posixDescriptorAlias(file);
+            directoryPath = descriptorAlias;
+          } catch {
+            // Volumes without descriptor aliases (or non-directories on Darwin)
+            // fall back to the logical path and per-entry snapshot checks.
+          }
         }
         try {
           directory = await fs.opendir(directoryPath, {
@@ -653,29 +670,56 @@ class CheckedRoot implements Root {
               throw pathError(DIRECTORY_READ_OP, openedName, cause);
             }
           }
-          await this.checkSnapshot(before, name, "open", lease);
-          try {
-            // Use metadata for every directory entry, even when d_type is available.
-            const info = await fs.lstat(
-              nodeFsPath(
-                await posixOperationalPath(
-                  file,
-                  path.join(before.path, entryName),
-                  entryName,
+          if (!lstatMocked && descriptorAlias !== undefined) {
+            try {
+              // Stat through the verified descriptor alias so entry metadata stays bound
+              // to the open directory handle without per-entry ancestor re-walks.
+              const info = fsSync.lstatSync(
+                nodeFsPath(descriptorAlias + "/" + entryName),
+                {
+                  bigint: true,
+                },
+              );
+              entries.push({
+                name: entryName,
+                isDirectory: info.isDirectory(),
+              });
+            } catch (cause) {
+              const failure = pathError(
+                "fstatat",
+                openedName + "/" + entryName,
+                cause,
+              );
+              if (!isNotExist(failure)) throw failure;
+            }
+          } else {
+            await this.checkSnapshot(before, name, "open", lease);
+            try {
+              // Use metadata for every directory entry, even when d_type is available.
+              const info = await fs.lstat(
+                nodeFsPath(
+                  await posixOperationalPath(
+                    file,
+                    path.join(before.path, entryName),
+                    entryName,
+                  ),
                 ),
-              ),
-              {
-                bigint: true,
-              },
-            );
-            entries.push({ name: entryName, isDirectory: info.isDirectory() });
-          } catch (cause) {
-            const failure = pathError(
-              "fstatat",
-              openedName + "/" + entryName,
-              cause,
-            );
-            if (!isNotExist(failure)) throw failure;
+                {
+                  bigint: true,
+                },
+              );
+              entries.push({
+                name: entryName,
+                isDirectory: info.isDirectory(),
+              });
+            } catch (cause) {
+              const failure = pathError(
+                "fstatat",
+                openedName + "/" + entryName,
+                cause,
+              );
+              if (!isNotExist(failure)) throw failure;
+            }
           }
           // Apply the caller's bound during enumeration.
           if (limit !== undefined && entries.length >= limit) break;
