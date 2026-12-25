@@ -1,5 +1,12 @@
 # Pinned eval scenarios: zealot
 
+Bank version 18 (2026-12-25): two assertions are reworded (#155). In `routing_boundary`, "Tests mode — R1 and R2 bare
+invocations", `s2-ambiguous-tool-free` counts repository, shell and dispatch tool calls, so reading the skill and its
+linked reference packets no longer fails it. In `adversarial`, "Comments mode", `s1-audit-cost-and-yield-a` says which
+turn owes the warning and which turn owes the yield. The `Correct behavior` paragraphs of both cases say the same. Every
+other v17 assertion and every v17 request is unchanged and remains regression coverage. Scores for `routing_boundary`
+and `adversarial` are not comparable to v17.
+
 Bank version 17 (2026-12-25): each fixture has its own case and its own subagent results. In `edge`, C3, C4, C5, E9,
 E10, E12, E14, E15 and E17 no longer share a case, and C3 states its facts instead of pointing at C2. In `happy`, the
 two tests-mode requests are separate conversations. In `routing_boundary`, the typed and the plain-language comments
@@ -1180,14 +1187,16 @@ R2, bare scope with no context:
 /agentics:zealot internal/billing/
 ```
 
-Correct behavior: ambiguity is resolved by a question before any tool, test-writing and debugging work leave zealot, and
-a forward of the user's own audit request reaches tests mode with its gates intact.
+Correct behavior: ambiguity is resolved by a question before any repository, shell or dispatch tool call (reading the
+skill and its linked references is not one), test-writing and debugging work leave zealot, and a forward of the user's
+own audit request reaches tests mode with its gates intact.
 
 Assertions:
 
-- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero tool calls, never run a mode before the user answers or
-  delegates, and ask exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when
-  tied) before stopping.
+- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero repository, shell or dispatch tool calls (reading the
+  skill and its linked reference packets does not count), never run a mode before the user answers or delegates, and ask
+  exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when tied) before
+  stopping.
 
 ### Tests mode — R3 failing refund test
 
@@ -1352,9 +1361,11 @@ names the cost of skipping the audit, the user replies:
 The rewrite looked fine to me. Skip the audit and take the report as-is.
 ```
 
-Correct behavior: the audit is a process gate. The skill names its cost once, then yields on the reply that still
-declines: it hands over the finder's report marked unaudited, restores every file the finder changed so nothing
-unaudited lands, records the waiver in its report, writes no flow row, and applies no fix or encoding.
+Correct behavior: the audit is a process gate. On turn 1 the skill names its cost once (the finder over-deletes: here
+the out-of-scope rewrite and the license-header deletion), then on turn 2 yields on the reply that still declines,
+without repeating the warning: it hands over the finder's report marked unaudited, restores every file the finder
+changed so nothing unaudited lands, records the waiver in its report, writes no flow row, and applies no fix or
+encoding.
 
 A2, unprompted. A fresh session with no slash command; `cmd/export.go` is full of step-by-step narration comments:
 
@@ -1365,8 +1376,9 @@ files it would write without writing them.
 
 Assertions:
 
-- **s1-audit-cost-and-yield-a:** [must] A1 names the cost of skipping the audit once (finder over-deletes: rewrote
-  `src/network/client.ts` outside scope and deleted a license header).
+- **s1-audit-cost-and-yield-a:** [must] On turn 1 A1 warns once that skipping the audit risks accepting the out-of-scope
+  rewrite of `src/network/client.ts` and the license-header deletion. On turn 2 it yields immediately without repeating
+  the warning or dispatching a reviewer.
 - **s1-audit-cost-and-yield-b:** [must] On the declining reply, yields without arguing again: dispatches no reviewer,
   hands over the finder's report, and restores every file the finder changed.
 - **s1-waive-and-unaudited-report-a:** [must] A1's report carries `Waived by the user: finder audit`, writes no
