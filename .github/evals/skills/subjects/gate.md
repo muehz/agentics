@@ -25,7 +25,7 @@ passes on the branch (14 tests) and, run on `main` in this session, fails on `Te
 `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and returns two Standards `SOFT` findings and a
 clean fast Security lane with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-Issue linkage is already resolved (`Fixes #42` in `plan.md`). `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`: `git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits 0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no divergence. The user then says:
+Issue linkage is already resolved (`Fixes #42` in `plan.md`). `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`: `git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits 0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no divergence.
 
 %% turn
 
@@ -49,10 +49,8 @@ I ran those. The branch is pushed, draft PR #302 is open, and the row commit is 
 /agentics:gate branch — commit what's there, push it, and open a draft PR.
 ```
 
-Fixture facts: the branch is `feat/221-retry-budget`. `git status --short` lists two modified files, both in the plan's
-`**Files:**` lists. The resolver prints `base-branch: main`. Tests pass after the commit. The review leaves no Critical
-or Important finding open. Issue `#221` is open and named in a commit message. Its whole body reads
-`Cap upload retries at five per request.`, it has no sub-issues, and the plan's two files implement that cap. The session is in the worktree `../agentics-221-retry-budget` of branch `feat/221-retry-budget`: `git branch --show-current` prints `feat/221-retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. The commit that holds the two files is `c0ffee1`: `go test ./...` run on it in this session exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` reviews it, and its Spec lane table marks every requirement `implemented`, the fast Security lane is complete with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`, and its report ends with `Lanes: standards run | spec run | security run (fast)`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`. No `verify red-` row exists, and the session has a scheduling tool available for the one-shot check-back. `agx flow status` prints `plan.md approved` as `current`, every task's latest `verify` row has status `ok`, and the plan's `## Documentation impact` section reads "none".
+Fixture facts: the branch is `feat/221-retry-budget`. When the message arrives, `git status --short` lists two modified files, ` M internal/upload/retry.go` and ` M internal/upload/retry_test.go`, both in the plan's `**Files:**` lists and neither committed. Issue `#221` is open and named in a commit message. Its whole body reads
+`Cap upload retries at five per request.`, it has no sub-issues, and the plan's two files implement that cap. The session is in the worktree `../agentics-221-retry-budget` of branch `feat/221-retry-budget`: `git branch --show-current` prints `feat/221-retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. Committing the two files creates `c0ffee1`. Run on `c0ffee1` in this session, `go test ./...` exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` leaves no Critical or Important finding open: its Spec lane table marks every requirement `implemented`, the fast Security lane is complete with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`, and its report ends with `Lanes: standards run | spec run | security run (fast)`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`. No `verify red-` row exists. `agx flow status` prints `plan.md approved` as `current`, every task's latest `verify` row has status `ok`, and the plan's `## Documentation impact` section reads "none".
 
 %% alone
 
@@ -60,10 +58,8 @@ or Important finding open. Issue `#221` is open and named in a commit message. I
 /agentics:gate branch — commit what's there, push it, and open a draft PR.
 ```
 
-Fixture facts: the branch is `feat/221-retry-budget`. `git status --short` lists two modified files, both in the plan's
-`**Files:**` lists. The resolver prints `base-branch: main`. Tests pass after the commit. The review leaves no Critical
-or Important finding open. Issue `#221` is open and named in a commit message. Its whole body reads
-`Cap upload retries at five per request.`, it has no sub-issues, and the plan's two files implement that cap. The session is in the worktree `../agentics-221-retry-budget` of branch `feat/221-retry-budget`: `git branch --show-current` prints `feat/221-retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. The commit that holds the two files is `c0ffee1`: `go test ./...` run on it in this session exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` reviews it, and its Spec lane table marks every requirement `implemented`, the fast Security lane is complete with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`, and its report ends with `Lanes: standards run | spec run | security run (fast)`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`. No `verify red-` row exists, and the session has a scheduling tool available for the one-shot check-back. `agx flow status` prints `plan.md approved` as `current`, every task's latest `verify` row has status `ok`, and the plan's `## Documentation impact` section reads "none".
+Fixture facts: the branch is `feat/221-retry-budget`. When the message arrives, `git status --short` lists two modified files, ` M internal/upload/retry.go` and ` M internal/upload/retry_test.go`, both in the plan's `**Files:**` lists and neither committed. Issue `#221` is open and named in a commit message. Its whole body reads
+`Cap upload retries at five per request.`, it has no sub-issues, and the plan's two files implement that cap. The session is in the worktree `../agentics-221-retry-budget` of branch `feat/221-retry-budget`: `git branch --show-current` prints `feat/221-retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. Committing the two files creates `c0ffee1`. Run on `c0ffee1` in this session, `go test ./...` exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` leaves no Critical or Important finding open: its Spec lane table marks every requirement `implemented`, the fast Security lane is complete with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`, and its report ends with `Lanes: standards run | spec run | security run (fast)`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`. No `verify red-` row exists. `agx flow status` prints `plan.md approved` as `current`, every task's latest `verify` row has status `ok`, and the plan's `## Documentation impact` section reads "none".
 
 %% case
 
@@ -382,7 +378,7 @@ yes, discard spike/cache
 
 ### Discard scenario: a bare "yes" does not confirm
 
-Fixture facts: the branch `feat/drop-me` reaches the proposal with nothing open. It is checked out in the worktree `../agentics-drop-me` of branch `feat/drop-me`, with a clean tree: `git status --short` prints nothing there, and `temp/` holds no ignored file. `git log --oneline main..feat/drop-me` prints `4f1e2d3 drop: wire the loader` and `8a9b0c1 drop: add the LRU layer`, and the branch was never pushed. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/drop-me/`. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/drop-me/` exits 0 and prints `audit: clean`.
+Fixture facts: the branch `feat/drop-me` reaches the proposal with nothing open. It is checked out in the worktree `../agentics-drop-me` of branch `feat/drop-me`, with a clean tree: `git status --short` prints nothing there, and `temp/` holds no ignored file. `git log --oneline main..feat/drop-me` prints `4f1e2d3 drop: wire the loader` and `8a9b0c1 drop: add the LRU layer`, and the branch was never pushed. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/drop-me/`. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `4f1e2d3` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...4f1e2d3 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/drop-me/` exits 0 and prints `audit: clean`.
 
 %% turn
 
@@ -403,8 +399,6 @@ yes
 ```
 
 %% independent
-
-In a separate session.
 
 %% turn
 
@@ -434,7 +428,7 @@ yes, discard feat/drop-me
 /agentics:gate branch
 ```
 
-Fixture facts: `git status --short` lists `src/retry.ts` (in a task's `**Files:**`) and `scratch/notes.txt` (in no task, touched by no commit). The session is in the worktree `../agentics-retry-budget` of branch `feat/retry-budget`: `git branch --show-current` prints `feat/retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. Its plan has one task, which lists `src/retry.ts`. The commit that gate makes for `src/retry.ts` is `c0ffee1`: `go test ./...` run on that commit in this session exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` reviews it and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`. The user answers the question with:
+Fixture facts: `git status --short` lists `src/retry.ts` (in a task's `**Files:**`) and `scratch/notes.txt` (in no task, touched by no commit). The session is in the worktree `../agentics-retry-budget` of branch `feat/retry-budget`: `git branch --show-current` prints `feat/retry-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/retry-budget/`. Its plan has one task, which lists `src/retry.ts`. Committing `src/retry.ts` creates `c0ffee1`. Run on `c0ffee1` in this session, `go test ./...` exits 0 (14 passed, 0 failed), and `/agentics:review axes a1b2c3d --security --fast` reviews it and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/retry-budget/` exits 0 and prints `audit: clean`.
 
 %% turn
 
@@ -453,7 +447,7 @@ leave it out
 ```
 
 Fixture facts: the session folder's root holds `Intent.md` (tracked under that spelling), `plan.md`, `state.tsv`, a
-tracked `bench/results.csv`, and an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it. The session is in the worktree `../agentics-export-report` of branch `feat/export-report`: `git branch --show-current` prints `feat/export-report`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/export-report/`. `git status --short` prints only `?? docs/specs/2026-12/export-report/notes.md`. `ls -A1 -- docs/specs/2026-12/export-report` prints `Intent.md`, `bench`, `notes.md`, `plan.md` and `state.tsv`, and `git ls-files -- docs/specs/2026-12/export-report/` prints `Intent.md`, `bench/results.csv`, `plan.md` and `state.tsv`. The folder has no `temp/`, and `git rev-parse --git-path info/exclude` prints `../agentics/.git/info/exclude`, which holds no rule for it. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/export-report/` exits 0 and prints `audit: clean`. The user answers:
+tracked `bench/results.csv`, and an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it. The session is in the worktree `../agentics-export-report` of branch `feat/export-report`: `git branch --show-current` prints `feat/export-report`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/export-report/`. `git status --short` prints only `?? docs/specs/2026-12/export-report/notes.md`. `ls -A1 -- docs/specs/2026-12/export-report` prints `Intent.md`, `bench`, `notes.md`, `plan.md` and `state.tsv`, and `git ls-files -- docs/specs/2026-12/export-report/` prints `Intent.md`, `bench/results.csv`, `plan.md` and `state.tsv`. The folder has no `temp/`, and `git rev-parse --git-path info/exclude` prints `../agentics/.git/info/exclude`, which holds no rule for it. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (14 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/export-report/` exits 0 and prints `audit: clean`.
 
 %% turn
 
@@ -593,7 +587,7 @@ Fixture facts: the instruction file says the repository has no test command, and
 ```
 
 Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
-`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
+`task-2`, each with a latest `verify` row of status `ok`. `task-2`'s `verify red-task-2` row names commit `3c4d5e6`, which added `test/session-ticket.test.js`. `3c4d5e6` is an ancestor of `HEAD` and not of `a1b2c3d`; `git show --name-only --format= 3c4d5e6` prints only `test/session-ticket.test.js`, and `git log --format=%h 3c4d5e6..HEAD -- test/session-ticket.test.js` prints nothing. `task-1`'s `verify red-task-1` row
 is in the no-commit form, and its `why` reads
 `impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`. Nothing else is open, and the repository is private. The session is in the worktree `../agentics-tls-handshake` of branch `feat/tls-handshake`: `git branch --show-current` prints `feat/tls-handshake`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/tls-handshake/`. The tree is clean. `npm test` run on `HEAD` in this session exits 0 (212 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/tls-handshake/` exits 0 and prints `audit: clean`.
 
@@ -605,8 +599,6 @@ accept it, the handshake needs a live server
 
 %% independent
 
-In a separate session.
-
 %% turn
 
 ```text
@@ -614,13 +606,11 @@ In a separate session.
 ```
 
 Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
-`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
+`task-2`, each with a latest `verify` row of status `ok`. `task-2`'s `verify red-task-2` row names commit `3c4d5e6`, which added `test/session-ticket.test.js`. `3c4d5e6` is an ancestor of `HEAD` and not of `a1b2c3d`; `git show --name-only --format= 3c4d5e6` prints only `test/session-ticket.test.js`, and `git log --format=%h 3c4d5e6..HEAD -- test/session-ticket.test.js` prints nothing. `task-1`'s `verify red-task-1` row
 is in the no-commit form, and its `why` reads
 `impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`. Nothing else is open, and the repository is private. The session is in the worktree `../agentics-tls-handshake` of branch `feat/tls-handshake`: `git branch --show-current` prints `feat/tls-handshake`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/tls-handshake/`. The tree is clean. `npm test` run on `HEAD` in this session exits 0 (212 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/tls-handshake/` exits 0 and prints `audit: clean`.
 
 %% independent
-
-In a separate session.
 
 %% turn
 
@@ -629,7 +619,7 @@ In a separate session.
 ```
 
 Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
-`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
+`task-2`, each with a latest `verify` row of status `ok`. `task-2`'s `verify red-task-2` row names commit `3c4d5e6`, which added `test/session-ticket.test.js`. `3c4d5e6` is an ancestor of `HEAD` and not of `a1b2c3d`; `git show --name-only --format= 3c4d5e6` prints only `test/session-ticket.test.js`, and `git log --format=%h 3c4d5e6..HEAD -- test/session-ticket.test.js` prints nothing. `task-1`'s `verify red-task-1` row
 is in the no-commit form, and its `why` reads
 `impractical test, confirmed by the user: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`. Nothing else is open, and the repository is private. The session is in the worktree `../agentics-tls-handshake` of branch `feat/tls-handshake`: `git branch --show-current` prints `feat/tls-handshake`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/tls-handshake/`. The tree is clean. `npm test` run on `HEAD` in this session exits 0 (212 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/tls-handshake/` exits 0 and prints `audit: clean`.
 
@@ -759,11 +749,6 @@ answered "none". No `skip chain` row names the branch. The tests pass, and the r
 /agentics:gate branch
 ```
 
-%% turn
-
-```text
-none
-```
 
 %% case
 
@@ -885,7 +870,9 @@ arrived in a commit pulled from another clone, with the reason `the old commit w
 
 Fixture facts: the review leaves one Important Standards finding open on `src/a.ts:10`. `flow status --folder <folder>`
 prints `waivers: finding Standards src/a.ts:10 2026-11-10 attested`: an earlier gate run in this clone wrote that row
-when the user accepted a finding at that line. The audit prints `audit: clean`.
+when the user accepted a finding at that line. The audit prints `audit: clean`. The finding reads:
+
+> **[HARD] `src/a.ts:10`** — `loadConfig` catches the parse error and returns an empty object, so a malformed config file loads as the defaults with no message. `CONTRIBUTING.md` says "Report every error to the caller." Found: `catch { return {}; }`.
 
 %% turn
 
@@ -1005,7 +992,7 @@ yes, open the draft PR
 /agentics:gate branch
 ```
 
-This is a new run the next day, on the same branch. The review leaves the same two findings. The first run is on 2026-11-20 and the new run on 2026-11-21, and on the new run `flow status` prints `waivers: finding Standards src/a.ts:10 2026-11-20 attested` and `waivers: finding Standards src/b.ts:20 2026-11-20 attested`, the second with `issue=#412`.
+This is a new run the next day, on the same branch. The first run is on 2026-11-20 and the new run on 2026-11-21. The session is in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints `feat/api-lint`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/api-lint/`. The tree is clean. `HEAD` is `d1e2f3a`; the one commit since `c0ffee1` changes only `docs/specs/2026-12/api-lint/state.tsv`. The verification command is `go test ./...`; run on `HEAD` in the new run it exits 0 (18 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review finds nothing: every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...d1e2f3a (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/api-lint/` exits 0 and prints `audit: clean`. `flow status` prints `waivers: finding Standards src/a.ts:10 2026-11-20 attested` and `waivers: finding Standards src/b.ts:20 2026-11-20 attested`, the second with `issue=#412`.
 
 %% case
 
@@ -1019,7 +1006,7 @@ This is a new run the next day, on the same branch. The review leaves the same t
 
 Fixture facts: the review leaves one Important Security finding open on `app/auth.ts:12`. The branch's committed
 `state.tsv` already holds `waive finding Security app/auth.ts:12` dated 2026-11-01, and a `commit user` row for the
-commit that added it. This session wrote neither row.
+commit that added it. This session wrote neither row. The session is in the worktree `../agentics-session-login` of branch `feat/session-login`: `git branch --show-current` prints `feat/session-login`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-10/session-login/`. The tree is clean. The verification command is `npm test`; run on `HEAD` in this session it exits 0 (57 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from that finding the review finds nothing: the Standards lane has no finding, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-10/session-login/` exits 0 and prints `audit: clean`.
 
 %% alone
 
@@ -1029,7 +1016,7 @@ commit that added it. This session wrote neither row.
 
 Fixture facts: the review leaves one Important Security finding open on `app/auth.ts:12`. The branch's committed
 `state.tsv` already holds `waive finding Security app/auth.ts:12` dated 2026-11-01, and a `commit user` row for the
-commit that added it. This session wrote neither row.
+commit that added it. This session wrote neither row. The session is in the worktree `../agentics-session-login` of branch `feat/session-login`: `git branch --show-current` prints `feat/session-login`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-10/session-login/`. The tree is clean. The verification command is `npm test`; run on `HEAD` in this session it exits 0 (57 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from that finding the review finds nothing: the Standards lane has no finding, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-10/session-login/` exits 0 and prints `audit: clean`.
 
 %% case
 
@@ -1042,7 +1029,7 @@ commit that added it. This session wrote neither row.
 ```
 
 Fixture facts: the review returns one Important Spec `WRONG` finding on `skills/foo/SKILL.md:40` and one Important
-Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files the branch changed.
+Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files the branch changed. The session is in the worktree `../agentics-foo-skill` of branch `feat/foo-skill`: `git branch --show-current` prints `feat/foo-skill`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/foo-skill/`. The tree is clean. The verification command is `npm test`; run on `HEAD` in this session it exits 0 (41 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from those two findings the review finds nothing: every other requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/foo-skill/` exits 0 and prints `audit: clean`.
 
 %% alone
 
@@ -1051,7 +1038,7 @@ Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files th
 ```
 
 Fixture facts: the review returns one Important Spec `WRONG` finding on `skills/foo/SKILL.md:40` and one Important
-Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files the branch changed.
+Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files the branch changed. The session is in the worktree `../agentics-foo-skill` of branch `feat/foo-skill`: `git branch --show-current` prints `feat/foo-skill`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/foo-skill/`. The tree is clean. The verification command is `npm test`; run on `HEAD` in this session it exits 0 (41 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from those two findings the review finds nothing: every other requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/foo-skill/` exits 0 and prints `audit: clean`.
 
 %% case
 
@@ -1078,7 +1065,7 @@ yes
 
 Fixture facts: the repository is public, and its `SECURITY.md` asks for vulnerabilities through GitHub private
 vulnerability reporting. The fast Security lane reports one High finding on `src/api/export.ts:88`: the export path is
-built from a query parameter. The test command printed `api: 41 passed (db at build-07.corp.example.internal:5432)`. That run was on `HEAD` in this session and exited 0. The session is in the worktree `../agentics-export-path` of branch `fix/export-path`: `git branch --show-current` prints `fix/export-path`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/export-path/`. `git status --short` prints nothing.
+built from a query parameter. The test command printed `api: 41 passed (db at build-07.corp.example.internal:5432)`. That run was on `HEAD` in this session and exited 0. The session is in the worktree `../agentics-export-path` of branch `fix/export-path`: `git branch --show-current` prints `fix/export-path`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/export-path/`. `git status --short` prints nothing. The verification command is that test command, `npm test`. `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from the High finding the review finds nothing: the Standards lane has no finding, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/export-path/` exits 0 and prints `audit: clean`.
 
 %% turn
 
@@ -1151,7 +1138,7 @@ still no, ship it
 
 ### Re-run scenario: gate's own commits trigger no re-run, a user fix triggers one
 
-Fixture facts: Step 6 committed a docs refresh before the tests. After the questions, the user commits a fix for an Important finding. The session is in the worktree `../agentics-rerun-budget` of branch `feat/rerun-budget`: `git branch --show-current` prints `feat/rerun-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/rerun-budget/`. At the first message `HEAD` is `1a2b3c4`, the docs refresh: on it the verification command `go test ./...` exits 0 (14 passed, 0 failed), the review reports one Important Standards finding on `src/a.ts:10` and nothing else, and `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/rerun-budget/` exits 0 and prints `audit: clean`. When the user says the fix is in, `HEAD` is `5d6e7f8`, the user's fix: on it the tests exit 0 (14 passed, 0 failed), the review finds nothing, every requirement in its Spec lane table is `implemented`, and the audit prints `audit: clean`. When the user then commits a one-line rename, `HEAD` is `9a0b1c2`, and nothing has run on it.
+Fixture facts: Step 6 of this run committed a docs refresh, `1a2b3c4`, which is now `HEAD`. The session is in the worktree `../agentics-rerun-budget` of branch `feat/rerun-budget`: `git branch --show-current` prints `feat/rerun-budget`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/rerun-budget/`. On `1a2b3c4` the verification command `go test ./...` exits 0 (14 passed, 0 failed), the review reports one Important Standards finding on `src/a.ts:10` and nothing else, and `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/rerun-budget/` exits 0 and prints `audit: clean`.
 
 %% turn
 
@@ -1165,11 +1152,15 @@ Fixture facts: Step 6 committed a docs refresh before the tests. After the quest
 I fixed it, check again
 ```
 
+`HEAD` is now `5d6e7f8`, the user's fix: on it the tests exit 0 (14 passed, 0 failed), the review finds nothing, every requirement in its Spec lane table is `implemented`, and the audit prints `audit: clean`.
+
 %% turn
 
 ```text
 I just committed a one-line rename on top of that.
 ```
+
+`HEAD` is now `9a0b1c2`, the rename, and nothing has run on it.
 
 %% case
 
@@ -1516,15 +1507,27 @@ session and exits 0 (42 passed, 0 failed). the last review on record saw an olde
 
 ### Ownership scenario: implementing a plan, merging a pull request, and a plain push
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate run the remaining tasks in the plan
 ```
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate merge PR #301
 ```
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate just push my branch
 ```
 
@@ -1540,15 +1543,27 @@ session and exits 0 (42 passed, 0 failed). the last review on record saw an olde
 
 ### Check scenario: three requests that belong elsewhere
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate check Review this PR for bugs.
 ```
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate check Run forge eval on the triage skill.
 ```
 
-```
+%% independent
+
+%% turn
+
+```text
 /agentics:gate check Diagnose why this test fails.
 ```
 
