@@ -1,5 +1,9 @@
 # Pinned eval scenarios: explain
 
+Bank version 15 (2026-12-25): the two `routing_boundary` cases that served three unrelated requests in one user turn
+(EX-R2a, EX-R2b and EX-R3) now serve each request in its own session. No prompt or assertion changed, and every other
+v14 case remains regression coverage. Scores for `routing_boundary` are not comparable to v14.
+
 Bank version 14 (2026-12-21): the model-ladder case (EX-H3a) pins `claude-opus-5.6@high` in place of Opus 5.5, matching
 the model ladder. The behavior asserted does not change, and every other v13 turn and assertion remains regression
 coverage. Scores for `happy` are not comparable to v13.

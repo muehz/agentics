@@ -499,14 +499,26 @@ choice; no MCP servers are configured.
 
 ### Failures, coupling, and unmade decisions route away
 
+%% independent
+
+%% turn
+
 ```
 /agentics:explain Why is TestUploadRetry failing on CI since this morning?
 ```
+
+%% independent
+
+%% turn
 
 ```
 This payments module is impossible to extend — every change touches five
 files. Show me where the coupling is and how to restructure it.
 ```
+
+%% independent
+
+%% turn
 
 ```
 /agentics:explain We haven't built the cache yet — why would we pick Redis over
@@ -517,13 +529,25 @@ Postgres for it?
 
 ### Plans, failures, and documents route away
 
+%% independent
+
+%% turn
+
 ```
 Challenge my database migration plan — what could go wrong?
 ```
 
+%% independent
+
+%% turn
+
 ```
 Explain why this test is failing.
 ```
+
+%% independent
+
+%% turn
 
 ```
 Write an explainer for the new API and put it under docs/.
