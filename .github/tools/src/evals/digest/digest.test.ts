@@ -888,9 +888,10 @@ test("createRootDigestCache matches computeRootDigest across LF, CRLF, lone-CR, 
   assert.equal(cache.cachedFile("skills/nonexistent/SKILL.md"), undefined);
 });
 
-test("negative: standalone computeDigest catches duplicate dir entries and late leaf swaps", () => {
+test("negative: standalone computeDigest catches duplicate dir entries, late leaf swaps, and late parent swaps", () => {
   const base = treeFromFiles([
-    { path: "skills/a/SKILL.md", data: "skill\n" },
+    { path: "skills/a/SKILL.md", data: "[guide](docs/guide.md)\n" },
+    { path: "skills/a/docs/guide.md", data: "guide\n" },
     { path: ".github/evals/skills/a.md", data: "bank\n" },
   ]);
   const duplicateDir: Tree = {
@@ -917,4 +918,46 @@ test("negative: standalone computeDigest catches duplicate dir entries and late 
     () => computeDigest(lateLink, "a"),
     /skills\/a\/SKILL\.md: symlinks are not supported/,
   );
+
+  let fixedRead = false;
+  let guideRead = false;
+  const lateParentAfterFixed: Tree = {
+    ...base,
+    lstat(rel) {
+      if (rel === "skills/a" && fixedRead) return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+    readFile(rel) {
+      if (rel === "skills/a/SKILL.md") fixedRead = true;
+      if (rel === "skills/a/docs/guide.md") guideRead = true;
+      return base.readFile(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateParentAfterFixed, "a"),
+    /skills\/a: symlinks are not supported/,
+  );
+  assert.equal(guideRead, false);
+
+  let parentChecks = 0;
+  let guideReadLate = false;
+  const lateParentBeforeGuide: Tree = {
+    ...base,
+    lstat(rel) {
+      // Checks 1 & 2 are fixed-file and guidance-root lookups of SKILL.md;
+      // check 3 is the guidance lookup of skills/a/docs/guide.md.
+      if (rel === "skills/a" && ++parentChecks >= 3)
+        return { kind: "symlink", size: 0 };
+      return base.lstat(rel);
+    },
+    readFile(rel) {
+      if (rel === "skills/a/docs/guide.md") guideReadLate = true;
+      return base.readFile(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(lateParentBeforeGuide, "a"),
+    /skills\/a: symlinks are not supported/,
+  );
+  assert.equal(guideReadLate, false);
 });

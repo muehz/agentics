@@ -8,23 +8,20 @@ import { isNotExist } from "../platform/fs-error.ts";
 import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { dirTree, type Tree, type TreeKind } from "../repo/tree.ts";
 
-function createDigestLookup(tree: Tree, cacheLeaves: boolean) {
+function createDigestLookup(tree: Tree, cacheVerified: boolean) {
   const directories = new Map<string, Map<string, string | null>>();
-  const verifiedKinds = new Map<string, TreeKind>();
+  const verifiedKinds = cacheVerified ? new Map<string, TreeKind>() : null;
   return (rel: string, required = false): TreeKind | undefined => {
-    if (cacheLeaves) {
+    if (verifiedKinds !== null) {
       const known = verifiedKinds.get(rel);
       if (known !== undefined) return known;
     }
-    const parts = rel.split("/");
-    const lastIdx = parts.length - 1;
     let prefix = "";
     let kind: TreeKind = "dir";
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]!;
+    for (const part of rel.split("/")) {
       if (kind !== "dir") throw new Error(`${prefix}: not a directory`);
       const nextPrefix = prefix ? `${prefix}/${part}` : part;
-      if (cacheLeaves || i < lastIdx) {
+      if (verifiedKinds !== null) {
         const verified = verifiedKinds.get(nextPrefix);
         if (verified !== undefined) {
           prefix = nextPrefix;
@@ -54,8 +51,7 @@ function createDigestLookup(tree: Tree, cacheLeaves: boolean) {
       if (kind === "symlink")
         throw new Error(`${prefix}: symlinks are not supported`);
       if (kind === "other") throw new Error(`${prefix}: not a regular file`);
-      if (cacheLeaves || (i < lastIdx && kind === "dir"))
-        verifiedKinds.set(prefix, kind);
+      if (verifiedKinds !== null) verifiedKinds.set(prefix, kind);
     }
     return kind;
   };
