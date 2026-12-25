@@ -56,9 +56,9 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
 7. **Run both configurations in fresh sessions** on the same scenarios and selected provider/model combinations. Pair
    the current skill with the retained old content, or with absence for a new skill. A current-only run cannot establish
    improvement. Use one fresh subject run per user turn, scenario and configuration, with explicit identities and the
-   same runner template, and a separate grader run for each. For absence, override the runner's target-read instruction
-   and prohibit any indirect load of current target content or owned references. Keep descriptive scenario names. Do not
-   automatically retry failures or overwrite retained evidence.
+   same runner template, and a separate grader run for each. For absence, override the runner's target-read instruction,
+   prohibit any indirect load of current target content or owned references, and delete the skill-only rules that the
+   template names. Keep descriptive scenario names. Do not automatically retry failures or overwrite retained evidence.
 8. **Separate completeness, quality, and improvement.** Complete controls with low scores are valid comparison evidence.
    Check current against the unchanged rubric. Then inspect the retained assertions. Every targeted assertion must pass
    current. At least one control failure must become a pass per selected provider. No safety or process gate may

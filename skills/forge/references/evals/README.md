@@ -73,10 +73,12 @@ time or tokens, not an improvement.
 
 Run the comparison with fresh paired subject runs, each graded by a separate grader
 ([grader-prompt.md](grader-prompt.md)). Retain the same explicit configuration and input identities. For
-`without_skill`, scoped dispatch instructions must do two things:
+`without_skill`, scoped dispatch instructions must do three things:
 
 - Override the runner template's target-read instruction.
 - Prohibit indirect reads of the current target or its owned references.
+- Leave out the template's rules on carrying out a skill's commands, hand-offs and dispatches, as the
+  [skill runner template](skill-eval-runner-prompt.md) lists them.
 
 Preserve descriptive scenario names.
 
