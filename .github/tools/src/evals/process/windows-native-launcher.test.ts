@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import {
@@ -99,7 +99,7 @@ test("isDefaultWindowsLauncherScript distinguishes bundled script from custom co
 test("resolveWindowsManagedLauncher returns null when compiler is unavailable", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "agentics-win-launcher-missing-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const result = resolveWindowsManagedLauncher(
+  const result = await resolveWindowsManagedLauncher(
     process.env.SYSTEMROOT ?? process.env.SystemRoot ?? "C:\\Windows",
     { SYSTEMROOT: "C:\\Windows", TEMP: dir, TMP: dir },
     { cscPath: join(dir, "missing-csc.exe"), cacheDir: dir },
@@ -124,7 +124,9 @@ test(
     );
     const systemRoot = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
     const env = { SYSTEMROOT: systemRoot, TEMP: cacheDir, TMP: cacheDir };
-    const first = resolveWindowsManagedLauncher(systemRoot, env, { cacheDir });
+    const first = await resolveWindowsManagedLauncher(systemRoot, env, {
+      cacheDir,
+    });
     assert.ok(first, "expected csc.exe to compile native launcher on Windows");
     assert.match(
       basename(first).toLowerCase(),
@@ -133,13 +135,15 @@ test(
     assert.equal(existsSync(first), true);
 
     // Second lookup hits in-memory cache immediately.
-    const second = resolveWindowsManagedLauncher(systemRoot, env, { cacheDir });
+    const second = await resolveWindowsManagedLauncher(systemRoot, env, {
+      cacheDir,
+    });
     assert.equal(second, first);
 
     // Deleting the cached .exe triggers transparent recompilation on next resolve.
     rmSync(first, { force: true });
     assert.equal(existsSync(first), false);
-    const rebuilt = resolveWindowsManagedLauncher(systemRoot, env, {
+    const rebuilt = await resolveWindowsManagedLauncher(systemRoot, env, {
       cacheDir,
     });
     assert.equal(rebuilt, first);
@@ -147,9 +151,13 @@ test(
 
     // Invalidating cache still reuses the on-disk content-addressed .exe.
     invalidateWindowsManagedLauncher(first);
-    const reusedFromDisk = resolveWindowsManagedLauncher(systemRoot, env, {
-      cacheDir,
-    });
+    const reusedFromDisk = await resolveWindowsManagedLauncher(
+      systemRoot,
+      env,
+      {
+        cacheDir,
+      },
+    );
     assert.equal(reusedFromDisk, first);
 
     // Concurrent multi-process compilation into a fresh cache directory leaves no scratch files.
@@ -166,15 +174,21 @@ test(
     );
     const moduleHref = new URL("./windows-native-launcher.ts", import.meta.url)
       .href;
+    const workerScript =
+      "const [href, root, dir] = process.argv.slice(1);" +
+      "const { resolveWindowsManagedLauncher } = await import(href);" +
+      "const out = await resolveWindowsManagedLauncher(root, { SYSTEMROOT: root, TEMP: dir, TMP: dir }, { cacheDir: dir });" +
+      "process.stdout.write(String(out));";
     const workers = Array.from({ length: 4 }, () => {
       const child = spawn(
         process.execPath,
         [
           "--input-type=module",
           "-e",
-          `import { resolveWindowsManagedLauncher } from ${JSON.stringify(moduleHref)};` +
-            `const out = resolveWindowsManagedLauncher(${JSON.stringify(systemRoot)}, { SYSTEMROOT: ${JSON.stringify(systemRoot)}, TEMP: ${JSON.stringify(raceDir)}, TMP: ${JSON.stringify(raceDir)} }, { cacheDir: ${JSON.stringify(raceDir)} });` +
-            `process.stdout.write(String(out));`,
+          workerScript,
+          moduleHref,
+          systemRoot,
+          raceDir,
         ],
         { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
       );
@@ -215,15 +229,16 @@ test(
       }),
     );
     const root = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
-    const launcherExe = resolveWindowsManagedLauncher(root, {
+    const launcherExe = await resolveWindowsManagedLauncher(root, {
       SYSTEMROOT: root,
       TEMP: tmpdir(),
       TMP: tmpdir(),
     });
     assert.ok(launcherExe);
     const outPath = join(directory, "decoded.txt");
-    const script = `require('node:fs').writeFileSync(${JSON.stringify(outPath)}, process.env.ESCAPED)`;
-    const commandLine = [process.execPath, "-e", script]
+    const script =
+      "require('node:fs').writeFileSync(process.argv[1], process.env.ESCAPED)";
+    const commandLine = [process.execPath, "-e", script, outPath]
       .map(escapeWindowsArg)
       .join(" ");
     // Emit explicit \uXXXX and UTF-16 surrogate pair escapes instead of raw UTF-8.
@@ -231,7 +246,7 @@ test(
       `{"application":${JSON.stringify(process.execPath)},` +
       `"commandLine":${JSON.stringify(commandLine)},` +
       `"cwd":${JSON.stringify(directory)},` +
-      `"environment":["SYSTEMROOT=${root.replaceAll("\\", "\\\\")}","ESCAPED=\\u00e9\\u6f22\\uD83D\\uDE42\\t\\n\\r\\\\\\"\\/"],` +
+      `"environment":[${JSON.stringify(`SYSTEMROOT=${root}`)},"ESCAPED=\\u00e9\\u6f22\\uD83D\\uDE42\\t\\n\\r\\\\\\"\\/"],` +
       `"readyTimeoutMs":5000}`;
     await writeFile(join(directory, "launch.json"), launchJson);
     const child = spawn(launcherExe, [], {
@@ -255,28 +270,27 @@ test(
         await delay(5);
       }
     };
+    const publishJson = async (name: string, record: object) => {
+      const pending = join(directory, `${name}.tmp`);
+      await writeFile(pending, JSON.stringify(record));
+      renameSync(pending, join(directory, name));
+    };
     await waitFor("job.json");
     const job = JSON.parse(await readFile(join(directory, "job.json"), "utf8"));
-    await writeFile(
-      join(directory, "ready"),
-      JSON.stringify({
-        version: 1,
-        launcherPid: job.launcherPid,
-        creationTime: job.creationTime,
-      }),
-    );
+    await publishJson("ready", {
+      version: 1,
+      launcherPid: job.launcherPid,
+      creationTime: job.creationTime,
+    });
     await waitFor("target.json");
     const target = JSON.parse(
       await readFile(join(directory, "target.json"), "utf8"),
     );
-    await writeFile(
-      join(directory, "target.ready"),
-      JSON.stringify({
-        version: 1,
-        pid: target.pid,
-        creationTime: target.creationTime,
-      }),
-    );
+    await publishJson("target.ready", {
+      version: 1,
+      pid: target.pid,
+      creationTime: target.creationTime,
+    });
     const [code, signal] = (await exited) as [
       number | null,
       NodeJS.Signals | null,
@@ -313,7 +327,7 @@ for (const [scenario, ready] of [
         }),
       );
       const root = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
-      const launcherExe = resolveWindowsManagedLauncher(root, {
+      const launcherExe = await resolveWindowsManagedLauncher(root, {
         SYSTEMROOT: root,
         TEMP: tmpdir(),
         TMP: tmpdir(),
@@ -367,7 +381,7 @@ for (const held of ["ready", "target.ready"] as const) {
     async (t) => {
       const directory = await mkdtemp(join(tmpdir(), "agentics-native-share-"));
       const root = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
-      const launcherExe = resolveWindowsManagedLauncher(root, {
+      const launcherExe = await resolveWindowsManagedLauncher(root, {
         SYSTEMROOT: root,
         TEMP: tmpdir(),
         TMP: tmpdir(),
@@ -519,7 +533,7 @@ test(
     const unicodeCwd = join(directory, "dir é漢🙂 space");
     await mkdir(unicodeCwd);
     const { native, createObserver } = queryImageRecorder(systemRoot);
-    const resolved = resolveWindowsManagedLauncher(systemRoot, {
+    const resolved = await resolveWindowsManagedLauncher(systemRoot, {
       SYSTEMROOT: systemRoot,
       TEMP: tmpdir(),
       TMP: tmpdir(),
@@ -622,7 +636,7 @@ test(
       const res = await startManaged(
         {
           command: process.execPath,
-          args: ["-e", `process.exit(${code})`],
+          args: ["-e", "process.exit(Number(process.argv[1]))", String(code)],
           cwd: directory,
           env: { SYSTEMROOT: systemRoot, TEMP: directory, TMP: directory },
           stdout: { capture: 256 },
@@ -664,7 +678,8 @@ test(
         command: process.execPath,
         args: [
           "-e",
-          `const {spawn}=require('node:child_process');const {writeFileSync}=require('node:fs');const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});writeFileSync(${JSON.stringify(pidFile)},String(c.pid));setInterval(()=>{},1000);`,
+          "const {spawn}=require('node:child_process');const {writeFileSync}=require('node:fs');const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});writeFileSync(process.argv[1],String(c.pid));setInterval(()=>{},1000);",
+          pidFile,
         ],
         cwd: directory,
         env: { SYSTEMROOT: systemRoot, TEMP: directory, TMP: directory },
@@ -723,8 +738,9 @@ for (const mode of ["disabled-flag", "missing-csc", "failing-csc"] as const) {
             })
           : createWindowsAdapter({
               loadNative: observer.loadNative,
-              resolveNativeLauncher: (root, env) =>
+              resolveNativeLauncher: (root, env, opts) =>
                 resolveWindowsManagedLauncher(root, env, {
+                  ...opts,
                   cscPath:
                     mode === "failing-csc"
                       ? process.execPath
@@ -789,3 +805,288 @@ for (const mode of ["disabled-flag", "missing-csc", "failing-csc"] as const) {
     },
   );
 }
+
+const fakeCscSource = String.raw`
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+public static class FakeCsc {
+  public static int Main(string[] args) {
+    string cfgPath = Path.ChangeExtension(typeof(FakeCsc).Assembly.Location, ".cfg");
+    string[] lines = File.ReadAllLines(cfgPath);
+    string logPath = lines[0];
+    int sleepMs = int.Parse(lines[1]);
+    string realCsc = lines.Length > 2 ? lines[2] : "";
+    File.AppendAllText(logPath, "1\n");
+    if (sleepMs > 0) Thread.Sleep(sleepMs);
+    if (string.IsNullOrEmpty(realCsc)) return 1;
+    var psi = new ProcessStartInfo(realCsc);
+    psi.UseShellExecute = false;
+    psi.CreateNoWindow = true;
+    var quoted = new string[args.Length];
+    for (int i = 0; i < args.Length; i++) {
+      quoted[i] = "\"" + args[i].Replace("\"", "\\\"") + "\"";
+    }
+    psi.Arguments = string.Join(" ", quoted);
+    using (var p = Process.Start(psi)) {
+      p.WaitForExit();
+      return p.ExitCode;
+    }
+  }
+}
+`;
+
+async function compileFakeCsc(
+  systemRoot: string,
+  dir: string,
+  name: string,
+  cfg: { logPath: string; sleepMs: number; realCsc?: string },
+): Promise<string> {
+  const realCsc = ["Framework64", "Framework"]
+    .map((kind) =>
+      join(systemRoot, "Microsoft.NET", kind, "v4.0.30319", "csc.exe"),
+    )
+    .find((candidate) => existsSync(candidate));
+  assert.ok(realCsc, "expected inbox csc.exe on Windows");
+  const csPath = join(dir, `${name}.cs`);
+  const exePath = join(dir, `${name}.exe`);
+  const cfgPath = join(dir, `${name}.cfg`);
+  await writeFile(csPath, fakeCscSource, "utf8");
+  await writeFile(
+    cfgPath,
+    `${cfg.logPath}\n${cfg.sleepMs}\n${cfg.realCsc ? realCsc : ""}\n`,
+    "utf8",
+  );
+  const compiled = spawnSync(
+    realCsc,
+    ["/nologo", "/target:exe", `/out:${exePath}`, csPath],
+    { encoding: "utf8", shell: false, windowsHide: true, timeout: 15_000 },
+  );
+  assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
+  return exePath;
+}
+
+test(
+  "async native launcher compilation keeps event loop responsive, coalesces concurrent calls, and honors abort",
+  { ...winOnly, timeout: 30_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "agentics-win-async-csc-"));
+    t.after(() =>
+      rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+    );
+    const systemRoot = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
+    const toolDir = join(dir, "tools");
+    const cacheDir = join(dir, "cache");
+    await mkdir(toolDir, { recursive: true });
+    await mkdir(cacheDir, { recursive: true });
+    const countLog = join(dir, "invocations.log");
+    const slowCsc = await compileFakeCsc(systemRoot, toolDir, "slow-csc", {
+      logPath: countLog,
+      sleepMs: 350,
+      realCsc: "forward",
+    });
+
+    // Event-loop responsiveness: a 20ms interval timer must tick repeatedly while
+    // cold compilation runs, and 4 concurrent calls must coalesce into 1 compile.
+    let ticks = 0;
+    const ticker = setInterval(() => {
+      ticks++;
+    }, 20);
+    const env = { SYSTEMROOT: systemRoot, TEMP: cacheDir, TMP: cacheDir };
+    let results: (string | null)[];
+    try {
+      results = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          resolveWindowsManagedLauncher(systemRoot, env, {
+            cscPath: slowCsc,
+            cacheDir,
+          }),
+        ),
+      );
+    } finally {
+      clearInterval(ticker);
+    }
+    assert.ok(results[0], "coalesced compilation must produce native launcher");
+    for (const r of results) assert.equal(r, results[0]);
+    assert.ok(
+      ticks >= 5,
+      `expected event loop ticks during async compilation, got ${ticks}`,
+    );
+    const invocations = (await readFile(countLog, "utf8"))
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean);
+    assert.equal(
+      invocations.length,
+      1,
+      `expected 4 concurrent calls to coalesce into 1 compile, got ${invocations.length}`,
+    );
+
+    // AbortSignal cancels waiting promptly without poisoning the cache.
+    const abortCacheDir = join(dir, "abort-cache");
+    await mkdir(abortCacheDir, { recursive: true });
+    const hangLog = join(dir, "hang.log");
+    const hangCsc = await compileFakeCsc(systemRoot, toolDir, "hang-csc", {
+      logPath: hangLog,
+      sleepMs: 60_000,
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new Error("cancelled")), 120);
+    const abortStart = performance.now();
+    const aborted = await resolveWindowsManagedLauncher(
+      systemRoot,
+      { SYSTEMROOT: systemRoot, TEMP: abortCacheDir, TMP: abortCacheDir },
+      {
+        cscPath: hangCsc,
+        cacheDir: abortCacheDir,
+        compileTimeoutMs: 10_000,
+        signal: controller.signal,
+      },
+    );
+    const abortElapsed = performance.now() - abortStart;
+    assert.equal(aborted, null);
+    assert.ok(
+      abortElapsed < 2000,
+      `expected prompt abort during cold compilation, took ${abortElapsed.toFixed(1)} ms`,
+    );
+    // Transient abort must not poison the cache: once the compiler succeeds,
+    // a subsequent resolution with the same cache key compiles cleanly.
+    const realCsc = ["Framework64", "Framework"]
+      .map((kind) =>
+        join(systemRoot, "Microsoft.NET", kind, "v4.0.30319", "csc.exe"),
+      )
+      .find((candidate) => existsSync(candidate))!;
+    await writeFile(
+      join(toolDir, "hang-csc.cfg"),
+      `${hangLog}\n0\n${realCsc}\n`,
+      "utf8",
+    );
+    const recovered = await resolveWindowsManagedLauncher(
+      systemRoot,
+      { SYSTEMROOT: systemRoot, TEMP: abortCacheDir, TMP: abortCacheDir },
+      { cscPath: hangCsc, cacheDir: abortCacheDir, compileTimeoutMs: 10_000 },
+    );
+    assert.ok(
+      recovered && existsSync(recovered),
+      "cache must not be poisoned by a cancelled compilation",
+    );
+  },
+);
+
+test(
+  "cold-cache compiler timeout within <=15s startup budget preserves PowerShell fallback reserve",
+  { ...winOnly, timeout: 30_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "agentics-win-fallback-budget-"));
+    t.after(() =>
+      rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+    );
+    const systemRoot = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
+    const toolDir = join(dir, "tools");
+    const cacheDir = join(dir, "cache");
+    await mkdir(toolDir, { recursive: true });
+    await mkdir(cacheDir, { recursive: true });
+    const hangLog = join(dir, "hang.log");
+    const hangCsc = await compileFakeCsc(systemRoot, toolDir, "hang-csc", {
+      logPath: hangLog,
+      sleepMs: 60_000,
+    });
+
+    // 1. With 9s startup budget (<=15s), compile gets ~3s and reserves 6s for
+    // PowerShell startup so a hanging compiler falls back cleanly instead of
+    // hitting checkStartup's startup deadline.
+    const { native, createObserver } = queryImageRecorder(systemRoot);
+    const observer = createObserver();
+    const adapter = createWindowsAdapter({
+      loadNative: observer.loadNative,
+      resolveNativeLauncher: (root, env, opts) =>
+        resolveWindowsManagedLauncher(root, env, {
+          ...opts,
+          cscPath: hangCsc,
+          cacheDir,
+        }),
+    });
+    const out = await open(join(dir, "out"), "wx+");
+    const err = await open(join(dir, "err"), "wx+");
+    try {
+      const child = await adapter.launch(
+        {
+          command: process.execPath,
+          args: [
+            "-e",
+            "process.stdout.write('timeout-fallback'); process.exit(29)",
+          ],
+          cwd: dir,
+          env: { SYSTEMROOT: systemRoot, TEMP: dir, TMP: dir },
+          stdout: { file: out.fd },
+          stderr: { file: err.fd },
+          timeoutMs: 9_000,
+          cleanupTimeoutMs: 5000,
+        },
+        { stdout: out.fd, stderr: err.fd },
+      );
+      try {
+        assert.deepEqual(await child.exit, { exitCode: 29, signal: null });
+        assert.equal(
+          observer.members.get(BigInt(child.launcherPid)),
+          "powershell.exe",
+        );
+        assert.ok(observer.job !== undefined);
+        const accounting = native.queryAccounting(observer.job);
+        await child.killTree({
+          naturalExit: true,
+          deadlineMs: performance.now() + 5000,
+        });
+        assert.equal(observer.members.size, accounting.total);
+      } finally {
+        await child.killTree().catch(() => {});
+      }
+    } finally {
+      await out.close();
+      await err.close();
+    }
+    assert.equal(await readFile(join(dir, "out"), "utf8"), "timeout-fallback");
+    const countAfterTimeout = (await readFile(hangLog, "utf8"))
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean).length;
+    assert.equal(countAfterTimeout, 1);
+
+    // 2. When remaining budget leaves less than the minimum compile window after
+    // PowerShell reserve, cold compilation is skipped immediately (0 compiler
+    // invocations) so PowerShell gets the full startup budget.
+    const tightRes = await startManaged(
+      {
+        command: process.execPath,
+        args: ["-e", "process.exit(31)"],
+        cwd: dir,
+        env: { SYSTEMROOT: systemRoot, TEMP: dir, TMP: dir },
+        stdout: { capture: 256 },
+        stderr: { capture: 256 },
+        timeoutMs: 6_500,
+        cleanupTimeoutMs: 5000,
+      },
+      createWindowsAdapter({
+        resolveNativeLauncher: (root, env, opts) =>
+          resolveWindowsManagedLauncher(root, env, {
+            ...opts,
+            cscPath: hangCsc,
+            cacheDir,
+          }),
+      }),
+    ).wait();
+    assert.deepEqual(tightRes.errors, []);
+    assert.equal(tightRes.exitCode, 31);
+    const countAfterTight = (await readFile(hangLog, "utf8"))
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean).length;
+    assert.equal(
+      countAfterTight,
+      1,
+      "tight startup budget must skip cold compilation without invoking csc.exe",
+    );
+  },
+);

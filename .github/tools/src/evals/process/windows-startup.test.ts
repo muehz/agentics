@@ -494,7 +494,7 @@ test(
     const imageName = kernel32.func(
       "int32_t QueryFullProcessImageNameW(uint64_t, uint32_t, void *, _Inout_ uint32_t *)",
     );
-    const resolvedLauncher = resolveWindowsManagedLauncher(systemRoot, {
+    const resolvedLauncher = await resolveWindowsManagedLauncher(systemRoot, {
       SYSTEMROOT: systemRoot,
       TEMP: tmpdir(),
       TMP: tmpdir(),

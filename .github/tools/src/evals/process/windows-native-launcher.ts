@@ -1,14 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import {
-  existsSync,
-  mkdtempSync,
-  renameSync,
-  rmSync,
-  watch,
-  writeFileSync,
-  type FSWatcher,
-} from "node:fs";
+import { existsSync, watch, type FSWatcher } from "node:fs";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -764,9 +757,22 @@ export interface WindowsManagedLauncherOptions {
   readonly cscPath?: string;
   readonly cacheDir?: string;
   readonly compileTimeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+const MAX_COMPILE_TIMEOUT_MS = 15_000;
+const MIN_COMPILE_BUDGET_MS = 2_000;
+const ABORT_SETTLE_WAIT_MS = 250;
+
+interface InFlightCompilation {
+  promise: Promise<string | null>;
+  waiters: number;
+  settled: boolean;
+  abort(): void;
 }
 
 const compiledLaunchers = new Map<string, string | null>();
+const inFlightCompilations = new Map<string, InFlightCompilation>();
 
 function findCompiler(systemRoot: string, cscPath?: string): string | null {
   if (cscPath !== undefined) {
@@ -807,17 +813,243 @@ export function invalidateWindowsManagedLauncher(executablePath: string): void {
   }
 }
 
+function startCompilation(
+  cacheKey: string,
+  compiler: string,
+  target: string,
+  cacheDir: string,
+  systemRoot: string,
+  env: Readonly<Record<string, string>>,
+): InFlightCompilation {
+  let aborted = false;
+  let timedOut = false;
+  let child: ChildProcess | undefined;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const entry: InFlightCompilation = {
+    promise: Promise.resolve(null),
+    waiters: 0,
+    settled: false,
+    abort() {
+      if (entry.settled || aborted) return;
+      aborted = true;
+      if (inFlightCompilations.get(cacheKey) === entry) {
+        inFlightCompilations.delete(cacheKey);
+      }
+      if (timeoutTimer !== undefined) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = undefined;
+      }
+      if (child && child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill();
+        } catch {
+          // Ignore kill failures if the compiler already exited.
+        }
+      }
+    },
+  };
+
+  inFlightCompilations.set(cacheKey, entry);
+
+  const run = async (): Promise<string | null> => {
+    let executable: string | null = null;
+    let cacheable = true;
+    let scratch: string | undefined;
+    try {
+      scratch = await mkdtemp(path.join(cacheDir, "agentics-launcher-build-"));
+      if (aborted) {
+        cacheable = false;
+        return null;
+      }
+      const sourceFile = path.join(scratch, "launcher.cs");
+      const built = path.join(scratch, "launcher.exe");
+      await writeFile(sourceFile, managedLauncherSource, "utf8");
+      if (aborted) {
+        cacheable = false;
+        return null;
+      }
+      const compilerEnv: Record<string, string> = {
+        SYSTEMROOT: systemRoot,
+        TEMP: env.TEMP ?? cacheDir,
+        TMP: env.TMP ?? cacheDir,
+      };
+      const outcome = await new Promise<{
+        code: number | null;
+        signal: NodeJS.Signals | null;
+        error?: Error;
+      }>((resolve) => {
+        let done = false;
+        const finish = (result: {
+          code: number | null;
+          signal: NodeJS.Signals | null;
+          error?: Error;
+        }) => {
+          if (done) return;
+          done = true;
+          if (timeoutTimer !== undefined) {
+            clearTimeout(timeoutTimer);
+            timeoutTimer = undefined;
+          }
+          resolve(result);
+        };
+        const proc = spawn(
+          compiler,
+          [
+            "/nologo",
+            "/target:winexe",
+            "/platform:anycpu",
+            "/optimize+",
+            "/codepage:65001",
+            "/out:" + built,
+            sourceFile,
+          ],
+          {
+            shell: false,
+            windowsHide: true,
+            stdio: "ignore",
+            env: compilerEnv,
+          },
+        );
+        child = proc;
+        timeoutTimer = setTimeout(() => {
+          timedOut = true;
+          try {
+            proc.kill();
+          } catch {
+            // Ignore kill failures if the compiler already exited.
+          }
+        }, MAX_COMPILE_TIMEOUT_MS);
+        timeoutTimer.unref();
+        proc.once("error", (error) =>
+          finish({ code: null, signal: null, error }),
+        );
+        proc.once("close", (code, signal) => finish({ code, signal }));
+        if (aborted) {
+          try {
+            proc.kill();
+          } catch {
+            // Ignore kill failures if the compiler already exited.
+          }
+        }
+      });
+
+      if (timedOut || aborted) {
+        cacheable = false;
+      } else if (outcome.code === 0 && !outcome.error && existsSync(built)) {
+        if (!existsSync(target)) {
+          const pending = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+          try {
+            await rename(built, pending);
+            await rename(pending, target);
+          } catch {
+            await rm(pending, { force: true }).catch(() => {
+              // Best-effort cleanup after a concurrent publisher won the race.
+            });
+          }
+        }
+        if (existsSync(target)) executable = target;
+      }
+    } catch {
+      // Any host without a usable framework keeps the PowerShell fallback.
+    } finally {
+      if (scratch !== undefined) {
+        await rm(scratch, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 20,
+        }).catch(() => {
+          // Best-effort cleanup of the temporary compiler directory.
+        });
+      }
+      entry.settled = true;
+      if (inFlightCompilations.get(cacheKey) === entry) {
+        inFlightCompilations.delete(cacheKey);
+      }
+    }
+    if (cacheable || executable !== null) {
+      compiledLaunchers.set(cacheKey, executable);
+    }
+    return executable;
+  };
+
+  entry.promise = run();
+  return entry;
+}
+
+async function awaitCompilation(
+  entry: InFlightCompilation,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (signal?.aborted || timeoutMs <= 0) return null;
+  entry.waiters++;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    return await new Promise<string | null>((resolve) => {
+      let finished = false;
+      const done = (value: string | null) => {
+        if (finished) return;
+        finished = true;
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        if (onAbort && signal) {
+          signal.removeEventListener("abort", onAbort);
+          onAbort = undefined;
+        }
+        resolve(value);
+      };
+      onAbort = () => done(null);
+      if (signal) {
+        if (signal.aborted) {
+          done(null);
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      timer = setTimeout(() => done(null), timeoutMs);
+      timer.unref();
+      void entry.promise.then(done, () => done(null));
+    });
+  } finally {
+    entry.waiters--;
+    if (entry.waiters === 0 && !entry.settled) {
+      entry.abort();
+      await new Promise<void>((resolve) => {
+        const settleTimer = setTimeout(resolve, ABORT_SETTLE_WAIT_MS);
+        settleTimer.unref();
+        void entry.promise.then(
+          () => {
+            clearTimeout(settleTimer);
+            resolve();
+          },
+          () => {
+            clearTimeout(settleTimer);
+            resolve();
+          },
+        );
+      });
+    }
+  }
+}
+
 /**
- * Compile (once per content hash) and cache the native C# managed-process
- * launcher `.exe` outside any Job Object. Returns `null` when unavailable so
- * the caller falls back cleanly to `powershell.exe -File windows-launcher.ps1`.
+ * Asynchronously compile (once per content hash, coalescing concurrent
+ * resolutions) and cache the native C# managed-process launcher `.exe` outside
+ * any Job Object. Returns `null` when unavailable or when the caller's compile
+ * budget/signal expires so the caller falls back cleanly to
+ * `powershell.exe -File windows-launcher.ps1`.
  */
-export function resolveWindowsManagedLauncher(
+export async function resolveWindowsManagedLauncher(
   systemRoot: string,
   env: Readonly<Record<string, string>>,
   options: WindowsManagedLauncherOptions = {},
-): string | null {
-  if (process.platform !== "win32") return null;
+): Promise<string | null> {
+  if (process.platform !== "win32" || options.signal?.aborted) return null;
   const cacheDir = options.cacheDir ?? tmpdir();
   const cacheKey = `${systemRoot.toLowerCase()}\0${cacheDir.toLowerCase()}\0${options.cscPath?.toLowerCase() ?? ""}`;
   const cached = compiledLaunchers.get(cacheKey);
@@ -825,106 +1057,41 @@ export function resolveWindowsManagedLauncher(
     if (cached === null || existsSync(cached)) return cached;
     compiledLaunchers.delete(cacheKey);
   }
-  let executable: string | null = null;
-  let cacheable = true;
-  try {
-    const compiler = findCompiler(systemRoot, options.cscPath);
-    if (compiler) {
-      const hash = createHash("sha256")
-        .update(compiler.toLowerCase())
-        .update("\0")
-        .update(process.arch)
-        .update("\0")
-        .update(managedLauncherSource)
-        .digest("hex")
-        .slice(0, 16);
-      const target = path.join(
-        cacheDir,
-        `agentics-managed-launcher-${hash}.exe`,
-      );
-      if (existsSync(target)) {
-        executable = target;
-      } else {
-        const compileBudget = Math.min(
-          15_000,
-          Math.floor(options.compileTimeoutMs ?? 15_000),
-        );
-        if (compileBudget < 2000) {
-          cacheable = false;
-        } else {
-          const scratch = mkdtempSync(
-            path.join(cacheDir, "agentics-launcher-build-"),
-          );
-          try {
-            const sourceFile = path.join(scratch, "launcher.cs");
-            const built = path.join(scratch, "launcher.exe");
-            writeFileSync(sourceFile, managedLauncherSource, "utf8");
-            const compilerEnv: Record<string, string> = {
-              SYSTEMROOT: systemRoot,
-              TEMP: env.TEMP ?? cacheDir,
-              TMP: env.TMP ?? cacheDir,
-            };
-            const compiled = spawnSync(
-              compiler,
-              [
-                "/nologo",
-                "/target:winexe",
-                "/platform:anycpu",
-                "/optimize+",
-                "/codepage:65001",
-                "/out:" + built,
-                sourceFile,
-              ],
-              {
-                encoding: "utf8",
-                shell: false,
-                windowsHide: true,
-                timeout: compileBudget,
-                env: compilerEnv,
-              },
-            );
-            if (
-              compiled.error &&
-              "code" in compiled.error &&
-              compiled.error.code === "ETIMEDOUT"
-            ) {
-              cacheable = false;
-            } else if (
-              compiled.status === 0 &&
-              !compiled.error &&
-              existsSync(built)
-            ) {
-              if (!existsSync(target)) {
-                const pending = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-                try {
-                  renameSync(built, pending);
-                  renameSync(pending, target);
-                } catch {
-                  try {
-                    rmSync(pending, { force: true });
-                  } catch {
-                    // Best-effort cleanup after a concurrent publisher won the race.
-                  }
-                }
-              }
-              if (existsSync(target)) executable = target;
-            }
-          } finally {
-            try {
-              rmSync(scratch, { recursive: true, force: true });
-            } catch {
-              // Best-effort cleanup of the temporary compiler directory.
-            }
-          }
-        }
-      }
-    }
-  } catch {
-    // Any host without a usable framework keeps the PowerShell fallback.
+  const compiler = findCompiler(systemRoot, options.cscPath);
+  if (!compiler) {
+    compiledLaunchers.set(cacheKey, null);
+    return null;
   }
-  if (cacheable || executable !== null)
-    compiledLaunchers.set(cacheKey, executable);
-  return executable;
+  const hash = createHash("sha256")
+    .update(compiler.toLowerCase())
+    .update("\0")
+    .update(process.arch)
+    .update("\0")
+    .update(managedLauncherSource)
+    .digest("hex")
+    .slice(0, 16);
+  const target = path.join(cacheDir, `agentics-managed-launcher-${hash}.exe`);
+  if (existsSync(target)) {
+    compiledLaunchers.set(cacheKey, target);
+    return target;
+  }
+  const rawTimeout = options.compileTimeoutMs ?? MAX_COMPILE_TIMEOUT_MS;
+  const compileBudget = Number.isFinite(rawTimeout)
+    ? Math.min(MAX_COMPILE_TIMEOUT_MS, Math.floor(rawTimeout))
+    : 0;
+  let entry = inFlightCompilations.get(cacheKey);
+  if (!entry) {
+    if (compileBudget < MIN_COMPILE_BUDGET_MS) return null;
+    entry = startCompilation(
+      cacheKey,
+      compiler,
+      target,
+      cacheDir,
+      systemRoot,
+      env,
+    );
+  }
+  return awaitCompilation(entry, compileBudget, options.signal);
 }
 
 export interface DirectoryChangeNotifier {

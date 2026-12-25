@@ -25,6 +25,7 @@ import {
   invalidateWindowsManagedLauncher,
   isDefaultWindowsLauncherScript,
   resolveWindowsManagedLauncher,
+  type WindowsManagedLauncherOptions,
 } from "./windows-native-launcher.ts";
 
 const launcher = fileURLToPath(
@@ -44,6 +45,9 @@ const defaultClock = () => performance.now();
 // A deferrable release stops being awaited this long before the deadline, so
 // its last poll expires strictly before the controller's own deadline timer.
 const DEFERRABLE_RESERVE_MS = 2 * SETTLE_POLL_MS;
+// Reserve enough of the startup budget for PowerShell fallback if a cold
+// native-launcher compilation times out or is skipped.
+const POWERSHELL_FALLBACK_RESERVE_MS = 6_000;
 const failed = (reason: string, cause?: unknown) =>
   new Error(
     `windows job launcher failed: ${reason}`,
@@ -116,7 +120,15 @@ async function waitForStatusRelease(
         `launcher resource cleanup deadline exceeded after ${site.after}; ` +
           `pending: ${site.pending()}; ${budget} ms of the cleanup budget remained when the release wait began`,
       );
-    const waitMs = Math.min(SETTLE_POLL_MS, remaining);
+    const waitMs = directWake
+      ? site.deferrable
+        ? remaining > DEFERRABLE_RESERVE_MS
+          ? remaining - DEFERRABLE_RESERVE_MS
+          : Math.min(SETTLE_POLL_MS, remaining)
+        : remaining
+      : site.deferrable && remaining > DEFERRABLE_RESERVE_MS
+        ? Math.min(SETTLE_POLL_MS, remaining - DEFERRABLE_RESERVE_MS)
+        : Math.min(SETTLE_POLL_MS, remaining);
     if (directWake) {
       const controller = new AbortController();
       wakeSleep = () => controller.abort();
@@ -346,6 +358,12 @@ async function diagnostic(
   }
 }
 
+export type WindowsNativeLauncherResolver = (
+  systemRoot: string,
+  env: Readonly<Record<string, string>>,
+  options?: WindowsManagedLauncherOptions,
+) => Promise<string | null> | string | null;
+
 /** Construct an adapter with a bounded handshake and lazy Windows bindings. */
 export const createWindowsAdapter = ({
   readyTimeoutMs = 30_000,
@@ -356,7 +374,7 @@ export const createWindowsAdapter = ({
   readyTimeoutMs?: number;
   loadNative?: () => WindowsNative;
   useNativeLauncher?: boolean;
-  resolveNativeLauncher?: typeof resolveWindowsManagedLauncher;
+  resolveNativeLauncher?: WindowsNativeLauncherResolver;
 } = {}): PlatformAdapter => ({
   async launch(spec, stdio, launchSignal, getCleanupContext) {
     const checkCancelled = () => {
@@ -984,14 +1002,18 @@ export const createWindowsAdapter = ({
       else if (spec.stdin !== undefined) input = spec.stdin.file;
       checkCancelled();
       const launcherEnv = windowsLauncherEnvironment(root, directory);
-      // Compile outside any Job Object so no compiler process ever joins the Job.
+      // Compile asynchronously outside any Job Object so no compiler process
+      // ever joins the Job, reserving time for PowerShell startup fallback.
       const nativeExecutable =
         useNativeLauncher && isDefaultWindowsLauncherScript(launcher)
-          ? resolveNativeLauncher(root, launcherEnv, {
+          ? await resolveNativeLauncher(root, launcherEnv, {
               compileTimeoutMs: Math.max(
                 0,
-                Math.floor(deadline - performance.now()),
+                Math.floor(
+                  deadline - performance.now() - POWERSHELL_FALLBACK_RESERVE_MS,
+                ),
               ),
+              signal: launchSignal,
             })
           : null;
       checkStartup();
