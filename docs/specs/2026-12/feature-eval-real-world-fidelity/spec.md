@@ -310,3 +310,7 @@ n/a: no policy skills declared
   - Note for future maintenance outside this scope: `git` (`passing` skill) has one pre-existing dangling `"The user answers:"` tail in `edge/s12 t2` that stays untouched here and can be cleaned separately under `#173`.
   - Keep `triage` `TR-A1d` untouched pending resolution of open issue `#203`.
 - **Threat-model offer (declined 2026-12-24):** User declined `/agentics:threat-model --composed`; Track A edits static prompt prose in `sessionOpening()` and `gradePrompt()` behind existing blinding regex (`run/subject-view.test.ts`) and declared-artifact / stand-in negative tests (`run/grading-evidence.test.ts`), adding no new tool execution or data-handling surface.
+
+## Divergences
+
+- **2026-12-25, execute S3 packet review, spec.md Bucket B2 `zealot`** — `E4`, `E12` and `E16` get no `%% dispatch` stand-in. Reason: any realistic finder or reviewer return for them states the classification or test selection their own assertions grade, which would leak the answer to the subject. The other listed cases still get their stand-ins, and the missing raw command outputs for `E12` and `E16` are still supplied as fixture facts.

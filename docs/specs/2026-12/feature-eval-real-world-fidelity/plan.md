@@ -281,6 +281,11 @@ flowchart TD
 
 ## Divergences
 
+- **2026-12-25, execute wave 1, task-1 files** — added `run/run.ts` (comment only), `cli/verbs/{cycle-part1,cycle-part3,cycle-part4,cycle-part5,dispatch,dispatch-progress,baseline-progress,queue}.test.ts`, `cli/verbs/testing/cycle.ts`, `baseline/verdict.test.ts` and `compare/progress/verbs-harness.ts` under `.github/tools/src/evals/`. Reason: these tests assumed chunks of four. They skip on Windows and run in CI, so the packet's own checks could not see them fail. Verification adds a Linux run of the affected files.
+- **2026-12-25, execute wave 1, task-2 criteria** — verification widens to `npm run test:evals`, the blinding check covers every mode combination and more forbidden terms, resumed turns are checked by delivered text only, and `docs/ENGINE.md` joins the files. Reason: the packet review found the original check too narrow and the resumed-turn criterion untestable.
+- **2026-12-25, execute wave 1, task-3 criteria** — `accessKind` is required with no default, verification widens to `npm run test:evals`, and `docs/ENGINE.md` and `workspace/stage-capture-checks.test.ts` join the files. Reason: an optional value with a default kept the inference this task removes.
+- **2026-12-25, execute wave 1, task-6 criteria** — Checkpoint 1 runs through `evals queue` with a pinned `claude-sonnet-5-6` grader and an output root outside the checkout, the scope check compares the branch with `origin/main`, and a no-go returns to the controller instead of editing engine files. Reason: a bare `cycle` cannot retry or resume, and the original scope check is empty once the work is committed.
+
 ## Documentation impact
 
 | Doc                                                         | Affected by | Change needed                                                                                                       |
