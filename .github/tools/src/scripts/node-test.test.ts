@@ -698,7 +698,12 @@ test('heavy pass', async () => {
 });
 `,
     },
-    () => ({ AGENTICS_TEST_COVERAGE: "out/coverage" }),
+    // A CI coverage job runs this suite under coverage, so the launcher inherits
+    // the outer run's directory. Setting one here covers that without the job.
+    (root) => ({
+      AGENTICS_TEST_COVERAGE: "out/coverage",
+      NODE_V8_COVERAGE: path.join(root, "outer-v8"),
+    }),
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /fast pass/);
