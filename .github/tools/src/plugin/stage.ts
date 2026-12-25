@@ -855,21 +855,23 @@ async function copyStage(
     await ensureDir(dir, made);
   }
 
-  // Phase 3: copy files and recreate symlinks with bounded concurrency. On any error, stop starting new work and wait
-  // for in-flight workers to settle so the caller's emptyWorkingDirectory cleanup sees no concurrent writers.
+  // Phase 3: copy files and recreate symlinks with bounded concurrency. On any error, stop starting indices at or
+  // past the lowest failing index and let earlier in-flight entries finish so the reported error always matches the
+  // first failing path in list order and emptyWorkingDirectory sees no concurrent writers.
   let size = 0;
   let copyIndex = 0;
-  let failed = false;
+  let firstErrorIndex = active.length;
   let firstError: unknown;
   const copyWorker = async (): Promise<void> => {
-    while (!failed && !cleanup.interrupted) {
-      const i = copyIndex++;
-      if (i >= active.length) return;
+    while (!cleanup.interrupted) {
+      const i = copyIndex;
+      if (i >= active.length || i >= firstErrorIndex) return;
+      copyIndex += 1;
       const entry = active[i]!;
       try {
         if (entry.kind === "symlink") {
           const target = await fsp.readlink(entry.source);
-          if (failed || cleanup.interrupted) return;
+          if (i >= firstErrorIndex || cleanup.interrupted) return;
           if (platform === "win32")
             await fsp.writeFile(entry.rel, target, { flag: "wx" });
           else await fsp.symlink(target, entry.rel);
@@ -881,13 +883,17 @@ async function copyStage(
             entry.rel,
             fsConstants.COPYFILE_EXCL,
           );
-          if (platform !== "win32")
+          if (
+            platform !== "win32" &&
+            i < firstErrorIndex &&
+            !cleanup.interrupted
+          )
             await fsp.chmod(entry.rel, entry.mode & 0o7777);
           size += entry.size;
         }
       } catch (error) {
-        if (!failed) {
-          failed = true;
+        if (i < firstErrorIndex) {
+          firstErrorIndex = i;
           firstError = error;
         }
         return;
@@ -900,7 +906,7 @@ async function copyStage(
       copyWorker,
     ),
   );
-  if (failed) throw firstError;
+  if (firstErrorIndex < active.length) throw firstError;
   return size;
 }
 

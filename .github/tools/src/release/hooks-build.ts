@@ -24,7 +24,7 @@ import {
 } from "./github.ts";
 import type { Env } from "./io.ts";
 import { extractTar } from "./tar.ts";
-import { readBlobsBatch } from "./version.ts";
+import { readBlobsBatch, type BatchBlobResult } from "./version.ts";
 
 interface Completed {
   // stdout and stderr in arrival order.
@@ -122,6 +122,63 @@ export async function buildCommittedHooksWithDigests(
   } finally {
     rmSync(src, { recursive: true, force: true });
   }
+}
+
+export interface VerifiedRuntimes {
+  readonly runtimes: Map<string, Buffer>;
+  readonly digests: Map<string, string>;
+}
+
+// Verifies every contract runtime in HOOK_BINARIES order: manifest presence, built file bytes,
+// SHA-256 digest, and committed-blob equality when tracked. Tracked blobs are read in one batch
+// on first need while evaluating every error and per-blob fallback in original per-runtime order.
+export async function verifyBuiltRuntimes(
+  buildOut: string,
+  manifest: ReadonlyMap<string, string>,
+  blobs: ReadonlyMap<string, string>,
+  readBatch: (
+    oids: readonly string[],
+  ) => Promise<readonly BatchBlobResult[] | undefined>,
+  readBlob: (oid: string) => Promise<Buffer>,
+): Promise<VerifiedRuntimes> {
+  const runtimes = new Map<string, Buffer>();
+  const digests = new Map<string, string>();
+  const trackedOids: string[] = [];
+  const trackedIndexByName = new Map<string, number>();
+  for (const name of HOOK_BINARIES) {
+    const oid = blobs.get(`hooks/bin/${name}`);
+    if (oid !== undefined) {
+      trackedIndexByName.set(name, trackedOids.length);
+      trackedOids.push(oid);
+    }
+  }
+  let committedBatch:
+    Promise<readonly BatchBlobResult[] | undefined> | undefined;
+  for (const name of HOOK_BINARIES) {
+    const want = manifest.get(`bin/${name}`);
+    if (want === undefined)
+      throw new Error(`hooks/SHA256SUMS has no entry for bin/${name}`);
+    const bytes = readBuiltFile(buildOut, name);
+    const got = createHash("sha256").update(bytes).digest("hex");
+    if (got !== want)
+      throw new Error(
+        `${name} built as sha256 ${got}, but hooks/SHA256SUMS records ${want}`,
+      );
+    const path = `hooks/bin/${name}`;
+    const oid = blobs.get(path);
+    if (oid !== undefined) {
+      committedBatch ??= readBatch(trackedOids);
+      const entry = (await committedBatch)?.[trackedIndexByName.get(name)!];
+      const committed = entry?.ok ? entry.data : await readBlob(oid);
+      if (!bytes.equals(committed))
+        throw new Error(
+          `${name} built from hooks/go does not match the committed ${path}`,
+        );
+    }
+    runtimes.set(name, bytes);
+    digests.set(name, got);
+  }
+  return { runtimes, digests };
 }
 
 // Writes the six verified runtimes to out and returns the launcher for the installable archive.
@@ -231,43 +288,13 @@ async function buildInto(
   }
 
   const manifest = readHookManifest(manifestPath);
-  const runtimes = new Map<string, Buffer>();
-  const digests = new Map<string, string>();
-  const trackedChecks: {
-    name: string;
-    path: string;
-    oid: string;
-    bytes: Buffer;
-  }[] = [];
-  for (const name of HOOK_BINARIES) {
-    const want = manifest.get(`bin/${name}`);
-    if (want === undefined)
-      throw new Error(`hooks/SHA256SUMS has no entry for bin/${name}`);
-    const bytes = readBuiltFile(buildOut, name);
-    const got = createHash("sha256").update(bytes).digest("hex");
-    if (got !== want)
-      throw new Error(
-        `${name} built as sha256 ${got}, but hooks/SHA256SUMS records ${want}`,
-      );
-    const path = `hooks/bin/${name}`;
-    const oid = blobs.get(path);
-    if (oid !== undefined) trackedChecks.push({ name, path, oid, bytes });
-    runtimes.set(name, bytes);
-    digests.set(name, got);
-  }
-  if (trackedChecks.length > 0) {
-    const committed = await readBlobsOrFallback(
-      repo,
-      trackedChecks.map((check) => check.oid),
-      env,
-    );
-    for (const [index, { name, path, bytes }] of trackedChecks.entries()) {
-      if (!bytes.equals(committed[index]!))
-        throw new Error(
-          `${name} built from hooks/go does not match the committed ${path}`,
-        );
-    }
-  }
+  const { runtimes, digests } = await verifyBuiltRuntimes(
+    buildOut,
+    manifest,
+    blobs,
+    (oids) => readBlobsBatch(repo, oids, env),
+    (oid) => gitBuffer(repo, ["cat-file", "blob", oid], { env }),
+  );
   const rebuilt = readBuiltFile(buildOut, LAUNCHER_PATH);
   if (launcherReference !== undefined && !rebuilt.equals(launcherReference))
     throw new Error(

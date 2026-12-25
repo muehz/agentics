@@ -28,7 +28,7 @@ import {
 } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, type Readable } from "node:stream";
 import { run as runTests } from "node:test";
 import * as testReporters from "node:test/reporters";
 import type {
@@ -407,6 +407,76 @@ function createBuiltinReporter(name: ReporterName) {
   return testReporters.junit;
 }
 
+export interface ReporterTarget {
+  readonly reporter: Parameters<PassThrough["compose"]>[0];
+  readonly onChunk: (chunk: string | Uint8Array) => void | Promise<void>;
+  readonly highWaterMark?: number;
+}
+
+export async function writeStream(
+  dest: NodeJS.WriteStream,
+  chunk: string | Uint8Array,
+): Promise<void> {
+  if (!dest.write(chunk)) await once(dest, "drain");
+}
+
+/**
+ * Fans out a `node:test` event stream to every reporter through piped `PassThrough` taps so delivery pauses whenever
+ * any blocked tap applies backpressure. Returns whether any non-todo test failure or stream error occurred.
+ */
+export async function fanOutTestStream(
+  stream: Readable,
+  targets: readonly ReporterTarget[],
+  onStreamError: (error: Error) => void = (error) => {
+    console.error(error.message);
+  },
+): Promise<boolean> {
+  const taps: PassThrough[] = [];
+  const consumers: Promise<void>[] = [];
+  for (const target of targets) {
+    const tap = new PassThrough({
+      objectMode: true,
+      ...(target.highWaterMark !== undefined
+        ? { highWaterMark: target.highWaterMark }
+        : {}),
+    });
+    taps.push(tap);
+    const composed = tap.compose(target.reporter);
+    consumers.push(
+      (async () => {
+        try {
+          for await (const chunk of composed) {
+            await target.onChunk(chunk as string | Uint8Array);
+          }
+        } finally {
+          stream.unpipe(tap);
+        }
+      })(),
+    );
+  }
+
+  let failed = false;
+  stream.on("error", (error: Error) => {
+    failed = true;
+    onStreamError(error);
+    for (const tap of taps) {
+      stream.unpipe(tap);
+      if (!tap.writableEnded && !tap.destroyed) tap.end();
+    }
+  });
+  stream.on("data", (event: { type?: string; data?: { todo?: unknown } }) => {
+    if (event.type === "test:fail" && !event.data?.todo) failed = true;
+  });
+  for (const tap of taps) stream.pipe(tap);
+
+  const settled = await Promise.allSettled(consumers);
+  const rejected = settled.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (rejected !== undefined) throw rejected.reason;
+  return failed;
+}
+
 // Uses node:test run() directly because the `node --test` CLI sorts positional
 // file arguments alphabetically before scheduling, defeating long-tail ordering.
 async function runNodeTest(
@@ -427,6 +497,13 @@ async function runNodeTest(
     coveragePath?: string;
   },
 ): Promise<{ exitCode: number; summary?: TestSummary }> {
+  const profileReporter = profile
+    ? (await import("../evals/scripts/profile-reporter.ts")).default
+    : undefined;
+  const summaryReporter = collectSummary
+    ? (await import("../evals/scripts/summary-reporter.ts")).default
+    : undefined;
+
   const normalizedFiles = files.map((file) => path.normalize(file));
   const stream = runTests({
     files: normalizedFiles.length > 0 ? normalizedFiles : undefined,
@@ -437,71 +514,38 @@ async function runNodeTest(
     env,
   });
 
-  const taps: PassThrough[] = [];
-  const consumers: Promise<void>[] = [];
-  const addConsumer = (
-    reporter: Parameters<PassThrough["compose"]>[0],
-    onChunk: (chunk: string | Uint8Array) => void | Promise<void>,
-  ) => {
-    const tap = new PassThrough({ objectMode: true });
-    taps.push(tap);
-    const composed = tap.compose(reporter);
-    consumers.push(
-      (async () => {
-        for await (const chunk of composed) {
-          await onChunk(chunk as string | Uint8Array);
-        }
-      })(),
-    );
-  };
-  const writeStream = async (
-    dest: NodeJS.WriteStream,
-    chunk: string | Uint8Array,
-  ) => {
-    if (!dest.write(chunk)) await once(dest, "drain");
-  };
-
-  addConsumer(createBuiltinReporter(reporterName), (chunk) =>
-    writeStream(process.stdout, chunk),
-  );
-
-  if (profile) {
-    const { default: profileReporter } =
-      await import("../evals/scripts/profile-reporter.ts");
-    addConsumer(profileReporter, (chunk) => writeStream(process.stderr, chunk));
-  }
-
-  const summaryChunks: string[] = [];
-  if (collectSummary) {
-    const { default: summaryReporter } =
-      await import("../evals/scripts/summary-reporter.ts");
-    addConsumer(summaryReporter, (chunk) => {
-      summaryChunks.push(String(chunk));
+  const targets: ReporterTarget[] = [
+    {
+      reporter: createBuiltinReporter(reporterName),
+      onChunk: (chunk) => writeStream(process.stdout, chunk),
+    },
+  ];
+  if (profileReporter !== undefined) {
+    targets.push({
+      reporter: profileReporter,
+      onChunk: (chunk) => writeStream(process.stderr, chunk),
     });
   }
-
+  const summaryChunks: string[] = [];
+  if (summaryReporter !== undefined) {
+    targets.push({
+      reporter: summaryReporter,
+      onChunk: (chunk) => {
+        summaryChunks.push(String(chunk));
+      },
+    });
+  }
   const lcovChunks: string[] = [];
   if (coveragePath !== undefined) {
-    addConsumer(new testReporters.lcov(), (chunk) => {
-      lcovChunks.push(String(chunk));
+    targets.push({
+      reporter: new testReporters.lcov(),
+      onChunk: (chunk) => {
+        lcovChunks.push(String(chunk));
+      },
     });
   }
 
-  let failed = false;
-  stream.on("data", (event: { type?: string; data?: { todo?: unknown } }) => {
-    if (event.type === "test:fail" && !event.data?.todo) failed = true;
-    for (const tap of taps) tap.write(event);
-  });
-  stream.on("error", (error: Error) => {
-    failed = true;
-    console.error(error.message);
-    for (const tap of taps) tap.end();
-  });
-  stream.on("end", () => {
-    for (const tap of taps) tap.end();
-  });
-
-  await Promise.all(consumers);
+  const failed = await fanOutTestStream(stream, targets);
 
   if (coveragePath !== undefined && lcovChunks.length > 0) {
     writeFileSync(coveragePath, lcovChunks.join(""));
