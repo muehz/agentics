@@ -509,25 +509,25 @@ polish. Assertion coverage alone cannot establish quality. These instructions le
 ### Sub-scenario chunking
 
 When a `## <scenario>` heading contains strictly more than `--sub-scenario-chunk-size` unfenced `###` sub-scenarios
-(default `4`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares no `Artifacts:` captures,
+(default `1`, or `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE`; `0` disables chunking) and declares no `Artifacts:` captures,
 `run` and `cycle` split the heading into contiguous chunks of at most that many `###` sub-scenarios at execution time
-while leaving the retained packet directory, `cycle.json`, and `configurations.json` untouched. Headings with
-`<= chunkSize` sub-scenarios, zero `###` sub-scenarios, or any `Artifacts:` declaration continue to run single-shot.
+while leaving the retained packet directory, `cycle.json`, and `configurations.json` untouched. Headings with no more
+sub-scenarios than the chunk size (at the default, zero or one) or any `Artifacts:` declaration run single-shot.
 
 Each chunk stages an isolated private copy of the frozen packet whose sliced bank preserves the bank preamble (before
 the first `## `), any shared category lead text (with any lead `Assertions:` retained only in chunk 1), and that chunk's
 `###` sub-scenarios, and whose `prompt.md` preserves the original 1-based `s<k>` sub-scenario indices (for example,
-chunk 2 lists `s5..s8` rather than renumbering to `s1..s4`). Chunks run in parallel within the per-provider concurrency
-limit (`--scenario-concurrency` / `AGENTICS_EVAL_SCENARIO_CONCURRENCY`), storing per-chunk subject, reader, grader, and
-scorecard evidence under `<scenario>/chunks/chunk-XX/`. Each chunk starts its own fresh `--timeout` budget once it
-begins executing (after acquiring a provider slot when slot-limited) and checks that deadline through per-chunk
-scorecard publication handoff, so queued multi-wave chunks do not expire on a shared scenario clock while an over-budget
-chunk still fails before publishing its chunk scorecard. Once all chunks pass, the engine aggregates them into the
-canonical `<scenario>/<provider>.scorecard.json` (merging assertions in exact original bank inventory order with strict
-1:1 parity, computing assertion-weighted — or sub-scenario-weighted when no inventory exists — integer `0..5` rubric
-scores, merging `evidence`, `highest_risk`, `top_fix`, `claims`, and `bank_feedback` with chunk provenance, deriving
-`recommendation` conservatively, summing `duration_ms`, and unioning served reader receipts into
-`<scenario>/<provider>.reader-receipts.json`).
+chunk 2 lists `s2` by default, or `s5..s8` at a chunk size of `4`, rather than renumbering from `s1`). Chunks run in
+parallel within the per-provider concurrency limit (`--scenario-concurrency` / `AGENTICS_EVAL_SCENARIO_CONCURRENCY`),
+storing per-chunk subject, reader, grader, and scorecard evidence under `<scenario>/chunks/chunk-XX/`. Each chunk starts
+its own fresh `--timeout` budget once it begins executing (after acquiring a provider slot when slot-limited) and checks
+that deadline through per-chunk scorecard publication handoff, so queued multi-wave chunks do not expire on a shared
+scenario clock while an over-budget chunk still fails before publishing its chunk scorecard. Once all chunks pass, the
+engine aggregates them into the canonical `<scenario>/<provider>.scorecard.json` (merging assertions in exact original
+bank inventory order with strict 1:1 parity, computing assertion-weighted — or sub-scenario-weighted when no inventory
+exists — integer `0..5` rubric scores, merging `evidence`, `highest_risk`, `top_fix`, `claims`, and `bank_feedback` with
+chunk provenance, deriving `recommendation` conservatively, summing `duration_ms`, and unioning served reader receipts
+into `<scenario>/<provider>.reader-receipts.json`).
 
 The engine checks cancellation and the active deadline before handing a validated grade to the publisher (per-lane on
 non-chunked runs; per-chunk at chunk scorecard publication handoff on chunked scenarios, with final aggregate scorecard

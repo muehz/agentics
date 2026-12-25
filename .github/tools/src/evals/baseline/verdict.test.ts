@@ -864,6 +864,8 @@ async function cycleVerdict(mode: string): Promise<Uint8Array> {
         baselineSet: false,
         ref: "",
         outputDefaulted: false,
+        // The goldens hold single-shot diagnostics, which name no chunk.
+        subScenarioChunkSize: 0,
       },
       cycleDependencies({ cleanupTimeout: 0n, env }),
       env,

@@ -36,6 +36,7 @@ import { fakeIo } from "../testing/fake-io.ts";
 import { runCycleVerb, type CycleVerbDependencies } from "./cycle.ts";
 import {
   attemptCalls,
+  bankChunks,
   cycleInMode,
   fixtureBox,
   forgeBudgetMs,
@@ -101,16 +102,16 @@ test(
   "assertion ids outside the bank are a grader failure",
   { ...slow, timeout: forgeBudgetMs + 300_000 },
   async () => {
-    const { code, got, records } = await cycleInMode(
+    const { code, got, records, root } = await cycleInMode(
       "bad-assertions",
       "forge",
       forgeBudgetMs,
     );
     assert.equal(code, 1, got.stdoutText + got.stderrText);
     // Grader retries assertion-ID mismatches up to 2 times (3 grader attempts
-    // total); forge's `edge` heading has 7 ### sub-scenarios (2 chunks).
+    // total) in each chunk that is graded before a failed sibling cancels it.
     const attempts = attemptCalls(records, true, {
-      expectedChunks: { edge: 2 },
+      expectedChunks: bankChunks(root),
       graderAttempts: 3,
       allowAbortedChunks: true,
     });

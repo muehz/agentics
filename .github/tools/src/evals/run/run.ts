@@ -230,7 +230,7 @@ export interface Selection extends OutputSelection {
   /**
    * Maximum `###` sub-scenarios per chunk for large headings without
    * `Artifacts:` declarations (`0` disables chunking; omitted reads
-   * `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE` from `env` or defaults to 4).
+   * `AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE` from `env` or defaults to 1).
    */
   subScenarioChunkSize?: number;
   /** Maximum concurrent sub-scenario chunks within this lane when no cycle slot acquirer is supplied. */

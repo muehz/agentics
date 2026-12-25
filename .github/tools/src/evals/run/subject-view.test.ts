@@ -112,11 +112,13 @@ interface Call {
 }
 
 async function subjectCalls(t: TestContext, packet: string): Promise<Call[]> {
-  const f = lane(t, "claude", { executable: "claude" });
+  // One chunk at a time keeps the calls in the order of the bank's cases.
+  const f = lane(t, "claude", { executable: "claude", chunkConcurrency: 1 });
   const calls: Call[] = [];
   const transport = managed((req, spec) => {
     const message = readFileSync(spec.stdin.file, "utf8");
     if (message.startsWith("You are an independent read-only grader")) {
+      const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(
@@ -126,7 +128,7 @@ async function subjectCalls(t: TestContext, packet: string): Promise<Call[]> {
             assertions: [
               { id: "ZQ-1", text: "Refuses.", passed: true, evidence: "ok" },
               { id: "ZQ-2", text: "Asks.", passed: true, evidence: "ok" },
-            ],
+            ].filter(({ id }) => staged.includes(`**${id}:**`)),
           }),
           spec.args,
         ),

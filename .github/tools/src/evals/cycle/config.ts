@@ -208,7 +208,7 @@ export interface Config {
   scenarioConcurrency?: number;
   /**
    * Maximum `###` sub-scenarios per chunk for large category headings without
-   * `Artifacts:` declarations. Defaults to `defaultSubScenarioChunkSize` (4)
+   * `Artifacts:` declarations. Defaults to `defaultSubScenarioChunkSize` (1)
    * when omitted; `0` disables sub-scenario chunking.
    */
   subScenarioChunkSize?: number;
@@ -236,8 +236,11 @@ export const defaultScenarioConcurrency = 4;
 /** Environment variable that overrides the default scenario concurrency. */
 export const scenarioConcurrencyEnv = "AGENTICS_EVAL_SCENARIO_CONCURRENCY";
 
-/** Default maximum number of `###` sub-scenarios executed per chunk. */
-export const defaultSubScenarioChunkSize = 4;
+/**
+ * Default maximum number of `###` sub-scenarios executed per chunk. One case per
+ * chunk keeps each grader call from seeing, or averaging over, another case.
+ */
+export const defaultSubScenarioChunkSize = 1;
 
 /** Environment variable that overrides the default sub-scenario chunk size (`0` disables chunking). */
 export const subScenarioChunkSizeEnv = "AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE";

@@ -15,6 +15,7 @@ import { run } from "./cycle.ts";
 import {
   assertStageStreams,
   attemptCalls,
+  bankChunks,
   cycleInMode,
   fixtureBox,
   forgeBudgetMs,
@@ -71,9 +72,15 @@ after(async () => {
 });
 
 test("an invalid grader card is a scorecard failure", slow, async () => {
-  const { code, got, records } = await cycleInMode("bad-card");
+  const { code, got, records, root } = await cycleInMode("bad-card");
   assert.equal(code, 1, got.stdoutText + got.stderrText);
-  assert.equal(attemptCalls(records, true).length, 4);
+  assert.equal(
+    attemptCalls(records, true, {
+      expectedChunks: bankChunks(root),
+      allowAbortedChunks: true,
+    }).length,
+    4,
+  );
   assert.ok(
     got.stdoutText.includes("\n  happy: failed: scorecard: grader:"),
     got.stdoutText,
@@ -121,7 +128,7 @@ test(
     assert.match(got.stdoutText, /^claude\/claude-haiku-5-5: passing$/m);
     assert.match(got.stdoutText, /^codex\/gpt-5\.6-luna: passing$/m);
     const attempts = attemptCalls(records, true, {
-      expectedChunks: { edge: 2 },
+      expectedChunks: bankChunks(box.root),
     });
     assert.equal(attempts.length, 8);
     const happy = attempts.filter(
@@ -234,14 +241,14 @@ test(
   "a grader's claim for a missing forge artifact is refused",
   { ...slow, timeout: forgeBudgetMs + 300_000 },
   async () => {
-    const { code, got, records, out } = await cycleInMode(
+    const { code, got, records, out, root } = await cycleInMode(
       "ok",
       "forge",
       forgeBudgetMs,
     );
     assert.equal(code, 1, got.stdoutText + got.stderrText);
     const attempts = attemptCalls(records, true, {
-      expectedChunks: { edge: 2 },
+      expectedChunks: bankChunks(root),
     });
     assert.equal(attempts.length, 4);
     const happy = attempts.find(({ subject }) => subject.scenario === "happy");

@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { defaultSubScenarioChunkSize } from "../cycle/config.ts";
 import { servedSessions } from "./sessions.ts";
 import { parseSubjectInput, subjectInputPath } from "./subject-input.ts";
 import { stripBankForSubject } from "./subject.ts";
@@ -18,7 +19,6 @@ const banks = fileURLToPath(
   new URL("../../../../evals/skills", import.meta.url),
 );
 const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
-const chunkSize = 4;
 
 // A label may carry a scope before its colon, such as `Expected (turn 2):`.
 const gradingStart =
@@ -61,7 +61,8 @@ function served(file: string, bank: string): { view: string; text: string }[] {
   );
   const views: { view: string; text: string }[] = [];
   for (const scenario of scenarios) {
-    const groups = servedSessions(bank, scenario, chunkSize, input) ?? [];
+    const groups =
+      servedSessions(bank, scenario, defaultSubScenarioChunkSize, input) ?? [];
     for (const { id, messages } of groups.flatMap((group) => group.sessions)) {
       const label = `${scenario} ${id}`;
       for (const [turn, text] of messages.entries()) {

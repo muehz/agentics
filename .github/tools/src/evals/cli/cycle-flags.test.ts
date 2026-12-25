@@ -598,9 +598,9 @@ test("negative: invalid --scenarios values are refused", () => {
   );
 });
 
-test("sub-scenario chunk size defaults to 4, reads AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE, accepts 0 to disable, and lets the flag win", () => {
+test("sub-scenario chunk size defaults to 1, reads AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE, accepts 0 to disable, and lets the flag win", () => {
   const argv = withRepo("--skill", "x", "--claude", "m");
-  assert.equal(parse(argv).subScenarioChunkSize, 4);
+  assert.equal(parse(argv).subScenarioChunkSize, 1);
   assert.equal(parse(argv).subScenarioChunkSizeSet, undefined);
   assert.equal(
     parse(argv, "evals cycle", {
@@ -631,7 +631,7 @@ test("sub-scenario chunk size defaults to 4, reads AGENTICS_EVAL_SUB_SCENARIO_CH
     parse(argv, "evals cycle", {
       env: { ...env, AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE: "" },
     }).subScenarioChunkSize,
-    4,
+    1,
   );
 });
 

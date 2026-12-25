@@ -33,8 +33,10 @@ import { dispatchExitCode, run } from "./dispatch.ts";
 import {
   assertStageStreams,
   attemptCalls,
+  bankChunks,
   shimCalls,
   slow,
+  stageDirectories,
   withShims,
 } from "./testing/cycle.ts";
 
@@ -703,8 +705,9 @@ test(
     assert.equal(version?.lane, "copilot");
     assert.deepEqual(version?.argv, ["--version"]);
     const asset = "skills/handoff/SKILL.md";
+    const chunks = bankChunks(root);
     assert.deepEqual(
-      attemptCalls(stages, true, { expectedChunks: { edge: 2 } })
+      attemptCalls(stages, true, { expectedChunks: chunks })
         .map(({ subject, grader }) => {
           for (const call of [subject, grader!]) {
             assert.equal(call.lane, "copilot");
@@ -720,12 +723,8 @@ test(
     );
     for (const scenario of defaultScenarios) {
       const results = join(out, "handoff", scenario);
-      if (scenario === "edge") {
-        for (const chunk of ["chunk-01", "chunk-02"])
-          assertStageStreams(join(results, "chunks", chunk), "copilot");
-      } else {
-        assertStageStreams(results, "copilot");
-      }
+      for (const dir of stageDirectories(results, chunks(asset, scenario)))
+        assertStageStreams(dir, "copilot");
       const card = JSON.parse(
         readFileSync(join(results, "copilot.scorecard.json"), "utf8"),
       );

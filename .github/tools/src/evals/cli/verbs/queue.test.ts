@@ -51,7 +51,7 @@ import {
   runQueue,
   type QueueVerbDependencies,
 } from "./queue.ts";
-import { fixtureBox, slow } from "./testing/cycle.ts";
+import { bankChunks, fixtureBox, slow } from "./testing/cycle.ts";
 
 function markReadPages(
   log: string,
@@ -407,6 +407,7 @@ test(
         [["happy", "with_skill", "claude", "process"]],
       ],
     );
+    const chunks = bankChunks(box.root);
     const expected = (
       entry: string,
       attempt: number,
@@ -416,10 +417,14 @@ test(
       defaultScenarios.flatMap((scenario) =>
         (scenario === "happy"
           ? happyStages
-          : scenario === "edge"
-            ? // handoff's edge heading splits into two chunks, each graded.
-              (["subject", "grader", "grader"] as const)
-            : (["subject", "grader"] as const)
+          : // Each chunk of a chunked heading is graded.
+            [
+              "subject" as const,
+              ...Array.from(
+                { length: chunks(asset, scenario) },
+                () => "grader" as const,
+              ),
+            ]
         ).map((stage) => ({
           entry,
           attempt: "attempt-" + attempt,

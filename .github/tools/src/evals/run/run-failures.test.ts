@@ -1571,7 +1571,9 @@ test("reader lane allows selective partial read of cross-skill reference but fai
 test("negative: a declared scenario whose cases hold no text never launches the subject", async (t) => {
   const declared = (cases: string) => `%% scenario happy\n${cases}`;
   const run = async (input: string) => {
-    const f = lane(t, "codex");
+    // One session group holds both cases, so an empty case can sit beside a
+    // case with text.
+    const f = lane(t, "codex", { subScenarioChunkSize: 0 });
     const packet = sourcePacket(
       f.dir,
       identityPrompt,

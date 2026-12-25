@@ -22,6 +22,8 @@ import type { ScenarioService } from "../../../compare/scenario.ts";
 import type { RawShimRecord } from "../../../compare/shims/records.ts";
 import { ownerUnavailable } from "../../../compare/testing/owner.ts";
 import { canonicalTmpdir } from "../../../compare/testing/tmp.ts";
+import { sliceBankSubScenarios } from "../../../bank/structure.ts";
+import { defaultSubScenarioChunkSize } from "../../../cycle/config.ts";
 import type { ProviderRequest } from "../../../provider/types.ts";
 import { requiredSet } from "../../../reader/coverage.ts";
 import { pagesFor, renderPage } from "../../../reader/paging.ts";
@@ -91,10 +93,36 @@ export function shimCalls(records: Recorded): ShimCall[] {
   return records.flatMap((record) => (record.role === "shim" ? [record] : []));
 }
 
+/** How many chunks an asset's scenario is run and graded in; 1 is single-shot. */
+export type ChunkCount = (asset: string, scenario: string) => number;
+
+/** Counts chunks from the banks of the checkout at `root`, so a bank edit moves the expectation. */
+export function bankChunks(
+  root: string,
+  chunkSize = defaultSubScenarioChunkSize,
+): ChunkCount {
+  return (asset, scenario) => {
+    const skill = asset.split("/")[1]!;
+    const bank = readFileSync(
+      join(root, ".github", "evals", "skills", `${skill}.md`),
+      "latin1",
+    );
+    return sliceBankSubScenarios(bank, scenario, chunkSize)?.length ?? 1;
+  };
+}
+
+/** The directories that hold a scenario's stage streams: its own, or one per chunk. */
+export function stageDirectories(out: string, chunks: number): string[] {
+  if (chunks === 1) return [out];
+  return Array.from({ length: chunks }, (_, i) =>
+    join(out, "chunks", `chunk-${String(i + 1).padStart(2, "0")}`),
+  );
+}
+
 /** Optional expectations for chunked scenarios, multi-turn scenarios, or retried graders. */
 export interface AttemptCallOptions {
-  /** Expected chunk count per scenario (defaults to 1). */
-  expectedChunks?: Readonly<Record<string, number>>;
+  /** Expected chunk count of an asset's scenario (defaults to 1). */
+  expectedChunks?: ChunkCount;
   /** Expected total subject calls per scenario (defaults to >= expectedChunks to allow multi-turn dispatch). */
   expectedSubjects?: Readonly<Record<string, number>>;
   /** Expected grader invocations per subject (defaults to 1). */
@@ -160,8 +188,8 @@ export function attemptCalls(
   }
   const graderAttempts = options.graderAttempts ?? 1;
   return [...attempts].map(([key, calls]) => {
-    const scenario = (JSON.parse(key) as string[])[2]!;
-    const expectedChunks = options.expectedChunks?.[scenario] ?? 1;
+    const [, asset, scenario] = JSON.parse(key) as [string, string, string];
+    const expectedChunks = options.expectedChunks?.(asset, scenario) ?? 1;
     const expectedSubjects = options.expectedSubjects?.[scenario];
     const subjects = calls
       .filter(
@@ -266,7 +294,7 @@ export async function cycleInMode(
       );
     },
   );
-  return { code, got, out, records };
+  return { code, got, out, records, root: box.root };
 }
 
 /**

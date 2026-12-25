@@ -81,10 +81,10 @@ Assertions:
 `;
 
 /** A sandbox holding a run packet; the provider cwd stays small. */
-function packetBox(): { box: Sandbox; packet: string } {
+function packetBox(bankText = bank): { box: Sandbox; packet: string } {
   const box = createSandbox();
   sandboxes.push(box);
-  box.write(".github/evals/skills/demo.md", bank);
+  box.write(".github/evals/skills/demo.md", bankText);
   return {
     box,
     packet: writeRunPacket(box, {
@@ -644,6 +644,7 @@ async function launchInProcess(
   answer: (req: ProviderRequest) => Promise<Answer>,
   extra: string[] = [],
   { box, packet } = packetBox(),
+  extraEnv: NodeJS.ProcessEnv = {},
 ) {
   const stubs = join(box.root, "bin");
   mkdirSync(stubs);
@@ -653,10 +654,11 @@ async function launchInProcess(
       "stub",
       { mode: 0o755 },
     );
-  const env: NodeJS.ProcessEnv =
-    process.platform === "win32"
-      ? { PATH: stubs, PATHEXT: ".EXE" }
-      : { PATH: stubs };
+  const env: NodeJS.ProcessEnv = {
+    ...extraEnv,
+    PATH: stubs,
+    ...(process.platform === "win32" && { PATHEXT: ".EXE" }),
+  };
   const output = join(box.root, "out");
   const requests: ProviderRequest[] = [];
   // The reader results each lane's stdout shows before its answer.
@@ -1420,6 +1422,89 @@ test("negative: evals run refuses malformed --sub-scenario-chunk-size and accept
   );
   assert.ok(!existsSync(join(lookupBox.root, "chunk-bad-out")));
 });
+
+const threeCaseBank = `# demo scenario bank
+
+## happy
+${[1, 2, 3]
+  .map(
+    (n) => `
+### Case number ${n}
+
+\`\`\`text
+Request ${n}.
+\`\`\`
+
+Assertions:
+
+- **D-H0${n}:** Does thing ${n}.
+`,
+  )
+  .join("")}`;
+
+const chunkSizeEnv = "AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE";
+for (const { label, argv, env, graded } of [
+  {
+    label: "one case per grader call by default",
+    argv: [],
+    env: {},
+    graded: [["D-H01"], ["D-H02"], ["D-H03"]],
+  },
+  {
+    label: "every case in one call when the flag is 0, over the environment",
+    argv: ["--sub-scenario-chunk-size", "0"],
+    env: { [chunkSizeEnv]: "2" },
+    graded: [["D-H01", "D-H02", "D-H03"]],
+  },
+  {
+    label: "the environment's cases per call",
+    argv: [],
+    env: { [chunkSizeEnv]: "2" },
+    graded: [["D-H01", "D-H02"], ["D-H03"]],
+  },
+  {
+    label: "the flag's cases per call",
+    argv: ["--sub-scenario-chunk-size", "2"],
+    env: {},
+    graded: [["D-H01", "D-H02"], ["D-H03"]],
+  },
+])
+  test(`evals run grades ${label}`, async () => {
+    const calls: string[][] = [];
+    const ran = await launchInProcess(
+      ["claude"],
+      async (req) => {
+        if (isSubjectReq(req)) return { stdout: vendor(req, subjectOutput) };
+        const staged = readFileSync(
+          join(req.packetDir, "_eval", "bank.md"),
+          "utf8",
+        );
+        const assertions = [...staged.matchAll(/\*\*(D-H\d+):\*\* (.+)/g)].map(
+          ([, id, text]) => ({ id, text, passed: true, evidence: "fixture" }),
+        );
+        calls.push(assertions.map(({ id }) => id!));
+        return {
+          stdout: vendor(
+            req,
+            JSON.stringify({
+              ...JSON.parse(evaluatorCard(req.lane)),
+              assertions,
+            }),
+          ),
+        };
+      },
+      argv,
+      packetBox(threeCaseBank),
+      env,
+    );
+    assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+    // Chunks run in parallel, so their graders finish in any order.
+    assert.deepEqual(calls.sort(), graded);
+    assert.deepEqual(
+      (ran.card("claude").assertions as { id: string }[]).map(({ id }) => id),
+      ["D-H01", "D-H02", "D-H03"],
+    );
+  });
 
 test("evals run routes separate grader models to the grader stage while preserving subject requested_model", async () => {
   // Explicit grader flags override models cleanly.
