@@ -85,7 +85,8 @@ func TestSharedParsesOnceAcrossConcurrentCallers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	shared := NewShared(nil) // nil parent defaults to Background
+	var noParent context.Context // defaults to Background
+	shared := NewShared(noParent)
 	reader := &countingScriptReader{scripts: map[string]string{"/ws/t.sh": "echo ok\n"}}
 
 	const workers = 6
@@ -195,9 +196,10 @@ func TestSharedNoCommandAndNilContextAndPanicPropagation(t *testing.T) {
 		t.Fatalf("no-command call parsed or consulted ctx: %+v calls=%d", got, probe.Calls)
 	}
 
-	// Nil caller context defaults cleanly to Background.
+	// A caller without a context gets Background.
+	var noContext context.Context
 	cmd := commandCall(t, "claude-code", "Bash", "echo ok")
-	got = shared.Inspect(nil, cmd, nil)
+	got = shared.Inspect(noContext, cmd, nil)
 	if len(got.Policy.Invocations) == 0 || !got.Policy.Invocations[0].Inspectable {
 		t.Fatalf("nil ctx inspection failed: %+v", got)
 	}

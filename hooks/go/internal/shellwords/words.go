@@ -1335,10 +1335,6 @@ func lexSegment(segment string, dialect Dialect) lexedSegment {
 	return lexSegmentInto(segment, dialect, false, nil, nil)
 }
 
-func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWords bool) lexedSegment {
-	return lexSegmentInto(segment, dialect, parameterWords, nil, nil)
-}
-
 func isDoubleQuoteEscapable(c byte) bool {
 	return c == '$' || c == '`' || c == '"' || c == '\\' || c == '\n'
 }
