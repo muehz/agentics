@@ -168,6 +168,7 @@ async function fixture(helperExits: boolean, refusal?: Refusal) {
     "powershell-environment.ts",
     "windows-job-ledger.ts",
     "windows-native.ts",
+    "windows-native-launcher.ts",
   ])
     source = source.replace(
       `from "./${file}"`,

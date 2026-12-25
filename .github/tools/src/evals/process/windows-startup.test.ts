@@ -18,6 +18,7 @@ import {
 import type { ManagedChild, PlatformAdapter } from "./types.ts";
 import { createWindowsAdapter } from "./windows.ts";
 import { loadWindowsNative } from "./windows-native.ts";
+import { resolveWindowsManagedLauncher } from "./windows-native-launcher.ts";
 
 interface Frame {
   phase: string;
@@ -493,6 +494,20 @@ test(
     const imageName = kernel32.func(
       "int32_t QueryFullProcessImageNameW(uint64_t, uint32_t, void *, _Inout_ uint32_t *)",
     );
+    const resolvedLauncher = resolveWindowsManagedLauncher(systemRoot, {
+      SYSTEMROOT: systemRoot,
+      TEMP: tmpdir(),
+      TMP: tmpdir(),
+    });
+    const expectedLauncherImage = resolvedLauncher
+      ? basename(resolvedLauncher).toLowerCase()
+      : "powershell.exe";
+    if (resolvedLauncher) {
+      assert.match(
+        expectedLauncherImage,
+        /^agentics-managed-launcher-[0-9a-f]{16}\.exe$/,
+      );
+    }
     try {
       for (const code of [17, 125, 17, 125, 17, 125, 17, 125, 17, 125]) {
         let job: bigint | undefined;
@@ -552,7 +567,7 @@ test(
           assert.ok(child.launcherPid && child.targetPid);
           assert.equal(
             members.get(BigInt(child.launcherPid)),
-            "powershell.exe",
+            expectedLauncherImage,
           );
           assert.equal(
             members.get(BigInt(child.targetPid)),
