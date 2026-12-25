@@ -3,6 +3,7 @@ package flow
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -425,5 +426,62 @@ func TestEverydayConfigurationStaysNative(t *testing.T) {
 		if got := inspectGitConfig([]byte(body)); got != (gitConfigFacts{plainDiscovery: true, plainRefs: true}) {
 			t.Errorf("inspectGitConfig(%q) = %+v, want a plain configuration", body, got)
 		}
+	}
+}
+
+// setGitEnviron sets the variables that name the configuration files Git reads,
+// and unsets each of them that vars leaves out.
+func setGitEnviron(t *testing.T, vars map[string]string) {
+	t.Helper()
+	for _, name := range []string{"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL", "HOME", "XDG_CONFIG_HOME", "HOMEDRIVE", "HOMEPATH", "USERPROFILE", "APPDATA"} {
+		t.Setenv(name, vars[name])
+		if _, set := vars[name]; !set {
+			if err := os.Unsetenv(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// Git runs in the directory of the view and not in that of the process, and it
+// looks for the user's configuration in more than one place.
+func TestConfigFilesAreTheOnesGitReads(t *testing.T) {
+	const local = "[agentics]\n\tflowStorage = local\n"
+	repo := newRepo(t)
+	process, home, other := t.TempDir(), t.TempDir(), t.TempDir()
+	// Every relative path below names a harmless file for the process and the
+	// setting for Git.
+	for _, name := range []string{"gitconfig", "relative/.gitconfig", "relative/git/config"} {
+		writeFile(t, process, name, "")
+		writeFile(t, repo, name, local)
+	}
+	writeFile(t, other, "Git/config", local)
+	writeFile(t, other, ".gitconfig", local)
+	t.Chdir(process)
+	for _, c := range []struct {
+		name    string
+		windows bool
+		vars    map[string]string
+	}{
+		{"global", false, map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "gitconfig"}},
+		{"system", false, map[string]string{"GIT_CONFIG_SYSTEM": "gitconfig", "HOME": home}},
+		{"home", false, map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "HOME": "relative"}},
+		{"xdg", false, map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "HOME": home, "XDG_CONFIG_HOME": "relative"}},
+		{"application-data", true, map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "HOME": home, "APPDATA": other}},
+		{"home-drive-names-no-directory", true, map[string]string{"GIT_CONFIG_NOSYSTEM": "1", "HOMEDRIVE": filepath.VolumeName(home), "HOMEPATH": `\missing\home`, "USERPROFILE": other}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.windows && runtime.GOOS != "windows" {
+				t.Skip("Git looks there only on Windows")
+			}
+			setGitEnviron(t, c.vars)
+			a := wantGitAnswers(t, repo)
+			if c.windows && a.storage != storageLocal {
+				t.Skip("this version of Git does not look there")
+			}
+			if a.storage != storageLocal {
+				t.Errorf("Git reads the storage setting %q, so the case proves nothing", a.storage)
+			}
+		})
 	}
 }

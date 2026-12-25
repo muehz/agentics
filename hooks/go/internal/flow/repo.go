@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -305,6 +306,11 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 	}
 	safeDiscovery = true
 	scanFile := func(path string, mustExist bool) bool {
+		// Git reads a relative path below the directory it runs in, not below
+		// that of this process.
+		if !filepath.IsAbs(path) {
+			return false
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && !mustExist {
@@ -357,19 +363,26 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 			}
 		}
 	} else {
-		home := gitHomeDir(getenv)
-		if home == "" {
+		homes := gitHomeDirs(getenv)
+		if len(homes) == 0 {
 			return false, true, false
 		}
-		xdg := getenv("XDG_CONFIG_HOME")
-		if xdg == "" {
-			xdg = filepath.Join(home, ".config")
+		// One file too many costs a call to Git at most, so every place Git may
+		// choose between is read.
+		var paths []string
+		for _, home := range homes {
+			paths = append(paths, filepath.Join(home, ".config", "git", "config"), filepath.Join(home, ".gitconfig"))
 		}
-		if !scanFile(filepath.Join(xdg, "git", "config"), false) {
-			return false, true, false
+		if xdg := getenv("XDG_CONFIG_HOME"); xdg != "" {
+			paths = append(paths, filepath.Join(xdg, "git", "config"))
 		}
-		if !scanFile(filepath.Join(home, ".gitconfig"), false) {
-			return false, true, false
+		if data := getenv("APPDATA"); data != "" && runtime.GOOS == "windows" {
+			paths = append(paths, filepath.Join(data, "Git", "config"))
+		}
+		for _, path := range paths {
+			if !scanFile(path, false) {
+				return false, true, false
+			}
 		}
 	}
 	return safeDiscovery, hasStorage, true
@@ -423,17 +436,24 @@ func systemGitConfigPaths(gitBin string, getenv func(string) string) ([]configCa
 	return nil, false
 }
 
-func gitHomeDir(getenv func(string) string) string {
-	if h := getenv("HOME"); h != "" {
-		return h
-	}
-	if runtime.GOOS == "windows" {
-		if d, p := getenv("HOMEDRIVE"), getenv("HOMEPATH"); d != "" && p != "" {
-			return d + p
+// gitHomeDirs returns the directories Git may take for the user's home: HOME,
+// and on Windows, where Git looks further only when HOME is unset, the home
+// drive's directory if it exists, else the user profile.
+func gitHomeDirs(getenv func(string) string) []string {
+	if home := getenv("HOME"); home != "" || runtime.GOOS != "windows" {
+		if home == "" {
+			return nil
 		}
-		return getenv("USERPROFILE")
+		return []string{home}
 	}
-	return ""
+	var homes []string
+	if drive, path := getenv("HOMEDRIVE"), getenv("HOMEPATH"); drive != "" && path != "" {
+		homes = append(homes, drive+path)
+	}
+	if profile := getenv("USERPROFILE"); profile != "" && !slices.Contains(homes, profile) {
+		homes = append(homes, profile)
+	}
+	return homes
 }
 
 // gitConfigFacts is what a configuration file leaves open. The zero value is
