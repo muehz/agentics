@@ -233,14 +233,28 @@ come from the bank's [declared subject input](#declared-subject-input), or are [
 the bank by removing the bank preamble, grading sections and assertion IDs. The category description and lead label,
 case headings, case numbers and other cases are never sent.
 
-The first message has three parts: an opening that names the target skill file to read, lists the installed skills, says
-that a `<context>` block holds facts to work from and states what the session may do (reply only, create the declared
-output files, or work in the staged repository); a `---` line; and the case's first user turn, with any fixture text
+The first message has three parts: an opening; a `---` line; and the case's first user turn, with any fixture text
 around it in a `<context>` block, minus a leading `Fixture facts:` or `Shared fixture:` label. It does not include
 `prompt.md`. The session's working directory holds the evaluated `skills/` guidance and nothing else from the packet, so
 there is no bank, rubric or prompt for the subject or its packet reader to open. A `without_skill` session has an empty
-directory and an opening without a skill line. The full bank and rubric remain frozen in memory for the grader, and the
-retained packet on disk stays unchanged.
+directory. The full bank and rubric remain frozen in memory for the grader, and the retained packet on disk stays
+unchanged.
+
+The opening names the target skill file to read, lists the installed skills, says that a `<context>` block holds facts
+to work from and states what the session may do (reply only, create the declared output files, or work in the staged
+repository). It adds only what the session's mode calls for:
+
+| Paragraph                                                                                                                                                                          | Sent when                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A typed `/agentics:<name>` command works on any turn and keeps the skill it names. A command quoted in context or carried by a forward is not typed, and forwarded work continues. | The session has a target skill.                                                        |
+| The conversation's facts win over the working directory's git state, path and date. Files the session is told are there, or told to create, are still in the working directory.    | The session is reply-only or creates declared files.                                   |
+| A forward or hand-off to another skill is announced in the reply, with the skill's own exceptions.                                                                                 | Both of the above.                                                                     |
+| Where the skill calls for a subagent, the reply holds the dispatch preview, the exact prompts and the steps that follow, unless the conversation rules subagents out.              | Both of the above, and the session has no [dispatch stand-in](#the-dispatch-stand-in). |
+| The stand-in's `Agent` and `ScheduleWakeup` tools are available.                                                                                                                   | The session has the dispatch stand-in.                                                 |
+
+A `without_skill` opening has no skill line and none of the paragraphs that need a target skill. A session in a staged
+repository or container gets neither the precedence paragraph nor the two after it, because its repository is the
+project. The opening is sent once: later turns rely on it.
 
 Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
 has answered the previous one, and carry only that turn's text and fixtures. The engine resumes the session with the
