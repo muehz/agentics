@@ -184,6 +184,26 @@ func TestCleanBoundStatusAndAuditSkipPatchID(t *testing.T) {
 	}
 }
 
+// The unassigned state file keeps the rows of every small fix, so an audit that
+// diffed the commit of each would cost more with every fix the repository had.
+func TestSmallFixAuditReadsNoOtherBranchesCommits(t *testing.T) {
+	repo, base := smallFixRepo(t, "fix/a")
+	git(t, repo, "switch", "-q", "-c", "fix/b", "main")
+	logSkip(t, repo, "fix/b", base)
+	for i := range 3 {
+		other := commitFile(t, repo, fmt.Sprintf("src/b%d.txt", i), fmt.Sprintf("b%d\n", i), fmt.Sprintf("fix b%d", i))
+		logOK(t, repo, unassignedFolder, "execute", "commit", "user", "ok", "user commit", "auto:"+other, "gate go")
+	}
+	git(t, repo, "switch", "-q", "fix/a")
+	logVerifyFix(t, repo, "ok", commitFile(t, repo, "src/a.txt", "a\n", "fix a"))
+
+	c := countCost(t)
+	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	if c.gitStarts["show"] != 0 {
+		t.Errorf("the audit of fix/a diffed the commits of fix/b: %v", c.gitStarts)
+	}
+}
+
 func TestBatchPatchIDsOfMultipleAndMissingFallback(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
@@ -200,11 +220,43 @@ func TestBatchPatchIDsOfMultipleAndMissingFallback(t *testing.T) {
 			t.Errorf("batchPatchIDsOf[%s] = %q, want %q", sha, got[sha], want)
 		}
 	}
-	// Missing SHA triggers per-SHA fallback without losing valid SHAs.
+	// A missing SHA loses no valid one.
 	missing := "0000000000000000000000000000000000000001"
 	mixed := batchPatchIDsOf(repo, []string{shas[0], missing, shas[2]})
 	if mixed[shas[0]] != got[shas[0]] || mixed[shas[2]] != got[shas[2]] || mixed[missing] != "" {
 		t.Errorf("mixed batchPatchIDsOf = %v", mixed)
+	}
+}
+
+// Windows refuses a command line of 32,767 characters, which some 800 SHA-1
+// names fill, and a branch rebased since its rows were written names commits
+// this clone no longer has. Neither may start Git once per commit.
+func TestBatchPatchIDsOfALongHistory(t *testing.T) {
+	repo := newRepo(t)
+	const commits = 900
+	var stream strings.Builder
+	for i := range commits {
+		fmt.Fprintf(&stream, "commit refs/heads/long\ncommitter t <t@example.com> %d +0000\ndata 1\nc\nM 100644 inline f\ndata %d\n%d\n", 1790000000+i, len(strconv.Itoa(i)), i)
+	}
+	if _, err := gitBytes(repo, []byte(stream.String()), "fast-import", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	shas := strings.Fields(gitOut(t, repo, "rev-list", "refs/heads/long"))
+	if len(shas) != commits {
+		t.Fatalf("%d commits, want %d", len(shas), commits)
+	}
+	missing := strings.Repeat("0", 39) + "1"
+	c := countCost(t)
+	got := batchPatchIDsOf(repo, append([]string{missing}, shas...))
+	ids := map[string]bool{}
+	for _, sha := range shas {
+		ids[got[sha]] = true
+	}
+	if len(ids) != commits || ids[""] || got[missing] != "" {
+		t.Errorf("%d patch-ids for %d commits, one empty: %v, missing commit: %q", len(ids), commits, ids[""], got[missing])
+	}
+	if starts := c.gitStarts["show"]; starts < 2 || starts > 10 {
+		t.Errorf("%d commits started git show %d times, want a few bounded batches", commits, starts)
 	}
 }
 
@@ -282,6 +334,127 @@ func TestSinglePassGitLogAndInspectCommitEdgeCases(t *testing.T) {
 			t.Errorf("inspectCommit(%q) unexpectedly succeeded", bad)
 		}
 	}
+}
+
+// A user's diff and log settings shape what git log prints. They must change
+// neither the commit nor the paths that commit evidence is checked against.
+func TestInspectCommitIgnoresDiffSettings(t *testing.T) {
+	repo := newRepo(t)
+	writeFile(t, repo, "sub/a.txt", "a\n")
+	commitAll(t, repo, "add")
+	git(t, repo, "mv", "sub/a.txt", "sub/b.txt")
+	// A gitlink stands for a submodule without needing a second repository.
+	git(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+gitOut(t, repo, "rev-parse", "HEAD")+",sub/module")
+	writeFile(t, repo, "outside.txt", "o\n")
+	git(t, repo, "add", "outside.txt")
+	git(t, repo, "commit", "-q", "-m", "change")
+	head := gitOut(t, repo, "rev-parse", "HEAD")
+	want := []string{"outside.txt", "sub/a.txt", "sub/b.txt", "sub/module"}
+	for _, setting := range []string{"", "diff.relative=true", "diff.ignoreSubmodules=all", "diff.renames=copies", "diff.noprefix=true",
+		"diff.external=false", "log.showSignature=true", "log.follow=true", "log.diffMerges=separate", "format.pretty=oneline", "core.quotePath=true"} {
+		t.Run(setting, func(t *testing.T) {
+			if key, value, ok := strings.Cut(setting, "="); ok {
+				git(t, repo, "config", key, value)
+				defer git(t, repo, "config", "--unset", key)
+			}
+			sha, merge, paths, ok := inspectCommit(filepath.Join(repo, "sub"), "HEAD")
+			if !ok || sha != head || merge || !slices.Equal(paths, want) {
+				t.Errorf("inspectCommit = %q, %v, %q, %v; want %q, false, %q, true", sha, merge, paths, ok, head, want)
+			}
+		})
+	}
+}
+
+// A commit that changes only the work folder is no evidence of a task, from
+// whatever directory the row is logged.
+func TestLogAutoRefusesAnArtifactCommitUnderRelativeDiffs(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "config", "diff.relative", "true")
+	writeFile(t, repo, folderX+"/brief.md", "# Brief\n")
+	commitAll(t, repo, "brief")
+	res := runFlow(t, filepath.Join(repo, "docs"), nil, "log", "execute", "verify", "task-1", "ok", "green", "auto", "execute go", "--folder", folderX)
+	if res.code != 2 {
+		t.Errorf("log: exit %d, want 2 for a commit of the work folder alone\n%s", res.code, res.combined())
+	}
+}
+
+// nestedWorkRoot makes docs/specs of repo a repository of its own with one
+// commit, as a submodule or a separate checkout below repo is.
+func nestedWorkRoot(t *testing.T, repo string) string {
+	t.Helper()
+	nested := filepath.Join(repo, "docs", "specs")
+	writeFile(t, nested, "README.md", "nested\n")
+	git(t, nested, "init", "-q", "-b", "main")
+	git(t, nested, "config", "core.autocrlf", "false")
+	t.Cleanup(func() { makeGitObjectsWritable(nested) })
+	commitAll(t, nested, "nested")
+	return nested
+}
+
+// A row's commit is looked for in the repository that holds the work folder.
+// When that is a checkout below the outer one, the commits of the outer branch
+// are none of its ancestors, however much its path looks like a part of it.
+func TestNestedCheckoutKeepsItsOwnAncestors(t *testing.T) {
+	repo, base := auditRepo(t)
+	nestedWorkRoot(t, repo)
+	outer := commitFile(t, repo, "src/a.txt", "a\n", "outer work")
+	appendRows(t, repo, row("2026-10-14T11:00:00Z", "execute", "verify", "task-1", "ok", "green", "commit="+outer+" patch-id="+strings.Repeat("a", 40), "execute go"))
+	want := "mismatch: verify task-1 commit " + outer + " is not an ancestor of HEAD"
+	if got := statusOf(t, repo, auditFolder); !strings.HasPrefix(lineWith(got, "mismatch:"), want) {
+		t.Errorf("status hides the mismatch:\n%s", strings.Join(got, "\n"))
+	}
+	if got := auditFolderOf(t, repo, base); !hasLine(got, want) {
+		t.Errorf("audit hides the mismatch:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// holds must find the edges of a checkout without Git where it can, and agree
+// with Git where it asks.
+func TestHoldsTellsNestedRepositoriesApart(t *testing.T) {
+	repo := newRepo(t)
+	nested := nestedWorkRoot(t, repo)
+	inside := filepath.Join(repo, "src", "deep")
+	below := filepath.Join(nested, "2026-10")
+	for _, dir := range []string{inside, below, filepath.Join(repo, "bare", "in")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A HEAD marks a directory Git may take for a bare repository.
+	writeFile(t, repo, "bare/HEAD", "ref: refs/heads/main\n")
+	outside := t.TempDir()
+	for _, native := range []bool{true, false} {
+		if !native {
+			t.Setenv("GIT_CONFIG_COUNT", "0")
+		}
+		view := newRepoView(repo, os.Getenv)
+		c := countCost(t)
+		for _, tc := range []struct {
+			dir  string
+			want bool
+		}{{repo, true}, {inside, true}, {nested, false}, {below, false}, {outside, false}, {"", false}} {
+			if got := view.holds(tc.dir); got != tc.want {
+				t.Errorf("native %v: holds(%q) = %v, want %v", native, tc.dir, got, tc.want)
+			}
+		}
+		if native && (c.gitStarts["rev-parse"] != 0 || view.holds(filepath.Join(repo, "bare", "in"))) {
+			t.Errorf("native: %d rev-parse calls, want none, and a directory below a HEAD is Git's to judge", c.gitStarts["rev-parse"])
+		}
+	}
+}
+
+// The history search runs in the repository that holds the work folder, so the
+// path it looks for starts at that repository's root.
+func TestStalePointerInANestedCheckout(t *testing.T) {
+	repo := newRepo(t)
+	nested := nestedWorkRoot(t, repo)
+	const folder = "docs/specs/2026-10/x"
+	writeFile(t, repo, folder+"/spec.md", "v1\n")
+	approveAuto(t, repo, folder, "spec.md")
+	commitAll(t, nested, "approved")
+	approved := gitOut(t, nested, "rev-parse", "HEAD")
+	writeFile(t, repo, folder+"/spec.md", "v2\n")
+	wantPointer(t, staleLineOf(t, repo, folder, "spec.md"), foundPointer(t, nested, approved, "2026-10/x/spec.md"))
 }
 
 func TestStreamingStalePointerNonBlobAndSingleCatFile(t *testing.T) {
@@ -480,9 +653,9 @@ func TestRepoViewFallbacksAndEdgeCases(t *testing.T) {
 			{"flowStorage", "[agentics]\n\tflowStorage = local\n", true, true},
 			{"line-continuation", "[core]\n\tcomment = a\\\nb\n", false, true},
 		} {
-			safe, hasStore := inspectGitConfig([]byte(tc.snippet))
-			if safe != tc.wantSafeDisc || hasStore != tc.wantHasStore {
-				t.Errorf("%s: inspectGitConfig = (%v, %v), want (%v, %v)", tc.name, safe, hasStore, tc.wantSafeDisc, tc.wantHasStore)
+			facts := inspectGitConfig([]byte(tc.snippet))
+			if facts.plainDiscovery != tc.wantSafeDisc || facts.mayHoldStorage != tc.wantHasStore {
+				t.Errorf("%s: inspectGitConfig = %+v, want discovery %v and storage %v", tc.name, facts, tc.wantSafeDisc, tc.wantHasStore)
 			}
 		}
 

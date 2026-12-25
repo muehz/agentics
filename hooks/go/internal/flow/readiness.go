@@ -112,7 +112,7 @@ func (t *trail) hasPlanHistory() bool {
 
 // planReadiness reports evidence only. A comparison still needs a scope
 // review. Its second result supplies the action on a stale plan diagnostic.
-func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
+func (t *trail) planReadiness(repo *repoView, approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
 	const plan = "plan.md"
 	const exact = "Review it, then approve it again; execute will not start until you do."
 	dir := t.flow.stored.dir
@@ -176,7 +176,7 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 	if p.state == "current" && !later {
 		return "current", ""
 	}
-	if full && t.originalPlanSources(repoDir, index, revoked[plan], p, checked["spec.md"]) {
+	if full && t.originalPlanSources(repo, index, revoked[plan], p, checked["spec.md"]) {
 		return "compare", "Compare the plan with the approved scope before proceeding."
 	}
 	return "blocked", exact
@@ -205,7 +205,7 @@ func fiveSectionIntent(cache *artifactCache) bool {
 
 // Older approvals and interrupted ledger writes can lack a plan-source
 // record. In that case both links must come from verified original copies.
-func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
+func (t *trail) originalPlanSources(repo *repoView, index int, revoked string, plan, spec approvalCheck) bool {
 	if plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked {
 		return true
 	}
@@ -232,10 +232,10 @@ func (t *trail) originalPlanSources(dir string, index int, revoked string, plan,
 	body = spec.body
 	match := key == spec.key && want == spec.current
 	if key != spec.key {
-		match = matchesApproval(dir, t.flow.dir, "spec.md", key, want, body)
+		match = matchesApproval(repo.dir, t.flow.dir, "spec.md", key, want, body)
 	}
 	if !match {
-		_, body = approvedPointer(dir, t.flow, "spec.md", key, want)
+		_, body = approvedPointer(repo, t.flow, "spec.md", key, want)
 	}
 	source, ok := derivedFrom("spec.md", body)
 	return ok && source == "intent.md"

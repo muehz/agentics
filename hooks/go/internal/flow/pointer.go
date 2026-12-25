@@ -26,8 +26,10 @@ func matchesApproval(dir, folder, artifact, key, want string, body []byte) bool 
 
 // approvedPointer returns the display pointer and the verified bytes from
 // the same search of the last 20 commits touching artifact. A local flow
-// never borrows history from a path in the worktree.
-func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) (string, []byte) {
+// never borrows history from a path in the worktree. The path searched for
+// starts at the root of the repository that holds the folder, which loc.rel does
+// only when that is the repository of repo.
+func approvedPointer(repo *repoView, loc locatedFlow, artifact, key, want string) (string, []byte) {
 	const notFound = "approved content not found in the last 20 commits touching the file"
 	if loc.stored.store == storageLocal {
 		return localPointer, nil
@@ -37,7 +39,7 @@ func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) (s
 	}
 	path := loc.dir
 	var rel string
-	if loc.inside {
+	if loc.inside && repo.holds(path) {
 		trimmed := strings.TrimSuffix(loc.rel, "/")
 		if trimmed == "" || trimmed == "." {
 			rel = artifact
@@ -121,7 +123,7 @@ func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) (s
 		if header[len(header)-2] != "blob" {
 			continue
 		}
-		if !matchesApproval(dir, path, artifact, key, want, body) {
+		if !matchesApproval(repo.dir, path, artifact, key, want, body) {
 			continue
 		}
 		return "compare with commit " + c.short + " (from the repository root): git diff " + c.short + " -- " + quotePointerPath(rel), body

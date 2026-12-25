@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode"
@@ -555,5 +556,30 @@ func TestParseScriptsPowerShellChainIsolation(t *testing.T) {
 	}
 	if !seenA || !seenB {
 		t.Fatalf("missing scripts: seenA=%v seenB=%v invs=%+v", seenA, seenB, res.Invocations)
+	}
+}
+
+// TestNestedCommandListsGrowTheResultGeometrically parses scripts made of
+// nested command lists and compares the bytes allocated per list as the script
+// grows. Reserving exactly for each list copies every earlier invocation again,
+// which makes the cost per list grow with the script.
+func TestNestedCommandListsGrowTheResultGeometrically(t *testing.T) {
+	perList := func(lists int) float64 {
+		text := strings.Repeat("bash -c 'echo x; echo y'\n", lists)
+		files := fakeReader{"/ws/s.sh": {Text: text, Bytes: len(text)}}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		res := ParseScripts(context.Background(), "bash /ws/s.sh", POSIX, ScriptOptions{Reader: files, Context: provenPOSIX, Cwd: "/ws"})
+		runtime.ReadMemStats(&after)
+		if want := 2 * lists; len(res.Invocations) != want || !res.Invocations[want-1].Inspectable {
+			t.Fatalf("%d lists gave %d invocations, want %d, all inspectable", lists, len(res.Invocations), want)
+		}
+		return float64(after.TotalAlloc-before.TotalAlloc) / float64(lists)
+	}
+	perList(1) // package tables built on first use
+	small, large := perList(100), perList(1600)
+	t.Logf("bytes per list: %.0f at 100 lists, %.0f at 1600", small, large)
+	if large > 3*small {
+		t.Errorf("16 times the lists cost %.1f times the bytes per list (%.0f to %.0f)", large/small, small, large)
 	}
 }

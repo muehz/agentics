@@ -225,33 +225,36 @@ func patchIDOf(dir, sha string) string {
 	return fields[0]
 }
 
-// batchPatchIDsOf computes the patch-ids of multiple full commit SHAs in one
-// streaming git show | git patch-id --stable pipeline. If any SHA is missing
-// (causing git show to fail), it falls back per-SHA so valid commits still
-// resolve.
+// patchIDChunkSize keeps the command line of one git show well below the 32,767
+// characters Windows allows, with SHA-256 names too.
+const patchIDChunkSize = 200
+
+// batchPatchIDsOf computes the patch-ids of multiple full commit SHAs, each
+// chunk in one streaming git show | git patch-id --stable pipeline. A SHA this
+// clone lacks gets "". If git show fails on a chunk, that chunk falls back
+// per-SHA so valid commits still resolve.
 func batchPatchIDsOf(dir string, shas []string) map[string]string {
 	result := make(map[string]string, len(shas))
-	if len(shas) == 0 {
-		return result
-	}
-	if len(shas) == 1 {
-		result[shas[0]] = strings.ToLower(patchIDOf(dir, shas[0]))
-		return result
-	}
-	args := make([]string, 0, 2+len(patchDiffOptions)+len(shas))
-	args = append(args, "show", "--format="+patchHeader)
-	args = append(args, patchDiffOptions...)
-	args = append(args, shas...)
-	out, err := streamPatchIDsRaw(dir, args...)
-	if err != nil {
-		for _, sha := range shas {
-			result[sha] = strings.ToLower(patchIDOf(dir, sha))
+	for chunk := range slices.Chunk(shas, patchIDChunkSize) {
+		if len(chunk) == 1 {
+			result[chunk[0]] = strings.ToLower(patchIDOf(dir, chunk[0]))
+			continue
 		}
-		return result
-	}
-	parsed := parsePatchIDLines(out)
-	for _, sha := range shas {
-		result[sha] = strings.ToLower(parsed[sha])
+		args := make([]string, 0, 3+len(patchDiffOptions)+len(chunk))
+		args = append(args, "show", "--ignore-missing", "--format="+patchHeader)
+		args = append(args, patchDiffOptions...)
+		args = append(args, chunk...)
+		out, err := streamPatchIDsRaw(dir, args...)
+		if err != nil {
+			for _, sha := range chunk {
+				result[sha] = strings.ToLower(patchIDOf(dir, sha))
+			}
+			continue
+		}
+		parsed := parsePatchIDLines(out)
+		for _, sha := range chunk {
+			result[sha] = strings.ToLower(parsed[sha])
+		}
 	}
 	return result
 }

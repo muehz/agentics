@@ -155,10 +155,6 @@ type inputScanState struct {
 }
 
 func (s *inputScanState) snapshotMap(m map[string]any) (map[string]any, error) {
-	if m == nil {
-		s.estSize += 4
-		return nil, nil
-	}
 	s.estSize += 2
 	var out map[string]any
 	if s.decodeErr == nil && !s.invalidKeyUTF8 {
@@ -240,6 +236,12 @@ func (s *inputScanState) snapshotValue(value any) (any, error) {
 		}
 		return f, nil
 	case map[string]any:
+		// Returning the nil map itself would box a typed nil, which readers
+		// take for an object where InputRaw holds null.
+		if v == nil {
+			s.estSize += 4
+			return nil, nil
+		}
 		return s.snapshotMap(v)
 	case []any:
 		if v == nil {
