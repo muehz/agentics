@@ -137,7 +137,11 @@ if [ "$1" = "--provision-only" ] && [ "$#" -ne 1 ]; then
   echo "agx: invoke --provision-only without hook arguments" >&2
   exit 1
 fi
-SCRIPT_DIR="$(CDPATH= cd -P -- "$SCRIPT_DIR" && pwd -P)" || missing_runtime "$@"
+# Canonicalize SCRIPT_DIR when its physical path is emitted or sliced, or when
+# the raw directory spelling is empty, trailing-slashed, or a symlink.
+if [ "$1" = "--provision-only" ] || [ "${2:-}" = startup ] || [ -n "${AGX_DEBUG:-}" ] || [ -z "$SCRIPT_DIR" ] || [ "${SCRIPT_DIR%/}" != "$SCRIPT_DIR" ] || [ -L "$SCRIPT_DIR" ] || [ ! -d "$SCRIPT_DIR" ]; then
+  SCRIPT_DIR="$(CDPATH='' cd -P -- "${SCRIPT_DIR:-/}" && pwd -P)" || missing_runtime "$@"
+fi
 
 # Bash initializes these values without launching a platform probe.
 case "${OSTYPE:-}" in
@@ -167,6 +171,18 @@ if [ "$HOOK_ARCH" = "amd64" ]; then
   esac
 fi
 
+# Bash 3.2 (macOS /bin/bash) ignores -p on `command -p -v`, so check the
+# standard macOS system PATH directly there; actual execution always uses
+# `command -p`.
+has_system_tool() {
+  command -v "$1" >/dev/null 2>&1 || return 1
+  if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ] && [ "$HOOK_OS" = darwin ]; then
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$1" >/dev/null 2>&1
+  else
+    command -p -v "$1" >/dev/null 2>&1
+  fi
+}
+
 # Hash stdin so that whitespace and quoting in paths never enter hash output.
 verified() {
   [ ! -L "$1" ] && [ -f "$1" ] && [ -x "$1" ] || return 1
@@ -176,7 +192,20 @@ verified() {
 matches_digest() {
   local got
   got="$(command -p "${hash_tool[@]}" < "$1")" || return 1
-  [ "${got%% *}" = "$want" ]
+  got="${got%$'\r'}"
+  case "$got" in
+    *$'\n'*) return 1 ;;
+  esac
+  if [ "${hash_tool[0]}" = openssl ]; then
+    # Apple LibreSSL prints `<hex>`; OpenSSL prints `SHA2-256(stdin)= <hex>`
+    # or `(stdin)= <hex>`. Strip at most one `*= ` prefix so garbage fails closed.
+    case "$got" in
+      *'= '*) got="${got#*= }" ;;
+    esac
+  else
+    got="${got%% *}"
+  fi
+  [ "$got" = "$want" ]
 }
 
 # Walk one component at a time: mkdir -p on the complete destination would
@@ -219,9 +248,12 @@ resolve_runtime() {
   [ "$HOOK_OS" != windows ] || name="$name.exe"
   # Never take the verifier, manifest reader or publisher from a workspace PATH.
   # Honor a host without a configured hash utility before opening the network.
-  if command -v sha256sum >/dev/null 2>&1 && command -p -v sha256sum >/dev/null; then
+  # Prefer native C openssl ahead of Perl shasum on hosts without sha256sum.
+  if has_system_tool sha256sum; then
     hash_tool=(sha256sum)
-  elif command -v shasum >/dev/null 2>&1 && command -p -v shasum >/dev/null; then
+  elif has_system_tool openssl; then
+    hash_tool=(openssl dgst -sha256)
+  elif has_system_tool shasum; then
     hash_tool=(shasum -a 256)
   else
     return 1
@@ -229,9 +261,35 @@ resolve_runtime() {
   [ ! -L "$SCRIPT_DIR/SHA256SUMS" ] && [ -f "$SCRIPT_DIR/SHA256SUMS" ] || return 1
   local metadata="$SCRIPT_DIR/../.claude-plugin"
   [ ! -L "$metadata" ] && [ ! -L "$metadata/plugin.json" ] && [ -f "$metadata/plugin.json" ] || return 1
-  want="$(command -p awk -v file="bin/$name" '$2 == file {print tolower($1); exit}' "$SCRIPT_DIR/SHA256SUMS")" || return 1
+  local hash file _
+  want=""
+  while IFS=$' \t' read -r hash file _ || [ -n "$hash" ]; do
+    file="${file%$'\r'}"
+    if [ "$file" = "bin/$name" ]; then
+      want="$hash"
+      break
+    fi
+  done < "$SCRIPT_DIR/SHA256SUMS" || return 1
+  case "$want" in
+    *[A-F]*)
+      want="${want//A/a}"; want="${want//B/b}"; want="${want//C/c}"
+      want="${want//D/d}"; want="${want//E/e}"; want="${want//F/f}" ;;
+  esac
   [[ "$want" =~ ^[0-9a-f]{64}$ ]] || return 1
-  version="$(command -p sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$metadata/plugin.json")" || return 1
+  local line after ver_found=0 ver_re='"version"[[:space:]]*:[[:space:]]*"([^"]*)"'
+  version=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      *'"version"'*)
+        if [[ "$line" =~ $ver_re ]]; then
+          [ "$ver_found" -eq 0 ] || return 1
+          version="${BASH_REMATCH[1]}"
+          after="${line#*"${BASH_REMATCH[0]}"}"
+          [[ ! "$after" =~ $ver_re ]] || return 1
+          ver_found=1
+        fi ;;
+    esac
+  done < "$metadata/plugin.json" || return 1
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9-]+([.+-][A-Za-z0-9-]+)*)?$ ]] || return 1
   installed="$SCRIPT_DIR/bin/$name"
   if [ ! -L "$SCRIPT_DIR/bin" ] && verified "$installed"; then
@@ -277,7 +335,7 @@ print_runtime_path() {
 
 if [ "${2:-}" = startup ]; then
   if [ "$#" -eq 2 ] && resolve_runtime 2>/dev/null; then
-    AGX_SOURCE_DIGEST= "$HOOK_BIN" --startup-hint "$1" "${SCRIPT_DIR%/*}" 2>/dev/null
+    AGX_SOURCE_DIGEST='' "$HOOK_BIN" --startup-hint "$1" "${SCRIPT_DIR%/*}" 2>/dev/null
   fi
   exit 0
 fi

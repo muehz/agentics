@@ -1,6 +1,7 @@
 #!/bin/sh
-# Provision through the installed dispatcher, then exec the verified native
-# image in the caller's directory with the original arguments and streams.
+# Verify a local preseed or user-cached runtime directly on Unix, falling back
+# to the installed dispatcher on any miss or anomaly, then exec the verified
+# native image in the caller's directory with the original arguments and streams.
 unavailable() {
   printf 'agx: %s\n' "${1:-cannot provision runtime; check the installed plugin and runtime cache}" >&2
   exit 126
@@ -8,117 +9,337 @@ unavailable() {
 
 # Git Bash can receive a native backslash path in $0.
 case $0 in
-  *[/\\]*) agx_dir=${0%[/\\]*} ;;
-  *)       agx_dir=. ;;
+  *[/\\]*)
+    agx_dir=${0%[/\\]*}
+    [ -n "$agx_dir" ] || agx_dir=/ ;;
+  *) agx_dir=. ;;
 esac
+while [ "$agx_dir" != / ] && [ "${agx_dir%/}" != "$agx_dir" ]; do
+  agx_dir=${agx_dir%/}
+done
 [ ! -L "$0" ] && [ ! -L "$agx_dir" ] || unavailable
-[ ! -L "$agx_dir/../hooks" ] || unavailable
-agx_hooks=$(CDPATH= cd -P -- "$agx_dir/../hooks" && pwd -P) || unavailable
+[ ! -L "$agx_dir/../hooks" ] && [ -d "$agx_dir/../hooks" ] || unavailable
+agx_hooks="$agx_dir/../hooks"
 [ ! -L "$agx_hooks/run-hook.cmd" ] && [ -f "$agx_hooks/run-hook.cmd" ] || unavailable
 
-# Command substitution drops trailing LFs and some shells silently discard
-# NULs. Compare the parsed line against the original bytes before using it.
-agx_response=$(command -p mktemp "${TMPDIR:-/tmp}/agx-resolution.XXXXXXXX") || unavailable
-trap 'command -p rm -f -- "$agx_response"' 0
-trap 'exit 126' HUP INT TERM
-# Git for Windows keeps curl outside the POSIX system search path. Use the
-# native side of the same dispatcher there so both launchers share its cache.
+agx_nl='
+'
+agx_tab='	'
+
+# Detect platform without spawning uname when running under Bash (including
+# macOS /bin/sh), falling back to a single `uname -sm` under strict POSIX sh
+# such as dash.
+agx_os=
+agx_arch=
 agx_windows=false
-case $(command -p uname -s) in
-  CYGWIN*|MINGW*|MSYS*) agx_windows=true ;;
-esac
-if "$agx_windows"; then
-  case ${SYSTEMROOT:-} in [A-Za-z]:\\*|[A-Za-z]:/*) ;; *) unavailable ;; esac
-  [ "$SYSTEMROOT" -ef '//?/GLOBALROOT/SystemRoot' ] || unavailable
-  agx_native_hooks=$(command -p cygpath -aw -- "$agx_hooks") || unavailable
-  case $agx_native_hooks in [A-Za-z]:\\*) ;; *) unavailable ;; esac
-  [ ! -L "$agx_hooks/fetch-hook.ps1" ] && [ -f "$agx_hooks/fetch-hook.ps1" ] || unavailable
-  (
-    CDPATH= cd -P -- "$agx_hooks" || exit 1
-    case "${PROCESSOR_ARCHITECTURE:-}:${PROCESSOR_ARCHITEW6432:-}:${PROCESSOR_IDENTIFIER:-}" in
-      *ARM64*|*ARMv8*) PROCESSOR_ARCHITECTURE=ARM64 ;;
-      *) PROCESSOR_ARCHITECTURE=AMD64 ;;
-    esac
-    export PROCESSOR_ARCHITECTURE
-    unset PROCESSOR_ARCHITEW6432 PROCESSOR_IDENTIFIER ERRORLEVEL
-    MSYS2_ARG_CONV_EXCL='*' "$SYSTEMROOT/System32/cmd.exe" /d /e:on /v:off /c '.\run-hook.cmd' --provision-only
-  ) </dev/null >"$agx_response" || unavailable
+if [ -n "${BASH_VERSION:-}" ]; then
+  # shellcheck disable=SC3028 # OSTYPE, HOSTTYPE and MACHTYPE are guarded by BASH_VERSION.
+  case ${OSTYPE:-} in
+    darwin*)              agx_os=darwin ;;
+    linux*)               agx_os=linux ;;
+    mingw*|msys*|cygwin*) agx_os=windows; agx_windows=true ;;
+  esac
+  # shellcheck disable=SC3028 # HOSTTYPE and MACHTYPE are guarded by BASH_VERSION.
+  case ${HOSTTYPE:-${MACHTYPE%%-*}} in
+    arm64|aarch64) agx_arch=arm64 ;;
+    x86_64|amd64)  agx_arch=amd64 ;;
+  esac
 else
-  BASH_ENV= ENV= command -p bash "$agx_hooks/run-hook.cmd" --provision-only </dev/null >"$agx_response" || unavailable
-fi
-IFS= read -r BIN <"$agx_response" || unavailable
-printf '%s\n' "$BIN" | command -p cmp -s - "$agx_response" || unavailable
-case $BIN in *"$(printf '\r')"*) unavailable ;; esac
-# Some iconv implementations replace invalid scalars and exit successfully.
-# Check the UTF-8 bytes directly, including the first continuation limits
-# that exclude overlong encodings, surrogates, and values above U+10FFFF.
-agx_bytes=$(command -p od -An -v -tu1 -- "$agx_response") || unavailable "cannot inspect provision-only response"
-if ! printf '%s\n' "$agx_bytes" | LC_ALL=C command -p awk '
-  {
-    for (i = 1; i <= NF; i++) {
-      byte = $i + 0
-      if (remaining) {
-        if (byte < low || byte > high)
-          exit 1
-        remaining--
-        low = 128
-        high = 191
-        continue
-      }
-      if (byte < 128)
-        continue
-      low = 128
-      high = 191
-      if (byte >= 194 && byte <= 223) {
-        remaining = 1
-      } else if (byte >= 224 && byte <= 239) {
-        remaining = 2
-        if (byte == 224) low = 160
-        if (byte == 237) high = 159
-      } else if (byte >= 240 && byte <= 244) {
-        remaining = 3
-        if (byte == 240) low = 144
-        if (byte == 244) high = 143
-      } else {
-        exit 1
-      }
-    }
-  }
-  END { if (remaining) exit 1 }
-'; then
-  unavailable "invalid UTF-8 in provision-only response"
+  agx_uname=$(command -p uname -sm 2>/dev/null) || agx_uname=
+  case $agx_uname in
+    Darwin\ *)
+      agx_os=darwin
+      agx_raw_arch=${agx_uname#Darwin } ;;
+    Linux\ *)
+      agx_os=linux
+      agx_raw_arch=${agx_uname#Linux } ;;
+    CYGWIN*|MINGW*|MSYS*)
+      agx_os=windows
+      agx_windows=true
+      agx_raw_arch= ;;
+    *) agx_raw_arch= ;;
+  esac
+  case $agx_raw_arch in
+    arm64|aarch64) agx_arch=arm64 ;;
+    x86_64|amd64)  agx_arch=amd64 ;;
+  esac
 fi
 
-if "$agx_windows"; then
-  case $BIN in [A-Za-z]:\\*|\\\\*) ;; *) unavailable ;; esac
-  BIN=$(command -p cygpath -u -- "$BIN") || unavailable
+if [ "$agx_os" = darwin ] && [ "$agx_arch" = amd64 ]; then
+  if [ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null)" = "1" ]; then
+    agx_arch=arm64
+  fi
 fi
-case $BIN in /*) ;; *) unavailable ;; esac
-name=${BIN##*/}
-case $name in
-  agx-linux-amd64|agx-linux-arm64) cache_root=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}} ;;
-  agx-darwin-amd64|agx-darwin-arm64) cache_root=${HOME:+$HOME/Library/Caches} ;;
-  agx-windows-amd64.exe|agx-windows-arm64.exe)
-    cache_root=
-    if [ -n "${LOCALAPPDATA:-}" ]; then
-      cache_root=$(command -p cygpath -u -- "$LOCALAPPDATA") || unavailable
-    fi ;;
-  *) unavailable ;;
-esac
-if [ "$BIN" != "$agx_hooks/bin/$name" ]; then
-  case $cache_root in /*) ;; *) unavailable ;; esac
-  prefix=${cache_root%/}/agentics/
-  case $BIN in "$prefix"*/*/"$name") ;; *) unavailable ;; esac
-  entry=${BIN#"$prefix"}
-  version=${entry%%/*}
-  rest=${entry#*/}
-  digest=${rest%/*}
-  case $version in ''|.|..|*[!A-Za-z0-9.+-]*) unavailable ;; esac
-  case $digest in *[!0-9a-f]*) unavailable ;; esac
-  [ "${#digest}" = 64 ] || unavailable
+
+# Bash 3.2 (macOS /bin/sh) ignores -p on `command -p -v`, so check the
+# standard macOS system PATH directly there; execution always uses `command -p`.
+agx_has_sys_tool() {
+  command -v "$1" >/dev/null 2>&1 || return 1
+  if [ -n "${BASH_VERSION:-}" ] && [ "$agx_os" = darwin ]; then
+    case $BASH_VERSION in
+      [123].*) PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$1" >/dev/null 2>&1; return $? ;;
+    esac
+  fi
+  command -p -v "$1" >/dev/null 2>&1
+}
+
+agx_single_line() {
+  case $1 in
+    *[!" "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz/._+-]*)
+      case $1 in *"$agx_nl"*) return 1 ;; esac
+      agx_cr=$(printf '\r')
+      case $1 in *"$agx_cr"*) return 1 ;; esac ;;
+  esac
+  return 0
+}
+
+agx_valid_semver() {
+  agx_sv=$1
+  case $agx_sv in
+    ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-]*) return 1 ;;
+  esac
+  agx_core=${agx_sv%%[-+]*}
+  agx_suf=${agx_sv#"$agx_core"}
+  case $agx_core in
+    *.*.*.*) return 1 ;;
+    *.*.*)   ;;
+    *)       return 1 ;;
+  esac
+  agx_p1=${agx_core%%.*}
+  agx_p23=${agx_core#*.}
+  agx_p2=${agx_p23%%.*}
+  agx_p3=${agx_p23#*.}
+  for agx_part in "$agx_p1" "$agx_p2" "$agx_p3"; do
+    case $agx_part in
+      ''|*[!0123456789]*) return 1 ;;
+    esac
+  done
+  [ -z "$agx_suf" ] && return 0
+  agx_suf=${agx_suf#[-+]}
+  case $agx_suf in
+    ''|.*|+*|*.|*+|*..*|*.+*|*+.*|*++*) return 1 ;;
+  esac
+  return 0
+}
+
+agx_verify_file() {
+  [ ! -L "$1" ] && [ -f "$1" ] && [ -x "$1" ] || return 1
+  if [ "$agx_hash_kind" = sha256sum ]; then
+    agx_got=$(command -p sha256sum <"$1") || return 1
+    case $agx_got in *"$agx_nl"*) return 1 ;; esac
+    agx_got=${agx_got%% *}
+  elif [ "$agx_hash_kind" = openssl ]; then
+    agx_got=$(command -p openssl dgst -sha256 <"$1") || return 1
+    case $agx_got in
+      *"$agx_nl"*) return 1 ;;
+      *'= '*)      agx_got=${agx_got#*= } ;;
+    esac
+  else
+    agx_got=$(command -p shasum -a 256 <"$1") || return 1
+    case $agx_got in *"$agx_nl"*) return 1 ;; esac
+    agx_got=${agx_got%% *}
+  fi
+  [ "$agx_got" = "$agx_want" ]
+}
+
+agx_try_direct() {
+  [ "$agx_os" = darwin ] || [ "$agx_os" = linux ] || return 1
+  [ -n "$agx_arch" ] || return 1
+  agx_name="agx-$agx_os-$agx_arch"
+  if agx_has_sys_tool sha256sum; then
+    agx_hash_kind=sha256sum
+  elif agx_has_sys_tool openssl; then
+    agx_hash_kind=openssl
+  elif agx_has_sys_tool shasum; then
+    agx_hash_kind=shasum
+  else
+    return 1
+  fi
+  [ ! -L "$agx_hooks/SHA256SUMS" ] && [ -f "$agx_hooks/SHA256SUMS" ] || return 1
+  agx_meta="$agx_hooks/../.claude-plugin"
+  [ ! -L "$agx_meta" ] && [ -d "$agx_meta" ] && [ ! -L "$agx_meta/plugin.json" ] && [ -f "$agx_meta/plugin.json" ] || return 1
+  agx_want=
+  while IFS=" $agx_tab" read -r agx_hash agx_file _ || [ -n "$agx_hash" ]; do
+    if [ "$agx_file" = "bin/$agx_name" ]; then
+      agx_want=$agx_hash
+      break
+    fi
+  done <"$agx_hooks/SHA256SUMS" || return 1
+  case $agx_want in
+    *[!0123456789abcdef]*) return 1 ;;
+  esac
+  [ "${#agx_want}" -eq 64 ] || return 1
+  agx_version=
+  agx_ver_seen=0
+  while IFS= read -r agx_line || [ -n "$agx_line" ]; do
+    case $agx_line in
+      *'"version"'*)
+        agx_rest=${agx_line#*'"version"'}
+        while :; do
+          case $agx_rest in
+            ' '*)        agx_rest=${agx_rest#' '} ;;
+            "$agx_tab"*) agx_rest=${agx_rest#"$agx_tab"} ;;
+            *)           break ;;
+          esac
+        done
+        case $agx_rest in
+          :*) agx_rest=${agx_rest#:} ;;
+          *)  continue ;;
+        esac
+        while :; do
+          case $agx_rest in
+            ' '*)        agx_rest=${agx_rest#' '} ;;
+            "$agx_tab"*) agx_rest=${agx_rest#"$agx_tab"} ;;
+            *)           break ;;
+          esac
+        done
+        case $agx_rest in
+          \"*\"*)
+            if [ "$agx_ver_seen" -ne 0 ]; then
+              return 1
+            fi
+            agx_ver_seen=1
+            agx_rest=${agx_rest#\"}
+            agx_version=${agx_rest%%\"*}
+            agx_rest=${agx_rest#*"\""}
+            case $agx_rest in *'"version"'*) return 1 ;; esac ;;
+          *) return 1 ;;
+        esac ;;
+    esac
+  done <"$agx_meta/plugin.json" || return 1
+  agx_valid_semver "$agx_version" || return 1
+
+  if agx_single_line "$agx_hooks" && [ ! -L "$agx_hooks/bin" ] && [ -d "$agx_hooks/bin" ] && agx_verify_file "$agx_hooks/bin/$agx_name"; then
+    BIN="$agx_hooks/bin/$agx_name"
+    return 0
+  fi
+
+  if [ "$agx_os" = darwin ]; then
+    agx_cache_root=${HOME:+$HOME/Library/Caches}
+  else
+    agx_cache_root=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+  fi
+  case $agx_cache_root in
+    /*) ;;
+    *)  return 1 ;;
+  esac
+  agx_single_line "$agx_cache_root" || return 1
+  agx_cdir=${agx_cache_root%/}
+  for agx_comp in agentics "$agx_version" "$agx_want"; do
+    agx_cdir="$agx_cdir/$agx_comp"
+    [ ! -L "$agx_cdir" ] && [ -d "$agx_cdir" ] || return 1
+  done
+  if agx_verify_file "$agx_cdir/$agx_name"; then
+    BIN="$agx_cdir/$agx_name"
+    return 0
+  fi
+  return 1
+}
+
+BIN=
+if ! agx_try_direct; then
+  agx_hooks=$(CDPATH='' cd -P -- "$agx_hooks" && pwd -P) || unavailable
+  # Command substitution drops trailing LFs and some shells silently discard
+  # NULs. Compare the parsed line against the original bytes before using it.
+  agx_response=$(command -p mktemp "${TMPDIR:-/tmp}/agx-resolution.XXXXXXXX") || unavailable
+  trap 'command -p rm -f -- "$agx_response"' 0
+  trap 'exit 126' HUP INT TERM
+  # Git for Windows keeps curl outside the POSIX system search path. Use the
+  # native side of the same dispatcher there so both launchers share its cache.
+  if "$agx_windows"; then
+    case ${SYSTEMROOT:-} in [A-Za-z]:\\*|[A-Za-z]:/*) ;; *) unavailable ;; esac
+    [ "$SYSTEMROOT" -ef '//?/GLOBALROOT/SystemRoot' ] || unavailable
+    agx_native_hooks=$(command -p cygpath -aw -- "$agx_hooks") || unavailable
+    case $agx_native_hooks in [A-Za-z]:\\*) ;; *) unavailable ;; esac
+    [ ! -L "$agx_hooks/fetch-hook.ps1" ] && [ -f "$agx_hooks/fetch-hook.ps1" ] || unavailable
+    (
+      CDPATH='' cd -P -- "$agx_hooks" || exit 1
+      case "${PROCESSOR_ARCHITECTURE:-}:${PROCESSOR_ARCHITEW6432:-}:${PROCESSOR_IDENTIFIER:-}" in
+        *ARM64*|*ARMv8*) PROCESSOR_ARCHITECTURE=ARM64 ;;
+        *) PROCESSOR_ARCHITECTURE=AMD64 ;;
+      esac
+      export PROCESSOR_ARCHITECTURE
+      unset PROCESSOR_ARCHITEW6432 PROCESSOR_IDENTIFIER ERRORLEVEL
+      MSYS2_ARG_CONV_EXCL='*' "$SYSTEMROOT/System32/cmd.exe" /d /e:on /v:off /c '.\run-hook.cmd' --provision-only
+    ) </dev/null >"$agx_response" || unavailable
+  else
+    BASH_ENV='' ENV='' command -p bash "$agx_hooks/run-hook.cmd" --provision-only </dev/null >"$agx_response" || unavailable
+  fi
+  IFS= read -r BIN <"$agx_response" || unavailable
+  printf '%s\n' "$BIN" | command -p cmp -s - "$agx_response" || unavailable
+  case $BIN in *"$(printf '\r')"*) unavailable ;; esac
+  # Some iconv implementations replace invalid scalars and exit successfully.
+  # Check the UTF-8 bytes directly, including the first continuation limits
+  # that exclude overlong encodings, surrogates, and values above U+10FFFF.
+  agx_bytes=$(command -p od -An -v -tu1 -- "$agx_response") || unavailable "cannot inspect provision-only response"
+  # shellcheck disable=SC2016 # Single quotes keep awk field references literal.
+  if ! printf '%s\n' "$agx_bytes" | LC_ALL=C command -p awk '
+    {
+      for (i = 1; i <= NF; i++) {
+        byte = $i + 0
+        if (remaining) {
+          if (byte < low || byte > high)
+            exit 1
+          remaining--
+          low = 128
+          high = 191
+          continue
+        }
+        if (byte < 128)
+          continue
+        low = 128
+        high = 191
+        if (byte >= 194 && byte <= 223) {
+          remaining = 1
+        } else if (byte >= 224 && byte <= 239) {
+          remaining = 2
+          if (byte == 224) low = 160
+          if (byte == 237) high = 159
+        } else if (byte >= 240 && byte <= 244) {
+          remaining = 3
+          if (byte == 240) low = 144
+          if (byte == 244) high = 143
+        } else {
+          exit 1
+        }
+      }
+    }
+    END { if (remaining) exit 1 }
+  '; then
+    unavailable "invalid UTF-8 in provision-only response"
+  fi
+
+  if "$agx_windows"; then
+    case $BIN in [A-Za-z]:\\*|\\\\*) ;; *) unavailable ;; esac
+    BIN=$(command -p cygpath -u -- "$BIN") || unavailable
+  fi
+  case $BIN in /*) ;; *) unavailable ;; esac
+  name=${BIN##*/}
+  case $name in
+    agx-linux-amd64|agx-linux-arm64) cache_root=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}} ;;
+    agx-darwin-amd64|agx-darwin-arm64) cache_root=${HOME:+$HOME/Library/Caches} ;;
+    agx-windows-amd64.exe|agx-windows-arm64.exe)
+      cache_root=
+      if [ -n "${LOCALAPPDATA:-}" ]; then
+        cache_root=$(command -p cygpath -u -- "$LOCALAPPDATA") || unavailable
+      fi ;;
+    *) unavailable ;;
+  esac
+  if [ "$BIN" != "$agx_hooks/bin/$name" ]; then
+    case $cache_root in /*) ;; *) unavailable ;; esac
+    prefix=${cache_root%/}/agentics/
+    case $BIN in "$prefix"*/*/"$name") ;; *) unavailable ;; esac
+    entry=${BIN#"$prefix"}
+    version=${entry%%/*}
+    rest=${entry#*/}
+    digest=${rest%/*}
+    case $version in ''|.|..|*[!A-Za-z0-9.+-]*) unavailable ;; esac
+    case $digest in *[!0-9a-f]*) unavailable ;; esac
+    [ "${#digest}" = 64 ] || unavailable
+  fi
+  command -p rm -f -- "$agx_response" || unavailable
+  trap - 0 HUP INT TERM
 fi
-command -p rm -f -- "$agx_response" || unavailable
-trap - 0 HUP INT TERM
 
 if [ ! -f "$BIN" ]; then
   printf 'agx: binary missing at %s\n' "$BIN" >&2

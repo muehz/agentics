@@ -6,7 +6,7 @@ import (
 )
 
 // AgxLauncherSHA256 is the lowercase hex SHA-256 digest of the repository's committed LF bin/agx launcher.
-const AgxLauncherSHA256 = "e8d0f5fef003f62b967b71a86bea213138ca7f4a2d414990f67c149e23c1ffc6"
+const AgxLauncherSHA256 = "e50ae83dfa31f3ae5de7d3d3c71a59c23b1ccc61c3fa1b6a15218112efdc37d5"
 
 const (
 	utf8BOM    = "\xef\xbb\xbf"
