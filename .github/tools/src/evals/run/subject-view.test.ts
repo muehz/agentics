@@ -4,6 +4,7 @@
  * is served has to hold on both.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeSync } from "node:fs";
 import fs from "node:fs/promises";
 import { join } from "node:path";
@@ -105,6 +106,12 @@ const builders: Record<
   },
 };
 
+interface RecordedTurn {
+  turn: number;
+  message: string;
+  sha256: string;
+}
+
 interface Call {
   message: string;
   directory: string;
@@ -116,6 +123,8 @@ async function subjectCalls(
   t: TestContext,
   packet: string,
   provider = "claude",
+  // Collects each grader call's record of the turns its subject was sent.
+  recorded: RecordedTurn[] = [],
 ): Promise<Call[]> {
   // One chunk at a time keeps the calls in the order of the bank's cases.
   const f = lane(t, provider, { executable: provider, chunkConcurrency: 1 });
@@ -124,6 +133,10 @@ async function subjectCalls(
     const message = readFileSync(spec.stdin.file, "utf8");
     if (message.startsWith("You are an independent read-only grader")) {
       const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
+      const turns = JSON.parse(
+        readFileSync(join(spec.cwd, "_eval/subject-turns.json"), "utf8"),
+      ) as { cases: { turns: RecordedTurn[] }[] };
+      recorded.push(...turns.cases.flatMap((item) => item.turns));
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(
@@ -387,11 +400,30 @@ const declaredWithCommand = declared.replace(
 
 for (const [name, build] of Object.entries(builders))
   test(`${name} packet: a later turn that types another skill's command reaches Claude behind a newline, under the rule the opening already gave`, async (t) => {
-    const calls = await subjectCalls(t, await build(t, declaredWithCommand));
+    const recorded: RecordedTurn[] = [];
+    const calls = await subjectCalls(
+      t,
+      await build(t, declaredWithCommand),
+      "claude",
+      recorded,
+    );
     assert.equal(calls.length, 3);
     const [first, second] = calls;
     // Claude Code answers a message that begins with the slash itself.
     assert.equal(second!.message, "\n/agentics:gate branch");
+    // The newline is the lane's framing, so the record keeps the case's text.
+    const typed = "/agentics:gate branch";
+    assert.deepEqual(
+      recorded
+        .filter((turn) => turn.turn === 2)
+        .map(({ message, sha256 }) => ({ message, sha256 })),
+      [
+        {
+          message: typed,
+          sha256: createHash("sha256").update(typed).digest("hex"),
+        },
+      ],
+    );
     assert.equal(
       flag(second!.args, "--resume"),
       flag(first!.args, "--session-id"),
