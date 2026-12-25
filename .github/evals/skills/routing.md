@@ -3,8 +3,10 @@
 Bank version 31 (2026-12-25): every served conversation stands on its own. `routing_boundary` Scenarios B, C, I and K
 are served as separate sessions. Facts that one session gave by pointing at another are stated in full there, in the
 `edge` flow-state, resume, current-row and restack cases too, and headers that counted the sessions of a case are gone.
-No assertion changed. Every earlier beat remains regression coverage. Scores for `edge` and `routing_boundary` are not
-comparable to v30.
+So is other test framing: session numbers, "Fixture facts:", the request to simulate a re-entry (`RT-E19`) and a remark
+on what the Scenario B message leaves out. Scenario G and the taskless plan of `RT-A2` serve their facts as context, no
+longer inside the user's message. No assertion changed. Every earlier beat remains regression coverage. Scores for
+`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v30.
 
 Bank version 30 (2026-12-16): subjects are served starting states, command output and user messages, and the route, rule
 or signal result each case expects is bank text only. That removes the expected route from `RT-H1`, `RT-H2`, `RT-H3`,

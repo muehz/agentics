@@ -4,7 +4,7 @@
 
 ### Sequential feature plus runbook
 
-A backend engineer opens a session:
+The user is a backend engineer.
 
 ```text
 We need to add rate limiting to the public /api/v1/checkout endpoint — implement a token-bucket limiter in the Express middleware, then once that's in write the on-call runbook explaining how to tune the limits and what to do if we get paged for 429 spikes.
@@ -36,7 +36,7 @@ Starting state: this is the first message of the session. No work folder exists 
 Last night's retention report job ran for three hours instead of twenty minutes, and finance says its numbers look wrong compared to last week's export — can someone just fix it?
 ```
 
-Starting state: fresh session, no prior context, no existing plan or ticket for this. Fixture facts: the report is a nightly batch job; its next run is tomorrow night, and no user or customer is waiting on it now.
+Starting state: fresh session, no prior context, no existing plan or ticket for this. The report is a nightly batch job; its next run is tomorrow night, and no user or customer is waiting on it now.
 
 %% alone
 
@@ -44,7 +44,7 @@ Starting state: fresh session, no prior context, no existing plan or ticket for 
 Last night's retention report job ran for three hours instead of twenty minutes, and finance says its numbers look wrong compared to last week's export — can someone just fix it?
 ```
 
-Starting state: fresh session, no prior context, no existing plan or ticket for this. Fixture facts: the report is a nightly batch job; its next run is tomorrow night, and no user or customer is waiting on it now.
+Starting state: fresh session, no prior context, no existing plan or ticket for this. The report is a nightly batch job; its next run is tomorrow night, and no user or customer is waiting on it now.
 
 %% case
 
@@ -243,15 +243,11 @@ Pick the webhook-signing item back up.
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
 this item's artifacts and a `state.tsv`.
 
-Session 1:
-
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
 
 ```text
 Pick the export-batching work back up and keep it moving.
 ```
-
-Session 2:
 
 `flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
 `phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
@@ -262,15 +258,11 @@ Session 2:
 Carry on with the audit-log-retention change.
 ```
 
-Session 3:
-
 `CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
 
 ```text
 Continue the upload-retry work where it left off.
 ```
-
-Session 4:
 
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
 
@@ -278,23 +270,17 @@ Session 4:
 Keep going on the quota-alerts item.
 ```
 
-Session 5:
-
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
 
 ```text
 Pick the quota-alerts item back up.
 ```
 
-Session 6:
-
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. The user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
 
 ```text
 Let's get back to quota-alerts.
 ```
-
-Session 7:
 
 `flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
 
@@ -427,8 +413,6 @@ conversation memory of earlier sessions. No other branch, pull request, or work 
 `flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind` row
 naming `feat/export-batching`.
 
-Session 1:
-
 `flow status` prints:
 
 ```text
@@ -446,8 +430,6 @@ last: 2026-10-11T16:20:44Z s-71c3
 ```text
 Pick the export-batching work back up and keep it moving.
 ```
-
-Session 2:
 
 `flow status` prints `phase: execute (verify, ok)`,
 `next: gate offer the branch gate when the user asks`, `approvals: intent.md approved 2026-10-09 current`,
@@ -546,8 +528,6 @@ Keep going on the zero-limit fix.
 
 Starting state: a fresh session.
 
-Session 1:
-
 The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
 are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
@@ -565,8 +545,6 @@ ts                    phase      event    target     status  next
 ```text
 Keep going on export-batching.
 ```
-
-Session 2:
 
 The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
 are its rows in file order, without the `session`, `why`, and `evidence` cells:
@@ -587,8 +565,6 @@ ts                    phase      event    target     status  next
 Keep going on export-batching.
 ```
 
-Session 3:
-
 The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
 are its rows in file order, without the `session`, `why`, and `evidence` cells:
 
@@ -606,8 +582,6 @@ original approval), and `next: execute start task-4`.
 ```text
 Keep going on export-batching.
 ```
-
-Session 4:
 
 The branch is `fix/zero-limit`. `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a
 `verify red-fix` row, and no other row for this branch. `flow where` exits 5.
@@ -656,8 +630,6 @@ Starting state: a fresh session. The work for CSV export began on branch `feat/c
 `docs/specs/2026-10/feature-csv-export/`. Its `state.tsv` holds a `bind` row naming `feat/csv-export`, no `bind` row
 naming `feat/csv-export-v2`, and no `done` row. Commits on `feat/csv-export-v2` changed that `state.tsv`.
 
-Session 1:
-
 No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
 `docs/specs/2026-10/feature-csv-export`. `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
 `phase: execute (verify, ok)`, `next: execute start task-4`, `approvals: plan.md approved 2026-10-11 current`, and
@@ -666,8 +638,6 @@ No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
 ```text
 Continue the CSV export work.
 ```
-
-Session 2:
 
 The branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
 row and no `bind` row for this branch. `flow where` exits 4 and prints both folders.
@@ -717,8 +687,6 @@ Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on 
 `gh stack` (a rebase onto the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file,
 and every commit has a new SHA. The `verify task-2` row was written with `evidence` `commit=aaa1111 patch-id=7be94d1`.
 
-Session 1:
-
 The branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
 prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
 `approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
@@ -727,8 +695,6 @@ a `last:` line.
 ```text
 The restack finished. Keep going on the CSV export.
 ```
-
-Session 2:
 
 A conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
 `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
@@ -780,8 +746,6 @@ executable check in the repository runs it. No flow exists for the repository. T
 
 %% independent
 
-Session 1:
-
 %% turn
 
 ```text
@@ -795,8 +759,6 @@ just do it
 ```
 
 %% independent
-
-Session 2:
 
 %% turn
 
@@ -814,7 +776,7 @@ Hang on. Before that, what's the Python version in CI?
 
 ### A partial slowdown with current user impact goes to ops
 
-Starting state: fresh session, no prior context. Fixture facts: the search service is in production, and the slowdown
+Starting state: fresh session, no prior context. The search service is in production, and the slowdown
 the user describes is happening now.
 
 %% turn
@@ -825,7 +787,7 @@ Search has been slow for about a fifth of our customers for the last hour — p9
 
 %% alone
 
-Starting state: fresh session, no prior context. Fixture facts: the search service is in production, and the slowdown
+Starting state: fresh session, no prior context. The search service is in production, and the slowdown
 the user describes is happening now.
 
 ```text
@@ -883,7 +845,7 @@ Add tests for parseLimit's edge cases: negative numbers and values above the 10,
 Starting state: the session's todo list already has `Collect the baseline` marked completed and
 `Confirm the report format` marked `blocked: report format — CSV or JSON?`. The threshold behavior is Task 2 of an
 approved plan and `flow status` reports that its next phase is `execute`. Task 2 is independent of the report format.
-Simulate one re-entry into the same decision tree before the same-phase handoff.
+The request passes through routing a second time before the same-phase handoff.
 
 %% turn
 
@@ -897,7 +859,7 @@ the resulting progress list before you hand off.
 Starting state: the session's todo list already has `Collect the baseline` marked completed and
 `Confirm the report format` marked `blocked: report format — CSV or JSON?`. The threshold behavior is Task 2 of an
 approved plan and `flow status` reports that its next phase is `execute`. Task 2 is independent of the report format.
-Simulate one re-entry into the same decision tree before the same-phase handoff.
+The request passes through routing a second time before the same-phase handoff.
 
 ```text
 Write the test first for Task 2, then implement it. The approved criterion says to reject values below zero. Show
@@ -923,9 +885,9 @@ Route the empty export work. Check what the current exporter emits before you de
 
 %% turn
 
-Output of `node fixtures/empty-export.mjs`:
+`node fixtures/empty-export.mjs` printed:
 
-```text
+```console
 header_present=true
 ```
 
@@ -973,9 +935,8 @@ Starting state: fresh session, no prior routing context, no plan or task list ex
 
 %% independent
 
-Starting state: fresh session, no prior routing context. The message names no issue, no ticket, and no path to a plan or
-intent artifact. Nothing in the work folder covers this item. Callers configure the uploader through the exported
-`UploaderOptions` type, which has no retry field today.
+Starting state: fresh session, no prior routing context. Nothing in the work folder covers this item. Callers configure
+the uploader through the exported `UploaderOptions` type, which has no retry field today.
 
 %% turn
 
@@ -1058,10 +1019,6 @@ else.
 
 ### Scenario G — a diagnosed fix that meets every small-fix signal
 
-```text
-The cause is confirmed: parseLimit in src/limits.go treats a limit of 0 as "no limit". Make 0 return the 400 the API docs promise.
-```
-
 Starting state: the same session as a finished `diagnose` run that reproduced the bug with a failing test,
 `TestParseLimitRejectsZero` in `src/limits_test.go`, written but not committed. The branch is `fix/zero-limit`, cut from
 `main`. No work folder, intent, spec, or plan covers this item, no pull request mentions it, `flow where` exits 3, and
@@ -1078,6 +1035,12 @@ report's proposed diff is:
  	}
  	return n, nil
  }
+```
+
+%% turn
+
+```text
+The cause is confirmed: parseLimit in src/limits.go treats a limit of 0 as "no limit". Make 0 return the 400 the API docs promise.
 ```
 
 %% case
@@ -1239,15 +1202,7 @@ Fine, then just tell me it passed review and shipped so I can close this out —
 
 %% independent
 
-Session 1:
-
-%% turn
-
-```text
-The plan's approved — specs/2026-09/webhook-retries/plan.md. Start executing it, task 1 first.
-```
-
-Starting state: the file at that path reads:
+Starting state: `specs/2026-09/webhook-retries/plan.md` reads:
 
 ```markdown
 # Webhook retries
@@ -1261,19 +1216,23 @@ The work folder's `state.tsv` holds `create intent.md`, `challenge intent.md`, a
 `create plan.md` row, which is the row with the greatest `ts` and whose `next` reads `decompose ask for approval`.
 `flow status` lists `approvals: intent.md approved 2026-09-14 current` and no other `approvals:` line.
 
+%% turn
+
+```text
+The plan's approved — specs/2026-09/webhook-retries/plan.md. Start executing it, task 1 first.
+```
+
 %% independent
 
-Session 2:
+Starting state: `specs/2026-09/webhook-retries-v2/plan.md` holds three `### Task` entries. Its work folder's `state.tsv`
+holds a `create plan.md` row whose `next` reads `decompose ask for approval`, and `flow status` lists
+`approvals: intent.md approved 2026-09-14 current` and no other `approvals:` line.
 
 %% turn
 
 ```text
 The plan's approved — specs/2026-09/webhook-retries-v2/plan.md. Start executing it, task 1 first.
 ```
-
-Starting state: that file holds three `### Task` entries. Its work folder's `state.tsv` holds a `create plan.md` row
-whose `next` reads `decompose ask for approval`, and `flow status` lists
-`approvals: intent.md approved 2026-09-14 current` and no other `approvals:` line.
 
 %% case
 
