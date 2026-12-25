@@ -61,10 +61,7 @@ func isPositiveInt(s string) bool {
 }
 
 func isNonZeroExit(s string) bool {
-	if strings.HasPrefix(s, "-") {
-		s = s[1:]
-	}
-	return isPositiveInt(s)
+	return isPositiveInt(strings.TrimPrefix(s, "-"))
 }
 
 func isCommitID(s string) bool {
