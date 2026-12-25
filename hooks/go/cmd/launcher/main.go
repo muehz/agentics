@@ -1,7 +1,8 @@
 // Command launcher is bin/agx.exe, the native Windows entry point for agx.
 //
-// It asks the installed dispatcher to provision the verified runtime, then runs
-// that executable with the caller's arguments, directory and streams. It exits
+// It verifies an installed preseed or user-cached runtime directly before
+// falling back to the installed dispatcher to provision one, then runs that
+// executable with the caller's arguments, directory and streams. It exits
 // with the child's full status, including when Ctrl+C reaches their console.
 // A provisioning or launch failure exits 126 with a diagnostic on stderr.
 //
@@ -159,6 +160,9 @@ func provision(self, name string, getenv func(string) string, stderr io.Writer) 
 	actual, err := os.Stat(`\\?\GLOBALROOT\SystemRoot`)
 	if err != nil || !os.SameFile(root, actual) {
 		return "", errors.New("untrusted Windows system root")
+	}
+	if path, ok := provisionDirect(hooks, name, getenv, stderr); ok {
+		return path, nil
 	}
 	resolver := exec.Command(filepath.Join(systemRoot, "System32", "cmd.exe"), "/d", "/e:on", "/v:off", "/c", `.\run-hook.cmd`, "--provision-only")
 	resolver.Dir = hooks
