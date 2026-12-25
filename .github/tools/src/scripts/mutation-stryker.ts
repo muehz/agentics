@@ -86,12 +86,11 @@ function list(value: unknown, label: string, method = "map"): unknown[] {
   if (value === null || value === undefined) property(value, method);
   throw new TypeError(`${label}.${method} is not a function`);
 }
-function iterable(value: unknown, label: string): Iterable<unknown> {
-  if (
-    value !== null &&
-    value !== undefined &&
-    typeof property(value, Symbol.iterator) === "function"
-  )
+function iterable(
+  value: NonNullable<unknown> | null,
+  label: string,
+): Iterable<unknown> {
+  if (value !== null && typeof property(value, Symbol.iterator) === "function")
     return Reflect.apply((input: Iterable<unknown>) => input, undefined, [
       value,
     ]);
