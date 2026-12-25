@@ -20,6 +20,13 @@ import type {
 } from "./types.ts";
 import { WindowsJobLedger } from "./windows-job-ledger.ts";
 import { loadWindowsNative, type WindowsNative } from "./windows-native.ts";
+import {
+  createDirectoryChangeNotifier,
+  invalidateWindowsManagedLauncher,
+  isDefaultWindowsLauncherScript,
+  resolveWindowsManagedLauncher,
+  type WindowsManagedLauncherOptions,
+} from "./windows-native-launcher.ts";
 
 const launcher = fileURLToPath(
   new URL("./windows-launcher.ps1", import.meta.url),
@@ -34,11 +41,13 @@ const PID_LIMIT = "4294967295";
 const NATIVE_LIMIT = "18446744073709551615";
 const NATURAL_SETTLE_MS = 250;
 const SETTLE_POLL_MS = 20;
-const POLL_BACKOFF_MS = [1, 2, 5, 10, 20] as const;
 const defaultClock = () => performance.now();
 // A deferrable release stops being awaited this long before the deadline, so
 // its last poll expires strictly before the controller's own deadline timer.
 const DEFERRABLE_RESERVE_MS = 2 * SETTLE_POLL_MS;
+// Reserve enough of the startup budget for PowerShell fallback if a cold
+// native-launcher compilation times out or is skipped.
+const POWERSHELL_FALLBACK_RESERVE_MS = 6_000;
 const failed = (reason: string, cause?: unknown) =>
   new Error(
     `windows job launcher failed: ${reason}`,
@@ -64,28 +73,41 @@ type StatusReleaseSite = {
   deferrable?: () => boolean;
 };
 
+function nextPollInterval(currentMs: number, maxMs: number): number {
+  if (currentMs >= maxMs) return maxMs;
+  if (currentMs <= 1) return Math.min(2, maxMs);
+  if (currentMs <= 2) return Math.min(5, maxMs);
+  if (currentMs <= 5) return Math.min(10, maxMs);
+  return maxMs;
+}
+
 async function waitForStatusRelease(
   release: Promise<void>,
   deadlineMs: number,
   reportFailure: (error: unknown) => void,
   site: StatusReleaseSite,
-  clock = defaultClock,
+  clock = () => performance.now(),
   sleep: (milliseconds: number) => Promise<void> = delay,
 ): Promise<void> {
   const budget = Math.max(0, Math.round(deadlineMs - clock()));
   let outcome: { failed: false } | { failed: true; error: unknown } | undefined;
   let detached = false;
-  const settled = release.then(
+  let wakeSleep: (() => void) | undefined;
+  void release.then(
     () => {
-      if (!detached && clock() < deadlineMs) outcome = { failed: false };
+      if (!detached && clock() < deadlineMs) {
+        outcome = { failed: false };
+        wakeSleep?.();
+      }
     },
     (error) => {
       if (detached || clock() >= deadlineMs) return;
       outcome = { failed: true, error };
       reportFailure(error);
+      wakeSleep?.();
     },
   );
-  const useNativeRace = sleep === delay;
+  const directWake = sleep === delay;
   while (!outcome) {
     const remaining = deadlineMs - clock();
     // The release continues on its own; its late outcome is not reported.
@@ -98,25 +120,27 @@ async function waitForStatusRelease(
         `launcher resource cleanup deadline exceeded after ${site.after}; ` +
           `pending: ${site.pending()}; ${budget} ms of the cleanup budget remained when the release wait began`,
       );
-    if (useNativeRace) {
-      const waitMs = site.deferrable
+    const waitMs = directWake
+      ? site.deferrable
         ? remaining > DEFERRABLE_RESERVE_MS
           ? remaining - DEFERRABLE_RESERVE_MS
           : Math.min(SETTLE_POLL_MS, remaining)
-        : remaining;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+        : remaining
+      : site.deferrable && remaining > DEFERRABLE_RESERVE_MS
+        ? Math.min(SETTLE_POLL_MS, remaining - DEFERRABLE_RESERVE_MS)
+        : Math.min(SETTLE_POLL_MS, remaining);
+    if (directWake) {
+      const controller = new AbortController();
+      wakeSleep = () => controller.abort();
       try {
-        await Promise.race([
-          settled,
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, waitMs);
-          }),
-        ]);
+        await delay(waitMs, undefined, { signal: controller.signal });
+      } catch {
+        // Woken early by release completion.
       } finally {
-        clearTimeout(timer);
+        wakeSleep = undefined;
       }
     } else {
-      await sleep(Math.min(SETTLE_POLL_MS, remaining));
+      await sleep(waitMs);
     }
   }
   if (outcome.failed) throw outcome.error;
@@ -166,7 +190,7 @@ export async function completeWindowsJob({
   const useBackoff = clock === defaultClock && sleep === delay;
   const settleEnd = Math.min(deadlineMs, clock() + NATURAL_SETTLE_MS);
   let active: number | undefined;
-  let settleStep = 0;
+  let settlePollMs = useBackoff ? 1 : SETTLE_POLL_MS;
   while (isNaturalExit()) {
     if (clock() < deadlineMs) {
       try {
@@ -194,10 +218,9 @@ export async function completeWindowsJob({
         );
       break;
     }
-    const pollMs = useBackoff
-      ? POLL_BACKOFF_MS[Math.min(settleStep++, POLL_BACKOFF_MS.length - 1)]!
-      : SETTLE_POLL_MS;
-    await sleep(Math.min(pollMs, remaining));
+    await sleep(Math.min(settlePollMs, remaining));
+    if (useBackoff)
+      settlePollMs = nextPollInterval(settlePollMs, SETTLE_POLL_MS);
   }
   if (active !== 0) {
     // Use the adopted Job for every termination after ownership transfers.
@@ -335,13 +358,23 @@ async function diagnostic(
   }
 }
 
+export type WindowsNativeLauncherResolver = (
+  systemRoot: string,
+  env: Readonly<Record<string, string>>,
+  options?: WindowsManagedLauncherOptions,
+) => Promise<string | null> | string | null;
+
 /** Construct an adapter with a bounded handshake and lazy Windows bindings. */
 export const createWindowsAdapter = ({
   readyTimeoutMs = 30_000,
   loadNative = loadWindowsNative,
+  useNativeLauncher = true,
+  resolveNativeLauncher = resolveWindowsManagedLauncher,
 }: {
   readyTimeoutMs?: number;
   loadNative?: () => WindowsNative;
+  useNativeLauncher?: boolean;
+  resolveNativeLauncher?: WindowsNativeLauncherResolver;
 } = {}): PlatformAdapter => ({
   async launch(spec, stdio, launchSignal, getCleanupContext) {
     const checkCancelled = () => {
@@ -484,18 +517,15 @@ export const createWindowsAdapter = ({
       if (terminal) return true;
       const remaining = end - performance.now();
       if (remaining <= 0) return false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const controller = new AbortController();
+      const timeout = delay(remaining, false as const, {
+        signal: controller.signal,
+      }).catch(() => false as const);
       try {
-        await Promise.race([
-          rawExit,
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, remaining);
-          }),
-        ]);
+        return await Promise.race([rawExit.then(() => true as const), timeout]);
       } finally {
-        clearTimeout(timer);
+        controller.abort();
       }
-      return terminal !== undefined;
     }
     function decimal(value: unknown, maximum: string): value is string {
       return (
@@ -578,7 +608,7 @@ export const createWindowsAdapter = ({
     async function identity(
       end: number,
     ): Promise<Record<string, string> | undefined> {
-      let step = 0;
+      let pollMs = 1;
       while (!terminal) {
         try {
           const text = await readBounded("job.json", 4096);
@@ -609,19 +639,20 @@ export const createWindowsAdapter = ({
         const remaining = end - performance.now();
         if (remaining <= 0)
           throw failed("cleanup identity unavailable within deadline");
-        const pollMs =
-          POLL_BACKOFF_MS[Math.min(step++, POLL_BACKOFF_MS.length - 1)]!;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        const controller = new AbortController();
+        const timeout = delay(
+          Math.min(pollMs, Math.max(1, remaining)),
+          undefined,
+          {
+            signal: controller.signal,
+          },
+        ).catch(() => {});
         try {
-          await Promise.race([
-            rawExit,
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, Math.min(pollMs, remaining));
-            }),
-          ]);
+          await Promise.race([rawExit, timeout]);
         } finally {
-          clearTimeout(timer);
+          controller.abort();
         }
+        pollMs = nextPollInterval(pollMs, 20);
       }
       return undefined;
     }
@@ -671,12 +702,12 @@ export const createWindowsAdapter = ({
       let output = Buffer.alloc(0),
         ended = false,
         protocolFailure = false;
-      let resolveHelperDone!: () => void;
+      let wakeHelper!: () => void;
       const helperDone = new Promise<void>((resolve) => {
-        resolveHelperDone = resolve;
+        wakeHelper = resolve;
       });
       const checkHelperDone = () => {
-        if ((helperExit && ended) || protocolFailure) resolveHelperDone();
+        if (protocolFailure || (helperExit && ended)) wakeHelper();
       };
       helper.stdout!.on("data", (chunk: Buffer) => {
         if (output.length + chunk.length > 4096) {
@@ -720,22 +751,18 @@ export const createWindowsAdapter = ({
           JSON.stringify({ version: 1, ...record, timeoutMs: remaining }) +
             "\n",
         );
-        if ((!helperExit || !ended) && !protocolFailure) {
-          const waitMs = end - performance.now();
-          if (waitMs <= 0) throw failed("cleanup helper deadline exceeded");
-          let timer: ReturnType<typeof setTimeout> | undefined;
+        while ((!helperExit || !ended) && !protocolFailure) {
+          const left = end - performance.now();
+          if (left <= 0) throw failed("cleanup helper deadline exceeded");
+          const controller = new AbortController();
+          const timeout = delay(left, undefined, {
+            signal: controller.signal,
+          }).catch(() => {});
           try {
-            await Promise.race([
-              helperDone,
-              new Promise<void>((resolve) => {
-                timer = setTimeout(resolve, waitMs);
-              }),
-            ]);
+            await Promise.race([helperDone, timeout]);
           } finally {
-            clearTimeout(timer);
+            controller.abort();
           }
-          if ((!helperExit || !ended) && !protocolFailure)
-            throw failed("cleanup helper deadline exceeded");
         }
         if (protocolFailure || helperExit?.error || helperExit?.exitCode !== 0)
           throw failed("cleanup helper failed");
@@ -899,14 +926,34 @@ export const createWindowsAdapter = ({
           );
       })());
     }
+    let statusWatcher: ReturnType<typeof createDirectoryChangeNotifier>;
+    let removeAbortListener: (() => void) | undefined;
+    const closeWatcher = () => {
+      removeAbortListener?.();
+      removeAbortListener = undefined;
+      statusWatcher?.close();
+      statusWatcher = undefined;
+    };
+    const abortWakeup = launchSignal
+      ? launchSignal.aborted
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            const onAbort = () => resolve();
+            launchSignal.addEventListener("abort", onAbort, { once: true });
+            removeAbortListener = () =>
+              launchSignal.removeEventListener("abort", onAbort);
+          })
+      : undefined;
+    const startupWakeups = abortWakeup ? [rawExit, abortWakeup] : [rawExit];
     async function waitForStartupFile(
       name: string,
       limit: number,
       stage: string,
     ) {
-      let step = 0;
+      let pollMs = 1;
       for (;;) {
         checkStartup();
+        const seenVersion = statusWatcher?.version() ?? 0;
         let text = await startupFile(name, limit, stage);
         checkStartup();
         if (text !== undefined) return text;
@@ -917,28 +964,23 @@ export const createWindowsAdapter = ({
           if (text !== undefined) return text;
           throw failed(await diagnostic(directory, stage));
         }
-        const pollMs =
-          POLL_BACKOFF_MS[Math.min(step++, POLL_BACKOFF_MS.length - 1)]!;
         const waitMs = Math.min(
           pollMs,
           Math.max(1, deadline - performance.now()),
         );
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let wake!: () => void;
-        const waiter = new Promise<void>((resolve) => {
-          wake = resolve;
-          timer = setTimeout(resolve, waitMs);
-        });
-        const onAbort = () => {
-          clearTimeout(timer);
-          wake();
-        };
-        launchSignal?.addEventListener("abort", onAbort, { once: true });
-        try {
-          await Promise.race([waiter, rawExit]);
-        } finally {
-          clearTimeout(timer);
-          launchSignal?.removeEventListener("abort", onAbort);
+        pollMs = nextPollInterval(pollMs, 20);
+        if (statusWatcher) {
+          await statusWatcher.waitAfter(seenVersion, waitMs, startupWakeups);
+        } else {
+          const controller = new AbortController();
+          const timeout = delay(waitMs, undefined, {
+            signal: controller.signal,
+          }).catch(() => {});
+          try {
+            await Promise.race([...startupWakeups, timeout]);
+          } finally {
+            controller.abort();
+          }
         }
       }
     }
@@ -959,30 +1001,67 @@ export const createWindowsAdapter = ({
         input = ownedInput = openSync(spec.stdin, "r");
       else if (spec.stdin !== undefined) input = spec.stdin.file;
       checkCancelled();
-      child = spawn(
-        path.join(
-          root,
-          "System32",
-          "WindowsPowerShell",
-          "v1.0",
-          "powershell.exe",
-        ),
-        [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          launcher,
-        ],
-        {
+      const launcherEnv = windowsLauncherEnvironment(root, directory);
+      // Compile asynchronously outside any Job Object so no compiler process
+      // ever joins the Job, reserving time for PowerShell startup fallback.
+      const nativeExecutable =
+        useNativeLauncher && isDefaultWindowsLauncherScript(launcher)
+          ? await resolveNativeLauncher(root, launcherEnv, {
+              compileTimeoutMs: Math.max(
+                0,
+                Math.floor(
+                  deadline - performance.now() - POWERSHELL_FALLBACK_RESERVE_MS,
+                ),
+              ),
+              signal: launchSignal,
+            })
+          : null;
+      checkStartup();
+      statusWatcher = createDirectoryChangeNotifier(directory);
+      const spawnPowershell = () =>
+        spawn(
+          path.join(
+            root,
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+          ),
+          [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            launcher,
+          ],
+          {
+            windowsHide: true,
+            detached: false,
+            env: launcherEnv,
+            stdio: [input ?? "ignore", stdio.stdout, stdio.stderr],
+          },
+        );
+      if (nativeExecutable) {
+        const candidate = spawn(nativeExecutable, [], {
           windowsHide: true,
           detached: false,
-          env: windowsLauncherEnvironment(root, directory),
+          env: launcherEnv,
           stdio: [input ?? "ignore", stdio.stdout, stdio.stderr],
-        },
-      );
+        });
+        if (candidate.pid) {
+          child = candidate;
+        } else {
+          candidate.on("error", () => {});
+          candidate.stdout?.resume();
+          candidate.stderr?.resume();
+          invalidateWindowsManagedLauncher(nativeExecutable);
+          child = spawnPowershell();
+        }
+      } else {
+        child = spawnPowershell();
+      }
       retainedProcesses.add(child);
       child.stdout?.on("readable", holdPipe);
       child.stderr?.on("readable", holdPipe);
@@ -1085,6 +1164,7 @@ export const createWindowsAdapter = ({
       );
       if (receipt.pid !== pid || receipt.creationTime !== target.creationTime)
         throw failed(receiptStage);
+      closeWatcher();
       checkStartup();
       clearInterval(drain);
       if (!terminal) {
@@ -1111,6 +1191,7 @@ export const createWindowsAdapter = ({
         stderr: stdio.stderr === "pipe" ? child.stderr : null,
       };
     } catch (error) {
+      closeWatcher();
       child?.stdout?.off("readable", holdPipe).resume();
       child?.stderr?.off("readable", holdPipe).resume();
       const errors: unknown[] = [error];

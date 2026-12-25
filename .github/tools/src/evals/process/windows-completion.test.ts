@@ -517,3 +517,78 @@ test("windows completion: real-clock status release settles immediately via Prom
   );
   assert.deepEqual(f.released, [target, port, job, launcher]);
 });
+
+test("windows completion: deferrable release wait caps sleep to remaining minus reserve so foreground cleanup detaches before deadline", async () => {
+  const f = fixture();
+  f.transferTarget();
+  f.options.deadlineMs = 55;
+  const status = deferred<void>();
+  const sleeps: number[] = [];
+  f.options.releaseStatus = () => status.promise;
+  f.options.pendingRelease = () => "removal of the launcher directory D";
+  f.options.releaseDeferrable = () => true;
+  f.options.sleep = async (ms) => {
+    sleeps.push(ms);
+    f.state.time += ms;
+  };
+  await completeWindowsJob(f.options);
+  // With DEFERRABLE_RESERVE_MS = 40 and deadlineMs = 55, sleep is capped to 15 ms
+  // (remaining - reserve) rather than 20 ms, detaching at time = 15 (40 ms left).
+  assert.deepEqual(sleeps, [15]);
+  assert.equal(f.state.time, 15);
+  status.resolve();
+
+  // Verify real-clock directWake also detaches cleanly before startManaged's
+  // deadline timer when cleanupTimeoutMs exceeds DEFERRABLE_RESERVE_MS.
+  const attempts = 25;
+  let lost = 0;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const r = fixture();
+    r.transferTarget();
+    const pending = deferred<void>();
+    const adapter: PlatformAdapter = {
+      async launch() {
+        return {
+          pid: 1,
+          launcherPid: 1,
+          targetPid: 2,
+          exit: Promise.resolve({ exitCode: 0, signal: null }),
+          stdout: null,
+          stderr: null,
+          killTree: (context) => {
+            assert.ok(context);
+            return completeWindowsJob({
+              ...r.options,
+              deadlineMs: context.deadlineMs,
+              releaseStatus: () => pending.promise,
+              pendingRelease: () => "removal of the launcher directory D",
+              releaseDeferrable: () => true,
+              clock: undefined,
+              sleep: undefined,
+            });
+          },
+        };
+      },
+    };
+    const result = await startManaged(
+      {
+        command: "provider",
+        args: [],
+        cwd: ".",
+        env: {},
+        stdout: { file: 1 },
+        stderr: { file: 2 },
+        cleanupTimeoutMs: 55,
+      },
+      adapter,
+    ).wait();
+    pending.resolve();
+    assert.equal(result.exitCode, 0);
+    if (result.cleanupTimedOut) lost++;
+  }
+  assert.equal(
+    lost,
+    0,
+    `${lost} of ${attempts} finished turns timed out despite deferrable reserve`,
+  );
+});

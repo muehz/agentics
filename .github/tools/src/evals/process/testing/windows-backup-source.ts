@@ -33,6 +33,7 @@ export async function refusedPrimaryAdapter(
     "types.ts",
     "windows-job-ledger.ts",
     "windows-native.ts",
+    "windows-native-launcher.ts",
   ])
     source = replaceUnique(
       source,
