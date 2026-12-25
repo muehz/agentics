@@ -9,12 +9,14 @@ import {
   closeSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import {
+  basename,
   delimiter,
   dirname,
   extname,
@@ -79,6 +81,86 @@ function shellQuote(text: string): string {
   return "'" + text.replaceAll("'", "'\\''") + "'";
 }
 
+function exposedLane(
+  extra: string,
+  unselected: readonly ShimLane[],
+  env: ShimEnvironment,
+): ShimLane | undefined {
+  // Enumeration avoids expensive native probes of names that cannot exist. A candidate still uses actual lookPath.
+  const names = readdirSync(extra);
+  for (const lane of unselected) {
+    if (
+      !names.some((name) =>
+        process.platform === "win32"
+          ? name.toLowerCase() === lane ||
+            name.toLowerCase().startsWith(lane + ".")
+          : name === lane,
+      )
+    )
+      continue;
+    try {
+      lookPath(join(extra, lane), {
+        env,
+        platform: process.platform,
+        cwd: process.cwd(),
+      });
+    } catch (cause) {
+      if (cause instanceof ExecutableLookupError && !cause.errDot) continue;
+      throw cause;
+    }
+    return lane;
+  }
+  return undefined;
+}
+
+function resolveGitDirectory(
+  env: ShimEnvironment,
+  unselected: readonly ShimLane[],
+): string {
+  const gitPath = lookPath("git", {
+    env,
+    platform: process.platform,
+    cwd: process.cwd(),
+  });
+  const gitDir = dirname(gitPath);
+  if (
+    process.platform === "win32" ||
+    unselected.length === 0 ||
+    !isAbsolute(gitDir) ||
+    gitDir.includes("\0") ||
+    gitDir.includes(delimiter)
+  )
+    return gitDir;
+  if (exposedLane(gitDir, unselected, env) === undefined) return gitDir;
+  // On POSIX hosts such as Homebrew macOS, git can be symlinked into a shared
+  // bin directory alongside real vendor CLIs while its canonical Cellar bin
+  // directory contains only git. Fall back to the canonical directory only when
+  // it still resolves git and exposes no unselected vendor CLI; otherwise fail
+  // closed via gitDir.
+  let realGitPath: string;
+  try {
+    realGitPath = realpathSync(gitPath);
+  } catch {
+    return gitDir;
+  }
+  const realGitDir = dirname(realGitPath);
+  if (
+    realGitDir === gitDir ||
+    basename(realGitPath) !== "git" ||
+    !isAbsolute(realGitDir) ||
+    realGitDir.includes("\0") ||
+    realGitDir.includes(delimiter)
+  )
+    return gitDir;
+  try {
+    if (exposedLane(realGitDir, unselected, env) === undefined)
+      return realGitDir;
+  } catch {
+    return gitDir;
+  }
+  return gitDir;
+}
+
 function prepare(
   dir: string,
   selected: readonly ShimLane[],
@@ -96,11 +178,10 @@ function prepare(
   if (supplied)
     for (const extra of supplied)
       projection(extra, "shim extra directory must be absolute");
+  const unselected = lanes.filter((lane) => !selected.includes(lane));
   const extras = supplied ?? [
     dirname(process.execPath),
-    dirname(
-      lookPath("git", { env, platform: process.platform, cwd: process.cwd() }),
-    ),
+    resolveGitDirectory(env, unselected),
     ...(process.platform === "win32"
       ? [
           join(
@@ -122,30 +203,9 @@ function prepare(
     ).filter((pair): pair is [string, string] => pair[1] !== undefined),
   );
   for (const extra of extras) {
-    // Enumeration avoids expensive native probes of names that cannot exist. A candidate still uses actual lookPath.
-    const names = readdirSync(extra);
-    for (const lane of lanes.filter((lane) => !selected.includes(lane))) {
-      if (
-        !names.some((name) =>
-          process.platform === "win32"
-            ? name.toLowerCase() === lane ||
-              name.toLowerCase().startsWith(lane + ".")
-            : name === lane,
-        )
-      )
-        continue;
-      try {
-        lookPath(join(extra, lane), {
-          env: installedEnv,
-          platform: process.platform,
-          cwd: process.cwd(),
-        });
-      } catch (cause) {
-        if (cause instanceof ExecutableLookupError && !cause.errDot) continue;
-        throw cause;
-      }
+    const lane = exposedLane(extra, unselected, installedEnv);
+    if (lane !== undefined)
       throw new Error(`shim PATH would expose a real ${lane} in ${extra}`);
-    }
   }
   return { binDir, env: installedEnv };
 }

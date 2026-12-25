@@ -38,11 +38,18 @@ function withFakeGit(
       dir,
       process.platform === "win32" ? "git.exe" : "git",
     );
+    // On POSIX, prefer a symlink so dynamically linked Node builds (such as
+    // Homebrew) resolve shared libraries beside the real binary. On Windows,
+    // symlinks may require elevated privileges, so try hard link first.
+    const [first, second] =
+      process.platform === "win32"
+        ? [linkSync, symlinkSync]
+        : [symlinkSync, linkSync];
     try {
-      linkSync(process.execPath, exe);
+      first(process.execPath, exe);
     } catch {
       try {
-        symlinkSync(process.execPath, exe);
+        second(process.execPath, exe);
       } catch {
         copyFileSync(process.execPath, exe);
       }

@@ -626,9 +626,10 @@ async function runGroups(
 ): Promise<number> {
   const env = { ...process.env };
   // A test that launches this script itself must not overwrite this run's summary
-  // or coverage reports.
+  // or coverage reports, nor load the profile reporter from a standalone copy.
   delete env.AGENTICS_TEST_SUMMARY;
   delete env.AGENTICS_TEST_COVERAGE;
+  delete env.AGENTICS_TEST_PROFILE;
   const timeoutRaw = process.env.AGENTICS_TEST_TIMEOUT;
   const timeoutMs =
     timeoutRaw !== undefined && timeoutRaw !== ""

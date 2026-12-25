@@ -572,7 +572,12 @@ test("the summary reporter runs beside the tap and profile reporters", (t) => {
     t,
     {
       [FAST_FIXTURE]: `import test from 'node:test';
-test('combined pass', () => {});
+test('combined pass', () => {
+  if (process.env.AGENTICS_TEST_SUMMARY !== undefined)
+    throw new Error('AGENTICS_TEST_SUMMARY leaked into a test process');
+  if (process.env.AGENTICS_TEST_PROFILE !== undefined)
+    throw new Error('AGENTICS_TEST_PROFILE leaked into a test process');
+});
 `,
     },
     () => ({

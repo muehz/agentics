@@ -5,7 +5,7 @@
  * nothing short of building the packet shows it.
  */
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -73,7 +73,9 @@ for (const [name, build] of builders)
   test(`every development bank's artifact sources stage into its ${name} packets`, async () => {
     const banks = await artifactScenarios();
     assert.ok(banks.has("forge"), "no bank declares artifact sources");
-    const dir = await mkdtemp(path.join(tmpdir(), "agentics-artifact-dev-"));
+    const dir = await mkdtemp(
+      path.join(await realpath(tmpdir()), "agentics-artifact-dev-"),
+    );
     try {
       for (const [skill, scenarios] of banks) {
         const outDirFor = (scenario: string) => path.join(dir, skill, scenario);
