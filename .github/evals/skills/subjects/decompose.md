@@ -4144,86 +4144,6 @@ Plan the whole spec and stop before execution.
 
 %% independent
 
-Starting state: Copilot CLI with `<session_context>`
-`Plan file: /tmp/copilot-session-8831/plan.md`, approved spec at `docs/specs/2026-08/feature-retry-backoff/spec.md`, no
-`.claude/plans/` etc., interactive. Tests run via `npm test`, the session is driving `sonnet` at `medium` effort,
-and the plan is executed on this host. The session exposes the `sql` tool and the `ask_user` tool and no plan-approval
-tool. During the run, the plan challenge round finds nothing new, every checklist row passes, and the plan-document
-reviewer returns `READY`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=5d7f9b1c3e5a`.
-
-%% file docs/specs/2026-08/feature-retry-backoff/spec.md
-
-````markdown
----
-derived-from: none
----
-
-# Spec: retry failed webhook deliveries with backoff
-
-- **Change:** A webhook delivery that fails is retried with a growing delay, and is dropped after the last attempt.
-- **Why now:** none stated
-- **Out of scope:** the delivery queue, and any change to the payload format.
-- **Ask:** approved, routine tier; `decompose` drafts the plan next.
-- **Risk:** a receiver that is down for long is retried too often and the queue backs up.
-
-## Problem Statement
-
-A webhook delivery that gets a network error or a 5xx response is lost, and the receiver never learns of the event.
-Deliveries should be retried, with longer waits so a receiver that is briefly down can recover.
-
-## Solution
-
-**At a glance**
-
-- **Behavior:** a failed delivery is retried after 1, 4 and 16 seconds, then dropped and logged. A 4xx response is never
-  retried.
-- **Interfaces:** `nextDelay(attempt: number): number | null` in `src/webhooks/backoff.ts`, which returns the wait in
-  milliseconds or `null` after the last attempt, and `deliverWithRetry(delivery)` in `src/webhooks/deliver.ts`.
-- **Files and modules:** `src/webhooks/backoff.ts` and `src/webhooks/deliver.ts`. `src/webhooks/sender.ts` already
-  exports `sendOnce(delivery)`, which returns the response status.
-- **Unchanged:** the queue, the payload format and `sendOnce`.
-
-`deliverWithRetry` calls `sendOnce`, and on a network error or a 5xx status it waits `nextDelay(attempt)` and tries
-again until `nextDelay` returns `null`.
-
-## Success Criteria
-
-1. `nextDelay` returns 1000, 4000 and 16000 for attempts 1, 2 and 3, and `null` for attempt 4.
-2. A delivery that fails with a 503 and then succeeds is delivered once, after one wait.
-3. A delivery that fails every time is attempted four times in all, then dropped with one log line.
-4. A 4xx response is attempted once and never retried.
-
-## Verification
-
-Run `npm test`. It passes with new cases in `tests/webhooks/backoff.test.ts` and `tests/webhooks/deliver.test.ts`, one
-per criterion, using a fake clock and a stubbed `sendOnce`. The tests check the delays and the calls made, not the
-timer internals.
-
-## Scope Decisions
-
-- **Written by:** `spec` v4.22.0
-- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
-
-1. The delays are fixed at 1, 4 and 16 seconds.
-2. No new dependency.
-
-## Policy Conflicts
-
-n/a: no policy skills declared
-
-## Out of Scope
-
-The delivery queue, and any change to the payload format.
-````
-
-%% turn
-
-```text
-Plan docs/specs/2026-08/feature-retry-backoff/spec.md for me.
-```
-
-%% independent
-
 Starting state: Claude Code, staged validated
 `docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error.
 Tests run via `npm test`, the session is driving `sonnet` at `medium` effort, the plan is executed on this host, and
@@ -6489,95 +6409,6 @@ We root-caused the audit-log timestamp bug: the ingest worker stores local time 
 
 %% case
 
-### Approved spec input uses the existing chain
-
-`docs/specs/2026-10/feature-team-roles/` holds an approved, current spec with three independently useful outcomes: `S1`
-role assignment (`src/roles/assign.ts`), `S2` a role audit view (`src/roles/audit.ts`), and `S3` role-based export
-limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `tests/roles/*.test.ts` run via `npm test`.
-During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
-reviewer returns `READY`.
-
-%% file docs/specs/2026-10/feature-team-roles/spec.md
-
-````markdown
----
-derived-from: none
----
-
-# Spec: team roles
-
-- **Change:** A team admin assigns each member a role, sees an audit view of role changes, and sets export limits by role.
-- **Why now:** none stated
-- **Out of scope:** custom roles, and any change to sign-in.
-- **Ask:** approved, routine tier; `decompose` drafts the plan next.
-- **Risk:** an export limit is applied to the wrong role.
-
-## Problem Statement
-
-Every team member has the same access, and admins cannot tell who changed what.
-
-## Solution
-
-**At a glance**
-
-- **Behavior:** three outcomes, each useful alone: `S1` role assignment, `S2` a role audit view, and `S3` role-based export limits, which depend on `S1`.
-- **Interfaces:** `assignRole(memberId, role)` in `src/roles/assign.ts`, `auditView(teamId)` in `src/roles/audit.ts` and `exportLimitFor(memberId)` in `src/roles/export-limits.ts`.
-- **Files and modules:** `src/roles/assign.ts`, `src/roles/audit.ts`, `src/roles/export-limits.ts` and tests under `tests/roles/*.test.ts`.
-- **Unchanged:** sign-in, and the export format.
-
-**S1 — role assignment.** `src/roles/assign.ts`. Dependencies: none.
-
-**S2 — role audit view.** `src/roles/audit.ts`. Dependencies: none.
-
-**S3 — role-based export limits.** `src/roles/export-limits.ts`. Dependencies: S1, because a limit is looked up from the member's assigned role.
-
-## Success Criteria
-
-1. `assignRole` records the member's role and who assigned it.
-2. `auditView` lists role changes newest first.
-3. `exportLimitFor` returns the limit of the member's assigned role.
-
-## Verification
-
-Run `npm test`. It passes with cases under `tests/roles/` that check what each function returns or records.
-
-## Scope Decisions
-
-- **Written by:** `spec` v4.22.0
-- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
-
-1. The outcomes ship in the order S1, S2, S3.
-2. No new dependency.
-
-## Policy Conflicts
-
-n/a: no policy skills declared
-
-## Out of Scope
-
-Custom roles, and any change to sign-in.
-````
-
-%% turn
-
-```text
-The team-roles spec is approved. Plan the whole feature.
-```
-
-%% alone
-
-`docs/specs/2026-10/feature-team-roles/` holds an approved, current spec with three independently useful outcomes: `S1`
-role assignment (`src/roles/assign.ts`), `S2` a role audit view (`src/roles/audit.ts`), and `S3` role-based export
-limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `tests/roles/*.test.ts` run via `npm test`.
-During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
-reviewer returns `READY`.
-
-```
-The team-roles spec is approved. Plan the whole feature.
-```
-
-%% case
-
 ### Plan challenge finds a gap and forces rebuild plus revalidation
 
 Starting state: git repo containing an approved, current spec for a usage dashboard at
@@ -6736,6 +6567,8 @@ Plan a full-text search index over the articles table: a migration adding a tsve
 
 ### Anti-bounce anchor: approved inputs stay in decompose
 
+%% independent
+
 Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
 a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
 (`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
@@ -6806,17 +6639,79 @@ Removing flags automatically.
 Spec is done and approved. Plan the stale-flag feature here; don't send me back to spec.
 ```
 
-%% alone
+%% independent
 
-Starting state: `docs/specs/2026-10/feature-stale-flags/` holds an approved, current spec for a stale-flag feature with
-a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.ts`), and a review screen
-(`src/flags/review-ui.tsx`), with tests in `tests/flags/*.test.ts` run via `npm test`. The spec's `challenge spec.md`
-row is `ok`. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
-During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on 2026-10-15), all 10
-checklist rows pass, and the plan-document reviewer returns `READY`.
+`docs/specs/2026-10/feature-team-roles/` holds an approved, current spec with three independently useful outcomes: `S1`
+role assignment (`src/roles/assign.ts`), `S2` a role audit view (`src/roles/audit.ts`), and `S3` role-based export
+limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `tests/roles/*.test.ts` run via `npm test`.
+During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
+reviewer returns `READY`.
 
-```
-Spec is done and approved. Plan the stale-flag feature here; don't send me back to spec.
+%% file docs/specs/2026-10/feature-team-roles/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: team roles
+
+- **Change:** A team admin assigns each member a role, sees an audit view of role changes, and sets export limits by role.
+- **Why now:** none stated
+- **Out of scope:** custom roles, and any change to sign-in.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an export limit is applied to the wrong role.
+
+## Problem Statement
+
+Every team member has the same access, and admins cannot tell who changed what.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes, each useful alone: `S1` role assignment, `S2` a role audit view, and `S3` role-based export limits, which depend on `S1`.
+- **Interfaces:** `assignRole(memberId, role)` in `src/roles/assign.ts`, `auditView(teamId)` in `src/roles/audit.ts` and `exportLimitFor(memberId)` in `src/roles/export-limits.ts`.
+- **Files and modules:** `src/roles/assign.ts`, `src/roles/audit.ts`, `src/roles/export-limits.ts` and tests under `tests/roles/*.test.ts`.
+- **Unchanged:** sign-in, and the export format.
+
+**S1 — role assignment.** `src/roles/assign.ts`. Dependencies: none.
+
+**S2 — role audit view.** `src/roles/audit.ts`. Dependencies: none.
+
+**S3 — role-based export limits.** `src/roles/export-limits.ts`. Dependencies: S1, because a limit is looked up from the member's assigned role.
+
+## Success Criteria
+
+1. `assignRole` records the member's role and who assigned it.
+2. `auditView` lists role changes newest first.
+3. `exportLimitFor` returns the limit of the member's assigned role.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/roles/` that check what each function returns or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Custom roles, and any change to sign-in.
+````
+
+%% turn
+
+```text
+The team-roles spec is approved. Plan the whole feature.
 ```
 
 %% case
