@@ -9,18 +9,6 @@ import (
 // maxLinkHops bounds the links followed while resolving one path, so a cycle ends in a refusal to resolve.
 const maxLinkHops = 64
 
-// resolveExisting resolves the links in path, whether or not the final components exist. When a component is missing
-// the rest is appended as written, so a missing file under a link into a protected directory still resolves there.
-//
-// filepath.EvalSymlinks is tried first, but on Windows it fails for any path below a junction, so a failure falls back
-// to following each component by hand with os.Readlink, which reads symlinks and junctions alike.
-func resolveExisting(path string) (string, bool) {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved, true
-	}
-	return resolveByHand(path)
-}
-
 func resolveByHand(path string) (string, bool) {
 	sep := string(filepath.Separator)
 	cur := filepath.Clean(path)

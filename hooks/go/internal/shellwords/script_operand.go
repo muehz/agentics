@@ -83,11 +83,24 @@ func (p *parser) applyOperandRule(s operandScope) {
 		otherShell bool
 	}
 	var uses []use
-	wanted := map[string]bool{}
+	var wanted map[string]bool
 	for _, i := range s.own {
 		inv := &p.result.Invocations[i]
+		if !inv.Inspectable {
+			continue
+		}
+		hasNonLiteral := false
+		for k := 1; k < len(inv.Words); k++ {
+			if !inv.Words[k].Literal {
+				hasNonLiteral = true
+				break
+			}
+		}
+		if !hasNonLiteral {
+			continue
+		}
 		verb, protected := protectedVerb(inv)
-		if !inv.Inspectable || !protected {
+		if !protected {
 			continue
 		}
 		otherShell := inv.Dialect != POSIX
@@ -96,8 +109,17 @@ func (p *parser) applyOperandRule(s operandScope) {
 			otherShell = otherShell || argv.Lookup(exe).Shell != argv.NotShell
 		}
 		uses = append(uses, use{i, verb, otherShell})
+		if otherShell {
+			continue
+		}
 		for _, w := range inv.Words[1:] {
-			if m := operandReference.FindStringSubmatch(w.Raw); !w.Literal && m != nil && !otherShell {
+			if w.Literal {
+				continue
+			}
+			if m := operandReference.FindStringSubmatch(w.Raw); m != nil {
+				if wanted == nil {
+					wanted = map[string]bool{}
+				}
 				wanted[m[2]+m[3]] = true
 			}
 		}
@@ -166,7 +188,7 @@ func (p *parser) operandProofs(s operandScope, wanted map[string]bool) map[strin
 		// The lexer records only NAME=value as a bare assignment (NAME+=value arrives as a command word), a claimed
 		// assignment's text is never a line of this script, and the lexer never marks a word both literal and
 		// substituted; the HasPrefix, bareClaimed and Substituted tests are defense in depth.
-		if writes[name] != 1 || p.bareClaimed[s.bare+i] || dynamicName(name) || !strings.HasPrefix(b.Text, name+"=") || s.bare+i >= len(p.bareAt) {
+		if writes[name] != 1 || p.isBareClaimed(s.bare+i) || dynamicName(name) || !strings.HasPrefix(b.Text, name+"=") || s.bare+i >= len(p.bareAt) {
 			continue
 		}
 		proof := operandProof{at: p.bareAt[s.bare+i]}

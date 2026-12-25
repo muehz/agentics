@@ -3,8 +3,8 @@
 package shellwords
 
 import (
+	"bytes"
 	"context"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,25 +56,17 @@ type Redirection struct {
 	Target   Word
 }
 
+type wrapperSourceMeta struct {
+	source string
+	id     int
+}
+
 // Invocation is one executable context found in a shell command.
 type Invocation struct {
-	// FuncDef marks a POSIX function declaration in its enclosing shell.
-	FuncDef bool `json:"-"`
-	// wrapperSource locates a decoded command string inside its enclosing POSIX file.
-	wrapperSource   string
-	wrapperSourceID int
-	// Inspection retains a Bash inspection operation without inventing a child.
-	Inspection InspectionRole `json:",omitempty"`
-	// SyntaxOperand is the literal file read by a syntax-only invocation.
-	SyntaxOperand *Word `json:",omitempty"`
 	// EnvironmentResets retains env wrapper resets in outer-to-inner source order.
 	EnvironmentResets []EnvironmentReset
-	// Dialect is the syntax of this invocation, including wrapper children.
-	Dialect Dialect
-	// EnvironmentCall is lexical evidence for a PowerShell static setter.
-	EnvironmentCall *PowerShellEnvironmentCall
-	Words           []Word
-	Wrappers        []Word
+	Words             []Word
+	Wrappers          []Word
 	// WrapperIDs identifies wrapper occurrences in Wrappers order, scoped to
 	// one Parse result. Shared ancestors retain IDs; identical siblings do not.
 	WrapperIDs     []int
@@ -84,26 +76,48 @@ type Invocation struct {
 	// invocation runs under: the command writes where its caller sends its output. Descriptor duplications such as 2>&1
 	// are left out. Kept out of the encoded form.
 	OutputRedirects []Redirection `json:"-"`
-	Before          Separator
-	Parent          int
 	Raw             string
-	Inspectable     bool
 	// Reason says why the invocation is not inspectable, the zero Refusal when nothing is refused. It encodes as the
 	// text it renders, so the encoded form is the string it replaced.
-	Reason   Refusal
-	Complete bool
+	Reason Refusal
+	// ownRedirects caches the invocation's own lexical redirects from parseRawSegment
+	// so OwnRedirects avoids re-lexing Raw. Nil when there are no redirects.
+	ownRedirects *[]Redirection
+	// wrapperMeta locates a decoded command string inside its enclosing POSIX file.
+	wrapperMeta *wrapperSourceMeta
+	// SyntaxOperand is the literal file read by a syntax-only invocation.
+	SyntaxOperand *Word `json:",omitempty"`
+	// EnvironmentCall is lexical evidence for a PowerShell static setter.
+	EnvironmentCall *PowerShellEnvironmentCall
 	// Script marks an invocation parsed from the text of an inspected script.
 	Script *ScriptOrigin `json:"script,omitempty"`
+	Parent int
+	// PipelineInputEdge identifies the stream entering this invocation.
+	PipelineInputEdge int
+	// PipelineOutputEdge identifies the stream leaving this invocation.
+	PipelineOutputEdge int
+	// Dialect is the syntax of this invocation, including wrapper children.
+	Dialect Dialect
+	Before  Separator
+	// Inspection retains a Bash inspection operation without inventing a child.
+	Inspection  InspectionRole `json:",omitempty"`
+	Inspectable bool
+	Complete    bool
 	// PipelineInput marks an invocation inside a grouped command that receives
 	// input from a preceding pipeline stage.
 	PipelineInput bool
 	// PipelineOutput marks an invocation inside a grouped command whose output
 	// flows into a following pipeline stage.
 	PipelineOutput bool
-	// PipelineInputEdge identifies the stream entering this invocation.
-	PipelineInputEdge int
-	// PipelineOutputEdge identifies the stream leaving this invocation.
-	PipelineOutputEdge int
+	// FuncDef marks a POSIX function declaration in its enclosing shell.
+	FuncDef bool `json:"-"`
+	// judged reports whether this invocation's own pinned-name assignments were
+	// already judged by the script that produced it.
+	judged bool
+	// ownRedirectsKnown reports whether ownRedirects/ownRedirectsComplete were
+	// captured during lexing and can be returned directly by OwnRedirects.
+	ownRedirectsKnown    bool
+	ownRedirectsComplete bool
 }
 
 // InspectionRole distinguishes nonexecuting metadata from a syntax file read.
@@ -179,32 +193,32 @@ const maxWrapperDepth = 4
 const reserveCap = 16
 
 type rawSegment struct {
-	literalData        bool
 	raw                string
-	before             Separator
-	parentSegment      int
-	groupID            int
-	pipelineInput      bool
-	pipelineInputEdge  int
-	pipelineOutput     bool
-	pipelineOutputEdge int
+	parentSegment      int32
+	groupID            int32
+	pipelineInputEdge  int32
+	pipelineOutputEdge int32
+	// owner is the segment whose word or command the innermost substitution, backtick or process substitution around this
+	// segment belongs to, -1 outside every one. The later commands of a substitution do not name it as a parent.
+	owner int32
+	// stderrPipeEdge is the pipeline edge a segment reads through |&. The splitter keeps marking |& as a pipe followed
+	// by a background separator, which the other guards rely on; this field records that the segment is in fact the
+	// next member of that pipeline. It is set only on a plain command: a group or process substitution after |& gets
+	// afterBackground instead.
+	stderrPipeEdge int32
+	before         Separator
+	literalData    bool
+	pipelineInput  bool
+	pipelineOutput bool
 	// bracedWord marks the first segment after a { that the splitter opened as a group although a character other
 	// than a blank follows it. bash takes { as a group only as a word of its own, so there it starts a word that
 	// brace expansion may turn into another command: {cd,} sub runs cd sub.
 	bracedWord bool
 	// funcDef marks a segment whose text was cut off by a ( that opens a function body.
 	funcDef bool
-	// owner is the segment whose word or command the innermost substitution, backtick or process substitution around this
-	// segment belongs to, -1 outside every one. The later commands of a substitution do not name it as a parent.
-	owner int
 	// afterBackground marks the first segment emitted after a & separator. The separator a segment carries can be
 	// overwritten by a group opener that follows the &, as in `x & { y; }`, so before alone does not tell.
 	afterBackground bool
-	// stderrPipeEdge is the pipeline edge a segment reads through |&. The splitter keeps marking |& as a pipe followed
-	// by a background separator, which the other guards rely on; this field records that the segment is in fact the
-	// next member of that pipeline. It is set only on a plain command: a group or process substitution after |& gets
-	// afterBackground instead.
-	stderrPipeEdge int
 	// unterminated marks a segment whose text carries an unclosed parameter expansion captured from a case header or
 	// pattern at EOF, so parseRawSegment fails closed even when lexSegment sees no unclosed quote.
 	unterminated bool
@@ -217,6 +231,17 @@ type lexedSegment struct {
 	// refusal is the last typed-form failure the lexer wrote: an ANSI-C escape it cannot decode, then at the end of the
 	// segment an unterminated quote or a redirection without a target, which win when present.
 	refusal Refusal
+	// usedParamWord reports that parameterWords mode joined a braced ${...} span
+	// that plain lexSegment would split differently; OwnRedirects falls back to
+	// lexSegment when true.
+	usedParamWord bool
+}
+
+// lexScratch holds reusable byte buffers for words that require unescaping or
+// non-contiguous raw assembly, avoiding per-word heap allocations.
+type lexScratch struct {
+	textBuf []byte
+	rawBuf  []byte
 }
 
 type parser struct {
@@ -232,17 +257,13 @@ type parser struct {
 	script            scriptState
 	// bareClaimed holds assignments owned by an expanded script or by a separate
 	// typed child shell. The caller must not treat these as its own assignments.
-	bareClaimed map[int]bool
+	bareClaimed []bool
 	// bareAt is aligned with Result.BareAssignments: the number of invocations recorded when each was found. An
 	// invocation at that index or later was parsed after the assignment, including those of later lines. The
 	// substitution children of the assignment's own segment are appended after it and so share its index although
 	// they run before it; that is harmless for the operand proofs, because a proven constant has no children and a
 	// proven temp's only child is its mktemp.
 	bareAt []int
-	// judged holds the indexes of invocations whose own pinned-name assignments were already judged by the script that
-	// produced them. A script that calls them adds its call prefix to their assignments afterwards; that prefix is
-	// reported once at the call, not once for each command.
-	judged map[int]bool
 	// resetBase is the number of environment resets in force where the script being expanded was called; only the
 	// resets beyond it belong to the script. Resets outside the script, such as the env -u PATH of a typed
 	// `env -u PATH bash a.sh`, are not judged by this layer; a later change to the typed checks owns them.
@@ -266,6 +287,41 @@ type parser struct {
 	// assignment, which leave no assignment word to judge.
 	strayWrite, typedFunction, typedStateText bool
 	unsafeSearchPath                          bool
+}
+
+func (p *parser) isBareClaimed(i int) bool {
+	return i >= 0 && i < len(p.bareClaimed) && p.bareClaimed[i]
+}
+
+func (p *parser) claimBare(i int) {
+	if i >= len(p.bareClaimed) {
+		p.ensureBareClaimed(i + 1)
+	}
+	p.bareClaimed[i] = true
+}
+
+func (p *parser) ensureBareClaimed(n int) {
+	if n <= len(p.bareClaimed) {
+		return
+	}
+	if n <= cap(p.bareClaimed) {
+		p.bareClaimed = p.bareClaimed[:n]
+		return
+	}
+	newCap := max(cap(p.bareClaimed)*2, n)
+	grown := make([]bool, n, newCap)
+	copy(grown, p.bareClaimed)
+	p.bareClaimed = grown
+}
+
+func (p *parser) claimBareRange(from, to int) {
+	if from >= to {
+		return
+	}
+	p.ensureBareClaimed(to)
+	for i := from; i < to; i++ {
+		p.bareClaimed[i] = true
+	}
 }
 
 // newParser returns a parser for one ParseScripts call. The parse hook a test may replace is read here, once, so a
@@ -296,9 +352,8 @@ func (p *parser) fork() *parser {
 	f.environmentResets = slices.Clone(p.environmentResets)
 	f.script.chain = slices.Clone(p.script.chain)
 	f.script.ids = slices.Clone(p.script.ids)
-	f.bareClaimed = maps.Clone(p.bareClaimed)
+	f.bareClaimed = slices.Clone(p.bareClaimed)
 	f.bareAt = slices.Clone(p.bareAt)
-	f.judged = maps.Clone(p.judged)
 	f.pendingCalls = slices.Clone(p.pendingCalls)
 	f.lists = slices.Clone(p.lists)
 	f.scriptSpellings = slices.Clone(p.scriptSpellings)
@@ -319,12 +374,14 @@ type commandList struct {
 	// in the text, even in ${X} or a quoted string, is enough once a cd has been seen.
 	grouped bool
 	// compoundCD is true when the text holds a compound-command keyword and either a directory-change word or a
-	// character that lets a word expand to one at run time (see compoundWithDirectoryChange). A cd in another branch,
-	// or later in a loop body, is not ordered before a call by the text, so no call in the list or below it is proven.
-	compoundCD bool
+	// character that lets a word expand to one at run time (see compoundWithDirectoryChange). Computed lazily in
+	// cwdBefore from source when compoundChecked is false.
+	compoundCD      bool
+	compoundChecked bool
 	// inLoop is true while the segment being parsed sits in a loop body or condition of this list or of a list that
 	// encloses it, so a list nested in that segment knows its commands may run again.
 	inLoop   bool
+	source   string
 	segments []segmentMark
 }
 
@@ -399,6 +456,14 @@ func ParseScripts(ctx context.Context, command string, dialect Dialect, opts Scr
 }
 
 func (p *parser) parseCommand(command string, dialect Dialect, wrappers []Word, complete bool, inherited Separator, parent int, depth int) {
+	p.parseCommandCore(command, false, dialect, wrappers, complete, inherited, parent, depth)
+}
+
+func (p *parser) parseCommandStripped(command string, dialect Dialect, wrappers []Word, complete bool, inherited Separator, parent int, depth int) {
+	p.parseCommandCore(command, true, dialect, wrappers, complete, inherited, parent, depth)
+}
+
+func (p *parser) parseCommandCore(command string, preStripped bool, dialect Dialect, wrappers []Word, complete bool, inherited Separator, parent int, depth int) {
 	if dialect == PowerShell && p.script.opts.Reader != nil {
 		mode := psModeTyped
 		if len(p.script.chain) > 0 {
@@ -412,18 +477,60 @@ func (p *parser) parseCommand(command string, dialect Dialect, wrappers []Word, 
 		// Read before the heredoc bodies are cut: bash expands an unquoted body.
 		p.typedStateText = true
 	}
-	if dialect == POSIX {
+	if dialect == POSIX && !preStripped {
 		command = stripHeredocBodies(command)
 	}
-	list := len(p.lists)
-	p.lists = append(p.lists, commandList{depth: len(wrappers), grouped: strings.ContainsAny(command, "(){}`"),
-		compoundCD: p.script.opts.Reader != nil && compoundWithDirectoryChange(command)})
-	defer func() { p.lists = p.lists[:list] }()
 	typed := p.script.opts.Reader != nil && len(p.script.chain) == 0
 	segments := splitCommandSegments(p.ctx, command, dialect, &p.nextPipelineEdge, typed && dialect == POSIX)
-	if depth == 0 && p.result.Invocations == nil {
+	list := len(p.lists)
+	cl := commandList{
+		depth:           len(wrappers),
+		grouped:         strings.ContainsAny(command, "(){}`"),
+		compoundChecked: p.script.opts.Reader == nil,
+		segments:        make([]segmentMark, 0, len(segments)),
+	}
+	if p.script.opts.Reader != nil {
+		cl.source = command
+	}
+	p.lists = append(p.lists, cl)
+	defer func() { p.lists = p.lists[:list] }()
+	if len(p.script.chain) > 0 {
+		// Scripts are bounded by prescan (<= maxScriptLines / maxScriptTokens); size
+		// directly to avoid repeated doubling and growslice over-allocation.
+		need := len(p.result.Invocations) + len(segments)
+		if cap(p.result.Invocations) < need {
+			grown := make([]Invocation, len(p.result.Invocations), need)
+			copy(grown, p.result.Invocations)
+			p.result.Invocations = grown
+		}
+	} else if depth == 0 && p.result.Invocations == nil {
 		p.result.Invocations = make([]Invocation, 0, min(len(segments), reserveCap))
 	}
+	// Snapshot immutable wrapper metadata once per command list instead of cloning
+	// three slices on every invocation. Clipping ensures cap == len so any future
+	// append allocates a fresh backing array.
+	var sharedWrappers []Word
+	if len(wrappers) > 0 {
+		sharedWrappers = slices.Clip(slices.Clone(wrappers))
+	}
+	var sharedWrapperIDs []int
+	if len(p.wrapperIDs) > 0 {
+		sharedWrapperIDs = slices.Clip(slices.Clone(p.wrapperIDs))
+	}
+	var sharedResets []EnvironmentReset
+	if len(p.environmentResets) > 0 {
+		sharedResets = slices.Clip(slices.Clone(p.environmentResets))
+	}
+	var wordSlab []Word
+	var slabPtr *[]Word
+	if len(p.script.chain) > 0 {
+		wordSlab = make([]Word, 0, min(len(segments)*3, 12288))
+		slabPtr = &wordSlab
+	} else if len(segments) >= 2 {
+		wordSlab = make([]Word, 0, min(len(segments)*3, 64))
+		slabPtr = &wordSlab
+	}
+	var scratch lexScratch
 	segmentLast := make([]int, len(segments))
 	for i := range segmentLast {
 		segmentLast[i] = -1
@@ -442,8 +549,8 @@ func (p *parser) parseCommand(command string, dialect Dialect, wrappers []Word, 
 			before = inherited
 		}
 		resolvedParent := parent
-		if segment.parentSegment >= 0 && segment.parentSegment < len(segmentLast) {
-			resolvedParent = segmentLast[segment.parentSegment]
+		if pIdx := int(segment.parentSegment); pIdx >= 0 && pIdx < len(segmentLast) {
+			resolvedParent = segmentLast[pIdx]
 		}
 		start := len(p.result.Invocations)
 		// The mark keeps the separator of the list's own text: the first segment of a nested list inherits the
@@ -456,7 +563,7 @@ func (p *parser) parseCommand(command string, dialect Dialect, wrappers []Word, 
 		if judge != nil {
 			p.lists[list].inLoop = judge.enter(i)
 		}
-		p.parseRawSegment(segment.raw, segment.unterminated, dialect, wrappers, complete, before, resolvedParent, depth, segment.pipelineInput, segment.pipelineOutput, segment.pipelineInputEdge, segment.pipelineOutputEdge)
+		p.parseRawSegmentWith(segment.raw, segment.unterminated, dialect, sharedWrappers, sharedWrapperIDs, sharedResets, complete, before, resolvedParent, depth, segment.pipelineInput, segment.pipelineOutput, int(segment.pipelineInputEdge), int(segment.pipelineOutputEdge), slabPtr, &scratch)
 		if start < len(p.result.Invocations) && segment.funcDef {
 			p.result.Invocations[start].FuncDef = true
 		}
@@ -472,12 +579,26 @@ func (p *parser) parseCommand(command string, dialect Dialect, wrappers []Word, 
 }
 
 func (p *parser) parseSegment(raw string, dialect Dialect, wrappers []Word, complete bool, before Separator, parent int, depth int, pipelineInput, pipelineOutput bool, pipelineInputEdge, pipelineOutputEdge int) {
-	p.parseRawSegment(raw, false, dialect, wrappers, complete, before, parent, depth, pipelineInput, pipelineOutput, pipelineInputEdge, pipelineOutputEdge)
+	var sharedWrappers []Word
+	if len(wrappers) > 0 {
+		sharedWrappers = slices.Clip(slices.Clone(wrappers))
+	}
+	var sharedWrapperIDs []int
+	if len(p.wrapperIDs) > 0 {
+		sharedWrapperIDs = slices.Clip(slices.Clone(p.wrapperIDs))
+	}
+	var sharedResets []EnvironmentReset
+	if len(p.environmentResets) > 0 {
+		sharedResets = slices.Clip(slices.Clone(p.environmentResets))
+	}
+	p.parseRawSegmentWith(raw, false, dialect, sharedWrappers, sharedWrapperIDs, sharedResets, complete, before, parent, depth, pipelineInput, pipelineOutput, pipelineInputEdge, pipelineOutputEdge, nil, nil)
 }
 
-func (p *parser) parseRawSegment(raw string, unterminated bool, dialect Dialect, wrappers []Word, complete bool, before Separator, parent int, depth int, pipelineInput, pipelineOutput bool, pipelineInputEdge, pipelineOutputEdge int) {
+func (p *parser) parseRawSegmentWith(raw string, unterminated bool, dialect Dialect, wrappers []Word, wrapperIDs []int, resets []EnvironmentReset, complete bool, before Separator, parent int, depth int, pipelineInput, pipelineOutput bool, pipelineInputEdge, pipelineOutputEdge int, slab *[]Word, scratch *lexScratch) {
 	readerPOSIX := dialect == POSIX && p.script.opts.Reader != nil
-	lexed := lexSegmentWithParameterWords(raw, dialect, readerPOSIX)
+	lexed := lexSegmentInto(raw, dialect, readerPOSIX, slab, scratch)
+	ownRedirectsKnown := !lexed.usedParamWord
+	ownRedirectsComplete := !lexed.refusal.Refused()
 	if unterminated && lexed.refusal == (Refusal{}) {
 		lexed.refusal = formRefusal(formUnterminated)
 	}
@@ -531,24 +652,32 @@ func (p *parser) parseRawSegment(raw string, unterminated bool, dialect Dialect,
 			return
 		}
 	}
+	var ownRedirects *[]Redirection
+	if ownRedirectsKnown && len(lexed.redirects) > 0 {
+		clipped := slices.Clip(lexed.redirects)
+		ownRedirects = &clipped
+	}
 	base := Invocation{
-		EnvironmentResets:  append([]EnvironmentReset(nil), p.environmentResets...),
-		Dialect:            dialect,
-		Words:              words,
-		Wrappers:           append([]Word(nil), wrappers...),
-		WrapperIDs:         append([]int(nil), p.wrapperIDs...),
-		Assignments:        append([]Word(nil), assignments...),
-		InputRedirects:     append([]Redirection(nil), lexed.input...),
-		OutputRedirects:    writeRedirects(lexed.redirects),
-		Before:             before,
-		Parent:             parent,
-		Raw:                raw,
-		Inspectable:        true,
-		Complete:           complete,
-		PipelineInput:      pipelineInput,
-		PipelineOutput:     pipelineOutput,
-		PipelineInputEdge:  pipelineInputEdge,
-		PipelineOutputEdge: pipelineOutputEdge,
+		EnvironmentResets:    resets,
+		Dialect:              dialect,
+		Words:                words,
+		Wrappers:             wrappers,
+		WrapperIDs:           wrapperIDs,
+		Assignments:          slices.Clip(assignments),
+		InputRedirects:       slices.Clip(lexed.input),
+		OutputRedirects:      writeRedirects(lexed.redirects),
+		ownRedirects:         ownRedirects,
+		ownRedirectsKnown:    ownRedirectsKnown,
+		ownRedirectsComplete: ownRedirectsComplete,
+		Before:               before,
+		Parent:               parent,
+		Raw:                  raw,
+		Inspectable:          true,
+		Complete:             complete,
+		PipelineInput:        pipelineInput,
+		PipelineOutput:       pipelineOutput,
+		PipelineInputEdge:    pipelineInputEdge,
+		PipelineOutputEdge:   pipelineOutputEdge,
 	}
 	if dialect == PowerShell {
 		base.EnvironmentCall = environmentCallMetadata(p.ctx, raw, words)
@@ -635,8 +764,8 @@ func (p *parser) dispatchInvocation(base Invocation, meta psInvocationMeta, dept
 			}
 		}
 		ownResets = resets
-		p.environmentResets = append(append([]EnvironmentReset(nil), previous...), resets...)
-		base.EnvironmentResets = append([]EnvironmentReset(nil), p.environmentResets...)
+		p.environmentResets = slices.Clip(append(append([]EnvironmentReset(nil), previous...), resets...))
+		base.EnvironmentResets = p.environmentResets
 		p.environmentDepth++
 		defer func() { p.environmentResets = previous; p.environmentDepth-- }()
 	}
@@ -696,12 +825,12 @@ func (p *parser) dispatchInvocation(base Invocation, meta psInvocationMeta, dept
 		}
 		return
 	}
-	nextWrappers := append(append([]Word(nil), wrappers...), words[0])
+	nextWrappers := slices.Clip(append(append([]Word(nil), wrappers...), words[0]))
 	p.nextWrapperID++
 	p.wrapperIDs = append(p.wrapperIDs, p.nextWrapperID)
 	defer func() { p.wrapperIDs = p.wrapperIDs[:len(p.wrapperIDs)-1] }()
 	typedCall := p.script.opts.Reader != nil && len(p.script.chain) == 0
-	fed := typedCall && (before == Pipe || pipelineInput || len(base.InputRedirects) > 0 || dialect == POSIX && rawRedirectsStdin(raw, dialect))
+	fed := typedCall && (before == Pipe || pipelineInput || len(base.InputRedirects) > 0 || dialect == POSIX && invRedirectsStdin(&base))
 	defer p.enterCall(append(slices.Clone(assignments), childAssignments...), fed)()
 	if commandString != nil {
 		if !commandString.Literal {
@@ -721,30 +850,32 @@ func (p *parser) dispatchInvocation(base Invocation, meta psInvocationMeta, dept
 			p.result.Invocations = append(p.result.Invocations, base)
 		}
 		if typedCall && firstBare < len(p.result.BareAssignments) {
-			if p.bareClaimed == nil {
-				p.bareClaimed = make(map[int]bool)
-			}
-			for i := firstBare; i < len(p.result.BareAssignments); i++ {
-				p.bareClaimed[i] = true
-			}
+			p.claimBareRange(firstBare, len(p.result.BareAssignments))
 		}
 		p.inheritCallOutput(callStart, out)
+		hasPrefixAssignments := len(assignments)+len(childAssignments) > 0
 		for i := start; i < len(p.result.Invocations); i++ {
-			if len(p.script.chain) > 0 && dialect == POSIX && childDialect == PowerShell && p.result.Invocations[i].Script == nil {
-				p.result.Invocations[i].wrapperSource = raw
-				p.result.Invocations[i].wrapperSourceID = p.wrapperIDs[len(p.wrapperIDs)-1]
+			inv := &p.result.Invocations[i]
+			if len(p.script.chain) > 0 && dialect == POSIX && childDialect == PowerShell && inv.Script == nil {
+				inv.wrapperMeta = &wrapperSourceMeta{source: raw, id: p.wrapperIDs[len(p.wrapperIDs)-1]}
 			}
-			p.result.Invocations[i].PipelineInput = p.result.Invocations[i].PipelineInput || pipelineInput
-			p.result.Invocations[i].PipelineOutput = p.result.Invocations[i].PipelineOutput || pipelineOutput
-			if pipelineInputEdge != 0 && p.result.Invocations[i].PipelineInputEdge == 0 {
-				p.result.Invocations[i].PipelineInputEdge = pipelineInputEdge
+			inv.PipelineInput = inv.PipelineInput || pipelineInput
+			inv.PipelineOutput = inv.PipelineOutput || pipelineOutput
+			if pipelineInputEdge != 0 && inv.PipelineInputEdge == 0 {
+				inv.PipelineInputEdge = pipelineInputEdge
 			}
-			if pipelineOutputEdge != 0 && p.result.Invocations[i].PipelineOutputEdge == 0 {
-				p.result.Invocations[i].PipelineOutputEdge = pipelineOutputEdge
+			if pipelineOutputEdge != 0 && inv.PipelineOutputEdge == 0 {
+				inv.PipelineOutputEdge = pipelineOutputEdge
 			}
-			p.result.Invocations[i].InputRedirects = append(slices.Clip(p.result.Invocations[i].InputRedirects), base.InputRedirects...)
-			p.result.Invocations[i].OutputRedirects = append(slices.Clip(p.result.Invocations[i].OutputRedirects), out...)
-			p.result.Invocations[i].Assignments = append(append(append([]Word(nil), assignments...), childAssignments...), p.result.Invocations[i].Assignments...)
+			if len(base.InputRedirects) > 0 {
+				inv.InputRedirects = append(slices.Clip(inv.InputRedirects), base.InputRedirects...)
+			}
+			if len(out) > 0 {
+				inv.OutputRedirects = append(slices.Clip(inv.OutputRedirects), out...)
+			}
+			if hasPrefixAssignments {
+				inv.Assignments = append(append(append([]Word(nil), assignments...), childAssignments...), inv.Assignments...)
+			}
 		}
 		p.noteCallPrefix(start, raw, append(append([]Word(nil), assignments...), childAssignments...), ownResets, wrappers, p.wrapperIDs[:len(p.wrapperIDs)-1])
 		return
@@ -753,18 +884,29 @@ func (p *parser) dispatchInvocation(base Invocation, meta psInvocationMeta, dept
 	start, callStart := len(p.result.Invocations), len(p.result.ScriptCalls)
 	if dialect == PowerShell && p.script.opts.Reader != nil {
 		child := base
-		child.Words, child.Wrappers, child.WrapperIDs = childWords, nextWrappers, slices.Clone(p.wrapperIDs)
+		child.Words, child.Wrappers, child.WrapperIDs = childWords, nextWrappers, slices.Clip(slices.Clone(p.wrapperIDs))
 		child.Raw, child.Assignments, child.InputRedirects, child.OutputRedirects = childRaw, nil, nil, nil
+		child.ownRedirects, child.ownRedirectsKnown, child.ownRedirectsComplete = nil, false, false
 		child.Complete = complete && childComplete
 		p.dispatchInvocation(child, psInvocationMeta{}, depth+1, false)
 	} else {
 		p.parseSegment(childRaw, childDialect, nextWrappers, complete && childComplete, before, parent, depth+1, pipelineInput, pipelineOutput, pipelineInputEdge, pipelineOutputEdge)
 	}
 	p.inheritCallOutput(callStart, out)
-	for i := start; i < len(p.result.Invocations); i++ {
-		p.result.Invocations[i].Assignments = append(append(append([]Word(nil), assignments...), childAssignments...), p.result.Invocations[i].Assignments...)
-		p.result.Invocations[i].InputRedirects = append(slices.Clip(p.result.Invocations[i].InputRedirects), base.InputRedirects...)
-		p.result.Invocations[i].OutputRedirects = append(slices.Clip(p.result.Invocations[i].OutputRedirects), out...)
+	hasPrefixAssignments := len(assignments)+len(childAssignments) > 0
+	if hasPrefixAssignments || len(base.InputRedirects) > 0 || len(out) > 0 {
+		for i := start; i < len(p.result.Invocations); i++ {
+			inv := &p.result.Invocations[i]
+			if hasPrefixAssignments {
+				inv.Assignments = append(append(append([]Word(nil), assignments...), childAssignments...), inv.Assignments...)
+			}
+			if len(base.InputRedirects) > 0 {
+				inv.InputRedirects = append(slices.Clip(inv.InputRedirects), base.InputRedirects...)
+			}
+			if len(out) > 0 {
+				inv.OutputRedirects = append(slices.Clip(inv.OutputRedirects), out...)
+			}
+		}
 	}
 	p.noteCallPrefix(start, raw, append(append([]Word(nil), assignments...), childAssignments...), ownResets, wrappers, p.wrapperIDs[:len(p.wrapperIDs)-1])
 }
@@ -783,8 +925,23 @@ func (p *parser) dispatchPowerShell(ps psParseResult, origin *ScriptOrigin, wrap
 			changesDir = changesDir || isCD(exe, PowerShell) || isDirectoryStack(exe, PowerShell) || ps.Meta[i].Opaque == psOpaqueCommandExpansion
 		}
 	}
-	p.lists = append(p.lists, commandList{depth: len(wrappers), grouped: grouped, compoundCD: grouped && changesDir})
+	p.lists = append(p.lists, commandList{depth: len(wrappers), grouped: grouped, compoundCD: grouped && changesDir, compoundChecked: true, segments: make([]segmentMark, 0, len(ps.Invocations))})
 	defer func() { p.lists = p.lists[:list] }()
+	if len(p.script.chain) > 0 {
+		p.result.Invocations = slices.Grow(p.result.Invocations, len(ps.Invocations))
+	}
+	var sharedWrappers []Word
+	if len(wrappers) > 0 {
+		sharedWrappers = slices.Clip(slices.Clone(wrappers))
+	}
+	var sharedWrapperIDs []int
+	if len(p.wrapperIDs) > 0 {
+		sharedWrapperIDs = slices.Clip(slices.Clone(p.wrapperIDs))
+	}
+	var sharedResets []EnvironmentReset
+	if len(p.environmentResets) > 0 {
+		sharedResets = slices.Clip(slices.Clone(p.environmentResets))
+	}
 	parents := make([]int, len(ps.Invocations))
 	var judge *concurrencyJudge
 	if len(p.script.chain) == 0 {
@@ -792,8 +949,8 @@ func (p *parser) dispatchPowerShell(ps psParseResult, origin *ScriptOrigin, wrap
 		// Bash keyword or heredoc recognition on its source text.
 		segments := make([]rawSegment, len(ps.Invocations))
 		for i, inv := range ps.Invocations {
-			segments[i] = rawSegment{owner: inv.Parent, pipelineInputEdge: inv.PipelineInputEdge,
-				pipelineOutputEdge: inv.PipelineOutputEdge, afterBackground: inv.Before == Background}
+			segments[i] = rawSegment{owner: int32(inv.Parent), pipelineInputEdge: int32(inv.PipelineInputEdge),
+				pipelineOutputEdge: int32(inv.PipelineOutputEdge), afterBackground: inv.Before == Background}
 		}
 		judge = newConcurrencyJudge(segments, false)
 	}
@@ -835,8 +992,8 @@ func (p *parser) dispatchPowerShell(ps psParseResult, origin *ScriptOrigin, wrap
 		if i == 0 && before != Start {
 			inv.Before = before
 		}
-		inv.Wrappers, inv.WrapperIDs = slices.Clone(wrappers), slices.Clone(p.wrapperIDs)
-		inv.EnvironmentResets = slices.Clone(p.environmentResets)
+		inv.Wrappers, inv.WrapperIDs = sharedWrappers, sharedWrapperIDs
+		inv.EnvironmentResets = sharedResets
 		inv.Complete = complete && inv.Complete
 		if len(inv.Words) > 0 {
 			p.dispatchInvocation(inv, meta, depth, len(inv.InputRedirects)+len(inv.OutputRedirects) > 0)
@@ -925,6 +1082,10 @@ func (p *parser) inheritCallOutput(start int, output []Redirection) {
 // inheritCallContext gives the children of an expanded script call, from index start on, the pipeline position,
 // input redirects and assignment prefixes of the call: the script's commands read and write what the call does.
 func (p *parser) inheritCallContext(start int, assignments []Word, input, output []Redirection, pipelineInput, pipelineOutput bool, pipelineInputEdge, pipelineOutputEdge int) {
+	if len(assignments) == 0 && len(input) == 0 && len(output) == 0 &&
+		!pipelineInput && !pipelineOutput && pipelineInputEdge == 0 && pipelineOutputEdge == 0 {
+		return
+	}
 	for i := start; i < len(p.result.Invocations); i++ {
 		inv := &p.result.Invocations[i]
 		inv.PipelineInput = inv.PipelineInput || pipelineInput
@@ -935,9 +1096,15 @@ func (p *parser) inheritCallContext(start int, assignments []Word, input, output
 		if pipelineOutputEdge != 0 && inv.PipelineOutputEdge == 0 {
 			inv.PipelineOutputEdge = pipelineOutputEdge
 		}
-		inv.InputRedirects = append(slices.Clip(inv.InputRedirects), input...)
-		inv.OutputRedirects = append(slices.Clip(inv.OutputRedirects), output...)
-		inv.Assignments = append(append([]Word(nil), assignments...), inv.Assignments...)
+		if len(input) > 0 {
+			inv.InputRedirects = append(slices.Clip(inv.InputRedirects), input...)
+		}
+		if len(output) > 0 {
+			inv.OutputRedirects = append(slices.Clip(inv.OutputRedirects), output...)
+		}
+		if len(assignments) > 0 {
+			inv.Assignments = append(append([]Word(nil), assignments...), inv.Assignments...)
+		}
 	}
 }
 
@@ -983,6 +1150,10 @@ func bashInspectionSource(ctx context.Context, raw string) bool {
 func stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
 	i := 0
 	var assignments []Word
+	// When all stripped prefixes are unmodified assignments at the start of words
+	// (the common case for bare assignments and FOO=1 cmd), return a clipped
+	// subslice of words with zero allocations.
+	contiguous := true
 	for i < len(words) {
 		word := words[i]
 		assignment := IsAssignment(word.Text)
@@ -990,18 +1161,37 @@ func stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
 			word, assignment = typedPOSIXAssignment(word)
 		}
 		if assignment {
+			if contiguous && word == words[i] {
+				i++
+				continue
+			}
+			if contiguous {
+				assignments = make([]Word, i, i+1)
+				copy(assignments, words[:i])
+				contiguous = false
+			}
 			assignments = append(assignments, word)
 			i++
 			continue
 		}
 		if typedPOSIX {
-			if len(assignments) > 0 || !isOpenerKeyword(word, POSIX) {
+			if (contiguous && i > 0) || len(assignments) > 0 || !isOpenerKeyword(word, POSIX) {
 				break
 			}
 		} else if text := strings.ToLower(word.Text); !isSegmentOpener(text) && !strings.HasPrefix(text, "-") {
 			break
 		}
+		if contiguous {
+			if i > 0 {
+				assignments = make([]Word, i)
+				copy(assignments, words[:i])
+			}
+			contiguous = false
+		}
 		i++
+	}
+	if contiguous && i > 0 {
+		assignments = words[:i:i]
 	}
 	return words[i:], assignments
 }
@@ -1114,11 +1304,15 @@ func joinRaw(words []Word) string {
 
 // ExecutableName returns a path-independent, case-preserving executable name.
 func ExecutableName(word string) string {
-	if slash := strings.LastIndexAny(word, `/\`); slash >= 0 {
-		word = word[slash+1:]
+	for i := len(word) - 1; i >= 0; i-- {
+		if word[i] == '/' || word[i] == '\\' {
+			word = word[i+1:]
+			break
+		}
 	}
-	if len(word) > 4 && strings.EqualFold(word[len(word)-4:], ".exe") {
-		word = word[:len(word)-4]
+	if n := len(word); n > 4 && word[n-4] == '.' &&
+		(word[n-3]|0x20) == 'e' && (word[n-2]|0x20) == 'x' && (word[n-1]|0x20) == 'e' {
+		word = word[:n-4]
 	}
 	return word
 }
@@ -1141,17 +1335,112 @@ func IsAssignment(word string) bool {
 }
 
 func lexSegment(segment string, dialect Dialect) lexedSegment {
-	return lexSegmentWithParameterWords(segment, dialect, false)
+	return lexSegmentInto(segment, dialect, false, nil, nil)
 }
 
 func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWords bool) lexedSegment {
+	return lexSegmentInto(segment, dialect, parameterWords, nil, nil)
+}
+
+func isDoubleQuoteEscapable(c byte) bool {
+	return c == '$' || c == '`' || c == '"' || c == '\\' || c == '\n'
+}
+
+func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *[]Word, scratch *lexScratch) lexedSegment {
 	escape := byte('\\')
 	if dialect == PowerShell {
 		escape = '`'
 	}
 	var out lexedSegment
-	out.words = make([]Word, 0, min(strings.Count(segment, " ")+1, reserveCap))
-	var text, raw strings.Builder
+	slabStart := 0
+	if slab != nil {
+		slabStart = len(*slab)
+	} else {
+		out.words = make([]Word, 0, min(strings.Count(segment, " ")+1, reserveCap))
+	}
+	var textBuf, rawBuf []byte
+	if scratch != nil {
+		textBuf = scratch.textBuf[:0]
+		rawBuf = scratch.rawBuf[:0]
+	}
+	textStart, textEnd, textDirty := -1, 0, false
+	rawStart, rawEnd, rawDirty := -1, 0, false
+
+	appendRawSpan := func(a, b int) {
+		if a >= b {
+			return
+		}
+		if !rawDirty {
+			if rawStart < 0 {
+				rawStart, rawEnd = a, b
+				return
+			}
+			if rawEnd == a {
+				rawEnd = b
+				return
+			}
+			rawBuf = append(rawBuf[:0], segment[rawStart:rawEnd]...)
+			rawDirty = true
+		}
+		rawBuf = append(rawBuf, segment[a:b]...)
+	}
+	appendTextSpan := func(a, b int) {
+		if a >= b {
+			return
+		}
+		if !textDirty {
+			if textStart < 0 {
+				textStart, textEnd = a, b
+				return
+			}
+			if textEnd == a {
+				textEnd = b
+				return
+			}
+			textBuf = append(textBuf[:0], segment[textStart:textEnd]...)
+			textDirty = true
+		}
+		textBuf = append(textBuf, segment[a:b]...)
+	}
+	appendTextString := func(s string) {
+		if s == "" {
+			return
+		}
+		if !textDirty {
+			if textStart >= 0 {
+				textBuf = append(textBuf[:0], segment[textStart:textEnd]...)
+			} else {
+				textBuf = textBuf[:0]
+			}
+			textDirty = true
+		}
+		textBuf = append(textBuf, s...)
+	}
+	currentText := func() string {
+		if textDirty {
+			return string(textBuf)
+		}
+		if textStart < 0 {
+			return ""
+		}
+		return segment[textStart:textEnd]
+	}
+	currentRaw := func() string {
+		if rawDirty {
+			return string(rawBuf)
+		}
+		if rawStart < 0 {
+			return ""
+		}
+		return segment[rawStart:rawEnd]
+	}
+	resetBuffers := func() {
+		textStart, textEnd, textDirty = -1, 0, false
+		rawStart, rawEnd, rawDirty = -1, 0, false
+		textBuf = textBuf[:0]
+		rawBuf = rawBuf[:0]
+	}
+
 	started, single, double, quoted, literal := false, false, false, false, true
 	substituted := false
 	pendingFD, pendingOp := -1, ""
@@ -1159,50 +1448,51 @@ func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWord
 		if !started {
 			return
 		}
-		word := Word{Text: text.String(), Raw: raw.String(), Quoted: quoted, Literal: literal, Substituted: substituted}
+		word := Word{Text: currentText(), Raw: currentRaw(), Quoted: quoted, Literal: literal, Substituted: substituted}
 		if pendingOp != "" {
 			out.redirects = append(out.redirects, Redirection{FD: pendingFD, Operator: pendingOp, Target: word})
 			if pendingOp == "<" || pendingOp == "<>" {
 				out.input = append(out.input, Redirection{FD: pendingFD, Operator: pendingOp, Target: word})
 			}
 			pendingFD, pendingOp = -1, ""
+		} else if slab != nil {
+			*slab = append(*slab, word)
 		} else {
 			out.words = append(out.words, word)
 		}
-		text.Reset()
-		raw.Reset()
+		resetBuffers()
 		started, quoted, literal = false, false, true
 		substituted = false
 	}
 	for i := 0; i < len(segment); i++ {
 		c := segment[i]
 		if single {
-			raw.WriteByte(c)
+			appendRawSpan(i, i+1)
 			if c == '\'' {
 				single = false
 			} else {
-				text.WriteByte(c)
+				appendTextSpan(i, i+1)
 			}
 			continue
 		}
 		if double {
-			raw.WriteByte(c)
+			appendRawSpan(i, i+1)
 			switch c {
 			case '"':
 				double = false
 			case escape:
-				if i+1 < len(segment) && (dialect == PowerShell || strings.ContainsRune("$`\"\\\n", rune(segment[i+1]))) {
+				if i+1 < len(segment) && (dialect == PowerShell || isDoubleQuoteEscapable(segment[i+1])) {
 					i++
-					raw.WriteByte(segment[i])
+					appendRawSpan(i, i+1)
 					if segment[i] != '\n' {
-						text.WriteByte(segment[i])
+						appendTextSpan(i, i+1)
 					}
 				} else {
-					text.WriteByte(c)
+					appendTextSpan(i, i+1)
 				}
 			case '$', '`':
 				literal = false
-				text.WriteByte(c)
+				appendTextSpan(i, i+1)
 				// A command substitution embedded in this double-quoted word
 				// (echo "$(rm -rf /)") can itself carry nested double-quoted
 				// text (echo "$(echo "x")"). Copy the whole substitution span
@@ -1212,33 +1502,31 @@ func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWord
 				if c == '$' && i+1 < len(segment) && segment[i+1] == '(' {
 					substituted = true
 					if end := heredocDollarParenEnd(segment, i); end > i {
-						span := segment[i+1 : end]
-						text.WriteString(span)
-						raw.WriteString(span)
+						appendTextSpan(i+1, end)
+						appendRawSpan(i+1, end)
 						i = end - 1
 					}
 				} else if c == '`' {
 					substituted = true
 					if end := heredocBacktickEnd(segment, i); end > i {
-						span := segment[i+1 : end]
-						text.WriteString(span)
-						raw.WriteString(span)
+						appendTextSpan(i+1, end)
+						appendRawSpan(i+1, end)
 						i = end - 1
 					}
 				}
 			default:
-				text.WriteByte(c)
+				appendTextSpan(i, i+1)
 			}
 			continue
 		}
 		if c == escape {
-			raw.WriteByte(c)
+			appendRawSpan(i, i+1)
 			if i+1 < len(segment) {
 				i++
-				raw.WriteByte(segment[i])
+				appendRawSpan(i, i+1)
 				if segment[i] != '\n' {
 					started = true
-					text.WriteByte(segment[i])
+					appendTextSpan(i, i+1)
 				}
 			} else {
 				started = true
@@ -1250,8 +1538,8 @@ func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWord
 			span := segment[i:end]
 			decoded, refusal := decodeANSI(span)
 			started, quoted = true, true
-			text.WriteString(decoded)
-			raw.WriteString(span)
+			appendTextString(decoded)
+			appendRawSpan(i, end)
 			if refusal.Refused() {
 				out.refusal = refusal
 			}
@@ -1263,37 +1551,44 @@ func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWord
 			flush()
 		case '\'':
 			started, single, quoted = true, true, true
-			raw.WriteByte(c)
+			appendRawSpan(i, i+1)
 		case '"':
 			started, double, quoted = true, true, true
-			raw.WriteByte(c)
+			appendRawSpan(i, i+1)
 		case '$', '`':
 			started, literal = true, false
-			text.WriteByte(c)
-			raw.WriteByte(c)
+			appendTextSpan(i, i+1)
+			appendRawSpan(i, i+1)
 			end := -1
 			if c == '$' && i+1 < len(segment) && segment[i+1] == '(' {
 				substituted = true
 				end = heredocDollarParenEnd(segment, i)
 			} else if parameterWords && c == '$' && i+1 < len(segment) && segment[i+1] == '{' {
 				end = plainParameterWordEnd(segment, i)
+				if end > i {
+					out.usedParamWord = true
+				}
 			} else if c == '`' && dialect == POSIX {
 				substituted = true
 				end = heredocBacktickEnd(segment, i)
 			}
 			if end > i {
-				text.WriteString(segment[i+1 : end])
-				raw.WriteString(segment[i+1 : end])
+				appendTextSpan(i+1, end)
+				appendRawSpan(i+1, end)
 				i = end - 1
 			}
 		case '<', '>':
 			fd := -1
 			if started && !quoted {
-				if n, err := strconv.Atoi(text.String()); err == nil {
-					fd = n
-					text.Reset()
-					raw.Reset()
-					started = false
+				ts := currentText()
+				if len(ts) > 0 && ((ts[0] >= '0' && ts[0] <= '9') || ts[0] == '-' || ts[0] == '+') {
+					if n, err := strconv.Atoi(ts); err == nil {
+						fd = n
+						resetBuffers()
+						started = false
+					} else {
+						flush()
+					}
 				} else {
 					flush()
 				}
@@ -1320,21 +1615,29 @@ func lexSegmentWithParameterWords(segment string, dialect Dialect, parameterWord
 				continue
 			}
 			started = true
-			text.WriteByte(c)
-			raw.WriteByte(c)
+			appendTextSpan(i, i+1)
+			appendRawSpan(i, i+1)
 		default:
 			started = true
-			text.WriteByte(c)
-			raw.WriteByte(c)
+			appendTextSpan(i, i+1)
+			appendRawSpan(i, i+1)
 		}
 	}
 	flush()
+	if scratch != nil {
+		scratch.textBuf = textBuf[:0]
+		scratch.rawBuf = rawBuf[:0]
+	}
 	if single || double {
 		out.refusal = formRefusal(formUnterminated)
 	} else if pendingOp != "" {
 		out.refusal = formRefusal(formRedirection, pendingOp)
 	}
-	if len(out.words) == 0 {
+	if slab != nil {
+		if len(*slab) > slabStart {
+			out.words = (*slab)[slabStart:len(*slab):len(*slab)]
+		}
+	} else if len(out.words) == 0 {
 		out.words = nil
 	}
 	return out
@@ -1433,6 +1736,98 @@ func splitSegmentsContext(ctx context.Context, command string, dialect Dialect, 
 	return splitCommandSegments(ctx, command, dialect, nextPipelineEdge, false)
 }
 
+// segBuf accumulates one command segment from src, returning a zero-copy
+// substring of src whenever the segment is a contiguous slice of src and
+// falling back to a single reusable byte buffer otherwise.
+type segBuf struct {
+	src   string
+	start int
+	end   int
+	dirty bool
+	buf   []byte
+}
+
+func (s *segBuf) empty() bool {
+	if s.dirty {
+		return len(s.buf) == 0
+	}
+	return s.start < 0 || s.start >= s.end
+}
+
+func (s *segBuf) reset() {
+	s.start = -1
+	s.end = 0
+	s.dirty = false
+	s.buf = s.buf[:0]
+}
+
+func (s *segBuf) writeSpan(a, b int) {
+	if a >= b {
+		return
+	}
+	if !s.dirty {
+		if s.start < 0 {
+			s.start, s.end = a, b
+			return
+		}
+		if s.end == a {
+			s.end = b
+			return
+		}
+		s.buf = append(s.buf[:0], s.src[s.start:s.end]...)
+		s.dirty = true
+	}
+	s.buf = append(s.buf, s.src[a:b]...)
+}
+
+func (s *segBuf) writeString(str string) {
+	if str == "" {
+		return
+	}
+	if !s.dirty {
+		if s.start >= 0 {
+			s.buf = append(s.buf[:0], s.src[s.start:s.end]...)
+		} else {
+			s.buf = s.buf[:0]
+		}
+		s.dirty = true
+	}
+	s.buf = append(s.buf, str...)
+}
+
+func (s *segBuf) view() string {
+	if s.dirty {
+		return string(s.buf)
+	}
+	if s.start < 0 {
+		return ""
+	}
+	return s.src[s.start:s.end]
+}
+
+func (s *segBuf) isBlank() bool {
+	if s.dirty {
+		return len(bytes.TrimSpace(s.buf)) == 0
+	}
+	if s.start < 0 {
+		return true
+	}
+	return strings.TrimSpace(s.src[s.start:s.end]) == ""
+}
+
+func (s *segBuf) take() string {
+	var raw string
+	if s.dirty {
+		if len(s.buf) > 0 {
+			raw = string(s.buf)
+		}
+	} else if s.start >= 0 {
+		raw = s.src[s.start:s.end]
+	}
+	s.reset()
+	return raw
+}
+
 func splitCommandSegments(ctx context.Context, command string, dialect Dialect, nextPipelineEdge *int, proveData bool) []rawSegment {
 	type caseState uint8
 	const (
@@ -1467,20 +1862,28 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		isSubst           bool
 		parentSegment     int
 		groupID           int
+		groupStart        int
 		pipelineInput     bool
 		pipelineInputEdge int
 		// substitution marks an interrupted enclosing command.
 		// reserved is the index of that word's segment, appended empty when the
 		// substitution opened so child segments can name it as their parent
-		// before its text is complete. outerText and openAt restore the
+		// before its text is complete. outer* and openAt restore the
 		// interrupted text when the substitution closes.
 		substitution bool
 		reserved     int
 		openAt       int
+		outerStart   int
+		outerEnd     int
+		outerDirty   bool
 		outerText    string
 	}
-	var segments []rawSegment
-	var b strings.Builder
+	segCap := 4
+	if len(command) >= 64 {
+		segCap = min(strings.Count(command, "\n")*3/2+8, len(command)/6+8)
+	}
+	segments := make([]rawSegment, 0, segCap)
+	b := segBuf{src: command, start: -1}
 	powershell := dialect == PowerShell
 	inSingle, inDouble := false, false
 	unterminatedANSI := false
@@ -1501,6 +1904,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 	var braceStack []braceEntry
 	nextGroupID := 0
 	lastClosedGroupID := 0
+	lastClosedGroupStart := 0
 	pendingPipelineEdge := 0
 	pendingOutputEdge := 0
 	pendingFill := -1
@@ -1569,9 +1973,10 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		pendingBackground = false
 		pendingStderrEdge = 0
 		lastClosedGroupID = 0
+		lastClosedGroupStart = 0
 	}
 	abortCasePattern := func() {
-		b.Reset()
+		b.reset()
 		pendingFill = -1
 		onlyWhitespace = true
 		wordStart = true
@@ -1698,7 +2103,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				pendingFill = -1
 				segments[index].raw = raw
 				if next == Pipe {
-					segments[index].pipelineOutputEdge = pendingOutputEdge
+					segments[index].pipelineOutputEdge = int32(pendingOutputEdge)
 				}
 			} else {
 				groupID, pipelineInput, groupInputEdge := activeGroup()
@@ -1716,8 +2121,12 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				} else if inputEdge == 0 {
 					inputEdge = pendingPipelineEdge
 				}
-				segments = append(segments, rawSegment{raw: raw, before: before, parentSegment: parentSegment, groupID: groupID, pipelineInput: pipelineInput, pipelineInputEdge: inputEdge, pipelineOutputEdge: outputEdge, bracedWord: pendingBraced, funcDef: pendingFuncDef, owner: ownerNow(),
-					afterBackground: pendingBackground, stderrPipeEdge: pendingStderrEdge})
+				segments = append(segments, rawSegment{
+					raw: raw, before: before, parentSegment: int32(parentSegment), groupID: int32(groupID),
+					pipelineInput: pipelineInput, pipelineInputEdge: int32(inputEdge), pipelineOutputEdge: int32(outputEdge),
+					bracedWord: pendingBraced, funcDef: pendingFuncDef, owner: int32(ownerNow()),
+					afterBackground: pendingBackground, stderrPipeEdge: int32(pendingStderrEdge),
+				})
 				pendingFuncDef = false
 				pendingBraced, pendingBackground, pendingStderrEdge = false, false, 0
 				index = len(segments) - 1
@@ -1742,8 +2151,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		return index
 	}
 	flush := func(next Separator) int {
-		raw := b.String()
-		b.Reset()
+		raw := b.take()
 		return emit(raw, next, false)
 	}
 	// openSubstitution preserves the enclosing command around a substitution.
@@ -1759,6 +2167,13 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		} else {
 			before = Substitution
 		}
+		outerStart, outerEnd, outerDirty := b.start, b.end, b.dirty
+		outerText := ""
+		if outerDirty {
+			outerText = b.take()
+		} else {
+			b.reset()
+		}
 		frames = append(frames, frame{
 			closing:         closing,
 			outerDouble:     inDouble,
@@ -1772,9 +2187,11 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			substitution:    true,
 			reserved:        reserved,
 			openAt:          at,
-			outerText:       b.String(),
+			outerStart:      outerStart,
+			outerEnd:        outerEnd,
+			outerDirty:      outerDirty,
+			outerText:       outerText,
 		})
-		b.Reset()
 		pendingFill = -1
 		parentSegment = reserved
 		inDouble = false
@@ -1789,8 +2206,19 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 	// substitution text in place, so lexSegment reads it as one non-literal
 	// word.
 	closeSubstitution := func(last frame, end int) {
-		b.WriteString(last.outerText)
-		b.WriteString(command[last.openAt : end+1])
+		if !last.outerDirty {
+			if last.outerStart < 0 {
+				b.writeSpan(last.openAt, end+1)
+			} else if last.outerEnd == last.openAt {
+				b.writeSpan(last.outerStart, end+1)
+			} else {
+				b.writeSpan(last.outerStart, last.outerEnd)
+				b.writeSpan(last.openAt, end+1)
+			}
+		} else {
+			b.writeString(last.outerText)
+			b.writeSpan(last.openAt, end+1)
+		}
 		pendingFill = last.reserved
 		wordStart = false
 	}
@@ -1800,18 +2228,18 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 	}
 	for i := 0; i < len(command); i++ {
 		c := command[i]
-		if b.Len() == 0 {
+		if b.empty() {
 			onlyWhitespace = true
 		}
 		atStart := onlyWhitespace
-		if !strings.ContainsRune(" \t\r\n", rune(c)) {
+		if byteClass[c]&bcSpace == 0 {
 			onlyWhitespace = false
 		}
 		if dialect == PowerShell && !inSingle && !inDouble && c == '[' && atStart {
 			if end, _ := literalEnvironmentCall(ctx, command[i:]); end > 0 {
 				after := i + end
-				if after == len(command) || strings.ContainsRune(" \t\r\n;|&)", rune(command[after])) {
-					b.WriteString(command[i:after])
+				if after == len(command) || byteClass[command[after]]&bcWordEnd != 0 && command[after] != '}' {
+					b.writeSpan(i, after)
 					i = after - 1
 					wordStart = false
 					continue
@@ -1827,9 +2255,10 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		}
 		if lastClosedGroupID != 0 && c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '#' && c != '|' {
 			lastClosedGroupID = 0
+			lastClosedGroupStart = 0
 		}
 		if inSingle {
-			b.WriteByte(c)
+			b.writeSpan(i, i+1)
 			if c == '\'' {
 				inSingle = false
 				markTokNonLiteral()
@@ -1839,10 +2268,11 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			continue
 		}
 		if proveData && cmdPos && wordStart && !inDouble && parameterDepth == 0 && !inActiveCaseHeaderOrPattern() &&
-			i+2 < len(command) && strings.HasPrefix(command[i:], "[[") && strings.ContainsRune(" \t\n", rune(command[i+2])) &&
-			bashConditionPrefix(b.String()) {
+			i+2 < len(command) && command[i] == '[' && command[i+1] == '[' &&
+			(command[i+2] == ' ' || command[i+2] == '\t' || command[i+2] == '\n') &&
+			bashConditionPrefix(b.view()) {
 			if end := plainBashConditionEnd(command, i); end > i {
-				b.WriteString(command[i:end])
+				b.writeSpan(i, end)
 				i = end - 1
 				wordStart, cmdPos = false, false
 				resetTok()
@@ -1874,7 +2304,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			if !closed {
 				unterminatedANSI = true
 			}
-			b.WriteString(command[i:end])
+			b.writeSpan(i, end)
 			i = end - 1
 			wordStart = false
 			markTokNonLiteral()
@@ -1882,10 +2312,11 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			continue
 		}
 		if c == escape {
-			b.WriteByte(c)
 			if i+1 < len(command) {
+				b.writeSpan(i, i+2)
 				i++
-				b.WriteByte(command[i])
+			} else {
+				b.writeSpan(i, i+1)
 			}
 			wordStart = false
 			markTokNonLiteral()
@@ -1893,7 +2324,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			continue
 		}
 		if c == '$' && i+1 < len(command) && command[i+1] == '(' {
-			if proveData && strings.HasPrefix(command[i:], "$((") {
+			if proveData && i+2 < len(command) && command[i+2] == '(' {
 				arithmeticAt = i + 2
 			}
 			openSubstitution(')', i)
@@ -1910,7 +2341,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					continue
 				}
 			}
-			if strings.TrimSpace(b.String()) == "" {
+			if b.isBlank() {
 				groupAfterStderrPipe()
 			}
 			outerParamDepth := parameterDepth
@@ -1938,7 +2369,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		}
 		if !inDouble && c == '$' && i+1 < len(command) && command[i+1] == '{' {
 			parameterDepth++
-			b.WriteString("${")
+			b.writeSpan(i, i+2)
 			wordStart = false
 			markTokNonLiteral()
 			noteNonRawPattern()
@@ -1950,7 +2381,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		if !powershell && !inDouble && parameterDepth > 0 && inActiveCaseHeaderOrPattern() {
 			switch c {
 			case '(', ')', '|', '{', ';', '&', ' ', '\t', '\r', '\n', '#':
-				b.WriteByte(c)
+				b.writeSpan(i, i+1)
 				wordStart = false
 				continue
 			}
@@ -1964,11 +2395,11 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					if top.patternParenDepth > 0 {
 						top.patternParenDepth--
 						top.lastPatternByteRaw = false
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						wordStart = false
 						markTokNonLiteral()
 					} else {
-						b.Reset()
+						b.reset()
 						onlyWhitespace = true
 						wordStart = true
 						pendingFill = -1
@@ -1997,6 +2428,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			}
 			frames = frames[:len(frames)-1]
 			lastClosedGroupID = last.groupID
+			lastClosedGroupStart = last.groupStart
 			if last.pipelineInputEdge != 0 {
 				pendingPipelineEdge = 0
 			}
@@ -2059,7 +2491,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		}
 		if c == '"' {
 			inDouble = !inDouble
-			b.WriteByte(c)
+			b.writeSpan(i, i+1)
 			wordStart = false
 			markTokNonLiteral()
 			noteNonRawPattern()
@@ -2067,7 +2499,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		}
 		if !inDouble && c == '\'' {
 			inSingle = true
-			b.WriteByte(c)
+			b.writeSpan(i, i+1)
 			wordStart = false
 			markTokNonLiteral()
 			noteNonRawPattern()
@@ -2084,7 +2516,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		}
 		if !inDouble && c == '}' && parameterDepth > 0 {
 			parameterDepth--
-			b.WriteByte(c)
+			b.writeSpan(i, i+1)
 			wordStart = false
 			cmdPos = false
 			afterTime = false
@@ -2111,7 +2543,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							resetTok()
 							top.leadingParen = true
 							wordStart = true
-							b.WriteByte(c)
+							b.writeSpan(i, i+1)
 							continue
 						}
 						caseStack = caseStack[:len(caseStack)-1]
@@ -2119,7 +2551,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 						if !top.patternHasToken && !top.leadingParen && !top.afterPipe {
 							top.leadingParen = true
 							wordStart = true
-							b.WriteByte(c)
+							b.writeSpan(i, i+1)
 							continue
 						}
 						if top.patternParenDepth > 0 || (top.patternParenDepth == 0 && top.lastPatternByteRaw &&
@@ -2129,7 +2561,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							top.lastPatternByteRaw = false
 							wordStart = false
 							markTokNonLiteral()
-							b.WriteByte(c)
+							b.writeSpan(i, i+1)
 							continue
 						}
 						abortCasePattern()
@@ -2142,25 +2574,26 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				for j := len(segments) - 1; j >= 0; j-- {
 					if segments[j].groupID == 0 && segments[j].parentSegment < 0 {
 						segments[j].pipelineOutput = true
-						segments[j].pipelineOutputEdge = pipelineInputEdge
+						segments[j].pipelineOutputEdge = int32(pipelineInputEdge)
 						break
 					}
 				}
 			}
-			defines := funcDefBefore(b.String())
+			curView := b.view()
+			defines := funcDefBefore(curView)
 			var opener byte
 			if proveData {
-				prefix := strings.TrimLeft(b.String(), " \t")
+				prefix := strings.TrimLeft(curView, " \t")
 				switch {
 				case i == arithmeticAt:
 					opener = '('
-				case prefix == "" && strings.HasPrefix(command[i:], "(("):
+				case prefix == "" && i+1 < len(command) && command[i+1] == '(':
 					arithmeticAt = i + 1
 				case arrayAssignmentPrefix(prefix):
 					opener = '='
 				}
 			}
-			if strings.TrimSpace(b.String()) == "" {
+			if b.isBlank() {
 				groupAfterStderrPipe()
 			}
 			outerParamDepth := parameterDepth
@@ -2182,6 +2615,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				isSubst:           false,
 				parentSegment:     parent,
 				groupID:           nextGroupID,
+				groupStart:        len(segments),
 				pipelineInput:     pipelineInput,
 				pipelineInputEdge: pipelineInputEdge,
 			})
@@ -2209,12 +2643,12 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				if top := activeCase(); top != nil {
 					switch top.state {
 					case caseSubject:
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						markTokNonLiteral()
 						wordStart = false
 						continue
 					case casePattern:
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						top.patternHasToken = true
 						top.lastPatternByteRaw = false
 						markTokNonLiteral()
@@ -2222,10 +2656,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 						continue
 					}
 				}
-				if !curTokStarted && funcHeader == 2 && i+1 < len(command) &&
-					(command[i+1] == ' ' || command[i+1] == '\t' || command[i+1] == '\r' || command[i+1] == '\n') {
+				if !curTokStarted && funcHeader == 2 && i+1 < len(command) && byteClass[command[i+1]]&bcSpace != 0 {
 					pendingFuncDef = true
-					b.WriteByte(c)
+					b.writeSpan(i, i+1)
 					wordStart = false
 					funcHeader = 0
 					cmdPos = true
@@ -2234,14 +2667,14 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					continue
 				}
 			}
-			if strings.TrimSpace(b.String()) == "" {
+			if b.isBlank() {
 				pipelineInput := before == Pipe
 				pipelineInputEdge := pendingPipelineEdge
 				if pipelineInput {
 					for j := len(segments) - 1; j >= 0; j-- {
 						if segments[j].groupID == 0 && segments[j].parentSegment < 0 {
 							segments[j].pipelineOutput = true
-							segments[j].pipelineOutputEdge = pipelineInputEdge
+							segments[j].pipelineOutputEdge = int32(pipelineInputEdge)
 							break
 						}
 					}
@@ -2249,7 +2682,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				groupAfterStderrPipe()
 				outerParamDepth := parameterDepth
 				flush(Group)
-				if dialect == POSIX && i+1 < len(command) && !strings.ContainsRune(" \t\r\n", rune(command[i+1])) {
+				if dialect == POSIX && i+1 < len(command) && byteClass[command[i+1]]&bcSpace == 0 {
 					pendingBraced = true
 				}
 				nextGroupID++
@@ -2262,6 +2695,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					outerTokLiteral:   true,
 					isSubst:           false,
 					groupID:           nextGroupID,
+					groupStart:        len(segments),
 					pipelineInput:     pipelineInput,
 					pipelineInputEdge: pipelineInputEdge,
 				})
@@ -2280,12 +2714,12 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				if top := activeCase(); top != nil {
 					switch top.state {
 					case caseSubject:
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						markTokNonLiteral()
 						wordStart = false
 						continue
 					case casePattern:
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						top.patternHasToken = true
 						top.lastPatternByteRaw = false
 						markTokNonLiteral()
@@ -2295,7 +2729,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				}
 				if len(braceStack) > 0 && !braceStack[len(braceStack)-1].isGroup && braceStack[len(braceStack)-1].frameDepth == len(frames) {
 					braceStack = braceStack[:len(braceStack)-1]
-					b.WriteByte(c)
+					b.writeSpan(i, i+1)
 					wordStart = false
 					cmdPos = false
 					afterTime = false
@@ -2311,6 +2745,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				if len(frames) > 0 && frames[len(frames)-1].closing == '}' {
 					last := frames[len(frames)-1]
 					lastClosedGroupID = last.groupID
+					lastClosedGroupStart = last.groupStart
 					if last.pipelineInputEdge != 0 {
 						pendingPipelineEdge = 0
 					}
@@ -2347,7 +2782,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							if curTokStarted {
 								top.state = caseNeedIn
 							}
-							b.WriteByte(c)
+							b.writeSpan(i, i+1)
 							wordStart = true
 							resetTok()
 							continue
@@ -2364,19 +2799,19 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 								}
 								caseStack = caseStack[:len(caseStack)-1]
 							} else {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = true
 								continue
 							}
 						case casePattern:
 							if top.patternParenDepth > 0 {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = false
 								top.lastPatternByteRaw = false
 								markTokNonLiteral()
 								continue
 							}
-							b.WriteByte(c)
+							b.writeSpan(i, i+1)
 							wordStart = true
 							resetTok()
 							top.lastPatternByteRaw = false
@@ -2391,13 +2826,13 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 						afterTime = false
 						funcHeader = 0
 						resetTok()
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						wordStart = true
 						continue
 					}
 					advanceCmdPosOnWordEnd()
 				}
-				b.WriteByte(c)
+				b.writeSpan(i, i+1)
 				wordStart = true
 				continue
 			case ';', '\r', '\n':
@@ -2412,7 +2847,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 									top.state = caseNeedIn
 									resetTok()
 								}
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = true
 								continue
 							}
@@ -2420,7 +2855,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							if c == ';' {
 								caseStack = caseStack[:len(caseStack)-1]
 							} else if !curTokStarted {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = true
 								continue
 							} else if curTokLiteral && curTokEquals("in") {
@@ -2440,7 +2875,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							} else if top.patternParenDepth > 0 {
 								abortCasePattern()
 							} else if top.patternHasToken || top.afterPipe || top.leadingParen {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = true
 								resetTok()
 								top.lastPatternByteRaw = false
@@ -2454,6 +2889,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 									i++
 								}
 								lastClosedGroupID = 0
+								lastClosedGroupStart = 0
 								flush(Sequence)
 								resetPendingBoundary()
 								top.state = casePattern
@@ -2475,7 +2911,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 								afterTime = false
 								funcHeader = 0
 								resetTok()
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = true
 								continue
 							}
@@ -2486,13 +2922,14 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 						afterTime = false
 						funcHeader = 0
 						resetTok()
-						b.WriteByte(c)
+						b.writeSpan(i, i+1)
 						wordStart = true
 						continue
 					}
 				}
 				if c == ';' {
 					lastClosedGroupID = 0
+					lastClosedGroupStart = 0
 				}
 				flush(Sequence)
 				if inActiveCaseHeaderOrPattern() {
@@ -2512,7 +2949,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							caseStack = caseStack[:len(caseStack)-1]
 						case casePattern:
 							if top.patternParenDepth > 0 {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								wordStart = false
 								top.lastPatternByteRaw = false
 								markTokNonLiteral()
@@ -2521,7 +2958,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							if !top.patternHasToken || (i+1 < len(command) && (command[i+1] == '|' || command[i+1] == '&')) {
 								abortCasePattern()
 							} else {
-								b.WriteByte(c)
+								b.writeSpan(i, i+1)
 								top.afterPipe = true
 								top.patternHasToken = false
 								top.lastPatternByteRaw = false
@@ -2541,21 +2978,24 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					producerIndex := flush(Pipe)
 					pendingPipelineEdge = pendingOutputEdge
 					if lastClosedGroupID != 0 {
-						for j := range segments {
-							if segments[j].groupID == lastClosedGroupID {
+						gid := int32(lastClosedGroupID)
+						edge := int32(pendingPipelineEdge)
+						for j := lastClosedGroupStart; j < len(segments); j++ {
+							if segments[j].groupID == gid {
 								segments[j].pipelineOutput = true
-								segments[j].pipelineOutputEdge = pendingPipelineEdge
+								segments[j].pipelineOutputEdge = edge
 							}
 						}
 						lastClosedGroupID = 0
+						lastClosedGroupStart = 0
 					} else if producerIndex >= 0 {
 						segments[producerIndex].pipelineOutput = true
-						segments[producerIndex].pipelineOutputEdge = pendingPipelineEdge
+						segments[producerIndex].pipelineOutputEdge = int32(pendingPipelineEdge)
 					} else {
 						for j := len(segments) - 1; j >= 0; j-- {
 							if segments[j].groupID == 0 && segments[j].parentSegment < 0 {
 								segments[j].pipelineOutput = true
-								segments[j].pipelineOutputEdge = pendingPipelineEdge
+								segments[j].pipelineOutputEdge = int32(pendingPipelineEdge)
 								break
 							}
 						}
@@ -2579,7 +3019,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					}
 				}
 				if i+1 < len(command) && command[i+1] == '>' {
-					b.WriteString("&>")
+					b.writeSpan(i, i+2)
 					wordStart = false
 					if parameterDepth == 0 {
 						cmdPos = false
@@ -2595,14 +3035,15 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				// boundary; splitting here would make the prefix look
 				// malformed and hide its executable from policy checks.
 				if i > 0 && command[i-1] == '>' {
-					b.WriteByte(c)
+					b.writeSpan(i, i+1)
 					continue
 				}
 				if i+1 < len(command) && command[i+1] == '&' {
 					i++
 					lastClosedGroupID = 0
+					lastClosedGroupStart = 0
 					flush(And)
-				} else if i > 0 && command[i-1] == '|' && pendingPipelineEdge != 0 && strings.TrimSpace(b.String()) == "" {
+				} else if i > 0 && command[i-1] == '|' && pendingPipelineEdge != 0 && b.isBlank() {
 					// |& pipes standard error too. It stays a Background separator for the other guards, and the next
 					// command records the edge it reads.
 					edge := pendingPipelineEdge
@@ -2628,7 +3069,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 							}
 						}
 					}
-					b.WriteByte(c)
+					b.writeSpan(i, i+1)
 					wordStart = false
 					cmdPos = false
 					afterTime = false
@@ -2639,7 +3080,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			}
 		}
 		wordStart = false
-		b.WriteByte(c)
+		b.writeSpan(i, i+1)
 		if !inDouble {
 			appendCurTok(c)
 			if !powershell && parameterDepth == 0 {
@@ -2679,7 +3120,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 						segments[idx].unterminated = true
 					}
 				} else {
-					b.Reset()
+					b.reset()
 					pendingFill = -1
 				}
 				flushAtEOF = false
@@ -2696,7 +3137,17 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		last := frames[len(frames)-1]
 		frames = frames[:len(frames)-1]
 		if last.substitution && segments[last.reserved].raw == "" {
-			segments[last.reserved].raw = last.outerText + command[last.openAt:]
+			if !last.outerDirty {
+				if last.outerStart < 0 {
+					segments[last.reserved].raw = command[last.openAt:]
+				} else if last.outerEnd == last.openAt {
+					segments[last.reserved].raw = command[last.outerStart:]
+				} else {
+					segments[last.reserved].raw = command[last.outerStart:last.outerEnd] + command[last.openAt:]
+				}
+			} else {
+				segments[last.reserved].raw = last.outerText + command[last.openAt:]
+			}
 		}
 	}
 	return segments
@@ -2709,7 +3160,7 @@ func stripHeredocBodies(command string) string {
 	if !strings.Contains(command, "<<") {
 		return command
 	}
-	return readHeredocExtents(command).stripBodies(command)
+	return readHeredocExtentsMode(command, false).stripBodies(command)
 }
 
 // maskHeredocData preserves only executable substitution spans from an

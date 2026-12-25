@@ -32,7 +32,7 @@ func shellReadsStdin(inv *Invocation) bool {
 	if inv.Before == Pipe || inv.PipelineInput || len(inv.InputRedirects) > 0 {
 		return true
 	}
-	return rawRedirectsStdin(inv.Raw, inv.Dialect)
+	return invRedirectsStdin(inv)
 }
 
 // scriptConstruct names the construct on an inspectable child that hides the commands it runs, or constructNone when there is
@@ -105,13 +105,10 @@ func (p *parser) markScriptOpacity(start int) {
 			if inv.Dialect == POSIX {
 				rule = scriptConstruct(inv)
 			}
-			if inv.Dialect == POSIX && rule == constructNone && !p.judged[i] {
+			if inv.Dialect == POSIX && rule == constructNone && !inv.judged {
 				rule = pinnedConstruct(inv, p.ownResets(inv))
 			}
-			if p.judged == nil {
-				p.judged = map[int]bool{}
-			}
-			p.judged[i] = true
+			inv.judged = true
 			if rule != constructNone {
 				inv.Inspectable = false
 				inv.Reason = opaqueRefusal(rule, inv.Script)

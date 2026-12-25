@@ -463,3 +463,145 @@ func TestSnapshotClassificationSharesScriptRead(t *testing.T) {
 		t.Fatalf("expected one open and one byte charge, got %d opens, %d bytes, %d entries", reads.Load(), snapshot.bytes, len(snapshot.entries))
 	}
 }
+
+func TestSnapshotNewDefersMapAllocations(t *testing.T) {
+	s := New()
+	if s.entries != nil || s.probes != nil || s.observed != nil || s.byID != nil {
+		t.Fatalf("New() eagerly allocated maps: entries=%v probes=%v observed=%v byID=%v",
+			s.entries != nil, s.probes != nil, s.observed != nil, s.byID != nil)
+	}
+	p := write(t, "lazy.sh", []byte("echo ok\n"))
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(3)
+		go func() { defer wg.Done(); _ = s.ReadScript(p) }()
+		go func() { defer wg.Done(); _ = s.InspectScript(p) }()
+		go func() { defer wg.Done(); _, _ = s.ProbeExists(p) }()
+	}
+	wg.Wait()
+	if got := s.ReadScript(p); got.Limit != shellwords.RuleNone || got.Text != "echo ok\n" {
+		t.Fatalf("concurrent lazy init failed: %+v", got)
+	}
+}
+
+func TestReadBoundedEdgeCases(t *testing.T) {
+	cases := []struct {
+		name  string
+		data  string
+		hint  int64
+		limit int
+		want  string
+	}{
+		{"empty", "", 0, 10, ""},
+		{"exact_hint", "echo hi\n", 8, 64, "echo hi\n"},
+		{"smaller_than_hint", "hi", 1024, 2048, "hi"},
+		{"grows_past_zero_hint", strings.Repeat("abcde", 60), 0, 500, strings.Repeat("abcde", 60)},
+		{"grows_past_small_hint", strings.Repeat("0123456789", 30), 10, 500, strings.Repeat("0123456789", 30)},
+		{"truncates_at_limit", strings.Repeat("x", 200), 10, 100, strings.Repeat("x", 100)},
+		{"negative_hint", "hello", -1, 10, "hello"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := write(t, tc.name+".sh", []byte(tc.data))
+			f, err := os.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			got, err := readBounded(f, tc.hint, tc.limit)
+			if err != nil {
+				t.Fatalf("readBounded error: %v", err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("len=%d want=%d", len(got), len(tc.want))
+			}
+		})
+	}
+}
+
+func TestResolveExistingSymlinksAndJunctions(t *testing.T) {
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real")
+	if err := os.Mkdir(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realFile := writeIn(t, realDir, "script.sh", []byte("echo ok\n"))
+	canonicalRealDir, ok := resolveExisting(realDir)
+	if !ok {
+		t.Fatalf("resolveExisting(%q) failed", realDir)
+	}
+	canonicalRealFile, ok := resolveExisting(realFile)
+	if !ok {
+		t.Fatalf("resolveExisting(%q) failed", realFile)
+	}
+
+	linkDir := filepath.Join(root, "dirlink")
+	dirLink(t, realDir, linkDir)
+
+	if got, ok := resolveExisting(filepath.Join(linkDir, "script.sh")); !ok || !strings.EqualFold(filepath.Clean(got), filepath.Clean(canonicalRealFile)) {
+		t.Fatalf("existing file through dir link: got (%q, %v), want %q", got, ok, canonicalRealFile)
+	}
+	if got, ok := resolveExisting(linkDir); !ok || !strings.EqualFold(filepath.Clean(got), filepath.Clean(canonicalRealDir)) {
+		t.Fatalf("dir link itself: got (%q, %v), want %q", got, ok, canonicalRealDir)
+	}
+	missingTail := filepath.Join("sub", "missing.sh")
+	gotMissing, ok := resolveExisting(filepath.Join(linkDir, missingTail))
+	if !ok || !strings.Contains(strings.ToLower(filepath.ToSlash(gotMissing)), "/real/sub/missing.sh") {
+		t.Fatalf("missing file under dir link: got (%q, %v)", gotMissing, ok)
+	}
+
+	t.Run("dangling_and_cycle", func(t *testing.T) {
+		sub := t.TempDir()
+		dangling := filepath.Join(sub, "dangling.sh")
+		target := filepath.Join(sub, "missing_target.sh")
+		hookutiltest.SymlinkOrSkip(t, target, dangling)
+		if got, ok := resolveExisting(dangling); !ok || filepath.Base(got) != "missing_target.sh" {
+			t.Fatalf("dangling symlink: got (%q, %v)", got, ok)
+		}
+		a := filepath.Join(sub, "cycle_a.sh")
+		b := filepath.Join(sub, "cycle_b.sh")
+		hookutiltest.SymlinkOrSkip(t, b, a)
+		hookutiltest.SymlinkOrSkip(t, a, b)
+		if got, ok := resolveExisting(a); ok {
+			t.Fatalf("symlink cycle should fail to resolve, got %q", got)
+		}
+	})
+}
+
+func BenchmarkSnapshotNew(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if New() == nil {
+			b.Fatal("nil snapshot")
+		}
+	}
+}
+
+func BenchmarkReadScript26KiB(b *testing.B) {
+	body := []byte(strings.Repeat("echo hello world\n", 1600))
+	p := filepath.Join(b.TempDir(), "bench.sh")
+	if err := os.WriteFile(p, body, 0o644); err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(body)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		got := New().ReadScript(p)
+		if got.Limit != shellwords.RuleNone {
+			b.Fatalf("unexpected limit: %+v", got)
+		}
+	}
+}
+
+func BenchmarkResolveExisting(b *testing.B) {
+	p := filepath.Join(b.TempDir(), "bench.sh")
+	if err := os.WriteFile(p, []byte("echo ok\n"), 0o644); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, ok := resolveExisting(p); !ok {
+			b.Fatal("resolveExisting failed")
+		}
+	}
+}

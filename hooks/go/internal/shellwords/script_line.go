@@ -8,8 +8,14 @@ import (
 
 // firstNonBlankLine returns the first line of s that holds more than whitespace, trimmed, or "" when there is none.
 func firstNonBlankLine(s string) string {
-	for _, l := range strings.Split(s, "\n") {
-		if t := strings.TrimSpace(l); t != "" {
+	for len(s) > 0 {
+		var line string
+		if nl := strings.IndexByte(s, '\n'); nl >= 0 {
+			line, s = s[:nl], s[nl+1:]
+		} else {
+			line, s = s, ""
+		}
+		if t := strings.TrimSpace(line); t != "" {
 			return t
 		}
 	}
@@ -38,16 +44,18 @@ func firstNonBlankLine(s string) string {
 type scriptLines struct {
 	text       string
 	scan       string
+	stripped   string
 	norm       string
-	back       []int
-	newlines   []int
+	back       []uint32
+	newlines   []uint32
+	normBuilt  bool
 	oddHeredoc int
 }
 
 func newScriptLines(source string) *scriptLines {
-	h := readHeredocExtents(source)
-	text, sure, operator := blankComments(h.blankQuoted(source), h.spans())
-	s := &scriptLines{text: text, scan: text, oddHeredoc: h.oddLine()}
+	h := readHeredocExtentsMode(source, false)
+	text, sure, operator := blankQuotedAndComments(source, h.extents)
+	s := &scriptLines{text: text, scan: text, stripped: h.stripBodies(source), oddHeredoc: h.oddLine()}
 	if operator > 0 && (s.oddHeredoc == 0 || operator < s.oddHeredoc) {
 		s.oddHeredoc = operator
 	}
@@ -55,14 +63,28 @@ func newScriptLines(source string) *scriptLines {
 		s.scan = source
 	}
 	// Index source newlines once so locating many matches does not rescan their prefixes.
-	for i := range len(text) {
-		if text[i] == '\n' {
-			s.newlines = append(s.newlines, i)
+	if n := strings.Count(text, "\n"); n > 0 {
+		s.newlines = make([]uint32, 0, n)
+		for pos := 0; pos < len(text); {
+			idx := strings.IndexByte(text[pos:], '\n')
+			if idx < 0 {
+				break
+			}
+			s.newlines = append(s.newlines, uint32(pos+idx))
+			pos += idx + 1
 		}
 	}
+	return s
+}
+
+func (s *scriptLines) ensureNorm() {
+	if s.normBuilt {
+		return
+	}
+	s.normBuilt = true
 	// norm never outgrows text (a run of white space folds to one space), so neither does back.
 	norm := make([]byte, 0, len(s.text))
-	s.back = make([]int, 0, len(s.text))
+	s.back = make([]uint32, 0, len(s.text))
 	pending := false
 	for i := 0; i < len(s.text); i++ {
 		c := s.text[i]
@@ -75,15 +97,14 @@ func newScriptLines(source string) *scriptLines {
 		default:
 			if pending && len(norm) > 0 {
 				norm = append(norm, ' ')
-				s.back = append(s.back, i)
+				s.back = append(s.back, uint32(i))
 			}
 			pending = false
 			norm = append(norm, c)
-			s.back = append(s.back, i)
+			s.back = append(s.back, uint32(i))
 		}
 	}
 	s.norm = string(norm)
-	return s
 }
 
 // The contexts the comment tracker can be in. A command context is the script itself or the inside of $( ), <( ) or
@@ -152,7 +173,32 @@ type pendingHeredoc struct {
 // paren opened in a word (an array or an extended glob), and inside backticks, whose body bash looks for in the
 // backtick text. A body inside a $( ) that spans lines only makes the answer unsure.
 func blankComments(text string, bodies [][2]int) (blanked string, sure bool, heredoc int) {
-	out := []byte(text)
+	return blankCommentsCore(text, nil, bodies, nil)
+}
+
+// blankQuotedAndComments fuses blankQuoted and blankComments into at most one
+// []byte copy of source, skipping the copy altogether when neither quoted
+// heredoc bodies nor comments change any bytes.
+func blankQuotedAndComments(source string, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
+	var out []byte
+	for _, e := range extents {
+		if !e.quoted {
+			continue
+		}
+		end := e.contentEnd(source)
+		for j := e.bodyStart; j < end; j++ {
+			if source[j] != '\n' && source[j] != '\r' && source[j] != ' ' {
+				if out == nil {
+					out = []byte(source)
+				}
+				out[j] = ' '
+			}
+		}
+	}
+	return blankCommentsCore(source, out, nil, extents)
+}
+
+func blankCommentsCore(text string, out []byte, bodies [][2]int, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
 	sure = true
 	disagree := func(pos int) {
 		sure = false
@@ -161,12 +207,29 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 		}
 	}
 	frames := 1
-	stack := []quoteFrame{{kind: inCommand, id: frames}}
+	var stackBuf [8]quoteFrame
+	stack := append(stackBuf[:0], quoteFrame{kind: inCommand, id: frames})
 	// start: the next byte begins a word, so a # there opens a comment. after: the byte before was ( ) < or >, where
 	// whether a # opens a comment depends on what the paren or redirection belongs to.
 	start, after := true, false
 	var pending []pendingHeredoc // heredoc operators whose bodies are still to come
-	next := 0                    // the next body in bodies
+	next := 0                    // the next body in bodies/extents
+	numBodies := len(bodies)
+	if len(extents) > 0 {
+		numBodies = len(extents)
+	}
+	bodyStart := func(k int) int {
+		if len(extents) > 0 {
+			return extents[k].bodyStart
+		}
+		return bodies[k][0]
+	}
+	bodyEnd := func(k int) int {
+		if len(extents) > 0 {
+			return extents[k].bodyEnd
+		}
+		return bodies[k][1]
+	}
 	// bracket counts the [ opened in a word on this line and not yet closed. In an assignment such as a[1<<E ]=x
 	// the subscript is arithmetic and holds no heredoc, while in other words it does; the tracker does not tell the
 	// two apart, so a << there is a disagreement.
@@ -194,49 +257,54 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 		}
 		start, after = false, false
 	}
-	at := func(i int, s string) bool { return i <= len(text) && strings.HasPrefix(text[i:], s) }
 	// expansion opens the expansion that starts at i in any context that expands, and returns the last byte it
 	// consumed, or -1 when nothing starts there.
 	expansion := func(i int) int {
-		switch {
-		case text[i] == '`':
+		c := text[i]
+		if c == '`' {
 			push(inBacktick)
 			start, after = true, false
 			return i
-		case at(i, "$(("):
-			push(inArith)
-			return i + 2
-		case at(i, "$("):
+		}
+		if c != '$' || i+1 >= len(text) {
+			return -1
+		}
+		switch text[i+1] {
+		case '(':
+			if i+2 < len(text) && text[i+2] == '(' {
+				push(inArith)
+				return i + 2
+			}
 			push(inCommand)
 			start, after = true, true
 			return i + 1
-		case at(i, "${"):
+		case '{':
 			push(inParam)
 			return i + 1
-		case at(i, "$["):
+		case '[':
 			sure = false // the old arithmetic form; its [ counts as a bracket opened in a word
 		}
 		return -1
 	}
 	// keyword reports whether the word at i is w followed by a byte that ends a word.
 	keyword := func(i int, w string) bool {
-		if !at(i, w) {
+		if i+len(w) > len(text) || text[i:i+len(w)] != w {
 			return false
 		}
 		j := i + len(w)
-		return j == len(text) || strings.IndexByte(" \t\n;&|)", text[j]) >= 0
+		return j == len(text) || byteClass[text[j]]&bcKeywordEnd != 0
 	}
 	for i := 0; i < len(text); i++ {
-		if next < len(bodies) && i >= bodies[next][0] {
+		if next < numBodies && i >= bodyStart(next) {
 			// The operators of the line before must account for exactly the bodies that follow it, and bash only reads a
 			// body at a newline token that ends the command in the operator's own frame or an enclosing one. A body is
 			// only sure at the top level: inside $( ) shells have differed on where it starts and ends.
-			intro := bodies[next][0] - 1
+			intro := bodyStart(next) - 1
 			if len(pending) > 0 {
 				intro = pending[0].pos
 			}
 			top := stack[len(stack)-1]
-			if i != bodies[next][0] || top.kind != inCommand {
+			if i != bodyStart(next) || top.kind != inCommand {
 				disagree(intro)
 			} else if len(stack) != 1 {
 				sure = false
@@ -247,8 +315,8 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 				}
 			}
 			found := 0
-			for next < len(bodies) && bodies[next][0] <= i { // the bodies of one line follow each other
-				i = bodies[next][1]
+			for next < numBodies && bodyStart(next) <= i { // the bodies of one line follow each other
+				i = bodyEnd(next)
 				next++
 				found++
 			}
@@ -276,12 +344,12 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 			}
 			continue
 		case inDouble:
-			switch {
-			case c == '\\':
+			switch c {
+			case '\\':
 				i++
-			case c == '"':
+			case '"':
 				pop()
-			default:
+			case '$', '`':
 				if j := expansion(i); j >= 0 {
 					i = j
 				}
@@ -303,10 +371,10 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 				push(inSingle)
 			case c == '"':
 				push(inDouble)
-			case at(i, "$'") && !inQuotes:
+			case c == '$' && !inQuotes && i+1 < len(text) && text[i+1] == '\'':
 				push(inANSI)
 				i++
-			default:
+			case c == '$' || c == '`':
 				if j := expansion(i); j >= 0 {
 					i = j
 				}
@@ -322,7 +390,7 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 				top.depth--
 			case c == ')':
 				command := top.command
-				if !at(i, "))") {
+				if i+1 >= len(text) || text[i+1] != ')' {
 					sure = false // $((cmd) ...) is a subshell in a substitution, not arithmetic
 				} else {
 					i++
@@ -334,7 +402,7 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 				push(inSingle)
 			case c == '"':
 				push(inDouble)
-			default:
+			case c == '$' || c == '`':
 				if j := expansion(i); j >= 0 {
 					i = j
 				}
@@ -361,16 +429,16 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 			push(inSingle)
 		case c == '"':
 			push(inDouble)
-		case at(i, "$'"):
+		case c == '$' && i+1 < len(text) && text[i+1] == '\'':
 			push(inANSI)
 			i++
 		case c == '`' && top.kind == inBacktick:
 			pop()
-		case (c == '<' || c == '>') && at(i+1, "("):
+		case (c == '<' || c == '>') && i+1 < len(text) && text[i+1] == '(':
 			push(inCommand)
 			i++
 			start, after = true, true
-		case c == '(' && start && at(i+1, "("):
+		case c == '(' && start && i+1 < len(text) && text[i+1] == '(':
 			push(inArith)
 			stack[len(stack)-1].command = true
 			i++
@@ -393,13 +461,16 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 			if after || len(stack) > 1 || top.cond || top.wordParen() {
 				sure = false
 			}
+			if out == nil {
+				out = []byte(text)
+			}
 			for i < len(text) && text[i] != '\n' {
 				out[i] = ' '
 				i++
 			}
 			i--
 		case c == ' ' || c == '\t' || c == '\n':
-			if c == '\n' && len(pending) > 0 && (next >= len(bodies) || bodies[next][0] != i+1) {
+			if c == '\n' && len(pending) > 0 && (next >= numBodies || bodyStart(next) != i+1) {
 				disagree(pending[0].pos) // a heredoc operator whose body the view did not find
 				pending = pending[:0]
 			}
@@ -410,32 +481,41 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 		case c == ';' || c == '&' || c == '|':
 			start, after = true, false
 		case c == '<' || c == '>':
-			switch {
-			case at(i, "<<<"):
-				i += 2
-			case at(i, "<<"):
-				pending = append(pending, pendingHeredoc{pos: i, frame: top.id})
-				if top.kind == inBacktick || top.cond || bracket > 0 || top.wordParen() || underArith() {
-					disagree(i)
+			if c == '<' && i+1 < len(text) && text[i+1] == '<' {
+				if i+2 < len(text) && text[i+2] == '<' {
+					i += 2
+				} else {
+					pending = append(pending, pendingHeredoc{pos: i, frame: top.id})
+					if top.kind == inBacktick || top.cond || bracket > 0 || top.wordParen() || underArith() {
+						disagree(i)
+					}
+					i++
 				}
-				i++
 			}
 			start, after = true, true
 		default:
-			if j := expansion(i); j >= 0 {
-				i = j
-				continue
+			if c == '$' || c == '`' {
+				if j := expansion(i); j >= 0 {
+					i = j
+					continue
+				}
 			}
 			if start {
-				switch {
-				case keyword(i, "[["):
-					top.cond = true
-					i++
-				case keyword(i, "]]"):
-					top.cond = false
-					i++
-				case keyword(i, "case") && len(stack) > 1:
-					sure = false // a case pattern's ) would close the substitution early
+				switch c {
+				case '[':
+					if keyword(i, "[[") {
+						top.cond = true
+						i++
+					}
+				case ']':
+					if keyword(i, "]]") {
+						top.cond = false
+						i++
+					}
+				case 'c':
+					if len(stack) > 1 && keyword(i, "case") {
+						sure = false // a case pattern's ) would close the substitution early
+					}
 				}
 			}
 			switch {
@@ -446,6 +526,9 @@ func blankComments(text string, bodies [][2]int) (blanked string, sure bool, her
 			}
 			start, after = false, false
 		}
+	}
+	if out == nil {
+		return text, sure && len(stack) == 1 && len(pending) == 0, heredoc
 	}
 	return string(out), sure && len(stack) == 1 && len(pending) == 0, heredoc
 }
@@ -465,21 +548,30 @@ func (s *scriptLines) locate(from int, raw string) (line, next int) {
 	if from < 0 || from > len(s.text) {
 		from = 0
 	}
+	// Fast path: matches on the first check for nearly every non-continued line without building norm or folded.
+	if idx := strings.Index(s.text[from:], needle); idx >= 0 {
+		return s.lineAt(from + idx)
+	}
+	s.ensureNorm()
 	folded := strings.Join(strings.Fields(raw), " ")
-	for _, start := range []int{from, 0} {
-		if idx := strings.Index(s.text[start:], needle); idx >= 0 {
-			return s.lineAt(start + idx)
+	nstart := sort.Search(len(s.back), func(k int) bool { return int(s.back[k]) >= from })
+	if idx := strings.Index(s.norm[nstart:], folded); idx >= 0 {
+		return s.lineAt(int(s.back[nstart+idx]))
+	}
+	if from > 0 {
+		if idx := strings.Index(s.text, needle); idx >= 0 {
+			return s.lineAt(idx)
 		}
-		nstart := sort.Search(len(s.back), func(k int) bool { return s.back[k] >= start })
-		if idx := strings.Index(s.norm[nstart:], folded); idx >= 0 {
-			return s.lineAt(s.back[nstart+idx])
+		if idx := strings.Index(s.norm, folded); idx >= 0 {
+			return s.lineAt(int(s.back[idx]))
 		}
 	}
 	return 0, from
 }
 
 func (s *scriptLines) lineAt(offset int) (line, next int) {
-	return sort.SearchInts(s.newlines, offset) + 1, offset + 1
+	u := uint32(offset)
+	return sort.Search(len(s.newlines), func(k int) bool { return s.newlines[k] >= u }) + 1, offset + 1
 }
 
 // jsonUnescape undoes the escapes of the compact JSON copy that the text scans run over.

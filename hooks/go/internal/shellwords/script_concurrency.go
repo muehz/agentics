@@ -155,11 +155,11 @@ func (j *concurrencyJudge) pop(kind byte) {
 // tie adds the pipeline edges segment i feeds, and those of the command words whose substitutions hold it, to the
 // call's pipeline, and remembers the groups it sits in.
 func (j *concurrencyJudge) tie(i int) {
-	for k := i; k >= 0 && k < len(j.segs); k = j.segs[k].owner {
-		if e := j.segs[k].pipelineOutputEdge; e != 0 {
+	for k := i; k >= 0 && k < len(j.segs); k = int(j.segs[k].owner) {
+		if e := int(j.segs[k].pipelineOutputEdge); e != 0 {
 			j.edges[e] = true
 		}
-		if g := j.segs[k].groupID; g != 0 {
+		if g := int(j.segs[k].groupID); g != 0 {
 			j.groups[g] = true
 		}
 	}
@@ -171,17 +171,18 @@ func (j *concurrencyJudge) leave(p *parser, i, start int, isCall bool, depth int
 	if j.anyCall && seg.afterBackground {
 		j.background = true
 	}
-	owned := seg.owner >= 0 && seg.owner < i && (j.calls[seg.owner] || j.owned[seg.owner])
+	owner := int(seg.owner)
+	owned := owner >= 0 && owner < i && (j.calls[owner] || j.owned[owner])
 	j.owned[i] = owned
 	member := j.closerTied ||
-		seg.pipelineInputEdge != 0 && j.edges[seg.pipelineInputEdge] ||
-		seg.stderrPipeEdge != 0 && j.edges[seg.stderrPipeEdge] ||
-		seg.owner >= 0 && seg.owner < i && j.members[seg.owner] ||
+		seg.pipelineInputEdge != 0 && j.edges[int(seg.pipelineInputEdge)] ||
+		seg.stderrPipeEdge != 0 && j.edges[int(seg.stderrPipeEdge)] ||
+		owner >= 0 && owner < i && j.members[owner] ||
 		j.memberFrom > 0 && len(j.open) >= j.memberFrom
 	if !member && start == len(p.result.Invocations) && i > 0 && seg.pipelineOutputEdge != 0 {
 		// A segment of redirects alone after a group closer (`{ bash x.sh; } 2>&1 | y`) carries the group's pipe.
 		prev := j.segs[i-1]
-		member = j.calls[i-1] || j.members[i-1] || prev.groupID != 0 && j.groups[prev.groupID]
+		member = j.calls[i-1] || j.members[i-1] || prev.groupID != 0 && j.groups[int(prev.groupID)]
 	}
 	if member {
 		j.members[i] = true

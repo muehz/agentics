@@ -17,6 +17,12 @@ func redirections(raw string, dialect Dialect) ([]Redirection, bool) {
 // needs the redirects (the deletion and inert-data proofs, the execution context) treats it as "not proven", and a
 // reader that only searches for a write target still judges the partial redirects it was given.
 func (inv Invocation) OwnRedirects() ([]Redirection, bool) {
+	if inv.ownRedirectsKnown {
+		if inv.ownRedirects != nil {
+			return *inv.ownRedirects, inv.ownRedirectsComplete
+		}
+		return nil, inv.ownRedirectsComplete
+	}
 	return redirections(inv.Raw, inv.Dialect)
 }
 
@@ -34,7 +40,7 @@ type HeredocView struct {
 // Nested substitutions and continued introductions have ambiguous ownership in
 // this bounded view and therefore cannot authorize data exemptions.
 func QuotedHeredocView(command string) HeredocView {
-	h := readHeredocExtents(command)
+	h := readHeredocExtentsMode(command, false)
 	result := HeredocView{Text: command, Complete: h.complete(), Reliable: h.reliable()}
 	if result.Complete && result.Reliable {
 		result.Text = h.blankQuoted(command)

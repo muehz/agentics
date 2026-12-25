@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/muehz/agentics/hooks/go/internal/pathshape"
 )
@@ -127,13 +128,6 @@ func isDirectoryStack(exe string, dialect Dialect) bool {
 	return dialect == PowerShell && (exe == "push-location" || exe == "pop-location")
 }
 
-var (
-	compoundWords = map[string]bool{"if": true, "then": true, "elif": true, "else": true, "do": true, "while": true,
-		"until": true, "for": true, "case": true, "select": true, "function": true}
-	directoryChangeWords = map[string]bool{"cd": true, "pushd": true, "popd": true, "chdir": true, "sl": true,
-		"set-location": true, "push-location": true, "pop-location": true}
-)
-
 // expandingChars are the characters that let the shell turn a word into another one at run time: parameter and
 // command substitution, ANSI-C quoting ($'...'), globs and brace expansion. A command word holding one may become cd.
 // A } without its { expands nothing.
@@ -149,21 +143,85 @@ const expandingChars = "$`*?[{"
 // moves the next pass of a call before it. So a list with a compound keyword and any variable, substitution, glob
 // or brace proves no working directory, even when none of them could ever be a cd.
 func compoundWithDirectoryChange(text string) bool {
-	text = strings.Map(func(r rune) rune {
-		if r == '\\' || r == '"' || r == '\'' {
-			return -1
+	compound, change := false, false
+	var buf [16]byte
+	wordLen := 0
+	wordBad := false
+	flush := func() bool {
+		if wordLen == 0 {
+			return false
 		}
-		return r
-	}, text)
-	compound, change := false, strings.ContainsAny(text, expandingChars)
-	for _, w := range strings.FieldsFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(";&|()<>{}`$", r)
-	}) {
-		w = strings.ToLower(w)
-		compound = compound || compoundWords[w]
-		change = change || directoryChangeWords[w]
+		if !wordBad && wordLen >= 2 && wordLen <= 13 {
+			w := string(buf[:wordLen])
+			if !compound {
+				switch w {
+				case "if", "then", "elif", "else", "do", "while", "until", "for", "case", "select", "function":
+					compound = true
+				}
+			}
+			if !change {
+				switch w {
+				case "cd", "pushd", "popd", "chdir", "sl", "set-location", "push-location", "pop-location":
+					change = true
+				}
+			}
+		}
+		wordLen = 0
+		wordBad = false
+		return compound && change
 	}
-	return compound && change
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c < utf8.RuneSelf {
+			i++
+			switch c {
+			case '\\', '"', '\'':
+				continue
+			case ' ', '\t', '\n', '\v', '\f', '\r', ';', '&', '|', '(', ')', '<', '>', '}':
+				if flush() {
+					return true
+				}
+				continue
+			case '$', '`', '{':
+				change = true
+				if flush() || (compound && change) {
+					return true
+				}
+				continue
+			case '*', '?', '[':
+				change = true
+				if compound && change {
+					return true
+				}
+			}
+			if !wordBad {
+				if wordLen < len(buf) {
+					if c >= 'A' && c <= 'Z' {
+						c += 'a' - 'A'
+					}
+					buf[wordLen] = c
+					wordLen++
+				} else {
+					wordBad = true
+				}
+			}
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+		if unicode.IsSpace(r) {
+			if flush() {
+				return true
+			}
+			continue
+		}
+		// No compound or directory-change keyword contains non-ASCII letters (nor 'k' from U+212A).
+		wordBad = true
+		if wordLen == 0 {
+			wordLen = 1
+		}
+	}
+	return flush()
 }
 
 // shellName is the name the shell looks w up by when it is a command word. bash finds builtins by their exact,
@@ -241,7 +299,12 @@ func (p *parser) cwdBefore() (dir cwdPath, ok bool, byCD bool) {
 		dir, haveDir = startCwdPath(p.script.host, cwd, false, true)
 	}
 	sawCD, grouped := false, false
-	for _, list := range p.lists {
+	for listIdx := range p.lists {
+		list := &p.lists[listIdx]
+		if !list.compoundChecked {
+			list.compoundCD = compoundWithDirectoryChange(list.source)
+			list.compoundChecked = true
+		}
 		if list.compoundCD {
 			return cwdPath{}, false, true
 		}
