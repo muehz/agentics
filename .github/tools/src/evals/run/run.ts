@@ -1494,6 +1494,8 @@ const maxInventoryGraderRetries = 2;
 const maxTotalGraderAttempts = 3;
 
 interface SubjectOutcome {
+  /** The access the engine gave every subject session; the grader's evidence rules follow it. */
+  accessKind: SessionAccess["kind"];
   /** Every call the dispatch stand-in recorded, by conversation, when a case opted in. */
   dispatchCalls?: { session: string; call: DispatchCall }[];
   resolvedModel?: string;
@@ -2027,6 +2029,7 @@ async function runSubjectSessions(params: {
   }
 
   return {
+    accessKind: access.kind,
     ...(resolvedModel !== undefined && { resolvedModel }),
     readerReceipts: withReader
       ? mergeReaderReceipts(conversationReceipts)
@@ -2089,6 +2092,7 @@ async function gradeWithRetries(params: {
     directory,
     stdoutPath,
     subjectOutcome: {
+      accessKind,
       subjectResponse,
       subjectWarnings,
       subjectCalls,
@@ -2128,6 +2132,7 @@ async function gradeWithRetries(params: {
       frozen,
       lane: selection.name,
       graderProvider: cross || lane === "agy" ? lane : undefined,
+      accessKind,
       stdoutPath,
       subjectResponse,
       subjectWarnings,

@@ -61,6 +61,7 @@ async function stage(
   const prepared = await prepareGradingEvidence({
     frozen: { identity, bank, rubric },
     lane,
+    accessKind: "read-only",
     stdoutPath: await stdout(t),
     subjectResponse: Buffer.from("ok"),
     ...extra,
@@ -139,6 +140,64 @@ test("a case that opted in and made no call says so, rather than leaving the fil
     /made no Agent or ScheduleWakeup call/,
   );
   assert.match(await prompt(), /stand-in/);
+});
+
+const requiresRecordedCalls =
+  "For each of these cases require its calls in _eval/dispatch-calls.txt, even when the file lists none: a dispatch or wake-up that the file does not show for the case did not happen, and describing or proposing one earns no credit there in any execution mode.";
+const othersKeepAccess =
+  "Every other case had no such tools and keeps the access of the execution mode above.";
+
+for (const accessKind of [
+  "read-only",
+  "artifacts",
+  "workspace",
+  "container",
+] as const)
+  test(`in ${accessKind} mode an empty stand-in transcript still binds only the case that had the tools`, async (t) => {
+    const { read, prompt } = await stage(t, {
+      accessKind,
+      subjectCases: [
+        { id: "s1", turns: [{ message: "Start.", dispatch: [] }] },
+        { id: "s2", turns: [{ message: "Start." }] },
+      ],
+      dispatchCalls: [],
+      retryNote: "Retry: grade every assertion.",
+    });
+    assert.match(
+      await read("_eval/dispatch-calls.txt"),
+      /made no Agent or ScheduleWakeup call/,
+    );
+    const text = await prompt();
+    assert.ok(text.includes("stand-in cases: s1. Only in these cases"));
+    assert.ok(text.includes(requiresRecordedCalls));
+    assert.ok(text.includes(othersKeepAccess));
+    assert.ok(text.includes(`Execution mode: ${accessKind}. `));
+    assert.equal(
+      text.includes("solely because the subject labels a file write"),
+      accessKind === "read-only",
+    );
+    assert.match(text, /Retry: grade every assertion\.\n$/);
+  });
+
+test("the turns decide which cases had the stand-in, not the recorded calls", async (t) => {
+  const { read, prompt } = await stage(t, {
+    subjectCases: [
+      { id: "s1", turns: [{ message: "Start." }] },
+      {
+        id: "s2",
+        turns: [
+          { message: "Start." },
+          { message: "Go.", dispatch: [scripted] },
+        ],
+      },
+      { id: "s3", turns: [{ message: "Start.", dispatch: [] }] },
+    ],
+  });
+  assert.ok((await prompt()).includes("stand-in cases: s2, s3. Only in these"));
+  assert.match(
+    await read("_eval/dispatch-calls.txt"),
+    /case s2, call 1: Agent \(result scripted by the case/,
+  );
 });
 
 test("a case that did not opt in gets no dispatch file and no stand-in note", async (t) => {
