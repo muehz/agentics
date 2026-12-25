@@ -14,8 +14,11 @@ import "sync"
 type Source struct {
 	resolve func(cwd string) Result
 
-	mu      sync.Mutex
-	entries map[string]*sourceEntry
+	mu         sync.Mutex
+	hasFirst   bool
+	firstKey   string
+	firstEntry *sourceEntry
+	entries    map[string]*sourceEntry
 }
 
 type sourceEntry struct {
@@ -26,7 +29,7 @@ type sourceEntry struct {
 // NewSource returns a Source that calls resolve for each distinct directory it
 // is asked about. It does not call resolve itself.
 func NewSource(resolve func(cwd string) Result) *Source {
-	return &Source{resolve: resolve, entries: map[string]*sourceEntry{}}
+	return &Source{resolve: resolve}
 }
 
 // Resolve returns the settings for cwd. The first call for a directory runs
@@ -37,10 +40,25 @@ func (s *Source) Resolve(cwd string) Result {
 		return Resolve(cwd)
 	}
 	s.mu.Lock()
-	e, ok := s.entries[cwd]
-	if !ok {
+	var e *sourceEntry
+	switch {
+	case !s.hasFirst:
 		e = &sourceEntry{}
-		s.entries[cwd] = e
+		s.hasFirst = true
+		s.firstKey = cwd
+		s.firstEntry = e
+	case s.firstKey == cwd:
+		e = s.firstEntry
+	default:
+		if s.entries == nil {
+			s.entries = map[string]*sourceEntry{}
+		}
+		var ok bool
+		e, ok = s.entries[cwd]
+		if !ok {
+			e = &sourceEntry{}
+			s.entries[cwd] = e
+		}
 	}
 	s.mu.Unlock()
 	e.once.Do(func() { e.res = s.resolve(cwd) })

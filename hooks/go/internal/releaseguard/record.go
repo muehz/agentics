@@ -110,15 +110,17 @@ func validReleaseRecord(path string, now time.Time) error {
 	if _, err := hex.DecodeString(want); err != nil {
 		return errRecordHashNotHex
 	}
-	if _, err := handle.Seek(0, io.SeekStart); err != nil {
-		return errRecordInvalid
-	}
 	hasher := sha256.New()
-	n, err := io.Copy(hasher, io.LimitReader(handle, recordHashLimit+1))
-	if err != nil {
-		return errRecordInvalid
+	_, _ = hasher.Write(head)
+	total := int64(len(head))
+	if len(head) == recordReadLimit {
+		rem, err := io.Copy(hasher, io.LimitReader(handle, recordHashLimit-total+1))
+		if err != nil {
+			return errRecordInvalid
+		}
+		total += rem
 	}
-	if n > recordHashLimit {
+	if total > recordHashLimit {
 		return errRecordTooLarge
 	}
 	if got := hex.EncodeToString(hasher.Sum(nil)); !strings.EqualFold(got, want) {

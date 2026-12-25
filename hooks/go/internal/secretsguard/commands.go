@@ -301,14 +301,32 @@ func standaloneHelpProbeScan(words []argv.Word, grammar argv.Spec, helpWords ...
 	return false
 }
 
+var (
+	awsDecryptionSpec = argv.NewSpec(
+		argv.Option{Name: "--with-decryption", Arity: argv.ArityFlag},
+		argv.Option{Name: "--no-with-decryption", Arity: argv.ArityFlag},
+	).With(argv.FoldNames, argv.ReadNonLiteral)
+	kubectlRawSpec = argv.NewSpec(
+		argv.Option{Name: "--raw", Arity: argv.ArityFlag},
+	).With(argv.FoldNames, argv.ReadNonLiteral)
+)
+
 // booleanFlagScan reads a boolean option and its bare negative before the
 // first `--`, skipping no value.
 func booleanFlagScan(words []argv.Word, positive, negative string) flagState {
-	rows := []argv.Option{{Name: positive, Arity: argv.ArityFlag}}
-	if negative != "" {
-		rows = append(rows, argv.Option{Name: negative, Arity: argv.ArityFlag})
+	var grammar argv.Spec
+	switch {
+	case positive == "--with-decryption" && negative == "--no-with-decryption":
+		grammar = awsDecryptionSpec
+	case positive == "--raw" && negative == "":
+		grammar = kubectlRawSpec
+	default:
+		rows := []argv.Option{{Name: positive, Arity: argv.ArityFlag}}
+		if negative != "" {
+			rows = append(rows, argv.Option{Name: negative, Arity: argv.ArityFlag})
+		}
+		grammar = argv.NewSpec(rows...).With(argv.FoldNames, argv.ReadNonLiteral)
 	}
-	grammar := argv.NewSpec(rows...).With(argv.FoldNames, argv.ReadNonLiteral)
 	return booleanFlagWithValuesScan(words, positive, negative, grammar)
 }
 
@@ -531,11 +549,11 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 	if len(invocation.Words) == 0 || !invocation.Words[0].Literal {
 		return "", false
 	}
-	words := literalTexts(invocation.Words)
-	executable := strings.ToLower(shellwords.ExecutableName(words[0]))
+	executable := strings.ToLower(shellwords.ExecutableName(invocation.Words[0].Text))
 	if !secretCommands[executable] {
 		return "", false
 	}
+	words := literalTexts(invocation.Words)
 	if invocation.Complete && helpProbe(executable, invocation.Words) {
 		return "", false
 	}

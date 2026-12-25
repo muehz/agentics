@@ -39,18 +39,19 @@ func environments() (markers []string, configured bool, err error) {
 // wrapper words, assignments, and words. A non-literal word could expand to
 // any marker, so it matches as rule -1 (fail closed).
 func environmentRule(inv shellwords.Invocation, markers []string) (int, bool) {
-	words := append(append(append([]shellwords.Word{}, inv.Wrappers...), inv.Assignments...), inv.Words...)
-	for _, w := range words {
-		if !w.Literal {
-			return -1, true
-		}
-		value := w.Text
-		if _, v, ok := strings.Cut(w.Text, "="); ok {
-			value = v
-		}
-		for i, m := range markers {
-			if w.Text == m || value == m {
-				return i, true
+	for _, group := range [3][]shellwords.Word{inv.Wrappers, inv.Assignments, inv.Words} {
+		for _, w := range group {
+			if !w.Literal {
+				return -1, true
+			}
+			value := w.Text
+			if _, v, ok := strings.Cut(w.Text, "="); ok {
+				value = v
+			}
+			for i, m := range markers {
+				if w.Text == m || value == m {
+					return i, true
+				}
 			}
 		}
 	}

@@ -125,6 +125,10 @@ var patternCandidates = []string{
 // classifies as one under dir. The finding's path is that probe. A malformed
 // pattern matches nothing.
 func classifyPattern(dir, basePattern string) (finding, bool) {
+	return classifyPatternWithOverrides(dir, basePattern, normalizedOverridePaths(hostCredentialOverridePaths()))
+}
+
+func classifyPatternWithOverrides(dir, basePattern string, hostOverrides map[string]bool) (finding, bool) {
 	for _, name := range patternCandidates {
 		matched, err := path.Match(basePattern, name)
 		if err != nil || !matched {
@@ -134,7 +138,7 @@ func classifyPattern(dir, basePattern string) (finding, bool) {
 		if dir != "." {
 			probe = dir + "/" + name
 		}
-		if result, ok := classify(probe); ok {
+		if result, ok := classifyWithOverrideSets(probe, hostOverrides, nil); ok {
 			return result, true
 		}
 	}
@@ -166,13 +170,26 @@ func stripTemplateSuffix(base string) (string, bool) {
 }
 
 func normalizedOverridePaths(values []string) map[string]bool {
-	overrides := make(map[string]bool)
+	if len(values) == 0 {
+		return nil
+	}
+	var overrides map[string]bool
 	for _, value := range values {
 		if normalized := normalizeCredentialPath(value); normalized != "" && normalized != "." {
+			if overrides == nil {
+				overrides = make(map[string]bool, len(values))
+			}
 			overrides[normalized] = true
 		}
 	}
 	return overrides
+}
+
+func ensureLeadingSlash(p string) string {
+	if len(p) > 0 && p[0] == '/' {
+		return p
+	}
+	return "/" + p
 }
 
 // classify reports the credential category of one path, or ok=false when the
@@ -183,7 +200,7 @@ func normalizedOverridePaths(values []string) map[string]bool {
 // than a legitimate different file — and on macOS and Windows the filesystem
 // would resolve them to the same file anyway.
 func classify(raw string) (finding, bool) {
-	return classifyWithOverrides(raw, hostCredentialOverridePaths())
+	return classifyWithOverrideSets(raw, normalizedOverridePaths(hostCredentialOverridePaths()), nil)
 }
 
 // ProtectedScriptPath names why a path must never be read as a script, or returns "". It is the credential classifier
@@ -196,7 +213,7 @@ func ProtectedScriptPath(p string) string {
 }
 
 func hostCredentialOverridePaths() []string {
-	paths := make([]string, 0, len(hostCredentialOverrideNames))
+	var paths []string
 	for _, name := range hostCredentialOverrideNames {
 		if value := os.Getenv(name); value != "" {
 			paths = append(paths, value)
@@ -206,23 +223,35 @@ func hostCredentialOverridePaths() []string {
 }
 
 func classifyWithOverrides(raw string, overrideValues []string) (finding, bool) {
+	return classifyWithOverrideSets(raw, normalizedOverridePaths(overrideValues), nil)
+}
+
+// classifyWithOverrideSets runs path normalization and the full classifier
+// once while preserving precedence: hostOverrides take precedence over normal
+// path categories, and commandOverrides apply when no normal category matches.
+func classifyWithOverrideSets(raw string, hostOverrides, commandOverrides map[string]bool) (finding, bool) {
 	if strings.TrimSpace(raw) == "" {
 		return finding{}, false
 	}
 	norm := normalizeCredentialPath(raw)
-	if normalizedOverridePaths(overrideValues)[norm] {
+	if len(hostOverrides) > 0 && hostOverrides[norm] {
 		return finding{"credential_path_override", sevCritical, raw, nil}, true
 	}
 
 	base := path.Base(norm)
 	underlyingBase, isTemplate := stripTemplateSuffix(base)
-	underlyingPath := strings.TrimSuffix(norm, base) + underlyingBase
+	probe := ensureLeadingSlash(norm)
+	underlyingProbe := probe
+	if isTemplate {
+		underlyingPath := strings.TrimSuffix(norm, base) + underlyingBase
+		underlyingProbe = ensureLeadingSlash(underlyingPath)
+	}
 
 	if hit, ok := exactNames[underlyingBase]; ok {
 		return finding{hit.category, hit.severity, raw, nil}, true
 	}
 	for _, explicit := range explicitSuffixes {
-		if strings.HasSuffix("/"+strings.TrimPrefix(underlyingPath, "/"), explicit.suffix) {
+		if strings.HasSuffix(underlyingProbe, explicit.suffix) {
 			return finding{explicit.category, explicit.severity, raw, nil}, true
 		}
 	}
@@ -232,18 +261,20 @@ func classifyWithOverrides(raw string, overrideValues []string) (finding, bool) 
 	if !strings.HasSuffix(underlyingBase, ".pub") && sshKeyNames[underlyingBase] {
 		return finding{"ssh_private_key", sevCritical, raw, nil}, true
 	}
-	probe := "/" + strings.TrimPrefix(norm, "/")
 	if store, ok := credentialStore(probe); ok {
 		return finding{store.category, store.severity, raw, nil}, true
 	}
 	if isTemplate {
+		if len(commandOverrides) > 0 && commandOverrides[norm] {
+			return finding{"credential_path_override", sevCritical, raw, nil}, true
+		}
 		return finding{}, false
 	}
 
 	if base == ".env" || strings.HasPrefix(base, ".env.") {
 		return finding{"dotenv", sevCritical, raw, nil}, true
 	}
-	if !strings.HasSuffix(base, ".pub") && strings.Contains("/"+strings.TrimPrefix(norm, "/"), "/.ssh/") && strings.HasPrefix(base, "id_") {
+	if !strings.HasSuffix(base, ".pub") && strings.Contains(probe, "/.ssh/") && strings.HasPrefix(base, "id_") {
 		return finding{"ssh_private_key", sevCritical, raw, nil}, true
 	}
 	if strings.HasSuffix(base, ".kubeconfig") {
@@ -251,6 +282,9 @@ func classifyWithOverrides(raw string, overrideValues []string) (finding, bool) 
 	}
 	if strings.HasSuffix(base, ".tfstate") || strings.HasSuffix(base, ".tfstate.backup") {
 		return finding{"terraform_state", sevHigh, raw, nil}, true
+	}
+	if len(commandOverrides) > 0 && commandOverrides[norm] {
+		return finding{"credential_path_override", sevCritical, raw, nil}, true
 	}
 
 	return finding{}, false

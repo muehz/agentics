@@ -3,6 +3,7 @@ package commandguard
 import (
 	"strings"
 
+	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
@@ -24,29 +25,44 @@ var hookNullVerbs = map[string]bool{":": true}
 // hook is judged like the same line typed. A redirect that writes a command's output is a modification and is not
 // judged, and a script call redirected onto a hook passes for the same reason.
 func checkHookFileEdits(invocations []shellwords.Invocation, report reportFunc) {
-	for _, inv := range invocations {
+	checkHookFileEditsWithCache(invocations, nil, report)
+}
+
+func checkHookFileEditsWithCache(invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
+	if cache != nil && cache.unionFlags&exeHookEdit == 0 {
+		return
+	}
+	for idx, inv := range invocations {
 		if !inv.Inspectable {
 			continue
 		}
-		if target, ok := hookShellTarget(inv); ok {
+		if cache != nil && cache.meta[idx].flags&exeHookEdit == 0 {
+			continue
+		}
+		if target, ok := hookShellTarget(inv, idx, cache); ok {
 			report(ruleGitHookFileEdit, target, hookEditSuggestion)
 			return
 		}
 	}
 }
 
-func hookShellTarget(inv shellwords.Invocation) (string, bool) {
+func hookShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (string, bool) {
 	if len(inv.Words) == 0 || !inv.Words[0].Literal {
 		return "", false
 	}
-	name := strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	var name string
+	if cache != nil {
+		name = cache.meta[idx].exe
+	} else {
+		name = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
+	}
 	words := inv.Words[1:]
 	powershell := inv.Dialect == shellwords.PowerShell
 	switch {
 	case hookNullVerbs[name]:
 		return hookTruncatingRedirect(inv)
 	case name == "git":
-		return hookGitRemoveTarget(inv)
+		return hookGitRemoveTarget(inv, idx, cache)
 	case hookRemoveVerbs[name], hookMoveVerbs[name]:
 		var operands []string
 		switch {
@@ -192,8 +208,14 @@ func hookMoveSources(words []shellwords.Word) []string {
 
 // hookGitRemoveTarget returns the protected path a git rm removes from the working tree and the index. A dry run
 // changes nothing; --cached does not pass, because it drops the tracked hook for everyone at the next commit.
-func hookGitRemoveTarget(inv shellwords.Invocation) (string, bool) {
-	g, isGit := readGitInvocation(inv)
+func hookGitRemoveTarget(inv shellwords.Invocation, idx int, cache *runCache) (string, bool) {
+	var g argv.Git
+	var isGit bool
+	if cache != nil {
+		g, isGit = cache.gitInvocation(idx)
+	} else {
+		g, isGit = readGitInvocation(inv)
+	}
 	if !isGit || !inv.Inspectable || g.Subcommand() != "rm" {
 		return "", false
 	}

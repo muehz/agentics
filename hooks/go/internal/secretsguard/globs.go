@@ -103,6 +103,7 @@ type shellGlobContext struct {
 	conditionalCwd  bool
 	groupUnknown    bool
 	cdpath          bool
+	uncertainty     *readUncertainty
 }
 
 func (c *shellGlobContext) advance(inv shellwords.Invocation) {
@@ -173,6 +174,10 @@ func (c *shellGlobContext) observeCommand(inv shellwords.Invocation, verb string
 	}
 	destination := nativeShellPath(args[0].Text)
 	if !filepath.IsAbs(destination) {
+		if !c.cdpath && c.uncertainty != nil && dialect == shellwords.POSIX &&
+			destination != "." && destination != ".." && !strings.HasPrefix(destination, "./") && !strings.HasPrefix(destination, "../") {
+			c.cdpath = c.uncertainty.cdpathUncertain()
+		}
 		if c.cdpath && dialect == shellwords.POSIX && destination != "." && destination != ".." && !strings.HasPrefix(destination, "./") && !strings.HasPrefix(destination, "../") {
 			return
 		}

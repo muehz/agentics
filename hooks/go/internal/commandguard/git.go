@@ -18,38 +18,50 @@ const (
 // guard cannot know whether the shell exports them, so they count as Git hook
 // bypasses the same way command-prefix assignments do.
 func checkGitEnvironmentCommands(ctx context.Context, invocations []shellwords.Invocation, bare []shellwords.Word, pending gitHookIssue, report reportFunc) {
-	for _, inv := range invocations {
-		g, isGit := readGitInvocation(inv)
-		if isGit && inv.Inspectable {
-			args := g.Args
-			switch g.Subcommand() {
-			case "clean":
-				if !inv.Complete {
-					report(ruleGitClean, "git clean", gitCleanSuggestion)
-					return
-				}
-				if match, denied := unsafeGitClean(args); denied {
-					report(ruleGitClean, match, gitCleanSuggestion)
-					return
-				}
-			case "reset":
-				if !inv.Complete {
-					report(ruleGitResetHard, "git reset --hard", gitResetSuggestion)
-					return
-				}
-				if match, denied := unsafeGitReset(args); denied {
-					report(ruleGitResetHard, match, gitResetSuggestion)
-					return
+	checkGitEnvironmentCommandsWithCache(ctx, invocations, nil, bare, pending, report)
+}
+
+func checkGitEnvironmentCommandsWithCache(ctx context.Context, invocations []shellwords.Invocation, cache *runCache, bare []shellwords.Word, pending gitHookIssue, report reportFunc) {
+	if cache == nil || cache.hasGitEnv {
+		for idx, inv := range invocations {
+			var g argv.Git
+			var isGit bool
+			if cache != nil {
+				g, isGit = cache.gitInvocation(idx)
+			} else {
+				g, isGit = readGitInvocation(inv)
+			}
+			if isGit && inv.Inspectable {
+				args := g.Args
+				switch g.Subcommand() {
+				case "clean":
+					if !inv.Complete {
+						report(ruleGitClean, "git clean", gitCleanSuggestion)
+						return
+					}
+					if match, denied := unsafeGitClean(args); denied {
+						report(ruleGitClean, match, gitCleanSuggestion)
+						return
+					}
+				case "reset":
+					if !inv.Complete {
+						report(ruleGitResetHard, "git reset --hard", gitResetSuggestion)
+						return
+					}
+					if match, denied := unsafeGitReset(args); denied {
+						report(ruleGitResetHard, match, gitResetSuggestion)
+						return
+					}
 				}
 			}
-		}
-		issue := inspectGitHookBypass(ctx, inv, g, isGit)
-		switch issue.kind {
-		case confirmedGitHookBypass:
-			report(issue.rule, issue.match, hookBypassSuggestion)
-			return
-		case unknownGitHookEffect:
-			pending = preferGitIssue(pending, issue)
+			issue := inspectGitHookBypass(ctx, inv, g, isGit)
+			switch issue.kind {
+			case confirmedGitHookBypass:
+				report(issue.rule, issue.match, hookBypassSuggestion)
+				return
+			case unknownGitHookEffect:
+				pending = preferGitIssue(pending, issue)
+			}
 		}
 	}
 	pending = preferGitIssue(pending, hooksPathCandidate(bare))
