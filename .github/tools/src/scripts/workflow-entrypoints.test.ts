@@ -131,6 +131,9 @@ test("selected child ran", () => {
     AGX_TEST_CONCURRENCY: "1",
   };
   delete env.NODE_TEST_CONTEXT;
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("AGENTICS_TEST_")) delete env[key];
+  }
   const run = (args: string[], fail = false) => {
     fs.rmSync(marker, { force: true });
     const result = spawnSync(process.execPath, args, {

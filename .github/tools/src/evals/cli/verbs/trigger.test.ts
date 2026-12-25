@@ -158,8 +158,9 @@ let box: Sandbox;
 let fixture: RoutingFixture;
 let noBank: RoutingFixture;
 let lookupService: ScenarioService;
-let lookupDone: Promise<{ shims: string }>;
-let releaseLookup: () => void;
+let lookupDone: Promise<{ shims: string }> | undefined;
+let releaseLookup: (() => void) | undefined;
+let lookupStarted = false;
 let counter = 0;
 before(async () => {
   box = createSandbox();
@@ -167,7 +168,11 @@ before(async () => {
   fixture = writeRoutingFixture(join(box.root, "fixture"));
   noBank = writeRoutingFixture(join(box.root, "no-bank"), { bank: "none" });
   let started!: (service: ScenarioService) => void;
-  const ready = new Promise<ScenarioService>((resolve) => (started = resolve));
+  let rejectReady!: (error: unknown) => void;
+  const ready = new Promise<ScenarioService>((resolve, reject) => {
+    started = resolve;
+    rejectReady = reject;
+  });
   const held = new Promise<void>((resolve) => (releaseLookup = resolve));
   lookupDone = withShims(
     // It stays installed while every other case runs, so its observation
@@ -179,10 +184,18 @@ before(async () => {
       await held;
     },
   );
+  // If withShims settles before invoking its callback, fail ready immediately
+  // instead of deadlocking; rejecting an already-resolved promise is a no-op.
+  void lookupDone.then(
+    () => rejectReady(new Error("lookup shim exited before starting")),
+    rejectReady,
+  );
   lookupService = await ready;
+  lookupStarted = true;
 });
 after(async () => {
-  releaseLookup();
+  releaseLookup?.();
+  if (!lookupStarted || !lookupDone) return;
   const { shims } = await lookupDone;
   assert.deepEqual(JSON.parse(shims).shims, [], "no setup case launched");
 });
