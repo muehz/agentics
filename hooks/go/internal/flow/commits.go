@@ -7,16 +7,18 @@ import (
 )
 
 // inspectCommit resolves revision to a commit, determines whether it is a
-// merge, and lists its changed paths (with --no-renames and --root) in one
-// git log invocation. Ranges, negations, and option-like spellings are
-// rejected before invoking Git, matching rev-parse --verify semantics.
+// merge, and lists the repository-relative paths a commit other than a merge
+// changes, in one git diff-tree invocation. git log would shape the paths by the
+// user's diff settings, such as diff.relative, which diff-tree does not read.
+// Ranges, negations, and option-like spellings are rejected before invoking Git,
+// matching rev-parse --verify semantics.
 func inspectCommit(dir, revision string) (sha string, merge bool, paths []string, ok bool) {
 	if revision == "" || strings.HasPrefix(revision, "-") || strings.HasPrefix(revision, "^") ||
 		strings.Contains(revision, "..") || strings.Contains(revision, "^@") ||
 		strings.Contains(revision, "^!") || strings.Contains(revision, "^-") {
 		return "", false, nil, false
 	}
-	out, err := gitBytes(dir, nil, "log", "-n", "1", "--root", "--no-renames", "--no-show-signature", "-z", "--format=%H%x00%P", "--name-only", revision+"^{commit}", "--")
+	out, err := gitBytes(dir, nil, "diff-tree", "--always", "--root", "-r", "--name-only", "-z", "--format=%H%x00%P", revision+"^{commit}", "--")
 	if err != nil || len(out) == 0 {
 		return "", false, nil, false
 	}

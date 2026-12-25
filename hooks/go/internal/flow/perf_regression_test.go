@@ -284,6 +284,48 @@ func TestSinglePassGitLogAndInspectCommitEdgeCases(t *testing.T) {
 	}
 }
 
+// A user's diff and log settings shape what git log prints. They must change
+// neither the commit nor the paths that commit evidence is checked against.
+func TestInspectCommitIgnoresDiffSettings(t *testing.T) {
+	repo := newRepo(t)
+	writeFile(t, repo, "sub/a.txt", "a\n")
+	commitAll(t, repo, "add")
+	git(t, repo, "mv", "sub/a.txt", "sub/b.txt")
+	// A gitlink stands for a submodule without needing a second repository.
+	git(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+gitOut(t, repo, "rev-parse", "HEAD")+",sub/module")
+	writeFile(t, repo, "outside.txt", "o\n")
+	git(t, repo, "add", "outside.txt")
+	git(t, repo, "commit", "-q", "-m", "change")
+	head := gitOut(t, repo, "rev-parse", "HEAD")
+	want := []string{"outside.txt", "sub/a.txt", "sub/b.txt", "sub/module"}
+	for _, setting := range []string{"", "diff.relative=true", "diff.ignoreSubmodules=all", "diff.renames=copies", "diff.noprefix=true",
+		"diff.external=false", "log.showSignature=true", "log.follow=true", "log.diffMerges=separate", "format.pretty=oneline", "core.quotePath=true"} {
+		t.Run(setting, func(t *testing.T) {
+			if key, value, ok := strings.Cut(setting, "="); ok {
+				git(t, repo, "config", key, value)
+				defer git(t, repo, "config", "--unset", key)
+			}
+			sha, merge, paths, ok := inspectCommit(filepath.Join(repo, "sub"), "HEAD")
+			if !ok || sha != head || merge || !slices.Equal(paths, want) {
+				t.Errorf("inspectCommit = %q, %v, %q, %v; want %q, false, %q, true", sha, merge, paths, ok, head, want)
+			}
+		})
+	}
+}
+
+// A commit that changes only the work folder is no evidence of a task, from
+// whatever directory the row is logged.
+func TestLogAutoRefusesAnArtifactCommitUnderRelativeDiffs(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "config", "diff.relative", "true")
+	writeFile(t, repo, folderX+"/brief.md", "# Brief\n")
+	commitAll(t, repo, "brief")
+	res := runFlow(t, filepath.Join(repo, "docs"), nil, "log", "execute", "verify", "task-1", "ok", "green", "auto", "execute go", "--folder", folderX)
+	if res.code != 2 {
+		t.Errorf("log: exit %d, want 2 for a commit of the work folder alone\n%s", res.code, res.combined())
+	}
+}
+
 func TestStreamingStalePointerNonBlobAndSingleCatFile(t *testing.T) {
 	repo := newRepo(t)
 	writeFile(t, repo, folderX+"/spec.md", "v1\n")
