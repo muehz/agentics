@@ -220,3 +220,162 @@ test("goprofile CLI accepts explicit repository root and defaults it to cwd", (t
   assert.equal(result.status, 1);
   assert.match(result.stderr, /profile\.out:2:.*range/);
 });
+
+test("duplicate -coverpkg blocks merge identically across set, count, and atomic modes including >2^31 counts", (t) => {
+  const f = synthetic(t);
+  const srcLine = source.split("\n")[1]!;
+  const needle = "return 1";
+  const col = srcLine.indexOf(needle) + 1;
+  const range = `example.test/sample/sample.go:2.${col},2.${col + needle.length}`;
+
+  // Test >2^31-1 safe integers in set mode (0x80000000 | 0x100000001 = 0x180000001 = 6442450945).
+  const setDup = [
+    "mode: set",
+    `${range} 1 2147483648`,
+    `${range} 1 0`,
+    `${range} 1 4294967297`,
+    "",
+  ].join("\n");
+  const setSingle = `mode: set\n${range} 1 6442450945\n`;
+  const setDupXml = convertGoProfile(
+    setDup,
+    { module: "module", sourceRoot: f.root },
+    0,
+  );
+  const setSingleXml = convertGoProfile(
+    setSingle,
+    { module: "module", sourceRoot: f.root },
+    0,
+  );
+  assert.equal(setDupXml, setSingleXml);
+  assert.match(setDupXml, /<line number="2" hits="6442450945"\/>/);
+
+  // Test count and atomic modes sum duplicates identically to pre-summed single blocks.
+  for (const mode of ["count", "atomic"] as const) {
+    const dup = [
+      `mode: ${mode}`,
+      `${range} 1 3`,
+      `${range} 1 0`,
+      `${range} 1 7`,
+      "",
+    ].join("\n");
+    const single = `mode: ${mode}\n${range} 1 10\n`;
+    const dupXml = convertGoProfile(
+      dup,
+      { module: "module", sourceRoot: f.root },
+      0,
+    );
+    const singleXml = convertGoProfile(
+      single,
+      { module: "module", sourceRoot: f.root },
+      0,
+    );
+    assert.equal(dupXml, singleXml);
+    assert.match(dupXml, /<line number="2" hits="10"\/>/);
+  }
+});
+
+test("parseGoProfile handles CRLF, colon filenames, same-line blocks, overflow lines, and exact error lines", () => {
+  const crlf =
+    "mode: count\r\nC:/work/a.go:2.1,2.8 1 2\r\nC:/work/a.go:2.10,2.20 1 5\r\nC:/work/a.go:70000.1,70000.9 1 1\r\n";
+  const parsed = parseGoProfile(crlf, "win.out");
+  assert.equal(parsed.mode, "count");
+  assert.equal(parsed.files.get("C:/work/a.go")!.length, 3);
+
+  // Unsafe integer (> MAX_SAFE_INTEGER) reports "invalid coverage integer".
+  assert.throws(
+    () =>
+      parseGoProfile(
+        "mode: count\nexample.test/p/a.go:1.1,1.2 1 9007199254740992\n",
+        "big.out",
+      ),
+    /big\.out:2: invalid coverage integer/,
+  );
+  assert.throws(
+    () =>
+      parseGoProfile(
+        "mode: count\nexample.test/p/a.go:1.1,1.2 9007199254740992 1\n",
+        "bigstmt.out",
+      ),
+    /bigstmt\.out:2: invalid coverage integer/,
+  );
+  // Empty line in the middle reports the exact line number.
+  assert.throws(
+    () =>
+      parseGoProfile(
+        "mode: set\nexample.test/p/a.go:1.1,1.2 1 1\n\nexample.test/p/a.go:2.1,2.2 1 1\n",
+        "gap.out",
+      ),
+    /gap\.out:3: invalid coverage block/,
+  );
+  // Zero line/column reports "invalid coverage range".
+  assert.throws(
+    () =>
+      parseGoProfile("mode: set\nexample.test/p/a.go:0.1,1.2 1 1\n", "z.out"),
+    /z\.out:2: invalid coverage range/,
+  );
+  // Empty filename before colon reports "invalid coverage block".
+  assert.throws(
+    () => parseGoProfile("mode: set\n:1.1,1.2 1 1\n", "empty.out"),
+    /empty\.out:2: invalid coverage block/,
+  );
+  // Mode-only profile with trailing whitespace parses cleanly to empty map.
+  const empty = parseGoProfile("mode: atomic   \r\n\n", "empty.out");
+  assert.equal(empty.mode, "atomic");
+  assert.equal(empty.files.size, 0);
+});
+
+test("convertGoProfile deduplicates blocks with line numbers >= 65536", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentics-goprofile-bigline-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const mod = join(root, "mod");
+  mkdirSync(mod);
+  writeFileSync(join(mod, "go.mod"), "module example.test/big\n\ngo 1.27.3\n");
+  const padding = "\n".repeat(65538);
+  writeFileSync(
+    join(mod, "big.go"),
+    `package big${padding}func High() int { return 1 }\n`,
+  );
+  const line = 65539;
+  const dup = [
+    "mode: count",
+    `example.test/big/big.go:${line}.19,${line}.27 1 2`,
+    `example.test/big/big.go:${line}.19,${line}.27 1 4`,
+    "",
+  ].join("\n");
+  const xml = convertGoProfile(dup, { module: "mod", sourceRoot: root }, 0);
+  assert.match(xml, new RegExp(`<line number="${line}" hits="6"/>`));
+});
+
+test("scanner computes exact UTF-8 byte columns across 2-byte, 3-byte, and 4-byte astral characters", () => {
+  const prefix1 = "/* Ω 中 🚀 */ ";
+  const prefix2 = 'var s = "🚀\\"中"; var r = `Ω\n🚀`; ';
+  const input = [
+    "package utf8test",
+    `${prefix1}func Φω(α int) int { return α }`,
+    `${prefix2}func 函数() string { return "🚀" } // 🚀`,
+    "",
+  ].join("\n");
+  const found = sourceFunctions(input, "utf8.go");
+  assert.deepEqual(
+    found.map((fn) => fn.name),
+    ["Φω", "函数"],
+  );
+  assert.equal(found[0]!.start.line, 2);
+  assert.equal(found[0]!.start.column, Buffer.byteLength(prefix1) + 1);
+  // Line 3 starts after the newline inside the raw string literal, so line 4 holds `func 函数`.
+  assert.equal(found[1]!.start.line, 4);
+  assert.equal(found[1]!.start.column, Buffer.byteLength("🚀`; ") + 1);
+  assert.throws(
+    () => sourceFunctions("package x\n/* unclosed", "bad.go"),
+    /bad\.go: unclosed block comment/,
+  );
+  assert.throws(
+    () => sourceFunctions('package x\nvar s = "unclosed', "bad.go"),
+    /bad\.go: unclosed literal/,
+  );
+  assert.throws(
+    () => sourceFunctions("package x\nfunc F() {]", "bad.go"),
+    /bad\.go: mismatched \]/,
+  );
+});

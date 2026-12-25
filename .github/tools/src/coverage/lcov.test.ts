@@ -180,3 +180,80 @@ test("missing SF input exits one and names the offending file", () => {
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("parseLcov handles CRLF, checksums, trailing-slash root, and rejects malformed records with exact lines", () => {
+  const text = [
+    "TN:",
+    "SF:src/cli/main.ts",
+    "DA:10,2,checksum123",
+    "DA:11,0",
+    "LF:2",
+    "LH:1",
+    "BRDA:10,0,0,-",
+    "BRDA:10,0,1,4",
+    "BRF:2",
+    "BRH:1",
+    "end_of_record",
+    "SF:D:\\other\\src\\cli\\main.ts",
+    "DA:1,1",
+    "end_of_record",
+    "",
+  ].join("\r\n");
+  const report = parseLcov(text, {
+    root: `${root}/`,
+    workspace: ".github/tools",
+    label: "crlf.lcov",
+  });
+  assert.deepEqual([...report.keys()], [".github/tools/src/cli/main.ts"]);
+  const file = report.get(".github/tools/src/cli/main.ts")!;
+  assert.deepEqual(
+    [...file.lines],
+    [
+      [10, 2],
+      [11, 0],
+    ],
+  );
+  assert.deepEqual(
+    [...file.branches],
+    [
+      ["10,0,0", 0],
+      ["10,0,1", 4],
+    ],
+  );
+
+  const opts = { root, workspace: ".github/tools", label: "bad.lcov" };
+  assert.throws(
+    () => parseLcov("SF:src/cli/main.ts\nDA:1\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid lcov integer/,
+  );
+  assert.throws(
+    () =>
+      parseLcov(
+        "SF:src/cli/main.ts\nDA:1,9007199254740992\nend_of_record\n",
+        opts,
+      ),
+    /bad\.lcov:2: invalid lcov integer/,
+  );
+  assert.throws(
+    () =>
+      parseLcov("SF:src/cli/main.ts\nBRDA:1,0,0\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid BRDA record/,
+  );
+  assert.throws(
+    () =>
+      parseLcov("SF:src/cli/main.ts\nBRDA:1,0,0,1,extra\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid BRDA record/,
+  );
+  assert.throws(
+    () => parseLcov("SF:src/cli/main.ts\nBRDA:1,0,0,--\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid lcov integer/,
+  );
+  assert.throws(
+    () => parseLcov("SF:src/cli/main.ts\nLF:abc\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid lcov integer/,
+  );
+  assert.throws(
+    () => parseLcov("SF:src/cli/main.ts\nBRH:\nend_of_record\n", opts),
+    /bad\.lcov:2: invalid lcov integer/,
+  );
+});

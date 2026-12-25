@@ -42,74 +42,231 @@ export function inInventory(file: string): boolean {
 interface FileRecord {
   /** The SF: value as written. */
   source: string;
+  /** Normalized POSIX slash path populated when duplicate tracking is enabled. */
+  normalized?: string;
   lines: Map<number, number>;
 }
 
 // Records that carry nothing this report keeps, but that are valid inside a file record.
-const IGNORED = /^(?:FN|FNDA|FNF|FNH|BRDA|BRF|BRH|LF|LH):/;
+const IGNORED_TAGS = new Set([
+  "FN",
+  "FNDA",
+  "FNF",
+  "FNH",
+  "BRDA",
+  "BRF",
+  "BRH",
+  "LF",
+  "LH",
+]);
+
+const slashes = (value: string) =>
+  value.includes("\\") ? value.replaceAll("\\", "/") : value;
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:)?\//;
+const absolute = (value: string) => ABSOLUTE_PATH.test(value);
 
 /** Splits LCOV text into its file records, in order. The first structural problem stops the scan. */
-function scan(text: string): { records: FileRecord[]; problem?: string } {
+function scan(
+  text: string,
+  trackDuplicates = false,
+): { records: FileRecord[]; problem?: string; hasDuplicate: boolean } {
   const records: FileRecord[] = [];
+  const seen = trackDuplicates ? new Set<string>() : undefined;
+  let hasDuplicate = false;
   let current: FileRecord | undefined;
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    const fail = (reason: string) => ({
-      records,
-      problem: `${index + 1}: ${reason}`,
-    });
-    if (line === "" || line.startsWith("TN:")) continue;
-    if (line.startsWith("SF:")) {
-      if (current) return fail("SF: inside an open file record");
-      if (line.length === 3) return fail("SF: without a path");
-      current = { source: line.slice(3), lines: new Map() };
-    } else if (line === "end_of_record") {
-      if (!current) return fail("end_of_record outside a file record");
+  const len = text.length;
+  let pos = 0;
+  let lineNo = 1;
+
+  while (pos <= len) {
+    const nl = text.indexOf("\n", pos);
+    const lineEnd = nl === -1 ? len : nl;
+    const end =
+      nl !== -1 && lineEnd > pos && text.charCodeAt(lineEnd - 1) === 13
+        ? lineEnd - 1
+        : lineEnd;
+    const lineLen = end - pos;
+
+    if (
+      lineLen === 0 ||
+      (lineLen >= 3 &&
+        text.charCodeAt(pos) === 84 &&
+        text.charCodeAt(pos + 1) === 78 &&
+        text.charCodeAt(pos + 2) === 58)
+    ) {
+      if (nl === -1) break;
+      pos = nl + 1;
+      lineNo++;
+      continue;
+    }
+
+    const c0 = text.charCodeAt(pos);
+    if (
+      lineLen >= 3 &&
+      c0 === 83 &&
+      text.charCodeAt(pos + 1) === 70 &&
+      text.charCodeAt(pos + 2) === 58
+    ) {
+      if (current)
+        return {
+          records,
+          problem: `${lineNo}: SF: inside an open file record`,
+          hasDuplicate,
+        };
+      if (lineLen === 3)
+        return {
+          records,
+          problem: `${lineNo}: SF: without a path`,
+          hasDuplicate,
+        };
+      const source = text.slice(pos + 3, end);
+      let normalized: string | undefined;
+      if (seen !== undefined) {
+        normalized = path.posix.normalize(slashes(source));
+        if (seen.has(normalized)) hasDuplicate = true;
+        else seen.add(normalized);
+      }
+      current = { source, normalized, lines: new Map() };
+    } else if (
+      lineLen === 13 &&
+      c0 === 101 &&
+      text.startsWith("end_of_record", pos)
+    ) {
+      if (!current)
+        return {
+          records,
+          problem: `${lineNo}: end_of_record outside a file record`,
+          hasDuplicate,
+        };
       records.push(current);
       current = undefined;
-    } else if (line.startsWith("DA:")) {
-      if (!current) return fail("DA: outside a file record");
-      // A third field is an optional line checksum.
-      const match = /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/.exec(line);
-      const number = Number(match?.[1]);
-      const hits = Number(match?.[2]);
-      if (
-        !match ||
-        !Number.isSafeInteger(number) ||
-        !Number.isSafeInteger(hits)
-      )
-        return fail("invalid DA: record");
+    } else if (
+      lineLen >= 3 &&
+      c0 === 68 &&
+      text.charCodeAt(pos + 1) === 65 &&
+      text.charCodeAt(pos + 2) === 58
+    ) {
+      if (!current)
+        return {
+          records,
+          problem: `${lineNo}: DA: outside a file record`,
+          hasDuplicate,
+        };
+      // Matches /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/ with safe-integer bounds.
+      const c1 = text.indexOf(",", pos + 3);
+      let valid = c1 > pos + 3 && c1 < end;
+      let number = 0;
+      if (valid) {
+        const firstDigit = text.charCodeAt(pos + 3) - 48;
+        if (firstDigit < 1 || firstDigit > 9) {
+          valid = false;
+        } else {
+          number = firstDigit;
+          for (let i = pos + 4; i < c1; i++) {
+            const d = text.charCodeAt(i) - 48;
+            if (d < 0 || d > 9) {
+              valid = false;
+              break;
+            }
+            number = number * 10 + d;
+          }
+          if (number > Number.MAX_SAFE_INTEGER) valid = false;
+        }
+      }
+      let hits = 0;
+      if (valid) {
+        const c2 = text.indexOf(",", c1 + 1);
+        let hitsEnd = end;
+        if (c2 !== -1 && c2 < end) {
+          hitsEnd = c2;
+          // Optional third field (line checksum) must be non-empty and contain no commas.
+          if (c2 + 1 >= end) {
+            valid = false;
+          } else {
+            const c3 = text.indexOf(",", c2 + 1);
+            if (c3 !== -1 && c3 < end) valid = false;
+          }
+        }
+        if (valid) {
+          if (c1 + 1 >= hitsEnd) {
+            valid = false;
+          } else {
+            for (let i = c1 + 1; i < hitsEnd; i++) {
+              const d = text.charCodeAt(i) - 48;
+              if (d < 0 || d > 9) {
+                valid = false;
+                break;
+              }
+              hits = hits * 10 + d;
+            }
+            if (hits > Number.MAX_SAFE_INTEGER) valid = false;
+          }
+        }
+      }
+      if (!valid)
+        return {
+          records,
+          problem: `${lineNo}: invalid DA: record`,
+          hasDuplicate,
+        };
       if (current.lines.has(number))
-        return fail(`line ${number} is recorded twice`);
+        return {
+          records,
+          problem: `${lineNo}: line ${number} is recorded twice`,
+          hasDuplicate,
+        };
       current.lines.set(number, hits);
-    } else if (IGNORED.test(line)) {
-      if (!current) return fail(`${line.split(":")[0]}: outside a file record`);
     } else {
-      return fail("unknown record");
+      const colon = text.indexOf(":", pos);
+      if (
+        colon > pos &&
+        colon < end &&
+        colon - pos <= 4 &&
+        IGNORED_TAGS.has(text.slice(pos, colon))
+      ) {
+        if (!current)
+          return {
+            records,
+            problem: `${lineNo}: ${text.slice(pos, colon)}: outside a file record`,
+            hasDuplicate,
+          };
+      } else {
+        return { records, problem: `${lineNo}: unknown record`, hasDuplicate };
+      }
     }
+
+    if (nl === -1) break;
+    pos = nl + 1;
+    lineNo++;
   }
   if (current)
-    return { records, problem: "file record is not closed by end_of_record" };
-  if (records.length === 0) return { records, problem: "no SF: record" };
-  return { records };
+    return {
+      records,
+      problem: "file record is not closed by end_of_record",
+      hasDuplicate,
+    };
+  if (records.length === 0)
+    return { records, problem: "no SF: record", hasDuplicate };
+  return { records, hasDuplicate };
 }
 
-const slashes = (value: string) => value.replaceAll("\\", "/");
-const absolute = (value: string) => /^(?:[A-Za-z]:)?\//.test(value);
-
-function repositoryPath(
-  source: string,
+function createRepositoryPath(
   root: string,
   workspace: string,
-): string | undefined {
+): (source: string) => string | undefined {
   const base = path.posix.normalize(slashes(root)).replace(/\/$/, "");
-  const input = slashes(source);
-  const full = path.posix.normalize(
-    absolute(input) ? input : path.posix.join(base, slashes(workspace), input),
-  );
-  // A drive prefix stays in the comparison, so a path on another drive is outside.
-  return full.startsWith(`${base}/`) && full.length > base.length + 1
-    ? full.slice(base.length + 1)
-    : undefined;
+  const basePrefix = `${base}/`;
+  const workspaceBase = path.posix.join(base, slashes(workspace));
+  return (source: string): string | undefined => {
+    const input = slashes(source);
+    const full = path.posix.normalize(
+      absolute(input) ? input : path.posix.join(workspaceBase, input),
+    );
+    // A drive prefix stays in the comparison, so a path on another drive is outside.
+    return full.startsWith(basePrefix) && full.length > basePrefix.length
+      ? full.slice(basePrefix.length)
+      : undefined;
+  };
 }
 
 export interface ParseOptions {
@@ -131,8 +288,9 @@ export function parseReport(
   if (text.trim() === "")
     return { coverage, problems: [`empty report: ${options.label}`] };
   const { records, problem } = scan(text);
+  const toRepoPath = createRepositoryPath(options.root, options.workspace);
   for (const record of records) {
-    const file = repositoryPath(record.source, options.root, options.workspace);
+    const file = toRepoPath(record.source);
     if (file === undefined)
       problems.push(
         `path outside the repository root: ${options.label}: ${record.source}`,
@@ -149,17 +307,19 @@ export function parseReport(
 function serialize(coverage: Coverage): string {
   const out: string[] = [];
   for (const file of [...coverage.keys()].sort()) {
-    const lines = [...coverage.get(file)!.lines].sort(([a], [b]) => a - b);
-    out.push(
-      "TN:",
-      `SF:${file}`,
-      ...lines.map(([line, hits]) => `DA:${line},${hits}`),
-      `LF:${lines.length}`,
-      `LH:${lines.filter(([, hits]) => hits > 0).length}`,
-      "end_of_record",
-    );
+    const lineMap = coverage.get(file)!.lines;
+    const lineNumbers = [...lineMap.keys()].sort((a, b) => a - b);
+    out.push("TN:", `SF:${file}`);
+    let hit = 0;
+    for (let i = 0; i < lineNumbers.length; i++) {
+      const line = lineNumbers[i]!;
+      const hits = lineMap.get(line)!;
+      if (hits > 0) hit++;
+      out.push(`DA:${line},${hits}`);
+    }
+    out.push(`LF:${lineNumbers.length}`, `LH:${hit}`, "end_of_record");
   }
-  return out.map((line) => `${line}\n`).join("");
+  return out.length === 0 ? "" : `${out.join("\n")}\n`;
 }
 
 /**
@@ -168,19 +328,20 @@ function serialize(coverage: Coverage): string {
  * nothing to sum or the text is not a readable report; validation is left to judge it as written.
  */
 export function coalesceReport(text: string): string | undefined {
-  const { records, problem } = scan(text);
-  if (problem !== undefined) return undefined;
-  const instances: Coverage[] = records.map(
-    (record) =>
-      new Map([
-        [
-          path.posix.normalize(slashes(record.source)),
-          { lines: record.lines, branches: new Map() },
-        ],
-      ]),
-  );
-  const merged = mergeLcov(instances);
-  return merged.size === records.length ? undefined : serialize(merged);
+  const { records, problem, hasDuplicate } = scan(text, true);
+  if (problem !== undefined || !hasDuplicate) return undefined;
+  const merged: Coverage = new Map();
+  for (const record of records) {
+    const key = record.normalized!;
+    const target = merged.get(key);
+    if (target === undefined) {
+      merged.set(key, { lines: record.lines, branches: new Map() });
+    } else {
+      for (const [line, hits] of record.lines)
+        target.lines.set(line, (target.lines.get(line) ?? 0) + hits);
+    }
+  }
+  return serialize(merged);
 }
 
 type Env = Readonly<Record<string, string | undefined>>;

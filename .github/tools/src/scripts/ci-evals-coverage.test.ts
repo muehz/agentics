@@ -527,3 +527,72 @@ test("parseReport reports the label it was given", () => {
     ["malformed report: fast:1: unknown record"],
   );
 });
+
+test("coalescing and scanning handle unique normalized records, checksums, CRLF, and malformed DA edge cases", () => {
+  // Unique records (even with backslashes) return undefined immediately.
+  const uniqueCrlf = [
+    "TN:",
+    "SF:src\\evals\\run\\run.ts",
+    "DA:1,2,chk1",
+    "DA:2,0",
+    "end_of_record",
+    "TN:",
+    "SF:src/evals/bank/bank.ts",
+    "DA:1,1",
+    "end_of_record",
+    "",
+  ].join("\r\n");
+  assert.equal(coalesceReport(uniqueCrlf), undefined);
+  const parsed = parseReport(uniqueCrlf, {
+    label: "crlf",
+    root: "/repo",
+    workspace: ".github/tools",
+  });
+  assert.deepEqual(parsed.problems, []);
+  assert.equal(
+    parsed.coverage.get(".github/tools/src/evals/run/run.ts")!.lines.get(1),
+    2,
+  );
+
+  // Duplicate normalized via `..` and backslashes coalesces and sums hits.
+  const normalizedDup =
+    record("src/evals/run/run.ts", [1, 2], [3, 1]) +
+    record("src\\evals\\bank\\..\\run\\run.ts", [1, 5], [2, 0]);
+  assert.equal(
+    coalesceReport(normalizedDup),
+    [
+      "TN:",
+      "SF:src/evals/run/run.ts",
+      "DA:1,7",
+      "DA:2,0",
+      "DA:3,1",
+      "LF:3",
+      "LH:2",
+      "end_of_record",
+      "",
+    ].join("\n"),
+  );
+
+  // Leading-zero line, empty checksum, extra comma, unsafe hits, and ignored tag outside file record.
+  for (const [text, expected] of [
+    ["SF:src/evals/a.ts\nDA:01,1\nend_of_record\n", /:2: invalid DA: record/],
+    ["SF:src/evals/a.ts\nDA:1,2,\nend_of_record\n", /:2: invalid DA: record/],
+    [
+      "SF:src/evals/a.ts\nDA:1,2,a,b\nend_of_record\n",
+      /:2: invalid DA: record/,
+    ],
+    [
+      "SF:src/evals/a.ts\nDA:1,9007199254740992\nend_of_record\n",
+      /:2: invalid DA: record/,
+    ],
+    ["BRDA:1,0,0,1\n", /:1: BRDA: outside a file record/],
+  ] as const) {
+    assert.equal(coalesceReport(text), undefined);
+    const res = parseReport(text, {
+      label: "edge",
+      root: "/repo",
+      workspace: ".github/tools",
+    });
+    assert.match(res.problems.join("\n"), expected);
+  }
+});
