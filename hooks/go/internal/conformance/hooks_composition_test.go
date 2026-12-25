@@ -223,15 +223,15 @@ func fakeStaleStamp(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loc := digestStampPattern.FindIndex(data)
-	if loc == nil {
+	start, end, ok := findDigestStamp(data)
+	if !ok {
 		t.Fatalf("no source-digest stamp found in %s", path)
 	}
 	fake := []byte("agentics-src-" + strings.Repeat("f", 64))
-	if len(fake) != loc[1]-loc[0] {
-		t.Fatalf("forged stamp length %d != matched stamp length %d", len(fake), loc[1]-loc[0])
+	if len(fake) != end-start {
+		t.Fatalf("forged stamp length %d != matched stamp length %d", len(fake), end-start)
 	}
-	copy(data[loc[0]:loc[1]], fake)
+	copy(data[start:end], fake)
 	if err := os.WriteFile(path, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -322,4 +322,75 @@ func TestDedupeStaleRebuildFiltersOnlyExplainedFindings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAuditDefaultOperationalErrorShortCircuit verifies that concurrent
+// auditDefault preserves exact prior-operational-error short-circuiting for
+// ascii, schema, module, and SourceOnly tracked-native pre-gate failures.
+func TestAuditDefaultOperationalErrorShortCircuit(t *testing.T) {
+	t.Run("ascii error short-circuits remaining areas", func(t *testing.T) {
+		res, err := Audit(t.TempDir(), AuditOptions{SkipTests: true})
+		if err == nil {
+			t.Fatal("expected error for missing dispatcher")
+		}
+		if len(res.Areas) != 4 || res.Areas[0].Error == nil {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		for i := 1; i < 4; i++ {
+			if res.Areas[i].Error == nil || *res.Areas[i].Error != notRunPriorError || len(res.Areas[i].Failures) != 0 {
+				t.Fatalf("area %d = %+v, want %q with empty failures", i, res.Areas[i], notRunPriorError)
+			}
+		}
+	})
+
+	t.Run("schema operational error short-circuits module and freshness", func(t *testing.T) {
+		root := t.TempDir()
+		writeRel(t, root, "hooks/run-hook.cmd", "@echo off\nexit /b 0\n")
+		// A directory where RunSchema expects a file forces an operational I/O error.
+		if err := os.MkdirAll(filepath.Join(root, "hooks", "hooks.claude.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Audit(root, AuditOptions{SkipTests: true})
+		if err == nil {
+			t.Fatal("expected schema operational error")
+		}
+		if res.Areas[0].Error != nil || res.Areas[1].Error == nil {
+			t.Fatalf("unexpected ascii/schema errors: %+v", res.Areas)
+		}
+		for i := 2; i < 4; i++ {
+			if res.Areas[i].Error == nil || *res.Areas[i].Error != notRunPriorError {
+				t.Fatalf("area %d = %+v, want %q", i, res.Areas[i], notRunPriorError)
+			}
+		}
+	})
+
+	t.Run("source-only tracked-native pre-gate blocks module tools", func(t *testing.T) {
+		root := t.TempDir()
+		writeRel(t, root, "hooks/run-hook.cmd", "@echo off\nexit /b 0\n")
+		writeRel(t, root, "bin/agx", string(committedLauncherScript(t)))
+		writeRel(t, root, "hooks/SHA256SUMS", "")
+		// Stage an ELF executable in the Git index; hooks/go is intentionally absent.
+		elf := make([]byte, 64)
+		copy(elf, "\x7fELF")
+		elf[4], elf[5], elf[6] = 2, 1, 1
+		elf[16] = 2
+		elf[18] = 0x3e
+		elf[20] = 1
+		elf[52] = 64
+		if err := os.WriteFile(filepath.Join(root, "native.bin"), elf, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fixtureGit(t, root, "", "init", "-q")
+		fixtureGit(t, root, "", "-c", "core.autocrlf=false", "add", ".")
+
+		res, err := Audit(root, AuditOptions{SkipTests: true, SourceOnly: true})
+		if err != nil {
+			t.Fatalf("tracked-native finding must stop module gates without erroring on missing hooks/go: %v", err)
+		}
+		assertFindingAt(t, res.Areas[2].Failures, "tracked-native-executable", "native.bin")
+		// Freshness still ran cleanly after the tracked-native finding.
+		if res.Areas[3].Error != nil {
+			t.Fatalf("freshness area errored: %+v", res.Areas[3])
+		}
+	})
 }

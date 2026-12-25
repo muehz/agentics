@@ -123,3 +123,75 @@ func TestStageDevRejectsDifferentMachine(t *testing.T) {
 		t.Fatalf("incorrect machine with original Go metadata: got %v", err)
 	}
 }
+
+func TestStageDevSinglePassLayoutAndManifest(t *testing.T) {
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	module := filepath.Join(repo, "hooks", "go")
+	writeFixture(t, module, map[string]string{
+		"go.mod":               "module fixture\n\ngo 1.27.4\n",
+		"cmd/hook/main.go":     "package main\nfunc main(){}\n",
+		"cmd/launcher/main.go": "package main\nfunc main(){}\n",
+	})
+	out := filepath.Join(base, "staged")
+	cmd := exec.Command("go", "run", ".", "stage-dev", "--repo", repo, "--out", out)
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GONOPROXY=none", "GOVCS=*:off")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("stage-dev: %v\n%s", err, output)
+	}
+
+	// hooks/bin must contain only the six contract binaries (launcher moved out to bin/agx.exe).
+	entries, err := os.ReadDir(filepath.Join(out, "hooks", "bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(hookbuild.ContractBinaries) {
+		t.Fatalf("hooks/bin has %d entries, want %d", len(entries), len(hookbuild.ContractBinaries))
+	}
+	if _, err := os.Stat(filepath.Join(out, "hooks", "bin", "agx.exe")); !os.IsNotExist(err) {
+		t.Fatalf("launcher remained inside hooks/bin: %v", err)
+	}
+	launcher := filepath.Join(out, filepath.FromSlash(hookbuild.LauncherOutput))
+	if err := checkDevBinary(launcher, hookbuild.LauncherTarget, runtime.Version()); err != nil {
+		t.Fatalf("staged launcher check failed: %v", err)
+	}
+
+	manifestBytes, err := os.ReadFile(filepath.Join(out, "hooks", "SHA256SUMS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(manifestBytes), "\n"), "\n")
+	if len(lines) != len(hookbuild.ContractBinaries) {
+		t.Fatalf("SHA256SUMS has %d lines, want %d: %q", len(lines), len(hookbuild.ContractBinaries), manifestBytes)
+	}
+	for i, name := range hookbuild.ContractBinaries {
+		h, err := hookbuild.FileSHA256(filepath.Join(out, "hooks", "bin", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := h + "  bin/" + name
+		if lines[i] != want {
+			t.Errorf("manifest line %d = %q, want %q", i, lines[i], want)
+		}
+	}
+}
+
+func TestStageDevBrokenLauncherCleansUpOutput(t *testing.T) {
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	module := filepath.Join(repo, "hooks", "go")
+	writeFixture(t, module, map[string]string{
+		"go.mod":               "module fixture\n\ngo 1.27.4\n",
+		"cmd/hook/main.go":     "package main\nfunc main(){}\n",
+		"cmd/launcher/main.go": "package main\nvar broken int = \"bad\"\n",
+	})
+	out := filepath.Join(base, "staged-fail")
+	cmd := exec.Command("go", "run", ".", "stage-dev", "--repo", repo, "--out", out)
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GONOPROXY=none", "GOVCS=*:off")
+	if output, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("expected stage-dev to fail on broken launcher; output:\n%s", output)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("failed stage-dev left output directory behind: %v", err)
+	}
+}

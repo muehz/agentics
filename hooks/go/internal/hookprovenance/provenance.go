@@ -216,6 +216,11 @@ func ToolchainSatisfiesPin(recorded, pin string) bool {
 // beside go.mod.
 const digestExcludeFile = "digest-exclude"
 
+var (
+	crlfBytes = []byte("\r\n")
+	lfBytes   = []byte("\n")
+)
+
 // ExcludeList reads and validates dir/digest-exclude and returns its entries
 // in file order. A missing file is an empty list. The file splits on LF; a
 // blank line and a line whose first byte is # are ignored. Every other line
@@ -342,7 +347,9 @@ func SourceDigest(dir string) (string, error) {
 		// so folding pairs cancels the conversion exactly, while a CR inside
 		// a raw string literal is content whose removal must change the
 		// digest.
-		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+		if bytes.Contains(data, crlfBytes) {
+			data = bytes.ReplaceAll(data, crlfBytes, lfBytes)
+		}
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(outer, "%s %s  -\n", file, hex.EncodeToString(sum[:]))
 	}

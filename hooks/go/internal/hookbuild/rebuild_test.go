@@ -336,3 +336,119 @@ func TestManifestRoster(t *testing.T) {
 		})
 	}
 }
+
+// TestRebuildParallelByteIdenticalAndDeterministicOrder proves parallel
+// cross-compilation produces byte-identical SHA-256 outputs across repeated
+// parallel runs and serial (GOMAXPROCS=1) runs, preserves ContractBinaries
+// order, and handles an empty request cleanly.
+func TestRebuildParallelByteIdenticalAndDeterministicOrder(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping a real go build in -short mode")
+	}
+	source := writeModule(t, map[string]string{
+		"go.mod":               fixtureMod,
+		"cmd/hook/main.go":     fixtureHook,
+		"cmd/launcher/main.go": fixtureLauncher,
+	})
+
+	emptyRes, err := hookbuild.Rebuild(hookbuild.Request{
+		SourceDir: source, GoBin: "go", OutDir: filepath.Join(t.TempDir(), "empty"),
+	})
+	if err != nil {
+		t.Fatalf("empty Rebuild: %v", err)
+	}
+	if emptyRes.Targets != nil || emptyRes.Launcher != nil {
+		t.Fatalf("empty Rebuild = %+v, want zero Result", emptyRes)
+	}
+
+	runHashes := func(outDir string) (map[string]string, hookbuild.Result) {
+		res := rebuild(t, hookbuild.Request{
+			SourceDir: source, GoBin: "go", OutDir: outDir,
+			Names: hookbuild.ContractBinaries, Launcher: true,
+		})
+		if len(res.Targets) != len(hookbuild.ContractBinaries) {
+			t.Fatalf("got %d targets, want %d", len(res.Targets), len(hookbuild.ContractBinaries))
+		}
+		hashes := make(map[string]string, len(res.Targets)+1)
+		for i, target := range res.Targets {
+			if target.Name != hookbuild.ContractBinaries[i] {
+				t.Fatalf("target[%d].Name = %q, want %q", i, target.Name, hookbuild.ContractBinaries[i])
+			}
+			h, err := hookbuild.FileSHA256(target.Path)
+			if err != nil {
+				t.Fatalf("FileSHA256(%s): %v", target.Name, err)
+			}
+			hashes[target.Name] = h
+		}
+		lh, err := hookbuild.FileSHA256(res.Launcher.Path)
+		if err != nil {
+			t.Fatalf("FileSHA256(launcher): %v", err)
+		}
+		hashes[res.Launcher.Name] = lh
+		return hashes, res
+	}
+
+	first, _ := runHashes(filepath.Join(t.TempDir(), "run1"))
+	second, _ := runHashes(filepath.Join(t.TempDir(), "run2"))
+	prev := runtime.GOMAXPROCS(1)
+	serial, _ := runHashes(filepath.Join(t.TempDir(), "serial"))
+	runtime.GOMAXPROCS(prev)
+
+	for name, want := range first {
+		if second[name] != want {
+			t.Errorf("%s parallel run 2 hash %s != run 1 hash %s", name, second[name], want)
+		}
+		if serial[name] != want {
+			t.Errorf("%s serial hash %s != parallel hash %s", name, serial[name], want)
+		}
+	}
+}
+
+// TestVerifyParallelDeterministicFirstError proves concurrent Verify hashing
+// reports the earliest failing target in Result.Targets order even when later
+// targets also fail with different fault classes.
+func TestVerifyParallelDeterministicFirstError(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exeHash, err := hookbuild.FileSHA256(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	targets := make([]hookbuild.Target, len(hookbuild.ContractBinaries))
+	for i, name := range hookbuild.ContractBinaries {
+		p := filepath.Join(dir, name)
+		copyFile(t, exe, p)
+		targets[i] = hookbuild.Target{Name: name, Path: p}
+	}
+	zeros := strings.Repeat("0", 64)
+	var lines []string
+	for i, name := range hookbuild.ContractBinaries {
+		switch i {
+		case 2:
+			// Target 2: hash mismatch (must be reported first).
+			lines = append(lines, zeros+"  bin/"+name+"\n")
+		case 4:
+			// Target 4: missing manifest entry (later in order).
+			continue
+		default:
+			lines = append(lines, exeHash+"  bin/"+name+"\n")
+		}
+	}
+	m := loadManifest(t, lines...)
+	want := fmt.Sprintf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", targets[2].Name, exeHash, zeros)
+	for range 5 {
+		err := (hookbuild.Result{Targets: targets}).Verify(runtime.Version(), m)
+		if err == nil || err.Error() != want {
+			t.Fatalf("Verify = %v, want %q", err, want)
+		}
+	}
+
+	// Single-target serial fast-path coverage.
+	singleManifest := loadManifest(t, exeHash+"  bin/"+targets[0].Name+"\n")
+	if err := (hookbuild.Result{Targets: targets[:1]}).Verify(runtime.Version(), singleManifest); err != nil {
+		t.Fatalf("single-target Verify: %v", err)
+	}
+}

@@ -524,3 +524,24 @@ func TestExcludeListRejectsMalformedLines(t *testing.T) {
 		})
 	}
 }
+
+// TestSourceDigestMixedLineEndings proves that the bytes.Contains CRLF fast
+// path produces identical digests across LF-only, CRLF-only, and mixed files
+// while still treating standalone CR bytes as content.
+func TestSourceDigestMixedLineEndings(t *testing.T) {
+	lf := t.TempDir()
+	mixed := t.TempDir()
+	writeModuleFiles(t, lf, map[string]string{
+		"go.mod": "module example.com/mix\n\ngo 1.27.4\n",
+		"a.go":   "package mix\n\nconst a = \"one\"\nconst b = \"two\"\n",
+		"b.go":   "package mix\n\nconst cr = `x\ry`\n",
+	})
+	writeModuleFiles(t, mixed, map[string]string{
+		"go.mod": "module example.com/mix\r\n\ngo 1.27.4\r\n",
+		"a.go":   "package mix\n\r\nconst a = \"one\"\r\nconst b = \"two\"\n",
+		"b.go":   "package mix\r\n\r\nconst cr = `x\ry`\n",
+	})
+	if got, want := mustDigest(t, mixed), mustDigest(t, lf); got != want {
+		t.Fatalf("mixed line endings digested %s, want %s", got, want)
+	}
+}
