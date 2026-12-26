@@ -174,6 +174,9 @@ flowchart TD
 
 - **2026-12-26, execute S3 stage-1, task-8 files** — added `hooks/go/internal/secretsguard/secretsguard_test.go`, which the packet did not name. Reason: `TestSecretsGrammarRows` (`secretsguard_test.go:938,949-950`) directly references `helmSecretGrammar`, `helmSecretOptionRows`, `kubectlSecretGrammar`, and `kubectlSecretOptionRows`, which `task-8` deletes when migrating to `internal/argv`.
 - **2026-12-26, execute S3 wave 2, task-7 files** — added `hooks/go/cmd/hook/hardening_test.go` (commit `e6e79b65`), which the packet did not name. Reason: `testTask14Releaseguard` (`hardening_test.go:335`) carried a legacy pre-#37 pin asserting space-separated `helm upgrade app ./chart --dry-run client --hide-secret=true` passed across all four surfaces; moved it to `mutatingButUnsafePreview` and pinned attached `--dry-run=client --hide-secret=true` in `safe`.
+- **2026-12-26, execute S3 gate-fix, run rule** — require attached --dry-run=false in secrets-guardian instead of space-separated --dry-run false (spec.md §3). User: "Fix via rule divergence (require --dry-run=false in secrets-guardian; deny space-separated --dry-run false without --hide-secret)". Reason: close CWE-436 Helm v3.17 pflag NoOptDefVal bypass where space-separated --dry-run false prints Kubernetes Secret data unredacted. Reconciled: 2026-12-26.
+- **2026-12-26, execute S3 gate-fix, task-7 files** — added `hooks/go/internal/releaseguard/shared_grammar_test.go`, which the packet did not name. Reason: add end-to-end `run` negative tests with distinctive messages for Gate Standards finding Q4 without modifying `red-task-7` test files (`releaseguard_test.go`, `matchers_edge_test.go`).
+- **2026-12-26, execute S3 gate-fix, task-8 files** — added `hooks/go/internal/secretsguard/shared_grammar_test.go`, which the packet did not name. Reason: add end-to-end `run` negative tests with distinctive messages for Gate Standards finding Q3 (and `helm --mystery upgrade` coverage) while limiting edits in `commands_test.go` strictly to the user-authorized A1 `--dry-run false` tightening.
 
 ## Documentation impact
 
@@ -1056,3 +1059,7 @@ Run: `npm run plugin:validate` Expected: exits `0` with conformance (`hooks`, `d
 - **Verification stop:** Release-blocking verification ends when `task-16` passes `make -C hooks/go build-all`, `make -C hooks/go verify`, `COVERAGE=1` with `RUNNER_TEMP` running `node .github/tools/src/scripts/ci-hooks-test.ts test` and `node .github/tools/src/scripts/ci-hooks-test.ts floor` (≥90%), and `npm run plugin:validate`.
 - **Optional confidence work:** none (mutation testing `make -C hooks/go mutation` and benchmark comparisons `make -C hooks/go bench` are optional follow-ups outside this plan).
 - **User-environment effects:** none (all tests run against inert synthetic fixtures with zero command execution; `make -C hooks/go build-all` writes only repo-local `hooks/bin/`, `hooks/SHA256SUMS`, and `bin/agx.exe`, with no auth prompts, browser launches, global config edits, or installed-CLI plugin changes).
+
+## Standing orders
+
+1. Divergence (run): require attached --dry-run=false in secrets-guardian instead of space-separated --dry-run false (spec.md §3). User: "Fix via rule divergence (require --dry-run=false in secrets-guardian; deny space-separated --dry-run false without --hide-secret)".
