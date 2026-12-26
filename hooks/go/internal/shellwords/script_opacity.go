@@ -98,10 +98,16 @@ func (p *parser) tempFileCleanup(command string, index int) bool {
 		}
 		found = true
 	}
-	if !found || p.writtenNames(0, command)[name] {
+	if !found {
 		return false
 	}
-	for line := range strings.SplitSeq(command, "\n") {
+	// Quoted bodies can neither assign the variable nor prove the assignment's
+	// spelling. Unquoted bodies still expand parameters when the shell reads them.
+	view := QuotedHeredocView(command)
+	if !view.Complete || !view.Reliable || p.writtenNames(0, view.Text)[name] {
+		return false
+	}
+	for line := range strings.SplitSeq(view.Text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == assignment || line == assignment+" || exit 1" || line == assignment+"; "+raw {
 			return true

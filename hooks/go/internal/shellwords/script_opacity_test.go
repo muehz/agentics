@@ -111,6 +111,25 @@ git commit --file "$message_file"`,
 	}
 }
 
+func TestTypedTempFileTrapHeredoc(t *testing.T) {
+	const assignment = "message_file=$(mktemp) || exit 1\n"
+	const trap = `trap 'rm -f -- "$message_file"' EXIT` + "\n"
+	const body = "Document ${message_file:=example}\nEOF\ngit commit --file \"$message_file\""
+	const deny = "script-opaque:trap"
+	for _, tc := range []struct{ name, command, want string }{
+		{"quoted message", assignment + trap + "cat <<'EOF' > \"$message_file\"\n" + body, ""},
+		{"unquoted expansion", assignment + trap + "cat <<EOF > \"$message_file\"\n" + body, deny},
+		{"unterminated", assignment + trap + "cat <<'EOF'\nmessage\n", deny},
+		{"uncertain delimiter", assignment + trap + "cat <<E'OF'\nmessage\nEOF\n", deny},
+		{"assignment spelling only in data", "false && " + assignment + trap + "cat <<'EOF'\nmessage_file=$(mktemp)\nEOF\n", deny},
+		{"later write", assignment + trap + "cat <<'EOF'\n" + body + "\nmessage_file=other", deny},
+	} {
+		if got := firstScriptReason(parseScript(tc.command, nil)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestScriptOpacityCore(t *testing.T) {
 	cases := []struct{ body, want string }{
 		{"eval \"$x\"\n", "script-opaque:eval in /ws/t.sh:1"},
