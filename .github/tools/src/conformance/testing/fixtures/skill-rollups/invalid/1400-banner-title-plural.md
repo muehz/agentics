@@ -2,7 +2,7 @@ want: status banner title does not match the rollup banner grammar
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **1 need your decision (@jdoe)** · 6 fixed · 1 accepted
@@ -11,9 +11,7 @@ want: status banner title does not match the rollup banner grammar
 >
 > <sub>Head `a1b2c3d4` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 6 fixed · 1 accepted</summary>
-<dl><dd>
+**Addressed findings** · 6 fixed · 1 accepted
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -26,9 +24,6 @@ want: status banner title does not match the rollup banner grammar
 | [Format](https://example.invalid/job/1) | Checks | Minor | Fixed · `a1b2c3d4` |
 
 <sub>6 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 2 completed</summary>

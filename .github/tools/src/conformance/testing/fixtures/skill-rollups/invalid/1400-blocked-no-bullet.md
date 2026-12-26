@@ -2,7 +2,7 @@ want: names no file or cause
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]

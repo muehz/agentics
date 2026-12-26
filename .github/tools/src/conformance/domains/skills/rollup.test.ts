@@ -50,7 +50,7 @@ function quietNoFindingsRollup(): string {
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## agentics:triage summary",
+    "## Triage Summary",
     "",
     "> [!TIP]",
     `> **Nothing needs you** ${DOT} no actionable findings`,
@@ -101,7 +101,7 @@ function blockedRollup(
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## agentics:triage summary",
+    "## Triage Summary",
     "",
     "<!-- agentics:triage:section:base-sync -->",
     "> [!CAUTION]",
@@ -119,8 +119,8 @@ function blockedRollup(
   ].join("\n");
 }
 
-/** Builds a single-source Copilot rollup with `count` fixed rows and `open` drawer state. */
-function sizedAddressedRollup(count: number, open: boolean): string {
+/** Builds a single-source Copilot rollup with `count` fixed rows. */
+function sizedAddressedRollup(count: number): string {
   const rows = Array.from(
     { length: count },
     (_, i) =>
@@ -130,23 +130,18 @@ function sizedAddressedRollup(count: number, open: boolean): string {
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## agentics:triage summary",
+    "## Triage Summary",
     "",
     "> [!TIP]",
     `> **Nothing needs you** ${DOT} ${count} fixed`,
     ">",
     `> <sub>Head \`11111111\` ${DOT} Validation: tests passed</sub>`,
     "",
-    open ? "<details open>" : "<details>",
-    `<summary><strong>Addressed findings</strong> ${DOT} ${count} fixed</summary>`,
-    "<dl><dd>",
+    `**Addressed findings** ${DOT} ${count} fixed`,
     "",
     "| Finding | Source | Severity | Outcome |",
     "| :--- | :--- | :--- | :--- |",
     ...rows,
-    "",
-    "</dd></dl>",
-    "</details>",
     "",
     "<details>",
     `<summary><strong>Sources &amp; coverage</strong> ${DOT} 1 completed</summary>`,
@@ -302,15 +297,15 @@ const BANNER_TITLE = `> **1 needs your decision (@jdoe)** ${DOT} 6 fixed ${DOT} 
 
 test("heading, banner grammar, and count cross-checks", () => {
   assert.deepEqual(
-    checkRollupBody(swap(VALID_ROLLUP, "## agentics:triage summary\n\n", "")),
-    ["no `## agentics:triage summary` heading"],
+    checkRollupBody(swap(VALID_ROLLUP, "## Triage Summary\n\n", "")),
+    ["no `## Triage Summary` heading"],
   );
   // The retired heading no longer satisfies the rule.
   assert.deepEqual(
     checkRollupBody(
-      swap(VALID_ROLLUP, "## agentics:triage summary", "## Triage summary"),
+      swap(VALID_ROLLUP, "## Triage Summary", "## agentics:triage summary"),
     ),
-    ["no `## agentics:triage summary` heading"],
+    ["no `## Triage Summary` heading"],
   );
   // Count mismatches against table
   const wrongCounts = swap(
@@ -483,8 +478,8 @@ test("status banner type, position, mention, and item count match the table", ()
     checkRollupBody(
       swap(
         VALID_ROLLUP,
-        "## agentics:triage summary\n\n",
-        "## agentics:triage summary\n\nTriage finished.\n\n",
+        "## Triage Summary\n\n",
+        "## Triage Summary\n\nTriage finished.\n\n",
       ),
     ),
     ["the status banner must directly follow the heading"],
@@ -523,8 +518,8 @@ test("status banner type, position, mention, and item count match the table", ()
     checkRollupBody(
       swap(
         VALID_ROLLUP,
-        "\n\n<details open>",
-        "\n\n> [!TIP]\n> **Nothing needs you** \n\n<details open>",
+        "\n\n**Addressed findings**",
+        "\n\n> [!TIP]\n> **Nothing needs you** \n\n**Addressed findings**",
       ),
     ),
     ["more than one status banner"],
@@ -533,24 +528,37 @@ test("status banner type, position, mention, and item count match the table", ()
 
 // --- Tier 2a: Addressed findings threshold & structure --------------------------------------------------------------
 
-test("Addressed findings drawer obeys the <= 10 open threshold and presence rules", () => {
-  assert.deepEqual(checkRollupBody(sizedAddressedRollup(10, true)), []);
-  assert.deepEqual(checkRollupBody(sizedAddressedRollup(11, false)), []);
-  assert.deepEqual(checkRollupBody(sizedAddressedRollup(10, false)), [
-    "Addressed findings with <= 10 rows must open with `<details open>`",
-  ]);
-  assert.deepEqual(checkRollupBody(sizedAddressedRollup(11, true)), [
-    "Addressed findings with > 10 rows must be collapsed (`<details>`)",
-  ]);
+test("Addressed findings stays visible at any size and renders only when findings were addressed", () => {
+  const heading = `**Addressed findings** ${DOT} 11 fixed`;
+  const body = sizedAddressedRollup(11);
+  assert.deepEqual(checkRollupBody(body), []);
+
+  const hidden =
+    "Addressed findings must stay visible, outside every `<details>` drawer and `<dl><dd>` indent";
+  // The retired drawer form, an unrelated drawer around the bold line, and a bare indent each hide or shift the table.
+  for (const [from, to] of [
+    [
+      heading,
+      `<details open>\n<summary><strong>Addressed findings</strong> ${DOT} 11 fixed</summary>`,
+    ],
+    [heading, `<details>\n<summary>More</summary>\n\n${heading}`],
+    [heading, `<dl><dd>\n\n${heading}`],
+  ] as const)
+    assert.deepEqual(checkRollupBody(swap(body, from, to)), [hidden], to);
+
+  assert.deepEqual(
+    checkRollupBody(swap(body, `${heading}\n\n`, `${heading}\n`)),
+    ["Addressed findings needs a blank line and then its `| Finding |` table"],
+  );
 
   // Spurious Addressed findings when no rows have addressed counts
   const spurious = swap(
     quietNoFindingsRollup(),
     "<details>\n<summary><strong>Sources",
-    `<details open>\n<summary><strong>Addressed findings</strong> ${DOT} 1 fixed</summary>\n<dl><dd>\n\n| Finding | Source | Severity | Outcome |\n| :--- | :--- | :--- | :--- |\n| [X](https://example.invalid/1) | Copilot Review | Minor | Fixed ${DOT} \`11111111\` |\n\n</dd></dl>\n</details>\n\n<details>\n<summary><strong>Sources`,
+    `**Addressed findings** ${DOT} 1 fixed\n\n| Finding | Source | Severity | Outcome |\n| :--- | :--- | :--- | :--- |\n| [X](https://example.invalid/1) | Copilot Review | Minor | Fixed ${DOT} \`11111111\` |\n\n<details>\n<summary><strong>Sources`,
   );
   assert.deepEqual(checkRollupBody(spurious), [
-    "Addressed findings drawer renders although no findings were addressed",
+    "Addressed findings table renders although no findings were addressed",
   ]);
 });
 
@@ -743,7 +751,7 @@ test("Pending Review rejects counts, missing pinned item, and leaking into Addre
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## agentics:triage summary",
+    "## Triage Summary",
     "",
     "> [!IMPORTANT]",
     "> **1 needs your decision (@jdoe)**",
@@ -752,16 +760,11 @@ test("Pending Review rejects counts, missing pinned item, and leaking into Addre
     ">",
     `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
     "",
-    "<details open>",
-    `<summary><strong>Addressed findings</strong> ${DOT} 1 fixed</summary>`,
-    "<dl><dd>",
+    `**Addressed findings** ${DOT} 1 fixed`,
     "",
     "| Finding | Source | Severity | Outcome |",
     "| :--- | :--- | :--- | :--- |",
     `| [Thread](https://example.invalid/r/1) | Human Feedback | Minor | Fixed ${DOT} \`a1b2c3d4\` |`,
-    "",
-    "</dd></dl>",
-    "</details>",
     "",
     "<details>",
     `<summary><strong>Sources &amp; coverage</strong> ${DOT} 1 pending</summary>`,
