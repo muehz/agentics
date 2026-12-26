@@ -343,3 +343,66 @@ func TestFunctionDefinitionOpener(t *testing.T) {
 		}
 	}
 }
+
+func TestScriptSharedWriteTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"curl --output-dir /ws -o t.sh u", RuleWritesInspected},
+		{"curl --output-dir /other -o t.sh u", RuleNone},
+		{"curl --output-dir /other -O https://example.invalid/t.sh", RuleNone},
+		{"curl -J https://example.invalid/archive", RuleWritesInspected},
+		{"curl -K config u", RuleWritesInspected},
+		{"curl --output-dir /other -J u", RuleNone},
+		{"curl -D t.sh u", RuleWritesInspected},
+		{"curl -c t.sh u", RuleWritesInspected},
+		{"curl --trace=t.sh u", RuleWritesInspected},
+		{`curl --stderr "$0" u`, RuleWritesInspected},
+		{`curl --etag-save "$BASH_SOURCE" u`, RuleWritesInspected},
+		{`curl --trace "$dir/t.sh" u`, RuleWritesInspected},
+		{`curl --trace "$logPath" u`, RuleNone},
+		{"curl -u user:O https://example.invalid/t.sh", RuleNone},
+		{"curl -uuser:O https://example.invalid/t.sh", RuleNone},
+		{"curl -O -H https://example.invalid/t.sh https://example.invalid/log", RuleNone},
+		{"curl -- -o t.sh", RuleNone},
+		{"cp -vt /ws archive/t.sh", RuleWritesInspected},
+		{"cp -t/ws archive/t.sh", RuleWritesInspected},
+		{"cp a t.sh -S .bak", RuleWritesInspected},
+		{"tee -- -a t.sh", RuleWritesInspected},
+		{"sed -- -i t.sh", RuleNone},
+		{"truncate -r t.sh out", RuleNone},
+		{"git rm -- t.sh", RuleWritesInspected},
+		{"git rm --cached -- t.sh", RuleNone},
+		{"tar -- -x t.sh", RuleNone},
+		{"unzip -- -l", RuleWritesInspected},
+		{"unzip -qod/other archive.zip", RuleNone},
+	} {
+		files := fakeReader{"/ws/t.sh": {ID: "t", Text: tc.line + "\n"}}
+		res := parseScriptOn(pathshape.For("linux"), "bash /ws/t.sh", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
+	}
+}
+
+func checkScriptWriteRule(t *testing.T, line string, res Result, want Rule) {
+	t.Helper()
+	child := scriptChild(res)
+	if len(res.Scripts) != 1 || child == nil {
+		t.Errorf("%q: expected one inspected script, got %q", line, firstScriptReason(res))
+		return
+	}
+	if child.Reason.Rule() != want || child.Inspectable != (want == RuleNone) || firstScriptReason(res) != child.Reason.String() {
+		t.Errorf("%q: got %q, want rule %q", line, firstScriptReason(res), want)
+	}
+}
+
+func TestScriptSharedCurlPredecessor(t *testing.T) {
+	for _, writer := range []string{"curl -J u", "curl -K config u", "curl -O https://example.invalid/log"} {
+		for _, command := range []string{writer + "; bash /ws/ok.sh", "bash /ws/ok.sh | " + writer} {
+			res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+			if firstScriptReason(res) != RulePredecessorMayWrite.String() {
+				t.Errorf("%q: got %q, want script-predecessor-may-write", command, firstScriptReason(res))
+			}
+		}
+	}
+}

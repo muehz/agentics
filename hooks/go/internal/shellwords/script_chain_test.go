@@ -574,3 +574,28 @@ func TestRefusedScriptCallLeavesNoSpelling(t *testing.T) {
 		t.Fatalf("scripts %+v spellings %+v", p.result.Scripts, p.scriptSpellings)
 	}
 }
+
+func TestScriptSharedPowerShellTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"Set-Content -Recurse notes.txt x", RuleWritesInspected},
+		{"Tee-Object -Force notes.txt", RuleWritesInspected},
+		{"Set-Content -Mystery notes.txt x", RuleWritesInspected},
+		{"Set-Content -wi -lp:$PSCommandPath x", RuleWritesInspected},
+		{"Set-Content -WhatIf:$true -Path report.ps1 x", RuleWritesInspected},
+		{"Set-Content -Path notes.txt report.ps1", RuleNone},
+		{"Set-Content $logPath x", RuleNone},
+		{"Set-Content '-Path' report.ps1", RuleNone},
+		{"Set-Content -- -Path report.ps1", RuleNone},
+		{"Copy-Item $src report.ps1", RuleWritesInspected},
+		{"Copy-Item report.ps1 $dst", RuleNone},
+		{"Copy-Item -r:$false notes.txt /ws", RuleNone},
+		{"Copy-Item -r notes.txt /ws", RuleWritesInspected},
+	} {
+		files := fakeReader{"/ws/report.ps1": {ID: "report", Text: tc.line + "\n"}}
+		res := parsePowerShellCall(t, "./report.ps1", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
+	}
+}
