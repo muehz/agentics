@@ -270,3 +270,7 @@ n/a: no policy skills declared
   - `boundary-discipline` (wire/transport types): verify in the #26 diff (`internal/toolcall`, `internal/commandguard/mcp.go`) that raw provider `value` envelopes do not leak past the toolcall/MCP boundary layer.
   - `migrate-callers-then-delete-legacy-apis` (caller migration, dead API deletion, legacy test updates): verify in the #36, #38, #39, #40, and #41 diffs that zero callers remain and superseded helpers (`commitMessageStart`, `identifierDelimiters`, `readParserOperator`, `walkHeredocBodies`, guard-local `kubectl`/`helm` tables, and ad-hoc destination/PowerShell loops) and legacy test pins are replaced in the same wave.
   - `laziness-protocol` (net diff justification): verify on the consolidated implementation diff that net added lines buy concrete parity/safety fixes and table-driven tests rather than redundant layers.
+
+## Divergences
+
+- **2026-12-26, execute S3 gate-fix, spec.md §3** — require attached `--dry-run=false` in `secrets-guardian` and empty `Spellings` on `helm` `--dry-run` (denying space-separated `--dry-run false` without `--hide-secret`) per user-authorized `run rule` divergence. Reason: Helm v3.17 `spf13/pflag` `NoOptDefVal` never consumes space-separated values, so `--dry-run false` executes a client dry-run and can print Kubernetes Secret data unredacted. Reconciled: 2026-12-26.
