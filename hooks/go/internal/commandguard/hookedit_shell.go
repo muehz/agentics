@@ -56,16 +56,154 @@ func hookShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (strin
 	} else {
 		name = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
 	}
+	words := inv.Words[1:]
+	powershell := inv.Dialect == shellwords.PowerShell
 	switch {
 	case hookNullVerbs[name]:
 		return hookTruncatingRedirect(inv)
 	case name == "git":
 		return hookGitRemoveTarget(inv, idx, cache)
 	case hookRemoveVerbs[name], hookMoveVerbs[name]:
-		edit := cache.fileEdit(idx, name, inv)
-		return firstProtectedPath(edit.targets, isHookPath)
+		var operands []string
+		switch {
+		case powershell && hookMoveVerbs[name]:
+			operands = hookPowerShellMoveSources(words)
+		case powershell:
+			operands = hookPowerShellOperands(words)
+		case hookMoveVerbs[name]:
+			operands = hookMoveSources(words)
+		default:
+			operands = hookOperands(words)
+		}
+		for _, operand := range operands {
+			if isHookPath(operand) {
+				return operand, true
+			}
+		}
 	}
 	return "", false
+}
+
+// hookPowerShellOperands is powershellPathOperands after dropping the abbreviated -Recurse switch (-r, -re, ...). The
+// shared reader knows only the full spelling, so it would take -r for a parameter that consumes the next word and
+// lose the path that follows it.
+func hookPowerShellOperands(words []shellwords.Word) []string {
+	kept := make([]shellwords.Word, 0, len(words))
+	for _, word := range words {
+		if word.Literal && !word.Quoted && len(word.Text) >= 2 && word.Text[0] == '-' &&
+			strings.HasPrefix("-recurse", strings.ToLower(word.Text)) {
+			continue
+		}
+		kept = append(kept, word)
+	}
+	return powershellPathOperands(kept)
+}
+
+// hookPowerShellMoveSources reads only the source of Move-Item and its aliases. A named source leaves the first
+// positional word for the destination, even when that word precedes the named parameter. An unknown source keeps its
+// positional slot so a literal destination cannot be mistaken for it.
+func hookPowerShellMoveSources(words []shellwords.Word) []string {
+	var sources, positional []string
+	namedPath := false
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		if !word.Literal {
+			positional = append(positional, "")
+			continue
+		}
+		text := word.Text
+		if word.Quoted || !strings.HasPrefix(text, "-") || text == "-" {
+			positional = append(positional, text)
+			continue
+		}
+		name, value, bound := strings.Cut(strings.TrimLeft(text, "-"), ":")
+		name = strings.ToLower(name)
+		isSource := name == "path" || name == "literalpath"
+		if isSource {
+			namedPath = true
+		}
+		if !bound && !powershellSwitches[name] && i+1 < len(words) {
+			i++
+			value, bound = words[i].Text, words[i].Literal
+		}
+		if isSource && bound {
+			sources = append(sources, value)
+		}
+	}
+	if namedPath {
+		return sources
+	}
+	if len(positional) > 0 {
+		return positional[:1]
+	}
+	return nil
+}
+
+// hookOperands returns the literal operands of a POSIX command: every word that is not an option, and every word
+// after "--".
+func hookOperands(words []shellwords.Word) []string {
+	var operands []string
+	endOptions := false
+	for _, word := range words {
+		if !word.Literal {
+			continue
+		}
+		text := word.Text
+		if !endOptions && text == "--" {
+			endOptions = true
+			continue
+		}
+		if !endOptions && strings.HasPrefix(text, "-") && text != "-" {
+			continue
+		}
+		operands = append(operands, text)
+	}
+	return operands
+}
+
+// hookMoveSources returns the operands of mv that are moved away. With a target directory every operand is a source;
+// otherwise the last operand is the destination. A word that is not a literal keeps its place as "" so the last
+// operand is still the last.
+func hookMoveSources(words []shellwords.Word) []string {
+	var operands []string
+	targetDirectory, endOptions := false, false
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		if !word.Literal {
+			operands = append(operands, "")
+			continue
+		}
+		text := word.Text
+		if !endOptions && text == "--" {
+			endOptions = true
+			continue
+		}
+		if !endOptions && strings.HasPrefix(text, "-") && text != "-" {
+			switch {
+			case text == "--target-directory":
+				targetDirectory = true
+				i++
+			case strings.HasPrefix(text, "--target-directory="):
+				targetDirectory = true
+			case !strings.HasPrefix(text, "--"):
+				if flags, rest, found := strings.Cut(text[1:], "t"); found && strings.Trim(flags, booleanCopyFlags) == "" {
+					targetDirectory = true
+					if rest == "" {
+						i++
+					}
+				}
+			}
+			continue
+		}
+		operands = append(operands, text)
+	}
+	if targetDirectory {
+		return operands
+	}
+	if len(operands) < 2 {
+		return nil
+	}
+	return operands[:len(operands)-1]
 }
 
 // hookGitRemoveTarget returns the protected path a git rm removes from the working tree and the index. A dry run
@@ -81,14 +219,28 @@ func hookGitRemoveTarget(inv shellwords.Invocation, idx int, cache *runCache) (s
 	if !isGit || !inv.Inspectable || g.Subcommand() != "rm" {
 		return "", false
 	}
-	rm := argv.ReadGitRMDest(g.Args)
-	if rm.Unknown {
-		return firstProtectedPath(ambiguousFileEdit(g.Args).targets, isHookPath)
+	var operands []shellwords.Word
+	endOptions := false
+	for _, word := range g.Args {
+		text := word.Text
+		if !endOptions && text == "--" {
+			endOptions = true
+			continue
+		}
+		if !endOptions && strings.HasPrefix(text, "-") && text != "-" {
+			if text == "--dry-run" || (!strings.HasPrefix(text, "--") && strings.Contains(text[1:], "n")) {
+				return "", false
+			}
+			continue
+		}
+		operands = append(operands, word)
 	}
-	if rm.DryRun {
-		return "", false
+	for _, operand := range operands {
+		if operand.Literal && isHookPath(operand.Text) {
+			return operand.Text, true
+		}
 	}
-	return firstProtectedPath(rm.Operands, isHookPath)
+	return "", false
 }
 
 // hookTruncatingRedirect returns the protected file that the : command truncates. Only a truncating redirect counts;

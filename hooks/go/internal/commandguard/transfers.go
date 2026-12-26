@@ -195,6 +195,103 @@ func isPowerShellEvaluator(inv shellwords.Invocation) bool {
 	return name == "invoke-expression" || name == "iex"
 }
 
+// curlOptions is the curl grammar the upload rule reads: every option whose
+// next word is data, so a value that looks like an upload option is never read
+// as one, and every flag letter that may precede an upload letter in a
+// cluster. A letter outside the table ends its cluster unread. The table stays
+// with this guard because it decides only what this rule skips.
+var curlOptions = []argv.Option{
+	{Name: "-E", Arity: argv.ArityValue}, {Name: "-K", Arity: argv.ArityValue}, {Name: "-C", Arity: argv.ArityValue},
+	{Name: "-b", Arity: argv.ArityValue}, {Name: "-c", Arity: argv.ArityValue}, {Name: "-d", Arity: argv.ArityValue},
+	{Name: "-D", Arity: argv.ArityValue}, {Name: "-F", Arity: argv.ArityValue}, {Name: "-P", Arity: argv.ArityValue},
+	{Name: "-H", Arity: argv.ArityValue}, {Name: "-h", Arity: argv.ArityValue}, {Name: "-m", Arity: argv.ArityValue},
+	{Name: "-o", Arity: argv.ArityValue}, {Name: "-x", Arity: argv.ArityValue}, {Name: "-U", Arity: argv.ArityValue},
+	{Name: "-Q", Arity: argv.ArityValue}, {Name: "-r", Arity: argv.ArityValue}, {Name: "-e", Arity: argv.ArityValue},
+	{Name: "-X", Arity: argv.ArityValue}, {Name: "-Y", Arity: argv.ArityValue}, {Name: "-y", Arity: argv.ArityValue},
+	{Name: "-t", Arity: argv.ArityValue}, {Name: "-z", Arity: argv.ArityValue}, {Name: "-T", Arity: argv.ArityValue},
+	{Name: "-u", Arity: argv.ArityValue}, {Name: "-A", Arity: argv.ArityValue}, {Name: "-w", Arity: argv.ArityValue},
+
+	{Name: "--abstract-unix-socket", Arity: argv.ArityValue}, {Name: "--alt-svc", Arity: argv.ArityValue},
+	{Name: "--aws-sigv4", Arity: argv.ArityValue}, {Name: "--cacert", Arity: argv.ArityValue},
+	{Name: "--capath", Arity: argv.ArityValue}, {Name: "--cert", Arity: argv.ArityValue},
+	{Name: "--cert-type", Arity: argv.ArityValue}, {Name: "--ciphers", Arity: argv.ArityValue},
+	{Name: "--config", Arity: argv.ArityValue}, {Name: "--connect-timeout", Arity: argv.ArityValue},
+	{Name: "--connect-to", Arity: argv.ArityValue}, {Name: "--continue-at", Arity: argv.ArityValue},
+	{Name: "--cookie", Arity: argv.ArityValue}, {Name: "--cookie-jar", Arity: argv.ArityValue},
+	{Name: "--create-file-mode", Arity: argv.ArityValue}, {Name: "--crlfile", Arity: argv.ArityValue},
+	{Name: "--curves", Arity: argv.ArityValue}, {Name: "--data", Arity: argv.ArityValue},
+	{Name: "--data-ascii", Arity: argv.ArityValue}, {Name: "--data-binary", Arity: argv.ArityValue},
+	{Name: "--data-raw", Arity: argv.ArityValue}, {Name: "--data-urlencode", Arity: argv.ArityValue},
+	{Name: "--delegation", Arity: argv.ArityValue}, {Name: "--dns-interface", Arity: argv.ArityValue},
+	{Name: "--dns-ipv4-addr", Arity: argv.ArityValue}, {Name: "--dns-ipv6-addr", Arity: argv.ArityValue},
+	{Name: "--dns-servers", Arity: argv.ArityValue}, {Name: "--doh-url", Arity: argv.ArityValue},
+	{Name: "--dump-header", Arity: argv.ArityValue}, {Name: "--egd-file", Arity: argv.ArityValue},
+	{Name: "--engine", Arity: argv.ArityValue}, {Name: "--etag-compare", Arity: argv.ArityValue},
+	{Name: "--etag-save", Arity: argv.ArityValue}, {Name: "--expect100-timeout", Arity: argv.ArityValue},
+	{Name: "--form", Arity: argv.ArityValue}, {Name: "--form-string", Arity: argv.ArityValue},
+	{Name: "--ftp-account", Arity: argv.ArityValue}, {Name: "--ftp-alternative-to-user", Arity: argv.ArityValue},
+	{Name: "--ftp-method", Arity: argv.ArityValue}, {Name: "--ftp-port", Arity: argv.ArityValue},
+	{Name: "--ftp-ssl-ccc-mode", Arity: argv.ArityValue}, {Name: "--happy-eyeballs-timeout-ms", Arity: argv.ArityValue},
+	{Name: "--haproxy-clientip", Arity: argv.ArityValue}, {Name: "--header", Arity: argv.ArityValue},
+	{Name: "--help", Arity: argv.ArityValue}, {Name: "--hostpubmd5", Arity: argv.ArityValue},
+	{Name: "--hostpubsha256", Arity: argv.ArityValue}, {Name: "--hsts", Arity: argv.ArityValue},
+	{Name: "--interface", Arity: argv.ArityValue}, {Name: "--ipfs-gateway", Arity: argv.ArityValue},
+	{Name: "--json", Arity: argv.ArityValue}, {Name: "--keepalive-time", Arity: argv.ArityValue},
+	{Name: "--key", Arity: argv.ArityValue}, {Name: "--key-type", Arity: argv.ArityValue},
+	{Name: "--krb", Arity: argv.ArityValue}, {Name: "--libcurl", Arity: argv.ArityValue},
+	{Name: "--limit-rate", Arity: argv.ArityValue}, {Name: "--local-port", Arity: argv.ArityValue},
+	{Name: "--login-options", Arity: argv.ArityValue}, {Name: "--mail-auth", Arity: argv.ArityValue},
+	{Name: "--mail-from", Arity: argv.ArityValue}, {Name: "--mail-rcpt", Arity: argv.ArityValue},
+	{Name: "--max-filesize", Arity: argv.ArityValue}, {Name: "--max-redirs", Arity: argv.ArityValue},
+	{Name: "--max-time", Arity: argv.ArityValue}, {Name: "--netrc-file", Arity: argv.ArityValue},
+	{Name: "--noproxy", Arity: argv.ArityValue}, {Name: "--oauth2-bearer", Arity: argv.ArityValue},
+	{Name: "--output", Arity: argv.ArityValue}, {Name: "--output-dir", Arity: argv.ArityValue},
+	{Name: "--parallel-max", Arity: argv.ArityValue}, {Name: "--pass", Arity: argv.ArityValue},
+	{Name: "--pinnedpubkey", Arity: argv.ArityValue}, {Name: "--preproxy", Arity: argv.ArityValue},
+	{Name: "--proto", Arity: argv.ArityValue}, {Name: "--proto-default", Arity: argv.ArityValue},
+	{Name: "--proto-redir", Arity: argv.ArityValue}, {Name: "--proxy", Arity: argv.ArityValue},
+	{Name: "--proxy-cacert", Arity: argv.ArityValue}, {Name: "--proxy-capath", Arity: argv.ArityValue},
+	{Name: "--proxy-cert", Arity: argv.ArityValue}, {Name: "--proxy-cert-type", Arity: argv.ArityValue},
+	{Name: "--proxy-ciphers", Arity: argv.ArityValue}, {Name: "--proxy-crlfile", Arity: argv.ArityValue},
+	{Name: "--proxy-header", Arity: argv.ArityValue}, {Name: "--proxy-key", Arity: argv.ArityValue},
+	{Name: "--proxy-key-type", Arity: argv.ArityValue}, {Name: "--proxy-pass", Arity: argv.ArityValue},
+	{Name: "--proxy-pinnedpubkey", Arity: argv.ArityValue}, {Name: "--proxy-service-name", Arity: argv.ArityValue},
+	{Name: "--proxy-tls13-ciphers", Arity: argv.ArityValue}, {Name: "--proxy-tlsauthtype", Arity: argv.ArityValue},
+	{Name: "--proxy-tlspassword", Arity: argv.ArityValue}, {Name: "--proxy-tlsuser", Arity: argv.ArityValue},
+	{Name: "--proxy-user", Arity: argv.ArityValue}, {Name: "--proxy1.0", Arity: argv.ArityValue},
+	{Name: "--pubkey", Arity: argv.ArityValue}, {Name: "--quote", Arity: argv.ArityValue},
+	{Name: "--random-file", Arity: argv.ArityValue}, {Name: "--range", Arity: argv.ArityValue},
+	{Name: "--rate", Arity: argv.ArityValue}, {Name: "--referer", Arity: argv.ArityValue},
+	{Name: "--request", Arity: argv.ArityValue}, {Name: "--request-target", Arity: argv.ArityValue},
+	{Name: "--resolve", Arity: argv.ArityValue}, {Name: "--retry", Arity: argv.ArityValue},
+	{Name: "--retry-delay", Arity: argv.ArityValue}, {Name: "--retry-max-time", Arity: argv.ArityValue},
+	{Name: "--sasl-authzid", Arity: argv.ArityValue}, {Name: "--service-name", Arity: argv.ArityValue},
+	{Name: "--socks4", Arity: argv.ArityValue}, {Name: "--socks4a", Arity: argv.ArityValue},
+	{Name: "--socks5", Arity: argv.ArityValue}, {Name: "--socks5-gssapi-service", Arity: argv.ArityValue},
+	{Name: "--socks5-hostname", Arity: argv.ArityValue}, {Name: "--speed-limit", Arity: argv.ArityValue},
+	{Name: "--speed-time", Arity: argv.ArityValue}, {Name: "--stderr", Arity: argv.ArityValue},
+	{Name: "--telnet-option", Arity: argv.ArityValue}, {Name: "--tftp-blksize", Arity: argv.ArityValue},
+	{Name: "--time-cond", Arity: argv.ArityValue}, {Name: "--tls-max", Arity: argv.ArityValue},
+	{Name: "--tls13-ciphers", Arity: argv.ArityValue}, {Name: "--tlsauthtype", Arity: argv.ArityValue},
+	{Name: "--tlspassword", Arity: argv.ArityValue}, {Name: "--tlsuser", Arity: argv.ArityValue},
+	{Name: "--trace", Arity: argv.ArityValue}, {Name: "--trace-ascii", Arity: argv.ArityValue},
+	{Name: "--trace-config", Arity: argv.ArityValue}, {Name: "--unix-socket", Arity: argv.ArityValue},
+	{Name: "--upload-file", Arity: argv.ArityValue}, {Name: "--url", Arity: argv.ArityValue},
+	{Name: "--url-query", Arity: argv.ArityValue}, {Name: "--user", Arity: argv.ArityValue},
+	{Name: "--user-agent", Arity: argv.ArityValue}, {Name: "--variable", Arity: argv.ArityValue},
+	{Name: "--write-out", Arity: argv.ArityValue},
+
+	{Name: "-a"}, {Name: "-q"}, {Name: "-f"}, {Name: "-s"}, {Name: "-S"}, {Name: "-k"}, {Name: "-L"}, {Name: "-I"},
+	{Name: "-G"}, {Name: "-g"}, {Name: "-i"}, {Name: "-j"}, {Name: "-l"}, {Name: "-M"}, {Name: "-:"}, {Name: "-N"},
+	{Name: "-Z"}, {Name: "-#"}, {Name: "-p"}, {Name: "-J"}, {Name: "-O"}, {Name: "-R"}, {Name: "-0"}, {Name: "-2"},
+	{Name: "-3"}, {Name: "-1"}, {Name: "-4"}, {Name: "-6"}, {Name: "-B"}, {Name: "-v"}, {Name: "-V"},
+}
+
+// curlSpec matches names exactly, as curl does, and reads a word that comes
+// from an expansion by its text, because an upload named through a variable
+// is still an upload.
+var curlSpec = argv.NewSpec(curlOptions...).With(argv.Clusters, argv.ReadNonLiteral)
+
 // curlUploadMatch reports the first option that sends a local file and the
 // text that names it. An unreadable word (an unknown option or cluster letter,
 // a word from an expansion, a value option with no value) is skipped and the
@@ -205,7 +302,7 @@ func curlUploadMatch(inv shellwords.Invocation) (string, bool) {
 	if !inv.Inspectable || len(inv.Words) < 2 || !inv.Words[0].Literal || !strings.EqualFold(shellwords.ExecutableName(inv.Words[0].Text), "curl") {
 		return "", false
 	}
-	scan := argv.CurlSpec().Scan(inv.Words[1:])
+	scan := curlSpec.Scan(inv.Words[1:])
 	end := scan.End()
 	for _, arg := range scan.Args {
 		if end >= 0 && arg.At >= end {

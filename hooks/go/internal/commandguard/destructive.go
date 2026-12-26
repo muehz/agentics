@@ -3,6 +3,7 @@ package commandguard
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/muehz/agentics/hooks/go/internal/pathshape"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
@@ -47,73 +48,104 @@ func checkProtectedDeletionWithContext(invocations []shellwords.Invocation, cach
 			isProtectedDel = meta.flags&exeProtectedDel != 0
 		} else {
 			exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
-			isProtectedDel = exeDispatch[exe]&exeProtectedDel != 0
+			isProtectedDel = exe == "rm" || exe == "unlink" || exe == "del" || exe == "remove-item" || exe == "ri"
 		}
-		if !isProtectedDel {
+		if inv.Dialect == shellwords.PowerShell && (exe == "remove-item" || exe == "rm" || exe == "ri" || exe == "del") {
+			removal := parsePowerShellRemoval(inv.Words)
+			for _, target := range removal.targets {
+				if target.environment {
+					// Literal Env: removal already has an environment-policy
+					// consumer; it cannot prove a filesystem deletion context.
+					complete = false
+					continue
+				}
+				if !target.word.Literal {
+					continue
+				}
+				parts := strings.Split(normalizeDotSegments(target.word.Text), "/")
+				for i, part := range parts {
+					if !protectedDeletionComponent(part) || (i != len(parts)-1 && !strings.EqualFold(part, ".git")) {
+						continue
+					}
+					suggestion := "Move the .env file to a backup location instead of removing it."
+					if strings.EqualFold(part, ".git") {
+						suggestion = "Do not delete the .git directory. Use Git commands to manage repository state."
+					}
+					report(ruleProtectedDeletion, exe+" "+target.word.Raw, suggestion)
+					break
+				}
+			}
+			_, broad := broadRemoveItem(inv.Words)
+			if !removal.understood && !broad {
+				report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
+			}
+			if complete {
+				redirects, ok := inv.OwnRedirects()
+				complete = removal.understood && ok && len(redirects) == 0 && len(inv.Wrappers) == 0 && inv.Parent < 0 && !inv.PipelineInput && !inv.PipelineOutput
+			}
+			continue
+		}
+		if !isProtectedDel || (exe != "rm" && exe != "unlink" && exe != "del") {
 			if complete {
 				complete = protectedDeletionInertContext(inv)
 			}
 			continue
 		}
-		if inv.Dialect == shellwords.PowerShell && exe != "unlink" {
-			edit := cache.fileEdit(idx, exe, inv)
-			understood := !edit.unknown && !edit.preview && len(edit.targets) > 0 && literalRemovalArgs(inv.Words[1:])
-			for i, word := range edit.targets {
-				environment := environmentRemoval(inv.Words[0], word)
-				if !powerShellRemovalLiteral(word) || (!environment && !powerShellRemovalPathKnown(word.Text)) ||
-					(!(edit.literalPath && i == 0) && strings.ContainsAny(word.Text, "*?[]")) {
-					understood = false
-				}
-				if environment {
-					// Env: removal has its own consumer and cannot establish
-					// completeness for the fallback filesystem checks.
-					complete = false
-					continue
-				}
-				reportProtectedDeletion(exe, word, report)
-			}
-			if !understood {
-				complete = false
-				if _, broad := broadProviderRemoval(edit); edit.unknown || !broad {
-					report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
-				}
-			}
-			if complete {
-				redirects, ok := inv.OwnRedirects()
-				complete = ok && len(redirects) == 0 && len(inv.Wrappers) == 0 && inv.Parent < 0 && !inv.PipelineInput && !inv.PipelineOutput
-			}
-			continue
-		}
-		if inv.Dialect != shellwords.POSIX || exe == "remove-item" || exe == "ri" {
+		if inv.Dialect != shellwords.POSIX {
 			complete = false
 			continue
 		}
-		args := inv.Words[1:]
-		if exe == "del" || exe == "erase" {
-			// Keep the raw CMD rules active for slash switches and other
-			// spellings whose roles the POSIX parser cannot establish.
-			if len(args) == 0 {
-				complete = false
-			}
-			for _, word := range args {
-				if !word.Literal || hasActiveDataExpansion(word.Raw) || strings.HasPrefix(word.Text, "/") || strings.HasPrefix(word.Text, "-") {
-					complete = false
-				}
-				reportProtectedDeletion(exe, word, report)
-			}
-			continue
-		}
-		rm := cache.fileEdit(idx, exe, inv)
-		understood := !rm.unknown && len(rm.targets) > 0 && (exe != "unlink" || len(rm.targets) == 1)
-		for _, word := range rm.targets {
+		options, understood, targets := true, true, 0
+		for _, word := range inv.Words[1:] {
 			if !word.Literal || hasActiveDataExpansion(word.Raw) {
 				understood = false
 			}
-			reportProtectedDeletion(exe, word, report)
+			if options && word.Text == "--" {
+				options = false
+				continue
+			}
+			if options && strings.HasPrefix(word.Text, "-") && word.Text != "-" {
+				known := false
+				if exe == "rm" {
+					switch word.Text {
+					case "--force", "--recursive", "--interactive", "--verbose":
+						known = true
+					default:
+						known = !strings.HasPrefix(word.Text, "--") && strings.Trim(word.Text[1:], "frRiv") == ""
+					}
+				}
+				understood = understood && known
+				continue
+			}
+			if exe == "del" && strings.HasPrefix(word.Text, "/") {
+				understood = false
+			}
+			targets++
+			if !word.Literal {
+				continue
+			}
+			parts := strings.Split(normalizeDotSegments(word.Text), "/")
+			for i, part := range parts {
+				if !protectedDeletionComponent(part) || (i != len(parts)-1 && !strings.EqualFold(part, ".git")) {
+					continue
+				}
+				suggestion := "Move the .env file to a backup location instead of removing it."
+				if strings.EqualFold(part, ".git") {
+					suggestion = "Do not delete the .git directory. Use Git commands to manage repository state."
+				}
+				report(ruleProtectedDeletion, exe+" "+word.Raw, suggestion)
+				break
+			}
+		}
+		if targets == 0 || (exe == "unlink" && targets != 1) {
+			understood = false
 		}
 		if !understood {
 			complete = false
-			if _, broad, _ := classifyRMTargets(rm); !broad {
+			// CMD-style del options remain under the original raw evidence
+			// rules; POSIX parsing cannot establish their operand roles.
+			_, broad, active := classifyRM(inv.Words)
+			if exe != "del" && !(exe == "rm" && active && broad) {
 				report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
 			}
 		}
@@ -121,30 +153,78 @@ func checkProtectedDeletionWithContext(invocations []shellwords.Invocation, cach
 	return complete
 }
 
-func reportProtectedDeletion(exe string, word shellwords.Word, report reportFunc) {
-	if !word.Literal {
-		return
-	}
-	parts := strings.Split(normalizeDotSegments(word.Text), "/")
-	for i, part := range parts {
-		if !protectedDeletionComponent(part) || (i != len(parts)-1 && !strings.EqualFold(part, ".git")) {
-			continue
-		}
-		suggestion := "Move the .env file to a backup location instead of removing it."
-		if strings.EqualFold(part, ".git") {
-			suggestion = "Do not delete the .git directory. Use Git commands to manage repository state."
-		}
-		report(ruleProtectedDeletion, exe+" "+word.Raw, suggestion)
-		break
-	}
+type powerShellRemovalTarget struct {
+	word        shellwords.Word
+	literalPath bool
+	environment bool
 }
 
-func environmentRemoval(command, word shellwords.Word) bool {
-	if !strings.EqualFold(command.Text, "Remove-Item") || len(word.Text) <= len("Env:") || !strings.EqualFold(word.Text[:len("Env:")], "Env:") {
-		return false
+type powerShellRemoval struct {
+	targets    []powerShellRemovalTarget
+	recursive  bool
+	understood bool
+}
+
+func parsePowerShellRemoval(words []shellwords.Word) powerShellRemoval {
+	result := powerShellRemoval{understood: true}
+	for i := 1; i < len(words); i++ {
+		word := words[i]
+		literalPath := false
+		option := ""
+		rawOption := word.Raw
+		head, width := utf8.DecodeRuneInString(rawOption)
+		switch head {
+		case '\u2013', '\u2014', '\u2015':
+			rawOption = "-" + rawOption[width:]
+		}
+		// The lexer may normalize a plain option's leading Unicode dash in Text.
+		if !word.Quoted && word.Literal && (word.Raw == word.Text || rawOption == word.Text) {
+			option = strings.ToLower(rawOption)
+		}
+		switch option {
+		case "-recurse", "-r":
+			result.recursive = true
+			continue
+		case "-force":
+			continue
+		case "-path", "-literalpath":
+			literalPath = option == "-literalpath"
+			if i+1 == len(words) {
+				result.understood = false
+				continue
+			}
+			i++
+			word = words[i]
+		case "-filter", "-include", "-exclude", "-credential", "-stream":
+			if i+1 == len(words) {
+				result.understood = false
+				continue
+			}
+			i++
+			if !powerShellRemovalLiteral(words[i]) {
+				result.understood = false
+			}
+			continue
+		default:
+			if strings.HasPrefix(rawOption, "-") || (!word.Quoted && strings.HasPrefix(word.Text, "-")) {
+				result.understood = false
+				continue
+			}
+		}
+		environment := false
+		if strings.EqualFold(words[0].Text, "Remove-Item") && len(word.Text) > len("Env:") && strings.EqualFold(word.Text[:len("Env:")], "Env:") {
+			name := strings.TrimPrefix(word.Text[len("Env:"):], `\`)
+			environment = name != "" && !strings.ContainsAny(name, `:/\`)
+		}
+		if !powerShellRemovalLiteral(word) || (!environment && !powerShellRemovalPathKnown(word.Text)) || (!literalPath && strings.ContainsAny(word.Text, "*?[]")) {
+			result.understood = false
+		}
+		result.targets = append(result.targets, powerShellRemovalTarget{word: word, literalPath: literalPath, environment: environment})
 	}
-	name := strings.TrimPrefix(word.Text[len("Env:"):], `\`)
-	return name != "" && !strings.ContainsAny(name, `:/\`)
+	if len(result.targets) == 0 {
+		result.understood = false
+	}
+	return result
 }
 
 func powerShellRemovalPathKnown(path string) bool {
@@ -159,26 +239,6 @@ func powerShellRemovalPathKnown(path string) bool {
 		return colon == 1 && len(path) >= 3 && path[2] == '/' &&
 			(path[0] >= 'A' && path[0] <= 'Z' || path[0] >= 'a' && path[0] <= 'z') &&
 			!strings.ContainsRune(path[2:], ':')
-	}
-	return true
-}
-
-// The provider binder normalizes parameter names and consumes switch values.
-// Deletion also requires the original spelling to be inspectable.
-func literalRemovalArgs(args []shellwords.Word) bool {
-	options := true
-	for _, word := range args {
-		if !powerShellRemovalLiteral(word) {
-			return false
-		}
-		if options && !word.Quoted && word.Text == "--" {
-			options = false
-		} else if options && strings.IndexAny(word.Raw, "-–—―") == 0 {
-			head, _, _ := strings.Cut(word.Raw, ":")
-			if strings.ContainsRune(head, '`') {
-				return false
-			}
-		}
 	}
 	return true
 }
@@ -300,15 +360,15 @@ func checkDestructiveCommandsWithCache(invocations []shellwords.Invocation, cach
 		} else {
 			exe = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
 		}
-		if inv.Dialect == shellwords.PowerShell && (exe == "remove-item" || exe == "rm" || exe == "ri" || exe == "del" || exe == "erase") {
-			if match, ok := broadProviderRemoval(cache.fileEdit(idx, exe, inv)); ok {
+		if inv.Dialect == shellwords.PowerShell && (exe == "remove-item" || exe == "rm" || exe == "ri" || exe == "del") {
+			if match, ok := broadRemoveItem(inv.Words); ok {
 				report(ruleBroadRemoveItem, match, destructiveFileSuggestion)
 			}
 			continue
 		}
 		switch exe {
 		case "rm":
-			if match, broad, active := classifyRMTargets(cache.fileEdit(idx, exe, inv)); active {
+			if match, broad, active := classifyRM(inv.Words); active {
 				if broad {
 					report(ruleBroadRm, match, rmBroadSuggestion(match))
 				} else {
@@ -363,14 +423,40 @@ func chmodSuggestion(words []shellwords.Word) string {
 }
 
 func classifyRM(words []shellwords.Word) (match string, broad, active bool) {
-	return classifyRMTargets(bindFileEdit("rm", words[1:], shellwords.POSIX))
-}
-
-func classifyRMTargets(rm fileEdit) (match string, broad, active bool) {
-	if !rm.recursive || !rm.force {
+	recursive, force, options := false, false, true
+	var targets []shellwords.Word
+	for _, word := range words[1:] {
+		text := word.Text
+		if options && text == "--" {
+			options = false
+			continue
+		}
+		if options {
+			switch text {
+			case "--recursive":
+				recursive = true
+				continue
+			case "--force":
+				force = true
+				continue
+			}
+			if len(text) > 1 && text[0] == '-' && text[1] != '-' {
+				for _, flag := range text[1:] {
+					switch flag {
+					case 'r', 'R':
+						recursive = true
+					case 'f':
+						force = true
+					}
+				}
+				continue
+			}
+		}
+		targets = append(targets, word)
+	}
+	if !recursive || !force {
 		return "", false, false
 	}
-	targets := rm.targets
 	for _, target := range targets {
 		if isBroadTarget(target) {
 			return "rm " + target.Raw, true, true
@@ -383,16 +469,13 @@ func classifyRMTargets(rm fileEdit) (match string, broad, active bool) {
 }
 
 func broadRemoveItem(words []shellwords.Word) (string, bool) {
-	return broadProviderRemoval(bindProviderEdit("remove-item", words[1:]))
-}
-
-func broadProviderRemoval(edit fileEdit) (string, bool) {
-	for i, word := range edit.targets {
-		if edit.literalPath && i == 0 && strings.ContainsAny(word.Text, "*?[]") {
+	removal := parsePowerShellRemoval(words)
+	for _, target := range removal.targets {
+		if target.literalPath && strings.ContainsAny(target.word.Text, "*?[]") {
 			continue
 		}
-		if isLiteralRemovalRoot(word) || edit.recursive && isBroadTarget(word) {
-			return "Remove-Item " + word.Raw, true
+		if isLiteralRemovalRoot(target.word) || removal.recursive && isBroadTarget(target.word) {
+			return "Remove-Item " + target.word.Raw, true
 		}
 	}
 	return "", false
