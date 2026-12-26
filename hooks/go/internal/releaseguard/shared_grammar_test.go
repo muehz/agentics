@@ -86,16 +86,88 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
 			},
 			{
-				command: `kubectl --help get --unknown secret/api -o yaml`,
+				command: `kubectl --help --unknown get secret/api -o yaml`,
 				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
 			},
 			{
-				command: `kubectl --help describe --unknown`,
+				command: `kubectl --help --unknown describe`,
 				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
 			},
 			{
-				command: `helm --help list --unknown`,
+				command: `kubectl --help -f prod.yaml diff`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help=false describe deployment api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl -h=false describe deployment api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option -h=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help set --unknown resources deployment/api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help rollout --unknown status deployment/api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help set $SUB deployment/api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help rollout $SUB deployment/api`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help set env deployment/api --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help rollout undo deployment/api --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl set --help env deployment/api --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl set --help env deployment/api --help=false`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help $VERB -f prod.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help --unknown list`,
 				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help --unknown template app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help --values values.yaml template app ./chart`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help=false template app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm -h=false template app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option -h=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help $VERB app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --namespace $NS --help template app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm --namespace is missing its literal value)`,
 			},
 			{
 				command: `helm --help upgrade app ./chart --unknown`,
@@ -116,6 +188,14 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			{
 				command: `xargs kubectl --help apply -f example.yaml`,
 				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `xargs kubectl --help describe deployment api -l app=web`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `xargs helm --help template app ./chart --values values.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
 			},
 		} {
 			t.Run(tc.command, func(t *testing.T) {
@@ -258,10 +338,22 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			`kubectl --help get secret/api -o yaml`,
 			`kubectl --help config view --raw`,
 			`kubectl config --help view --raw`,
+			`kubectl --help config get-contexts --no-headers`,
+			`kubectl --help describe deployment api -l app=web`,
+			`kubectl --help -nprod describe deployment api -lapp=web`,
+			`kubectl -h diff -f prod.yaml`,
+			`kubectl --help rollout status deployment/api --timeout 30s`,
+			`kubectl rollout --help status deployment/api --timeout 30s`,
+			`kubectl --help set resources deployment/api --limits=cpu=200m`,
 			`helm --help`,
 			`helm --help upgrade app ./chart --values example.yaml`,
 			`helm -h upgrade app ./chart --values example.yaml`,
 			`helm --help install app ./chart --set foo=bar`,
+			`helm --help template app ./chart --values values.yaml`,
+			`helm -h template app ./chart -fvalues.yaml --show-only templates/deploy.yaml`,
+			`helm --help=true status app -o json`,
+			`helm --help list -A`,
+			`helm -nprod --help lint ./chart -f values.yaml`,
 		} {
 			t.Run(command, func(t *testing.T) {
 				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": command}))

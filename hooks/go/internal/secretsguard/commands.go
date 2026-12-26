@@ -68,14 +68,14 @@ func firstOperation(words []string, operations ...string) (string, int) {
 
 func helpProbe(executable string, words []shellwords.Word) bool {
 	if executable == "kubectl" {
-		rest, reason := leadingCommandScanWithHelp(words, 1, kubectlGlobalSecretSpec, true)
+		rest, _, _, reason := leadingCommandScanWithHelp(words, 1, kubectlGlobalSecretSpec, true)
 		spec := kubectlGlobalSecretSpec
 		if reason == "" && len(rest) > 0 {
 			switch {
 			case strings.EqualFold(rest[0].Text, "get"):
 				spec = kubectlGetSecretSpec
 			case strings.EqualFold(rest[0].Text, "config"):
-				nested, nestedReason := leadingCommandScanWithHelp(rest, 1, kubectlGlobalSecretSpec, true)
+				nested, _, _, nestedReason := leadingCommandScanWithHelp(rest, 1, kubectlGlobalSecretSpec, true)
 				if nestedReason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view") {
 					spec = kubectlConfigViewSecretSpec
 				}
@@ -84,7 +84,7 @@ func helpProbe(executable string, words []shellwords.Word) bool {
 		return standaloneHelpProbeScan(words, spec)
 	}
 	if executable == "helm" {
-		rest, reason := leadingCommandScanWithHelp(words, 1, helmGlobalSecretSpec, true)
+		rest, sawHelp, allLiteral, reason := leadingCommandScanWithHelp(words, 1, helmGlobalSecretSpec, true)
 		spec := helmGlobalSecretSpec
 		if reason == "" && len(rest) > 0 {
 			switch {
@@ -92,6 +92,14 @@ func helpProbe(executable string, words []shellwords.Word) bool {
 				spec = helmInstallSecretSpec
 			case strings.EqualFold(rest[0].Text, "upgrade"):
 				spec = helmUpgradeSecretSpec
+			default:
+				// Only helm install and upgrade are secret-reading verbs. When
+				// every pre-verb token is literal and a leading standalone help
+				// flag precedes a non-install/upgrade subcommand (before `--`),
+				// helm cannot execute install or upgrade.
+				if sawHelp && allLiteral {
+					return true
+				}
 			}
 		}
 		return standaloneHelpProbeScan(words, spec)
@@ -192,36 +200,44 @@ func isStandaloneHelpFlag(word argv.Word) bool {
 // option, a missing value-option operand, or a non-literal leading operand
 // appears before it.
 func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Word, string) {
-	return leadingCommandScanWithHelp(words, start, spec, false)
+	rest, _, _, reason := leadingCommandScanWithHelp(words, start, spec, false)
+	return rest, reason
 }
 
 // leadingCommandScanWithHelp behaves like leadingCommandScan and, when
 // allowHelp is true, skips standalone help flags so help probing can still
-// select the subcommand grammar when --help or -h precedes the verb.
-func leadingCommandScanWithHelp(words []argv.Word, start int, spec argv.Spec, allowHelp bool) ([]argv.Word, string) {
+// select the subcommand grammar when --help or -h precedes the verb. It also
+// reports whether a standalone help flag appeared before the verb and whether
+// every word before that verb was literal.
+func leadingCommandScanWithHelp(words []argv.Word, start int, spec argv.Spec, allowHelp bool) (rest []argv.Word, sawHelp, allLiteral bool, reason string) {
 	if start >= len(words) {
-		return nil, ""
+		return nil, false, true, ""
 	}
+	allLiteral = true
 	scan := spec.Scan(words[start:])
 	for _, arg := range scan.Args {
+		if !arg.Word.Literal {
+			allLiteral = false
+		}
 		switch {
 		case arg.Role == argv.RoleOperand:
 			if !arg.Word.Literal {
-				return nil, "non-literal option or operation"
+				return nil, false, false, "non-literal option or operation"
 			}
-			return words[start+arg.At:], ""
+			return words[start+arg.At:], sawHelp, allLiteral, ""
 		case arg.Role == argv.RoleEnd:
-			return words[start+arg.At+1:], ""
+			return words[start+arg.At+1:], false, allLiteral, ""
 		case arg.Role == argv.RoleUnknown:
 			if allowHelp && isStandaloneHelpFlag(arg.Word) {
+				sawHelp = true
 				continue
 			}
-			return nil, "unknown option before subcommand"
+			return nil, false, allLiteral, "unknown option before subcommand"
 		case scan.MissingValue(arg):
-			return nil, "missing value for option before subcommand"
+			return nil, false, allLiteral, "missing value for option before subcommand"
 		}
 	}
-	return nil, ""
+	return nil, false, allLiteral, ""
 }
 
 // noOptionGrammar has no rows, so it consumes no value and only marks the

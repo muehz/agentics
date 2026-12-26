@@ -752,13 +752,8 @@ var (
 )
 
 func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
-	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, kubectlGlobalGrammar) {
+	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, kubectlGlobalGrammar) || kubectlLeadingHelpAllows(invocation) {
 		return deployShape{}, false, nil
-	}
-	if invocation.Complete {
-		if helpSpec, ok := kubectlLeadingHelpSpec(invocation.Words); ok && hasHelpScan(invocation.Words[1:], true, invocation.Complete, helpSpec) {
-			return deployShape{}, false, nil
-		}
 	}
 	parts, reason := leadingCommandScan(invocation.Words, 1, kubectlGlobalGrammar)
 	if reason != "" {
@@ -806,13 +801,8 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 }
 
 func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
-	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, helmGlobalGrammar) {
+	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, helmGlobalGrammar) || helmLeadingHelpAllows(invocation) {
 		return deployShape{}, false, nil
-	}
-	if invocation.Complete {
-		if helpSpec, ok := helmLeadingHelpSpec(invocation.Words); ok && hasHelpScan(invocation.Words[1:], true, invocation.Complete, helpSpec) {
-			return deployShape{}, false, nil
-		}
 	}
 	parts, reason := leadingCommandScan(invocation.Words, 1, helmGlobalGrammar)
 	if reason != "" {
@@ -896,46 +886,52 @@ func leadingCommandPastHelpScan(words []shellwords.Word, start int, spec argv.Sp
 	return nil, false
 }
 
-// kubectlLeadingHelpSpec resolves the kubectl subcommand grammar when a
-// standalone help flag appears before the verb or nested subcommand.
-func kubectlLeadingHelpSpec(words []shellwords.Word) (argv.Spec, bool) {
-	parts, sawHelp := leadingCommandPastHelpScan(words, 1, kubectlGlobalGrammar)
+// kubectlLeadingHelpAllows reports whether a complete kubectl invocation with a
+// literal standalone help flag before its verb (or nested set/rollout verb) is
+// either a validated help request for a guarded deploy operation or a proven
+// non-deployment subcommand.
+func kubectlLeadingHelpAllows(invocation shellwords.Invocation) bool {
+	if !invocation.Complete {
+		return false
+	}
+	parts, sawHelp := leadingCommandPastHelpScan(invocation.Words, 1, kubectlGlobalGrammar)
 	if len(parts) == 0 {
-		return argv.Spec{}, false
+		return false
 	}
 	verb := strings.ToLower(parts[0].Text)
 	operation := verb
-	if verb == "set" || verb == "rollout" || verb == "config" {
+	if verb == "set" || verb == "rollout" {
 		nested, nestedSawHelp := leadingCommandPastHelpScan(parts, 1, kubectlGlobalGrammar)
 		sawHelp = sawHelp || nestedSawHelp
 		if len(nested) == 0 {
-			return argv.Spec{}, false
+			return false
 		}
 		operation += " " + strings.ToLower(nested[0].Text)
 	}
 	if !sawHelp {
-		return argv.Spec{}, false
+		return false
 	}
 	if specs, ok := kubectlSpecs[operation]; ok {
-		return specs.exact, true
+		return hasHelpScan(invocation.Words[1:], true, invocation.Complete, specs.exact)
 	}
-	if spec, ok := argv.KubectlSubcommandSpec(operation); ok {
-		return spec.With(argv.AttachedShort), true
-	}
-	return argv.Spec{}, false
+	return true
 }
 
-// helmLeadingHelpSpec resolves the helm subcommand grammar when a standalone
-// help flag appears before the verb.
-func helmLeadingHelpSpec(words []shellwords.Word) (argv.Spec, bool) {
-	parts, sawHelp := leadingCommandPastHelpScan(words, 1, helmGlobalGrammar)
+// helmLeadingHelpAllows reports whether a complete helm invocation with a
+// literal standalone help flag before its verb is either a validated help
+// request for a guarded deploy verb or a proven non-deployment subcommand.
+func helmLeadingHelpAllows(invocation shellwords.Invocation) bool {
+	if !invocation.Complete {
+		return false
+	}
+	parts, sawHelp := leadingCommandPastHelpScan(invocation.Words, 1, helmGlobalGrammar)
 	if !sawHelp || len(parts) == 0 {
-		return argv.Spec{}, false
+		return false
 	}
 	if specs, ok := helmSpecs[strings.ToLower(parts[0].Text)]; ok {
-		return specs.exact, true
+		return hasHelpScan(invocation.Words[1:], true, invocation.Complete, specs.exact)
 	}
-	return argv.Spec{}, false
+	return true
 }
 
 // hasHelpScan reports a complete line that asks for help before `--`: --help, `--help=true` in any case, or with
