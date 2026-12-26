@@ -356,7 +356,9 @@ func TestShortRefNamesAreGitsOwn(t *testing.T) {
 	}
 }
 
-func TestShortRefNameChecksLaterNamespaces(t *testing.T) {
+// "git symbolic-ref --short" keeps the short name when only a later namespace
+// holds it too, whatever core.warnAmbiguousRefs says, so the files settle it.
+func TestShortRefNameIgnoresLaterNamespaces(t *testing.T) {
 	repo := newRepo(t)
 	git(t, repo, "switch", "-q", "-c", "topic")
 	git(t, repo, "update-ref", "refs/remotes/topic", "HEAD")
@@ -365,27 +367,32 @@ func TestShortRefNameChecksLaterNamespaces(t *testing.T) {
 	if view.top() == "" {
 		t.Fatal("Git did not discover the test repository")
 	}
-	if view.shortensTo("refs/heads/", "topic") {
-		t.Fatal("a branch name colliding with a remote ref was accepted as unambiguous")
+	if !view.shortensTo("refs/heads/", "topic") {
+		t.Fatal("a later namespace made the branch name ambiguous, which it does not for Git")
 	}
-	wantGitAnswers(t, repo)
+	for _, value := range []string{"true", "false"} {
+		git(t, repo, "config", "core.warnAmbiguousRefs", value)
+		if got := wantGitAnswers(t, repo).branch; got != "topic" {
+			t.Fatalf("warnAmbiguousRefs=%s: Git names the branch %q", value, got)
+		}
+	}
 }
 
-func TestWarnAmbiguousRefsUsesGitWhenDisabled(t *testing.T) {
-	repo := newRepo(t)
-	git(t, repo, "switch", "-q", "-c", "topic")
-	git(t, repo, "update-ref", "refs/remotes/topic", "HEAD")
-	global := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(global, []byte("[core]\n\twarnAmbiguousRefs = false\n"), 0o600); err != nil {
-		t.Fatal(err)
+// A ref name outside the plain set in packed-refs must not send every other
+// lookup to Git.
+func TestPackedRefsWithOtherNamesStayReadable(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	body := "# pack-refs with: peeled fully-peeled sorted \n" +
+		sha + " refs/heads/main\n^" + sha + "\n" +
+		sha + " refs/remotes/origin/fix(ui),\u00fc\n"
+	if !validPackedRefs([]byte(body)) {
+		t.Fatalf("validPackedRefs(%q) = false", body)
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", global)
-
-	view := newRepoView(repo, os.Getenv)
-	if view.usesFilesRefs() {
-		t.Fatal("the native ref path ignored core.warnAmbiguousRefs=false")
+	for _, line := range []string{"garbage", sha + " heads/main", sha + " refs/heads/a b", "^" + sha} {
+		if validPackedRefs([]byte(line + "\n")) {
+			t.Errorf("validPackedRefs(%q) = true", line)
+		}
 	}
-	wantGitAnswers(t, repo)
 }
 
 // commitAt adds an empty commit with message to the branch checked out in repo.

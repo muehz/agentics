@@ -646,16 +646,11 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 			facts.plainDiscovery = facts.plainDiscovery && value == "false"
 		case "core.repositoryformatversion":
 			facts.plainDiscovery = facts.plainDiscovery && (value == "0" || value == "1")
-		case "core.warnambiguousrefs":
-			enabled, valid := gitBoolean(value)
-			if !valid || !enabled {
-				facts.plainDiscovery, facts.plainRefs = false, false
-			}
 		case "core.worktree", "safe.barerepository":
 			facts.plainDiscovery = false
 		case "extensions.partialclone":
 		case "extensions.preciousobjects":
-			if _, valid := gitBoolean(value); !valid {
+			if !gitBoolean(value) {
 				facts.plainDiscovery, facts.plainRefs, facts.mayHoldStorage = false, false, true
 			}
 		case "extensions.worktreeconfig":
@@ -676,14 +671,14 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 	return facts
 }
 
-func gitBoolean(value string) (enabled, valid bool) {
+// gitBoolean reports whether value is one of the plain spellings Git reads as a
+// boolean.
+func gitBoolean(value string) bool {
 	switch value {
-	case "true", "yes", "on", "1":
-		return true, true
-	case "false", "no", "off", "0":
-		return false, true
+	case "true", "yes", "on", "1", "false", "no", "off", "0":
+		return true
 	default:
-		return false, false
+		return false
 	}
 }
 
@@ -765,9 +760,11 @@ func configNameByte(c byte) bool {
 }
 
 // usesFilesRefs reports whether the repository uses Git's standard files ref
-// backend and SHA-1: no other format in the environment or effective config, no
+// backend and SHA-1: no other format in the environment or the configuration, no
 // reftable directory, and a HEAD that readHead reads, which the stub of the
-// reftable backend is not.
+// reftable backend is not. Only the repository's own configuration file can name
+// a format, not the files it includes, so this holds for a repository Git had to
+// discover too.
 func (v *repoView) usesFilesRefs() bool {
 	if v.filesBackendChecked {
 		return v.filesBackend
@@ -778,14 +775,6 @@ func (v *repoView) usesFilesRefs() bool {
 		return false
 	}
 	if !plainGitEnviron(os.Environ()) {
-		return false
-	}
-	gitBin, err := exec.LookPath("git")
-	if err != nil {
-		return false
-	}
-	safeDiscovery, _, ok := v.checkEnvConfigs(gitBin)
-	if !ok || !safeDiscovery {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
@@ -1039,25 +1028,22 @@ func (v *repoView) defaultRefFast() (ref string, ok bool) {
 // ref name.
 var refNamespaces = []string{"", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"}
 
-// shortensTo reports whether Git shortens the ref prefix+short to short: no
-// namespace it tries resolves that name too, and the ref itself is no symbolic
-// one, which Git would follow to another name first.
+// shortensTo reports whether "git symbolic-ref --short" shortens the ref
+// prefix+short to short: no namespace it tries before prefix holds that name
+// too, and the ref itself is no symbolic one, which Git would follow to another
+// name first. That command asks for no strict check, so a later namespace and
+// core.warnAmbiguousRefs change nothing.
 func (v *repoView) shortensTo(prefix, short string) bool {
-	validAtPrefix := false
 	for _, namespace := range refNamespaces {
 		_, state := v.readRef(namespace + short)
 		if namespace == prefix {
-			if state == refUnclear {
-				return false
-			}
-			validAtPrefix = true
-			continue
+			return state != refUnclear
 		}
 		if state != refAbsent {
 			return false
 		}
 	}
-	return validAtPrefix
+	return false
 }
 
 // refSHA returns the object ref, a short name such as "main" or "origin/main",
@@ -1134,8 +1120,9 @@ func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	return v.packed, v.packedOK
 }
 
-// validPackedRefs reports whether data is syntactically valid packed-refs
-// content for the subset this package relies on.
+// validPackedRefs reports whether every line of data has a form of packed-refs
+// this package relies on. It checks no name further than that: Git reads a file
+// holding names that are not plain, and no lookup here asks for one.
 func validPackedRefs(data []byte) bool {
 	if len(data) == 0 {
 		return true
@@ -1162,14 +1149,15 @@ func validPackedRefs(data []byte) bool {
 				return false
 			}
 			name := string(line[41:])
-			if !strings.HasPrefix(name, "refs/") || !plainRefName(strings.TrimPrefix(name, "refs/")) {
+			if !strings.HasPrefix(name, "refs/") || strings.ContainsAny(name, " \t\x00") {
 				return false
 			}
 			if _, duplicate := seen[name]; duplicate {
 				return false
 			}
 			seen[name] = struct{}{}
-			peelable = strings.HasPrefix(name, "refs/tags/")
+			// Git peels any ref that points at a tag object, wherever it lies.
+			peelable = true
 		}
 	}
 	return true
