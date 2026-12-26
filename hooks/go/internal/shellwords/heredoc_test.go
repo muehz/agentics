@@ -245,3 +245,137 @@ func TestHeredocExtentsAreLinear(t *testing.T) {
 		}
 	})
 }
+
+func TestHeredocArithmeticControls(t *testing.T) {
+	rmCmd := "rm -" + "rf /"
+
+	t.Run("nested command substitution inside arithmetic keeps heredoc", func(t *testing.T) {
+		cmd := "echo $(( $(cat <<EOF\n1\nEOF\n) + 1 ))"
+		scan := ScanHeredocs(cmd)
+		if len(scan.Extents) != 1 || scan.Extents[0].Delimiter != "EOF" || !scan.Extents[0].Terminated {
+			t.Fatalf("Extents = %+v, want 1 terminated EOF heredoc", scan.Extents)
+		}
+		if !scan.Complete || scan.Reliable || !scan.BoundaryProvable {
+			t.Fatalf("flags = (Complete=%v, Reliable=%v, BoundaryProvable=%v), want (true, false, true)",
+				scan.Complete, scan.Reliable, scan.BoundaryProvable)
+		}
+	})
+
+	t.Run("multiline double-paren wrapping heredoc does not hide command", func(t *testing.T) {
+		cmd := "(( (cat <<EOF\n" + rmCmd + "\nEOF\n) ))"
+		if got := stripHeredocBodies(cmd); got != cmd {
+			t.Errorf("stripHeredocBodies changed command to %q", got)
+		}
+		foundRM := false
+		for _, inv := range Parse(cmd, POSIX).Invocations {
+			if len(inv.Words) > 0 && inv.Words[0].Text == "rm" {
+				foundRM = true
+			}
+		}
+		if !foundRM {
+			t.Errorf("Parse(%q) hid rm invocation: %+v", cmd, Parse(cmd, POSIX).Invocations)
+		}
+	})
+
+	t.Run("command substitution heredoc contract preserved", func(t *testing.T) {
+		cmd := "echo $(cat <<EOF\n" + rmCmd + "\nEOF\n)"
+		scan := ScanHeredocs(cmd)
+		if len(scan.Extents) != 1 || scan.Extents[0].Delimiter != "EOF" || !scan.Extents[0].Terminated {
+			t.Fatalf("Extents = %+v, want 1 terminated EOF heredoc", scan.Extents)
+		}
+		if !scan.Complete || scan.Reliable || !scan.BoundaryProvable {
+			t.Fatalf("flags = (Complete=%v, Reliable=%v, BoundaryProvable=%v), want (true, false, true)",
+				scan.Complete, scan.Reliable, scan.BoundaryProvable)
+		}
+	})
+
+	t.Run("heredoc after standalone arithmetic on same line", func(t *testing.T) {
+		cmd := "((a<<b)); cat <<'EOF'\nhi\nEOF\n"
+		scan := ScanHeredocs(cmd)
+		if len(scan.Extents) != 1 || scan.Extents[0].Delimiter != "EOF" || !scan.Extents[0].Quoted || !scan.Extents[0].Terminated {
+			t.Fatalf("Extents = %+v, want 1 terminated quoted EOF heredoc", scan.Extents)
+		}
+		if !scan.Complete || scan.Reliable || !scan.BoundaryProvable {
+			t.Fatalf("flags = (Complete=%v, Reliable=%v, BoundaryProvable=%v), want (true, false, true)",
+				scan.Complete, scan.Reliable, scan.BoundaryProvable)
+		}
+	})
+}
+
+func TestHeredocWithMultilineArithmeticDoesNotPanic(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		command         string
+		wantExtents     int
+		wantTrueStart   int
+		wantTrailingExe string
+	}{
+		{
+			name:        "heredoc semicolon multiline add",
+			command:     "cat <<A; ((1+\n2))\nA\n",
+			wantExtents: 1,
+		},
+		{
+			name:            "heredoc and multiline shift",
+			command:         "cat <<'A' && (( 1 <<\n2 ))\nx\nA\necho hi\n",
+			wantExtents:     1,
+			wantTrueStart:   4,
+			wantTrailingExe: "echo",
+		},
+		{
+			name:        "heredoc semicolon multiline for",
+			command:     "cat <<'A'; for ((i=1;\ni<2;i++)); do :; done\nx\nA\n",
+			wantExtents: 1,
+		},
+		{
+			name:            "heredoc and multiline dollar arith",
+			command:         "cat <<'A' && echo $((1+\n2))\nx\nA\n:",
+			wantExtents:     1,
+			wantTrueStart:   4,
+			wantTrailingExe: ":",
+		},
+		{
+			name:          "heredoc and unclosed double paren before second heredoc",
+			command:       "cat <<'A' && (( 1 +\nx\nA\ncat <<'B'\ny\nB\n",
+			wantExtents:   2,
+			wantTrueStart: 3,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scan := ScanHeredocs(tc.command)
+			if scan.Reliable || scan.BoundaryProvable {
+				t.Errorf("ScanHeredocs flags = (Reliable=%v, BoundaryProvable=%v), want (false, false)",
+					scan.Reliable, scan.BoundaryProvable)
+			}
+			if len(scan.Extents) != tc.wantExtents {
+				t.Errorf("ScanHeredocs extents = %+v, want %d extents", scan.Extents, tc.wantExtents)
+			}
+			if view := QuotedHeredocView(tc.command); view.Reliable || view.Text != tc.command {
+				t.Errorf("QuotedHeredocView = %+v, want Reliable=false unchanged text", view)
+			}
+			starts := LineStarts(tc.command)
+			if len(starts) != strings.Count(tc.command, "\n")+1 {
+				t.Errorf("LineStarts len = %d, want %d", len(starts), strings.Count(tc.command, "\n")+1)
+			}
+			if tc.wantTrueStart > 0 && (len(starts) <= tc.wantTrueStart || !starts[tc.wantTrueStart]) {
+				t.Errorf("LineStarts(%q) = %v, want line %d true", tc.command, starts, tc.wantTrueStart)
+			}
+			if got := stripHeredocBodies(tc.command); got != tc.command {
+				t.Errorf("stripHeredocBodies changed command to %q", got)
+			}
+			invocations := Parse(tc.command, POSIX).Invocations
+			if tc.wantTrailingExe != "" {
+				found := false
+				for _, inv := range invocations {
+					if len(inv.Words) > 0 && inv.Words[0].Text == tc.wantTrailingExe {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("Parse(%q) hid trailing %s: %+v", tc.command, tc.wantTrailingExe, invocations)
+				}
+			}
+			_ = newScriptLines(tc.command)
+		})
+	}
+}
