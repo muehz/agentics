@@ -46,7 +46,7 @@ func TestPrReadyUndoConvertsToDraft(t *testing.T) {
 		// finds a truthy occurrence: pflag's last-wins semantics mean these
 		// commands actually publish the pull request, and conflicting safety
 		// flags do not grant exceptions
-		// (hooks/README.md, Command-guardian overview).
+		// (hooks/REFERENCE.md, Command-guardian overview).
 		{ready + " --undo --undo=false", "deny"},
 		{ready + " --undo=false --undo", "deny"},
 		{ready + " --undo --undo=maybe", "deny"},

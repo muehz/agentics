@@ -382,7 +382,9 @@ for (const helperExits of [false, true]) {
             env: {},
             stdout: { file: 1 },
             stderr: { file: 2 },
-            timeoutMs: 5,
+            // The launch rejects at the launcher identity check, which needs a
+            // spawned launcher, so the startup deadline must not expire first.
+            timeoutMs: 5000,
             cleanupTimeoutMs: 80,
           },
           { stdout: 1, stderr: 2 },
