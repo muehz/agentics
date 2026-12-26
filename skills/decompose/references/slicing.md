@@ -125,4 +125,5 @@ When slicing is part of an already-authorized decompose run, do these steps:
 1. Continue in the same `plan.md`.
 2. Write the tasks under their slices.
 
-Do not make one plan or one decompose invocation per slice.
+Do not make one plan or one decompose invocation per slice. When the user asks for separate plans, say in one line that
+the slices share one `plan.md`, and write that.

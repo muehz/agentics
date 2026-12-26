@@ -202,8 +202,8 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 
 ## Step 4b: Challenge resolutions, blockers, and unattended
 
-- **Reuse.** Reuse a prior challenge only with its scope and resolutions available. Challenge changed scope separately
-  from the Step 5 plan review.
+- **Reuse.** Reuse a challenge from an earlier run only with its scope and resolutions available. Challenge changed
+  scope separately from the Step 5 plan review.
 - **Who runs it.** This run does, in the reply that writes the plan. A session without tools or subagents applies the
   challenge skill's questions to its own draft. An open resize offer or lookup never postpones the pass.
 - **First decline.** Name the cost once and show no challenge questions. When the next reply still declines the
@@ -247,12 +247,14 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
   row per return from these values.
 - **Self-read fallback.** When dispatch is unavailable or refused, follow the
   [fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). A session that can only
-  reply has no dispatch, so it takes this fallback in the same reply. Open the
+  reply first shows the dispatch as proposed, with the
+  [planned total](../../routing/references/surface-dispatch.md#concurrency-and-overlap), model and effort, and the
+  reviewer prompt with every slot filled. It then takes this fallback in the same reply. Open the
   [reviewer prompt](plan-document-reviewer-prompt.md) and read the finished plan against its criteria yourself in one
   pass. Report the findings, tally and verdict. Include `self-read (not independent)` and the reason in
   `**Plan review:**` and the approval question. Use `by=self` in the review row. Tell the user at approval that
-  `execute` will review every task at Stage 1. Set every task's `**Packet review:**` to
-  `yes — plan review was a self-read`. A self-read spends no independent run.
+  `execute` will review every task at Stage 1. After a self-read, and only then, set every task's `**Packet review:**`
+  to `yes — plan review was a self-read`. A self-read spends no independent run.
 - **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
   different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
   Give it its own review at the next `rev`, round 1. Keep all earlier rows.
@@ -266,8 +268,8 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
   returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
   required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
-  identify the gap. A verdict the conversation reports for this plan version is that record. Never infer a verdict or
-  repeat a review just because the session changed.
+  identify the gap. A verdict the conversation reports from this run is that record. Never infer a verdict or repeat a
+  review just because the session changed.
 - **Corrections.** Fix Critical and Important findings, recheck affected checklist rows, dependencies, parallel groups,
   proportionality and the artifact validator, then check
   [each finding and final coverage](coverage-check.md#review-corrections). Corrections, and other edits within the same
