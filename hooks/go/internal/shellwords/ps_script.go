@@ -4173,6 +4173,8 @@ func (p *psParser) parseCommandStage(callKind psCallKind, parent int, before Sep
 			break
 		}
 		if isStopParsingToken(argWord) {
+			// Keep the marker so a prefix cannot be mistaken for a complete binding.
+			words = append(words, argWord)
 			p.noteOpaque(psOpaqueUnsupportedSyntax, p.line)
 			p.consumeToStatementEnd()
 			break
@@ -5430,19 +5432,12 @@ func (p *psParser) checkCommandProviderDrives(words []Word, rawCmd string, modSt
 	if _, tracked := psProviderOptions[canon]; !tracked {
 		return
 	}
-	named, positional, ok := bindPSProviderOptions(canon, words[1:])
-	if !ok {
-		p.noteScriptInvocationOpaque(psOpaqueDynamicCall, line, invIdx)
+	binding := BindPSProviderOptions(canon, words[1:])
+	if binding.Unknown {
+		// Script write proof refuses unresolved provider targets with the write-specific rule.
 		return
 	}
-
-	takePositional := func(w Word) Word {
-		if w.Raw == "" && len(positional) > 0 {
-			w = positional[0]
-			positional = positional[1:]
-		}
-		return w
-	}
+	named := binding.Named
 	noteTarget := func(target, value Word, hasValue bool) {
 		kind := p.recordDriveTargetMutation(target, value, hasValue, line)
 		p.noteScriptInvocationOpaque(kind, line, invIdx)
@@ -5453,19 +5448,11 @@ func (p *psParser) checkCommandProviderDrives(words []Word, rawCmd string, modSt
 		resolved = resolved && ok
 		return targets
 	}
-	path := named["literalpath"]
-	if path.Raw == "" {
-		path = named["path"]
+	if canon == "tee-object" && named["variable"].Raw != "" {
+		return
 	}
-	if canon == "out-file" || canon == "tee-object" {
-		if path.Raw == "" {
-			path = named["filepath"]
-		}
-		if canon == "tee-object" && named["variable"].Raw != "" {
-			return
-		}
-	}
-	targets := inspectTargets(takePositional(path))
+	path, _ := binding.Slot("path", 0)
+	targets := inspectTargets(path)
 	switch canon {
 	case "copy-item", "move-item":
 		if canon == "move-item" {
@@ -5473,11 +5460,12 @@ func (p *psParser) checkCommandProviderDrives(words []Word, rawCmd string, modSt
 				noteTarget(source, Word{}, false)
 			}
 		}
-		for _, dest := range inspectTargets(takePositional(named["destination"])) {
+		destination, _ := binding.Slot("destination", 1)
+		for _, dest := range inspectTargets(destination) {
 			noteTarget(dest, Word{}, false)
 		}
 	case "rename-item":
-		newName := takePositional(named["newname"])
+		newName, _ := binding.Slot("newname", 1)
 		for _, source := range targets {
 			noteTarget(source, Word{}, false)
 			if newName.Raw == "" {
@@ -5492,7 +5480,7 @@ func (p *psParser) checkCommandProviderDrives(words []Word, rawCmd string, modSt
 	default:
 		value := named["value"]
 		if canon == "set-item" || canon == "set-content" || canon == "add-content" {
-			value = takePositional(value)
+			value, _ = binding.Slot("value", 1)
 		}
 		name := named["name"]
 		for _, target := range targets {
@@ -5608,12 +5596,6 @@ var psProviderOptionAliases = map[string]string{
 	"ob": "outbuffer", "pv": "pipelinevariable", "wi": "whatif", "cf": "confirm",
 }
 
-var powershellSwitches = map[string]bool{
-	"force": true, "nonewline": true, "whatif": true, "confirm": true,
-	"passthru": true, "append": true, "noclobber": true, "recurse": true, "container": true,
-	"verbose": true, "debug": true, "asbytestream": true,
-}
-
 var psProviderOptionLists = buildPSOptionLists(psProviderOptions)
 
 func buildPSOptionLists(table map[string]string) map[string][]string {
@@ -5628,22 +5610,96 @@ func buildPSOptionLists(table map[string]string) map[string][]string {
 	return out
 }
 
-func bindPSProviderOptions(canon string, args []Word) (named map[string]Word, positional []Word, ok bool) {
+// PSProviderBinding keeps canonical parameter names separate from positional
+// arguments. Unknown invalidates the binding, including any preview exemption.
+type PSProviderBinding struct {
+	Named                                 map[string]Word
+	Positional                            []Word
+	Unknown, WhatIf, Recurse, LiteralPath bool
+}
+
+// Slot returns a named parameter or its positional fallback. Position zero
+// denotes the path and position one the destination, new name or value.
+func (b PSProviderBinding) Slot(name string, position int) (Word, bool) {
+	if name == "path" {
+		for _, key := range []string{"literalpath", "filepath"} {
+			if w, ok := b.Named[key]; ok {
+				return w, true
+			}
+		}
+	}
+	if w, ok := b.Named[name]; ok {
+		return w, true
+	}
+	if position > 0 {
+		for _, key := range []string{"path", "literalpath", "filepath"} {
+			if _, ok := b.Named[key]; ok {
+				position--
+				break
+			}
+		}
+	}
+	if position < 0 || position >= len(b.Positional) {
+		return Word{}, false
+	}
+	return b.Positional[position], true
+}
+
+// BindPSProviderOptions binds provider arguments excluding the command name.
+// Dynamic arguments retain their original positions and literal metadata.
+func BindPSProviderOptions(canon string, args []Word) PSProviderBinding {
+	canon = asciiLower(canon)
+	if alias := psCanonicalAliases[canon]; alias != "" {
+		canon = alias
+	}
 	opts := psProviderOptionLists[canon]
 	if opts == nil {
-		opts = psProviderCommonOptions
+		return PSProviderBinding{Unknown: true}
 	}
 	return bindPSOptionsList(canon, args, opts, nil)
 }
 
-// bindPSOptionsList keeps named values, switches and positional words separate.
-// Each caller supplies the pre-split vocabulary for the command it is inspecting.
-func bindPSOptionsList(canon string, args []Word, options []string, extraSwitches map[string]bool) (named map[string]Word, positional []Word, ok bool) {
-	named = make(map[string]Word)
+func psBindingRaw(w Word) string {
+	if w.Raw != "" {
+		return w.Raw
+	}
+	return w.Text
+}
+
+func psBindingFlag(w Word) bool {
+	raw := psBindingRaw(w)
+	return (!w.Quoted || strings.Contains(raw, ":") && w.Raw != "") && isUnquotedFlagHead(raw)
+}
+
+func psUnbindable(w Word) bool {
+	raw := psBindingRaw(w)
+	return !w.Quoted && (normalizeLeadingDashes(raw) == "--%" || len(raw) > 1 && raw[0] == '@' && !strings.ContainsRune("({'\"", rune(raw[1])))
+}
+
+// Only names resolved against this cmdlet's vocabulary reach switch classification.
+func bindPSOptionsList(canon string, args []Word, options []string, extraSwitches map[string]bool) PSProviderBinding {
+	b := PSProviderBinding{Named: make(map[string]Word)}
+	bad := PSProviderBinding{Unknown: true}
+	var switches map[string]bool
 	for i := 0; i < len(args); i++ {
 		w := args[i]
-		if !isUnquotedFlagHead(w.Raw) {
-			positional = append(positional, w)
+		if psUnbindable(w) {
+			return bad
+		}
+		if !w.Quoted && w.Text == "--" {
+			for _, operand := range args[i+1:] {
+				if psUnbindable(operand) {
+					return bad
+				}
+			}
+			b.Positional = append(b.Positional, args[i+1:]...)
+			break
+		}
+		if !psBindingFlag(w) {
+			if !w.Quoted && !w.Literal && strings.HasPrefix(normalizeLeadingDashes(psBindingRaw(w)), "-") {
+				return bad
+			}
+			b.Positional = append(b.Positional, w)
 			continue
 		}
 		head, value, inline := strings.Cut(normalizeLeadingDashes(w.Text), ":")
@@ -5677,30 +5733,60 @@ func bindPSOptionsList(canon string, args []Word, options []string, extraSwitche
 			}
 		}
 		if name == "" || name == "-" {
-			return nil, nil, false
+			return bad
 		}
-		if powershellSwitches[name] || extraSwitches[name] {
+		isSwitch := extraSwitches[name]
+		switch name {
+		case "verbose", "debug", "whatif", "confirm", "force", "nonewline", "passthru", "append", "noclobber", "recurse", "container", "asbytestream":
+			isSwitch = true
+		}
+		if isSwitch {
+			if switches == nil {
+				switches = make(map[string]bool)
+			}
+			if switches[name] {
+				return bad
+			}
+			switches[name] = true
+			_, raw, _ := strings.Cut(psBindingRaw(w), ":")
+			if inline && raw == "" {
+				return bad
+			}
+			switch name {
+			case "whatif":
+				b.WhatIf = !inline || strings.EqualFold(raw, "$true")
+			case "recurse":
+				b.Recurse = !inline || !strings.EqualFold(raw, "$false")
+			}
 			continue
 		}
 		if inline {
-			_, raw, _ := strings.Cut(w.Raw, ":")
+			_, raw, _ := strings.Cut(psBindingRaw(w), ":")
 			if raw == "" {
-				return nil, nil, false
+				return bad
 			}
-			w = Word{Text: value, Raw: raw, Literal: w.Literal, Substituted: w.Substituted}
+			w.Text, w.Raw = value, raw
 		} else {
 			i++
-			if i >= len(args) || isUnquotedFlagHead(args[i].Raw) {
-				return nil, nil, false
+			if i >= len(args) || psBindingFlag(args[i]) || psUnbindable(args[i]) || !args[i].Quoted && args[i].Text == "--" {
+				return bad
 			}
 			w = args[i]
 		}
-		if _, duplicate := named[name]; duplicate {
-			return nil, nil, false
+		if _, dup := b.Named[name]; dup {
+			return bad
 		}
-		named[name] = w
+		if name == "path" || name == "literalpath" || name == "filepath" {
+			for _, key := range []string{"path", "literalpath", "filepath"} {
+				if _, dup := b.Named[key]; dup {
+					return bad
+				}
+			}
+			b.LiteralPath = name == "literalpath"
+		}
+		b.Named[name] = w
 	}
-	return named, positional, true
+	return b
 }
 
 // PowerShellReadPathWords returns the candidate paths within a cmdlet argument

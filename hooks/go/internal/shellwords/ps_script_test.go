@@ -1019,3 +1019,50 @@ func TestPSCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestBindPSProviderOptions(t *testing.T) {
+	bind := func(cmd, args string) PSProviderBinding {
+		t.Helper()
+		res := parsePowerShell(t.Context(), cmd+" "+args, psModeTyped, nil, nil)
+		if len(res.Invocations) != 1 {
+			t.Fatalf("%s %s: expected one invocation", cmd, args)
+		}
+		return BindPSProviderOptions(cmd, res.Invocations[0].Words[1:])
+	}
+	for _, tc := range []struct {
+		cmd, args, path, second       string
+		literalPath, preview, recurse bool
+	}{
+		{"Copy-Item", "–lp:src —Dest dst ―vb -wi -cf -r", "src", "dst", true, true, true},
+		{"Copy-Item", "-PSPath 'a b' -Recurse:$false -WhatIf:$false $dst", "a b", "$dst", true, false, false},
+		{"move", "$src $dst", "$src", "$dst", false, false, false},
+		{"Set-Content", "-Path notes.txt -WhatIf:$true report.ps1", "notes.txt", "report.ps1", false, true, false},
+		{"Set-Content", "'-Force' '-Path'", "-Force", "-Path", false, false, false},
+		{"Set-Content", "-- -WhatIf -Path", "-WhatIf", "-Path", false, false, false},
+		{"Set-Content", "-AsByteStream -WhatIf:$state $log x", "$log", "x", false, false, false},
+		{"New-Item", "-Type File -Target test example", "example", "test", false, false, false},
+		{"Out-File", "-Path file -Append", "file", "", false, false, false},
+		{"Remove-Item", "-re -lp:'quoted path'", "quoted path", "", true, false, true},
+	} {
+		b := bind(tc.cmd, tc.args)
+		path, ok := b.Slot("path", 0)
+		second := "value"
+		if tc.cmd == "Copy-Item" || tc.cmd == "move" {
+			second = "destination"
+		}
+		value, has := b.Slot(second, 1)
+		if b.Unknown || !ok || path.Text != tc.path || has != (tc.second != "") || value.Text != tc.second || b.LiteralPath != tc.literalPath || b.WhatIf != tc.preview || b.Recurse != tc.recurse || path.Literal == strings.HasPrefix(tc.path, "$") || has && value.Literal == strings.HasPrefix(tc.second, "$") {
+			t.Errorf("%s %s: path=%+v second=%+v binding=%+v", tc.cmd, tc.args, path, value, b)
+		}
+	}
+	for _, tc := range []struct{ cmd, args string }{
+		{"Set-Content", "-WhatIf --% file"}, {"Set-Content", "@args"}, {"Set-Content", "-Exclude -WhatIf"},
+		{"Move-Item", "-Recurse src dst"}, {"Rename-Item", "-r src dst"}, {"Set-Content", "-re path x"},
+		{"Out-File", "-Recurse file"}, {"Tee-Object", "-Force file"}, {"Copy-Item", "-p value"},
+		{"Copy-Item", "-Path a -lp b"}, {"Set-Content", "-wi -Unknown x"},
+	} {
+		if b := bind(tc.cmd, tc.args); !b.Unknown || b.WhatIf {
+			t.Errorf("%s %s: expected unknown without preview, got %+v", tc.cmd, tc.args, b)
+		}
+	}
+}

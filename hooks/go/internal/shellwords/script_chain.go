@@ -260,11 +260,11 @@ func readOnlyPowerShellSort(args []Word) bool {
 			return false
 		}
 	}
-	named, _, ok := bindPSOptionsList("sort-object", args, psSortOptionList, psSortSwitches)
-	if !ok {
+	binding := bindPSOptionsList("sort-object", args, psSortOptionList, psSortSwitches)
+	if binding.Unknown {
 		return false
 	}
-	for name := range named {
+	for name := range binding.Named {
 		if !psSortValueNames[name] {
 			return false
 		}
@@ -424,8 +424,10 @@ func gitWritesTree(args []Word, dialect Dialect) bool {
 		return !gitReadRefs(g.Verb.Text, g.Args, dialect)
 	case "config":
 		return !gitReadConfig(g.Args, dialect)
-	case "restore", "rm":
-		return !gitIndexOnly(g.Verb.Text, g.Args, dialect)
+	case "rm":
+		return !gitRMCached(argv.ReadGitRMDest(g.Args), g.Args, dialect)
+	case "restore":
+		return !gitRestoreIndexOnly(g.Args, dialect)
 	}
 	return true
 }
@@ -556,15 +558,32 @@ func gitGlobalExpands(g argv.Git, dialect Dialect, requireFixedArgv bool) bool {
 	return false
 }
 
-// curlNamesFromURL reports a curl invocation that saves under a name taken from the URL or the response: -O,
-// --remote-name, --remote-name-all.
+// Remote names remain unsafe in pipelines even when their URL basename
+// is known. A standalone download can instead compare that basename.
 func curlNamesFromURL(args []Word) bool {
-	for _, a := range args {
-		if a.Literal && (a.Text == "--remote-name" || a.Text == "--remote-name-all") {
-			return true
+	if argv.ReadCurlWrites(args).UnnamedWrite {
+		return true
+	}
+	var remote, all bool
+	for _, arg := range argv.CurlSpec().Scan(args).Args {
+		if arg.Role != argv.RoleOption && arg.Role != argv.RoleUnknown {
+			continue
+		}
+		if strings.Contains(arg.Letters, "O") {
+			remote = true
+		}
+		switch arg.Name {
+		case "-O", "--remote-name":
+			remote = true
+		case "--remote-name-all":
+			all = true
+		case "--no-remote-name":
+			remote = false
+		case "--no-remote-name-all":
+			all = false
 		}
 	}
-	return hasShortFlag(args, 'O')
+	return remote || all
 }
 
 // writesUnnamedFiles reports a writer whose words do not list the files it may write: one that applies a patch, runs
@@ -1197,59 +1216,37 @@ func directoryCopySource(text string) bool {
 	return strings.HasSuffix(text, "/") || strings.HasSuffix(text, "/.") || text == "." || text == ".."
 }
 
-// copyDestinations returns what a cp, mv, install, ln or rsync writes: the destination, and for a destination
-// directory the file each source becomes in it. -t names the directory and every operand is then a source. bulk holds
-// the destination directory when a source stands for many files, which may include an inspected script.
-func copyDestinations(args []Word) (files, bulk []Word) {
-	var dir *Word
-	rest := make([]Word, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a.Literal && a.Text == "-t" && i+1 < len(args):
-			i++
-			dir = &args[i]
-		case a.Literal && strings.HasPrefix(a.Text, "--target-directory="):
-			w := a
-			w.Text, w.Raw = strings.TrimPrefix(a.Text, "--target-directory="), ""
-			dir = &w
-		case a.Literal && a.Text == "--target-directory" && i+1 < len(args):
-			i++
-			dir = &args[i]
-		default:
-			rest = append(rest, a)
+// A destination may be a directory, in which case each source contributes
+// its basename. A bulk source can reach any inspected file in that directory.
+func copyDestinations(exe string, args []Word) (files, bulk []Word) {
+	var dest Word
+	var sources []Word
+	if exe == "rsync" {
+		operands := operandWords(args)
+		if len(operands) < 2 {
+			return nil, nil
 		}
+		dest, sources = operands[len(operands)-1], operands[:len(operands)-1]
+	} else {
+		copy := argv.ReadCopyDest(exe, args)
+		if !copy.HasDestination {
+			return nil, nil
+		}
+		dest, sources = copy.Destination, copy.Sources
 	}
-	operands := operandWords(rest)
-	var dest *Word
-	sources := operands
-	if dir != nil {
-		dest = dir
-	} else if len(operands) >= 2 {
-		dest = &operands[len(operands)-1]
-		sources = operands[:len(operands)-1]
-	}
-	if dest == nil {
-		return nil, nil
-	}
-	files = []Word{*dest}
+	files = []Word{dest}
 	for _, s := range sources {
-		if dest.Literal && s.Literal && s.Text != "" {
-			files = append(files, Word{Text: path.Join(dest.Text, path.Base(strings.ReplaceAll(s.Text, `\`, "/"))), Literal: true})
+		if s.Literal && s.Text != "" {
+			files = append(files, Word{Text: path.Join(dest.Text, path.Base(strings.ReplaceAll(s.Text, `\`, "/"))), Literal: dest.Literal})
 		}
 		if bulkSource(s) {
-			bulk = []Word{*dest}
+			bulk = []Word{dest}
 		}
 	}
 	return files, bulk
 }
 
-// optionValues returns the values given to an option: --long=value, --long value, -x value, -xvalue, and the letter
-// x at the end of or inside a short cluster such as -sSo.
-//
-// It is the script proof's own because of its output-letter test: it takes the output letter's value wherever the
-// letter stands in a cluster, so every file a download or archive command may write is listed, where a shared option
-// table that knows the other letters could read the cluster differently and drop a target.
+// optionValues reads wget output document options, including attached short values.
 func optionValues(args []Word, short byte, long string) []Word {
 	var out []Word
 	for i := 0; i < len(args); i++ {
@@ -1299,7 +1296,7 @@ func urlNames(args []Word) []Word {
 	return out
 }
 
-// inPlaceEdit reports sed, perl and awk invocations that rewrite their file operands.
+// inPlaceEdit reports perl and awk invocations that rewrite their file operands.
 func inPlaceEdit(exe string, args []Word) bool {
 	has := func(flags ...string) bool {
 		for _, a := range args {
@@ -1312,28 +1309,12 @@ func inPlaceEdit(exe string, args []Word) bool {
 		return false
 	}
 	switch exe {
-	case "sed":
-		return has("-i", "--in-place") || hasShortFlag(args, 'i')
 	case "perl":
 		return hasShortFlag(args, 'i')
 	case "awk", "gawk":
 		return has("-i")
 	}
 	return false
-}
-
-// extractsArchive reports a tar invocation that unpacks: an old-style first word holding x, a short cluster holding x,
-// or --extract or --get.
-func extractsArchive(args []Word) bool {
-	if len(args) > 0 && args[0].Literal && !strings.HasPrefix(args[0].Text, "-") && strings.Contains(args[0].Text, "x") {
-		return true
-	}
-	for _, a := range args {
-		if a.Literal && (a.Text == "--extract" || a.Text == "--get") {
-			return true
-		}
-	}
-	return hasShortFlag(args, 'x')
 }
 
 var dotWord = Word{Text: ".", Literal: true}
@@ -1363,11 +1344,11 @@ var psOutputSwitches = map[string]bool{
 
 var psOutputOptionLists = buildPSOptionLists(psOutputParameters)
 
-func bindPSOutput(exe string, args []Word) (map[string]Word, []Word, bool) {
+func bindPSOutput(exe string, args []Word) PSProviderBinding {
 	if opts, ok := psOutputOptionLists[exe]; ok {
 		return bindPSOptionsList(exe, args, opts, psOutputSwitches)
 	}
-	return bindPSProviderOptions(exe, args)
+	return BindPSProviderOptions(exe, args)
 }
 
 // A list is a single parser word. Re-read its elements before comparing paths so a literal
@@ -1395,68 +1376,29 @@ func psJoinTarget(dir, name Word) Word {
 }
 
 func psWriteTargets(ctx context.Context, exe string, args []Word) (files, dirs []Word) {
-	for _, a := range args {
-		if !a.Literal && strings.HasPrefix(normalizeLeadingDashes(a.Raw), "-") && !isUnquotedFlagHead(a.Raw) {
-			// The run-time parameter name decides which following word is its destination.
-			return nil, []Word{dotWord}
-		}
-	}
-	named, rest, ok := bindPSOutput(exe, args)
-	if !ok {
-		// Unresolved parameter binding leaves the output location unproven.
+	binding := bindPSOutput(exe, args)
+	if binding.Unknown {
 		return nil, []Word{dotWord}
 	}
-	firstPath := func(names ...string) Word {
-		for _, n := range names {
-			if a, ok := named[n]; ok {
-				return a
-			}
-		}
-		if len(rest) == 0 {
-			return Word{}
-		}
-		a := rest[0]
-		rest = rest[1:]
-		return a
-	}
+	named := binding.Named
+	firstPath, _ := binding.Slot("path", 0)
 	switch exe {
 	case "copy-item", "move-item":
-		dst, hasDest := named["destination"]
-		src, literalSources := named["literalpath"]
-		hasSrc := literalSources
-		if !literalSources {
-			src, hasSrc = named["path"]
-		}
-		if !hasDest && len(rest) > 0 {
-			if hasSrc {
-				dst, rest = rest[0], rest[1:]
-			} else if len(rest) >= 2 {
-				dst, rest = rest[len(rest)-1], rest[:len(rest)-1]
-			}
-		}
-		if dst == (Word{}) {
+		dst, hasDest := binding.Slot("destination", 1)
+		if !hasDest {
 			dst = dotWord
-		}
-		if hasSrc {
-			rest = append(slices.Clone(rest), src)
 		}
 		destinations, known := psTargetElements(ctx, []Word{dst})
 		if !known || len(destinations) != 1 {
 			return nil, []Word{dotWord}
 		}
-		sources, allKnown := psTargetElements(ctx, rest)
-		bulk := !allKnown || len(sources) > 1
-		for _, a := range args {
-			head, value, _ := strings.Cut(normalizeLeadingDashes(a.Raw), ":")
-			if isUnquotedFlagHead(a.Raw) && strings.HasPrefix("-recurse", strings.ToLower(head)) && !strings.EqualFold(value, "$false") {
-				bulk = true
-			}
-		}
+		sources, allKnown := psTargetElements(ctx, []Word{firstPath})
+		bulk := !allKnown || len(sources) > 1 || binding.Recurse
 		files = append(files, destinations...)
 		for _, src := range sources {
 			src.Text = strings.ReplaceAll(src.Text, `\`, "/")
-			bulk = bulk || directoryCopySource(src.Text) || !src.Literal || !literalSources && strings.ContainsAny(src.Text, "*?[")
-			if src.Literal && src.Text != "" {
+			bulk = bulk || directoryCopySource(src.Text) || !src.Literal || !binding.LiteralPath && strings.ContainsAny(src.Text, "*?[")
+			if destinations[0].Literal && src.Literal && src.Text != "" {
 				name := Word{Text: path.Base(src.Text), Literal: true}
 				files = append(files, psJoinTarget(destinations[0], name))
 			}
@@ -1465,9 +1407,9 @@ func psWriteTargets(ctx context.Context, exe string, args []Word) (files, dirs [
 			dirs = append(dirs, destinations...)
 		}
 	case "set-content", "add-content", "clear-content", "set-item", "out-file", "tee-object", "export-csv", "export-clixml":
-		files = append(files, firstPath("literalpath", "filepath", "path"))
+		files = append(files, firstPath)
 	case "new-item":
-		parent := firstPath("path", "literalpath")
+		parent := firstPath
 		if name, hasName := named["name"]; hasName {
 			if parent.Text == "" {
 				parent = dotWord
@@ -1483,15 +1425,14 @@ func psWriteTargets(ctx context.Context, exe string, args []Word) (files, dirs [
 			files = append(files, parent)
 		}
 	case "rename-item":
-		src := firstPath("path", "literalpath")
-		files = append(files, src, firstPath("newname"))
+		newName, _ := binding.Slot("newname", 1)
+		files = append(files, firstPath, newName)
 	case "invoke-webrequest", "invoke-restmethod":
 		if out, ok := named["outfile"]; ok {
 			files = append(files, out)
 		}
 	case "expand-archive":
-		firstPath("path", "literalpath")
-		dst := firstPath("destinationpath")
+		dst, _ := binding.Slot("destinationpath", 1)
 		if dst == (Word{}) {
 			dst = dotWord
 		}
@@ -1503,6 +1444,16 @@ func psWriteTargets(ctx context.Context, exe string, args []Word) (files, dirs [
 		dirs = append(dirs, dotWord)
 	}
 	return files, dirs
+}
+
+func extractionDirs(extracts bool, dirs []Word) []Word {
+	if !extracts {
+		return nil
+	}
+	if len(dirs) == 0 {
+		return []Word{dotWord}
+	}
+	return dirs
 }
 
 // commandWriteTargets returns the words an invocation writes to through its arguments: files it names, and
@@ -1518,11 +1469,14 @@ func commandWriteTargets(ctx context.Context, inv *Invocation) (files, dirs []Wo
 		return psWriteTargets(ctx, exe, args)
 	}
 	switch exe {
-	case "tee", "truncate", "touch", "patch":
+	case "tee":
+		return argv.ReadTeeDest(args).Operands, nil
+	case "truncate":
+		return argv.ReadRMDest(exe, args).Operands, nil
+	case "touch", "patch":
 		return operandWords(args), nil
 	case "cp", "mv", "install", "rsync", "ln":
-		files, bulk := copyDestinations(args)
-		return files, bulk
+		return copyDestinations(exe, args)
 	case "dd":
 		for _, a := range args {
 			if rest, ok := strings.CutPrefix(a.Text, "of="); ok {
@@ -1533,49 +1487,30 @@ func commandWriteTargets(ctx context.Context, inv *Invocation) (files, dirs []Wo
 		}
 		return files, nil
 	case "curl":
-		files = optionValues(args, 'o', "--output")
-		for _, a := range args {
-			if a.Literal && (a.Text == "--remote-name" || a.Text == "--remote-name-all") {
-				return append(files, urlNames(args)...), nil
-			}
+		writes := argv.ReadCurlWrites(args)
+		if writes.UnnamedWrite && len(writes.Dirs) == 0 {
+			writes.Dirs = []Word{dotWord}
 		}
-		if hasShortFlag(args, 'O') {
-			files = append(files, urlNames(args)...)
-		}
-		return files, nil
+		return writes.Files, writes.Dirs
 	case "wget":
 		if files = optionValues(args, 'O', "--output-document"); len(files) > 0 {
 			return files, nil
 		}
 		return urlNames(args), nil
-	case "sed", "perl", "awk", "gawk":
+	case "sed":
+		if sed := argv.ReadSedDest(args); sed.InPlace {
+			return sed.Files, nil
+		}
+	case "perl", "awk", "gawk":
 		if inPlaceEdit(exe, args) {
 			return operandWords(args), nil
 		}
 	case "tar":
-		if extractsArchive(args) {
-			if dirs = optionValues(args, 'C', "--directory"); len(dirs) == 0 {
-				dirs = []Word{dotWord}
-			}
-		}
+		archive := argv.ReadTarDest(args)
+		return nil, extractionDirs(archive.Extracts, archive.Dirs)
 	case "unzip":
-		for _, a := range args {
-			if a.Literal && (a.Text == "-l" || a.Text == "-v" || a.Text == "-t" || a.Text == "-p" || a.Text == "-Z") {
-				return nil, nil
-			}
-		}
-		for i, a := range args {
-			if a.Literal && a.Text == "-d" && i+1 < len(args) {
-				dirs = append(dirs, args[i+1])
-			} else if a.Literal && strings.HasPrefix(a.Text, "-d") && len(a.Text) > 2 {
-				w := a
-				w.Text, w.Raw = a.Text[2:], ""
-				dirs = append(dirs, w)
-			}
-		}
-		if len(dirs) == 0 {
-			dirs = []Word{dotWord}
-		}
+		archive := argv.ReadUnzipDest(args)
+		return nil, extractionDirs(archive.Extracts, archive.Dirs)
 	case "git":
 		return gitWriteTargetsArgv(args, inv.Dialect)
 	}
@@ -1608,7 +1543,8 @@ func gitWriteTargetsArgv(args []Word, dialect Dialect) (files, dirs []Word) {
 	}
 	switch verb.Text {
 	case "checkout", "restore", "rm", "mv":
-		if g.State == argv.GitVerb && !gitGlobalExpands(g, dialect, true) && gitIndexOnly(verb.Text, g.Args, dialect) {
+		fixedGlobals := g.State == argv.GitVerb && !gitGlobalExpands(g, dialect, true)
+		if verb.Text == "restore" && fixedGlobals && gitRestoreIndexOnly(g.Args, dialect) {
 			return nil, nil
 		}
 		var after []Word
@@ -1618,7 +1554,15 @@ func gitWriteTargetsArgv(args []Word, dialect Dialect) (files, dirs []Word) {
 				break
 			}
 		}
-		files = operandWords(after)
+		if verb.Text == "rm" {
+			removal := argv.ReadGitRMDest(after)
+			if fixedGlobals && len(after) == len(g.Args) && gitRMCached(removal, after, dialect) {
+				return nil, nil
+			}
+			files = removal.Operands
+		} else {
+			files = operandWords(after)
+		}
 		for _, w := range files {
 			if w.Literal && (w.Text == "." || strings.HasSuffix(w.Text, "/")) {
 				dirs = append(dirs, w)
@@ -1678,8 +1622,24 @@ func writesInspected(ctx context.Context, in inspectedPaths, inv *Invocation) bo
 	return false
 }
 
-// gitIndexOnly reports a git command that changes only the index: restore --staged without --worktree, rm --cached.
-func gitIndexOnly(verb string, args []Word, dialect Dialect) bool {
+// An expansion before -- can change which arguments Git treats as flags.
+func gitRMCached(removal argv.GitRMDest, args []Word, dialect Dialect) bool {
+	if !removal.Cached || removal.Unknown {
+		return false
+	}
+	for _, a := range args {
+		if !fixedGitWord(a, dialect) {
+			return false
+		}
+		if a.Text == "--" {
+			break
+		}
+	}
+	return true
+}
+
+// Only restore --staged without --worktree leaves working files alone.
+func gitRestoreIndexOnly(args []Word, dialect Dialect) bool {
 	index := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -1693,17 +1653,14 @@ func gitIndexOnly(verb string, args []Word, dialect Dialect) bool {
 			continue
 		}
 		switch {
-		case verb == "restore" && (a.Text == "--staged" || a.Text == "-S"):
+		case a.Text == "--staged" || a.Text == "-S":
 			index = true
-		case verb == "restore" && (a.Text == "-s" || a.Text == "--source"):
+		case a.Text == "-s" || a.Text == "--source":
 			i++
 			if i == len(args) || !fixedGitWord(args[i], dialect) {
 				return false
 			}
-		case verb == "restore" && strings.HasPrefix(a.Text, "--source="):
-		case verb == "rm" && a.Text == "--cached":
-			index = true
-		case verb == "rm" && (a.Text == "--ignore-unmatch" || a.Text == "--quiet" || a.Text == "--force" || len(a.Text) > 1 && strings.Trim(a.Text[1:], "rfqn") == ""):
+		case strings.HasPrefix(a.Text, "--source="):
 		default:
 			return false
 		}
