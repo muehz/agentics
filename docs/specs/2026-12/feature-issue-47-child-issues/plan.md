@@ -172,6 +172,8 @@ flowchart TD
 
 ## Divergences
 
+- **2026-12-26, execute S3 stage-1, task-8 files** — added `hooks/go/internal/secretsguard/secretsguard_test.go`, which the packet did not name. Reason: `TestSecretsGrammarRows` (`secretsguard_test.go:938,949-950`) directly references `helmSecretGrammar`, `helmSecretOptionRows`, `kubectlSecretGrammar`, and `kubectlSecretOptionRows`, which `task-8` deletes when migrating to `internal/argv`.
+
 ## Documentation impact
 
 | Doc                         | Affected by | Change needed                                                                                                                                                                           |
