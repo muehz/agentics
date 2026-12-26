@@ -190,6 +190,7 @@ flowchart TD
 - **2026-12-26, execute task-14 files** — Include hooks/go/internal/commandguard/dispatch.go so the cached delete checks cover erase alongside del.
 - **2026-12-26, execute task-12 files** — Audit path for the Bash oracle change in 1303f7d0 is `hooks/go/internal/shellwords/script_set_oracle_test.go`.
 - **2026-12-26, execute task-14 files** — Audit path for the cached delete checks is `hooks/go/internal/commandguard/dispatch.go`.
+- **2026-12-26, execute task-14 files** — Expose the shared provider path-list reader in `hooks/go/internal/shellwords/script_chain.go` so settings and hook checks inspect every move source.
 
 ## Documentation impact
 
