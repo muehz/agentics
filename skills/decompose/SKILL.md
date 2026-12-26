@@ -111,10 +111,12 @@ Track the selected path's [workflow steps](../routing/references/contracts/workf
 
 Classes follow [gates.md](../routing/references/contracts/gates.md).
 
-**Process gate.** Two replies settle it:
+**Process gate.** Two declines settle it, counted per check:
 
 1. **First decline:** name the cost in one sentence, once. Log no waiver, keep that check pending and do the work that does not need it. Do not tell the user what to type.
-2. **Next reply:** unless the user asks for the check after all, the decline stands. That includes a reply that just goes on with the work. Repeat no cost and ask nothing. Record it as below and finish every remaining step in the same reply. The row's `why` is the user's reason, or `none given` (an instruction such as "skip X" gives none).
+2. **The next reply that still declines that check,** in any words, such as "skip it" again or "go on without it": repeat no cost, ask nothing, record it as below and finish every remaining step in the same reply. The row's `why` is the user's reason, or `none given` (an instruction such as "skip X" gives none).
+
+A reply about something else, or a decline of another check, leaves this one pending.
 
 What to record:
 

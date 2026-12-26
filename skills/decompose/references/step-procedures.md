@@ -206,8 +206,9 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
   from the Step 5 plan review.
 - **Who runs it.** This run does, in the reply that writes the plan. A session without tools or subagents applies the
   challenge skill's questions to its own draft. An open resize offer or lookup never postpones the pass.
-- **First decline.** Name the cost once and show no challenge questions. When the next reply does not take the decline
-  back, write the declined record and row, then run Step 5 and Step 6 in the same reply.
+- **First decline.** Name the cost once and show no challenge questions. When the next reply still declines the
+  challenge, in any words, write the declined record and row, then run Step 5 and Step 6 in the same reply. A reply
+  about something else leaves the challenge pending.
 - **Questions still open.** In an attended session run Step 5 items 1 to 4 on the draft and record their real results.
   Rerun what an answer changes. The plan review waits for the answered draft. Log the `pending` row for the questions
   shown.
