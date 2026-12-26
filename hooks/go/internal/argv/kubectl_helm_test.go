@@ -263,7 +263,8 @@ func TestHelmSpecMembershipAndConstruction(t *testing.T) {
 			values:    installValues,
 			optionals: []string{"--dry-run"},
 			flags: []string{
-				"--hide-secret", "--wait", "--wait-for-jobs", "--atomic",
+				"--hide-secret", "--hide-notes", "--skip-schema-validation",
+				"--wait", "--wait-for-jobs", "--atomic",
 				"--create-namespace", "--force", "--skip-crds", "--no-hooks",
 				"--disable-openapi-validation", "--dependency-update", "--devel", "--verify",
 				"--insecure-skip-tls-verify", "--plain-http", "--pass-credentials",
@@ -276,7 +277,8 @@ func TestHelmSpecMembershipAndConstruction(t *testing.T) {
 			values:    upgradeValues,
 			optionals: []string{"--dry-run"},
 			flags: []string{
-				"--hide-secret", "--wait", "--wait-for-jobs", "--atomic",
+				"--hide-secret", "--hide-notes", "--skip-schema-validation",
+				"--wait", "--wait-for-jobs", "--atomic",
 				"-i", "--install", "--create-namespace", "--force",
 				"--cleanup-on-fail", "--reset-values", "--reuse-values",
 				"--reset-then-reuse-values", "--skip-crds", "--no-hooks",

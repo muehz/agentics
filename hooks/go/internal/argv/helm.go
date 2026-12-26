@@ -90,6 +90,8 @@ var (
 			helmDryRunOption,
 			flagOptions(
 				"--hide-secret",
+				"--hide-notes",
+				"--skip-schema-validation",
 				"--wait",
 				"--wait-for-jobs",
 				"--atomic",
@@ -118,6 +120,8 @@ var (
 			helmDryRunOption,
 			flagOptions(
 				"--hide-secret",
+				"--hide-notes",
+				"--skip-schema-validation",
 				"--wait",
 				"--wait-for-jobs",
 				"--atomic",

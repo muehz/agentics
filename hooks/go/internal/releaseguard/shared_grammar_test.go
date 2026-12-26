@@ -133,6 +133,9 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			`kubectl apply --dry-run=client -f $VAR`,
 			`helm --burst-limit 50 upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`,
 			`helm upgrade app ./chart --dry-run=client --hide-secret=TRUE`,
+			`helm install app ./chart --dry-run=client --hide-secret --skip-schema-validation`,
+			`helm install app ./chart --dry-run=client --hide-secret --hide-notes`,
+			`helm upgrade app ./chart --dry-run=client --hide-secret --hide-notes --skip-schema-validation`,
 		} {
 			t.Run(command, func(t *testing.T) {
 				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": command}))
