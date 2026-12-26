@@ -88,8 +88,10 @@ directory. Each packet holds, in this order:
    `/agentics:execute auto <plan path> S<n>`. Execute only the tasks under `## S<n>`. Close out through `gate` to a
    **draft** pull request and stop there. Do not start another slice."
 
-**Launch lines.** Then print, for each lane, one launch line per host. Use the packet's absolute path, because the
-lane's new worktree does not hold this checkout's ignored `temp/`:
+**Launch lines.** Then print, for each lane, one launch line per host. Write every lane's commands out in full, with the
+resolved branch, worktree path, packet path and commit, so the user can copy and run them unchanged. Never shorten a
+lane to "the same for S3". Use the packet's absolute path, because the lane's new worktree does not hold this checkout's
+ignored `temp/`:
 
 - Claude Code: `claude --bg 'Read <absolute packet path> and follow it.'`, or the same prompt in a new session from
   agent view (`claude agents`);
@@ -216,24 +218,24 @@ are in [surface dispatch](../../routing/references/surface-dispatch.md).
 Read its **tool-presence index** first. It maps what is in your session to the dispatch pattern it supports, and it is
 how you detect features in practice.
 
-Distinguish two mutually exclusive situations:
+Then take the matching case of [Check the session first](../SKILL.md#check-the-session-first). A session that can only
+reply, and a request for a preview, follow [Reply-only run](../SKILL.md#reply-only-run), never the stop below.
 
-1. **Live host with local execution tools but no subagent dispatch:** When running live on a surface whose tool-presence
-   index supports local execution (shell/file edits, so `pair` can run) but has no native subagent dispatch tool — and
-   the user did not ask for a read-only/commands-only preview — `auto` and `arena` cannot execute live because they
-   dispatch every implementer. In that live no-dispatch-host case, do these steps:
-    1. Implement nothing and log nothing.
-    2. Stop.
-    3. Tell the user that `pair` is the only mode that runs on this host. State it as a fact, not a recommendation.
-       Never select `pair` yourself. Never start it until the user chooses it. In a `pair` run that the user chose on
-       such a host, each Stage 1, quality, and aggregate group review runs in this session. Each review is a separate
-       pass that reads only its review packet. Every boundary report says the reviews ran in session, rather than
-       through reviewer subagents.
-2. **Read-only / no-tools turn (or requested preview) with task or plan facts already supplied in context:** When shell
-   and Git tools cannot execute locally in the current turn (so no mode can execute live), or the user explicitly asks
-   for a read-only/commands-only preview, do NOT apply the live no-dispatch-host abort above. Follow
-   [No-tools / no-dispatch turn completeness](#no-tools--no-dispatch-turn-completeness) below and deliver the full
-   ordered run labelled **proposed / not performed**.
+**A live host with a shell but no subagent tool.** `auto` and `arena` dispatch every implementer, so neither can run
+there. Do these steps:
+
+1. Implement nothing and write no row or file.
+2. Tell the user that `auto` and `arena` can't run here and that `pair` is the only mode that can. State it as a fact,
+   not a recommendation.
+3. Wait. Never select or start `pair` until the user chooses it.
+
+In a `pair` run that the user chose on such a host, each Stage 1, quality, and aggregate group review runs in this
+session. Each review is a separate pass that reads only its review packet. Every boundary report says the reviews ran in
+session, rather than through reviewer subagents.
+
+**Exception: preparing lanes.** Writing launch packets and printing launch lines dispatches nothing, so the home session
+does it on such a host, with the setup rows and commits **Start point** requires. The stop then covers only the slices
+that this session would run itself.
 
 **Some capabilities are user-invoked and never model-invoked.** Recommend them when they fit, but never claim to have
 run one. In particular, `/fleet` (Copilot CLI) is **user-typed only**: **never ask the user to type `/fleet`** to run a
@@ -247,50 +249,23 @@ user-typed skill invocation counts. Silent auto-selection of this skill does not
 
 ### No-tools / no-dispatch turn completeness
 
-When shell and Git tools cannot execute locally in the current turn (a read-only or tool-less turn, distinct from Case 1
-above where a live host has local execution tools and lacks only subagent dispatch), or when the user asks for a
-read-only/commands-only preview, and task, plan, tier, hash, or review facts are already supplied in context:
+[Reply-only run](../SKILL.md#reply-only-run) lists what the reply contains and in which order. These points add detail:
 
-- **NEVER** open with `"Stuck: I can't..."` or `"Blocked before fan-out"`, **NEVER** abort `auto`/`arena`, **NEVER** ask
-  the user to paste a plan already in context, **NEVER** end on a bare announcement of what will be written next, and
-  **NEVER** replace subagent execution with a manual hand-edit recipe skipping dispatch or review.
-- Deliver the **full ordered workflow end-to-end**, clearly labelled as **proposed / not performed** (never claiming
-  unrun commands, commits, or reviews executed or passed):
-    1. **Independence Assessment Checklist** run explicitly on EVERY item (never deferred with
-       `"if the checklist passes"`), computing waves in `auto` with no mode menu and emitting `demote wave-<N>` rows
-       when serializing.
-    2. **Complete Informational Dispatch Preview** BEFORE dispatching, after reading
-       [model-ladders.md](../../routing/references/model-ladders.md): mode, waves, review groups, Stage 1 status/skip
-       reasons (omitted `Packet review` on non-Deep tier under `decompose` `Result: pass` actively skips Stage 1),
-       verbatim `**Proportionality:**` line whenever present, and the fixed per-dispatch template
-       ([execution-rubrics.md](execution-rubrics.md#dispatch-preview)) with concrete `(model, effort)` bindings (e.g.,
-       `sonnet@medium`, `opus@medium`, `fable@high`), **`Requested:`** and **`Observed:`**
-       (`unconfirmed / pending return` until provider confirms) reported separately, per-group quality reviewer resolved
-       from that group's highest tier, and controlling `model-ladders.md` source citations for every resolution, outage,
-       pin, clamp, or probe.
-    3. **Materialized `plan.md` for a single scoped inline task:** even when no `decompose` is needed, ALWAYS
-       materialize `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md` (never say `"no plan folder is needed"`), emit
-       `approve plan.md --expect-blob <hash>`, `enter run` (`mode=auto branch=<branch>`), separate artifact commit,
-       implementer dispatch packet, group quality reviewer packet, aggregate review (or evidenced skip), and final
-       `/agentics:gate` offer.
-    4. **EVERY due 7-argument `agx flow log` command emitted immediately in this turn** loaded from
-       [flow-commands.md](flow-commands.md#commands) (`enter run`, `approve`, `review`, `verify`, `waive`, `demote`,
-       `diverge`, `commit user`, `order`, `pivot fix`) with concrete flags (`--expect-blob`, `--entry last`,
-       `auto:<sha>`, `why` such as `auto with wave pauses` when wave pauses apply) and separate artifact-only commits —
-       **NEVER** say `"I'll write the rows once I can run commands"`, `"I'm not writing flow rows here"`, or leave
-       logging to `"yours or the next session's"`.
-    5. **Implementer packets, group quality reviewer packets, and fresh aggregate reviewer packets** (or decisive
-       evidenced skips emitting `waive aggregate-review` + `verify group-<name>` + literal
-       `aggregate review skipped: <evidence>`, and continuing the **same** aggregate reviewer on delta re-review). In
-       `arena` mode once the lineup is named, emit the complete arena flow through worktrees, candidates, cross-judge,
-       graft at the task's target, merge, isolated `verify <task>` + synthesis note, and cleanup.
-    6. **Boundary reports** (running the group quality review for every review group completed by that wave BEFORE
-       `"Ready for feedback."` at every wave end — including the final wave — in `pair` and `auto pause` /
-       `auto with wave pauses`, naming any spanning group whose review is still pending; no pauses in plain `auto`),
-       continuing independent eligible tasks automatically without pausing or gating on the user.
-    7. **Closing report + `/agentics:gate branch` offer** (in host syntax; naming a **draft** PR on `--slice`) naming
-       every waived/unreviewed task (for example, `"task-1 and task-2 are not quality reviewed"`) while keeping observed
-       verification intact.
+- **Values.** Use every plan, task, tier, hash, SHA, date and review fact the conversation supplies as it stands. Accept
+  a plan the conversation says is approved. Never ask the user to paste a plan whose tasks are already stated.
+- **Independence.** Compute waves in `auto` with no mode menu, and write `demote wave-<N>` rows when a group serializes.
+- **A single scoped inline task** still gets its `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md`, its
+  `approve plan.md --expect-blob <hash>` row, `enter run`, and a separate artifact commit.
+- **Rows.** Write each due `agx flow log` command where it falls in the order, with its concrete flags. Never leave rows
+  for "the next session". Rows for steps that have not happened are part of the proposal, not a claim.
+- **Prompts.** Fill in every section of the prompt template. A section with nothing to say reads `None recorded.` or
+  states the gap.
+- **Holds.** A task with a gap or a held gate gets its question, and its dependents wait. Every other task still gets
+  all its items.
+- **`arena`.** Once the lineup is named, write the whole flow: worktrees, candidates, cross-judge, base pick, graft at
+  the task's target, quality review and synthesis note, merge, isolated `verify <task>`, and cleanup.
+- **`pair` and `auto pause`.** Each wave's report ends with `"Ready for feedback."` after the quality review of every
+  group the wave completed, the final wave included. Name a spanning group whose review is still pending.
 
 ### Platform notes
 

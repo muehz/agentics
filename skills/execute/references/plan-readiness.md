@@ -3,7 +3,8 @@
 Use this table for a plan at intake, on every resume (including a pause or lane), before dispatch or release of
 dependent work, at each wave or group boundary and at completion. Recompute from the artifacts and trail in this work
 folder. A launch packet, a prior comparison or a completed wave grants no permission. Briefs and small fixes keep their
-own checks.
+own checks. A [reply-only run](../SKILL.md#reply-only-run) can read no artifact: apply this table to the plan, approval
+and review facts the conversation states, and never hold only because the file can't be opened.
 
 ## Targets before approval
 

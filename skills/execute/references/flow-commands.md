@@ -44,11 +44,11 @@ slice: not bound
 
 Load this file before writing **any** `agx flow log` row. Every `agx flow log` call takes **exactly 7 positional
 arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus optional flags (`--folder`,
-`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. **Emit EVERY due `agx flow log` command
-immediately in the current turn** with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
-`auto with wave pauses` when wave pauses apply) — even in read-only/no-tools turns labelled proposed/not-performed.
-**NEVER** say `"I'll write the rows once I can run commands"`, `"I'm not writing flow rows here"`, or leave logging to
-`"yours or the next session's"`.
+`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due `agx flow log` command
+in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
+`auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same commands
+as text and never leaves them to a later session. Values the conversation supplies, such as a hash, SHA, branch, folder
+or time, replace the matching variable below literally.
 
 Call the helper as bare `agx`:
 
@@ -141,7 +141,9 @@ literal in every form: never command-substitute it, because the command guard de
 The shell cannot see which `SKILL.md` loaded, so replace `<plugin-root>` with the resolved directory before you run a
 fallback form.
 
-When the helper does not run, say `flow unavailable: <reason>` once. Map the failure signal to the action:
+When the helper does not run in a session that has a shell, say `flow unavailable: <reason>` once. An execute run stops
+there, before any edit, commit or dispatch and in every mode, because nothing could record or audit its work. A request
+to commit directly does not lift this stop. Map the failure signal to the action:
 
 - Bare `agx` is not found: use the path fallback above. This is not `flow unavailable`.
 - The fallback is needed but no plugin root resolves: `flow unavailable: plugin root unresolved`.

@@ -50,6 +50,8 @@ and a resume from the last verified boundary.
 
 ## Step 0: Preflight
 
+Take the matching case of [Check the session first](../SKILL.md#check-the-session-first) before anything below.
+
 ### Input classification
 
 For work after a declined or inconclusive diagnosis, apply [the user's change checks](fix-entry.md#a-users-change) on
@@ -212,7 +214,8 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
    `**Gap:** <what the plan leaves unspecified>` / `**Blocked task(s):** <which>` /
    `**May proceed:** <independent, fully specified tasks>` / `**Question:** <what unblocks>` /
    `**Resolve:** <answer here, or decompose>`. Hold the affected tasks and their dependents; dispatch **May proceed**
-   immediately in the same turn, as a reduced plan.
+   immediately in the same turn, as a reduced plan. Check first that it is a gap at all
+   ([What doesn't hold a task](when-to-pause.md#what-doesnt-hold-a-task)).
 5. **Waves and groups.** When slices carry `**Lane:** yes`, apply [parallel-lanes.md](parallel-lanes.md) first and build
    waves only over what it leaves to this session, or over one lane for an `S<n>` argument. Then:
     1. **Build waves** from the dependency graph and declared parallel groups. Tasks that write the same files never
@@ -266,16 +269,13 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
 
 7. **Tiers.** Assign missing legacy or inline tiers and run [plan preflight](execution-rubrics.md#model-tiers). Apply
    scoped user selections. Exclude held tasks and their dependents from dispatch.
-8. **Stage 1.** Apply [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md) to every task. For an inline task, a tier
-   this run assigned at sub-step 7 counts as its stated **Tier**; a task of an untrusted plan still takes Stage 1. When
-   a plan carries `decompose` `Result: pass` (independent plan review) and tasks are non-Deep with no
-   `**Packet review:** yes` (including omitted `**Packet review:**` fields and folded `<details>` plans), **actively
-   skip Stage 1** citing `decompose` + `Result: pass` + non-Deep tier (never hedge with `"eligible"` or `"0 to 2"`), run
-   the self-containment check, and pass full step text to implementers. **Front-load** every required Stage 1 reviewer
-   now before wave 1 (including later-wave Deep-tier tasks — never route them to `decompose` as a plan gap), in batches
-   no larger than the surface's limit
-   ([Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap)). A packet is
-   reviewed against the plan, not a diff, so later waves do not wait.
+8. **Stage 1.** Apply [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md) to every task and state each decision with
+   its reason. On a trusted plan the `**Packet review:**` mark decides first, whatever the tier; the tier decides only
+   without a mark, and a file-plan task with no stated tier runs Stage 1. For an inline task, a tier this run assigned
+   at sub-step 7 counts as its stated **Tier**; a task of an untrusted plan still takes Stage 1. For each skip run the
+   self-containment check and pass full step text to the implementer. Dispatch every required Stage 1 reviewer now,
+   later waves included, in batches no larger than the surface's limit
+   ([Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap)).
 9. **Preview.** Load [model-ladders.md](../../routing/references/model-ladders.md) first and print the
    [dispatch preview](execution-rubrics.md#dispatch-preview) BEFORE dispatching (concrete `(model, effort)` bindings,
    separate `Requested:` vs `Observed: unconfirmed / pending return`, `model-ladders.md` citations, verbatim

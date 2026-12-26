@@ -11,16 +11,16 @@ task cites (a signature, schema, state table, or example payload), so the review
 
 For a plan first apply [plan readiness](plan-readiness.md). A hold prevents release. A comparison alone earns no skip.
 Run Stage 1 for new or changed packets after readiness and for packets whose earlier contents cannot be verified.
-Otherwise decide each task by the first row that matches.
+Otherwise decide each task by the first row that matches, and state the decision and its reason for each task.
 
 | Order | The task                                                                                                                                                                             | Stage 1 |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | 1     | A **Plan divergence** entry other than a `rule` entry touches its packet (including file-scope `diverge <task-id> files` and diagnosed-fix divergences appended with `--entry last`) | Runs    |
 | 2     | It comes from an approved brief whose `**Brief review:**` line under **Decisions** says `self-read`                                                                                  | Runs    |
-| 3     | It comes from an approved brief                                                                                                                                                      | Skipped |
-| 4     | Its plan is trusted (below) and the task carries `**Packet review:** no`                                                                                                             | Skipped |
+| 3     | It comes from an approved brief (its own independent review is the reason to cite)                                                                                                   | Skipped |
+| 4     | Its plan is trusted (below) and the task carries `**Packet review:** no`, whatever its **Tier**                                                                                      | Skipped |
 | 5     | Its plan is trusted, or it is an inline task, and it has no `**Packet review:**` field and a stated **Tier** that is not Deep                                                        | Skipped |
-| 6     | Otherwise                                                                                                                                                                            | Runs    |
+| 6     | Otherwise, including `**Packet review:** yes` at any **Tier**, Deep with no mark, and no stated **Tier**                                                                             | Runs    |
 
 A plan is **trusted** when all three hold:
 
@@ -30,22 +30,25 @@ A plan is **trusted** when all three hold:
 3. Its plan review was independent: the latest `review plan` row does not say `by=self`, and the `**Plan review:**` line
    does not say `self-read`. A self-read earns no skip, so every task of such a plan gets Stage 1.
 
-An inline task is the user's own already-decomposed task, given in this session. For file-plan tasks, row 5's "stated
-**Tier**" means a `**Tier:**` field written in the plan itself—either in the task body or in the task index, including
-plans whose task steps are folded inside `<details>` blocks (a controller-assigned tier from Step 1 sub-step 7 never
-qualifies a file-plan task for a row-5 skip; a file-plan task that omits `**Tier:**` falls to row 6 and runs Stage 1).
-When a trusted plan carries `Written by: decompose` and `Result: pass` and a task has a stated non-Deep `Tier` with no
-`**Packet review:** yes` (including an omitted `**Packet review:**` field and folded `<details>` plans), **actively skip
-Stage 1** — cite `decompose` + `Result: pass` + stated non-Deep tier (plus self-containment pass) and pass the task's
-full step text to the implementer. **Never** hedge with `"eligible"` or `"0 to 2"`. Worked examples for the preview:
-`trusted plan, omitted Packet review field, Tier: Standard → row 5, skipped; preview cites Written by decompose, Result pass, stated non-Deep Tier`,
-and `approved brief.md with independent Brief review → row 3, skipped`. A task marked `**Packet review:** yes` or Deep
-tier falls to row 6 and runs; when a later-wave Deep-tier task requires Stage 1, **front-load its Stage 1 review before
-wave 1** (in Step 1 sub-step 8, since Stage 1 reviews the packet against the plan, not a diff) — **never** route it to
-`decompose` as a plan gap. A file-scope divergence (`diverge <task-id> files`) or diagnosed-fix divergence
-(`--entry last`) always takes row 1 and runs Stage 1 before releasing affected tasks, whereas an explicit user departure
-from a repository or constitution rule (`diverge <task-id> rule`) runs at once without triggering Stage 1 on its own. A
-task's implementation target never selects its reviewer.
+On a trusted plan the task's mark is the plan review's own decision, so it overrides the tier in both directions: a
+Light task marked `yes` runs, and a Deep task marked `no` skips. The tier decides only when there is no mark.
+
+**Stated tier.** For a file plan it is a `**Tier:**` field in the plan itself, in the task body or the task index,
+folded `<details>` blocks included. A tier the controller assigned at Step 1 sub-step 7 does not count, so such a task
+runs Stage 1. An inline task is the user's own already-decomposed task, given in this session. For it the assigned tier
+does count.
+
+**Reporting.** A skip names the row's evidence: `Written by: decompose`, `Result: pass`, the independent plan review,
+and the `no` mark or the stated non-Deep tier. For a brief it names the brief's independent review. Never write
+"eligible" or a range such as "0 to 2 reviews". Pass the task's full step text to the implementer.
+
+**Timing.** Dispatch every review that runs before wave 1, later-wave tasks included, because Stage 1 compares the
+packet with the plan and not with a diff. A task that needs Stage 1 is not a plan gap and never goes back to `decompose`
+for it.
+
+**Divergences.** A file-scope (`diverge <task-id> files`) or diagnosed-fix divergence takes row 1 and runs before its
+affected tasks are released. A user's departure from a repository or constitution rule (`diverge <task-id> rule`) runs
+at once and triggers no Stage 1 on its own. A task's implementation target never selects its reviewer.
 
 ## The self-containment check
 

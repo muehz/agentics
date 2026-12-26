@@ -164,11 +164,9 @@ On success, carry the full object id as `base_oid`. A failure leaves standard ou
 ## Decision trail
 
 Load [flow-commands.md](flow-commands.md#commands) (including its worked 7-argument sequence) before writing **any**
-`agx flow log` row. Emit EVERY due `agx flow log` command immediately at its checkpoint in that turn (even in
-read-only/no-tools turns labelled proposed/not-performed — NEVER say `"I'll write the rows once I can run commands"` or
-defer logging to `"next session"`). Every run, in every mode, records its decisions in the `state.tsv` of the work
-folder that holds the plan. It writes them with bare `agx flow log`, as [flow-commands.md](flow-commands.md#commands)
-shows. The plugin root, resolved by the
+`agx flow log` row, and write each due command at its checkpoint in that turn. Every run, in every mode, records its
+decisions in the `state.tsv` of the work folder that holds the plan. It writes them with bare `agx flow log`, as
+[flow-commands.md](flow-commands.md#commands) shows. The plugin root, resolved by the
 [plugin-root order](../../routing/references/chain-phases.md#resolve-the-plugin-root), is needed only for that section's
 launcher-path fallback. The rows follow the contract in [flow-state.md](flow-state.md). That reference is the canonical
 state format for the whole suite. Other skills route their rows there. They do not invent a format of their own. Only

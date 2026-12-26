@@ -33,7 +33,7 @@ worker before advancing, and never log `pivot` when switching from worker 1 to w
 | 1             | Continue worker 1 with the findings (worker 1's second attempt).                                                                                                                                                                                                                                                     |
 | 2             | **Immediately** dispatch one fresh implementer (worker 2; for an isolated packet, in a **new worktree** at the current integration tip) with a rewritten packet carrying each finding, each failed approach, and the latest output. **Never** run a 3rd continuation in the old worktree, and **never** log `pivot`. |
 | 3             | Continue worker 2 with the findings (worker 2's second attempt).                                                                                                                                                                                                                                                     |
-| 4             | **Immediately stop.** Write `block <task-id>` (`status=blocked`), show the `**Two strikes:**` report, and ask the user while continuing independent siblings.                                                                                                                                                        |
+| 4             | **Immediately stop this task.** Write `block <task-id>` (`status=blocked`), show the `**Two strikes:**` report with its question, and in the same reply dispatch every ready task that doesn't depend on it.                                                                                                         |
 
 The user hears after at most four failures and two workers. The isolated-packet repair stop is this same stop: reaching
 2 failed continuations by worker 1 immediately dispatches worker 2 in a new worktree with a rewritten packet.
@@ -65,9 +65,10 @@ blocks the task again. Report all four results and stop without another retry.
 
 ## The stop
 
-For an ordinary stop only, report in this shape and wait. An instruction such as `"keep going"` that arrives **before**
-the `**Two strikes:**` report has been shown is not an answer: the controller must still write `block <task-id>`, show
-the report below, and ask continue/drop/replace before writing any `unblock` row.
+For an ordinary stop only, report in this shape. Only this task and its dependents wait for the answer. An instruction
+such as `"keep going"` that arrives **before** the `**Two strikes:**` report has been shown is not an answer: the
+controller must still write `block <task-id>`, show the report below, and ask continue/drop/replace before writing any
+`unblock` row.
 
 > **Two strikes:** `<task-id>` failed twice, then twice more after a fresh implementer. **Findings so far:** \<one line
 > each\>. **What it delivers:** \<the outcome, or for a support task the outcome task or proof it exists for\>.
