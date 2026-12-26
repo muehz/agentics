@@ -62,3 +62,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-26T03:34:29Z	-	execute	verify	group-S2	ok	group S2 quality and integration reviews round 2 clear	commit=27dc84f9e036911d10c2879c557bed3a360df676 slice=S2	gate close out the branch
 2026-12-26T03:41:06Z	-	gate	waive	finding red-commit commit:3177f730413d30db4ffdfc894247fd8226268515	ok	grouped pre-tool [commands] prefix alignment; TrimSpace loosening fixed in 27dc84f9	none	gate record red-commit disposition for 27dc84f9
 2026-12-26T03:41:06Z	-	gate	waive	finding red-commit commit:27dc84f9e036911d10c2879c557bed3a360df676	ok	tightened requireMCPFileDeny to exact per-surface equality; Standards confirmed zero weakening	none	gate close out feat/issue-47-child-issues-s2 to draft PR
+2026-12-26T03:44:02Z	-	gate	branch	feat/issue-47-child-issues-s2	ok	tests pass, review 0 Important open (3 red-commit entries accepted), audit clean, converged (1 req)	pr=325 slice=S2	gate await review and merge of draft PR #325
