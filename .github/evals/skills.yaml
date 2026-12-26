@@ -12,9 +12,9 @@ skills:
     eval-digest: 0aa5248fa195139a9a3948e216aaa3f027bff2ed8ea5923ec45bd9c7e5704e69
     grading-method: separate-provider-v1
   decompose:
-    last-evaluated: 2026-12-25
+    last-evaluated: 2026-12-26
     eval-status: needs-revision
-    eval-digest: 86eb3dca74c088d7ff1bd2c5be719c813cdd42a311be1a9325b251f9076950a4
+    eval-digest: 640078cd665f3e09272ba5f93723ed8c6d6d4a6cdd757e726ec8fd35c31734a9
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-25
