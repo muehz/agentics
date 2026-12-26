@@ -72,7 +72,7 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
       the real ones. They are the files and directories the user named, or each selected **package directory** for a
       diff range or default scope, never a single source file. An out-of-scope or non-text untracked file is not
       carried, and a baseline that fails for that reason is `unproven`: `uncarried file`. A refused write under the
-      mutant root is `unproven` too; never retry elsewhere.
+      mutant root, or a tracked diff that cannot be read or applied, is `unproven` too; never retry elsewhere.
 
 3. **Mutation tool.** The finder may run an already-installed mutation tool only to list candidate mutants without
    writing to the checkout. Only the reviewer may mutate files, using an already-installed targeted mutation tool or
@@ -259,16 +259,17 @@ Setup, once per run:
 ```bash
 run_dir="$mutant_root/$run_id"
 mkdir -p -- "$run_dir/caller-snapshot-before" "$run_dir/caller-snapshot-after" || exit 1
-git -C "$caller" rev-parse HEAD > "$run_dir/caller-snapshot-before/head"
-git -C "$caller" status --porcelain=v2 --untracked-files=all > "$run_dir/caller-snapshot-before/status"
-git -C "$caller" worktree list --porcelain > "$run_dir/caller-snapshot-before/worktrees"
+git -C "$caller" rev-parse HEAD > "$run_dir/caller-snapshot-before/head" || exit 1
+git -C "$caller" status --porcelain=v2 --untracked-files=all > "$run_dir/caller-snapshot-before/status" || exit 1
+git -C "$caller" worktree list --porcelain > "$run_dir/caller-snapshot-before/worktrees" || exit 1
 ```
 
 Setup, once per candidate:
 
 ```bash
 git -C "$caller" worktree add --detach "$mutant_root/$name" HEAD || exit 1
-git -C "$caller" diff --quiet HEAD || git -C "$caller" diff --binary HEAD | git -C "$mutant_root/$name" apply --binary
+git -C "$caller" diff --binary HEAD > "$run_dir/tracked.diff" || exit 1
+[ ! -s "$run_dir/tracked.diff" ] || git -C "$mutant_root/$name" apply --binary < "$run_dir/tracked.diff" || exit 1
 git -C "$caller" ls-files --others --exclude-standard -z -- <scope-pathspecs> > "$run_dir/untracked" || exit 1
 while IFS= read -r -d '' f; do
   [ -s "$caller/$f" ] && ! grep -Iq '' "$caller/$f" && continue   # non-text: not carried
