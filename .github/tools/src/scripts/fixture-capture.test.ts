@@ -179,7 +179,7 @@ test("npm capture requires a native Codex tool even for a replayable Bash comman
 });
 
 test("documented payload and completed log replay identically within each dialect", (t) => {
-  const guide = fs.readFileSync(path.join(root, "hooks/README.md"), "utf8");
+  const guide = fs.readFileSync(path.join(root, "hooks/REFERENCE.md"), "utf8");
   const section = guide
     .split("### Capture a guard regression")[1]
     ?.split("\n## ")[0];

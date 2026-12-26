@@ -587,9 +587,9 @@ func TestNearMissesPass(t *testing.T) {
 }
 
 // TestDocumentedGapsPass pins the residual gaps named in the
-// Release-guardian limitations section of hooks/README.md. Closing one of
+// Release-guardian limitations section of hooks/REFERENCE.md. Closing one of
 // these is welcome; do it by moving the row to TestBypassCorpusIsDenied and
-// updating that README section in the same change.
+// updating that reference section in the same change.
 func TestDocumentedGapsPass(t *testing.T) {
 	assertEach(t, []string{
 		"$KUBECTL apply -f production.yaml",
