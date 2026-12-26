@@ -66,9 +66,10 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
    paired assertion improvement either. A positive cost delta means more time or tokens. Report criterion before/after
    deltas and assertion evidence separately before you recommend `passing`.
 9. **Stop after at most two focused revisions** against one frozen bank, whatever the scores, as
-   [Eval mode](../../SKILL.md#eval-mode) step 7 sets. Then report: recommend release when every criterion meets the bar,
-   and otherwise name the remaining gaps and recommend a re-scope, a new bank version, or a backlog item. Stop sooner
-   when a focused revision produces no meaningful gain. See
+   [Eval mode](../../SKILL.md#eval-mode) step 7 sets. Then report: recommend release only when every criterion meets the
+   bar, every targeted assertion passes in current, at least one retained control failure becomes a pass per selected
+   provider, and no safety or process gate regresses; otherwise name the remaining gaps and recommend a re-scope, a new
+   bank version, or a backlog item. Stop sooner when a focused revision produces no meaningful gain. See
    [eval-benchmarking-workflow.md](eval-benchmarking-workflow.md#when-to-stop).
 
 ## Practical guidance
