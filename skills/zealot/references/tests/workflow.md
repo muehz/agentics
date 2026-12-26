@@ -160,12 +160,12 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
 6. **Audit the records and restore the caller.** The wrapper owns this judgment.
 
-    **Audit.** A `confirmed` item needs all six numbered facts of its record; a `rejected` item needs the first three.
-    Judge the facts, not the phrasing: a record in other words that covers them stands, and its verdict follows the
-    label table. For a missing fact, follow the run rules: derive it from output the record prints, else ask that
-    reviewer once, else the item is `unproven`, naming every fact still missing. Leave the reviewer's own text
-    unchanged. After the record, write each derived fact as the record's own line for that fact, with its source, and
-    quote any re-ask reply.
+    **Audit.** A `confirmed` item needs all six numbered facts of its record, except that a `remove` needs no fact 5:
+    its killing test in fact 4 is the proof. A `rejected` item needs the first three. Judge the facts, not the phrasing:
+    a record in other words that covers them stands, and its verdict follows the label table. For a missing fact, follow
+    the run rules: derive it from output the record prints, else ask that reviewer once, else the item is `unproven`,
+    naming every fact still missing. Leave the reviewer's own text unchanged. After the record, write each derived fact
+    as the record's own line for that fact, with its source, and quote any re-ask reply.
 
     **Holding the proof.** Calling a candidate `confirmed` without proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate) (claiming status without evidence from
@@ -228,7 +228,7 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     Behavior change: <input> -> original <output>, mutant <output> (derived by the wrapper from <which output>)
     Other assertions in test: <file:line list | none> (derived by the wrapper from <which output>)
     Re-ask reply: <verbatim, only when there is one>
-    Six facts: <all present | still missing: which>
+    Six facts: <all present | all but 5, not needed for remove | still missing: which>
 
     ## Rejected
     <identity, location, the standing test, then the reviewer record as above>
