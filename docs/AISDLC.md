@@ -102,3 +102,7 @@ The flow follows Anthropic's [AI-native SDLC playbook](https://claude.com/blog/t
 - Agentics ships no headless runs or CI/CD automation for you
   ([charter §15](CHARTER.md#15-interactive-sessions-are-the-product-boundary)).
 - The instruction file is `AGENTS.md`, not `CLAUDE.md`.
+
+It doesn't cover all of that guidance yet. You start each parallel lane yourself, the reminder for when plan and code
+drift apart is only planned, skill evals run outside the pull request checks, and you set up permissions and sandboxing
+in your coding tool.
