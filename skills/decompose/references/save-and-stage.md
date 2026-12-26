@@ -4,27 +4,34 @@ Step 6 of `skills/decompose/SKILL.md` applies this procedure.
 
 ## Rows at a glance
 
-These are the due commands in order, for any run that saves a plan. The scripts below run the same sequence with its
-checks. When you cannot run commands, show these filled in and labelled proposed, not run. Leave out a row that does not
-apply and any row the conversation reports as already written. Mark a time value you cannot read as an open gap.
+These are the due commands in order, for any run that saves a plan in a work folder. A session plan writes none of them.
+The scripts below run the same sequence with its checks. When you cannot run commands, show these filled in and labelled
+proposed, not run. Leave out a row that does not apply, any row the conversation reports as already written and, under
+`local` storage, each `git` line. Mark a time value you cannot read as an open gap.
 
-    git add -- <work-folder>/plan.md
+    git add -- <work-folder>/plan.md <each adopted source>
     git diff --cached --name-only
     agx flow log decompose create plan.md ok "<what the plan delivers>" plan.md "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<UTC ts> round=1 blocked=<seconds> rev=1 by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "decompose ask for approval" --folder <work-folder>
+    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<UTC ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
+    agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "<next>" --folder <work-folder>
     agx flow log decompose waive <head> ok "<user's reason, or none given>" none "decompose ask for approval" --folder <work-folder>
     git add -- <work-folder>/state.tsv
     agx flow status --folder <work-folder>
+
+`create` is for the plan's first write only. Write one `review plan` row per reviewer return, a self-read included, with
+its actual run `<k>` within revision `<n>`. The challenge row's `<next>` is
+`decompose answer the open challenge questions` for `pending`, else `decompose ask for approval`. A slicing-only plan
+gets the `create` row with the next `decompose write the tasks`, and no `review` or `challenge` row.
 
 The `waive` heads are `checklist`, `proportionality`, `coverage` (its reason starts with the item IDs) and
 `"no-code <task ids>"`. When `AGENTS.md` or `CLAUDE.md` names another work root, every `agx flow` call starts with
 `FLOW_WORK_ROOT=<directory>`.
 
-Then add the rows for how the turn ends:
+When the latest review failed, log its [correction note](coverage-check.md#record-a-correction) with that hash before
+the offer. Then add the rows for how the turn ends:
 
-- **Something still open** (challenge questions, a failed checklist row, a blocker, blocking coverage, commands not
-  run):
+- **Something still open** (an unanswered approval question, challenge questions, a failed checklist row, a blocker,
+  blocking coverage, commands not run):
 
         agx flow log decompose pause plan.md pending "<what is open and what it needs>" none "decompose <the next step>" --folder <work-folder>
 

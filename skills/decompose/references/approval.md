@@ -112,9 +112,10 @@ silence. If the answer is ambiguous, hold and clarify only the unresolved choice
 | Start without required spec approval    | Hold the plan. Record any explicit spec decline and pause for the missing decision                                 |
 | Explicit no to one or both              | `approve <artifact>` declined (evidence `none`) for each declined artifact, then `pause plan.md`                   |
 | "Not yet", or no answer                 | No `approve` row for that artifact. In `pause plan.md` distinguish deferred from unanswered decisions              |
-| An edit request ("yes, but change X")   | No `approve` row. Edit the plan, rerun what Step 5 says a revision needs, show it and ask again in the same reply  |
+| An edit request ("yes, but change X")   | No `approve` row. Revise it, rerun what Step 5 says a revision needs, show it and ask again in the same reply      |
 
-An edit goes to `spec` only when it contradicts a decision in the approved spec.
+An edit to the specification goes to `spec`. An edit to the plan goes there only when it contradicts a decision in the
+specification.
 
 The commands follow. When the work root is not `docs/specs`, put `FLOW_WORK_ROOT=<directory>` in front of each. When you
 cannot run them, show them filled in and labelled proposed, not run.
