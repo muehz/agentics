@@ -1,6 +1,11 @@
 package toolcall
 
-import "slices"
+import (
+	"slices"
+	"strings"
+
+	"github.com/muehz/agentics/hooks/go/internal/toolname"
+)
 
 // pathKeys are the argument keys that carry a filesystem path. Every key is
 // read on every tool: surfaces disagree about the key name for the same idea,
@@ -72,8 +77,9 @@ type Writes struct {
 	// true: an adapter could not read the writes the call makes, so Targets and
 	// Texts are not the whole of what it writes. It is the distinct "not
 	// readable" result, never "nothing written". secrets-guardian denies such a
-	// call. command-guardian does not read the flag and judges the targets and
-	// texts it can see.
+	// call. Local write checks in command-guardian use Writes() and judge the
+	// targets and texts they can see; GitHub MCP file operations use
+	// GitHubMCPFileOps(), which fails closed on ParseError.
 	ParseError bool
 }
 
@@ -83,6 +89,151 @@ type WrittenText struct{ Path, Text, Old string }
 
 // FileWrite is one file an adapter found a call writing, with the text it adds.
 type FileWrite struct{ Path, Content string }
+
+// GitHubMCPFileOp is one validated file operation from a GitHub MCP file
+// tool (create_or_update_file, push_files, or delete_file).
+type GitHubMCPFileOp struct {
+	Path    string
+	Content string
+	Delete  bool
+}
+
+// GitHubMCPFileOps returns the validated file operations of a GitHub MCP
+// create_or_update_file, push_files, or delete_file call. It matches when
+// the call is neither a shell tool nor a local file-writing tool and
+// toolname.Base(c.name) is one of those three names.
+//
+// Validation is strict across both root and value layers: ok is false when
+// ProofLayers fails, the root map is nil, any layer sets write_parse_error to
+// true, layers disagree on a schema field (path, content, or files), a
+// required schema key is missing or mistyped (only schema keys count; local
+// aliases such as file_path or file_text do not satisfy them), any path is
+// empty or whitespace-only, or any push_files item is not an object or carries
+// a nested value key. Empty string content is valid, and push_files with
+// files: [] is valid and yields zero operations.
+func (c Call) GitHubMCPFileOps() (ops []GitHubMCPFileOp, matched, ok bool) {
+	if toolname.IsShell(c.name) || IsFileWrite(c.name) {
+		return nil, false, false
+	}
+	base := toolname.Base(c.name)
+	switch base {
+	case "create_or_update_file", "push_files", "delete_file":
+	default:
+		return nil, false, false
+	}
+	var buf [2]map[string]any
+	layers, valid := c.proofLayersInto(&buf)
+	if !valid || len(layers) == 0 || layers[0] == nil {
+		return nil, true, false
+	}
+	for _, layer := range layers {
+		if parseError, isBool := layer[parseErrorKey].(bool); isBool && parseError {
+			return nil, true, false
+		}
+	}
+	switch base {
+	case "create_or_update_file":
+		path, validPath := strictNonBlankString(layers, "path")
+		if !validPath {
+			return nil, true, false
+		}
+		content, validContent := strictString(layers, "content")
+		if !validContent {
+			return nil, true, false
+		}
+		return []GitHubMCPFileOp{{Path: path, Content: content}}, true, true
+	case "delete_file":
+		path, validPath := strictNonBlankString(layers, "path")
+		if !validPath {
+			return nil, true, false
+		}
+		return []GitHubMCPFileOp{{Path: path, Delete: true}}, true, true
+	case "push_files":
+		ops, validFiles := strictPushFiles(layers)
+		if !validFiles {
+			return nil, true, false
+		}
+		return ops, true, true
+	}
+	return nil, false, false
+}
+
+// strictString requires key to be present in at least one layer, hold a JSON
+// string in every layer where it appears, and agree across layers.
+func strictString(layers []map[string]any, key string) (string, bool) {
+	found := false
+	value := ""
+	for _, layer := range layers {
+		raw, present := layer[key]
+		if !present {
+			continue
+		}
+		text, isString := raw.(string)
+		if !isString {
+			return "", false
+		}
+		if found && text != value {
+			return "", false
+		}
+		value = text
+		found = true
+	}
+	return value, found
+}
+
+// strictNonBlankString is strictString requiring non-whitespace text.
+func strictNonBlankString(layers []map[string]any, key string) (string, bool) {
+	text, ok := strictString(layers, key)
+	if !ok || strings.TrimSpace(text) == "" {
+		return "", false
+	}
+	return text, true
+}
+
+// strictPushFiles validates the files list across every layer where it appears
+// and requires matching sequences when present in both layers.
+func strictPushFiles(layers []map[string]any) ([]GitHubMCPFileOp, bool) {
+	found := false
+	var ops []GitHubMCPFileOp
+	for _, layer := range layers {
+		raw, present := layer["files"]
+		if !present {
+			continue
+		}
+		list, isList := raw.([]any)
+		if !isList {
+			return nil, false
+		}
+		parsed := make([]GitHubMCPFileOp, 0, len(list))
+		for _, item := range list {
+			obj, isObj := item.(map[string]any)
+			if !isObj || obj == nil {
+				return nil, false
+			}
+			if _, hasValue := obj["value"]; hasValue {
+				return nil, false
+			}
+			path, okPath := obj["path"].(string)
+			if !okPath || strings.TrimSpace(path) == "" {
+				return nil, false
+			}
+			content, okContent := obj["content"].(string)
+			if !okContent {
+				return nil, false
+			}
+			parsed = append(parsed, GitHubMCPFileOp{Path: path, Content: content})
+		}
+		if found && !slices.Equal(ops, parsed) {
+			return nil, false
+		}
+		ops = parsed
+		found = true
+	}
+	if !found {
+		return nil, false
+	}
+	return ops, true
+}
 
 // Writes returns the file-write view of the call. Its cost is linear in the
 // number of keys and list items it reads.

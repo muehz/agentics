@@ -15,8 +15,10 @@ import "strings"
 //
 // A single underscore is deliberately absent. Server-side names are snake_case
 // (create_pull_request, get_file_contents), so splitting on one underscore
-// would reduce every one of them to its last word.
-var separators = []string{"__", ".", "/", ":"}
+// would reduce every one of them to its last word. Hyphens are included
+// to support hyphenated host prefixes such as Copilot CLI's server names
+// or custom aliases.
+var separators = []string{"__", ".", "/", ":", "-"}
 
 // Base returns the last namespace component of a tool name.
 //

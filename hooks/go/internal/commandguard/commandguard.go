@@ -77,6 +77,7 @@ const (
 	unclassifiedTaskInputCategory   = "command_parse_limit"
 	unclassifiedTaskInputMatch      = "unclassified task stdin"
 	unclassifiedTaskInputSuggestion = "Use a direct command instead: interactive stdin to an existing background task cannot be classified against command, secrets, and release guards."
+	mcpFileEnvelopeSuggestion       = "Use a valid JSON object with the required string file fields for GitHub MCP file operations so the guard can inspect the targets."
 )
 
 // Run is the command-guardian handler.
@@ -140,6 +141,28 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		return reporting.outcome(nil)
 	}
 
+	// GitHub MCP file tools carry structured path/content or files payloads
+	// rather than local Write/Edit schemas. Validate the envelope first, then
+	// enforce critical settings protection ahead of high C11 Git-hook
+	// protection, all ahead of allowlist and skipTools.
+	if ops, matched, ok := fields.call.GitHubMCPFileOps(); matched {
+		if !ok {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleUninspectableInvocation, fields.toolName, mcpFileEnvelopeSuggestion)
+			return reporting.outcome(nil)
+		}
+		if path, hit := settingsEditMCPTarget(ops); hit {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleSettingsFileEdit, path, settingsEditSuggestion)
+			return reporting.outcome(nil)
+		}
+		if path, hit := hookEditMCPTarget(ops); hit {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleGitHookFileEdit, path, hookEditSuggestion)
+			return reporting.outcome(nil)
+		}
+	}
+
 	// Interactive stdin sent to an existing background task arrives without the
 	// command or interpreter reading behind the task handle, so the guard
 	// cannot classify it against command, secrets, or release rules. Judge it
@@ -175,6 +198,19 @@ func Run(req hookspec.Request) hookspec.Outcome {
 
 	if skipTools[fields.toolName] {
 		return contract.Pass()
+	}
+
+	// Recognized GitHub MCP tools carry structured arguments rather than a
+	// shell command line. Run only the typed MCP gates and return before
+	// shell inspection, SQL checks, and threat-bank scans so prose or a
+	// lifted command key never trips command rules.
+	if isRecognizedGitHubMCPCall(fields.toolName) {
+		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+		checkMCP(fields.call, reporting.report)
+		if len(reporting.threats) == 0 {
+			return contract.Pass()
+		}
+		return reporting.outcome(nil)
 	}
 
 	// A bash or sh script call is expanded into the script's own commands, so
@@ -255,12 +291,6 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	gh := ghScanner{toolName: fields.toolName, src: rd.gh}
 	checkGhPublicationWithCache(&gh, invocations, &cache, report)
 
-	// The same publication and destructive policy on the other transport. The
-	// gh rules read a command line, so without this a GitHub MCP tool would
-	// reach the generic bank alone and every publication gate would be one
-	// tool call away from a bypass. It runs before the generic bank so a typed
-	// MCP match names the deny reason ahead of any text match on the payload.
-	checkMCP(fields.toolName, fields.call.Layers(), report)
 	checkDestructiveSQLWithCache(fields, invocations, &cache, report)
 	if transfer.rule.id != "" {
 		report(transfer.rule, transfer.match, transfer.suggestion)
@@ -808,6 +838,7 @@ var (
 	ghPrReady     = newGhVerb(`pr[[:space:]]+ready`)
 	ghStackSubmit = newGhVerb(`stack[[:space:]]+submit`)
 	ghStackLink   = newGhVerb(`stack[[:space:]]+link`)
+	ghRepoDelete  = newGhVerb(`repo[[:space:]]+delete`)
 )
 
 var (
@@ -815,9 +846,6 @@ var (
 	// double-quote form skips escaped quotes.
 	ghStripDQ = regexp.MustCompile(`"([^"\\]|\\.)*"`)
 	ghStripSQ = regexp.MustCompile(`'[^']*'`)
-	// ghDoubleDashRe removes the positional region a bare `--` opens. It is
-	// anchored at the end, so only one match exists.
-	ghDoubleDashRe = regexp.MustCompile(`(^|[[:space:]])--([[:space:]].*)?$`)
 )
 
 // ghTruthyValues are the spellings pflag parses as true for a bool flag. The
@@ -844,9 +872,83 @@ func ghSegmentHasFlag(segment string, flag *regexp.Regexp) bool {
 	return flag.MatchString(stripped)
 }
 
+// ghEffectiveSegment returns the flag-bearing prefix of segment before any
+// unquoted, unconsumed `--`, omitting value-taking global options (--repo, -R,
+// --hostname, --config-dir) together with their consumed next token, and
+// stripping quoted spans. Both ghSegmentHasEffectiveFlag and the regex conflict
+// checks inspect this region so a consumed option value (such as
+// `--repo --help=false`) neither grants an exemption nor creates a conflict.
+func ghEffectiveSegment(segment string) string {
+	var kept []string
+	n := len(segment)
+	skipNext := false
+	for i := 0; i < n; {
+		for i < n && isASCIIWhitespace(segment[i]) {
+			i++
+		}
+		if i >= n {
+			break
+		}
+		start := i
+		inSQ, inDQ, quoted := false, false, false
+		for i < n {
+			c := segment[i]
+			if inSQ {
+				if c == '\'' {
+					inSQ = false
+				}
+				i++
+				continue
+			}
+			if inDQ {
+				if c == '\\' && i+1 < n {
+					i += 2
+					continue
+				}
+				if c == '"' {
+					inDQ = false
+				}
+				i++
+				continue
+			}
+			if isASCIIWhitespace(c) {
+				break
+			}
+			if c == '\'' {
+				inSQ = true
+				quoted = true
+			} else if c == '"' {
+				inDQ = true
+				quoted = true
+			}
+			i++
+		}
+		tok := segment[start:i]
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		if !quoted && tok == "--" {
+			break
+		}
+		if !quoted {
+			if recognized, consumesNext := consumesGhGlobalValue(tok); recognized && consumesNext {
+				skipNext = true
+				continue
+			}
+		}
+		kept = append(kept, tok)
+	}
+	joined := strings.Join(kept, " ")
+	return ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(joined, ""), "")
+}
+
+func isASCIIWhitespace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+}
+
 func ghSegmentHasEffectiveFlag(segment string, flag *regexp.Regexp) bool {
-	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
-	return ghSegmentHasFlag(parsed, flag)
+	return flag.MatchString(ghEffectiveSegment(segment))
 }
 
 // ghUndoValueRe captures the value of each --undo=<value> occurrence in a
@@ -886,10 +988,26 @@ func ghUndoTruthyValue(value string) bool {
 // exemption from firing on that command, per the rule that conflicting safety
 // flags do not grant exceptions (hooks/REFERENCE.md, Command-guardian overview).
 func ghSegmentHasConflictingUndo(segment string) bool {
-	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
-	stripped := ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(parsed, ""), "")
-	for _, m := range ghUndoValueRe.FindAllStringSubmatch(stripped, -1) {
+	for _, m := range ghUndoValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
 		if !ghUndoTruthyValue(m[2]) {
+			return true
+		}
+	}
+	return false
+}
+
+// ghHelpValueRe captures the value of each --help=<value> or -h=<value>
+// occurrence in a segment already reduced to its effective region.
+var ghHelpValueRe = regexp.MustCompile(`(^|[[:space:]])(?:--help|-h)=([^[:space:]"]*)`)
+
+// ghSegmentHasConflictingHelp reports whether segment carries an effective
+// --help=<value> or -h=<value> occurrence whose value is not truthy (false, or
+// an invalid spelling pflag would reject). Treating any non-truthy occurrence
+// as a conflict keeps a help exemption from firing when conflicting help flags
+// appear in the same segment.
+func ghSegmentHasConflictingHelp(segment string) bool {
+	for _, m := range ghHelpValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
+		if truthy, ok := ghBoolFromValue(m[2]); !ok || !truthy {
 			return true
 		}
 	}
@@ -906,7 +1024,7 @@ type ghScanner struct {
 	src      scanSource
 
 	// prepared, lines, hasGH, and segments are computed once per scanner:
-	// the four verbs read the same lines and the same segments.
+	// the gated gh verbs read the same lines and the same segments.
 	prepared bool
 	lines    []string
 	hasGH    bool
@@ -997,9 +1115,9 @@ func (g *ghScanner) invocations(verb ghVerb) []string {
 	return out
 }
 
-// check runs the four gated-verb rules, most specific first. Each reports at
-// most one threat: the first segment that is not a help probe and does not
-// carry the exempting flag.
+// check runs the five gated-verb rules, most specific first. Each reports at
+// most one threat: the first segment that is not an unconflicted help probe
+// and does not carry the verb's exempting flag.
 func (g *ghScanner) check(report reportFunc) {
 	// `gh pr create` must include --draft (or -d).
 	for _, segment := range g.invocations(ghPrCreate) {
@@ -1046,6 +1164,15 @@ func (g *ghScanner) check(report reportFunc) {
 			break
 		}
 	}
+
+	// `gh repo delete` destroys a repository; only an unconflicted help probe passes.
+	for _, segment := range g.invocations(ghRepoDelete) {
+		if segment == "" || (ghSegmentHasEffectiveFlag(segment, ghHelpFlags) && !ghSegmentHasConflictingHelp(segment)) {
+			continue
+		}
+		report(ruleGhRepoDelete, segment, ghRepoDeleteSuggestion)
+		break
+	}
 }
 
 // ghRuleSlot numbers the gated gh rules, or returns -1 for any other rule.
@@ -1059,6 +1186,8 @@ func ghRuleSlot(id ruleID) int {
 		return 2
 	case ruleGhStackLink.id:
 		return 3
+	case ruleGhRepoDelete.id:
+		return 4
 	default:
 		return -1
 	}
@@ -1070,10 +1199,10 @@ func ghRuleSlot(id ruleID) int {
 // The regex rules and the invocation path judge the same gh verbs from
 // two readings of one command. Both always run; a threat the invocation
 // path finds is dropped only when the regex rules already reported that
-// verb, so one command never carries two threats for one verb and a
+// rule, so one command never carries two threats for one verb and a
 // spelling one reading cannot see is still caught by the other.
 func checkGhPublicationWithCache(gh *ghScanner, invocations []shellwords.Invocation, cache *runCache, report reportFunc) {
-	var ghReported [4]bool
+	var ghReported [5]bool
 	gh.check(func(r rule, match, suggestion string) {
 		if slot := ghRuleSlot(r.id); slot >= 0 {
 			ghReported[slot] = true
@@ -1081,10 +1210,8 @@ func checkGhPublicationWithCache(gh *ghScanner, invocations []shellwords.Invocat
 		report(r, match, suggestion)
 	})
 	checkInvocationPublicationWithCache(invocations, cache, func(r rule, match, suggestion string) {
-		if r.category == "unsafe_publication" {
-			if slot := ghRuleSlot(r.id); slot >= 0 && ghReported[slot] {
-				return
-			}
+		if slot := ghRuleSlot(r.id); slot >= 0 && ghReported[slot] {
+			return
 		}
 		report(r, match, suggestion)
 	})
@@ -1164,6 +1291,41 @@ func observeGhBooleanFlag(state *booleanFlagState, token, name string) bool {
 	return true
 }
 
+// observeGhHelpWord observes --help and -h on one gh argument word. Granting
+// trueSeen requires an unquoted literal word, while any =value negation,
+// invalid value, or non-literal value (even when quoted) records falseSeen or
+// invalidSeen so quoted or dynamic negations still defeat an earlier --help.
+func observeGhHelpWord(state *booleanFlagState, word shellwords.Word) bool {
+	token := word.Text
+	if token == "--help" || token == "-h" {
+		if word.Literal && !word.Quoted {
+			state.trueSeen = true
+		}
+		return word.Literal
+	}
+	for _, name := range []string{"--help", "-h"} {
+		prefix := name + "="
+		if !strings.HasPrefix(token, prefix) {
+			continue
+		}
+		if !word.Literal {
+			state.invalidSeen = true
+			return true
+		}
+		truthy, ok := ghBoolFromValue(strings.TrimPrefix(token, prefix))
+		switch {
+		case !ok:
+			state.invalidSeen = true
+		case !truthy:
+			state.falseSeen = true
+		case !word.Quoted:
+			state.trueSeen = true
+		}
+		return true
+	}
+	return false
+}
+
 func checkInvocationPublication(invocations []shellwords.Invocation, report reportFunc) {
 	checkInvocationPublicationWithCache(invocations, nil, report)
 }
@@ -1210,27 +1372,30 @@ var publicationClients = map[string]publicationCheck{
 }
 
 func checkGhInvocationPublicationComplete(words []shellwords.Word, complete bool, report reportFunc) {
-	command, args, globalHelp, ok := ghSubcommand(words[1:])
-	if !ok {
+	parsed := parseGhSubcommand(words[1:])
+	if !parsed.ok {
+		if parsed.unreadable {
+			report(ruleUninspectableInvocation, joinInvocation(words), ghUnreadableSubcommandSuggestion)
+		}
 		return
 	}
-	switch command {
+	switch parsed.command {
 	case "pr ready":
-		help, undo := booleanFlagState{}, booleanFlagState{}
-		for i := 0; i < len(args); i++ {
-			token := args[i].Text
-			if isPosixCommentWord(args[i]) {
+		help, undo := parsed.globalHelp, booleanFlagState{}
+		for i := 0; i < len(parsed.args); i++ {
+			token := parsed.args[i].Text
+			if isPosixCommentWord(parsed.args[i]) {
 				break
 			}
 			if token == "--" {
 				break
 			}
-			if observeGhBooleanFlag(&help, token, "--help") || observeGhBooleanFlag(&help, token, "-h") {
+			if observeGhHelpWord(&help, parsed.args[i]) {
 				continue
 			}
 			observeGhBooleanFlag(&undo, token, "--undo")
 		}
-		if complete && (globalHelp || help.effectiveTrue()) {
+		if complete && help.effectiveTrue() {
 			return
 		}
 		if complete && undo.effectiveTrue() {
@@ -1239,41 +1404,145 @@ func checkGhInvocationPublicationComplete(words []shellwords.Word, complete bool
 		report(ruleGhPrReady, joinInvocation(words),
 			ghPrReadySuggestion)
 	default:
-		checkGhVerbInvocation(command, words, args, globalHelp, complete, report)
+		checkGhVerbInvocation(parsed, words, complete, report)
 	}
 }
 
-// ghSubcommand walks past gh's global flags to find the two-word subcommand
-// name and the words after it. globalHelp reports whether a global --help/-h
-// (one that precedes the subcommand, so gh shows top-level or subcommand help
-// instead of running it) was seen among the skipped flags; a caller must
-// treat that the same as a --help found among args, or a help request behind
-// a global flag like -R is denied as if it were the real invocation.
-func ghSubcommand(words []shellwords.Word) (command string, args []shellwords.Word, globalHelp, ok bool) {
+type ghParsedSubcommand struct {
+	command          string
+	args             []shellwords.Word
+	globalHelp       booleanFlagState
+	globalNonLiteral bool
+	unreadable       bool
+	ok               bool
+}
+
+func isGhGatedGroup(cmd string) bool {
+	switch cmd {
+	case "repo", "pr", "stack":
+		return true
+	default:
+		return false
+	}
+}
+
+// parseGhSubcommand walks past gh's global flags to find the two-word
+// subcommand name (skipping and inspecting flags interspersed between both
+// words) and the words after it. globalHelp tracks --help/-h across the
+// prefix and interspersed flags (granting trueSeen only on unquoted literals,
+// while recording any =false, invalid, or non-literal value even when quoted),
+// globalNonLiteral records any non-literal token seen before the subcommand's
+// args, and unreadable reports that a non-literal prefix or dynamic subcommand
+// word kept a potentially gated subcommand from being resolved.
+func parseGhSubcommand(words []shellwords.Word) ghParsedSubcommand {
+	var parsed ghParsedSubcommand
+	unknownNonLiteralFlag := false
+	cmd1 := ""
+	cmd1Idx := -1
 	for i := 0; i < len(words); i++ {
+		if isPosixCommentWord(words[i]) {
+			break
+		}
 		text := words[i].Text
 		if text == "--" {
-			return "", nil, globalHelp, false
+			return ghParsedSubcommand{
+				globalHelp:       parsed.globalHelp,
+				globalNonLiteral: parsed.globalNonLiteral,
+				unreadable:       unknownNonLiteralFlag,
+			}
 		}
 		if recognized, consumesNext := consumesGhGlobalValue(text); recognized {
+			if !words[i].Literal {
+				parsed.globalNonLiteral = true
+			}
 			if consumesNext && i+1 < len(words) {
 				i++
+				if !words[i].Literal {
+					parsed.globalNonLiteral = true
+				}
 			}
 			continue
 		}
-		if text == "--help" || text == "-h" {
-			globalHelp = true
-			continue
+		if !words[i].Literal {
+			parsed.globalNonLiteral = true
 		}
+		observeGhHelpWord(&parsed.globalHelp, words[i])
 		if strings.HasPrefix(text, "-") {
+			if !words[i].Literal {
+				unknownNonLiteralFlag = true
+			}
 			continue
 		}
-		if i+1 >= len(words) || !words[i].Literal || !words[i+1].Literal {
-			return "", nil, globalHelp, false
+		if !words[i].Literal {
+			parsed.unreadable = true
+			return parsed
 		}
-		return strings.ToLower(text + " " + words[i+1].Text), words[i+2:], globalHelp, true
+		cmd1 = strings.ToLower(text)
+		cmd1Idx = i
+		break
 	}
-	return "", nil, globalHelp, false
+	if cmd1Idx < 0 {
+		parsed.unreadable = unknownNonLiteralFlag
+		return parsed
+	}
+
+	unknownNonLiteralInterspersed := false
+	for j := cmd1Idx + 1; j < len(words); j++ {
+		if isPosixCommentWord(words[j]) {
+			break
+		}
+		text := words[j].Text
+		if text == "--" {
+			return ghParsedSubcommand{
+				globalHelp:       parsed.globalHelp,
+				globalNonLiteral: parsed.globalNonLiteral,
+				unreadable:       isGhGatedGroup(cmd1) && unknownNonLiteralInterspersed,
+			}
+		}
+		if recognized, consumesNext := consumesGhGlobalValue(text); recognized {
+			if !words[j].Literal {
+				parsed.globalNonLiteral = true
+			}
+			if consumesNext && j+1 < len(words) {
+				j++
+				if !words[j].Literal {
+					parsed.globalNonLiteral = true
+				}
+			}
+			continue
+		}
+		if !words[j].Literal {
+			parsed.globalNonLiteral = true
+		}
+		observeGhHelpWord(&parsed.globalHelp, words[j])
+		if strings.HasPrefix(text, "-") {
+			if !words[j].Literal {
+				unknownNonLiteralInterspersed = true
+			}
+			continue
+		}
+		if !words[j].Literal {
+			if isGhGatedGroup(cmd1) {
+				parsed.unreadable = true
+			}
+			return parsed
+		}
+		parsed.command = cmd1 + " " + strings.ToLower(text)
+		parsed.args = words[j+1:]
+		parsed.ok = true
+		return parsed
+	}
+	if isGhGatedGroup(cmd1) && unknownNonLiteralInterspersed {
+		parsed.unreadable = true
+	}
+	return parsed
+}
+
+// ghSubcommand wraps parseGhSubcommand with a four-value signature for
+// data-position callers that only need effective globalHelp and the subcommand.
+func ghSubcommand(words []shellwords.Word) (command string, args []shellwords.Word, globalHelp, ok bool) {
+	p := parseGhSubcommand(words)
+	return p.command, p.args, p.globalHelp.effectiveTrue(), p.ok
 }
 
 func consumesGhGlobalValue(token string) (recognized, consumesNext bool) {
