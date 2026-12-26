@@ -30,7 +30,8 @@ Held: <plan tasks and their dependents>. Which model and effort should implement
 ## Opening
 
 ```bash
-# Approval: only on the user's explicit yes, or for a standalone plan or inline task they asked to run directly
+# Approval, by the cases of Step 0. Recorded already: leave this line out. Stated but not recorded: write it. In a reply-only run a hash you weren't given is `pending`.
+# A yes given now, or a standalone plan or inline task the user asked to run directly: write it. Otherwise ask first.
 agx flow log execute approve plan.md ok "<tier and signals, or n/a: no spec>; <the user's words>" auto "execute enter run" --folder "$folder" --expect-blob "$plan_hash"
 # mode is auto, pair or arena; with wave pauses the why reads "auto with wave pauses"
 agx flow log execute enter run ok "auto chosen: default mode" "mode=auto branch=$branch" "execute run wave 1" --folder "$folder"
@@ -128,6 +129,8 @@ reached its second ask gets its own row in the same reply:
 ```bash
 agx flow log execute waive stage-1 ok "task-1, task-2: $reason" none "execute dispatch wave 1" --folder "$folder"
 agx flow log execute waive "quality-review wave-1" ok "$reason" none "execute aggregate review wave-1" --folder "$folder"
+# with it, for each task of the group that passed your own verification
+agx flow log execute verify task-1 ok "task-1 verified by the controller; quality review waived" "auto:$sha1" "execute aggregate review wave-1" --folder "$folder"
 agx flow log execute waive "verification task-1 task-2" ok "$reason" none "execute review group wave-1" --folder "$folder"
 agx flow log execute waive verification-preflight ok "task-1: $reason" none "execute dispatch wave 1" --folder "$folder"
 agx flow log execute waive "independence wave-1" ok "$reason" none "execute dispatch wave 1" --folder "$folder"

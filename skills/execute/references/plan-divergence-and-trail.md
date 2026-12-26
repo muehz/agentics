@@ -1,7 +1,7 @@
 # Plan divergence and decision trail
 
-This file holds the rules that the `Plan divergence` and `Decision trail` sections of [`SKILL.md`](../SKILL.md) point
-to.
+This file holds the rules that Step 2's boundary bullet and the `Decision trail` section of [`SKILL.md`](../SKILL.md)
+point to.
 
 ## Plan divergence
 

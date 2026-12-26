@@ -44,7 +44,7 @@ exact content. The separate `readiness: plan.md` line reports evidence only.
 | Evidence                                                                                                      | Next action                                                                                                                                                |
 | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Required source missing or not current here, or invalid provenance                                            | Hold affected work even on unchanged plan text. Resolve with the source owner first.                                                                       |
-| New plan or task with no approval history                                                                     | Use rows 4–6 of [initial intake](mode-procedures.md#approval-decision-table). An edit request or silence gives no approval.                                |
+| New plan or task with no approval stated or recorded                                                          | Use rows 4–6 of [initial intake](mode-procedures.md#approval-decision-table). An edit request or silence gives no approval.                                |
 | Older helper with no readiness line                                                                           | Keep the old exact approval rules. Require current approval for an existing plan.                                                                          |
 | `blocked`, absent or unreadable plan, lost or revoked approval, missing local proof, or inconsistent evidence | Identify the gap. Recover missing evidence with its owner or use [exact approval](flow-approval-and-audit.md#stale-approvals-and-reapproval) where needed. |
 | `current` with current approval and no later governing approval                                               | Continue ordinary preflight, including the checks below for orders and divergences.                                                                        |
@@ -55,15 +55,15 @@ A declared source is required. Missing, stale, revoked, unapproved or unconfirme
 forwarded unapproved plans always forward to `decompose` — **never** ask approval inline on a routed entry. At initial
 routine intake when both `spec.md` and `plan.md` are unapproved (and solution questions are clear), ask **ONE** combined
 approval covering BOTH, requiring the spec approval first and emitting **BOTH**
-`approve spec.md --expect-blob <spec-hash>` AND `approve plan.md --expect-blob <plan-hash>` rows on yes. Use only
-explicit approval of the version shown for a reviewed plan. A bare `"Continue."` replying to a multi-question offer
-records **neither** plan approval **nor** a model override until the user explicitly says yes to each. On a stale
-approval requiring exact reapproval, show the diff/change and ask **one** approval question once (never offer a menu
-recommending `decompose` re-review). Before each guarded write recheck the full offer, including orders and source
-evidence. On drift discard the offer and present the revision again. For a valid standalone or legacy plan keep its
-original provenance requirements on unchanged text. Edits without the full verified chain require exact approval. A
-pasted hash, copied row or new header cannot establish consent or origin. Never rewrite past rows, backfill evidence or
-turn a stale approval into a current one.
+`approve spec.md --expect-blob <spec-hash>` AND `approve plan.md --expect-blob <plan-hash>` rows on yes. For a reviewed
+plan with no approval stated or recorded, use only explicit approval of the version shown. A bare `"Continue."` replying
+to a multi-question offer records **neither** plan approval **nor** a model override until the user explicitly says yes
+to each. On a stale approval requiring exact reapproval, show the diff/change and ask **one** approval question once
+(never offer a menu recommending `decompose` re-review). Before each guarded write recheck the full offer, including
+orders and source evidence. On drift discard the offer and present the revision again. For a valid standalone or legacy
+plan keep its original provenance requirements on unchanged text. Edits without the full verified chain require exact
+approval. A pasted hash, copied row or new header cannot establish consent or origin. Never rewrite past rows, backfill
+evidence or turn a stale approval into a current one.
 
 ## Verify the chain
 
