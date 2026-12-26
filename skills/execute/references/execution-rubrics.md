@@ -48,12 +48,12 @@ exist, and before the native task load). It never waits. Include:
   review;
 - each task's target model, effort and authorized fallbacks, plus one selection record per dispatch and probe using the
   fixed template below ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)).
-  ALWAYS emit **concrete `(model, effort)` bindings** (e.g., `sonnet@medium`, `opus@medium`, `fable@high` — NEVER bare
-  tier labels or bare model names without effort). ALWAYS report **`Requested:`** and **`Observed:`** (`Actual:`)
-  bindings strictly separately across every dispatch preview and resolution probe
-  (`Observed: unconfirmed / pending return` until actual runtime output confirms it; or `unknown`/`unbound`/`unverified`
-  per `model-ladders.md`). Honor user-named model pins immediately (including reviewer pins!), showing them in
-  `Requested:` with the user as source.
+  ALWAYS emit **concrete `(model, effort)` bindings** for every implementer **and reviewer** (e.g., `sonnet@medium`,
+  `opus@medium`, `fable@high` — NEVER bare tier labels or bare model names without effort). ALWAYS report
+  **`Requested:`** and **`Observed:`** (`Actual:`) bindings strictly separately across every dispatch preview and
+  resolution probe (`Observed: unconfirmed / pending return` until actual runtime output confirms it; or
+  `unknown`/`unbound`/`unverified` per `model-ladders.md`). Honor user-named model pins immediately (including reviewer
+  pins!), showing them in `Requested:` with the user as source.
 
 | Dispatch / Role & Driver         | Tier                        | Default binding    | Override & scope             | Requested binding  | Observed / Actual binding                                                                       | Controlling `model-ladders.md` source & limitation |
 | -------------------------------- | --------------------------- | ------------------ | ---------------------------- | ------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -74,11 +74,12 @@ Explicitly evaluate **every** item below for every pair of tasks in a claimed-pa
 
 File-disjointness is not independence: migration, then model, then serializer, then tests passes the first check and
 fails the next two. A group that fails any check runs as one-task waves within `auto`, stays one review group, and gets
-one `demote wave-<N>` row. **Demotions never block:** shared-mutable-state demotion simply runs the pair serially in
-`auto` (never blocking the run for a plan edit). **Same-file serialization is non-waivable:** tasks that write the same
-files MUST serialize with `demote wave-<N>` — NEVER offer an independence waiver to force same-file tasks into parallel!
-Conversely, non-same-file output-dependency demotions ARE waivable on a second user request
-(`waive "independence <group>"`). Execute never adds parallelism it did not verify itself without that waiver.
+one `demote wave-<N>` row in the same reply. **Demotions never block:** an output dependency or shared generated state
+is settled here by the serial order. It isn't a coverage gap, a plan edit or a reason to go to `decompose`. **Same-file
+serialization is non-waivable:** tasks that write the same files MUST serialize with `demote wave-<N>` — NEVER offer an
+independence waiver to force same-file tasks into parallel! Conversely, non-same-file output-dependency demotions ARE
+waivable on a second user request (`waive "independence <group>"`). Execute never adds parallelism it did not verify
+itself without that waiver.
 
 ## Implementer statuses
 
@@ -110,7 +111,9 @@ missing targets or re-ask plan approval**: derive each task's explicit model and
 scope for the dispatch preview. Label them as derived and allow no unapproved fallbacks. Retain these targets with the
 plan identity in the run report and handoff. Reuse them on resume. When the host driver is `unknown` (or unlisted or
 `Auto`) on a positional surface and no concrete approved target or scoped user pin resolves a plan task, **hold the
-affected plan tasks and ask the user for a scoped model and effort selection** — **NEVER** invent a `"My picks"` table,
+affected plan tasks and ask the user for a scoped model and effort selection**. An answer that delegates the choice
+(`"you choose"`) names no model, so ask for the selection again. Reviewers aren't plan tasks: they inherit the session's
+model, disclosed as the ladder's unknown-driver rule says. For the plan tasks **NEVER** invent a `"My picks"` table,
 **NEVER** fall back to flat inheritance, and **NEVER** say `"Nothing is blocked beyond that"` (state explicitly which
 plan tasks and dependents are held behind the unresolved driver). If a previous target cannot be recovered, hold the
 affected task for a scoped selection. A partially populated plan never qualifies. Briefs and inline tasks keep their own

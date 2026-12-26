@@ -21,8 +21,12 @@ verification preflight's bootstrap and its waiver apply before these rules.
 Hold a task only for its own blocker or for one of a task it depends on. Dispatch every other ready task in the same
 reply as the question. In particular:
 
-- **A sibling's trouble.** A task that is blocked, stopped after repeated failures, or dropped holds only its
-  dependents.
+- **A sibling's trouble.** A task that is blocked or stopped after repeated failures holds only its dependents. A task
+  the user drops takes its dependents with it, one `drop` row each, and raises no question.
+- **Unrelated work still running.** The rest of a wave, or a group review, holds only the tasks that depend on it
+  ([overlap](wave-execution.md#review-groups-and-snapshot-rules)).
+- **A fact you can look up.** Derive a branch name, a path or a test command from the repository or the conversation and
+  say what you used.
 - **A sketch that conflicts with the criteria.** Code in a packet is a sketch. Build what the acceptance criteria
   require and ask nothing.
 - **An open tracker issue.** Release follows the plan's dependencies and the reviews, never an issue's state.

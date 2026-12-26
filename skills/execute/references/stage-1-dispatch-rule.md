@@ -28,7 +28,8 @@ A plan is **trusted** when all three hold:
 2. Its `## Provenance` block has `**Written by:**` naming `decompose` and `**Result:** pass`. `failed` and `not run`
    both fail this.
 3. Its plan review was independent: the latest `review plan` row does not say `by=self`, and the `**Plan review:**` line
-   does not say `self-read`. A self-read earns no skip, so every task of such a plan gets Stage 1.
+   does not say `self-read`. A line such as `READY` with neither mark counts as independent: use it, and ask for no
+   further proof. A self-read earns no skip, so every task of such a plan gets Stage 1.
 
 On a trusted plan the task's mark is the plan review's own decision, so it overrides the tier in both directions: a
 Light task marked `yes` runs, and a Deep task marked `no` skips. The tier decides only when there is no mark.

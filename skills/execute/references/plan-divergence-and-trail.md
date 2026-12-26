@@ -28,6 +28,8 @@ For the plan fields, a divergence is any of these:
 
 These are not divergences:
 
+- a change the user makes to a task's scope, criteria or order, which belongs to the plan's owner
+  ([mid-run changes](wave-execution.md#when-the-user-changes-the-work-mid-run));
 - a different variable name, comment, or formatting choice;
 - a criterion reworded to verify the same thing.
 
@@ -163,7 +165,7 @@ On success, carry the full object id as `base_oid`. A failure leaves standard ou
 
 ## Decision trail
 
-Load [flow-commands.md](flow-commands.md#commands) (including its worked 7-argument sequence) before writing **any**
+Load [flow-commands.md](flow-commands.md#commands) and the [run template](run-template.md) before writing **any**
 `agx flow log` row, and write each due command at its checkpoint in that turn. Every run, in every mode, records its
 decisions in the `state.tsv` of the work folder that holds the plan. It writes them with bare `agx flow log`, as
 [flow-commands.md](flow-commands.md#commands) shows. The plugin root, resolved by the

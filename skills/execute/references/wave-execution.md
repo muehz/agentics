@@ -9,15 +9,17 @@ Step 2 wave execution rules for [mode-procedures.md](mode-procedures.md).
 Read the rows in order; the first match wins:
 
 1. A new constraint on how the work is done, in a run with a `plan.md`: append it to the register with its `order` row.
-   A run with no `plan.md` (a brief, an inline list, or one task) has no register, and the helper refuses its `order`
-   row, so the constraint changes the approved text and takes row 3; a brief's revision goes to `intent`, which reviews
-   it and asks for its approval again.
+   A brief has no `plan.md` and no register, and the helper refuses its `order` row, so the constraint changes the
+   approved text: send it to `intent`, which revises the brief, reviews it and asks for its approval again.
 2. An exception to a repository rule for this work: a
    [user-authorized divergence](plan-divergence-and-trail.md#user-authorized-divergence).
-3. A plan change to scope, criteria, order or tasks goes to `decompose` for any needed revision. Resume at Step 0 with
-   [plan readiness](plan-readiness.md). Hold affected work and dependents while checking the change. A verified in-scope
-   adjustment needs no further readiness answer.
-4. Otherwise: ask one question.
+3. The user drops a task: write its `drop` row and one for each dependent, then continue
+   ([lines](run-template.md#when-the-user-drops-a-task)).
+4. The user changes a task's scope, criteria, order or the task list: the change belongs to the plan's owner, so send it
+   to `decompose` (`intent` for a brief) and never write it as a divergence entry. Hold only the affected tasks and
+   their dependents, then resume them at Step 0 with [plan readiness](plan-readiness.md). A verified in-scope adjustment
+   needs no further readiness answer.
+5. Otherwise: ask one question.
 
 ### Task verification, commit evidence, and commit accounting
 
@@ -83,7 +85,7 @@ impact, hold all dispatch and handoff.
    [record recovery](flow-evidence.md#recovering-commit-records) to invalid rows and every `unaccounted:` commit. Check
    for missing task evidence even on a clean audit.
 4. Compare every task and fix commit with **its own** packet's `**Files:**`, even when another packet covers the path or
-   the audit is clean. Resolve scope findings and record extras once with `diverge <task-id> file scope` under
+   the audit is clean. Resolve scope findings and record extras once with `diverge "<task-id> files"` under
    [plan divergence](plan-divergence-and-trail.md#plan-divergence). Recording a difference never authorizes it.
 5. After each repair or ownership confirmation repeat the checks against the current branch, base, trail and packets
    before continuing. Report what changed and what can proceed. Retain exact paths, versions, commit IDs, commands,

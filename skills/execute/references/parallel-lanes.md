@@ -1,7 +1,7 @@
 # Parallel lanes and native dispatch
 
-This file holds the rules that the `Parallel lanes` and `Native dispatch by surface` sections of
-[`SKILL.md`](../SKILL.md) point to.
+This file holds the rules that the `Parallel lanes`, `Mode selection & dispatch preview` and `Reply-only run` sections
+of [`SKILL.md`](../SKILL.md) point to.
 
 ## Parallel lanes
 
@@ -252,11 +252,12 @@ user-typed skill invocation counts. Silent auto-selection of this skill does not
 [Reply-only run](../SKILL.md#reply-only-run) lists what the reply contains and in which order. These points add detail:
 
 - **Values.** Use every plan, task, tier, hash, SHA, date and review fact the conversation supplies as it stands. Accept
-  a plan the conversation says is approved. Never ask the user to paste a plan whose tasks are already stated.
+  a plan the conversation says is approved; take one with no approval stated through the
+  [approval cases](../SKILL.md#step-0-preflight). Never ask the user to paste a plan whose tasks are already stated.
 - **Independence.** Compute waves in `auto` with no mode menu, and write `demote wave-<N>` rows when a group serializes.
 - **A single scoped inline task** still gets its `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md`, its
   `approve plan.md --expect-blob <hash>` row, `enter run`, and a separate artifact commit.
-- **Rows.** Write each due `agx flow log` command where it falls in the order, with its concrete flags. Never leave rows
+- **Rows.** Copy each due line from the [run template](run-template.md) where it falls in the order. Never leave rows
   for "the next session". Rows for steps that have not happened are part of the proposal, not a claim.
 - **Prompts.** Fill in every section of the prompt template. A section with nothing to say reads `None recorded.` or
   states the gap.

@@ -94,14 +94,14 @@ Read `agx flow status --folder <plan folder>`. Use the first matching row. For a
 `<work-folder>/plan.md` use its parent or a derived work folder referencing the plan in place. An explicit `--folder`
 with no `state.tsv` starts an empty flow on its first row without a pre-existing `hashes:` line.
 
-| Order | State                                                                                                                           | Do                                                                                                                                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1     | Any plan                                                                                                                        | Apply [plan readiness](plan-readiness.md) before relying on any approval. For new inputs without approval history use rows 4–6 after source checks.                                  |
-| 2     | Current brief                                                                                                                   | Continue ordinary preflight.                                                                                                                                                         |
-| 3     | Stale or unconfirmed brief                                                                                                      | Use [exact approval](flow-approval-and-audit.md#stale-approvals-and-reapproval).                                                                                                     |
-| 4     | User directly requests (explicit or plain-word invocation) a new standalone plan, brief or decomposed task with no approval row | The invocation approves it. Identify the version before recording `approve plan.md --expect-blob <hash>` (`approve brief.md --expect-blob <hash>` for a brief) in Step 1 sub-step 6. |
-| 5     | Routed or forwarded unapproved plan                                                                                             | Forward to `decompose` for readiness ([forwarding](../../routing/references/forwarding.md#target-classification)) — NEVER ask approval inline.                                       |
-| 6     | Otherwise                                                                                                                       | Present the proposed work and ask once for explicit approval to start.                                                                                                               |
+| Order | State                                                                                                                                           | Do                                                                                                                                                                                   |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | Any plan                                                                                                                                        | Apply [plan readiness](plan-readiness.md) before relying on any approval. For new inputs without approval history use rows 4–6 after source checks.                                  |
+| 2     | Current brief                                                                                                                                   | Continue ordinary preflight.                                                                                                                                                         |
+| 3     | Stale or unconfirmed brief                                                                                                                      | Use [exact approval](flow-approval-and-audit.md#stale-approvals-and-reapproval).                                                                                                     |
+| 4     | User directly requests (explicit or plain-word invocation) a new standalone plan (defined below), brief or decomposed task with no approval row | The invocation approves it. Identify the version before recording `approve plan.md --expect-blob <hash>` (`approve brief.md --expect-blob <hash>` for a brief) in Step 1 sub-step 6. |
+| 5     | Routed or forwarded unapproved plan                                                                                                             | Forward to `decompose` for readiness ([forwarding](../../routing/references/forwarding.md#target-classification)) — NEVER ask approval inline.                                       |
+| 6     | Otherwise                                                                                                                                       | Present the work and ask once for approval. The request to run it is not a yes. Write no `approve` or `enter run` row before the answer.                                             |
 
 In row 4 a plan is **standalone** only when initial review was never required for it. That holds for a plan with no
 `decompose` **Written by** line, no **Plan review** line, no `derived-from` header naming a source file and no
@@ -193,14 +193,14 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
    `decompose | waive | coverage | ok` (or later authorized `waive coverage`) row for this proposal clears coverage
    readiness for that item — **proceed immediately** without sending the run back to `decompose`. For remaining blockers
    stop, name them and go to `decompose`.
-2. **Persist.** Keep a plan that is already in the repository where it is. Otherwise ALWAYS materialize `plan.md` under
-   `<work-root>/YYYY-MM/<slug>/plan.md` — including for a **single scoped inline task** (no `decompose` needed; NEVER
-   say `"no plan folder is needed"`): find `<plan-parent>` with decompose's
-   [Resolve the plan parent](../../decompose/SKILL.md#resolve-the-plan-parent) scan and the destination with
-   [plan-artifact-identity.md](plan-artifact-identity.md) (never use a provider name, source filename, or session path).
-   [chain-artifacts.md](../../decompose/references/chain-artifacts.md) defines the folder layout. A native plan file, a
-   scratch file, pasted text, session output, and an inline task or list all become the same repository `plan.md`
-   artifact; an inline input carries its `## Standing orders` register and proceeds through
+2. **Persist.** Keep a plan that is already in the repository where it is. A brief runs from its own `brief.md` and gets
+   no `plan.md`. ALWAYS materialize any other plan or task as `<work-root>/YYYY-MM/<slug>/plan.md` — including for a
+   **single scoped inline task** (no `decompose` needed; NEVER say `"no plan folder is needed"`): find `<plan-parent>`
+   with decompose's [Resolve the plan parent](../../decompose/SKILL.md#resolve-the-plan-parent) scan and the destination
+   with [plan-artifact-identity.md](plan-artifact-identity.md) (never use a provider name, source filename, or session
+   path). [chain-artifacts.md](../../decompose/references/chain-artifacts.md) defines the folder layout. A native plan
+   file, a scratch file, pasted text, session output, and an inline task or list all become the same repository
+   `plan.md` artifact; an inline input carries its `## Standing orders` register and proceeds through
    `approve plan.md --expect-blob <hash>`, `enter run` (`mode=auto branch=<branch>`), separate artifact commit,
    implementer dispatch packet, group quality reviewer packet, aggregate review (or evidenced skip), and final
    `/agentics:gate` offer. Change nothing in a plan's approved text. Add no header to a plan that has none.
@@ -213,9 +213,8 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
 4. **Concerns.** Pause ONLY the unspecified/ambiguous tasks and their dependents using the exact 5-part shape:
    `**Gap:** <what the plan leaves unspecified>` / `**Blocked task(s):** <which>` /
    `**May proceed:** <independent, fully specified tasks>` / `**Question:** <what unblocks>` /
-   `**Resolve:** <answer here, or decompose>`. Hold the affected tasks and their dependents; dispatch **May proceed**
-   immediately in the same turn, as a reduced plan. Check first that it is a gap at all
-   ([What doesn't hold a task](when-to-pause.md#what-doesnt-hold-a-task)).
+   `**Resolve:** <answer here, or decompose>`. Dispatch **May proceed** immediately in the same turn, as a reduced plan.
+   Check first that it is a gap at all ([What doesn't hold a task](when-to-pause.md#what-doesnt-hold-a-task)).
 5. **Waves and groups.** When slices carry `**Lane:** yes`, apply [parallel-lanes.md](parallel-lanes.md) first and build
    waves only over what it leaves to this session, or over one lane for an `S<n>` argument. Then:
     1. **Build waves** from the dependency graph and declared parallel groups. Tasks that write the same files never
@@ -239,16 +238,16 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
     [Independence Assessment Checklist](execution-rubrics.md#independence-assessment-checklist) on every
     claimed-parallel group (never defer with `"if the checklist passes"`; compute waves in `auto` with no mode menu). A
     group that fails is demoted in place to consecutive one-task waves in dependency order (`demote wave-<N>`), and
-    every later wave shifts after them; shared-mutable-state demotion simply runs serially and never blocks the run for
-    a plan edit. The placement loses no parallelism, because a task that depends on another group waits for that whole
-    group to clear anyway.
+    every later wave shifts after them. A demotion, whatever check failed, is neither a coverage gap nor a reason for a
+    plan edit or `decompose`. The placement loses no parallelism, because a task that depends on another group waits for
+    that whole group to clear anyway.
 
 6. **Record the run.** For plans, before any write here recheck
    [targets before approval](plan-readiness.md#targets-before-approval) against the exact persisted plan. On drift
    return to Step 0. In order:
     1. Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch): on a detached HEAD or a branch
        on the resolver's `protected` line, create and bind the single canonical feature branch (`feat/<topic>`) with no
-       question (never ask the user to pick between branch name readings) and announce its name.
+       question about its name, and announce it.
     2. Load [the decision trail](plan-divergence-and-trail.md#decision-trail). For a
        [lane](parallel-lanes.md#parallel-lanes), confirm the packet's
        `agx flow bind --folder <plan folder> --slice S<n>` or run it now. For a newly bound lane write `enter run` for
