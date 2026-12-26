@@ -2,7 +2,7 @@ want: pending review item is not the pinned text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **1 needs your decision (@jdoe)** · 2 fixed
@@ -11,17 +11,12 @@ want: pending review item is not the pinned text
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 2 fixed</summary>
-<dl><dd>
+**Addressed findings** · 2 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
 | [Refund rounding](https://example.invalid/r/1)<br><sub>`billing/refund.go:27`</sub> | Copilot Review | Important | Fixed · `5a1c0d2e` |
 | [Missing timeout](https://example.invalid/r/2)<br><sub>`client/http.go:41`</sub> | Copilot Review | Important | Fixed · `7b2e1f30` |
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 pending</summary>

@@ -1,16 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 5 fixed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 5 fixed</summary>
-<dl><dd>
+**Addressed findings** · 5 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -19,9 +17,6 @@
 | [Test / Go (macos, tests)](https://example.invalid/job/3) | Checks | Important | Fixed · `a1b2c3d4` |
 | [Test / Go (windows, tests)](https://example.invalid/job/4) | Checks | Important | Fixed · `a1b2c3d4` |
 | [Check / Hooks](https://example.invalid/job/5) | Checks | Important | Fixed · `a1b2c3d4` |
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>

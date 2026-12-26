@@ -1,7 +1,7 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **2 need your decision (@jdoe)** · 4 fixed · 1 dismissed
@@ -11,9 +11,7 @@
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 4 fixed · 1 dismissed</summary>
-<dl><dd>
+**Addressed findings** · 4 fixed · 1 dismissed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -24,9 +22,6 @@
 | [Remove unused import](https://example.invalid/r/2)<br><sub>`api/refund.go:3`</sub> | GitHub Code Quality | Minor | Fixed · `1fcfcc3a` |
 
 <sub>2 replies posted · shortened for size: Checkmarx One section collapsed to summary and link</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 2 completed</summary>

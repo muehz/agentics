@@ -1,7 +1,7 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **1 needs your decision (@jdoe)**
@@ -10,9 +10,7 @@
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed (not pushed)</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 5 fixed (not pushed) · 1 dismissed</summary>
-<dl><dd>
+**Addressed findings** · 5 fixed (not pushed) · 1 dismissed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -24,9 +22,6 @@
 | [Test SQL helper](https://example.invalid/scan/1)<br><sub>`test/fixtures/sql.go:9`</sub> | Checkmarx One | Minor | Dismissed (not applicable; test-only helper) |
 
 <sub>no replies posted — cited SHAs are not on remote</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 2 push blocked</summary>
