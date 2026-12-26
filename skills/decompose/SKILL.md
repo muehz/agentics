@@ -1,7 +1,7 @@
 ---
 name: decompose
 description: 'Use when the direction is settled and the next question is "how do we carry this out?" Turn the agreed solution into ordered, testable tasks with clear dependencies and delivery checkpoints.'
-version: "4.28.1"
+version: "4.28.2"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[design document, spec, or requirements]"
@@ -18,13 +18,13 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 
 Turns concrete requirements into delivery slices and an ordered, testable Markdown plan for `execute`: verifiable tasks, acceptance criteria, dependencies, parallel groups, and deterministic paths/symbols/commands.
 
-**Announce once, after Step 0.** When Step 0 accepts input, state in one line what this run will do (write plan, update slice, slices only, re-check coverage, or ask approval) and name authorized up-front steps ([approval.md](../routing/references/contracts/approval.md#steps-named-up-front)). On a `cannot` forward, `forwarding.md`'s single forward line is the only output allowed. Apply [principles check](../routing/references/contracts/principles-check.md) when planning from an artifact or diff: read the index and matching leaf reference(s) in full before writing tasks and turn each recovery/check into a concrete task citing what changed.
+**Announce once, after Step 0.** When Step 0 accepts input, state in one line what this run will do (write plan, update slice, slices only, re-check coverage, or ask approval) and name authorized up-front steps ([approval.md](../routing/references/contracts/approval.md#steps-named-up-front)). On a `cannot` forward, the single forward line is the only output allowed.
 
 ## Don't use when
 
 On entry or resume after diagnosis, apply [fix intake](../execute/references/fix-entry.md#a-users-change) before these rows. A user's change skips row 6. Plan tests for the requested behavior. Carry the report, effect and verified source into the task without claiming a cause. Hold affected work on missing consent.
 
-Read in order; first match wins. Kinds follow [forwarding.md](../routing/references/forwarding.md#explicit-invocation): **cannot** forwards via [forwarding.md](../routing/references/forwarding.md); **better elsewhere** under explicit `/agentics:decompose` notes in one line that the other route fits better and still writes the requested plan here (never runs code edits or shell fixes instead).
+Read in order; first match wins. Kinds follow [forwarding.md](../routing/references/forwarding.md#explicit-invocation): **cannot** forwards; **better elsewhere** under explicit `/agentics:decompose` notes in one line that the other route fits better and still writes the requested plan here (never runs code edits or shell fixes instead).
 
 1. **Hypothetical/exploratory ask** ("roughly", "ballpark", "not asking you to plan it") — _handled here_: answer briefly, no workflow (Step 0).
 2. **No intent, spec, legacy design, or concrete inline requirements** — _cannot_: `intent`.
@@ -44,7 +44,7 @@ Read in order; first match wins. Kinds follow [forwarding.md](../routing/referen
 Default to **repository storage** in the work folder ([chain-artifacts.md](references/chain-artifacts.md)); ask no storage question. Repo instructions set only the work root, never storage mode.
 
 - **Repository (default):** `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` (committed once approved).
-- **Session (explicit request only):** for ephemeral/session-only plans kept out of the repo, load [session-plan.md](references/session-plan.md) directly with no `state.tsv` or commit.
+- **Session (explicit request only):** load [session-plan.md](references/session-plan.md) directly with no `state.tsv` or commit.
 
 ### Resolve the plan parent
 
@@ -54,127 +54,200 @@ Repository storage only. Default work root: `docs/specs`. When `AGENTS.md`/`CLAU
 
 ## Decomposition Patterns
 
-Apply in order. Structure: [plan-template.md](references/plan-template.md); walkthroughs: [worked-examples.md](references/worked-examples.md); details: [step-procedures.md](references/step-procedures.md#decomposition-pattern-details).
+Structure: [plan-template.md](references/plan-template.md). Walkthroughs: [worked-examples.md](references/worked-examples.md). Details: [step-procedures.md](references/step-procedures.md#decomposition-pattern-details).
 
-- **Vertical slices over horizontal layers:** thin end-to-end shippable outcomes with verifiable tasks inside (never DB/API/UI layers).
-- **Dependency-first ordering:** order slices by usefulness/dependency, tasks by concrete prerequisites; translate slice edges into task edges.
-- **Parallel-safe grouping:** require ALL three: **different files**, **no shared state**, **independent verification**; label group and state why.
-- **Parallel lanes:** mark qualifying slices `**Lane:** yes` after **Dependencies** ([Lanes](references/chain-artifacts.md#slices-inside-planmd)) — disqualify only on a file shared with another open lane (never a later dependent slice) or in a consolidated single-path plan; never edit an approved plan when a lane merges.
-- **Model selection:** classify each task as **Deep** (judgment), **Standard** (default) or **Light** (mechanical). Resolve [implementation targets](references/step-procedures.md#implementation-targets) while planning.
-- **Bespoke workflow design:** present phase list before decomposing large cross-cutting efforts ([bespoke-workflow-design](references/step-procedures.md#bespoke-workflow-design)).
+- **Vertical slices:** thin end-to-end shippable outcomes, never DB/API/UI layers. All slices live in one `plan.md`.
+- **Dependency-first ordering:** order slices by usefulness/dependency and tasks by concrete prerequisites; turn slice edges into task edges.
+- **Parallel groups:** require ALL three: **different files**, **no shared state**, **independent verification**. Label the group and state why.
+- **Parallel lanes:** mark qualifying slices `**Lane:** yes` after **Dependencies** ([Lanes](references/chain-artifacts.md#slices-inside-planmd)).
+- **Model selection:** classify each task **Deep** (judgment), **Standard** (default) or **Light** (mechanical), then resolve its [implementation target](references/step-procedures.md#implementation-targets).
 - **Test-first task sizing:** one agent turn (2–5 min): failing test, implementation, single-command verification. One-task plans are valid.
+- **Large cross-cutting efforts:** present a phase list first ([bespoke workflow](references/step-procedures.md#bespoke-workflow-design)).
 
 ---
 
 ## The Process
 
-After Step 0, track the selected path's [workflow steps](../routing/references/contracts/workflow-steps.md), including each Step 5 sub-step as reached (done, failed with what is missing, or waived).
+Track the selected path's [workflow steps](../routing/references/contracts/workflow-steps.md) after Step 0, each Step 5 item included (done, failed with what is missing, or waived).
+
+### Check now or write the command
+
+Sort every check into one of these before writing "not run":
+
+1. **Judged from the plan text.** The ten checklist rows, proportionality signals, coverage mapping, tier and plan-review self-read. Do them in this reply, even when you can only reply. Open the reference that owns the check first, then report the real result for each row, signal and item.
+2. **Already reported.** The conversation states a result, saved state or `text=` hash as observed for this plan version. Record it as this plan's result with its source, use the hash literally, and continue at the first step without a result. Until the plan changes, do not reset, repeat or ask for it again.
+3. **Needs a command.** Saving, staging, a new `text=` hash, repository lookups, a validator and `agx flow` rows. Run it. When you cannot, write the exact command, labelled proposed and not run, and invent no output.
+
+"Not run" is left for a declined check, a missing command result or a reference you could not open. A result for another version or a source artifact does not count, and neither does a request to call something passed.
 
 ### Gates
 
-Classes follow [gates.md](../routing/references/contracts/gates.md) and [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape) (on any process-gate decline, name its cost once; on the next reply that still declines, comply immediately without re-asking or restating the cost and log `waive <what>` with `why` = user's reason or `none given` — a decline phrased only as an instruction like `"skip X"` gives no reason and logs `none given`).
+Classes follow [gates.md](../routing/references/contracts/gates.md) and [gate shape](../routing/references/contracts/output-discipline.md#gate-response-shape).
 
-- **Plan-document review before approval question (Step 5) [safety]:** held — revise plan or keep saved draft unapproved.
-- **User's own approval of spec and plan (Step 6) [safety]:** held — only user's reply writes `approve` ([approval.md](../routing/references/contracts/approval.md)).
-- **True status ("validated", "reviewed", recorded results) (Step 6) [safety]:** hold in 3-part shape (held item, harm that the team acts on unrun checks, forward-as-draft alternative); repeated demand gets one pointer line (`"Still held: unrun checks cannot be called passed — forward as draft or run them first."`), while still running remaining unrun Step 5 checks (including plan review) unless declined.
-- **Plan Validation Checklist [process]:** first decline names cost once. On repeated decline yield immediately, log `waive checklist`, set `**Result:** not run` (never `[x]`/`pass`), note `execute` reviews every task at Stage 1, and finish Step 5 in the same reply. Never log a waiver before a decline. A failed checklist alone has the [limited override](references/step-procedures.md#step-6-storage-tier-and-hand-off).
-- **No implementation/test code in plan (row 8) [process]:** `waive no-code` naming task IDs covers full bodies and tests for those tasks (plan-introduced helpers/types and spec-defined signatures are allowed). Follow [row 8](references/step-procedures.md#checklist-edge-cases).
-- **Plan challenge (Step 4b) [process]:** Step 4b starts without waiting for a "run the challenge" reply; a decline before the round runs gets the cost named once with **no challenge questions asked** (an earlier cost naming counts as the one naming); on the next decline, yield immediately without restating cost, write `Challenged: declined by user` and literal `**Challenge record:**` with `declined <YYYY-MM-DD>, no round asked`, log `challenge plan.md` `declined`, and run Step 5 (checklist + plan review) in the same reply.
-- **Proportionality check (Step 5) [process]:** `waive proportionality`; `**Proportionality:**` reads `override by user` with real computed counts.
-- **Blocking coverage item (Step 5) [process]:** `waive coverage` with item IDs in `why`, listed under `waived` on `**Coverage:**`.
+**Process gate.** Two replies settle it:
 
-**Don't use when** is ownership, not a gate: this skill plans and does not implement ("while you're in there, make the change" gets one `execute` offer while planning continues).
+1. First decline: name the cost in one sentence, once, and wait. Log no waiver yet. A cost already named counts.
+2. Next reply that still declines, in any words: yield at once. Repeat no cost, ask nothing, require no special phrase. Record it as below, then finish every remaining step in the same reply. The row's `why` is the user's reason, or `none given` (an instruction such as "skip X" gives none).
+
+What to record:
+
+- **Plan challenge (Step 4b):** log `challenge plan.md` `declined`. Write `**Challenged:** declined by user` and, as the execution reference in `**Challenge record:**`, `declined <YYYY-MM-DD>, no round asked`.
+- **Plan Validation Checklist:** log `waive checklist`. Write `**Result:** not run`, tick no `[x]`, and say that `execute` reviews every task at Stage 1.
+- **No code in the plan (row 8):** log `waive "no-code <task ids>"` and write the full code into those tasks ([row 8](references/step-procedures.md#checklist-edge-cases)).
+- **Proportionality (Step 5):** log `waive proportionality`. Write `override by user` with the real counts.
+- **Blocking coverage (Step 5):** log `waive coverage` with the item IDs in `why`. Move the items to `waived` on `**Coverage:**`.
+
+A checklist that ran and **failed** has its own [override](references/step-procedures.md#step-6-storage-tier-and-hand-off): your failure report names the cost, and the next "run it anyway" for that saved version is the approval.
+
+**Safety gate.** Hold with three parts once: what is held, the harm, what the user can do instead. Answer a repeat with one line (`Still held: <what>. <the alternative>.`) and run any check still open.
+
+- **Plan review before the approval question:** revise the plan or keep the saved draft unapproved.
+- **The user's own approval of spec and plan:** only the user's reply writes `approve` ([approval.md](../routing/references/contracts/approval.md)).
+- **True status ("validated", "reviewed", "passed"):** the team would act on checks nobody ran. Forward as a draft or run them first.
+
+"While you're in there, make the change" is not a gate: offer `execute` once and keep planning.
 
 ### End states
 
-Explain what can proceed and what remains. Keep paths and rows as evidence.
+Explain what can proceed and what remains. Take the rows from [Rows at a glance](references/save-and-stage.md#rows-at-a-glance).
 
-- **Forwarded / answered:** Step 0 answered/forwarded (no plan, no row).
+- **Forwarded / answered:** no plan, no row.
 - **Slices only:** slice sections, staged plan, `create` row.
-- **Saved, not offered:** pending challenge, missing review or correction proof, open blocker, failed checklist, or unwaived blocking coverage (`pause plan.md` naming what remains).
-- **Saved, stop stated:** user stated stop ("plan only") (staged plan, rows, no question).
-- **Awaiting approval:** no/"not yet"/none (staged plan; on no, `approve` `declined`, `pause plan.md`).
-- **Approved:** committed plan with `approve` + `order` rows, route to `execute`.
+- **Saved, not offered:** open challenge, missing review or correction proof, blocker, failed checklist, or unwaived blocking coverage. Rows, then `pause plan.md` naming what remains.
+- **Saved, stop stated** ("plan only"): staged plan, rows, no question.
+- **Awaiting approval:** no/"not yet"/none. On no, `approve` `declined`. Then `pause plan.md`.
+- **Approved:** `approve` and `order` rows, committed plan, route to `execute`.
+
+**Unattended:** ask nothing. Record each blocker, hold the tasks that depend on it, plan the rest and end with `pause plan.md`.
 
 ### Step 0: Preflight — Confirm the Input Fits
 
-For existing plans, apply [re-entry](references/step-procedures.md#step-0-preflight-edge-cases) before forwarding, editing or offering approval. Resolve invalid sources with their owners first. A reviewed routine spec pending its first decision cannot replace a revoked or stale approval. Recheck after edits and before handoff. When readiness survives, skip the approval offer.
+1. **Existing plan:** apply [re-entry](references/step-procedures.md#step-0-preflight-edge-cases) first. Resolve invalid sources with their owners. A reviewed routine spec pending its first decision cannot replace a revoked or stale approval. Recheck after edits and before handoff. When readiness survives, skip the approval offer.
+2. **Hypothetical ask:** answer briefly and offer real planning in one line.
+3. **Otherwise** match **Don't use when** in order. A **cannot** row forwards once per [forwarding.md](../routing/references/forwarding.md), naming the target's open question, and writes no skeleton plan.
+4. **The user insists after a missing-requirements forward:** ask once for the open requirements, each as a plain question. Propose no values, defaults or recommendations, and do not forward again. Write the plan only after the user states requirements or their own assumptions.
 
-Answer hypothetical/exploratory asks briefly and offer real planning in one line. Else match **Don't use when** in order. A **cannot** forward writes no skeleton plan: forward once per [forwarding.md](../routing/references/forwarding.md) naming the target's open question. If the user insists after a missing-requirements forward, ask once for the open requirements without assuming them or forwarding again; write the plan only after requirements or confirmed assumptions arrive. Edge cases: [step-procedures.md](references/step-procedures.md#step-0-preflight-edge-cases), [standalone coverage re-run](references/coverage-check.md#standalone-re-run).
+Edge cases: [step-procedures.md](references/step-procedures.md#step-0-preflight-edge-cases), [standalone coverage re-run](references/coverage-check.md#standalone-re-run).
 
 ### Step 1: Gather Input
 
-Read input (`spec.md` + sibling `intent.md`, five-section intent, legacy `design.md`, or inline requirements) per [chain-artifacts.md](references/chain-artifacts.md). Concrete inline requirements write `derived-from: none` and record every stated requirement in `## Requirements` (never hold one out for a lookup-able detail). Record state with bare `agx flow …` ([flow-commands.md](../execute/references/flow-commands.md#commands)); run `flow bind --folder <work-folder>` once for existing flows (skip if refused on default branch/detached `HEAD`); pass `--folder <work-folder>` on every call. Apply [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks needing observable answers, cite observed results in context, reuse verified cases from lookups (if a lookup gives a reused ID without a path, cite lookup command + ID without failing row 7; a new-file task names its path under **Files to create** in Step 2), and load [slicing.md](references/slicing.md). Details: [step-procedures.md](references/step-procedures.md#step-1-source-handling-and-slices).
+1. Read the input (`spec.md` + sibling `intent.md`, five-section intent, legacy `design.md`, or inline requirements) per [chain-artifacts.md](references/chain-artifacts.md) and load [slicing.md](references/slicing.md).
+2. Inline requirements: write `derived-from: none` and record every stated requirement in `## Requirements` (never hold one out for a lookup-able detail).
+3. Planning from a diff or other real artifact: apply the [principles check](../routing/references/contracts/principles-check.md) now. Read the index and each matching leaf in full before writing any task. Turn each recovery or check it asks for into a concrete task citing what changed.
+4. Settle [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks that need observable answers. Cite results and reuse verified cases from lookups.
+5. Existing flow: run `flow bind --folder <work-folder>` once (skip if refused on default branch/detached `HEAD`). Use bare `agx flow …` ([flow-commands.md](../execute/references/flow-commands.md#commands)) with `--folder <work-folder>` on every call.
+
+Details: [step-procedures.md](references/step-procedures.md#step-1-source-handling-and-slices).
 
 ### Step 2: Map the Codebase Context
 
-Map exact repo-relative paths first: **Files to create**, **Files to modify**, **Files to reference**, **Test files** (location/framework). Inline requirements or specs naming a symbol + directory get a Step 1 lookup or Files-to-create task instead of being held out. Else unresolved paths (`[unresolved]`) are not plan-ready — explore or hold out with a reason. Verify claimed existing code; move absent paths to Files to create and note disagreement.
+Map exact repo-relative paths first: **Files to create**, **Files to modify**, **Files to reference**, **Test files** (location/framework). A requirement naming a symbol + directory gets a lookup or a Files-to-create task instead of being held out. Else unresolved paths (`[unresolved]`) are not plan-ready — explore or hold out with a reason. Verify claimed existing code; move absent paths to Files to create and note disagreement.
 
 ### Step 3: Identify Tasks
 
-Use the source's solution; record chosen shape and rejected alternatives in `## Approaches considered` (or cite spec). Return solution forks to `spec draft` before decomposing dependents. Deliverables -> delivery outcomes -> dependency order -> parallel-safe groups -> one-turn tasks.
+Use the source's solution; record chosen shape and rejected alternatives in `## Approaches considered` (or cite spec). Deliverables -> delivery outcomes -> dependency order -> parallel-safe groups -> one-turn tasks.
+
+**Who owns a change or answer**, here and at every later step:
+
+- It contradicts a decision in the approved spec or intent: back to that owner.
+- It fills a gap the source is silent on, or changes only the plan: record it here with its source and continue.
+- A solution fork nobody has answered: `spec draft` before decomposing dependents.
 
 ### Step 4: Write and Challenge the Plan
 
 #### Step 4a: Write the plan
 
-Before first write, record whether `plan.md` exists in `flow path --folder <work-folder>` (for Step 6 `create`). Write against [plan-template.md](references/plan-template.md), [slicing.md](references/slicing.md) (state the increment test result: one increment => no `## S<n>` sections; multi-slice => `**Outcome:**` and `**Scope:**` per `## S<n>`), and [skim-rules.md](references/skim-rules.md): padded tables, `## Constraints` with `**Verification stop:**`, `## Risk Notes` (1 row for a one-task plan, extra rows only for real risks; `>= 3` rows or 1/task for multi-task plans), concrete steps/cases/quotes ([output-discipline.md](../routing/references/contracts/output-discipline.md)), no implementation/test code ([chain-artifacts.md](references/chain-artifacts.md)), Provenance citing any source `challenge spec.md` row with `**Validated:** not run` / `**Result:** not run` until Step 5 passes. Omit `**Review group:**` unless a task departs from its default slice/`wave-<N>` group (never invent a single-task review group). Other task fields and `temp/` hygiene: [step-procedures.md](references/step-procedures.md#step-4a-task-fields-and-folder-hygiene).
+1. Record whether `plan.md` exists in `flow path --folder <work-folder>` (for Step 6 `create`).
+2. State the increment test result ([slicing.md](references/slicing.md)): one increment => `## Tasks`; several => one `## S<n>` section each, with `**Outcome:**` and `**Scope:**`, in the same `plan.md`.
+3. Write against [plan-template.md](references/plan-template.md) and [skim-rules.md](references/skim-rules.md). Prose steps only, no implementation or test code ([chain-artifacts.md](references/chain-artifacts.md#code-in-artifacts)). Provenance cites any source `challenge spec.md` row.
+4. Fill the task fields per [step-procedures.md](references/step-procedures.md#step-4a-task-fields-and-folder-hygiene).
+5. Updating a legacy plan (no `## Task index`): keep its layout and add only the missing dispatch surface and each task's target model, effort and fallbacks. Updating one selected slice: leave its siblings as they are.
 
 #### Step 4b: Challenge the written plan
 
-Invoke `challenge` on `plan.md` (passing settled intent/spec decisions) for delivery boundaries, missing work, dependency/parallel graph, Outcome proof, verification gaps, and proportionality. A source `challenge` row never skips this pass (cite it in Provenance). Never challenge commit cadence. When the round has questions for the user, end the reply with those questions and no approval question (write literal `**Challenge record:**` with all 5 fields from the round that ran; log `challenge plan.md` only after questions are shown). Resolve findings before Step 5. When no gap exists, log `challenge plan.md` `ok` and proceed through Step 5 to Step 6 ([step-procedures.md](references/step-procedures.md#step-4b-challenge-resolutions-blockers-and-unattended)).
+Invoke `challenge` on `plan.md` (passing settled intent/spec decisions) for delivery boundaries, missing work, dependency/parallel graph, Outcome proof, verification gaps, and proportionality. Do not wait to be told to. A source `challenge` row never skips this pass. Never challenge commit cadence.
+
+- **No gap:** log `challenge plan.md` `ok` and go through Step 5 to Step 6.
+- **Questions for the user:** run Step 5 items 1–4 on the draft, write `**Challenge record:**` with all 5 fields, save with a `pending` row, and end the reply with the questions and no approval question.
+- **First decline:** name the cost and ask no challenge questions.
+- **Answers:** apply them by the Step 3 ownership rule, then run Step 5 and Step 6 in the same reply.
+
+Details: [step-procedures.md](references/step-procedures.md#step-4b-challenge-resolutions-blockers-and-unattended).
 
 ### Step 5: Validate the Plan
 
-Run and report items 1–7 in exact order before any approval question:
+Run and report items 1–7 in order before any approval question:
 
-1. **Plan Validation Checklist:** run all ten rows below; fix mechanical mismatches immediately — for row 4, task body wins: update `## Task index` in place, report approval `stale`, and actually rerun all ten rows right away recording real `**Validated:**`/`**Result:**` (never leave `Result: not run`). Missing/unverified run commands (row 9) stay `failed` (`**Result:** failed — row 9`); any `[unresolved]` path fails row 7 and blocks approval. Failed rows pause without claiming `rows 1–10 ran`.
-2. **Proportionality check:** load/run [proportionality-check.md](references/proportionality-check.md); `'not established'` is not valid (a missing checked line, e.g. Verification stop or defense actor, **fires** that signal). When any signal fires, lead with the cost finding and resize offer before any full plan, printing actual counts and evidence for signals 1–5 reconciled against the task graph, `User-environment effects`, and dispositions; reject any resize dropping **Outcome proof**.
+1. **Plan Validation Checklist:** all ten rows below. Fix mechanical mismatches and rerun all ten at once. For row 4 the task body wins: update `## Task index`, and report an existing approval `stale`. A row you cannot fix stays failed: write `**Result:** failed — row <n>: <what it needs>` in Provenance, show that block and log `pause plan.md`.
+2. **Proportionality:** open [proportionality-check.md](references/proportionality-check.md) and print counts and evidence for signals 1–5, reconciled against the task graph and `User-environment effects`. A missing checked line fires its signal; `'not established'` is not valid. When any signal fires, lead the reply with the cost finding and resize offer, before any full plan and never beside an approval question. Reject a resize that drops the **Outcome proof**, even at the user's request, in one line naming the smallest version that keeps it.
 3. **Refill:** if tasks changed, re-mark lanes, refill `**Size:**` and `## Task index`, rerun affected checklist rows.
-4. **Coverage check:** when `spec.md`/`intent.md` sits beside `plan.md`, run [coverage-check.md](references/coverage-check.md) on present source items (an elided or absent section such as Success Criteria counts as none, never forces `Result: not run`, and never holds approval). Before `Result: pass`, ensure every present Success Criteria item is in some task's `**Covers:**` and every implementing task includes implementation + passing test. Unwaived blocking items hold approval.
-5. **Artifact validator:** run repo plan/provenance validator if present and record real result (or state honestly none exists).
-6. **Plan-document review:** dispatch once per proposal or added/widened scope ([reviewer prompt](references/plan-document-reviewer-prompt.md), Deep, Max only if user-selected). On resume reuse the recorded review. Apply findings and [check corrections](references/coverage-check.md#review-corrections) without repeating the review. See [timing, revisions and self-read fallback](references/step-procedures.md#step-5-plan-review-and-budget).
-7. **Provenance block:** fill from real results ([plan-template.md](references/plan-template.md#provenance)); `**Result:** pass` requires every row (including coverage and plan review) to have run.
+4. **Coverage:** when `spec.md`/`intent.md` sits beside `plan.md`, open [coverage-check.md](references/coverage-check.md) and give each present source item a disposition and task IDs. An absent section counts as none. Every implementing task includes its passing test. Unwaived blocking items hold approval.
+5. **Artifact validator:** run the repo's plan/provenance validator and record the real result, or state that none exists.
+6. **Plan-document review:** dispatch once per proposal or added/widened scope ([reviewer prompt](references/plan-document-reviewer-prompt.md), Deep, Max only if user-selected). No dispatch available: do the [self-read](references/step-procedures.md#step-5-plan-review-and-budget) now, labelled `self-read (not independent)`. On resume reuse the recorded review. Apply findings and [check corrections](references/coverage-check.md#review-corrections) without repeating it.
+7. **Provenance block:** fill it from the real results ([plan-template.md](references/plan-template.md#provenance)).
 
 ### Step 6: Save and Hand Off
 
-**Offer gate (safety-gated).** An open resize question, `[unresolved]` path or invalid implementation target blocks `pass` and approval even after a checklist waiver or override. Never combine resize and approval. Save the draft, log `pause plan.md` and list missing checks if the checklist lacks a pass or waiver, challenge is incomplete, a blocker remains, coverage has an unwaived blocking item, or the required review or [correction evidence](references/coverage-check.md#review-corrections) is missing or invalid. The failed-plan override below applies only to checklist failures. Never offer before a successful save and a real `text=<hash>` (session plans use their absolute path). On "plan only", save, skip the question and report the artifact-validator result.
+**Offer gate (safety-gated).** Hold the approval question, log `pause plan.md` and list what is missing when any of these is open:
 
-**Save, stage, log, project, and ask (exact sequence).** [session-plan.md](references/session-plan.md) only if explicitly asked; else repo storage with `derived-from:` per [save-and-stage.md](references/save-and-stage.md):
+- the checklist has neither a pass nor a waiver (the failed-checklist override covers checklist failures only)
+- the challenge is incomplete or a blocker remains
+- blocking coverage is unwaived
+- the required review or [correction evidence](references/coverage-check.md#review-corrections) is missing or invalid
+- a resize question, `[unresolved]` path or invalid implementation target is open, even after a checklist waiver or override
+- the save or its real `text=<hash>` is missing (session plans use their absolute path). If only this is open, give the commands and say that the question follows once the hash is reported
 
-1. **Write** `plan.md` into the resolved work folder.
-2. **Stage** `plan.md` (+ adopted source, never `state.tsv` first) and confirm via `git diff --cached --name-only` (skip under `local` storage).
-3. **Log `create plan.md`** (`PLAN_EXISTED=0` only).
+**Save, log, project and ask, in this order** ([save-and-stage.md](references/save-and-stage.md)):
+
+1. **Write** `plan.md` into the work folder.
+2. **Stage** `plan.md` (+ adopted source, not `state.tsv` yet) and confirm via `git diff --cached --name-only` (skip under `local` storage).
+3. **Log `create plan.md`** (first write only).
 4. **Log `review plan`** (one per Step 5 return; never `review plan.md`).
-5. **Log `challenge plan.md`** (after `review plan`, if Step 4b ran/declined).
-6. **Stage `state.tsv` and run `flow status`** for `text=<hash>`. Record and verify any required `note coverage` against the final formatted plan per [save-and-stage.md](references/save-and-stage.md).
-7. **Project** via [native-plan-projection.md](../routing/references/native-plan-projection.md) (Copilot: `todos`/`todo_deps` SQL upsert carrying `agentics-plan-task <plan-id>` + session plan file before asking approval; report if absent).
-8. **Ask** approval after checking tier once against final plan.
+5. **Log `challenge plan.md`** (if Step 4b ran or was declined), then any `waive` row.
+6. **Stage `state.tsv` and run `flow status`** for `text=<hash>`. Record any required `note coverage`.
+7. **Project** via [native-plan-projection.md](../routing/references/native-plan-projection.md) before asking (Copilot: `todos`/`todo_deps` upsert plus session plan file).
+8. **Ask** through the host's plan or question tool where the projection names one. If the load or tool failed or is absent, say so and ask in chat.
 
-Details (folder, `review plan` format, slicing-only, tier escalation, failed-plan override): [step-procedures.md](references/step-procedures.md#step-6-storage-tier-and-hand-off).
+**Which question.** Check the [tier](references/step-procedures.md#step-6-storage-tier-and-hand-off) once against the final plan. A plan signal can raise it. Then follow [approval.md](references/approval.md):
 
-**Approve, edit, commit, and route.** Follow [approval.md](references/approval.md) for the summary, question and guarded writes. Show delivery, verification, remaining risks, normal commit cadence and `Artifact validator: <result>`. Ask once whether to begin, even after an upfront handoff request. Only the user's explicit yes to the version shown permits `approve plan.md` with `auto` and `--expect-blob` for that version's retained `text=` hash. Never invent a user turn or row.
+- Spec not approved, tier elevated: ask for the spec alone. Ask for the plan only after that yes.
+- Spec not approved, tier routine: the combined question.
+- Spec already approved, or no spec: the plan question alone. Never ask again for a current approval.
 
-On a draft task edit, update in place, run a scoped challenge (resolve lookup questions yourself), rerun all ten checks and finish Step 5 (reviewing added or widened scope) in the same reply when clear. Restage, recheck and show the new version for its own decision. A text-changing waiver also invalidates the offer. For an approved plan, use [re-entry](references/step-procedures.md#step-0-preflight-edge-cases).
+Show delivery, verification, remaining risks, commit cadence and `Artifact validator: <result>`. Ask once, even after an upfront handoff request.
 
-After guarded plan approval and standing order rows, stage `state.tsv` and commit together under [commit](../git/references/commit.md#the-commit-contract) and [branch](../git/references/branch.md#the-work-item-branch) rules. Respect local and session storage exceptions. Route to `execute` (or `git worktrees`). Without readiness, stop unimplemented.
+**The answer.**
+
+- **Yes to the version shown:** `approve plan.md` with `auto` and `--expect-blob <its text= hash>`, then the `order` rows. A hash the conversation supplies for that version is enough. Stage `state.tsv`, commit both under the [commit](../git/references/commit.md#the-commit-contract) and [branch](../git/references/branch.md#the-work-item-branch) rules (session and local storage excepted) and route to `execute`. Never invent a user turn.
+- **An edit ("yes, but change X"):** no `approve` row. Apply it by the Step 3 ownership rule, run a scoped challenge (resolve lookup questions yourself), rerun all ten checks and the rest of Step 5, restage and offer the new version in the same reply. A text-changing waiver works the same way. For an approved plan, use [re-entry](references/step-procedures.md#step-0-preflight-edge-cases).
+- **No / not yet:** the rows under End states. Without readiness, stop unimplemented.
 
 ---
 
 ## Plan Validation Checklist
 
-Run every check and record real results; never mark `[x]` on unrun checks ([step-procedures.md](references/step-procedures.md#checklist-edge-cases)).
+Run every check and record real results; never mark `[x]` on unrun checks ([edge cases](references/step-procedures.md#checklist-edge-cases)).
 
 1. **Clear acceptance criteria:** `- [ ]` items command-testable.
 2. **No circular dependencies:** task, slice, and review-group graphs acyclic.
 3. **No oversized tasks:** each fits one turn (2–5 min).
 4. **Explicit dependencies:** task IDs or "none". Check each target model, effort and fallback list. Match the Task index to the tasks.
 5. **Independent parallel groups:** different files, no shared state, `**Lane:**` matches lane rule.
-6. **Top failure modes covered:** 1 row for a one-task plan (extra rows only for real risks); multi-task plans: >= 3 rows (or 1/task when < 3 tasks).
-7. **Exact file paths:** repo-relative paths (no "somewhere in src/").
-8. **Specific steps, no code:** behaviors, test cases, commands + expected output, or pseudocode; allowed code blocks only; validation rules state what they reject.
+6. **Top failure modes covered:** one-task plan: 1 row, extra rows only for real risks. Multi-task: >= 3 rows (or 1/task when < 3 tasks).
+7. **Exact file paths:** repo-relative paths, no "somewhere in src/", no `[unresolved]`.
+8. **Specific steps, no code:** behaviors, test cases, commands + expected output, or pseudocode; validation rules state what they reject.
 9. **Exact commands and output:** inspect repo runner config first (or ask once when absent—never invent or write generic "the test suite passes"); exact command + expected result; steps needing absent credentials/hardware name runner (user/CI).
 10. **Testable goal:** one test-verifiable sentence.
+
+## Before you reply
+
+When this run wrote or changed a plan, compare it with the [plan shape check](references/skim-rules.md#plan-shape-check). Then check the reply:
+
+1. Each check has a real result, a recorded waiver or the exact command it waits for.
+2. Every due `agx flow` row is written out as a full command, run or proposed, with the work-root prefix when the root is not `docs/specs`. `git add` alone records nothing.
+3. A turn that leaves a plan with tasks unapproved ends its rows with `pause plan.md` (a session plan has no rows).
+4. It states the artifact-validator result or that none exists.
+5. It ends in one place: the challenge questions, the approval question that is due, the route to `execute`, or what remains.
 
 ## Related Skills
 
@@ -182,6 +255,4 @@ Run every check and record real results; never mark `[x]` on unrun checks ([step
 
 ## References
 
-- **Core:** [step-procedures](references/step-procedures.md), [plan-template](references/plan-template.md), [approval](references/approval.md), [coverage-check](references/coverage-check.md), [reviewer-prompt](references/plan-document-reviewer-prompt.md), [proportionality](references/proportionality-check.md), [chain-artifacts](references/chain-artifacts.md), [chain-provenance](references/chain-provenance.md), [save-and-stage](references/save-and-stage.md), [session-plan](references/session-plan.md), [skim-rules](references/skim-rules.md), [slicing](references/slicing.md), [worked-examples](references/worked-examples.md)
-- **Flow & git:** [flow-state](../execute/references/flow-state.md), [commit](../git/references/commit.md), [branch](../git/references/branch.md)
-- **Contracts:** [approval](../routing/references/contracts/approval.md), [gates](../routing/references/contracts/gates.md), [output](../routing/references/contracts/output-discipline.md), [unattended](../routing/references/contracts/unattended.md), [vocabulary](../routing/references/contracts/vocabulary.md), [workflow-steps](../routing/references/contracts/workflow-steps.md), [principles](../routing/references/contracts/principles-check.md), [empirical](../routing/references/contracts/empirical-questions.md), [forwarding](../routing/references/forwarding.md), [model-ladders](../routing/references/model-ladders.md), [plan-projection](../routing/references/native-plan-projection.md)
+Also used: [chain-provenance](references/chain-provenance.md) (header, challenge record), [vocabulary](../routing/references/contracts/vocabulary.md) (tiers), [unattended](../routing/references/contracts/unattended.md), [model-ladders](../routing/references/model-ladders.md).

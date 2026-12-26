@@ -19,9 +19,10 @@ due, use the spec question alone. Never include an unchanged deferral or decline
 
 An upfront handoff request cannot approve a plan that has yet to be shown. Ask each question through exactly one
 mechanism, once per version of the content. On Copilot CLI and the Copilot app, when the plan load succeeded, ask it
-through the session's plan-approval tool if it exposes one, else through `ask_user`. On every other host, or when the
-load or the tool failed, ask it in chat. [native-plan-projection.md](../../routing/references/native-plan-projection.md)
-names the tool for each host. Every mechanism writes the same rows.
+through the session's plan-approval tool if it exposes one, else through `ask_user`. On every other host ask it in chat.
+When the load or the tool failed, say so in one line and ask in chat.
+[native-plan-projection.md](../../routing/references/native-plan-projection.md) names the tool for each host. Every
+mechanism writes the same rows.
 
 ## Before a question
 
@@ -40,7 +41,8 @@ still takes every step and its own rows.
 1. Format the artifact with the repository's own formatter when one covers its path, so a commit-time formatter finds
    nothing to change.
 2. Confirm the artifact is staged, or in the work folder under the `local` storage setting.
-3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. Check
+3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. A hash the
+   conversation already reports for this version is that value: use it literally. Check
    [review corrections](coverage-check.md#review-corrections) before offering the plan. If a required hash is missing,
    hold the affected offer and decision rows. Never substitute a placeholder or a later hash.
 4. Summarize each artifact in at most five lines. Include goal, size, delivery order, tier and its
@@ -109,9 +111,12 @@ silence. If the answer is ambiguous, hold and clarify only the unresolved choice
 | Start without required spec approval    | Hold the plan. Record any explicit spec decline and pause for the missing decision                                 |
 | Explicit no to one or both              | `approve <artifact>` declined (evidence `none`) for each declined artifact, then `pause plan.md`                   |
 | "Not yet", or no answer                 | No `approve` row for that artifact. In `pause plan.md` distinguish deferred from unanswered decisions              |
-| An edit request ("yes, but change X")   | No `approve` row. Make the change, rerun what Step 5 says a revision needs, show it, and ask again                 |
+| An edit request ("yes, but change X")   | No `approve` row. Edit the plan, rerun what Step 5 says a revision needs, show it and ask again in the same reply  |
 
-The commands:
+An edit goes to `spec` only when it contradicts a decision in the approved spec.
+
+The commands follow. When the work root is not `docs/specs`, put `FLOW_WORK_ROOT=<directory>` in front of each. When you
+cannot run them, show them filled in and labelled proposed, not run.
 
     agx flow log decompose approve plan.md ok "<tier>: <signals>; <basis>" auto "execute run the plan" --folder <work-folder> --expect-blob <plan-hash>
     agx flow log decompose approve spec.md ok "<tier>: <signals>; <basis>" auto "<next>" --folder <work-folder> --expect-blob <spec-hash>

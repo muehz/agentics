@@ -130,7 +130,7 @@ policy conflict.
 **Input.** `docs/specs/2026-09/feature-bulk-import/spec.md` is approved. The user opens with "plan this, and then hand
 it to execute."
 
-1. Step 0 fits. Announce that the run will write the plan and ask whether to begin.
+1. Step 0 fits. Announce that the run will write the plan now and ask for its approval once it is checked.
 2. Steps 1 to 4a produce a draft. The user says "skip the challenge." The skill names the cost once, as in Example 2.
    The user declines again, so it records a `declined` `challenge plan.md` row and the record reads
    `declined 2026-09-16, no round asked`.
@@ -138,7 +138,8 @@ it to execute."
    this session can fix it, and the result reads `**Result:** failed — row 9: task-2 has no run command`.
 4. Lead with the row 9 failure and the risk of accepting incorrect imports. Summarize delivery, verification, commit
    cadence and the waiver. “Waived by the user: plan challenge. Dependencies went unchallenged.” Retain the saved plan's
-   hash. The review found no blocker. No approval question or row follows.
+   hash. The review found no blocker. Log `pause plan.md` with `next` `decompose fix row 9`. No approval question or
+   `approve` row follows.
 5. The user replies "execute it anyway." Verify the version shown still matches and every other gate holds. Log guarded
    `approve plan.md` with `why` `routine: no signal fired; approved by the user with row 9 failing`, commit and route to
    `execute`. The record stays `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task
