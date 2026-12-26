@@ -27,7 +27,7 @@ var ruleCategories = map[string]bool{
 }
 
 // The parsed rules are every declared rule no bank row carries.
-const parsedRuleCount = 37
+const parsedRuleCount = 38
 
 func TestRuleTableIsClosed(t *testing.T) {
 	named := map[string]bool{"critical": true, "high": true, "medium": true, severityInfo: true}

@@ -16,8 +16,9 @@ import (
 // variable, an apply_patch rename onto the path (a *** Move to: header with no
 // hunk records no write target), an apply_patch that only deletes the file (a
 // *** Delete File: header) or updates it with removal-only hunks (neither
-// records a write target), or MCP file-writing tools can still write the file,
-// because the shell forms below are a closed list. The same list leaves a bare
+// records a write target), or other MCP file-writing tools (non-GitHub MCP
+// servers) can still write the file, because the shell forms below are a
+// closed list. The same list leaves a bare
 // redirect, or a redirect on a group or subshell, when the line has no command
 // before it (the parser hands such a redirect to the last command parsed before
 // it, and a script call whose script runs nothing leaves none), git
@@ -89,6 +90,17 @@ func settingsEditTarget(fields normalizedFields) (string, bool) {
 	for _, target := range fields.call.Writes().Targets {
 		if isSettingsPath(target) {
 			return target, true
+		}
+	}
+	return "", false
+}
+
+// settingsEditMCPTarget returns the first settings file targeted by a
+// validated GitHub MCP file operation batch.
+func settingsEditMCPTarget(ops []toolcall.GitHubMCPFileOp) (string, bool) {
+	for _, op := range ops {
+		if isSettingsPath(op.Path) {
+			return op.Path, true
 		}
 	}
 	return "", false
