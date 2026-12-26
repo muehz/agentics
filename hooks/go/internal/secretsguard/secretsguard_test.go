@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -931,50 +930,148 @@ func TestGitShowObjectPathsPosture(t *testing.T) {
 	}
 }
 
-// TestSecretsGrammarRows pins the helm and kubectl tables row by row: no name
-// repeats, every row but the two the helm rule asks about takes a value, and
-// each row consumes the next word exactly when its arity says so, in any
-// letter case.
+// TestSecretsGrammarRows pins the six migrated kubectl and helm specs: they
+// build with FoldNames, ReadNonLiteral, and AttachedShort without panic, keep
+// their distinguishing option arities, read non-literal and attached short
+// options, and consume the next word according to arity in any letter case.
 func TestSecretsGrammarRows(t *testing.T) {
-	special := map[string]argv.Option{
-		"--dry-run":     {Name: "--dry-run", Arity: argv.ArityOptional, Spellings: []string{"client", "server", "true", "false"}},
-		"--hide-secret": {Name: "--hide-secret", Arity: argv.ArityFlag},
-	}
-	for _, grammar := range []struct {
-		label   string
-		grammar argv.Spec
-		rows    []argv.Option
-		special map[string]argv.Option
+	specs := []struct {
+		label       string
+		spec        argv.Spec
+		arities     map[string]argv.Arity
+		absent      []string
+		consume     []string
+		noConsume   []string
+		nonLiteral  string
+		attached    string
+		attachedKey string
+		attachedVal string
 	}{
-		{"helm", helmSecretGrammar, helmSecretOptionRows, special},
-		{"kubectl", kubectlSecretGrammar, kubectlSecretOptionRows, nil},
-	} {
-		seen := map[string]bool{}
-		for _, row := range grammar.rows {
-			if seen[row.Name] {
-				t.Errorf("%s repeats %s", grammar.label, row.Name)
-			}
-			seen[row.Name] = true
-			if want, ok := grammar.special[row.Name]; ok {
-				if !reflect.DeepEqual(row, want) {
-					t.Errorf("%s gives %s %+v, want %+v", grammar.label, row.Name, row, want)
+		{
+			label: "kubectl-global",
+			spec:  argv.KubectlGlobalSpec().With(argv.FoldNames, argv.ReadNonLiteral, argv.AttachedShort),
+			arities: map[string]argv.Arity{
+				"--context":                  argv.ArityValue,
+				"--insecure-skip-tls-verify": argv.ArityFlag,
+			},
+			absent:     []string{"--raw", "--help", "-h"},
+			consume:    []string{"--context"},
+			noConsume:  []string{"--insecure-skip-tls-verify"},
+			nonLiteral: "--context",
+		},
+		{
+			label: "kubectl-get",
+			spec:  kubectlGetSecretSpec,
+			arities: map[string]argv.Arity{
+				"--raw":                      argv.ArityValue,
+				"-o":                         argv.ArityValue,
+				"-A":                         argv.ArityFlag,
+				"--insecure-skip-tls-verify": argv.ArityFlag,
+			},
+			absent:      []string{"--help", "-h"},
+			consume:     []string{"--raw", "-o"},
+			noConsume:   []string{"-A", "--insecure-skip-tls-verify"},
+			nonLiteral:  "--raw",
+			attached:    "-oyaml",
+			attachedKey: "-o",
+			attachedVal: "yaml",
+		},
+		{
+			label: "kubectl-config-view",
+			spec:  kubectlConfigViewSecretSpec,
+			arities: map[string]argv.Arity{
+				"--raw":     argv.ArityFlag,
+				"--context": argv.ArityValue,
+				"--minify":  argv.ArityFlag,
+				"--flatten": argv.ArityFlag,
+			},
+			absent:     []string{"--help", "-h"},
+			consume:    []string{"--context"},
+			noConsume:  []string{"--raw", "--minify", "--flatten"},
+			nonLiteral: "--context",
+		},
+		{
+			label: "helm-global",
+			spec:  argv.HelmGlobalSpec().With(argv.FoldNames, argv.ReadNonLiteral, argv.AttachedShort),
+			arities: map[string]argv.Arity{
+				"--namespace":     argv.ArityValue,
+				"--content-cache": argv.ArityValue,
+				"--debug":         argv.ArityFlag,
+			},
+			absent:     []string{"--dry-run", "--hide-secret", "--help", "-h"},
+			consume:    []string{"--namespace", "--content-cache"},
+			noConsume:  []string{"--debug"},
+			nonLiteral: "--namespace",
+		},
+		{
+			label: "helm-install",
+			spec:  helmInstallSecretSpec,
+			arities: map[string]argv.Arity{
+				"--dry-run":       argv.ArityOptional,
+				"--hide-secret":   argv.ArityFlag,
+				"--content-cache": argv.ArityValue,
+			},
+			absent:     []string{"--install", "-i", "--help", "-h"},
+			consume:    []string{"--dry-run", "--content-cache"},
+			noConsume:  []string{"--hide-secret"},
+			nonLiteral: "--dry-run=client",
+		},
+		{
+			label: "helm-upgrade",
+			spec:  helmUpgradeSecretSpec,
+			arities: map[string]argv.Arity{
+				"--dry-run":       argv.ArityOptional,
+				"--hide-secret":   argv.ArityFlag,
+				"--install":       argv.ArityFlag,
+				"-i":              argv.ArityFlag,
+				"--content-cache": argv.ArityValue,
+			},
+			absent:     []string{"--help", "-h"},
+			consume:    []string{"--dry-run", "--content-cache"},
+			noConsume:  []string{"--hide-secret", "--install"},
+			nonLiteral: "--dry-run=client",
+		},
+	}
+	for _, tc := range specs {
+		t.Run(tc.label, func(t *testing.T) {
+			for name, want := range tc.arities {
+				got, ok := tc.spec.OptionArity(name)
+				if !ok || got != want {
+					t.Errorf("OptionArity(%q) = (%v, %v), want (%v, true)", name, got, ok, want)
 				}
-			} else if row.Arity != argv.ArityValue || len(row.Spellings) != 0 {
-				t.Errorf("%s gives %s %+v, want a value row", grammar.label, row.Name, row)
 			}
-			for _, spelling := range []string{row.Name, strings.ToUpper(row.Name)} {
-				scan := grammar.grammar.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: "client", Literal: true}})
-				consumed := scan.Args[1].Role == argv.RoleValue
-				if want := row.Arity != argv.ArityFlag; consumed != want {
-					t.Errorf("%s reads %s client: consumed %v, want %v", grammar.label, spelling, consumed, want)
+			for _, name := range tc.absent {
+				if got, ok := tc.spec.OptionArity(name); ok {
+					t.Errorf("OptionArity(%q) = (%v, true), want absent", name, got)
 				}
 			}
-		}
-		for name := range grammar.special {
-			if !seen[name] {
-				t.Errorf("%s lacks %s", grammar.label, name)
+			for _, name := range tc.consume {
+				for _, spelling := range []string{name, strings.ToUpper(name)} {
+					scan := tc.spec.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: "client", Literal: true}})
+					if scan.Args[1].Role != argv.RoleValue {
+						t.Errorf("%s client: role = %v, want RoleValue", spelling, scan.Args[1].Role)
+					}
+				}
 			}
-		}
+			for _, name := range tc.noConsume {
+				for _, spelling := range []string{name, strings.ToUpper(name)} {
+					scan := tc.spec.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: "client", Literal: true}})
+					if scan.Args[1].Role == argv.RoleValue {
+						t.Errorf("%s client: unexpectedly consumed next word", spelling)
+					}
+				}
+			}
+			nl := tc.spec.Scan([]argv.Word{{Text: tc.nonLiteral, Literal: false}})
+			if nl.Args[0].Role != argv.RoleOption {
+				t.Errorf("non-literal %q: role = %v, want RoleOption", tc.nonLiteral, nl.Args[0].Role)
+			}
+			if tc.attached != "" {
+				att := tc.spec.Scan([]argv.Word{{Text: tc.attached, Literal: true}})
+				if att.Args[0].Role != argv.RoleOption || att.Args[0].Name != tc.attachedKey || !att.Args[0].HasValue || att.Args[0].Value.Text != tc.attachedVal {
+					t.Errorf("attached %q: arg = %+v, want RoleOption %s=%s", tc.attached, att.Args[0], tc.attachedKey, tc.attachedVal)
+				}
+			}
+		})
 	}
 }
 
