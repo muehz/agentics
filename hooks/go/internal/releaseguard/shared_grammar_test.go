@@ -1,0 +1,137 @@
+package releaseguard
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestSharedGrammarEndToEndMessages verifies kubectl and helm exemptions,
+// exact-case global option parsing, and missing-value rejections through run,
+// asserting distinctive messages that separate pre-verb parse-limit denials
+// from post-verb deploy denials.
+func TestSharedGrammarEndToEndMessages(t *testing.T) {
+	t.Run("pre-verb parse-limit denials", func(t *testing.T) {
+		for _, tc := range []struct {
+			command string
+			want    string
+		}{
+			{
+				command: `kubectl --CONTEXT prod apply --dry-run=client -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --CONTEXT is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --dry-run=client apply -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --dry-run=client is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --mystery apply --dry-run=client -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --mystery is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --BURST-LIMIT 50 upgrade --dry-run=client --hide-secret app ./chart`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --BURST-LIMIT is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --mystery upgrade --dry-run=client --hide-secret app ./chart`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --mystery is outside the frozen parser contract)`,
+			},
+		} {
+			t.Run(tc.command, func(t *testing.T) {
+				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": tc.command}))
+				if kind != "deny" {
+					t.Fatalf("kind = %q, want deny (%q)", kind, message)
+				}
+				if !strings.Contains(message, tc.want) {
+					t.Fatalf("message = %q, want substring %q", message, tc.want)
+				}
+				if strings.Contains(message, "production-shaped deploy command") {
+					t.Fatalf("message = %q, expected pre-verb parse-limit denial rather than deploy denial", message)
+				}
+			})
+		}
+	})
+
+	t.Run("post-verb deploy denials", func(t *testing.T) {
+		for _, tc := range []struct {
+			command string
+			want    string
+		}{
+			// kubectl apply preview, help, unknown-flag, and missing-value denials.
+			{`kubectl apply --dry-run -f --help`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run --help`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=CLIENT -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=server -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=none -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=true -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=false -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=client --dry-run=server -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --dry-run=client --dry-run -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -f app.yaml -- --dry-run=client`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -dry-run -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --server-dry-run -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --mystery --dry-run=client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply --server-side --dry-run=client -f prod.yaml --help --help=false`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply $VAR --dry-run=client -f`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			// Non-exempt kubectl mutation verbs.
+			{`kubectl create --dry-run=client -f app.yaml`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl delete --dry-run=client -f app.yaml`, `kubectl delete is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl patch deployment api -p '{}' --dry-run=client`, `kubectl patch is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl replace --dry-run=client -f app.yaml`, `kubectl replace is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl scale deployment api --replicas=3 --dry-run=client`, `kubectl scale is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl set image deployment/api api=img:v2 --dry-run=client`, `kubectl set image is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl set env deployment/api K=V --dry-run=client`, `kubectl set env is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl rollout restart deployment/api --dry-run=client`, `kubectl rollout restart is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl rollout undo deployment/api --dry-run=client`, `kubectl rollout undo is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl create deployment review-probe -r --help`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			// Post-verb helm preview, secret-hiding, help, unknown-flag, and missing-value denials.
+			{`helm upgrade app ./chart --dry-run=CLIENT --hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm install app ./chart --dry-run=CLIENT --hide-secret`, `helm install is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run=client --hide-secret=invalid`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm install app ./chart --dry-run=client --hide-secret=invalid`, `helm install is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run=client --hide-secret=false`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run=client --no-hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm install app ./chart --dry-run client --hide-secret`, `helm install is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run --set --help`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run --help`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade --mystery --dry-run=client --hide-secret app ./chart`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart --dry-run=client --hide-secret --values`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm rollback app 1 --dry-run=client --hide-secret`, `helm rollback is a production-shaped deploy command (helm_deploy)`},
+			{`helm uninstall app --dry-run=client --hide-secret`, `helm uninstall is a production-shaped deploy command (helm_deploy)`},
+		} {
+			t.Run(tc.command, func(t *testing.T) {
+				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": tc.command}))
+				if kind != "deny" {
+					t.Fatalf("kind = %q, want deny (%q)", kind, message)
+				}
+				if !strings.Contains(message, tc.want) {
+					t.Fatalf("message = %q, want substring %q", message, tc.want)
+				}
+				if strings.Contains(message, "could not inspect") {
+					t.Fatalf("message = %q, expected post-verb deploy denial rather than parse-limit denial", message)
+				}
+			})
+		}
+	})
+
+	t.Run("passing controls", func(t *testing.T) {
+		for _, command := range []string{
+			`kubectl -v 2 apply --dry-run=client -f app.yaml`,
+			`kubectl apply --server-side -R --dry-run=client -f app.yaml`,
+			`kubectl rollout undo deployment/api --to-revision=2 --help`,
+			`kubectl set env deployment/api --containers=app --help`,
+			`kubectl apply --dry-run=client --help`,
+			`kubectl apply --dry-run=client -f $VAR`,
+			`helm --burst-limit 50 upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`,
+			`helm upgrade app ./chart --dry-run=client --hide-secret=TRUE`,
+		} {
+			t.Run(command, func(t *testing.T) {
+				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": command}))
+				if kind != "pass" || message != "" {
+					t.Fatalf("got (%q, %q), want (\"pass\", \"\")", kind, message)
+				}
+			})
+		}
+	})
+}
