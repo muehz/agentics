@@ -203,7 +203,7 @@ func TestShellOptionsAndExpansionsThatAssignState(t *testing.T) {
 		// A + option does not end the options, and shopt -o is the set -o namespace (bash 5.3 turns allexport on in each).
 		"set +x -a", "set +o pipefail -a", "set +o pipefail -o allexport", "set -o errexit -o allexport", "set -ea", "set -e -a",
 		"shopt -so allexport", "shopt -o -s allexport", "shopt -s -o allexport", "shopt -so keyword", "shopt -os allexport",
-		"shopt -s expand_aliases", "shopt -s cdable_vars", "shopt -s \"$n\"", "shopt -s nullglob -o allexport", "shopt -su nullglob",
+		"shopt -s cdable_vars", "shopt -s \"$n\"", "shopt -s nullglob -o allexport", "shopt -su nullglob",
 		"shopt -u interactive_comments", "set +o interactive-comments", "set -o posix", "set -P", "set -o physical", "set -r",
 		"set -o \"$n\" -e", "set -o nosuchoption", "set -Z", "set x", "set -", "set -o -a", "set -oo pipefail allexport", "shopt -z",
 		// The variable an indirect default names is built at run time; $[ ] is arithmetic; so are [[ ]] and subscripts.
@@ -224,9 +224,20 @@ func TestShellOptionsAndExpansionsThatAssignState(t *testing.T) {
 		"set +a", "set +o allexport", "set -o", ": ${PATH:-x}", "echo ${BASH_ENV:-none}", "((n==1))", "echo $((1+2))", "echo $((n=PATH))",
 		"cat <<'EOF'\nhello\nEOF\n:", "set -euxo pipefail", "set -eu", "set -ex", "set -o nounset -o errexit", "set +o", "set",
 		"set -Ceufo pipefail", "set +e", "set -o pipefail +x", "set -oo pipefail errexit", "set -o interactive-comments", "set +P", "set +o posix",
-		"shopt -s nullglob", "shopt -s extglob globstar dotglob", "shopt -u nullglob", "shopt -u expand_aliases", "shopt", "shopt -p",
+		"shopt -s nullglob", "shopt -s extglob globstar dotglob", "shopt -u nullglob", "shopt", "shopt -p",
 		"shopt -q extglob", "shopt -o allexport", "shopt -po", "shopt -uo allexport", "shopt -so pipefail", "shopt -s lastpipe inherit_errexit",
 		": ${!x}", "echo ${!x:-d}", "echo $[1+2]", "echo $[n=1]", "echo ${a[i+1]}", "declare -a arr"}
+	for _, flag := range []string{"-s", "-u"} {
+		if !shoptChangesState([]Word{{Text: flag, Literal: true}, {Text: "expand_aliases", Literal: true}}) {
+			t.Errorf("shopt %s expand_aliases cannot be a safe predecessor", flag)
+		}
+		for _, call := range []string{"bash /ws/ok.sh", "bash ./ok.sh"} {
+			command := "shopt " + flag + " expand_aliases; " + call
+			if got := firstScriptReason(parseScript(command, chainFiles())); got != "script-opaque:alias" {
+				t.Errorf("%q: got %q, want script-opaque:alias", command, got)
+			}
+		}
+	}
 	// The directory proof already refuses a call after any [[ ]] test or subscript assignment, so the text rule for
 	// them is judged directly.
 	for _, text := range []string{"[[ $x == y ]]", "[[ x = y ]]", "a[0]=x", "a[i+1]=x", "[[ n -eq m=1 ]]"} {

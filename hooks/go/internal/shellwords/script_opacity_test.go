@@ -24,6 +24,69 @@ func scriptReasons(t *testing.T, body string, extra fakeReader) []string {
 	return reasons
 }
 
+func TestDirectUnsupportedInterpreters(t *testing.T) {
+	for _, tc := range []struct {
+		commands []string
+		want     string
+	}{
+		{[]string{"ash", "mksh", "pdksh", "rbash", "nu", "nushell", "elvish", "xonsh", "pwsh-preview",
+			"busybox sh", "busybox ash", "busybox bash", "busybox dash", "busybox ksh", "busybox zsh"}, "script-opaque:other-shell"},
+		{[]string{"busybox ls", "python", "node", "perl", "ruby", "awk", "make"}, ""},
+	} {
+		for _, name := range tc.commands {
+			command := name + " ./tool.py"
+			for mode, result := range map[string]Result{
+				"POSIX":      parseScript(command, nil),
+				"PowerShell": parsePowerShellCall(t, command, nil),
+				"shebang":    parseScript("./tool", fakeReader{"/ws/tool": {Header: ScriptHeader{Shebang: "#!/bin/" + name}}}),
+			} {
+				if got := firstScriptReason(result); got != tc.want {
+					t.Errorf("%s %q: got %q, want %q", mode, command, got, tc.want)
+				}
+			}
+		}
+	}
+}
+
+func TestTypedTempFileTrap(t *testing.T) {
+	const assign = "tmp=$(mktemp)\n"
+	const cleanup = `trap 'rm -f -- "$tmp"' EXIT`
+	for _, command := range []string{
+		assign + cleanup,
+		`staged=$(mktemp) || exit 1
+trap 'rm -f -- "$staged"' EXIT
+git diff --cached --name-only --no-renames --no-relative -z > "$staged" || exit 1`,
+		`staged=$(mktemp) || exit 1
+trap 'rm -f -- "$staged"' EXIT
+git diff --cached --name-only --no-renames --no-relative -z -- ':(top)' "${exclude_paths[@]}" > "$staged" || exit 1`,
+		`message_file=$(mktemp) || exit 1
+trap 'rm -f -- "$message_file"' EXIT
+cat <<'EOF' > "$message_file"
+test message
+EOF
+git commit --file "$message_file"`,
+	} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "" {
+			t.Errorf("typed %q: unexpected %q", command, got)
+		}
+		if got := scriptReasons(t, command+"\n", nil); !hasRule(got, "trap") {
+			t.Errorf("script %q: want trap refusal, got %v", command, got)
+		}
+	}
+	for _, command := range []string{
+		cleanup, cleanup + "\n" + assign, "tmp=file\n" + cleanup, "other=$(mktemp)\n" + cleanup,
+		"tmp=first\n" + assign + cleanup, assign + "tmp=second\n" + cleanup, assign + cleanup + "\ntmp=third",
+		assign + cleanup + "; tmp+=suffix", assign + cleanup + "\nexport tmp=other", assign + cleanup + "\nread tmp",
+		"tmp=$(mktemp -d)\n" + cleanup, "echo 'tmp=$(mktemp)'\n" + cleanup,
+		assign + `trap 'rm -f -- "$tmp"' INT`, assign + `trap 'rm -f -- "$tmp"; echo x' EXIT`,
+		assign + `trap 'rm -f -- $tmp' EXIT`, assign + `trap 'rm -f "$tmp"' EXIT`,
+	} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "script-opaque:trap" {
+			t.Errorf("%q: got %q, want script-opaque:trap", command, got)
+		}
+	}
+}
+
 func TestScriptOpacityCore(t *testing.T) {
 	cases := []struct{ body, want string }{
 		{"eval \"$x\"\n", "script-opaque:eval in /ws/t.sh:1"},

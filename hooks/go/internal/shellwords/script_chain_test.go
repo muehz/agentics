@@ -219,6 +219,12 @@ func TestPowerShellWriteListUsesActiveCancellation(t *testing.T) {
 // wantState is the reason for a state change before a call. A compound keyword or an exec in the list leaves a relative
 // call without a directory, and that reason comes first.
 func wantState(predecessor, call string) string {
+	if strings.HasPrefix(predecessor, "alias ") {
+		return "script-opaque:alias"
+	}
+	if strings.HasPrefix(predecessor, "trap ") || strings.HasPrefix(predecessor, "builtin trap ") {
+		return "script-opaque:trap"
+	}
 	if strings.HasPrefix(call, "bash ./") && (strings.HasPrefix(predecessor, "function") || strings.HasPrefix(predecessor, "exec")) {
 		return "script-cwd-unproven"
 	}

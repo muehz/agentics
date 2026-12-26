@@ -669,6 +669,7 @@ func TestPowerShellCorpusExecutableClassification(t *testing.T) {
 		"gen.py": "#!/usr/bin/env python3\nprint('fixture')\n",
 		"native": "\x7fELF\x02\x01\x01\x01", "big-native": "\x7fELF\x02\x01\x01\x01" + strings.Repeat("x", 270*1024),
 		"native.exe": "#!/bin/sh\nrm -rf /\n",
+		"app.exe":    "MZ\x00\x00", "elf.exe": "\x7fELF", "mach.exe": "\xfe\xed\xfa\xcf",
 	} {
 		writeScript(t, dir, name, body)
 	}
@@ -681,7 +682,10 @@ func TestPowerShellCorpusExecutableClassification(t *testing.T) {
 		{"quoted env split shebang", dir, "Bash", "./quoted", powerShellCorpusVerdicts{shared: "script-opaque:other-shell"}},
 		{"native executable header", dir, "Bash", "./native", powerShellCorpusVerdicts{}},
 		{"oversized native executable header", dir, "Bash", "./big-native", powerShellCorpusVerdicts{}},
-		{"exe path without script read", dir, "PowerShell", "& './native.exe' --version", powerShellCorpusVerdicts{}},
+		{"shell script with exe suffix", dir, "PowerShell", "& './native.exe' --version", powerShellCorpusVerdicts{command: "destructive_file_ops"}},
+		{"PE executable header", dir, "PowerShell", "& './app.exe' --version", powerShellCorpusVerdicts{}},
+		{"ELF with exe suffix", dir, "Bash", "./elf.exe", powerShellCorpusVerdicts{}},
+		{"Mach-O with exe suffix", dir, "Bash", "./mach.exe", powerShellCorpusVerdicts{}},
 		{"non-shell Python shebang", dir, "Bash", "./gen.py", powerShellCorpusVerdicts{}},
 	} {
 		t.Run(row.name, func(t *testing.T) {

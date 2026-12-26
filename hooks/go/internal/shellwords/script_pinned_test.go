@@ -20,6 +20,28 @@ func hasRule(reasons []string, rule string) bool {
 	return false
 }
 
+func TestTypedAndScriptDynamicConstructs(t *testing.T) {
+	for command, construct := range map[string]string{
+		"coproc echo hi": "coproc", "trap 'echo bye' EXIT": "trap", "alias ll=ls": "alias",
+		"shopt -s expand_aliases": "alias", "shopt -u expand_aliases": "alias",
+		"shopt -q expand_aliases": "alias", "shopt expand_aliases": "alias", "shopt -p nullglob expand_aliases": "alias",
+		"mapfile -C cb": "eval", "readarray -C cb": "eval", "builtin mapfile -tCcb": "eval",
+		"cmd /c echo hi": "dynamic-call", "cmd.exe /C echo hi": "dynamic-call", "cmd /c build.cmd": "batch-file",
+	} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "script-opaque:"+construct {
+			t.Errorf("typed %q: got %q, want script-opaque:%s", command, got, construct)
+		}
+		if got := scriptReasons(t, command+"\n", nil); !hasRule(got, construct) {
+			t.Errorf("script %q: got %v, want script-opaque:%s", command, got, construct)
+		}
+	}
+	for _, command := range []string{"shopt -q nullglob", "mapfile -t lines", "readarray -c 1 lines", "echo alias trap coproc expand_aliases"} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "" {
+			t.Errorf("typed %q: unexpected %q", command, got)
+		}
+	}
+}
+
 func TestScriptPinnedAndShadowConstructs(t *testing.T) {
 	marked := map[string]string{
 		"PATH=/x cmd\n": "pinned-assignment", "export PATH=/x\n": "pinned-assignment", "env PATH=/x cmd\n": "pinned-assignment",
