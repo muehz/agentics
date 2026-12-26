@@ -770,15 +770,13 @@ func TestScriptOddHeredocDelimiterIsRefused(t *testing.T) {
 		// make it read the command after the body as part of a string.
 		"cat \\\n<<'E'\n: 'a\nE\nrm -rf /tmp/zz\n: '\n": 2,
 		// A << that bash reads as a shift or as text, where the lexer reads a heredoc and drops the next lines.
-		"(( zzx = 1 << E ))\nrm -rf /tmp/zz\nE\n": 1, "(( zzx = 1 <<E ))\nrm -rf /tmp/zz\nE\n": 1, "(( y = 1 << 2 ))\nrm -rf /tmp/zz\n2\n": 1,
-		"for (( i = 1 << E; i < 0; i++ )); do :; done\nrm -rf /tmp/zz\nE\n": 1, "echo $[ 1 << E ]\nrm -rf /tmp/zz\nE\n": 1,
-		"x=`cat <<E `\nrm -rf /tmp/zz\nE\n": 1, "x=${y:1<<E }\nrm -rf /tmp/zz\nE\n": 1, "arr[1<<E ]=x\nrm -rf /tmp/zz\nE\n": 1,
-		"case x in x) (( 1 << E )) ;; esac\nrm -rf /tmp/zz\nE\n": 1, "(( zzx =\n1 << E ))\nrm -rf /tmp/zz\nE\n": 2,
-		"x=$(( $(echo 1) << E ))\nrm -rf /tmp/zz\nE\n": 1, "echo a\nf() {\n(( z = 1 << E ))\nrm -rf /tmp/zz\nE\n}\n": 3,
+		"echo $[ 1 << E ]\nrm -rf /tmp/zz\nE\n": 1,
+		"x=`cat <<E `\nrm -rf /tmp/zz\nE\n":     1, "x=${y:1<<E }\nrm -rf /tmp/zz\nE\n": 1, "arr[1<<E ]=x\nrm -rf /tmp/zz\nE\n": 1,
+		"case x in x) (( 1 << E )) ;; esac\nrm -rf /tmp/zz\nE\n": 1,
 		// A << that ends a string spanning lines, which bash reads as a heredoc and the lexer does not.
 		"x=\"\na\" <<E\n: 'a\nE\nrm -rf /tmp/zz\n: '\n": 2,
 		// A [[ ]] test that spans lines, and the first of two disagreements wins.
-		"[[ a &&\nb =~ a<<E ]]\nrm -rf /tmp/zz\nE\n": 2, "(( z = 1 << E ))\nx\nE\ncat <<\"E\\X\"\nx\nE\\X\n": 1,
+		"[[ a &&\nb =~ a<<E ]]\nrm -rf /tmp/zz\nE\n": 2, "(( z = 1 << E ))\nx\nE\ncat <<\"E\\X\"\nx\nE\\X\n": 4,
 		// The command that holds the operator goes on past its line, so bash runs the lines up to its end before it
 		// reads the body, while the lexer takes them for the body: an operator inside array parens, a backslash-newline
 		// after the operator, and a substitution opened after the operator and closed on a later line.
@@ -794,6 +792,32 @@ func TestScriptOddHeredocDelimiterIsRefused(t *testing.T) {
 	} {
 		if got := scriptReasons(t, body, nil); !hasRuleAt(got, "heredoc-delimiter", line) {
 			t.Errorf("%q: want heredoc-delimiter at line %d, got %v", body, line, got)
+		}
+	}
+	// Arithmetic (( ... )) and for (( ... )) shifts are not heredocs: bash and the lexer agree (no heredoc-delimiter
+	// refusal), and the command after them stays inspectable to guards.
+	for _, body := range []string{
+		"(( zzx = 1 << E ))\nrm -rf /tmp/zz\nE\n",
+		"(( zzx = 1 <<E ))\nrm -rf /tmp/zz\nE\n",
+		"(( y = 1 << 2 ))\nrm -rf /tmp/zz\n2\n",
+		"for (( i = 1 << E; i < 0; i++ )); do :; done\nrm -rf /tmp/zz\nE\n",
+		"(( zzx =\n1 << E ))\nrm -rf /tmp/zz\nE\n",
+		"x=$(( $(echo 1) << E ))\nrm -rf /tmp/zz\nE\n",
+		"x=$(( $((1)) << E ))\nrm -rf /tmp/zz\nE\n",
+		"echo a\nf() {\n(( z = 1 << E ))\nrm -rf /tmp/zz\nE\n}\n",
+	} {
+		if got := scriptReasons(t, body, nil); hasRule(got, "heredoc-delimiter") {
+			t.Errorf("%q: unexpected heredoc-delimiter: %v", body, got)
+		}
+		res := parseScript("bash /ws/t.sh", fakeReader{"/ws/t.sh": {Text: body}})
+		foundRM := false
+		for _, inv := range res.Invocations {
+			if inv.Inspectable && len(inv.Words) > 0 && inv.Words[0].Text == "rm" {
+				foundRM = true
+			}
+		}
+		if !foundRM {
+			t.Errorf("%q: expected inspectable rm invocation, got %+v", body, res.Invocations)
 		}
 	}
 	for _, body := range []string{"cat <<E\nx\nE\n", "cat <<'E'\nx\nE\n", "cat <<\"E\"\nx\nE\n", "cat <<\\E\nx\nE\n", "cat <<-E\n\tx\n\tE\n",

@@ -231,7 +231,7 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 		}
 		h.starts = make([]bool, strings.Count(text, "\n")+1)
 		var st lineState
-		walkIntroLines(text, func(index int, raw string) ([]heredoc, bool) {
+		walkIntroLines(text, func(index, _ int, raw string) ([]heredoc, bool) {
 			h.starts[index] = st.clean()
 			st.scan(strings.TrimSuffix(raw, "\r"))
 			return nil, false
@@ -244,18 +244,27 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 	}
 	var st lineState
 	var docsBuf [4]heredoc
-	walkIntroLines(text, func(index int, raw string) ([]heredoc, bool) {
-		clean := st.clean()
+	var frames [8]heredocFrame
+	lexer := heredocLexer{stack: frames[:0]}
+	var awaitingOuterQuote bool
+	walkIntroLines(text, func(index, lineStart int, raw string) ([]heredoc, bool) {
+		clean := st.clean() && lexer.arithmetic == 0
 		if needStarts {
 			h.starts[index] = clean
 		}
 		var docs []heredoc
 		var introCR bool
-		if strings.Contains(raw, "<<") {
-			var reliable, odd bool
-			docs, reliable, odd, introCR = inspectHeredocsOnLineInto(raw, docsBuf[:0], textHasCR)
+		// A fresh arithmetic span cannot start in a multiline quote.
+		// Still check non-clean lines for ambiguous heredoc operators.
+		if lexer.arithmetic > 0 || strings.Contains(raw, "<<") || clean && strings.Contains(raw, "((") {
+			var reliable, odd, uncertain bool
+			docs, reliable, odd, introCR, uncertain = lexer.inspect(raw, docsBuf[:0], textHasCR, text, lineStart)
 			if !reliable {
 				h.isReliable = false
+			}
+			if uncertain {
+				h.isReliable = false
+				h.boundaryProvable = false
 			}
 			if !clean {
 				if len(docs) != 0 {
@@ -284,6 +293,13 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 			}
 		}
 		st.scan(strings.TrimSuffix(raw, "\r"))
+		if len(docs) > 0 && st.backtick {
+			h.isReliable = false
+			h.boundaryProvable = false
+		}
+		// A double quote surrounding $(cat <<EOF ...) can only close after
+		// the body. Do not authorize stripping until that quote closes.
+		awaitingOuterQuote = st.double && (awaitingOuterQuote || len(docs) > 0)
 		return docs, introCR
 	}, func(e heredocExtent, crClose bool) {
 		h.extents = append(h.extents, e)
@@ -295,14 +311,18 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 			}
 		}
 	})
+	if lexer.arithmetic > 0 || awaitingOuterQuote {
+		h.isReliable = false
+		h.boundaryProvable = false
+	}
 	return h
 }
 
-// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index and its bytes without the
-// newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body introduced on
-// that line is marked unterminated through the end of text. The lines are those of strings.Split on \n, so a text
-// ending in a newline has an empty last line; a body with no closing line takes every remaining line.
-func walkIntroLines(text string, visit func(index int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
+// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index, byte start offset, and
+// bytes without the newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body
+// introduced on that line is marked unterminated through the end of text. The lines are those of strings.Split on \n,
+// so a text ending in a newline has an empty last line; a body with no closing line takes every remaining line.
+func walkIntroLines(text string, visit func(index, lineStart int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
 	lines := strings.Count(text, "\n") + 1
 	pos := 0
 	for index := 0; index < lines; {
@@ -310,7 +330,7 @@ func walkIntroLines(text string, visit func(index int, raw string) ([]heredoc, b
 		if n := strings.IndexByte(text[pos:], '\n'); n >= 0 {
 			end = pos + n
 		}
-		docs, introCR := visit(index, text[pos:end])
+		docs, introCR := visit(index, pos, text[pos:end])
 		introLine := index
 		index++
 		pos = min(end+1, len(text))
@@ -435,33 +455,97 @@ func (e heredocExtent) contentEnd(text string) int {
 	return e.bodyStart + strings.LastIndexByte(text[e.bodyStart:last], '\n') + 1
 }
 
-func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool) (docs []heredoc, reliable, odd, cr bool) {
-	if !strings.Contains(line, "<<") {
-		return nil, true, false, false
+// heredocFrame tracks the quotes and grouping parentheses local to a command
+// substitution or arithmetic expression. An outer double quote is suspended
+// while a nested command reads its own arguments and heredoc operators.
+type heredocFrame struct {
+	arith bool
+	quote byte
+	depth int
+}
+
+type heredocLexer struct {
+	stack      []heredocFrame
+	arithmetic int
+	checked    int
+}
+
+// subshell reports the spaced close of $((cmd) ), where the first ( opens
+// a command substitution and the second a subshell. A heredoc in cmd may
+// start before either closes. Limit lookahead to disjoint spans, stopping at
+// nested substitutions whose own commands need the ordinary lexer.
+func (l *heredocLexer) subshell(text string, open int) bool {
+	if open < l.checked {
+		return false
 	}
+	depth := 0
+	var quote byte
+	for i := open; i < len(text); i++ {
+		c := text[i]
+		if quote == '\'' {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\\' {
+			i++
+			continue
+		}
+		if c == '`' || c == '$' && strings.HasPrefix(text[i:], "$(") {
+			l.checked = i
+			return false
+		}
+		if quote == '"' {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				l.checked = i + 1
+				return text[i-1] != ')'
+			}
+		}
+	}
+	l.checked = len(text)
+	return false
+}
+
+// inspect reads a physical line once. The stack survives a newline inside
+// arithmetic, including when a nested command reads its heredoc first.
+func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text string, lineStart int) (docs []heredoc, reliable, odd, cr, uncertain bool) {
 	lastCR := -1
 	if textHasCR {
 		lastCR = strings.LastIndexByte(line, '\r')
 	}
 	docs = dst
 	reliable = true
-	inSingle, inDouble := false, false
-	// quotedSubst holds one paren depth per $( opened inside double quotes.
-	// Inside such a frame the shell is unquoted again, so a heredoc intro
-	// there is recognized exactly as in an unquoted $( … ).
-	var quotedSubst []int
 	wordStart := true
-	for i := 0; i+1 < len(line); i++ {
+	firstDocFrame := -1
+	continued := l.arithmetic > 0
+	shift := false
+	if len(l.stack) == 0 {
+		l.stack = append(l.stack, heredocFrame{})
+	}
+	for i := 0; i < len(line); i++ {
+		top := &l.stack[len(l.stack)-1]
 		c := line[i]
-		if inSingle {
-			if c == '\'' {
-				inSingle = false
-			}
-			continue
+		var next byte
+		if i+1 < len(line) {
+			next = line[i+1]
 		}
-		if !inDouble && c == '$' && line[i+1] == '\'' {
-			i = ansiCEnd(line, i) - 1
-			wordStart = false
+		if top.quote == '\'' {
+			if c == '\'' {
+				top.quote = 0
+			}
 			continue
 		}
 		if c == '\\' {
@@ -469,109 +553,134 @@ func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool) (docs
 			i++
 			continue
 		}
-		// A span that closes as `))` on this line with no command substitution
-		// inside is arithmetic, so a << in it is a shift, never a heredoc:
-		// skip to the matching close. Anything else — an unclosed span, a
-		// close with anything but another `)` immediately before it, or a
-		// nested $( or backtick — is read by bash as $(( cmd ) ), a command
-		// substitution wrapping a subshell, not arithmetic (this is exactly
-		// bash's own rule for telling the two apart), so a heredoc inside it
-		// must still be recognized: fall through to the existing
-		// quotedSubst/unquoted handling below instead of skipping.
-		if c == '$' && line[i+1] == '(' && i+2 < len(line) && line[i+2] == '(' {
-			depth := 0
-			j := i + 1
-			for ; j < len(line); j++ {
-				if line[j] == '(' {
-					depth++
-				} else if line[j] == ')' {
-					depth--
-					if depth == 0 {
-						break
-					}
-				}
+		if c == '"' {
+			if top.quote == '"' {
+				top.quote = 0
+			} else {
+				top.quote = '"'
 			}
-			if j < len(line) && line[j-1] == ')' {
-				span := line[i+3 : j-1]
-				if !strings.Contains(span, "$(") && !strings.ContainsRune(span, '`') {
-					i = j
-					wordStart = false
-					continue
-				}
+			wordStart = false
+			continue
+		}
+		if c == '$' && next == '(' {
+			arith := strings.HasPrefix(line[i:], "$((") && !l.subshell(text, lineStart+i+1)
+			l.stack = append(l.stack, heredocFrame{arith: arith})
+			if arith {
+				l.arithmetic++
+				i++
+			}
+			i++
+			wordStart = true
+			continue
+		}
+		if c == '`' && l.arithmetic > 0 {
+			uncertain = true
+		}
+		if top.quote == '"' {
+			continue
+		}
+		if c == '\'' {
+			top.quote = '\''
+			wordStart = false
+			continue
+		}
+		if c == '$' && next == '\'' {
+			end, closed := ansiCEndClosed(line, i)
+			if !closed {
+				uncertain = true
+			}
+			i = end - 1
+			wordStart = false
+			continue
+		}
+		if !top.arith && wordStart && c == 'f' && strings.HasPrefix(line[i:], "for") && atCommandPosition(line, i) {
+			k := i + 3
+			for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+				k++
+			}
+			if strings.HasPrefix(line[k:], "((") {
+				l.stack = append(l.stack, heredocFrame{arith: true})
+				l.arithmetic++
+				i = k + 1
+				continue
 			}
 		}
-		if inDouble && c == '$' && line[i+1] == '(' {
-			quotedSubst = append(quotedSubst, 1)
-			inDouble = false
-			wordStart = true
+		if c == '(' && !top.arith && next == '(' && atCommandPosition(line, i) {
+			l.stack = append(l.stack, heredocFrame{arith: true})
+			l.arithmetic++
 			i++
 			continue
 		}
-		if !inDouble && len(quotedSubst) > 0 && (c == '(' || c == ')') {
-			top := len(quotedSubst) - 1
-			if c == '(' {
-				quotedSubst[top]++
-			} else {
-				quotedSubst[top]--
-			}
-			if quotedSubst[top] == 0 {
-				quotedSubst = quotedSubst[:top]
-				inDouble = true
-				wordStart = false
-				continue
-			}
+		if c == '(' {
+			top.depth++
 			wordStart = true
 			continue
 		}
-		if c == '"' {
-			inDouble = !inDouble
-			wordStart = false
+		if c == ')' {
+			wordStart = true
+			if top.depth > 0 {
+				top.depth--
+			} else if len(l.stack) > 1 {
+				if top.arith {
+					if next == ')' {
+						i++
+					} else {
+						uncertain = true
+					}
+					l.arithmetic--
+				}
+				l.stack = l.stack[:len(l.stack)-1]
+				wordStart = false
+			}
 			continue
 		}
-		if !inDouble && c == '\'' {
-			inSingle = true
-			wordStart = false
+		if top.arith {
+			if c == '<' && next == '<' {
+				shift = true
+			}
 			continue
 		}
-		// A shell comment cannot introduce a heredoc on a later executable line.
-		if !inDouble && c == '#' && wordStart {
+		if c == '#' && wordStart {
 			break
 		}
-		if !inDouble {
-			wordStart = c == '\r' || byteClass[c]&bcHeredocWS != 0
+		wordStart = c == '\r' || byteClass[c]&bcHeredocWS != 0
+		if c != '<' || next != '<' {
+			continue
 		}
-		// A here-string (<<<) feeds one word to a command and opens no body. Consume all three characters: leaving the
-		// second and third to the loop reads them as a << introducer whose delimiter is the word after the here-string,
-		// and every following line is then swallowed as heredoc data. The span stays unreliable so callers that need
-		// proof of the line's shape keep treating it conservatively.
-		if !inDouble && c == '<' && line[i+1] == '<' && i+2 < len(line) && line[i+2] == '<' {
+		if strings.HasPrefix(line[i:], "<<<") {
 			reliable = false
 			wordStart = false
 			i += 2
 			continue
 		}
-		if inDouble || c != '<' || line[i+1] != '<' {
-			continue
-		}
 		doc, end, docReliable, docOdd, docCR := readHeredocWord(line, i, lastCR >= i)
-		if !docReliable {
-			reliable = false
-		}
-		if docOdd {
-			odd, reliable = true, false
-		}
-		if docCR {
-			cr = true
-		}
+		reliable = reliable && docReliable
+		odd = odd || docOdd
+		cr = cr || docCR
+		wordStart = false
 		if end == 0 {
-			wordStart = false
 			continue
+		}
+		if firstDocFrame < 0 {
+			firstDocFrame = len(l.stack)
 		}
 		docs = append(docs, doc)
 		i = end - 1
-		wordStart = false
 	}
-	return docs, reliable, odd, cr
+	top := l.stack[len(l.stack)-1]
+	if len(docs) > 0 && (top.quote != 0 || top.arith || len(l.stack) > firstDocFrame) {
+		// An intro cannot end in a quote or in a command opened after
+		// its operator. The apparent body may still be executable text.
+		uncertain = true
+		l.arithmetic = 0
+	}
+	if shift && (continued || l.arithmetic > 0) {
+		uncertain = true
+	}
+	if l.arithmetic == 0 {
+		l.stack = l.stack[:0]
+	}
+	return docs, reliable, odd, cr, uncertain
 }
 
 type lineState struct {
