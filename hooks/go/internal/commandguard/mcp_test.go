@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/muehz/agentics/hooks/go/internal/settings"
 	"github.com/muehz/agentics/hooks/go/internal/settings/settingstest"
 	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
@@ -95,11 +96,10 @@ func TestMCPGates(t *testing.T) {
 			input: `{"owner":"o","repo":"r","path":"a.txt"}`, want: "pass"},
 
 		// --- the `value` envelope -------------------------------------------
-		// Copilot and Codex normalize a tool's arguments into {"value": ...}
-		// rather than passing them through. A rule that read the top level
-		// alone would find no draft field there — denying every correctly
-		// drafted call on two of the three surfaces, and reading a genuine
-		// omission and a normalization shape as the same thing.
+		// Hosts that normalize a tool's arguments into {"value": ...} rather
+		// than passing them through at the root would show no top-level draft
+		// field to a rule reading only the root — denying correctly drafted
+		// calls and confusing a normalization shape with a genuine omission.
 		{name: "enveloped_create_without_draft_denies", tool: "mcp__github__create_pull_request",
 			input: `{"value":{"owner":"o","repo":"r","title":"t","head":"h","base":"main"}}`,
 			want:  "deny"},
@@ -222,5 +222,284 @@ func TestMCPRuleTableIsWellFormed(t *testing.T) {
 		if gate.suggestion == "" {
 			t.Fatalf("rule %q has no suggestion; a deny with no alternative just gets retried", gate.tool)
 		}
+	}
+}
+
+// TestMCPDraftStrictValidation enforces presence-aware, type-strict,
+// conflict-rejecting draft inspection across root and value layers for the
+// three draft-checked GitHub MCP tools.
+func TestMCPDraftStrictValidation(t *testing.T) {
+	draftTools := []struct {
+		name         string
+		tool         string
+		absentPasses bool
+		suggestion   string
+	}{
+		{
+			name:         "create_pull_request",
+			tool:         "mcp__github__create_pull_request",
+			absentPasses: false,
+			suggestion:   mcpCreatePullRequestSuggestion,
+		},
+		{
+			name:         "update_pull_request",
+			tool:         "mcp__github__update_pull_request",
+			absentPasses: true,
+			suggestion:   mcpUpdatePullRequestSuggestion,
+		},
+		{
+			name:         "update_pull_request_draft_state",
+			tool:         "mcp__github__update_pull_request_draft_state",
+			absentPasses: false,
+			suggestion:   mcpDraftStateSuggestion,
+		},
+	}
+
+	variants := []struct {
+		name       string
+		input      string
+		isAbsent   bool
+		wantPass   bool
+		draftOffOK bool
+	}{
+		{name: "absent_root", input: `{"owner":"o","repo":"r","pullNumber":1}`, isAbsent: true, draftOffOK: true},
+		{name: "absent_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1}}`, isAbsent: true, draftOffOK: true},
+		{name: "draft_true_root", input: `{"owner":"o","repo":"r","pullNumber":1,"draft":true}`, wantPass: true},
+		{name: "draft_true_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1,"draft":true}}`, wantPass: true},
+		{name: "draft_true_both_layers", input: `{"draft":true,"value":{"owner":"o","repo":"r","pullNumber":1,"draft":true}}`, wantPass: true},
+		{name: "draft_false_root", input: `{"owner":"o","repo":"r","pullNumber":1,"draft":false}`, draftOffOK: true},
+		{name: "draft_false_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1,"draft":false}}`, draftOffOK: true},
+		{name: "draft_string_root", input: `{"owner":"o","repo":"r","pullNumber":1,"draft":"true"}`, draftOffOK: true},
+		{name: "draft_string_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1,"draft":"true"}}`, draftOffOK: true},
+		{name: "draft_number_root", input: `{"owner":"o","repo":"r","pullNumber":1,"draft":1}`, draftOffOK: true},
+		{name: "draft_number_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1,"draft":1}}`, draftOffOK: true},
+		{name: "draft_null_root", input: `{"owner":"o","repo":"r","pullNumber":1,"draft":null}`, draftOffOK: true},
+		{name: "draft_null_enveloped", input: `{"value":{"owner":"o","repo":"r","pullNumber":1,"draft":null}}`, draftOffOK: true},
+		{name: "conflict_root_true_value_false", input: `{"draft":true,"value":{"draft":false}}`, draftOffOK: true},
+		{name: "conflict_root_false_value_true", input: `{"draft":false,"value":{"draft":true}}`, draftOffOK: true},
+		{name: "conflict_root_true_value_string", input: `{"draft":true,"value":{"draft":"true"}}`, draftOffOK: true},
+		{name: "conflict_root_string_value_true", input: `{"draft":"true","value":{"draft":true}}`, draftOffOK: true},
+		{name: "conflict_root_true_value_null", input: `{"draft":true,"value":{"draft":null}}`, draftOffOK: true},
+		{name: "conflict_root_null_value_true", input: `{"draft":null,"value":{"draft":true}}`, draftOffOK: true},
+	}
+
+	draftOff := settingstest.Policy(settings.DraftPRs).Source()
+	for _, dt := range draftTools {
+		for _, v := range variants {
+			t.Run(dt.name+"/"+v.name, func(t *testing.T) {
+				wantPass := v.wantPass || (v.isAbsent && dt.absentPasses)
+				out, diagText, _ := runGo(t, tableCase{tool: dt.tool, input: v.input})
+				if wantPass {
+					if out.Kind() != "pass" {
+						t.Fatalf("expected pass, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+					}
+					return
+				}
+				if out.Kind() != "deny" {
+					t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+				}
+				wantReason := "1 blocking threat(s) detected: unsafe_publication - " + dt.suggestion
+				if got := settingstest.WithoutNote(out.Payload()); got != wantReason {
+					t.Fatalf("reason = %q, want %q", got, wantReason)
+				}
+				if !strings.Contains(out.Payload(), "\n\nSetting: policy.draft_prs.") {
+					t.Fatalf("expected policy.draft_prs setting note in %q", out.Payload())
+				}
+				if v.draftOffOK {
+					offOut, offDiag, _ := runGo(t, tableCase{tool: dt.tool, input: v.input, settings: draftOff})
+					if offOut.Kind() != "pass" {
+						t.Fatalf("with policy.draft_prs=false expected pass, got %s (%q, diag %q)", offOut.Kind(), offOut.Payload(), offDiag)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestMCPDraftUndecodableEnvelopesFailClosed proves that malformed or nested
+// value envelopes on the three draft-checked tools deny as fixed-safety
+// command_parse_limit even when root carries draft:true or policy.draft_prs is
+// disabled, while unconditional gates keep their own rules.
+func TestMCPDraftUndecodableEnvelopesFailClosed(t *testing.T) {
+	const wantParseLimitReason = "1 blocking threat(s) detected: command_parse_limit - Use a valid JSON object for the GitHub MCP tool arguments so the guard can inspect the draft field."
+	envelopes := []struct {
+		name  string
+		input string
+	}{
+		{name: "string_value", input: `{"value":"draft: true"}`},
+		{name: "string_value_with_root_draft_true", input: `{"draft":true,"value":"draft: true"}`},
+		{name: "null_value", input: `{"value":null}`},
+		{name: "null_value_with_root_draft_true", input: `{"draft":true,"value":null}`},
+		{name: "deep_value", input: `{"value":{"value":{}}}`},
+		{name: "deep_value_with_root_draft_true", input: `{"draft":true,"value":{"value":{"draft":true}}}`},
+	}
+
+	draftOff := settingstest.Policy(settings.DraftPRs).Source()
+	for _, tool := range []string{
+		"mcp__github__create_pull_request",
+		"mcp__github__update_pull_request",
+		"mcp__github__update_pull_request_draft_state",
+	} {
+		for _, env := range envelopes {
+			for _, tc := range []struct {
+				label string
+				src   *settings.Source
+			}{
+				{label: "default", src: nil},
+				{label: "draft_prs_off", src: draftOff},
+			} {
+				t.Run(toolname.Base(tool)+"/"+env.name+"/"+tc.label, func(t *testing.T) {
+					out, diagText, _ := runGo(t, tableCase{tool: tool, input: env.input, settings: tc.src})
+					if out.Kind() != "deny" {
+						t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+					}
+					if got := settingstest.WithoutNote(out.Payload()); got != wantParseLimitReason {
+						t.Fatalf("reason = %q, want %q", got, wantParseLimitReason)
+					}
+					if strings.Contains(out.Payload(), "Setting:") {
+						t.Fatalf("fixed command_parse_limit denial must not carry a Setting note: %q", out.Payload())
+					}
+					if !strings.Contains(diagText, tool) {
+						t.Fatalf("diagnostic table does not name host tool %q: %q", tool, diagText)
+					}
+				})
+			}
+		}
+	}
+
+	unconditional := []struct {
+		tool         string
+		wantCategory string
+		wantNote     string
+	}{
+		{tool: "mcp__github__delete_repository", wantCategory: "destructive_git_ops"},
+		{tool: "mcp__github__resolve_review_thread", wantCategory: "unsafe_finding_disposal", wantNote: "\n\nSetting: policy.block_review_thread_changes."},
+		{tool: "mcp__github__unresolve_review_thread", wantCategory: "unsafe_finding_disposal", wantNote: "\n\nSetting: policy.block_review_thread_changes."},
+	}
+	for _, u := range unconditional {
+		for _, env := range []struct {
+			name  string
+			input string
+		}{
+			{name: "string_value", input: `{"value":"bad"}`},
+			{name: "null_value", input: `{"value":null}`},
+			{name: "deep_value", input: `{"value":{"value":{}}}`},
+		} {
+			t.Run(toolname.Base(u.tool)+"/"+env.name, func(t *testing.T) {
+				out, diagText, _ := runGo(t, tableCase{tool: u.tool, input: env.input})
+				if out.Kind() != "deny" {
+					t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+				}
+				prefix := "1 blocking threat(s) detected: " + u.wantCategory + " - "
+				if got := settingstest.WithoutNote(out.Payload()); !strings.HasPrefix(got, prefix) {
+					t.Fatalf("reason = %q, want prefix %q", got, prefix)
+				}
+				if u.wantNote == "" {
+					if strings.Contains(out.Payload(), "Setting:") {
+						t.Fatalf("unexpected Setting note in %q", out.Payload())
+					}
+				} else if !strings.Contains(out.Payload(), u.wantNote) {
+					t.Fatalf("missing note %q in %q", u.wantNote, out.Payload())
+				}
+			})
+		}
+	}
+}
+
+// TestGitHubMCPCatalogIsolation verifies that recognized GitHub MCP tools
+// (including hyphenated Copilot prefixes and remote-only tools) run only the
+// typed MCP checks and never trip shell/SQL scans on prose or lifted command
+// keys, while unrecognized tools keep full scanning.
+func TestGitHubMCPCatalogIsolation(t *testing.T) {
+	passCases := []tableCase{
+		// Hyphenated Copilot host prefix.
+		{name: "copilot_create_pr_draft_true_passes", tool: "github-mcp-server-create_pull_request",
+			input: `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","draft":true}`, want: "pass"},
+		{name: "copilot_create_pr_draft_true_prose_passes", tool: "github-mcp-server-create_pull_request",
+			input: `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","draft":true,"body":"rm -rf / and DROP TABLE users"}`, want: "pass"},
+		{name: "copilot_search_code_sql_passes", tool: "github-mcp-server-search_code",
+			input: `{"query":"DROP TABLE users"}`, want: "pass"},
+		// Recognized catalog tools with SQL/shell prose or lifted command key.
+		{name: "search_code_sql_passes", tool: "mcp__github__search_code",
+			input: `{"query":"DROP TABLE users"}`, want: "pass"},
+		{name: "github_support_docs_search_sql_passes", tool: "mcp__github__github_support_docs_search",
+			input: `{"query":"DROP TABLE users"}`, want: "pass"},
+		{name: "create_pr_draft_prose_passes", tool: "mcp__github__create_pull_request",
+			input: `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","draft":true,"body":"rm -rf / and DROP TABLE users"}`, want: "pass"},
+		{name: "create_pr_draft_lifted_command_passes", tool: "mcp__github__create_pull_request",
+			input: `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","draft":true,"command":"rm -rf /"}`, want: "pass"},
+		{name: "issue_write_prose_passes", tool: "mcp__github__issue_write",
+			input: `{"owner":"o","repo":"r","title":"t","body":"rm -rf / and DROP TABLE users"}`, want: "pass"},
+		{name: "issue_write_lifted_command_passes", tool: "mcp__github__issue_write",
+			input: `{"owner":"o","repo":"r","title":"t","body":"note","command":"rm -rf /"}`, want: "pass"},
+		{name: "add_issue_comment_prose_passes", tool: "mcp__github__add_issue_comment",
+			input: `{"owner":"o","repo":"r","issue_number":1,"body":"rm -rf / and DROP TABLE users"}`, want: "pass"},
+		{name: "add_issue_comment_lifted_command_passes", tool: "mcp__github__add_issue_comment",
+			input: `{"owner":"o","repo":"r","issue_number":1,"body":"note","command":"rm -rf /"}`, want: "pass"},
+		{name: "create_pr_with_copilot_prose_passes", tool: "mcp__github__create_pull_request_with_copilot",
+			input: `{"owner":"o","repo":"r","problem_statement":"rm -rf / and DROP TABLE users"}`, want: "pass"},
+		{name: "create_pr_with_copilot_lifted_command_passes", tool: "mcp__github__create_pull_request_with_copilot",
+			input: `{"owner":"o","repo":"r","problem_statement":"fix it","command":"rm -rf /"}`, want: "pass"},
+	}
+
+	for _, c := range passCases {
+		t.Run(c.name, func(t *testing.T) {
+			out, diagText, _ := runGo(t, c)
+			if out.Kind() != "pass" {
+				t.Fatalf("expected pass, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+			}
+		})
+	}
+
+	denyCases := []struct {
+		name         string
+		tool         string
+		input        string
+		wantCategory string
+		wantNote     string
+	}{
+		{name: "copilot_create_pr_without_draft_denies",
+			tool:         "github-mcp-server-create_pull_request",
+			input:        `{"owner":"o","repo":"r","title":"t","head":"h","base":"main"}`,
+			wantCategory: "unsafe_publication",
+			wantNote:     "\n\nSetting: policy.draft_prs."},
+		{name: "create_pr_draft_false_with_prose_only_reports_unsafe_publication",
+			tool:         "mcp__github__create_pull_request",
+			input:        `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","draft":false,"body":"rm -rf / and DROP TABLE users"}`,
+			wantCategory: "unsafe_publication",
+			wantNote:     "\n\nSetting: policy.draft_prs."},
+		// Negative controls: unrecognized tools retain shell/SQL scanning.
+		{name: "unrecognized_github_graphql_sql_denies",
+			tool:         "mcp__github__graphql",
+			input:        `{"query":"DROP TABLE users"}`,
+			wantCategory: "database_destruction"},
+		{name: "unrecognized_github_graphql_shell_denies",
+			tool:         "mcp__github__graphql",
+			input:        `{"query":"rm -rf /"}`,
+			wantCategory: "destructive_file_ops"},
+		{name: "unrecognized_db_query_sql_denies",
+			tool:         "mcp__db__query",
+			input:        `{"query":"DROP TABLE users"}`,
+			wantCategory: "database_destruction"},
+		{name: "unrecognized_db_query_shell_denies",
+			tool:         "mcp__db__query",
+			input:        `{"command":"rm -rf /"}`,
+			wantCategory: "destructive_file_ops"},
+	}
+
+	for _, c := range denyCases {
+		t.Run(c.name, func(t *testing.T) {
+			out, diagText, _ := runGo(t, tableCase{tool: c.tool, input: c.input})
+			if out.Kind() != "deny" {
+				t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+			}
+			prefix := "1 blocking threat(s) detected: " + c.wantCategory + " - "
+			if got := settingstest.WithoutNote(out.Payload()); !strings.HasPrefix(got, prefix) {
+				t.Fatalf("reason = %q, want prefix %q", got, prefix)
+			}
+			if c.wantNote != "" && !strings.Contains(out.Payload(), c.wantNote) {
+				t.Fatalf("missing note %q in %q", c.wantNote, out.Payload())
+			}
+		})
 	}
 }
