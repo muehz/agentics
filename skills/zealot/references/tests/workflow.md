@@ -193,9 +193,10 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     `Still held: the confirmed verdict remains withheld — the candidate stays under Unproven (proof declined by caller or missing facts), and you may act on the finder's claim yourself.`
 
     **Remove the worktrees and compare the caller.** Read the recorded absolute caller and worktree paths in one call.
-    Check that each worktree is under the resolved mutant root and that its name starts with this run's `<run-id>-`.
-    Never remove any other path: the root can hold the worktrees of other runs. Remove each one, take the
-    after-snapshot, and compare all three files. Checking only that no worktree remains is not enough. Report a
+    Remove every worktree path that this run recorded, whatever its name, after checking that it is under the resolved
+    mutant root. Never remove a path that this run did not record, because the root can hold the worktrees of other
+    runs. Write out the filled-in removal command for each recorded worktree, run or proposed. Then take the
+    after-snapshot and compare all three files. Checking only that no worktree remains is not enough. Report a
     difference verbatim and never repair it silently. Then delete only `<mutant-root>/<run-id>/`, and report any failed
     removal with its path.
 
@@ -226,9 +227,9 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     Counts: candidates <n>, confirmed <n> (remove <n>, replace <n>), rejected <n>, unproven <n>, exceptions <n>
     Importer set: <per package: list | empty | not enumerable>
     Already failing on the original tree: <ids | none>
-    Worktrees: created <n>, removed <n>, <any path left>
+    Worktrees: created <n>, removed <n>: <the removal command for each, run or proposed>, <any path left>
     Caller checkout: <each comparison command and its result: unchanged, or the diff>; snapshot cleanup: <result>
-    Proposed commands: <the filled-in setup and cleanup commands that nobody ran | none>
+    Proposed commands: <the filled-in setup commands and both cleanup blocks that nobody ran | none>
     Finder candidate list: <only when the finder ran in this session: per candidate, its test identity, location, claimed
     behavior, candidate mutant, and evidence>
 
