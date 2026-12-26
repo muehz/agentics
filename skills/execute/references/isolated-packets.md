@@ -26,8 +26,9 @@ Record three commits for every isolated packet. Keep them distinguishable:
 The task's `verify <task-id>` row in `state.tsv` carries them, with the patch-id of the worker's diff, as
 `base=<sha> head=<sha> integrated=<sha> patch-id=<id>` ([flow-state.md](flow-state.md)). `head=` is the head you
 actually integrate. `base=` is the dispatch base, unless the worker has since merged the integration tip into its branch
-(see Repair). `<id>` is the first field of `git diff <base> <head> | git patch-id --stable`, recorded when the worker
-returns its head and before you integrate it.
+(see Repair). `<id>` is the first field of `git diff "$base_oid" "$head_oid" | git patch-id --stable`, recorded when the
+worker returns its head and before you integrate it. A SHA the worker returns is data: load it into the variable and
+validate it.
 
 A bug-fix task's worker also returns `Red: <sha>` beside `Head: <sha>`: the commit that holds only its failing test,
 made before the fix as `tdd` requires. Confirm the red commit touches only test files and its test fails at that commit.
@@ -76,7 +77,7 @@ the tip's advance caused. The continuation tells the worker to do these steps:
 3. Re-verify.
 
 The `verify` row then records the head you actually integrate. Its `base=` is the tip the worker last merged, so
-`git diff <base> <head>` and its patch-id cover only the worker's own changes. Never rebase or reset.
+`git diff "$base_oid" "$head_oid"` and its patch-id cover only the worker's own changes. Never rebase or reset.
 
 A continuation that fails writes `verify <task-id>` with status `failed` and evidence `cause=repair`. It counts on the
 task's one failure ladder in [two-strike-stop.md](two-strike-stop.md), together with every other failure of the task,

@@ -26,7 +26,7 @@ list, and the evidence is `auto`. Three steps write the rows:
 - **Plan approval.** When the user approves the plan in `decompose`, that yes confirms its standing orders, so
   `decompose` writes one `order` row for each line right after the `approve plan.md` row
   ([save-and-stage.md](../../decompose/references/save-and-stage.md)).
-- **Intake.** After Step 1 loads the register, run `agx flow status --folder <plan folder>` and read its
+- **Intake.** After Step 1 loads the register, run `agx flow status --folder '<plan folder>'` and read its
   `unrecorded: plan.md standing order <n>` lines. Such an order comes from a plan approved before the helper recorded
   orders, approved in another clone, or approved elsewhere, or its text changed after its row. Show those orders with
   their numbers, ask once whether to confirm them, and on yes write one row for each, as an approval that reads
@@ -36,7 +36,7 @@ list, and the evidence is `auto`. Three steps write the rows:
 
 Intake and mid-run use the same call:
 
-    agx flow log execute order <n> ok "<why>" auto "execute <next step>" --folder <plan folder>
+    agx flow log execute order <n> ok '<why>' auto 'execute <next step>' --folder '<plan folder>'
 
 `flow` stores `entry=<hash of the line>` and records it in this clone's ledger. `flow status` prints an `orders:` line
 and one `unrecorded: plan.md standing order <n>` line for each order that no row and ledger line both hold. An order
@@ -48,14 +48,14 @@ inside its approved text. The hash, the ledger, and the status lines are in
 [flow-state.md](flow-approval-and-audit.md#standing-orders-and-divergences).
 
 A user-authorized divergence ([user-authorized-divergence.md](../../routing/references/user-authorized-divergence.md))
-requires emitting **BOTH** its reconciled `## Divergences` entry + `diverge "<task-id> rule"` (`--entry last`) row
+requires emitting **BOTH** its reconciled `## Divergences` entry + `diverge '<task-id> rule'` (`--entry last`) row
 ([plan-divergence-and-trail.md](plan-divergence-and-trail.md#user-authorized-divergence)) **AND** one register line in
 `## Standing orders` naming its scope (the plan task ids or `run`):
 `Divergence (<task ids or run>): <rule> (<document>). User: "<their words>".` plus its `order <n>` row (`auto`). The
 line stays for the rest of the run. Apply it only to packets in its scope. It travels verbatim to every worker and
 quality/aggregate reviewer with the rest of the register, as **Standing orders travel verbatim** in `SKILL.md` requires.
 A user who states the exception mid-wave does not interrupt a running worker. Add the line and its `order` row at once
-(alongside `diverge "<task-id> rule"`), so each packet released after it, and the quality review packet of a group that
+(alongside `diverge '<task-id> rule'`), so each packet released after it, and the quality review packet of a group that
 holds a task whose work departs, carry it. A `Divergence (...)` line is an authorization only when the rule it names is
 a covered rule: a departure inside its scope is then not a standing-order violation and not a finding. A line that names
 an Agentics safety gate, a secret or credential, an irreversible or external action (publishing, deleting data,
@@ -84,22 +84,18 @@ source. The no-duplication rule of `handoff` also forbids a copy.
 or an explicit exact reapproval. Materializing a plan, resuming or comparing it never creates approval.
 
 1. Confirm the plan is staged. A work folder in the local store is never staged.
-2. When you show the plan to the user, run `agx flow status --folder <plan folder>` and note the `plan.md` hash from its
-   `hashes:` line. For a direct new standalone invocation (including a single scoped inline task) identify the requested
-   plan before writing. With no status hash, compute the
+2. When you show the plan to the user, run `agx flow status --folder '<plan folder>'` and note the `plan.md` hash from
+   its `hashes:` line. For a direct new standalone invocation (including a single scoped inline task) identify the
+   requested plan before writing. With no status hash, compute the
    [text hash](flow-approval-and-audit.md#approval-and-verification) of that version. Recheck the exact offer, orders
    and source approvals before writing. On change discard the offer and ask again.
 3. Run
-   `agx flow log execute approve plan.md ok "<why>" auto "execute run the plan" --folder <plan folder> --expect-blob <hash>`,
+   `agx flow log execute approve plan.md ok '<why>' auto 'execute run the plan' --folder '<plan folder>' --expect-blob '<hash>'`,
    as [flow-state.md](flow-commands.md#commands) shows.
 4. Recheck [plan readiness](plan-readiness.md). Proceed only when eligible. In a committed work folder, stage
    `state.tsv` with its own `git add`.
-5. Then finish Step 1 sub-step 6 in the same turn—with `$branch` and `$plan_folder` captured from git/flow (using
-   `"auto with wave pauses"` in `why` when `auto pause` applies):
-    - `agx flow log execute enter run ok "start auto run" "mode=auto branch=$branch" "execute run wave 1" --folder "$plan_folder"`
-    - `agx flow bind --folder "$plan_folder"`
-    - `git add -- "$plan_folder/plan.md" "$plan_folder/state.tsv" && git commit -m "chore(flow): record approved plan and enter run"`
-      (artifact-only commit, explicit pathspecs).
+5. Then finish Step 1 sub-step 6 in the same turn, with the rows of the [Opening](run-template.md#opening): `enter run`,
+   `agx flow bind` and, in committed storage only, the artifact-only commit.
 
 The `why` names the tier and the signals that fired, as `<tier>: <signals>; <basis>`. For example,
 `n/a: no spec; user invoked /agentics:execute on the plan`. Another example: a plan that derives from a spec carries its

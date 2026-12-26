@@ -85,7 +85,7 @@ A request for a shortcut is read by the class of what it skips:
    again skips it, and hold it unchanged. On the second ask write its `waive` row, release the affected tasks and
    continue in the same reply.
 3. **No gate at all.** Do it at once. A model, effort or reviewer pin goes into `Requested:` with the user as its
-   source. A departure from a repository or constitution rule is recorded with both `diverge "<task-id> rule"`
+   source. A departure from a repository or constitution rule is recorded with both `diverge '<task-id> rule'`
    (`--entry last`) and its `## Standing orders` line and `order` row; it is not a waiver.
 4. **Unclear what it skips.** Ask one question about that.
 

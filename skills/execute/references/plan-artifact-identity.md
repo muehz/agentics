@@ -62,7 +62,7 @@ identical. If a file matches, do these steps:
 2. In a committed work folder, stage it.
 
 Otherwise the logical folder is `<plan-parent>/<YYYY-MM of today>/<purpose>-<slug>`. Run
-`agx flow path --folder <logical folder>`, as [flow-state.md](flow-commands.md#commands) shows. It prints the absolute
+`agx flow path --folder '<logical folder>'`, as [flow-state.md](flow-commands.md#commands) shows. It prints the absolute
 directory that holds the folder's files, or the one `flow log` would create, and creates nothing. The destination is
 `plan.md` in that directory. Pass the logical folder, never that directory, to every later `flow` call. When the
 destination exists with a different body, do these steps:

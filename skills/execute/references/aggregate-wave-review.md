@@ -76,12 +76,12 @@ decision trail, and immediately emit the `waive aggregate-review` row followed b
 7-argument `agx flow log` form ([flow-commands.md](flow-commands.md#commands)):
 
 ```bash
-agx flow log execute waive aggregate-review ok "$skip_evidence" none "execute verify group-$group" --folder "$folder"
-agx flow log execute verify "group-$group" ok "quality verdict and integration verification; aggregate review skipped" "commit=$integrated_sha" "execute continue next wave" --folder "$folder"
+agx flow log execute waive aggregate-review ok '<evidence>' none 'execute verify group-<group>' --folder '<folder>'
+agx flow log execute verify 'group-<group>' ok 'quality verdict and integration verification; aggregate review skipped' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>'
 ```
 
 `<evidence>` names what the diff changes and which other-group relationships you inspected (passing
-`"aggregate-review <group>"` as `<target>` is also valid). Never skip when the plan's `**Proportionality:**` line reads
+`'aggregate-review <group>'` as `<target>` is also valid). Never skip when the plan's `**Proportionality:**` line reads
 `override by user`. Never skip while a **Two-strike stop** is open in the group: list every stopped task under
 `## Blocked tasks` (never passed) and ask the `override by user` question when set. Those groups carry a question only
 the agent can answer.
@@ -92,8 +92,8 @@ CLEAR (after any fix rounds on the continued reviewer) and, on a recorded skip, 
 `waive aggregate-review` row:
 
 ```bash
-agx flow log execute review "$group" ok "cross-task contracts clear" "kind=integration dispatched=$ts round=$n blocked=$sec" "execute verify group-$group" --folder "$folder"
-agx flow log execute verify "group-$group" ok "integration review of $group clear" "commit=$integrated_sha" "execute continue next wave" --folder "$folder"
+agx flow log execute review '<group>' ok 'cross-task contracts clear' "kind=integration dispatched=$ts round=$n blocked=$sec" 'execute verify group-<group>' --folder '<folder>'
+agx flow log execute verify 'group-<group>' ok 'integration review of <group> clear' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>'
 ```
 
 A FINDINGS return is recorded as a `failed` `review` row, not as a `verify group-<name>` row. A commit that fixes an

@@ -43,7 +43,7 @@ The persisted plan path itself is never a file-scope divergence for whichever co
 and not part of any task packet's `**Files:**` list.
 
 Record a divergence: **append** one entry to the `## Divergences` section of the artifact it amends, in the directory
-that `flow path --folder <plan folder>` prints. Use the entry format in
+that `flow path --folder '<plan folder>'` prints. Use the entry format in
 [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-divergences-section). **Never edit the body of an
 approved artifact to record a divergence.** Record an already-applied adjustment once as reconciled under
 [plan readiness](plan-readiness.md). An appended entry leaves the authorization unchanged. A file with no such heading
@@ -76,9 +76,9 @@ entry names a commit, `evidence` is `auto` (or `auto:<sha>` for another commit).
 path. Write the row right after you append its entry, and pass `--entry last`, so `flow` adds `entry=<hash>` of the
 entry it just read. The target is one cell, so quote it as one argument:
 
-    agx flow log execute diverge "<task-id> <field>" ok "<why>" <evidence> "execute <next step>" --folder <plan folder> --entry last
+    agx flow log execute diverge '<task-id> <field>' ok '<why>' '<evidence>' 'execute <next step>' --folder '<plan folder>' --entry last
 
-A spec or intent entry quotes its target the same way, as `"spec.md <field>"` or `"intent.md <field>"`. Unquoted, the
+A spec or intent entry quotes its target the same way, as `'spec.md <field>'` or `'intent.md <field>'`. Unquoted, the
 target's words become separate arguments, and the call prints the usage and exits 1 with no row written.
 
 An open entry with no row that holds its hash reads `unrecorded` in `flow status`, and so does an entry whose text
@@ -94,7 +94,7 @@ from a repository or constitution rule. **It is NOT a process-gate waiver:** do 
 write a `waive` row — record it and **run at once**. Check the recorded exception against its authorized scope. It
 amends no approved text and `gate` has nothing to reconcile. When the run has a plan, the controller MUST emit **BOTH**:
 
-1. one already-reconciled entry appended to `## Divergences` PLUS its `agx flow log execute diverge "<task-id> rule"`
+1. one already-reconciled entry appended to `## Divergences` PLUS its `agx flow log execute diverge '<task-id> rule'`
    row with `--entry last`, **AND**
 2. one `Divergence (<task-id>): <rule> (<document>). User: "<their words>".` line in `## Standing orders` PLUS its
    `agx flow log execute order <n> ok ... auto ...` row ([standing-orders.md](standing-orders.md)), carrying it verbatim
@@ -106,9 +106,9 @@ amends no approved text and `gate` has nothing to reconcile. When the run has a 
 Use `run` in place of the task id when the divergence belongs to no single task. The entry follows the timing and
 evidence rules above: the controller appends it at the wave boundary, and the row's evidence is `auto` when the entry
 names a commit and the plan path otherwise. The entry is also one **Decision trail** row, `diverge <task-id> rule` or
-`diverge run rule`, written with `--entry last`. Its target is one quoted argument, `"<task-id> rule"` or `"run rule"`:
+`diverge run rule`, written with `--entry last`. Its target is one quoted argument, `'<task-id> rule'` or `"run rule"`:
 
-    agx flow log execute diverge "<task-id> rule" ok "<why>" <evidence> "execute <next step>" --folder <plan folder> --entry last
+    agx flow log execute diverge '<task-id> rule' ok '<why>' '<evidence>' 'execute <next step>' --folder '<plan folder>' --entry last
 
 `flow` records a `rule` row in this clone's ledger, and a `rule` row the ledger lacks, such as one copied from another
 clone, reads `unrecorded` whether or not its entry is open. The `Reconciled:` ending keeps it out of the open
@@ -126,7 +126,7 @@ commit. Load the validated worker head SHA into `head_oid` in the same call as t
 body with `git log --format=%B "$base_oid..HEAD" --`, using the validated base id.
 
 A `rule` entry never sends a packet back through Stage 1 on its own. By contrast, a **file-scope divergence** (emitting
-`diverge "<task-id> files"` with `--entry last` and `auto:<sha>` for a commit, or the plan path otherwise) or a
+`diverge '<task-id> files'` with `--entry last` and `auto:<sha>` for a commit, or the plan path otherwise) or a
 **diagnosed-fix divergence** appended to `## Divergences` (`diverge ... --entry last`) **MUST run Stage 1 re-review**
 before releasing affected unimplemented or dependent tasks. When a rule departure also changes a task's file scope,
 acceptance criteria, or edges, the comparison records that plan divergence as its own entry, and that entry alone
@@ -175,7 +175,7 @@ state format for the whole suite. Other skills route their rows there. They do n
 the controller writes rows. Implementer and reviewer subagents never touch `state.tsv`. A `fix` run has no work folder.
 It writes `<work-root>/unassigned/state.tsv` through `--folder <work-root>/unassigned`, as **The `fix` entry** says.
 
-**Reading and binding.** `<plan folder>` is the folder that holds the plan. Pass `--folder <plan folder>` on every
+**Reading and binding.** `<plan folder>` is the folder that holds the plan. Pass `--folder '<plan folder>'` on every
 `agx flow status` and `agx flow log` call of a run. Without it, the call finds the flow only through a `bind` row for
 the current branch. On the default branch, that is often none, and the call exits 3. A `agx flow log` call also exits 3
 until a `state.tsv` exists. So a run that starts the flow passes the folder from its first row. A run starts the flow
@@ -183,7 +183,7 @@ when it materialized the plan's work folder, and when it accepted a repository p
 A plan that is not yet in the repository has no folder to pass before Step 1 persists it. Step 0 treats such a plan as a
 plan that has no flow. `agx flow where` takes no `--folder` and names the flow the current branch finds. Exit 3 means no
 flow exists. Exit 4 means more than one matched, so ask the user which. Exit 5 means a small fix is in progress on this
-branch. After this skill reads a flow it did not create, run `agx flow bind --folder <plan folder>`. It appends the
+branch. After this skill reads a flow it did not create, run `agx flow bind --folder '<plan folder>'`. It appends the
 branch's `bind` row once. A second call writes nothing. `agx flow bind` refuses the default branch and a detached
 `HEAD`, so skip it there.
 
