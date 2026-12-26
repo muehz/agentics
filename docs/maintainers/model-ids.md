@@ -11,11 +11,11 @@ A rung, default or backup-only, lives only in the ladder's order table. An ident
 deliberately off the ladder gets one row here, saying where it is used and why it differs. Conformance rule
 `model-ids-known` (the `docs` domain) reads both tables. It fails on any model identifier that neither table names in
 `docs/surfaces/*.md`, non-test Go string literals under `hooks/go`, `.github/evals/README.md`,
-`.github/evals/skills.yaml`, `.github/workflows/release.md`, or `.github/workflows/backlog-grooming.md`. It matches API
-identifiers (`gpt-`, `claude-<family>-`, `grok-`, `gemini-`) and display names (`GPT-<n>`, `Composer`, `Grok`,
-`Claude <Family>`). Claude Code's bare aliases are ordinary words in prose and are not matched. Rule
-`model-ids-pin-used` fails on a pin row whose identifier none of those files names, so a pin cannot outlive its last
-copy.
+`.github/evals/REFERENCE.md`, `.github/evals/skills.yaml`, `.github/workflows/release.md`, or
+`.github/workflows/backlog-grooming.md`. It matches API identifiers (`gpt-`, `claude-<family>-`, `grok-`, `gemini-`) and
+display names (`GPT-<n>`, `Composer`, `Grok`, `Claude <Family>`). Claude Code's bare aliases are ordinary words in prose
+and are not matched. Rule `model-ids-pin-used` fails on a pin row whose identifier none of those files names, so a pin
+cannot outlive its last copy.
 
 | Identifier          | Used in                   | Reason                                                                                                                                             |
 | ------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |

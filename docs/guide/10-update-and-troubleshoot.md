@@ -1,17 +1,13 @@
 # 10. Update and troubleshoot
 
-Use this page when Agentics needs refreshing or a workflow or hook does not behave as expected. Start with your coding
-tool below, then check the symptom table. [Setup](01-setup.md) covers first-time installation.
+Update or remove Agentics, or fix an install that misbehaves.
 
 ## Update or remove Agentics
 
-Verify and unpack the new release with [Setup](01-setup.md#verify-and-unpack). Use the new absolute package path in the
-commands below. After updating each tool, check its plugin inventory and repeat the
-[setup verification](01-setup.md#verify).
+First [verify and unpack](01-setup.md#verify-and-unpack) the new release. Use its absolute path below, then check your
+plugin list and rerun the [verify prompt](01-setup.md#verify). Updating one tool does not update the others.
 
 ### Claude Code
-
-Remove the old installation while preserving its data, then register the new package.
 
 ```bash
 claude plugin uninstall agentics@muehz --keep-data --scope user
@@ -20,13 +16,10 @@ claude plugin marketplace add "/path/to/new/verified/package" --scope user
 claude plugin install agentics@muehz --scope user
 ```
 
-Run `/reload-plugins` in the active session. Match the scope of your installation. To remove Agentics while keeping its
-plugin data, run only the first command. See
-[Claude Code refresh details](../surfaces/claude-code.md#enable-disable-and-refresh).
+Match the scope you installed with, then run `/reload-plugins`. To remove Agentics but keep its data, run only the first
+command. [More](../surfaces/claude-code.md)
 
 ### Copilot CLI
-
-Repoint the local marketplace to the new version, then install from it.
 
 ```bash
 copilot plugin uninstall agentics
@@ -35,13 +28,9 @@ copilot plugin marketplace add "/path/to/new/verified/package"
 copilot plugin install agentics@muehz
 ```
 
-Start a new session after changing the installation. To remove Agentics, run the first command. See
-[Copilot refresh details](../surfaces/copilot-cli.md#enable-disable-and-refresh) and its
-[local-path behavior](../surfaces/copilot-cli.md#configuration).
+Start a new session. To remove Agentics, run only the first command. [More](../surfaces/copilot-cli.md)
 
 ### Codex
-
-Replace the registered marketplace and reinstall Agentics.
 
 ```bash
 codex plugin remove agentics@muehz
@@ -50,37 +39,30 @@ codex plugin marketplace add "/path/to/new/verified/package"
 codex plugin add agentics@muehz
 ```
 
-To remove Agentics, run only `codex plugin remove agentics@muehz`. Start a new session after installation or removal.
-After installing, use `/hooks` to review and trust Agentics hooks. Repeat `/hooks` when hook entries change. See
-[Codex removal and refresh details](../surfaces/codex.md#toggling-and-removing).
+Start a new session, then run `/hooks` to trust the hooks again. To remove Agentics, run only the first command.
+[More](../surfaces/codex.md)
 
 ### Antigravity
 
-Run `agy plugin uninstall agentics`, then `agy plugin install "/path/to/new/verified/package"` and check
-`agy plugin list --json`. See [Antigravity installation](../surfaces/antigravity.md#install-and-discover).
+```bash
+agy plugin uninstall agentics
+agy plugin install "/path/to/new/verified/package"
+agy plugin list --json
+```
 
-### Cursor
-
-The Agentics Cursor plugin package is retired. See [Cursor](../surfaces/cursor.md).
+[More](../surfaces/antigravity.md#install-and-discover)
 
 ### VS Code Copilot Chat
 
-VS Code inherits the plugin installed through Copilot CLI (`~/.copilot/installed-plugins/`). Update or remove
-`agentics@muehz` in [Copilot CLI](#copilot-cli) and reload VS Code, then check that Agentics is discoverable and
-responds in Copilot Chat.
-
-If you are upgrading from an older setup that added an Agentics entry to `chat.pluginLocations` in VS Code
-`settings.json`, delete that entry and keep other entries. See
-[VS Code configuration](../surfaces/vscode.md#configuration) and its [live check](../surfaces/vscode.md#live-check).
+Update or remove it in [Copilot CLI](#copilot-cli), then reload VS Code. If an older setup added an Agentics entry to
+`chat.pluginLocations` in `settings.json`, delete that entry only. [More](../surfaces/vscode.md#configuration)
 
 ## Find the symptom
 
-| Symptom                                  | Possible cause                                                                                | What to check or do                                                                                                                                                                                                                                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Skill missing on one CLI                 | Stale installation or session, a surface-specific inventory, or managed policy                | Check the effective inventory in your [surface doc](../surfaces/README.md), refresh the appropriate source above, and reload or start a new session. A directory on disk does not prove registration.                                                                                                     |
-| Generic verification response            | Agentics may not have loaded, or the session still has an older inventory                     | Repeat [setup verification](01-setup.md#verify) and check the surface's runtime evidence. A generic response does not establish a successful install.                                                                                                                                                     |
-| Hook binary missing or download rejected | Release download unavailable, fetching disabled, or checksum mismatch                         | Follow [missing-binary details](../../hooks/README.md#when-a-binary-is-missing). Check the installed version and the reported fetch error. Keep integrity checks intact; a rejected download is discarded. Guards have their own [failure postures](07-hooks.md#what-to-know-about-failure-and-surfaces). |
-| Codex hooks do not run                   | Hook entries have not been trusted, or changed since trust was granted                        | Start a new session, run `/hooks`, and review and trust the Agentics entries. See [Codex setup](../surfaces/codex.md#local-install).                                                                                                                                                                      |
-| Hook block looks wrong                   | The action may match a guard rule, or the command spelling may be outside its supported forms | Read [07. Hooks](07-hooks.md) and the named guardian's section of the [hooks README](../../hooks/README.md) for its rule, supported forms, and safe exceptions. Use the reported reason to narrow the action.                                                                                             |
-
-Back to the [index](README.md).
+| Symptom                                  | What to do                                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A skill is missing                       | Check the plugin list on that tool, update it, and start a new session. Managed policy can also hide it.                                                                 |
+| Answers are generic                      | Rerun the [verify prompt](01-setup.md#verify) in a new session.                                                                                                          |
+| Hook binary missing or download rejected | Check the installed version and the error. A checksum mismatch discards the download; don't bypass it. See [details](../../hooks/REFERENCE.md#when-a-binary-is-missing). |
+| Codex hooks do not run                   | Run `/hooks` in a new session and trust the Agentics entries.                                                                                                            |
+| A block looks wrong                      | See [Hooks](07-hooks.md).                                                                                                                                                |
