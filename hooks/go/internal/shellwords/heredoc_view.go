@@ -26,6 +26,57 @@ func (inv Invocation) OwnRedirects() ([]Redirection, bool) {
 	return redirections(inv.Raw, inv.Dialect)
 }
 
+// HeredocExtent is one heredoc body found by ScanHeredocs. IntroLine is the
+// 0-based line of its operator, and the span [BodyStart, BodyEnd) includes the
+// closing line and its newline.
+type HeredocExtent struct {
+	IntroLine  int
+	Delimiter  string
+	StripTabs  bool
+	Quoted     bool
+	BodyStart  int
+	BodyEnd    int
+	Terminated bool
+}
+
+// HeredocScan is the exported result of ScanHeredocs.
+type HeredocScan struct {
+	LineStarts       []bool
+	Extents          []HeredocExtent
+	Complete         bool
+	Reliable         bool
+	BoundaryProvable bool
+}
+
+// ScanHeredocs reads command with the unified POSIX heredoc parser and returns
+// per-line executable starts, body extents, and completeness, reliability, and
+// boundary-provability flags.
+func ScanHeredocs(command string) HeredocScan {
+	h := readHeredocExtents(command)
+	var extents []HeredocExtent
+	if len(h.extents) > 0 {
+		extents = make([]HeredocExtent, len(h.extents))
+		for i, e := range h.extents {
+			extents[i] = HeredocExtent{
+				IntroLine:  e.introLine,
+				Delimiter:  e.delimiter,
+				StripTabs:  e.stripTabs,
+				Quoted:     e.quoted,
+				BodyStart:  e.bodyStart,
+				BodyEnd:    e.bodyEnd,
+				Terminated: e.terminated,
+			}
+		}
+	}
+	return HeredocScan{
+		LineStarts:       h.starts,
+		Extents:          extents,
+		Complete:         h.isComplete,
+		Reliable:         h.isReliable,
+		BoundaryProvable: h.boundaryProvable,
+	}
+}
+
 // HeredocView describes a lexical data view, not whether its consumer is safe.
 // Text blanks only quoted, terminated bodies, preserving source byte positions.
 // Complete reports termination; Reliable reports unambiguous introductions and

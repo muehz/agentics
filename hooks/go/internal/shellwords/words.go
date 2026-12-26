@@ -1594,7 +1594,7 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 				if next == c || c == '<' && (next == '>' || next == '&' || next == '(') || c == '>' && (next == '&' || next == '|') {
 					i++
 					op = segment[i-1 : i+1]
-					if op == "<<" && i+1 < len(segment) && segment[i+1] == '<' {
+					if op == "<<" && i+1 < len(segment) && (segment[i+1] == '<' || segment[i+1] == '-') {
 						i++
 						op = segment[i-2 : i+1]
 					}

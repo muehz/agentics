@@ -1,6 +1,7 @@
 package shellwords
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ func TestQuotedHeredocView(t *testing.T) {
 		complete, reliable, removed bool
 	}{
 		{"complete", "cat <<'EOF'\nbody\nEOF\necho later\n", true, true, true},
-		{"crlf", "cat <<'EOF'\r\nbody\r\nEOF\r\necho later\r\n", true, true, true},
+		{"crlf", "cat <<'EOF'\r\nbody\r\nEOF\r\necho later\r\n", false, false, false},
 		{"tabs", "cat <<-'EOF'\n\tbody\n\tEOF\n", true, true, true},
 		{"multiple", "cat <<'A' <<'B'\nbody\nA\nbody\nB\necho later", true, true, true},
 		{"sequential", "cat <<'A'\nbody\nA\ncat <<'B'\nbody\nB\n", true, true, true},
@@ -71,5 +72,104 @@ func TestDataRedirections(t *testing.T) {
 	redirects, complete = parsed.Invocations[0].OwnRedirects()
 	if !complete || len(redirects) != 1 || redirects[0].Operator != ">" || redirects[0].Target.Text != "out.txt" {
 		t.Fatalf("PowerShell redirects=%+v complete=%v", redirects, complete)
+	}
+}
+
+func TestScanHeredocs(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		command          string
+		lineStarts       []bool
+		extents          []HeredocExtent
+		complete         bool
+		reliable         bool
+		boundaryProvable bool
+	}{
+		{
+			name:             "clean LF",
+			command:          "cat <<'EOF'\nbody\nEOF\necho ok\n",
+			lineStarts:       []bool{true, false, false, true, true},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 12, BodyEnd: 21, Terminated: true}},
+			complete:         true,
+			reliable:         true,
+			boundaryProvable: true,
+		},
+		{
+			name:             "strip tabs",
+			command:          "cat <<-EOF\n\tbody\n\tEOF\n",
+			lineStarts:       []bool{true, false, false, true},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", StripTabs: true, BodyStart: 11, BodyEnd: 22, Terminated: true}},
+			complete:         true,
+			reliable:         true,
+			boundaryProvable: true,
+		},
+		{
+			name:             "backslash quoted",
+			command:          "cat <<\\EOF\n$x\nEOF\n",
+			lineStarts:       []bool{true, false, false, true},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 11, BodyEnd: 18, Terminated: true}},
+			complete:         true,
+			reliable:         true,
+			boundaryProvable: true,
+		},
+		{
+			name:             "command substitution stays boundary provable",
+			command:          "git commit -m \"$(cat <<'EOF'\nbody\nEOF\n)\"",
+			lineStarts:       []bool{true, false, false, false},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 29, BodyEnd: 38, Terminated: true}},
+			complete:         true,
+			reliable:         false,
+			boundaryProvable: true,
+		},
+		{
+			name:             "here-string then heredoc stays boundary provable",
+			command:          "cat <<< x\ncat <<'EOF'\nbody\nEOF\n",
+			lineStarts:       []bool{true, true, false, false, true},
+			extents:          []HeredocExtent{{IntroLine: 1, Delimiter: "EOF", Quoted: true, BodyStart: 22, BodyEnd: 31, Terminated: true}},
+			complete:         true,
+			reliable:         false,
+			boundaryProvable: true,
+		},
+		{
+			name:             "CRLF fails closed",
+			command:          "cat <<'EOF'\r\nbody\r\nEOF\r\n",
+			lineStarts:       []bool{true, false, false, false},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 13, BodyEnd: 24, Terminated: false}},
+			complete:         false,
+			reliable:         false,
+			boundaryProvable: false,
+		},
+		{
+			name:             "non-CR unterminated keeps reliable true",
+			command:          "cat <<'EOF'\nbody\n",
+			lineStarts:       []bool{true, false, false},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 12, BodyEnd: 17, Terminated: false}},
+			complete:         false,
+			reliable:         true,
+			boundaryProvable: false,
+		},
+		{
+			name:             "odd delimiter clears reliable and boundary provable",
+			command:          "cat <<E\\OF\nbody\nEOF\n",
+			lineStarts:       []bool{true, false, false, true},
+			extents:          []HeredocExtent{{IntroLine: 0, Delimiter: "EOF", Quoted: true, BodyStart: 11, BodyEnd: 20, Terminated: true}},
+			complete:         true,
+			reliable:         false,
+			boundaryProvable: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ScanHeredocs(tc.command)
+			if !slices.Equal(got.LineStarts, tc.lineStarts) {
+				t.Errorf("LineStarts = %v, want %v", got.LineStarts, tc.lineStarts)
+			}
+			if !slices.Equal(got.Extents, tc.extents) {
+				t.Errorf("Extents = %+v, want %+v", got.Extents, tc.extents)
+			}
+			if got.Complete != tc.complete || got.Reliable != tc.reliable || got.BoundaryProvable != tc.boundaryProvable {
+				t.Errorf("Complete, Reliable, BoundaryProvable = %v, %v, %v; want %v, %v, %v",
+					got.Complete, got.Reliable, got.BoundaryProvable, tc.complete, tc.reliable, tc.boundaryProvable)
+			}
+		})
 	}
 }
