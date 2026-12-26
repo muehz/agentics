@@ -23,7 +23,7 @@ import "github.com/muehz/agentics/hooks/go/internal/toolname"
 //
 // These rules also cannot be tripped by prose. They read the tool NAME field
 // and one typed argument, never scanned text, so a document that names a
-// gated tool — this file, or `hooks/README.md` — passes.
+// gated tool — this file, or `hooks/REFERENCE.md` — passes.
 
 // mcpRule is one typed gate on one MCP tool.
 type mcpRule struct {
