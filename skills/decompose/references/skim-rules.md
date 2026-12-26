@@ -136,27 +136,6 @@ Example of the Provenance block:
   `Provenance record: written by, validated, plan review, proportionality`. No row is copied. On a legacy plan every row
   stays in plain view.
 
-### Plan shape check
-
-Compare a finished draft with this list before you show or save it:
-
-1. **Header:** `derived-from:` names the one source, or `none` for inline requirements and a legacy design. The card
-   fields are in order and include `Dispatch surface`.
-2. **One plan:** several increments are `## S<n>` sections of one `plan.md`. A single increment uses `## Tasks`.
-3. **Task bodies:** each has `Tier`, `Role`, `Packet review`, `Covers`, `Target model`, `Effort`, `Fallbacks` and exact
-   `Files`. The index row alone is not enough.
-4. **Counts:** count the `### Task` entries. `Size`, `## Task index`, the Parallel Groups table and the Proportionality
-   line all give that number.
-5. **Folds:** each task's steps sit in one `<details>` block. Provenance shows `Challenged`, `Result` and `Coverage` and
-   folds the rest.
-6. **Contracts:** a task that relies on an interface, schema or payload the spec defines cites that spec section by
-   name.
-7. **Risk Notes:** a one-task plan has one row unless it carries another real risk.
-8. **Selected slice:** items the source assigns to another slice read `n/a — outside selected slice`.
-
-A legacy plan skips items 1, 4 and 5 and keeps its layout. It gains only the missing dispatch surface, target model,
-effort and fallbacks.
-
 ## Spec shapes
 
 Example of the opener of `## Solution`:

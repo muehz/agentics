@@ -204,18 +204,20 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 
 - **Reuse.** Reuse a prior challenge only with its scope and resolutions available. Challenge changed scope separately
   from the Step 5 plan review.
-- **First decline.** When the user declines before the round runs, name the cost once and show no challenge questions.
-  On the next decline write the declined record and row, then run Step 5 and Step 6 in the same reply.
+- **Who runs it.** This run does, in the reply that writes the plan. A session without tools or subagents applies the
+  challenge skill's questions to its own draft. An open resize offer or lookup never postpones the pass.
+- **First decline.** Name the cost once and show no challenge questions. When the next reply does not take the decline
+  back, write the declined record and row, then run Step 5 and Step 6 in the same reply.
 - **Questions still open.** In an attended session run Step 5 items 1 to 4 on the draft and record their real results.
-  Rerun what an answer changes. The plan review waits for the answered draft. Log the `pending` row once the questions
-  are shown.
+  Rerun what an answer changes. The plan review waits for the answered draft. Log the `pending` row for the questions
+  shown.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
   full Step 5 sequence in order through Step 6's approval offer. An answer the approved spec is silent on is a plan
   decision: record it with the user as its source, with no return to `spec` and no second confirmation. An answer that
   contradicts an approved spec decision goes to `spec`. Any further scope assumption you infer from the answers is an
   open challenge question that must be asked and resolved before Step 5—never bundled into the approval question. When
-  the challenge finds no real gap, record `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval
-  question. Never silently invent an answer.
+  the challenge finds no real gap, record what settled each area and `challenge plan.md` `ok`, then go to Step 5. Never
+  silently invent an answer.
 - **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. Even when the user ends a
   round early, keep each open plan gap in field 4 with its owner, any recommendation and the effect on execution. Save
   the draft with a `pending` `challenge plan.md` row (Step 6), name each blocker in the report and offer no execution
@@ -277,11 +279,12 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 
 ## Step 6: Storage, tier, and hand-off
 
-- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. Retain the
-  saved path and hash as evidence. If all other gates hold and the user explicitly directs execution of that displayed
-  version despite those failures, treat that as the approval and ask for no other wording: follow
-  [approval.md](approval.md), list those rows in `why` and keep `**Result:** failed`. This cannot excuse missing review
-  evidence, unresolved blockers or unwaived blocking coverage.
+- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. The failed
+  rows stay `failed` in later replies and never become `not run`. Retain the saved path and hash as evidence. If all
+  other gates hold and the user explicitly directs execution of that displayed version despite those failures, treat
+  that as the approval and ask for no other wording: follow [approval.md](approval.md), list those rows in `why` and
+  keep `**Result:** failed`. This cannot excuse missing review evidence, unresolved blockers or unwaived blocking
+  coverage.
 - **Repository storage and folder identity.** Save the plan as `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` per
   [chain-artifacts.md](chain-artifacts.md). `<purpose>` is one of `feature`, `refactor`, `upgrade`, `infrastructure`,
   `architecture`, `data`, `process`, or `design`. Reuse an existing work folder when a sibling `intent.md` or `spec.md`

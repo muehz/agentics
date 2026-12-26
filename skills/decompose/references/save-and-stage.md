@@ -31,7 +31,9 @@ Then add the rows for how the turn ends:
 - **The user answered the approval question:** the `approve`, `order`, `revoke` and `pause` rows are in
   [approval.md](approval.md#the-rows-each-answer-writes).
 
-After either, stage `state.tsv` again.
+After either, stage `state.tsv` again. On a host with a plan or task tool the
+[projection](../../routing/references/native-plan-projection.md#load) is due for every saved plan, also when the
+approval question is held. Show its calls as proposed when you cannot run them.
 
 ## Procedure
 

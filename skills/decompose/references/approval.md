@@ -44,7 +44,8 @@ still takes every step and its own rows.
 3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. A hash the
    conversation already reports for this version is that value: use it literally. Check
    [review corrections](coverage-check.md#review-corrections) before offering the plan. If a required hash is missing,
-   hold the affected offer and decision rows. Never substitute a placeholder or a later hash.
+   hold the affected offer and decision rows. When nothing else is open, give the commands and quote the question that
+   follows once the hash is reported. Never substitute a placeholder or a later hash.
 4. Summarize each artifact in at most five lines. Include goal, size, delivery order, tier and its
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
