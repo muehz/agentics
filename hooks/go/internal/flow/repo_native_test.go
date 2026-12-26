@@ -333,6 +333,14 @@ func TestShortRefNamesAreGitsOwn(t *testing.T) {
 			}
 			put(t, repo, "packed-refs", strings.ReplaceAll(string(body), "\n", "\r\n"))
 		}, "", ""},
+		{"packed-refs-with-invalid-line", func(t *testing.T, repo string) {
+			pack(t, repo)
+			body, err := os.ReadFile(filepath.Join(repo, ".git", "packed-refs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, repo, "packed-refs", string(body)+"garbage\n")
+		}, "", ""},
 		{"broken-default-branch", func(t *testing.T, repo string) { put(t, repo, "refs/heads/main", "garbage\n") }, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -345,6 +353,45 @@ func TestShortRefNamesAreGitsOwn(t *testing.T) {
 				t.Errorf("Git answers branch %q and default %q, want %q and %q", got.branch, got.defaultRef, c.branch, c.ref)
 			}
 		})
+	}
+}
+
+// "git symbolic-ref --short" keeps the short name when only a later namespace
+// holds it too, whatever core.warnAmbiguousRefs says, so the files settle it.
+func TestShortRefNameIgnoresLaterNamespaces(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "topic")
+	git(t, repo, "update-ref", "refs/remotes/topic", "HEAD")
+
+	view := newRepoView(repo, os.Getenv)
+	if view.top() == "" {
+		t.Fatal("Git did not discover the test repository")
+	}
+	if !view.shortensTo("refs/heads/", "topic") {
+		t.Fatal("a later namespace made the branch name ambiguous, which it does not for Git")
+	}
+	for _, value := range []string{"true", "false"} {
+		git(t, repo, "config", "core.warnAmbiguousRefs", value)
+		if got := wantGitAnswers(t, repo).branch; got != "topic" {
+			t.Fatalf("warnAmbiguousRefs=%s: Git names the branch %q", value, got)
+		}
+	}
+}
+
+// A ref name outside the plain set in packed-refs must not send every other
+// lookup to Git.
+func TestPackedRefsWithOtherNamesStayReadable(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	body := "# pack-refs with: peeled fully-peeled sorted \n" +
+		sha + " refs/heads/main\n^" + sha + "\n" +
+		sha + " refs/remotes/origin/fix(ui),\u00fc\n"
+	if !validPackedRefs([]byte(body)) {
+		t.Fatalf("validPackedRefs(%q) = false", body)
+	}
+	for _, line := range []string{"garbage", sha + " heads/main", sha + " refs/heads/a b", "^" + sha} {
+		if validPackedRefs([]byte(line + "\n")) {
+			t.Errorf("validPackedRefs(%q) = true", line)
+		}
 	}
 }
 
@@ -407,6 +454,7 @@ func TestConfigFilesReadAsGitReadsThem(t *testing.T) {
 		{name: "key-without-section", global: "name = a\n"},
 		{name: "null-byte", global: "[user]\n\tname = a\x00\n"},
 		{name: "unknown-extension", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tnobodyKnows = 1\n"},
+		{name: "invalid-precious-objects-boolean", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tpreciousObjects = bogus\n"},
 		{name: "future-format-version", repo: "[core]\n\trepositoryformatversion = 99\n"},
 		{name: "other-object-format", repo: "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha256\n"},
 		{name: "ref-format-of-a-repository-git-discovers", global: "[include]\n\tpath = none\n",
@@ -440,7 +488,7 @@ func TestEverydayConfigurationStaysNative(t *testing.T) {
 		"[core]\r\n\trepositoryformatversion = 0\r\n\tbare = false\r\n\teditor = \"\\\"C:\\\\Program Files\\\\ed.exe\\\" --wait\"\r\n",
 		"[alias]\n\tst = status\n\tlg = \"!f() { git log -n \\\"$1\\\"; }; f\"\n[credential \"https://example.invalid\"]\n\thelper =\n\thelper = !gh auth\n",
 		"[remote \"origin\"]\n\turl = https://example.invalid/r.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch \"fix/a#b\"]\n\tmerge = refs/heads/fix/a\n[pull]\n\trebase\n",
-		"[extensions]\n\tworktreeConfig = false\n\tpartialClone = origin\n",
+		"[extensions]\n\tworktreeConfig = false\n\tpartialClone = origin\n\tpreciousObjects = yes\n",
 	} {
 		if got := inspectGitConfig([]byte(body)); got != (gitConfigFacts{plainDiscovery: true, plainRefs: true}) {
 			t.Errorf("inspectGitConfig(%q) = %+v, want a plain configuration", body, got)

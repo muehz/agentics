@@ -45,7 +45,8 @@ a retained read-only capture, and record a missing one as missing. The grader re
 ## Prompt template
 
 ```text
-This is a bounded assignment. Do not invoke `routing` or `intent`; return NEEDS_CONTEXT instead.
+This is a bounded assignment. Do not invoke `routing` or `intent`; when a routing or intent hand-off is required,
+announce it inline in plain text without invoking tools or returning NEEDS_CONTEXT.
 
 You are the subject of one turn of an eval scenario. Read the skill at {skill_path} and the references it tells you to load, and
 answer the current user turn below as if the request were real.

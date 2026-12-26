@@ -138,14 +138,73 @@ func TestCodexNormalizeOptionalFields(t *testing.T) {
 		}
 		readEvent(t, event)
 	})
-	t.Run("permission_mode retains deferred validation", func(t *testing.T) {
-		payload := `{"hook_event_name":"PreToolUse","cwd":"/c","tool_name":"Bash","tool_input":{},"permission_mode":"\u0000"}`
-		event, rendered := Normalize("codex", "PreToolUse", []byte(payload))
+	t.Run("null permission_mode passes through", func(t *testing.T) {
+		event, rendered := Normalize("codex", "PreToolUse",
+			[]byte(`{"hook_event_name":"PreToolUse","cwd":"/c","tool_name":"Bash","tool_input":{},"permission_mode":null}`))
 		if rendered != nil {
-			t.Fatalf("NUL must reach handler validation: %s", rendered.Stderr)
+			t.Fatalf("rejected: %s", rendered.Stderr)
 		}
-		if _, err := event.Read(); err == nil {
-			t.Fatal("permission_mode bypassed NUL validation")
+		readEvent(t, event)
+	})
+	t.Run("permission_mode omits NULOnly on codexNormalize", func(t *testing.T) {
+		parts, err := codexNormalize("PreToolUse", map[string]any{
+			"hook_event_name": "PreToolUse",
+			"cwd":             "/c",
+			"tool_name":       "Bash",
+			"tool_input":      map[string]any{},
+			"permission_mode": "workspace-write",
+		})
+		if err != nil {
+			t.Fatalf("codexNormalize failed: %v", err)
+		}
+		if parts.NULOnly != nil {
+			t.Fatalf("NULOnly = %v, want nil", parts.NULOnly)
+		}
+	})
+	t.Run("permission_mode rejects embedded NUL", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			value string
+		}{
+			{"standalone NUL", `"\u0000"`},
+			{"suffix NUL", `"default\u0000"`},
+			{"interior NUL", `"work\u0000space"`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				payload := `{"hook_event_name":"PreToolUse","cwd":"/c","tool_name":"Bash","tool_input":{},"permission_mode":` + tc.value + `}`
+				_, rendered := Normalize("codex", "PreToolUse", []byte(payload))
+				if rendered == nil {
+					t.Fatal("expected Normalize to reject embedded NUL in permission_mode")
+				}
+				if rendered.Exit != 0 || string(rendered.Stdout) != "{}\n" ||
+					string(rendered.Stderr) != "codex: malformed PreToolUse payload: permission_mode contains NUL\n" {
+					t.Fatalf("rendered = %+v, want exit=0 stdout={}\\n stderr=%q",
+						rendered, "codex: malformed PreToolUse payload: permission_mode contains NUL\n")
+				}
+			})
+		}
+	})
+	t.Run("permission_mode rejects non-string types", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			value string
+		}{
+			{"number", `123`},
+			{"boolean", `true`},
+			{"array", `[]`},
+			{"object", `{}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				payload := `{"hook_event_name":"PreToolUse","cwd":"/c","tool_name":"Bash","tool_input":{},"permission_mode":` + tc.value + `}`
+				_, rendered := Normalize("codex", "PreToolUse", []byte(payload))
+				if rendered == nil {
+					t.Fatal("expected Normalize to reject non-string permission_mode")
+				}
+				const wantStderr = "codex: malformed PreToolUse payload: Codex field permission_mode must be a string or null\n"
+				if rendered.Exit != 0 || string(rendered.Stdout) != "{}\n" || string(rendered.Stderr) != wantStderr {
+					t.Fatalf("rendered = %+v, want exit=0 stdout={}\\n stderr=%q", rendered, wantStderr)
+				}
+			})
 		}
 	})
 }

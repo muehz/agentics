@@ -560,7 +560,7 @@ func commitHeredocGit(g argv.Git) bool {
 
 // stripHeredocsFor removes the bodies of heredocs consumed by a top-level cat
 // or tee writing to a file or stdout, which are data rather than a command
-// stream (hooks/README.md, Command-guardian false-positive controls), and the
+// stream (hooks/REFERENCE.md, Command-guardian false-positive controls), and the
 // two git commit message heredoc forms. It carries a consumer switch:
 // catTee=false skips the cat/tee intro branch entirely, so only the two git
 // commit message heredoc forms (-F -, --file=-, --file - forms, and the exact
@@ -884,7 +884,7 @@ func ghUndoTruthyValue(value string) bool {
 // `--undo --undo=false` actually leaves the PR ready, not draft; treating any
 // non-truthy occurrence as a conflict — not only the last one — keeps the
 // exemption from firing on that command, per the rule that conflicting safety
-// flags do not grant exceptions (hooks/README.md, Command-guardian overview).
+// flags do not grant exceptions (hooks/REFERENCE.md, Command-guardian overview).
 func ghSegmentHasConflictingUndo(segment string) bool {
 	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
 	stripped := ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(parsed, ""), "")

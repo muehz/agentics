@@ -44,11 +44,11 @@ slice: not bound
 
 Load this file before writing **any** `agx flow log` row. Every `agx flow log` call takes **exactly 7 positional
 arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus optional flags (`--folder`,
-`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. **Emit EVERY due `agx flow log` command
-immediately in the current turn** with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
-`auto with wave pauses` when wave pauses apply) — even in read-only/no-tools turns labelled proposed/not-performed.
-**NEVER** say `"I'll write the rows once I can run commands"`, `"I'm not writing flow rows here"`, or leave logging to
-`"yours or the next session's"`.
+`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due `agx flow log` command
+in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
+`auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same commands
+as text and never leaves them to a later session. Values the conversation supplies, such as a hash, SHA, branch, folder
+or time, replace the matching variable literally.
 
 Call the helper as bare `agx`:
 
@@ -63,52 +63,9 @@ agx flow audit [--folder <dir>] --base <sha>
 
 ### Worked 7-argument sequence
 
-Copy-ready sequence for a plan run (substitute resolved `$folder`, `$branch`, `$mode` = `auto` / `pair` / `arena` —
-never `mode=fix`, SHAs, UTC timestamps, and `$sec`). Commit flow artifacts in their own artifact-only commit, separate
-from task, red, revert, and `.gitattributes` commits:
-
-```bash
-# 1. Approve (when due) and start the run (use "auto with wave pauses" in why when auto pause applies)
-agx flow log execute approve plan.md ok "n/a: no spec; user invoked execute on the plan" auto "execute enter run" --folder "$folder" --expect-blob "$plan_hash"
-agx flow log execute enter run ok "auto chosen: default mode" "mode=$mode branch=$branch" "execute run wave 1" --folder "$folder"
-agx flow bind --folder "$folder"
-
-# 2. Task commit pending -> failed verification -> revert -> retry (re-dispatch implementer in auto/arena; in-session in pair) -> retry commit pending
-agx flow log execute verify task-1 pending "task-1 committed, awaiting verification and review" "auto:$sha1" "execute verify task-1" --folder "$folder"
-agx flow log execute verify task-1 failed "task-1 verification failed" "auto:$sha1" "execute revert and retry task-1" --folder "$folder"
-git revert --no-edit "$sha1"
-agx flow log execute revert task-1 ok "reverted failed task-1 commit" "auto:$rev_sha" "execute retry task-1" --folder "$folder"
-# In auto/arena, re-dispatch an implementer for the fix; in pair, fix in-session under the failure ladder (never dispatch only the quality reviewer)
-agx flow log execute verify task-1 pending "task-1 retry committed, awaiting verification and review" "auto:$fix_sha" "execute review group wave-1" --folder "$folder"
-
-# 3. Group quality review return -> task ok (auto:$fix_sha resolves to commit=<sha> patch-id=<id>)
-agx flow log execute review wave-1 ok "group wave-1 cleared" "kind=quality dispatched=$ts round=1 blocked=$sec" "execute record task verdicts" --folder "$folder"
-agx flow log execute verify task-1 ok "task-1 verified and cleared by quality review" "auto:$fix_sha" "execute verify wave-1" --folder "$folder"
-
-# 4. Wave integration verification -> aggregate review (or evidenced skip) -> group verdict
-agx flow log execute verify wave-1 ok "wave-1 integration verification passed" "commit=$integrated_sha" "execute aggregate review wave-1" --folder "$folder"
-agx flow log execute review wave-1 ok "cross-task contracts clear" "kind=integration dispatched=$ts round=1 blocked=$sec" "execute verify group-wave-1" --folder "$folder"
-# Or, when docs-only or disjoint diff proves no material integration change:
-agx flow log execute waive aggregate-review ok "wave-1: $skip_evidence" none "execute verify group-wave-1" --folder "$folder"
-agx flow log execute verify group-wave-1 ok "group wave-1 cleared" "commit=$integrated_sha" "gate close out the branch" --folder "$folder"
-
-# 5. Divergences and standing orders (quote multi-word targets; pass --entry last)
-agx flow log execute diverge "task-1 files" ok "widened file scope after wave-1" "auto:$fix_sha" "execute stage-1 re-review affected packets" --folder "$folder" --entry last
-agx flow log execute diverge "task-1 rule" ok "user-authorized rule departure" "$folder/plan.md" "execute record standing order" --folder "$folder" --entry last
-agx flow log execute order 1 ok "record user-authorized rule divergence for task-1" auto "execute carry divergence to reviewer" --folder "$folder"
-
-# 6. Process-gate waivers (only on the user's second declining reply; quote multi-word targets)
-agx flow log execute waive stage-1 ok "task-1, task-2: $reason" none "execute dispatch wave 1" --folder "$folder"
-agx flow log execute waive "quality-review wave-1" ok "$reason" none "execute aggregate review wave-1" --folder "$folder"
-agx flow log execute waive "verification task-1 task-2" ok "$reason" none "execute review group wave-1" --folder "$folder"
-agx flow log execute waive verification-preflight ok "task-1: $reason" none "execute dispatch wave 1" --folder "$folder"
-agx flow log execute waive "independence wave-1" ok "$reason" none "execute dispatch wave 1" --folder "$folder"
-agx flow log execute commit user ok "controller patch authorized by user" "auto:$patch_sha" "execute record controller-rule waiver" --folder "$folder"
-agx flow log execute waive controller-rule ok "$reason" none "execute continue aggregate review" --folder "$folder"
-
-# 7. Artifact-only commit in committed storage (separate from code and .gitattributes commits)
-git add -- "$folder/plan.md" "$folder/state.tsv" && git commit --only -m "chore(flow): record wave-1 trail" -- "$folder/plan.md" "$folder/state.tsv"
-```
+[run-template.md](run-template.md) holds the copy-ready rows of a run in order: opening, tasks, failure and retry, wave
+end, group reviews, drops, waivers and divergences. Commit flow artifacts in their own artifact-only commit, separate
+from task, red, revert, and `.gitattributes` commits.
 
 PowerShell uses the same six lines. Claude Code puts the plugin's `bin/` directory on the PATH of its Bash and
 PowerShell tools. Codex and Copilot CLI do not, so there bare `agx` is routinely not found.
@@ -141,7 +98,9 @@ literal in every form: never command-substitute it, because the command guard de
 The shell cannot see which `SKILL.md` loaded, so replace `<plugin-root>` with the resolved directory before you run a
 fallback form.
 
-When the helper does not run, say `flow unavailable: <reason>` once. Map the failure signal to the action:
+When the helper does not run in a session that has a shell, say `flow unavailable: <reason>` once. An execute run stops
+there, before any edit, commit or dispatch and in every mode, because nothing could record or audit its work. A request
+to commit directly does not lift this stop. Map the failure signal to the action:
 
 - Bare `agx` is not found: use the path fallback above. This is not `flow unavailable`.
 - The fallback is needed but no plugin root resolves: `flow unavailable: plugin root unresolved`.

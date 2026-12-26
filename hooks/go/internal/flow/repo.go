@@ -648,7 +648,11 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 			facts.plainDiscovery = facts.plainDiscovery && (value == "0" || value == "1")
 		case "core.worktree", "safe.barerepository":
 			facts.plainDiscovery = false
-		case "extensions.partialclone", "extensions.preciousobjects":
+		case "extensions.partialclone":
+		case "extensions.preciousobjects":
+			if !gitBoolean(value) {
+				facts.plainDiscovery, facts.plainRefs, facts.mayHoldStorage = false, false, true
+			}
 		case "extensions.worktreeconfig":
 			if value != "false" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
@@ -665,6 +669,17 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 		}
 	}
 	return facts
+}
+
+// gitBoolean reports whether value is one of the plain spellings Git reads as a
+// boolean.
+func gitBoolean(value string) bool {
+	switch value {
+	case "true", "yes", "on", "1", "false", "no", "off", "0":
+		return true
+	default:
+		return false
+	}
 }
 
 // configSection returns the section a header line opens, in lower case and
@@ -1013,9 +1028,11 @@ func (v *repoView) defaultRefFast() (ref string, ok bool) {
 // ref name.
 var refNamespaces = []string{"", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"}
 
-// shortensTo reports whether Git shortens the ref prefix+short to short: no
-// namespace it tries before prefix holds that name too, and the ref itself is
-// no symbolic one, which Git would follow to another name first.
+// shortensTo reports whether "git symbolic-ref --short" shortens the ref
+// prefix+short to short: no namespace it tries before prefix holds that name
+// too, and the ref itself is no symbolic one, which Git would follow to another
+// name first. That command asks for no strict check, so a later namespace and
+// core.warnAmbiguousRefs change nothing.
 func (v *repoView) shortensTo(prefix, short string) bool {
 	for _, namespace := range refNamespaces {
 		_, state := v.readRef(namespace + short)
@@ -1089,18 +1106,61 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 }
 
 // packedRefs returns the packed-refs file, read once per view and empty when
-// the repository has none. ok is false for a file whose lines do not end as Git
-// ends them, in which a name could not be found.
+// the repository has none. ok is false for malformed content, in which a name
+// could not be found reliably.
 func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	if !v.packedRead {
 		v.packedRead = true
 		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
-		if read && (len(data) == 0 || data[len(data)-1] == '\n') && bytes.IndexByte(data, '\r') < 0 {
+		if read && validPackedRefs(data) {
 			v.packed, v.packedOK = data, true
 		}
 		v.packedOK = v.packedOK || absent
 	}
 	return v.packed, v.packedOK
+}
+
+// validPackedRefs reports whether every line of data has a form of packed-refs
+// this package relies on. It checks no name further than that: Git reads a file
+// holding names that are not plain, and no lookup here asks for one.
+func validPackedRefs(data []byte) bool {
+	if len(data) == 0 {
+		return true
+	}
+	if data[len(data)-1] != '\n' || bytes.IndexByte(data, '\r') >= 0 {
+		return false
+	}
+	peelable := false
+	seen := make(map[string]struct{})
+	for _, line := range bytes.Split(data[:len(data)-1], []byte{'\n'}) {
+		if len(line) == 0 {
+			return false
+		}
+		switch line[0] {
+		case '#':
+			continue
+		case '^':
+			if !peelable || len(line) != 41 || !isFullHexSHA(string(line[1:])) {
+				return false
+			}
+			peelable = false
+		default:
+			if len(line) < 42 || line[40] != ' ' || !isFullHexSHA(string(line[:40])) {
+				return false
+			}
+			name := string(line[41:])
+			if !strings.HasPrefix(name, "refs/") || strings.ContainsAny(name, " \t\x00") {
+				return false
+			}
+			if _, duplicate := seen[name]; duplicate {
+				return false
+			}
+			seen[name] = struct{}{}
+			// Git peels any ref that points at a tag object, wherever it lies.
+			peelable = true
+		}
+	}
+	return true
 }
 
 // onDefault reports whether the repository is on its default branch. A

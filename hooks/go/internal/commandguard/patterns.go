@@ -108,7 +108,7 @@ var (
 // then never compiles these rows. Severity decides the deny reason first
 // (mostSevere): among rows of equal severity, order is contract — the first
 // matching row of the winning severity names the reason. The categories are
-// documented in hooks/README.md, Command-guardian threat categories.
+// documented in hooks/REFERENCE.md, Command-guardian threat categories.
 func threatPatternBank() []threatPattern {
 	threatPatternOnce.Do(func() {
 		threatPatternRows = buildThreatPatterns()

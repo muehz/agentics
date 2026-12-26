@@ -170,7 +170,7 @@ func checkPolicyOff(t *testing.T, blocks []block, entries []policyOffEntry) []st
 // that neither half can be left out: it walks root, runs every block under default policy, runs the block of every
 // policy-off entry with its key on and off, and returns the problems of matchDenials and of checkPolicyOff
 // together, sorted, or nothing when the tree and the lists agree. denials are the known-denial entries, policyOff
-// the policy-off entries and headings the heading set of the hook README, from headingSet. The error is
+// the policy-off entries and headings the heading set of the hook reference, from headingSet. The error is
 // walkNonEmpty's: root cannot be read, holds no ".md" file, or holds a fence that never closes; nothing is run
 // then. The test is skipped on a platform outside the build contract and stops when a run cannot be made.
 func checkTree(

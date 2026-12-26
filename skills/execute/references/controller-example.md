@@ -93,9 +93,11 @@ Quality reviewer (wave-1): FINDINGS
   execute | review | wave-1 | failed | two important findings on task-2 | kind=quality dispatched=2026-11-14T09:20:11Z round=1 blocked=140 | execute send the findings to task-2
   execute | verify | task-1 | ok | cleared by the group review | commit=1a2b3c4 patch-id=3f4e5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e | execute fix task-2
   execute | verify | task-2 | failed | progress interval was a literal; zero-item run untested | commit=9a8b7c6 patch-id=7c1d2e3f40a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9 | execute fix task-2
+[Revert the rejected commit: `git revert --no-edit 9a8b7c6` -> 0c1d2e3.]
+  execute | revert | task-2 | ok | reverted rejected task-2 commit | commit=0c1d2e3 patch-id=5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b | execute retry task-2
 [task-2's ladder now reads 1: the same implementer gets both findings.]
-Implementer (task-2): DONE — extracted PROGRESS_INTERVAL, added the zero-item test
-[Commit the fix: 2d3e4f5, verify task-2 pending, `npm test -- recovery` → 9 passed. Continue the same reviewer with
+Implementer (task-2): DONE — both modes again, with PROGRESS_INTERVAL extracted and a zero-item test
+[Commit the retry: 2d3e4f5, verify task-2 pending, `npm test -- recovery` → 9 passed. Continue the same reviewer with
  "task-2: 2d3e4f5" and the new output.]
 Quality reviewer (wave-1): CLEAR
   execute | review | wave-1 | ok | both task-2 findings closed | kind=quality dispatched=2026-11-14T09:31:50Z round=2 blocked=95 | execute run the integration review
@@ -106,7 +108,7 @@ Quality reviewer (wave-1): CLEAR
 
 ```text
 [Material-integration check: task-1 and task-2 both touch scripts/common.sh, so the aggregate reviewer runs.]
-[Dispatch it (pinned to gpt-6-luna) with the commit list "task-2: 9a8b7c6, task-1: 1a2b3c4, task-2: 2d3e4f5", the
+[Dispatch it (pinned to gpt-6-luna) with the commit list "task-1: 1a2b3c4, task-2: 2d3e4f5", the
  quality verdicts, the integration output, and the Outcome proof.]
 [At the same time task-4 is released: its only edges point at no group under review and no divergence touches it.
  task-3 depends on task-1, in the group under review, so it waits.]

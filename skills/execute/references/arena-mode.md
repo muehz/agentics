@@ -8,7 +8,9 @@ best ideas from the others into it. Then verify the synthesized result. Use aren
 - N attempts cost less than it costs to live with the first shape.
 
 Arena takes one task: a single already-decomposed task, an approved brief, or one task of an approved plan that the user
-names. It needs the same approval as any other run (`SKILL.md` Step 0). It is not available on the `fix` entry.
+names. Naming a task runs that task only, through [cleanup](#phase-f-verify): neither run nor plan the plan's other
+tasks, and name them as not started in the report. It needs the same approval as any other run (`SKILL.md` Step 0). It
+is not available on the `fix` entry.
 
 Arena is not wave execution. The N dispatches are deliberate duplicates of **one** task. They are not independent tasks,
 so the Independence Assessment Checklist does not apply between candidates. Workspace isolation still applies (Phase A,
