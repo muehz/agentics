@@ -67,3 +67,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-26T03:31:56Z	-	execute	verify	task-8	ok	task-8 gate fix verified and cleared by S3 quality review round 2	commit=e1c889b28a4941ceada928e62cab592677b5cb36 patch-id=5b510e38f238f27f5dad5297605e38d8a9334bd2 slice=S3	execute continue S3 aggregate review round 2
 2026-12-26T03:32:57Z	-	execute	review	S3	ok	group S3 aggregate integration review round 2 delta CLEAR (0 critical, 0 important)	kind=integration dispatched=2026-12-26T03:31:56Z round=2 blocked=33	execute verify group-S3 after gate fixes
 2026-12-26T03:32:57Z	-	execute	verify	group-S3	ok	group S3 quality and aggregate reviews round 2 cleared after gate fixes	commit=e1c889b28a4941ceada928e62cab592677b5cb36 slice=S3	gate re-run branch gate on lane S3
+2026-12-26T04:12:52Z	-	gate	waive	finding red-commit commit:e1c889b2	ok	A1 tightening in commands_test.go	none	gate push feat/issue-47-child-issues-s3 and open draft PR
