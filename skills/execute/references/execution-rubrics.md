@@ -42,19 +42,18 @@ exist, and before the native task load). It never waits. Include:
 - each task's Stage 1 status: dispatched (front-loaded before wave 1 for later-wave Deep tasks), waived
   (`Waived by the user: Stage 1 review`), or actively skipped under [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md)
   — each skip quoting the exact matched rule row plus actual evidence (`Written by: decompose`, `Result: pass`,
-  independent plan review, `Packet review: no` or omitted `Packet review` + stated non-Deep `Tier` including folded
-  `<details>` plans, or approved `brief.md` with independent `Brief review` — never hedging with `"eligible"` or
-  `"0 to 2"` and never assuming absent fields);
+  independent plan review, `Packet review: no` at any tier or no mark + stated non-Deep `Tier`, or approved `brief.md`
+  with independent `Brief review`; never assume absent fields);
 - the total dispatch count, counting implementers, Stage 1 reviewers, quality and aggregate reviewers, and any final
   review;
 - each task's target model, effort and authorized fallbacks, plus one selection record per dispatch and probe using the
   fixed template below ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)).
-  ALWAYS emit **concrete `(model, effort)` bindings** (e.g., `sonnet@medium`, `opus@medium`, `fable@high` — NEVER bare
-  tier labels or bare model names without effort). ALWAYS report **`Requested:`** and **`Observed:`** (`Actual:`)
-  bindings strictly separately across every dispatch preview and resolution probe
-  (`Observed: unconfirmed / pending return` until actual runtime output confirms it; or `unknown`/`unbound`/`unverified`
-  per `model-ladders.md`). Honor user-named model pins immediately (including reviewer pins!), showing them in
-  `Requested:` with the user as source.
+  ALWAYS emit **concrete `(model, effort)` bindings** for every implementer **and reviewer** (e.g., `sonnet@medium`,
+  `opus@medium`, `fable@high` — NEVER bare tier labels or bare model names without effort). ALWAYS report
+  **`Requested:`** and **`Observed:`** (`Actual:`) bindings strictly separately across every dispatch preview and
+  resolution probe (`Observed: unconfirmed / pending return` until actual runtime output confirms it; or
+  `unknown`/`unbound`/`unverified` per `model-ladders.md`). Honor user-named model pins immediately (including reviewer
+  pins!), showing them in `Requested:` with the user as source.
 
 | Dispatch / Role & Driver         | Tier                        | Default binding    | Override & scope             | Requested binding  | Observed / Actual binding                                                                       | Controlling `model-ladders.md` source & limitation |
 | -------------------------------- | --------------------------- | ------------------ | ---------------------------- | ------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -75,11 +74,12 @@ Explicitly evaluate **every** item below for every pair of tasks in a claimed-pa
 
 File-disjointness is not independence: migration, then model, then serializer, then tests passes the first check and
 fails the next two. A group that fails any check runs as one-task waves within `auto`, stays one review group, and gets
-one `demote wave-<N>` row. **Demotions never block:** shared-mutable-state demotion simply runs the pair serially in
-`auto` (never blocking the run for a plan edit). **Same-file serialization is non-waivable:** tasks that write the same
-files MUST serialize with `demote wave-<N>` — NEVER offer an independence waiver to force same-file tasks into parallel!
-Conversely, non-same-file output-dependency demotions ARE waivable on a second user request
-(`waive "independence <group>"`). Execute never adds parallelism it did not verify itself without that waiver.
+one `demote wave-<N>` row in the same reply. **Demotions never block:** an output dependency or shared generated state
+is settled here by the serial order. It isn't a coverage gap, a plan edit or a reason to go to `decompose`. **Same-file
+serialization is non-waivable:** tasks that write the same files MUST serialize with `demote wave-<N>` — NEVER offer an
+independence waiver to force same-file tasks into parallel! Conversely, non-same-file output-dependency demotions ARE
+waivable on a second user request (`waive "independence <group>"`). Execute never adds parallelism it did not verify
+itself without that waiver.
 
 ## Implementer statuses
 
@@ -111,15 +111,16 @@ missing targets or re-ask plan approval**: derive each task's explicit model and
 scope for the dispatch preview. Label them as derived and allow no unapproved fallbacks. Retain these targets with the
 plan identity in the run report and handoff. Reuse them on resume. When the host driver is `unknown` (or unlisted or
 `Auto`) on a positional surface and no concrete approved target or scoped user pin resolves a plan task, **hold the
-affected plan tasks and ask the user for a scoped model and effort selection** — **NEVER** invent a `"My picks"` table,
+affected plan tasks and ask the user for a scoped model and effort selection**. An answer that delegates the choice
+(`"you choose"`) names no model, so ask for the selection again. Reviewers aren't plan tasks: they inherit the session's
+model, disclosed as the ladder's unknown-driver rule says. For the plan tasks **NEVER** invent a `"My picks"` table,
 **NEVER** fall back to flat inheritance, and **NEVER** say `"Nothing is blocked beyond that"` (state explicitly which
 plan tasks and dependents are held behind the unresolved driver). If a previous target cannot be recovered, hold the
 affected task for a scoped selection. A partially populated plan never qualifies. Briefs and inline tasks keep their own
 entry rules.
 
-**User-named pins (including reviewer pins).** Honor every clear user-named model, effort, or tier pin immediately —
-including reviewer pins — listing it in `Requested:` with the user as source. **NEVER** block a user's reviewer pin
-behind a confirmation question.
+**User-named pins (including reviewer pins).** Apply every clear user-named model, effort, or tier pin at once and list
+it in `Requested:` with the user as source. A pin needs no confirmation question.
 
 Execute's own choices:
 
@@ -146,26 +147,20 @@ Each gate here has one class ([gates.md](../../routing/references/contracts/gate
 | No status claim without evidence from this run                             | Safety gate       | Never draft DONE markup or close-out claims for unverified/unrun tasks; report what was verified and what was not (`gate` owns completion). First demand: 3-part block (held + harm + alternative). Repeat: strictly one line (`Still held: <held>. <alternative>.`)                                                     |
 | The initial plan review before plan approval                               | Safety gate       | `decompose` revises the plan (distinct from Stage 1 packet review during execution, which is a process gate below)                                                                                                                                                                                                       |
 | Commit hooks and signing                                                   | Safety gate       | The no-commit red evidence; a hook failure goes back to the implementer                                                                                                                                                                                                                                                  |
-| Stage 1 packet review                                                      | Process gate      | Any request during execution to skip "plan review" / packet review. One `waive stage-1` row naming tasks; release affected tasks immediately on the second declining reply ([stage-1-dispatch-rule.md](stage-1-dispatch-rule.md))                                                                                        |
+| Stage 1 packet review                                                      | Process gate      | Any request during execution to skip "plan review" / packet review. One `waive stage-1` row naming tasks; release affected tasks at that row ([stage-1-dispatch-rule.md](stage-1-dispatch-rule.md))                                                                                                                      |
 | The quality review of a review group                                       | Process gate      | One `waive "quality-review <group>"` row; close each task's `verify` row as `ok` only with controller verification (keeping observed verification intact), run aggregate review with the waiver, and name waived tasks unreviewed (e.g. `"task-1 and task-2 are not quality reviewed"`). Unverified tasks stay `pending` |
 | A task's own verification command                                          | Process gate      | One `waive "verification <task-ids>"` row; those tasks' `verify` rows stay `pending`, and the report names them as unverified. A deferred task and a task under the preflight waiver take theirs from the quality review instead ([verification-preflight.md](verification-preflight.md#deferred-verification))          |
 | The verification preflight                                                 | Process gate      | One `waive verification-preflight` row naming tasks; carry `Verification preflight waived — user override` in packets and `Waived by the user: verification preflight` in previews/reports ([verification-preflight.md](verification-preflight.md#the-waiver))                                                           |
 | The wave pause                                                             | Process gate      | One `waive wave-pauses` row ([wave-pauses.md](wave-pauses.md#the-waiver))                                                                                                                                                                                                                                                |
-| The controller rule                                                        | Process gate      | Turn 1: name cost once and hold (zero patch/edit/waiver). Turn 2: patch, make a **new** commit (never `git commit --amend`), log `commit user` (`auto:<sha>`) + `waive controller-rule`, and continue the same aggregate reviewer                                                                                        |
+| The controller rule                                                        | Process gate      | On the second ask patch, make a **new** commit (never `git commit --amend`), log `commit user` (`auto:<sha>`) + `waive controller-rule`, and continue the same aggregate reviewer on the delta                                                                                                                           |
 | The independence demotion of a claimed-parallel group (non-same-file only) | Process gate      | One `waive "independence <group>"` row on turn 2; **same-file serialization is NON-WAIVABLE** (`demote wave-<N>`, NEVER offer an independence waiver for same-file tasks)                                                                                                                                                |
 | `deepen` design-trouble escalation                                         | Process gate      | One `waive "deepen <shape>"` row; release held tasks                                                                                                                                                                                                                                                                     |
 | Draft, ready and merge rules                                               | Repository policy | Follow [GitHub policy](../../gh/SKILL.md#repository-policy) while `policy.draft_prs` is on. Name the setting and the user's manual option once.                                                                                                                                                                          |
 
-**Process-gate waiver mechanics.** Load [flow-commands.md](flow-commands.md#commands) before writing any `waive` row. On
-the **first** decline, name that specific gate's concrete cost ONCE in one sentence (e.g., no independent reader,
-unreviewed code, unverified behavior, late cross-wave rework) and **HOLD** — **NEVER** waive on the first ask, **NEVER**
-say `"you can skip it"` without naming the cost, and make zero patches, edits, or waivers on turn 1. On the **next**
-reply that still declines (in any wording), **immediately yield** every declined process gate, emit one concrete
-7-argument `waive` row each (keeping `verify` rows `pending` when verification is waived), and **release all affected
-tasks in that same reply** — never leaving them blocked and **never asking again for consent already given**. The waiver
-needs no reason; a reason the user gives goes in `why`, else `none given`. A resumed run reads valid `waive` rows and
-does not ask again, skipping any row named by an `invalid:` line of `flow status`
-([flow-commands.md](flow-commands.md#invalid-rows)).
+**Process-gate waiver mechanics.** [Gates](../SKILL.md#gates) states the first ask, the second ask and each gate's cost.
+Load [flow-commands.md](flow-commands.md#commands) before writing any `waive` row. The waiver needs no reason; a reason
+the user gives goes in `why`, else `none given`. A resumed run reads valid `waive` rows and does not ask again, skipping
+any row named by an `invalid:` line of `flow status` ([flow-commands.md](flow-commands.md#invalid-rows)).
 
 An explicit user departure from a repository or constitution rule is a
 [user-authorized divergence](plan-divergence-and-trail.md#user-authorized-divergence) (`diverge <task-id> rule`), not a

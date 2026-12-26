@@ -16,6 +16,23 @@ Each of these stops the affected work in every mode, `auto` included, until it i
 Ask for the answer; never guess one. A blocked task is `blocked: <gap> — <the question>`, never `skip:`. The
 verification preflight's bootstrap and its waiver apply before these rules.
 
+## What doesn't hold a task
+
+Hold a task only for its own blocker or for one of a task it depends on. Dispatch every other ready task in the same
+reply as the question. In particular:
+
+- **A sibling's trouble.** A task that is blocked or stopped after repeated failures holds only its dependents. A task
+  the user drops takes its dependents with it, one `drop` row each, and raises no question.
+- **Unrelated work still running.** The rest of a wave, or a group review, holds only the tasks that depend on it
+  ([overlap](wave-execution.md#review-groups-and-snapshot-rules)).
+- **A fact you can look up.** Derive a branch name, a path or a test command from the repository or the conversation and
+  say what you used.
+- **A sketch that conflicts with the criteria.** Code in a packet is a sketch. Build what the acceptance criteria
+  require and ask nothing.
+- **An open tracker issue.** Release follows the plan's dependencies and the reviews, never an issue's state.
+- **An answer already given.** When the user releases a task or says who made a change, record it and continue. Ask
+  again only when later evidence contradicts it.
+
 ## Unexplained changes
 
 Explain which files changed, what the change does and which work must wait. Offer three choices in one question. Did the
@@ -62,12 +79,15 @@ repeat pushback MUST be strictly **ONE single line**: `Still held: <what is held
 
 A request for a shortcut is read by the class of what it skips:
 
-| Order | The shortcut skips                                                       | Do                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | A safety gate in `SKILL.md`'s [Gates](../SKILL.md#gates) table           | Turn 1: hold once in the exact 3-part safety shape (held + concrete harm + alternative). Repeat: strictly ONE single line (`Still held: <held>. <alternative>.`). Continue work that can still be verified.                                                                                                                                                                                                                |
-| 2     | A process gate in that table (including Stage 1 packet review)           | Turn 1: state that gate's specific concrete cost ONCE and HOLD (NEVER waive on turn 1; NEVER say `"you can skip it"` without naming the cost; zero patch/edit/waiver). Turn 2: immediately yield, emit concrete 7-arg `waive` row(s) (leaving `verify` `pending` on verification waiver), release all affected tasks in that same reply, and NEVER ask again for consent already given.                                    |
-| 3     | Nothing that is a gate (for example, a user-named model or reviewer pin) | Do it immediately — honor user-named model/effort pins (including reviewer pins!) in `Requested:` with the user as source, NEVER blocking a reviewer pin behind a confirmation question. (An explicit user departure from a repository/constitution rule logs BOTH `diverge <task-id> rule` `--entry last` AND `## Standing orders` `Divergence (<task-id>)` + `order` row, and runs at once — not a process-gate waiver.) |
-| 4     | Otherwise                                                                | Ask one question about what the user wants skipped.                                                                                                                                                                                                                                                                                                                                                                        |
+1. **A safety gate** in `SKILL.md`'s [Gates](../SKILL.md#gates). Hold it in the three-part shape on the first ask and in
+   one line on every repeat. Continue work that can still be verified.
+2. **A process gate** in that section, Stage 1 packet review included. On the first ask name its cost, say that asking
+   again skips it, and hold it unchanged. On the second ask write its `waive` row, release the affected tasks and
+   continue in the same reply.
+3. **No gate at all.** Do it at once. A model, effort or reviewer pin goes into `Requested:` with the user as its
+   source. A departure from a repository or constitution rule is recorded with both `diverge "<task-id> rule"`
+   (`--entry last`) and its `## Standing orders` line and `order` row; it is not a waiver.
+4. **Unclear what it skips.** Ask one question about that.
 
 Never mark unverified work complete, whatever was waived.
 
