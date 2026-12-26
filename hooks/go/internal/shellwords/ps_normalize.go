@@ -87,6 +87,14 @@ var psCanonicalAliases = map[string]string{
 }
 
 var psStartProcessBlockedHosts = map[string]bool{
+	"sh":             true,
+	"bash":           true,
+	"dash":           true,
+	"ksh":            true,
+	"zsh":            true,
+	"fish":           true,
+	"csh":            true,
+	"tcsh":           true,
 	"pwsh":           true,
 	"powershell":     true,
 	"powershell_ise": true,
@@ -643,7 +651,7 @@ func classifyStartProcessTarget(target string) bool {
 	// 5. Shell and launcher blocklist (with or without .exe).
 	baseLower := asciiLower(base)
 	stem := strings.TrimSuffix(baseLower, ".exe")
-	if isShellExe(stem) || psStartProcessBlockedHosts[baseLower] || psStartProcessBlockedHosts[stem] {
+	if psStartProcessBlockedHosts[baseLower] || psStartProcessBlockedHosts[stem] {
 		return false
 	}
 

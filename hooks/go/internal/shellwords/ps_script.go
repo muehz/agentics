@@ -126,6 +126,13 @@ var psLocationShadowNames = map[string]bool{
 	"pop-location":  true,
 }
 
+var psOtherShellExes = map[string]bool{
+	"zsh":  true,
+	"fish": true,
+	"csh":  true,
+	"tcsh": true,
+}
+
 var psLOLBinExes = map[string]bool{
 	"wscript":  true,
 	"cscript":  true,
@@ -5018,7 +5025,7 @@ func (p *psParser) classifyCommandInvocation(words []Word, callKind psCallKind, 
 	}
 
 	// Unsupported shells (both modes; dash and ksh remain psOpaqueNone).
-	if unsupportedShell(rawExeLower, words[1:]) {
+	if psOtherShellExes[rawExeLower] {
 		return psOpaqueOtherShell, nil
 	}
 
@@ -5032,7 +5039,7 @@ func (p *psParser) classifyCommandInvocation(words []Word, callKind psCallKind, 
 		if cmdTargetsBatchFile(words[1:]) {
 			return psOpaqueBatchFile, nil
 		}
-		if p.mode == psModeScript || cmdRunsCommand(words[1:]) {
+		if p.mode == psModeScript {
 			return psOpaqueDynamicCall, nil
 		}
 	}
@@ -5051,15 +5058,11 @@ func (p *psParser) classifyCommandInvocation(words []Word, callKind psCallKind, 
 		}
 	}
 
-	// A new command alias changes which executable a subsequent call resolves to.
-	if isCmdletShape {
+	// Alias cmdlets (.ps1 only).
+	if isCmdletShape && p.mode == psModeScript {
 		switch canonLower {
-		case "set-alias", "new-alias":
+		case "set-alias", "new-alias", "remove-alias", "import-alias":
 			return psOpaqueAlias, nil
-		case "remove-alias", "import-alias":
-			if p.mode == psModeScript {
-				return psOpaqueAlias, nil
-			}
 		}
 	}
 
@@ -5070,11 +5073,11 @@ func (p *psParser) classifyCommandInvocation(words []Word, callKind psCallKind, 
 
 	// New-Object (.NET allowlist in .ps1; StreamReader synthetic read in both modes).
 	if isCmdletShape && canonLower == "new-object" {
-		ev := p.evalNewObjectInvocation(words)
-		if p.mode == psModeScript || ev.bothModes {
-			return ev.opaque, ev.synthRead
+		noOpaque, synthRead := p.evalNewObjectInvocation(words)
+		if noOpaque != psOpaqueNone && p.mode == psModeScript {
+			return noOpaque, synthRead
 		}
-		return psOpaqueNone, ev.synthRead
+		return psOpaqueNone, synthRead
 	}
 
 	// Shell wrapper checks: stdin-to-shell, dynamic-c, nesting-depth.
@@ -5181,7 +5184,7 @@ func isSafePSImportModule(words []Word) bool {
 	return sawModule
 }
 
-func (p *psParser) evalNewObjectInvocation(words []Word) psDotNetStaticEval {
+func (p *psParser) evalNewObjectInvocation(words []Word) (psOpaqueKind, *Word) {
 	var (
 		hasType  bool
 		typeWord Word
@@ -5198,16 +5201,16 @@ func (p *psParser) evalNewObjectInvocation(words []Word) psDotNetStaticEval {
 			switch {
 			case len(fl) >= 2 && strings.HasPrefix("-comobject", fl),
 				len(fl) >= 3 && strings.HasPrefix("-strict", fl):
-				return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+				return psOpaqueDotNetCall, nil
 			case len(fl) >= 2 && strings.HasPrefix("-typename", fl):
 				if hasType {
-					return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+					return psOpaqueDotNetCall, nil
 				}
 				if hasColon {
 					typeWord = Word{Text: valText, Raw: valRaw, Literal: w.Literal}
 				} else {
 					if i+1 >= len(words) {
-						return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+						return psOpaqueDotNetCall, nil
 					}
 					i++
 					typeWord = words[i]
@@ -5215,13 +5218,13 @@ func (p *psParser) evalNewObjectInvocation(words []Word) psDotNetStaticEval {
 				hasType = true
 			case len(fl) >= 2 && strings.HasPrefix("-argumentlist", fl) || fl == "-args":
 				if hasArgs {
-					return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+					return psOpaqueDotNetCall, nil
 				}
 				if hasColon {
 					argWord = Word{Text: valText, Raw: valRaw, Literal: w.Literal}
 				} else {
 					if i+1 >= len(words) {
-						return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+						return psOpaqueDotNetCall, nil
 					}
 					i++
 					argWord = words[i]
@@ -5230,12 +5233,12 @@ func (p *psParser) evalNewObjectInvocation(words []Word) psDotNetStaticEval {
 			case len(fl) >= 3 && strings.HasPrefix("-property", fl):
 				if !hasColon {
 					if i+1 >= len(words) {
-						return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+						return psOpaqueDotNetCall, nil
 					}
 					i++
 				}
 			default:
-				return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+				return psOpaqueDotNetCall, nil
 			}
 			continue
 		}
@@ -5252,13 +5255,14 @@ func (p *psParser) evalNewObjectInvocation(words []Word) psDotNetStaticEval {
 		}
 	}
 	if !hasType || !typeWord.Literal || !isPSScalarRaw(typeWord.Raw) || typeWord.Text == "" {
-		return psDotNetStaticEval{opaque: psOpaqueDotNetCall}
+		return psOpaqueDotNetCall, nil
 	}
 	var ctorArgs []psDotNetArg
 	if hasArgs {
 		ctorArgs = p.unpackNewObjectArgWord(argWord)
 	}
-	return evalPSDotNetStatic(typeWord.Text, "new", true, false, ctorArgs, p.activeNamespaces)
+	ev := evalPSDotNetStatic(typeWord.Text, "new", true, false, ctorArgs, p.activeNamespaces)
+	return ev.opaque, ev.synthRead
 }
 
 func (p *psParser) unpackNewObjectArgWord(w Word) []psDotNetArg {

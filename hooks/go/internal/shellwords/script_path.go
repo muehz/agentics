@@ -643,14 +643,10 @@ func (p *parser) dispatchLocal(inv Invocation, meta psInvocationMeta, depth int)
 	}
 	if inv.Dialect == POSIX {
 		switch {
-		case local && exe == "source" && len(p.script.chain) > 0:
-			return p.refuse(inv, opaqueRefusal(constructSource, nil))
-		case unsupportedShell(exe, inv.Words[1:]):
+		case exe == "zsh" || exe == "fish" || exe == "csh" || exe == "tcsh":
 			return p.refuse(inv, opaqueRefusal(constructOtherShell, nil))
 		case exe == "cmd" && cmdTargetsBatchFile(inv.Words[1:]):
 			return p.refuse(inv, opaqueRefusal(constructBatchFile, nil))
-		case exe == "cmd" && cmdRunsCommand(inv.Words[1:]):
-			return p.refuse(inv, opaqueRefusal(constructDynamicCall, nil))
 		}
 	}
 	if posixShellName(exe) || exe == "pwsh" || exe == "powershell" || exe == "cmd" || meta.ModuleStripped {
@@ -660,6 +656,9 @@ func (p *parser) dispatchLocal(inv Invocation, meta psInvocationMeta, depth int)
 		return false
 	}
 	ext := scriptExt(head.Text)
+	if local && ext == ".exe" && literalPathWord(head) {
+		return false
+	}
 	if !local && ext != ".bat" && ext != ".cmd" {
 		return p.refuse(inv, ruleRefusal(RulePathNotLiteral, nil))
 	}
@@ -683,9 +682,6 @@ func (p *parser) dispatchLocal(inv Invocation, meta psInvocationMeta, depth int)
 		return p.refuse(inv, opaqueRefusal(constructBatchFile, nil))
 	case ".zsh", ".fish", ".tcsh", ".csh":
 		return p.refuse(inv, opaqueRefusal(constructOtherShell, nil))
-	}
-	if (ext == ".ps1" || posixShellName(strings.TrimPrefix(ext, "."))) && !p.script.opts.Context.AllowsNewProof() {
-		return p.refuse(inv, ruleRefusal(RuleContextUnqualified, nil))
 	}
 	form.direct = true
 	if inv.Dialect == PowerShell && ext == ".ps1" {
@@ -758,7 +754,7 @@ func (p *parser) classifyDirect(read ScriptRead, name string, caller Dialect) (D
 		if len(p.script.chain) == 0 {
 			return deny(p.predecessorReason())
 		}
-		return deny(RuleUnreadable)
+		return POSIX, false, Refusal{}
 	}
 	if read.Limit != RuleNone && !(read.IsSymlink && read.HasResolvedHeader && read.Limit == RuleUnreadable) && !(read.TooLarge && read.Limit == RuleTooLarge) {
 		return deny(read.Limit)

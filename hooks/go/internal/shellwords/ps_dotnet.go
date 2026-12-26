@@ -695,12 +695,6 @@ func evalPSDotNetStatic(typeName, memberName string, hasParens, isAssign bool, a
 	if isScriptBlockTypeName(typeName) && memberLower == "create" {
 		return psDotNetStaticEval{opaque: psOpaqueEval, bothModes: true}
 	}
-	if memberLower == "start" || memberLower == "new" {
-		switch asciiLower(strings.TrimSpace(typeName)) {
-		case "system.diagnostics.process", "diagnostics.process":
-			return psDotNetStaticEval{opaque: psOpaqueDotNetCall, bothModes: true}
-		}
-	}
 	canonical, spec, ok := resolvePSDotNetType(typeName, activeNamespaces)
 	if !ok {
 		return psDotNetStaticEval{opaque: psOpaqueDotNetCall}

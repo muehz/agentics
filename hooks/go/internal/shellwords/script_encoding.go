@@ -3,8 +3,6 @@ package shellwords
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/muehz/agentics/hooks/go/internal/argv"
 )
 
 // AgxLauncherSHA256 is the lowercase hex SHA-256 digest of the repository's committed LF bin/agx launcher.
@@ -85,7 +83,7 @@ const (
 	ShebangPowerShell
 	// ShebangBatch reports a Windows batch-file interpreter (cmd, cmd.exe).
 	ShebangBatch
-	// ShebangOtherShell reports a shell interpreter whose syntax is unsupported.
+	// ShebangOtherShell reports another recognized shell interpreter (zsh, fish, csh, tcsh).
 	ShebangOtherShell
 	// ShebangNonShell reports a clean non-shell interpreter.
 	ShebangNonShell
@@ -118,33 +116,27 @@ func ClassifyShebang(line string) ShebangKind {
 		return ShebangUnparseable
 	}
 	if base == "env" {
-		resolvedBase, args, ok := resolveEnvShebang(fields[1:])
+		resolvedBase, ok := resolveEnvShebang(fields[1:])
 		if !ok {
 			return ShebangUnparseable
 		}
 		base = resolvedBase
-		fields = args
-	} else {
-		fields = fields[1:]
 	}
-	switch argv.Lookup(base).Shell {
-	case argv.PosixShell:
+	switch base {
+	case "sh", "bash", "dash", "ksh":
 		return ShebangPOSIX
-	case argv.PowerShellHost:
+	case "pwsh", "powershell":
 		return ShebangPowerShell
-	case argv.OtherShell:
-		return ShebangOtherShell
-	}
-	if base == "cmd" {
+	case "cmd":
 		return ShebangBatch
-	}
-	if base == "busybox" && len(fields) > 0 && busyboxShell(fields[0]) {
+	case "zsh", "fish", "csh", "tcsh":
 		return ShebangOtherShell
+	default:
+		return ShebangNonShell
 	}
-	return ShebangNonShell
 }
 
-func resolveEnvShebang(fields []string) (string, []string, bool) {
+func resolveEnvShebang(fields []string) (string, bool) {
 	seenS := false
 	endOfOpts := false
 	for i := 0; i < len(fields); {
@@ -164,36 +156,36 @@ func resolveEnvShebang(fields []string) (string, []string, bool) {
 				continue
 			case tok == "-u":
 				if i+1 >= len(fields) || !isValidEnvName(fields[i+1]) {
-					return "", nil, false
+					return "", false
 				}
 				i += 2
 				continue
 			case strings.HasPrefix(tok, "-"):
-				return "", nil, false
+				return "", false
 			}
 		}
 		if eq := strings.IndexByte(tok, '='); eq > 0 && isValidEnvName(tok[:eq]) {
 			val := tok[eq+1:]
 			if val != "" && !isCleanShebangToken(val) {
-				return "", nil, false
+				return "", false
 			}
 			i++
 			continue
 		}
 		interp, ok := extractInterpreterBase(tok)
 		if !ok || interp == "env" {
-			return "", nil, false
+			return "", false
 		}
 		if seenS {
 			for _, arg := range fields[i+1:] {
 				if !isCleanShebangToken(arg) {
-					return "", nil, false
+					return "", false
 				}
 			}
 		}
-		return interp, fields[i+1:], true
+		return interp, true
 	}
-	return "", nil, false
+	return "", false
 }
 
 func isCleanShebangToken(tok string) bool {

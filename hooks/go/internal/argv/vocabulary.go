@@ -167,25 +167,16 @@ var vocabulary = map[string]Command{
 
 	// The shells. The parser unwraps only the POSIX shells and the PowerShell hosts, and the script proof never inspects
 	// a call to another shell. The command guard reads sh, bash and zsh as consumers of a download.
-	"sh":           {Classified: true, Shadow: true, Shell: PosixShell},
-	"bash":         {Classified: true, Shadow: true, Shell: PosixShell},
-	"zsh":          {Classified: true, Shell: OtherShell},
-	"dash":         {Shadow: true, Shell: PosixShell},
-	"ksh":          {Shadow: true, Shell: PosixShell},
-	"fish":         {Shell: OtherShell},
-	"csh":          {Shell: OtherShell},
-	"tcsh":         {Shell: OtherShell},
-	"ash":          {Shell: OtherShell},
-	"mksh":         {Shell: OtherShell},
-	"pdksh":        {Shell: OtherShell},
-	"rbash":        {Shell: OtherShell},
-	"nu":           {Shell: OtherShell},
-	"nushell":      {Shell: OtherShell},
-	"elvish":       {Shell: OtherShell},
-	"xonsh":        {Shell: OtherShell},
-	"pwsh-preview": {Shell: OtherShell},
-	"pwsh":         {Shadow: true, Shell: PowerShellHost},
-	"powershell":   {Shadow: true, Shell: PowerShellHost},
+	"sh":         {Classified: true, Shadow: true, Shell: PosixShell},
+	"bash":       {Classified: true, Shadow: true, Shell: PosixShell},
+	"zsh":        {Classified: true, Shell: OtherShell},
+	"dash":       {Shadow: true, Shell: PosixShell},
+	"ksh":        {Shadow: true, Shell: PosixShell},
+	"fish":       {Shell: OtherShell},
+	"csh":        {Shell: OtherShell},
+	"tcsh":       {Shell: OtherShell},
+	"pwsh":       {Shadow: true, Shell: PowerShellHost},
+	"powershell": {Shadow: true, Shell: PowerShellHost},
 
 	// The names only the script proof reads: functions a script may not shadow, commands whose first argument
 	// selects the operation, and commands that run text they are handed.

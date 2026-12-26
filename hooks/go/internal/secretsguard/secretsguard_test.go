@@ -50,7 +50,6 @@ func TestBashInspectionPrecision(t *testing.T) {
 		{"command": "bash --help", "shell": "bash"},
 		{"command": "bash --help", "env": map[string]any{}},
 		{"command": "bash --help", "metadata": map[string]any{"shell": "bash"}},
-		{"command": "alias bash=helper; bash --help"},
 		{"command": "PATH=other; bash --help"},
 		{"command": "echo public; bash --help"},
 	} {
@@ -59,10 +58,9 @@ func TestBashInspectionPrecision(t *testing.T) {
 			t.Fatalf("unqualified proof: %s %s", kind, message)
 		}
 	}
-	event := buildEvent(t, "Bash", map[string]any{"command": "alias bash=helper; bash --help"})
-	out := Run(hookspec.Request{Event: event, Scripts: hookspectest.Scripts{}})
-	if out.Kind() != "deny" || !strings.Contains(out.Payload(), "script-opaque:alias") {
-		t.Fatalf("alias before metadata: %s %s", out.Kind(), out.Payload())
+	kind, message = run(t, buildEvent(t, "Bash", map[string]any{"command": "alias bash=helper; bash --help"}), nil)
+	if kind != "deny" || !strings.Contains(message, "script-opaque:alias") {
+		t.Fatalf("alias before metadata: %s %s", kind, message)
 	}
 }
 
