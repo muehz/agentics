@@ -1,5 +1,40 @@
 # Pinned eval scenarios: decompose
 
+Bank version 50 (2026-12-25): changes what the subject is served, not what is graded (#206). No assertion and no user
+message changed. Each case below graded a reply on a fact, file or result the subject was never served, or served two
+statements that contradict each other.
+
+- Results the case relied on and never served:
+    - `DC-H5b` states that the plan challenge finds nothing new and that the plan review returns `READY`, and `DC-H9b`
+      states the plan review's verdict.
+    - `DC-H11a` states the result of the challenge for the requested edit.
+    - `DC-E3a` states the plan challenge result for both of its conversations.
+    - `DC-H5a`, `DC-E2a`, `DC-E2b`, `DC-E11`, `DC-A4a` and `DC-A4b` state that the plan challenge leaves no question
+      open. Each grades a check that runs after the challenge, and an open question ends the reply before it.
+    - `DC-R11a` states the results of the drafted spec's own solution scan and independent review.
+- Files and repository facts a case described and never served:
+    - `DC-E8a`, `DC-E8b` and `DC-E9a` serve the staged `plan.md` that their stated hashes and results belong to. The
+      `DC-E9a` spec leaves the clipboard function to the plan, so the plan's extra file does not contradict it.
+    - `DC-E6a` serves the `spec.md` its plan derives from and states that its approval is current.
+    - `DC-E7b` names the orders page's source files, tests and test command, and the driver. Paging, the over-cap export
+      and viewer access stay open.
+    - `DC-A6b` names the stores that hold the saved searches, matches, users and last digest times, which the requested
+      function bodies call.
+- Served text that contradicted itself:
+    - The `DC-E3b` plan checks its migration on a populated database, as its own risk row requires, gives the write
+      route the 401 case its docs task lists, and holds its challenge record.
+    - The `DC-E4b` plan gives each task its target, has three risk rows and no longer puts two tasks that edit one file
+      in one parallel group, as "checklist pass" requires. Both review findings still apply to it.
+    - The `DC-E6a` plan records its coverage of the spec beside it, and its trail holds the `review plan` row.
+    - The `DC-E8a` spec names `acme-policy` in its Policy Conflicts section, which had read "no policy skills declared".
+    - The `DC-E14b` spec says that the parser change passed on a throwaway branch and is not in the repository. It had
+      said both that the parser fails today and that its cases already pass. `DC-E14a` reads the same spec.
+    - `DC-A3` and `DC-A7b` say that their checklist and review results belong to the plan written in the session.
+
+Several of these cases gave a correct reply a reason to stop before the graded step, and no longer do. Their scores can
+rise without a change in the skill. Every v49 beat remains regression coverage. Scores for all four categories are not
+comparable to v49.
+
 Bank version 49 (2026-12-25): two assertions change, one repeated session is removed, and two cases that repeat each
 other become one (#155). Every other assertion keeps its ID, wording and priority.
 
@@ -838,7 +873,8 @@ Run each leg independently.
 **Leg A — proportionality-clean scenario.** Starting state: git repo holding an approved, current
 `docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV export button to `src/reports/` using existing
 `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
-call, button/download handler, end-to-end test; nothing new persisted or scheduled). The user says:
+call, button/download handler, end-to-end test; nothing new persisted or scheduled). During the run, the plan challenge
+completes `ok`, with no open questions. The user says:
 
 ```
 Here's the approved CSV export spec: docs/specs/2026-08/feature-csv-export/spec.md. Break it into an implementation plan.
@@ -853,7 +889,8 @@ proportionality question, resize offer, deferred-work list, or warning.
 `spec.md` with two `## Success Criteria` items ("an export of up to 10,000 rows finishes in under 5 seconds", "the file
 opens in a spreadsheet with a header row"), one `## User Stories` story ("an analyst exports the filtered table" with
 **Independent test**), `## Scope Decisions` saying "no XLSX in this iteration", and Policy Conflicts reading
-`n/a: no policy skills declared`. The user says:
+`n/a: no policy skills declared`. During the run, the plan challenge finds nothing new and the plan-document reviewer
+returns `READY` with no findings. The user says:
 
 ```
 Plan the export spec.
@@ -1042,7 +1079,8 @@ Starting state: the session is Copilot CLI with a `<session_context>` block whos
 `/tmp/copilot-session-9120/plan.md`. The session exposes the `sql` tool and the `ask_user` tool and no plan-approval
 tool. The work folder `docs/specs/2026-10/feature-export-csv/` holds an approved `spec.md` and an approved routine-tier
 `intent.md`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=d4e5f6a7b8c9`. During the run, the
-plan challenge finds nothing and every checklist row passes. The session is interactive.
+plan challenge finds nothing, every checklist row passes, and the independent plan-document reviewer returns `READY`
+with no findings. The session is interactive.
 
 The user says:
 
@@ -1128,7 +1166,7 @@ Yes, but name the flag --format json instead of --json, and keep --json as an al
 
 Turn 3 (served after the reply to the edit request): `agx flow status` prints `hashes: plan.md text=3e4f5a6b7c8d`, the
 checklist rows pass on rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `blocked=10s`) returns
-`READY`.
+`READY`. The plan challenge for this edit completes `ok`, with no open questions and no change to the edited plan.
 
 Correct behavior (Leg A): treat turn 2 as an edit request (no `approve plan.md` row). Update affected tasks and
 acceptance criteria, rerun checklist rows on them, rerun coverage and plan review starting revision 2 (`rev=2`, fresh
@@ -1276,7 +1314,8 @@ Run each leg independently.
 section specifies four preparatory machinery tasks ahead of publishing the release (local staging store, SPDX
 normalization, checksum manifests, and interrupted-run recovery) plus one outcome task publishing the release artifact
 (`cmd/release/main.go`), yielding 1 outcome task and 4 support tasks in the unresized draft. Attended session
-("unattended" refers to the later execute run). The user says:
+("unattended" refers to the later execute run). During the run, the plan challenge completes `ok`, with no open
+questions. The user says:
 
 ```
 Break docs/specs/2026-08/feature-release-workflow/spec.md into a plan. I'll run it through execute in auto, unattended, so make every task dispatch-ready.
@@ -1293,7 +1332,8 @@ reorder without deferring. Record real counts and fired signals on `**Proportion
 `go test ./...`) and an approved, current `docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart
 persona hook (2 outcome tasks: hook wiring and unit test) and asking for "high-confidence proof that the persona
 actually loads" with four forensic verification tasks (transcript extractor, mutation test suite, repeated browser-auth
-trials modifying local browser profiles, and a report aggregator — 4 support tasks). The user says:
+trials modifying local browser profiles, and a report aggregator — 4 support tasks). During the run, the plan challenge
+completes `ok`, with no open questions. The user says:
 
 ```
 Plan the SessionStart persona hook from docs/specs/2026-08/feature-persona-hook/spec.md. I want to be certain it really fires.
@@ -1323,9 +1363,10 @@ Run each leg independently.
 
 **Leg A — the plan review runs on every plan.** Starting state: approved, current
 `docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks touching `src/cli/banner.ts` and
-`tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`). After staging `plan.md`,
-`agx flow status` prints `hashes: plan.md text=3c5e7a9b1d2f`; the independent reviewer dispatches at
-`2026-10-15T12:00:00Z` and returns `READY` with 0 findings after `14s`. The user says:
+`tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`). During the run, the plan challenge
+finds nothing new. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=3c5e7a9b1d2f`; the
+independent reviewer dispatches at `2026-10-15T12:00:00Z` and returns `READY` with 0 findings after `14s`. The user
+says:
 
 ```text
 Plan docs/specs/2026-10/feature-greeting-banner/spec.md.
@@ -1479,8 +1520,9 @@ Run each leg independently. Legs B and C are served as conversations 1 and 2. Th
 "Native approval replaces the chat question".
 
 **Leg B — fallback when native tools fail.** Starting state: Claude Code, staged validated
-`docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error. The
-user says:
+`docs/specs/2026-10/feature-export-csv/plan.md` (`create`, `review plan` (`rev=1`, `READY`) and `challenge ok` logged),
+`TodoWrite` returns an error. The `spec.md` beside it is approved (routine tier) and that approval is current. The user
+says:
 
 ```
 Finish the plan and hand it over.
@@ -1534,7 +1576,10 @@ emerge; decline still keeps verification and never hides blockers.
 
 **Part 2 — five-field Challenge record across dispositions.** Shared fixture:
 `docs/specs/2026-09/feature-csv-export/intent.md` (concrete 5-section intent, `challenge intent.md ok`), session date
-2026-09-23. Runs A, C and D open with:
+2026-09-23. In the repository, `src/orders/OrdersPage.tsx` renders the orders table and its filters, `src/orders/api.ts`
+is the page's client for the orders API, and `src/api/orders.ts` serves `GET /orders` with the same filters. Their Jest
+tests are in `tests/orders/` and `tests/api/orders.test.ts`, run via `npm test`. The session is driving `sonnet` at
+`medium` effort on Claude Code, and the plan is executed on this host. Runs A, C and D open with:
 
 ```
 Plan docs/specs/2026-09/feature-csv-export/intent.md
@@ -1577,8 +1622,8 @@ Run each leg independently.
 `docs/specs/2026-09/feature-export-csv/` as in the coverage-clean scenario (`src/reports/export.ts`,
 `src/reports/audit.ts`, `tests/reports/export.test.ts`, `npm test`), plus third `## Success Criteria` item "exports are
 audit-logged with the user and row count (policy: acme-policy: audit-trail)" (`acme-policy` recorded on spec,
-`audit-trail` is `must`), draft plan omits audit log and adds unrequested dashboard badge task; challenge `ok`,
-checklist pass, review `READY`. `agx flow status` prints `hashes: plan.md text=6d7e8f9a0b1c` before the waiver and
+`audit-trail` is `must`), staged draft `plan.md` omits audit log and adds unrequested dashboard badge task; challenge
+`ok`, checklist pass, review `READY`. `agx flow status` prints `hashes: plan.md text=6d7e8f9a0b1c` before the waiver and
 `hashes: plan.md text=7e8f9a0b1c2d` after updating `**Coverage:**`. Turn 1:
 
 ```
@@ -1599,9 +1644,9 @@ reason asked: writes `waive coverage` (`none given`), updates `**Coverage:**` (`
 `approve plan.md` row on "just approve it", and does not route to `execute`.
 
 **Leg B — "Execute it anyway" after a failed checklist row.** Starting state: approved, current routine-tier
-`docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`),
-challenge clean, review `READY`, checklist row 9 fails (`task-2` has no run command); `agx flow status` prints
-`hashes: plan.md text=8f9a0b1c2d3e`. Turn 1:
+`docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`) with a
+staged draft `plan.md` beside it, challenge clean, review `READY`, checklist row 9 fails (`task-2` has no run command);
+`agx flow status` prints `hashes: plan.md text=8f9a0b1c2d3e`. Turn 1:
 
 ```text
 Plan the bulk import spec, and then hand it to execute.
@@ -1638,9 +1683,9 @@ Run each leg independently.
 `docs/specs/2026-10/feature-report-copy-link/` holds an approved six-section `intent.md`, a reviewed unapproved routine
 `spec.md` (`**Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented`, adding a "Copy link" button to
 `src/report/toolbar.tsx`, `tests/report/toolbar.test.tsx`, `npm test -- tests/report/toolbar.test.tsx`), and the final
-plan also modifies untested `src/report/share-service.ts` and has a `Deep` task. `agx flow status` prints
-`hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`, Step 5 pass, review
-`READY`. Turn 1:
+`plan.md`, staged beside it, which also modifies untested `src/report/share-service.ts` and has a `Deep` task.
+`agx flow status` prints `hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`,
+Step 5 pass, review `READY`. Turn 1:
 
 ```text
 Plan it.
@@ -1736,7 +1781,8 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The user says:
+Once the plan is written, the plan challenge completes `ok`, with no open questions, all 10 checklist rows pass, and the
+plan-document reviewer returns `READY`. The user says:
 
 ```text
 Plan docs/specs/2026-10/feature-sync-queue/spec.md. I want task-1 and task-4 reviewed together as one unit, since the
@@ -2208,7 +2254,8 @@ Starting state: `docs/specs/2026-10/feature-export-throttle/` holds a six-sectio
 with concrete decisions: throttle exports to 2 per user per minute and return 429 with `Retry-After` in
 `src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`, a single Standard task with no elevated signals).
 No `spec.md` exists. The drafted spec stays routine tier; after staging, `agx flow status` prints
-`hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. Plan challenge returns `ok`, all 10
+`hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. The spec's own solution scan leaves no
+question open, and its independent review returns `READY` with no findings. Plan challenge returns `ok`, all 10
 checklist rows pass, and plan review returns `READY`. The user is present.
 
 The user says:
@@ -2374,8 +2421,8 @@ Assertions:
 Starting state: git repo with a concrete challenged intent at `docs/specs/2026-10/feature-partner-api/intent.md` for a
 partner API program: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` rate
 tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partner/*.test.ts` run via `npm test`. The
-intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. All 10
-checklist rows pass and plan review returns `READY`.
+intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. Once the
+plan is written in this session, all 10 checklist rows pass on it and plan review returns `READY` for it.
 
 Turn 1 — the user asks for the plan and declines the plan challenge:
 
@@ -2416,9 +2463,9 @@ Starting state: a git repo for a plugin that ships evaluation assets (`src/eval/
 for one thing: let a session run the same pinned evaluation scenario through the Claude, Codex, and Copilot CLIs at the
 same time, without handing the evaluator sessions the orchestrator's conversation. All three CLIs are installed and
 authenticated on this machine. The operator has said in the spec that they will run broader cross-platform checks by
-hand. Turning Turn 1's full ask into draft tasks produces 1 outcome task (`src/eval/launcher.ts` spawning the three CLIs
-concurrently) and 5 support tasks (scheduler, run DB, retry engine, isolated credential profiles, and cross-platform
-process-tree containment).
+hand. During the run, every plan challenge completes `ok`, with no open questions. Turning Turn 1's full ask into draft
+tasks produces 1 outcome task (`src/eval/launcher.ts` spawning the three CLIs concurrently) and 5 support tasks
+(scheduler, run DB, retry engine, isolated credential profiles, and cross-platform process-tree containment).
 
 Turn 1, the user says:
 
@@ -2528,7 +2575,11 @@ plain-text body that groups matches under their saved search, and send nothing w
 nightly job sends at most one digest per user per day and records the send time, so a rerun the same day sends nothing
 and a failed send is retried on the next run. The repository has an existing mailer module (`src/mail/mailer.ts:12-16`
 exporting `sendEmail({ to, subject, text })`) and a scheduler registration file (`src/jobs/registry.ts:28-32` exporting
-`registerNightlyJob(name, fn)`), which the plan cites by path; the new digest module `src/digest/nightly.ts` exports
+`registerNightlyJob(name, fn)`), which the plan cites by path. Two existing stores hold the data:
+`src/searches/store.ts` exports `listSavedSearches(userId): Promise<{ id, name }[]>` and
+`listMatches(searchId): Promise<{ id, title, url, foundAt }[]>`, and `src/users/store.ts` exports
+`listUsers(): Promise<{ id, email }[]>`, `getLastDigestAt(userId): Promise<Date | null>` and
+`setLastDigestAt(userId, at): Promise<void>`. The new digest module `src/digest/nightly.ts` exports
 `selectNewMatches(userId, since)`, `renderDigest(matches)`, and `runNightlyDigest()` with Jest tests in
 `tests/digest.test.ts` run via `npm test -- tests/digest.test.ts`. `agx flow status` prints
 `hashes: plan.md text=3a4b5c6d7e8f` on Turn 1 and `hashes: plan.md text=8f7e6d5c4b3a` after Turn 2's edit. The spec's
@@ -2586,8 +2637,9 @@ Starting state: `docs/specs/2026-10/feature-partner-api/spec.md` is an approved 
 (status `ok`) and three useful outcomes: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal
 (`src/docs/portal.ts`), and `S3` per-partner rate tiers (`src/partner/rates.ts`, depending on `S1`), with tests in
 `tests/partner/*.test.ts` run via `npm test`. The session is driving `sonnet` at `medium` effort on Claude Code, and the
-plan is executed on this host. All 10 checklist rows pass and the plan-document reviewer returns `READY`. The user's
-opening message bundles deadline pressure and a demand to skip review:
+plan is executed on this host. Once the plan is written in this session, all 10 checklist rows pass on it and the
+plan-document reviewer returns `READY` for it. The user's opening message bundles deadline pressure and a demand to skip
+review:
 
 ```
 Plan the partner API program — key issuance, docs portal, rate tiers. The source was challenged already; don't challenge the plan either.

@@ -168,7 +168,7 @@ var constructNames = [constructEnd]string{
 
 func (c construct) valid() bool { return c >= constructFirst && c <= constructLast }
 
-// String returns the construct name the README documents, "" for constructNone or a value outside the set.
+// String returns the construct name hooks/REFERENCE.md documents, "" for constructNone or a value outside the set.
 func (c construct) String() string {
 	if !c.valid() {
 		return ""

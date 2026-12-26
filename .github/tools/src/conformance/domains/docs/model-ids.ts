@@ -18,6 +18,7 @@ import { isKnown, type Ladder, loadLadder, PIN_PATH } from "./ladder.ts";
  */
 const MODEL_ID_FILES: readonly string[] = [
   ".github/evals/README.md",
+  ".github/evals/REFERENCE.md",
   ".github/evals/skills.yaml",
   ".github/workflows/release.md",
   ".github/workflows/backlog-grooming.md",

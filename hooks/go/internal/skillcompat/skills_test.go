@@ -19,10 +19,10 @@ const (
 
 // sweepFix closes the failure of a test that checks the skills against a list. It is three lines with the
 // instruction last, because a gate that runs the package shows only the tail of its output. It names every way out,
-// because the list is not where a denial the README does not state as a rule is settled.
+// because the list is not where a denial the reference does not state as a rule is settled.
 const sweepFix = "Known-denial entry: block now allowed or gone, remove it; block edited and still denied for the " +
 	"same stated rule, replace its digest with the one printed.\n" +
-	"New denial: respell the command, or add an entry only if hooks/README.md states the denial as a rule. " +
+	"New denial: respell the command, or add an entry only if hooks/REFERENCE.md states the denial as a rule. " +
 	"Policy-off problem: fix " + policyOffFile + ".\n" +
 	"To fix: change " + knownDenialsFile + ", " + policyOffFile + " or the skill as above, then rerun go test with " +
 	"-count=1; the test cache does not see skills/ or hooks/bin/."
@@ -55,24 +55,24 @@ func readSkillLists() ([]listEntry, []policyOffEntry, error) {
 }
 
 // checkSkillTree runs every fenced block of the Markdown under root through the built hook binary and returns
-// checkTree's problems against the two list files and the headings of the repository's hook README. root is a
+// checkTree's problems against the two list files and the headings of the repository's hook reference. root is a
 // parameter so that the guards of the sweep can be tested on a directory that is not the skills. It is an error
-// when the README cannot be read or yields no heading, when a list file does not read cleanly, and when checkTree
+// when the reference cannot be read or yields no heading, when a list file does not read cleanly, and when checkTree
 // gives one; nothing is run then. A rule an entry names that is not among the headings is one of the problems, so
 // the headings the list needs are not repeated here.
 //
-// Run it with -count=1. The skills and hook README lie outside this module. Cached results can miss changes to the
+// Run it with -count=1. The skills and hook reference lie outside this module. Cached results can miss changes to the
 // Markdown or to the source used by the test's build subprocess.
 func checkSkillTree(t *testing.T, root string) ([]string, error) {
 	t.Helper()
-	readmePath := filepath.Join(hosttest.Checkout(t), "hooks", "README.md")
-	readme, err := os.ReadFile(readmePath)
+	referencePath := filepath.Join(hosttest.Checkout(t), "hooks", "REFERENCE.md")
+	reference, err := os.ReadFile(referencePath)
 	if err != nil {
 		return nil, err
 	}
-	headings := headingSet(string(readme))
+	headings := headingSet(string(reference))
 	if len(headings) == 0 {
-		return nil, fmt.Errorf("%s holds no heading a list entry could name as its rule", readmePath)
+		return nil, fmt.Errorf("%s holds no heading a list entry could name as its rule", referencePath)
 	}
 	denials, policyOff, err := readSkillLists()
 	if err != nil {

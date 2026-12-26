@@ -111,3 +111,23 @@ func hookEditTarget(fields normalizedFields) (string, bool) {
 	}
 	return "", false
 }
+
+// hookEditMCPTarget returns the first protected Git-hook path bypassed by a
+// validated GitHub MCP file operation batch: deleting any protected file or
+// directory, adding hooksPath to .git/config, or writing empty or
+// whitespace-only content to a protected hook file.
+func hookEditMCPTarget(ops []toolcall.GitHubMCPFileOp) (string, bool) {
+	for _, op := range ops {
+		if op.Delete {
+			if isHookPath(op.Path) {
+				return op.Path, true
+			}
+			continue
+		}
+		if (isGitConfigPath(op.Path) && addsHooksPath(op.Content, "")) ||
+			(isHookFilePath(op.Path) && strings.TrimSpace(op.Content) == "") {
+			return op.Path, true
+		}
+	}
+	return "", false
+}

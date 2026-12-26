@@ -69,6 +69,10 @@ var (
 	ruleGhStackSubmit = rule{id: "gh-stack-submit", category: "unsafe_publication", severity: "high", policy: settings.DraftPRs, governed: true}
 	ruleGhStackLink   = rule{id: "gh-stack-link", category: "unsafe_publication", severity: "high", policy: settings.DraftPRs, governed: true}
 
+	// Fixed safety for gh repository deletion: ungoverned, matching
+	// ruleMCPDeleteRepository in category and severity.
+	ruleGhRepoDelete = rule{id: "gh-repo-delete", category: "destructive_git_ops", severity: "critical"}
+
 	ruleNpmPublish = rule{id: "npm-publish", category: "system_danger", severity: "high", policy: settings.BlockPackagePublish, governed: true}
 
 	// ruleNonLiteralNuGet is a NuGet operation the guard cannot name. It stays
@@ -179,6 +183,7 @@ var declaredRules = []rule{
 	ruleGhPrReady,
 	ruleGhStackSubmit,
 	ruleGhStackLink,
+	ruleGhRepoDelete,
 	ruleNpmPublish,
 	ruleNonLiteralNuGet,
 	ruleNuGetPublish,

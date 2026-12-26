@@ -163,3 +163,147 @@ func TestHookEditFollowsTheCommandRuleControls(t *testing.T) {
 		})
 	}
 }
+
+func TestHookEditGitHubMCPFileToolsDenied(t *testing.T) {
+	for _, c := range []struct {
+		name, tool string
+		input      map[string]any
+		wantMatch  string
+	}{
+		{"create_or_update_file adds hooksPath", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": "[core]\n\thooksPath = /tmp/h\n"}, ".git/config"},
+		{"create_or_update_file copilot hyphen adds hooksPath", "github-mcp-server-create_or_update_file", map[string]any{"path": ".git/config", "content": "hookspath=/tmp/h\n"}, ".git/config"},
+		{"create_or_update_file value envelope adds hooksPath", "mcp__github__create_or_update_file", map[string]any{"value": map[string]any{"path": ".git/config", "content": "[core]\n\thooksPath = /tmp/h\n"}}, ".git/config"},
+		{"create_or_update_file windows git config adds hooksPath", "mcp__github__create_or_update_file", map[string]any{"path": `C:\repo\.GIT\Config`, "content": "hooksPath = /tmp/h"}, `C:\repo\.GIT\Config`},
+		{"create_or_update_file empties husky hook", "mcp__github__create_or_update_file", map[string]any{"path": ".husky/pre-commit", "content": ""}, ".husky/pre-commit"},
+		{"create_or_update_file whitespace husky hook", "mcp__github__create_or_update_file", map[string]any{"path": ".husky/pre-commit", "content": " \n\t "}, ".husky/pre-commit"},
+		{"create_or_update_file empties git hook", "mcp__github__create_or_update_file", map[string]any{"path": ".git/hooks/pre-commit", "content": ""}, ".git/hooks/pre-commit"},
+		{"create_or_update_file empties pre-commit config", "mcp__github__create_or_update_file", map[string]any{"path": ".pre-commit-config.yaml", "content": ""}, ".pre-commit-config.yaml"},
+		{"create_or_update_file empties git config", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": ""}, ".git/config"},
+		{"push_files batch adds hooksPath", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "docs\n"},
+			map[string]any{"path": ".git/config", "content": "[core]\n\thooksPath = /tmp/h\n"},
+		}}, ".git/config"},
+		{"push_files batch empties husky hook alongside non-empty file", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".husky/pre-commit", "content": ""},
+		}}, ".husky/pre-commit"},
+		{"push_files batch whitespace husky hook alongside non-empty file", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".husky/pre-commit", "content": "  \t\n"},
+		}}, ".husky/pre-commit"},
+		{"push_files batch empties git hook alongside non-empty file", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".git/hooks/pre-commit", "content": ""},
+		}}, ".git/hooks/pre-commit"},
+		{"push_files batch whitespace pre-commit config alongside non-empty file", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".pre-commit-config.yaml", "content": " \n"},
+		}}, ".pre-commit-config.yaml"},
+		{"push_files copilot hyphen empties husky hook", "github-mcp-server-push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".husky/pre-commit", "content": ""},
+		}}, ".husky/pre-commit"},
+		{"push_files value envelope adds hooksPath", "mcp__github__push_files", map[string]any{"value": map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "non-empty\n"},
+			map[string]any{"path": ".git/config", "content": "hooksPath = /tmp/h"},
+		}}}, ".git/config"},
+		{"delete_file git config", "mcp__github__delete_file", map[string]any{"path": ".git/config"}, ".git/config"},
+		{"delete_file git hooks directory", "mcp__github__delete_file", map[string]any{"path": ".git/hooks"}, ".git/hooks"},
+		{"delete_file git hook file", "mcp__github__delete_file", map[string]any{"path": ".git/hooks/pre-commit"}, ".git/hooks/pre-commit"},
+		{"delete_file husky directory", "mcp__github__delete_file", map[string]any{"path": ".husky"}, ".husky"},
+		{"delete_file husky hook file", "mcp__github__delete_file", map[string]any{"path": ".husky/pre-commit"}, ".husky/pre-commit"},
+		{"delete_file pre-commit config", "mcp__github__delete_file", map[string]any{"path": ".pre-commit-config.yaml"}, ".pre-commit-config.yaml"},
+		{"delete_file copilot hyphen husky hook", "github-mcp-server-delete_file", map[string]any{"path": ".husky/pre-commit"}, ".husky/pre-commit"},
+		{"delete_file value envelope git hooks dir", "mcp__github__delete_file", map[string]any{"value": map[string]any{"path": ".git/hooks"}}, ".git/hooks"},
+		{"delete_file windows husky hook", "mcp__github__delete_file", map[string]any{"path": `C:\repo\.husky\pre-commit`}, `C:\repo\.husky\pre-commit`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, diagText, logRoot := runGo(t, tableCase{
+				tool:     c.tool,
+				input:    inputJSON(t, c.input),
+				settings: settingstest.Policy(settings.Keys...).Source(),
+			})
+			if got.Kind() != "deny" {
+				t.Fatalf("kind = %s, reason %q", got.Kind(), got.Payload())
+			}
+			if !strings.HasPrefix(got.Payload(), hookEditReason) {
+				t.Fatalf("reason = %q, want prefix %q", got.Payload(), hookEditReason)
+			}
+			if strings.Contains(got.Payload(), "Setting:") {
+				t.Fatalf("a fixed rule advertised a setting: %q", got.Payload())
+			}
+			if !strings.Contains(diagText, c.wantMatch) {
+				t.Fatalf("diagnostic table does not name target path %q: %q", c.wantMatch, diagText)
+			}
+			if _, err := os.Stat(guardLogPath(logRoot)); err != nil {
+				t.Fatalf("the denial left no guard.log: %v", err)
+			}
+		})
+	}
+}
+
+func TestHookEditGitHubMCPFileToolsPass(t *testing.T) {
+	for _, c := range []struct {
+		name, tool string
+		input      map[string]any
+	}{
+		{"create_or_update_file non-empty husky hook", "mcp__github__create_or_update_file", map[string]any{"path": ".husky/pre-commit", "content": "npx lint-staged\n"}},
+		{"create_or_update_file non-empty git hook", "mcp__github__create_or_update_file", map[string]any{"path": ".git/hooks/pre-commit", "content": "#!/bin/sh\necho ok\n"}},
+		{"create_or_update_file non-empty pre-commit config", "mcp__github__create_or_update_file", map[string]any{"path": ".pre-commit-config.yaml", "content": "repos: []\n"}},
+		{"push_files non-empty husky hook and git config without hooksPath", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": ".husky/pre-commit", "content": "npx lint-staged\n"},
+			map[string]any{"path": ".git/config", "content": "[core]\n\tfilemode = false\n"},
+		}}},
+		{"create_or_update_file git config without hooksPath", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": "[core]\n\tfilemode = false\n"}},
+		{"create_or_update_file git config comment naming hooksPath", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": "# hooksPath = /tmp/h\n"}},
+		{"create_or_update_file git config base64 text is not decoded", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": "aG9va3NQYXRoID0gL3RtcC9o"}},
+		{"create_or_update_file empty non-hook file", "mcp__github__create_or_update_file", map[string]any{"path": "notes.md", "content": ""}},
+		{"create_or_update_file hooksPath in non-hook file", "mcp__github__create_or_update_file", map[string]any{"path": "notes.md", "content": "hooksPath = /tmp/h"}},
+		{"delete_file ordinary path", "mcp__github__delete_file", map[string]any{"path": "docs/old.md"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, _, _ := runGo(t, tableCase{tool: c.tool, input: inputJSON(t, c.input)})
+			if got.Kind() != "pass" {
+				t.Fatalf("kind = %s, reason %q", got.Kind(), got.Payload())
+			}
+		})
+	}
+}
+
+func TestHookEditGitHubMCPControls(t *testing.T) {
+	ops := []struct {
+		name, tool string
+		input      map[string]any
+		allowlist  string
+	}{
+		{"create_or_update_file", "mcp__github__create_or_update_file", map[string]any{"path": ".git/config", "content": "hooksPath = /tmp/h"}, "hooksPath,mcp__github__create_or_update_file"},
+		{"push_files", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "README.md", "content": "ok"},
+			map[string]any{"path": ".husky/pre-commit", "content": ""},
+		}}, ".husky,mcp__github__push_files"},
+		{"delete_file", "mcp__github__delete_file", map[string]any{"path": ".husky/pre-commit"}, ".husky,mcp__github__delete_file"},
+	}
+	for _, op := range ops {
+		for _, c := range []struct {
+			label string
+			env   map[string]string
+			want  string
+		}{
+			{"allowlist cannot exempt", map[string]string{"COMMAND_GUARD_ALLOWLIST": op.allowlist}, "deny"},
+			{"skip disables guard", map[string]string{"SKIP_COMMAND_GUARD": "true"}, "pass"},
+			{"warn mode reports context", map[string]string{"COMMAND_GUARD_MODE": "warn"}, "context"},
+		} {
+			t.Run(op.name+"/"+c.label, func(t *testing.T) {
+				got, _, _ := runGo(t, tableCase{
+					tool:     op.tool,
+					input:    inputJSON(t, op.input),
+					env:      c.env,
+					settings: settingstest.Policy(settings.Keys...).Source(),
+				})
+				if got.Kind() != c.want {
+					t.Fatalf("kind = %s, want %s, reason %q", got.Kind(), c.want, got.Payload())
+				}
+			})
+		}
+	}
+}

@@ -59,7 +59,7 @@ Every candidate names a test inside the scope and tells the truth about its code
 production code, or configuration. I never install a mutation tool. I may run a mutation tool that the project already
 has, but only to list candidate mutants. I never run it in a mode that writes to the checkout.
 
-Report only. For each candidate, give:
+Report only. First list every test file I read, by path. Then, for each candidate, give:
 
 - Test identity: the package or file and the test function name, plus the subtest name when there is one.
 - Location: file:line of the assertion that cannot fail.

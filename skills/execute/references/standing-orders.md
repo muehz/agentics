@@ -74,11 +74,11 @@ an entry. Never summarize or filter them. An empty list travels as `None recorde
 every dispatch made after it. Reverify affected work when obligations change.
 
 **Where the register lives.** Its home is a `## Standing orders` heading in the persisted plan file. Step 1 sub-step 1
-loads it with the plan in every session that runs that plan. Even a **single scoped inline task** (no `decompose`
-needed) ALWAYS materializes `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md` (never say
-`"no plan folder is needed"`) with its `## Standing orders` register before dispatch. A `handoff` capsule points at that
-plan path. It never copies the lines, because a copy drifts from its source. The no-duplication rule of `handoff` also
-forbids a copy.
+loads it with the plan in every session that runs that plan. A brief has no register: its orders stand in its approved
+text. Even a **single scoped inline task** (no `decompose` needed) ALWAYS materializes `plan.md` under
+`<work-root>/YYYY-MM/<slug>/plan.md` (never say `"no plan folder is needed"`) with its `## Standing orders` register
+before dispatch. A `handoff` capsule points at that plan path. It never copies the lines, because a copy drifts from its
+source. The no-duplication rule of `handoff` also forbids a copy.
 
 **Plan approval record.** Write only for an approval under [initial intake](mode-procedures.md#approval-decision-table)
 or an explicit exact reapproval. Materializing a plan, resuming or comparing it never creates approval.

@@ -151,17 +151,17 @@ func allRules() []Rule {
 	return out
 }
 
-// readmeSection returns the lines of hooks/README.md under the heading, up to the next heading.
-func readmeSection(t *testing.T, heading string) []string {
+// referenceSection returns the lines of hooks/REFERENCE.md under the heading, up to the next heading.
+func referenceSection(t *testing.T, heading string) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "README.md"))
+	data, err := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "REFERENCE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	start := slices.Index(lines, heading)
 	if start < 0 {
-		t.Fatalf("hooks/README.md has no heading %q", heading)
+		t.Fatalf("hooks/REFERENCE.md has no heading %q", heading)
 	}
 	var out []string
 	for _, line := range lines[start+1:] {
@@ -198,7 +198,7 @@ func tableRows(lines []string) [][]string {
 }
 
 func TestRuleTableIsClosed(t *testing.T) {
-	rows := tableRows(readmeSection(t, "### Command-guardian refusal reasons"))
+	rows := tableRows(referenceSection(t, "### Command-guardian refusal reasons"))
 	if len(rows) == 0 {
 		t.Fatal("the refusal reasons table has no rows")
 	}
@@ -228,12 +228,12 @@ func TestRuleTableIsClosed(t *testing.T) {
 			if len(row) >= 2 && strings.Contains(row[0], cell) {
 				found = true
 				if row[1] != rule.Hint() {
-					t.Errorf("rule %s: README remedy %q, hint %q", name, row[1], rule.Hint())
+					t.Errorf("rule %s: reference remedy %q, hint %q", name, row[1], rule.Hint())
 				}
 			}
 		}
 		if !found {
-			t.Errorf("rule %s has no row in the README refusal reasons table", name)
+			t.Errorf("rule %s has no row in the reference refusal reasons table", name)
 		}
 	}
 	if RuleNone.String() != "" || RuleNone.Hint() != "" {
@@ -256,9 +256,9 @@ func TestRuleTableIsClosed(t *testing.T) {
 }
 
 func TestConstructVocabularyMatchesReadme(t *testing.T) {
-	var readme []string
-	for _, row := range tableRows(readmeSection(t, "### Command-guardian inside the script")) {
-		readme = append(readme, strings.Trim(row[0], "`"))
+	var documented []string
+	for _, row := range tableRows(referenceSection(t, "### Command-guardian inside the script")) {
+		documented = append(documented, strings.Trim(row[0], "`"))
 	}
 	var ours []string
 	for c := constructFirst; c <= constructLast; c++ {
@@ -271,10 +271,10 @@ func TestConstructVocabularyMatchesReadme(t *testing.T) {
 	if len(ours) != 24 {
 		t.Errorf("got %d constructs, want 24", len(ours))
 	}
-	sort.Strings(readme)
+	sort.Strings(documented)
 	sort.Strings(ours)
-	if !slices.Equal(readme, ours) {
-		t.Errorf("constructs differ from the README:\n got %q\nwant %q", ours, readme)
+	if !slices.Equal(documented, ours) {
+		t.Errorf("constructs differ from the reference:\n got %q\nwant %q", ours, documented)
 	}
 	if constructNone.String() != "" {
 		t.Errorf("constructNone renders %q", constructNone.String())
