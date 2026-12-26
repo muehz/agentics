@@ -125,6 +125,17 @@ func TestGhRepoDeleteGatesAndHelp(t *testing.T) {
 		{"Bash", `gh repo delete "-R" --help`},
 		{"Bash", `gh repo delete owner/repo "--config-dir" --help`},
 		{"Bash", `gh repo delete -R $REPO --help`},
+		// Interspersed flags between repo and delete still resolve to deletion.
+		{"Bash", `gh repo --help=false delete owner/repo --yes`},
+		{"Bash", `gh repo --help "--help=false" delete owner/repo --yes`},
+		{"Bash", `gh repo --help delete --help=false owner/repo --yes`},
+		{"Bash", `gh repo -R o/r delete owner/repo --yes`},
+		{"Bash", `gh repo --repo --help delete owner/repo --yes`},
+		{"Bash", `gh repo --flag=$X delete owner/repo --help`},
+		// Value-taking options consume --help instead of granting a help exemption.
+		{"Bash", `gh repo delete --repo --help`},
+		{"Bash", `gh repo delete --repo --help=false`},
+		{"Bash", `gh repo delete --repo --help=false --help --help=false`},
 		// Deduplication across regex and invocation paths reports at most one threat.
 		{"Bash", `gh repo delete a/b; gh -R o/r repo delete c/d`},
 		{"PowerShell", `gh repo delete owner/repo`},
@@ -149,9 +160,17 @@ func TestGhRepoDeleteGatesAndHelp(t *testing.T) {
 		`gh repo delete -h`,
 		`gh repo delete --yes --help`,
 		`gh --help repo delete`,
+		`gh repo --help delete owner/repo --yes`,
+		`gh repo --help`,
 		`gh repo delete --help=true`,
 		`gh -R o/r repo delete --help`,
 		`gh repo delete --repo "--help=false" --help`,
+		`gh repo delete --repo --help=false --help`,
+		`gh repo delete -R --help=false --help`,
+		`gh repo delete --hostname --help=false --help`,
+		`gh repo delete --config-dir --help=false --help`,
+		`gh repo delete --repo --help --help`,
+		`gh repo delete --repo -- --help`,
 		`gh repo view owner/repo`,
 		`gh repo list`,
 		`gh repo clone owner/repo`,
@@ -160,6 +179,101 @@ func TestGhRepoDeleteGatesAndHelp(t *testing.T) {
 	for _, command := range passCases {
 		t.Run("pass/"+command, func(t *testing.T) {
 			assertGhOutcome(t, "Bash", command, "pass", "")
+		})
+	}
+}
+
+// TestGhDynamicPrefixFailsClosed verifies that a non-literal prefix or dynamic
+// subcommand under a gated gh group fails closed with fixed-safety
+// command_parse_limit, while benign dynamic arguments on other gh commands
+// continue to pass.
+func TestGhDynamicPrefixFailsClosed(t *testing.T) {
+	denyCases := []struct {
+		tool, command string
+	}{
+		{"Bash", `gh $FLAGS repo delete o/r --yes`},
+		{"PowerShell", `gh $FLAGS repo delete o/r --yes`},
+		{"Bash", `gh "$CMD" delete o/r --yes`},
+		{"Bash", `gh --help $FLAGS repo delete o/r --yes`},
+		{"Bash", `gh -R o/r $FLAGS repo delete o/r --yes`},
+		{"Bash", `gh repo $FLAGS delete o/r --yes`},
+		{"Bash", `gh repo "$ACTION" o/r --yes`},
+		{"Bash", `gh repo --help=false $FLAGS delete o/r --yes`},
+		{"Bash", `gh pr $SUBCMD`},
+		{"Bash", `gh stack $SUBCMD`},
+		{"Bash", `gh -$FLAGS`},
+	}
+	for _, tc := range denyCases {
+		t.Run("deny/"+tc.tool+"/"+tc.command, func(t *testing.T) {
+			out, _, _ := runGo(t, tableCase{
+				tool:     tc.tool,
+				command:  tc.command,
+				settings: settingstest.Policy(settings.Keys...).Source(),
+			})
+			if out.Kind() != "deny" {
+				t.Fatalf("%s %q: kind = %q, want deny (%s)", tc.tool, tc.command, out.Kind(), out.Payload())
+			}
+			if !strings.HasPrefix(out.Payload(), "1 blocking threat(s) detected: command_parse_limit - ") {
+				t.Fatalf("%s %q: payload %q, want exactly one command_parse_limit threat", tc.tool, tc.command, out.Payload())
+			}
+			if strings.Contains(out.Payload(), "Setting:") {
+				t.Fatalf("%s %q: fixed safety parse-limit rule must not carry a Setting note: %q", tc.tool, tc.command, out.Payload())
+			}
+		})
+	}
+
+	passCases := []string{
+		`gh api "repos/$full/branches"`,
+		`gh --hostname "$gh_host" api "repos/$full/branches"`,
+		`gh -R "$REPO" status`,
+		`gh -R "$REPO" repo view`,
+		`gh repo view "$REPO"`,
+		`gh pr view "$PR"`,
+		`gh --help -R "$REPO"`,
+	}
+	for _, command := range passCases {
+		t.Run("pass/"+command, func(t *testing.T) {
+			assertGhOutcome(t, "Bash", command, "pass", "")
+		})
+	}
+}
+
+// TestGhPublicationInterspersedFlagsAndQuotedHelpNegation verifies that
+// publication verbs still gate across interspersed flags and defeat a global
+// --help when a later help negation is quoted or dynamic, while keeping
+// standalone help and draft-safe exemptions intact.
+func TestGhPublicationInterspersedFlagsAndQuotedHelpNegation(t *testing.T) {
+	for _, c := range []struct{ command, want string }{
+		{`gh --help pr ` + `create --help="false"`, "deny"},
+		{`gh --help pr ` + `create "--help=false"`, "deny"},
+		{`gh --help pr ` + `create '-h=false'`, "deny"},
+		{`gh --help pr ` + `create --help="$X"`, "deny"},
+		{`gh --help stack ` + `submit --help="false"`, "deny"},
+		{`gh --help stack ` + `submit "--help=false"`, "deny"},
+		{`gh --help stack ` + `link --open --help="false"`, "deny"},
+		{`gh --help stack ` + `link --open '-h=false'`, "deny"},
+		{`gh --help pr ` + `ready 1 --help="false"`, "deny"},
+		{`gh -R o/r pr ` + `ready 1 "--help"`, "deny"},
+		{`gh pr --help=false ` + `create --title live`, "deny"},
+		{`gh pr -R o/r ` + `create --title live`, "deny"},
+		{`gh pr -R o/r ` + `ready 42`, "deny"},
+		{`gh stack --help=false ` + `submit`, "deny"},
+		{`gh stack --help=false ` + `link --open`, "deny"},
+		{`gh --help pr ` + `create`, "pass"},
+		{`gh --help stack ` + `submit`, "pass"},
+		{`gh --help stack ` + `link --open`, "pass"},
+		{`gh --help pr ` + `create --draft --help="false"`, "pass"},
+		{`gh --help stack ` + `submit --auto --help="false"`, "pass"},
+		{`gh --help stack ` + `link --help="false"`, "pass"},
+		{`gh pr -R o/r ` + `create --draft`, "pass"},
+		{`gh pr -R o/r ` + `ready 42 --undo`, "pass"},
+	} {
+		t.Run(c.command, func(t *testing.T) {
+			category := ""
+			if c.want == "deny" {
+				category = "unsafe_publication"
+			}
+			assertGhOutcome(t, "Bash", c.command, c.want, category)
 		})
 	}
 }

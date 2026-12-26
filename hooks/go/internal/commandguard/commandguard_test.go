@@ -1041,6 +1041,8 @@ func TestGhRepoDeleteFallbackScanAndFixedSafety(t *testing.T) {
 		{"fallback_conflicting_short_long_help", `{"description":"gh repo delete -h --help=false"}`, "deny"},
 		{"fallback_conflicting_long_help", `{"description":"gh repo delete --help --help=false"}`, "deny"},
 		{"fallback_help_only", `{"description":"gh repo delete --help"}`, "pass"},
+		{"fallback_consumed_repo_conflict_help", `{"description":"gh repo delete --repo --help=false --help"}`, "pass"},
+		{"fallback_consumed_repo_help_only", `{"description":"gh repo delete --repo --help"}`, "deny"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, _, _ := runGo(t, tableCase{

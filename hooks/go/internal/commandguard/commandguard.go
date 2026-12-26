@@ -846,9 +846,6 @@ var (
 	// double-quote form skips escaped quotes.
 	ghStripDQ = regexp.MustCompile(`"([^"\\]|\\.)*"`)
 	ghStripSQ = regexp.MustCompile(`'[^']*'`)
-	// ghDoubleDashRe removes the positional region a bare `--` opens. It is
-	// anchored at the end, so only one match exists.
-	ghDoubleDashRe = regexp.MustCompile(`(^|[[:space:]])--([[:space:]].*)?$`)
 )
 
 // ghTruthyValues are the spellings pflag parses as true for a bool flag. The
@@ -875,9 +872,83 @@ func ghSegmentHasFlag(segment string, flag *regexp.Regexp) bool {
 	return flag.MatchString(stripped)
 }
 
+// ghEffectiveSegment returns the flag-bearing prefix of segment before any
+// unquoted, unconsumed `--`, omitting value-taking global options (--repo, -R,
+// --hostname, --config-dir) together with their consumed next token, and
+// stripping quoted spans. Both ghSegmentHasEffectiveFlag and the regex conflict
+// checks inspect this region so a consumed option value (such as
+// `--repo --help=false`) neither grants an exemption nor creates a conflict.
+func ghEffectiveSegment(segment string) string {
+	var kept []string
+	n := len(segment)
+	skipNext := false
+	for i := 0; i < n; {
+		for i < n && isASCIIWhitespace(segment[i]) {
+			i++
+		}
+		if i >= n {
+			break
+		}
+		start := i
+		inSQ, inDQ, quoted := false, false, false
+		for i < n {
+			c := segment[i]
+			if inSQ {
+				if c == '\'' {
+					inSQ = false
+				}
+				i++
+				continue
+			}
+			if inDQ {
+				if c == '\\' && i+1 < n {
+					i += 2
+					continue
+				}
+				if c == '"' {
+					inDQ = false
+				}
+				i++
+				continue
+			}
+			if isASCIIWhitespace(c) {
+				break
+			}
+			if c == '\'' {
+				inSQ = true
+				quoted = true
+			} else if c == '"' {
+				inDQ = true
+				quoted = true
+			}
+			i++
+		}
+		tok := segment[start:i]
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		if !quoted && tok == "--" {
+			break
+		}
+		if !quoted {
+			if recognized, consumesNext := consumesGhGlobalValue(tok); recognized && consumesNext {
+				skipNext = true
+				continue
+			}
+		}
+		kept = append(kept, tok)
+	}
+	joined := strings.Join(kept, " ")
+	return ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(joined, ""), "")
+}
+
+func isASCIIWhitespace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+}
+
 func ghSegmentHasEffectiveFlag(segment string, flag *regexp.Regexp) bool {
-	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
-	return ghSegmentHasFlag(parsed, flag)
+	return flag.MatchString(ghEffectiveSegment(segment))
 }
 
 // ghUndoValueRe captures the value of each --undo=<value> occurrence in a
@@ -917,9 +988,7 @@ func ghUndoTruthyValue(value string) bool {
 // exemption from firing on that command, per the rule that conflicting safety
 // flags do not grant exceptions (hooks/REFERENCE.md, Command-guardian overview).
 func ghSegmentHasConflictingUndo(segment string) bool {
-	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
-	stripped := ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(parsed, ""), "")
-	for _, m := range ghUndoValueRe.FindAllStringSubmatch(stripped, -1) {
+	for _, m := range ghUndoValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
 		if !ghUndoTruthyValue(m[2]) {
 			return true
 		}
@@ -937,9 +1006,7 @@ var ghHelpValueRe = regexp.MustCompile(`(^|[[:space:]])(?:--help|-h)=([^[:space:
 // as a conflict keeps a help exemption from firing when conflicting help flags
 // appear in the same segment.
 func ghSegmentHasConflictingHelp(segment string) bool {
-	parsed := ghDoubleDashRe.ReplaceAllString(segment, "${1}")
-	stripped := ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(parsed, ""), "")
-	for _, m := range ghHelpValueRe.FindAllStringSubmatch(stripped, -1) {
+	for _, m := range ghHelpValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
 		if truthy, ok := ghBoolFromValue(m[2]); !ok || !truthy {
 			return true
 		}
@@ -1225,24 +1292,25 @@ func observeGhBooleanFlag(state *booleanFlagState, token, name string) bool {
 }
 
 // observeGhHelpWord observes --help and -h on one gh argument word. Granting
-// trueSeen requires an unquoted literal word, while any literal =value
-// negation or invalid value (even when quoted) records falseSeen or invalidSeen
-// so quoted negations still defeat an earlier --help.
+// trueSeen requires an unquoted literal word, while any =value negation,
+// invalid value, or non-literal value (even when quoted) records falseSeen or
+// invalidSeen so quoted or dynamic negations still defeat an earlier --help.
 func observeGhHelpWord(state *booleanFlagState, word shellwords.Word) bool {
-	if !word.Literal {
-		return false
-	}
 	token := word.Text
 	if token == "--help" || token == "-h" {
-		if !word.Quoted {
+		if word.Literal && !word.Quoted {
 			state.trueSeen = true
 		}
-		return true
+		return word.Literal
 	}
 	for _, name := range []string{"--help", "-h"} {
 		prefix := name + "="
 		if !strings.HasPrefix(token, prefix) {
 			continue
+		}
+		if !word.Literal {
+			state.invalidSeen = true
+			return true
 		}
 		truthy, ok := ghBoolFromValue(strings.TrimPrefix(token, prefix))
 		switch {
@@ -1306,6 +1374,9 @@ var publicationClients = map[string]publicationCheck{
 func checkGhInvocationPublicationComplete(words []shellwords.Word, complete bool, report reportFunc) {
 	parsed := parseGhSubcommand(words[1:])
 	if !parsed.ok {
+		if parsed.unreadable {
+			report(ruleUninspectableInvocation, joinInvocation(words), ghUnreadableSubcommandSuggestion)
+		}
 		return
 	}
 	switch parsed.command {
@@ -1319,7 +1390,7 @@ func checkGhInvocationPublicationComplete(words []shellwords.Word, complete bool
 			if token == "--" {
 				break
 			}
-			if observeGhBooleanFlag(&help, token, "--help") || observeGhBooleanFlag(&help, token, "-h") {
+			if observeGhHelpWord(&help, parsed.args[i]) {
 				continue
 			}
 			observeGhBooleanFlag(&undo, token, "--undo")
@@ -1342,26 +1413,48 @@ type ghParsedSubcommand struct {
 	args             []shellwords.Word
 	globalHelp       booleanFlagState
 	globalNonLiteral bool
+	unreadable       bool
 	ok               bool
 }
 
+func isGhGatedGroup(cmd string) bool {
+	switch cmd {
+	case "repo", "pr", "stack":
+		return true
+	default:
+		return false
+	}
+}
+
 // parseGhSubcommand walks past gh's global flags to find the two-word
-// subcommand name and the words after it. globalHelp tracks --help/-h across
-// the global-flag prefix (granting trueSeen only on unquoted literals, while
-// recording any literal =false or invalid value even when quoted), and
-// globalNonLiteral records any non-literal token in the global-flag prefix or
-// its consumed option values.
+// subcommand name (skipping and inspecting flags interspersed between both
+// words) and the words after it. globalHelp tracks --help/-h across the
+// prefix and interspersed flags (granting trueSeen only on unquoted literals,
+// while recording any =false, invalid, or non-literal value even when quoted),
+// globalNonLiteral records any non-literal token seen before the subcommand's
+// args, and unreadable reports that a non-literal prefix or dynamic subcommand
+// word kept a potentially gated subcommand from being resolved.
 func parseGhSubcommand(words []shellwords.Word) ghParsedSubcommand {
 	var parsed ghParsedSubcommand
+	unknownNonLiteralFlag := false
+	cmd1 := ""
+	cmd1Idx := -1
 	for i := 0; i < len(words); i++ {
+		if isPosixCommentWord(words[i]) {
+			break
+		}
 		text := words[i].Text
 		if text == "--" {
-			return ghParsedSubcommand{globalHelp: parsed.globalHelp, globalNonLiteral: parsed.globalNonLiteral}
-		}
-		if !words[i].Literal {
-			parsed.globalNonLiteral = true
+			return ghParsedSubcommand{
+				globalHelp:       parsed.globalHelp,
+				globalNonLiteral: parsed.globalNonLiteral,
+				unreadable:       unknownNonLiteralFlag,
+			}
 		}
 		if recognized, consumesNext := consumesGhGlobalValue(text); recognized {
+			if !words[i].Literal {
+				parsed.globalNonLiteral = true
+			}
 			if consumesNext && i+1 < len(words) {
 				i++
 				if !words[i].Literal {
@@ -1370,17 +1463,77 @@ func parseGhSubcommand(words []shellwords.Word) ghParsedSubcommand {
 			}
 			continue
 		}
+		if !words[i].Literal {
+			parsed.globalNonLiteral = true
+		}
 		observeGhHelpWord(&parsed.globalHelp, words[i])
 		if strings.HasPrefix(text, "-") {
+			if !words[i].Literal {
+				unknownNonLiteralFlag = true
+			}
 			continue
 		}
-		if i+1 >= len(words) || !words[i].Literal || !words[i+1].Literal {
-			return ghParsedSubcommand{globalHelp: parsed.globalHelp, globalNonLiteral: parsed.globalNonLiteral}
+		if !words[i].Literal {
+			parsed.unreadable = true
+			return parsed
 		}
-		parsed.command = strings.ToLower(text + " " + words[i+1].Text)
-		parsed.args = words[i+2:]
+		cmd1 = strings.ToLower(text)
+		cmd1Idx = i
+		break
+	}
+	if cmd1Idx < 0 {
+		parsed.unreadable = unknownNonLiteralFlag
+		return parsed
+	}
+
+	unknownNonLiteralInterspersed := false
+	for j := cmd1Idx + 1; j < len(words); j++ {
+		if isPosixCommentWord(words[j]) {
+			break
+		}
+		text := words[j].Text
+		if text == "--" {
+			return ghParsedSubcommand{
+				globalHelp:       parsed.globalHelp,
+				globalNonLiteral: parsed.globalNonLiteral,
+				unreadable:       isGhGatedGroup(cmd1) && unknownNonLiteralInterspersed,
+			}
+		}
+		if recognized, consumesNext := consumesGhGlobalValue(text); recognized {
+			if !words[j].Literal {
+				parsed.globalNonLiteral = true
+			}
+			if consumesNext && j+1 < len(words) {
+				j++
+				if !words[j].Literal {
+					parsed.globalNonLiteral = true
+				}
+			}
+			continue
+		}
+		if !words[j].Literal {
+			parsed.globalNonLiteral = true
+		}
+		observeGhHelpWord(&parsed.globalHelp, words[j])
+		if strings.HasPrefix(text, "-") {
+			if !words[j].Literal {
+				unknownNonLiteralInterspersed = true
+			}
+			continue
+		}
+		if !words[j].Literal {
+			if isGhGatedGroup(cmd1) {
+				parsed.unreadable = true
+			}
+			return parsed
+		}
+		parsed.command = cmd1 + " " + strings.ToLower(text)
+		parsed.args = words[j+1:]
 		parsed.ok = true
 		return parsed
+	}
+	if isGhGatedGroup(cmd1) && unknownNonLiteralInterspersed {
+		parsed.unreadable = true
 	}
 	return parsed
 }

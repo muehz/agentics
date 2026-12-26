@@ -5,11 +5,12 @@ import "github.com/muehz/agentics/hooks/go/internal/shellwords"
 // The gh rule suggestions, shared by the regex rules in ghScanner.check and
 // their invocation-path counterparts, so both paths name the same remedy.
 const (
-	ghPrCreateSuggestion    = "Add --draft (or -d). If the user wants the pull request ready for review, tell them that agents cannot publish it as ready and ask them to mark it ready in the pull request UI or with 'gh pr ready'."
-	ghPrReadySuggestion     = "Do not mark the pull request ready for review. Tell the user that agents cannot publish it as ready and ask them to mark it ready in the pull request UI or with 'gh pr ready'."
-	ghStackSubmitSuggestion = "Add --auto without --open to create draft pull requests. If the user wants the pull requests ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
-	ghStackLinkSuggestion   = "Drop --open so the linked pull requests remain drafts. If the user wants them ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
-	ghRepoDeleteSuggestion  = "Do not delete the repository; deletion destroys its issues, pull requests, and history. Tell the user that agents cannot delete repositories and ask them to run 'gh repo delete' or use the repository settings UI if they still want to delete it."
+	ghPrCreateSuggestion             = "Add --draft (or -d). If the user wants the pull request ready for review, tell them that agents cannot publish it as ready and ask them to mark it ready in the pull request UI or with 'gh pr ready'."
+	ghPrReadySuggestion              = "Do not mark the pull request ready for review. Tell the user that agents cannot publish it as ready and ask them to mark it ready in the pull request UI or with 'gh pr ready'."
+	ghStackSubmitSuggestion          = "Add --auto without --open to create draft pull requests. If the user wants the pull requests ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
+	ghStackLinkSuggestion            = "Drop --open so the linked pull requests remain drafts. If the user wants them ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
+	ghRepoDeleteSuggestion           = "Do not delete the repository; deletion destroys its issues, pull requests, and history. Tell the user that agents cannot delete repositories and ask them to run 'gh repo delete' or use the repository settings UI if they still want to delete it."
+	ghUnreadableSubcommandSuggestion = "Use literal gh subcommand names without dynamic prefixes so the guard can inspect the invocation."
 )
 
 // checkGhVerbInvocation gates the parsed gh verbs (pr create, stack submit,
@@ -18,11 +19,12 @@ const (
 // the regex rules read the blanked command line, this path walks the parsed
 // words, and Run dedupes the two readings by the reported rule. This path
 // covers what the regex rules cannot see: a quoted executable, a global flag
-// before the subcommand, a .exe suffix, and non-literal arguments. For the
-// three publication verbs, quoted words are never read as flags, the stricter
-// reading the regex rules also take; for repo delete, quoted --help=/-h=
-// negations and consumed global-value flags are also tracked so quoted values
-// or consumed flags cannot grant a false help exemption.
+// before or between the subcommand words, a .exe suffix, and non-literal
+// arguments. Help is observed with observeGhHelpWord before skipping quoted
+// words on every gated verb so quoted or dynamic --help=/-h= negations still
+// defeat an earlier global --help; for repo delete, consumed global-value
+// flags and non-literal arguments are also tracked so consumed flags or
+// dynamic tokens cannot grant a false help exemption.
 func checkGhVerbInvocation(parsed ghParsedSubcommand, words []shellwords.Word, complete bool, report reportFunc) {
 	switch parsed.command {
 	case "pr create", "stack submit", "stack link", "repo delete":
@@ -67,11 +69,13 @@ func checkGhVerbInvocation(parsed ghParsedSubcommand, words []shellwords.Word, c
 		if isPosixCommentWord(arg) || token == "--" {
 			break
 		}
+		if observeGhHelpWord(&help, arg) {
+			continue
+		}
 		if arg.Quoted {
 			continue
 		}
 		switch {
-		case observeGhBooleanFlag(&help, token, "--help"), observeGhBooleanFlag(&help, token, "-h"):
 		case observeGhBooleanFlag(&draft, token, "--draft"):
 		case parsed.command == "pr create" && observeGhBooleanFlag(&draft, token, "-d"):
 		case observeGhBooleanFlag(&auto, token, "--auto"):
