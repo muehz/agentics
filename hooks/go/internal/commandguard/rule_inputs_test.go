@@ -389,7 +389,7 @@ func (f familyCall) families(report reportFunc) {
 	gh := f.gh
 	gh.check(report)
 	checkInvocationPublication(f.invocations, report)
-	checkMCP(f.fields.toolName, f.fields.call.Layers(), report)
+	checkMCP(f.fields.call, report)
 	checkDestructiveSQL(f.fields, f.invocations, report)
 	checkTransferCommands(f.invocations, report)
 	scanThreatPatternBank(f.texts, f.fields.commandPresent, protectedDeletionComplete, report)

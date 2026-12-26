@@ -177,6 +177,19 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		return contract.Pass()
 	}
 
+	// Recognized GitHub MCP tools carry structured arguments rather than a
+	// shell command line. Run only the typed MCP gates and return before
+	// shell inspection, SQL checks, and threat-bank scans so prose or a
+	// lifted command key never trips command rules.
+	if isRecognizedGitHubMCPCall(fields.toolName) {
+		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+		checkMCP(fields.call, reporting.report)
+		if len(reporting.threats) == 0 {
+			return contract.Pass()
+		}
+		return reporting.outcome(nil)
+	}
+
 	// A bash or sh script call is expanded into the script's own commands, so
 	// every rule below judges what the script runs, not the call that names it.
 	ctx := req.ExecutionContext()
@@ -255,12 +268,6 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	gh := ghScanner{toolName: fields.toolName, src: rd.gh}
 	checkGhPublicationWithCache(&gh, invocations, &cache, report)
 
-	// The same publication and destructive policy on the other transport. The
-	// gh rules read a command line, so without this a GitHub MCP tool would
-	// reach the generic bank alone and every publication gate would be one
-	// tool call away from a bypass. It runs before the generic bank so a typed
-	// MCP match names the deny reason ahead of any text match on the payload.
-	checkMCP(fields.toolName, fields.call.Layers(), report)
 	checkDestructiveSQLWithCache(fields, invocations, &cache, report)
 	if transfer.rule.id != "" {
 		report(transfer.rule, transfer.match, transfer.suggestion)
