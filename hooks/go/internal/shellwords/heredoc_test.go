@@ -138,6 +138,20 @@ func TestHeredocExtents(t *testing.T) {
 			complete: true, reliable: true, boundaryProvable: true,
 		},
 		{
+			name: "single-quoted slash delimiter", text: "cat <<'//PATHSPECS'\nbody\n//PATHSPECS\n",
+			at: 4, doc: heredoc{delimiter: "//PATHSPECS", quoted: true}, end: 19, opReliable: true,
+			extents:  []heredocExtent{{delimiter: "//PATHSPECS", quoted: true, bodyStart: 20, bodyEnd: 37, terminated: true}},
+			complete: true, reliable: true, boundaryProvable: true,
+			strip: "cat <<'//PATHSPECS'\n",
+		},
+		{
+			name: "bare slash delimiter is odd", text: "cat <<EOF/\nbody\nEOF/\n",
+			at: 4, doc: heredoc{delimiter: "EOF/"}, end: 10, opOdd: true,
+			extents:  []heredocExtent{{delimiter: "EOF/", bodyStart: 11, bodyEnd: 21, terminated: true}},
+			complete: true, reliable: false, boundaryProvable: false, odd: 1,
+			strip: "cat <<EOF/\nbody\nEOF/\n",
+		},
+		{
 			name: "mixed quote and backslash", text: "cat <<'E'\\OF\nx\nEOF\n",
 			at: 4, doc: heredoc{delimiter: "EOF", quoted: true}, end: 12, opOdd: true,
 			extents:  []heredocExtent{{delimiter: "EOF", quoted: true, bodyStart: 13, bodyEnd: 19, terminated: true}},

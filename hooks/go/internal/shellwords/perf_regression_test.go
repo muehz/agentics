@@ -188,10 +188,11 @@ func TestCompoundWithDirectoryChangeMatchesReference(t *testing.T) {
 }
 
 func TestIsPlainDelimiterMatchesRegex(t *testing.T) {
-	re := regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+|'[A-Za-z0-9_.-]+'|"[A-Za-z0-9_.-]+"|\\[A-Za-z0-9_.-]+)$`)
+	re := regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+|'[A-Za-z0-9_./-]+'|"[A-Za-z0-9_.-]+"|\\[A-Za-z0-9_.-]+)$`)
 	cases := []string{
 		"", "EOF", "end_1", "a.b-c_0", "Z", "0", "-", ".", "_",
 		"EOF ", " EOF", "E\nOF", "E\tOF", "'EOF'", `"EOF"`, `\EOF`, `''`, `""`, `\`, `'EOF"`, `"EOF'`, `E\OF`, "$EOF",
+		"'//PATHSPECS'", "'EOF/1'", `"EOF/"`, `\EOF/`,
 		"EOF/", "EOF:", "café", "\xff",
 	}
 	for _, s := range cases {

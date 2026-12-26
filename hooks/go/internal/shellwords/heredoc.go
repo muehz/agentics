@@ -25,18 +25,21 @@ func (e heredocExtent) heredoc() heredoc {
 }
 
 // isPlainDelimiter matches the delimiter words whose end of body the lexer and bash agree on: a word of letters, digits
-// and _ . -, bare, in single or double quotes, or after one backslash. Inside double quotes bash keeps a backslash
-// that the lexer drops, the $ before a quoted word starts a quote to bash and is a letter to the lexer, and other
-// characters have meanings the lexer does not model.
+// and _ . -, bare, in single or double quotes, or after one backslash. Single-quoted delimiters also allow / because /
+// has no special meaning inside POSIX single quotes. Inside double quotes bash keeps a backslash that the lexer drops,
+// the $ before a quoted word starts a quote to bash and is a letter to the lexer, and other characters have meanings
+// the lexer does not model.
 func isPlainDelimiter(s string) bool {
 	if len(s) == 0 {
 		return false
 	}
+	allowSlash := false
 	switch s[0] {
 	case '\'', '"':
 		if len(s) < 3 || s[len(s)-1] != s[0] {
 			return false
 		}
+		allowSlash = s[0] == '\''
 		s = s[1 : len(s)-1]
 	case '\\':
 		if len(s) < 2 {
@@ -46,7 +49,7 @@ func isPlainDelimiter(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-') {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || (allowSlash && c == '/')) {
 			return false
 		}
 	}
