@@ -173,6 +173,7 @@ flowchart TD
 ## Divergences
 
 - **2026-12-26, execute S3 stage-1, task-8 files** — added `hooks/go/internal/secretsguard/secretsguard_test.go`, which the packet did not name. Reason: `TestSecretsGrammarRows` (`secretsguard_test.go:938,949-950`) directly references `helmSecretGrammar`, `helmSecretOptionRows`, `kubectlSecretGrammar`, and `kubectlSecretOptionRows`, which `task-8` deletes when migrating to `internal/argv`.
+- **2026-12-26, execute S3 wave 2, task-7 files** — added `hooks/go/cmd/hook/hardening_test.go` (commit `e6e79b65`), which the packet did not name. Reason: `testTask14Releaseguard` (`hardening_test.go:335`) carried a legacy pre-#37 pin asserting space-separated `helm upgrade app ./chart --dry-run client --hide-secret=true` passed across all four surfaces; moved it to `mutatingButUnsafePreview` and pinned attached `--dry-run=client --hide-secret=true` in `safe`.
 
 ## Documentation impact
 
