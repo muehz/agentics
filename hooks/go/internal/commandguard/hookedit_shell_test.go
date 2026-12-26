@@ -66,6 +66,7 @@ func TestShellCommandsThatBypassTheGitHooksAreDenied(t *testing.T) {
 		{"PowerShell", `Move-Item -Unknown x .husky/pre-commit`},
 		{"PowerShell", `Clear-Content -Unknown .husky/pre-commit`},
 		{"PowerShell", `Clear-Content .husky/pre-commit -WhatIf`},
+		{"PowerShell", `Clear-Content -Path notes,.husky/pre-commit`},
 	} {
 		t.Run(c.tool+" "+c.command, func(t *testing.T) {
 			got, _, _ := runGo(t, tableCase{tool: c.tool, command: c.command, settings: source})
@@ -88,6 +89,7 @@ func TestShellHookEditsThatAnotherRuleLeadsStillRecordTheHookThreat(t *testing.T
 		{"PowerShell", `Remove-Item -re .husky\pre-commit`},
 		{"PowerShell", `Remove-Item -WhatIf .husky/pre-commit`},
 		{"PowerShell", `Remove-Item -Unknown .husky/pre-commit`},
+		{"PowerShell", `Remove-Item notes,.husky/pre-commit`},
 	} {
 		t.Run(c.tool+" "+c.command, func(t *testing.T) {
 			got, _, logRoot := runGo(t, tableCase{tool: c.tool, command: c.command})
@@ -155,6 +157,9 @@ func TestPowerShellHookMoveSources(t *testing.T) {
 		deny    bool
 	}{
 		{`Move-Item -LiteralPath /tmp/pre-commit .husky/ -Force`, false},
+		{`Move-Item 'notes,.husky/pre-commit' backup`, false},
+		{`Move-Item notes,$src .husky/pre-commit`, false},
+		{`Move-Item -Destination .husky/pre-commit -Path notes,other`, false},
 		{`Move-Item -Path /tmp/pre-commit .husky/pre-commit -Force`, false},
 		{`Move-Item .husky/ -LiteralPath /tmp/pre-commit`, false},
 		{`Move-Item -LiteralPath:/tmp/pre-commit .husky/`, false},
@@ -167,6 +172,10 @@ func TestPowerShellHookMoveSources(t *testing.T) {
 		{`move -LiteralPath /tmp/pre-commit .husky/`, false},
 		{`mv -LiteralPath /tmp/pre-commit .husky/`, false},
 		{`Move-Item -LiteralPath .husky/pre-commit /tmp/pre-commit -Force`, true},
+		{`Move-Item notes,.husky/pre-commit backup`, true},
+		{`Move-Item -LiteralPath 'notes','.husky/pre-commit' -Destination backup`, true},
+		{`Move-Item -Destination backup -Path $src,.husky/pre-commit -WhatIf`, true},
+		{`Move-Item -Unknown notes,.husky/pre-commit backup`, true},
 		{`Move-Item /tmp/pre-commit -LiteralPath .husky/pre-commit`, true},
 		{`Move-Item -Path:.husky/pre-commit /tmp/pre-commit`, true},
 		{`Move-Item -LiteralPath .husky/pre-commit -Destination /tmp/pre-commit`, true},

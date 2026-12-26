@@ -1351,6 +1351,15 @@ func bindPSOutput(exe string, args []Word) PSProviderBinding {
 	return BindPSProviderOptions(exe, args)
 }
 
+// PSPathElements returns the visible elements of PowerShell path arguments,
+// preserving quoted commas and literal siblings of dynamic elements. Bind
+// argument slots before expanding lists. The result can be partial and cannot
+// establish that every deletion operand is a literal scalar.
+func PSPathElements(words []Word) []Word {
+	targets, _ := psTargetElements(context.Background(), words)
+	return targets
+}
+
 // A list is a single parser word. Re-read its elements before comparing paths so a literal
 // comma in a quoted filename cannot be confused with two path operands.
 func psTargetElements(ctx context.Context, words []Word) (targets []Word, resolved bool) {

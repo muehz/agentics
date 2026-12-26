@@ -4,6 +4,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
@@ -63,9 +64,9 @@ func isSettingsDirectory(p0 string) bool {
 
 // namesHooksFile reports whether any source is a file called hooks.json, the
 // only name that becomes a settings file when it is copied into .agentics.
-func namesHooksFile(sources []string) bool {
+func namesHooksFile(sources []shellwords.Word) bool {
 	for _, source := range sources {
-		if path.Base(cleanSettingsPath(source)) == "hooks.json" {
+		if source.Literal && path.Base(cleanSettingsPath(source.Text)) == "hooks.json" {
 			return true
 		}
 	}
@@ -74,7 +75,7 @@ func namesHooksFile(sources []string) bool {
 
 // writesIntoSettingsDirectory reports whether copying or moving sources into
 // destination creates a settings file.
-func writesIntoSettingsDirectory(destination string, sources []string) bool {
+func writesIntoSettingsDirectory(destination string, sources []shellwords.Word) bool {
 	return isSettingsDirectory(destination) && namesHooksFile(sources)
 }
 
@@ -106,30 +107,28 @@ func settingsEditMCPTarget(ops []toolcall.GitHubMCPFileOp) (string, bool) {
 	return "", false
 }
 
-// How the operands of a shell command that writes a file name its targets.
+// Some PowerShell aliases name unrelated programs outside PowerShell.
 const (
-	operandsNone = iota
-	operandsAny  // every operand is changed: tee, rm, mv, Remove-Item, and the like
-	operandsLast // only the last operand is written: cp, install, ln
-	operandsPath // a PowerShell cmdlet: its path parameters and first positional word, never its content
-	operandsSed  // every operand, but only with -i or --in-place
+	notFileWriter = iota
+	fileWriter
+	providerOnly
 )
 
 // settingsWriteVerbs is the closed list of commands checkSettingsFileWrites
 // understands, keyed by lower-case executable name. PowerShell aliases are
 // listed beside the cmdlets they stand for.
 var settingsWriteVerbs = map[string]int{
-	"tee": operandsAny, "rm": operandsAny, "del": operandsAny, "erase": operandsAny,
-	"unlink": operandsAny, "truncate": operandsAny, "shred": operandsAny, "mv": operandsAny,
-	"move": operandsAny, "move-item": operandsAny, "mi": operandsAny,
-	"remove-item": operandsAny, "ri": operandsAny,
-	"set-content": operandsPath, "sc": operandsPath, "add-content": operandsPath, "ac": operandsPath,
-	"clear-content": operandsPath, "clc": operandsPath, "out-file": operandsPath,
-	"rename-item": operandsAny, "rni": operandsAny, "ren": operandsAny,
-	"new-item": operandsPath, "ni": operandsPath,
-	"cp": operandsLast, "copy": operandsLast, "copy-item": operandsLast, "cpi": operandsLast,
-	"install": operandsLast, "ln": operandsLast,
-	"sed": operandsSed,
+	"tee": fileWriter, "rm": fileWriter, "del": fileWriter, "erase": fileWriter,
+	"unlink": fileWriter, "truncate": fileWriter, "shred": fileWriter, "mv": fileWriter,
+	"move": fileWriter, "move-item": fileWriter, "mi": fileWriter,
+	"remove-item": fileWriter, "ri": fileWriter,
+	"set-content": providerOnly, "sc": providerOnly, "add-content": providerOnly, "ac": providerOnly,
+	"clear-content": providerOnly, "clc": providerOnly, "out-file": providerOnly,
+	"rename-item": fileWriter, "rni": fileWriter, "ren": fileWriter,
+	"new-item": providerOnly, "ni": providerOnly,
+	"cp": fileWriter, "copy": fileWriter, "copy-item": fileWriter, "cpi": fileWriter,
+	"install": fileWriter, "ln": fileWriter,
+	"sed": fileWriter,
 }
 
 // settingsDirectoryVerbs copy, link, or move their sources into a destination
@@ -139,19 +138,14 @@ var settingsDirectoryVerbs = map[string]bool{
 	"mv": true, "move": true, "move-item": true, "mi": true,
 }
 
-// booleanCopyFlags are the value-free short options of cp, mv, install, and ln
-// on GNU and BSD systems, the only letters that may precede -t in a cluster such
-// as -vt or -Rt. The value-taking letters (S, t, g, m, o) are deliberately absent.
-const booleanCopyFlags = "abcCdDfFHiLlnNPpRrsTuvXxZ"
-
 // powershellCopyVerbs take -Path and -Destination in PowerShell, where cp and
 // copy are aliases of Copy-Item.
 var powershellCopyVerbs = map[string]bool{"copy-item": true, "cpi": true, "copy": true, "cp": true}
 
 // checkSettingsFileWrites reports the first command that writes a settings file
-// through a redirect or one of the commands in settingsWriteVerbs. A word that
-// is not a literal cannot be read, so it is not judged. The redirects of an
-// expanded script call are judged on the call as well as on its commands,
+// through a redirect or one of the commands in settingsWriteVerbs. Dynamic
+// words retain their operand slots. The redirects of an expanded script call
+// are judged on the call as well as on its commands,
 // because a script that runs no command leaves no invocation to carry them
 // while the shell still opens, and may truncate, the target.
 func checkSettingsFileWrites(invocations []shellwords.Invocation, scriptCalls []shellwords.ScriptCall, report reportFunc) {
@@ -206,221 +200,167 @@ func settingsShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (s
 	} else {
 		name = strings.ToLower(shellwords.ExecutableName(inv.Words[0].Text))
 	}
-	verb := settingsWriteVerbs[name]
-	if verb == operandsNone {
+	if settingsWriteVerbs[name] == notFileWriter {
 		return "", false
 	}
-	powershell := inv.Dialect == shellwords.PowerShell
-	// A PowerShell dry run changes nothing.
-	if powershell && hasWhatIf(inv.Words[1:]) {
+	edit := cache.fileEdit(idx, name, inv)
+	if edit.preview {
 		return "", false
 	}
-	if powershell && powershellCopyVerbs[name] {
-		return powershellCopyTarget(inv.Words[1:])
+	if target, ok := firstProtectedPath(edit.targets, isSettingsPath); ok {
+		return target, true
 	}
-	if verb == operandsPath {
-		// These words are PowerShell cmdlets and aliases. Elsewhere the same
-		// name is another program (sc is the Windows service controller), whose
-		// first operand is not a file it writes.
-		if !powershell {
-			return "", false
-		}
-		for _, operand := range powershellPathOperands(inv.Words[1:]) {
-			if isSettingsPath(operand) {
-				return operand, true
-			}
-		}
-		return "", false
-	}
-	inPlace := false
-	var operands []string
-	directoryVerb := settingsDirectoryVerbs[name]
-	targetDirectory, hasTargetDirectory := "", false
-	words := inv.Words[1:]
-	for i := 0; i < len(words); i++ {
-		word := words[i]
-		if !word.Literal {
-			continue
-		}
-		text := word.Text
-		if strings.HasPrefix(text, "-") && text != "-" {
-			if verb == operandsSed && (text == "--in-place" || strings.HasPrefix(text, "--in-place=") ||
-				(!strings.HasPrefix(text, "--") && strings.Contains(text, "i"))) {
-				inPlace = true
-			}
-			if directoryVerb && !powershell {
-				// -t DIR, -tDIR, --target-directory DIR, and --target-directory=DIR
-				// name the destination directory and leave every operand a source.
-				if value, ok := strings.CutPrefix(text, "--target-directory="); ok {
-					targetDirectory, hasTargetDirectory = value, true
-				} else if text == "--target-directory" && i+1 < len(words) && words[i+1].Literal {
-					i++
-					targetDirectory, hasTargetDirectory = words[i].Text, true
-				} else if !strings.HasPrefix(text, "--") {
-					// Only a cluster of boolean flags before the t makes it -t; any
-					// other letter before it may take a value (-S.txt, -gstaff) that
-					// merely contains a t.
-					if flags, rest, found := strings.Cut(text[1:], "t"); found && strings.Trim(flags, booleanCopyFlags) == "" {
-						if rest != "" {
-							targetDirectory, hasTargetDirectory = rest, true
-						} else if i+1 < len(words) && words[i+1].Literal {
-							i++
-							targetDirectory, hasTargetDirectory = words[i].Text, true
-						}
-					}
-				}
-			}
-			// PowerShell binds a value to its parameter with a colon.
-			if _, value, found := strings.Cut(text, ":"); found && powershell {
-				operands = append(operands, value)
-			}
-			continue
-		}
-		operands = append(operands, text)
-	}
-	if directoryVerb {
-		if hasTargetDirectory {
-			if writesIntoSettingsDirectory(targetDirectory, operands) {
-				return targetDirectory, true
-			}
-		} else if n := len(operands); n > 1 && writesIntoSettingsDirectory(operands[n-1], operands[:n-1]) {
-			return operands[n-1], true
+	if edit.unknown && settingsDirectoryVerbs[name] && namesHooksFile(edit.targets) {
+		if target, ok := firstProtectedPath(edit.targets, isSettingsDirectory); ok {
+			return target, true
 		}
 	}
-	switch verb {
-	case operandsSed:
-		if !inPlace {
-			return "", false
-		}
-		fallthrough
-	case operandsAny:
-		for _, operand := range operands {
-			if isSettingsPath(operand) {
-				return operand, true
-			}
-		}
-	case operandsLast:
-		// With a target directory every operand is a source, so the file is
-		// only read.
-		if n := len(operands); n > 0 && !hasTargetDirectory && isSettingsPath(operands[n-1]) {
-			return operands[n-1], true
+	if edit.dynamicDir && namesHooksFile(edit.sources) {
+		return ".agentics/hooks.json", true
+	}
+	dst := edit.destination
+	if dst.Literal && (isSettingsPath(dst.Text) || writesIntoSettingsDirectory(dst.Text, edit.sources)) {
+		return dst.Text, true
+	}
+	return "", false
+}
+
+// A move changes its sources as well as its destination. Keep the destination
+// separate because Git hook protection permits replacing an existing hook.
+type fileEdit struct {
+	targets, sources              []shellwords.Word
+	destination                   shellwords.Word
+	dynamicDir, unknown, preview  bool
+	recursive, force, literalPath bool
+}
+
+func firstProtectedPath(words []shellwords.Word, protected func(string) bool) (string, bool) {
+	for _, word := range words {
+		if word.Literal && protected(word.Text) {
+			return word.Text, true
 		}
 	}
 	return "", false
 }
 
-// powershellPathParameters bind a file path, and powershellSwitches take no
-// value. Any other parameter is assumed to consume the word after it.
-var (
-	powershellPathParameters = map[string]bool{"path": true, "literalpath": true, "filepath": true}
-	powershellSwitches       = map[string]bool{
-		"force": true, "nonewline": true, "whatif": true, "confirm": true,
-		"passthru": true, "append": true, "noclobber": true, "recurse": true, "container": true,
-	}
-)
-
-// hasWhatIf reports whether a PowerShell command carries the -WhatIf switch.
-func hasWhatIf(words []shellwords.Word) bool {
-	for _, word := range words {
-		// A quoted '-WhatIf' is a value, such as the argument of -Exclude.
-		if word.Literal && !word.Quoted && strings.EqualFold(word.Text, "-whatif") {
-			return true
+// When binding fails, any visible path could be a target, including a value
+// attached to an unrecognized option. No preview can be proven in this case.
+func ambiguousFileEdit(args []shellwords.Word) fileEdit {
+	targets := args[:len(args):len(args)]
+	for _, w := range args {
+		if !w.Literal || strings.IndexAny(w.Text, "-–—―") != 0 {
+			continue
+		}
+		if i := strings.IndexAny(w.Text, ":="); i >= 0 {
+			w.Text = w.Text[i+1:]
+			targets = append(targets, w)
 		}
 	}
-	return false
+	return fileEdit{targets: targets, unknown: true}
 }
 
-// powershellCopyTarget judges a Copy-Item style command. The destination is the
-// value of -Destination (or an unambiguous abbreviation of it) when given. Else
-// it is the first positional word when -Path or -LiteralPath is named, else the
-// second positional word. With a single positional word and no -Destination
-// there is none, because PowerShell copies to the current location. Everything
-// else is a source.
-func powershellCopyTarget(words []shellwords.Word) (string, bool) {
-	var positional, sources []string
-	destination, hasDestination, namedPath := "", false, false
-	for i := 0; i < len(words); i++ {
-		word := words[i]
-		if !word.Literal {
-			continue
+func bindFileEdit(name string, args []shellwords.Word, dialect shellwords.Dialect) fileEdit {
+	switch name {
+	case "sed":
+		s := argv.ReadSedDest(args)
+		if s.Unknown {
+			return ambiguousFileEdit(args)
 		}
-		text := word.Text
-		if !strings.HasPrefix(text, "-") || text == "-" {
-			positional = append(positional, text)
-			continue
+		if s.InPlace {
+			return fileEdit{targets: s.Files}
 		}
-		name, value, bound := strings.Cut(strings.TrimLeft(text, "-"), ":")
-		name = strings.ToLower(name)
-		if !bound && !powershellSwitches[name] && i+1 < len(words) {
-			i++
-			value, bound = words[i].Text, words[i].Literal
+		return fileEdit{}
+	case "tee":
+		if dialect == shellwords.PowerShell {
+			return bindProviderEdit("tee-object", args)
 		}
-		if !bound {
-			continue
+		t := argv.ReadTeeDest(args)
+		if t.Unknown {
+			return ambiguousFileEdit(args)
 		}
+		return fileEdit{targets: t.Operands}
+	case "unlink", "truncate", "shred", "install", "ln":
+		// External tools retain their POSIX syntax in PowerShell.
+	default:
+		if dialect == shellwords.PowerShell {
+			return bindProviderEdit(name, args)
+		}
+	}
+	if settingsWriteVerbs[name] == providerOnly {
+		// A PowerShell cmdlet alias such as sc can name another program in Bash.
+		return fileEdit{}
+	}
+	if settingsDirectoryVerbs[name] {
 		switch {
-		case len(name) >= 3 && strings.HasPrefix("destination", name):
-			destination, hasDestination = value, true
-		case name == "path" || name == "literalpath":
-			sources = append(sources, value)
-			namedPath = true
+		case hookMoveVerbs[name]:
+			name = "mv"
+		case powershellCopyVerbs[name]:
+			name = "cp"
 		}
+		c := argv.ReadCopyDest(name, args)
+		if c.Unknown {
+			edit := ambiguousFileEdit(args)
+			// The reader may still have identified an attached -tDIR.
+			if c.HasTargetDir {
+				edit.targets = append(edit.targets, c.TargetDir)
+				edit.sources, edit.dynamicDir = c.Sources, c.DynamicTargetDir
+			}
+			return edit
+		}
+		edit := fileEdit{sources: c.Sources, destination: c.Destination, dynamicDir: c.DynamicTargetDir}
+		if name == "mv" {
+			edit.targets = c.Sources
+		}
+		return edit
+	}
+	switch name {
+	case "rm", "unlink", "truncate", "shred":
+		r := argv.ReadRMDest(name, args)
+		if r.Unknown {
+			return ambiguousFileEdit(args)
+		}
+		return fileEdit{targets: r.Operands, recursive: r.Recursive, force: r.Force}
+	}
+	// CMD deletions and non-native spellings have no POSIX grammar.
+	return fileEdit{targets: args}
+}
+
+func bindProviderEdit(name string, args []shellwords.Word) fileEdit {
+	b := shellwords.BindPSProviderOptions(name, args)
+	if b.Unknown {
+		return ambiguousFileEdit(shellwords.PSPathElements(args))
+	}
+	edit := fileEdit{preview: b.WhatIf, recursive: b.Recurse, literalPath: b.LiteralPath}
+	var paths []shellwords.Word
+	if src, ok := b.Slot("path", 0); ok {
+		paths = []shellwords.Word{src}
 	}
 	switch {
-	case hasDestination:
-		sources = append(sources, positional...)
-	case namedPath && len(positional) > 0:
-		destination, hasDestination = positional[0], true
-		sources = append(sources, positional[1:]...)
-	case len(positional) > 1:
-		destination, hasDestination = positional[1], true
-		sources = append(sources, positional[0])
+	case hookMoveVerbs[name], powershellCopyVerbs[name]:
+		edit.destination, _ = b.Slot("destination", 1)
+		if _, named := b.Named["destination"]; named {
+			paths = providerPaths(b)
+		}
+		edit.sources = shellwords.PSPathElements(paths)
+		if hookMoveVerbs[name] {
+			edit.targets = edit.sources
+		}
+		return edit
+	case hookRemoveVerbs[name]:
+		paths = providerPaths(b)
+	case name == "rename-item" || name == "ren" || name == "rni":
+		edit.destination, _ = b.Slot("newname", 1)
 	}
-	if !hasDestination {
-		return "", false
-	}
-	if isSettingsPath(destination) || writesIntoSettingsDirectory(destination, sources) {
-		return destination, true
-	}
-	return "", false
+	edit.targets = shellwords.PSPathElements(paths)
+	return edit
 }
 
-// powershellPathOperands returns the words of a PowerShell write cmdlet that
-// name the file it writes: the value of -Path, -LiteralPath, or -FilePath, and
-// the first positional word. The content word, as in Set-Content notes.txt
-// ".agentics/hooks.json", is never a target.
-func powershellPathOperands(words []shellwords.Word) []string {
-	var paths []string
-	positional := false
-	for i := 0; i < len(words); i++ {
-		word := words[i]
-		if !word.Literal {
-			continue
-		}
-		text := word.Text
-		if !strings.HasPrefix(text, "-") || text == "-" {
-			if !positional {
-				positional = true
-				paths = append(paths, text)
-			}
-			continue
-		}
-		name, value, bound := strings.Cut(strings.TrimLeft(text, "-"), ":")
-		name = strings.ToLower(name)
-		switch {
-		case bound:
-			if powershellPathParameters[name] {
-				paths = append(paths, value)
-			}
-		case powershellSwitches[name]:
-		default:
-			if i+1 < len(words) {
-				if powershellPathParameters[name] && words[i+1].Literal {
-					paths = append(paths, words[i+1].Text)
-				}
-				i++
-			}
-		}
+// Commands with no positional content or destination slot can target every
+// positional path in addition to an explicitly named one.
+func providerPaths(b shellwords.PSProviderBinding) []shellwords.Word {
+	if _, named := b.Named["path"]; named || b.LiteralPath {
+		path, _ := b.Slot("path", 0)
+		return append([]shellwords.Word{path}, b.Positional...)
 	}
-	return paths
+	return b.Positional
 }
