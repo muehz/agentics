@@ -429,6 +429,7 @@ func ParseScripts(ctx context.Context, command string, dialect Dialect, opts Scr
 	p := newParser(ctx, dialect, opts)
 	p.parseCommand(command, dialect, nil, true, Start, -1, 0)
 	if opts.Reader != nil {
+		p.markTypedOpacity(command)
 		p.checkScriptWrites()
 	}
 	if len(p.result.Invocations) == 0 {

@@ -702,7 +702,7 @@ var (
 	offNames = map[string]bool{"allexport": true, "keyword": true, "posix": true, "physical": true}
 	onNames  = map[string]bool{"interactive-comments": true}
 	// shoptOn are the shopt options safe to turn on: glob and history behavior, error handling and the like. shoptOff
-	// adds the ones that are only safe to turn off: aliases, a DEBUG-trap mode, source through PATH, cd to a variable's
+	// adds the ones that are only safe to turn off: a DEBUG-trap mode, source through PATH, cd to a variable's
 	// value, and the interactive-only directory helpers.
 	shoptOn = map[string]bool{"nullglob": true, "extglob": true, "globstar": true, "dotglob": true, "nocaseglob": true, "nocasematch": true,
 		"failglob": true, "lastpipe": true, "inherit_errexit": true, "checkwinsize": true, "cmdhist": true, "histappend": true, "lithist": true,
@@ -712,7 +712,7 @@ var (
 		"checkjobs": true, "execfail": true, "localvar_inherit": true, "localvar_unset": true, "noexpand_translation": true,
 		"varredir_close": true, "patsub_replacement": true, "assoc_expand_once": true, "array_expand_once": true,
 		"bash_source_fullpath": true, "interactive_comments": true}
-	shoptOff = map[string]bool{"expand_aliases": true, "extdebug": true, "sourcepath": true, "cdable_vars": true, "autocd": true,
+	shoptOff = map[string]bool{"extdebug": true, "sourcepath": true, "cdable_vars": true, "autocd": true,
 		"cdspell": true, "checkhash": true}
 )
 

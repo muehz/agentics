@@ -192,6 +192,28 @@ const (
 	mapfileValues = "dnOsuCc"
 )
 
+// dynamicBuiltin recognizes the builtins that run other commands or change command
+// lookup. An expand_aliases operand is opaque even on a query or unset operation.
+func dynamicBuiltin(exe string, args []Word) construct {
+	switch exe {
+	case "alias":
+		return constructAlias
+	case "shopt":
+		for _, w := range args {
+			if w.Text == "expand_aliases" {
+				return constructAlias
+			}
+		}
+	case "coproc":
+		return constructCoproc
+	case "mapfile", "readarray":
+		if scan := scanOptionsWithSpec(args, mapfileOptSpec, ""); strings.ContainsRune(scan.seen, 'C') {
+			return constructEval
+		}
+	}
+	return constructNone
+}
+
 // pinnedConstruct names the construct on inv that assigns a pinned name or IFS, rebinds a command name, defines an
 // alias, or runs a string as a command, or constructNone when there is none. resets are the environment resets that belong to
 // the invocation's own script.
@@ -277,16 +299,8 @@ func pinnedConstruct(inv *Invocation, resets []EnvironmentReset) construct {
 		}
 	case "enable":
 		return constructPinnedAssignment
-	case "alias":
-		return constructAlias
-	case "shopt":
-		for _, w := range args {
-			if w.Text == "expand_aliases" {
-				return constructAlias
-			}
-		}
-	case "coproc":
-		return constructCoproc
+	case "alias", "shopt", "coproc":
+		return dynamicBuiltin(exe, args)
 	case "printf":
 		if len(args) > 0 && strings.HasPrefix(args[0].Text, "-v") {
 			target := Word{Text: args[0].Text[2:], Literal: args[0].Literal}

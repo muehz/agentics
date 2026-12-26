@@ -1,6 +1,7 @@
 package shellwords
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/argv"
@@ -11,6 +12,94 @@ import (
 func isShellExe(exe string) bool {
 	shell := argv.Lookup(exe).Shell
 	return shell == argv.PosixShell || shell == argv.OtherShell
+}
+
+func busyboxShell(applet string) bool {
+	switch asciiLower(applet) {
+	case "sh", "ash", "bash", "dash", "ksh", "zsh":
+		return true
+	}
+	return false
+}
+
+func unsupportedShell(exe string, args []Word) bool {
+	return argv.Lookup(exe).Shell == argv.OtherShell || exe == "busybox" && len(args) > 0 && busyboxShell(args[0].Text)
+}
+
+func cmdRunsCommand(args []Word) bool {
+	for _, w := range args {
+		if strings.HasPrefix(w.Text, "/c") || strings.HasPrefix(w.Text, "/C") {
+			return true
+		}
+	}
+	return false
+}
+
+// Mark typed builtins after parsing the whole command: an EXIT handler observes
+// assignments made after its registration, including writes by other builtins.
+func (p *parser) markTypedOpacity(command string) {
+	checkedTrap := false
+	for i := range p.result.Invocations {
+		inv := &p.result.Invocations[i]
+		if inv.Script != nil || inv.Dialect != POSIX || !inv.Inspectable {
+			continue
+		}
+		words := stripBuiltin(inv.Words)
+		if len(words) == 0 || !words[0].Literal {
+			continue
+		}
+		exe := strings.ToLower(ExecutableName(words[0].Text))
+		rule := dynamicBuiltin(exe, words[1:])
+		if exe == "trap" {
+			if checkedTrap || !p.tempFileCleanup(command, i) {
+				rule = constructTrap
+			}
+			checkedTrap = true
+		}
+		if rule != constructNone {
+			inv.Inspectable = false
+			inv.Reason = opaqueRefusal(rule, nil)
+		}
+	}
+}
+
+var cleanupTrap = regexp.MustCompile(`^trap 'rm -f -- "\$([A-Za-z_]\w*)"' EXIT$`)
+
+// tempFileCleanup admits only a top-level trap for the single bare assignment
+// NAME=$(mktemp), with an optional exit on failure. The raw spelling preserves
+// the two levels of quoting needed to expand the path once, at exit.
+func (p *parser) tempFileCleanup(command string, index int) bool {
+	inv := p.result.Invocations[index]
+	if p.dialect != POSIX || p.typedFunction || len(inv.Wrappers) != 0 || inv.Parent >= 0 || inv.PipelineInput || inv.PipelineOutput {
+		return false
+	}
+	raw := strings.TrimSpace(inv.Raw)
+	match := cleanupTrap.FindStringSubmatch(raw)
+	if match == nil || dynamicName(match[1]) {
+		return false
+	}
+	name := match[1]
+	assignment := name + "=$(mktemp)"
+	found := false
+	for i, b := range p.result.BareAssignments {
+		if assignmentName(b) != name {
+			continue
+		}
+		if found || p.isBareClaimed(i) || p.bareAt[i] >= index || !b.Substituted || b.Raw != assignment {
+			return false
+		}
+		found = true
+	}
+	if !found || p.writtenNames(0, command)[name] {
+		return false
+	}
+	for line := range strings.SplitSeq(command, "\n") {
+		line = strings.TrimSpace(line)
+		if line == assignment || line == assignment+" || exit 1" || line == assignment+"; "+raw {
+			return true
+		}
+	}
+	return false
 }
 
 // isScriptCallExe reports whether exe starts a script-call form, whose refusals carry a named script- reason.
@@ -56,7 +145,7 @@ func scriptConstruct(inv *Invocation) construct {
 		return constructTrap
 	case exe == "source" || exe == ".":
 		return constructSource
-	case argv.Lookup(exe).Shell == argv.OtherShell:
+	case unsupportedShell(exe, words[1:]):
 		return constructOtherShell
 	}
 	return constructNone
