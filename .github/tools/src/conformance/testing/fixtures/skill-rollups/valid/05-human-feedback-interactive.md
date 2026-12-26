@@ -1,16 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 4 fixed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 4 fixed</summary>
-<dl><dd>
+**Addressed findings** · 4 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -20,9 +18,6 @@
 | [Add boundary test](https://example.invalid/r/4)<br><sub>`api/c_test.go:15`</sub> | Human Feedback | Minor | Fixed · `44444444` |
 
 <sub>4 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 2 completed</summary>

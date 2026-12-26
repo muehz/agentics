@@ -1,16 +1,14 @@
 want: no execution key line directly after the rollup marker
 <!-- agentics:triage:rollup -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 3 fixed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 3 fixed</summary>
-<dl><dd>
+**Addressed findings** · 3 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -19,9 +17,6 @@ want: no execution key line directly after the rollup marker
 | [Backoff test](https://example.invalid/r/3)<br><sub>`src/token.test.ts:19`</sub> | Copilot Review | Minor | Fixed · `9c1d2e3f` |
 
 <sub>3 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
