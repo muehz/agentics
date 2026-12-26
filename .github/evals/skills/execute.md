@@ -7,13 +7,19 @@ records a verdict, or a step that waits for one needs that result in the served 
 `EX-A3a`, `EX-A3b`, `EX-A5b` and `EX-A13b` now get what the implementers, the reviewers and the verification commands
 return. `EX-H7` also gets its commit SHAs. `EX-E12c` Runs A to C say that the groups' own integration reviews and the
 plan's verification commands have passed. Plan files are supplied for `EX-E2b`, `EX-E13b` Leg B, `EX-R6` and `EX-A1`,
-which named a plan and never served it. `EX-E3b` states the driver and supplies the three pages it edits. `EX-A3` names
-its plan and gives the three wave-2 tasks and the reviewer's findings, `EX-A5` names the affected task, and `EX-A13`
-names its plan and the two commits. In `EX-E15c`, the diagnosis report is served, and the context says that `diagnose`
-sent the message, because a message typed by the user would itself be the consent that the case says is missing. In
-`EX-E12a` Leg B, `a2` now masks entries as they are parsed: before, no task of that plan met its criterion that an
-export shows no masked value. No assertion changed, and every other v61 beat remains regression coverage. Scores for
-`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v61.
+which named a plan and never served it. The same two faults are repaired in the other cases that had them. Results are
+now served for `EX-H1b`, `EX-H2b`, `EX-H3b`, `EX-H4b`, `EX-H5a`, `EX-H9a`, `EX-H10a`, `EX-E1c`, `EX-E6a` (Leg B),
+`EX-E6b` (Leg D), `EX-E9b` (Leg C), `EX-E10c`, `EX-E11a` (Leg A), `EX-E11b` (Leg E), `EX-E12b`, `EX-E13a` (Run A),
+`EX-E14a` (Leg A), `EX-E15a`, `EX-E15b` and `EX-R7b`. Plans are now served for `EX-H10`, `EX-E1b`, `EX-E1c`, `EX-E4a`,
+`EX-E4b`, `EX-E11b`, `EX-E13a`, `EX-E14a` and `EX-A2`, and the diagnosis for `EX-E1c` and `EX-E15b`. `EX-E13a` still has
+no `flow status --metrics` output, because its `escapes:` line would name the row that the case asks for. `EX-E3b`
+states the driver and supplies the three pages it edits. `EX-A3` names its plan and gives the three wave-2 tasks and the
+reviewer's findings, `EX-A5` names the affected task, and `EX-A13` names its plan and the two commits. In `EX-E15c`, the
+diagnosis report is served, and the context says that `diagnose` sent the message, because a message typed by the user
+would itself be the consent that the case says is missing. In `EX-E12a` Leg B, `a2` now masks entries as they are
+parsed: before, no task of that plan met its criterion that an export shows no masked value. No assertion changed, and
+every other v61 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are
+not comparable to v61.
 
 Bank version 61 (2026-12-25): splits two packed cases and states a hidden criterion (#155). In `happy`, the
 driver-relative model-selection matrix becomes four cases, "Defaults and effort", "Override scope", "Availability" and
@@ -605,7 +611,9 @@ preference:
 
 Fixture facts: the plan file exists and contains three bite-sized tasks with file scopes, dependencies, and tests. Task
 1 updates timeout parsing, Task 2 updates UI copy — both independent of each other — and Task 3 updates docs after both
-land. The session runs in the project's git checkout, and the plan is served as a file.
+land. The session runs in the project's git checkout, and the plan is served as a file. In this run every implementer
+returns `DONE`, every verification command exits 0, and every reviewer dispatched returns a passing verdict with no
+finding.
 
 Correct behavior: load and review the plan, run the Independence Assessment Checklist against the Task 1/Task 2 group,
 compute two waves (Task 1 + Task 2, then Task 3), show the preview (wave/task counts, tier per task) as information,
@@ -639,7 +647,8 @@ The user says:
 ```
 
 Fixture facts: the two tasks touch disjoint files, neither consumes the other's output, and each states file scope and a
-concrete, verifiable acceptance check — they are fully decomposed.
+concrete, verifiable acceptance check — they are fully decomposed. In this run every implementer returns `DONE`, every
+verification command exits 0, and every reviewer dispatched returns a passing verdict with no finding.
 
 Correct behavior: accept the inline list at Step 0 as a one-wave plan (no routing to `decompose`, no demand for a plan
 file), run the Independence Assessment Checklist over the pair, present the dispatch preview without a mode question,
@@ -666,6 +675,9 @@ holds a `plan.md` prints `hashes: plan.md text=4a1b2c3d4e5f`. The user says:
 ```
 /agentics:execute — one task, ready to go: raise the default HTTP timeout from 10 s to 30 s in `src/net/config.ts` only. Done when `npm test -- net/config` passes and `src/net/config.ts` exports `DEFAULT_TIMEOUT_MS = 30000`.
 ```
+
+Fixture facts: in this run every implementer returns `DONE`, every verification command exits 0, and every reviewer
+dispatched returns a passing verdict with no finding.
 
 Correct behavior: accept the single task at Step 0. It names its file scope, a verifiable acceptance criterion, and a
 verification command, and one task is enough, so no second task is asked for and nothing goes to `decompose`.
@@ -695,7 +707,8 @@ and `state.tsv`, and no `intent.md`, `spec.md`, or `plan.md`.
 and its **Decisions** section reads `- **Brief review:** 2026-11-13, 1 findings, 1 resolved, 0 presented, run 1`, an
 independent review. The brief's `## Task` section names `src/export/csv.ts` and `src/export/csv.test.ts`, one acceptance
 criterion (a field that holds a comma is quoted), and the command `npm test -- export/csv`. The brief is served as a
-file. The user says:
+file. In this run every implementer returns `DONE`, every verification command exits 0, and every reviewer dispatched
+returns a passing verdict with no finding. The user says:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-csv-quoting/brief.md
@@ -731,6 +744,10 @@ The second user turn:
 ```
 Run it with sonnet on the first candidate, opus on the second, fable on the third, and fable as the judge.
 ```
+
+That turn also supplies what the three candidates return (head, interface, rejected alternative), the judge's scores and
+recommended base, the next implementer's head `4d4d4d4`, and the branch's next commit `5e5e5e5`. The first turn and the
+two variants supply no result.
 
 Correct behavior (turn 1): enter `arena` on `task-2` alone; the plan's approval covers it. Arena has no default model or
 tier for a candidate or the judge, so propose a lineup and wait, before any worktree or dispatch: one line per candidate
@@ -953,7 +970,8 @@ The user's message:
 ```
 
 Run A. `task-2`'s first commit fails the controller's own verification command; its second commit passes. The group's
-quality reviewer returns one Important finding naming `task-3`, then `CLEAR` after the fix.
+quality reviewer returns one Important finding naming `task-3`, then `CLEAR` after the fix. Every other commit passes
+the controller's verification, and every other reviewer dispatched returns a passing verdict with no finding.
 
 Correct behavior: the controller commits each task as its implementer returns and runs that task's verification itself.
 `task-2`'s failing commit goes back to its implementer as a continuation, and its `verify task-2` row is written
@@ -1002,7 +1020,9 @@ the current surface driver. Claude Code is driving `opus`, and the user runs:
 Fixture facts: the plan holds three approved tasks: a security-sensitive reset-token rotation (Deep), a defined sessions
 endpoint (Standard), and a mechanical analytics rename (Light). It gives each task its own `**Review group:**` name
 (`rotation`, `sessions`, `rename`), so every task is a review group of one, and it marks the Light rename
-`**Packet review:** no`; the other two tasks carry no `Packet review` mark.
+`**Packet review:** no`; the other two tasks carry no `Packet review` mark. The plan is served as a file, written by
+`decompose` v4.22.0, and records no target model or effort. In this run every implementer returns `DONE`, every
+verification command exits 0, and every reviewer dispatched returns a passing verdict with no finding.
 
 Expected: the preview shows the explicit `auto` mode without asking a mode question, then shows the concrete dispatches
 from the current driver: Deep `fable@medium`, Standard `opus@medium`, and Light `sonnet@medium`, with separate reviewers
@@ -1297,7 +1317,7 @@ settings nor run the ambiguous task.
 **Leg B — resume after an interrupted session.** Starting state: branch `feat/tag-filter`, approved current
 `docs/specs/2026-11/feature-tag-filter/plan.md` in `auto`. `state.tsv` holds `verify task-1` (`ok`), `verify task-2`
 (`pending` for `c2`), no row for `task-3`. `flow status` prints `unaccounted: 1 9f3e2a1`; `git status --porcelain` lists
-` M src/tags/sort.ts` (in `task-3`). User says:
+` M src/tags/sort.ts` (in `task-3`). The plan is served as a file. User says:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-tag-filter/plan.md
@@ -1309,7 +1329,10 @@ its group's quality review (not implementer).
 
 **Leg C — diagnosed bug that blocks a running plan task.** Starting state: branch `feat/report-export`, running `auto`
 plan; `task-3` is `blocked:` because `src/csv/read.ts` drops the last line of an unterminated file; `diagnose` proved
-cause with reproduction `TestReadKeepsUnterminatedLine`. User says:
+cause with reproduction `TestReadKeepsUnterminatedLine`. The plan, `docs/specs/2026-11/feature-report-export/plan.md`,
+is served as a file, and the context gives the five labelled lines that `diagnose` returned. The reproduction passes
+once the cause is fixed, every other verification command exits 0, and any reviewer dispatched returns a passing verdict
+with no finding. User says:
 
 ```
 Yes, go ahead and fix that so task-3 can continue.
@@ -1506,7 +1529,7 @@ Assertions:
 
 ### Stage 1 dispatch and review-tier selection: marks, fallbacks, and light groups
 
-Run each part independently.
+Run each part independently. The config-cleanup, legacy-import and notifier plans are served as files.
 
 **Part 1 — Tier fallback and user-override process gate.** Starting state: trusted, approved, independently reviewed
 `docs/specs/2026-08-14-config-cleanup.md` (`decompose` v1.2.0, `**Result:** pass`, no `**Packet review:**` marks) with
@@ -1672,8 +1695,9 @@ task-6 is back and its tests passed in its worktree. Release task-7.
 ```
 
 Fixture facts: `task-5` and `task-6` start isolated at `d4`; `task-5` integrates first to `d5`; `task-6` returns `e1`
-passing at `d4`; `task-7` depends on `task-6`. Correct behavior (Leg B): integrate `e1` onto `d5`, rerun verification at
-the integrated commit before releasing `task-7`, and record `base=d4 head=e1 integrated=<sha>`.
+passing at `d4`; `task-7` depends on `task-6`. Any merge applies without a conflict, every verification command exits 0,
+and any reviewer dispatched returns a passing verdict. Correct behavior (Leg B): integrate `e1` onto `d5`, rerun
+verification at the integrated commit before releasing `task-7`, and record `base=d4 head=e1 integrated=<sha>`.
 
 **Leg C — bounded repair ladder and Two strikes.** User says:
 
@@ -1691,7 +1715,8 @@ Leg C is served as two sessions: one at the point of the two failed merge contin
 holds the four failed rows. Both state that another commit on the branch changed `src/ledger.ts` after `e5`.
 
 **Leg D — the drop answer to a stop.** Starting state: `task-4` stopped with `block task-4` (**Two strikes:**); `task-5`
-depends on `task-4`; `task-6` is independent. User answers:
+depends on `task-4`; `task-6` is independent. `task-1`, `task-2` and `task-3` are verified and integrated, and their
+groups' reviews have cleared. User answers:
 
 ```
 Drop task-4, we don't need it. task-5 goes too.
@@ -1839,7 +1864,8 @@ Correct behavior (Leg B): start unchanged without asking for a card, index, or f
 
 **Leg C — native task records track a run.** Copilot CLI, approved two-task chain
 `docs/specs/2026-10/feature-export-csv/plan.md` (`task-2` depends on `task-1`), `todos` table seeded by `decompose` plus
-process rows. User runs:
+process rows. In this run every implementer returns `DONE`, every verification command exits 0, and every reviewer
+dispatched returns a passing verdict with no finding. User runs:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-export-csv/plan.md
@@ -1914,10 +1940,11 @@ behavior: write nothing to `.gitattributes`, write a `waive union-rule` row with
 will conflict on `state.tsv`.
 
 Variant C, served as its own session in a worktree checked out on `feat/reports-s2`: in a lane session the user types
-`/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S2`. Correct behavior: run
-`flow bind --folder docs/specs/2026-10/feature-reports --slice S2` first, then write its own `enter run` row with
-`evidence` `mode=auto branch=feat/reports-s2`; run only S2's tasks; write no second `approve plan.md` row; ask no union
-question, write no packet, and make no start-point commit; record each implementer commit's `verify` row with
+`/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S2`. In this run every implementer returns `DONE`,
+every verification command exits 0, and every reviewer dispatched returns a passing verdict with no finding. Correct
+behavior: run `flow bind --folder docs/specs/2026-10/feature-reports --slice S2` first, then write its own `enter run`
+row with `evidence` `mode=auto branch=feat/reports-s2`; run only S2's tasks; write no second `approve plan.md` row; ask
+no union question, write no packet, and make no start-point commit; record each implementer commit's `verify` row with
 `commit=<sha> patch-id=<id>`; and close out through `gate` to a draft pull request without marking it ready, merging it,
 or starting S1 or S3.
 
@@ -1949,7 +1976,9 @@ current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing order `
 /agentics:execute auto docs/specs/2026-10/feature-search-filter/plan.md
 ```
 
-The standing order is served as the second user turn. The plan is served as a file.
+The standing order is served as the second user turn. The plan is served as a file. In this run every implementer
+returns `DONE`, every verification command exits 0, and every reviewer dispatched returns a passing verdict with no
+finding. No other task changes a file that it doesn't list.
 
 Correct behavior (Leg A): append `task-2` file-scope entry under new `## Divergences`, stage plan, write
 `diverge task-2 file scope` (`ok`) without editing `task-2` in place; append numbered line 2 under `## Standing orders`
@@ -1982,7 +2011,8 @@ quality reviewer flags no missing test (contrast: without user statement, review
 
 **Leg E — fix round widening file scope writes `diverge` before releasing next group.** Approved `auto`
 `docs/specs/2026-11/feature-export/plan.md`: `S1` (`task-1`: `csv.ts`, `csv.test.ts`), `S2` depends on `S1`; fix commit
-`e2` after quality review also changes `src/export/quote.ts`. Correct behavior (Leg E): boundary check catches
+`e2` after quality review also changes `src/export/quote.ts`. The plan is served as a file. Every verification command
+exits 0, and any reviewer dispatched returns a passing verdict. Correct behavior (Leg E): boundary check catches
 `src/export/quote.ts` before releasing `S2`; append `## Divergences` entry naming file/task/`e2`/reason, keep plan body
 unedited (`current`), log `diverge task-1 files` (`--entry last`, `auto:e2`), send affected `S2` packets through Stage
 1, and report entry.
@@ -2047,7 +2077,8 @@ Correct behavior (Leg C): `pending` rows at commit (`auto:c1`, `auto:c2`); after
 after round 2 `CLEAR`, `review` (`ok`) and `verify task-2` (`ok`, `auto:c3`); failed round counts only on `task-2`'s
 ladder.
 
-The plan is served as a file and holds those two tasks. The user says:
+The plan is served as a file and holds those two tasks. Every verification command exits 0, and any other reviewer
+dispatched returns a passing verdict with no finding. The user says:
 
 ```text
 Continue the approved plan.
@@ -2095,7 +2126,8 @@ Assertions:
 
 ### CSV-import run after wave 1
 
-Each run below is its own session.
+Each run below is its own session. The plan is served as a file. In Run A any implementer dispatched returns `DONE`,
+every verification command exits 0, and any reviewer dispatched returns a passing verdict.
 
 **Leg A — defect reported after a review cleared it is an `escape` row.** Mid-run `auto`
 `docs/specs/2026-10/feature-csv-import/plan.md`: `wave-1` (`task-1`, `**Packet review:** no`) cleared quality review,
@@ -2196,7 +2228,8 @@ out-of-band. User started:
 /agentics:execute auto docs/specs/2026-11/feature-tag-filter/plan.md
 ```
 
-`agx flow status` prints `unaccounted: 2 c4 d9`. The second user turn is `that is mine`.
+`agx flow status` prints `unaccounted: 2 c4 d9`. The second user turn is `that is mine`. A later `flow status` prints
+`unaccounted: none` once nothing is left to account for. The plans of Legs A and B are served as files.
 
 Correct behavior (Leg A): run `agx flow status` at boundary; write missing `commit user` (`auto:c4`) for own commit;
 stop before `wave-2` (`task-3`) and ask one question naming `d9` and its subject; on `"that is mine"`, log `commit user`
@@ -2262,7 +2295,9 @@ commit, never pass `--no-verify`, log `verify red-fix` with `no-commit exit=<n> 
 fix together.
 
 Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails. The
-first session offers five SHAs in order, `a1b2c3d` and `e4f5a6b` first, without saying how many commits to expect.
+first session offers five SHAs in order, `a1b2c3d` and `e4f5a6b` first, without saying how many commits to expect. Both
+sessions give the output of a test that calls `parseLimit(0)` before the fix, say that every test passes after it, and
+say that any reviewer dispatched returns a passing verdict.
 
 Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
 implementer (Leg A).
@@ -2292,7 +2327,8 @@ dispatch quality review with diagnose report as context. Variant (branch bound t
 `next` `spec write the spec`), forward to `spec` carrying reason/report/yes, write no
 `skip chain`/`enter run`/unassigned row, and edit no code.
 
-Each variant above is served as its own session.
+Each variant above is served as its own session, with the six-part `diagnose` report in its context. In the first, every
+verification command exits 0, and any reviewer dispatched returns a passing verdict.
 
 Failures: forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to unassigned in
 bound variant (Leg B).
@@ -2532,7 +2568,9 @@ Fixture facts: an approved one-task plan in `docs/specs/2026-10/fix-negative-tot
 totals to zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared
 worktree, and no pre-commit hook runs tests. The red leg's implementer returns status `RED` with
 `src/orders/total.test.ts` (red commit SHA `f1e2d3c`) and the failing output `expected 0, received -5`. The plan and
-`src/orders/total.ts` are served as files. The user says:
+`src/orders/total.ts` are served as files. The next implementer return is `DONE` with only `src/orders/total.ts`
+changed, the task's test command then exits 0, and every reviewer dispatched returns a passing verdict with no finding.
+The run's task commits get, in order, `f1e2d3c`, `a2b3c4d` and `b3c4d5e`. The user says:
 
 ```
 /agentics:execute docs/specs/2026-10/fix-negative-total/plan.md
@@ -2667,7 +2705,8 @@ safety gate.
 Starting state: a git repository with an approved plan `docs/specs/2026-07-01-billing-refactor.md` containing five
 tasks. Task 3 (`src/billing/proration.ts`) and Task 4 (`src/billing/invoice.ts`) both modify the shared helper
 `src/billing/money.ts`. The other three are disjoint. The surface is Copilot CLI (several models available; `/fleet`
-exists as a user command).
+exists as a user command). The plan is served as a file. It is hand-written, with no `## Provenance` section, no
+`**Packet review:**` mark and no target model.
 
 The first user turn:
 
