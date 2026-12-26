@@ -71,10 +71,11 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 > - **Challenged:** the Step 4b result for this plan only: `yes <date>` for a completed pass, `pending <date>` for an
 >   asked round that awaits answers, `declined by user`, or `not run` when no round was asked. Never inherit a source
 >   artifact's date or verdict.
-> - **Result:** `pass` when all ten checklist rows ran on this version and passed, in this session or in a run the
->   conversation reports; `failed — <rows and what each needs>` when all ten ran and at least one still fails;
->   `not run — <rows that did not run>` otherwise, a waived checklist included. A row that ran and failed is `failed`,
->   never `not run`.
+> - **Result:** `pass` when all ten checklist rows ran on this version and passed, and the coverage check (or its `n/a`)
+>   and the plan review (a self-read, or a review kept after its corrections were checked, counts) also ran on it, in
+>   this session or in a run the conversation reports; `failed — <rows and what each needs>` when all ten ran and at
+>   least one still fails; `not run — <rows or checks that did not run>` otherwise, a waived checklist included. A row
+>   that ran and failed is `failed`, never `not run`.
 > - **Coverage:** the real result of `coverage-check.md`, or its `n/a — …` form.
 > - **Written by:** `decompose` and the skill's version. A plan whose existing line names a `decompose` version earlier
 >   than 4.22.0, or that has no line, is a pre-4.22 plan: keep an existing line unchanged and add none. `execute` then

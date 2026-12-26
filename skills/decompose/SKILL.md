@@ -22,7 +22,7 @@ A `cannot` forward or hypothetical ask gets only its short answer. Every other r
 
 ## Final reply
 
-Draft, challenge and check first. Then write the reply once, with every slot filled, in this order. Keep each plan step to a line or two and cite the source instead of repeating it, so that you reach **Next**.
+Draft, challenge and check first. Then write the reply once, filling every slot in order. Keep each plan step to a line or two: cite the source, don't repeat it.
 
 ```text
 **Route:** <source and row that accepted it>. <What this run does, authorized up-front steps.> <From a diff: principle leaves read.>
@@ -46,7 +46,7 @@ Draft, challenge and check first. Then write the reply once, with every slot fil
 **Next** is exactly one of these. Add no side question or offer: a bare "yes" answers only this slot.
 
 1. **A decision only the user can make:** one numbered round, with the resize choice first, then the challenge questions. No approval question.
-2. **Ready, hash known:** the approval question that is due, in its [fixed wording](references/approval.md#the-questions). Once the results and hash for an edited plan are in, ask now. That hash belongs to the version with those results in Provenance: change no text, request no other save, raise nothing new.
+2. **Ready, hash known:** the approval question due, in its [fixed wording](references/approval.md#the-questions). Once an edited plan's results and hash are in, ask now: request no other save, raise nothing new. With file access, fill Provenance before saving, so the hash covers it. Only if you cannot read the saved file, assume it does.
 3. **Ready except for the save and its hash:** "Run the commands above and send me the `text=` hash. I will then ask: <that question, quoted>."
 4. **Approved, or stopped:** the route to `execute`, or what remains and who clears it.
 
@@ -136,7 +136,7 @@ What to record:
 - **The user's own approval of spec and plan:** only the user's reply writes `approve` ([approval.md](../routing/references/contracts/approval.md)).
 - **True status ("validated", "reviewed", "passed"):** the team would act on checks nobody ran. Forward as a draft or run them first.
 
-A request to make the change now is not a gate: say once that `execute` does that, and keep planning.
+Asked to make the change now, say once that `execute` does it, and keep planning.
 
 **[Unattended](../routing/references/contracts/unattended.md):** ask nothing. Record each blocker, hold the tasks that depend on it, plan the rest and end with `pause plan.md`.
 
@@ -207,7 +207,7 @@ Run items 1–7 in order before any approval question:
 4. **Coverage:** when `spec.md`/`intent.md` sits beside `plan.md`, give each present source item a disposition and task IDs. An absent section counts as none. Every implementing task includes its passing test. Unwaived blocking items hold approval.
 5. **Artifact validator:** run the repo's plan/provenance validator, or state that none exists.
 6. **Plan-document review:** dispatch the reviewer prompt once per proposal or added/widened scope (Deep, Max only if user-selected). When you cannot dispatch and no result is reported, first show the proposed dispatch (one reviewer, its model and effort) and the prompt with every slot filled, then do the [self-read](references/step-procedures.md#step-5-plan-review-and-budget). On resume reuse the recorded review. Apply findings and [check corrections](references/coverage-check.md#review-corrections) without repeating it.
-7. **Provenance block:** fill it from the real results.
+7. **Provenance block:** fill it from the real results. `**Result:** pass` also needs items 4 and 6 run.
 
 ### Step 6: Save and Hand Off
 

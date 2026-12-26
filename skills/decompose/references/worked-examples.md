@@ -102,9 +102,10 @@ asks for three retries with backoff on upload failure.
    question. Do not call the plan validated or reviewed.
 5. **Later, same session.** The user supplies `go test ./uploader -run TestRetryFakeBucket`, expected `ok`. Rebuild
    `task-3` around it. Keep the original review. Rerun all ten rows, proportionality, coverage and the validator if
-   present. Check any corrections. Every row passes, so `**Result:** pass`. Keep `validated; plan challenge declined`.
-   Report “Waived by the user: plan challenge. The task graph and verification gaps went unchallenged.” Summarize
-   delivery, tests, remaining risks and commit cadence before asking the plan question.
+   present. Check any corrections. Every row passes, coverage ran and the review stands, so `**Result:** pass`. Keep
+   `validated; plan challenge declined`. Report “Waived by the user: plan challenge. The task graph and verification
+   gaps went unchallenged.” Summarize delivery, tests, remaining risks and commit cadence before asking the plan
+   question.
 
 ## Example 3: an elevated plan from a routine-tier spec
 
