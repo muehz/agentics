@@ -119,7 +119,7 @@ func TestEventBoundaryGroupedNULDeniesDespiteSkips(t *testing.T) {
 // payloadWithField is the surface's benign shell call with one extra top-level
 // field, as the host writes it. hosttest.Stdin cannot add fields it does not
 // know, so the field is spliced into the decoded payload.
-func payloadWithField(t *testing.T, id surface.ID, field, value string) string {
+func payloadWithField(t *testing.T, id surface.ID, field string, value any) string {
 	t.Helper()
 	var payload map[string]any
 	base := hosttest.Stdin(id, hosttest.Call{
@@ -146,15 +146,14 @@ func quietBody(id surface.ID) string {
 	return ""
 }
 
-// Codex permission_mode and Antigravity transcriptPath and modelName are read
-// by no check, yet a NUL in them is rejected when the event is read, so a
-// single guard's skip switch still wins and the grouped event still denies.
+// Antigravity transcriptPath and modelName are read by no check, yet a NUL
+// in them is rejected when the event is read, so a single guard's skip switch
+// still wins and the grouped event still denies.
 func TestEventBoundaryUnreadFieldNULSkipAndDeny(t *testing.T) {
 	for _, tc := range []struct {
 		id    surface.ID
 		field string
 	}{
-		{surface.Codex, "permission_mode"},
 		{surface.Antigravity, "transcriptPath"},
 		{surface.Antigravity, "modelName"},
 	} {
@@ -223,6 +222,83 @@ func TestEventBoundaryUnreadFieldNULSkipAndDeny(t *testing.T) {
 			})
 		}
 	})
+}
+
+// Codex permission_mode is validated during normalization for both JSON type
+// and embedded NUL, so grouped pre-tool always denies regardless of skip
+// flags and every single-check entry point emits the uniform malformed-payload
+// diagnostic without guard dispatch.
+func TestEventBoundaryCodexPermissionModeValidation(t *testing.T) {
+	const groupedDenyStdout = "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"agx: malformed or mismatched event payload\"}}\n"
+	const nulDiagnostic = "codex: malformed PreToolUse payload: permission_mode contains NUL\n"
+	const typeDiagnostic = "codex: malformed PreToolUse payload: Codex field permission_mode must be a string or null\n"
+
+	for _, tc := range []struct {
+		name       string
+		value      any
+		wantStderr string
+	}{
+		{"standalone NUL", "\x00", nulDiagnostic},
+		{"suffix NUL", "default\x00", nulDiagnostic},
+		{"wrong type number", 123, typeDiagnostic},
+		{"wrong type bool", true, typeDiagnostic},
+		{"wrong type array", []any{}, typeDiagnostic},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := payloadWithField(t, surface.Codex, "permission_mode", tc.value)
+
+			for _, skip := range []bool{false, true} {
+				mode := "active"
+				if skip {
+					mode = "skipped"
+				}
+				t.Run("pre-tool/"+mode, func(t *testing.T) {
+					if skip {
+						t.Setenv("SKIP_COMMAND_GUARD", "true")
+						t.Setenv("SKIP_SECRETS_GUARD", "true")
+					} else {
+						t.Setenv("SKIP_COMMAND_GUARD", "")
+						t.Setenv("SKIP_SECRETS_GUARD", "")
+					}
+					code, stdout, stderr := invokeWithLegalArgs(t, payload, surface.Codex, "pre-tool")
+					if code != 0 || stdout != groupedDenyStdout || stderr != "" {
+						t.Fatalf("codex pre-tool (%s): exit=%d stdout=%q stderr=%q, want exit=0 stdout=%q stderr=\"\"",
+							mode, code, stdout, stderr, groupedDenyStdout)
+					}
+				})
+			}
+
+			for _, hc := range []struct {
+				hook string
+				flag string
+			}{
+				{"command-guardian", "SKIP_COMMAND_GUARD"},
+				{"secrets-guardian", "SKIP_SECRETS_GUARD"},
+				{"release-guardian", ""},
+			} {
+				t.Run(hc.hook+"/active", func(t *testing.T) {
+					if hc.flag != "" {
+						t.Setenv(hc.flag, "")
+					}
+					code, stdout, stderr := invokeWithLegalArgs(t, payload, surface.Codex, hc.hook)
+					if code != 0 || stdout != "{}\n" || stderr != tc.wantStderr {
+						t.Fatalf("codex %s active: exit=%d stdout=%q stderr=%q, want exit=0 stdout=\"{}\\n\" stderr=%q",
+							hc.hook, code, stdout, stderr, tc.wantStderr)
+					}
+				})
+				if hc.flag != "" {
+					t.Run(hc.hook+"/skipped", func(t *testing.T) {
+						t.Setenv(hc.flag, "true")
+						code, stdout, stderr := invokeWithLegalArgs(t, payload, surface.Codex, hc.hook)
+						if code != 0 || stdout != "{}\n" || stderr != tc.wantStderr {
+							t.Fatalf("codex %s skipped: exit=%d stdout=%q stderr=%q, want exit=0 stdout=\"{}\\n\" stderr=%q",
+								hc.hook, code, stdout, stderr, tc.wantStderr)
+						}
+					})
+				}
+			}
+		})
+	}
 }
 
 func TestEventBoundaryInvalidModePrecedesNULDiagnostic(t *testing.T) {
