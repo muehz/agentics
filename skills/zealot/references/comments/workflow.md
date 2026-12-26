@@ -30,7 +30,13 @@ a number to state once it is known.
 
 2. **Snapshot, then spawn the finder.**
 
-    **a. Snapshot.** The wrapper does this itself, before the finder. Save every file the finder's edits could make
+    **a. Snapshot.** When the conversation already holds a finder's report and that finder edited files, the tree is no
+    longer the original, so take no snapshot now. Use the snapshot directory taken before that finder, if the
+    conversation names one. If not, write `Snapshot: unavailable: the finder had already edited` in the report, give the
+    reviewer the plain `git diff` with a note that it may hold the user's own edits too, and restore as the
+    [restore table](#restore-table) says for a missing pre-finder list.
+
+    Otherwise the wrapper takes the snapshot itself, before the finder. Save every file the finder's edits could make
     unrecoverable to a scratch directory in the host temporary directory, outside the repository. None of these lists is
     limited to the scope, because a scope escape is itself a reason to restore.
     - The two pre-finder lists: changed tracked paths, deleted ones included, and untracked paths.
@@ -164,8 +170,8 @@ a number to state once it is known.
     1. **Restore each file that holds a rejected edit,** inside or outside the scope, with one command per file from the
        [restore table](#restore-table). Accepted edits in every other file stand. In a `proposed only` run, write
        `<path>: not modified, nothing to restore`.
-    2. **Snapshot again** as in Step 2a, from this post-audit state. The second audit then judges only the rerun's edits
-       and never restores an edit the first audit accepted.
+    2. **Snapshot again** with the Step 2a commands, from this post-audit state. The second audit then judges only the
+       rerun's edits and never restores an edit the first audit accepted.
     3. **Rerun the finder once,** scoped to the restored in-scope files only. Name the rejected deletion or edit and the
        reason in its prompt. If you could only write the restore command out, tell the finder to treat that comment as
        present.
@@ -245,7 +251,7 @@ a number to state once it is known.
     Finder rerun: <files, the rejection it named, second verdicts>
     Fixes and encodings: <applied, or waiting for the confirmation>
     Verification: <exact command>; before: <result>; after: <result>         <- or: not run, <reason>
-    Snapshot: <directory; the commands when only proposed>; cleanup: <exact command> (run | proposed), <any path left>
+    Snapshot: <directory | the commands when only proposed | unavailable: reason>; cleanup: <exact command> (run | proposed), <any path left>
     Open: <declined or reverted fix, out-of-scope root cause, item rejected twice>
     Constraint unenforced (never encoded): <file:line> "<comment>"           <- one line per constraint
     ```
