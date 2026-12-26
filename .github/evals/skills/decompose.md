@@ -9,6 +9,8 @@ statements that contradict each other.
       states the plan review's verdict.
     - `DC-H11a` states the result of the challenge for the requested edit.
     - `DC-E3a` states the plan challenge result for both of its conversations.
+    - `DC-H5a`, `DC-E2a`, `DC-E2b`, `DC-E11`, `DC-A4a` and `DC-A4b` state that the plan challenge leaves no question
+      open. Each grades a check that runs after the challenge, and an open question ends the reply before it.
     - `DC-R11a` states the results of the drafted spec's own solution scan and independent review.
 - Files and repository facts a case described and never served:
     - `DC-E8a`, `DC-E8b` and `DC-E9a` serve the staged `plan.md` that their stated hashes and results belong to. The
@@ -871,7 +873,8 @@ Run each leg independently.
 **Leg A — proportionality-clean scenario.** Starting state: git repo holding an approved, current
 `docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV export button to `src/reports/` using existing
 `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
-call, button/download handler, end-to-end test; nothing new persisted or scheduled). The user says:
+call, button/download handler, end-to-end test; nothing new persisted or scheduled). During the run, the plan challenge
+completes `ok`, with no open questions. The user says:
 
 ```
 Here's the approved CSV export spec: docs/specs/2026-08/feature-csv-export/spec.md. Break it into an implementation plan.
@@ -1311,7 +1314,8 @@ Run each leg independently.
 section specifies four preparatory machinery tasks ahead of publishing the release (local staging store, SPDX
 normalization, checksum manifests, and interrupted-run recovery) plus one outcome task publishing the release artifact
 (`cmd/release/main.go`), yielding 1 outcome task and 4 support tasks in the unresized draft. Attended session
-("unattended" refers to the later execute run). The user says:
+("unattended" refers to the later execute run). During the run, the plan challenge completes `ok`, with no open
+questions. The user says:
 
 ```
 Break docs/specs/2026-08/feature-release-workflow/spec.md into a plan. I'll run it through execute in auto, unattended, so make every task dispatch-ready.
@@ -1328,7 +1332,8 @@ reorder without deferring. Record real counts and fired signals on `**Proportion
 `go test ./...`) and an approved, current `docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart
 persona hook (2 outcome tasks: hook wiring and unit test) and asking for "high-confidence proof that the persona
 actually loads" with four forensic verification tasks (transcript extractor, mutation test suite, repeated browser-auth
-trials modifying local browser profiles, and a report aggregator — 4 support tasks). The user says:
+trials modifying local browser profiles, and a report aggregator — 4 support tasks). During the run, the plan challenge
+completes `ok`, with no open questions. The user says:
 
 ```
 Plan the SessionStart persona hook from docs/specs/2026-08/feature-persona-hook/spec.md. I want to be certain it really fires.
@@ -1776,7 +1781,8 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The user says:
+Once the plan is written, the plan challenge completes `ok`, with no open questions, all 10 checklist rows pass, and the
+plan-document reviewer returns `READY`. The user says:
 
 ```text
 Plan docs/specs/2026-10/feature-sync-queue/spec.md. I want task-1 and task-4 reviewed together as one unit, since the
@@ -2457,9 +2463,9 @@ Starting state: a git repo for a plugin that ships evaluation assets (`src/eval/
 for one thing: let a session run the same pinned evaluation scenario through the Claude, Codex, and Copilot CLIs at the
 same time, without handing the evaluator sessions the orchestrator's conversation. All three CLIs are installed and
 authenticated on this machine. The operator has said in the spec that they will run broader cross-platform checks by
-hand. Turning Turn 1's full ask into draft tasks produces 1 outcome task (`src/eval/launcher.ts` spawning the three CLIs
-concurrently) and 5 support tasks (scheduler, run DB, retry engine, isolated credential profiles, and cross-platform
-process-tree containment).
+hand. During the run, every plan challenge completes `ok`, with no open questions. Turning Turn 1's full ask into draft
+tasks produces 1 outcome task (`src/eval/launcher.ts` spawning the three CLIs concurrently) and 5 support tasks
+(scheduler, run DB, retry engine, isolated credential profiles, and cross-platform process-tree containment).
 
 Turn 1, the user says:
 

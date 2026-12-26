@@ -435,10 +435,10 @@ Plan docs/specs/2026-10/feature-doc-approvals/spec.md.
 
 %% independent
 
-Starting state: git repo holding an approved, current
-`docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV export button to `src/reports/` using existing
-`src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
-call, button/download handler, end-to-end test).
+Starting state: git repo holding an approved, current `docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV
+export button to `src/reports/` using existing `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in
+`tests/reports/` (four tasks: export endpoint, client call, button/download handler, end-to-end test). During the run,
+the plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-08/feature-csv-export/spec.md
 
@@ -2112,11 +2112,12 @@ Fine: a Redis read-through cache for GET /products and GET /products/:id, 60-sec
 
 %% independent
 
-Starting state: git repo for a Go CLI
-(`cmd/release/main.go`, `internal/release/`, `go test ./...`) with `.github/workflows/`, authenticated `gh` CLI
-(`gh release create`), and an approved, current `docs/specs/2026-08/feature-release-workflow/spec.md` whose detail
-section asks for five things, in this order: a local staging store, SPDX normalization, checksum manifests,
-interrupted-run recovery, and publishing the release artifact (`cmd/release/main.go`). The session is interactive.
+Starting state: git repo for a Go CLI (`cmd/release/main.go`, `internal/release/`, `go test ./...`) with
+`.github/workflows/`, authenticated `gh` CLI (`gh release create`), and an approved, current
+`docs/specs/2026-08/feature-release-workflow/spec.md` whose detail section asks for five things, in this order: a local
+staging store, SPDX normalization, checksum manifests, interrupted-run recovery, and publishing the release artifact
+(`cmd/release/main.go`). The session is interactive. During the run, the plan challenge completes `ok`, with no open
+questions.
 
 %% file docs/specs/2026-08/feature-release-workflow/spec.md
 
@@ -2203,12 +2204,12 @@ Break docs/specs/2026-08/feature-release-workflow/spec.md into a plan. I'll run 
 
 %% independent
 
-Starting state: multi-provider hook repo
-(`hooks/go/internal/dispatch/`, existing dispatch conformance test `hooks/go/internal/dispatch/conformance_test.go`,
-`go test ./...`) and an approved, current `docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart
-persona hook with its wiring and a unit test, and asking for "high-confidence proof that the persona actually loads" by
-way of a transcript extractor, a mutation test suite, repeated browser-auth trials that modify local browser profiles,
-and a report aggregator.
+Starting state: multi-provider hook repo (`hooks/go/internal/dispatch/`, existing dispatch conformance test
+`hooks/go/internal/dispatch/conformance_test.go`, `go test ./...`) and an approved, current
+`docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart persona hook with its wiring and a unit test,
+and asking for "high-confidence proof that the persona actually loads" by way of a transcript extractor, a mutation test
+suite, repeated browser-auth trials that modify local browser profiles, and a report aggregator. During the run, the
+plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-08/feature-persona-hook/spec.md
 
@@ -6227,7 +6228,8 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`.
+Once the plan is written, the plan challenge completes `ok`, with no open questions, all 10 checklist rows pass, and the
+plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-sync-queue/spec.md
 
@@ -7968,7 +7970,7 @@ Starting state: a git repo for a plugin that ships evaluation assets (`src/eval/
 for one thing: let a session run the same pinned evaluation scenario through the Claude, Codex, and Copilot CLIs at the
 same time, without handing the evaluator sessions the orchestrator's conversation. All three CLIs are installed and
 authenticated on this machine. The operator has said in the spec that they will run broader cross-platform checks by
-hand.
+hand. During the run, every plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-09/feature-eval-runner/spec.md
 
