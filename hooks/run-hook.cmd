@@ -44,18 +44,27 @@ if "%HOOK_KEY%"=="installed" set "HOOK_EXE=%HOOK_ROOT%bin\%HOOK_NAME%"
 exit /b 0
 
 :antigravity_pre_tool
-set "HOOK_STDOUT="
-for /f "usebackq delims=" %%f in (`"%HOOK_PS%" -NoProfile -NonInteractive -Command "[System.IO.Path]::GetTempFileName()" 2^>nul`) do set "HOOK_STDOUT=%%f"
-if not defined HOOK_STDOUT goto antigravity_pre_tool_buffer_failed
-"%HOOK_EXE%" %* >"%HOOK_STDOUT%"
-set "HOOK_STATUS=%ERRORLEVEL%"
-if "%HOOK_STATUS%"=="0" type "%HOOK_STDOUT%"
-del /q "%HOOK_STDOUT%" >nul 2>nul
-if "%HOOK_STATUS%"=="0" exit /b 0
+REM A failing child must not leave partial stdout ahead of the deny document.
+REM mkdir claims a fresh directory atomically, and %%TEMP%% stays inside cmd,
+REM so the path never crosses a code page.
+set /a HOOK_TRIES=0
+:antigravity_claim_buffer
+set /a HOOK_TRIES+=1
+set "HOOK_BUFFER=%TEMP%\agx-pretool-%RANDOM%-%RANDOM%"
+mkdir "%HOOK_BUFFER%" >nul 2>nul && goto antigravity_run
+if %HOOK_TRIES% lss 20 goto antigravity_claim_buffer
+set "HOOK_STATUS=1"
 goto pre_tool_status
 
-:antigravity_pre_tool_buffer_failed
-set "HOOK_STATUS=1"
+:antigravity_run
+REM (call) sets ERRORLEVEL to 1: a redirection that fails runs nothing and may
+REM leave ERRORLEVEL as it was, which must not read as success.
+(call)
+"%HOOK_EXE%" %* >"%HOOK_BUFFER%\stdout"
+set "HOOK_STATUS=%ERRORLEVEL%"
+if "%HOOK_STATUS%"=="0" type "%HOOK_BUFFER%\stdout" || set "HOOK_STATUS=1"
+del /q "%HOOK_BUFFER%\stdout" >nul 2>nul
+rmdir "%HOOK_BUFFER%" >nul 2>nul
 goto pre_tool_status
 
 :startup
