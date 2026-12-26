@@ -66,14 +66,16 @@
 // preceding value option (such as --raw --help, -f --help, or -r --help)
 // arrive as RoleValue.
 //
-// On kubectl mutation subcommands, --dry-run is ArityOptional with empty
-// Spellings so a bare --dry-run never consumes a following flag and
-// Scan.Flag("--dry-run", "") yields FlagUnknown for --dry-run=client; callers
-// check arg.Joined && arg.Value.Literal && arg.Value.Text == "client" directly.
-// On helm subcommands, --dry-run is ArityOptional with Spellings client,
-// server, true, and false so Scan.Flag classifies explicit mode spellings and
-// leaves bare --dry-run before another flag as FlagUnknown without swallowing
-// that flag.
+// On both kubectl mutation subcommands and helm subcommands, --dry-run is
+// ArityOptional with empty Spellings (matching spf13/pflag NoOptDefVal), so
+// --dry-run accepts a value only in attached --dry-run=<mode> form and never
+// consumes a space-separated word (such as false, client, -f, --set, or
+// --help). Because Spellings is empty, Scan.Flag("--dry-run", "") yields
+// FlagFalse only for attached --dry-run=false, FlagTrue for attached
+// --dry-run=true or a trailing bare --dry-run, and FlagUnknown for attached
+// --dry-run=client/server or a bare --dry-run followed by another word;
+// callers that recognize explicit dry-run modes inspect arg.Joined and
+// arg.Value directly.
 //
 // Consumer contract for the shared kubectl and helm grammars:
 //
@@ -84,11 +86,12 @@
 //     earlier NotLiteral or UnknownOption occupied Scan.Problem).
 //   - secrets-guardian: applies FoldNames, ReadNonLiteral, and AttachedShort
 //     to kubectl global, get, and config view specs and to helm global,
-//     install, and upgrade specs; keeps conservative post--- scanning for
+//     install, and upgrade specs; keeps conservative post-`--` scanning for
 //     kubectl raw, get, and resource lookups (using Spec.OptionArity where
-//     Scan.Problem is not retained across --); allows kubectl get calls whose
-//     output is restricted to redacted/name-only forms to pass; fails closed
-//     on safety exemptions on RoleUnknown or a missing option value; and relies
-//     on helm --dry-run Spellings (client, server, true, false) through
-//     Scan.Flag.
+//     Scan.Problem is not retained across --); allows kubectl get calls to
+//     pass when outputModeScan confirms the default redacted table, -o name,
+//     or -o wide; fails closed on safety exemptions on RoleUnknown or a
+//     missing option value; and relies on empty-Spellings helm --dry-run so
+//     space-separated --dry-run false is not consumed as a flag value and
+//     only attached --dry-run=false disables dry-run.
 package argv

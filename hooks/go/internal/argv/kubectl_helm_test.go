@@ -631,83 +631,191 @@ func TestDryRunKubectlAndHelm(t *testing.T) {
 		}
 	})
 
-	t.Run("helm bare --dry-run never swallows --set", func(t *testing.T) {
-		scan := mustHelmSpec(t, "install").Scan(words("rel", "chart", "--dry-run", "--set", "a=b"))
+	t.Run("helm bare --dry-run never swallows --set --help", func(t *testing.T) {
+		scan := mustHelmSpec(t, "install").Scan(words("rel", "chart", "--dry-run", "--set", "--help"))
 		if scan.Problem != nil {
 			t.Fatalf("Problem = %+v, want nil", scan.Problem)
 		}
-		if scan.Args[2].Role != RoleOption || scan.Args[2].Name != "--dry-run" || scan.Args[2].HasValue {
+		if scan.Args[2].Role != RoleOption || scan.Args[2].Name != "--dry-run" || scan.Args[2].HasValue || scan.Args[2].ValueAt != -1 {
 			t.Fatalf("Args[2] = %+v, want bare --dry-run", scan.Args[2])
 		}
 		if scan.Args[3].Role != RoleOption || scan.Args[3].Name != "--set" || !scan.Args[3].HasValue {
-			t.Fatalf("Args[3] = %+v, want --set consuming a=b", scan.Args[3])
+			t.Fatalf("Args[3] = %+v, want --set consuming --help", scan.Args[3])
 		}
-		if scan.Args[4].Role != RoleValue || scan.Args[4].Word.Text != "a=b" {
-			t.Fatalf("Args[4] = %+v, want RoleValue a=b", scan.Args[4])
+		if scan.Args[4].Role != RoleValue || scan.Args[4].Name != "--set" || scan.Args[4].Word.Text != "--help" {
+			t.Fatalf("Args[4] = %+v, want RoleValue --help owned by --set", scan.Args[4])
 		}
 	})
 
-	helmDryRunCases := []struct {
-		name      string
-		verb      string
-		words     []string
-		wantFlag  FlagState
-		wantValAt int
+	helmSpaceSeparatedCases := []struct {
+		name     string
+		verb     string
+		words    []string
+		dryAt    int
+		nextRole Role
+		nextText string
 	}{
 		{
-			name:      "separate false spelling",
-			verb:      "install",
-			words:     []string{"rel", "chart", "--dry-run", "false"},
-			wantFlag:  FlagFalse,
-			wantValAt: 3,
+			name:     "space-separated false is not consumed",
+			verb:     "install",
+			words:    []string{"rel", "chart", "--dry-run", "false"},
+			dryAt:    2,
+			nextRole: RoleOperand,
+			nextText: "false",
 		},
 		{
-			name:      "separate client spelling",
-			verb:      "upgrade",
-			words:     []string{"rel", "chart", "--dry-run", "client"},
-			wantFlag:  FlagTrue,
-			wantValAt: 3,
+			name:     "space-separated client is not consumed",
+			verb:     "upgrade",
+			words:    []string{"rel", "chart", "--dry-run", "client"},
+			dryAt:    2,
+			nextRole: RoleOperand,
+			nextText: "client",
 		},
 		{
-			name:      "separate server spelling",
-			verb:      "rollback",
-			words:     []string{"rel", "1", "--dry-run", "server"},
-			wantFlag:  FlagTrue,
-			wantValAt: 3,
+			name:     "space-separated server is not consumed",
+			verb:     "rollback",
+			words:    []string{"rel", "1", "--dry-run", "server"},
+			dryAt:    2,
+			nextRole: RoleOperand,
+			nextText: "server",
 		},
 		{
-			name:      "separate true spelling",
-			verb:      "uninstall",
-			words:     []string{"rel", "--dry-run", "true"},
-			wantFlag:  FlagTrue,
-			wantValAt: 2,
+			name:     "space-separated true is not consumed",
+			verb:     "uninstall",
+			words:    []string{"rel", "--dry-run", "true"},
+			dryAt:    1,
+			nextRole: RoleOperand,
+			nextText: "true",
 		},
 		{
-			name:      "bare --dry-run before --help yields FlagUnknown and does not swallow --help",
-			verb:      "install",
-			words:     []string{"--dry-run", "--help"},
-			wantFlag:  FlagUnknown,
-			wantValAt: -1,
+			name:     "space-separated yes is not consumed",
+			verb:     "install",
+			words:    []string{"rel", "chart", "--dry-run", "yes"},
+			dryAt:    2,
+			nextRole: RoleOperand,
+			nextText: "yes",
 		},
 		{
-			name:      "bare --dry-run before --wait yields FlagUnknown and does not swallow --wait",
-			verb:      "upgrade",
-			words:     []string{"--dry-run", "--wait"},
-			wantFlag:  FlagUnknown,
-			wantValAt: -1,
+			name:     "space-separated --set is not consumed",
+			verb:     "install",
+			words:    []string{"--dry-run", "--set", "--help"},
+			dryAt:    0,
+			nextRole: RoleOption,
+			nextText: "--set",
 		},
 		{
-			name:      "bare --dry-run at end yields FlagTrue",
-			verb:      "install",
-			words:     []string{"rel", "chart", "--dry-run"},
-			wantFlag:  FlagTrue,
-			wantValAt: -1,
+			name:     "space-separated --help is not consumed",
+			verb:     "install",
+			words:    []string{"--dry-run", "--help"},
+			dryAt:    0,
+			nextRole: RoleUnknown,
+			nextText: "--help",
+		},
+		{
+			name:     "space-separated --wait is not consumed",
+			verb:     "upgrade",
+			words:    []string{"--dry-run", "--wait"},
+			dryAt:    0,
+			nextRole: RoleOption,
+			nextText: "--wait",
 		},
 	}
 
-	for _, tc := range helmDryRunCases {
+	for _, tc := range helmSpaceSeparatedCases {
 		t.Run("helm "+tc.name, func(t *testing.T) {
 			scan := mustHelmSpec(t, tc.verb).Scan(words(tc.words...))
+			if got := scan.Flag("--dry-run", ""); got != FlagUnknown {
+				t.Fatalf("Flag(--dry-run) = %v, want FlagUnknown", got)
+			}
+			dryRun := scan.Args[tc.dryAt]
+			if dryRun.Role != RoleOption || dryRun.Name != "--dry-run" || dryRun.HasValue || dryRun.ValueAt != -1 {
+				t.Fatalf("Args[%d] = %+v, want unconsumed --dry-run", tc.dryAt, dryRun)
+			}
+			next := scan.Args[tc.dryAt+1]
+			if next.Role != tc.nextRole || next.Word.Text != tc.nextText {
+				t.Fatalf("Args[%d] = %+v, want role %v with text %q (must not be RoleValue)", tc.dryAt+1, next, tc.nextRole, tc.nextText)
+			}
+		})
+	}
+
+	helmAttachedAndBareCases := []struct {
+		name     string
+		verb     string
+		spec     Spec
+		words    []string
+		wantFlag FlagState
+		wantVal  string
+		joined   bool
+	}{
+		{
+			name:     "attached --dry-run=false returns FlagFalse",
+			verb:     "install",
+			spec:     mustHelmSpec(t, "install"),
+			words:    []string{"rel", "chart", "--dry-run=false"},
+			wantFlag: FlagFalse,
+			wantVal:  "false",
+			joined:   true,
+		},
+		{
+			name:     "attached --dry-run=false before --wait returns FlagFalse",
+			verb:     "upgrade",
+			spec:     mustHelmSpec(t, "upgrade"),
+			words:    []string{"rel", "chart", "--dry-run=false", "--wait"},
+			wantFlag: FlagFalse,
+			wantVal:  "false",
+			joined:   true,
+		},
+		{
+			name:     "folded attached --DRY-RUN=FALSE returns FlagFalse",
+			verb:     "install",
+			spec:     mustHelmSpec(t, "install").With(FoldNames, ReadNonLiteral, AttachedShort),
+			words:    []string{"rel", "chart", "--DRY-RUN=FALSE"},
+			wantFlag: FlagFalse,
+			wantVal:  "FALSE",
+			joined:   true,
+		},
+		{
+			name:     "attached --dry-run=true returns FlagTrue",
+			verb:     "uninstall",
+			spec:     mustHelmSpec(t, "uninstall"),
+			words:    []string{"rel", "--dry-run=true"},
+			wantFlag: FlagTrue,
+			wantVal:  "true",
+			joined:   true,
+		},
+		{
+			name:     "attached --dry-run=client returns FlagUnknown with joined value",
+			verb:     "upgrade",
+			spec:     mustHelmSpec(t, "upgrade"),
+			words:    []string{"rel", "chart", "--dry-run=client"},
+			wantFlag: FlagUnknown,
+			wantVal:  "client",
+			joined:   true,
+		},
+		{
+			name:     "attached --dry-run=server returns FlagUnknown with joined value",
+			verb:     "rollback",
+			spec:     mustHelmSpec(t, "rollback"),
+			words:    []string{"rel", "1", "--dry-run=server"},
+			wantFlag: FlagUnknown,
+			wantVal:  "server",
+			joined:   true,
+		},
+		{
+			name:     "bare --dry-run at end yields FlagTrue",
+			verb:     "install",
+			spec:     mustHelmSpec(t, "install"),
+			words:    []string{"rel", "chart", "--dry-run"},
+			wantFlag: FlagTrue,
+		},
+	}
+
+	for _, tc := range helmAttachedAndBareCases {
+		t.Run("helm "+tc.name, func(t *testing.T) {
+			scan := tc.spec.Scan(words(tc.words...))
+			if scan.Problem != nil {
+				t.Fatalf("Problem = %+v, want nil", scan.Problem)
+			}
 			if got := scan.Flag("--dry-run", ""); got != tc.wantFlag {
 				t.Fatalf("Flag(--dry-run) = %v, want %v", got, tc.wantFlag)
 			}
@@ -718,21 +826,22 @@ func TestDryRunKubectlAndHelm(t *testing.T) {
 					break
 				}
 			}
-			if dryRun.ValueAt != tc.wantValAt {
-				t.Fatalf("dryRun.ValueAt = %d, want %d", dryRun.ValueAt, tc.wantValAt)
-			}
-			if tc.name == "bare --dry-run before --help yields FlagUnknown and does not swallow --help" {
-				if scan.Args[1].Role != RoleUnknown || scan.Args[1].Word.Text != "--help" {
-					t.Fatalf("Args[1] = %+v, want RoleUnknown --help", scan.Args[1])
-				}
-			}
-			if tc.name == "bare --dry-run before --wait yields FlagUnknown and does not swallow --wait" {
-				if scan.Args[1].Role != RoleOption || scan.Args[1].Name != "--wait" {
-					t.Fatalf("Args[1] = %+v, want RoleOption --wait", scan.Args[1])
-				}
+			if dryRun.Joined != tc.joined || dryRun.Value.Text != tc.wantVal {
+				t.Fatalf("dryRun = %+v, want joined=%v value=%q", dryRun, tc.joined, tc.wantVal)
 			}
 		})
 	}
+
+	t.Run("helm folded space-separated --DRY-RUN FALSE yields FlagUnknown and leaves FALSE as operand", func(t *testing.T) {
+		spec := mustHelmSpec(t, "install").With(FoldNames, ReadNonLiteral, AttachedShort)
+		scan := spec.Scan(words("rel", "chart", "--DRY-RUN", "FALSE"))
+		if got := scan.Flag("--dry-run", ""); got != FlagUnknown {
+			t.Fatalf("Flag(--dry-run) = %v, want FlagUnknown", got)
+		}
+		if scan.Args[2].HasValue || scan.Args[3].Role != RoleOperand || scan.Args[3].Word.Text != "FALSE" {
+			t.Fatalf("Args = %+v, want unconsumed --DRY-RUN and RoleOperand FALSE", scan.Args)
+		}
+	})
 }
 
 func TestAttachedShortValues(t *testing.T) {
@@ -994,6 +1103,114 @@ func TestOptionArityAndMissingValue(t *testing.T) {
 		var zeroScan Scan
 		if zeroScan.MissingValue(Arg{Role: RoleOption, Name: "--context"}) {
 			t.Error("zero Scan.MissingValue returned true, want false")
+		}
+	})
+}
+
+func TestSpecOptionsCopyAndEmptySpellings(t *testing.T) {
+	t.Run("zero spec returns nil", func(t *testing.T) {
+		var zero Spec
+		if got := zero.Options(); got != nil {
+			t.Fatalf("Spec{}.Options() = %+v, want nil", got)
+		}
+	})
+
+	t.Run("returns declaration order and deep-copies Spellings", func(t *testing.T) {
+		emptyWithCap := make([]string, 0, 2)
+		spec := NewSpec(
+			Option{Name: "--mode", Arity: ArityOptional, Spellings: []string{"fast", "slow"}},
+			Option{Name: "--dry-run", Arity: ArityOptional, Spellings: emptyWithCap},
+			Option{Name: "--verbose", Arity: ArityFlag},
+		)
+
+		opts := spec.Options()
+		if len(opts) != 3 {
+			t.Fatalf("len(Options()) = %d, want 3", len(opts))
+		}
+		if opts[0].Name != "--mode" || opts[1].Name != "--dry-run" || opts[2].Name != "--verbose" {
+			t.Fatalf("declaration order = %+v", opts)
+		}
+		if opts[1].Spellings != nil {
+			t.Fatalf("empty Spellings = %#v, want nil", opts[1].Spellings)
+		}
+
+		// Mutate returned slice and deep-copied Spellings; spec must remain unchanged.
+		opts[0].Name = "--mutated"
+		opts[0].Arity = ArityJoined
+		opts[0].Spellings[0] = "tampered"
+
+		fresh := spec.Options()
+		if fresh[0].Name != "--mode" || fresh[0].Arity != ArityOptional {
+			t.Fatalf("spec row was mutated: %+v", fresh[0])
+		}
+		if len(fresh[0].Spellings) != 2 || fresh[0].Spellings[0] != "fast" || fresh[0].Spellings[1] != "slow" {
+			t.Fatalf("spec Spellings were mutated: %#v", fresh[0].Spellings)
+		}
+		if scan := spec.Scan(words("--mode", "fast")); !scan.Args[0].HasValue || scan.Args[0].Value.Text != "fast" {
+			t.Fatalf("spec no longer consumes fast after caller mutated Options(): %+v", scan.Args)
+		}
+		if scan := spec.Scan(words("--mode", "tampered")); scan.Args[0].HasValue {
+			t.Fatalf("spec unexpectedly consumed tampered spelling: %+v", scan.Args)
+		}
+	})
+
+	t.Run("all kubectl and helm specs have empty Spellings and pin --dry-run", func(t *testing.T) {
+		type specEntry struct {
+			name         string
+			spec         Spec
+			expectDryRun bool
+		}
+		entries := []specEntry{
+			{name: "kubectl global", spec: KubectlGlobalSpec(), expectDryRun: false},
+			{name: "helm global", spec: HelmGlobalSpec(), expectDryRun: false},
+		}
+		for _, op := range []string{
+			"apply", "create", "delete", "patch", "replace",
+			"scale", "set image", "set env", "rollout restart", "rollout undo",
+		} {
+			entries = append(entries, specEntry{
+				name:         "kubectl " + op,
+				spec:         mustKubectlSpec(t, op),
+				expectDryRun: true,
+			})
+		}
+		for _, op := range []string{"get", "config view"} {
+			entries = append(entries, specEntry{
+				name:         "kubectl " + op,
+				spec:         mustKubectlSpec(t, op),
+				expectDryRun: false,
+			})
+		}
+		for _, verb := range []string{"install", "upgrade", "rollback", "uninstall"} {
+			entries = append(entries, specEntry{
+				name:         "helm " + verb,
+				spec:         mustHelmSpec(t, verb),
+				expectDryRun: true,
+			})
+		}
+
+		for _, entry := range entries {
+			t.Run(entry.name, func(t *testing.T) {
+				opts := entry.spec.Options()
+				if len(opts) == 0 {
+					t.Fatalf("%s returned no options", entry.name)
+				}
+				foundDryRun := false
+				for _, opt := range opts {
+					if len(opt.Spellings) != 0 || opt.Spellings != nil {
+						t.Errorf("%s option %q has non-empty Spellings %#v, want nil", entry.name, opt.Name, opt.Spellings)
+					}
+					if opt.Name == "--dry-run" {
+						foundDryRun = true
+						if opt.Arity != ArityOptional || opt.Spellings != nil {
+							t.Errorf("%s --dry-run = %+v, want {Name:--dry-run Arity:ArityOptional Spellings:nil}", entry.name, opt)
+						}
+					}
+				}
+				if foundDryRun != entry.expectDryRun {
+					t.Errorf("%s foundDryRun = %v, want %v", entry.name, foundDryRun, entry.expectDryRun)
+				}
+			})
 		}
 	})
 }

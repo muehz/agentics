@@ -12,6 +12,23 @@ func (s Spec) OptionArity(name string) (Arity, bool) {
 	return option.Arity, true
 }
 
+// Options returns a copy of s's declared option rows in declaration order.
+func (s Spec) Options() []Option {
+	if len(s.options) == 0 {
+		return nil
+	}
+	out := make([]Option, len(s.options))
+	for i, opt := range s.options {
+		if len(opt.Spellings) > 0 {
+			opt.Spellings = append([]string(nil), opt.Spellings...)
+		} else {
+			opt.Spellings = nil
+		}
+		out[i] = opt
+	}
+	return out
+}
+
 // MissingValue reports whether arg is a value-taking option whose value is
 // missing. Unlike Scan.Problem, which records only the first unreadable word,
 // MissingValue still reports a trailing value option when an earlier

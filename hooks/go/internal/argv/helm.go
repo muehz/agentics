@@ -2,12 +2,12 @@ package argv
 
 import "strings"
 
-// helmDryRunOption models --dry-run on helm subcommands with its valid mode
-// spellings. A bare --dry-run before another flag (such as --set, --wait, or
-// --help) does not swallow that flag and yields FlagUnknown on Scan.Flag;
-// --dry-run false consumes "false" and yields FlagFalse.
+// helmDryRunOption models --dry-run on helm subcommands with empty Spellings.
+// Helm v3.17 uses spf13/pflag with NoOptDefVal, so --dry-run accepts values
+// only in attached --dry-run=<mode> form and never consumes a space-separated
+// word (such as false, client, --set, --wait, or --help).
 var helmDryRunOption = []Option{
-	{Name: "--dry-run", Arity: ArityOptional, Spellings: []string{"client", "server", "true", "false"}},
+	{Name: "--dry-run", Arity: ArityOptional},
 }
 
 // helmGlobalRows holds helm v3.17 persistent global options, omitting --help
