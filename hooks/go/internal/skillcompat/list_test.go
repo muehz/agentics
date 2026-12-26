@@ -29,7 +29,7 @@ type listEntry struct {
 	digest string
 	// reason is the category the runner reports for the denial.
 	reason string
-	// rule is a heading of the hook README that states the denial as a rule.
+	// rule is a heading of the hook reference that states the denial as a rule.
 	rule string
 	// note is free text for a reader; nothing checks it.
 	note string
@@ -170,7 +170,7 @@ func markdownFiles(root string) ([]string, error) {
 
 // headingSet returns the headings of the Markdown text that a list entry may name as its rule: the text of every
 // line that starts with "## " or "### ", without the marker and without surrounding white space. Deeper headings
-// and the title are left out because the hook README states its rules in sections of these two levels. Lines of
+// and the title are left out because the hook reference states its rules in sections of these two levels. Lines of
 // fenced blocks are skipped under fenceTracker's rule, because a line of a block is an example, not a section a
 // rule is stated in; a fence that never closes skips the rest of the text.
 func headingSet(text string) map[string]bool {
@@ -268,7 +268,7 @@ type matchInput struct {
 	blocks []ranBlock
 	// denials are the entries of the known-denial list.
 	denials []listEntry
-	// headings is the heading set of the hook README, from headingSet.
+	// headings is the heading set of the hook reference, from headingSet.
 	headings map[string]bool
 	// policyOff are the entries of the policy-off list; it may be empty.
 	policyOff []policyOffEntry
@@ -332,7 +332,7 @@ func matchDenials(in matchInput) []string {
 				entry.path, entry.line, entry.tool, entry.digest)
 		}
 		if !in.headings[entry.rule] {
-			report("%s: list line %d: the entry for %s block %s names the rule %q, which is not a heading of the hook README",
+			report("%s: list line %d: the entry for %s block %s names the rule %q, which is not a heading of the hook reference",
 				entry.path, entry.line, entry.tool, entry.digest, entry.rule)
 		}
 		if other, both := policyOff[blockKey{entry.path, entry.tool, entry.digest}]; both {
