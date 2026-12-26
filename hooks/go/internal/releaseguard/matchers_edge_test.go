@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
@@ -59,4 +60,104 @@ func TestValidReleaseRecordHashBoundaries(t *testing.T) {
 			}
 		})
 	}
+}
+
+func literalWords(parts ...string) []shellwords.Word {
+	words := make([]shellwords.Word, len(parts))
+	for i, part := range parts {
+		words[i] = shellwords.Word{Text: part, Literal: true}
+	}
+	return words
+}
+
+func TestSharedGrammarExemptionHelpers(t *testing.T) {
+	kubectlApply, ok := argv.KubectlSubcommandSpec("apply")
+	if !ok {
+		t.Fatal("missing kubectl apply spec")
+	}
+	helmUpgrade, ok := argv.HelmSubcommandSpec("upgrade")
+	if !ok {
+		t.Fatal("missing helm upgrade spec")
+	}
+	kubectlApplyNL := kubectlApply.With(argv.ReadNonLiteral)
+	helmUpgradeNL := helmUpgrade.With(argv.ReadNonLiteral)
+
+	t.Run("hasHelpScan", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			spec argv.Spec
+			args []shellwords.Word
+			want bool
+		}{
+			{"kubectl flag before help", kubectlApply, literalWords("--server-side", "--help"), true},
+			{"kubectl attached dry-run before help", kubectlApply, literalWords("--dry-run=client", "--help"), true},
+			{"kubectl bare dry-run before help", kubectlApply, literalWords("--dry-run", "--help"), false},
+			{"kubectl bare dry-run before -f --help", kubectlApply, literalWords("--dry-run", "-f", "--help"), false},
+			{"helm bare dry-run before --set --help", helmUpgrade, literalWords("--dry-run", "--set", "--help"), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := hasHelpScan(tc.args, true, true, tc.spec); got != tc.want {
+					t.Fatalf("hasHelpScan = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("helpConflictScan", func(t *testing.T) {
+		if !helpConflictScan(literalWords("--server-side", "--dry-run=client", "-f", "prod.yaml", "--help", "--help=false"), true, kubectlApplyNL) {
+			t.Fatal("valid ArityFlag short-circuited helpConflictScan")
+		}
+		if helpConflictScan(literalWords("--dry-run=client", "-f", "prod.yaml", "--", "--help", "--help=false"), true, kubectlApplyNL) {
+			t.Fatal("helpConflictScan read past --")
+		}
+	})
+
+	t.Run("exactValueScan", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			spec argv.Spec
+			args []shellwords.Word
+			want bool
+		}{
+			{"kubectl attached lowercase", kubectlApplyNL, literalWords("--dry-run=client"), true},
+			{"kubectl uppercase rejected", kubectlApplyNL, literalWords("--dry-run=CLIENT"), false},
+			{"kubectl separate rejected", kubectlApplyNL, literalWords("--dry-run", "client"), false},
+			{"kubectl unknown rejected", kubectlApplyNL, literalWords("--mystery", "--dry-run=client"), false},
+			{"kubectl unknown after end ignored", kubectlApplyNL, literalWords("--dry-run=client", "--", "--mystery"), true},
+			{"kubectl non-literal option rejected", kubectlApplyNL, []shellwords.Word{{Text: "--$X", Literal: false}, {Text: "--dry-run=client", Literal: true}}, false},
+			{"kubectl not-literal operand cannot mask missing value", kubectlApplyNL, []shellwords.Word{{Text: "$VAR", Literal: false}, {Text: "--dry-run=client", Literal: true}, {Text: "-f", Literal: true}}, false},
+			{"kubectl non-literal value allowed", kubectlApplyNL, []shellwords.Word{{Text: "--dry-run=client", Literal: true}, {Text: "-f", Literal: true}, {Text: "$VAR", Literal: false}}, true},
+			{"helm attached lowercase", helmUpgradeNL, literalWords("--dry-run=client"), true},
+			{"helm separate rejected", helmUpgradeNL, literalWords("--dry-run", "client"), false},
+			{"helm uppercase rejected", helmUpgradeNL, literalWords("--dry-run=CLIENT"), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := exactValueScan(tc.args, "--dry-run", "client", tc.spec); got != tc.want {
+					t.Fatalf("exactValueScan = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("exactBoolScan", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			args []shellwords.Word
+			want bool
+		}{
+			{"bare hide-secret", literalWords("--hide-secret"), true},
+			{"joined uppercase TRUE", literalWords("--hide-secret=TRUE"), true},
+			{"joined false", literalWords("--hide-secret=false"), false},
+			{"joined invalid", literalWords("--hide-secret=invalid"), false},
+			{"unknown flag rejected", literalWords("--mystery", "--hide-secret"), false},
+			{"negative flag rejected", literalWords("--hide-secret", "--no-hide-secret"), false},
+			{"unknown after end ignored", literalWords("--hide-secret", "--", "--mystery"), true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := exactBoolScan(tc.args, "--hide-secret", true, helmUpgradeNL); got != tc.want {
+					t.Fatalf("exactBoolScan = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
 }

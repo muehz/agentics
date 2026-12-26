@@ -736,12 +736,12 @@ func TestD01KubernetesSafeForms(t *testing.T) {
 		`kubectl rollout history deployment/api`,
 		`kubectl --namespace apply get pods`,
 		`kubectl apply --dry-run=client -f production.yaml`,
-		`kubectl apply --dry-run client -f production.yaml`,
 		`kubectl apply --help`,
 		`kubectl apply -h`,
 		`kubectl --help`,
 	}, "pass")
 	assertEach(t, []string{
+		`kubectl apply --dry-run client -f production.yaml`,
 		`kubectl apply --dry-run=server -f production.yaml`,
 		`kubectl apply --dry-run=client --dry-run=server -f production.yaml`,
 		`kubectl apply --dry-run --help`,
@@ -777,12 +777,12 @@ func TestD02HelmMutationsAndSafeForms(t *testing.T) {
 		`helm template app ./chart`,
 		`helm lint ./chart`,
 		`helm install app ./chart --dry-run=client --hide-secret`,
-		`helm upgrade app ./chart --dry-run client --hide-secret=true`,
 		`helm upgrade app ./chart --dry-run=client --set 'name=--dry-run=server' --hide-secret=true`,
 		`helm upgrade --help`,
 		`helm --help`,
 	}, "pass")
 	assertEach(t, []string{
+		`helm upgrade app ./chart --dry-run client --hide-secret=true`,
 		`helm upgrade app ./chart --dry-run=client --hide-secret --hide-secret=false`,
 		`helm upgrade app ./chart --dry-run=client --set --hide-secret --hide-secret=false`,
 		`helm upgrade app ./chart --dry-run=client --hide-secret --help --help=false`,
@@ -790,6 +790,63 @@ func TestD02HelmMutationsAndSafeForms(t *testing.T) {
 		`helm upgrade app ./chart --dry-run=client --post-renderer-args=--hide-secret`,
 		`helm upgrade app ./chart --dry-run=server --post-renderer-args --help`,
 		`helm upgrade app ./chart --dry-run=client --hide-secret=false --post-renderer-args --help`,
+	}, "deny")
+}
+
+// TestKubectlHelmSharedGrammarAndDryRun pins exact-case kubectl/helm scanning,
+// attached lowercase --dry-run=client previews only, bare --dry-run rejection
+// in help scans, unknown-option rejection, and non-exempt verbs.
+func TestKubectlHelmSharedGrammarAndDryRun(t *testing.T) {
+	assertEach(t, []string{
+		// Exact-case global and subcommand flags, attached lowercase preview, and help.
+		`kubectl -v 2 apply --dry-run=client -f app.yaml`,
+		`kubectl rollout undo deployment/api --to-revision=2 --help`,
+		`kubectl apply --server-side -R --dry-run=client -f app.yaml`,
+		`helm --burst-limit 50 upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`,
+		`kubectl set env deployment/api --containers=app --help`,
+		`kubectl apply --dry-run=client --help`,
+		`helm upgrade app ./chart --dry-run=client --hide-secret=TRUE`,
+		`kubectl apply --dry-run=client -f $VAR`,
+	}, "pass")
+	assertEach(t, []string{
+		// Bare --dry-run cannot swallow a following flag or enable help exemptions.
+		`kubectl apply --dry-run -f --help`,
+		`helm upgrade app ./chart --dry-run --set --help`,
+		`helm upgrade app ./chart --dry-run --help`,
+		// Separate and non-lowercase --dry-run values do not exempt.
+		`helm install app ./chart --dry-run client --hide-secret`,
+		`kubectl apply --dry-run=CLIENT -f app.yaml`,
+		`kubectl apply --dry-run=server -f app.yaml`,
+		`kubectl apply --dry-run=none -f app.yaml`,
+		`kubectl apply --dry-run=true -f app.yaml`,
+		`kubectl apply --dry-run=false -f app.yaml`,
+		// Conflicting, misplaced, post-`--`, or misspelled dry-run flags.
+		`kubectl apply --dry-run=client --dry-run=server -f app.yaml`,
+		`kubectl apply --dry-run=client --dry-run -f app.yaml`,
+		`kubectl --dry-run=client apply -f app.yaml`,
+		`kubectl apply -f app.yaml -- --dry-run=client`,
+		`kubectl apply -dry-run -f app.yaml`,
+		`kubectl apply --server-dry-run -f app.yaml`,
+		`kubectl apply --client -f app.yaml`,
+		// Unknown or wrong-case flags and missing values cannot be masked.
+		`kubectl apply --mystery --dry-run=client -f app.yaml`,
+		`helm upgrade --mystery --dry-run=client --hide-secret app ./chart`,
+		`kubectl --CONTEXT prod apply --dry-run=client -f app.yaml`,
+		`kubectl apply --server-side --dry-run=client -f prod.yaml --help --help=false`,
+		`kubectl apply $VAR --dry-run=client -f`,
+		`helm upgrade app ./chart --dry-run=client --no-hide-secret`,
+		// Non-exempt mutation verbs stay denied even with preview flags.
+		`kubectl create --dry-run=client -f app.yaml`,
+		`kubectl delete --dry-run=client -f app.yaml`,
+		`kubectl patch deployment api -p '{}' --dry-run=client`,
+		`kubectl replace --dry-run=client -f app.yaml`,
+		`kubectl scale deployment api --replicas=3 --dry-run=client`,
+		`kubectl set image deployment/api api=img:v2 --dry-run=client`,
+		`kubectl set env deployment/api K=V --dry-run=client`,
+		`kubectl rollout restart deployment/api --dry-run=client`,
+		`kubectl rollout undo deployment/api --dry-run=client`,
+		`helm rollback app 1 --dry-run=client --hide-secret`,
+		`helm uninstall app --dry-run=client --hide-secret`,
 	}, "deny")
 }
 
