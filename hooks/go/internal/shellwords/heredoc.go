@@ -231,7 +231,7 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 		}
 		h.starts = make([]bool, strings.Count(text, "\n")+1)
 		var st lineState
-		walkIntroLines(text, func(index, _ int, raw string) ([]heredoc, bool) {
+		walkIntroLines(text, func(index int, raw string) ([]heredoc, bool) {
 			h.starts[index] = st.clean()
 			st.scan(strings.TrimSuffix(raw, "\r"))
 			return nil, false
@@ -244,45 +244,18 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 	}
 	var st lineState
 	var docsBuf [4]heredoc
-	arithClose := -1
-	walkIntroLines(text, func(index, lineStart int, raw string) ([]heredoc, bool) {
+	walkIntroLines(text, func(index int, raw string) ([]heredoc, bool) {
 		clean := st.clean()
 		if needStarts {
 			h.starts[index] = clean
 		}
-		scanRaw := raw
-		scanOffset := 0
-		if arithClose >= 0 {
-			if needStarts {
-				h.starts[index] = false
-			}
-			if lineStart+len(raw) <= arithClose {
-				return nil, false
-			}
-			scanOffset = arithClose - lineStart + 1
-			scanRaw = raw[scanOffset:]
-			arithClose = -1
-		}
 		var docs []heredoc
 		var introCR bool
-		stRaw := scanRaw
-		if strings.Contains(scanRaw, "<<") || strings.Contains(scanRaw, "((") {
+		if strings.Contains(raw, "<<") {
 			var reliable, odd bool
-			var nextArithClose, arithCut int
-			var arithAmbiguous bool
-			docs, reliable, odd, introCR, nextArithClose, arithCut, arithAmbiguous = inspectHeredocsOnLineInto(scanRaw, docsBuf[:0], textHasCR, text, lineStart+scanOffset)
+			docs, reliable, odd, introCR = inspectHeredocsOnLineInto(raw, docsBuf[:0], textHasCR)
 			if !reliable {
 				h.isReliable = false
-			}
-			if arithAmbiguous {
-				h.isReliable = false
-				h.boundaryProvable = false
-			}
-			if nextArithClose >= 0 && clean {
-				arithClose = nextArithClose
-				if arithCut >= 0 {
-					stRaw = scanRaw[:arithCut]
-				}
 			}
 			if !clean {
 				if len(docs) != 0 {
@@ -301,16 +274,16 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 					h.isReliable = false
 					h.boundaryProvable = false
 				}
-				if len(docs) > 0 && strings.ContainsAny(scanRaw, "`()") {
+				if len(docs) > 0 && strings.ContainsAny(raw, "`()") {
 					h.isReliable = false
 				}
-				if len(docs) > 0 && strings.HasSuffix(scanRaw, "\\") {
+				if len(docs) > 0 && strings.HasSuffix(raw, "\\") {
 					h.isReliable = false
 					h.boundaryProvable = false
 				}
 			}
 		}
-		st.scan(strings.TrimSuffix(stRaw, "\r"))
+		st.scan(strings.TrimSuffix(raw, "\r"))
 		return docs, introCR
 	}, func(e heredocExtent, crClose bool) {
 		h.extents = append(h.extents, e)
@@ -325,11 +298,11 @@ func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 	return h
 }
 
-// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index, byte start offset, and
-// bytes without the newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body
-// introduced on that line is marked unterminated through the end of text. The lines are those of strings.Split on \n,
-// so a text ending in a newline has an empty last line; a body with no closing line takes every remaining line.
-func walkIntroLines(text string, visit func(index, lineStart int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
+// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index and its bytes without the
+// newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body introduced on
+// that line is marked unterminated through the end of text. The lines are those of strings.Split on \n, so a text
+// ending in a newline has an empty last line; a body with no closing line takes every remaining line.
+func walkIntroLines(text string, visit func(index int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
 	lines := strings.Count(text, "\n") + 1
 	pos := 0
 	for index := 0; index < lines; {
@@ -337,7 +310,7 @@ func walkIntroLines(text string, visit func(index, lineStart int, raw string) ([
 		if n := strings.IndexByte(text[pos:], '\n'); n >= 0 {
 			end = pos + n
 		}
-		docs, introCR := visit(index, pos, text[pos:end])
+		docs, introCR := visit(index, text[pos:end])
 		introLine := index
 		index++
 		pos = min(end+1, len(text))
@@ -462,63 +435,9 @@ func (e heredocExtent) contentEnd(text string) int {
 	return e.bodyStart + strings.LastIndexByte(text[e.bodyStart:last], '\n') + 1
 }
 
-// arithSpanEnd returns the index of the closing ')' of the (( starting at
-// s[open:] when it closes with adjacent '))' outside quotes and escapes, with
-// no nested $( or backtick inside. hitEOF is true when s ends before the outer
-// parens close. Anything else — a close like `) )` with a space, or a nested
-// command substitution — returns (0, false, false) so callers keep inspecting
-// it instead of skipping a possible subshell or command substitution.
-func arithSpanEnd(s string, open int) (end int, ok, hitEOF bool) {
-	depth := 0
-	var quote byte
-	for j := open; j < len(s); j++ {
-		c := s[j]
-		if quote == '\'' {
-			if c == '\'' {
-				quote = 0
-			}
-			continue
-		}
-		if c == '\\' {
-			j++
-			continue
-		}
-		if quote == '"' {
-			if c == '"' {
-				quote = 0
-			} else if c == '`' || c == '$' && j+1 < len(s) && s[j+1] == '(' {
-				return 0, false, false
-			}
-			continue
-		}
-		switch c {
-		case '\'', '"':
-			quote = c
-		case '`':
-			return 0, false, false
-		case '$':
-			if j+1 < len(s) && s[j+1] == '(' {
-				return 0, false, false
-			}
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				if j > open && s[j-1] == ')' {
-					return j, true, false
-				}
-				return 0, false, false
-			}
-		}
-	}
-	return 0, false, true
-}
-
-func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool, text string, lineStart int) (docs []heredoc, reliable, odd, cr bool, arithClose, arithCut int, arithAmbiguous bool) {
-	arithClose, arithCut = -1, -1
-	if !strings.Contains(line, "<<") && !strings.Contains(line, "((") {
-		return nil, true, false, false, -1, -1, false
+func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool) (docs []heredoc, reliable, odd, cr bool) {
+	if !strings.Contains(line, "<<") {
+		return nil, true, false, false
 	}
 	lastCR := -1
 	if textHasCR {
@@ -532,37 +451,6 @@ func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool, text 
 	// there is recognized exactly as in an unquoted $( … ).
 	var quotedSubst []int
 	wordStart := true
-	tryArith := func(open int) (end int, skip, stopLine bool) {
-		if j, ok, hitEOF := arithSpanEnd(line, open); ok {
-			return j, true, false
-		} else if !hitEOF || lineStart+len(line) >= len(text) {
-			if hitEOF {
-				arithAmbiguous = true
-				reliable = false
-				arithClose = len(text)
-				arithCut = open
-				return 0, false, true
-			}
-			return 0, false, false
-		}
-		absOpen := lineStart + open
-		if absEnd, ok, hitEOF := arithSpanEnd(text, absOpen); ok {
-			if strings.Contains(text[absOpen:absEnd], "<<") {
-				arithAmbiguous = true
-				reliable = false
-			}
-			arithClose = absEnd
-			arithCut = open
-			return 0, false, true
-		} else if hitEOF {
-			arithAmbiguous = true
-			reliable = false
-			arithClose = len(text)
-			arithCut = open
-			return 0, false, true
-		}
-		return 0, false, false
-	}
 	for i := 0; i+1 < len(line); i++ {
 		c := line[i]
 		if inSingle {
@@ -581,44 +469,35 @@ func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool, text 
 			i++
 			continue
 		}
-		// Arithmetic spans ($((...)), standalone ((...)), and C-style
-		// for ((...))) use << as a bit-shift, never a heredoc. Skip any span
-		// that closes with adjacent `))` outside quotes and escapes with no
-		// nested $( or backtick. A span closing like `) )` or containing $( or
-		// backtick falls through so nested command substitutions and subshells
-		// (e.g. $((cmd) )) keep their heredocs visible; multiline or unclosed
-		// spans mark arithClose and fail closed when they contain <<.
+		// A span that closes as `))` on this line with no command substitution
+		// inside is arithmetic, so a << in it is a shift, never a heredoc:
+		// skip to the matching close. Anything else — an unclosed span, a
+		// close with anything but another `)` immediately before it, or a
+		// nested $( or backtick — is read by bash as $(( cmd ) ), a command
+		// substitution wrapping a subshell, not arithmetic (this is exactly
+		// bash's own rule for telling the two apart), so a heredoc inside it
+		// must still be recognized: fall through to the existing
+		// quotedSubst/unquoted handling below instead of skipping.
 		if c == '$' && line[i+1] == '(' && i+2 < len(line) && line[i+2] == '(' {
-			if j, skip, stopLine := tryArith(i + 1); skip {
-				i = j
-				wordStart = false
-				continue
-			} else if stopLine {
-				break
-			}
-		}
-		if !inDouble && wordStart && c == 'f' && strings.HasPrefix(line[i:], "for") && atCommandPosition(line, i) {
-			k := i + 3
-			for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
-				k++
-			}
-			if k+1 < len(line) && line[k] == '(' && line[k+1] == '(' {
-				if j, skip, stopLine := tryArith(k); skip {
-					i = j
-					wordStart = true
-					continue
-				} else if stopLine {
-					break
+			depth := 0
+			j := i + 1
+			for ; j < len(line); j++ {
+				if line[j] == '(' {
+					depth++
+				} else if line[j] == ')' {
+					depth--
+					if depth == 0 {
+						break
+					}
 				}
 			}
-		}
-		if !inDouble && c == '(' && line[i+1] == '(' && atCommandPosition(line, i) {
-			if j, skip, stopLine := tryArith(i); skip {
-				i = j
-				wordStart = true
-				continue
-			} else if stopLine {
-				break
+			if j < len(line) && line[j-1] == ')' {
+				span := line[i+3 : j-1]
+				if !strings.Contains(span, "$(") && !strings.ContainsRune(span, '`') {
+					i = j
+					wordStart = false
+					continue
+				}
 			}
 		}
 		if inDouble && c == '$' && line[i+1] == '(' {
@@ -692,7 +571,7 @@ func inspectHeredocsOnLineInto(line string, dst []heredoc, textHasCR bool, text 
 		i = end - 1
 		wordStart = false
 	}
-	return docs, reliable, odd, cr, arithClose, arithCut, arithAmbiguous
+	return docs, reliable, odd, cr
 }
 
 type lineState struct {
