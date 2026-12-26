@@ -48,4 +48,47 @@
 //   - command-guardian curl upload: the unreadable word is skipped and the scan
 //     continues, so a later upload option still denies. TestCurlScanPosture
 //     pins it.
+//
+// # Shared kubectl and helm grammars
+//
+// KubectlGlobalSpec, KubectlSubcommandSpec, HelmGlobalSpec, and
+// HelmSubcommandSpec provide prebuilt, exact-case option grammars with no
+// traits set, based on kubectl v1.32 and helm v3.17. Several compatibility
+// flags outside strict baseline sets are retained across the tables: --kuberc
+// (Kubernetes v1.33 alpha), -v (short verbosity alias), --prune-whitelist
+// (deprecated apply alias), and --revision (rollout undo alias) on kubectl,
+// along with --content-cache (Helm v4), --repository (legacy --repo alias),
+// and --release-name (ArityValue) on helm.
+//
+// Neither --help nor -h appears as a row in any kubectl or helm spec. That
+// omission ensures unconsumed help flags arrive as RoleUnknown so each guard's
+// help scanner handles them explicitly, while help-shaped words taken by a
+// preceding value option (such as --raw --help, -f --help, or -r --help)
+// arrive as RoleValue.
+//
+// On kubectl mutation subcommands, --dry-run is ArityOptional with empty
+// Spellings so a bare --dry-run never consumes a following flag and
+// Scan.Flag("--dry-run", "") yields FlagUnknown for --dry-run=client; callers
+// check arg.Joined && arg.Value.Literal && arg.Value.Text == "client" directly.
+// On helm subcommands, --dry-run is ArityOptional with Spellings client,
+// server, true, and false so Scan.Flag classifies explicit mode spellings and
+// leaves bare --dry-run before another flag as FlagUnknown without swallowing
+// that flag.
+//
+// Consumer contract for the shared kubectl and helm grammars:
+//
+//   - release-guardian: scans exact-case (no FoldNames; kubectl create keeps
+//     -r as ArityValue and -R as ArityFlag), stops option reading at --, and
+//     fails closed on safety exemptions whenever a scan encounters RoleUnknown
+//     or a missing option value (checked via Scan.MissingValue even when an
+//     earlier NotLiteral or UnknownOption occupied Scan.Problem).
+//   - secrets-guardian: applies FoldNames, ReadNonLiteral, and AttachedShort
+//     to kubectl global, get, and config view specs and to helm global,
+//     install, and upgrade specs; keeps conservative post--- scanning for
+//     kubectl raw, get, and resource lookups (using Spec.OptionArity where
+//     Scan.Problem is not retained across --); allows kubectl get calls whose
+//     output is restricted to redacted/name-only forms to pass; fails closed
+//     on safety exemptions on RoleUnknown or a missing option value; and relies
+//     on helm --dry-run Spellings (client, server, true, false) through
+//     Scan.Flag.
 package argv
