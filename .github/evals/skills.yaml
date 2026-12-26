@@ -14,7 +14,7 @@ skills:
   decompose:
     last-evaluated: 2026-12-26
     eval-status: passing
-    eval-digest: 494b057340e05f07b8d5d76d5f28e1ebc46f42a716fb39a2271720dd2a042181
+    eval-digest: 6b9dc1d77a46098f466b5ea85ec90ef27acaa5305d039140c48fa09fb1bfca80
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-25
