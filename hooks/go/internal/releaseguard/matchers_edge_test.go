@@ -71,16 +71,10 @@ func literalWords(parts ...string) []shellwords.Word {
 }
 
 func TestSharedGrammarExemptionHelpers(t *testing.T) {
-	kubectlApply, ok := argv.KubectlSubcommandSpec("apply")
-	if !ok {
-		t.Fatal("missing kubectl apply spec")
-	}
-	helmUpgrade, ok := argv.HelmSubcommandSpec("upgrade")
-	if !ok {
-		t.Fatal("missing helm upgrade spec")
-	}
-	kubectlApplyNL := kubectlApply.With(argv.ReadNonLiteral)
-	helmUpgradeNL := helmUpgrade.With(argv.ReadNonLiteral)
+	kubectlApply := kubectlSpecs["apply"].exact
+	helmUpgrade := helmSpecs["upgrade"].exact
+	kubectlApplyNL := kubectlSpecs["apply"].nonLiteral
+	helmUpgradeNL := helmSpecs["upgrade"].nonLiteral
 
 	t.Run("hasHelpScan", func(t *testing.T) {
 		for _, tc := range []struct {
@@ -90,6 +84,8 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			want bool
 		}{
 			{"kubectl flag before help", kubectlApply, literalWords("--server-side", "--help"), true},
+			{"kubectl attached short before help", kubectlApply, literalWords("-fapp.yaml", "--help"), true},
+			{"kubectl attached value holding --help rejected", kubectlApply, literalWords("-f--help"), false},
 			{"kubectl attached dry-run before help", kubectlApply, literalWords("--dry-run=client", "--help"), true},
 			{"kubectl bare dry-run before help", kubectlApply, literalWords("--dry-run", "--help"), false},
 			{"kubectl bare dry-run before -f --help", kubectlApply, literalWords("--dry-run", "-f", "--help"), false},
@@ -123,6 +119,11 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			want bool
 		}{
 			{"kubectl attached lowercase", kubectlApplyNL, literalWords("--dry-run=client"), true},
+			{"kubectl attached short value", kubectlApplyNL, literalWords("-fapp.yaml", "--dry-run=client"), true},
+			{"kubectl wrong-case attached short rejected", kubectlApplyNL, literalWords("-Fapp.yaml", "--dry-run=client"), false},
+			{"kubectl boolean attached short rejected", kubectlApplyNL, literalWords("-Rdir", "--dry-run=client"), false},
+			{"kubectl attached short holding dry-run rejected", kubectlApplyNL, literalWords("-f--dry-run=client"), false},
+			{"kubectl non-literal attached short value allowed", kubectlApplyNL, []shellwords.Word{{Text: "-f$VAR", Literal: false}, {Text: "--dry-run=client", Literal: true}}, true},
 			{"kubectl uppercase rejected", kubectlApplyNL, literalWords("--dry-run=CLIENT"), false},
 			{"kubectl separate rejected", kubectlApplyNL, literalWords("--dry-run", "client"), false},
 			{"kubectl unknown rejected", kubectlApplyNL, literalWords("--mystery", "--dry-run=client"), false},
@@ -131,6 +132,8 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			{"kubectl not-literal operand cannot mask missing value", kubectlApplyNL, []shellwords.Word{{Text: "$VAR", Literal: false}, {Text: "--dry-run=client", Literal: true}, {Text: "-f", Literal: true}}, false},
 			{"kubectl non-literal value allowed", kubectlApplyNL, []shellwords.Word{{Text: "--dry-run=client", Literal: true}, {Text: "-f", Literal: true}, {Text: "$VAR", Literal: false}}, true},
 			{"helm attached lowercase", helmUpgradeNL, literalWords("--dry-run=client"), true},
+			{"helm attached short value", helmUpgradeNL, literalWords("-fvalues.yaml", "--dry-run=client"), true},
+			{"helm wrong-case attached short rejected", helmUpgradeNL, literalWords("-Fvalues.yaml", "--dry-run=client"), false},
 			{"helm separate rejected", helmUpgradeNL, literalWords("--dry-run", "client"), false},
 			{"helm uppercase rejected", helmUpgradeNL, literalWords("--dry-run=CLIENT"), false},
 		} {
@@ -149,6 +152,8 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			want bool
 		}{
 			{"bare hide-secret", literalWords("--hide-secret"), true},
+			{"attached short values with hide-secret", literalWords("-fvalues.yaml", "--hide-secret"), true},
+			{"wrong-case attached short rejected", literalWords("-Fvalues.yaml", "--hide-secret"), false},
 			{"joined uppercase TRUE", literalWords("--hide-secret=TRUE"), true},
 			{"joined false", literalWords("--hide-secret=false"), false},
 			{"joined invalid", literalWords("--hide-secret=invalid"), false},

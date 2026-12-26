@@ -35,6 +35,27 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 				command: `helm --mystery upgrade --dry-run=client --hide-secret app ./chart`,
 				want:    `release-guardian could not inspect a recognized execution path (helm option --mystery is outside the frozen parser contract)`,
 			},
+			// Wrong-case, non-global, unknown, and non-literal attached short options stay rejected before the verb.
+			{
+				command: `kubectl -Nprod apply --dry-run=client -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option -Nprod is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl -fapp.yaml apply --dry-run=client`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option -fapp.yaml is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl -n$NS apply --dry-run=client -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl non-literal option or operation)`,
+			},
+			{
+				command: `kubectl -hfoo apply -f app.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option -hfoo is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm -Nprod upgrade app ./chart --dry-run=client --hide-secret`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option -Nprod is outside the frozen parser contract)`,
+			},
 			// Leading help probes with unknown flags, help conflicts, non-joined dry-run, or rejected help values stay denied.
 			{
 				command: `kubectl --help --unknown apply -f example.yaml`,
@@ -149,6 +170,15 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			{`kubectl rollout restart deployment/api --dry-run=client`, `kubectl rollout restart is a production-shaped deploy command (kubernetes_deploy)`},
 			{`kubectl rollout undo deployment/api --dry-run=client`, `kubectl rollout undo is a production-shaped deploy command (kubernetes_deploy)`},
 			{`kubectl create deployment review-probe -r --help`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl create deployment review-probe -r--help`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			// Attached short option negative boundaries: wrong case, boolean short with attached text, subcommand mismatch, and help/dry-run values inside attached shorts.
+			{`kubectl apply -Fapp.yaml --dry-run=client`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -Rdir --dry-run=client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl create -Rdir --help`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -r3 --dry-run=client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -f--dry-run=client`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -f--help`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl apply -h=false --dry-run=client -f app.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
 			// Help-shaped option values before a subcommand must not trigger leading help exemptions.
 			{`kubectl --context --help apply -f example.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
 			{`kubectl set --context --help env deployment/api --containers=app`, `kubectl set env is a production-shaped deploy command (kubernetes_deploy)`},
@@ -165,6 +195,9 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			{`helm upgrade app ./chart --dry-run --help`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
 			{`helm upgrade --mystery --dry-run=client --hide-secret app ./chart`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
 			{`helm upgrade app ./chart --dry-run=client --hide-secret --values`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart -Fvalues.yaml --dry-run=client --hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade -iextra app ./chart --dry-run=client --hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
+			{`helm upgrade app ./chart -f--dry-run=client --hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
 			{`helm rollback app 1 --dry-run=client --hide-secret`, `helm rollback is a production-shaped deploy command (helm_deploy)`},
 			{`helm uninstall app --dry-run=client --hide-secret`, `helm uninstall is a production-shaped deploy command (helm_deploy)`},
 		} {
@@ -196,7 +229,18 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			`kubectl delete --cascade --help`,
 			`kubectl replace --cascade --help`,
 			`kubectl apply --dry-run=client -f $VAR`,
+			`kubectl apply -fapp.yaml --dry-run=client`,
+			`kubectl -nprod apply -fapp.yaml --dry-run=client`,
+			`kubectl -v2 apply -fapp.yaml -ojson --dry-run=client`,
+			`kubectl -nprod get pods`,
+			`kubectl apply -fapp.yaml --help`,
+			`kubectl --help -nprod apply -fapp.yaml`,
+			`kubectl --help get -oyaml secret/api`,
 			`helm --burst-limit 50 upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`,
+			`helm upgrade app ./chart -fvalues.yaml --dry-run=client --hide-secret`,
+			`helm -nprod upgrade app ./chart -fvalues.yaml --dry-run=client --hide-secret`,
+			`helm install app ./chart -fvalues.yaml -lapp=web --dry-run=client --hide-secret`,
+			`helm --help -nprod upgrade app ./chart -fvalues.yaml`,
 			`helm upgrade app ./chart --dry-run=client --hide-secret=TRUE`,
 			`helm install app ./chart --dry-run=client --hide-secret --skip-schema-validation`,
 			`helm install app ./chart --dry-run=client --hide-secret --hide-notes`,

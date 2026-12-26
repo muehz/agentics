@@ -727,24 +727,25 @@ func loadCommandSpecs(operations []string, lookup func(string) (argv.Spec, bool)
 	for _, operation := range operations {
 		if spec, ok := lookup(operation); ok {
 			specs[operation] = commandSpecs{
-				exact:      spec,
-				nonLiteral: spec.With(argv.ReadNonLiteral),
+				exact:      spec.With(argv.AttachedShort),
+				nonLiteral: spec.With(argv.ReadNonLiteral, argv.AttachedShort),
 			}
 		}
 	}
 	return specs
 }
 
-// Prebuilt exact-case kubectl and helm grammars keep matching strict (no FoldNames)
+// Prebuilt exact-case kubectl and helm grammars keep matching strict (no FoldNames),
+// accept attached short values (pflag syntax such as -fapp.yaml and -nprod),
 // and avoid per-call spec cloning on the hot path.
 var (
-	kubectlGlobalGrammar = argv.KubectlGlobalSpec()
+	kubectlGlobalGrammar = argv.KubectlGlobalSpec().With(argv.AttachedShort)
 	kubectlSpecs         = loadCommandSpecs([]string{
 		"apply", "create", "delete", "patch", "replace", "scale",
 		"set image", "set env", "rollout restart", "rollout undo",
 	}, argv.KubectlSubcommandSpec)
 
-	helmGlobalGrammar = argv.HelmGlobalSpec()
+	helmGlobalGrammar = argv.HelmGlobalSpec().With(argv.AttachedShort)
 	helmSpecs         = loadCommandSpecs([]string{
 		"install", "upgrade", "rollback", "uninstall",
 	}, argv.HelmSubcommandSpec)
@@ -919,7 +920,7 @@ func kubectlLeadingHelpSpec(words []shellwords.Word) (argv.Spec, bool) {
 		return specs.exact, true
 	}
 	if spec, ok := argv.KubectlSubcommandSpec(operation); ok {
-		return spec, true
+		return spec.With(argv.AttachedShort), true
 	}
 	return argv.Spec{}, false
 }

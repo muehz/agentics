@@ -81,11 +81,12 @@
 //
 // Consumer contract for the shared kubectl and helm grammars:
 //
-//   - release-guardian: scans exact-case (no FoldNames; kubectl create keeps
-//     -r as ArityValue and -R as ArityFlag), stops option reading at --, and
-//     fails closed on safety exemptions whenever a scan encounters RoleUnknown
-//     or a missing option value (checked via Scan.MissingValue even when an
-//     earlier NotLiteral or UnknownOption occupied Scan.Problem).
+//   - release-guardian: scans exact-case with AttachedShort (no FoldNames;
+//     kubectl create keeps -r as ArityValue and -R as ArityFlag), stops option
+//     reading at --, and fails closed on safety exemptions whenever a scan
+//     encounters RoleUnknown or a missing option value (checked via
+//     Scan.MissingValue even when an earlier NotLiteral or UnknownOption
+//     occupied Scan.Problem).
 //   - secrets-guardian: applies FoldNames, ReadNonLiteral, and AttachedShort
 //     to kubectl global, get, and config view specs and to helm global,
 //     install, and upgrade specs; keeps conservative post-`--` scanning for
