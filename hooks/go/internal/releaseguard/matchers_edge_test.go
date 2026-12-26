@@ -101,6 +101,9 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 				}
 			})
 		}
+		if isStandaloneHelpFlag(shellwords.Word{Text: "--help", Literal: false}, true) {
+			t.Fatal("non-literal --help must not be treated as a standalone help flag")
+		}
 	})
 
 	t.Run("helpConflictScan", func(t *testing.T) {

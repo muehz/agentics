@@ -35,6 +35,67 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 				command: `helm --mystery upgrade --dry-run=client --hide-secret app ./chart`,
 				want:    `release-guardian could not inspect a recognized execution path (helm option --mystery is outside the frozen parser contract)`,
 			},
+			// Leading help probes with unknown flags, help conflicts, non-joined dry-run, or rejected help values stay denied.
+			{
+				command: `kubectl --help --unknown apply -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help apply --unknown -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help apply --help=false -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help=false apply -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl -h=false apply -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option -h=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help apply --dry-run -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help apply -f`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help get --unknown secret/api -o yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `kubectl --help describe --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help list --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help upgrade app ./chart --unknown`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help upgrade app ./chart --help=false`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm --help=false upgrade app ./chart --values example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option --help=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `helm -h=false upgrade app ./chart --values example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (helm option -h=false is outside the frozen parser contract)`,
+			},
+			{
+				command: `xargs kubectl --help apply -f example.yaml`,
+				want:    `release-guardian could not inspect a recognized execution path (kubectl option --help is outside the frozen parser contract)`,
+			},
 		} {
 			t.Run(tc.command, func(t *testing.T) {
 				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": tc.command}))
@@ -88,6 +149,10 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			{`kubectl rollout restart deployment/api --dry-run=client`, `kubectl rollout restart is a production-shaped deploy command (kubernetes_deploy)`},
 			{`kubectl rollout undo deployment/api --dry-run=client`, `kubectl rollout undo is a production-shaped deploy command (kubernetes_deploy)`},
 			{`kubectl create deployment review-probe -r --help`, `kubectl create is a production-shaped deploy command (kubernetes_deploy)`},
+			// Help-shaped option values before a subcommand must not trigger leading help exemptions.
+			{`kubectl --context --help apply -f example.yaml`, `kubectl apply is a production-shaped deploy command (kubernetes_deploy)`},
+			{`kubectl set --context --help env deployment/api --containers=app`, `kubectl set env is a production-shaped deploy command (kubernetes_deploy)`},
+			{`helm --namespace --help upgrade app ./chart --values example.yaml`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
 			// Post-verb helm preview, secret-hiding, help, unknown-flag, and missing-value denials.
 			{`helm upgrade app ./chart --dry-run=CLIENT --hide-secret`, `helm upgrade is a production-shaped deploy command (helm_deploy)`},
 			{`helm install app ./chart --dry-run=CLIENT --hide-secret`, `helm install is a production-shaped deploy command (helm_deploy)`},
@@ -136,6 +201,23 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			`helm install app ./chart --dry-run=client --hide-secret --skip-schema-validation`,
 			`helm install app ./chart --dry-run=client --hide-secret --hide-notes`,
 			`helm upgrade app ./chart --dry-run=client --hide-secret --hide-notes --skip-schema-validation`,
+			// Leading standalone help flags before subcommands validate against the subcommand grammar.
+			`kubectl --help`,
+			`kubectl --help -- apply -f example.yaml`,
+			`kubectl --help apply -f example.yaml`,
+			`kubectl -h apply -f example.yaml`,
+			`kubectl --help=true apply -f example.yaml`,
+			`kubectl --help set env deployment/api --containers=app`,
+			`kubectl set --help env deployment/api --containers=app`,
+			`kubectl --help rollout undo deployment/api --to-revision=2`,
+			`kubectl rollout --help undo deployment/api --to-revision=2`,
+			`kubectl --help get secret/api -o yaml`,
+			`kubectl --help config view --raw`,
+			`kubectl config --help view --raw`,
+			`helm --help`,
+			`helm --help upgrade app ./chart --values example.yaml`,
+			`helm -h upgrade app ./chart --values example.yaml`,
+			`helm --help install app ./chart --set foo=bar`,
 		} {
 			t.Run(command, func(t *testing.T) {
 				kind, message := run(t, buildEvent(t, "Bash", map[string]any{"command": command}))

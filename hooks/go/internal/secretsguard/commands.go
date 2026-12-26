@@ -68,14 +68,14 @@ func firstOperation(words []string, operations ...string) (string, int) {
 
 func helpProbe(executable string, words []shellwords.Word) bool {
 	if executable == "kubectl" {
-		rest, reason := leadingCommandScan(words, 1, kubectlGlobalSecretSpec)
+		rest, reason := leadingCommandScanWithHelp(words, 1, kubectlGlobalSecretSpec, true)
 		spec := kubectlGlobalSecretSpec
 		if reason == "" && len(rest) > 0 {
 			switch {
 			case strings.EqualFold(rest[0].Text, "get"):
 				spec = kubectlGetSecretSpec
 			case strings.EqualFold(rest[0].Text, "config"):
-				nested, nestedReason := leadingCommandScan(rest, 1, kubectlGlobalSecretSpec)
+				nested, nestedReason := leadingCommandScanWithHelp(rest, 1, kubectlGlobalSecretSpec, true)
 				if nestedReason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view") {
 					spec = kubectlConfigViewSecretSpec
 				}
@@ -84,7 +84,7 @@ func helpProbe(executable string, words []shellwords.Word) bool {
 		return standaloneHelpProbeScan(words, spec)
 	}
 	if executable == "helm" {
-		rest, reason := leadingCommandScan(words, 1, helmGlobalSecretSpec)
+		rest, reason := leadingCommandScanWithHelp(words, 1, helmGlobalSecretSpec, true)
 		spec := helmGlobalSecretSpec
 		if reason == "" && len(rest) > 0 {
 			switch {
@@ -179,11 +179,26 @@ var (
 	helmUpgradeSecretSpec       = mustHelmSubcommandSpec("upgrade")
 )
 
+func isStandaloneHelpFlag(word argv.Word) bool {
+	if !word.Literal {
+		return false
+	}
+	lower := strings.ToLower(word.Text)
+	return lower == "--help" || lower == "--help=true" || lower == "-h"
+}
+
 // leadingCommandScan scans words[start:] with spec and returns the slice from
 // the first literal operand onward, or a non-empty reason when an unknown
 // option, a missing value-option operand, or a non-literal leading operand
 // appears before it.
 func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Word, string) {
+	return leadingCommandScanWithHelp(words, start, spec, false)
+}
+
+// leadingCommandScanWithHelp behaves like leadingCommandScan and, when
+// allowHelp is true, skips standalone help flags so help probing can still
+// select the subcommand grammar when --help or -h precedes the verb.
+func leadingCommandScanWithHelp(words []argv.Word, start int, spec argv.Spec, allowHelp bool) ([]argv.Word, string) {
 	if start >= len(words) {
 		return nil, ""
 	}
@@ -198,6 +213,9 @@ func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Wo
 		case arg.Role == argv.RoleEnd:
 			return words[start+arg.At+1:], ""
 		case arg.Role == argv.RoleUnknown:
+			if allowHelp && isStandaloneHelpFlag(arg.Word) {
+				continue
+			}
 			return nil, "unknown option before subcommand"
 		case scan.MissingValue(arg):
 			return nil, "missing value for option before subcommand"
@@ -305,8 +323,7 @@ func standaloneHelpProbeScan(words []argv.Word, spec argv.Spec) bool {
 				return false
 			}
 		case argv.RoleUnknown:
-			lower := strings.ToLower(arg.Word.Text)
-			if lower == "--help" || lower == "--help=true" || lower == "-h" {
+			if isStandaloneHelpFlag(arg.Word) {
 				found = true
 				continue
 			}

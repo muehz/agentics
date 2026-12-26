@@ -754,6 +754,11 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, kubectlGlobalGrammar) {
 		return deployShape{}, false, nil
 	}
+	if invocation.Complete {
+		if helpSpec, ok := kubectlLeadingHelpSpec(invocation.Words); ok && hasHelpScan(invocation.Words[1:], true, invocation.Complete, helpSpec) {
+			return deployShape{}, false, nil
+		}
+	}
 	parts, reason := leadingCommandScan(invocation.Words, 1, kubectlGlobalGrammar)
 	if reason != "" {
 		return deployShape{}, false, errors.New("kubectl " + reason)
@@ -803,6 +808,11 @@ func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, helmGlobalGrammar) {
 		return deployShape{}, false, nil
 	}
+	if invocation.Complete {
+		if helpSpec, ok := helmLeadingHelpSpec(invocation.Words); ok && hasHelpScan(invocation.Words[1:], true, invocation.Complete, helpSpec) {
+			return deployShape{}, false, nil
+		}
+	}
 	parts, reason := leadingCommandScan(invocation.Words, 1, helmGlobalGrammar)
 	if reason != "" {
 		return deployShape{}, false, errors.New("helm " + reason)
@@ -828,6 +838,103 @@ func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
 		return deployShape{}, false, nil
 	}
 	return deployShape{"helm_deploy", "helm", verb}, true, nil
+}
+
+// isStandaloneHelpFlag reports whether word is a literal standalone help flag
+// (--help, --help=true in any value case, or bare -h when short is true).
+func isStandaloneHelpFlag(word shellwords.Word, short bool) bool {
+	if !word.Literal {
+		return false
+	}
+	name, value, joined := strings.Cut(word.Text, "=")
+	switch {
+	case name == "--help":
+		return !joined || strings.EqualFold(value, "true")
+	case short && name == "-h":
+		return !joined
+	default:
+		return false
+	}
+}
+
+// leadingCommandPastHelpScan scans words[start:] with spec, skipping standalone
+// help flags alongside known global options, and returns the slice from the
+// first operand onward plus whether any standalone help flag appeared before
+// that operand. Any non-literal word, unknown option, missing literal option
+// value, or `--` before an operand returns (nil, false).
+func leadingCommandPastHelpScan(words []shellwords.Word, start int, spec argv.Spec) ([]shellwords.Word, bool) {
+	if start >= len(words) {
+		return nil, false
+	}
+	sawHelp := false
+	scan := spec.Scan(words[start:])
+	for _, arg := range scan.Args {
+		if arg.Role == argv.RoleValue {
+			continue
+		}
+		if !arg.Word.Literal {
+			return nil, false
+		}
+		switch arg.Role {
+		case argv.RoleEnd:
+			return nil, false
+		case argv.RoleOperand:
+			return words[start+arg.At:], sawHelp
+		case argv.RoleOption:
+			if missingLiteralValue(scan, arg) {
+				return nil, false
+			}
+		case argv.RoleUnknown:
+			if isStandaloneHelpFlag(arg.Word, true) {
+				sawHelp = true
+				continue
+			}
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+// kubectlLeadingHelpSpec resolves the kubectl subcommand grammar when a
+// standalone help flag appears before the verb or nested subcommand.
+func kubectlLeadingHelpSpec(words []shellwords.Word) (argv.Spec, bool) {
+	parts, sawHelp := leadingCommandPastHelpScan(words, 1, kubectlGlobalGrammar)
+	if len(parts) == 0 {
+		return argv.Spec{}, false
+	}
+	verb := strings.ToLower(parts[0].Text)
+	operation := verb
+	if verb == "set" || verb == "rollout" || verb == "config" {
+		nested, nestedSawHelp := leadingCommandPastHelpScan(parts, 1, kubectlGlobalGrammar)
+		sawHelp = sawHelp || nestedSawHelp
+		if len(nested) == 0 {
+			return argv.Spec{}, false
+		}
+		operation += " " + strings.ToLower(nested[0].Text)
+	}
+	if !sawHelp {
+		return argv.Spec{}, false
+	}
+	if specs, ok := kubectlSpecs[operation]; ok {
+		return specs.exact, true
+	}
+	if spec, ok := argv.KubectlSubcommandSpec(operation); ok {
+		return spec, true
+	}
+	return argv.Spec{}, false
+}
+
+// helmLeadingHelpSpec resolves the helm subcommand grammar when a standalone
+// help flag appears before the verb.
+func helmLeadingHelpSpec(words []shellwords.Word) (argv.Spec, bool) {
+	parts, sawHelp := leadingCommandPastHelpScan(words, 1, helmGlobalGrammar)
+	if !sawHelp || len(parts) == 0 {
+		return argv.Spec{}, false
+	}
+	if specs, ok := helmSpecs[strings.ToLower(parts[0].Text)]; ok {
+		return specs.exact, true
+	}
+	return argv.Spec{}, false
 }
 
 // hasHelpScan reports a complete line that asks for help before `--`: --help, `--help=true` in any case, or with
