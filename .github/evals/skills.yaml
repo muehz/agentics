@@ -132,7 +132,7 @@ skills:
     eval-digest: 0a0f24a31a013f358882d0bedf3ebcd92136c9915e2aa49c42afbd3122d68f30
     grading-method: separate-provider-v1
   zealot:
-    last-evaluated: 2026-12-25
-    eval-status: needs-revision
-    eval-digest: cc125be9afe739d32eebb582d7c3df432e75da56b19cbf37e2bad210dacf2015
+    last-evaluated: 2026-12-26
+    eval-status: passing
+    eval-digest: 88492f146147c86cf81dc265681ebaa719353365a5596e152f0ca16ee2d3d919
     grading-method: separate-provider-v1
