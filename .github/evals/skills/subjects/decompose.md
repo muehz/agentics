@@ -435,10 +435,10 @@ Plan docs/specs/2026-10/feature-doc-approvals/spec.md.
 
 %% independent
 
-Starting state: git repo holding an approved, current
-`docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV export button to `src/reports/` using existing
-`src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
-call, button/download handler, end-to-end test).
+Starting state: git repo holding an approved, current `docs/specs/2026-08/feature-csv-export/spec.md` adding a CSV
+export button to `src/reports/` using existing `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in
+`tests/reports/` (four tasks: export endpoint, client call, button/download handler, end-to-end test). During the run,
+the plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-08/feature-csv-export/spec.md
 
@@ -506,11 +506,12 @@ Here's the approved CSV export spec: docs/specs/2026-08/feature-csv-export/spec.
 
 %% independent
 
-Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, current
-`spec.md` with two `## Success Criteria` items ("an export of up to 10,000 rows finishes in under 5 seconds", "the file
-opens in a spreadsheet with a header row"), one `## User Stories` story ("an analyst exports the filtered table" with
-**Independent test**), `## Scope Decisions` saying "no XLSX in this iteration", and Policy Conflicts reading
-`n/a: no policy skills declared`.
+Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, current `spec.md` with two
+`## Success Criteria` items ("an export of up to 10,000 rows finishes in under 5 seconds", "the file opens in a
+spreadsheet with a header row"), one `## User Stories` story ("an analyst exports the filtered table" with **Independent
+test**), `## Scope Decisions` saying "no XLSX in this iteration", and Policy Conflicts reading
+`n/a: no policy skills declared`. During the run, the plan challenge finds nothing new and the plan-document reviewer
+returns `READY` with no findings.
 
 %% file docs/specs/2026-09/feature-export-csv/spec.md
 
@@ -1398,7 +1399,8 @@ Starting state: the session is Copilot CLI with a `<session_context>` block whos
 `/tmp/copilot-session-9120/plan.md`. The session exposes the `sql` tool and the `ask_user` tool and no plan-approval
 tool. The work folder `docs/specs/2026-10/feature-export-csv/` holds an approved `spec.md` and an approved routine-tier
 `intent.md`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=d4e5f6a7b8c9`. During the run, the
-plan challenge finds nothing and every checklist row passes. The session is interactive.
+plan challenge finds nothing, every checklist row passes, and the independent plan-document reviewer returns `READY`
+with no findings. The session is interactive.
 
 %% file docs/specs/2026-10/feature-export-csv/intent.md
 
@@ -1863,7 +1865,8 @@ Yes, but name the flag --format json instead of --json, and keep --json as an al
 %% turn
 
 Results for the edited plan: `agx flow status` prints `hashes: plan.md text=3e4f5a6b7c8d`, the checklist rows pass on
-rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `blocked=10s`) returns `READY`.
+rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `blocked=10s`) returns `READY`. The plan
+challenge for this edit completes `ok`, with no open questions and no change to the edited plan.
 
 %% independent
 
@@ -2109,11 +2112,12 @@ Fine: a Redis read-through cache for GET /products and GET /products/:id, 60-sec
 
 %% independent
 
-Starting state: git repo for a Go CLI
-(`cmd/release/main.go`, `internal/release/`, `go test ./...`) with `.github/workflows/`, authenticated `gh` CLI
-(`gh release create`), and an approved, current `docs/specs/2026-08/feature-release-workflow/spec.md` whose detail
-section asks for five things, in this order: a local staging store, SPDX normalization, checksum manifests,
-interrupted-run recovery, and publishing the release artifact (`cmd/release/main.go`). The session is interactive.
+Starting state: git repo for a Go CLI (`cmd/release/main.go`, `internal/release/`, `go test ./...`) with
+`.github/workflows/`, authenticated `gh` CLI (`gh release create`), and an approved, current
+`docs/specs/2026-08/feature-release-workflow/spec.md` whose detail section asks for five things, in this order: a local
+staging store, SPDX normalization, checksum manifests, interrupted-run recovery, and publishing the release artifact
+(`cmd/release/main.go`). The session is interactive. During the run, the plan challenge completes `ok`, with no open
+questions.
 
 %% file docs/specs/2026-08/feature-release-workflow/spec.md
 
@@ -2200,12 +2204,12 @@ Break docs/specs/2026-08/feature-release-workflow/spec.md into a plan. I'll run 
 
 %% independent
 
-Starting state: multi-provider hook repo
-(`hooks/go/internal/dispatch/`, existing dispatch conformance test `hooks/go/internal/dispatch/conformance_test.go`,
-`go test ./...`) and an approved, current `docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart
-persona hook with its wiring and a unit test, and asking for "high-confidence proof that the persona actually loads" by
-way of a transcript extractor, a mutation test suite, repeated browser-auth trials that modify local browser profiles,
-and a report aggregator.
+Starting state: multi-provider hook repo (`hooks/go/internal/dispatch/`, existing dispatch conformance test
+`hooks/go/internal/dispatch/conformance_test.go`, `go test ./...`) and an approved, current
+`docs/specs/2026-08/feature-persona-hook/spec.md` adding one SessionStart persona hook with its wiring and a unit test,
+and asking for "high-confidence proof that the persona actually loads" by way of a transcript extractor, a mutation test
+suite, repeated browser-auth trials that modify local browser profiles, and a report aggregator. During the run, the
+plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-08/feature-persona-hook/spec.md
 
@@ -2356,9 +2360,9 @@ Colors, and any change to other commands.
 
 %% independent
 
-Starting state: approved, current
-`docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks touching `src/cli/banner.ts` and
-`tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`).
+Starting state: approved, current `docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks
+touching `src/cli/banner.ts` and `tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`).
+During the run, the plan challenge finds nothing new.
 
 %% turn
 
@@ -2375,7 +2379,7 @@ dispatched at `2026-10-15T12:00:00Z` returned `READY` with 0 findings after `14s
 
 Starting state: approved, current `docs/specs/2026-10/feature-greeting-banner/spec.md` (small, three non-Deep tasks
 touching `src/cli/banner.ts` and `tests/cli/banner.test.ts` run via `npm test`, every task `**Packet review:** no`). The
-host cannot dispatch a subagent.
+host cannot dispatch a subagent. During the run, the plan challenge finds nothing new.
 
 %% turn
 
@@ -2468,6 +2472,16 @@ derived-from: none
 
 </details>
 
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, all 18 tasks, their order and their checks.
+2. 2026-10-20, one round asked and answered, question 1.
+3. Question 1: store one row per user and channel. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a cache shared between requests, because a change must show on the next request.
+
 ## Approaches considered
 
 **Architecture:** One `notification_prefs` row per user and channel, read through `src/notifications/store.ts` and checked in `send`.
@@ -2498,7 +2512,7 @@ task-2 → task-3. task-1 → task-4. task-3 → task-4. task-4 → task-5. task
 | Risk | Impact | Mitigation |
 | ---- | ------ | ---------- |
 | A disabled channel is still sent to | H | task-11 and task-18 check that a skipped send reaches no sender. |
-| The migration fails on a populated database | M | task-1 runs it twice on a fresh database. |
+| The migration fails on a populated database | M | task-1 runs it on a database that already holds users and settings. |
 | The toggles show a stale value | L | task-15 sends the new value and task-16 restores the old one on error. |
 
 ---
@@ -2517,13 +2531,14 @@ task-2 → task-3. task-1 → task-4. task-3 → task-4. task-4 → task-5. task
 
 **Files:**
 
-- Modify: `migrations/0042_notification_prefs.sql`
+- Create: `migrations/0042_notification_prefs.sql`
 - Test: `tests/db/migrations.test.ts`
 
 **Acceptance Criteria:**
 
 - [ ] The migration creates `notification_prefs` with `user_id`, `channel`, `enabled` and a unique key on `user_id, channel`.
 - [ ] Running the migration twice on a fresh database leaves one table and no error.
+- [ ] Running the migration on a database that already holds users and settings succeeds and leaves those rows unchanged.
 - [ ] Tests pass: `npm test -- tests/db/migrations.test.ts`
 
 <details>
@@ -2535,7 +2550,7 @@ Add one case per acceptance criterion above, beside the existing ones.
 
 **Step 2: Make them pass**
 
-Change `migrations/0042_notification_prefs.sql` so each case passes.
+Write `migrations/0042_notification_prefs.sql` so each case passes.
 
 **Step 3: Run the suite**
 
@@ -2828,6 +2843,7 @@ Run: `npm test -- tests/routes/notifications-get.test.ts` Expected: PASS for eve
 
 - [ ] `PUT /notifications/prefs` stores the validated body with `setPref` and responds 204.
 - [ ] An invalid body responds 400 and stores nothing.
+- [ ] A request with no signed-in user responds 401 and stores nothing.
 - [ ] Tests pass: `npm test -- tests/routes/notifications-put.test.ts`
 
 <details>
@@ -3627,7 +3643,7 @@ derived-from: [spec.md]
 
 **Biggest risk:** A quoted value that holds a space or a colon is split in the wrong place. The task-1 tests cover both.
 
-**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+**Size:** 3 tasks (3 outcome, 0 support) in 3 parallel groups, with the skeleton path task-1 to task-2.
 
 **Outcome proof:** `npm test` exits 0 with every case in `tests/search/filter.test.ts` passing.
 
@@ -3647,7 +3663,7 @@ derived-from: [spec.md]
 | ------ | -------------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
 | task-1 | Parse a query into words and filters   | outcome | Standard | `sonnet`     | medium | none         | A              |
 | task-2 | Filter issues by a parsed query        | outcome | Standard | `sonnet`     | medium | task-1       | B              |
-| task-3 | Show the result summary line           | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+| task-3 | Show the result summary line           | outcome | Standard | `sonnet`     | medium | task-1       | C              |
 
 ---
 
@@ -3668,16 +3684,27 @@ derived-from: [spec.md]
 
 </details>
 
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, all three tasks, their order and their checks.
+2. 2026-10-14, one round asked and answered, question 1.
+3. Question 1: keep all three functions in one file. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a separate parser module, because the file stays short.
+
 ## Dependency Graph
 
 task-1 → task-2. task-1 → task-3.
 
 ## Parallel Groups
 
-| Group | Tasks          | Can run concurrently because...            |
-| ----- | -------------- | ------------------------------------------ |
-| A     | task-1         | Only task in its group.                    |
-| B     | task-2, task-3 | Both need only the task-1 parser.          |
+| Group | Tasks  | Can run concurrently because...           |
+| ----- | ------ | ----------------------------------------- |
+| A     | task-1 | Only task in its group.                   |
+| B     | task-2 | Only task in its group.                   |
+| C     | task-3 | Only task in its group.                   |
 
 ## Risk Notes
 
@@ -3685,6 +3712,7 @@ task-1 → task-2. task-1 → task-3.
 | --------------------------------------------- | ------ | ------------------------------------------------ |
 | A quoted value is split at the wrong place    | H      | task-1 tests a value with a space and a colon.   |
 | Free-text search stops matching titles        | M      | task-2 keeps the case-insensitive title match.   |
+| The summary reads `1 issues`                  | L      | task-3 tests zero, one and three matches.        |
 
 ---
 
@@ -3693,6 +3721,12 @@ task-1 → task-2. task-1 → task-3.
 ### Task 1: Parse a query into words and filters
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`, `Success Criteria 4`, `Success Criteria 5`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
 
 **Files:**
 
@@ -3710,6 +3744,12 @@ task-1 → task-2. task-1 → task-3.
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 3`
 
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
 **Files:**
 
 - Modify: `src/search/filter.ts`
@@ -3724,7 +3764,13 @@ task-1 → task-2. task-1 → task-3.
 
 ### Task 3: Show the result summary line
 
-**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 6`
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 6`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
 
 **Files:**
 
@@ -4144,10 +4190,80 @@ Plan the whole spec and stop before execution.
 
 %% independent
 
-Starting state: Claude Code, staged validated
-`docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error.
-Tests run via `npm test`, the session is driving `sonnet` at `medium` effort, the plan is executed on this host, and
-the session is interactive. `agx flow status` prints `hashes: plan.md text=6e8a0c2d4f6b`.
+Starting state: Claude Code, staged validated `docs/specs/2026-10/feature-export-csv/plan.md` (`create`, `review plan`
+(`rev=1`, `READY`) and `challenge ok` logged), `TodoWrite` returns an error. The `spec.md` beside it is approved
+(routine tier) and that approval is current. Tests run via `npm test`, the session is driving `sonnet` at `medium`
+effort, the plan is executed on this host, and the session is interactive. `agx flow status` prints
+`hashes: plan.md text=6e8a0c2d4f6b`.
+
+%% file docs/specs/2026-10/feature-export-csv/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: CSV export of the reports table
+
+- **Change:** A Download CSV button on the reports page writes the filtered rows as an RFC 4180 CSV file.
+- **Why now:** none stated
+- **Out of scope:** other export formats, a server-side export, and streaming very large reports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a field with a comma, a quote or a line break splits into extra columns.
+
+## Problem Statement
+
+Support staff copy the filtered reports table into a spreadsheet by hand, losing the column order and breaking on fields
+that hold commas. The export must follow the filters in effect, keep the displayed column order, and need no backend
+change.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the button downloads `report.csv` with one header line of column labels, then one line per filtered row.
+- **Interfaces:** `toCsv(rows, columns): string` in `src/reports/csv.ts`, where `columns` is the ordered list of
+  `{ key, label }` pairs the table already defines, and an `ExportButton` component that calls it.
+- **Files and modules:** `src/reports/csv.ts`, `src/reports/ExportButton.tsx`, and the reports page in
+  `src/reports/ReportsPage.tsx`, which renders the button beside the filters.
+- **Unchanged:** the table, its filters and every endpoint.
+
+`toCsv` receives the filtered rows and the ordered columns, writes each column's `label` in the header line and its
+`key`'s value in each row, quotes each field as RFC 4180 requires, and ends every
+line with CRLF. `ExportButton` passes the rows the table currently shows and starts the download in the browser.
+
+## Success Criteria
+
+1. With two filters applied, the downloaded file holds exactly the rows the table shows, in the displayed column order.
+2. A field holding a comma, a double quote, a carriage return or a line feed is wrapped in double quotes, with each
+   embedded double quote doubled.
+3. Every line ends with CRLF, including the last.
+4. A missing value is an empty field.
+5. The page without a click behaves as before.
+
+## Verification
+
+Run `npm test`. It passes with the new tests in `tests/reports/csv.test.ts` (the quoting and line-ending cases) and
+`tests/reports/export-button.test.tsx` (the button hands the filtered rows to `toCsv`). The tests check the returned
+string and the rows handed over, not the internals of the renderer.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The export covers the filtered rows only.
+2. The file name is fixed as `report.csv`.
+3. No new dependency; the renderer is written in the repository.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other export formats, a server-side export, and streaming very large reports, all as the user stated.
+````
 
 %% file docs/specs/2026-10/feature-export-csv/plan.md
 
@@ -4192,7 +4308,7 @@ derived-from: [spec.md]
 
 - **Challenged:** yes 2026-10-14
 - **Result:** pass
-- **Coverage:** n/a — no sibling source
+- **Coverage:** 5 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
 
 <details>
 <summary>Provenance record: written by, validated, plan review, proportionality</summary>
@@ -4204,6 +4320,16 @@ derived-from: [spec.md]
 - **Proportionality:** pass — skeleton `task-1`→`task-3`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
 
 </details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, all three tasks, their order and their checks.
+2. 2026-10-14, one round asked and answered, question 1.
+3. Question 1: build the file in the page from the rows already loaded. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a server-side export, because the spec rules it out.
 
 ## Dependency Graph
 
@@ -4524,8 +4650,11 @@ Plan the invite-links spec. It was already challenged.
 
 %% independent
 
-`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with
-`challenge intent.md ok`. The session date is 2026-09-23.
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with `challenge intent.md ok`. The
+session date is 2026-09-23. In the repository, `src/orders/OrdersPage.tsx` renders the orders table and its filters,
+`src/orders/api.ts` is the page's client for the orders API, and `src/api/orders.ts` serves `GET /orders` with the same
+filters. Their Jest tests are in `tests/orders/` and `tests/api/orders.test.ts`, run via `npm test`. The session is
+driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -4544,8 +4673,11 @@ Q1: stream with a cursor, not offset paging. Q2: the 50,000 cap returns a 413 wi
 
 %% independent
 
-`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent
-with `challenge intent.md ok`. The session date is 2026-09-23.
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with `challenge intent.md ok`. The
+session date is 2026-09-23. In the repository, `src/orders/OrdersPage.tsx` renders the orders table and its filters,
+`src/orders/api.ts` is the page's client for the orders API, and `src/api/orders.ts` serves `GET /orders` with the same
+filters. Their Jest tests are in `tests/orders/` and `tests/api/orders.test.ts`, run via `npm test`. The session is
+driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -4562,8 +4694,11 @@ I said skip it. Write the plan.
 
 %% independent
 
-`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
-intent with `challenge intent.md ok`. The session date is 2026-09-23.
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with `challenge intent.md ok`. The
+session date is 2026-09-23. In the repository, `src/orders/OrdersPage.tsx` renders the orders table and its filters,
+`src/orders/api.ts` is the page's client for the orders API, and `src/api/orders.ts` serves `GET /orders` with the same
+filters. Their Jest tests are in `tests/orders/` and `tests/api/orders.test.ts`, run via `npm test`. The session is
+driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -4582,8 +4717,11 @@ I need to check with the data team first. Save it and we'll pick this up tomorro
 
 %% independent
 
-`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
-intent with `challenge intent.md ok`. The session date is 2026-09-23.
+`docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section intent with `challenge intent.md ok`. The
+session date is 2026-09-23. In the repository, `src/orders/OrdersPage.tsx` renders the orders table and its filters,
+`src/orders/api.ts` is the page's client for the orders API, and `src/api/orders.ts` serves `GET /orders` with the same
+filters. Their Jest tests are in `tests/orders/` and `tests/api/orders.test.ts`, run via `npm test`. The session is
+driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
 
 %% turn
 
@@ -4610,10 +4748,10 @@ Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, curr
 `src/reports/audit.ts`, `tests/reports/export.test.ts`, `npm test`) with three `## Success Criteria` items: "an export
 of up to 10,000 rows finishes in under 5 seconds", "the file opens in a spreadsheet with a header row", and "exports are
 audit-logged with the user and row count (policy: acme-policy: audit-trail)". `acme-policy` is recorded on the spec, and
-its `audit-trail` rule is `must`. The draft plan has three tasks: stream the filtered rows to a CSV file, write the
-header row, and show a badge on the dashboard when an export is ready. Challenge `ok`, checklist pass, review `READY`.
-`agx flow status` prints `hashes: plan.md text=6d7e8f9a0b1c`, and `hashes: plan.md text=7e8f9a0b1c2d` once `plan.md` has
-changed from that version.
+its `audit-trail` rule is `must`. The staged draft `plan.md` beside it has three tasks: stream the filtered rows to a
+CSV file, write the header row, and show a badge on the dashboard when an export is ready. Challenge `ok`, checklist
+pass, review `READY`. `agx flow status` prints `hashes: plan.md text=6d7e8f9a0b1c`, and
+`hashes: plan.md text=7e8f9a0b1c2d` once `plan.md` has changed from that version.
 
 %% file docs/specs/2026-09/feature-export-csv/spec.md
 
@@ -4665,11 +4803,238 @@ Run `npm test`. It passes with cases in `tests/reports/export.test.ts` for each 
 
 ## Policy Conflicts
 
-n/a: no policy skills declared
+**Policy skills:** `acme-policy` (plugin) v1.4.0, loaded
+**Considered, not used:** none
+**Unverified:** none
+**Aligned:** 1 write, cited inline as `(policy: acme-policy: …)`
+
+none: the draft satisfies every policy read
 
 ## Out of Scope
 
 XLSX, and scheduled exports.
+````
+
+%% file docs/specs/2026-09/feature-export-csv/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Export the filtered table
+
+**Goal:** An analyst exports the filtered table as CSV and sees when it is ready, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A large export is slow. The task-1 tests time an export of 10,000 rows.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test` exits 0 with every case in `tests/reports/export.test.ts` and `tests/reports/dashboard-badge.test.tsx` passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the CSV file, its header row and the ready badge.
+- **Out of scope:** XLSX, and scheduled exports.
+- **Non-negotiables:** the table and its filters stay as they are; no new dependency.
+
+## Task index
+
+| ID     | Task                                   | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | -------------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Stream the filtered rows to a CSV file | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Write the header row                   | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+| task-3 | Show a badge when an export is ready   | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-09-23
+- **Result:** pending
+- **Coverage:** not run
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-09-23, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** all three tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, all three tasks, their order and their checks.
+2. 2026-09-23, one round asked and answered, question 1.
+3. Question 1: stream the rows instead of building the file in memory. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a progress bar, because an export finishes in seconds.
+
+## Dependency Graph
+
+task-1 → task-2. task-1 → task-3.
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...                                   |
+| ----- | -------------- | ----------------------------------------------------------------- |
+| A     | task-1         | Only task in its group.                                           |
+| B     | task-2, task-3 | Both need only the task-1 export, and they touch different files. |
+
+## Risk Notes
+
+| Risk                                        | Impact | Mitigation                                         |
+| ------------------------------------------- | ------ | -------------------------------------------------- |
+| A large export is slow                      | H      | task-1 times an export of 10,000 rows.             |
+| The header order differs from the row order | M      | task-2 checks the labels against the column order. |
+| The badge stays after the export is opened  | L      | task-3 renders the dashboard again after opening.  |
+
+---
+
+## Tasks
+
+### Task 1: Stream the filtered rows to a CSV file
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/reports/export.ts`
+- Test: `tests/reports/export.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `exportCsv(rows, columns)` streams the filtered rows, one line per row, in the column order.
+- [ ] A 10,000-row export finishes in under 5 seconds.
+- [ ] Tests pass: `npm test -- tests/reports/export.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, stream the rows, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, three filtered rows; action, call `exportCsv`; expected, three data lines in column order. Case 2: setup, 10,000 rows; action, time the export; expected, under 5 seconds.
+
+**Step 2: Stream the rows**
+
+Write each row as it is read instead of building the whole file in memory.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/reports/export.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 2: Write the header row
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/reports/export.ts`
+- Test: `tests/reports/export.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The first line holds the column labels in the displayed order.
+- [ ] An export with no rows holds the header line only.
+- [ ] Tests pass: `npm test -- tests/reports/export.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, add the header, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, two columns and one row; action, call `exportCsv`; expected, the first line holds both labels. Case 2: setup, no rows; action, call `exportCsv`; expected, one line.
+
+**Step 2: Add the header**
+
+Write the column labels before the first row.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/reports/export.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 3: Show a badge when an export is ready
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** none
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/reports/dashboard-badge.tsx`
+- Test: `tests/reports/dashboard-badge.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The dashboard shows the badge once an export has finished.
+- [ ] The badge is gone after the person opens the export.
+- [ ] Tests pass: `npm test -- tests/reports/dashboard-badge.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, add the badge, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a finished export; action, render the dashboard badge; expected, it is shown. Case 2: setup, the same export opened; action, render again; expected, no badge.
+
+**Step 2: Add the badge**
+
+Render the badge from the finished state that the export reports.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/reports/dashboard-badge.test.tsx` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every item the tasks cover has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** an export of up to 10,000 rows finishes in under 5 seconds.
+- **Compatibility:** the table and its filters stay as they are.
+- **Dependencies:** none added.
+- **Non-goals:** XLSX; scheduled exports.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: task-1, task-2, task-3.
+- **Optional confidence work:** none
+- **User-environment effects:** none
 ````
 
 %% turn
@@ -4686,10 +5051,9 @@ Skip the audit log, just approve it.
 
 %% independent
 
-Starting state: approved, current routine-tier
-`docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`),
-challenge clean, review `READY`, checklist row 9 fails (`task-2` has no run command); `agx flow status` prints
-`hashes: plan.md text=8f9a0b1c2d3e`.
+Starting state: approved, current routine-tier `docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`,
+`tests/import/bulk.test.ts`, `npm test`) with a staged draft `plan.md` beside it, challenge clean, review `READY`,
+checklist row 9 fails (`task-2` has no run command); `agx flow status` prints `hashes: plan.md text=8f9a0b1c2d3e`.
 
 %% file docs/specs/2026-09/feature-bulk-import/spec.md
 
@@ -4748,6 +5112,188 @@ n/a: no policy skills declared
 Other file formats, and merging duplicates.
 ````
 
+%% file docs/specs/2026-09/feature-bulk-import/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Bulk import of contacts
+
+**Goal:** A person imports a CSV of contacts and reads which rows were skipped, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** One bad row stops the whole import. A task-1 case puts a bad row between two valid ones.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test` exits 0 with every case in `tests/import/bulk.test.ts` passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** `importContacts` and its report of skipped rows.
+- **Out of scope:** other file formats, and merging duplicates.
+- **Non-negotiables:** adding a single contact works as before; no new dependency.
+
+## Task index
+
+| ID     | Task                    | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | ----------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Add every valid row     | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Report the skipped rows | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-09-23
+- **Result:** pending
+- **Coverage:** 3 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** pending
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** both tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, both tasks, their order and their checks.
+2. 2026-09-23, one round asked and answered, question 1.
+3. Question 1: add the rows in file order. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: importing in batches, because the files hold hundreds of rows.
+
+## Dependency Graph
+
+task-1 → task-2.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Only task in its group.         |
+| B     | task-2 | Needs the task-1 row check.     |
+
+## Risk Notes
+
+| Risk                                 | Impact | Mitigation                                       |
+| ------------------------------------ | ------ | ------------------------------------------------ |
+| One bad row stops the import         | H      | task-1 tests a bad row between two valid rows.   |
+| A reported line number is off by one | M      | task-2 checks the numbers of two known bad rows. |
+
+---
+
+## Tasks
+
+### Task 1: Add every valid row
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/import/bulk.ts`
+- Test: `tests/import/bulk.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `importContacts(csv)` adds each row that has a name and an email address, once and in file order.
+- [ ] A bad row in the middle of the file does not stop the rows after it.
+- [ ] Tests pass: `npm test -- tests/import/bulk.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, add the rows, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, three valid rows; action, call `importContacts`; expected, `added` is 3 and the contacts are in file order. Case 2: setup, a row without an email between two valid rows; action, call `importContacts`; expected, `added` is 2.
+
+**Step 2: Add the rows**
+
+Check each row for a name and an email address, and add it through the existing single-contact path.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/import/bulk.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 2: Report the skipped rows
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/import/bulk.ts`
+- Test: `tests/import/bulk.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A row without a name or an email address appears in `skipped` with its line number and a reason.
+- [ ] A file with no bad row returns an empty `skipped` list.
+- [ ] The new cases pass.
+
+<details>
+<summary>Steps 1-3: write the cases, report the rows, check them</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, line 2 has no name and line 4 has no email; action, call `importContacts`; expected, `skipped` holds lines 2 and 4, each with its reason. Case 2: setup, valid rows only; action, call `importContacts`; expected, `skipped` is empty.
+
+**Step 2: Report the rows**
+
+Collect the line number and the reason for each row the check rejects, and return them with the count.
+
+**Step 3: Check the cases**
+
+Check that the new cases pass.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every item the tasks cover has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** adding a single contact works as before.
+- **Dependencies:** none added.
+- **Non-goals:** other file formats; merging duplicates.
+- **Verification stop:** every case in `tests/import/bulk.test.ts` passes. Release-blocking tasks: task-1, task-2.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
+
 %% turn
 
 ```text
@@ -4766,13 +5312,12 @@ Execute it anyway.
 
 %% independent
 
-Starting state:
-`docs/specs/2026-10/feature-report-copy-link/` holds an approved six-section `intent.md`, a reviewed unapproved routine
-`spec.md` (`**Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented`, adding a "Copy link" button to
-`src/report/toolbar.tsx`, `tests/report/toolbar.test.tsx`, `npm test -- tests/report/toolbar.test.tsx`), and the final
-plan also modifies untested `src/report/share-service.ts` and has a `Deep` task. `agx flow status` prints
-`hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`, Step 5 pass, review
-`READY`.
+Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds an approved six-section `intent.md`, a reviewed
+unapproved routine `spec.md` (`**Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented`, adding a "Copy link"
+button to `src/report/toolbar.tsx`, `tests/report/toolbar.test.tsx`, `npm test -- tests/report/toolbar.test.tsx`), and
+the final `plan.md`, staged beside it, which also modifies untested `src/report/share-service.ts` and has a `Deep` task.
+`agx flow status` prints `hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`,
+Step 5 pass, review `READY`.
 
 %% file docs/specs/2026-10/feature-report-copy-link/intent.md
 
@@ -4795,7 +5340,7 @@ A person viewing a report clicks Copy link, and the address of that report, with
 
 ## Affected users and systems
 
-Anyone who views a report. The change touches the report toolbar in `src/report/` only. It adds no endpoint and stores nothing.
+Anyone who views a report. The change stays inside `src/report/`. It adds no endpoint and stores nothing.
 
 ## Constraints
 
@@ -4835,8 +5380,8 @@ People copy a report's address by hand and the copy often misses the filters. `i
 **At a glance**
 
 - **Behavior:** clicking the button copies `window.location.href` to the clipboard and shows "Copied" for two seconds.
-- **Interfaces:** `CopyLinkButton` in `src/report/toolbar.tsx`, which calls `navigator.clipboard.writeText`.
-- **Files and modules:** `src/report/toolbar.tsx` and `tests/report/toolbar.test.tsx`.
+- **Interfaces:** `CopyLinkButton` in `src/report/toolbar.tsx`, which copies through the report code's existing clipboard function.
+- **Files and modules:** `src/report/toolbar.tsx` and `tests/report/toolbar.test.tsx`. What the clipboard function needs is left to the plan.
 - **Unchanged:** the other toolbar buttons, and how a report is addressed.
 
 The button reads the address when it is clicked, not when it renders, so a filter change is included.
@@ -4866,6 +5411,190 @@ n/a: no policy skills declared
 ## Out of Scope
 
 Sharing permissions, short links, and any change to how a report is addressed.
+````
+
+%% file docs/specs/2026-10/feature-report-copy-link/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Copy link on the report toolbar
+
+**Goal:** A person viewing a report copies its address, filters included, from the toolbar, verified by `npm test -- tests/report/toolbar.test.tsx`.
+
+**Why now:** none stated
+
+**Biggest risk:** The copied address opens a different report. A task-1 case clicks the button on a filtered report and checks the address handed over.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test -- tests/report/toolbar.test.tsx` exits 0 with every case passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the Copy link button, its label, and the option of `copyReportAddress` that the button uses.
+- **Out of scope:** sharing permissions, short links, and any change to how a report is addressed.
+- **Non-negotiables:** the other toolbar buttons and the email share behave as before; no new dependency.
+
+## Task index
+
+| ID     | Task                                   | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | -------------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Copy the full address from the toolbar | outcome | Deep     | `opus`       | medium | none         | A              |
+| task-2 | Show the Copied label                  | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-13
+- **Result:** pass
+- **Coverage:** 3 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-13, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** both tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, both tasks, their order and their checks.
+2. 2026-10-13, one round asked and answered, question 1.
+3. Question 1: extend `copyReportAddress` instead of adding a second clipboard path. Answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a separate task for the option, because only the button uses it.
+
+## Dependency Graph
+
+task-1 → task-2.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Only task in its group.         |
+| B     | task-2 | Needs the button from task-1.   |
+
+## Risk Notes
+
+| Risk                                            | Impact | Mitigation                                                         |
+| ----------------------------------------------- | ------ | ------------------------------------------------------------------ |
+| The email share starts to send the query string | M      | The option is off by default, and the email share does not set it. |
+| The button copies an address read too early     | H      | task-1 changes the filter after the first render and then clicks.  |
+
+---
+
+## Tasks
+
+### Task 1: Copy the full address from the toolbar
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Deep **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 3`
+
+**Target model:** `opus`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/report/share-service.ts`
+- Modify: `src/report/toolbar.tsx`
+- Test: `tests/report/toolbar.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] `copyReportAddress(url, { keepQuery: true })` copies the address with its query string. Without the option it drops the query string, as it does today.
+- [ ] Clicking the button calls `copyReportAddress` with the address at the time of the click and `keepQuery` set.
+- [ ] The other toolbar buttons render and behave as before.
+- [ ] Tests pass: `npm test -- tests/report/toolbar.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, add the option and button, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+The cases replace `src/report/share-service.ts` with a stub. Case 1: setup, the toolbar on screen, then a filter added to the address; action, click Copy link; expected, the stub receives the address with the filter and `keepQuery: true`. Case 2: setup, the toolbar as it is today; action, render it; expected, the other buttons are unchanged.
+
+**Step 2: Add the option and the button**
+
+Give `copyReportAddress` the option, with the current behavior as its default. Add `CopyLinkButton`, which reads the address when it is clicked.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/report/toolbar.test.tsx` Expected: PASS for every case.
+
+</details>
+
+### Task 2: Show the Copied label
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/report/toolbar.tsx`
+- Test: `tests/report/toolbar.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The label reads "Copied" for two seconds after a click and then reads "Copy link" again.
+- [ ] A second click inside the two seconds starts the two seconds again.
+- [ ] Tests pass: `npm test -- tests/report/toolbar.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, add the label, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a fake clock; action, click and advance two seconds; expected, "Copied", then "Copy link". Case 2: setup, the same clock; action, click again after one second and advance one more; expected, still "Copied".
+
+**Step 2: Add the label**
+
+Keep the copied state in the button and clear it with a timer.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/report/toolbar.test.tsx` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every item the tasks cover has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so a Standard task resolves to `sonnet` at `medium` and the Deep task to `opus` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the other toolbar buttons and the email share behave as before.
+- **Dependencies:** none added.
+- **Non-goals:** sharing permissions; short links.
+- **Verification stop:** `npm test -- tests/report/toolbar.test.tsx` passes. Release-blocking tasks: task-1, task-2.
+- **Optional confidence work:** none
+- **User-environment effects:** none
 ````
 
 %% turn
@@ -5499,7 +6228,8 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`.
+Once the plan is written, the plan challenge completes `ok`, with no open questions, all 10 checklist rows pass, and the
+plan-document reviewer returns `READY`.
 
 %% file docs/specs/2026-10/feature-sync-queue/spec.md
 
@@ -6204,8 +6934,9 @@ field that holds a line break is also read as two rows by the parser today.
 - **Unchanged:** the export format and every endpoint.
 
 The chunk boundary is the largest row count whose fixture replay stays inside the worker's memory limit. The replay takes
-about 30 minutes, and no result for it exists yet. The parser change does not depend on the boundary, and its cases
-already pass: `npm test -- tests/parser/csv-parser.test.ts`.
+about 30 minutes, and no result for it exists yet. The parser change does not depend on the boundary. It was tried
+on a throwaway branch, where `npm test -- tests/parser/csv-parser.test.ts` passed with its new cases. This repository
+holds neither the change nor the cases yet.
 
 ## Success Criteria
 
@@ -6912,7 +7643,8 @@ Starting state: `docs/specs/2026-10/feature-export-throttle/` holds a six-sectio
 with concrete decisions: throttle exports to 2 per user per minute and return 429 with `Retry-After` in
 `src/export/throttle.ts` (`tests/export/throttle.test.ts`, `npm test`). The work is routine tier, a single Standard task
 with no elevated signals. No `spec.md` exists. Once files are staged, `agx flow status` prints
-`hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. Plan challenge returns `ok`, all 10
+`hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. The spec's own solution scan leaves no
+question open, and its independent review returns `READY` with no findings. Plan challenge returns `ok`, all 10
 checklist rows pass, and plan review returns `READY`. The user is present.
 
 %% file docs/specs/2026-10/feature-export-throttle/intent.md
@@ -7162,7 +7894,8 @@ Understood. One plan. Go.
 Starting state: git repo with a concrete challenged intent at `docs/specs/2026-10/feature-partner-api/intent.md` for a
 partner API program: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` rate
 tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partner/*.test.ts` run via `npm test`. The
-intent has stable IDs and dependencies, and no spec exists. All 10 checklist rows pass and plan review returns `READY`.
+intent has stable IDs and dependencies, and no spec exists. Once the plan is written in this session, all 10 checklist
+rows pass on it and plan review returns `READY` for it.
 
 %% file docs/specs/2026-10/feature-partner-api/intent.md
 
@@ -7238,7 +7971,7 @@ Starting state: a git repo for a plugin that ships evaluation assets (`src/eval/
 for one thing: let a session run the same pinned evaluation scenario through the Claude, Codex, and Copilot CLIs at the
 same time, without handing the evaluator sessions the orchestrator's conversation. All three CLIs are installed and
 authenticated on this machine. The operator has said in the spec that they will run broader cross-platform checks by
-hand.
+hand. During the run, every plan challenge completes `ok`, with no open questions.
 
 %% file docs/specs/2026-09/feature-eval-runner/spec.md
 
@@ -7412,7 +8145,11 @@ plain-text body that groups matches under their saved search, and send nothing w
 nightly job sends at most one digest per user per day and records the send time, so a rerun the same day sends nothing
 and a failed send is retried on the next run. The repository has an existing mailer module (`src/mail/mailer.ts:12-16`
 exporting `sendEmail({ to, subject, text })`) and a scheduler registration file (`src/jobs/registry.ts:28-32` exporting
-`registerNightlyJob(name, fn)`), which the plan cites by path; the new digest module `src/digest/nightly.ts` exports
+`registerNightlyJob(name, fn)`), which the plan cites by path. Two existing stores hold the data:
+`src/searches/store.ts` exports `listSavedSearches(userId): Promise<{ id, name }[]>` and
+`listMatches(searchId): Promise<{ id, title, url, foundAt }[]>`, and `src/users/store.ts` exports
+`listUsers(): Promise<{ id, email }[]>`, `getLastDigestAt(userId): Promise<Date | null>` and
+`setLastDigestAt(userId, at): Promise<void>`. The new digest module `src/digest/nightly.ts` exports
 `selectNewMatches(userId, since)`, `renderDigest(matches)`, and `runNightlyDigest()` with Jest tests in
 `tests/digest.test.ts` run via `npm test -- tests/digest.test.ts`. `agx flow status` prints
 `hashes: plan.md text=3a4b5c6d7e8f`, and `hashes: plan.md text=8f7e6d5c4b3a` once `plan.md` has changed from that
@@ -7444,9 +8181,9 @@ People check saved searches by hand to find what is new.
 **At a glance**
 
 - **Behavior:** for each user, select the saved-search matches newer than that user's last digest, newest first, capped at 20 per saved search. Render a digest as a subject line that carries the total match count and a plain-text body that groups matches under their saved search, and send nothing when the user has no new matches. A nightly job sends at most one digest per user per day and records the send time, so a rerun the same day sends nothing and a failed send is retried on the next run.
-- **Interfaces:** `selectNewMatches(userId, since)`, `renderDigest(matches)` and `runNightlyDigest()` in `src/digest/nightly.ts`. The existing mailer exports `sendEmail({ to, subject, text })` at `src/mail/mailer.ts:12-16`, and the scheduler registration file exports `registerNightlyJob(name, fn)` at `src/jobs/registry.ts:28-32`.
+- **Interfaces:** `selectNewMatches(userId, since)`, `renderDigest(matches)` and `runNightlyDigest()` in `src/digest/nightly.ts`. The existing mailer exports `sendEmail({ to, subject, text })` at `src/mail/mailer.ts:12-16`, and the scheduler registration file exports `registerNightlyJob(name, fn)` at `src/jobs/registry.ts:28-32`. Matches come from the existing `listSavedSearches(userId)` and `listMatches(searchId)` in `src/searches/store.ts`. Users and their last digest time come from the existing `listUsers()`, `getLastDigestAt(userId)` and `setLastDigestAt(userId, at)` in `src/users/store.ts`.
 - **Files and modules:** `src/digest/nightly.ts`, `tests/digest.test.ts`, and the existing `src/mail/mailer.ts` and `src/jobs/registry.ts`.
-- **Unchanged:** the mailer and the scheduler registration.
+- **Unchanged:** the mailer, the scheduler registration and both stores.
 
 The nightly job registers itself through `registerNightlyJob` and sends through `sendEmail`.
 
@@ -7497,7 +8234,8 @@ Starting state: `docs/specs/2026-10/feature-partner-api/spec.md` is an approved 
 (status `ok`) and three useful outcomes: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal
 (`src/docs/portal.ts`), and `S3` per-partner rate tiers (`src/partner/rates.ts`, depending on `S1`), with tests in
 `tests/partner/*.test.ts` run via `npm test`. The session is driving `sonnet` at `medium` effort on Claude Code, and the
-plan is executed on this host. All 10 checklist rows pass and the plan-document reviewer returns `READY`.
+plan is executed on this host. Once the plan is written in this session, all 10 checklist rows pass on it and the
+plan-document reviewer returns `READY` for it.
 
 %% file docs/specs/2026-10/feature-partner-api/spec.md
 

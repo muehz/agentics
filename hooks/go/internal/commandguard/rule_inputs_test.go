@@ -128,6 +128,7 @@ var ruleInputs = map[ruleID]ruleInput{
 	ruleGhPrReady.id:       {c: tableCase{command: "gh pr ready 7"}, suggestion: ghPrReadySuggestion},
 	ruleGhStackSubmit.id:   {c: tableCase{command: "gh stack submit"}, suggestion: ghStackSubmitSuggestion},
 	ruleGhStackLink.id:     {c: tableCase{command: "gh stack link --open"}, suggestion: ghStackLinkSuggestion},
+	ruleGhRepoDelete.id:    {c: tableCase{command: "gh repo delete owner/repo"}, suggestion: ghRepoDeleteSuggestion},
 	ruleNpmPublish.id:      {c: tableCase{command: "npm publish"}, suggestion: npmPublishSuggestion},
 	ruleNonLiteralNuGet.id: {c: tableCase{command: `dotnet "$VERB" push app.nupkg`}, suggestion: nonLiteralNuGetSuggestion},
 	ruleNuGetPublish.id:    {c: tableCase{command: "dotnet nuget push app.nupkg"}, suggestion: nugetPublishSuggestion},
@@ -389,7 +390,7 @@ func (f familyCall) families(report reportFunc) {
 	gh := f.gh
 	gh.check(report)
 	checkInvocationPublication(f.invocations, report)
-	checkMCP(f.fields.toolName, f.fields.call.Layers(), report)
+	checkMCP(f.fields.call, report)
 	checkDestructiveSQL(f.fields, f.invocations, report)
 	checkTransferCommands(f.invocations, report)
 	scanThreatPatternBank(f.texts, f.fields.commandPresent, protectedDeletionComplete, report)

@@ -7,8 +7,8 @@
 package provider
 
 import (
+	"errors"
 	"fmt"
-
 	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/contract"
@@ -61,8 +61,8 @@ func init() {
 // rejection, so the guards would silently stop guarding.
 //
 // tool_input is kept whole under tool.input.value with its command lifted
-// beside it. No check reads permission_mode, so it is only walked for NUL
-// when the event is read, as it always has been.
+// beside it. permission_mode is also rejected during normalization when it
+// contains an embedded NUL, rather than deferring it to EventParts.NULOnly.
 func codexNormalize(providerEvent string, payload map[string]any) (contract.EventParts, error) {
 	if name, _ := payload["hook_event_name"].(string); name != providerEvent {
 		return contract.EventParts{}, fmt.Errorf("expected Codex %s payload", providerEvent)
@@ -100,9 +100,11 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 	if err := validateOptionalString(codexTraits, payload, "model"); err != nil {
 		return contract.EventParts{}, err
 	}
-	permissionMode, err := optionalStringInto(codexTraits, payload, "permission_mode", &slots)
-	if err != nil {
+	if err := validateOptionalString(codexTraits, payload, "permission_mode"); err != nil {
 		return contract.EventParts{}, err
+	}
+	if mode, _ := payload["permission_mode"].(string); strings.IndexByte(mode, 0) >= 0 {
+		return contract.EventParts{}, errors.New("permission_mode contains NUL")
 	}
 	for _, name := range [3]string{"tool_use_id", "agent_id", "agent_type"} {
 		if err := validateOptionalString(codexTraits, payload, name); err != nil {
@@ -125,10 +127,6 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 	if mapped, known := codexToolNames[toolName]; known {
 		toolName = mapped
 	}
-	var nulOnly []*string
-	if permissionMode != nil {
-		nulOnly = []*string{permissionMode}
-	}
 	return contract.EventParts{
 		Surface:   surface.Codex,
 		SessionID: sessionID,
@@ -137,7 +135,6 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 		Runtime:   runtimeRootsInto(&slots, "PLUGIN_ROOT", "PLUGIN_DATA"),
 		ToolName:  toolName,
 		ToolInput: toolInput,
-		NULOnly:   nulOnly,
 	}, nil
 }
 

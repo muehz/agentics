@@ -7,7 +7,7 @@ import (
 )
 
 // ruleCategories is the closed set of threat categories the package reports
-// today. A rule outside it is a new category, which hooks/README.md must
+// today. A rule outside it is a new category, which hooks/REFERENCE.md must
 // document before a rule may carry it.
 var ruleCategories = map[string]bool{
 	"destructive_file_ops":    true,
@@ -27,7 +27,7 @@ var ruleCategories = map[string]bool{
 }
 
 // The parsed rules are every declared rule no bank row carries.
-const parsedRuleCount = 37
+const parsedRuleCount = 38
 
 func TestRuleTableIsClosed(t *testing.T) {
 	named := map[string]bool{"critical": true, "high": true, "medium": true, severityInfo: true}

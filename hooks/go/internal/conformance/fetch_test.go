@@ -841,7 +841,7 @@ func main() {
 				if provider == "antigravity" {
 					if status != 0 {
 						want = 0
-						childOut = ""
+						childOut = "partial stdout\n"
 					}
 				} else if status != 0 && status != 2 {
 					want = 2
@@ -959,6 +959,8 @@ func TestDispatcherAntigravityUnixNonZeroChildFailsClosedJSON(t *testing.T) {
 			body := "#!/bin/sh\n"
 			if status == 0 {
 				body += "printf '{\"decision\":\"allow\"}\\n'\n"
+			} else {
+				body += "printf 'partial stdout\\n'\n"
 			}
 			body += "printf 'child stderr\\n' >&2\nexit " + strconv.Itoa(status) + "\n"
 			recordManifest(t, f.hooksDir, f.name, []byte(body))

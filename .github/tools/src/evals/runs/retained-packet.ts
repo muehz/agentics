@@ -248,9 +248,9 @@ function decodeStrictPacket(value: StrictNode): RetainedPacket {
 /**
  * Decodes a packet value and reports the first error in encoded order. A
  * repeated `inputs` field reuses elements from earlier occurrences. Only
- * `null` or `[]` releases them. `strict` also rejects unknown fields.
+ * `null` or `[]` releases them.
  */
-function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
+function decodePacket(value: JsonValue): RetainedPacket {
   const packet: RetainedPacket = {
     identity: {
       skill: "",
@@ -266,15 +266,10 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
   if (value.kind === "null") return packet;
   if (value.kind !== "object")
     throw typeErrorKind(value.kind, "", "", PACKET_TYPE);
-  const unknown = (name: string) =>
-    new Error(`json: unknown field ${quoteDiagnostic(name)}`);
   let backing: RetainedPacketInput[] = [];
   for (const [name, member] of value.members!) {
     const field = lookupField(packetFieldTable, name);
-    if (field === undefined) {
-      if (strict) throw unknown(name);
-      continue;
-    }
+    if (field === undefined) continue;
     if (field === "identity") {
       if (member.kind === "null") continue;
       if (member.kind !== "object")
@@ -286,10 +281,7 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
         );
       for (const [key, item] of member.members!) {
         const target = lookupField(identityFieldTable, key);
-        if (target === undefined) {
-          if (strict) throw unknown(key);
-          continue;
-        }
+        if (target === undefined) continue;
         packet.identity[target] = assignString(
           item,
           packet.identity[target],
@@ -332,10 +324,7 @@ function decodePacket(value: JsonValue, strict: boolean): RetainedPacket {
         );
       for (const [key, item] of element.members!) {
         const target = lookupField(inputFieldTable, key);
-        if (target === undefined) {
-          if (strict) throw unknown(key);
-          continue;
-        }
+        if (target === undefined) continue;
         input[target] = assignString(item, input[target], () =>
           typeErrorKind(
             item.kind,
@@ -518,7 +507,7 @@ export function validateRetainedPacket(
   data: ReadonlyMap<string, Uint8Array> | null,
   incomplete: boolean,
 ): void {
-  const packet = decodePacket(unmarshalValue(raw), false);
+  const packet = decodePacket(unmarshalValue(raw));
   const files = data ?? new Map<string, Uint8Array>();
   const target = skillTarget(selection.asset);
   const configuration = selection.configuration;

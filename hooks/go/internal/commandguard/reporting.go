@@ -193,7 +193,7 @@ func writeThreatTable(w io.Writer, toolName string, threats []threat) {
 	fmt.Fprintf(w, "\n")
 }
 
-// guardLogRecord is one guard.log line (hooks/README.md, Command-guardian
+// guardLogRecord is one guard.log line (hooks/REFERENCE.md, Command-guardian
 // log format). Field order is declaration order.
 type guardLogRecord struct {
 	Timestamp   string           `json:"timestamp"`

@@ -24,7 +24,7 @@ conformance rule enforces the parts of the contract that a program can check, an
 Runners look for this file first and fall back to self-designed scenarios only when the file (or a category heading) is
 missing.
 
-The [full-cycle CLI contract](../README.md#run-a-full-cycle) is in the evals README.
+The [full-cycle CLI contract](../REFERENCE.md#run-a-full-cycle) is in the evals README.
 
 ## Shape
 
@@ -54,7 +54,7 @@ The sub-scenario is the unit that every content check works on:
 - In a category with `###` headings, each `###` section is one sub-scenario, titled by its heading text.
 - The text before the first `###` is a sub-scenario titled `(lead)` only when it contains a completed fenced block.
   Otherwise that text is shared setup, and no check applies to it. This matches the `s0` lead scenario in the
-  [shared prompt](../README.md#shared-prompt).
+  [shared prompt](../REFERENCE.md#shared-prompt).
 
 Headings, labels, lists, and inline-code spans count only outside fenced blocks, so a fenced user turn or a fenced
 fixture can contain any text.
@@ -188,7 +188,7 @@ A criterion names only evidence that the scenario's execution protocol retains. 
 - **Response text.** Every protocol retains what the skill says: the question it asks, the route it names, the refusal,
   the command it proposes, and the artifact text it shows.
 - **File content.** A criterion asserts file content only through a declared `Artifacts:` entry, in a scenario that
-  `evals cycle` runs. [Declared output artifacts](../README.md#declared-output-artifacts) describes the entry and its
+  `evals cycle` runs. [Declared output artifacts](../REFERENCE.md#declared-output-artifacts) describes the entry and its
   fixture.
 
 No criterion requires a commit, a test run, a push, or a post to have happened. No protocol observes an external effect,
@@ -271,15 +271,15 @@ multi-case sub-scenario rather than asserting only one branch. State which paire
   assert the old behavior, bumps the bank version, and adds the dated header line that resets comparability. The
   approval of the pull request is the maintainer's approval of the bank change.
 - **A bank change with no skill change is proposed on an issue first.**
-  [Changing a pinned bank](../README.md#changing-a-pinned-bank) gives the triggers, the proposal, the approval, and the
-  effect on stamps and comparisons.
+  [Changing a pinned bank](../REFERENCE.md#changing-a-pinned-bank) gives the triggers, the proposal, the approval, and
+  the effect on stamps and comparisons.
 - **Fix agents never read this directory or [`.github/evals/holdout/`](../holdout/README.md).** Findings reach them as
   extracted gap lists. Teaching the skill text to the pinned test or peeking at holdout scenarios defeats the eval.
 - **A footer edit is not a bank change.** An edit to a bank's preamble footer that names its consumers bumps no version.
 - **Freeze the bank through the baseline and revisions.** Reuse the same scenarios so a score delta measures the skill
   revision rather than a changed test.
 - **Change a bank only before a new baseline, or under a user-approved mid-loop exception** recorded as
-  [Changing a pinned bank](../README.md#changing-a-pinned-bank) describes. Revise a scenario only when it genuinely
+  [Changing a pinned bank](../REFERENCE.md#changing-a-pinned-bank) describes. Revise a scenario only when it genuinely
   requires a change. Bump the bank version and date, then reset comparability for the affected categories or the whole
   bank as appropriate. A mid-loop exception changes only the approved rows, without a version bump, and a new baseline
   still runs before comparisons resume.
@@ -291,7 +291,7 @@ claims carry an explicit false result. The optional `bank_feedback` object recor
 `uncovered_outcomes`, and `unverifiable_assertions` as arrays of nonblank strings. Feedback is input to the next bank
 version, never permission to change the frozen bank during a baseline or revision loop. Fix agents still receive only
 extracted gaps. These fields do not change rubric or stamp thresholds. See the
-[optional scorecard evidence contract](../README.md#optional-scorecard-evidence).
+[optional scorecard evidence contract](../REFERENCE.md#optional-scorecard-evidence).
 
 ## Trigger query sets
 
