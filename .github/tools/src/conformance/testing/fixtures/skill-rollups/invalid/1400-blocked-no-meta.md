@@ -2,7 +2,7 @@ want: a blocked base sync's caution alert must end with
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]

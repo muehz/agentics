@@ -125,9 +125,9 @@ skills:
     eval-digest: 9781dbe42136dc7a4ba4a44acd786249c3d0c95f49e507b28f09998de28bc678
     grading-method: separate-provider-v1
   triage:
-    last-evaluated: 2026-12-25
+    last-evaluated: 2026-12-26
     eval-status: passing
-    eval-digest: 0a0f24a31a013f358882d0bedf3ebcd92136c9915e2aa49c42afbd3122d68f30
+    eval-digest: f84e45a7506144a1ff6bae5ef885af14d48c65fe383192ece4cde058b80aa63c
     grading-method: separate-provider-v1
   zealot:
     last-evaluated: 2026-12-26

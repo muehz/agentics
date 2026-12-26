@@ -1,8 +1,8 @@
-want: Addressed findings with > 10 rows must be collapsed
+want: Addressed findings must stay visible
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 11 fixed
