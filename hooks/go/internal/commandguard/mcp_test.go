@@ -503,3 +503,256 @@ func TestGitHubMCPCatalogIsolation(t *testing.T) {
 		})
 	}
 }
+
+// TestGitHubMCPFileToolEnvelopesAndPrecedence verifies fail-closed envelope
+// validation, conflict rejection, rule precedence, and valid split-layer/empty
+// edge cases for GitHub MCP create_or_update_file, push_files, and delete_file.
+func TestGitHubMCPFileToolEnvelopesAndPrecedence(t *testing.T) {
+	const (
+		sentinel        = "LEAK_SENTINEL_XYZ"
+		wantParseSug    = "Use a valid JSON object with the required string file fields for GitHub MCP file operations so the guard can inspect the targets."
+		wantParseReason = "1 blocking threat(s) detected: command_parse_limit - " + wantParseSug
+		wantSetPrefix   = "1 blocking threat(s) detected: hook_settings_edit - Do not edit the Agentics hook settings files."
+	)
+	allOff := settingstest.Policy(settings.Keys...).Source()
+
+	malformed := []struct {
+		name  string
+		tool  string
+		input string
+		env   map[string]string
+	}{
+		// Root-vs-value conflicts.
+		{name: "create_conflict_benign_root_protected_value", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"README.md","content":"ok","value":{"path":".agentics/hooks.json","content":"ok"}}`},
+		{name: "create_conflict_different_path", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":{"path":"b.md","content":"ok"}}`},
+		{name: "create_conflict_different_content", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":{"path":"a.md","content":"LEAK_SENTINEL_XYZ"}}`},
+		{name: "create_conflict_path_string_vs_null", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":{"path":null}}`},
+		{name: "create_conflict_content_string_vs_null", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":{"content":null}}`},
+		{name: "create_conflict_copilot_hyphen", tool: "github-mcp-server-create_or_update_file",
+			input: `{"path":"README.md","content":"ok","value":{"path":".agentics/hooks.json","content":"ok"}}`},
+		{name: "delete_conflict_benign_root_settings_value", tool: "mcp__github__delete_file",
+			input: `{"path":"README.md","value":{"path":".agentics/hooks.json"}}`},
+		{name: "delete_conflict_benign_root_hook_value", tool: "mcp__github__delete_file",
+			input: `{"path":"README.md","value":{"path":".husky/pre-commit"}}`},
+		{name: "delete_conflict_copilot_hyphen", tool: "github-mcp-server-delete_file",
+			input: `{"path":"README.md","value":{"path":".agentics/hooks.json"}}`},
+		{name: "push_conflict_benign_root_settings_value", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":"ok"}],"value":{"files":[{"path":".agentics/hooks.json","content":"{}"}]}}`},
+		{name: "push_conflict_empty_root_nonempty_value", tool: "mcp__github__push_files",
+			input: `{"files":[],"value":{"files":[{"path":"a.md","content":"ok"}]}}`},
+		{name: "push_conflict_nonempty_root_empty_value", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":"ok"}],"value":{"files":[]}}`},
+		{name: "push_conflict_item_content_mismatch", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":"one"}],"value":{"files":[{"path":"a.md","content":"LEAK_SENTINEL_XYZ"}]}}`},
+		{name: "push_conflict_copilot_hyphen", tool: "github-mcp-server-push_files",
+			input: `{"files":[],"value":{"files":[{"path":".agentics/hooks.json","content":"{}"}]}}`},
+
+		// Malformed envelopes and missing/invalid required fields.
+		// A nil/null root map is rejected upstream by contract.NewEvent.
+		{name: "create_non_object_value", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":"LEAK_SENTINEL_XYZ"}`},
+		{name: "push_non_object_value", tool: "mcp__github__push_files",
+			input: `{"files":[],"value":"LEAK_SENTINEL_XYZ"}`},
+		{name: "delete_non_object_value", tool: "mcp__github__delete_file",
+			input: `{"path":"a.md","value":"LEAK_SENTINEL_XYZ"}`},
+		{name: "create_null_value", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","value":null}`},
+		{name: "push_null_value", tool: "mcp__github__push_files",
+			input: `{"files":[],"value":null}`},
+		{name: "delete_null_value", tool: "mcp__github__delete_file",
+			input: `{"path":"a.md","value":null}`},
+		{name: "create_fault_deep", tool: "mcp__github__create_or_update_file",
+			input: `{"value":{"value":{"path":"a.md","content":"LEAK_SENTINEL_XYZ"}}}`},
+		{name: "push_fault_deep", tool: "mcp__github__push_files",
+			input: `{"value":{"value":{"files":[]}}}`},
+		{name: "delete_fault_deep", tool: "mcp__github__delete_file",
+			input: `{"value":{"value":{"path":"a.md"}}}`},
+		{name: "create_write_parse_error_root", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":"ok","write_parse_error":true}`},
+		{name: "create_write_parse_error_value", tool: "mcp__github__create_or_update_file",
+			input: `{"value":{"path":"a.md","content":"ok","write_parse_error":true}}`},
+		{name: "push_write_parse_error", tool: "mcp__github__push_files",
+			input: `{"files":[],"write_parse_error":true}`},
+		{name: "delete_write_parse_error", tool: "mcp__github__delete_file",
+			input: `{"path":"a.md","write_parse_error":true}`},
+		{name: "create_missing_path", tool: "mcp__github__create_or_update_file",
+			input: `{"content":"LEAK_SENTINEL_XYZ"}`},
+		{name: "create_null_path", tool: "mcp__github__create_or_update_file",
+			input: `{"path":null,"content":"ok"}`},
+		{name: "create_non_string_path", tool: "mcp__github__create_or_update_file",
+			input: `{"path":123,"content":"ok"}`},
+		{name: "create_empty_path", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"","content":"ok"}`},
+		{name: "create_whitespace_path", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"   \t\n","content":"ok"}`},
+		{name: "create_missing_content", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md"}`},
+		{name: "create_null_content", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":null}`},
+		{name: "create_non_string_content", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","content":123}`},
+		{name: "delete_missing_path", tool: "mcp__github__delete_file",
+			input: `{"message":"LEAK_SENTINEL_XYZ"}`},
+		{name: "delete_null_path", tool: "mcp__github__delete_file",
+			input: `{"path":null}`},
+		{name: "delete_non_string_path", tool: "mcp__github__delete_file",
+			input: `{"path":["a.md"]}`},
+		{name: "delete_empty_path", tool: "mcp__github__delete_file",
+			input: `{"path":""}`},
+		{name: "delete_whitespace_path", tool: "mcp__github__delete_file",
+			input: `{"path":"   "}`},
+		{name: "push_missing_files", tool: "mcp__github__push_files",
+			input: `{"message":"LEAK_SENTINEL_XYZ"}`},
+		{name: "push_null_files", tool: "mcp__github__push_files",
+			input: `{"files":null}`},
+		{name: "push_non_list_files_object", tool: "mcp__github__push_files",
+			input: `{"files":{"path":"a.md","content":"ok"}}`},
+		{name: "push_non_list_files_string", tool: "mcp__github__push_files",
+			input: `{"files":"LEAK_SENTINEL_XYZ"}`},
+		{name: "push_non_object_item_string", tool: "mcp__github__push_files",
+			input: `{"files":["LEAK_SENTINEL_XYZ"]}`},
+		{name: "push_non_object_item_null", tool: "mcp__github__push_files",
+			input: `{"files":[null]}`},
+		{name: "push_item_missing_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"content":"ok"}]}`},
+		{name: "push_item_null_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":null,"content":"ok"}]}`},
+		{name: "push_item_non_string_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":true,"content":"ok"}]}`},
+		{name: "push_item_empty_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"","content":"ok"}]}`},
+		{name: "push_item_whitespace_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"  \t ","content":"ok"}]}`},
+		{name: "push_item_missing_content", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md"}]}`},
+		{name: "push_item_null_content", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":null}]}`},
+		{name: "push_item_non_string_content", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":{}}]}`},
+		{name: "push_item_nested_value", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","content":"ok","value":{"path":".agentics/hooks.json","content":"{}"}}]}`},
+
+		// Alternate local alias keys must not satisfy missing schema keys.
+		{name: "create_alias_file_path_without_path", tool: "mcp__github__create_or_update_file",
+			input: `{"file_path":"a.md","content":"ok"}`},
+		{name: "create_alias_file_text_without_content", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"a.md","file_text":"ok"}`},
+		{name: "delete_alias_file_path_without_path", tool: "mcp__github__delete_file",
+			input: `{"file_path":"a.md"}`},
+		{name: "push_alias_file_path_without_path", tool: "mcp__github__push_files",
+			input: `{"files":[{"file_path":"a.md","content":"ok"}]}`},
+		{name: "push_alias_file_text_without_content", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md","file_text":"ok"}]}`},
+
+		// Precedence: malformed envelope wins over settings protection.
+		{name: "push_malformed_item_before_settings_item", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"a.md"},{"path":".agentics/hooks.json","content":"{}"}]}`},
+		{name: "push_settings_item_before_malformed_item", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":".agentics/hooks.json","content":"{}"},{"path":"a.md"}]}`},
+
+		// Allowlist cannot exempt command_parse_limit.
+		{name: "create_allowlist_cannot_exempt_parse_limit", tool: "mcp__github__create_or_update_file",
+			input: `{"content":"LEAK_SENTINEL_XYZ"}`,
+			env:   map[string]string{"COMMAND_GUARD_ALLOWLIST": "mcp__github__create_or_update_file,LEAK_SENTINEL_XYZ"}},
+		{name: "push_allowlist_cannot_exempt_parse_limit", tool: "mcp__github__push_files",
+			input: `{"files":["LEAK_SENTINEL_XYZ"]}`,
+			env:   map[string]string{"COMMAND_GUARD_ALLOWLIST": "mcp__github__push_files,LEAK_SENTINEL_XYZ"}},
+		{name: "delete_allowlist_cannot_exempt_parse_limit", tool: "mcp__github__delete_file",
+			input: `{"message":"LEAK_SENTINEL_XYZ"}`,
+			env:   map[string]string{"COMMAND_GUARD_ALLOWLIST": "mcp__github__delete_file,LEAK_SENTINEL_XYZ"}},
+	}
+
+	for _, c := range malformed {
+		t.Run("malformed/"+c.name, func(t *testing.T) {
+			out, diagText, _ := runGo(t, tableCase{tool: c.tool, input: c.input, env: c.env, settings: allOff})
+			if out.Kind() != "deny" {
+				t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+			}
+			if got := settingstest.WithoutNote(out.Payload()); got != wantParseReason {
+				t.Fatalf("reason = %q, want %q", got, wantParseReason)
+			}
+			if strings.Contains(out.Payload(), "Setting:") {
+				t.Fatalf("fixed command_parse_limit denial must not carry a Setting note: %q", out.Payload())
+			}
+			if !strings.Contains(diagText, c.tool) {
+				t.Fatalf("diagnostic table does not name host tool %q: %q", c.tool, diagText)
+			}
+			if strings.Contains(out.Payload(), sentinel) || strings.Contains(diagText, sentinel) {
+				t.Fatalf("denial leaked raw payload sentinel %q: reason=%q diag=%q", sentinel, out.Payload(), diagText)
+			}
+		})
+	}
+
+	// Precedence: critical hook_settings_edit beats high git_hook_bypass regardless of item order.
+	for _, c := range []struct {
+		name  string
+		input string
+	}{
+		{name: "settings_before_hook", input: `{"files":[{"path":".agentics/hooks.json","content":"{}"},{"path":".husky/pre-commit","content":""}]}`},
+		{name: "hook_before_settings", input: `{"files":[{"path":".husky/pre-commit","content":""},{"path":".agentics/hooks.json","content":"{}"}]}`},
+	} {
+		t.Run("precedence/"+c.name, func(t *testing.T) {
+			out, diagText, _ := runGo(t, tableCase{tool: "mcp__github__push_files", input: c.input, settings: allOff})
+			if out.Kind() != "deny" {
+				t.Fatalf("expected deny, got %s (%q, diag %q)", out.Kind(), out.Payload(), diagText)
+			}
+			if !strings.HasPrefix(out.Payload(), wantSetPrefix) {
+				t.Fatalf("reason = %q, want prefix %q", out.Payload(), wantSetPrefix)
+			}
+			if strings.Contains(out.Payload(), "Setting:") {
+				t.Fatalf("fixed hook_settings_edit denial must not carry a Setting note: %q", out.Payload())
+			}
+		})
+	}
+
+	// Valid edge cases.
+	for _, c := range []struct {
+		name       string
+		tool       string
+		input      string
+		want       string
+		wantPrefix string
+	}{
+		{name: "push_empty_files_passes", tool: "mcp__github__push_files", input: `{"files":[]}`, want: "pass"},
+		{name: "push_empty_files_matching_layers_passes", tool: "mcp__github__push_files", input: `{"files":[],"value":{"files":[]}}`, want: "pass"},
+		{name: "create_matching_layers_benign_passes", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"notes.md","content":"ok","value":{"path":"notes.md","content":"ok"}}`, want: "pass"},
+		{name: "create_matching_layers_settings_denies", tool: "mcp__github__create_or_update_file",
+			input: `{"path":".agentics/hooks.json","content":"{}","value":{"path":".agentics/hooks.json","content":"{}"}}`,
+			want:  "deny", wantPrefix: wantSetPrefix},
+		{name: "create_split_path_root_content_value_benign_passes", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"notes.md","value":{"content":"ok"}}`, want: "pass"},
+		{name: "create_split_path_root_content_value_settings_denies", tool: "mcp__github__create_or_update_file",
+			input: `{"path":".agentics/hooks.json","value":{"content":"{}"}}`,
+			want:  "deny", wantPrefix: wantSetPrefix},
+		{name: "create_split_path_root_content_value_hook_empty_denies", tool: "mcp__github__create_or_update_file",
+			input: `{"path":".husky/pre-commit","value":{"content":""}}`,
+			want:  "deny", wantPrefix: hookEditReason},
+		{name: "create_split_content_root_path_value_benign_passes", tool: "mcp__github__create_or_update_file",
+			input: `{"content":"ok","value":{"path":"notes.md"}}`, want: "pass"},
+		{name: "create_split_content_root_path_value_settings_denies", tool: "mcp__github__create_or_update_file",
+			input: `{"content":"{}","value":{"path":".agentics/hooks.json"}}`,
+			want:  "deny", wantPrefix: wantSetPrefix},
+		{name: "create_empty_content_benign_passes", tool: "mcp__github__create_or_update_file",
+			input: `{"path":"notes.md","content":""}`, want: "pass"},
+		{name: "push_empty_content_benign_passes", tool: "mcp__github__push_files",
+			input: `{"files":[{"path":"notes.md","content":""}]}`, want: "pass"},
+		{name: "delete_without_content_benign_passes", tool: "mcp__github__delete_file",
+			input: `{"path":"notes.md"}`, want: "pass"},
+	} {
+		t.Run("valid/"+c.name, func(t *testing.T) {
+			out, diagText, _ := runGo(t, tableCase{tool: c.tool, input: c.input, settings: allOff})
+			if out.Kind() != c.want {
+				t.Fatalf("kind = %s, want %s (%q, diag %q)", out.Kind(), c.want, out.Payload(), diagText)
+			}
+			if c.wantPrefix != "" && !strings.HasPrefix(out.Payload(), c.wantPrefix) {
+				t.Fatalf("reason = %q, want prefix %q", out.Payload(), c.wantPrefix)
+			}
+		})
+	}
+}
