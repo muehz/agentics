@@ -332,9 +332,10 @@ func testTask14Releaseguard(t *testing.T) {
 		`helm template app ./chart`,
 		`helm lint ./chart`,
 		`helm install app ./chart --dry-run=client --hide-secret`,
-		`helm upgrade app ./chart --dry-run client --hide-secret=true`,
+		`helm upgrade app ./chart --dry-run=client --hide-secret=true`,
 	}
 	mutatingButUnsafePreview := []string{
+		`helm upgrade app ./chart --dry-run client --hide-secret=true`,
 		`kubectl apply -k --dry-run=client`,
 		`kubectl apply --kustomize --help`,
 		`kubectl apply --dry-run=client -f production.yaml --help --help=false`,
