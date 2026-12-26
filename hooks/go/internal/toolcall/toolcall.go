@@ -1,11 +1,13 @@
 // Package toolcall reads one tool call from a normalized event: its name, its
 // surface, and the layers its arguments arrive in.
 //
-// Claude Code hands a tool's input through verbatim, so the arguments sit at
-// the root. Copilot and Codex wrap the provider's raw arguments as
-// {"value": <raw arguments>} and promote only a few keys to the root. A read of
-// the root alone therefore finds nothing for some tools on two of the three
-// surfaces, which for a guard means passing a call it was built to stop.
+// Across the four supported surfaces (Claude Code, Copilot CLI, Codex, and
+// Antigravity), Claude Code hands a tool's input through verbatim so the
+// arguments sit at the root, while Copilot CLI, Codex, and Antigravity wrap
+// the provider's raw arguments as {"value": <raw arguments>} and promote only
+// selected keys to the root. A read of the root alone therefore finds nothing
+// for some tools on those surfaces, which for a guard means passing a call it
+// was built to stop.
 //
 // The package offers two readings of those layers.
 //

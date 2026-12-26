@@ -70,8 +70,8 @@ func requireMCPFileDeny(t *testing.T, id surface.ID, wantCategory, wantExact str
 	if strings.Contains(reason, "Setting:") {
 		t.Fatalf("%s fixed-safety denial advertised a setting: %q", id, reason)
 	}
-	if wantExact != "" && reason != wantExact {
-		t.Fatalf("%s denial reason = %q, want %q", id, reason, wantExact)
+	if wantExact != "" && strings.TrimSpace(reason) != "[commands] "+wantExact {
+		t.Fatalf("%s denial reason = %q, want %q", id, reason, "[commands] "+wantExact)
 	}
 }
 

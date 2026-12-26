@@ -488,3 +488,128 @@ func TestMarkWriteParseError(t *testing.T) {
 		t.Fatalf("encoded = %s", raw)
 	}
 }
+
+func TestGitHubMCPFileOps(t *testing.T) {
+	t.Run("non-matching and local tools", func(t *testing.T) {
+		for _, tool := range []string{
+			"", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "PowerShell",
+			"mcp__github__get_file_contents", "mcp__github__create_pull_request",
+			"mcp__github__create_or_update_file_extra", "github-mcp-server-delete_repository",
+		} {
+			ops, matched, ok := writeCall(t, tool, obj("path", "a.md", "content", "ok")).GitHubMCPFileOps()
+			if matched || ok || ops != nil {
+				t.Fatalf("%q: got (%#v, %v, %v), want (nil, false, false)", tool, ops, matched, ok)
+			}
+		}
+	})
+
+	t.Run("nil root input fails closed", func(t *testing.T) {
+		for _, tool := range []string{
+			"mcp__github__create_or_update_file",
+			"mcp__github__push_files",
+			"mcp__github__delete_file",
+		} {
+			call, err := Read(contract.NeutralEvent{
+				Surface: "claude-code",
+				Tool:    contract.NeutralTool{Name: new(tool), InputRaw: json.RawMessage(`null`)},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ops, matched, ok := call.GitHubMCPFileOps()
+			if !matched || ok || ops != nil {
+				t.Fatalf("%q: got (%#v, %v, %v), want (nil, true, false)", tool, ops, matched, ok)
+			}
+		}
+	})
+
+	valid := []struct {
+		name  string
+		tool  string
+		input map[string]any
+		want  []GitHubMCPFileOp
+	}{
+		{"create root", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "hello"), []GitHubMCPFileOp{{Path: "a.md", Content: "hello"}}},
+		{"create copilot hyphen prefix", "github-mcp-server-create_or_update_file", obj("path", "a.md", "content", ""), []GitHubMCPFileOp{{Path: "a.md", Content: ""}}},
+		{"create dot namespace", "github.create_or_update_file", obj("path", "a.md", "content", "x"), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create slash namespace", "github/create_or_update_file", obj("path", "a.md", "content", "x"), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create unnamespaced", "create_or_update_file", obj("path", "a.md", "content", "x"), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create matching layers", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", obj("path", "a.md", "content", "x")), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create split path root content value", "mcp__github__create_or_update_file", obj("path", "a.md", "value", obj("content", "x")), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create split content root path value", "mcp__github__create_or_update_file", obj("content", "x", "value", obj("path", "a.md")), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create write_parse_error false ignored", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "write_parse_error", false), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"create write_parse_error string ignored", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "write_parse_error", "true"), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+		{"delete root ignores content", "mcp__github__delete_file", obj("path", "old.md", "content", 123), []GitHubMCPFileOp{{Path: "old.md", Delete: true}}},
+		{"delete copilot hyphen prefix", "github-mcp-server-delete_file", obj("value", obj("path", "old.md")), []GitHubMCPFileOp{{Path: "old.md", Delete: true}}},
+		{"delete matching layers", "mcp__github__delete_file", obj("path", "old.md", "value", obj("path", "old.md")), []GitHubMCPFileOp{{Path: "old.md", Delete: true}}},
+		{"push empty files", "mcp__github__push_files", obj("files", []any{}), []GitHubMCPFileOp{}},
+		{"push empty files matching layers", "mcp__github__push_files", obj("files", []any{}, "value", obj("files", []any{})), []GitHubMCPFileOp{}},
+		{"push files in value only", "github-mcp-server-push_files", obj("value", obj("files", []any{obj("path", "a.md", "content", "x"), obj("path", "b.md", "content", "")})), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}, {Path: "b.md", Content: ""}}},
+		{"push matching non-empty layers", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "content", "x")}, "value", obj("files", []any{obj("path", "a.md", "content", "x")})), []GitHubMCPFileOp{{Path: "a.md", Content: "x"}}},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			ops, matched, ok := writeCall(t, tc.tool, tc.input).GitHubMCPFileOps()
+			if !matched || !ok || !reflect.DeepEqual(ops, tc.want) {
+				t.Fatalf("got (%#v, %v, %v), want (%#v, true, true)", ops, matched, ok, tc.want)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name  string
+		tool  string
+		input map[string]any
+	}{
+		{"proof fault null value", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", nil)},
+		{"proof fault string value", "mcp__github__push_files", obj("files", []any{}, "value", "bad")},
+		{"proof fault deep value", "mcp__github__delete_file", obj("value", obj("value", obj("path", "a.md")))},
+		{"write_parse_error root", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "write_parse_error", true)},
+		{"write_parse_error value", "mcp__github__delete_file", obj("value", obj("path", "a.md", "write_parse_error", true))},
+		{"create conflict path", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", obj("path", "b.md"))},
+		{"create conflict content", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", obj("content", "y"))},
+		{"create conflict path null", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", obj("path", nil))},
+		{"create conflict content null", "mcp__github__create_or_update_file", obj("path", "a.md", "content", "x", "value", obj("content", nil))},
+		{"create missing path", "mcp__github__create_or_update_file", obj("content", "x")},
+		{"create null path", "mcp__github__create_or_update_file", obj("path", nil, "content", "x")},
+		{"create non-string path", "mcp__github__create_or_update_file", obj("path", 1, "content", "x")},
+		{"create empty path", "mcp__github__create_or_update_file", obj("path", "", "content", "x")},
+		{"create whitespace path", "mcp__github__create_or_update_file", obj("path", " \t\n", "content", "x")},
+		{"create missing content", "mcp__github__create_or_update_file", obj("path", "a.md")},
+		{"create null content", "mcp__github__create_or_update_file", obj("path", "a.md", "content", nil)},
+		{"create non-string content", "mcp__github__create_or_update_file", obj("path", "a.md", "content", true)},
+		{"create alias file_path only", "mcp__github__create_or_update_file", obj("file_path", "a.md", "content", "x")},
+		{"create alias file_text only", "mcp__github__create_or_update_file", obj("path", "a.md", "file_text", "x")},
+		{"create alias new_string only", "mcp__github__create_or_update_file", obj("path", "a.md", "new_string", "x")},
+		{"delete missing path", "mcp__github__delete_file", obj()},
+		{"delete null path", "mcp__github__delete_file", obj("path", nil)},
+		{"delete non-string path", "mcp__github__delete_file", obj("path", []any{"a.md"})},
+		{"delete empty path", "mcp__github__delete_file", obj("path", "")},
+		{"delete whitespace path", "mcp__github__delete_file", obj("path", "   ")},
+		{"delete conflict path", "mcp__github__delete_file", obj("path", "a.md", "value", obj("path", "b.md"))},
+		{"delete alias file_path only", "mcp__github__delete_file", obj("file_path", "a.md")},
+		{"push missing files", "mcp__github__push_files", obj()},
+		{"push null files", "mcp__github__push_files", obj("files", nil)},
+		{"push non-list files", "mcp__github__push_files", obj("files", obj("path", "a.md", "content", "x"))},
+		{"push conflict empty vs nonempty", "mcp__github__push_files", obj("files", []any{}, "value", obj("files", []any{obj("path", "a.md", "content", "x")}))},
+		{"push conflict content mismatch", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "content", "x")}, "value", obj("files", []any{obj("path", "a.md", "content", "y")}))},
+		{"push non-object item string", "mcp__github__push_files", obj("files", []any{"x"})},
+		{"push non-object item null", "mcp__github__push_files", obj("files", []any{nil})},
+		{"push item nested value object", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "content", "x", "value", obj())})},
+		{"push item nested value null", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "content", "x", "value", nil)})},
+		{"push item missing path", "mcp__github__push_files", obj("files", []any{obj("content", "x")})},
+		{"push item whitespace path", "mcp__github__push_files", obj("files", []any{obj("path", "  ", "content", "x")})},
+		{"push item missing content", "mcp__github__push_files", obj("files", []any{obj("path", "a.md")})},
+		{"push item null content", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "content", nil)})},
+		{"push item alias file_path only", "mcp__github__push_files", obj("files", []any{obj("file_path", "a.md", "content", "x")})},
+		{"push item alias file_text only", "mcp__github__push_files", obj("files", []any{obj("path", "a.md", "file_text", "x")})},
+	}
+	for _, tc := range invalid {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			ops, matched, ok := writeCall(t, tc.tool, tc.input).GitHubMCPFileOps()
+			if !matched || ok || ops != nil {
+				t.Fatalf("got (%#v, %v, %v), want (nil, true, false)", ops, matched, ok)
+			}
+		})
+	}
+}

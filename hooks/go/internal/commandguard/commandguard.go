@@ -77,6 +77,7 @@ const (
 	unclassifiedTaskInputCategory   = "command_parse_limit"
 	unclassifiedTaskInputMatch      = "unclassified task stdin"
 	unclassifiedTaskInputSuggestion = "Use a direct command instead: interactive stdin to an existing background task cannot be classified against command, secrets, and release guards."
+	mcpFileEnvelopeSuggestion       = "Use a valid JSON object with the required string file fields for GitHub MCP file operations so the guard can inspect the targets."
 )
 
 // Run is the command-guardian handler.
@@ -138,6 +139,28 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
 		reporting.report(ruleGitHookFileEdit, path, hookEditSuggestion)
 		return reporting.outcome(nil)
+	}
+
+	// GitHub MCP file tools carry structured path/content or files payloads
+	// rather than local Write/Edit schemas. Validate the envelope first, then
+	// enforce critical settings protection ahead of high C11 Git-hook
+	// protection, all ahead of allowlist and skipTools.
+	if ops, matched, ok := fields.call.GitHubMCPFileOps(); matched {
+		if !ok {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleUninspectableInvocation, fields.toolName, mcpFileEnvelopeSuggestion)
+			return reporting.outcome(nil)
+		}
+		if path, hit := settingsEditMCPTarget(ops); hit {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleSettingsFileEdit, path, settingsEditSuggestion)
+			return reporting.outcome(nil)
+		}
+		if path, hit := hookEditMCPTarget(ops); hit {
+			reporting := newThreatReport(diag, mode, warning, &fields, nil, nil, req.Settings)
+			reporting.report(ruleGitHookFileEdit, path, hookEditSuggestion)
+			return reporting.outcome(nil)
+		}
 	}
 
 	// Interactive stdin sent to an existing background task arrives without the
