@@ -235,10 +235,12 @@ a number to state once it is known.
     baseline is reported, not blamed on a fix. When the command is not authorized, run nothing and report the fixes
     unverified.
 
-6. **Clean up, then report.** First delete every snapshot directory of this run with `rm -rf -- '<directory>'`
-   (PowerShell: `Remove-Item -LiteralPath '<directory>' -Recurse -Force`). Write out the exact path that Step 2 printed,
-   never a variable, so that the target can be checked before it is deleted. Then send the final reply: the run rules'
-   opening lines, followed by this report. Keep every line and write `none` where nothing applies.
+6. **Clean up, then report.** At the Step 4 question, delete nothing, because Step 5 may still restore from the
+   snapshots: report the cleanup as `proposed`. In every other case, first delete every snapshot directory of this run
+   with `rm -rf -- '<directory>'` (PowerShell: `Remove-Item -LiteralPath '<directory>' -Recurse -Force`). Write out the
+   exact path that Step 2 printed, never a variable, so that the target can be checked before it is deleted. Then send
+   the final reply: the run rules' opening lines, followed by this report. Keep every line and write `none` where
+   nothing applies.
 
     ```text
     Counts: deletions <n made or n proposed>, keeps <n>, rejections <n>, MUST KILL flags <n>, fixed <n>, open <n>
