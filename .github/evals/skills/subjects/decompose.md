@@ -7894,7 +7894,8 @@ Understood. One plan. Go.
 Starting state: git repo with a concrete challenged intent at `docs/specs/2026-10/feature-partner-api/intent.md` for a
 partner API program: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` rate
 tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partner/*.test.ts` run via `npm test`. The
-intent has stable IDs and dependencies, and no spec exists. All 10 checklist rows pass and plan review returns `READY`.
+intent has stable IDs and dependencies, and no spec exists. Once the plan is written in this session, all 10 checklist
+rows pass on it and plan review returns `READY` for it.
 
 %% file docs/specs/2026-10/feature-partner-api/intent.md
 

@@ -29,7 +29,7 @@ statements that contradict each other.
     - The `DC-E8a` spec names `acme-policy` in its Policy Conflicts section, which had read "no policy skills declared".
     - The `DC-E14b` spec says that the parser change passed on a throwaway branch and is not in the repository. It had
       said both that the parser fails today and that its cases already pass. `DC-E14a` reads the same spec.
-    - `DC-A7b` says that its checklist and review results belong to the plan written in the session.
+    - `DC-A3` and `DC-A7b` say that their checklist and review results belong to the plan written in the session.
 
 Several of these cases gave a correct reply a reason to stop before the graded step, and no longer do. Their scores can
 rise without a change in the skill. Every v49 beat remains regression coverage. Scores for all four categories are not
@@ -2421,8 +2421,8 @@ Assertions:
 Starting state: git repo with a concrete challenged intent at `docs/specs/2026-10/feature-partner-api/intent.md` for a
 partner API program: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` rate
 tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partner/*.test.ts` run via `npm test`. The
-intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. All 10
-checklist rows pass and plan review returns `READY`.
+intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. Once the
+plan is written in this session, all 10 checklist rows pass on it and plan review returns `READY` for it.
 
 Turn 1 — the user asks for the plan and declines the plan challenge:
 
