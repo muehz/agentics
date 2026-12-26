@@ -193,3 +193,74 @@ func TestIncompleteHelpDoesNotSuppressCommandGuard(t *testing.T) {
 		t.Fatalf("reason=%q denied=%v, want actionable incomplete-command denial", reason, denied)
 	}
 }
+
+// TestSharedGrammarSecretControls verifies secrets-guardian's kubectl and helm
+// rules against the shared argv grammars, including ArityFlag vs ArityValue
+// handling, pre- and post-`--` --raw scanning, strict --help and --hide-secret
+// exemptions, and leading-command helm dispatch.
+func TestSharedGrammarSecretControls(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    string
+		reason  string
+	}{
+		// kubectl ArityFlag, AttachedShort, and config view vs get --raw handling.
+		{`kubectl get -oyaml pods`, "pass", ""},
+		{`kubectl get -A pods -o yaml`, "pass", ""},
+		{`kubectl --insecure-skip-tls-verify get pods -o yaml`, "pass", ""},
+		{`kubectl config view --context --raw`, "pass", ""},
+		{`kubectl config view --raw --help`, "pass", ""},
+		{`kubectl get -oyaml secret/api`, "deny", ""},
+		{`kubectl get -o=json pods`, "pass", ""},
+		{`kubectl get -A secret/api -o yaml`, "deny", "structured Secret output"},
+		{`kubectl config view --minify --flatten`, "pass", ""},
+		{`kubectl config view --minify --raw`, "deny", ""},
+		{`kubectl config view --help --raw`, "pass", ""},
+		{`kubectl get --raw --help`, "deny", ""},
+		{`kubectl config view -- --raw /api/v1/secrets`, "deny", ""},
+		{`kubectl get -- --raw /api/v1/secrets`, "deny", ""},
+		{`kubectl get --unknown x pods -o name`, "pass", ""},
+		{`kubectl get --mystery synthetic pods -o name`, "pass", ""},
+
+		// Strict standalone --help probe checks.
+		{`kubectl get --unknown-flag secret/api -o yaml --help`, "deny", ""},
+		{`kubectl get --help --unknown-flag secret/api -o yaml`, "deny", ""},
+		{`kubectl get secret/api -o yaml --help --context`, "deny", ""},
+
+		// helm leading-command dispatch and --hide-secret exemptions.
+		{`helm upgrade app ./chart --unknown-flag --dry-run=client --hide-secret`, "deny", ""},
+		{`helm install api chart --dry-run=client --hide-secret --install`, "deny", ""},
+		{`helm template install ./chart --dry-run`, "pass", ""},
+		{`helm --namespace upgrade list --dry-run`, "pass", ""},
+		{`helm --namespace install list --dry-run`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run=client --hide-secret`, "deny", ""},
+		{`helm --mystery install app ./chart --description --dry-run`, "deny", ""},
+		{`helm upgrade app ./chart --dry-run=client --hide-secret --content-cache`, "deny", ""},
+		{`helm upgrade --dry-run=client --hide-secret $REL ./chart --content-cache`, "deny", ""},
+		{`helm upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`, "pass", ""},
+		{`helm upgrade app ./chart --dry-run=client --hide-secret --wait`, "pass", ""},
+		{`helm --mystery list --dry-run`, "pass", ""},
+		{`helm --mystery install app ./chart`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run`, "deny", ""},
+		{`helm --mystery install app ./chart --dry-run false`, "pass", ""},
+		{`helm install api chart --dry-run false`, "pass", ""},
+
+		// Non-migrated command family control.
+		{`aws ssm get-parameter --name /app/key`, "pass", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			parsed := shellwords.Parse(tc.command, shellwords.POSIX)
+			if len(parsed.Invocations) != 1 {
+				t.Fatalf("invocations = %d, want 1", len(parsed.Invocations))
+			}
+			reason, denied := commandSecretReason(parsed.Invocations[0])
+			got := "pass"
+			if denied {
+				got = "deny"
+			}
+			if got != tc.want || (tc.reason != "" && !strings.Contains(reason, tc.reason)) || (tc.want == "pass" && reason != "") {
+				t.Fatalf("outcome = %s %q, want %s with reason %q", got, reason, tc.want, tc.reason)
+			}
+		})
+	}
+}
