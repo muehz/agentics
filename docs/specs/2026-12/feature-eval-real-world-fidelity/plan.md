@@ -1678,7 +1678,7 @@ Expected: PASS (exit `0`).
 **Steps:**
 
 <details>
-<summary>Steps 1-3: draft sanitized pull-request content, open PR via gh, start S4 stacked</summary>
+<summary>Steps 1-3: draft sanitized pull-request content, branch `s4`, open the stacked PR</summary>
 
 **Step 1: Draft pull-request body content in `temp/` and scan for public-repo hygiene**
 
@@ -1686,22 +1686,28 @@ Write the full Bucket B3 + B4 table and original-to-destination assertion mappin
 `docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-pr.md`. Verify zero matches for local drive paths,
 personal emails, tokens, or holdout filenames.
 
-**Step 2: Create the S4 branch from the S3 tip and open its stacked pull request**
+**Step 2: Create the S4 branch from the S3 tip**
 
-From the S3 pull-request head, create branch `s4`, then run `gh pr create` (requires authenticated `gh` CLI; run by
-user / local operator):
+From the S3 pull-request head, create branch `s4`:
 
 ```sh
 git switch -c s4
+```
+
+**Step 3: Open the stacked pull request once `s4` holds its first task commit**
+
+GitHub refuses a pull request with no commit between its base and its head, so tasks 22 to 34 do not wait for this step.
+After the first S4 task commit, push the branch and run `gh pr create` (requires authenticated `gh` CLI; run by user /
+local operator):
+
+```sh
+git push -u origin s4
 gh pr create --draft --base s3 --head s4 --title "Clean clerical micro-assertions, retired triage verdicts, and redundant cases across 11 failing skill banks" --body-file docs/specs/2026-12/feature-eval-real-world-fidelity/temp/b3-b4-pr.md
 ```
 
-Expected: prints the new GitHub pull request URL (`https://github.com/<owner>/<repo>/pull/<N>`).
-
-**Step 3: Record the pull request URL and continue S4 stacked**
-
-Log the pull request number in the work folder's `state.tsv` as a `note b3-b4-pr` row. Continue S4 tasks on the stacked
-branch; require explicit maintainer approval on pull request `#<N>` before merging.
+Expected: prints the new GitHub pull request URL (`https://github.com/<owner>/<repo>/pull/<N>`). Log its number in the
+work folder's `state.tsv` as a `note b3-b4-pr` row, and require explicit maintainer approval on that pull request before
+merging.
 
 </details>
 
@@ -1759,7 +1765,7 @@ yes — updates `triage` assertions and grading prose while preserving untrusted
 <details>
 <summary>Steps 1-4: apply maintainer-approved triage B3 updates, bump bank version, format, audit and test</summary>
 
-**Step 1: Confirm the stacked S4 pull request is open and lists the intended B3/B4 rows**
+**Step 1: Confirm the drafted S4 pull-request body lists the intended B3/B4 rows**
 
 Proceed with the S4 edits on the stacked branch. Maintainer approval is required on the completed pull request before
 merging, not before editing.
