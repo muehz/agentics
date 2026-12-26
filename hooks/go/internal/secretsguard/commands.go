@@ -180,8 +180,9 @@ var (
 )
 
 // leadingCommandScan scans words[start:] with spec and returns the slice from
-// the first operand onward, or a non-empty reason when an unknown option or a
-// missing value-option operand appears before that operand.
+// the first literal operand onward, or a non-empty reason when an unknown
+// option, a missing value-option operand, or a non-literal leading operand
+// appears before it.
 func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Word, string) {
 	if start >= len(words) {
 		return nil, ""
@@ -190,6 +191,9 @@ func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Wo
 	for _, arg := range scan.Args {
 		switch {
 		case arg.Role == argv.RoleOperand:
+			if !arg.Word.Literal {
+				return nil, "non-literal option or operation"
+			}
 			return words[start+arg.At:], ""
 		case arg.Role == argv.RoleEnd:
 			return words[start+arg.At+1:], ""

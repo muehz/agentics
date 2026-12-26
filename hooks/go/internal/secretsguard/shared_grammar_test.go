@@ -84,6 +84,18 @@ func TestSharedGrammarSecretControlsThroughRun(t *testing.T) {
 		{`helm --mystery upgrade app ./chart --dry-run=client --hide-secret`, "deny", helmUpgradeDeny},
 		{`helm --mystery upgrade app ./chart --description --dry-run`, "deny", helmUpgradeDeny},
 
+		// Non-literal leading operand before helm subcommands falls back conservatively.
+		{`helm $VAR install app ./chart --dry-run`, "deny", helmInstallDeny},
+		{`helm $VAR upgrade app ./chart --dry-run`, "deny", helmUpgradeDeny},
+		{`helm $VAR install app ./chart --dry-run=client --hide-secret`, "deny", helmInstallDeny},
+		{`helm $VAR upgrade app ./chart --dry-run=client --hide-secret`, "deny", helmUpgradeDeny},
+		{`helm --debug $VAR install app ./chart --dry-run`, "deny", helmInstallDeny},
+		{`helm -n prod $VAR upgrade app ./chart --dry-run`, "deny", helmUpgradeDeny},
+		{`helm $VAR list --dry-run`, "pass", ""},
+		{`helm $VAR install app ./chart --dry-run=false`, "pass", ""},
+		{`helm $VAR upgrade app ./chart`, "pass", ""},
+		{`kubectl get $RESOURCE -o yaml --help`, "pass", ""},
+
 		// Non-migrated command family control.
 		{`aws ssm get-parameter --name /app/key`, "pass", ""},
 	} {
