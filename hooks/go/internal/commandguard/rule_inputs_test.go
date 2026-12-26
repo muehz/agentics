@@ -128,6 +128,7 @@ var ruleInputs = map[ruleID]ruleInput{
 	ruleGhPrReady.id:       {c: tableCase{command: "gh pr ready 7"}, suggestion: ghPrReadySuggestion},
 	ruleGhStackSubmit.id:   {c: tableCase{command: "gh stack submit"}, suggestion: ghStackSubmitSuggestion},
 	ruleGhStackLink.id:     {c: tableCase{command: "gh stack link --open"}, suggestion: ghStackLinkSuggestion},
+	ruleGhRepoDelete.id:    {c: tableCase{command: "gh repo delete owner/repo"}, suggestion: ghRepoDeleteSuggestion},
 	ruleNpmPublish.id:      {c: tableCase{command: "npm publish"}, suggestion: npmPublishSuggestion},
 	ruleNonLiteralNuGet.id: {c: tableCase{command: `dotnet "$VERB" push app.nupkg`}, suggestion: nonLiteralNuGetSuggestion},
 	ruleNuGetPublish.id:    {c: tableCase{command: "dotnet nuget push app.nupkg"}, suggestion: nugetPublishSuggestion},

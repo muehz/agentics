@@ -16,6 +16,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/hookspec/hookspectest"
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 	"github.com/muehz/agentics/hooks/go/internal/settings"
+	"github.com/muehz/agentics/hooks/go/internal/settings/settingstest"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
@@ -1024,6 +1025,39 @@ func TestMergeAndReleaseCommandsPassWhileDraftAndPublishRulesStay(t *testing.T) 
 			out, _, _ := runGo(t, c)
 			if out.Kind() != "deny" {
 				t.Fatalf("kind = %s, want deny: %s", out.Kind(), out.Payload())
+			}
+		})
+	}
+}
+
+// TestGhRepoDeleteFallbackScanAndFixedSafety verifies that gh repo delete
+// denies in fallback JSON scans without a command key (including conflicting
+// help flags) and cannot be disabled through workflow settings.
+func TestGhRepoDeleteFallbackScanAndFixedSafety(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"fallback_plain", `{"description":"gh repo delete owner/repo"}`, "deny"},
+		{"fallback_conflicting_short_long_help", `{"description":"gh repo delete -h --help=false"}`, "deny"},
+		{"fallback_conflicting_long_help", `{"description":"gh repo delete --help --help=false"}`, "deny"},
+		{"fallback_help_only", `{"description":"gh repo delete --help"}`, "pass"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _, _ := runGo(t, tableCase{
+				tool:     "Bash",
+				input:    tc.input,
+				settings: settingstest.Policy(settings.Keys...).Source(),
+			})
+			if out.Kind() != tc.want {
+				t.Fatalf("kind = %s, want %s (%s)", out.Kind(), tc.want, out.Payload())
+			}
+			if tc.want == "deny" {
+				if !strings.HasPrefix(out.Payload(), "1 blocking threat(s) detected: destructive_git_ops - ") {
+					t.Fatalf("payload %q, want exactly one destructive_git_ops threat", out.Payload())
+				}
+				if strings.Contains(out.Payload(), "Setting:") {
+					t.Fatalf("fixed safety rule must not include a Setting note: %q", out.Payload())
+				}
 			}
 		})
 	}

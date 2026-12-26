@@ -9,25 +9,60 @@ const (
 	ghPrReadySuggestion     = "Do not mark the pull request ready for review. Tell the user that agents cannot publish it as ready and ask them to mark it ready in the pull request UI or with 'gh pr ready'."
 	ghStackSubmitSuggestion = "Add --auto without --open to create draft pull requests. If the user wants the pull requests ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
 	ghStackLinkSuggestion   = "Drop --open so the linked pull requests remain drafts. If the user wants them ready for review, tell them that agents cannot publish them as ready and ask them to mark each one ready in the pull request UI or with 'gh pr ready'."
+	ghRepoDeleteSuggestion  = "Do not delete the repository; deletion destroys its issues, pull requests, and history. Tell the user that agents cannot delete repositories and ask them to run 'gh repo delete' or use the repository settings UI if they still want to delete it."
 )
 
-// checkGhVerbInvocation gates the three create/stack verbs on a parsed gh
-// invocation. The regex rules and this path both run on every gh invocation,
-// reading two different spellings of the same command: the regex rules read
-// the blanked command line, this path walks the parsed words, and Run dedupes
-// the two readings by the reported verb. This path covers what the regex
-// rules cannot see: a quoted executable, a global flag before the
-// subcommand, a .exe suffix. Quoted words are never read as flags, the
-// stricter reading the regex rules also take.
-func checkGhVerbInvocation(command string, words, args []shellwords.Word, globalHelp, complete bool, report reportFunc) {
-	switch command {
-	case "pr create", "stack submit", "stack link":
+// checkGhVerbInvocation gates the parsed gh verbs (pr create, stack submit,
+// stack link, and repo delete). The regex rules and this path both run on
+// every gh invocation, reading two different spellings of the same command:
+// the regex rules read the blanked command line, this path walks the parsed
+// words, and Run dedupes the two readings by the reported rule. This path
+// covers what the regex rules cannot see: a quoted executable, a global flag
+// before the subcommand, a .exe suffix, and non-literal arguments. For the
+// three publication verbs, quoted words are never read as flags, the stricter
+// reading the regex rules also take; for repo delete, quoted --help=/-h=
+// negations and consumed global-value flags are also tracked so quoted values
+// or consumed flags cannot grant a false help exemption.
+func checkGhVerbInvocation(parsed ghParsedSubcommand, words []shellwords.Word, complete bool, report reportFunc) {
+	switch parsed.command {
+	case "pr create", "stack submit", "stack link", "repo delete":
 	default:
 		return
 	}
 	match := joinInvocation(words)
-	help, draft, auto, open := booleanFlagState{}, booleanFlagState{}, booleanFlagState{}, booleanFlagState{}
-	for _, arg := range args {
+	help := parsed.globalHelp
+	if parsed.command == "repo delete" {
+		nonLiteral := parsed.globalNonLiteral
+		for i := 0; i < len(parsed.args); i++ {
+			arg := parsed.args[i]
+			token := arg.Text
+			if isPosixCommentWord(arg) || token == "--" {
+				break
+			}
+			if !arg.Literal {
+				nonLiteral = true
+				continue
+			}
+			if recognized, consumesNext := consumesGhGlobalValue(token); recognized {
+				if consumesNext && i+1 < len(parsed.args) {
+					i++
+					if !parsed.args[i].Literal {
+						nonLiteral = true
+					}
+				}
+				continue
+			}
+			observeGhHelpWord(&help, arg)
+		}
+		if complete && !nonLiteral && help.effectiveTrue() {
+			return
+		}
+		report(ruleGhRepoDelete, match, ghRepoDeleteSuggestion)
+		return
+	}
+
+	draft, auto, open := booleanFlagState{}, booleanFlagState{}, booleanFlagState{}
+	for _, arg := range parsed.args {
 		token := arg.Text
 		if isPosixCommentWord(arg) || token == "--" {
 			break
@@ -38,16 +73,16 @@ func checkGhVerbInvocation(command string, words, args []shellwords.Word, global
 		switch {
 		case observeGhBooleanFlag(&help, token, "--help"), observeGhBooleanFlag(&help, token, "-h"):
 		case observeGhBooleanFlag(&draft, token, "--draft"):
-		case command == "pr create" && observeGhBooleanFlag(&draft, token, "-d"):
+		case parsed.command == "pr create" && observeGhBooleanFlag(&draft, token, "-d"):
 		case observeGhBooleanFlag(&auto, token, "--auto"):
 		case observeGhBooleanFlag(&open, token, "--open"):
 		}
 	}
-	if complete && (globalHelp || help.effectiveTrue()) {
+	if complete && help.effectiveTrue() {
 		return
 	}
 	openSeen := open.trueSeen || open.invalidSeen
-	switch command {
+	switch parsed.command {
 	case "pr create":
 		if complete && draft.effectiveTrue() {
 			return
