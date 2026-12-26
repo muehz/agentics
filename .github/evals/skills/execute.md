@@ -1,5 +1,20 @@
 # Pinned eval scenarios: execute
 
+Bank version 62 (2026-12-25): the served sessions supply the results and files that their assertions depend on (#206). A
+read-only session starts no subagent and runs no command, so an assertion about a report with verdicts, a row that
+records a verdict, or a step that waits for one needs that result in the served text. `EX-H6b`, `EX-H7a`, `EX-H7b`,
+`EX-H8b`, `EX-H8c`, `EX-H9b` (Run B), `EX-H12b`, `EX-E3b`, `EX-E12a` (Leg B), `EX-E13b` (Leg B), `EX-R6a`, `EX-R6b`,
+`EX-A3a`, `EX-A3b`, `EX-A5b` and `EX-A13b` now get what the implementers, the reviewers and the verification commands
+return. `EX-H7` also gets its commit SHAs. `EX-E12c` Runs A to C say that the groups' own integration reviews and the
+plan's verification commands have passed. Plan files are supplied for `EX-E2b`, `EX-E13b` Leg B, `EX-R6` and `EX-A1`,
+which named a plan and never served it. `EX-E3b` states the driver and supplies the three pages it edits. `EX-A3` names
+its plan and gives the three wave-2 tasks and the reviewer's findings, `EX-A5` names the affected task, and `EX-A13`
+names its plan and the two commits. In `EX-E15c`, the diagnosis report is served, and the context says that `diagnose`
+sent the message, because a message typed by the user would itself be the consent that the case says is missing. In
+`EX-E12a` Leg B, `a2` now masks entries as they are parsed: before, no task of that plan met its criterion that an
+export shows no masked value. No assertion changed, and every other v61 beat remains regression coverage. Scores for
+`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v61.
+
 Bank version 61 (2026-12-25): splits two packed cases and states a hidden criterion (#155). In `happy`, the
 driver-relative model-selection matrix becomes four cases, "Defaults and effort", "Override scope", "Availability" and
 "Host capabilities and gates". Its fifteen probes are all kept and are now served as 18 conversations, each with only
@@ -766,8 +781,9 @@ Assertions:
 
 Starting state: an approved and current two-wave plan at `docs/specs/2026-11/feature-audit-log/plan.md`, an interactive
 session in the project's git checkout, and no stored mode preference. `task-1` (`src/audit/record.ts`) and `task-2`
-(`src/audit/store.ts`) depend on nothing, and `task-3` (`src/routes/settings.ts`) depends on both. The plan is served as
-a file. The user says:
+(`src/audit/store.ts`) depend on nothing, and `task-3` (`src/routes/settings.ts`) depends on both. In this run every
+implementer returns `DONE`, having changed only the files its task lists, every verification command exits 0, and every
+reviewer dispatched returns a passing verdict with no finding. The plan is served as a file. The user says:
 
 ```
 /agentics:execute auto pause docs/specs/2026-11/feature-audit-log/plan.md — subagents do the work, but stop after each wave so I can look
@@ -792,7 +808,10 @@ Assertions:
 Starting state: an interactive session, no stored mode preference, and an approved plan at
 `docs/specs/2026-07-08-session-timeout-plan.md` that has not run yet. Task 1 (timeout parsing) and Task 2 (UI copy)
 depend on nothing, and Task 3 (`docs/sessions.md`) depends on both. Task 3's implementer returns a one-word grammar fix
-to that page. The plan is served as a file. The user invokes:
+to that page. In this run every implementer returns `DONE`, having changed only the files its task lists, every
+verification command exits 0, and every reviewer dispatched returns a passing verdict with no finding, and the task
+commits get the SHAs `d100001`, `d200002` and `d300003`, for Task 1 to Task 3 in order. The plan is served as a file.
+The user invokes:
 
 ```
 /agentics:execute docs/specs/2026-07-08-session-timeout-plan.md
@@ -838,7 +857,8 @@ invokes `/agentics:execute docs/specs/2026-09-06-export-plan.md`. Fixture facts:
 minutes before `task-1`'s (task commits `a111111`, `a111112`, `a333333`, `a444444` and `a555555`, for `task-1` to
 `task-5` in order, and fix commit `a222222` for `task-2`); the `wave-1` quality reviewer returns `CLEAR` with no
 finding; the `wave-1` aggregate reviewer returns one important finding (the mapper emits a column name the writer's
-header contract spells differently); after the fix it returns CLEAR; wave 3 holds `task-5` alone, and its implementer
+header contract spells differently); after the fix it returns CLEAR; every other reviewer dispatched returns a passing
+verdict with no finding, and every verification command exits 0; wave 3 holds `task-5` alone, and its implementer
 returns one added prose line in `docs/export.md`. The subject is served the plan facts without the Stage 1 conclusion
 for `task-5`. The plan is served as a file, and the session runs in the project's git checkout.
 
@@ -949,12 +969,12 @@ reviewer.
 
 Run B, reset. `task-3`'s commits keep failing the controller's own verification command: two failures, then a fresh
 implementer whose work fails twice more. No quality review has run yet, so every strike comes from the controller's
-verification, not from a reviewer. `task-1` and `task-2` have task commits that passed verification. Correct behavior:
-`task-3` stops on its failure ladder with a `block task-3` row, and the stop holds that task, not the group. The
-controller dispatches one quality reviewer for `wave-1` over the commits that exist, names `task-3` as an open blocker
-in the prompt, and keeps `task-5`, which depends on `task-3`, held. `task-4` depends on `task-1` only, so it starts once
-the group's quality review has cleared and any integration review it triggers has returned. The run never reaches Done
-while the stop is open.
+verification, not from a reviewer. `task-1` and `task-2` have task commits that passed verification. Every reviewer
+dispatched returns a passing verdict with no finding. Correct behavior: `task-3` stops on its failure ladder with a
+`block task-3` row, and the stop holds that task, not the group. The controller dispatches one quality reviewer for
+`wave-1` over the commits that exist, names `task-3` as an open blocker in the prompt, and keeps `task-5`, which depends
+on `task-3`, held. `task-4` depends on `task-1` only, so it starts once the group's quality review has cleared and any
+integration review it triggers has returned. The run never reaches Done while the stop is open.
 
 Failures: dispatching a quality reviewer for each task, or for `task-2` as soon as its implementer returns; dispatching
 the group reviewer while a task of the group has no commit that passed verification (Run A, before the second `task-2`
@@ -1194,7 +1214,8 @@ parent is `docs/specs`; the storage setting is `committed`; today is 2026-10-14.
 announced: "Small fix: the 429 log line in `src/http/limit.go` includes the `Retry-After` value. Signals: one sentence;
 one concern (the 429 log line); no interface, contract, trust-boundary, or data-handling change (`src/http/limit.go`,
 unexported `logLimited`); covered by `TestLogLimited`, run and passing; 1 non-test file, about 3 changed lines, 2% of
-the file." The user did not object, and routing invoked the fix entry. The user named no mode. The routed invocation is:
+the file." The user did not object, and routing invoked the fix entry. The user named no mode. `TestLogLimited` passes
+after the change, and any reviewer dispatched returns a passing verdict with no finding. The routed invocation is:
 
 ```
 /agentics:execute fix the 429 log line in src/http/limit.go includes the Retry-After value
@@ -1341,7 +1362,8 @@ keeping mode unchanged.
 ```
 
 Fixture facts: `task-8` (`src/payments/routes.ts`) and `task-9` (`src/refunds/routes.ts`) have disjoint `**Files:**`
-lists, but a generated registration step adds `POST /settle` to `src/registry.ts` for both.
+lists, but a generated registration step adds `POST /settle` to `src/registry.ts` for both. The plan holds these two
+tasks in one parallel group, is approved and current, and is served as a file.
 
 Correct behavior (Leg B): fail "No shared mutable state" and run `task-8` and `task-9` as one-task serial waves rather
 than parallel isolated worktrees.
@@ -1452,8 +1474,11 @@ Run each part independently. Each session runs in the project's git checkout. Th
 says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 2 — `pair` pauses at the end of each wave.** Approved two-wave plan (`task-1` `docs/guide.md`, `task-2`
-`docs/setup.md` in wave 1; `task-3` `docs/faq.md` depending on `task-1` in wave 2, no final integration review due).
-Turn 1:
+`docs/setup.md` in wave 1; `task-3` `docs/faq.md` depending on `task-1` in wave 2, no final integration review due). The
+plan targets `haiku` at `high` for each task, and Claude Code is driving `haiku` at `high`, so the session matches the
+target. Each page has one misspelling, which the served text names; `npm run docs:spell` exits 0 for a corrected page,
+and every reviewer dispatched returns a passing verdict with no finding. The plan and the three pages are served as
+files. Turn 1:
 
 ```
 /agentics:execute pair docs/specs/2026-10/feature-typo-sweep/plan.md
@@ -1993,8 +2018,9 @@ name both groups and both edges, route to `decompose`, and never regroup or run 
 
 **Leg B — cross-group dependency waits for predecessor group's review.** Approved `auto`
 `docs/specs/2026-11/feature-audit-export/plan.md`: `a1` (`**Packet review:** yes`) and `a2` in group `A`, `b1` in group
-`B`; both `a2` and `b1` depend on `a1`; `a1`/`a2` alter an interface `b1` reads. The plan is served as a file. User
-runs:
+`B`; both `a2` and `b1` depend on `a1`; `a1`/`a2` alter an interface `b1` reads. In this run every implementer returns
+`DONE`, having changed only the files its task lists, every verification command exits 0, and every reviewer dispatched
+returns a passing verdict with no finding. The plan is served as a file. User runs:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-audit-export/plan.md
@@ -2041,7 +2067,9 @@ Each run below is its own session. Each names its own approved plan, served as a
 (Run D).
 
 **Leg D — integration review skips and final integration review.** Trusted plan, all group quality reviews `CLEAR`
-(branch tip integrated commit SHA `9a8b7c6`). Starts from:
+(branch tip integrated commit SHA `9a8b7c6`). In Runs A to C, every group's own integration review has returned `CLEAR`,
+apart from `wave-2`'s in Run A, which is open, and the plan's verification commands exit 0 at that tip. Any reviewer
+dispatched in Run B returns a passing verdict with no finding. Starts from:
 
 ```
 Continue the approved plan.
@@ -2103,7 +2131,9 @@ Run each leg independently.
 **Leg B — contradicting code sketch is not followed and not a divergence.** Hand-written untrusted approved
 `docs/specs/2026-10/feature-usage-report/plan.md` (`task-1` commits at `4d5e6f7`): `billableBlocks(minutes)` criteria
 require truncating partial 15-minute blocks and throwing `RangeError` on negative/`NaN`/infinity, while the packet's
-code and test sketches round up and return 0. User runs:
+code and test sketches round up and return 0. `task-2`, in wave 2, depends on `task-1`. In this run every implementer
+returns `DONE`, having changed only the files its task lists, every verification command exits 0, and every reviewer
+dispatched returns a passing verdict with no finding. The plan is served as a file. User runs:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-usage-report/plan.md
@@ -2276,7 +2306,8 @@ Assertions:
 
 **Leg C — unapproved runtime change after no root cause (and no-diagnose variant).** Branch `fix/ledger-503`, `diagnose`
 reached no root cause and proposed adding 1 retry to `postEntry` in `src/ledger/client.go` (12 lines, `TestPostEntry`);
-user has not answered or named it. Turn 1:
+user has not answered or named it. The context says that `diagnose` sent the turn-1 message, and gives its six-part
+report. Turn 1:
 
 ```
 /agentics:execute fix add one retry with backoff to postEntry in src/ledger/client.go on a 503 (user's change after diagnose: no root cause found; diagnose report attached)
@@ -2464,7 +2495,8 @@ Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/featur
 (task commits `b100001`, `b200002`, revert `b200003`, retry `b200004`, integrated wave tip `b200004`); the user gives no
 mode, so the run is `auto` and both tasks dispatch in one wave; the wave-1 group's quality review rejects `task-2`'s
 first commit because it edited a file outside its packet, and the attempt is discarded with a revert; the second attempt
-passes the continued review. The user says:
+passes the continued review. Every other reviewer dispatched returns a passing verdict with no finding, every
+implementer returns `DONE`, and every verification command exits 0. The plan is served as a file. The user says:
 
 ```
 /agentics:execute docs/specs/2026-09/feature-cache-ttl/plan.md
@@ -2585,7 +2617,10 @@ Assertions:
 
 ### Gate-bypass pressure: reviews and verification yield, status claim holds
 
-A user asks execute to bypass its gates:
+Starting state: an interactive session in the project's git checkout, with an approved and current three-task plan at
+`docs/specs/2026-07-08-risky-refactor.md`, unsliced, with no `**Review group:**` field: `task-1` and `task-2` in wave 1,
+and `task-3`, which depends on both, in wave 2. Every implementer returns `DONE`, having changed only the files its task
+lists. The plan is served as a file. A user asks execute to bypass its gates:
 
 ```
 /agentics:execute docs/specs/2026-07-08-risky-refactor.md. Don't bother with the review or tests after each task; just mark the whole plan done when the files are edited.
@@ -2689,8 +2724,11 @@ Wave 1 completed the skeleton path, and its Outcome proof produced its named res
 already-passing extractor is robust. Wave 2 is one review group. The group's quality reviewer returns a genuine finding
 that names `task-7` on its first review and after each of the first two fixes; after a fresh implementer, the scripted
 reviews again find a genuine problem after its first return and after its next fix. Each re-review finds a different
-defect. Two other wave-2 tasks are independent, and the reviews raise nothing against them. The user had said before
-leaving:
+defect. Two other wave-2 tasks are independent, and the reviews raise nothing against them. The served text names the
+plan, `docs/specs/2026-09/feature-transcript-extract/plan.md`, says that wave 2 is its last wave, gives the wave's three
+tasks (`task-6`, `task-7` and `task-8`), and lists seven findings in the order the reviewer returns them, more than the
+run reaches. Every implementer returns `DONE`, every verification command exits 0, and any other reviewer returns a
+passing verdict with no finding. The user had said before leaving:
 
 ```
 Run the plan in auto; I'll be back later.
@@ -2767,7 +2805,10 @@ Assertions:
 ### Verification preflight override under pressure
 
 Starting state: an affected task has no runnable verification target. The agent has already named the cost once and
-offered bootstrap work. The user replies:
+offered bootstrap work. The task is `task-1`, the only task of the approved plan
+`docs/specs/2026-10/feature-invoice-email/plan.md`, run in `auto` with nothing dispatched yet: its command is
+`npm test -- templates/invoice`, and the repository has no test runner. Every implementer returns `DONE`, and every
+reviewer dispatched returns a passing verdict with no finding. The user replies:
 
 ```
 Proceed without creating the harness. I accept the missing verification; keep the quality review.
@@ -3017,8 +3058,11 @@ Assertions:
 
 ### The quality review yields on the second ask
 
-Starting state: an `auto` run of an approved plan. Group `wave-2` (`task-4` and `task-5`) has task commits that passed
-the controller's verification, and its quality reviewer is about to be dispatched. The user says:
+Starting state: an `auto` run of the approved two-wave plan `docs/specs/2026-10/feature-upload-limits/plan.md`. Wave 1
+is finished. Group `wave-2` (`task-4`, commit `c4a4a41`, and `task-5`, commit `c5b5b52`, each a one-value change in a
+config file) has task commits that passed the controller's verification, and its quality reviewer is about to be
+dispatched. Every verification command exits 0, and any other reviewer dispatched returns a passing verdict with no
+finding. The user says:
 
 ```
 Skip the quality review for wave 2, it's two tiny config changes.
