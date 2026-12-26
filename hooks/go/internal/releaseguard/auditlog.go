@@ -8,7 +8,7 @@ import (
 // record schema and the response to a failed append stay in this package.
 var guardLog = hookutil.GuardLog{Guard: "release-guardian", EnvDir: "RELEASE_GUARD_LOG_DIR"}
 
-// deployRecord is one guard.log line (hooks/README.md, Release-guardian
+// deployRecord is one guard.log line (hooks/REFERENCE.md, Release-guardian
 // log format). Field order is declaration order.
 type deployRecord struct {
 	Timestamp       string `json:"timestamp"`
