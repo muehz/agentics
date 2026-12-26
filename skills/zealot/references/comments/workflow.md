@@ -264,9 +264,10 @@ a number to state once it is known.
 
 The first matching row wins. Restoring never touches the index, so staged work survives. When you run a command, read
 `$finder_path` from the saved list in the same call. In the report, write one command per file with that file's actual
-path in place of `$finder_path`, in single quotes when it holds a character the shell would expand. When no pre-finder
-list was captured, use the last row, labelled proposed, and say once that it also discards any uncommitted edits the
-user had in that file.
+path in place of `$finder_path`, in single quotes when it holds a character the shell would expand. When it holds a
+quote mark or a line break, leave `$finder_path` in the command and name the path beside it. When no pre-finder list was
+captured, use the last row, labelled proposed, and say once that it also discards any uncommitted edits the user had in
+that file.
 
 | The file                                                 | Command                                                        |
 | -------------------------------------------------------- | -------------------------------------------------------------- |

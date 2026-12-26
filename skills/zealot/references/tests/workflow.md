@@ -28,7 +28,8 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 1. **Resolve the scope.** Test files, directories, or a diff range the user named win. Otherwise the changed files are
    the **union** of `git diff <base>...HEAD --name-only` and `git status --short`, where `<base>` is resolved per
    [repo-conventions.md](../../../routing/references/repo-conventions.md#base-branch). Treat the base name as data: hold
-   it in a variable and pass `git diff --name-only "${base}...HEAD"`. Tests in scope are then:
+   it in a variable and pass `git diff --name-only "${base}...HEAD"`, never typed into the command line. Tests in scope
+   are then:
     - changed test files,
     - every test in the same package or directory as a changed production file,
     - tests of packages importing a changed production package when the project can enumerate importers (Go:
@@ -45,9 +46,9 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
     **Whole project.** Only `all` or the user's explicit request for the whole project widens the scope that far. Split
     it into at most eight nonempty package groups balanced by test count, from the project's test lister (Go:
-    `go test -list . ./<package>`) or a count of declarations such as `^func Test` or `def test_`. Approximate balance
-    is fine; the cap of eight is not. Every nonempty group gets its own Deep reviewer. Name each group's packages and
-    test counts, and dispatch without asking. When you cannot list the packages, state a provisional count and form the
+    `go test -list . ./...`) or a count of declarations such as `^func Test` or `def test_`. Approximate balance is
+    fine; the cap of eight is not. Every nonempty group gets its own Deep reviewer. Name each group's packages and test
+    counts, and dispatch without asking. When you cannot list the packages, state a provisional count and form the
     groups from the finder's file list.
 
 2. **Prepare the mutant root, the snapshot, and the worktrees.** The commands are in
@@ -69,8 +70,10 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     - **Carry caller state.** Apply the caller's uncommitted tracked diff, never with `--index` or `--cached`. Then
       carry untracked files with the `ls-files` command and copy loop below, and no other copy command, also when you
       already know which file is needed: the command's output decides what is copied. Replace `<scope-pathspecs>` with
-      the real ones, each in single quotes and relative to the repository root. They are the files and directories the
-      user named, or each selected **package directory** for a diff range or default scope, never a single source file.
+      the real ones, one per line, without quotes, and relative to the repository root. Start every line with `./`, as
+      in `./pkg/api`, and write `./` for the root. They are the files and directories the user named, or each selected
+      **package directory** for a diff range or default scope, never a single source file. Write them only between the
+      two `//PATHSPECS` lines, where the shell runs nothing that a name holds, and leave out a path with a line break.
       An out-of-scope or non-text untracked file is not carried, and a baseline that fails for that reason is
       `unproven`: `uncarried file`. A refused write under the mutant root, or a tracked diff that cannot be read or
       applied, is `unproven` too; never retry elsewhere.
@@ -100,6 +103,18 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     `-run '^<Name>$'` or `'^<Parent>$/^<Sub>$'` with `-count=1 -v`, pytest `--cache-clear -v <file>::<test>`, Vitest or
     Jest exact `-t` with verbose, Cargo `--exact`. In a Go subtest name, write spaces as `_` and escape regex
     metacharacters.
+
+    Directory, package, file, and test names come from the repository, and a shell can run what they hold. Type one into
+    a command only when it holds nothing but letters, digits, spaces, and `_ - . / : [ ]`, in single quotes when it has
+    a space or bracket. Read any other one, or the whole `-run` pattern that holds it, into a variable first, in the
+    same call, and pass `"$arg"`. In PowerShell, use a single-quoted here-string. A name with a line break is
+    `unproven`, and in PowerShell so is one that starts with a quote mark and `@`, which would end the here-string.
+
+    ```bash
+    IFS= read -r arg <<'ARG' || exit 1
+    <the name as plain text>
+    ARG
+    ```
 
     Per candidate, in its worktree:
     1. **Baseline.** Run the named test from the module root (Go:
@@ -252,8 +267,9 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
 ## Setup and cleanup commands
 
-Fill in every placeholder before you run, hand over, or report these. Paths come from the branch and the host, so keep
-them quoted. Hold a name that contains shell characters in a variable read from `git`'s output.
+Fill in every placeholder before you run, hand over, or report these. Keep host paths quoted. A path from the branch
+goes only between the `//PATHSPECS` lines. Use `candidate-1`, `candidate-2`, and so on for `$name`, never a package or
+test name.
 
 Setup, once per run:
 
@@ -271,7 +287,15 @@ Setup, once per candidate:
 git -C "$caller" worktree add --detach "$mutant_root/$name" HEAD || exit 1
 git -C "$caller" diff --binary HEAD > "$run_dir/tracked.diff" || exit 1
 [ ! -s "$run_dir/tracked.diff" ] || git -C "$mutant_root/$name" apply --binary < "$run_dir/tracked.diff" || exit 1
-git -C "$caller" --literal-pathspecs ls-files --others --exclude-standard -z -- <scope-pathspecs> > "$run_dir/untracked" || exit 1
+while IFS= read -r p; do
+  case "$p" in
+    '') ;;
+    ./*) git -C "$caller" --literal-pathspecs ls-files --others --exclude-standard -z -- "$p" || exit 1 ;;
+    *) printf 'scope path must start with ./: %s\n' "$p" >&2; exit 1 ;;
+  esac
+done > "$run_dir/untracked" <<'//PATHSPECS'
+<scope-pathspecs, one per line, each starting with ./, no quotes>
+//PATHSPECS
 while IFS= read -r -d '' f; do
   [ -s "$caller/$f" ] && ! grep -Iq '' "$caller/$f" && continue   # non-text: not carried
   mkdir -p -- "$mutant_root/$name/$(dirname -- "$f")" && cp -p -- "$caller/$f" "$mutant_root/$name/$f" || exit 1
