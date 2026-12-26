@@ -78,6 +78,14 @@ var kubectlDryRunOption = []Option{
 	{Name: "--dry-run", Arity: ArityOptional},
 }
 
+// kubectlCascadeOption models --cascade on kubectl apply, delete, and replace
+// with empty Spellings. Kubectl v1.32 sets spf13/pflag NoOptDefVal="background"
+// on --cascade, so a bare --cascade uses its default without consuming a
+// following flag (such as --dry-run=none or --help).
+var kubectlCascadeOption = []Option{
+	{Name: "--cascade", Arity: ArityOptional},
+}
+
 // kubectlGlobalRows holds kubectl v1.32 persistent global options, omitting
 // --help and -h so unconsumed help flags arrive as RoleUnknown for guard help
 // scanners while consumed values (such as -f --help or --raw --help) arrive as
@@ -148,12 +156,12 @@ var (
 				"--field-manager",
 				"--subresource",
 				"--validate",
-				"--cascade",
 				"--grace-period",
 				"--prune-allowlist",
 				"--prune-whitelist",
 			),
 			kubectlDryRunOption,
+			kubectlCascadeOption,
 			flagOptions(
 				"--all",
 				"--allow-missing-template-keys",
@@ -219,12 +227,12 @@ var (
 				"-o", "--output",
 				"-l", "--selector",
 				"--field-selector",
-				"--cascade",
 				"--grace-period",
 				"--timeout",
 				"--raw",
 			),
 			kubectlDryRunOption,
+			kubectlCascadeOption,
 			flagOptions(
 				"--all",
 				"-A", "--all-namespaces",
@@ -263,7 +271,6 @@ var (
 				"-k", "--kustomize",
 				"-o", "--output",
 				"--template",
-				"--cascade",
 				"--grace-period",
 				"--timeout",
 				"--field-manager",
@@ -272,6 +279,7 @@ var (
 				"--raw",
 			),
 			kubectlDryRunOption,
+			kubectlCascadeOption,
 			flagOptions(
 				"--allow-missing-template-keys",
 				"--force",

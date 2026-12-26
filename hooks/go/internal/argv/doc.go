@@ -70,7 +70,9 @@
 // ArityOptional with empty Spellings (matching spf13/pflag NoOptDefVal), so
 // --dry-run accepts a value only in attached --dry-run=<mode> form and never
 // consumes a space-separated word (such as false, client, -f, --set, or
-// --help). Because Spellings is empty, Scan.Flag("--dry-run", "") yields
+// --help). Kubectl's --cascade on apply, delete, and replace uses the same
+// ArityOptional empty-Spellings shape (matching kubectl v1.32's
+// NoOptDefVal="background") so bare --cascade never swallows a following flag. Because Spellings is empty, Scan.Flag("--dry-run", "") yields
 // FlagFalse only for attached --dry-run=false, FlagTrue for attached
 // --dry-run=true or a trailing bare --dry-run, and FlagUnknown for attached
 // --dry-run=client/server or a bare --dry-run followed by another word;

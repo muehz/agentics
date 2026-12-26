@@ -34,10 +34,10 @@ func TestKubectlSpecMembershipAndConstruction(t *testing.T) {
 			values: []string{
 				"-f", "--filename", "-k", "--kustomize", "-o", "--output",
 				"-l", "--selector", "--template", "--timeout", "--field-manager",
-				"--subresource", "--validate", "--cascade", "--grace-period",
+				"--subresource", "--validate", "--grace-period",
 				"--prune-allowlist", "--prune-whitelist",
 			},
-			optionals: []string{"--dry-run"},
+			optionals: []string{"--dry-run", "--cascade"},
 			flags: []string{
 				"--all", "--allow-missing-template-keys", "--force", "--force-conflicts",
 				"--openapi-patch", "--overwrite", "--prune", "--record",
@@ -65,10 +65,10 @@ func TestKubectlSpecMembershipAndConstruction(t *testing.T) {
 			name: "delete",
 			values: []string{
 				"-f", "--filename", "-k", "--kustomize", "-o", "--output",
-				"-l", "--selector", "--field-selector", "--cascade",
+				"-l", "--selector", "--field-selector",
 				"--grace-period", "--timeout", "--raw",
 			},
-			optionals: []string{"--dry-run"},
+			optionals: []string{"--dry-run", "--cascade"},
 			flags: []string{
 				"--all", "-A", "--all-namespaces", "--force", "--ignore-not-found",
 				"-i", "--interactive", "--now", "-R", "--recursive", "--wait",
@@ -88,10 +88,10 @@ func TestKubectlSpecMembershipAndConstruction(t *testing.T) {
 			name: "replace",
 			values: []string{
 				"-f", "--filename", "-k", "--kustomize", "-o", "--output",
-				"--template", "--cascade", "--grace-period", "--timeout",
+				"--template", "--grace-period", "--timeout",
 				"--field-manager", "--subresource", "--validate", "--raw",
 			},
-			optionals: []string{"--dry-run"},
+			optionals: []string{"--dry-run", "--cascade"},
 			flags: []string{
 				"--allow-missing-template-keys", "--force", "-R", "--recursive",
 				"--save-config", "--show-managed-fields", "--wait",
@@ -1154,11 +1154,12 @@ func TestSpecOptionsCopyAndEmptySpellings(t *testing.T) {
 		}
 	})
 
-	t.Run("all kubectl and helm specs have empty Spellings and pin --dry-run", func(t *testing.T) {
+	t.Run("all kubectl and helm specs have empty Spellings and pin optional rows", func(t *testing.T) {
 		type specEntry struct {
-			name         string
-			spec         Spec
-			expectDryRun bool
+			name            string
+			spec            Spec
+			expectDryRun    bool
+			expectCascadeOp bool
 		}
 		entries := []specEntry{
 			{name: "kubectl global", spec: KubectlGlobalSpec(), expectDryRun: false},
@@ -1169,9 +1170,10 @@ func TestSpecOptionsCopyAndEmptySpellings(t *testing.T) {
 			"scale", "set image", "set env", "rollout restart", "rollout undo",
 		} {
 			entries = append(entries, specEntry{
-				name:         "kubectl " + op,
-				spec:         mustKubectlSpec(t, op),
-				expectDryRun: true,
+				name:            "kubectl " + op,
+				spec:            mustKubectlSpec(t, op),
+				expectDryRun:    true,
+				expectCascadeOp: op == "apply" || op == "delete" || op == "replace",
 			})
 		}
 		for _, op := range []string{"get", "config view"} {
@@ -1196,6 +1198,7 @@ func TestSpecOptionsCopyAndEmptySpellings(t *testing.T) {
 					t.Fatalf("%s returned no options", entry.name)
 				}
 				foundDryRun := false
+				foundCascadeOptional := false
 				for _, opt := range opts {
 					if len(opt.Spellings) != 0 || opt.Spellings != nil {
 						t.Errorf("%s option %q has non-empty Spellings %#v, want nil", entry.name, opt.Name, opt.Spellings)
@@ -1206,11 +1209,61 @@ func TestSpecOptionsCopyAndEmptySpellings(t *testing.T) {
 							t.Errorf("%s --dry-run = %+v, want {Name:--dry-run Arity:ArityOptional Spellings:nil}", entry.name, opt)
 						}
 					}
+					if opt.Name == "--cascade" && opt.Arity == ArityOptional {
+						foundCascadeOptional = true
+						if opt.Spellings != nil {
+							t.Errorf("%s --cascade = %+v, want Spellings:nil", entry.name, opt)
+						}
+					}
 				}
 				if foundDryRun != entry.expectDryRun {
 					t.Errorf("%s foundDryRun = %v, want %v", entry.name, foundDryRun, entry.expectDryRun)
 				}
+				if foundCascadeOptional != entry.expectCascadeOp {
+					t.Errorf("%s foundCascadeOptional = %v, want %v", entry.name, foundCascadeOptional, entry.expectCascadeOp)
+				}
 			})
+		}
+	})
+}
+
+func TestKubectlCascadeOptionalArity(t *testing.T) {
+	for _, op := range []string{"apply", "delete", "replace"} {
+		t.Run("kubectl "+op+" bare --cascade never swallows following flag", func(t *testing.T) {
+			spec := mustKubectlSpec(t, op)
+			scan := spec.Scan(words("--cascade", "--dry-run=none"))
+			if scan.Problem != nil {
+				t.Fatalf("Problem = %+v, want nil", scan.Problem)
+			}
+			if scan.Args[0].Role != RoleOption || scan.Args[0].Name != "--cascade" || scan.Args[0].HasValue {
+				t.Fatalf("Args[0] = %+v, want bare --cascade", scan.Args[0])
+			}
+			if scan.Args[1].Role != RoleOption || scan.Args[1].Name != "--dry-run" || !scan.Args[1].Joined || scan.Args[1].Value.Text != "none" {
+				t.Fatalf("Args[1] = %+v, want joined --dry-run=none", scan.Args[1])
+			}
+
+			helpScan := spec.Scan(words("--cascade", "--help"))
+			if helpScan.Args[0].HasValue {
+				t.Fatalf("bare --cascade consumed --help: %+v", helpScan.Args[0])
+			}
+			if helpScan.Args[1].Role != RoleUnknown || helpScan.Args[1].Word.Text != "--help" {
+				t.Fatalf("Args[1] = %+v, want RoleUnknown --help", helpScan.Args[1])
+			}
+
+			joined := spec.Scan(words("--cascade=orphan"))
+			if joined.Problem != nil || !joined.Args[0].Joined || !joined.Args[0].HasValue || joined.Args[0].Value.Text != "orphan" {
+				t.Fatalf("joined --cascade=orphan = %+v (problem=%+v)", joined.Args[0], joined.Problem)
+			}
+		})
+	}
+
+	t.Run("helm uninstall --cascade still consumes separate value", func(t *testing.T) {
+		scan := mustHelmSpec(t, "uninstall").Scan(words("rel", "--cascade", "orphan"))
+		if scan.Problem != nil {
+			t.Fatalf("Problem = %+v, want nil", scan.Problem)
+		}
+		if scan.Args[1].Role != RoleOption || scan.Args[1].Name != "--cascade" || !scan.Args[1].HasValue || scan.Args[2].Role != RoleValue {
+			t.Fatalf("Args = %+v, want --cascade consuming orphan as RoleValue", scan.Args)
 		}
 	})
 }
