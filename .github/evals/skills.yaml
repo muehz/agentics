@@ -33,8 +33,9 @@ skills:
     grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-26
-    eval-status: not-run
-    eval-digest: 253922f943619ebc123e61ab07d43dfd238e7c5c9cb6e4ff0155498ffe0c7116
+    eval-status: passing
+    eval-digest: 19cb19bb1001c6273d74b9355a1ec3704f324fc6ae4f920d05018d2c26b85bb2
+    grading-method: separate-provider-v1
   explain:
     last-evaluated: 2026-12-25
     eval-status: passing
