@@ -15,7 +15,17 @@ They are guardrails against mistakes, **not a security boundary**.
 | `secrets-guardian` | [Reading credential files](REFERENCE.md#secrets-guardian-coverage-policy) (`.env`, SSH private keys, cloud credentials, and others), printing secrets, and writing secret values.                                                                                                           |
 
 The guards also read local shell and PowerShell scripts that a command calls, in
-[supported forms](REFERENCE.md#command-guardian-script-invocation).
+[supported forms](REFERENCE.md#command-guardian-script-invocation). This includes `source ./settings` and `. ./settings`
+without a file extension. The guards refuse `shopt` with `expand_aliases` under any flag.
+
+Across all four hosts, `gh repo delete` and [GitHub MCP](REFERENCE.md#command-guardian-github-mcp-tools) repository
+deletion are blocked. The guards recognize hyphenated prefixes such as `github-mcp-server-` and check protected files.
+Command-guardian treats recognized GitHub tool prose as data. For Git commit messages and heredocs, see
+[when text counts as data](REFERENCE.md#command-guardian-false-positive-controls).
+
+For `kubectl` v1.32 and `helm` v3.17 the [deployment rules](REFERENCE.md#release-guardian-threat-categories) require
+attached `--dry-run=client` on `kubectl apply` or Helm install and upgrade previews. Helm also needs `--hide-secret`.
+The [secret checks](REFERENCE.md#secrets-guardian-coverage-policy) apply independently.
 
 ## When a call is blocked
 
@@ -31,15 +41,23 @@ the first command could change the script. Run the two as separate tool calls. T
 Try the safe form first. Then use the narrowest control that works. Set environment variables where you launch your
 coding tool, then restart it.
 
-| Control                                              | Effect                                                                                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `COMMAND_GUARD_ALLOWLIST`                            | Comma-separated substrings. A match skips the whole `command-guardian` scan of that call, including other dangers in it. |
-| `SECRETS_GUARD_ALLOWLIST`                            | Comma-separated path substrings to skip. It does not exempt secret values written in a shell command.                    |
-| `COMMAND_GUARD_MODE=warn`, `SECRETS_GUARD_MODE=warn` | Findings warn instead of deny. On Copilot CLI and Antigravity you see no warning.                                        |
-| `SKIP_COMMAND_GUARD=true`, `SKIP_SECRETS_GUARD=true` | Turns that guard off.                                                                                                    |
+| Control                                              | Effect                                                                                                |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `COMMAND_GUARD_ALLOWLIST`                            | Comma-separated substrings. A match skips command rules after the protected file-tool checks.         |
+| `SECRETS_GUARD_ALLOWLIST`                            | Comma-separated path substrings to skip. It does not exempt secret values written in a shell command. |
+| `COMMAND_GUARD_MODE=warn`, `SECRETS_GUARD_MODE=warn` | Findings warn instead of deny. On Copilot CLI and Antigravity you see no warning.                     |
+| `SKIP_COMMAND_GUARD=true`, `SKIP_SECRETS_GUARD=true` | Turns that guard off.                                                                                 |
 
 Warn mode still denies input a guard cannot read. `secrets-guardian` also still denies commands, scripts, and file
 patterns it cannot inspect.
+
+For [settings writes](REFERENCE.md#command-guardian-settings), PowerShell must bind a real `-WhatIf` switch. That
+preview does not exempt Git hook removal, destructive deletion or script writes. A move checks both source and
+destination.
+
+Codex rejects a malformed `permission_mode` before skip switches. Grouped calls deny and single checks report an error.
+Antigravity keeps its separate `NULOnly` checks for `transcriptPath` and `modelName`. See
+[event routing](REFERENCE.md#event-routing-and-failures).
 
 ### Turn off a workflow rule
 

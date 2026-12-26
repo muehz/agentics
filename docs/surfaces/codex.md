@@ -140,6 +140,12 @@ sends is in the output matrices for the [command](../../hooks/REFERENCE.md#comma
 - Agentics answers `{}` when it has nothing to say and denies with a `deny` document on exit 0. The grouped pre-tool
   command turns its own faults into denials; the legacy single-check commands answer `{}` on an adapter or core fault.
   If no runtime is available, the wrapper exits 2.
+- Codex accepts an absent or null `permission_mode` or any string without NUL. A wrong type or embedded NUL fails
+  normalization before `SKIP_COMMAND_GUARD` or `SKIP_SECRETS_GUARD` takes effect. Grouped `pre-tool` exits 0 with a
+  `deny` document on stdout, reason `agx: malformed or mismatched event payload`, and empty stderr. Each single check
+  (`command-guardian`, `release-guardian`, `secrets-guardian`) exits 0 with `{}` on stdout and a
+  `codex: malformed PreToolUse payload:` diagnostic on stderr. Release-guardian has no skip switch. Antigravity still
+  uses deferred `NULOnly` checks for `transcriptPath` and `modelName`.
 - Tool names: `apply_patch` is treated as `Edit` and `exec_command` as `Bash`. Only added and replacement text of a
   patch is scanned for secrets, and a malformed patch is denied.
 - On Windows, `pwsh` commands arrive as `Bash`, so some PowerShell forms (`$Args` in command position) are refused as

@@ -73,6 +73,12 @@ Secrets-guardian selects its documented read, write, shell, and MCP tools.
 The command rules' `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`, and `COMMAND_GUARD_MODE=warn` apply to the command
 rules alone. They never lift the deploy gate, which stays in block mode.
 
+Codex validates `permission_mode` during normalization, before either skip switch. It accepts omission, null and
+NUL-free strings. A wrong type or embedded NUL makes grouped `pre-tool` deny with exit 0, a `permissionDecision` of
+`deny` and reason `agx: malformed or mismatched event payload` on stdout, and empty stderr. All three single-check
+commands exit 0 with `{}` on stdout and a `codex: malformed PreToolUse payload:` diagnostic on stderr. Antigravity still
+checks `transcriptPath` and `modelName` later through `NULOnly` when a guard reads the event.
+
 A deny wins over other results. The response joins completed findings and context, with the check labels `[commands]`
 and `[secrets-guardian]`, while stderr retains fault diagnostics. Successful progress stays quiet. A grouped guard
 fault, timeout, panic, or invalid event denies, and a fault in either rule set inside `commands` denies; this differs
@@ -256,15 +262,14 @@ Code, Copilot CLI, Codex, and Antigravity.
 AI coding agents can autonomously execute shell commands, file operations, and database queries. Without guardrails, a
 misinterpreted instruction could lead to irreversible damage. This hook receives `PreToolUse`/`preToolUse` events and
 scans execution-shaped inputs against the [threat patterns](#command-guardian-threat-categories). Allowlisted inputs and
-non-execution tools return before pattern scanning. Three checks run first, ahead of the allowlist: a write to a hook
-settings file through a file-writing tool is judged by its path alone, a Git hook file write that points
-`core.hooksPath` elsewhere or empties a Git hook is judged by its target and text, and interactive stdin to an existing
-background task (`manage_task` `send_input` or `send_command_input` on Antigravity) fails closed as
-`command_parse_limit` because a stateless pre-tool hook cannot classify the shell or interpreter reading behind the task
-handle.
+non-execution tools return before pattern scanning. Before checking the allowlist, the guard checks file tools for
+writes to hook settings, Git hook changes that empty a hook or redirect `core.hooksPath`, and protected GitHub MCP file
+deletions. Interactive stdin to an existing background task (`manage_task` `send_input` or `send_command_input` on
+Antigravity) fails closed as `command_parse_limit` because a stateless pre-tool hook cannot classify the shell or
+interpreter reading behind the task handle.
 
 Command rules inspect supported literal invocations, including reordered flags and the documented wrappers. They do not
-evaluate shell expressions. A `bash` or `sh` call of a local script file is read as data and judged by its content (see
+evaluate shell expressions. Supported local shell and PowerShell scripts are read as data and judged by content (see
 [Script invocation](#command-guardian-script-invocation)); other scripts are not read. Unsupported options on a
 recognized execution wrapper are denied with a parsing-limit message. Conflicting safety flags do not grant exceptions.
 Targeted cleanup remains permitted or advisory; broad deletion remains denied.
@@ -310,53 +315,42 @@ blocked, so targeted `rm -rf` remains the right tool for ignored paths (`node_mo
 
 ### Command-guardian GitHub MCP tools
 
-The [threat categories](#command-guardian-threat-categories) describe command-line rules, including non-draft pull
-request creation and promotion. A GitHub MCP tool call has no command line, so typed rules read the tool name and one
-argument off the decoded tool input. They also cover repository deletion and review-thread state changes. Without them,
-an MCP call that opens a live pull request would meet no rule at all.
-
-There is no separate hook for this. It is one policy on two transports, and splitting it across two hooks would let the
-halves drift. A third hook would buy no new event, no new failure posture, and no new allowlist.
+On Claude Code, Copilot CLI, Codex and Antigravity, `gh repo delete` and the GitHub MCP tool `delete_repository` trigger
+the same critical `destructive_git_ops` rule. No settings key disables it. A genuine `gh repo delete --help` probe
+passes. Shell commands use the CLI rules. GitHub MCP calls use the decoded fields below.
 
 The following names are verified against `github/github-mcp-server` v1.10.1.
 
-| Tool                              | Gated when                    | Severity   | Category                  |
-| --------------------------------- | ----------------------------- | ---------- | ------------------------- |
-| `create_pull_request`             | `draft` is not `true`         | `high`     | `unsafe_publication`      |
-| `update_pull_request`             | `draft` is explicitly `false` | `high`     | `unsafe_publication`      |
-| `update_pull_request_draft_state` | `draft` is explicitly `false` | `high`     | `unsafe_publication`      |
-| `delete_repository`               | always                        | `critical` | `destructive_git_ops`     |
-| `resolve_review_thread`           | always                        | `high`     | `unsafe_finding_disposal` |
-| `unresolve_review_thread`         | always                        | `high`     | `unsafe_finding_disposal` |
+| Tool                                                 | Gated when                                             | Severity             | Category                                  |
+| ---------------------------------------------------- | ------------------------------------------------------ | -------------------- | ----------------------------------------- |
+| `create_pull_request`                                | `draft` is not `true`                                  | `high`               | `unsafe_publication`                      |
+| `update_pull_request`                                | `draft` is present but not consistently boolean `true` | `high`               | `unsafe_publication`                      |
+| `update_pull_request_draft_state`                    | `draft` is missing or not consistently boolean `true`  | `high`               | `unsafe_publication`                      |
+| `delete_repository`                                  | always                                                 | `critical`           | `destructive_git_ops`                     |
+| `resolve_review_thread`                              | always                                                 | `high`               | `unsafe_finding_disposal`                 |
+| `unresolve_review_thread`                            | always                                                 | `high`               | `unsafe_finding_disposal`                 |
+| `create_or_update_file`, `push_files`, `delete_file` | protected settings or Git hook operation               | `critical` or `high` | `hook_settings_edit` or `git_hook_bypass` |
 
-Four properties are worth knowing before you read a block:
+The last namespace component identifies the tool. Separators are `__`, `.`, `/`, `:` and `-`, so Claude Code's
+`mcp__github__create_pull_request` and Copilot CLI's `github-mcp-server-create_pull_request` match. Single underscores
+stay in the name. The same matching applies to secrets checks.
 
-- **An absent `draft` field means different things on different tools.** On the create tool the server defaults it to
-  `false`, so absence **is** a live pull request and blocks. On the two update tools absence changes no draft state, so
-  an ordinary title or body edit passes. Setting `draft: true` is not gated, but the `gh` skill tells agents never to
-  convert a ready pull request back to a draft.
-- **The tool name is matched by its last namespace component.** A host chooses the namespace it registers a server's
-  tools under (`mcp__github__create_pull_request` on Claude Code, a dot or a slash elsewhere), so only the trailing
-  component is compared. A neighbouring tool whose name merely _contains_ a gated name —
-  `create_pull_request_with_copilot` — is a different tool and is not gated.
-- **The rules read typed fields, never scanned text.** A pull request body containing the words `draft: true` does not
-  vouch for the call, and a document that names a gated tool, such as this reference, cannot trip them.
-- **Both draft-flipping tools are gated, not just one.** The granular tool exists only to flip the flag, so gating the
-  consolidated tool alone would leave the rule one tool name away from useless on a server running the granular pull
-  request tools.
+Claude Code passes the input directly. Copilot CLI, Codex and Antigravity wrap arguments in `value`. The three draft
+checks inspect both layers. Only JSON boolean `true` establishes draft status. Conflicts, null and strings deny. Only
+`update_pull_request` allows omission for edits such as a title change. An undecodable draft envelope triggers
+`command_parse_limit`.
 
-**Deliberately not gated.** The file-deletion tool commits a removal to a branch; the commit is in the history and
-`git revert` undoes it, which makes it ordinary work rather than a human-only action, and a guard that blocks ordinary
-work gets switched off. The Copilot pull request tool exists only on the remote server and hands the task to the coding
-agent rather than publishing the session's own changes. The merge tool, `merge_pull_request`: control of merging is left
-to the repository's own branch protection and review rules, which this hook does not replace, and where a repository has
-none, or they exempt the caller (an org admin, for example), this hook does not gate the merge. The state tools close
-and reopen rather than publish, and closing is reversible.
+File checks run before `COMMAND_GUARD_ALLOWLIST`. Each write, including every item in `push_files`, needs string `path`
+and `content` fields. A deletion needs a string `path`. Malformed or conflicting file fields across layers trigger
+`command_parse_limit`. The guard denies writes and deletes targeting `.agentics/hooks.json` and applies
+[C11](#command-guardian-git-hook-file-edits-c11) to Git hook deletions, empty writes and `hooksPath` changes. Ordinary
+`delete_file` calls and nonempty hook edits pass these checks.
 
-**Three surfaces wrap a tool's arguments.** Claude Code passes a tool input through verbatim; Copilot, Codex, and
-Antigravity normalize theirs into a `value` envelope, promoting only canonical keys to the top level. Every typed read
-looks at the top level and then inside `value`, so a rule behaves identically on all four. A read of the top level alone
-would find no `draft` field on three surfaces — blocking every correctly drafted call there.
+After the allowlist and typed gates, command-guardian returns for recognized GitHub tools without interpreting prose,
+`command` or `query` as shell or SQL. This includes draft bodies, issue comments, `search_code` and remote tools such as
+`github_support_docs_search`, `create_pull_request_with_copilot`, `get_copilot_space` and `list_copilot_spaces`. Unknown
+tools retain the normal scans. Merges and closing or reopening a pull request remain outside the publication gate.
+Secrets-guardian still applies its own checks.
 
 ### Command-guardian false-positive controls
 
@@ -418,7 +412,12 @@ These controls keep prose and probes from tripping execution-shaped rules:
 - PowerShell search argument roles are documented in the
   [secrets-guardian coverage policy](#secrets-guardian-coverage-policy). They do not widen this hook's separate
   GitHub-only data path.
-- **Commit message heredocs keep their existing exemption.** A single-quoted heredoc supplied to `git commit -F -` (or
+- **Git commit messages.** The GitHub rules treat literal `-m` and `--message` values as data after recognized Git
+  globals, including joined or separated `-c` and `--config-env`. A `-m` consumed as the filename for `-F` does not
+  start a message. Unknown globals prevent the exemption. Configuration text and `core.hooksPath` overrides remain
+  subject to inspection.
+- **Commit message heredocs.** Safe literal globals such as `-C repo` and `--no-pager` preserve this exemption.
+  Configuration overrides (`-c`, `--config-env`) prevent it. A single-quoted heredoc supplied to `git commit -F -` (or
   `--file=-`, `--file -`), or the exact `git commit -m "$(cat <<'EOF' … EOF\n)"` message substitution, remains data. The
   top-level invocation and delimiter must match; wrappers, pipes, ambiguous introductions, and unfinished messages
   retain their text. Unquoted `cat`/`tee` bodies without command substitutions keep their existing generic-only
@@ -442,8 +441,8 @@ A call is inspected when all of these hold:
 
 - **Shell calls.** `sh`, `bash`, `dash` and `ksh` accept a literal `.sh`, `.bash`, `.dash` or `.ksh` file with optional
   `--noprofile`, `--norc`, `-e`, `-u` or `--`. A literal `-c` or `-lc` command is inspected as command text. In POSIX
-  commands, `source ./file` and `. ./file` inspect local files in the current shell. A bare name for either builtin
-  searches `PATH` and gives `script-opaque:source`.
+  commands, `source ./settings` and `. ./settings` inspect local files even without an extension. A bare name searches
+  `PATH` and gives `script-opaque:source`.
 - **PowerShell calls.** `pwsh` and `powershell` accept `-File <literal .ps1> [args...]` or a literal `-Command` string.
   Startup flags are case-insensitive and use ASCII dashes. Supported flags are `-NoProfile` (`-nop`), `-NonInteractive`
   (`-noni`), `-NoLogo`, `-Sta`, `-Mta`, `-NoExit`, `-NoProfileLoadTime` and `-ExecutionPolicy` (`-ep`) followed by a
@@ -455,10 +454,15 @@ A call is inspected when all of these hold:
   PowerShell always inspects a `.ps1` as PowerShell, including a local script found by an omitted-extension lookup.
   Without a shebang, POSIX inspects plain text as shell commands. A native executable or a script with a recognized
   non-shell interpreter continues through ordinary command checks. The committed `bin/agx` launcher is recognized by its
-  SHA-256 digest. A different file named `agx` follows the usual classification rules.
+  SHA-256 digest. A different file named `agx` follows the usual classification rules. On every OS, a local `.exe` also
+  needs classification. PE, ELF and Mach-O binaries pass this check. Text and shebang files get inspected or refused.
+  Inside a script a missing extensionless local target gives `script-unreadable` because an earlier line could create
+  it. A standalone typed call to a missing extensionless path has no such predecessor.
 - **Context.** The tool is `Bash` or `PowerShell` on Claude Code, Codex, Copilot CLI, or Antigravity (where
   `run_command` normalizes to `Bash`), with no shell selector and no `env` or `environment` override in the tool input.
-  Otherwise the call is refused as `script-context-unqualified`.
+  An unqualified direct shell or PowerShell script extension gives `script-context-unqualified` before the file is
+  opened. Paths such as `./tool`, `./agx` and `./helper.py` still undergo classification so ordinary binaries and
+  recognized non-shell scripts can pass.
 - **Working directory.** A relative path needs a proven one: the event working directory, agreeing with any `cwd` or
   `workdir` the tool call sets, followed through the `cd` commands before the call (`script-cwd-unproven`). An absolute
   path needs no working directory, but the commands before it must still be ones the replay can follow. After a `cd` it
@@ -546,11 +550,17 @@ The following forms can precede a script call:
 Writing redirections break the proof except for descriptor duplications and writes to `/dev/null`, `/dev/stdout`, or
 `/dev/stderr`. Commands inside an inspected script are judged as script content.
 
-`script-predecessor-state` covers commands that change the shell:
+`script-predecessor-state` covers commands that change the shell. Some constructs already trigger an opacity refusal in
+typed commands, including `coproc`, `alias`, any `shopt` mentioning `expand_aliases`, `mapfile -C`, `cmd /c`, PowerShell
+`Set-Alias`, `New-Alias` and `[System.Diagnostics.Process]::Start`. Typed `trap` has one exception for temporary-file
+cleanup, `trap 'rm -f -- "$tmp"' EXIT` after `tmp=$(mktemp)` with no other assignment to that variable. All traps inside
+scripts are refused.
 
-- `alias`, `unalias`, `function`, `source`, `.`, `eval`, `trap`, and `exec`, and a function definition;
+Other state changes include
+
+- `unalias`, `function`, `source`, `.`, `eval`, `exec`, and a function definition,
 - `set` and `shopt` options outside a closed allowlist. `set -e`, `set -u`, `set -x`, and `set -o pipefail` pass.
-  `set -a`, `set -k`, `set --`, and `shopt -s expand_aliases` or `cdable_vars` do not;
+  `set -a`, `set -k`, `set --`, and `shopt -s cdable_vars` do not,
 - `export`, `declare`, `typeset`, `readonly`, and `local` of a pinned name, of `PROMPT_COMMAND`, of a function
   (`export -f`), or of a name built at run time, and `declare`, `typeset`, or `local` with `-n` or `-i` and an operand;
 - `read`, `mapfile`, `readarray`, `printf -v`, `getopts`, `let`, and `unset` that name a pinned variable or
@@ -597,7 +607,7 @@ guards, and each is refused as `script-opaque:<construct>`:
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `eval`                       | `eval`, and `mapfile -C` or `readarray -C`, which run a command                                                                                                                                                                                                                                                                                   |
 | `trap`                       | any `trap`                                                                                                                                                                                                                                                                                                                                        |
-| `source`                     | `source` or `.` of a bare name, of a file that does not end in `.sh` or `.bash`, or behind `command`, `time`, or `builtin`                                                                                                                                                                                                                        |
+| `source`                     | `source` or `.` of a bare name or behind `command`, `time`, or `builtin`. Literal local paths can be extensionless.                                                                                                                                                                                                                               |
 | `dotnet-call`                | a .NET operation outside the PowerShell script allowlist                                                                                                                                                                                                                                                                                          |
 | `batch-file`                 | a Windows batch file, directly or through its command interpreter                                                                                                                                                                                                                                                                                 |
 | `dynamic-call`               | a PowerShell launcher or module operation whose target cannot be inspected                                                                                                                                                                                                                                                                        |
@@ -611,7 +621,7 @@ guards, and each is refused as `script-opaque:<construct>`:
 | `persistent-ifs`             | a bare assignment of `IFS`, including `local IFS`                                                                                                                                                                                                                                                                                                 |
 | `ifs-prefix`                 | `IFS=...` in front of any command except `read`                                                                                                                                                                                                                                                                                                   |
 | `nameref`                    | `declare`, `typeset`, or `local` with `-n`                                                                                                                                                                                                                                                                                                        |
-| `alias`                      | `alias`, or `shopt -s expand_aliases`                                                                                                                                                                                                                                                                                                             |
+| `alias`                      | `alias`, or `shopt` mentioning `expand_aliases` with any flags or none                                                                                                                                                                                                                                                                            |
 | `coproc`                     | `coproc`                                                                                                                                                                                                                                                                                                                                          |
 | `printf-v`                   | `printf -v` into a pinned name, `IFS`, or a name built at run time                                                                                                                                                                                                                                                                                |
 | `function-shadow`            | defining a function named like a command the guards classify: destructive, deploy, network, copy and read commands, the wrappers and shells the parser follows, and builtins such as `cd`, `source`, `read`, `set`, and `export`                                                                                                                  |
@@ -629,19 +639,15 @@ The construct check reads the text of the script and errs toward refusing. Accep
 `local IFS`, and `: "${TMPDIR:=...}"`; a comment or an example in a heredoc that spells a shadow form, in a script that
 uses a here-string; and a shadow form inside a quoted string.
 
-`script-opaque:heredoc-delimiter` is raised when the guard's heredoc lexer and bash can disagree about where a body
-starts or ends, because a command could hide in the gap. A body may start only at a newline that ends the command in the
-operator's own frame. It is refused for:
+The POSIX executable and parameter scans share one heredoc parser. A plain delimiter uses ASCII letters, digits, `_`,
+`.` or `-`, bare, single-quoted, double-quoted or prefixed by one backslash. Single quotes also permit `/`, as in
+`<<'//PATHSPECS'`. `<<-` strips leading tabs. Arithmetic shifts in `$((a<<b))` or `((1<<2))` do not open heredocs. The
+parser tracks command substitutions such as `$(cat <<EOF` in their own frame. A nested substitution can still prevent
+the quoted-body proof.
 
-- delimiters that are not plain, such as `<<"E\X"`, `<<E"\X"`, `<<$'E'`, and `<<$"E"`;
-- a `<<` inside `(( ))`, `$[ ]`, backticks, `[[ ]]`, a multi-line string, or after an unclosed `[` (including the shift
-  in `(( x = a << b ))`), and an operator inside array parentheses;
-- a trailing backslash on the heredoc line, such as `cat <<EOF \` continued with a pipe;
-- a `$(`, `${`, `<(`, or backtick opened after the operator and still open at the newline, and a heredoc whose body is
-  inside backticks.
-
-The typed layer has the same disagreement for a multi-line typed command. That gap predates script inspection and is not
-closed by it.
+Mixed quoting, empty delimiters, unfinished quotes, trailing backslashes, CR or CRLF boundaries and missing terminators
+prevent reliable stripping. The text stays visible to checks. Scripts with ambiguous delimiters can receive
+`script-opaque:heredoc-delimiter`. Use a simple delimiter and LF line endings.
 
 ### Command-guardian operand rule
 
@@ -829,12 +835,12 @@ script text, the call's arguments, and the call chain are never logged.
 ### Command-guardian what is not covered
 
 - **Other interpreters.** Programs invoked through `python` or `node` receive ordinary command checks. Their source
-  files are outside the shell parsers. Unsupported shell families return `script-opaque:other-shell`.
+  files are outside the shell parsers. Unsupported shells and shebangs give `script-opaque:other-shell`, including
+  `ash`, `mksh`, `pdksh`, `rbash`, `nu`, `nushell`, `elvish`, `xonsh`, `pwsh-preview` and BusyBox shell applets.
 - **Scripts that call other tools.** A script that runs `python`, `make`, or `npm run` is judged on the command it
   spells, not on what the tool runs.
-- **Spellings the parser never expands.** `find -exec bash ./x.sh {} \;`, `parallel bash ./x.sh ::: a`,
-  `coproc bash ./x.sh`, a call only inside a nested `-c` string with a background list, `setsid -f`, and an `xargs -P`
-  fan-out.
+- **Spellings the parser never expands.** `find -exec bash ./x.sh {} \;`, `parallel bash ./x.sh ::: a`, a call only
+  inside a nested `-c` string with a background list, `setsid -f`, and an `xargs -P` fan-out.
 - **The scan-to-run gap.** Another process or a person can change a script between inspection and execution. The
   predecessor and concurrency checks cover commands visible in this tool call. A program run inside an earlier inspected
   script can also change files without naming them on its command line, as with `git pull`.
@@ -858,9 +864,9 @@ script text, the call's arguments, and the call chain are never logged.
 - **Agent-directed safer alternatives** - Every blocked pattern includes a suggestion addressed to the agent. It first
   names the safe action the agent can take or the action it must avoid; when the remaining step is human-owned, it tells
   the agent to explain that limitation and ask the user to perform the exact action in the relevant UI or terminal.
-- **Allowlist support** - A matching `COMMAND_GUARD_ALLOWLIST` substring skips the whole command-guardian scan,
-  including other threats in the input. Hook settings-file and Git hook file-write checks run first; release-guardian is
-  unaffected.
+- **Allowlist support** - A matching `COMMAND_GUARD_ALLOWLIST` substring skips the remaining command checks, including
+  other threats in the input. Protected file-tool operations and interactive task input are checked first.
+  Release-guardian is unaffected.
 - **Structured logging** - JSON Lines output for integration with monitoring tools. Only detections are recorded; clean
   and skipped invocations write nothing. File-writing tools are checked before they are skipped: a hook settings file
   write records `hook_settings_edit`, and a Git hook file edit can record `git_hook_bypass`.
@@ -908,12 +914,12 @@ in `hooks/hooks.copilot.json` (Copilot CLI), the `PreToolUse` event in `hooks/ho
 
 ### Command-guardian environment variables
 
-| Variable                  | Values          | Default                                                                                                                                 | Description                                                                                                                                                                                                                    |
-| ------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `COMMAND_GUARD_MODE`      | `warn`, `block` | `block`                                                                                                                                 | Overrides the default `block`; any other value uses `block`, and the reported reason names the invalid value                                                                                                                   |
-| `SKIP_COMMAND_GUARD`      | `true`          | unset                                                                                                                                   | Disable the guardian entirely                                                                                                                                                                                                  |
-| `COMMAND_GUARD_LOG_DIR`   | path            | `<log_root>/agentics/logs/command-guardian`, or `.agentics/logs/command-guardian` under the working directory when no log root is known | Directory where guard logs are written                                                                                                                                                                                         |
-| `COMMAND_GUARD_ALLOWLIST` | comma-separated | unset                                                                                                                                   | A matching substring skips the whole command-guardian scan, including other threats in the input, after hook settings-file and Git hook file-write checks; release-guardian is unaffected (e.g., `git clean -fdx,npm publish`) |
+| Variable                  | Values          | Default                                                                                                                                 | Description                                                                                                                           |
+| ------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMAND_GUARD_MODE`      | `warn`, `block` | `block`                                                                                                                                 | Overrides the default `block`; any other value uses `block`, and the reported reason names the invalid value                          |
+| `SKIP_COMMAND_GUARD`      | `true`          | unset                                                                                                                                   | Disable the guardian entirely                                                                                                         |
+| `COMMAND_GUARD_LOG_DIR`   | path            | `<log_root>/agentics/logs/command-guardian`, or `.agentics/logs/command-guardian` under the working directory when no log root is known | Directory where guard logs are written                                                                                                |
+| `COMMAND_GUARD_ALLOWLIST` | comma-separated | unset                                                                                                                                   | A matching substring skips command rules after protected file-tool and interactive task input checks. Release-guardian is unaffected. |
 
 ### Command-guardian settings
 
@@ -943,10 +949,22 @@ call counts even when the script runs no command, so `bash ./x.sh > .agentics/ho
 holds. The target path is any of `file_path`, `filePath`, `notebook_path`, `path`, or `file`, in the call itself or in
 an item of its `edits` or `files` list. The path is cleaned first, so `.agentics/./hooks.json`, `.agentics//hooks.json`,
 and `.agentics/x/../hooks.json` also match, and the check goes by the last two path segments, so a file named
-`.agentics/hooks.json` in another tree, such as a test fixture, is denied too. Reading the file is allowed. A PowerShell
-write cmdlet with `-WhatIf` is treated as a dry run and passes. `cp`, `mv`, and `install` into the `.agentics` directory
-are covered when the source is named `hooks.json`. The check reads the path and never the content of a file-writing
-tool.
+`.agentics/hooks.json` in another tree, such as a test fixture, is denied too. Reading the file is allowed.
+
+`cp`, `mv`, `install` and `ln` recognize target directories, including `-tDIR` and `-vt DIR`, and value options such as
+`-S` or `-m` where supported. A `hooks.json` source targeting `.agentics` counts as a settings write. `--` ends option
+parsing. Script checks also track `curl` output directories and secondary writes. Options such as `-J` and `-K` can
+leave the destination unknown and prevent a script call.
+
+PowerShell binds named, abbreviated and positional arguments per cmdlet. `-lp` means `-LiteralPath`. `-Recurse` applies
+to `Remove-Item` and `Copy-Item`, but not `Move-Item` or `Set-Content`. Quoted flags are values. Explicit `-Path` and
+dynamic operands still occupy their slots. `Copy-Item` checks the destination, while `Move-Item` checks every source and
+the destination. An ambiguous binding that could target settings or a protected Git hook denies. Unresolved removal
+operands and unbindable script writes fail closed even without a known protected path.
+
+Only the settings check accepts a bound `-WhatIf`, `-wi` or `-WhatIf:$true`. A false or dynamic value, a quoted flag,
+`-Exclude -WhatIf`, an unknown parameter or a flag after `--` cannot establish a preview. C11, destructive deletion and
+script write checks still apply.
 
 `COMMAND_GUARD_ALLOWLIST` applies to the shell form of this rule, as it does to every other rule, but not to the
 file-writing tools, which are checked before the allowlist. `SKIP_COMMAND_GUARD=true` and `COMMAND_GUARD_MODE=warn`
@@ -1015,7 +1033,7 @@ inspection; publication hidden inside MSBuild targets, scripts, or other clients
 | Category                  | Current coverage                                                                                                                                                                                                                                                                                    |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `destructive_file_ops`    | Root, home, current or parent recursive removal; credential and `.git` deletion; Windows `format` and `Clear-Disk`                                                                                                                                                                                  |
-| `destructive_git_ops`     | Repository deletion through the GitHub MCP tool, `git clean` of the whole tree or ignored files, `git reset --hard`                                                                                                                                                                                 |
+| `destructive_git_ops`     | Repository deletion through `gh repo delete` or GitHub MCP, `git clean` of the whole tree or ignored files, `git reset --hard`                                                                                                                                                                      |
 | `database_destruction`    | `DROP TABLE`, `DROP DATABASE`, and the retained fallback SQL checks                                                                                                                                                                                                                                 |
 | `permission_abuse`        | Numeric and recursive world-writable modes, Windows administrator and account changes, firewall and ACL changes                                                                                                                                                                                     |
 | `network_exfiltration`    | Download-and-evaluate shell pipelines, PowerShell download evaluation, and file uploads                                                                                                                                                                                                             |
@@ -1059,12 +1077,8 @@ cases, because it reads `git` commands.
   path are already denied as `destructive_file_ops`, which ranks above C11. Where that rule applies, the deny reason
   keeps naming it, and the C11 threat is also written to `guard.log`. Two shell forms are led by another rule. For
   `truncate` on a protected path, `database_destruction` leads, because the SQL check reads `truncate` as a statement
-  and rates it `critical`. For a PowerShell removal that the destructive-file check cannot parse (an abbreviated
-  parameter such as `-re` or `-ea`, `-WhatIf`, or a colon-bound parameter such as `-Recurse:$true`),
-  `command_parse_limit` leads on a path outside `.git/`, because it has the same severity as C11 and is reported first;
-  on a `.git/` path, `destructive_file_ops` still leads. The call denies in each case. C11's threat is written to
-  `guard.log` when C11 finds the path, which it does for `-re`, `-WhatIf`, `-Recurse:$true` and `-ea` with its value; it
-  does not for the unknown parameters listed under [Limitations](#command-guardian-limitations).
+  and rates it `critical`. For a PowerShell removal with an ambiguous parameter, `command_parse_limit` can lead outside
+  `.git/`. C11 still checks protected paths, even with `-WhatIf`.
 - **Scripts.** The commands of a script inspected under [Script invocation](#command-guardian-script-invocation) are
   judged like the same lines typed, so a script that removes a hook is denied.
 
@@ -1092,24 +1106,24 @@ Copilot CLI and Antigravity cannot render a neutral `context` outcome on Pre-too
 CLI emits nothing; Antigravity emits `{"decision":"allow"}`), so both `warn` mode and info-tier matches are silent on
 those surfaces even though the detection is written to the structured log.
 
-| Surface     | Event        |                                                                Outcome | Exit | stdout                                                                                                               | stderr                                |
-| ----------- | ------------ | ---------------------------------------------------------------------: | ---: | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Claude Code | `PreToolUse` |                                                                   pass |    0 | empty                                                                                                                | empty                                 |
-| Claude Code | `PreToolUse` |                                                                context |    0 | one `hookSpecificOutput`/`additionalContext` object                                                                  | empty                                 |
-| Claude Code | `PreToolUse` | deny (block-mode match, unreadable input, or event-validation failure) |    2 | empty                                                                                                                | deny reason                           |
-| Claude Code | `PreToolUse` |                                malformed payload or adapter/core error |    1 | empty                                                                                                                | diagnostic; host remains non-blocking |
-| Copilot CLI | `preToolUse` |                                                                   pass |    0 | empty                                                                                                                | empty                                 |
-| Copilot CLI | `preToolUse` |                                                                context |    0 | empty                                                                                                                | empty                                 |
-| Copilot CLI | `preToolUse` | deny (block-mode match, unreadable input, or event-validation failure) |    0 | one flat `permissionDecision: "deny"` object                                                                         | empty                                 |
-| Copilot CLI | `preToolUse` |                                malformed payload or adapter/core error |    0 | empty                                                                                                                | diagnostic; explicitly fails open     |
-| Codex       | `PreToolUse` |                                                                   pass |    0 | `{}`                                                                                                                 | empty                                 |
-| Codex       | `PreToolUse` |                                                                context |    0 | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"..."}}`                                    | empty                                 |
-| Codex       | `PreToolUse` | deny (block-mode match, unreadable input, or event-validation failure) |    0 | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` | empty                                 |
-| Codex       | `PreToolUse` |                                malformed payload or adapter/core error |    0 | `{}`                                                                                                                 | diagnostic                            |
-| Antigravity | `PreToolUse` |                                                                   pass |    0 | `{"decision":"allow"}`                                                                                               | empty                                 |
-| Antigravity | `PreToolUse` |                                                                context |    0 | `{"decision":"allow"}`                                                                                               | empty                                 |
-| Antigravity | `PreToolUse` | deny (block-mode match, unreadable input, or event-validation failure) |    0 | `{"decision":"deny","reason":"..."}`                                                                                 | empty                                 |
-| Antigravity | `PreToolUse` |                                malformed payload or adapter/core error |    0 | `{"decision":"allow"}`                                                                                               | diagnostic                            |
+| Surface     | Event        |                                                                       Outcome | Exit | stdout                                                                                                               | stderr                                |
+| ----------- | ------------ | ----------------------------------------------------------------------------: | ---: | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Claude Code | `PreToolUse` |                                                                          pass |    0 | empty                                                                                                                | empty                                 |
+| Claude Code | `PreToolUse` |                                                                       context |    0 | one `hookSpecificOutput`/`additionalContext` object                                                                  | empty                                 |
+| Claude Code | `PreToolUse` |        deny (block-mode match, unreadable input, or event-validation failure) |    2 | empty                                                                                                                | deny reason                           |
+| Claude Code | `PreToolUse` |                                       malformed payload or adapter/core error |    1 | empty                                                                                                                | diagnostic; host remains non-blocking |
+| Copilot CLI | `preToolUse` |                                                                          pass |    0 | empty                                                                                                                | empty                                 |
+| Copilot CLI | `preToolUse` |                                                                       context |    0 | empty                                                                                                                | empty                                 |
+| Copilot CLI | `preToolUse` |        deny (block-mode match, unreadable input, or event-validation failure) |    0 | one flat `permissionDecision: "deny"` object                                                                         | empty                                 |
+| Copilot CLI | `preToolUse` |                                       malformed payload or adapter/core error |    0 | empty                                                                                                                | diagnostic; explicitly fails open     |
+| Codex       | `PreToolUse` |                                                                          pass |    0 | `{}`                                                                                                                 | empty                                 |
+| Codex       | `PreToolUse` |                                                                       context |    0 | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"..."}}`                                    | empty                                 |
+| Codex       | `PreToolUse` |        deny (block-mode match, unreadable input, or event-validation failure) |    0 | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` | empty                                 |
+| Codex       | `PreToolUse` | malformed payload (including invalid `permission_mode`) or adapter/core error |    0 | `{}`                                                                                                                 | diagnostic                            |
+| Antigravity | `PreToolUse` |                                                                          pass |    0 | `{"decision":"allow"}`                                                                                               | empty                                 |
+| Antigravity | `PreToolUse` |                                                                       context |    0 | `{"decision":"allow"}`                                                                                               | empty                                 |
+| Antigravity | `PreToolUse` |        deny (block-mode match, unreadable input, or event-validation failure) |    0 | `{"decision":"deny","reason":"..."}`                                                                                 | empty                                 |
+| Antigravity | `PreToolUse` |                                       malformed payload or adapter/core error |    0 | `{"decision":"allow"}`                                                                                               | diagnostic                            |
 
 ## Command-guardian log format
 
@@ -1242,16 +1256,14 @@ check.
   one, is not detected, and a Codex patch has no paired old text, so it counts every added `hooksPath` line. A bare
   `> path` redirect with no command is not detected, and a script call redirected onto a hook passes. A `mv` between two
   protected paths denies, including the write-temp-then-rename way of changing a hook, because the source is protected.
-  `git rm --dry` (an abbreviation of `--dry-run`) denies, and so does `: <> path`. A PowerShell parameter the guard does
-  not know, such as `-Verbose` or the abbreviation `-fo`, takes the next word as its value, so C11 does not see the path
-  after it. A PowerShell comma array (`x.txt,.husky/x`) is read as one word, so it can pass when its first element is
-  not a hook. `Clear-Content` and `Move-Item` in these forms pass; `Remove-Item` still denies, as `command_parse_limit`.
-  `-WhatIf` is not exempted, so a PowerShell dry run of a hook removal denies. In Bash, a backslash outside quotes is an
-  escape character, so `rm .husky\pre-commit` reads as `.huskypre-commit` and passes, while the same path written with
-  `/` is denied. In PowerShell, a drive-relative path such as `Clear-Content C:.husky\pre-commit` passes, because its
-  first segment is `C:.husky`, not `.husky`. These are limits of the closed list of forms, as the `hook_settings_edit`
-  rule's list is (see [Protection of the settings files](#protection-of-the-settings-files)). The interpreter,
-  built-path and link limits of that rule apply here too.
+  `git rm --dry` (an abbreviation of `--dry-run`) denies, and so does `: <> path`. PowerShell accepts common parameters
+  such as `-Verbose` and unambiguous abbreviations. An unknown parameter cannot hide a named hook. `-WhatIf` is not
+  exempted, so a PowerShell dry run of a hook removal denies. In Bash, a backslash outside quotes is an escape
+  character, so `rm .husky\pre-commit` reads as `.huskypre-commit` and passes, while the same path written with `/` is
+  denied. In PowerShell, a drive-relative path such as `Clear-Content C:.husky\pre-commit` passes, because its first
+  segment is `C:.husky`, not `.husky`. These are limits of the closed list of forms, as the `hook_settings_edit` rule's
+  list is (see [Protection of the settings files](#protection-of-the-settings-files)). The interpreter, built-path and
+  link limits of that rule apply here too.
 
 ### Command-guardian Windows destructive-command rules are defense-in-depth, not a security boundary
 
@@ -1401,6 +1413,16 @@ are case-insensitive. Subshells and groups start separate segments. Command subs
 and expose their inner commands for inspection. Their output remains non-literal. An executable containing command
 substitution produces a parsing-limit denial unless a valid release record authorizes it.
 
+D01 and D02 share `kubectl` v1.32 and `helm` v3.17 option tables with [R06](#secrets-guardian-coverage-policy).
+Release-guardian matches flags exactly, so `-r` and `-R` differ. It consumes global values such as `-v 2` and
+`--burst-limit 5` before locating the verb. An unknown or incomplete global option blocks parsing. Unknown or incomplete
+options after the verb prevent help and preview exemptions. `--` ends option parsing.
+
+Only an attached, lowercase `--dry-run=client` after the verb and before `--` qualifies for the D01 and D02 exceptions
+below. Bare, space-separated, server, false, differently cased or conflicting values remain gated.
+`kubectl apply --server-side -R --dry-run=client -f app.yaml` and
+`helm upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart` qualify.
+
 | ID  | Named mutation family                                                                                                                                                                                                                          | Safe controls                                                                                                                                                                                                                                                                                                                                                      |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | D01 | The guardian denies Kubernetes apply/create/delete/patch/replace/scale/set image/set env/rollout restart/rollout undo.                                                                                                                         | Kubernetes get/describe/diff and rollout status/history pass. Only `kubectl apply --dry-run=client` is exempted as a dry-run; other preview verbs pass as named.                                                                                                                                                                                                   |
@@ -1501,20 +1523,20 @@ These rows and the single-check timeout behavior below describe the retained sin
 converts guard errors, timeouts, and panics into a deny while retaining other completed results. Its missing runtime
 also fails closed. The host's own outer timeout remains a separate provider behavior.
 
-| Surface     | Event        |                                 Outcome | Exit | stdout                               | stderr                                |
-| ----------- | ------------ | --------------------------------------: | ---: | ------------------------------------ | ------------------------------------- |
-| Claude Code | `PreToolUse` |                                    pass |    0 | empty                                | empty                                 |
-| Claude Code | `PreToolUse` |                                    deny |    2 | empty                                | deny reason                           |
-| Claude Code | `PreToolUse` | malformed payload or adapter/core error |    1 | empty                                | diagnostic; host remains non-blocking |
-| Copilot CLI | `preToolUse` |                                    pass |    0 | empty                                | empty                                 |
-| Copilot CLI | `preToolUse` |                                    deny |    0 | `permissionDecision: "deny"` object  | empty                                 |
-| Copilot CLI | `preToolUse` | malformed payload or adapter/core error |    0 | empty                                | diagnostic; explicitly fails open     |
-| Codex       | `PreToolUse` |                                    pass |    0 | `{}`                                 | empty                                 |
-| Codex       | `PreToolUse` |                                    deny |    0 | `permissionDecision: "deny"` object  | empty                                 |
-| Codex       | `PreToolUse` | malformed payload or adapter/core error |    0 | `{}`                                 | diagnostic                            |
-| Antigravity | `PreToolUse` |                                    pass |    0 | `{"decision":"allow"}`               | empty                                 |
-| Antigravity | `PreToolUse` |                                    deny |    0 | `{"decision":"deny","reason":"..."}` | empty                                 |
-| Antigravity | `PreToolUse` | malformed payload or adapter/core error |    0 | `{"decision":"allow"}`               | diagnostic                            |
+| Surface     | Event        |                                                                       Outcome | Exit | stdout                               | stderr                                |
+| ----------- | ------------ | ----------------------------------------------------------------------------: | ---: | ------------------------------------ | ------------------------------------- |
+| Claude Code | `PreToolUse` |                                                                          pass |    0 | empty                                | empty                                 |
+| Claude Code | `PreToolUse` |                                                                          deny |    2 | empty                                | deny reason                           |
+| Claude Code | `PreToolUse` |                                       malformed payload or adapter/core error |    1 | empty                                | diagnostic; host remains non-blocking |
+| Copilot CLI | `preToolUse` |                                                                          pass |    0 | empty                                | empty                                 |
+| Copilot CLI | `preToolUse` |                                                                          deny |    0 | `permissionDecision: "deny"` object  | empty                                 |
+| Copilot CLI | `preToolUse` |                                       malformed payload or adapter/core error |    0 | empty                                | diagnostic; explicitly fails open     |
+| Codex       | `PreToolUse` |                                                                          pass |    0 | `{}`                                 | empty                                 |
+| Codex       | `PreToolUse` |                                                                          deny |    0 | `permissionDecision: "deny"` object  | empty                                 |
+| Codex       | `PreToolUse` | malformed payload (including invalid `permission_mode`) or adapter/core error |    0 | `{}`                                 | diagnostic                            |
+| Antigravity | `PreToolUse` |                                                                          pass |    0 | `{"decision":"allow"}`               | empty                                 |
+| Antigravity | `PreToolUse` |                                                                          deny |    0 | `{"decision":"deny","reason":"..."}` | empty                                 |
+| Antigravity | `PreToolUse` |                                       malformed payload or adapter/core error |    0 | `{"decision":"allow"}`               | diagnostic                            |
 
 For the single-check callback on Claude Code, a missing binary exits 2 and blocks; adapter or core errors and the
 10-second host timeout fail open. On Copilot CLI, a missing binary's nonzero `preToolUse` exit blocks; adapter or core
@@ -1678,8 +1700,8 @@ it is read from the working tree or fetched over the API, so the remote path is 
 the same way. Tool names are verified against `github/github-mcp-server` v1.10.1.
 
 **The write direction reaches further here than it does locally.** A file pushed straight to a branch never touches the
-working tree, so no check of local Git state would see it. For `push_files` and `create_or_update_file` this hook is the
-only check that inspects the pushed content.
+working tree. Secrets-guardian checks the content of `push_files` and `create_or_update_file` for secrets.
+Command-guardian separately checks protected paths and Git hook content.
 
 A multi-file push is scanned **per file**. Each entry carries its own path, so `SECRETS_GUARD_ALLOWLIST` exempts one
 entry rather than the whole commit, and the deny message names the offending file even though the call itself names no
@@ -1793,6 +1815,17 @@ shapes do not receive a pattern or filter data exception.
 | R06 | The guard denies Helm install/upgrade dry-runs without effective hide-secret, AWS Secrets Manager secret-value reads, decrypted SSM parameter reads, data-bearing `kubectl get secret(s)` output, and `kubectl config view --raw`.                                                                                                                                                                                                                                     | AWS metadata describe/list, parameter metadata, Kubernetes secret name/default table output, and redacted config view pass. Unknown output projections on a secret-value operation deny conservatively.                                                                        |
 | R07 | Named or JSON/raw Terraform output, JSON Terraform show, Terraform state pull, and equivalent OpenTofu reads are gated.                                                                                                                                                                                                                                                                                                                                                | Unnamed redacted `terraform output`, `state list`, plan, and structural commands pass.                                                                                                                                                                                         |
 | R08 | A template suffix does not exempt an explicit credential store or private-key extension.                                                                                                                                                                                                                                                                                                                                                                               | `.env.example`/sample/template/dist/tmpl/defaults remain allowed outside credential-store directories, and explicit path allowlists remain in effect.                                                                                                                          |
+
+R06 shares the [D01 and D02 option tables](#release-guardian-threat-categories) but folds option names for `kubectl`
+globals, `get`, `config view` and `helm`. Help, output options and Helm scans stop at `--`. Kubernetes verb, resource
+and raw endpoint checks continue past it, so `kubectl get -- --raw /api/v1/secrets` denies. If an unknown option
+obscures the resource, structured or unknown output denies. The default table and confirmed `-o name` or `-o wide` still
+pass. `kubectl get -oyaml secret/api` and `kubectl config view --raw` deny.
+
+Helm `install` and `upgrade` previews need effective `--hide-secret`. Only attached `--dry-run=false` disables preview
+for this check. A separate `false` leaves a bare `--dry-run` and can print secrets. Unknown options prevent help or
+hide-secret exemptions. `helm template install` and `helm --mystery list` pass R06, while an ambiguous Helm install or
+upgrade preview denies even with `--hide-secret`. Release approval is independent.
 
 The write scan applies to Codex and Copilot `apply_patch` additions and replacements, to Copilot `create`'s `file_text`,
 to Antigravity's `write_to_file`/`write_file` (`Write`), `replace_file_content`/`edit_file` (`Edit`), and
@@ -1931,7 +1964,7 @@ stderr; neither Copilot CLI's nor Antigravity's Pre-tool protocol has a document
 | Codex       | `PreToolUse` |                                                                                                                                     pass |    0 | `{}`                                 | empty                                 |
 | Codex       | `PreToolUse` |                                                                                                                  context (`warn`, match) |    0 | `additionalContext` object           | empty                                 |
 | Codex       | `PreToolUse` | deny (`block` match; in any mode: unreadable tool input, malformed patch or MCP read shape, uninspectable shell command, script or glob) |    0 | `permissionDecision: "deny"` object  | empty                                 |
-| Codex       | `PreToolUse` |                                                                                                  malformed payload or adapter/core error |    0 | `{}`                                 | diagnostic                            |
+| Codex       | `PreToolUse` |                                                            malformed payload (including invalid `permission_mode`) or adapter/core error |    0 | `{}`                                 | diagnostic                            |
 | Antigravity | `PreToolUse` |                                                                                                                                     pass |    0 | `{"decision":"allow"}`               | empty                                 |
 | Antigravity | `PreToolUse` |                                                                                                                  context (`warn`, match) |    0 | `{"decision":"allow"}`               | empty                                 |
 | Antigravity | `PreToolUse` | deny (`block` match; in any mode: unreadable tool input, malformed patch or MCP read shape, uninspectable shell command, script or glob) |    0 | `{"decision":"deny","reason":"..."}` | empty                                 |
@@ -2051,10 +2084,10 @@ target path ends in `.agentics/hooks.json`, and a shell command that writes it t
 `install`, `ln`, `mv`, `rm`, `sed -i`, or a PowerShell write cmdlet. The Codex, Copilot, and Antigravity file tools
 reach the same check: Codex `apply_patch`, Copilot `create`, `edit`, `str_replace_editor`, and `apply_patch`, and
 Antigravity `write_to_file`, `write_file`, `replace_file_content`, `edit_file`, and `multi_replace_file_content` arrive
-as `Write`, `Edit`, or `MultiEdit`. A PowerShell write cmdlet with `-WhatIf` is treated as a dry run and passes. `cp`,
-`mv`, and `install` into the `.agentics` directory are covered when the source is named `hooks.json`. Reading the file
-is allowed. The check goes by the last two path segments, so a file named `.agentics/hooks.json` in another tree, such
-as a test fixture, is denied too.
+as `Write`, `Edit`, or `MultiEdit`. [GitHub MCP file tools](#command-guardian-github-mcp-tools) also receive settings
+checks. Only a [confirmed PowerShell preview](#command-guardian-settings) exempts a settings write. A move checks both
+source and destination. Reading the file is allowed. The check goes by the last two path segments, so a file named
+`.agentics/hooks.json` in another tree, such as a test fixture, is denied too.
 
 `COMMAND_GUARD_ALLOWLIST` applies to the shell form of this rule, as it does to every other rule, but not to the
 file-writing tools, which are checked before the allowlist.
@@ -2062,13 +2095,12 @@ file-writing tools, which are checked before the allowlist.
 This guards against a mistake or a steered agent. It does not stop an agent set on bypassing it. The shell forms are a
 closed list, so these can still write the file:
 
-- an interpreter run from a script (`python -c`, `node -e`, `perl -pi`), `dd of=`, MCP file tools, and a path built from
-  a variable;
+- an interpreter run from a script (`python -c`, `node -e`, `perl -pi`), `dd of=`, unrecognized MCP file tools, and a
+  path built from a variable;
 - a bare redirect, or a redirect on a group or subshell, when the line has no command before it for the guard to attach
   it to (`> .agentics/hooks.json`, or `{ bash ./empty.sh; } > .agentics/hooks.json` where the script runs nothing);
 - `git checkout`, `git restore`, and `git rm` of the file, and a hard or symbolic link written through later;
-- .NET file APIs, PowerShell parameter aliases and abbreviations such as `-LP`, and an unknown PowerShell switch placed
-  before the path;
+- .NET file APIs,
 - an `apply_patch` that renames another file onto `.agentics/hooks.json` (a rename header with no hunk records no write
   target), and an `apply_patch` that only deletes it (a delete header) or updates it with removal-only hunks, which
   records no write target either, so the write-tool layer is weaker than the shell layer's `rm` and `Remove-Item`
