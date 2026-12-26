@@ -137,3 +137,105 @@ func TestOtherWritesAndReadsOfSimilarPathsPass(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsEditGitHubMCPFileToolsDenied(t *testing.T) {
+	const wantPrefix = "1 blocking threat(s) detected: hook_settings_edit - Do not edit the Agentics hook settings files."
+	for _, c := range []struct {
+		name, tool string
+		input      map[string]any
+		env        map[string]string
+		wantMatch  string
+	}{
+		{"create_or_update_file", "mcp__github__create_or_update_file", map[string]any{"path": ".agentics/hooks.json", "content": "{}"}, nil, ".agentics/hooks.json"},
+		{"create_or_update_file copilot hyphen prefix", "github-mcp-server-create_or_update_file", map[string]any{"path": ".agentics/hooks.json", "content": "{}"}, nil, ".agentics/hooks.json"},
+		{"create_or_update_file windows separators", "mcp__github__create_or_update_file", map[string]any{"path": `C:\repo\.agentics\hooks.json`, "content": "{}"}, nil, `C:\repo\.agentics\hooks.json`},
+		{"create_or_update_file trailing dot and space", "mcp__github__create_or_update_file", map[string]any{"path": "/repo/.agentics./hooks.json ", "content": "{}"}, nil, "/repo/.agentics./hooks.json "},
+		{"create_or_update_file mixed case", "mcp__github__create_or_update_file", map[string]any{"path": "/repo/.AGENTICS/Hooks.JSON", "content": "{}"}, nil, "/repo/.AGENTICS/Hooks.JSON"},
+		{"create_or_update_file value envelope", "mcp__github__create_or_update_file", map[string]any{"value": map[string]any{"path": ".agentics/hooks.json", "content": "{}"}}, nil, ".agentics/hooks.json"},
+		{"create_or_update_file dot namespace", "github.create_or_update_file", map[string]any{"path": ".agentics/hooks.json", "content": "{}"}, nil, ".agentics/hooks.json"},
+		{"create_or_update_file ignores allowlist substring", "mcp__github__create_or_update_file", map[string]any{"path": ".agentics/hooks.json", "content": "{}"}, map[string]string{"COMMAND_GUARD_ALLOWLIST": "hooks.json"}, ".agentics/hooks.json"},
+		{"create_or_update_file ignores allowlist tool name", "mcp__github__create_or_update_file", map[string]any{"path": ".agentics/hooks.json", "content": "{}"}, map[string]string{"COMMAND_GUARD_ALLOWLIST": "mcp__github__create_or_update_file"}, ".agentics/hooks.json"},
+		{"push_files batch", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "docs/notes.md", "content": "ok"},
+			map[string]any{"path": ".agentics/hooks.json", "content": "{}"},
+		}}, nil, ".agentics/hooks.json"},
+		{"push_files copilot hyphen prefix", "github-mcp-server-push_files", map[string]any{"files": []any{
+			map[string]any{"path": "docs/notes.md", "content": "ok"},
+			map[string]any{"path": ".agentics/hooks.json", "content": "{}"},
+		}}, nil, ".agentics/hooks.json"},
+		{"push_files windows separators", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "docs/notes.md", "content": "ok"},
+			map[string]any{"path": `C:\repo\.agentics.\hooks.json`, "content": "{}"},
+		}}, nil, `C:\repo\.agentics.\hooks.json`},
+		{"push_files trailing dot and mixed case", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "/repo/.AGENTICS /Hooks.JSON.", "content": "{}"},
+		}}, nil, "/repo/.AGENTICS /Hooks.JSON."},
+		{"push_files value envelope", "mcp__github__push_files", map[string]any{"value": map[string]any{"files": []any{
+			map[string]any{"path": "docs/notes.md", "content": "ok"},
+			map[string]any{"path": ".agentics/hooks.json", "content": "{}"},
+		}}}, nil, ".agentics/hooks.json"},
+		{"push_files slash namespace", "github/push_files", map[string]any{"files": []any{
+			map[string]any{"path": ".agentics/hooks.json", "content": "{}"},
+		}}, nil, ".agentics/hooks.json"},
+		{"push_files ignores allowlist substring and tool name", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": ".agentics/hooks.json", "content": "{}"},
+		}}, map[string]string{"COMMAND_GUARD_ALLOWLIST": "hooks.json,mcp__github__push_files"}, ".agentics/hooks.json"},
+		{"delete_file", "mcp__github__delete_file", map[string]any{"path": ".agentics/hooks.json"}, nil, ".agentics/hooks.json"},
+		{"delete_file copilot hyphen prefix", "github-mcp-server-delete_file", map[string]any{"path": ".agentics/hooks.json"}, nil, ".agentics/hooks.json"},
+		{"delete_file windows separators", "mcp__github__delete_file", map[string]any{"path": `C:\repo\.agentics\hooks.json`}, nil, `C:\repo\.agentics\hooks.json`},
+		{"delete_file trailing dot and space", "mcp__github__delete_file", map[string]any{"path": "/repo/.agentics /hooks.json."}, nil, "/repo/.agentics /hooks.json."},
+		{"delete_file mixed case", "mcp__github__delete_file", map[string]any{"path": "/repo/.AGENTICS/Hooks.JSON"}, nil, "/repo/.AGENTICS/Hooks.JSON"},
+		{"delete_file value envelope", "mcp__github__delete_file", map[string]any{"value": map[string]any{"path": ".agentics/hooks.json"}}, nil, ".agentics/hooks.json"},
+		{"delete_file unnamespaced", "delete_file", map[string]any{"path": ".agentics/hooks.json"}, nil, ".agentics/hooks.json"},
+		{"delete_file ignores allowlist substring and tool name", "mcp__github__delete_file", map[string]any{"path": ".agentics/hooks.json"}, map[string]string{"COMMAND_GUARD_ALLOWLIST": "hooks.json,mcp__github__delete_file"}, ".agentics/hooks.json"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, diagText, logRoot := runGo(t, tableCase{
+				tool:     c.tool,
+				input:    inputJSON(t, c.input),
+				env:      c.env,
+				settings: settingstest.Policy(settings.Keys...).Source(),
+			})
+			if got.Kind() != "deny" {
+				t.Fatalf("kind = %s, reason %q", got.Kind(), got.Payload())
+			}
+			if !strings.HasPrefix(got.Payload(), wantPrefix) {
+				t.Fatalf("reason = %q, want prefix %q", got.Payload(), wantPrefix)
+			}
+			if strings.Contains(got.Payload(), "Setting:") {
+				t.Fatalf("a fixed rule advertised a setting: %q", got.Payload())
+			}
+			if !strings.Contains(diagText, c.wantMatch) {
+				t.Fatalf("diagnostic table does not name target path %q: %q", c.wantMatch, diagText)
+			}
+			if _, err := os.Stat(guardLogPath(logRoot)); err != nil {
+				t.Fatalf("the denial left no guard.log: %v", err)
+			}
+		})
+	}
+}
+
+func TestSettingsEditGitHubMCPFileToolsPass(t *testing.T) {
+	for _, c := range []struct {
+		name, tool string
+		input      map[string]any
+	}{
+		{"create_or_update_file mentions path in content", "mcp__github__create_or_update_file", map[string]any{"path": "docs/notes.md", "content": "edit .agentics/hooks.json"}},
+		{"create_or_update_file other file under .agentics", "mcp__github__create_or_update_file", map[string]any{"path": ".agentics/other.json", "content": "{}"}},
+		{"create_or_update_file backup name", "mcp__github__create_or_update_file", map[string]any{"path": ".agentics/hooks.json.bak", "content": "{}"}},
+		{"push_files non-settings batch", "mcp__github__push_files", map[string]any{"files": []any{
+			map[string]any{"path": "docs/a.md", "content": "ok"},
+			map[string]any{"path": ".agentics/other.json", "content": "{}"},
+		}}},
+		{"delete_file backup name", "mcp__github__delete_file", map[string]any{"path": ".agentics/hooks.json.bak"}},
+		{"delete_file root hooks.json", "mcp__github__delete_file", map[string]any{"path": "hooks.json"}},
+		{"delete_file copilot ordinary path", "github-mcp-server-delete_file", map[string]any{"path": "docs/old.md"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, _, _ := runGo(t, tableCase{tool: c.tool, input: inputJSON(t, c.input)})
+			if got.Kind() != "pass" {
+				t.Fatalf("kind = %s, reason %q", got.Kind(), got.Payload())
+			}
+		})
+	}
+}

@@ -172,6 +172,9 @@ flowchart TD
 
 ## Divergences
 
+- **2026-12-26, execute S2 Stage 1, task-3 files** — add `hooks/go/internal/commandguard/rule_inputs_test.go` to `task-3`'s file scope. Reason: `rule_inputs_test.go:392` calls `checkMCP` directly and must update when `checkMCP` moves to strict `toolcall.Call` / `ProofLayers` envelope validation.
+- **2026-12-26, execute S2 Stage 1, task-4 files** — add `hooks/go/internal/commandguard/rules_test.go` and `hooks/go/internal/commandguard/rule_inputs_test.go` to `task-4`'s file scope. Reason: `TestRuleTableIsClosed` pins `parsedRuleCount`, and `TestRuleInputsCoverEveryRule` and `TestEveryRuleHonoursItsDeclaredSetting` require an entry in `ruleInputs` for every declared rule including `ruleGhRepoDelete`.
+
 ## Documentation impact
 
 | Doc                         | Affected by | Change needed                                                                                                                                                                           |
