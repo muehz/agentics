@@ -210,14 +210,21 @@ func TestCommitHeredocRejectedFormsDeny(t *testing.T) {
 		})
 	}
 	t.Run("EOF quote suffix does not close early", func(t *testing.T) {
-		command := "git commit -F - <<'EOF'\n" + commitHeredocMarker + "\nEOF\"foo\n" + destructive
-		// Feed an unescaped quote after EOF on a non-final JSON segment to pin
-		// that only the closing quote on the final segment can terminate a body.
-		text := "Bash {\"command\":\"git commit -F - <<'EOF'\\n" + commitHeredocMarker + "\\nEOF\"foo\\n" + destructive + "\"}"
-		invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
-		if got := stripHeredocsFor(text, command, invocations, true); !strings.Contains(got, commitHeredocMarker) {
-			t.Fatalf("early quote-suffix terminator stripped body: %q", got)
+		for _, tc := range []struct{ name, closingLine, category string }{
+			{"unclosed quote", `EOF"foo`, "command_parse_limit"},
+			{"balanced quote", `EOF"foo"`, "destructive_file_ops"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				command := "git commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + tc.closingLine + "\n" + destructive
+				// Feed an unescaped quote after EOF on a non-final JSON segment to pin
+				// that only the closing quote on the final segment can terminate a body.
+				text := "Bash {\"command\":\"git commit -F - <<'EOF'\\n" + commitHeredocMarker + "\\n" + tc.closingLine + "\\n" + destructive + "\"}"
+				invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
+				if got := stripHeredocsFor(text, command, invocations, true); !strings.Contains(got, commitHeredocMarker) {
+					t.Fatalf("early quote-suffix terminator stripped body: %q", got)
+				}
+				assertGhOutcome(t, "Bash", command, "deny", tc.category)
+			})
 		}
-		assertGhOutcome(t, "Bash", command, "deny", "destructive_file_ops")
 	})
 }

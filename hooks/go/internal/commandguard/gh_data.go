@@ -276,74 +276,33 @@ func printfWritesVariable(words []shellwords.Word) bool {
 	return false
 }
 
-// commitMessageStart returns the index of the word the gh rules test for
-// `commit`: it skips -C, -c, --git-dir, --work-tree and --namespace with their
-// values and any other dash word, and stops at the first word that is
-// neither. Git's own reading of a separated --config-env value that looks like
-// an option differs from this walk (git takes it as the value, the walk reads
-// it as an option), so the start stays where the gh rules have always found
-// it, never looser and never stricter.
-func commitMessageStart(words []shellwords.Word) int {
-	i := 1
-	for i < len(words) {
-		t := words[i].Text
-		if t == "-C" || t == "-c" || t == "--git-dir" || t == "--work-tree" || t == "--namespace" {
-			i += 2
+// markCommitMessage marks the -m/--message value of `git commit`, with g being
+// argv.ReadGit(words[1:]). It uses the commit verb grammar so global options
+// (including separated --config-env and -c values), commit value options such
+// as -F/--file (and unambiguous abbreviations like --fil), joined -S/-u keyids,
+// non-exact --message abbreviations, and arguments after -- never blank
+// non-message text. Only a line read to its commit verb is marked.
+func markCommitMessage(words []shellwords.Word, g argv.Git, mark func(int)) {
+	if g.State != argv.GitVerb || g.Subcommand() != "commit" {
+		return
+	}
+	offset := g.VerbAt + 2
+	for _, arg := range hookBypassVerbSpecs["commit"].Scan(g.Args).Args {
+		if arg.Role == argv.RoleEnd {
+			return
+		}
+		if arg.Role != argv.RoleOption {
 			continue
 		}
-		if !strings.HasPrefix(t, "-") {
-			break
+		if arg.Name != "-m" && (arg.Name != "--message" || !arg.Exact) {
+			continue
 		}
-		i++
-	}
-	return i
-}
-
-// markCommitMessage marks the -m/--message value of `git commit`, with g being
-// argv.ReadGit(words[1:]). Flags before the subcommand are skipped with their
-// values (-C, -c, …), so a `-c core.editor=…` value is never data. Only a line
-// read to its verb is marked; on a line
-// the grammar cannot read, or one that only prints, the message stays visible
-// to the gh rules. On a readable line the message starts where
-// commitMessageStart finds it.
-func markCommitMessage(words []shellwords.Word, g argv.Git, mark func(int)) {
-	if g.State != argv.GitVerb {
-		return
-	}
-	i := commitMessageStart(words)
-	if i >= len(words) || words[i].Text != "commit" {
-		return
-	}
-	for i++; i < len(words); i++ {
-		t := words[i].Text
-		switch {
-		case t == "--":
-			return
-		case t == "--message":
-			mark(i + 1)
-			i++
-		case strings.HasPrefix(t, "--message="):
-			mark(i)
-		case t == "-m":
-			mark(i + 1)
-			i++
-		case strings.HasPrefix(t, "-m"):
-			mark(i) // -mtext
-		case len(t) > 2 && t[0] == '-' && t[len(t)-1] == 'm' && isASCIILetters(t[1:]):
-			mark(i + 1) // a boolean cluster ending in m: -am, -sam
-			i++
+		if arg.Joined {
+			mark(offset + arg.At)
+		} else if arg.ValueAt >= 0 {
+			mark(offset + arg.ValueAt)
 		}
 	}
-}
-
-// isASCIILetters reports whether s is non-empty and only ASCII letters.
-func isASCIILetters(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if c := s[i] | 0x20; c < 'a' || c > 'z' {
-			return false
-		}
-	}
-	return s != ""
 }
 
 // valueOptions turns a value-flag table into grammar rows, in name order so

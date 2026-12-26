@@ -434,23 +434,31 @@ func encodeCompact(v any) (string, error) {
 
 var (
 	// heredocIntroRe matches a top-level cat or tee whose heredoc delimiter is
-	// a plain word.
-	heredocIntroRe = regexp.MustCompile(`(^|[;|&"[:space:]])(cat|tee)[^;|&<]*<<[[:space:]]*'?[A-Za-z_][A-Za-z0-9_]*`)
-	// heredocRestRe accepts what may follow the delimiter: nothing, or one
-	// >/>> redirect to a plain path.
-	heredocRestRe = regexp.MustCompile(`^'?[[:space:]]*(>>?[[:space:]]*[^[:space:]|&;<>()$` + "`" + `"]+[[:space:]]*)?$`)
-	// heredocQuotedRe detects the quoted-delimiter form, which disables
-	// expansion entirely.
-	heredocQuotedRe = regexp.MustCompile(`<<[[:space:]]*'`)
+	// a plain word (bare, single-quoted, JSON double-quoted, or JSON
+	// backslash-escaped), with optional <<- tab stripping.
+	heredocIntroRe = regexp.MustCompile(`(^|[;|&"[:space:]])(cat|tee)[^;|&<]*<<-?[[:space:]]*(?:'|\\"|\\\\)?[A-Za-z_][A-Za-z0-9_]*`)
+	// heredocRestRe accepts what may follow the delimiter: nothing (or its
+	// closing quote), or one >/>> redirect to a plain path. Backslashes are
+	// excluded so JSON-escaped \r and malformed delimiters such as E\OF fail
+	// closed.
+	heredocRestRe = regexp.MustCompile(`^(?:'|\\")?[[:space:]]*(>>?[[:space:]]*[^[:space:]|&;<>()$` + "`" + `"\\]+[[:space:]]*)?$`)
+
+	// commitGlobalSpan allows only the non-config global options that
+	// commitHeredocGit accepts between git and commit, including JSON-escaped
+	// double-quoted and single-quoted literal values while excluding $, `, ;,
+	// |, &, (, and ).
+	commitGlobalVal  = `(?:\\"[^\\"$` + "`" + `;|&()]*\\"|'[^'$` + "`" + `;|&()]*'|[-A-Za-z0-9_=.:/+]+)`
+	commitGlobalSpan = `(?:[[:space:]]+(?:--no-pager|-P|(?:--git-dir|--work-tree|--namespace)(?:[[:space:]]+|=)` + commitGlobalVal + `|-C[[:space:]]*` + commitGlobalVal + `))*`
 
 	// commitStdinIntroRe and commitSubstIntroRe recognize a git commit whose
-	// message is a single-quoted heredoc: read from stdin (-F -, --file=-,
-	// --file -) or as the exact -m/--message "$(cat <<'D' … )" value. git
-	// must begin a command, only flag-like words may sit between commit and
-	// the message flag, and nothing may follow the delimiter. The last group
-	// is the delimiter.
-	commitStdinIntroRe = regexp.MustCompile(`(^|:"|;|&&|\|\|)[[:space:]]*git[[:space:]]+commit([[:space:]]+[-A-Za-z0-9_=.:/+]+)*?[[:space:]]+(-F[[:space:]]+|--file=|--file[[:space:]]+)-[[:space:]]*<<[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'$`)
-	commitSubstIntroRe = regexp.MustCompile(`(^|:"|;|&&|\|\|)[[:space:]]*git[[:space:]]+commit([[:space:]]+[-A-Za-z0-9_=.:/+]+)*?[[:space:]]+(-m[[:space:]]+|--message=|--message[[:space:]]+)\\"\$\(cat[[:space:]]+<<[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'$`)
+	// message is a single-quoted heredoc (optionally tab-stripped via <<-):
+	// read from stdin (-F -, --file=-, --file -) or as the exact -m/--message
+	// "$(cat <<'D' … )" value. git must begin a command, only safe non-config
+	// globals may sit between git and commit, only flag-like words may sit
+	// between commit and the message flag, and nothing may follow the
+	// delimiter. The last two groups are the optional "-" and the delimiter.
+	commitStdinIntroRe = regexp.MustCompile(`(^|:"|;|&&|\|\|)[[:space:]]*git` + commitGlobalSpan + `[[:space:]]+commit([[:space:]]+[-A-Za-z0-9_=.:/+]+)*?[[:space:]]+(-F[[:space:]]+|--file=|--file[[:space:]]+)-[[:space:]]*<<(-?)[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'$`)
+	commitSubstIntroRe = regexp.MustCompile(`(^|:"|;|&&|\|\|)[[:space:]]*git` + commitGlobalSpan + `[[:space:]]+commit([[:space:]]+[-A-Za-z0-9_=.:/+]+)*?[[:space:]]+(-m[[:space:]]+|--message=|--message[[:space:]]+)\\"\$\(cat[[:space:]]+<<(-?)[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'$`)
 )
 
 // heredocBodyInert reports whether a heredoc body is data: its delimiter is
@@ -469,67 +477,71 @@ const (
 )
 
 // commitHeredocIntro reports whether segment ends in a git commit heredoc
-// intro, and its form and delimiter. A # anywhere on the line disqualifies
-// it: the intro may sit inside a comment.
-func commitHeredocIntro(segment string) (commitHeredocForm, string) {
+// intro, and its form, delimiter, and whether <<- strips leading tabs. A #
+// anywhere on the line disqualifies it: the intro may sit inside a comment.
+func commitHeredocIntro(segment string) (commitHeredocForm, string, bool) {
 	if strings.Contains(segment, "#") {
-		return 0, ""
+		return 0, "", false
 	}
 	// A second heredoc on the same line would have its body swallowed by
 	// this one's strip; only a line whose sole heredoc is the commit's
 	// qualifies.
 	if strings.Count(segment, "<<") > 1 {
-		return 0, ""
+		return 0, "", false
 	}
 	if m := commitStdinIntroRe.FindStringSubmatch(segment); m != nil {
-		return commitFromStdin, m[len(m)-1]
+		return commitFromStdin, m[len(m)-1], m[len(m)-2] == "-"
 	}
 	if m := commitSubstIntroRe.FindStringSubmatch(segment); m != nil {
-		return commitFromSubstitution, m[len(m)-1]
+		return commitFromSubstitution, m[len(m)-1], m[len(m)-2] == "-"
 	}
-	return 0, ""
+	return 0, "", false
 }
 
 // commitHeredocKey pairs a commit heredoc form with the single-quoted
-// delimiter its intro names, so eligibility is tied to the exact heredoc an
-// invocation's own text introduces, not merely to the form. Counting by form
-// alone would let an eligible invocation with no heredoc at all (or one
-// closed by a different delimiter) "pay" for an unrelated fake intro that
-// happens to share its form (ADR-0004: the parse, not the text, decides
+// delimiter and tab-strip flag its intro names, so eligibility is tied to the
+// exact heredoc an invocation's own text introduces, not merely to the form or
+// delimiter name. Counting by form alone would let an eligible invocation with
+// no heredoc at all (or one closed by a different delimiter or operator) "pay"
+// for an unrelated fake intro (ADR-0004: the parse, not the text, decides
 // intent).
 type commitHeredocKey struct {
-	form  commitHeredocForm
-	delim string
+	form      commitHeredocForm
+	delim     string
+	stripTabs bool
 }
 
-// commitHeredocDelimRe matches a single-quoted heredoc delimiter, the only
-// form the commit intro regexes accept (an unquoted delimiter lets the shell
-// expand the body, so it is never eligible).
-var commitHeredocDelimRe = regexp.MustCompile(`<<[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'`)
+// commitHeredocDelimRe matches a single-quoted heredoc delimiter (with
+// optional <<- tab stripping), the only form the commit intro regexes accept
+// (an unquoted delimiter lets the shell expand the body, so it is never
+// eligible).
+var commitHeredocDelimRe = regexp.MustCompile(`<<(-?)[[:space:]]*'([A-Za-z_][A-Za-z0-9_]*)'`)
 
 // addCommitHeredocDelims records one eligibility credit per distinct
-// delimiter that raw text introduces for form, deduplicating within a single
-// invocation so one heredoc cannot be counted twice.
+// (form, delimiter, stripTabs) key that raw text introduces, deduplicating
+// within a single invocation so one heredoc cannot be counted twice.
 func addCommitHeredocDelims(counts map[commitHeredocKey]int, form commitHeredocForm, raw string) {
-	seen := map[string]bool{}
+	seen := map[commitHeredocKey]bool{}
 	for _, m := range commitHeredocDelimRe.FindAllStringSubmatch(raw, -1) {
-		delim := m[1]
-		if seen[delim] {
+		key := commitHeredocKey{form: form, delim: m[2], stripTabs: m[1] == "-"}
+		if seen[key] {
 			continue
 		}
-		seen[delim] = true
-		counts[commitHeredocKey{form, delim}]++
+		seen[key] = true
+		counts[key]++
 	}
 }
 
-// eligibleCommitHeredocs counts, per (form, delimiter), the parsed git
-// commit invocations that could own such an intro: inspectable, top-level,
-// unwrapped, literally git commit, carrying the stdin flag, or -m/--message
-// whose value a cat substitution child fills. The delimiter comes from the
-// invocation's own Raw (or its cat child's, for the substitution form), so
-// an invocation with no heredoc in its text contributes nothing, and one
-// whose heredoc closes on a different delimiter cannot back an intro naming
-// another.
+// eligibleCommitHeredocs counts, per (form, delimiter, stripTabs), the parsed
+// git commit invocations that could own such an intro: inspectable, top-level,
+// unwrapped, literally git with only safe non-config globals and verb commit,
+// carrying the stdin flag (-F - / --file=- / --file -), or -m/--message whose
+// value a cat substitution child fills. Commit options are scanned via
+// hookBypassVerbSpecs["commit"] so -- and value-consuming options such as -t
+// never misidentify a stdin flag. The delimiter comes from the invocation's
+// own Raw (or its cat child's, for the substitution form), so an invocation
+// with no heredoc in its text contributes nothing, and one whose heredoc
+// differs in delimiter or <<- cannot back another intro.
 func eligibleCommitHeredocs(invocations []shellwords.Invocation, cache *runCache) map[commitHeredocKey]int {
 	counts := map[commitHeredocKey]int{}
 	useCache := cache != nil && sameInvocationSlice(invocations, cache.invocations)
@@ -550,17 +562,22 @@ func eligibleCommitHeredocs(invocations []shellwords.Invocation, cache *runCache
 			continue
 		}
 		stdin, message := false, false
-		for i := 2; i < len(inv.Words); i++ {
-			w := inv.Words[i]
-			next := ""
-			if i+1 < len(inv.Words) {
-				next = inv.Words[i+1].Text
+		for _, arg := range hookBypassVerbSpecs["commit"].Scan(g.Args).Args {
+			if arg.Role == argv.RoleEnd {
+				break
 			}
-			switch {
-			case w.Text == "--file=-", (w.Text == "-F" || w.Text == "--file") && next == "-":
-				stdin = true
-			case w.Text == "-m" || w.Text == "--message" || strings.HasPrefix(w.Text, "--message="):
-				message = true
+			if arg.Role != argv.RoleOption {
+				continue
+			}
+			switch arg.Name {
+			case "-F", "--file":
+				if (arg.Name == "-F" || arg.Exact) && arg.HasValue && arg.Value.Text == "-" {
+					stdin = true
+				}
+			case "-m", "--message":
+				if arg.Name == "-m" || arg.Exact {
+					message = true
+				}
 			}
 		}
 		if stdin {
@@ -578,14 +595,34 @@ func eligibleCommitHeredocs(invocations []shellwords.Invocation, cache *runCache
 	return counts
 }
 
-// commitHeredocGit reports a git line read to its verb, with no global option
-// before it, whose verb is exactly `commit`. Any global option, an unreadable
-// line, or a line that only prints makes the invocation ineligible, so only
-// `git commit` with nothing between the two words is eligible.
-// The exact `git` head test stays with the caller, because folding it would
-// make more invocations eligible.
+var safeCommitHeredocGlobals = map[string]bool{
+	"-C":          true,
+	"--no-pager":  true,
+	"-P":          true,
+	"--git-dir":   true,
+	"--work-tree": true,
+	"--namespace": true,
+}
+
+// commitHeredocGit reports a git line read to its exact `commit` verb with
+// zero or more literal safe non-config global options (and literal values when
+// present). Config overrides (-c, --config-env), other globals, non-literal
+// global flags or values, unreadable lines, and printing lines make the
+// invocation ineligible. The exact `git` head test stays with the caller,
+// because folding it would make more invocations eligible.
 func commitHeredocGit(g argv.Git) bool {
-	return g.State == argv.GitVerb && len(g.Globals) == 0 && g.Verb.Text == "commit"
+	if g.State != argv.GitVerb || g.Verb.Text != "commit" {
+		return false
+	}
+	for _, global := range g.Globals {
+		if !safeCommitHeredocGlobals[global.Name] || !global.Option.Literal {
+			return false
+		}
+		if global.HasValue && !global.Value.Literal {
+			return false
+		}
+	}
+	return true
 }
 
 // stripHeredocsFor removes the bodies of heredocs consumed by a top-level cat
@@ -594,24 +631,25 @@ func commitHeredocGit(g argv.Git) bool {
 // two git commit message heredoc forms. It carries a consumer switch:
 // catTee=false skips the cat/tee intro branch entirely, so only the two git
 // commit message heredoc forms (-F -, --file=-, --file - forms, and the exact
-// -m "$(cat <<'D' … )" value) are stripped. The gh rules use catTee=false,
-// because text a cat/tee heredoc writes to a file can be executed later in
-// the same command (bash p.sh) and must stay visible to those rules; commit
-// message text can never be executed, so it is always safe to strip. Both
-// forms are gated by a text anchor and the parsed invocations. The input is a
-// JSON-stringified command, so "lines" are found by splitJSONLines rather
-// than a plain split on the two-character \n escape, and the segment that
-// terminates a heredoc at the end of the string is the delimiter followed by
-// the closing quote of the JSON value. Scanning resumes at the terminator.
+// -m "$(cat <<'D' … )" value, with optional <<-) are stripped. The gh rules
+// use catTee=false, because text a cat/tee heredoc writes to a file can be
+// executed later in the same command (bash p.sh) and must stay visible to those
+// rules; commit message text can never be executed, so it is always safe to
+// strip. Both forms are gated by a text anchor, shellwords.ScanHeredocs, and
+// the parsed invocations. The input is a JSON-stringified command, so "lines"
+// are found by splitJSONLines rather than a plain split on the two-character
+// \n escape, and the segment that terminates a heredoc at the end of the
+// string is the delimiter followed by the closing quote of the JSON value.
+// Scanning resumes at the terminator.
 //
 // A segment can only open a heredoc — commit or cat/tee — when command's own
-// quote tracker (shellwords.LineStarts) proves the matching physical line of
-// the raw command begins outside every quote, outside a heredoc body, and
-// not as a continuation (#651): a fake intro sitting inside a quoted string
-// elsewhere in the command can never pay for or open a strip. When the
-// segment count does not match the line count LineStarts reports, some other
-// field in the JSON document carries a newline the command text does not, so
-// no segment can be matched to a line's quote state one-for-one; nothing is
+// heredoc scan (shellwords.ScanHeredocs) proves BoundaryProvable and Complete
+// and the matching physical line of the raw command begins outside every quote,
+// outside a heredoc body, and not as a continuation (#651). Closing lines are
+// matched against raw command lines via the matching HeredocExtent's delimiter
+// and stripTabs flag so JSON escapes never forge or miss a terminator, and a
+// quote suffix on a non-final segment never closes early. When the segment
+// count does not match the raw line count ScanHeredocs reports, nothing is
 // stripped.
 func stripHeredocsFor(text, command string, invocations []shellwords.Invocation, catTee bool) string {
 	return stripHeredocsForWithCache(text, command, invocations, catTee, nil)
@@ -622,35 +660,39 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 		return text
 	}
 	segments := splitJSONLines(text)
-	starts := shellwords.LineStarts(command)
-	if len(starts) != len(segments) {
+	scan := shellwords.ScanHeredocs(command)
+	if len(scan.LineStarts) != len(segments) || !scan.BoundaryProvable || !scan.Complete {
 		return text
+	}
+	rawLines := strings.Split(command, "\n")
+	if len(rawLines) != len(segments) {
+		return text
+	}
+	extentsByLine := make(map[int][]shellwords.HeredocExtent, len(scan.Extents))
+	for _, e := range scan.Extents {
+		extentsByLine[e.IntroLine] = append(extentsByLine[e.IntroLine], e)
 	}
 	var out strings.Builder
 	var buf strings.Builder
 	skipping := false
 	quoted := false
+	stripTabs := false
 	delim := ""
 
 	// A git commit form is enabled only when the parse holds at least as
-	// many eligible invocations of that exact (form, delimiter) as the text
-	// holds intros naming it, so an intro-shaped string inside another
-	// command's argument never borrows a real commit's eligibility — not
-	// even from a real commit invocation whose own heredoc (if it has one at
-	// all) closes on a different delimiter. Only intros on a line
-	// shellwords.LineStarts proves unquoted are counted: a fake intro
-	// hiding inside a quoted string can never open a strip on its own line
-	// (starts[i] gates that below), and it must not be allowed to distort
-	// the eligibility count for a real intro elsewhere either — inflating it
-	// away from a legitimate strip, or (were fake intros ever double
-	// counted) deflating it into paying for another fake one.
+	// many eligible invocations of that exact (form, delimiter, stripTabs) as
+	// the text holds intros naming it, so an intro-shaped string inside
+	// another command's argument never borrows a real commit's eligibility —
+	// not even from a real commit invocation whose own heredoc differs in
+	// delimiter or <<-. Only intros on a line ScanHeredocs proves unquoted are
+	// counted.
 	intros := map[commitHeredocKey]int{}
 	for i, segment := range segments {
-		if !starts[i] {
+		if !scan.LineStarts[i] {
 			continue
 		}
-		if form, delim := commitHeredocIntro(segment); form != 0 {
-			intros[commitHeredocKey{form, delim}]++
+		if form, delim, tabStrip := commitHeredocIntro(segment); form != 0 {
+			intros[commitHeredocKey{form, delim, tabStrip}]++
 		}
 	}
 	var eligible map[commitHeredocKey]int
@@ -663,10 +705,18 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 		if skipping {
 			buf.WriteString(`\n`)
 			buf.WriteString(segment)
+			rawLine := rawLines[i]
+			segLine := segment
+			if stripTabs {
+				rawLine = strings.TrimLeft(rawLine, "\t")
+				for strings.HasPrefix(segLine, `\t`) {
+					segLine = segLine[2:]
+				}
+			}
 			terminated := false
-			if strings.HasPrefix(segment, delim) {
-				rest := segment[len(delim):]
-				if rest == "" || rest[0] == '"' {
+			if rawLine == delim && strings.HasPrefix(segLine, delim) {
+				rest := segLine[len(delim):]
+				if rest == "" || (i == len(segments)-1 && strings.HasPrefix(rest, `"`)) {
 					terminated = true
 				}
 			}
@@ -692,25 +742,27 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 		}
 		out.WriteString(segment)
 
-		if form, delimiter := commitHeredocIntro(segment); starts[i] && form != 0 && intros[commitHeredocKey{form, delimiter}] <= eligible[commitHeredocKey{form, delimiter}] {
-			commitForm = form
-			quoted = true
-			delim = delimiter
-			skipping = true
-			buf.Reset()
-			continue
+		if form, delimiter, tabStrip := commitHeredocIntro(segment); scan.LineStarts[i] && form != 0 && intros[commitHeredocKey{form, delimiter, tabStrip}] <= eligible[commitHeredocKey{form, delimiter, tabStrip}] {
+			if exts := extentsByLine[i]; len(exts) == 1 && exts[0].Terminated && exts[0].Delimiter == delimiter && exts[0].StripTabs == tabStrip && exts[0].Quoted {
+				commitForm = form
+				quoted = true
+				delim = exts[0].Delimiter
+				stripTabs = exts[0].StripTabs
+				skipping = true
+				buf.Reset()
+				continue
+			}
 		}
 		if !catTee {
 			continue
 		}
-		if !starts[i] {
+		if !scan.LineStarts[i] {
 			continue
 		}
 		loc := heredocIntroRe.FindStringIndex(segment)
 		if loc == nil {
 			continue
 		}
-		commitForm = 0
 		pre, intro, rest := segment[:loc[0]], segment[loc[0]:loc[1]], segment[loc[1]:]
 		// A comment can contain a fake introduction whose following lines
 		// are executable. Ambiguous hash characters keep the body scanned.
@@ -723,10 +775,14 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 		if !heredocRestRe.MatchString(rest) {
 			continue
 		}
-		quoted = heredocQuotedRe.MatchString(intro)
-		marker := strings.Index(intro, "<<")
-		tail := strings.TrimLeft(intro[marker+2:], " \t\n\v\f\r")
-		delim = strings.TrimPrefix(tail, "'")
+		exts := extentsByLine[i]
+		if len(exts) != 1 || !exts[0].Terminated {
+			continue
+		}
+		commitForm = 0
+		quoted = exts[0].Quoted
+		delim = exts[0].Delimiter
+		stripTabs = exts[0].StripTabs
 		skipping = true
 		buf.Reset()
 	}

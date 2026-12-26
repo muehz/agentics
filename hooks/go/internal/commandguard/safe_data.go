@@ -185,7 +185,7 @@ func fullInertInvocationProof(command string, parsed shellwords.Result, pager *l
 				return false
 			}
 			switch redirect.Operator {
-			case "<", "<<", "<<<":
+			case "<", "<<", "<<-", "<<<":
 				if redirect.FD > 0 {
 					return false
 				}
