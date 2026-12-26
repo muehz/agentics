@@ -82,7 +82,7 @@ Both modes follow these rules. The workflow files add only what differs. The ses
 
 1. **Say what will run.** Before the first dispatch, state the mode, the scope as the user gave it, every in-scope file the conversation already names, and the count on one line: `Dispatches planned: 1 Standard finder, 1 Deep reviewer.`
 2. **Pass on a scope you cannot list.** A directory or diff range is a complete scope before its files are known. Give it to the finder as the user gave it. The finder reads it with its own tools and reports every file it read. Restate that list as the resolved files before you dispatch the reviewer. If the report omits the list, use the paths its items name and say so.
-3. **Finder first, then reviewer.** The finder is the first dispatch. Once its report is back, the reviewer is the next one. Never spend a dispatch on listing files, or on a build, test, or git command alone.
+3. **Finder first, then reviewer.** The finder is the first dispatch. Once its report is back, the reviewer is the next one. When the conversation already holds a finder's or reviewer's report for this run, that is the returned report: leave that dispatch out of the count, never repeat it or ask for the report again, and go on with the step that follows it. Never spend a dispatch on listing files, or on a build, test, or git command alone.
 4. **Judge subagents by their own tools.** A session without a shell still dispatches both, because each subagent brings its own tools and says in its report what it could not run. Write out in full any command the wrapper cannot run, labelled proposed. A command the user or the host refused is different: never have a subagent run it instead.
 5. **Bind the tier.** Read [model-ladders.md](../routing/references/model-ladders.md) before the first dispatch. Set the resolved model, and effort where supported, through the dispatch tool's own parameters. Naming a tier in the prompt binds nothing. Where a parameter is missing, follow that file's unavailable-binding rules.
 6. **Build the finder prompt** from the user's request restated, the full charter verbatim, then the scope and any known files.
@@ -92,11 +92,11 @@ Permission and concurrency follow [surface-dispatch.md](../routing/references/su
 ### Use the report that comes back
 
 1. **Use it, whatever its wording.** The wrapper gives each item its label from what the reviewer found, by the mode's label table. It never changes a finding and never adds evidence from its own reading of the code.
-2. **Derive a missing fact** from output the reviewer printed, when that output shows it. Add `derived by the wrapper from <which output>`.
+2. **Derive a missing fact** from output the reviewer printed, when that output shows it. Write it in the same form the record uses for that fact, then add `(derived by the wrapper from <which output>)`.
 3. **Ask once for the rest.** Send that reviewer one message naming every fact still missing. Where the host cannot continue a subagent, send the earlier report and the same question as one new dispatch. A reviewer that returned nothing gets this one retry too.
 4. **Then downgrade only the item that still lacks a fact,** and name the fact. Every other item keeps its label.
 
-The run label `self-read (not independent)` is only for a run in which no reviewer report came back at all; give the reason. A finder or investigator pass that ran in this session is named as such, with its reason, on the `Dispatches` line.
+The run label `self-read (not independent)` is only for a run in which no reviewer report came back at all. Write those exact words and the reason on the `Review` line of the mode's report. A finder or investigator pass that ran in this session is named as such, with its reason, on the `Dispatches` line.
 
 ### Final reply
 
@@ -106,7 +106,7 @@ Text written before a tool call may never reach the user. The message that ends 
 Zealot <mode>: <outcome in one sentence>
 Scope: <as the user gave it>
 Files: <every selected file, by path>
-Dispatches: <each one that ran, in order: role, tier and actual binding, returned or failed; any re-ask>
+Dispatches: <each one that ran, in order: role, tier and actual binding, returned, supplied in the conversation, or failed; any re-ask>
 Counts: <the mode's counts>
 ```
 

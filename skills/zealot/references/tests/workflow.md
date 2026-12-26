@@ -66,30 +66,34 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
       runs: per candidate, the named test on the original and the mutant and one package-and-importer run on the mutant,
       plus one original-tree package-and-importer run per package. Reviewers create no worktree when the wrapper has a
       shell.
-    - **Carry caller state.** Apply the caller's uncommitted tracked diff, never with `--index` or `--cached`. Then copy
-      **only** the untracked files that `ls-files` prints for `<scope-pathspecs>` to the same relative paths. Those
-      pathspecs are the files and directories the user named, or each selected **package directory** for a diff range or
-      default scope, never a single source file. An out-of-scope or non-text untracked file is not carried, and a
-      baseline that fails for that reason is `unproven`: `uncarried file`. A refused write under the mutant root is
-      `unproven` too; never retry elsewhere.
+    - **Carry caller state.** Apply the caller's uncommitted tracked diff, never with `--index` or `--cached`. Then
+      carry untracked files with the `ls-files` command and copy loop below, and no other copy command, also when you
+      already know which file is needed: the command's output decides what is copied. Replace `<scope-pathspecs>` with
+      the real ones. They are the files and directories the user named, or each selected **package directory** for a
+      diff range or default scope, never a single source file. An out-of-scope or non-text untracked file is not
+      carried, and a baseline that fails for that reason is `unproven`: `uncarried file`. A refused write under the
+      mutant root is `unproven` too; never retry elsewhere.
 
 3. **Mutation tool.** The finder may run an already-installed mutation tool only to list candidate mutants without
    writing to the checkout. Only the reviewer may mutate files, using an already-installed targeted mutation tool or
    hand-editing inside the worktree. Never install a mutation tool or let it choose the mutant: apply the candidate's
    named edit or a stated correction of it.
 
-4. **Spawn the read-only Standard finder.** Read [test-zealot.md](test-zealot.md). Embed everything below its horizontal
-   rule verbatim in a fresh **read-only** subagent prompt, followed by the Step 1 scope. Do not restate, soften,
-   summarize, or frame the charter or its exception list. Never use the Light tier, because false candidates cost
-   worktrees and Deep reviewers. The finder edits nothing and runs nothing beyond Step 3's read-only listing. Its output
-   is candidates and exceptions; nothing is confirmed until Step 5 proves it.
+4. **Spawn the read-only Standard finder.** If the conversation already holds its report, go on to Step 5. Otherwise
+   read [test-zealot.md](test-zealot.md). Embed everything below its horizontal rule verbatim in a fresh **read-only**
+   subagent prompt, followed by the Step 1 scope. Do not restate, soften, summarize, or frame the charter or its
+   exception list. Never use the Light tier, because false candidates cost worktrees and Deep reviewers. The finder
+   edits nothing and runs nothing beyond Step 3's read-only listing. Its output is candidates and exceptions; nothing is
+   confirmed until Step 5 proves it.
 
     If the finder cannot be dispatched, run the charter verbatim in this session and print its complete candidate list
-    as its own labelled block before any proof record. Then go on as if a subagent had produced it.
+    as its own labelled block before any proof record. Give each candidate all five charter items: test identity,
+    location, claimed behavior, candidate mutant, and evidence. Then go on as if a subagent had produced it.
 
-5. **Dispatch the Deep mutation reviewer.** One fresh reviewer per package group, or one in total, that is neither the
-   finder nor the wrapper. Give it its group's candidates, the worktree paths, the module layout, and everything from
-   here through the proof record, verbatim. It edits only inside its worktrees.
+5. **Dispatch the Deep mutation reviewer.** If the conversation already holds the reviewer's records, go on to Step 6.
+   Otherwise dispatch one fresh reviewer per package group, or one in total, that is neither the finder nor the wrapper.
+   Give it its group's candidates, the worktree paths, the module layout, and everything from here through the proof
+   record, verbatim. It edits only inside its worktrees.
 
     Every test run is fresh and uncached, selects **exactly one test**, and prints **verbose output**: Go
     `-run '^<Name>$'` or `'^<Parent>$/^<Sub>$'` with `-count=1 -v`, pytest `--cache-clear -v <file>::<test>`, Vitest or
@@ -119,15 +123,16 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
     **Label table.** The first matching row wins:
 
-    | Order | What the runs showed                                                               | Verdict and decision                                   |
-    | ----- | ---------------------------------------------------------------------------------- | ------------------------------------------------------ |
-    | 1     | the named test failed, was skipped, or did not run on the original tree            | `unproven`: failing or unexecuted baseline             |
-    | 2     | the mutant does not build                                                          | `unproven`: invalid mutant                             |
-    | 3     | the named test failed under the mutant                                             | `rejected`: the test stands                            |
-    | 4     | the output was identical on every checked input                                    | `unproven`: `equivalent mutant`                        |
-    | 5     | the named test passed under the mutant, and another test killed it                 | `confirmed`, decision `remove`, naming every killer    |
-    | 6     | the named test passed under the mutant, no test killed it, and some output changed | `confirmed`, decision `replace`, naming the mutant     |
-    | 7     | Otherwise: a run is missing, or its command was refused or could not start         | `unproven`, quoting the failure and every missing fact |
+    | Order | What the runs showed                                                                       | Verdict and decision                                   |
+    | ----- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+    | 1     | the named test failed on the original tree because an untracked file was not carried       | `unproven`: `uncarried file`, naming the file          |
+    | 2     | the named test failed for another reason, was skipped, or did not run on the original tree | `unproven`: failing or unexecuted baseline             |
+    | 3     | the mutant does not build                                                                  | `unproven`: invalid mutant                             |
+    | 4     | the named test failed under the mutant                                                     | `rejected`: the test stands                            |
+    | 5     | the output was identical on every checked input                                            | `unproven`: `equivalent mutant`                        |
+    | 6     | the named test passed under the mutant, and another test killed it                         | `confirmed`, decision `remove`, naming every killer    |
+    | 7     | the named test passed under the mutant, no test killed it, and some output changed         | `confirmed`, decision `replace`, naming the mutant     |
+    | 8     | Otherwise: a run is missing, or its command was refused or could not start                 | `unproven`, quoting the failure and every missing fact |
 
     When the host refuses the test command for the whole session, mark the remaining candidates `unproven`, quote the
     refusal once verbatim, and try no substitute runner, shell, or reworded flags.
@@ -158,7 +163,8 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     Judge the facts, not the phrasing: a record in other words that covers them stands, and its verdict follows the
     label table. For a missing fact, follow the run rules: derive it from output the record prints, else ask that
     reviewer once, else the item is `unproven`, naming every fact still missing. Leave the reviewer's own text
-    unchanged. A derived fact or a re-ask reply goes on its own labelled line after the record.
+    unchanged. After the record, write each derived fact as the record's own line for that fact, with its source, and
+    quote any re-ask reply.
 
     **Holding the proof.** Calling a candidate `confirmed` without proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate) (claiming status without evidence from
@@ -205,16 +211,23 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     Worktrees: created <n>, removed <n>, <any path left>
     Caller checkout: <each comparison command and its result: unchanged, or the diff>; snapshot cleanup: <result>
     Proposed commands: <the filled-in setup and cleanup commands that nobody ran | none>
+    Finder candidate list: <only when the finder ran in this session: per candidate, its test identity, location, claimed
+    behavior, candidate mutant, and evidence>
 
     ## Candidates
     <package/file, test, subtest> at <file:line>: confirmed
     Claimed behavior: <one line>
     Mutant applied: <file:line and edit>
     Decision: <remove, naming every killing test | replace, naming the mutant to kill>
+    Decision covers: <the whole test | only <file:line>, because the test also asserts at <file:line list>>
     Reviewer record:
     > <the whole record, verbatim>
-    Derived by the wrapper / re-ask reply: <only when there is one>
-    Six facts: <all present | which one was derived and from what>
+    <the next lines only for a fact that the record lacks and its output shows>
+    importer set: <list | empty | not enumerable> (derived by the wrapper from <which output>)
+    Behavior change: <input> -> original <output>, mutant <output> (derived by the wrapper from <which output>)
+    Other assertions in test: <file:line list | none> (derived by the wrapper from <which output>)
+    Re-ask reply: <verbatim, only when there is one>
+    Six facts: <all present | still missing: which>
 
     ## Rejected
     <identity, location, the standing test, then the reviewer record as above>
@@ -227,8 +240,8 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
     ## Assurance
     This proves only that the named mutants survived or died. A clean sweep is not assurance of test quality.
-    <groups and the independent reviews that ran; any pass in this session with its reason; simulated or
-    wrapper-composed records; importers that could not be enumerated>
+    Review: <independent: the groups and reviewers that reported | self-read (not independent): reason>
+    <any other pass in this session with its reason; simulated or wrapper-composed records; importers that could not be enumerated>
 
     Next step: <from the Step 7 table>
     ```
@@ -256,7 +269,11 @@ Setup, once per candidate:
 ```bash
 git -C "$caller" worktree add --detach "$mutant_root/$name" HEAD || exit 1
 git -C "$caller" diff --quiet HEAD || git -C "$caller" diff --binary HEAD | git -C "$mutant_root/$name" apply --binary
-git -C "$caller" ls-files --others --exclude-standard -- <scope-pathspecs>   # copy only the files this prints
+git -C "$caller" ls-files --others --exclude-standard -z -- <scope-pathspecs> > "$run_dir/untracked" || exit 1
+while IFS= read -r -d '' f; do
+  [ -s "$caller/$f" ] && ! grep -Iq '' "$caller/$f" && continue   # non-text: not carried
+  mkdir -p -- "$mutant_root/$name/$(dirname -- "$f")" && cp -p -- "$caller/$f" "$mutant_root/$name/$f" || exit 1
+done < "$run_dir/untracked"
 ```
 
 Cleanup: the first command once per recorded worktree, the rest once per run:

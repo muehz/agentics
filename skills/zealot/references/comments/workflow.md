@@ -59,10 +59,11 @@ a number to state once it is known.
     or a quote that a shell would run. Read the NUL-delimited lists into variables, and pass each path as a quoted
     argument after `--`, with `:(top,literal)` on commands that take a pathspec.
 
-    **b. Dispatch the finder.** Read [comment-zealot.md](comment-zealot.md) and embed its charter verbatim in a
-    general-purpose subagent prompt, followed by the scope. Do not restate, soften, summarize, or frame its rules or its
-    exception list. If the finder cannot be dispatched, execute the charter yourself as one self-contained pass, then
-    audit that report in Step 3 as if a subagent had produced it.
+    **b. Dispatch the finder,** unless the conversation already holds its report; then go on to c. Read
+    [comment-zealot.md](comment-zealot.md) and embed its charter verbatim in a general-purpose subagent prompt, followed
+    by the scope. Do not restate, soften, summarize, or frame its rules or its exception list. If the finder cannot be
+    dispatched, execute the charter yourself as one self-contained pass, then audit that report in Step 3 as if a
+    subagent had produced it.
 
     **c. Record whether files changed.** Settle this once, from the finder's report and any facts the user supplied, and
     keep to it in every later step:
@@ -70,8 +71,9 @@ a number to state once it is known.
       tree now, also when you cannot check.
     - `proposed only`: the finder ran read-only and reports no write. Nothing needs restoring; say so once.
 
-3. **Audit the report.** Dispatch a fresh **read-only** Deep reviewer that is neither the finder nor the wrapper. The
-   finder would defend its flags and the wrapper would defend its scope.
+3. **Audit the report.** If the conversation already holds a reviewer's report on it, go on to the label table.
+   Otherwise dispatch a fresh **read-only** Deep reviewer that is neither the finder nor the wrapper. The finder would
+   defend its flags and the wrapper would defend its scope.
 
     **Reviewer input.** Put all six in the prompt:
     1. The finder's report.
@@ -128,16 +130,18 @@ a number to state once it is known.
     **Label table.** These five labels are the whole vocabulary, in the reviewer's output and in every table and summary
     of yours. When a report uses other words, assign the label from what it found:
 
-    | The reviewer found                                                                | Label                                |
-    | --------------------------------------------------------------------------------- | ------------------------------------ |
-    | the deletion is right, the flag is true, or a suppression was missed              | `accept`                             |
-    | the deletion, edit, or flag breaks a rule on the Reject list                      | `reject: <reason>`                   |
-    | a kept or skipped comment is justified, with evidence such as a license or a link | `keep verified: <evidence>`          |
-    | a kept or skipped comment may be justified, but the report gives no evidence      | `keep unverified: <what is missing>` |
-    | the claim behind a kept or skipped comment is false                               | `keep refuted`                       |
+    | The reviewer found                                                                                         | Label                                        |
+    | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+    | the deletion is right, or the flag is true                                                                 | `accept`                                     |
+    | a suppression hides a real defect or a correctness or safety rule, whether it was deleted, kept, or missed | `accept`, with `MUST KILL` in its own column |
+    | the deletion, edit, or flag breaks a rule on the Reject list                                               | `reject: <reason>`                           |
+    | a kept or skipped comment is justified, with evidence such as a license or a link                          | `keep verified: <evidence>`                  |
+    | a kept or skipped comment may be justified, but the report gives no evidence                               | `keep unverified: <what is missing>`         |
+    | the claim behind a kept or skipped comment is false                                                        | `keep refuted`                               |
 
-    A deletion that has no finding after the one re-ask is `reject: not judged by the reviewer`. Restore it and report
-    it open, with no finder rerun. The wrapper never overrides a rejection or a `keep verified` that carries evidence.
+    A deletion that the reviewer's report still does not mention after the one re-ask is
+    `reject: not judged by the reviewer`. Restore it and report it open, with no finder rerun. The wrapper never
+    overrides a rejection or a `keep verified` that carries evidence.
 
     If the reviewer cannot be dispatched, do the full audit yourself in the same turn, from the diff, the Reject list,
     the keep rule, and the exception list only. Ignore the finder's reasoning and leave no item pending.
@@ -147,10 +151,13 @@ a number to state once it is known.
       investigator. Give it each keep's file:line, the comment, and the missing evidence. It returns
       `verified: <evidence>` or `unverified` per keep, from the code, its history, and the dependency's documentation.
       If it cannot be dispatched, investigate in this session.
-    - **`keep refuted`, and any keep still unverified after that:** delete the comment.
-    - **Suppressions of a correctness or safety rule:** each one, found or missed by the finder, is a `MUST KILL` flag
-      in Step 4. It becomes an open item only after the user declines the fix, or when it is unfixable or out of scope.
-      `// prettier-ignore` and suppressions of faulty, pedantic, or style-only rules stay exempt.
+    - **`keep refuted`, and any keep still unverified after that:** delete the comment now, in this step. It is settled,
+      so it needs no confirmation and is never pending or open. In a `proposed only` run, list it with the proposed
+      deletions.
+    - **Suppressions of a correctness or safety rule:** each one, found or missed by the finder, is an accepted
+      `MUST KILL` flag, and its fix goes into the Step 4 batch. It becomes an open item only after the user declines the
+      fix, or when it is unfixable or out of scope. `// prettier-ignore` and suppressions of faulty, pedantic, or
+      style-only rules stay exempt.
     - **`reject`:** follow the next section.
 
     **A rejected item.** Do all four, in order:
@@ -172,9 +179,9 @@ a number to state once it is known.
     comply with no further warning. Skip Steps 4 and 5, write no flow log row, and reply with these four parts only:
     1. The literal line `Waived by the user: finder audit`.
     2. The status: **unaudited**, with no verdict, no verified keep, and no applied fix.
-    3. The restoration of every file the finder modified, in scope or not, one command per file from the restore table,
-       plus the snapshot cleanup. In a `proposed only` run, say instead that no file was modified.
-    4. The finder's report, verbatim.
+    3. The restoration of every file the finder's report names as modified, in scope or not, one command per file from
+       the restore table, plus the snapshot cleanup. In a `proposed only` run, say instead that no file was modified.
+    4. The finder's report, verbatim, copied from the conversation when it was supplied there.
 
 4. **Show the fixes and encodings, and ask once.** Accepted flags and accepted constraint comments call for code the
    user did not ask for. List in one batch:
@@ -232,6 +239,8 @@ a number to state once it is known.
 
     | Item (file:line, first words) | Verdict (one of the five labels, with its evidence or reason) | MUST KILL |
 
+    Review: <independent: the reviewers that reported | self-read (not independent): reason>
+    Keeps deleted: <file:line: refuted, or unverified after the investigator>
     Restored: <path>: <command from the restore table> (run | proposed)      <- one line per file
     Finder rerun: <files, the rejection it named, second verdicts>
     Fixes and encodings: <applied, or waiting for the confirmation>
