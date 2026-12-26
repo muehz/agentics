@@ -356,9 +356,11 @@ func booleanFlagWithValuesScan(words []argv.Word, positive, negative string, gra
 	return state
 }
 
-// helmDryRunScan reads helm's --dry-run before the first `--` under spec. A
-// bare --dry-run as the last word is true; one followed by a word that is not a
-// mode reads unknown, because that word may have been meant as the mode.
+// helmDryRunScan reads helm's --dry-run before the first `--` under spec.
+// Helm uses spf13/pflag NoOptDefVal, so only attached --dry-run=<mode> sets a
+// value: a bare --dry-run at end of line reads true, one followed by another
+// word reads unknown (requiring --hide-secret=true), and only --dry-run=false
+// reads false.
 func helmDryRunScan(words []argv.Word, spec argv.Spec) flagState {
 	return flagStateOf(spec.Scan(wordsBeforeDoubleDash(words)).Flag("--dry-run", ""))
 }

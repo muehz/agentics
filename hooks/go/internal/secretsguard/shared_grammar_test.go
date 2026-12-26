@@ -1,0 +1,103 @@
+package secretsguard
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestSharedGrammarSecretControlsThroughRun exercises the migrated kubectl and
+// helm rules end to end through run, pinning distinctive denial messages for
+// every negative case, attached-only helm --dry-run=false semantics, negative
+// help-probe forms, and the helm --mystery upgrade fallback branch.
+func TestSharedGrammarSecretControlsThroughRun(t *testing.T) {
+	const (
+		kubectlStructured = "structured Secret output"
+		kubectlUnknownRes = "kubectl secret read has an unknown resource or output mode"
+		kubectlConfigRaw  = "kubectl config view --raw prints credential material"
+		kubectlRawSecret  = "kubectl raw Secret API reads print credential material"
+		kubectlRawUnknown = "kubectl raw output has an unknown endpoint"
+		helmInstallDeny   = "helm install dry-run can print Kubernetes Secret data; add --hide-secret=true"
+		helmUpgradeDeny   = "helm upgrade dry-run can print Kubernetes Secret data; add --hide-secret=true"
+	)
+	for _, tc := range []struct {
+		command string
+		want    string
+		reason  string
+	}{
+		// kubectl ArityFlag, AttachedShort, and config view vs get --raw handling.
+		{`kubectl get -oyaml pods`, "pass", ""},
+		{`kubectl get -A pods -o yaml`, "pass", ""},
+		{`kubectl --insecure-skip-tls-verify get pods -o yaml`, "pass", ""},
+		{`kubectl config view --context --raw`, "pass", ""},
+		{`kubectl config view --raw --help`, "pass", ""},
+		{`kubectl get -oyaml secret/api`, "deny", kubectlStructured},
+		{`kubectl get -o=json pods`, "pass", ""},
+		{`kubectl get -A secret/api -o yaml`, "deny", kubectlStructured},
+		{`kubectl config view --minify --flatten`, "pass", ""},
+		{`kubectl config view --minify --raw`, "deny", kubectlConfigRaw},
+		{`kubectl config view --help --raw`, "pass", ""},
+		{`kubectl get --raw --help`, "deny", kubectlRawUnknown},
+		{`kubectl config view -- --raw /api/v1/secrets`, "deny", kubectlRawSecret},
+		{`kubectl get -- --raw /api/v1/secrets`, "deny", kubectlRawSecret},
+		{`kubectl get --unknown x pods -o name`, "pass", ""},
+		{`kubectl get --mystery synthetic pods -o name`, "pass", ""},
+
+		// Strict standalone --help probe checks and rejected help spellings.
+		{`kubectl get --unknown-flag secret/api -o yaml --help`, "deny", kubectlUnknownRes},
+		{`kubectl get --help --unknown-flag secret/api -o yaml`, "deny", kubectlUnknownRes},
+		{`kubectl get secret/api -o yaml --help --context`, "deny", kubectlStructured},
+		{`kubectl get secret/api -o yaml --help=false`, "deny", kubectlStructured},
+		{`kubectl get secret/api -o yaml -h=1`, "deny", kubectlStructured},
+
+		// helm leading-command dispatch and --hide-secret exemptions.
+		{`helm upgrade app ./chart --unknown-flag --dry-run=client --hide-secret`, "deny", helmUpgradeDeny},
+		{`helm install api chart --dry-run=client --hide-secret --install`, "deny", helmInstallDeny},
+		{`helm template install ./chart --dry-run`, "pass", ""},
+		{`helm --namespace upgrade list --dry-run`, "pass", ""},
+		{`helm --namespace install list --dry-run`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run=client --hide-secret`, "deny", helmInstallDeny},
+		{`helm --mystery install app ./chart --description --dry-run`, "deny", helmInstallDeny},
+		{`helm upgrade app ./chart --dry-run=client --hide-secret --content-cache`, "deny", helmUpgradeDeny},
+		{`helm upgrade --dry-run=client --hide-secret $REL ./chart --content-cache`, "deny", helmUpgradeDeny},
+		{`helm upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart`, "pass", ""},
+		{`helm upgrade app ./chart --dry-run=client --hide-secret --wait`, "pass", ""},
+		{`helm --mystery list --dry-run`, "pass", ""},
+		{`helm --mystery install app ./chart`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run`, "deny", helmInstallDeny},
+
+		// Attached-only --dry-run=false vs space-separated --dry-run false.
+		{`helm install --dry-run false ./chart`, "deny", helmInstallDeny},
+		{`helm upgrade --dry-run false ./chart`, "deny", helmUpgradeDeny},
+		{`helm install api chart --dry-run false`, "deny", helmInstallDeny},
+		{`helm upgrade app ./chart --dry-run false`, "deny", helmUpgradeDeny},
+		{`helm install api chart --dry-run=client --dry-run=false`, "deny", helmInstallDeny},
+		{`helm install api chart --dry-run=false`, "pass", ""},
+		{`helm upgrade app ./chart --dry-run=false`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run=false`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run false`, "deny", helmInstallDeny},
+
+		// helm --mystery upgrade fallback coverage.
+		{`helm --mystery upgrade app ./chart`, "pass", ""},
+		{`helm --mystery upgrade app ./chart --dry-run=false`, "pass", ""},
+		{`helm --mystery upgrade app ./chart --dry-run`, "deny", helmUpgradeDeny},
+		{`helm --mystery upgrade app ./chart --dry-run false`, "deny", helmUpgradeDeny},
+		{`helm --mystery upgrade app ./chart --dry-run=client --hide-secret`, "deny", helmUpgradeDeny},
+		{`helm --mystery upgrade app ./chart --description --dry-run`, "deny", helmUpgradeDeny},
+
+		// Non-migrated command family control.
+		{`aws ssm get-parameter --name /app/key`, "pass", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			payload := buildEvent(t, "Bash", map[string]any{
+				"command": tc.command, "value": map[string]any{"command": tc.command},
+			})
+			kind, message := run(t, payload, nil)
+			if kind != tc.want || (tc.reason != "" && !strings.Contains(message, tc.reason)) || (tc.want == "pass" && message != "") {
+				t.Fatalf("outcome = %s %q, want %s with reason %q", kind, message, tc.want, tc.reason)
+			}
+			if tc.want == "deny" && tc.reason == "" {
+				t.Fatal("negative test case must specify a distinctive denial reason")
+			}
+		})
+	}
+}

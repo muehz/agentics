@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -932,16 +933,20 @@ func TestGitShowObjectPathsPosture(t *testing.T) {
 
 // TestSecretsGrammarRows pins the six migrated kubectl and helm specs: they
 // build with FoldNames, ReadNonLiteral, and AttachedShort without panic, keep
-// their distinguishing option arities, read non-literal and attached short
-// options, and consume the next word according to arity in any letter case.
+// unique option names with no optional spellings, preserve key arities and
+// exact helm option rows, read non-literal and attached short options, and
+// consume the next word if and only if the row is ArityValue in any letter case.
 func TestSecretsGrammarRows(t *testing.T) {
+	helmSpecial := map[string]argv.Option{
+		"--dry-run":     {Name: "--dry-run", Arity: argv.ArityOptional},
+		"--hide-secret": {Name: "--hide-secret", Arity: argv.ArityFlag},
+	}
 	specs := []struct {
 		label       string
 		spec        argv.Spec
 		arities     map[string]argv.Arity
 		absent      []string
-		consume     []string
-		noConsume   []string
+		special     map[string]argv.Option
 		nonLiteral  string
 		attached    string
 		attachedKey string
@@ -955,8 +960,6 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--insecure-skip-tls-verify": argv.ArityFlag,
 			},
 			absent:     []string{"--raw", "--help", "-h"},
-			consume:    []string{"--context"},
-			noConsume:  []string{"--insecure-skip-tls-verify"},
 			nonLiteral: "--context",
 		},
 		{
@@ -969,8 +972,6 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--insecure-skip-tls-verify": argv.ArityFlag,
 			},
 			absent:      []string{"--help", "-h"},
-			consume:     []string{"--raw", "-o"},
-			noConsume:   []string{"-A", "--insecure-skip-tls-verify"},
 			nonLiteral:  "--raw",
 			attached:    "-oyaml",
 			attachedKey: "-o",
@@ -986,8 +987,6 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--flatten": argv.ArityFlag,
 			},
 			absent:     []string{"--help", "-h"},
-			consume:    []string{"--context"},
-			noConsume:  []string{"--raw", "--minify", "--flatten"},
 			nonLiteral: "--context",
 		},
 		{
@@ -999,8 +998,6 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--debug":         argv.ArityFlag,
 			},
 			absent:     []string{"--dry-run", "--hide-secret", "--help", "-h"},
-			consume:    []string{"--namespace", "--content-cache"},
-			noConsume:  []string{"--debug"},
 			nonLiteral: "--namespace",
 		},
 		{
@@ -1012,8 +1009,7 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--content-cache": argv.ArityValue,
 			},
 			absent:     []string{"--install", "-i", "--help", "-h"},
-			consume:    []string{"--dry-run", "--content-cache"},
-			noConsume:  []string{"--hide-secret"},
+			special:    helmSpecial,
 			nonLiteral: "--dry-run=client",
 		},
 		{
@@ -1027,13 +1023,48 @@ func TestSecretsGrammarRows(t *testing.T) {
 				"--content-cache": argv.ArityValue,
 			},
 			absent:     []string{"--help", "-h"},
-			consume:    []string{"--dry-run", "--content-cache"},
-			noConsume:  []string{"--hide-secret", "--install"},
+			special:    helmSpecial,
 			nonLiteral: "--dry-run=client",
 		},
 	}
 	for _, tc := range specs {
 		t.Run(tc.label, func(t *testing.T) {
+			rows := tc.spec.Options()
+			if len(rows) == 0 {
+				t.Fatal("Options() returned no rows")
+			}
+			seen := make(map[string]bool, len(rows))
+			for _, row := range rows {
+				if seen[row.Name] {
+					t.Errorf("duplicate option row %q", row.Name)
+				}
+				seen[row.Name] = true
+				if len(row.Spellings) != 0 {
+					t.Errorf("option %q has unexpected Spellings %v, want empty", row.Name, row.Spellings)
+				}
+				if want, ok := tc.special[row.Name]; ok && !reflect.DeepEqual(row, want) {
+					t.Errorf("option %q = %+v, want %+v", row.Name, row, want)
+				}
+				nextWords := []string{"client"}
+				if row.Name == "--dry-run" {
+					nextWords = []string{"client", "server", "true", "false", "yes"}
+				}
+				wantConsumed := row.Arity == argv.ArityValue
+				for _, spelling := range []string{row.Name, strings.ToUpper(row.Name)} {
+					for _, next := range nextWords {
+						scan := tc.spec.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: next, Literal: true}})
+						consumed := scan.Args[1].Role == argv.RoleValue
+						if consumed != wantConsumed {
+							t.Errorf("%s %s: consumed = %v, want %v (arity %v)", spelling, next, consumed, wantConsumed, row.Arity)
+						}
+					}
+				}
+			}
+			for name := range tc.special {
+				if !seen[name] {
+					t.Errorf("Options() lacks special row %q", name)
+				}
+			}
 			for name, want := range tc.arities {
 				got, ok := tc.spec.OptionArity(name)
 				if !ok || got != want {
@@ -1043,22 +1074,6 @@ func TestSecretsGrammarRows(t *testing.T) {
 			for _, name := range tc.absent {
 				if got, ok := tc.spec.OptionArity(name); ok {
 					t.Errorf("OptionArity(%q) = (%v, true), want absent", name, got)
-				}
-			}
-			for _, name := range tc.consume {
-				for _, spelling := range []string{name, strings.ToUpper(name)} {
-					scan := tc.spec.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: "client", Literal: true}})
-					if scan.Args[1].Role != argv.RoleValue {
-						t.Errorf("%s client: role = %v, want RoleValue", spelling, scan.Args[1].Role)
-					}
-				}
-			}
-			for _, name := range tc.noConsume {
-				for _, spelling := range []string{name, strings.ToUpper(name)} {
-					scan := tc.spec.Scan([]argv.Word{{Text: spelling, Literal: true}, {Text: "client", Literal: true}})
-					if scan.Args[1].Role == argv.RoleValue {
-						t.Errorf("%s client: unexpectedly consumed next word", spelling)
-					}
 				}
 			}
 			nl := tc.spec.Scan([]argv.Word{{Text: tc.nonLiteral, Literal: false}})

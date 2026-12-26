@@ -14,7 +14,7 @@ func TestSecretOutputOptionBoundariesThroughRun(t *testing.T) {
 		{`helm install api chart --dry-run client`, "deny", "helm"},
 		{`helm install api chart --dry-run server`, "deny", "helm"},
 		{`helm install api chart --dry-run true`, "deny", "helm"},
-		{`helm install api chart --dry-run false`, "pass", ""},
+		{`helm install api chart --dry-run false`, "deny", "helm"},
 		{`helm install api chart --dry-run`, "deny", "helm"},
 		{`helm install api chart --dry-run true --dry-run false`, "deny", "helm"},
 		{`helm install api chart`, "pass", ""},
@@ -242,8 +242,8 @@ func TestSharedGrammarSecretControls(t *testing.T) {
 		{`helm --mystery list --dry-run`, "pass", ""},
 		{`helm --mystery install app ./chart`, "pass", ""},
 		{`helm --mystery install app ./chart --dry-run`, "deny", ""},
-		{`helm --mystery install app ./chart --dry-run false`, "pass", ""},
-		{`helm install api chart --dry-run false`, "pass", ""},
+		{`helm --mystery install app ./chart --dry-run false`, "deny", "helm install dry-run can print Kubernetes Secret data; add --hide-secret=true"},
+		{`helm install api chart --dry-run false`, "deny", "helm install dry-run can print Kubernetes Secret data; add --hide-secret=true"},
 
 		// Non-migrated command family control.
 		{`aws ssm get-parameter --name /app/key`, "pass", ""},
