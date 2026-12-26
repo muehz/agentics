@@ -3,6 +3,7 @@ package shellwords
 import (
 	"bufio"
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -75,13 +76,25 @@ func TestSetAndShoptMatchRealBash(t *testing.T) {
 	exporting := 0
 	for i, r := range rows {
 		f, ok := flags[i]
-		if !ok || !strings.ContainsAny(f, "ak") {
+		exports := ok && strings.ContainsAny(f, "ak")
+		mentionsAliases := r.builtin == "shopt" && slices.Contains(strings.Fields(r.words), "expand_aliases")
+		if !exports && !mentionsAliases {
 			continue
 		}
-		exporting++
 		command := r.builtin + " " + r.words + "; bash /ws/ok.sh"
-		if got := firstScriptReason(parseScript(command, chainFiles())); !strings.HasPrefix(got, "script-predecessor-state") {
-			t.Errorf("%q leaves $- = %q in bash, got %q", command, f, got)
+		res := parseScript(command, chainFiles())
+		// The alias policy applies to every operand, even a query or unset.
+		// An exporting command must still independently block the following script.
+		if mentionsAliases && firstScriptReason(res) != "script-opaque:alias" {
+			t.Errorf("%q: expected alias refusal, got %q", command, firstScriptReason(res))
+		}
+		if exports {
+			exporting++
+			if !slices.ContainsFunc(res.Invocations, func(inv Invocation) bool {
+				return !inv.Inspectable && inv.Reason.Rule() == RulePredecessorState
+			}) {
+				t.Errorf("%q leaves $- = %q in bash, missing predecessor refusal (first refusal %q)", command, f, firstScriptReason(res))
+			}
 		}
 	}
 	if exporting == 0 {

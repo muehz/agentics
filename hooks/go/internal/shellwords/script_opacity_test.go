@@ -48,6 +48,30 @@ func TestDirectUnsupportedInterpreters(t *testing.T) {
 	}
 }
 
+func TestTypedBuiltinIdentity(t *testing.T) {
+	files := fakeReader{
+		"/ws/alias.exe":   {Header: ScriptHeader{BinaryMagic: true}},
+		"/ws/trap":        {Header: ScriptHeader{Shebang: "#!/usr/bin/env python3"}},
+		"/ws/builtin.exe": {Header: ScriptHeader{BinaryMagic: true}},
+	}
+	for _, tc := range []struct{ command, want string }{
+		{"./alias.exe x=y", ""},
+		{"./trap exit", ""},
+		{"./builtin.exe alias x=y", ""},
+		{"alias.exe x=y", ""},
+		{"TRAP exit", ""},
+		{"alias x=y", "script-opaque:alias"},
+		{"trap exit EXIT", "script-opaque:trap"},
+		{"builtin -- alias x=y", "script-opaque:alias"},
+		{"builtin builtin trap exit EXIT", "script-opaque:trap"},
+	} {
+		res := parseScript(tc.command, files)
+		if got := firstScriptReason(res); got != tc.want || len(res.Invocations) != 1 {
+			t.Errorf("%q: got %q in %d invocations, want %q in one", tc.command, got, len(res.Invocations), tc.want)
+		}
+	}
+}
+
 func TestTypedTempFileTrap(t *testing.T) {
 	const assign = "tmp=$(mktemp)\n"
 	const cleanup = `trap 'rm -f -- "$tmp"' EXIT`
