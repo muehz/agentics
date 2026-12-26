@@ -43,9 +43,8 @@ skills:
     grading-method: separate-provider-v1
   forge:
     last-evaluated: 2026-12-25
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 5811d09c7498de76a0e57db9b19230840058a2949fd52dc2e04e8d2d1480e7c7
-    grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-25
     eval-status: passing
