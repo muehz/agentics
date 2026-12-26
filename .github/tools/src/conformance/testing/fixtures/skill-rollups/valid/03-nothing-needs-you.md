@@ -1,16 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 1 accepted · 2 dismissed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 1 accepted · 2 dismissed</summary>
-<dl><dd>
+**Addressed findings** · 1 accepted · 2 dismissed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -19,9 +17,6 @@
 | [Unused import](https://example.invalid/r/3)<br><sub>`api/legacy.go:4`</sub> | Copilot Review | Informational | Dismissed (pre-existing untouched file) |
 
 <sub>3 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>

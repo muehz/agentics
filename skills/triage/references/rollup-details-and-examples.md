@@ -1,17 +1,17 @@
 # Rollup Details, Construction, and Examples
 
-Split from [rollup-template.md](rollup-template.md). Defines the Addressed findings drawer, source sections, the Base
+Split from [rollup-template.md](rollup-template.md). Defines the Addressed findings table, source sections, the Base
 sync block inside Run info, the body size budget, construction instructions, prior-row preservation, and rendered
 examples.
 
-## Addressed findings drawer
+## Addressed findings table
 
 Render **Addressed findings** whenever at least one finding across the run was `Fixed`, `Accepted`, or `Dismissed`
-(including triaged findings on `Push Blocked` or `Push Skipped` rows). Use `<details open>` when the table has `<= 10`
-finding rows, and `<details>` (collapsed) when it has more than `10` rows.
+(including triaged findings on `Push Blocked` or `Push Skipped` rows). It sits at the top level of the comment, always
+visible and left-aligned: never inside a `<details>` drawer or `<dl><dd>`, however many rows it has.
 
-Summary: `<strong>Addressed findings</strong> · {NON_ZERO_DISPOSITION_COUNTS}` (for example, `3 fixed`,
-`5 fixed · 1 accepted`, or `2 fixed (not pushed)` when fixes did not land).
+Heading line: `**Addressed findings** · {NON_ZERO_DISPOSITION_COUNTS}` (for example, `3 fixed`, `5 fixed · 1 accepted`,
+or `2 fixed (not pushed)` when fixes did not land).
 
 Table shape (`| Finding | Source | Severity | Outcome |`, with no blank lines inside the table):
 
@@ -169,11 +169,11 @@ touch sections this run generated fresh (never carried-forward sections):
 4. Verify every counted row balances (`Fixed + Accepted + Dismissed + Needs you == Found`). Route any unmapped
    disposition to `Needs you` and name its raw disposition value.
 5. Apply the Phase 5 SHA mapping to every commit reference.
-6. Build the `## agentics:triage summary` status banner from the table counts, pushed/current head SHA, and observed
-   validation summary: `> [!TIP]` when `{NEEDS} = 0`, otherwise `> [!IMPORTANT]` with one numbered item per decision.
-7. Build the Tier 2 drawers in order: **Addressed findings** (open if `<= 10` rows, collapsed above `10`, omitted if 0
-   addressed rows), **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details** (collapsed,
-   omitted if no threadless sections).
+6. Build the `## Triage Summary` status banner from the table counts, pushed/current head SHA, and observed validation
+   summary: `> [!TIP]` when `{NEEDS} = 0`, otherwise `> [!IMPORTANT]` with one numbered item per decision.
+7. Build the Tier 2 blocks in order: the **Addressed findings** table (always visible, omitted if 0 addressed rows),
+   **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details** (collapsed, omitted if no
+   threadless sections).
 8. Build the Tier 3 **Run info** drawer (`---`, `<h6><details>`): `base-sync` anchored block first, validation details,
    any unavailable/detection/source notes, earlier triage pass link (from Phase 6.4 step 1), supersedes notice (if a
    retired per-source comment by `{LOGIN}` exists), truncation note if applicable, and `- **Execution:** \`{RUN_ID}\``.
@@ -190,9 +190,10 @@ fresh command carries nothing.
 **Rule.** A follow-up rebuilds its own rollup from the body it holds. It updates only the rows in **Sources &amp;
 coverage**, the affected rows in **Addressed findings**, and any touched anchored sections in **Source details** for the
 sources it touched. It then recomputes `**Total**`, the status banner (its alert type, title counts, and numbered
-decisions), and drawer summary counts from the resulting rows. Untouched rows, untouched Addressed findings rows,
-untouched anchored sections, and the earlier-pass link carry forward byte for byte. A re-checked source with nothing new
-becomes `No new findings` (all `—` cells) with a prior-run summary note under **Run info** (for example,
+decisions), the Addressed findings heading counts, and drawer summary counts from the resulting rows. Untouched rows,
+untouched Addressed findings rows, untouched anchored sections, and the earlier-pass link carry forward byte for byte. A
+re-checked source with nothing new becomes `No new findings` (all `—` cells) with a prior-run summary note under **Run
+info** (for example,
 `Checkmarx One: no new findings on this run (prior run: 3 findings, 2 fixed, 1 dismissed as not applicable).`).
 
 > **Marker hygiene.** Multiple distinct markers coexist in a triage run:
@@ -215,16 +216,14 @@ These rendered rollups are what conformance checks. Copy their shape.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 3 fixed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 3 fixed</summary>
-<dl><dd>
+**Addressed findings** · 3 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -233,9 +232,6 @@ These rendered rollups are what conformance checks. Copy their shape.
 | [Add backoff boundary test](https://github.com/acme/payments-api/pull/230#discussion_r103)<br><sub>`src/token-refresh.test.ts:19`</sub> | Copilot Review | Minor | Fixed · `9c1d2e3f` |
 
 <sub>3 replies posted · threads are left for you to resolve</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
@@ -274,16 +270,14 @@ These rendered rollups are what conformance checks. Copy their shape.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790600000-24680 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 2 fixed
 >
 > <sub>Head `b4d08f15` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 2 fixed</summary>
-<dl><dd>
+**Addressed findings** · 2 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -291,9 +285,6 @@ These rendered rollups are what conformance checks. Copy their shape.
 | [Extract timeout constant](https://github.com/acme/payments-api/pull/230#discussion_r202)<br><sub>`src/token-refresh.ts:12`</sub> | Copilot Review | Minor | Fixed · `b4d08f15` |
 
 <sub>2 replies posted · threads are left for you to resolve</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
@@ -334,16 +325,14 @@ pushed SHA.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000100-23456 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 3 fixed
 >
 > <sub>Head `4c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 3 fixed</summary>
-<dl><dd>
+**Addressed findings** · 3 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -352,9 +341,6 @@ pushed SHA.
 | [Close response body](https://github.com/acme/payments-api/pull/230#discussion_r303)<br><sub>`client/http.go:71`</sub> | Bot Review (chatgpt-codex-connector[bot]) | Minor (P2) | Fixed · `4c1d2e3f` |
 
 <sub>3 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 2 completed</summary>
@@ -396,7 +382,7 @@ drawer, and an unavailable source recorded under Run info.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000200-34567 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **1 needs your decision (@jdoe)** · 6 fixed · 1 accepted
@@ -405,9 +391,7 @@ drawer, and an unavailable source recorded under Run info.
 >
 > <sub>Head `a1b2c3d4` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 6 fixed · 1 accepted</summary>
-<dl><dd>
+**Addressed findings** · 6 fixed · 1 accepted
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -420,9 +404,6 @@ drawer, and an unavailable source recorded under Run info.
 | [Format check](https://github.com/acme/payments-api/actions/runs/1/job/1) | Checks | Minor | Fixed · `a1b2c3d4` |
 
 <sub>6 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 partial · 1 unavailable</summary>
@@ -492,7 +473,7 @@ fixed privacy-preserving wording.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000250-11223 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **1 needs your decision (@jdoe)** · 2 fixed
@@ -501,9 +482,7 @@ fixed privacy-preserving wording.
 >
 > <sub>Head `7b2e1f30` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 2 fixed</summary>
-<dl><dd>
+**Addressed findings** · 2 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -511,9 +490,6 @@ fixed privacy-preserving wording.
 | [Add missing request timeout](https://github.com/acme/payments-api/pull/230#discussion_r502)<br><sub>`client/http.go:41`</sub> | Copilot Review | Important | Fixed · `7b2e1f30` |
 
 <sub>2 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 pending</summary>
@@ -555,7 +531,7 @@ drawers.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000300-45678 -->
 
-## agentics:triage summary
+## Triage Summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]

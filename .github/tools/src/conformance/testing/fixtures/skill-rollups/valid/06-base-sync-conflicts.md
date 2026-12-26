@@ -1,16 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!TIP]
 > **Nothing needs you** · 3 fixed
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 3 fixed</summary>
-<dl><dd>
+**Addressed findings** · 3 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
@@ -19,9 +17,6 @@
 | [Decision operand](https://example.invalid/r/3)<br><sub>`src/decide.ts:56`</sub> | Copilot Review | Minor | Fixed · `8f510784` |
 
 <sub>3 replies posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
