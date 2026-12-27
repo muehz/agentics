@@ -85,12 +85,12 @@ func runApprovalLog(t *testing.T, repo string, at time.Time, cells []string, rej
 	args := append([]string{"log", "decompose"}, cells...)
 	args = append(args, "--folder", folderX)
 	var out, err strings.Builder
-	getenv := func(key string) string {
-		if key == "FLOW_SESSION" {
-			return "s1"
-		}
-		return os.Getenv(key)
+	env := make(map[string]string)
+	for _, entry := range baseEnv("FLOW_SESSION=s1") {
+		key, value, _ := strings.Cut(entry, "=")
+		env[key] = value
 	}
+	getenv := func(key string) string { return env[key] }
 	code := Run(args, repo, getenv, func() time.Time { return at }, &out, &err)
 	want := 0
 	if reject != "" {
