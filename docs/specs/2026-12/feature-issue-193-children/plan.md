@@ -212,6 +212,10 @@ The index lists every direct task edge. A failed task blocks its transitive depe
   `.github/tools/src/evals/run/subject-view.test.ts`,
   `.github/tools/src/evals/run/workspace-smoke.test.ts`.
   Reason: identify each live entry point and affected fixture for the slice audit.
+- **2026-12-27, execute wave 8, task-8 files** — `4299e4f0` also changes `.github/tools/src/evals/cycle/digest.ts`. Reason: only the verified packet includes the linked guidance that the digest omits.
+- **2026-12-27, execute wave 8, task-8 files** — `cfc594e3` updates `.github/tools/src/evals/cli/verbs/run.ts` and `.github/tools/src/evals/cli/verbs/run.test.ts`. Reason: standalone runs must refuse missing named files before either launch path.
+
+- **2026-12-27, execute wave 8, task-8 files** — `14b1046d` also updates `.github/tools/src/evals/run/unsupplied-read-warnings.ts`. Reason: only the cycle stages the bundled fixtures it declares.
 
 ## Documentation impact
 
