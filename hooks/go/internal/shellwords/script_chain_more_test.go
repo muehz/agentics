@@ -334,6 +334,30 @@ func TestWriteHostSpellings(t *testing.T) {
 	}
 }
 
+func TestBSDWriteTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"tar -H -x -C /ws -f a", RuleWritesInspected},
+		{"tar -LxC /ws -f a", RuleWritesInspected},
+		{"tar HxfC a /ws", RuleWritesInspected},
+		{"tar -L -t -C /ws -f a", RuleNone},
+		{"tar -H pax -x -C /other -f a", RuleNone},
+		{"tar -L 100 -x -C /ws -f a", RuleWritesInspected},
+		{"install -S src /ws/t.sh", RuleWritesInspected},
+		{"install -pS archive/t.sh /ws", RuleWritesInspected},
+		{"install -S archive/t.sh other /ws", RuleWritesInspected},
+		{"install src /ws/t.sh -S .bak", RuleWritesInspected},
+		{"install -S .bak src /other", RuleNone},
+		{"install -S /ws/t.sh /other", RuleNone},
+	} {
+		files := fakeReader{"/ws/t.sh": {ID: "t", Text: tc.line + "\n"}}
+		res := parseScriptOn(pathshape.For("linux"), "bash /ws/t.sh", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
+	}
+}
+
 func TestFunctionDefinitionOpener(t *testing.T) {
 	for raw, want := range map[string]bool{"f": true, " name ": true, "function g": true, "echo hi": true,
 		"then": false, " do ": false, "if": false, "elif": false, "while": false, "until": false, "!": false, "for": false, "time": false,
