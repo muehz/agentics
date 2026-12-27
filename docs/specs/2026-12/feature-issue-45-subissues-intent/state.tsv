@@ -2,3 +2,9 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:08:29Z	-	intent	create	intent.md	ok	Users need dependable flow evidence across reviews and worktrees for issue 45	intent.md	intent record the challenge result
 2026-12-27T20:08:29Z	-	intent	challenge	intent.md	ok	The user required independent small-fix evidence and stricter reporting with preserved records and explained changes	intent.md	intent ask for approval
 2026-12-27T20:09:23Z	-	intent	approve	intent.md	ok	User approved the shared direction for issue 45 and seven children excluding issue 13	text=5ff3795b0fdf1e2a6c77316957a9ee77d8f01bd159fd9072bc632e51aff4fb87	spec define the solution
+2026-12-27T20:10:54Z	-	intent	bind	feat/issue-45-subissues-intent	ok	bound feat/issue-45-subissues-intent to this flow	none	spec define the solution
+2026-12-27T20:13:24Z	-	spec	create	spec.md	ok	Use exact fields, event times and guarded order confirmations	spec.md	spec review the draft
+2026-12-27T20:13:24Z	-	spec	challenge	spec.md	ok	scan clear: nothing to challenge	scan=clear	spec review the draft
+2026-12-27T20:14:44Z	-	spec	review	spec.md	failed	2 findings, 1 blocking; reviewed text=db33333277e4d38e2b10644797df7c5077a7edc1ccb0ed76c2026d3d5b115332	kind=spec dispatched=2026-12-27T20:13:24Z round=1 blocked=60 rev=1 by=independent	spec revise the spec
+2026-12-27T20:16:13Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=846f2382af4ea72ee867d6352a8cb43872a93b6beaee517c2012b3d82cebb8ee	kind=spec dispatched=2026-12-27T20:15:02Z round=2 blocked=61 rev=1 by=independent	spec ask for approval
+2026-12-27T20:40:16Z	-	spec	approve	spec.md	ok	User approved elevated CLI and confirmation contracts for planning	text=846f2382af4ea72ee867d6352a8cb43872a93b6beaee517c2012b3d82cebb8ee	decompose write the plan
