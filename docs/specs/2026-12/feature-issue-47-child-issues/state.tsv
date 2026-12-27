@@ -263,3 +263,7 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T00:12:03Z	-	execute	verify	group-S6	ok	All group reviews and outcome proof passed	commit=6792bc8fe47039fb40cc2b76b95834aa9c0ad561	execute continue after group-S6
 2026-12-27T00:12:58Z	-	execute	review	final	ok	CLEAR merged lanes and home branch integrate across provider routes, guards and manifest	kind=integration dispatched=2026-12-27T00:11:50Z round=1 blocked=0	execute verify final
 2026-12-27T00:12:59Z	-	execute	verify	final	ok	All six slices cleared integrated review and local outcome proof	commit=6792bc8fe47039fb40cc2b76b95834aa9c0ad561	gate branch pending user decision
+2026-12-27T00:39:15Z	-	gate	escape	task-12	failed	Bash oracle no longer asserts first refusal on non-alias export rows	found-by=gate severity=important review=quality word=Important	gate branch pending user decision
+2026-12-27T00:39:15Z	-	gate	escape	group-S5-shared	failed	ADR-0004 requires exhaustive role and shell switches with explicit defaults	found-by=gate severity=important review=quality word=Important	gate branch pending user decision
+2026-12-27T00:39:15Z	-	gate	branch	feat/issue-47-child-issues	pending	Spec 9 of 9 and controller audit clear, nine test-history and two standards findings await disposition	none	gate resolve findings before draft PR
+2026-12-27T00:39:15Z	-	gate	pause	feat/issue-47-child-issues	pending	Hold publication pending decisions on changes to prior test files, enum handling and Bash oracle coverage	none	gate resume branch review for draft PR
