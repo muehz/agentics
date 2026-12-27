@@ -175,6 +175,10 @@ CI qualification do not authorize a push.
 | Overlapping instrumentation counts a different path | High   | Compare ordinary decisions, seeded controls and counts on the combined revision. Investigate drift before freezing.       |
 | Hosted evidence is missing or expensive             | Medium | Retain failed runs, repeat matched pairs only with authorization and block qualification until the evidence is complete.  |
 
+## Standing orders
+
+1. Use a local integration branch only, with no push or PR, and proceed after local verification.
+
 ## Divergences
 
 ## Documentation impact

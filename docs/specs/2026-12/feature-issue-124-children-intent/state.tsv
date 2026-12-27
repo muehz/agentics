@@ -21,3 +21,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:17:39Z	-	execute	approve	plan.md	ok	elevated: trust boundaries, Deep tasks and multiple file groups; user approved corrected plan and requested auto execution	text=f6b234d7c29eb56c9a27f92204616304b9392888aa99f20cd4c220bac5c077df	execute run the plan
 2026-12-27T21:17:53Z	-	execute	enter	run	ok	auto chosen by user for the six-slice plan	mode=auto branch=feat/issue-124-children-intent	execute prepare parallel lanes
 2026-12-27T21:17:53Z	-	execute	pause	run	pending	Home awaits user-launched lanes S1 through S4, S5 and S6 require merged dependencies	none	execute reconcile merged lanes
+2026-12-27T21:27:00Z	-	execute	bind	local/124-integration	ok	bound local/124-integration to this flow	none	execute reconcile merged lanes
+2026-12-27T21:27:18Z	-	execute	order	1	ok	User selected local integration and local verification only for dependency release	entry=01563bf7ed1f91ae684e9e08239b50ff0ef83971752a85ec5b4f9a6f3cfd146b	execute monitor four lanes
+2026-12-27T21:27:19Z	-	execute	enter	run	ok	Monitor S1 through S4 and release S5 and S6 from locally verified dependencies	mode=auto branch=local/124-integration	execute monitor four lanes
