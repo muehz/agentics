@@ -1,4 +1,13 @@
 import { lstatSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { caseSessions } from "../bank/sessions.ts";
+import { servedScenarioTurns } from "../bank/served.ts";
+import { parseSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import {
+  describeUnsuppliedRead,
+  unsuppliedReads,
+} from "../bank/unsupplied-reads.ts";
+import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { trimSpace } from "../encoding/text.ts";
 import { fromNodeError, isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
@@ -10,7 +19,19 @@ import {
 } from "../provider/executable.ts";
 import { isProviderLane, validateEffort } from "../provider/types.ts";
 import { checkBank } from "../rules/banks.ts";
-import { defaultScenarios, type Config, type Provider } from "./config.ts";
+import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
+import { checkArtifactGuidance } from "./artifacts.ts";
+import {
+  cycleScenarios,
+  defaultScenarios,
+  packetDir,
+  subject,
+  type ArtifactScenario,
+  type Config,
+  type ConfigurationRecord,
+  type DigestSnapshot,
+  type Provider,
+} from "./config.ts";
 
 /** Reports a source selection or export refusal; the message is the whole refusal. */
 export class PreflightError extends Error {
@@ -164,6 +185,62 @@ export function preflight(
     });
   }
   return { config, runners };
+}
+
+/**
+ * All configurations share the bank and subject input. Check the selected
+ * cases before any lane starts, then compare each packet's own guidance.
+ */
+export async function preflightSubjectFiles(
+  config: Config,
+  configurations: readonly ConfigurationRecord[],
+  snapshot: DigestSnapshot,
+  artifacts: ReadonlyMap<string, ArtifactScenario>,
+): Promise<void> {
+  const { bank } = subject(config);
+  const bytes = snapshot.files.get(bank)!;
+  const text = decodeByteString(bytes);
+  const declared = snapshot.files.get(subjectInputPath(bank));
+  const input = declared && parseSubjectInput(decodeByteString(declared));
+  for (const scenario of cycleScenarios(config)) {
+    const inputs = artifacts.get(scenario)?.inputs;
+    if (input && !bankWorkspaceDeclaration(bytes, scenario)) {
+      const parsed = servedScenarioTurns(text, scenario, input);
+      const missing = unsuppliedReads(
+        text,
+        scenario,
+        input,
+        new Set(inputs?.keys()),
+      );
+      if (missing.length)
+        throw new PreflightError(
+          missing
+            .map((read) => describeUnsuppliedRead(scenario, read))
+            .join("\n"),
+        );
+      if (inputs && parsed) {
+        const turns = caseSessions(parsed).flatMap(
+          (session) => session.files ?? [],
+        );
+        for (const files of turns)
+          for (const [name, content] of files) {
+            const fixture = inputs.get(name);
+            if (
+              fixture &&
+              Buffer.compare(fixture, encodeByteString(content)) !== 0
+            )
+              throw new PreflightError(
+                `${scenario}: artifact source ${name} conflicts with a supplied file`,
+              );
+          }
+      }
+    }
+    if (!inputs) continue;
+    for (const configuration of configurations) {
+      const output = join(config.outputDir, configuration.root);
+      await checkArtifactGuidance(packetDir(output, scenario), inputs);
+    }
+  }
 }
 
 /** Requires an absent or empty directory that is not a symbolic link. */
