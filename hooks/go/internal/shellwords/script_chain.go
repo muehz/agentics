@@ -1229,6 +1229,10 @@ func copyDestinations(exe string, args []Word) (files, bulk []Word) {
 		dest, sources = operands[len(operands)-1], operands[:len(operands)-1]
 	} else {
 		copy := argv.ReadCopyDest(exe, args)
+		if copy.Unknown {
+			// An unread option may itself supply a target directory.
+			return nil, []Word{dotWord}
+		}
 		if !copy.HasDestination {
 			return nil, nil
 		}

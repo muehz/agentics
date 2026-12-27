@@ -420,7 +420,7 @@ var tarSpec = NewSpec(combineOptions(
 		"-b", "--blocking-factor", "-g", "--listed-incremental", "-V", "--label",
 		"-K", "--starting-file", "-L", "--tape-length", "-N", "--newer",
 		"--after-date", "--newer-mtime", "-H", "--format", "-F", "--info-script",
-		"--exclude", "--exclude-caches", "--exclude-caches-all", "--exclude-caches-under",
+		"--exclude",
 		"--exclude-tag", "--exclude-tag-all", "--exclude-tag-under",
 		"--strip-components", "--transform", "--xform", "--owner", "--group",
 		"--mode", "--mtime", "--suffix", "--checkpoint", "--checkpoint-action",
@@ -431,6 +431,7 @@ var tarSpec = NewSpec(combineOptions(
 	shortFlagOptions("xctruAdvzjJapkhmOPSwolBDiMnRUWZGEq?"),
 	flagOptions(
 		"--extract", "--get", "--create", "--list", "--append", "--update",
+		"--exclude-caches", "--exclude-caches-all", "--exclude-caches-under",
 		"--concatenate", "--catenate", "--diff", "--compare", "--delete",
 		"--verbose", "--gzip", "--gunzip", "--ungzip", "--bzip2", "--xz",
 		"--zstd", "--auto-compress", "--no-auto-compress",

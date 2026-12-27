@@ -73,6 +73,13 @@ func (p *parser) markTypedOpacity(command string) {
 
 var cleanupTrap = regexp.MustCompile(`^trap 'rm -f -- "\$([A-Za-z_]\w*)"' EXIT$`)
 
+// Argument validation can precede cleanup in a typed command. Admit only a
+// complete initial guard and optional closed array-building loop. Neither can
+// make the next line conditional. Keep the original text for write tracking.
+var cleanupPrologue = regexp.MustCompile(`^\[ "\$#" -(?:eq|ge) [0-9]+ \] && \[ -n "\$1" \] \|\| exit [0-9]+\n` +
+	`(?:\w+=\$1\nshift\n\w+=\(\)\nfor \w+ in "\$@"; do\n` +
+	`[ \t]*\[ -n "\$\w+" \] \|\| exit [0-9]+\n[ \t]*\w+\+=\("[():,\w-]*\$\w+"\)\ndone\n)?`)
+
 // tempFileCleanup admits only a top-level trap for the single bare assignment
 // NAME=$(mktemp), with an optional exit on failure. The raw spelling preserves
 // the two levels of quoting needed to expand the path once, at exit.
@@ -104,13 +111,38 @@ func (p *parser) tempFileCleanup(command string, index int) bool {
 	// Quoted bodies can neither assign the variable nor prove the assignment's
 	// spelling. Unquoted bodies still expand parameters when the shell reads them.
 	view := QuotedHeredocView(command)
-	if !view.Complete || !view.Reliable || p.writtenNames(0, view.Text)[name] {
+	if !view.Complete || !view.Reliable || p.indirectBuiltinWrite() {
 		return false
 	}
-	for line := range strings.SplitSeq(view.Text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == assignment || line == assignment+" || exit 1" || line == assignment+"; "+raw {
-			return true
+	prologue := cleanupPrologue.FindString(view.Text)
+	facts := p.gatherOperandFacts(0, view.Text[len(prologue):])
+	return !facts.written[name] && (facts.flatTop(assignment) || facts.flatTop(assignment+" || exit 1") || facts.flatTop(assignment+"; "+raw))
+}
+
+// A computed destination can name the cleanup variable even when its spelling
+// is absent from writtenNames. A literal printf format ends option parsing.
+func (p *parser) indirectBuiltinWrite() bool {
+	for _, inv := range p.result.Invocations {
+		words := stripBuiltin(inv.Words)
+		if len(words) < 2 || !nameWriters[words[0].Text] {
+			continue
+		}
+		args := words[1:]
+		switch words[0].Text {
+		case "printf":
+			if args[0].Literal && args[0].Text != "-v" {
+				continue
+			}
+			if len(args) > 2 {
+				args = args[:2]
+			}
+		case "for", "select":
+			args = args[:1]
+		}
+		for _, arg := range args {
+			if !arg.Literal {
+				return true
+			}
 		}
 	}
 	return false

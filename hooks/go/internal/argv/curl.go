@@ -62,7 +62,7 @@ var curlOptionRows = combineOptions(
 		"--location-trusted", "--proxytunnel", "--ssl", "--ssl-reqd",
 		"--tlsv1", "--tlsv1.2", "--tlsv1.3", "--no-keepalive", "--tcp-nodelay",
 		"--tr-encoding", "--xattr", "--show-headers", "--styled-output",
-		"--no-styled-output", "--version",
+		"--no-styled-output", "--version", "--next",
 	),
 )
 
@@ -86,7 +86,7 @@ type CurlWrites struct {
 }
 
 // ReadCurlWrites parses curl arguments and returns the write targets,
-// output-directory state, and any unnamed or unreadable write indicators.
+// final operation's output-directory state, and any unnamed or unreadable write indicators.
 func ReadCurlWrites(args []Word) CurlWrites {
 	var out CurlWrites
 	scan := curlSpec.Scan(args)
@@ -94,20 +94,18 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		out.Unknown = true
 	}
 	end := scan.End()
+	var op curlOperation
+	next := func() {
+		op.finish(&out)
+		op = curlOperation{}
+		out.OutputDir, out.HasOutputDir, out.DynamicOutputDir = Word{}, false, false
+	}
 
-	var (
-		outputTargets    []Word
-		secondaryFiles   []Word
-		urls             []Word
-		remoteName       bool
-		remoteNameAll    bool
-		remoteHeaderName bool
-		hasConfig        bool
-	)
+	var secondaryFiles []Word
 
 	for _, arg := range scan.Args {
 		if arg.Role == RoleOperand {
-			urls = append(urls, arg.Word)
+			op.urls = append(op.urls, arg.Word)
 			continue
 		}
 		if end >= 0 && arg.At >= end {
@@ -115,15 +113,18 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		}
 		if arg.Role == RoleUnknown {
 			out.Unknown = true
+		}
+		if arg.Role == RoleUnknown || arg.Role == RoleOption {
 			for k := 0; k+1 < len(arg.Letters); k++ {
 				switch arg.Letters[k] {
 				case 'O':
-					remoteName = true
+					op.remoteName = true
 				case 'J':
-					remoteHeaderName = true
+					op.remoteHeaderName = true
+				case ':':
+					next()
 				}
 			}
-			continue
 		}
 		if arg.Role != RoleOption {
 			continue
@@ -135,37 +136,33 @@ func ReadCurlWrites(args []Word) CurlWrites {
 			out.Unknown = true
 			continue
 		}
-		for k := 0; k+1 < len(arg.Letters); k++ {
-			switch arg.Letters[k] {
-			case 'O':
-				remoteName = true
-			case 'J':
-				remoteHeaderName = true
-			}
-		}
 		switch arg.Name {
+		case "-:", "--next":
+			next()
 		case "-h", "--help":
 			if arg.HasValue && strings.HasPrefix(arg.Value.Text, "-") {
 				out.Unknown = true
 			}
 		case "-o", "--output":
 			if arg.HasValue && !(arg.Value.Literal && arg.Value.Text == "-") {
-				outputTargets = append(outputTargets, arg.Value)
+				op.outputTargets = append(op.outputTargets, arg.Value)
 			}
 		case "-O", "--remote-name":
-			remoteName = true
+			op.remoteName = true
 		case "--remote-name-all":
-			remoteNameAll = true
+			op.remoteNameAll = true
 		case "--no-remote-name":
-			remoteName = false
+			op.remoteName = false
 		case "--no-remote-name-all":
-			remoteNameAll = false
+			op.remoteNameAll = false
 		case "-J", "--remote-header-name":
-			remoteHeaderName = true
+			op.remoteHeaderName = true
 		case "--no-remote-header-name":
-			remoteHeaderName = false
+			op.remoteHeaderName = false
 		case "-K", "--config":
-			hasConfig = true
+			// Configs may specify secondary writes outside --output-dir.
+			out.UnnamedWrite = true
+			out.Dirs = appendUniqueWord(out.Dirs, Word{Text: ".", Literal: true})
 		case "--output-dir":
 			out.HasOutputDir = true
 			if scan.MissingValue(arg) || !arg.Value.Literal {
@@ -181,7 +178,7 @@ func ReadCurlWrites(args []Word) CurlWrites {
 			}
 		case "--url":
 			if arg.HasValue {
-				urls = append(urls, arg.Value)
+				op.urls = append(op.urls, arg.Value)
 			}
 		case "-D", "--dump-header", "-c", "--cookie-jar", "--trace", "--trace-ascii", "--stderr":
 			if arg.HasValue && !(arg.Value.Literal && arg.Value.Text == "-") {
@@ -194,6 +191,17 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		}
 	}
 
+	op.finish(&out)
+	out.Files = append(out.Files, secondaryFiles...)
+	return out
+}
+
+type curlOperation struct {
+	outputTargets, urls                         []Word
+	remoteName, remoteNameAll, remoteHeaderName bool
+}
+
+func (op curlOperation) finish(out *CurlWrites) {
 	literalOutputDir := out.HasOutputDir && !out.DynamicOutputDir && out.OutputDir.Literal && out.OutputDir.Text != ""
 	dirForUnnamed := func() Word {
 		if literalOutputDir {
@@ -202,7 +210,7 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		return Word{Text: ".", Literal: true}
 	}
 
-	for _, target := range outputTargets {
+	for _, target := range op.outputTargets {
 		if !target.Literal {
 			out.Files = append(out.Files, target)
 			if literalOutputDir {
@@ -219,8 +227,8 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		}
 	}
 
-	if remoteName || remoteNameAll {
-		for _, u := range urls {
+	if op.remoteName || op.remoteNameAll {
+		for _, u := range op.urls {
 			base, ok := curlURLBasename(u)
 			if !ok {
 				out.UnnamedWrite = true
@@ -235,13 +243,10 @@ func ReadCurlWrites(args []Word) CurlWrites {
 		}
 	}
 
-	if remoteHeaderName || hasConfig {
+	if op.remoteHeaderName {
 		out.UnnamedWrite = true
 		out.Dirs = appendUniqueWord(out.Dirs, dirForUnnamed())
 	}
-
-	out.Files = append(out.Files, secondaryFiles...)
-	return out
 }
 
 func curlURLBasename(w Word) (string, bool) {
