@@ -1,14 +1,18 @@
 /** Retained control discovery and private campaign gap reporting. */
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { terminalLiteral } from "../encoding/text.ts";
+import { digest } from "../evidence/validate.ts";
 import { message } from "../platform/error-message.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
-import { MaxNormalizedScorecardBytes } from "../results/kind.ts";
+import { parseStoredScorecard } from "../results/scorecard-parse.ts";
+import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { ScorecardAssertion } from "../results/scorecard.ts";
 import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
 import { portablePath } from "../storage/paths.ts";
-import { openRoot } from "../storage/root.ts";
+import { openRoot, type Root } from "../storage/root.ts";
 
 interface ControlAssertion extends Pick<
   ScorecardAssertion,
@@ -151,6 +155,7 @@ interface Campaign {
   targetRevision: string;
   skills: string[];
   criteria: string[];
+  evidence?: { criterion: string; ref: string; path: string }[];
   mappings: { original: string; current: string }[];
   runs: string[];
   corrections: { original: string; replacement: string }[];
@@ -167,6 +172,7 @@ function isCampaign(value: unknown): value is Campaign {
     targetRevision,
     skills,
     criteria,
+    evidence,
     mappings,
     runs,
     corrections,
@@ -180,6 +186,14 @@ function isCampaign(value: unknown): value is Campaign {
     pinnedSkills.every((skill) => skills.includes(skill)) &&
     Array.isArray(criteria) &&
     criteria.every(reference) &&
+    (evidence === undefined ||
+      (Array.isArray(evidence) &&
+        evidence.every(
+          (link) =>
+            reference(link?.criterion) &&
+            reference(link?.ref) &&
+            reference(link?.path),
+        ))) &&
     Array.isArray(mappings) &&
     mappings.every(
       (link) => reference(link?.original) && reference(link?.current),
@@ -195,11 +209,13 @@ function isCampaign(value: unknown): value is Campaign {
 
 function parseCampaign(raw: Buffer): Campaign {
   try {
+    if (rejectDuplicateProperties(raw) !== null) throw new CampaignInputError();
     const data: unknown = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(raw),
     );
     if (isCampaign(data)) {
       for (const path of data.runs) portablePath(path);
+      for (const link of data.evidence ?? []) portablePath(link.path);
       return data;
     }
   } catch {
@@ -208,10 +224,432 @@ function parseCampaign(raw: Buffer): Campaign {
   throw new CampaignInputError();
 }
 
-/** Returns null for an ordinary run. Controls alone cannot verify a cycle or attribute a change. */
+type Disposition = "contradicted" | "missing" | "verified";
+interface CheckResult {
+  ref: string;
+  sourceRevision: string;
+  check: string;
+  case?: RecordData;
+  receipt?: "confirmed";
+  prerequisiteMet?: true;
+  outcome?: string;
+  classification?: string;
+  disposition: Disposition;
+}
+interface CriterionResult {
+  criterion: string;
+  disposition: Disposition;
+  evidence: CheckResult[];
+}
+
+type RecordData = Record<string, unknown>;
+function record(value: unknown): value is RecordData {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function retained(
+  root: Root,
+  path: string,
+  expectedDigest?: string,
+): Promise<unknown> {
+  try {
+    const raw = await readInputBounded(root, path, MaxEvidenceBytes);
+    if (expectedDigest && digest(raw) !== expectedDigest) return;
+    if (rejectDuplicateProperties(raw) !== null) return;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+  } catch {
+    // A private reference can outlive the file. Keep its gap without exposing diagnostics.
+    return;
+  }
+}
+
+interface EvidenceIdentity extends RecordData {
+  criterion: string;
+  ref: string;
+  sourceRevision: string;
+  check: string;
+  case?: RecordData;
+}
+
+interface Obligation extends EvidenceIdentity {
+  outcome: string;
+  classification: string;
+}
+
+function hasIdentity(value: unknown): value is EvidenceIdentity {
+  return (
+    record(value) &&
+    reference(value.criterion) &&
+    reference(value.ref) &&
+    reference(value.sourceRevision) &&
+    reference(value.check) &&
+    (value.case === undefined || record(value.case))
+  );
+}
+
+function obligation(value: unknown): value is Obligation {
+  return (
+    hasIdentity(value) &&
+    reference(value.outcome) &&
+    reference(value.classification)
+  );
+}
+
+function sha256(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function positiveInteger(value: unknown): boolean {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+// Equality cannot distinguish two incomplete records missing the same field.
+function completeCase(value: RecordData): value is RecordData & {
+  lane: string;
+  scenario: string;
+  scorecard: string;
+  scorecardDigest: string;
+} {
+  return (
+    (value.bankKind === "canonical" || value.bankKind === "workspace") &&
+    reference(value.bankPath) &&
+    positiveInteger(value.bankVersion) &&
+    sha256(value.inputDigest) &&
+    reference(value.skill) &&
+    pinnedSkills.includes(value.skill) &&
+    reference(value.scenario) &&
+    reference(value.caseId) &&
+    positiveInteger(value.turn) &&
+    reference(value.assertionId) &&
+    reference(value.configuration) &&
+    reference(value.lane) &&
+    reference(value.run) &&
+    reference(value.attempt) &&
+    sha256(value.servedDigest) &&
+    reference(value.prerequisite) &&
+    reference(value.scorecard) &&
+    sha256(value.scorecardDigest)
+  );
+}
+
+function observedCheck({
+  observation,
+  kind,
+  check,
+}: EvidenceIdentity): string | undefined {
+  if (!record(observation)) return;
+  switch (kind) {
+    case "test":
+      if (
+        observation.test !== check ||
+        !Number.isSafeInteger(observation.exitCode)
+      )
+        return;
+      return observation.exitCode === 0 ? "pass" : "fail";
+    case "decision":
+      if (observation.decision === check && reference(observation.value))
+        return observation.value;
+      return;
+    case "measurement":
+      if (
+        observation.measurement === check &&
+        Number.isFinite(observation.value)
+      )
+        return String(observation.value);
+      return;
+  }
+}
+
+async function observedGrade(
+  root: Root,
+  campaign: Campaign,
+  actual: EvidenceIdentity,
+  expected: Obligation,
+  identity: RecordData,
+): Promise<string | undefined> {
+  if (
+    !completeCase(identity) ||
+    !record(actual.receipt) ||
+    actual.receipt.status !== "confirmed" ||
+    actual.receipt.digest !== identity.servedDigest ||
+    !record(actual.prerequisite) ||
+    actual.prerequisite.id !== identity.prerequisite ||
+    actual.prerequisite.met !== true
+  )
+    return;
+  if (expected.expired === true) {
+    const grade = actual.grade;
+    if (
+      !record(grade) ||
+      grade.id !== identity.assertionId ||
+      typeof grade.passed !== "boolean" ||
+      grade.invalid !== undefined
+    )
+      return;
+    return grade.passed ? "pass" : "fail";
+  }
+  if (campaign.runs.filter((path) => path === identity.scorecard).length !== 1)
+    return;
+  // The run's independently captured binding ties the grade bytes to the
+  // bank and attempt that actually received this turn.
+  const pin = expected.origin;
+  if (!record(pin) || !reference(pin.path) || !sha256(pin.digest)) return;
+  const origin = await retained(root, pin.path, pin.digest);
+  if (
+    !record(origin) ||
+    origin.sourceRevision !== expected.sourceRevision ||
+    !isDeepStrictEqual(origin.case, identity) ||
+    !isDeepStrictEqual(origin.receipt, actual.receipt) ||
+    !isDeepStrictEqual(origin.prerequisite, actual.prerequisite)
+  )
+    return;
+  try {
+    const raw = await readInputBounded(
+      root,
+      identity.scorecard,
+      MaxNormalizedScorecardBytes,
+    );
+    if (digest(raw) !== identity.scorecardDigest) return;
+    const card = parseStoredScorecard(
+      raw,
+      identity.lane,
+      identity.scenario,
+      `skills/${identity.skill}/SKILL.md`,
+      AssetKind.Skill,
+    );
+    if (card.configuration !== identity.configuration) return;
+    const grades = card.assertions.filter(
+      (item) => item.id === identity.assertionId,
+    );
+    const grade = grades[0];
+    if (grades.length !== 1 || !grade || grade.invalid !== undefined) return;
+    return grade.passed ? "pass" : "fail";
+  } catch {
+    // Inaccessible or malformed retained grades cannot establish a result.
+    return;
+  }
+}
+
+async function checkEvidence(
+  root: Root,
+  campaign: Campaign,
+  expected: Obligation,
+): Promise<CheckResult> {
+  const { criterion, ref, sourceRevision, check } = expected;
+  const missing: CheckResult = {
+    ref,
+    sourceRevision,
+    check,
+    disposition: "missing",
+  };
+  if (!/^[0-9a-f]{40}$/.test(sourceRevision)) return missing;
+  // Only the independent inventory can designate an expired run and pin the
+  // retained observation. The digest does not replace any of the checks below.
+  const expired = expected.expired === true;
+  const pin = sha256(expected.retainedDigest)
+    ? expected.retainedDigest
+    : undefined;
+  if (expired && !pin) return missing;
+  const links =
+    campaign.evidence?.filter(
+      (link) => link.criterion === criterion && link.ref === ref,
+    ) ?? [];
+  for (const link of links) {
+    const actual = await retained(root, link.path, pin);
+    if (
+      !hasIdentity(actual) ||
+      actual.ref !== ref ||
+      actual.criterion !== criterion ||
+      actual.sourceRevision !== sourceRevision ||
+      actual.check !== check ||
+      actual.kind !== expected.kind ||
+      !isDeepStrictEqual(actual.case, expected.case)
+    )
+      continue;
+    const outcome = expected.case
+      ? await observedGrade(root, campaign, actual, expected, expected.case)
+      : observedCheck(actual);
+    if (outcome === undefined) continue;
+    const classification = reference(actual.classification)
+      ? actual.classification
+      : undefined;
+    const observed = {
+      ref,
+      sourceRevision,
+      check,
+      outcome,
+      classification,
+      ...(expected.case && {
+        case: expected.case,
+        receipt: "confirmed" as const,
+        prerequisiteMet: true as const,
+      }),
+    };
+    // A failed assertion can be exactly the result the check must establish.
+    if (
+      outcome !== expected.outcome ||
+      (reference(actual.outcome) && actual.outcome !== outcome) ||
+      (classification !== undefined &&
+        classification !== expected.classification)
+    )
+      return { ...observed, disposition: "contradicted" };
+    if (
+      reference(actual.outcome) &&
+      classification !== undefined &&
+      links.length === 1 &&
+      campaign.criteria.filter((id) => id === criterion).length === 1
+    )
+      return { ...observed, disposition: "verified" };
+  }
+  return missing;
+}
+
+function disposition(
+  evidence: CheckResult[],
+  incomplete: boolean,
+): Disposition {
+  if (evidence.some((check) => check.disposition === "contradicted"))
+    return "contradicted";
+  if (
+    incomplete ||
+    !evidence.length ||
+    evidence.some((check) => check.disposition === "missing")
+  )
+    return "missing";
+  return "verified";
+}
+
+// A single card can contain several assertions and turns. Its bank, lane,
+// run and attempt must agree even when a copy is filed under a new name.
+function cardSource(item: RecordData) {
+  return [
+    item.bankKind,
+    item.bankPath,
+    item.bankVersion,
+    item.inputDigest,
+    item.skill,
+    item.scenario,
+    item.configuration,
+    item.lane,
+    item.run,
+    item.attempt,
+  ];
+}
+
+function turnKey(item: RecordData) {
+  return [...cardSource(item), item.caseId, item.turn];
+}
+
+function caseKey(item: RecordData) {
+  return [...turnKey(item), item.assertionId];
+}
+
+// Each key identifies a fact that must have one value across all criteria.
+// The reverse assertion lookup prevents assigning a grade to a different turn.
+function bindings(row: Obligation, item: RecordData) {
+  const source = [row.sourceRevision, ...cardSource(item)];
+  return [
+    [["path", item.scorecard], item.scorecardDigest],
+    [["card", item.scorecardDigest], source],
+    [
+      ["turn", ...turnKey(item)],
+      [row.sourceRevision, item.servedDigest],
+    ],
+    [["grade", item.scorecardDigest, item.assertionId], caseKey(item)],
+    [
+      ["case", ...caseKey(item)],
+      [item.scorecardDigest, item.prerequisite],
+    ],
+  ].map(
+    ([key, value]) => [JSON.stringify(key), JSON.stringify(value)] as const,
+  );
+}
+
+/**
+ * The auditor supplies this pair from an independently frozen inventory.
+ * The digest covers the exact inventory.json array, including each live
+ * grade's origin path and digest or an expired check's retainedDigest.
+ * Capture each origin from run records before collecting submissions. It
+ * records sourceRevision, full case identity (including the card digest),
+ * receipt and prerequisite. Never derive the pin from submitted files.
+ * Individual checks may refer to historical source revisions.
+ */
+export interface FrozenInventory {
+  readonly targetRevision: string;
+  readonly digest: string;
+}
+
+async function coverageFor(
+  root: Root,
+  campaign: Campaign,
+  frozen?: FrozenInventory,
+): Promise<CriterionResult[]> {
+  const expected =
+    frozen?.targetRevision === campaign.targetRevision && sha256(frozen.digest)
+      ? await retained(root, "inventory.json", frozen.digest)
+      : undefined;
+  const groups = new Map<string, unknown[]>();
+  const sources = new Map<string, string | null>();
+  for (const row of Array.isArray(expected) ? expected : []) {
+    if (!record(row) || !reference(row.criterion)) continue;
+    const checks = groups.get(row.criterion) ?? [];
+    checks.push(row);
+    groups.set(row.criterion, checks);
+    if (obligation(row) && row.case) {
+      for (const [key, value] of bindings(row, row.case)) {
+        sources.set(
+          key,
+          sources.has(key) && sources.get(key) !== value ? null : value,
+        );
+      }
+    }
+  }
+  for (const id of campaign.criteria) if (!groups.has(id)) groups.set(id, []);
+  const results: CriterionResult[] = [];
+  for (const [criterion, rows] of groups) {
+    const refs = new Map<string, CheckResult>();
+    const joins = new Map<string, CheckResult>();
+    const evidence: CheckResult[] = [];
+    for (const row of rows) {
+      if (!obligation(row)) continue;
+      const result = await checkEvidence(root, campaign, row);
+      const key = JSON.stringify([
+        row.kind,
+        row.check,
+        row.case && caseKey(row.case),
+      ]);
+      if (
+        row.case &&
+        bindings(row, row.case).some(([key]) => sources.get(key) === null) &&
+        result.disposition === "verified"
+      )
+        result.disposition = "missing";
+      for (const prior of [refs.get(row.ref), joins.get(key)]) {
+        if (!prior) continue;
+        if (prior.disposition === "verified") prior.disposition = "missing";
+        if (result.disposition === "verified") result.disposition = "missing";
+      }
+      refs.set(row.ref, result);
+      joins.set(key, result);
+      evidence.push(result);
+    }
+    results.push({
+      criterion,
+      evidence,
+      disposition: disposition(evidence, rows.length !== evidence.length),
+    });
+  }
+  return results;
+}
+
+/**
+ * Returns null for an ordinary run. Without an independent inventory pin,
+ * campaign criteria stay missing. Only text and code cross the CLI boundary.
+ */
 export async function auditCampaign(
   directory: string,
-): Promise<{ code: 0 | 1; text: string } | null> {
+  frozen?: FrozenInventory,
+): Promise<{ code: 0 | 1; text: string; coverage: CriterionResult[] } | null> {
   try {
     if (!(await lstat(nodeFsPath(join(directory, marker)))).isFile())
       throw new CampaignInputError();
@@ -269,7 +707,8 @@ export async function auditCampaign(
       ...missing,
       "",
     ].join("\n");
-    return { code: missing.length || unavailable ? 1 : 0, text };
+    const coverage = await coverageFor(root, campaign, frozen);
+    return { code: missing.length || unavailable ? 1 : 0, text, coverage };
   } finally {
     await root.close();
   }
