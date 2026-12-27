@@ -1,4 +1,6 @@
+---
 derived-from: [intent.md]
+---
 
 # Spec: trustworthy skill evaluation results
 
