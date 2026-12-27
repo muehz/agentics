@@ -65,3 +65,12 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T22:10:25Z	-	execute	verify	group-wave-8	ok	S3 quality and aggregate reviews clear, campaign unavailable	commit=14b1046dcc0f115ea56b174d35b2fa5ffc7e0cd7 slice=S3	gate branch draft PR
 2026-12-27T22:57:53Z	-	gate	branch	feat/issue-193-children-s3	failed	Windows plugin validation failed in internal/flow at the 30 minute deadline. Focused tests and TypeScript conformance passed.	none slice=S3	execute
 2026-12-27T22:57:53Z	-	gate	pause	feat/issue-193-children-s3	pending	Full validation remains required before draft publication. No risk waiver.	none	gate retry validation before branch review
+2026-12-27T23:49:21Z	-	gate	commit	triage	ok	Merge main for PR 341	commit=1a9be091a27d12c6860542cfe485b2aa7f33fe8c slice=S3	gate retry validation before branch review
+2026-12-27T23:49:21Z	-	gate	commit	triage	ok	Supply explicit legacy and verdict inputs	commit=11bca9eb21644aaa03dfc78b7fe2b72369122b3d patch-id=e108210754cb51e9863bdb60a3c2672b3fdcf824 slice=S3	gate retry validation before branch review
+2026-12-27T23:49:21Z	-	gate	commit	triage	ok	Validate scenario text, independent reads, reserved outputs and guidance	commit=1ff67588c3e71cc81d45ac89b1bcab96492d1488 patch-id=654e3643e965f754c7b307a3102c96025c319da9 slice=S3	gate retry validation before branch review
+2026-12-27T23:49:21Z	-	gate	commit	triage	ok	Supply explicit CLI packet inputs	commit=368b0f26bbadf980b80c568a9f81c60bf5aa296d patch-id=d27fb7afd53d6f7801c00b2572a75ba677fabe2f slice=S3	gate retry validation before branch review
+2026-12-27T23:49:22Z	-	gate	escape	task-7	failed	Legacy and verdict fixtures lacked explicit subjects	found-by=ci severity=important review=integration	gate retry validation before branch review
+2026-12-27T23:49:22Z	-	gate	escape	task-8	failed	Empty scenarios could fail after launch	found-by=copilot severity=important review=integration	gate retry validation before branch review
+2026-12-27T23:49:22Z	-	gate	escape	task-8	failed	Independent conversations pooled turn files	found-by=copilot severity=important review=integration	gate retry validation before branch review
+2026-12-27T23:49:22Z	-	gate	escape	task-8	failed	Supplied files could occupy reserved outputs	found-by=copilot severity=important review=integration	gate retry validation before branch review
+2026-12-27T23:49:22Z	-	gate	escape	task-8	failed	Standalone launch assumed guidance was present	found-by=copilot severity=important review=integration	gate retry validation before branch review
