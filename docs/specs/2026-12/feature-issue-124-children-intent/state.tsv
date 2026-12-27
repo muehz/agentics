@@ -30,3 +30,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:30:35Z	-	execute	review	task-12	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:34Z round=1 blocked=59	execute run wave 1
 2026-12-27T21:30:35Z	-	execute	review	task-13	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:45Z round=1 blocked=53	execute run wave 1
 2026-12-27T21:30:43Z	-	execute	demote	wave-1	ok	Tasks 8, 9, 11 and 12 require isolated verification and cannot share dirty lane state	none	execute run wave 1 one task at a time
+2026-12-27T21:39:34Z	-	execute	verify	red-task-8	ok	Both shells detected altered empty argument at command 0 argv[2]	no-commit exit=1 cmd=go test -C hooks/go -count=1 ./internal/shellwords out=command 0 argv[2]: Parse "", recorder "changed"	execute restore task-8
+2026-12-27T21:39:38Z	-	execute	verify	task-8	pending	POSIX fixtures restored, 12 runs and identity control passed, awaiting S3 reviews	commit=633dc6f9fb7f901c5520bfb2dac8388154f51883 patch-id=9990a9a684d4fcb4f9c09182c02f887967516a72 slice=S3	execute verify task-8
+2026-12-27T21:41:23Z	-	execute	verify	wave-1	ok	go test -C hooks/go -count=1 ./internal/shellwords exit 0 ok 118.750s required sh,bash, task-8 only in scope	commit=633dc6f9fb7f901c5520bfb2dac8388154f51883 slice=S3	execute task-9
