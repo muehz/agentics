@@ -1,9 +1,11 @@
 package commandguard
 
 import (
+	"fmt"
 	"math/rand"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -414,6 +416,109 @@ func BenchmarkNpmFlagLookup(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = readNpm(words)
+	}
+}
+
+func TestGhStripQuotesMatchesReference(t *testing.T) {
+	refDQ := regexp.MustCompile(`"([^"\\]|\\.)*"`)
+	refSQ := regexp.MustCompile(`'[^']*'`)
+	cases := []string{
+		"",
+		`gh pr create --draft`,
+		`gh pr create --title "feat: \"quoted\"" --body 'single quoted' --draft`,
+		`gh pr create --body 'a"b' --title "c"`,
+		`gh pr create --title "unclosed`,
+		`gh pr create --title 'unclosed`,
+		`gh pr create --title "escape at end\`,
+		"gh pr create --title \"backslash newline\\\nstill\"",
+		`gh pr create --title "a\\""b" 'c''d'`,
+		`gh --repo owner/repo pr create --title "x" -- --draft`,
+	}
+	rng := rand.New(rand.NewSource(7))
+	alphabet := []string{`"`, `'`, `\`, "a", " ", "\n", "--draft"}
+	for range 200 {
+		var sb strings.Builder
+		for range 24 {
+			sb.WriteString(alphabet[rng.Intn(len(alphabet))])
+		}
+		cases = append(cases, sb.String())
+	}
+	for _, s := range cases {
+		got := ghStripQuotes(s)
+		want := refSQ.ReplaceAllString(refDQ.ReplaceAllString(s, ""), "")
+		if got != want {
+			t.Errorf("ghStripQuotes(%q) = %q, want %q", s, got, want)
+		}
+	}
+	if n := testing.AllocsPerRun(100, func() {
+		if ghStripQuotes("gh pr create --draft") != "gh pr create --draft" {
+			t.Fatal("unexpected change")
+		}
+	}); n != 0 {
+		t.Errorf("ghStripQuotes allocated %v times on quote-free input, want 0", n)
+	}
+}
+
+func TestStripHeredocsCacheAndNonHeredocGate(t *testing.T) {
+	var cmdLines []string
+	for i := range 200 {
+		cmdLines = append(cmdLines, fmt.Sprintf("git status --short && echo step %d && ls -la ./src", i))
+	}
+	cmdLines = append(cmdLines, "cat <<'EOF'", "rm -rf /", "EOF")
+	command := strings.Join(cmdLines, "\n")
+	text := "Bash " + encodeCompactCommand(command)
+	invs := shellwords.Parse(command, shellwords.POSIX).Invocations
+
+	var cache runCache
+	cache.init(invs)
+
+	bank := stripHeredocsForWithCache(text, command, invs, true, &cache)
+	if strings.Contains(bank, "rm -rf /") {
+		t.Fatal("catTee=true strip failed to remove quoted cat heredoc body")
+	}
+	if cache.heredoc == nil || !cache.heredoc.canStrip {
+		t.Fatal("expected runCache.heredoc to be populated")
+	}
+	// catTee=false must keep cat heredoc bodies intact while reusing cache.heredoc.
+	gh := stripHeredocsForWithCache(text, command, invs, false, &cache)
+	if gh != text {
+		t.Fatal("catTee=false should return original text unchanged when no commit heredoc is present")
+	}
+
+	// Negative: an unquoted heredoc with active substitution must stay visible.
+	activeCmd := "cat <<EOF\n$(rm -rf /)\nEOF"
+	activeText := "Bash " + encodeCompactCommand(activeCmd)
+	activeInvs := shellwords.Parse(activeCmd, shellwords.POSIX).Invocations
+	if got := stripHeredocsFor(activeText, activeCmd, activeInvs, true); !strings.Contains(got, "rm -rf /") {
+		t.Fatal("unquoted active substitution heredoc body was stripped")
+	}
+}
+
+func BenchmarkStripHeredocs200Lines(b *testing.B) {
+	var cmdLines []string
+	for i := range 200 {
+		cmdLines = append(cmdLines, fmt.Sprintf("git status --short && echo step %d && ls -la ./src", i))
+	}
+	cmdLines = append(cmdLines, "cat <<'EOF'", "hello world", "EOF")
+	command := strings.Join(cmdLines, "\n")
+	text := "Bash " + encodeCompactCommand(command)
+	invs := shellwords.Parse(command, shellwords.POSIX).Invocations
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		var cache runCache
+		cache.init(invs)
+		_ = stripHeredocsForWithCache(text, command, invs, true, &cache)
+		_ = stripHeredocsForWithCache(text, command, invs, false, &cache)
+	}
+}
+
+func BenchmarkGhEffectiveSegment(b *testing.B) {
+	seg := `gh --repo owner/repo pr create --title "feat: add policy parity for gh" --body 'long body text with details' --draft`
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = ghEffectiveSegment(seg)
 	}
 }
 

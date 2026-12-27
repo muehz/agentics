@@ -970,3 +970,124 @@ func BenchmarkScopeMatcher(b *testing.B) {
 		}
 	})
 }
+
+func makePackedRefsFixture(n int, sorted bool) []byte {
+	var b strings.Builder
+	if sorted {
+		b.WriteString("# pack-refs with: peeled fully-peeled sorted \n")
+	} else {
+		b.WriteString("# pack-refs with: peeled \n")
+	}
+	for i := range n {
+		idx := i
+		if !sorted {
+			idx = n - 1 - i
+		}
+		fmt.Fprintf(&b, "%040x refs/tags/v0.%06d\n", idx+1, idx)
+		if i%3 == 0 {
+			fmt.Fprintf(&b, "^%040x\n", idx+1000000)
+		}
+	}
+	return []byte(b.String())
+}
+
+func TestValidateAndLookupPackedRefs(t *testing.T) {
+	sortedData := makePackedRefsFixture(256, true)
+	if ok, sorted := validatePackedRefs(sortedData); !ok || !sorted {
+		t.Fatalf("sorted packed-refs: got (%v, %v), want (true, true)", ok, sorted)
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		if ok, sorted := validatePackedRefs(sortedData); !ok || !sorted {
+			t.Fatal("expected valid sorted packed-refs")
+		}
+	}); allocs != 0 {
+		t.Errorf("validatePackedRefs allocated %v times on sorted packed-refs, want 0", allocs)
+	}
+	for _, probe := range []struct {
+		name      string
+		wantSHA   string
+		wantState refState
+	}{
+		{"refs/tags/v0.000000", fmt.Sprintf("%040x", 1), refHeld},
+		{"refs/tags/v0.000127", fmt.Sprintf("%040x", 128), refHeld},
+		{"refs/tags/v0.000255", fmt.Sprintf("%040x", 256), refHeld},
+		{"refs/heads/main", "", refAbsent},
+		{"refs/tags/v0.0001275", "", refAbsent},
+		{"refs/tags/v9.999999", "", refAbsent},
+		{"HEAD", "", refAbsent},
+	} {
+		gotSHA, gotState := lookupPackedRefSorted(sortedData, probe.name)
+		linSHA, linState := lookupPackedRefLinear(sortedData, probe.name)
+		if gotSHA != probe.wantSHA || gotState != probe.wantState {
+			t.Errorf("lookupPackedRefSorted(%q) = (%q, %v), want (%q, %v)", probe.name, gotSHA, gotState, probe.wantSHA, probe.wantState)
+		}
+		if gotSHA != linSHA || gotState != linState {
+			t.Errorf("lookupPackedRefSorted(%q) != linear: (%q, %v) vs (%q, %v)", probe.name, gotSHA, gotState, linSHA, linState)
+		}
+	}
+
+	// Comment line in the middle with a ref-like suffix must not confuse binary search.
+	shaA := strings.Repeat("a", 40)
+	shaB := strings.Repeat("b", 40)
+	withMidComment := []byte("# header\n" + shaA + " refs/heads/alpha\n# refs/heads/main\n" + shaB + " refs/heads/main\n^" + shaA + "\n")
+	if ok, sorted := validatePackedRefs(withMidComment); !ok || !sorted {
+		t.Fatalf("mid-comment packed-refs: got (%v, %v), want (true, true)", ok, sorted)
+	}
+	if gotSHA, gotState := lookupPackedRefSorted(withMidComment, "refs/heads/main"); gotSHA != shaB || gotState != refHeld {
+		t.Fatalf("mid-comment lookup = (%q, %v), want (%q, refHeld)", gotSHA, gotState, shaB)
+	}
+
+	// Unsorted packed-refs stays valid (sorted=false) and finds every ref linearly.
+	unsortedData := makePackedRefsFixture(64, false)
+	if ok, sorted := validatePackedRefs(unsortedData); !ok || sorted {
+		t.Fatalf("unsorted packed-refs: got (%v, %v), want (true, false)", ok, sorted)
+	}
+	if gotSHA, gotState := lookupPackedRefLinear(unsortedData, "refs/tags/v0.000010"); gotSHA != fmt.Sprintf("%040x", 11) || gotState != refHeld {
+		t.Fatalf("unsorted lookup = (%q, %v)", gotSHA, gotState)
+	}
+
+	// Negative tests: duplicates (adjacent and non-adjacent) and malformed lines fail validation.
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"adjacent duplicate", shaA + " refs/heads/a\n" + shaB + " refs/heads/a\n"},
+		{"non-adjacent unsorted duplicate", shaA + " refs/heads/b\n" + shaB + " refs/heads/a\n" + shaB + " refs/heads/b\n"},
+		{"crlf", shaA + " refs/heads/a\r\n"},
+		{"missing trailing newline", shaA + " refs/heads/a"},
+		{"empty line", shaA + " refs/heads/a\n\n"},
+		{"uppercase sha", strings.Repeat("A", 40) + " refs/heads/a\n"},
+		{"double peel", shaA + " refs/tags/v1\n^" + shaB + "\n^" + shaB + "\n"},
+		{"tab in name", shaA + " refs/heads/a\tb\n"},
+		{"nul in name", shaA + " refs/heads/a\x00b\n"},
+		{"too short for refs/", shaA + " refs\n"},
+	} {
+		if ok, _ := validatePackedRefs([]byte(tc.body)); ok {
+			t.Errorf("negative %s: validatePackedRefs accepted invalid input", tc.name)
+		}
+	}
+}
+
+func BenchmarkValidatePackedRefs10k(b *testing.B) {
+	data := makePackedRefsFixture(10000, true)
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		ok, sorted := validatePackedRefs(data)
+		if !ok || !sorted {
+			b.Fatal("expected valid sorted packed-refs")
+		}
+	}
+}
+
+func BenchmarkLookupPackedRefSorted10k(b *testing.B) {
+	data := makePackedRefsFixture(10000, true)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if _, state := lookupPackedRefSorted(data, "refs/tags/v0.007500"); state != refHeld {
+			b.Fatal("expected refHeld")
+		}
+	}
+}
