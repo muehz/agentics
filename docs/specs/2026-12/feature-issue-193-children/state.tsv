@@ -61,3 +61,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T22:01:45Z	-	execute	verify	task-2	failed	Reconcile observed grades across archives and live evidence	commit=ab2621ab451a945dd061cc49cacd3a4839256e11 patch-id=551a5554e9cde69fea64b33eea12ad13b5f6e5c9 slice=S1	execute revert and retry task-2
 2026-12-27T22:01:58Z	-	execute	revert	task-2	ok	Reverted evidence retry with unresolved archived grade conflict	commit=fe1068ee476ba7ecfeaecb3241df64810dd0dbbc patch-id=e500043598f601c9b6a191f3c01eff2ce7d8f815 slice=S1	execute retry task-2
 2026-12-27T22:02:20Z	-	execute	pause	run	pending	Same implementer correcting archived and live grade conflicts	none	execute verify task-2 correction
+2026-12-27T22:06:39Z	-	execute	verify	task-2	pending	Reconciled observed live and archived grades after seven regression failures	commit=30fbdd18795664acac1f30cfa42f0d978eaf6a4d patch-id=5a661a6cec1a87533df1c667f9e5d4d120ac7850 slice=S1	execute verify task-2
+2026-12-27T22:06:53Z	-	execute	verify	wave-2	ok	76 evidence and 29 audit tests passed, live starter exit 1 with 0/26 and missing attribution	commit=30fbdd18795664acac1f30cfa42f0d978eaf6a4d slice=S1	execute review group wave-2
+2026-12-27T22:07:11Z	-	execute	pause	run	pending	Original reviewer rechecking reconciliation of archived and live grades	none	execute record wave-2 quality round 3
