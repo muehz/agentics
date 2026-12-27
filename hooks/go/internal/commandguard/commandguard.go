@@ -999,7 +999,15 @@ func ghStripDoubleQuotes(s string) string {
 			i = j + 1
 			pos = i
 		} else {
-			i++
+			// Every '"' in s[i+1:j] was escaped (preceded by '\'), so a scan
+			// starting at any of them resumes at the same offset and hits the
+			// same failure boundary at j. On failure either j == len(s), or
+			// s[j] == '\\' followed by EOF or '\n', so no match can start
+			// before j+2.
+			if j+1 >= len(s) {
+				break
+			}
+			i = j + 2
 		}
 	}
 	if pos == 0 {
