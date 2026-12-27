@@ -1,9 +1,22 @@
 // Exercise the gates in release.md without running workflow code or contacting a service.
 import assert from "node:assert/strict";
+import childProcess, { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import { syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
 import { parse } from "yaml";
 import { classifyBody, composeBody } from "./release-notes.ts";
+import { hasReleaseAttestation } from "../release/commands/stage.ts";
+import {
+  ASSET_FIXTURES,
+  assetDigest,
+  validChecksumLines,
+  writeAssetDir,
+} from "../release/testing/assets.ts";
+import { withModelService } from "../release/testing/model-service.ts";
 import {
   newNotesAdapterFixture,
   type NotesFixture,
@@ -494,6 +507,106 @@ const checked: Event[] = ["prepare", "verify", "reconcile"];
 const fresh: Event[] = [...checked, "attest", "publish"];
 const detected: Event[] = [...fresh, "agent", "detect"];
 const approved: Event[] = [...detected, "update"];
+
+async function reconcile(t: TestContext, listed: boolean) {
+  const repo = "example/project";
+  const assets = writeAssetDir(validChecksumLines());
+  const source = `agentics-${target.tag}.tar.gz`;
+  const subject = [...Object.keys(ASSET_FIXTURES), "SHA256SUMS"].map(
+    (name) => ({
+      name,
+      digest: {
+        sha256: createHash("sha256")
+          .update(readFileSync(join(assets, name)))
+          .digest("hex"),
+      },
+    }),
+  );
+  const requests = [
+    [
+      "gh",
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${repo}/attestations/sha256:${assetDigest(source)}?predicate_type=provenance`,
+    ],
+  ];
+  if (listed)
+    requests.push([
+      "gh",
+      "attestation",
+      "verify",
+      join(assets, source),
+      "--repo",
+      repo,
+      "--signer-workflow",
+      `${repo}/.github/workflows/release.lock.yml`,
+      "--source-ref",
+      "refs/heads/main",
+      "--limit",
+      "1",
+      "--format",
+      "json",
+    ]);
+
+  // Intercept the named spawn binding used by runCommand. No child process or
+  // network request is allowed, even for an unexpected command.
+  const calls: string[][] = [];
+  const fake = t.mock.method(
+    childProcess,
+    "spawn",
+    (command: string, args: string[]) => {
+      calls.push([command, ...args]);
+      assert.deepEqual(calls.at(-1), requests[calls.length - 1]);
+      const response =
+        calls.length === 1
+          ? [{ attestations: listed ? [{}] : [] }]
+          : [{ verificationResult: { statement: { subject } } }];
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+      });
+      queueMicrotask(() => {
+        child.stdout.emit("data", Buffer.from(JSON.stringify(response)));
+        child.emit("close", 0, null);
+      });
+      return child;
+    },
+  );
+  try {
+    syncBuiltinESMExports();
+    assert.equal(spawn, fake);
+    const present = await withModelService([], () => {
+      process.env = { PATH: assets };
+      return hasReleaseAttestation(repo, assets, target.tag);
+    });
+    assert.deepEqual(calls, requests);
+    return present;
+  } finally {
+    fake.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+function checkAttestationGate(present: boolean, expected: Event[]) {
+  const service = fixture({ published: true, proof: present });
+  const trace: Event[] = [];
+  attempt({}, service, trace);
+  assert.deepEqual(trace, expected, "unexpected attestation transition");
+}
+
+test("workflow reconciliation reuses a verified roster and creates missing proof", async (t) => {
+  const reuse: Event[] = [...checked, "observe"];
+  const create: Event[] = [...checked, "attest", "observe"];
+  assert.throws(
+    () => checkAttestationGate(false, reuse),
+    /unexpected attestation transition/,
+  );
+  for (let replay = 0; replay < 2; replay++) {
+    checkAttestationGate(await reconcile(t, true), reuse);
+    checkAttestationGate(await reconcile(t, false), create);
+  }
+});
+
 const transitions: [string, Scenario, Event[]][] = [
   ["missing proof", {}, [...approved, "write"]],
   [
@@ -736,23 +849,58 @@ function checkRequests(
   );
 }
 
+function checkWriterRetry({
+  service,
+  trace,
+  notes,
+}: ReturnType<typeof interruptWriter>) {
+  checkPrefix({}, service, trace, [...approved, "write"]);
+  checkRequests(notes, ["GET", "PATCH", "GET"]);
+  const persisted = notes.readRelease();
+  assert.deepEqual(persisted, { ...notes.release, body: enriched });
+  const result = attempt({}, service, trace);
+  checkPrefix({}, service, trace, [...approved, "write", "reuse-notes"]);
+  assert.ok(result);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /release body already enriched; no-op/);
+  checkRequests(notes, ["GET", "PATCH", "GET", "GET"]);
+  assert.deepEqual(notes.readRelease(), persisted);
+}
+
 test("notes retry: a matching handoff writes once and reuses the completed update", () => {
   for (let replay = 0; replay < 2; replay++) {
-    const { service, trace, notes } = interruptWriter();
+    const writer = interruptWriter();
+    const { service, trace } = writer;
     assert.throws(
       () =>
         attempt({}, service, trace, { index: approved.length, side: "after" }),
       (error) => error === interrupted,
     );
-    checkPrefix({}, service, trace, [...approved, "write"]);
-    checkRequests(notes, ["GET", "PATCH", "GET"]);
+    checkWriterRetry(writer);
+  }
+});
+
+test("notes retry: a failed verification GET preserves the successful PATCH", () => {
+  for (let replay = 0; replay < 2; replay++) {
+    const writer = interruptWriter();
+    const { service, trace, notes } = writer;
+    notes.env.FAKE_GH_REREAD_FAIL = "1";
     const result = attempt({}, service, trace);
     assert.ok(result);
-    assert.equal(result.status, 0, result.output);
-    assert.match(result.output, /release body already enriched; no-op/);
-    checkPrefix({}, service, trace, [...approved, "write", "reuse-notes"]);
-    checkRequests(notes, ["GET", "PATCH", "GET", "GET"]);
-    assert.equal(notes.readRelease().body, enriched);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /verification GET failed/);
+    delete notes.env.FAKE_GH_REREAD_FAIL;
+    checkWriterRetry(writer);
+    assert.throws(
+      () =>
+        checkPrefix(
+          {},
+          service,
+          [...trace, "write"],
+          [...approved, "write", "reuse-notes"],
+        ),
+      /duplicate write/,
+    );
   }
 });
 
