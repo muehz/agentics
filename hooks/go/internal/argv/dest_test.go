@@ -887,6 +887,14 @@ func TestReadGitRMDest(t *testing.T) {
 }
 
 func TestReadTarDest(t *testing.T) {
+	for _, flag := range []string{"--checkpoint", "--checkpoint=10"} {
+		for _, dir := range []string{"/other", "/ws"} {
+			got := ReadTarDest(words("-x", flag, "-C", dir, "-f", "archive.tar"))
+			if !reflect.DeepEqual(got, TarDest{Extracts: true, Dirs: words(dir)}) {
+				t.Errorf("%s: got %+v, want extraction into %s", flag, got, dir)
+			}
+		}
+	}
 	for _, flag := range []string{"--exclude-caches", "--exclude-caches-all", "--exclude-caches-under"} {
 		got := ReadTarDest(words("-x", flag, "-C", "/other", "-f", "archive.tar"))
 		if !reflect.DeepEqual(got, TarDest{Extracts: true, Dirs: words("/other")}) {
@@ -898,6 +906,11 @@ func TestReadTarDest(t *testing.T) {
 		in   []Word
 		want TarDest
 	}{
+		{
+			name: "tar checkpoint action consumes its separate value",
+			in:   words("-x", "--checkpoint-action", "dot", "-C", "/other", "-f", "archive.tar"),
+			want: TarDest{Extracts: true, Dirs: words("/other")},
+		},
 		{
 			name: "tar old-style xCf /ws a.tar",
 			in:   words("xCf", "/ws", "a.tar"),

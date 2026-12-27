@@ -423,11 +423,11 @@ var tarSpec = NewSpec(combineOptions(
 		"--exclude",
 		"--exclude-tag", "--exclude-tag-all", "--exclude-tag-under",
 		"--strip-components", "--transform", "--xform", "--owner", "--group",
-		"--mode", "--mtime", "--suffix", "--checkpoint", "--checkpoint-action",
+		"--mode", "--mtime", "--suffix", "--checkpoint-action",
 		"--add-file", "--sparse-version", "--record-size", "--new-volume-script",
 		"--sort", "--quoting-style", "--pax-option", "--level",
 	),
-	joinedOptions("--backup", "--occurrence"),
+	joinedOptions("--backup", "--checkpoint", "--occurrence"),
 	shortFlagOptions("xctruAdvzjJapkhmOPSwolBDiMnRUWZGEq?"),
 	flagOptions(
 		"--extract", "--get", "--create", "--list", "--append", "--update",
