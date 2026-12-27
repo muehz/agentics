@@ -46,6 +46,8 @@ func TestSmallFixAttribution(t *testing.T) {
 		verify("red-fix", "ok", quote+"commit="+missing),
 		verify("red-fix", "ok", "no-commit exit=0 cmd=test out=error branch=fix/b commit="+missing),
 		verify("task-1", "ok", "commit="+missing+" patch-id="+pid40),
+		// A malformed task quote needs a format finding but no fix decision.
+		verify("red-task-1", "ok", "no-commit exit=0 cmd=test out=error branch=fix/a commit="+missing),
 	)
 	for _, path := range []string{filepath.Join(repo, unassignedFolder, "state.tsv"), ledgerPathOf(repo)} {
 		before, err := os.ReadFile(path)
@@ -81,8 +83,9 @@ func TestSmallFixAttribution(t *testing.T) {
 		"invalid: " + stamp + " s1 verify fix: fix ok evidence is one of: commit=<sha> patch-id=<id>; commit=<sha> on a merge commit",
 		"invalid: " + stamp + " s1 verify red-fix: commit " + missing + " is not a merge, so it needs patch-id=",
 		"invalid: " + stamp + " s1 verify red-fix: exit must be a non-zero integer exit status",
+		"invalid: " + stamp + " s1 verify red-task-1: exit must be a non-zero integer exit status",
 		smallFixNote,
-		"audit: 4 findings",
+		"audit: 5 findings",
 	})
 }
 
