@@ -271,9 +271,20 @@ func TestReadCurlWrites(t *testing.T) {
 			},
 		},
 		{
-			name: "-J sets UnnamedWrite and dot dir",
+			name: "-J alone leaves output on stdout",
 			in:   words("-J", "https://example.com/a"),
+			want: CurlWrites{},
+		},
+		{
+			name: "header naming does not cross operation boundaries",
+			in:   words("-J", "u", "--next", "-O", "https://example.com/a"),
+			want: CurlWrites{Files: []Word{syn("a")}},
+		},
+		{
+			name: "-OJ permits a server-selected filename",
+			in:   words("-OJ", "https://example.com/a"),
 			want: CurlWrites{
+				Files:        []Word{syn("a")},
 				Dirs:         []Word{syn(".")},
 				UnnamedWrite: true,
 			},

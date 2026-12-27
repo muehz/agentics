@@ -241,11 +241,11 @@ func (op curlOperation) finish(out *CurlWrites) {
 				out.Files = append(out.Files, Word{Text: base, Literal: true})
 			}
 		}
-	}
-
-	if op.remoteHeaderName {
-		out.UnnamedWrite = true
-		out.Dirs = appendUniqueWord(out.Dirs, dirForUnnamed())
+		// -J changes how a remote filename is chosen, but never enables file output.
+		if op.remoteHeaderName {
+			out.UnnamedWrite = true
+			out.Dirs = appendUniqueWord(out.Dirs, dirForUnnamed())
+		}
 	}
 }
 

@@ -953,8 +953,9 @@ and `.agentics/x/../hooks.json` also match, and the check goes by the last two p
 
 `cp`, `mv`, `install` and `ln` recognize target directories, including `-tDIR` and `-vt DIR`, and value options such as
 `-S` or `-m` where supported. A `hooks.json` source targeting `.agentics` counts as a settings write. `--` ends option
-parsing. Script checks also track `curl` output directories and secondary writes. Options such as `-J` and `-K` can
-leave the destination unknown and prevent a script call.
+parsing. Script checks also track `curl` output directories and secondary writes. With `-O` or `--remote-name-all`, `-J`
+lets the server choose a filename. On its own, `-J` leaves output on stdout. An uninspected `-K` config can select
+additional write targets even when `--output-dir` is set.
 
 PowerShell binds named, abbreviated and positional arguments per cmdlet. `-lp` means `-LiteralPath`. `-Recurse` applies
 to `Remove-Item` and `Copy-Item`, but not `Move-Item` or `Set-Content`. Quoted flags are values. Explicit `-Path` and

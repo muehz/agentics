@@ -352,14 +352,20 @@ func TestScriptSharedWriteTargets(t *testing.T) {
 		{"curl --output-dir /ws -o t.sh u", RuleWritesInspected},
 		{"curl --output-dir /other -o t.sh u", RuleNone},
 		{"curl --output-dir /other -O https://example.invalid/t.sh", RuleNone},
-		{"curl -J https://example.invalid/archive", RuleWritesInspected},
+		{"curl -J https://example.invalid/archive", RuleNone},
+		{"curl --remote-header-name -o notes u", RuleNone},
+		{"curl -J -o t.sh u", RuleWritesInspected},
+		{"curl -OJ https://example.invalid/archive", RuleWritesInspected},
+		{"curl -J --remote-name-all https://example.invalid/archive", RuleWritesInspected},
+		{"curl -J --remote-name-all --no-remote-name-all u", RuleNone},
+		{"curl -J u -: -O https://example.invalid/archive", RuleNone},
 		{"curl -K config u", RuleWritesInspected},
 		{"curl --output-dir /other -K config u", RuleWritesInspected},
 		{"curl --config=config --output-dir /other -J u", RuleWritesInspected},
 		{"curl -o t.sh u -: --output-dir /other -o notes v", RuleWritesInspected},
 		{"curl --output-dir /other -o t.sh u --next -o t.sh v", RuleWritesInspected},
 		{"curl --output-dir /other -o t.sh u --next -o notes v", RuleNone},
-		{"curl --output-dir /other -J u", RuleNone},
+		{"curl --output-dir /other -OJ u", RuleNone},
 		{"curl -D t.sh u", RuleWritesInspected},
 		{"curl -c t.sh u", RuleWritesInspected},
 		{"curl --trace=t.sh u", RuleWritesInspected},
@@ -414,7 +420,21 @@ func checkScriptWriteRule(t *testing.T, line string, res Result, want Rule) {
 }
 
 func TestScriptSharedCurlPredecessor(t *testing.T) {
-	for _, writer := range []string{"curl -J u", "curl -K config u", "curl -O https://example.invalid/log"} {
+	// A separate preceding curl invocation is outside the read-only allowlist
+	// regardless of -J. Pipeline siblings use the narrower write-target proof.
+	for _, command := range []string{"curl u; bash /ws/ok.sh", "curl -J u; bash /ws/ok.sh"} {
+		res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+		if got := firstScriptReason(res); got != RulePredecessorMayWrite.String() {
+			t.Errorf("%q: got %q, want script-predecessor-may-write", command, got)
+		}
+	}
+	for _, command := range []string{"bash /ws/ok.sh | curl -J u", "bash /ws/ok.sh | curl --remote-header-name u"} {
+		res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+		if got := firstScriptReason(res); got != "" {
+			t.Errorf("%q: unexpected refusal %q", command, got)
+		}
+	}
+	for _, writer := range []string{"curl -OJ u", "curl -K config u", "curl -O https://example.invalid/log"} {
 		for _, command := range []string{writer + "; bash /ws/ok.sh", "bash /ws/ok.sh | " + writer} {
 			res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
 			if firstScriptReason(res) != RulePredecessorMayWrite.String() {
