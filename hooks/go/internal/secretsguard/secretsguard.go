@@ -98,14 +98,33 @@ type writeHit struct {
 	advisory             bool
 }
 
+type writeScanState uint8
+
+const (
+	writeMiss writeScanState = iota
+	writeAdvisory
+	writeBlocking
+)
+
 type writeScan struct {
-	message  string
-	found    bool
-	blocking bool
+	state   writeScanState
+	message string
 }
 
-func matchedWrite(message string, blocking bool) writeScan {
-	return writeScan{message: message, found: true, blocking: blocking}
+// Only the zero scan is a miss. Never echo a malformed scan's payload or
+// let warn mode turn an invalid decision into permission to proceed.
+func (s writeScan) outcome(diag, advisoryDiag io.Writer, mode guardmode.Mode, modeDiagnostic string) hookspec.Outcome {
+	switch {
+	case s.state == writeMiss && s.message == "":
+		return contract.Pass()
+	case s.state == writeAdvisory && s.message != "":
+		fmt.Fprintln(advisoryDiag, s.message)
+		return contract.Context(reportMessage(modeDiagnostic, s.message))
+	case s.state == writeBlocking && s.message != "":
+		return report(diag, mode, modeDiagnostic, s.message)
+	default:
+		return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian rejected an invalid write scan"))
+	}
 }
 
 // inspectedTools are the tools whose input can put file content in front of
@@ -264,14 +283,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			firstPath = paths[0]
 		}
 		result := scanWrite(writes, firstPath, allowlist)
-		if !result.found {
-			return contract.Pass()
-		}
-		if result.blocking {
-			return report(diag, mode, modeDiagnostic, result.message)
-		}
-		fmt.Fprintln(diag, result.message)
-		return hookspec.Outcome(contract.Context(reportMessage(modeDiagnostic, result.message)))
+		return result.outcome(diag, diag, mode, modeDiagnostic)
 	}
 
 	var candidates []string
@@ -314,13 +326,9 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		// exposed in transcripts and logs even when nothing is written. The
 		// path allowlist does not apply here: without shellwords there is no
 		// reliable redirect target to compare against it.
-		if result := scanTexts([]writeText{{text: command}}, "the shell command"); result.found {
-			if result.blocking {
-				return report(diag, mode, modeDiagnostic, result.message)
-			}
-			return hookspec.Outcome(contract.Context(reportMessage(modeDiagnostic, result.message)))
-		}
-		return contract.Pass()
+		result := scanTexts([]writeText{{text: command}}, "the shell command")
+		// Shell advisories reach the provider as context only.
+		return result.outcome(diag, io.Discard, mode, modeDiagnostic)
 	} else if shape, strict := filesystemMCPReads[base]; strict {
 		var valid bool
 		candidates, valid = typedMCPReadPaths(call.Layers(), shape)
@@ -409,7 +417,8 @@ func scanTexts(texts []writeText, target string) writeScan {
 
 	var hits []writeHit
 	var seen map[string]bool
-	blocking, valueHit, markerHit := false, false, false
+	state := writeAdvisory
+	valueHit, markerHit := false, false
 	for _, t := range texts {
 		matches := secretpatterns.ScanAll(t.text)
 		if len(matches) == 0 {
@@ -425,7 +434,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 			if !ok {
 				// A malformed detector must never suppress its match or
 				// echo an untrusted label into the transcript.
-				return matchedWrite("secrets-guardian rejected an invalid secret pattern severity", true)
+				return writeScan{state: writeBlocking, message: "secrets-guardian rejected an invalid secret pattern severity"}
 			}
 			if pattern.Name != lastPattern {
 				lastPattern = pattern.Name
@@ -457,7 +466,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 				advisory: pattern.Advisory,
 			})
 			if !pattern.Advisory {
-				blocking = true
+				state = writeBlocking
 				if pattern.MarkerOnly {
 					markerHit = true
 				} else {
@@ -471,7 +480,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 	}
 
 	var b strings.Builder
-	if blocking {
+	if state == writeBlocking {
 		fmt.Fprintf(&b, "%d potential secret(s) found before writing to %s:", len(hits), target)
 	} else {
 		fmt.Fprintf(&b, "%d informational network endpoint(s) found before writing to %s:", len(hits), target)
@@ -486,7 +495,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 			fmt.Fprintf(&b, " in %s", hit.path)
 		}
 	}
-	if blocking {
+	if state == writeBlocking {
 		b.WriteString("\nUse a placeholder and load the real value from the environment at run time.")
 		// A shell command has no old text to repeat and no file to write
 		// instead — the edit-carry and marker-carry advice below is
@@ -509,7 +518,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 	} else {
 		b.WriteString("\nConfirm the internal endpoint is appropriate for committed or generated content.")
 	}
-	return matchedWrite(b.String(), blocking)
+	return writeScan{state: state, message: b.String()}
 }
 
 // carriedSecrets counts the secret values pattern finds in the text an edit

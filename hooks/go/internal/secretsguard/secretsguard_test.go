@@ -26,30 +26,35 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
-func TestSeverityAssignments(t *testing.T) {
+func assignmentBuilder(t *testing.T, name, preamble string) func(string) (string, error) {
+	t.Helper()
 	// Compile against the actual private fields without writing into the package.
 	dir := t.TempDir()
-	file := filepath.Join(dir, "severity_assignment.go")
+	file := filepath.Join(dir, name)
 	overlay := filepath.Join(dir, "overlay.json")
-	data, err := json.Marshal(map[string]map[string]string{"Replace": {"severity_assignment.go": file}})
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {name: file}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(overlay, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	build := func(assignments string) (string, error) {
+	return func(assignments string) (string, error) {
 		t.Helper()
-		source := `package secretsguard
-import "github.com/muehz/agentics/hooks/go/internal/contract"
-var kind = contract.Deny("sample").Kind()
-` + assignments
+		source := preamble + assignments
 		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
 			t.Fatal(err)
 		}
 		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
 		return string(out), err
 	}
+}
+
+func TestSeverityAssignments(t *testing.T) {
+	build := assignmentBuilder(t, "severity_assignment.go", `package secretsguard
+import "github.com/muehz/agentics/hooks/go/internal/contract"
+var kind = contract.Deny("sample").Kind()
+`)
 	if out, err := build(`var _ = finding{severity: sevCritical}
 var _ = credential{severity: sevHigh}
 var _ = writeHit{severity: patternMedium}
@@ -72,6 +77,50 @@ var _ = finding{severity: writeHit{}.severity}
 		}) {
 			t.Fatalf("missing type rejection at %s\n%s", location, out)
 		}
+	}
+}
+
+func TestWriteScanReporting(t *testing.T) {
+	const endpoint = "10.1." + "2.3:8080"
+	const advice = "1 informational network endpoint(s) found before writing to "
+	const blocking = "2 potential secret(s) found before writing to "
+	mixed := endpoint + " " + fakeGitHubPAT
+	for _, tc := range []struct {
+		name, mode, content, kind, header string
+	}{
+		{"clean", "block", "clean", "pass", ""},
+		{"advisory", "block", endpoint, "context", advice},
+		{"advisory warn", "warn", endpoint, "context", advice},
+		{"mixed", "block", mixed, "deny", blocking},
+		{"mixed warn", "warn", mixed, "context", blocking},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hosttest.ScrubGuardEnv(t)
+			t.Setenv("SECRETS_GUARD_MODE", tc.mode)
+			check := func(event hookspec.Event, target string, emit bool) {
+				t.Helper()
+				var diag bytes.Buffer
+				got := Run(hookspec.Request{Event: event, Diag: &diag})
+				message := got.Payload()
+				if !got.Valid() || got.Kind() != tc.kind {
+					t.Errorf("%s: got %q, want %q", target, got.Kind(), tc.kind)
+				}
+				if tc.header != "" && !strings.HasPrefix(message, tc.header+target+":") {
+					t.Errorf("%s: wrong write finding header", target)
+				}
+				wantDiag := ""
+				if emit {
+					wantDiag = message + "\n"
+				}
+				if diag.String() != wantDiag || strings.Contains(message, endpoint) || strings.Contains(message, fakeGitHubPAT) {
+					t.Errorf("%s: unexpected diagnostics or unredacted finding", target)
+				}
+			}
+			write := buildEvent(t, "Write", map[string]any{"file_path": "sample", "content": tc.content})
+			shell := buildEvent(t, "Bash", map[string]any{"command": "echo '" + tc.content + "'"})
+			check(write, "sample", tc.header != "")
+			check(shell, "the shell command", tc.header == blocking)
+		})
 	}
 }
 
