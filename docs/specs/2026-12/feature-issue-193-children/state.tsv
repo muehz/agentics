@@ -34,3 +34,7 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:20:01Z	-	execute	verify	task-1	pending	Campaign reader committed after red control and malformed marker checks	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c patch-id=cf51b4fa9ca6dcade620696f8dca956bb68f546e slice=S1	execute verify task-1
 2026-12-27T21:20:14Z	-	execute	verify	wave-1	ok	Audit suite 24 passed, live report exit 1 with 0/26 and missing attribution as expected for empty starter	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c slice=S1	execute review group wave-1
 2026-12-27T21:20:36Z	-	execute	pause	run	pending	Task 1 focused checks passed, independent quality review dispatched	none	execute record quality review wave-1
+2026-12-27T21:22:49Z	-	execute	review	wave-1	failed	Unreadable aggregate hides chunks and oversized marker uses wrong exit code	kind=quality dispatched=2026-12-27T21:20:26Z round=1 blocked=0	execute record task verdicts
+2026-12-27T21:22:49Z	-	execute	verify	task-1	failed	Preserve readable chunks and classify oversized marker as malformed	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c patch-id=cf51b4fa9ca6dcade620696f8dca956bb68f546e slice=S1	execute revert and retry task-1
+2026-12-27T21:23:03Z	-	execute	revert	task-1	ok	Reverted rejected campaign reader	commit=957b4f6c6afa2f9034ae8400c0d32925349416f1 patch-id=7d2cbf8c7b995080a94fdbc5647afe11eb63a8da slice=S1	execute retry task-1
+2026-12-27T21:23:28Z	-	execute	pause	run	pending	Fresh implementer dispatched with both campaign reader findings	none	execute verify task-1 retry
