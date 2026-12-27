@@ -47,3 +47,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:32:43Z	-	execute	review	wave-1	ok	Audit CLI, retained control reader and starter integration cleared	kind=integration dispatched=2026-12-27T21:30:45Z round=1 blocked=0	execute verify group-wave-1
 2026-12-27T21:32:43Z	-	execute	verify	group-wave-1	ok	Quality and aggregate review cleared with no scope divergence	commit=e65da77117db7be4874c4e033e5c5bfa61e28495 slice=S1	execute run wave 2
 2026-12-27T21:33:22Z	-	execute	pause	run	pending	Task 2 evidence identity implementation dispatched with focused verification	none	execute verify task-2 on return
+2026-12-27T21:45:35Z	-	execute	verify	task-2	pending	Evidence joins committed after red identity, precedence and expiry checks	commit=9b572776fa9dd6c95085d026dfdef2827bda1113 patch-id=482e18456676400a006564b46c9f98a0b9f7dc4d slice=S1	execute verify task-2
+2026-12-27T21:45:49Z	-	execute	verify	wave-2	ok	42 evidence and 29 audit tests passed, live starter exit 1 with 0/26 and missing attribution	commit=9b572776fa9dd6c95085d026dfdef2827bda1113 slice=S1	execute review group wave-2
+2026-12-27T21:46:09Z	-	execute	pause	run	pending	Task 2 focused checks passed, independent quality review dispatched	none	execute record quality review wave-2
