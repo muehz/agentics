@@ -63,3 +63,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T22:10:24Z	-	execute	review	wave-8	ok	Standalone and cycle input checks clear	kind=integration dispatched=2026-12-27T22:09:42Z round=2 blocked=0	execute record task verdicts
 2026-12-27T22:10:24Z	-	execute	verify	task-8	ok	Standalone correction and cycle checks verified and reviewed	commit=14b1046dcc0f115ea56b174d35b2fa5ffc7e0cd7 patch-id=7b0d2ee1953e2973ea6e6941a5d08635c60062cc slice=S3	execute verify group-wave-8
 2026-12-27T22:10:25Z	-	execute	verify	group-wave-8	ok	S3 quality and aggregate reviews clear, campaign unavailable	commit=14b1046dcc0f115ea56b174d35b2fa5ffc7e0cd7 slice=S3	gate branch draft PR
+2026-12-27T22:57:53Z	-	gate	branch	feat/issue-193-children-s3	failed	Windows plugin validation failed in internal/flow at the 30 minute deadline. Focused tests and TypeScript conformance passed.	none slice=S3	execute
+2026-12-27T22:57:53Z	-	gate	pause	feat/issue-193-children-s3	pending	Full validation remains required before draft publication. No risk waiver.	none	gate retry validation before branch review
