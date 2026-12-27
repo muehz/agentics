@@ -2,8 +2,10 @@
 
 The literal lines of a run, in order. A live run writes each part when it happens. A
 [reply-only run](../SKILL.md#reply-only-run) copies the whole template and fills it in. A `fix` has
-[its own steps](fix-entry.md#steps) and an `arena` [its own phases](arena-mode.md#phases): from this file they take only
-the quoting rule and the bindings.
+[its own steps](fix-entry.md#steps) and takes only the quoting rule and bindings here. For an
+[arena](arena-mode.md#phases), use its phases in place of ordinary execution for the raced task alone. Keep applicable
+opening, review, boundary and decision records. In a whole-plan run use the normal template for all other tasks. A
+request to race only one task leaves all others unstarted.
 
 - Write every line that applies. Never replace one with a sentence about what you will do later.
 - A row's status is the real verdict. In a reply-only run, end a line whose result doesn't exist yet with
@@ -47,12 +49,16 @@ Held: <plan tasks and their dependents>. Which model and effort should implement
 
 ## Opening
 
+Run each approval separately. On any failure stop before the next approval or run entry. For a changed artifact, rerun
+`agx flow status --folder '<folder>'`, read `hashes:`, present the changed offer and ask again. Recheck source approval
+before approving the plan and recheck readiness before entering the run.
+
 ```bash
 # Approval, by the cases of Step 0. Recorded already: leave its line out. Stated but not recorded: write it. In a reply-only run a hash you weren't given is 'pending'.
 # A yes given now, or a standalone plan or inline task the user asked to run directly: write it. Otherwise ask first.
 # Only when the same answer also approved a routine spec.md: this line, before the plan's
-agx flow log execute approve spec.md ok '<tier and signals>; <words of the user>' auto 'execute approve plan.md' --folder '<folder>' --expect-blob '<spec.md hash>'
-agx flow log execute approve plan.md ok '<tier and signals, or n/a: no spec>; <words of the user>' auto 'execute enter run' --folder '<folder>' --expect-blob '<plan.md hash>'
+agx flow log execute approve spec.md ok '<tier and signals>; <words of the user>' auto 'execute approve plan.md' --folder '<folder>' --expect-blob '<spec.md hash>' || exit $?
+agx flow log execute approve plan.md ok '<tier and signals, or n/a: no spec>; <words of the user>' auto 'execute enter run' --folder '<folder>' --expect-blob '<plan.md hash>' || exit $?
 # mode: auto, pair or arena. With wave pauses in auto the reason cell reads 'auto with wave pauses'
 mode='<mode>'; branch=$(git branch --show-current)
 agx flow log execute enter run ok '<mode> chosen: <reason>' "mode=$mode branch=$branch" 'execute run wave 1' --folder '<folder>'
@@ -76,9 +82,37 @@ agx flow log execute review 'task-1' ok 'packet cleared' "kind=packet dispatched
 ```
 
 ```bash
-# A bug-fix task commits its failing test alone first (a rejected commit takes the no-commit evidence form)
-agx flow log execute verify 'red-task-1' ok '<test> fails for <the named cause>' "auto:$red_sha" 'execute fix task-1' --folder '<folder>'
-git add -- '<task file>' '<task file>' && git commit --only -m '<type>(<scope>): <summary>' -- '<task file>' '<task file>'
+# Bug fixes only, shared worktree or pair. Stop after each block to check its result.
+red_exit=0
+<reproduction command> || red_exit=$?
+```
+
+Confirm the named failure yourself. A pass or a different failure takes the
+[failed red leg](wave-execution.md#red-commit-for-a-bug-fix) path. Stop there. For the expected failure:
+
+```bash
+git add -- '<test file>' || exit $?
+git commit --only -m 'test(<scope>): <reproduction>' -- '<test file>' || exit $?
+red_sha=$(git rev-parse HEAD) || exit $?
+agx flow log execute verify 'red-task-1' ok '<test> fails for <the named cause>' "auto:$red_sha" 'execute fix task-1' --folder '<folder>' || exit $?
+```
+
+Only if a pre-commit hook rejected that commit because the test failed, use this row instead in a fresh call. Use the
+test's nonzero exit and output. Never bypass the hook. Include the test in the fix commit.
+
+```bash
+agx flow log execute verify 'red-task-1' ok '<test> fails for <the named cause>' 'no-commit exit=<red_exit> cmd=<command> out=<excerpt>' 'execute fix task-1' --folder '<folder>' || exit $?
+```
+
+After recording red evidence, continue the same implementer for the fix, or re-dispatch with that evidence if
+continuation is unavailable. In pair, continue in session. For isolated tasks use the
+[returned red commit](wave-execution.md#red-commit-for-a-bug-fix) instead of making another one.
+
+For ordinary tasks and completed fix legs:
+
+```bash
+git add -- '<task file>' '<task file>' && git commit --only -m '<type>(<scope>): <summary>' -- '<task file>' '<task file>' || exit $?
+sha1=$(git rev-parse HEAD) || exit $?
 agx flow log execute verify 'task-1' pending 'task-1 committed, awaiting verification and review' "auto:$sha1" 'execute verify task-1' --folder '<folder>'
 <task-1 verification command>
 ```
