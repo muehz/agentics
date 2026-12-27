@@ -544,6 +544,26 @@ func testSmallFixMembership(t *testing.T) {
 	}
 }
 
+// Only a branch substring that could change attribution warrants a notice.
+func TestAuditSmallFixBranchNotices(t *testing.T) {
+	t.Parallel()
+	repo, base := smallFixRepo(t, "fix/a")
+	stamp := nowStamp()
+	appendUnassigned(t, repo,
+		row(stamp, "execute", "note", "coverage", "ok", "notes", "tested branch=fix/a", "execute go"),
+		row(stamp, "execute", "enter", "run", "ok", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "ambiguous", "oldbranch=fix/a", "execute go"))
+	res := runFlow(t, repo, nil, "audit", "--base", base)
+	mustExit(t, res, 0, "audit branch notices")
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stderr, "\n"), "\n"), []string{
+		"flow: row 5: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 4: excluded (foreign branch)",
+		"flow: row 5: excluded (no independent match)",
+	})
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n"), []string{smallFixNote, "audit: clean"})
+}
+
 // Two branches share the unassigned file, so each audit reads only its own
 // branch's record, and a commit row flow log writes accounts for a hand
 // commit.

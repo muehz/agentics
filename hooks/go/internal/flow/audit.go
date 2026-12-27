@@ -485,6 +485,7 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 	decide := func(r trailRow, decision string) {
 		set.decisions = append(set.decisions, fmt.Sprintf("flow: row %d: %s", r.number, decision))
 	}
+	foreign := func(name string) bool { return name != "" && name != branch }
 	set.rows = append(set.rows, rows[start])
 	for _, r := range rows[start+1:] {
 		verify := r.stateRow[3] == "verify" && (r.stateRow[4] == "fix" || r.stateRow[4] == "red-fix")
@@ -498,11 +499,20 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 			continue
 		}
 		rowBranch := r.cell.last("branch")
-		if r.cell.textLast("branch") != rowBranch {
-			ignored(r, "branch")
-		}
 		ownBranch := rowBranch == branch
-		if rowBranch != "" && !ownBranch {
+		review := r.stateRow[3] == "review" && r.stateRow[4] == "fix"
+		enter := r.stateRow[3] == "enter" && r.stateRow[4] == "run"
+		commit := r.stateRow[3] == "commit"
+		// A branch can include a verification or enter row. For a review
+		// or commit it can only veto membership. Other events ignore it.
+		if verify || enter || review || commit {
+			old := r.cell.textLast("branch")
+			if (verify || enter) && (old == branch) != ownBranch ||
+				(verify || review || commit) && foreign(old) != foreign(rowBranch) {
+				ignored(r, "branch")
+			}
+		}
+		if foreign(rowBranch) {
 			if verify {
 				decide(r, "excluded (foreign branch)")
 			}
@@ -530,11 +540,11 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 			names = counts
 		case r.reason != "":
 			in = ownBranch || matchingKey(r, "commit") != ""
-		case r.stateRow[3] == "review" && r.stateRow[4] == "fix":
+		case review:
 			in = true
-		case r.stateRow[3] == "enter" && r.stateRow[4] == "run":
+		case enter:
 			in = ownBranch
-		case r.stateRow[3] == "commit" && matchingKey(r, "commit", "patch-id") != "":
+		case commit && matchingKey(r, "commit", "patch-id") != "":
 			// An unattested commit row is no record, but it still names its
 			// commit, so check 1 can say a record this clone did not write
 			// exists.
