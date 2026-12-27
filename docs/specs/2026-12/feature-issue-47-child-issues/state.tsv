@@ -267,3 +267,12 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T00:39:15Z	-	gate	escape	group-S5-shared	failed	ADR-0004 requires exhaustive role and shell switches with explicit defaults	found-by=gate severity=important review=quality word=Important	gate branch pending user decision
 2026-12-27T00:39:15Z	-	gate	branch	feat/issue-47-child-issues	pending	Spec 9 of 9 and controller audit clear, nine test-history and two standards findings await disposition	none	gate resolve findings before draft PR
 2026-12-27T00:39:15Z	-	gate	pause	feat/issue-47-child-issues	pending	Hold publication pending decisions on changes to prior test files, enum handling and Bash oracle coverage	none	gate resume branch review for draft PR
+2026-12-27T00:40:49Z	-	gate	waive	finding red-commit commit:f528223f6edb4fc88fb53790db8f161ab6dbd80d	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:49Z	-	gate	waive	finding red-commit commit:65e2daeb71d285943e19f911676b32d3369a707d	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:f810d571121f24329f21dff8d818cd3d7000f604	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:231ec2874c60a87fdf1df273a682d333b67a1715	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:a931017c97b8b1b07ad3bbf3fa401b6faa756e76	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:7737a3e4157b57456d68f4afe9606bf7c6910bf1	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:1303f7d01aa664dc48e387e66a460963e30ada18	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:6ffd18110cd2f96c63db5ca215e0f2c7aba3c13c	ok	none given	none	execute correct two standards findings before draft PR
+2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:9c9e550cfda2fe58cb31d356a50cbd56ca50fa1b	ok	none given	none	execute correct two standards findings before draft PR
