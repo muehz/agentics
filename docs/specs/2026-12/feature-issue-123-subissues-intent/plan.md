@@ -12,11 +12,11 @@ derived-from: [spec.md]
 
 **Biggest risk:** A completed lane can mask an incorrect effect or missing hook, so require independent capture and verdicts.
 
-**Size:** 5 slices, 50 tasks (50 outcome, 0 support) in 5 parallel groups, with the skeleton path from task-1 to task-50.
+**Size:** 5 slices, 51 tasks (51 outcome, 0 support) in 5 parallel groups, with the skeleton path from task-1 to task-50.
 
 **Outcome proof:** From the combined candidate run the Final revision protocol and then `node .github/tools/src/evals/scripts/coverage-proof.ts --evidence "$E"` on its retained outputs. Require zero violations, 26 matching passes, 936 development and 624 holdout attempts, the full workspace matrix and separate evidence for each of five live pairs. A blocked pair leaves live acceptance open.
 
-**Skeleton path:** task-1 → task-2 alongside task-3 through task-18 → task-19 → task-20 and task-21 through task-40 → task-41 → task-42 through task-46 → task-47. task-48 → task-49 joins these branches at task-50.
+**Skeleton path:** task-1 → task-2 alongside task-3 through task-18 and task-51 → task-19 → task-20 and task-21 through task-40 → task-41 → task-42 through task-46 → task-47. task-48 → task-49 joins these branches at task-50.
 
 **Dispatch surface:** Codex in T3 Code. Run commands in Bash on the indicated runner.
 
@@ -29,7 +29,7 @@ derived-from: [spec.md]
 ## Task index
 
 | ID      | Slice | Task                                            | Role    | Tier     | Target model  | Effort | Dependencies                                                                                                                                                                       | Parallel group |
-| ------- | ----- | ----------------------------------------------- | ------- | -------- | ------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+|---------|-------|-------------------------------------------------|---------|----------|---------------|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------|
 | task-1  | S1    | Measure Forge against its last passing content  | outcome | Standard | gpt-6.3-astra | medium | none                                                                                                                                                                               | A              |
 | task-2  | S1    | Stamp only a verified Forge pass                | outcome | Standard | gpt-6.3-astra | medium | task-1                                                                                                                                                                             | B              |
 | task-3  | S2    | Freeze challenge discovery queries              | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
@@ -48,7 +48,8 @@ derived-from: [spec.md]
 | task-16 | S2    | Freeze spec discovery queries                   | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
 | task-17 | S2    | Freeze threat-model discovery queries           | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
 | task-18 | S2    | Freeze triage discovery queries                 | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
-| task-19 | S2    | Measure development discovery                   | outcome | Standard | gpt-6.3-astra | medium | task-3, task-4, task-5, task-6, task-7, task-8, task-9, task-10, task-11, task-12, task-13, task-14, task-15, task-16, task-17, task-18                                            | B              |
+| task-51 | S2    | Correct TDD discovery q-05                      | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
+| task-19 | S2    | Measure development discovery                   | outcome | Standard | gpt-6.3-astra | medium | task-3, task-4, task-5, task-6, task-7, task-8, task-9, task-10, task-11, task-12, task-13, task-14, task-15, task-16, task-17, task-18, task-51                                   | B              |
 | task-20 | S2    | Measure holdout discovery                       | outcome | Standard | gpt-6.3-astra | medium | task-19                                                                                                                                                                            | C              |
 | task-21 | S3    | Exercise intent in isolation                    | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
 | task-22 | S3    | Exercise docs in isolation                      | outcome | Deep     | gpt-6.3-astra | high   | none                                                                                                                                                                               | A              |
@@ -92,15 +93,17 @@ derived-from: [spec.md]
 
 - **Written by:** `decompose` v4.28.2
 - **Validated:** 2026-12-27 — rows 1-10 all run
-- **Plan review:** REVISE — 0 critical, 5 important, 2 minor, 1 informational, rev 1, run 1
+- **Plan review:** READY — 0 critical, 0 important, 1 minor, 1 informational, rev 2, run 1
+- **Review correction:** Minor, task-49 now explicitly rejects both complete obsolete and mixed-version reports. The task index retains 51 outcome tasks with an acyclic graph.
+- **Prior plan review:** REVISE — 0 critical, 5 important, 2 minor, 1 informational, rev 1, run 1
 - **Review correction:** Important, Outcome proof and task-50. Structural checks alone could pass. Tasks 48–49 supply one executable proof with negative cases. Checked the same command and result contract in the header and task-50.
 - **Review correction:** Important, Runner rules. Paid dispatch lacked prerequisites. Checked full validation, eval check and structural review precede every paid operation including task-1.
 - **Review correction:** Important, workspace and final evidence. Reports lack revision. Checked independent HEAD capture and rejection of mismatched evidence in task-48.
 - **Review correction:** Important, task-28. Missing prototype target. Checked exact source path, sibling output and unchanged-source control.
 - **Review correction:** Important, runner ownership. Checked the authorized user runner, Windows x64 and user-supplied reviewed inputs are named.
 - **Review correction:** Minor controls and dependency versions are explicit below. Matching final evidence is reused to avoid redundant paid runs.
-- **Review scope:** All tasks and the combined evidence protocol for #123.
-- **Proportionality:** pass — skeleton task-1→task-50, 0 tasks ahead of it (0 support); 50 outcome / 0 support tasks; signals fired: none
+- **Review scope:** Revision 2 covers S2 task-51 and the v3 evidence gates on tasks 19, 20, 49 and 50. Earlier corrections remain in force.
+- **Proportionality:** pass — skeleton task-1→task-50, 0 tasks ahead of it (0 support); 51 outcome / 0 support tasks; signals fired: none
 - **Source:** The spec challenge recorded scan=clear on 2026-12-27. The user approved the reviewed spec after its second review.
 
 </details>
@@ -112,6 +115,7 @@ derived-from: [spec.md]
 1. Target plan.md, delivery boundaries, completeness, dependency graph, proof, verification and size.
 2. 2026-12-27, 0 rounds asked, no unanswered choices.
 3. The approved spec separates three evidence types. Repository inspection found 11 existing banks and nine missing writer cases. Separate shared bank edits from their ordinary runs. The final proof checks every name and independently reads actual outcomes. Each repeated task supplies a distinct required case or set.
+   The user approved the TDD v3 exception after S2 found a conflict with live incident routing. A separate task preserves existing task evidence. Both measurements depend on its independent review. No additional fleet attempts are required beyond the fresh baseline.
 4. None. Production qualification is an external execution condition.
 5. Discarded a single combined pass rate because it could conceal missing evidence. Independent lanes preserve useful results when a provider refuses.
 
@@ -145,7 +149,7 @@ Once qualified use that approved build and its required inputs per ENGINE.md. Fo
 
 ### Final revision protocol
 
-Use one clean combined commit. Reuse exact matches by revision, model, split, roster, bank version and digest. Run only missing or invalid fleet and guide measurements in fresh roots. Never repeat a matching final holdout to select a better result. Compare by skill name against the registry and roster. Apply each task's acceptance checks. Recompute all 26 digests with `node .github/tools/src/evals/cli/main.ts digest --skill forge` replacing forge with each registered name. Repeat the full task-1 and task-2 procedure only for a stale entry with its own last passing baseline. Reconcile again after any change. Inspect `git diff --name-only 05e6ca75 HEAD` for frozen bank changes without opening protected files. Require no canonical Markdown changes. Record the #204 disposition. A comparison with incomplete attempts, missing controls or stale entries must keep the relevant criterion open. Preserve evidence and identify every incomplete lane.
+Require TDD version 3 in both split reports. Tasks 49 and 50 reject a v2 or mixed-version pair even with complete counts. Use one clean combined commit. Reuse exact matches by revision, model, split, roster, bank version and digest. Run only missing or invalid fleet and guide measurements in fresh roots. Never repeat a matching final holdout to select a better result. Compare by skill name against the registry and roster. Apply each task's acceptance checks. Recompute all 26 digests with `node .github/tools/src/evals/cli/main.ts digest --skill forge` replacing forge with each registered name. Repeat the full task-1 and task-2 procedure only for a stale entry with its own last passing baseline. Reconcile again after any change. Inspect `git diff --name-only 05e6ca75 HEAD` for frozen bank changes without opening protected files. Require no canonical Markdown changes. Record the #204 disposition. A comparison with incomplete attempts, missing controls or stale entries must keep the relevant criterion open. Preserve evidence and identify every incomplete lane.
 
 The proof command is read-only. Under E collect development and holdout fleet directories, each skill-heading directory named by the guide, and replacement cycle evidence under the skill name. Put each revision adjacent to its directory as NAME.revision.txt. Compare the expected 20 ordinary headings and five pairs to the workspace guide and include every additional required heading it lists. Preserve originals. Require reviewer confirmation of rubric, protected state and event attribution in NAME.verdict.txt with revision, case, pass or failure and reason. No verdict overrides missing capture or failed checks. For cycles predating a stamp-only commit verify measured content digest and original revision against the final entry. Reject inconsistent inputs. Run check, per-name digest and the comparisons above. Print per-skill gaps, split counts and hook status. Exit 0 only on full proof, 2 for otherwise complete but blocked live evidence and 1 for other gaps. No provider calls from the proof command.
 
@@ -157,7 +161,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 
 | Group | Tasks | Independence |
 | --- | --- | --- |
-| A | 1, 3–18, 21–40, 48 | Separate snapshots, query sets and per-skill banks, with isolated test roots |
+| A | 1, 3–18, 21–40, 48, 51 | Separate snapshots, query sets and per-skill banks, with isolated test roots |
 | B | 2, 19, 41, 49 | Registry, fleet output and workspace guide have separate inputs and checks |
 | C | 20, 42–46 | Final discovery split and five separate bank files |
 | D | 47 | Combined hook assessment |
@@ -270,7 +274,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 
 **Outcome:** Complete measurements on both splits.
 
-**Scope:** spec.md Success Criteria 3, discovery.
+**Scope:** spec.md Success Criteria 3, including the one existing set corrected in task-51. Preserve all earlier S2 task IDs and commits.
 
 **Dependencies:** none
 
@@ -854,9 +858,59 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 
 </details>
 
+### Task 51: Correct TDD discovery q-05
+
+**ID:** task-51 **Dependencies:** none **Parallel group:** A **Tier:** Deep **Role:** outcome **Packet review:** yes — frozen query evidence **Covers:** spec.md Success Criteria 3
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `.github/evals/skills/tdd.trigger.json`
+- Reference: `skills/tdd/SKILL.md`, `skills/routing/references/forwarding.md`, `skills/forge/references/quality/trigger-eval.md`
+- Test: `.github/tools/src/evals/trigger/queries.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] Only version and the development positive q-05 text change relative to edd7e0b5. Preserve order, labels, IDs, 10/10 classes, 12/8 split and both classes in each split.
+- [ ] A fresh independent reviewer confirms the request clearly calls for TDD without current impact, ambiguity or duplication. Keep the review verdict with the evidence before freezing.
+- [ ] `node --test .github/tools/src/evals/trigger/queries.test.ts` reports zero failures and the comparison below prints true.
+
+**Steps:**
+
+<details>
+<summary>Steps 1–4: Replace the incident and verify the frozen set</summary>
+
+**Step 1:** Confirm v2 fails the comparison and the live customer impact requires Ops under the safety stop. Keep paid runs on hold.
+
+**Step 2:** An independent query author changes only q-05 to an isolated known local regression requiring a failing test before the fix, with no live impact. Increment version to 3. Do not change the TDD skill or its behavioral bank.
+
+**Step 3:** From the repository root in Bash, the evaluator checks exact preservation against the approved base without printing other query text. Require true and exit zero:
+
+```bash
+git show edd7e0b5:.github/evals/skills/tdd.trigger.json | jq -es '
+  .[0] as $old | .[1] as $new |
+  def target: .id == "q-05" and .split == "development" and .should_trigger == true;
+  ($new.queries | map(select(target))) as $q |
+  $old.version == 2 and $new.version == 3 and ($q|length) == 1 and
+  ($q[0].query | type == "string" and length > 0) and
+  ($old.queries | map(select(target))[0].query) != $q[0].query and
+  ($old | .version = 3 | (.queries[] | select(target) | .query) = $q[0].query) == $new and
+  ($new.queries | [length, (map(select(.should_trigger))|length), (map(select(.split=="development"))|length), (map([.split,.should_trigger])|unique|length)]) == [20,10,12,4]
+' - .github/evals/skills/tdd.trigger.json
+```
+
+**Step 4:** Run the query tests and independent review per Discovery rules. Reject an unrelated edit, changed label or remaining live incident. Recheck full validation and cross-skill review on the revised tree before any paid run. Preserve the user's paid-run hold until explicitly released.
+
+</details>
+
 ### Task 19: Measure development discovery
 
-**ID:** task-19 **Dependencies:** task-3, task-4, task-5, task-6, task-7, task-8, task-9, task-10, task-11, task-12, task-13, task-14, task-15, task-16, task-17, task-18 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** yes — independent evaluator owns raw evidence **Covers:** spec.md Success Criteria 3
+**ID:** task-19 **Dependencies:** task-3, task-4, task-5, task-6, task-7, task-8, task-9, task-10, task-11, task-12, task-13, task-14, task-15, task-16, task-17, task-18, task-51 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** yes — independent evaluator owns raw evidence **Covers:** spec.md Success Criteria 3
 
 **Target model:** gpt-6.3-astra
 
@@ -871,7 +925,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 
 **Acceptance Criteria:**
 
-- [ ] 26 banks and 936 distinct valid selections. Report misses, abstentions, collisions and false positives separately.
+- [ ] Fresh TDD v3 evidence and no v2 reuse. Require 26 banks and 936 distinct valid selections. Report misses, abstentions, collisions and false positives separately.
 - [ ] Verify with `node .github/tools/src/evals/cli/main.ts trigger --fleet --split development --claude claude-haiku-5-5 --out "$E/development"`.
 
 **Steps:**
@@ -906,7 +960,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 
 **Acceptance Criteria:**
 
-- [ ] 26 banks and 624 distinct valid selections. Report misses, abstentions, collisions and false positives separately.
+- [ ] Fresh TDD v3 evidence and no v2 reuse. Require 26 banks and 624 distinct valid selections. Report misses, abstentions, collisions and false positives separately.
 - [ ] Verify with `node .github/tools/src/evals/cli/main.ts trigger --fleet --split holdout --claude claude-haiku-5-5 --out "$E/holdout"`.
 
 **Steps:**
@@ -1977,7 +2031,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 <details>
 <summary>Steps 1–4: Check split identities and workspace captures</summary>
 
-**Step 1:** Remove an attempt, substitute an unrelated hook and omit a required edit in separate reports.
+**Step 1:** Test both a complete v2/v2 pair and a mixed v2/v3 pair with correct counts. Require rejection of both. Separately remove an attempt, substitute an unrelated hook and omit a required edit in separate reports.
 
 **Step 2:** Confirm the gap or retain existing valid proof before editing.
 
