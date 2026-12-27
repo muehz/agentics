@@ -30,3 +30,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:28:56Z	-	execute	review	task-17	ok	Packet cleared	kind=packet dispatched=2026-12-27T21:26:19Z round=1 blocked=89	execute review S4 packets
 2026-12-27T21:28:56Z	-	execute	review	task-15	ok	Cleared with literal and foreign severity controls after verified inventory	kind=packet dispatched=2026-12-27T21:27:24Z round=2 blocked=68	execute run wave 1
 2026-12-27T21:29:27Z	-	execute	pause	run	pending	Task 14 implementation dispatched after all five packet reviews cleared	none	execute verify task-14 on return
+2026-12-27T21:45:37Z	-	execute	verify	task-14	pending	Omitted kind and positional severity triggered inventory diagnostics, awaiting review	commit=a8f32ff2a6d8ec8054343f643f61204697207eb8 patch-id=e5eeb89ea5e6cf9553fc64850dde419cdd8ad8ab slice=S4	execute verify task-14
+2026-12-27T21:46:45Z	-	execute	verify	wave-1	ok	Contract tests and both retained omission controls passed	commit=a8f32ff2a6d8ec8054343f643f61204697207eb8 slice=S4	execute run wave 2
