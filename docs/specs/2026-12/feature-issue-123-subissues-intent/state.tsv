@@ -90,3 +90,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:35:08Z	-	execute	review	S2	ok	Aggregate review closed the Diagnose finding. Ops does not take precedence. Both fleet preflights passed with 26 banks, 312 and 208 queries.	kind=integration dispatched=2026-12-27T21:21:27Z round=3 blocked=186	execute freeze TDD v3
 2026-12-27T21:35:08Z	-	execute	verify	group-S2	ok	Freeze TDD v3 after all reviews. Full validation 6508 passed, 156 skipped, 0 failed and eval check clean. Tasks 19 and 20 excluded and still held.	commit=94c0ad988bfcc7130addd8f2668c725a9c3f08fa slice=S2	execute retain discovery hold
 2026-12-27T21:35:09Z	-	execute	pause	run	pending	User holds paid discovery. Tasks 19 and 20 require fresh TDD v3 measurements. Full lane gate and draft publication blocked.	none	execute resume task-19 only after explicit release
+2026-12-27T23:14:49Z	-	execute	order	2	ok	User directly released the hold for all 1560 attempts	entry=3bbba92e67d9c3647b8dcf84650008c995b94c9e1a44d33899538f5ec65a0701	execute unblock S2 discovery
+2026-12-27T23:14:49Z	-	execute	unblock	task-19	ok	User released paid discovery after TDD v3 correction	none	execute verify discovery packets
+2026-12-27T23:14:49Z	-	execute	unblock	task-20	ok	User released paid discovery after TDD v3 correction	none	execute verify discovery packets

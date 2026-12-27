@@ -2096,3 +2096,4 @@ git show edd7e0b5:.github/evals/skills/tdd.trigger.json | jq -es '
 ## Standing orders
 
 1. S2 discovery measurements — Hold paid runs and return the correction to the plan owner.
+2. Order 1 is released for 1,560 discovery attempts with Claude Haiku 5.5, development then holdout. No grader or fallback.
