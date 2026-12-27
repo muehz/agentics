@@ -55,56 +55,15 @@ const writeParseErrorMessage = "secrets-guardian could not inspect the apply_pat
 // object says it replaces, or "" when the tool writes without one.
 type writeText struct{ path, text, old string }
 
-// Detector severity includes medium. Advisory status is a separate rule
-// property and cannot be inferred from the level.
-type patternSeverity uint8
-
-const (
-	patternCritical patternSeverity = iota + 1
-	patternHigh
-	patternMedium
-)
-
-func parsePatternSeverity(label string) (patternSeverity, bool) {
-	switch label {
-	case "critical":
-		return patternCritical, true
-	case "high":
-		return patternHigh, true
-	case "medium":
-		return patternMedium, true
-	default:
-		return 0, false
-	}
-}
-
-func (s patternSeverity) label() string {
-	switch s {
-	case patternCritical:
-		return "critical"
-	case patternHigh:
-		return "high"
-	case patternMedium:
-		return "medium"
-	default:
-		return ""
-	}
-}
-
 type writeHit struct {
-	name, redacted, path string
-	severity             patternSeverity
-	advisory             bool
+	name, severity, redacted, path string
+	advisory                       bool
 }
 
 type writeScan struct {
 	message  string
 	found    bool
 	blocking bool
-}
-
-func matchedWrite(message string, blocking bool) writeScan {
-	return writeScan{message: message, found: true, blocking: blocking}
 }
 
 // inspectedTools are the tools whose input can put file content in front of
@@ -411,12 +370,6 @@ func scanTexts(texts []writeText, target string) writeScan {
 		var carried map[string]int
 		for _, match := range matches {
 			pattern := match.Pattern
-			severity, ok := parsePatternSeverity(pattern.Severity)
-			if !ok {
-				// A malformed detector must never suppress its match or
-				// echo an untrusted label into the transcript.
-				return matchedWrite("secrets-guardian rejected an invalid secret pattern severity", true)
-			}
 			if pattern.Name != lastPattern {
 				lastPattern = pattern.Name
 				if t.old != "" && !pattern.MarkerOnly {
@@ -442,7 +395,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 			}
 			seen[key] = true
 			hits = append(hits, writeHit{
-				name: pattern.Name, severity: severity,
+				name: pattern.Name, severity: pattern.Severity,
 				redacted: maskAfterPrefix(match.Secret), path: t.path,
 				advisory: pattern.Advisory,
 			})
@@ -467,7 +420,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 		fmt.Fprintf(&b, "%d informational network endpoint(s) found before writing to %s:", len(hits), target)
 	}
 	for _, hit := range hits {
-		label := hit.severity.label()
+		label := hit.severity
 		if hit.advisory {
 			label += ", advisory"
 		}
@@ -499,7 +452,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 	} else {
 		b.WriteString("\nConfirm the internal endpoint is appropriate for committed or generated content.")
 	}
-	return matchedWrite(b.String(), blocking)
+	return writeScan{message: b.String(), found: true, blocking: blocking}
 }
 
 // carriedSecrets counts the secret values pattern finds in the text an edit
@@ -632,7 +585,7 @@ func renderMessage(findings []finding) string {
 		b.WriteString(" (")
 		b.WriteString(f.category)
 		b.WriteString(", ")
-		b.WriteString(f.severity.label())
+		b.WriteString(f.severity)
 		b.WriteByte(')')
 	}
 	b.WriteByte('\n')
@@ -1278,7 +1231,7 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 				if seenFindings == nil {
 					seenFindings = map[string]bool{}
 				}
-				findingKey := result.path + "\x00" + result.category + "\x00" + result.severity.label()
+				findingKey := result.path + "\x00" + result.category + "\x00" + result.severity
 				if seenFindings[findingKey] {
 					continue
 				}

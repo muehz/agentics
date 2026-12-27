@@ -10,30 +10,17 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
-// readSeverity contains only the two credential tiers. Both deny in block
-// mode. A classification miss carries the zero value and no label.
-type readSeverity uint8
-
+// severity tiers. Both deny in block mode; the label is for the message and
+// the audit trail, matching how command-guardian reports.
 const (
-	sevCritical readSeverity = iota + 1
-	sevHigh
+	sevCritical = "critical"
+	sevHigh     = "high"
 )
-
-func (s readSeverity) label() string {
-	switch s {
-	case sevCritical:
-		return "critical"
-	case sevHigh:
-		return "high"
-	default:
-		return ""
-	}
-}
 
 // finding is one credential path a tool call would have read.
 type finding struct {
 	category string
-	severity readSeverity
+	severity string
 	path     string
 	// origin is the script line the path was read from, nil for a typed path. The message then names the line, since
 	// the path is script content.
@@ -43,7 +30,7 @@ type finding struct {
 // credential is the category and severity a matched name carries.
 type credential struct {
 	category string
-	severity readSeverity
+	severity string
 }
 
 // templateSuffixes mark a file as a template rather than a credential.
