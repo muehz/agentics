@@ -99,3 +99,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T23:28:04Z	-	execute	review	wave-3	ok	Original reviewer cleared deterministic reporting, distinct counts and explicit pin precedence	kind=quality dispatched=2026-12-27T23:26:32Z round=2 blocked=0	execute record task verdicts
 2026-12-27T23:28:05Z	-	execute	verify	task-3	ok	105 evidence and 29 audit tests passed and quality review cleared all findings	commit=7d2d11ef3d23cc2fb3866bc805a8b5e13b1cd734 patch-id=20d24df96a02e6c52e33f8591b341fff51961519 slice=S1	execute aggregate review wave-3
 2026-12-27T23:28:29Z	-	execute	pause	run	pending	Public reporting integration review dispatched after task 3 quality clearance	none	execute record wave-3 integration review
+2026-12-27T23:30:35Z	-	execute	review	wave-3	ok	Operator inputs, public evidence, CLI and documentation integration cleared	kind=integration dispatched=2026-12-27T23:28:18Z round=1 blocked=0	execute verify group-wave-3
+2026-12-27T23:30:35Z	-	execute	verify	group-wave-3	ok	Quality and aggregate clear with no scope divergence	commit=7d2d11ef3d23cc2fb3866bc805a8b5e13b1cd734 slice=S1	execute run wave 4
