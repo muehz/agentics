@@ -2,6 +2,10 @@ package secretsguard
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,6 +15,101 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
+
+func TestSearchOptionRoleAssignment(t *testing.T) {
+	if role := searchShortOption("rg", 'g'); role != searchFilter || searchShortOption("rg", 'p') != searchUnknown {
+		t.Fatalf("expected g to decode as filter p and raw p to be unknown, got %q", role)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "search_assignment.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"search_assignment.go": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(input string) (string, error) {
+		t.Helper()
+		source := `package secretsguard
+var raw = byte('g')
+var role = searchShortOption("rg", raw)
+var _ = searchShortOption("rg", ` + input + `)
+`
+		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build("raw"); err != nil {
+		t.Fatalf("valid raw option: %v\n%s", err, out)
+	}
+	out, err := build("role")
+	if err == nil {
+		t.Fatal("decoded rg filter role compiled as a raw option byte")
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(line, "search_assignment.go:4:") && strings.Contains(line, "cannot use role") &&
+			strings.Contains(line, "searchOptionRole") && strings.Contains(line, "as byte value in argument to searchShortOption") {
+			return
+		}
+	}
+	t.Fatalf("expected a role-to-byte rejection at the short option argument: %s", out)
+}
+
+func TestSearchOptionRoles(t *testing.T) {
+	for _, tc := range []struct {
+		short byte
+		long  string
+		want  searchOptionRole
+	}{
+		{'n', "--line-number", searchBoolean},
+		{'e', "--regexp", searchPattern},
+		{'f', "--file", searchFile},
+		{'g', "--glob", searchFilter},
+		{'C', "--context", searchValue},
+		{'p', "--unknown", searchUnknown},
+	} {
+		short, long := searchShortOption("rg", tc.short), searchLongOption("rg", tc.long)
+		if short != tc.want || long != tc.want {
+			t.Errorf("-%c and %s: got roles %q and %q, want %q", tc.short, tc.long, short, long, tc.want)
+		}
+	}
+	for _, role := range []searchOptionRole{0, 0xff, searchBoolean} {
+		if searchTakesValue(role) {
+			t.Errorf("role %d consumes an operand", role)
+		}
+	}
+}
+
+func TestSearchOptionOperands(t *testing.T) {
+	for _, tc := range []struct {
+		options string
+		pattern int
+	}{
+		{"-nC 2", 3},
+		{"--context=2", 2},
+		{"-p 2", -1},
+		{"--unknown 2", -1},
+		{"--line-number=2", -1},
+	} {
+		command := "rg --ignore-file=rules " + tc.options + " pattern source"
+		words := shellwords.Parse(command, shellwords.POSIX).Invocations[0].Words
+		got := searchReadArguments(t.Context(), "rg", words[1:], shellwords.POSIX, false)
+		if len(got.joinedPaths) != 1 || got.joinedPaths[0].text != "rules" {
+			t.Errorf("%s lost the earlier joined path: %+v", command, got.joinedPaths)
+		}
+		if tc.pattern < 0 {
+			if got.patterns != nil {
+				t.Errorf("%s granted exemptions: %v", command, got.patterns)
+			}
+		} else if len(got.patterns) != 1 || !got.patterns[tc.pattern] {
+			t.Errorf("%s: got %v, want only pattern %d", command, got.patterns, tc.pattern)
+		}
+	}
+}
 
 type searchProofContext struct {
 	context.Context
