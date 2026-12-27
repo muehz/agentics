@@ -65,3 +65,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T22:24:33Z	-	execute	verify	task-14	ok	Combined tests and original quality reviewer cleared correction	commit=6502a5a1119bf720d0f1ec848ecce51b4ae44b31 patch-id=2731a351d87e8f645dea90c4719009c38d568bfe slice=S4	execute aggregate review S4
 2026-12-27T22:24:33Z	-	execute	verify	task-17	ok	Combined tests and original quality reviewer cleared correction	commit=7e88bcb7e8b123ede381e9f494cfd6c3e4cd5ff9 patch-id=69295431d75e261f648129e5cf55e2d3e93e5cb9 slice=S4	execute aggregate review S4
 2026-12-27T22:25:01Z	-	execute	pause	run	pending	Aggregate reviewer assessing tasks 14 through 17. Scoped amendment required before task 18 can resume.	none	execute assess aggregate review S4
+2026-12-27T22:27:22Z	-	execute	review	S4	ok	Aggregate review clear for tasks 14 through 17 only. Task 18 blocked, no dependent release.	kind=integration dispatched=2026-12-27T22:24:53Z round=1 blocked=115	decompose amend S4
+2026-12-27T22:27:23Z	-	execute	pause	run	pending	Task 18 requires a scoped plan amendment for eight confirmed domain mixes before manifest regeneration	none	decompose amend S4
