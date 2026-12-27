@@ -508,8 +508,8 @@ jobs:
           - { os: windows-latest, check: fuzz }
     env:
       GOTOOLCHAIN: local
-      # Every runner has sh and bash, so a Go test that cannot find either fails here instead of skipping.
-      AGX_REQUIRED_INTERPRETERS: sh,bash
+      # Ubuntu tests must exercise all three vector suites. Every other leg still requires sh and bash.
+      AGX_REQUIRED_INTERPRETERS: ${{ matrix.os == 'ubuntu-latest' && matrix.check == 'tests' && 'sh,bash,pwsh' || 'sh,bash' }}
     defaults:
       run:
         shell: bash
