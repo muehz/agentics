@@ -29,3 +29,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:20:19Z	-	execute	verify	task-6	ok	20 tests passed, guard mutations detected, quality clear	commit=63e444a61cece37c68c946da95a8e3763e861815 patch-id=447c5251b029943dee0046fbb812e9473f5df00a slice=S2	execute aggregate review wave-6
 2026-12-27T21:22:04Z	-	execute	review	wave-6	ok	Aggregate CLEAR for CLI, history and shallow Git fixtures	kind=integration dispatched=2026-12-27T21:20:29Z round=1 blocked=0	execute verify group-wave-6
 2026-12-27T21:22:05Z	-	execute	verify	group-wave-6	ok	S2 history proof clear, combined campaign outside slice	commit=63e444a61cece37c68c946da95a8e3763e861815 slice=S2	gate branch draft PR
+2026-12-27T21:56:01Z	-	gate	branch	feat/issue-193-children-s2	failed	S2 history tests passed 20/20. Holdout-excluded validation failed in Windows flow and scriptsnap packages.	none slice=S2	execute
+2026-12-27T21:56:01Z	-	gate	pause	feat/issue-193-children-s2	pending	Await passing Windows validation before branch review and draft PR. No waiver.	none	gate branch verification
