@@ -10,6 +10,8 @@ import {
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { formatSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import { deriveSubjectInput } from "../bank/subject-migration.ts";
 import { cycleDependencies, presentCycleReport } from "../cli/cycle-run.ts";
 import { attemptCalls, scenarios } from "../cli/verbs/testing/cycle.ts";
 import {
@@ -843,6 +845,11 @@ async function cycleVerdict(mode: string): Promise<Uint8Array> {
   const box = createSandbox();
   sandboxes.push(box);
   writeChainFixture({ sandbox: box, repoRoot });
+  const bank = ".github/evals/skills/intent.md";
+  box.write(
+    subjectInputPath(bank),
+    formatSubjectInput(deriveSubjectInput(box.read(bank).toString())),
+  );
   const service = await shimServices({
     lanes: ["copilot"],
     mode,
