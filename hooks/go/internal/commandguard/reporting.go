@@ -43,6 +43,7 @@ type threatReport struct {
 	scanBody                         string
 	scripts                          []shellwords.ScriptRecord
 	threats, blocking, fixedBlocking []threat
+	invalidPolicy                    bool
 	blockingKeys, adviceKeys         []settings.Key
 	source                           *settings.Source
 	resolved                         *settings.Result
@@ -89,14 +90,15 @@ func (r *threatReport) resolve() settings.Result {
 	return *r.resolved
 }
 
-func (r *threatReport) record(rl rule, match, suggestion, location string) {
-	// The rule names its setting, so the script location below only decorates
-	// the suggestion text.
-	key, governed := rl.policy, rl.governed
-	if location != "" {
-		suggestion += " (in " + location + ")"
+func (r *threatReport) recordRule(rl rule, match, suggestion, location string) {
+	key, valid := rl.policy.setting()
+	if !valid {
+		// The command and MCP paths pass an empty report before calling outcome.
+		r.threats = append(r.threats, threat{rule: rl})
+		r.invalidPolicy = true
+		return
 	}
-	if governed {
+	if key != "" {
 		if !r.resolve().Policy.Enabled(key) {
 			return
 		}
@@ -106,14 +108,24 @@ func (r *threatReport) record(rl rule, match, suggestion, location string) {
 			r.adviceKeys = append(r.adviceKeys, key)
 		}
 	}
+	t := r.record(rl, match, suggestion, location)
+	if rl.policy == policyFixed && rl.severity != severityInfo {
+		r.fixedBlocking = append(r.fixedBlocking, t)
+	}
+}
+
+// record collects a detection after selection. Script locations only decorate
+// the suggestion and cannot affect which setting governs the detection.
+func (r *threatReport) record(rl rule, match, suggestion, location string) threat {
+	if location != "" {
+		suggestion += " (in " + location + ")"
+	}
 	t := threat{rl, match, suggestion}
 	r.threats = append(r.threats, t)
 	if rl.severity != severityInfo {
 		r.blocking = append(r.blocking, t)
-		if !governed {
-			r.fixedBlocking = append(r.fixedBlocking, t)
-		}
 	}
+	return t
 }
 
 func (r *threatReport) report(rl rule, match, suggestion string) {
@@ -124,15 +136,22 @@ func (r *threatReport) report(rl rule, match, suggestion string) {
 		}
 	}
 	shown, label, _ := r.redactor.Redact(match)
-	r.record(rl, shown, suggestion, label)
+	r.recordRule(rl, shown, suggestion, label)
 }
 
 func (r *threatReport) reportLabeled(rl rule, label, suggestion string) {
 	// A trusted script label must not be judged as source text again.
-	r.record(rl, shellwords.RedactedMatch(label), suggestion, "")
+	r.recordRule(rl, shellwords.RedactedMatch(label), suggestion, "")
 }
 
 func (r *threatReport) outcome(configurationBearing func() bool) hookspec.Outcome {
+	if r.invalidPolicy {
+		const reason = "invalid command policy"
+		if r.mode.Blocks() {
+			return contract.Deny(reportMessage(r.warning, reason))
+		}
+		return contract.Error(reason)
+	}
 	if len(r.threats) == 0 {
 		return contract.Pass()
 	}
@@ -144,7 +163,7 @@ func (r *threatReport) outcome(configurationBearing func() bool) hookspec.Outcom
 	leading, note := r.blocking, ""
 	if len(r.fixedBlocking) > 0 {
 		leading = r.fixedBlocking
-	} else if len(r.blocking) > 0 {
+	} else if len(r.blockingKeys) > 0 {
 		note = settings.Note(r.resolve(), r.blockingKeys)
 	} else if len(r.adviceKeys) > 0 {
 		note = settings.Note(r.resolve(), r.adviceKeys)

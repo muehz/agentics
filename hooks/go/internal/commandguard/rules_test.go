@@ -1,10 +1,112 @@
 package commandguard
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/muehz/agentics/hooks/go/internal/guardmode"
 	"github.com/muehz/agentics/hooks/go/internal/settings"
+	"github.com/muehz/agentics/hooks/go/internal/settings/settingstest"
 )
+
+// Compile against the real rule declaration without modifying the package on disk.
+func TestRulePolicyAssignment(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "fixture.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{
+		"Replace": {"policy_fixture.go": source},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(value string) (string, error) {
+		t.Helper()
+		fixture := fmt.Sprintf(`package commandguard
+import "github.com/muehz/agentics/hooks/go/internal/settings"
+var _ settings.Key = settings.DraftPRs
+var _ = rule{policy: %s}
+`, value)
+		if err := os.WriteFile(source, []byte(fixture), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		output, err := exec.Command("go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(output), err
+	}
+	if output, err := build("policyDraftPRs"); err != nil {
+		t.Fatalf("valid command policy failed to compile: %v\n%s", err, output)
+	}
+	for _, value := range []string{"settings.DraftPRs", "settings.RequireDeployRecord"} {
+		t.Run(value, func(t *testing.T) {
+			output, err := build(value)
+			if err == nil {
+				t.Fatalf("rule accepted %s as a command policy", value)
+			}
+			if !strings.Contains(output, "cannot use "+value+" ") ||
+				!strings.Contains(output, "as commandPolicy value in struct literal") {
+				t.Fatalf("expected a policy assignment type error, got:\n%s", output)
+			}
+		})
+	}
+}
+
+func TestDraftPolicyCannotBecomeFixed(t *testing.T) {
+	report := newThreatReport(io.Discard, guardmode.Block, "", &normalizedFields{}, nil, nil, settingstest.Policy(settings.DraftPRs).Source())
+	report.report(ruleGhPrCreate, "sample", "stop")
+	if len(report.fixedBlocking) != 0 || len(report.threats) != 0 {
+		t.Fatalf("disabled DraftPRs recorded a threat: %+v", report.threats)
+	}
+	report.report(ruleGitClean, "sample", "stop")
+	if len(report.fixedBlocking) != 1 || report.fixedBlocking[0].rule != ruleGitClean {
+		t.Fatalf("fixed blockers = %+v, want git-clean only", report.fixedBlocking)
+	}
+}
+
+func TestInvalidCommandPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		policy commandPolicy
+		mode   guardmode.Mode
+		want   string
+	}{
+		{"omitted", 0, guardmode.Block, "deny"},
+		{"unknown", 255, guardmode.Block, "deny"},
+		{"warn", 255, guardmode.Warn, "error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("COMMAND_GUARD_LOG_DIR", dir)
+			stub := settingstest.Policy(settings.Keys...)
+			report := newThreatReport(io.Discard, tc.mode, "", &normalizedFields{}, nil, nil, stub.Source())
+			r := ruleGhPrCreate
+			r.policy = tc.policy
+			if tc.mode.Blocks() {
+				report.report(r, "sample", "stop")
+			} else {
+				report.reportLabeled(r, "script", "stop")
+			}
+			if len(report.threats) == 0 || len(report.fixedBlocking) != 0 || stub.Calls() != 0 {
+				t.Fatalf("invalid policy lost or classified: threats=%d fixed=%d reads=%d", len(report.threats), len(report.fixedBlocking), stub.Calls())
+			}
+			out := report.outcome(nil)
+			if out.Kind() != tc.want || out.Payload() != "invalid command policy" {
+				t.Fatalf("invalid policy produced %s %q", out.Kind(), out.Payload())
+			}
+			if _, err := os.Stat(filepath.Join(dir, "guard.log")); !os.IsNotExist(err) {
+				t.Fatalf("invalid policy reached guard.log: %v", err)
+			}
+		})
+	}
+}
 
 // ruleCategories is the closed set of threat categories the package reports
 // today. A rule outside it is a new category, which hooks/REFERENCE.md must
@@ -30,6 +132,9 @@ var ruleCategories = map[string]bool{
 const parsedRuleCount = 38
 
 func TestRuleTableIsClosed(t *testing.T) {
+	if len(declaredRules) != 84 {
+		t.Fatalf("declared %d rules, want 84", len(declaredRules))
+	}
 	governable := map[settings.Key]bool{}
 	for _, key := range settings.Keys {
 		governable[key] = key != settings.RequireDeployRecord
@@ -50,14 +155,15 @@ func TestRuleTableIsClosed(t *testing.T) {
 		if !r.severity.valid() {
 			t.Errorf("rule %q has severity %q that severityRank does not name", r.id, r.severity)
 		}
-		if r.governed != (r.policy != "") {
-			t.Errorf("rule %q: governed = %v with policy %q", r.id, r.governed, r.policy)
+		key, valid := r.policy.setting()
+		if !valid || (key == "") != (r.policy == policyFixed) {
+			t.Errorf("rule %q: invalid policy %d with key %q", r.id, r.policy, key)
 		}
-		if r.governed && !governable[r.policy] {
-			t.Errorf("rule %q is governed by %q, which is not a command-guardian setting", r.id, r.policy)
+		if key != "" && !governable[key] {
+			t.Errorf("rule %q is governed by %q, which is not a command-guardian setting", r.id, key)
 		}
-		if r.category == "command_reformulation" && (!r.governed || r.policy != settings.CommandReformulation) {
-			t.Errorf("rule %q is advice but is governed by %q (%v), want %q", r.id, r.policy, r.governed, settings.CommandReformulation)
+		if r.category == "command_reformulation" && key != settings.CommandReformulation {
+			t.Errorf("rule %q is advice but is governed by %q, want %q", r.id, key, settings.CommandReformulation)
 		}
 	}
 
@@ -137,10 +243,11 @@ func TestGovernedRulesAreExactlyTheseRules(t *testing.T) {
 	}
 	seen := map[ruleID]bool{}
 	for _, r := range declaredRules {
-		key, governed := want[r.id]
+		key := want[r.id]
 		seen[r.id] = true
-		if r.governed != governed || r.policy != key {
-			t.Errorf("rule %q: governed = %v by %q, want governed = %v by %q", r.id, r.governed, r.policy, governed, key)
+		got, valid := r.policy.setting()
+		if !valid || got != key {
+			t.Errorf("rule %q: policy %d maps to %q, want %q", r.id, r.policy, got, key)
 		}
 	}
 	for id := range want {

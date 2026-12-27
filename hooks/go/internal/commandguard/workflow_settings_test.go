@@ -79,8 +79,12 @@ func TestEachKeyTurnsOffExactlyItsRules(t *testing.T) {
 				return c
 			}
 			on, _, _ := runGo(t, withSettings())
-			if on.Kind() != "deny" && on.Kind() != "context" {
-				t.Fatalf("default policy: kind = %s, reason %q", on.Kind(), on.Payload())
+			want := "deny"
+			if pc.key == settings.CommandReformulation {
+				want = "context"
+			}
+			if on.Kind() != want {
+				t.Fatalf("default policy: kind = %s, want %s, reason %q", on.Kind(), want, on.Payload())
 			}
 			if !strings.Contains(on.Payload(), "\n\nSetting: "+string(pc.key)+".") {
 				t.Fatalf("message does not name %s: %q", pc.key, on.Payload())
@@ -141,7 +145,11 @@ func TestEveryRuleHonoursItsDeclaredSetting(t *testing.T) {
 			if !ok {
 				t.Fatalf("ruleInputs has no entry for rule %q", r.id)
 			}
-			if !r.governed {
+			key, valid := r.policy.setting()
+			if !valid {
+				t.Fatalf("rule %q has invalid policy %d", r.id, r.policy)
+			}
+			if r.policy == policyFixed {
 				_, diag := runRuleInput(t, in, settingstest.Policy(settings.Keys...).Source())
 				if !threatTableLists(diag, r.category, in.suggestion) {
 					t.Fatalf("fixed rule %q is missing from the threat table with every key off:\n%s", r.id, diag)
@@ -152,9 +160,9 @@ func TestEveryRuleHonoursItsDeclaredSetting(t *testing.T) {
 			if !threatTableLists(on, r.category, in.suggestion) {
 				t.Fatalf("governed rule %q is missing from the threat table with every key on:\n%s", r.id, on)
 			}
-			_, off := runRuleInput(t, in, settingstest.Policy(r.policy).Source())
+			_, off := runRuleInput(t, in, settingstest.Policy(key).Source())
 			if threatTableLists(off, r.category, in.suggestion) {
-				t.Fatalf("rule %q is still in the threat table with %s off:\n%s", r.id, r.policy, off)
+				t.Fatalf("rule %q is still in the threat table with %s off:\n%s", r.id, key, off)
 			}
 		})
 	}
