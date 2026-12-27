@@ -1349,6 +1349,29 @@ test(
     );
     assert.deepEqual(readdirSync(privateTemp2), []);
 
+    // 2b. Regular file at %LOCALAPPDATA% itself must also be refused when
+    // no agentics child directory exists under it.
+    const fileAsBase = join(base, "localappdata-is-a-file");
+    const privateTemp2b = join(base, "temp-file-base");
+    await writeFile(fileAsBase, "not-a-directory", "utf8");
+    await mkdir(privateTemp2b, { recursive: true });
+    const fileBaseResult = await runDefaultCacheResolverSubprocess(
+      systemRoot,
+      {
+        SYSTEMROOT: systemRoot,
+        LOCALAPPDATA: fileAsBase,
+        TEMP: privateTemp2b,
+        TMP: privateTemp2b,
+      },
+      ["USERPROFILE"],
+    );
+    assert.equal(
+      fileBaseResult,
+      null,
+      "regular file at LOCALAPPDATA must be refused",
+    );
+    assert.deepEqual(readdirSync(privateTemp2b), []);
+
     // 3. Zero-byte file or directory planted at the exact target .exe path must be refused.
     const goodDir = join(base, "good-cache");
     const env = { SYSTEMROOT: systemRoot, TEMP: goodDir, TMP: goodDir };

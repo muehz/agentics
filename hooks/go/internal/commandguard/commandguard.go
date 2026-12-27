@@ -480,13 +480,11 @@ const (
 // intro, and its form, delimiter, and whether <<- strips leading tabs. A #
 // anywhere on the line disqualifies it: the intro may sit inside a comment.
 func commitHeredocIntro(segment string) (commitHeredocForm, string, bool) {
-	if strings.Contains(segment, "#") {
-		return 0, "", false
-	}
-	// A second heredoc on the same line would have its body swallowed by
-	// this one's strip; only a line whose sole heredoc is the commit's
-	// qualifies.
-	if strings.Count(segment, "<<") > 1 {
+	// Both commit intro regexes require exactly one literal "<<" and lowercase
+	// "commit", and reject "#". Checking cheap literals first avoids running
+	// two RE2 scans over non-heredoc lines.
+	at := strings.Index(segment, "<<")
+	if at < 0 || strings.Contains(segment[at+2:], "<<") || !strings.Contains(segment, "commit") || strings.Contains(segment, "#") {
 		return 0, "", false
 	}
 	if m := commitStdinIntroRe.FindStringSubmatch(segment); m != nil {
@@ -655,57 +653,115 @@ func stripHeredocsFor(text, command string, invocations []shellwords.Invocation,
 	return stripHeredocsForWithCache(text, command, invocations, catTee, nil)
 }
 
+// heredocStripCache holds the shared line-split, heredoc scan, and commit
+// eligibility state so bank (catTee=true) and gh (catTee=false) strips reuse
+// one parse of the same command.
+type heredocStripCache struct {
+	text          string
+	command       string
+	segments      []string
+	scan          shellwords.HeredocScan
+	extentsByLine map[int][]shellwords.HeredocExtent
+	intros        map[commitHeredocKey]int
+	eligible      map[commitHeredocKey]int
+	canStrip      bool
+}
+
+func prepareHeredocStrip(text, command string, invocations []shellwords.Invocation, cache *runCache) *heredocStripCache {
+	if cache != nil && cache.heredoc != nil && cache.heredoc.text == text && cache.heredoc.command == command {
+		return cache.heredoc
+	}
+	h := &heredocStripCache{text: text, command: command}
+	segments := splitJSONLines(text)
+	scan := shellwords.ScanHeredocs(command)
+	if len(scan.LineStarts) == len(segments) && scan.BoundaryProvable && scan.Complete &&
+		len(scan.Extents) > 0 && strings.Count(command, "\n")+1 == len(segments) {
+		extentsByLine := make(map[int][]shellwords.HeredocExtent, len(scan.Extents))
+		for _, e := range scan.Extents {
+			extentsByLine[e.IntroLine] = append(extentsByLine[e.IntroLine], e)
+		}
+		// A git commit form is enabled only when the parse holds at least as
+		// many eligible invocations of that exact (form, delimiter, stripTabs)
+		// as the text holds intros naming it, so an intro-shaped string inside
+		// another command's argument never borrows a real commit's eligibility
+		// — not even from a real commit invocation whose own heredoc differs in
+		// delimiter or <<-. Only intros on a line ScanHeredocs proves unquoted
+		// are counted.
+		var intros map[commitHeredocKey]int
+		for i, segment := range segments {
+			if !scan.LineStarts[i] {
+				continue
+			}
+			if form, delim, tabStrip := commitHeredocIntro(segment); form != 0 {
+				if intros == nil {
+					intros = make(map[commitHeredocKey]int, 2)
+				}
+				intros[commitHeredocKey{form, delim, tabStrip}]++
+			}
+		}
+		var eligible map[commitHeredocKey]int
+		if len(intros) > 0 {
+			eligible = eligibleCommitHeredocs(invocations, cache)
+		}
+		h.segments = segments
+		h.scan = scan
+		h.extentsByLine = extentsByLine
+		h.intros = intros
+		h.eligible = eligible
+		h.canStrip = true
+	}
+	if cache != nil {
+		cache.heredoc = h
+	}
+	return h
+}
+
 func stripHeredocsForWithCache(text, command string, invocations []shellwords.Invocation, catTee bool, cache *runCache) string {
 	if !strings.Contains(text, "<<") {
 		return text
 	}
-	segments := splitJSONLines(text)
-	scan := shellwords.ScanHeredocs(command)
-	if len(scan.LineStarts) != len(segments) || !scan.BoundaryProvable || !scan.Complete {
+	h := prepareHeredocStrip(text, command, invocations, cache)
+	if !h.canStrip || (!catTee && len(h.intros) == 0) {
 		return text
 	}
-	rawLines := strings.Split(command, "\n")
-	if len(rawLines) != len(segments) {
-		return text
-	}
-	extentsByLine := make(map[int][]shellwords.HeredocExtent, len(scan.Extents))
-	for _, e := range scan.Extents {
-		extentsByLine[e.IntroLine] = append(extentsByLine[e.IntroLine], e)
-	}
+	segments := h.segments
+	scan := h.scan
+	extentsByLine := h.extentsByLine
+	intros := h.intros
+	eligible := h.eligible
+
 	var out strings.Builder
+	out.Grow(len(text))
 	var buf strings.Builder
 	skipping := false
 	quoted := false
 	stripTabs := false
 	delim := ""
-
-	// A git commit form is enabled only when the parse holds at least as
-	// many eligible invocations of that exact (form, delimiter, stripTabs) as
-	// the text holds intros naming it, so an intro-shaped string inside
-	// another command's argument never borrows a real commit's eligibility —
-	// not even from a real commit invocation whose own heredoc differs in
-	// delimiter or <<-. Only intros on a line ScanHeredocs proves unquoted are
-	// counted.
-	intros := map[commitHeredocKey]int{}
-	for i, segment := range segments {
-		if !scan.LineStarts[i] {
-			continue
-		}
-		if form, delim, tabStrip := commitHeredocIntro(segment); form != 0 {
-			intros[commitHeredocKey{form, delim, tabStrip}]++
-		}
-	}
-	var eligible map[commitHeredocKey]int
-	if len(intros) > 0 {
-		eligible = eligibleCommitHeredocs(invocations, cache)
-	}
 	commitForm := commitHeredocForm(0)
+
+	// Walk raw command lines on demand in lockstep with segments, avoiding a
+	// full strings.Split(command, "\n") allocation.
+	rawIdx, rawPos := 0, 0
+	rawLineAt := func(target int) string {
+		for rawIdx < target {
+			if nl := strings.IndexByte(command[rawPos:], '\n'); nl >= 0 {
+				rawPos += nl + 1
+			} else {
+				rawPos = len(command)
+			}
+			rawIdx++
+		}
+		if nl := strings.IndexByte(command[rawPos:], '\n'); nl >= 0 {
+			return command[rawPos : rawPos+nl]
+		}
+		return command[rawPos:]
+	}
 
 	for i, segment := range segments {
 		if skipping {
 			buf.WriteString(`\n`)
 			buf.WriteString(segment)
-			rawLine := rawLines[i]
+			rawLine := rawLineAt(i)
 			segLine := segment
 			if stripTabs {
 				rawLine = strings.TrimLeft(rawLine, "\t")
@@ -742,21 +798,29 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 		}
 		out.WriteString(segment)
 
-		if form, delimiter, tabStrip := commitHeredocIntro(segment); scan.LineStarts[i] && form != 0 && intros[commitHeredocKey{form, delimiter, tabStrip}] <= eligible[commitHeredocKey{form, delimiter, tabStrip}] {
-			if exts := extentsByLine[i]; len(exts) == 1 && exts[0].Terminated && exts[0].Delimiter == delimiter && exts[0].StripTabs == tabStrip && exts[0].Quoted {
-				commitForm = form
-				quoted = true
-				delim = exts[0].Delimiter
-				stripTabs = exts[0].StripTabs
-				skipping = true
-				buf.Reset()
-				continue
+		// Both commit and cat/tee strips require a single terminated extent on
+		// an unquoted line, so lines without one skip all regex matching.
+		if !scan.LineStarts[i] {
+			continue
+		}
+		exts := extentsByLine[i]
+		if len(exts) != 1 || !exts[0].Terminated {
+			continue
+		}
+		if exts[0].Quoted && len(intros) > 0 {
+			if form, delimiter, tabStrip := commitHeredocIntro(segment); form != 0 && intros[commitHeredocKey{form, delimiter, tabStrip}] <= eligible[commitHeredocKey{form, delimiter, tabStrip}] {
+				if exts[0].Delimiter == delimiter && exts[0].StripTabs == tabStrip {
+					commitForm = form
+					quoted = true
+					delim = exts[0].Delimiter
+					stripTabs = exts[0].StripTabs
+					skipping = true
+					buf.Reset()
+					continue
+				}
 			}
 		}
 		if !catTee {
-			continue
-		}
-		if !scan.LineStarts[i] {
 			continue
 		}
 		loc := heredocIntroRe.FindStringIndex(segment)
@@ -773,10 +837,6 @@ func stripHeredocsForWithCache(text, command string, invocations []shellwords.In
 			continue
 		}
 		if !heredocRestRe.MatchString(rest) {
-			continue
-		}
-		exts := extentsByLine[i]
-		if len(exts) != 1 || !exts[0].Terminated {
 			continue
 		}
 		commitForm = 0
@@ -897,12 +957,105 @@ var (
 	ghRepoDelete  = newGhVerb(`repo[[:space:]]+delete`)
 )
 
-var (
-	// ghStripDQ / ghStripSQ blank quoted spans before flag matching; the
-	// double-quote form skips escaped quotes.
-	ghStripDQ = regexp.MustCompile(`"([^"\\]|\\.)*"`)
-	ghStripSQ = regexp.MustCompile(`'[^']*'`)
-)
+// ghStripDoubleQuotes removes every leftmost-first non-overlapping span
+// matching `"([^"\\]|\\.)*"` (RE2 `.` excludes '\n') without regex overhead.
+func ghStripDoubleQuotes(s string) string {
+	first := strings.IndexByte(s, '"')
+	if first < 0 {
+		return s
+	}
+	var out strings.Builder
+	pos := 0
+	for i := first; i < len(s); {
+		if s[i] != '"' {
+			rel := strings.IndexByte(s[i:], '"')
+			if rel < 0 {
+				break
+			}
+			i += rel
+		}
+		j := i + 1
+		closed := false
+		for j < len(s) {
+			c := s[j]
+			if c == '\\' {
+				if j+1 >= len(s) || s[j+1] == '\n' {
+					break
+				}
+				j += 2
+				continue
+			}
+			if c == '"' {
+				closed = true
+				break
+			}
+			j++
+		}
+		if closed {
+			if out.Cap() == 0 {
+				out.Grow(len(s))
+			}
+			out.WriteString(s[pos:i])
+			i = j + 1
+			pos = i
+		} else {
+			// Every '"' in s[i+1:j] was escaped (preceded by '\'), so a scan
+			// starting at any of them resumes at the same offset and hits the
+			// same failure boundary at j. On failure either j == len(s), or
+			// s[j] == '\\' followed by EOF or '\n', so no match can start
+			// before j+2.
+			if j+1 >= len(s) {
+				break
+			}
+			i = j + 2
+		}
+	}
+	if pos == 0 {
+		return s
+	}
+	out.WriteString(s[pos:])
+	return out.String()
+}
+
+// ghStripSingleQuotes removes every leftmost-first non-overlapping span
+// matching `'[^']*'` without regex overhead.
+func ghStripSingleQuotes(s string) string {
+	first := strings.IndexByte(s, '\'')
+	if first < 0 {
+		return s
+	}
+	var out strings.Builder
+	pos := 0
+	for i := first; i < len(s); {
+		if s[i] != '\'' {
+			rel := strings.IndexByte(s[i:], '\'')
+			if rel < 0 {
+				break
+			}
+			i += rel
+		}
+		end := strings.IndexByte(s[i+1:], '\'')
+		if end < 0 {
+			break
+		}
+		if out.Cap() == 0 {
+			out.Grow(len(s))
+		}
+		out.WriteString(s[pos:i])
+		i = i + 1 + end + 1
+		pos = i
+	}
+	if pos == 0 {
+		return s
+	}
+	out.WriteString(s[pos:])
+	return out.String()
+}
+
+// ghStripQuotes blanks double-quoted then single-quoted spans before flag matching.
+func ghStripQuotes(s string) string {
+	return ghStripSingleQuotes(ghStripDoubleQuotes(s))
+}
 
 // ghTruthyValues are the spellings pflag parses as true for a bool flag. The
 // matcher and the value reader both take their list from here.
@@ -924,20 +1077,21 @@ var (
 )
 
 func ghSegmentHasFlag(segment string, flag *regexp.Regexp) bool {
-	stripped := ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(segment, ""), "")
-	return flag.MatchString(stripped)
+	return flag.MatchString(ghStripQuotes(segment))
 }
 
 // ghEffectiveSegment returns the flag-bearing prefix of segment before any
 // unquoted, unconsumed `--`, omitting value-taking global options (--repo, -R,
 // --hostname, --config-dir) together with their consumed next token, and
-// stripping quoted spans. Both ghSegmentHasEffectiveFlag and the regex conflict
-// checks inspect this region so a consumed option value (such as
-// `--repo --help=false`) neither grants an exemption nor creates a conflict.
+// stripping quoted spans. Both flag and conflict checks inspect this region so
+// a consumed option value (such as `--repo --help=false`) neither grants an
+// exemption nor creates a conflict.
 func ghEffectiveSegment(segment string) string {
-	var kept []string
+	var out strings.Builder
 	n := len(segment)
 	skipNext := false
+	first := true
+	anyDQ, anySQ := false, false
 	for i := 0; i < n; {
 		for i < n && isASCIIWhitespace(segment[i]) {
 			i++
@@ -993,23 +1147,40 @@ func ghEffectiveSegment(segment string) string {
 				continue
 			}
 		}
-		kept = append(kept, tok)
+		if out.Cap() == 0 {
+			out.Grow(n)
+		}
+		if !first {
+			out.WriteByte(' ')
+		}
+		first = false
+		if quoted {
+			if !anyDQ && strings.IndexByte(tok, '"') >= 0 {
+				anyDQ = true
+			}
+			if !anySQ && strings.IndexByte(tok, '\'') >= 0 {
+				anySQ = true
+			}
+		}
+		out.WriteString(tok)
 	}
-	joined := strings.Join(kept, " ")
-	return ghStripSQ.ReplaceAllString(ghStripDQ.ReplaceAllString(joined, ""), "")
+	joined := out.String()
+	if anyDQ {
+		joined = ghStripDoubleQuotes(joined)
+	}
+	if anySQ {
+		joined = ghStripSingleQuotes(joined)
+	}
+	return joined
 }
 
 func isASCIIWhitespace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
 }
 
-func ghSegmentHasEffectiveFlag(segment string, flag *regexp.Regexp) bool {
-	return flag.MatchString(ghEffectiveSegment(segment))
-}
-
 // ghUndoValueRe captures the value of each --undo=<value> occurrence in a
 // segment already reduced to its effective (post `--`, post-quote-strip)
-// region, the same region ghSegmentHasEffectiveFlag inspects.
+// region, the same region ghScanner.check inspects.
 var ghUndoValueRe = regexp.MustCompile(`(^|[[:space:]])--undo=([^[:space:]"]*)`)
 
 // ghBoolFromValue reports how pflag parses value for a bool flag: ok is
@@ -1036,15 +1207,19 @@ func ghUndoTruthyValue(value string) bool {
 	return ok && truthy
 }
 
-// ghSegmentHasConflictingUndo reports whether segment carries a --undo=<value>
-// occurrence whose value is not truthy (false, or an invalid spelling pflag
-// would reject). pflag applies the last occurrence of a repeated flag, so
-// `--undo --undo=false` actually leaves the PR ready, not draft; treating any
-// non-truthy occurrence as a conflict — not only the last one — keeps the
-// exemption from firing on that command, per the rule that conflicting safety
-// flags do not grant exceptions (hooks/REFERENCE.md, Command-guardian overview).
-func ghSegmentHasConflictingUndo(segment string) bool {
-	for _, m := range ghUndoValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
+// ghEffectiveHasConflictingUndo reports whether an effective segment carries a
+// --undo=<value> occurrence whose value is not truthy (false, or an invalid
+// spelling pflag would reject). pflag applies the last occurrence of a repeated
+// flag, so `--undo --undo=false` actually leaves the PR ready, not draft;
+// treating any non-truthy occurrence as a conflict — not only the last one —
+// keeps the exemption from firing on that command, per the rule that
+// conflicting safety flags do not grant exceptions (hooks/REFERENCE.md,
+// Command-guardian overview).
+func ghEffectiveHasConflictingUndo(effective string) bool {
+	if !strings.Contains(effective, "--undo=") {
+		return false
+	}
+	for _, m := range ghUndoValueRe.FindAllStringSubmatch(effective, -1) {
 		if !ghUndoTruthyValue(m[2]) {
 			return true
 		}
@@ -1056,13 +1231,16 @@ func ghSegmentHasConflictingUndo(segment string) bool {
 // occurrence in a segment already reduced to its effective region.
 var ghHelpValueRe = regexp.MustCompile(`(^|[[:space:]])(?:--help|-h)=([^[:space:]"]*)`)
 
-// ghSegmentHasConflictingHelp reports whether segment carries an effective
+// ghEffectiveHasConflictingHelp reports whether an effective segment carries a
 // --help=<value> or -h=<value> occurrence whose value is not truthy (false, or
 // an invalid spelling pflag would reject). Treating any non-truthy occurrence
 // as a conflict keeps a help exemption from firing when conflicting help flags
 // appear in the same segment.
-func ghSegmentHasConflictingHelp(segment string) bool {
-	for _, m := range ghHelpValueRe.FindAllStringSubmatch(ghEffectiveSegment(segment), -1) {
+func ghEffectiveHasConflictingHelp(effective string) bool {
+	if !strings.Contains(effective, "--help=") && !strings.Contains(effective, "-h=") {
+		return false
+	}
+	for _, m := range ghHelpValueRe.FindAllStringSubmatch(effective, -1) {
 		if truthy, ok := ghBoolFromValue(m[2]); !ok || !truthy {
 			return true
 		}
@@ -1177,7 +1355,11 @@ func (g *ghScanner) invocations(verb ghVerb) []string {
 func (g *ghScanner) check(report reportFunc) {
 	// `gh pr create` must include --draft (or -d).
 	for _, segment := range g.invocations(ghPrCreate) {
-		if segment == "" || ghSegmentHasEffectiveFlag(segment, ghHelpFlags) || ghSegmentHasEffectiveFlag(segment, ghDraftFlags) {
+		if segment == "" {
+			continue
+		}
+		eff := ghEffectiveSegment(segment)
+		if ghHelpFlags.MatchString(eff) || ghDraftFlags.MatchString(eff) {
 			continue
 		}
 		report(ruleGhPrCreate, segment, ghPrCreateSuggestion)
@@ -1187,10 +1369,14 @@ func (g *ghScanner) check(report reportFunc) {
 	// `gh pr ready` promotes a draft PR. --undo converts it back to a draft and
 	// this rule does not gate it; the gh skill tells agents never to run it.
 	for _, segment := range g.invocations(ghPrReady) {
-		if segment == "" || ghSegmentHasEffectiveFlag(segment, ghHelpFlags) {
+		if segment == "" {
 			continue
 		}
-		if ghSegmentHasEffectiveFlag(segment, ghUndoFlag) && !ghSegmentHasConflictingUndo(segment) {
+		eff := ghEffectiveSegment(segment)
+		if ghHelpFlags.MatchString(eff) {
+			continue
+		}
+		if ghUndoFlag.MatchString(eff) && !ghEffectiveHasConflictingUndo(eff) {
 			continue
 		}
 		report(ruleGhPrReady, segment,
@@ -1200,10 +1386,14 @@ func (g *ghScanner) check(report reportFunc) {
 
 	// `gh stack submit`: only --auto without --open is draft-only.
 	for _, segment := range g.invocations(ghStackSubmit) {
-		if segment == "" || ghSegmentHasEffectiveFlag(segment, ghHelpFlags) {
+		if segment == "" {
 			continue
 		}
-		if ghSegmentHasEffectiveFlag(segment, ghAutoFlag) && !ghSegmentHasFlag(segment, ghOpenFlag) {
+		eff := ghEffectiveSegment(segment)
+		if ghHelpFlags.MatchString(eff) {
+			continue
+		}
+		if ghAutoFlag.MatchString(eff) && !ghSegmentHasFlag(segment, ghOpenFlag) {
 			continue
 		}
 		report(ruleGhStackSubmit, segment, ghStackSubmitSuggestion)
@@ -1212,7 +1402,11 @@ func (g *ghScanner) check(report reportFunc) {
 
 	// `gh stack link --open` marks PRs ready.
 	for _, segment := range g.invocations(ghStackLink) {
-		if segment == "" || ghSegmentHasEffectiveFlag(segment, ghHelpFlags) {
+		if segment == "" {
+			continue
+		}
+		eff := ghEffectiveSegment(segment)
+		if ghHelpFlags.MatchString(eff) {
 			continue
 		}
 		if ghSegmentHasFlag(segment, ghOpenFlag) {
@@ -1223,7 +1417,11 @@ func (g *ghScanner) check(report reportFunc) {
 
 	// `gh repo delete` destroys a repository; only an unconflicted help probe passes.
 	for _, segment := range g.invocations(ghRepoDelete) {
-		if segment == "" || (ghSegmentHasEffectiveFlag(segment, ghHelpFlags) && !ghSegmentHasConflictingHelp(segment)) {
+		if segment == "" {
+			continue
+		}
+		eff := ghEffectiveSegment(segment)
+		if ghHelpFlags.MatchString(eff) && !ghEffectiveHasConflictingHelp(eff) {
 			continue
 		}
 		report(ruleGhRepoDelete, segment, ghRepoDeleteSuggestion)

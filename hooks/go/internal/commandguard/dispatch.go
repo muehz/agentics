@@ -81,15 +81,16 @@ type invMeta struct {
 	gitSlot int32
 }
 
-// runCache memoizes normalized executable names, dispatch bitmasks, file edits, and
-// argv.ReadGit results across all rule passes for one command-guardian Run.
-// An inline metaBuf avoids heap allocations for common 1-8 segment commands;
-// git caching allocates lazily only when a git invocation is actually read.
+// runCache memoizes normalized executable names, dispatch bitmasks, file edits,
+// heredoc scan state, and argv.ReadGit results across all rule passes for one
+// command-guardian Run. An inline metaBuf avoids heap allocations for common
+// 1-8 segment commands; git and heredoc caches allocate lazily only when used.
 type runCache struct {
 	invocations []shellwords.Invocation
 	metaBuf     [8]invMeta
 	meta        []invMeta
 	gitReads    []argv.Git
+	heredoc     *heredocStripCache
 	unionFlags  exeFlags
 	hasOutRedir bool
 	hasGitEnv   bool

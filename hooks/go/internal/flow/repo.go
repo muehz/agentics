@@ -48,8 +48,8 @@ type repoView struct {
 	resolvedTopText, resolvedCommonText                               string
 	storageErr                                                        error
 
-	packedRead, packedOK bool
-	packed               []byte
+	packedRead, packedOK, packedSorted bool
+	packed                             []byte
 
 	// native reports that discoverFast found the repository, so that the
 	// files on disk also tell which directories belong to it.
@@ -1095,14 +1095,13 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 	if !ok {
 		return "", refUnclear
 	}
-	at := bytes.Index(packed, []byte(" "+name+"\n"))
-	if at < 0 {
+	if len(packed) == 0 || !strings.HasPrefix(name, "refs/") {
 		return "", refAbsent
 	}
-	if at < 40 || at > 40 && packed[at-41] != '\n' || !isFullHexSHA(string(packed[at-40:at])) {
-		return "", refUnclear
+	if v.packedSorted {
+		return lookupPackedRefSorted(packed, name)
 	}
-	return string(packed[at-40 : at]), refHeld
+	return lookupPackedRefLinear(packed, name)
 }
 
 // packedRefs returns the packed-refs file, read once per view and empty when
@@ -1112,55 +1111,210 @@ func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	if !v.packedRead {
 		v.packedRead = true
 		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
-		if read && validPackedRefs(data) {
-			v.packed, v.packedOK = data, true
+		if read {
+			if valid, sorted := validatePackedRefs(data); valid {
+				v.packed, v.packedOK, v.packedSorted = data, true, sorted
+			}
 		}
 		v.packedOK = v.packedOK || absent
 	}
 	return v.packed, v.packedOK
 }
 
-// validPackedRefs reports whether every line of data has a form of packed-refs
-// this package relies on. It checks no name further than that: Git reads a file
-// holding names that are not plain, and no lookup here asks for one.
-func validPackedRefs(data []byte) bool {
-	if len(data) == 0 {
-		return true
+var hexLowerByte = func() [256]bool {
+	var t [256]bool
+	for c := '0'; c <= '9'; c++ {
+		t[c] = true
 	}
-	if data[len(data)-1] != '\n' || bytes.IndexByte(data, '\r') >= 0 {
+	for c := 'a'; c <= 'f'; c++ {
+		t[c] = true
+	}
+	return t
+}()
+
+func isHexSHA40Bytes(b []byte) bool {
+	if len(b) != 40 {
 		return false
 	}
-	peelable := false
-	seen := make(map[string]struct{})
-	for _, line := range bytes.Split(data[:len(data)-1], []byte{'\n'}) {
-		if len(line) == 0 {
+	for i := 0; i < 40; i++ {
+		if !hexLowerByte[b[i]] {
 			return false
+		}
+	}
+	return true
+}
+
+func compareBytesString(b []byte, s string) int {
+	n := min(len(b), len(s))
+	for i := 0; i < n; i++ {
+		if b[i] != s[i] {
+			if b[i] < s[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	switch {
+	case len(b) < len(s):
+		return -1
+	case len(b) > len(s):
+		return 1
+	default:
+		return 0
+	}
+}
+
+// lookupPackedRefSorted binary-searches a validated, strictly sorted
+// packed-refs buffer for name in O(log N) time with zero search allocations.
+func lookupPackedRefSorted(packed []byte, name string) (string, refState) {
+	lo, hi := 0, len(packed)
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		lineStart := lo
+		if prevNL := bytes.LastIndexByte(packed[lo:mid], '\n'); prevNL >= 0 {
+			lineStart = lo + prevNL + 1
+		}
+		// Advance past any comment (#) or peeled (^) lines starting at lineStart.
+		p := lineStart
+		for p < hi && (packed[p] == '#' || packed[p] == '^') {
+			nl := bytes.IndexByte(packed[p:hi], '\n')
+			if nl < 0 {
+				p = hi
+				break
+			}
+			p += nl + 1
+		}
+		if p >= hi {
+			if lineStart <= lo {
+				return "", refAbsent
+			}
+			hi = lineStart
+			continue
+		}
+		nl := bytes.IndexByte(packed[p:hi], '\n')
+		if nl < 0 {
+			return "", refAbsent
+		}
+		lineEnd := p + nl
+		cmp := compareBytesString(packed[p+41:lineEnd], name)
+		if cmp == 0 {
+			return string(packed[p : p+40]), refHeld
+		}
+		if cmp < 0 {
+			lo = lineEnd + 1
+		} else {
+			if lineStart <= lo {
+				return "", refAbsent
+			}
+			hi = lineStart
+		}
+	}
+	return "", refAbsent
+}
+
+// lookupPackedRefLinear scans a validated unsorted packed-refs buffer for name.
+func lookupPackedRefLinear(packed []byte, name string) (string, refState) {
+	for pos := 0; pos < len(packed); {
+		nl := bytes.IndexByte(packed[pos:], '\n')
+		if nl < 0 {
+			break
+		}
+		line := packed[pos : pos+nl]
+		pos += nl + 1
+		if len(line) < 46 || line[0] == '#' || line[0] == '^' {
+			continue
+		}
+		if len(line)-41 == len(name) && compareBytesString(line[41:], name) == 0 {
+			return string(line[:40]), refHeld
+		}
+	}
+	return "", refAbsent
+}
+
+// validatePackedRefs reports whether every line of data has a form of
+// packed-refs this package relies on and whether its ref names are strictly
+// sorted. It checks no name further than that: Git reads a file holding names
+// that are not plain, and no lookup here asks for one. While ref names remain
+// strictly sorted (Git's default packed-refs layout), validation makes a single
+// zero-allocation pass, falling back to a hash set only if an out-of-order ref
+// line is encountered.
+func validatePackedRefs(data []byte) (ok, sorted bool) {
+	if len(data) == 0 {
+		return true, true
+	}
+	if data[len(data)-1] != '\n' || bytes.IndexByte(data, '\r') >= 0 {
+		return false, false
+	}
+	peelable := false
+	sorted = true
+	var prevName []byte
+	var seen map[string]struct{}
+
+	for pos := 0; pos < len(data); {
+		lineStart := pos
+		nl := bytes.IndexByte(data[pos:], '\n')
+		line := data[pos : pos+nl]
+		pos += nl + 1
+		if len(line) == 0 {
+			return false, false
 		}
 		switch line[0] {
 		case '#':
 			continue
 		case '^':
-			if !peelable || len(line) != 41 || !isFullHexSHA(string(line[1:])) {
-				return false
+			if !peelable || len(line) != 41 || !isHexSHA40Bytes(line[1:]) {
+				return false, false
 			}
 			peelable = false
 		default:
-			if len(line) < 42 || line[40] != ' ' || !isFullHexSHA(string(line[:40])) {
-				return false
+			if len(line) < 46 || line[40] != ' ' || !isHexSHA40Bytes(line[:40]) {
+				return false, false
 			}
-			name := string(line[41:])
-			if !strings.HasPrefix(name, "refs/") || strings.ContainsAny(name, " \t\x00") {
-				return false
+			name := line[41:]
+			if name[0] != 'r' || name[1] != 'e' || name[2] != 'f' || name[3] != 's' || name[4] != '/' {
+				return false, false
 			}
-			if _, duplicate := seen[name]; duplicate {
-				return false
+			for _, b := range name[5:] {
+				if b == ' ' || b == '\t' || b == 0 {
+					return false, false
+				}
 			}
-			seen[name] = struct{}{}
+			if sorted {
+				if prevName != nil {
+					cmp := bytes.Compare(prevName, name)
+					if cmp == 0 {
+						return false, false
+					}
+					if cmp > 0 {
+						sorted = false
+						seen = make(map[string]struct{}, 64)
+						for p := 0; p < lineStart; {
+							lEnd := bytes.IndexByte(data[p:lineStart], '\n')
+							if lEnd < 0 {
+								break
+							}
+							l := data[p : p+lEnd]
+							p += lEnd + 1
+							if len(l) >= 46 && l[0] != '#' && l[0] != '^' {
+								seen[string(l[41:])] = struct{}{}
+							}
+						}
+					}
+				}
+				prevName = name
+			}
+			if !sorted {
+				s := string(name)
+				if _, duplicate := seen[s]; duplicate {
+					return false, false
+				}
+				seen[s] = struct{}{}
+			}
 			// Git peels any ref that points at a tag object, wherever it lies.
 			peelable = true
 		}
 	}
-	return true
+	return true, sorted
 }
 
 // onDefault reports whether the repository is on its default branch. A
