@@ -22,3 +22,12 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:58:12Z	-	execute	pause	run	pending	S1 S2 S3 require user-launched sessions, all other slices depend on pending lanes	none	execute resume after lane merges
 2026-12-27T21:02:44Z	-	execute	bind	feat/issue-193-children-s1	ok	bound feat/issue-193-children-s1 to this flow	slice=S1	execute resume after lane merges
 2026-12-27T21:02:45Z	-	execute	enter	run	ok	auto chosen by user for S1	mode=auto branch=feat/issue-193-children-s1	execute run wave 1
+2026-12-27T21:08:10Z	-	execute	review	task-1	failed	Specify independent starter obligations and reader sensitivity	kind=packet dispatched=2026-12-27T21:04:25Z round=1 blocked=0	execute revise packet
+2026-12-27T21:08:10Z	-	execute	review	task-2	failed	Prove positive joins and precedence	kind=packet dispatched=2026-12-27T21:04:33Z round=1 blocked=0	execute revise packet
+2026-12-27T21:08:11Z	-	execute	review	task-3	failed	Limit numeric measurements to authorized result and count fields	kind=packet dispatched=2026-12-27T21:04:41Z round=1 blocked=0	execute revise packet
+2026-12-27T21:08:11Z	-	execute	review	task-4	ok	Correction packet cleared	kind=packet dispatched=2026-12-27T21:04:49Z round=1 blocked=0	execute run wave 1
+2026-12-27T21:08:11Z	-	execute	review	task-5	ok	Issue inventory packet cleared	kind=packet dispatched=2026-12-27T21:04:57Z round=1 blocked=0	execute run wave 1
+2026-12-27T21:08:37Z	-	execute	review	task-1	ok	Independent cycle and attribution gaps plus retained control sensitivity cleared	kind=packet dispatched=2026-12-27T21:06:29Z round=2 blocked=0	execute run wave 1
+2026-12-27T21:08:37Z	-	execute	review	task-2	ok	Positive matches, expiry and precedence checks cleared	kind=packet dispatched=2026-12-27T21:06:39Z round=2 blocked=0	execute run wave 1
+2026-12-27T21:08:37Z	-	execute	review	task-3	ok	Spec allowlist and numeric rejection checks cleared	kind=packet dispatched=2026-12-27T21:07:08Z round=2 blocked=0	execute run wave 1
+2026-12-27T21:09:11Z	-	execute	pause	run	pending	Task 1 implementation dispatched after all five packet reviews cleared	none	execute verify task-1 on return
