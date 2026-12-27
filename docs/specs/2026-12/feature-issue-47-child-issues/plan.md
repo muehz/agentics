@@ -191,6 +191,7 @@ flowchart TD
 - **2026-12-26, execute task-12 files** — Audit path for the Bash oracle change in 1303f7d0 is `hooks/go/internal/shellwords/script_set_oracle_test.go`.
 - **2026-12-26, execute task-14 files** — Audit path for the cached delete checks is `hooks/go/internal/commandguard/dispatch.go`.
 - **2026-12-26, execute task-14 files** — Expose the shared provider path-list reader in `hooks/go/internal/shellwords/script_chain.go` so settings and hook checks inspect every move source.
+- **2026-12-27, PR 337, task-11 rule** — Treat curl `-J` as an unnamed write only when remote-name mode is active in the same operation. Keep uninspected `-K` configurations conservative (spec.md §4). User: "fix". Reason: standalone header naming leaves the response on stdout. Reconciled: 2026-12-27.
 
 ## Documentation impact
 
@@ -1080,3 +1081,4 @@ Run: `npm run plugin:validate` Expected: exits `0` with conformance (`hooks`, `d
 2. Divergence (task-9): allow '/' inside single-quoted plain here-document delimiters ('[A-Za-z0-9_./-]+') in isPlainDelimiter (spec.md §6). User: "Allow '/' in single-quoted plain heredoc delimiters ('[A-Za-z0-9_./-]+') in heredoc.go + perf_regression_test.go (keeps skills/zealot untouched)".
 3. Divergence (task-12): narrow typed-mode POSIX trap refusal to allow only single-assignment mktemp EXIT cleanup (trap 'rm -f -- "$var"' EXIT after var=$(mktemp) with no other assignment to var), refusing all other typed-mode traps and keeping all script-mode traps refused (spec.md §2). User: "(Recommended) Narrow typed-mode trap refusal via rule divergence to allow only single-assignment mktemp EXIT cleanup (trap 'rm -f -- \"$var\"' EXIT after var=$(mktemp) with no other assignment to var), refusing all other typed-mode traps and keeping all script-mode traps refused".
 4. Use OpenAI models for the rest of this run, including reviewers. Resolve the original task tiers on Codex and keep fallbacks disabled.
+5. Divergence (task-11): Treat curl `-J` as an unnamed write only when remote-name mode is active in the same operation. Keep uninspected `-K` configurations conservative (spec.md §4). User: "fix".
