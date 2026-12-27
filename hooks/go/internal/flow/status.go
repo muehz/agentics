@@ -52,7 +52,7 @@ func (p *program) status(args []string) int {
 	}
 	stored := loc.stored
 	logical := loc.logical
-	report := p.statusDetails(top, loc, t, metrics)
+	report := p.statusDetails(top, loc, t)
 	invalid := t.invalidLines()
 	sessions := make(map[string]bool)
 	for _, tr := range t.rows {
@@ -255,7 +255,7 @@ type statusReport struct {
 // the commit check, blocks and verdicts read commit rows whatever the ledger
 // holds. loc.rel is the work folder's repository-relative path, empty outside
 // the repository.
-func (p *program) statusDetails(top string, loc locatedFlow, t *trail, metrics bool) (report statusReport) {
+func (p *program) statusDetails(top string, loc locatedFlow, t *trail) (report statusReport) {
 	// The bind readers take plain rows, built once.
 	rows := t.stateRows()
 	blocked := make(map[string]string)
@@ -299,23 +299,17 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail, metrics b
 		if ((event == "approve" && ok) || event == "revoke") && target == "spec.md" {
 			reworks = append(reworks, r[0])
 		}
-		if event == "review" && metrics {
-			metric := func(key string) string {
-				value, changed := tr.cell.metric(key)
-				if changed {
-					p.ignoredField(tr, key)
-				}
-				return value
-			}
-			if kind := metric("kind"); kind != "" {
+		if event == "review" {
+			cell := tr.cell
+			if kind := cell.textRun("kind", asciiLower); kind != "" {
 				reviews[kind]++
 			}
-			if dispatched := metric("dispatched"); dispatched != "" {
+			if dispatched := cell.textTimestamp("dispatched"); dispatched != "" {
 				if elapsed := statusEpoch(r[0]) - statusEpoch(dispatched); elapsed > 0 {
 					latency += elapsed
 				}
 			}
-			if seconds := metric("blocked"); seconds != "" {
+			if seconds := cell.textRun("blocked", asciiDigit); seconds != "" {
 				blockedSeconds += statusNumber(seconds)
 			}
 		}
@@ -333,7 +327,7 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail, metrics b
 		date, _, _ := strings.Cut(f[1], "T")
 		report.blocks = append(report.blocks, "blocks: "+f[0]+" blocked since "+date)
 	}
-	if name := p.runMode(t.rows, branch); name != "" {
+	if name := runMode(rows, branch); name != "" {
 		report.mode = "mode: " + name + " (" + branch + ")"
 	}
 	// The default ref and the branch's commits are read at most once, and only
@@ -411,7 +405,7 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail, metrics b
 			}
 		}
 	}
-	checks := t.commitChecks(p.ignoredField)
+	checks := t.commitChecks()
 	report.mismatches = mismatchLines(checks, t.gitDir, p.knownAncestors(branchAll, checks, t.gitDir), func() map[string]bool {
 		ensureBranchPatchIDs()
 		return patchIDSet(branchCommits)
@@ -456,32 +450,20 @@ func bindSlice(rows []stateRow, branch string) (ids string, bound bool) {
 // branch, "unknown" when that row holds none, and "" when no row names branch
 // or branch is "". Each branch records its own run mode, so another branch's
 // row says nothing about this one.
-func (p *program) runMode(rows []trailRow, branch string) string {
-	if branch == "" {
+func runMode(rows []stateRow, branch string) string {
+	evidence := ""
+	for _, r := range rows {
+		if r[3] == "enter" && r[4] == "run" && branch != "" && cellOf(r).textLast("branch") == branch {
+			evidence = r[7]
+		}
+	}
+	if evidence == "" {
 		return ""
 	}
-	for i := len(rows) - 1; i >= 0; i-- {
-		r := rows[i]
-		if r.stateRow[3] != "enter" || r.stateRow[4] != "run" {
-			continue
-		}
-		matches := r.cell.last("branch") == branch
-		if matches != (r.cell.textLast("branch") == branch) {
-			p.ignoredField(r, "branch")
-		}
-		if !matches {
-			continue
-		}
-		name := r.cell.last("mode")
-		if r.cell.textLast("mode") != name {
-			p.ignoredField(r, "mode")
-		}
-		if name == "" {
-			return "unknown"
-		}
+	if name := evidenceOf("enter", "run", evidence).textLast("mode"); name != "" {
 		return name
 	}
-	return ""
+	return "unknown"
 }
 
 // knownAncestors returns the set of shas, commits HEAD of the current checkout
@@ -522,12 +504,12 @@ func mismatchLines(selected []trailRow, gitDir string, knownAncestors map[string
 		r := row.stateRow
 		f := statusFields(r[3], r[4], r[7])
 		cell := evidenceOf(f[0], f[1], f[2])
-		sha := cell.last("commit")
+		sha := cell.textLast("commit")
 		items[i] = parsedRow{row: row, f: f, cell: cell, sha: sha}
 		if !knownAncestors[sha] {
 			toResolve = append(toResolve, sha)
 			if lowerLayer != nil {
-				if rowSHA := row.cell.last("commit"); rowSHA != sha {
+				if rowSHA := row.cell.textLast("commit"); rowSHA != sha {
 					toResolve = append(toResolve, rowSHA)
 				}
 			}
@@ -561,10 +543,10 @@ func mismatchLines(selected []trailRow, gitDir string, knownAncestors map[string
 		if full := resolved[item.sha]; full != "" && headAncestors[full] {
 			continue
 		}
-		hasPatchID := item.cell.hasValue("patch-id")
+		hasPatchID := item.cell.textHasValue("patch-id")
 		id := ""
 		if hasPatchID {
-			id = item.cell.last("patch-id")
+			id = item.cell.textLast("patch-id")
 			if ids == nil {
 				ids = patchIDs()
 			}

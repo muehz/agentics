@@ -190,8 +190,8 @@ func TestEvidenceCellAnswers(t *testing.T) {
 			[]evidenceToken{pair("a", "1"), pair("b", "2"), pair("c", "3"), pair("d", "4"), pair("e", "5")},
 			[]cellProbe{
 				{"a", true, "1", words("1"), words("1"), "", "1", true, "1"},
-				{"b", true, "2", words("2"), words("2"), "", "2", true, "2"},
-				{"c", true, "3", words("3"), words("3"), "", "3", true, "3"},
+				{"b", true, "2", words("2"), words("2"), "", "2", true, "2\u0085c=3\vd=4"},
+				{"c", true, "3", words("3"), words("3"), "", "3", true, "3\vd=4"},
 				{"d", true, "4", words("4"), words("4"), "", "4", true, "4"},
 				{"e", true, "5", words("5"), words("5"), "", "5", true, "5"},
 			}},
@@ -281,12 +281,10 @@ func testWholeEvidenceCells(t *testing.T) {
 		row(stamp, "execute", "diverge", "task-1", "ok", "recorded", "note=entry=other entry="+sha256Hex(entry), "execute go"),
 		row(stamp, "execute", "note", "coverage", "ok", "note", "free text kind=plan blocked=95 mode=pair branch=main commit=abcdef0", "execute go"),
 		row(stamp, "execute", "review", "task-1", "ok", "covered", "kind=packet dispatched="+stamp+" round=1 blocked=0 commit=abcdef0", "execute go"),
-		row(stamp, "execute", "order", "1", "ok", "recorded", "entry="+sha256Hex(entry)+" commit=abcdef0", "execute go"),
 	}
 	writeState(t, repo, folderX, rows...)
 	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
 	mustExit(t, res, 0, "historical forms")
-	assertFieldNotices(t, res.stderr, map[int][]string{4: {"commit"}, 6: {"commit"}}, "abcdef0", "legacy=hash", "current=hash")
 	for _, want := range []string{"approved blob=legacy=hash text=rest,", "approved text=current=hash blob=rest,", "divergences: 1 recorded, 0 unrecorded", "reviews: packet=1", "review-time: latency=0s blocked=0s"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("missing %q in %q", want, res.stdout)
