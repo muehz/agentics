@@ -27,7 +27,11 @@ import { nodeFsPath } from "../../platform/fs-path.ts";
 import { workspaceBankSource } from "../../packet/workspace-bank.ts";
 import { resolveRepoPaths } from "../../repo/paths.ts";
 import { repoRoot } from "../../repo/root.ts";
-import type { ScorecardAssertion } from "../../results/scorecard.ts";
+import {
+  CampaignInputError,
+  auditCampaign,
+  readControlCards,
+} from "../../report/coverage-index.ts";
 import { bankWorkspaceDeclaration } from "../../workspace/schema.ts";
 import type { Io } from "../io.ts";
 
@@ -39,8 +43,9 @@ export interface AuditDependencies {
 /**
  * Checks a bank before it is trusted with a full run. With `--skill` it prints
  * the messages each subject session is sent and calls no provider. With `--results` it
- * lists the assertions of a retained run that passed without the skill loaded.
- * Exits 2 for a flag or argument refusal and 1 when the input cannot be read.
+ * lists the assertions of a retained run that passed without the skill loaded,
+ * or reports missing evidence for an explicitly marked campaign.
+ * Exits 2 for invalid flags, arguments or campaign markers and 1 for gaps or unreadable inputs.
  */
 export function run(argv: string[], io: Io): Promise<number> {
   return runAudit(argv, io);
@@ -96,8 +101,14 @@ export async function runAudit(
       return fail("--results takes no other flags");
     try {
       resolveRepoPaths("", [{ name: "results", value: results }], io.cwd);
+      const campaign = await auditCampaign(results.value);
+      if (campaign !== null) {
+        io.stdout.write(encodeByteString(campaign.text));
+        return campaign.code;
+      }
       return await reportWithoutSkill(results.value, io);
     } catch (cause) {
+      if (cause instanceof CampaignInputError) return fail(cause.message);
       return fail(message(cause), 1);
     }
   }
@@ -271,81 +282,15 @@ function sessionLabel(id: string): string[] {
   return label;
 }
 
-interface ControlAssertion extends Pick<
-  ScorecardAssertion,
-  "id" | "text" | "passed"
-> {
-  /** The retained JSON value: a citation string or a citation object. */
-  evidence: string | object;
-  invalid?: unknown;
-}
-
-interface ControlCard {
-  configuration: "without_skill";
-  provider: string;
-  scenario: string;
-  /** The scorecard writer omits an empty list. */
-  assertions?: ControlAssertion[];
-}
-
-function isControlAssertion(value: unknown): value is ControlAssertion {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, text, passed, evidence } = value as Record<string, unknown>;
-  return (
-    typeof id === "string" &&
-    typeof text === "string" &&
-    typeof passed === "boolean" &&
-    (typeof evidence === "string" ||
-      (typeof evidence === "object" &&
-        evidence !== null &&
-        !Array.isArray(evidence)))
-  );
-}
-
-function isControlCard(value: unknown): value is ControlCard {
-  if (typeof value !== "object" || value === null) return false;
-  const card = value as Record<string, unknown>;
-  return (
-    card["configuration"] === "without_skill" &&
-    typeof card["provider"] === "string" &&
-    typeof card["scenario"] === "string" &&
-    (card["assertions"] === undefined ||
-      (Array.isArray(card["assertions"]) &&
-        card["assertions"].every(isControlAssertion)))
-  );
-}
-
-const scorecardSuffix = ".scorecard.json";
-const chunkDirectory = /(^|\/)chunks\/chunk-\d+\/([^/]+)$/;
-
 async function reportWithoutSkill(root: string, io: Io): Promise<number> {
   const entries = await readdir(nodeFsPath(root), {
     recursive: true,
     withFileTypes: false,
   });
-  const paths = new Set(
-    entries
-      .map((entry) => String(entry).replaceAll("\\", "/"))
-      .filter((path) => path.endsWith(scorecardSuffix)),
+  const cards = await readControlCards(
+    entries.map((entry) => String(entry).replaceAll("\\", "/")),
+    (path) => readFile(nodeFsPath(join(root, path)), "utf8"),
   );
-  const cards: ControlCard[] = [];
-  for (const path of [...paths].sort()) {
-    // A chunk's grades are already in its scenario's card when that exists. When
-    // a sibling chunk was withheld there is no scenario card, so read the chunk.
-    if (
-      chunkDirectory.test(path) &&
-      paths.has(path.replace(chunkDirectory, "$1$2"))
-    )
-      continue;
-    const raw = await readFile(nodeFsPath(join(root, path)), "utf8");
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch (cause) {
-      throw new Error(`${terminalLiteral(path)}: ${message(cause)}`, { cause });
-    }
-    if (isControlCard(value)) cards.push(value);
-  }
   if (cards.length === 0)
     throw new Error(
       "no without_skill scorecards under --results; run a cycle with --baseline none",
