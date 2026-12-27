@@ -79,3 +79,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T22:51:37Z	-	execute	pause	run	pending	Independent integration review dispatched after task 2 quality clearance	none	execute record wave-2 integration review
 2026-12-27T22:54:18Z	-	execute	review	wave-2	failed	Relocated live scorecard without a selecting obligation left contrary archive verified in focused reproduction	kind=integration dispatched=2026-12-27T22:51:23Z round=1 blocked=0	execute correct task-2 integration
 2026-12-27T22:54:43Z	-	execute	pause	run	pending	Implementer correcting digest reconciliation for relocated live cards	none	execute verify task-2 integration fix
+2026-12-27T23:00:21Z	-	execute	verify	task-2	pending	Integration fix reconciles listed cards by digest including relocated and suppressed cards	commit=879e9616d3947fd87b47c8b97b44a3c45693f268 patch-id=1c7e795405f24b4efca123675753b8c3bdd02fcc slice=S1	execute verify task-2 integration
+2026-12-27T23:01:10Z	-	execute	verify	wave-2	ok	88 evidence and 29 audit tests passed after relocation fix, live starter exit 1 with 0/26 and missing attribution	commit=879e9616d3947fd87b47c8b97b44a3c45693f268 slice=S1	execute recheck integration wave-2
+2026-12-27T23:01:28Z	-	execute	pause	run	pending	Original integration reviewer rechecking relocated card fix	none	execute record wave-2 integration round 2
