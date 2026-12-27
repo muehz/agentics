@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -878,6 +878,109 @@ test("a referenced card checks the archive even without a live claim", async (t)
   assert.deepEqual(await sharedGrades(t, [archiveFail], campaign.runs), [
     verified,
   ]);
+});
+
+test("a relocated card contradicts an archive without any live claim", async (t) => {
+  const archived = { ...archivePass, scorecard: changes.scorecard };
+  assert.deepEqual(await sharedGrades(t, [archived], campaign.runs), [gap]);
+});
+
+test("a relocated card can corroborate but cannot replace a pinned archive", async (t) => {
+  const archived = { ...archiveFail, scorecard: changes.scorecard };
+  assert.deepEqual(await sharedGrades(t, [archived], campaign.runs), [
+    verified,
+  ]);
+  assert.deepEqual(
+    await sharedGrades(t, [{ ...archived, omitGrade: true }], campaign.runs),
+    [gap],
+  );
+  assert.deepEqual(
+    await sharedGrades(t, [{ ...archived, live: true }], campaign.runs),
+    [gap],
+  );
+});
+
+test("duplicate references to a relocated card leave an archive ambiguous", async (t) => {
+  const runs = [identity.scorecard, identity.scorecard];
+  for (const grade of [archiveFail, archivePass]) {
+    assert.deepEqual(
+      await sharedGrades(t, [{ ...grade, scorecard: changes.scorecard }], runs),
+      [gap],
+    );
+  }
+});
+
+test("a relocated card listed under two names leaves even a matching archive ambiguous", async (t) => {
+  const { write, freeze, disposition } = fixture(t);
+  const archive = {
+    ...proof,
+    grade: { id: identity.assertionId, passed: false },
+  };
+  write(link.path, archive);
+  freeze([{ ...expected, expired: true, retainedDigest: hash(archive) }]);
+  write(changes.scorecard, card);
+  write("campaign.json", {
+    ...campaign,
+    runs: [identity.scorecard, changes.scorecard],
+  });
+  assert.equal(await disposition(), "missing");
+});
+
+test("a relocated card in a suppressed chunk still checks the archive without affecting control totals", async (t) => {
+  const { root, write, freeze, audit } = fixture(t);
+  const chunk = "chunks/chunk-01/aggregate.scorecard.json";
+  mkdirSync(join(root, "chunks", "chunk-01"), { recursive: true });
+  write(chunk, card);
+  write("aggregate.scorecard.json", {
+    ...card,
+    configuration: "without_skill",
+  });
+  write("campaign.json", {
+    ...campaign,
+    runs: [chunk, "aggregate.scorecard.json"],
+  });
+  const row = { ...expected, outcome: "pass", classification: "skill-pass" };
+  const archive = {
+    ...proof,
+    ...row,
+    grade: { id: identity.assertionId, passed: true },
+  };
+  write(link.path, archive);
+  freeze([{ ...row, expired: true, retainedDigest: hash(archive) }]);
+  const result = await audit();
+  assert.equal(result?.coverage[0]?.disposition, "missing");
+  assert.match(result.text, /1 retained control, 0 passed, 1 failed/);
+});
+
+test("unrelated or malformed listed grades cannot decide a relocated archive", async (t) => {
+  const { write, freeze, disposition } = fixture(t);
+  write("campaign.json", { ...campaign, runs: [changes.scorecard] });
+  const malformed = { ...card, grading: undefined };
+  for (const original of [card, malformed]) {
+    const item = { ...identity, scorecardDigest: hash(original) };
+    const row = {
+      ...expected,
+      case: item,
+      outcome: "pass",
+      classification: "skill-pass",
+    };
+    const archive = {
+      ...proof,
+      ...row,
+      grade: { id: item.assertionId, passed: true },
+    };
+    write(
+      changes.scorecard,
+      original === card ? { ...card, durationMs: 101 } : malformed,
+    );
+    write(link.path, archive);
+    freeze([{ ...row, expired: true, retainedDigest: hash(archive) }]);
+    assert.equal(await disposition(), "verified");
+    const partial = { ...archive, receipt: undefined };
+    write(link.path, partial);
+    freeze([{ ...row, expired: true, retainedDigest: hash(partial) }]);
+    assert.equal(await disposition(), "missing");
+  }
 });
 
 test("repeating a card reference cannot hide a conflict or verify an ambiguous archive", async (t) => {

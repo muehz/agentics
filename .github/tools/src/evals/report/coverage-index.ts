@@ -365,17 +365,11 @@ function observedCheck({
 
 type CardGrades = Map<string, "pass" | "fail" | undefined>;
 
-async function readCardGrades(
-  root: Root,
+function cardGrades(
+  raw: Uint8Array,
   identity: CaseIdentity,
-): Promise<CardGrades | undefined> {
+): CardGrades | undefined {
   try {
-    const raw = await readInputBounded(
-      root,
-      identity.scorecard,
-      MaxNormalizedScorecardBytes,
-    );
-    if (digest(raw) !== identity.scorecardDigest) return;
     const card = parseStoredScorecard(
       raw,
       identity.lane,
@@ -393,15 +387,58 @@ async function readCardGrades(
     }
     return grades;
   } catch {
-    // Inaccessible or malformed retained grades cannot establish a result.
+    // Malformed retained grades cannot establish a result.
     return;
   }
+}
+
+// The control report and archive checks share the bounded reads. Only a
+// frozen archive identity can select a card for comparison, never its name.
+async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
+  const archived = new Map<string, CaseIdentity>();
+  for (const row of inventory) {
+    if (
+      obligation(row) &&
+      row.expired === true &&
+      sha256(row.retainedDigest) &&
+      row.case &&
+      completeCase(row.case)
+    )
+      archived.set(row.case.scorecardDigest, row.case);
+  }
+  const pending = new Map<string, number>();
+  if (archived.size)
+    for (const path of runs) pending.set(path, (pending.get(path) ?? 0) + 1);
+  // An absent digest leaves the archive to stand on its own. Null marks
+  // multiple references to the same validated bytes, including aliases.
+  const listed = new Map<string, CardGrades | null>();
+  async function read(path: string) {
+    const count = pending.get(path);
+    pending.delete(path);
+    const raw = await readInputBounded(root, path, MaxNormalizedScorecardBytes);
+    if (count) {
+      const key = digest(raw);
+      const item = archived.get(key);
+      if (item) {
+        const grades = cardGrades(raw, item);
+        if (grades)
+          listed.set(key, count > 1 || listed.has(key) ? null : grades);
+      }
+    }
+    return raw.toString("utf8");
+  }
+  let unavailable = 0;
+  const controls = await readControlCards(runs, read, () => {
+    unavailable++;
+  });
+  // A retained aggregate suppresses chunks only in the control totals.
+  for (const path of pending.keys()) await read(path).catch(() => undefined);
+  return { controls, unavailable, listed };
 }
 
 async function observedGrade(
   root: Root,
   references: number,
-  liveCards: Map<string, CardGrades>,
   actual: EvidenceIdentity,
   expected: Obligation,
   identity: CaseIdentity,
@@ -424,12 +461,6 @@ async function observedGrade(
       grade.invalid !== undefined
     )
       return;
-    // A pinned archive proves its own observation, but the original card
-    // may still be listed even if no criterion selects a live grade.
-    if (references === 1 && !liveCards.has(identity.scorecardDigest)) {
-      const grades = await readCardGrades(root, identity);
-      if (grades) liveCards.set(identity.scorecardDigest, grades);
-    }
     return grade.passed ? "pass" : "fail";
   }
   if (references !== 1) return;
@@ -446,16 +477,18 @@ async function observedGrade(
     !isDeepStrictEqual(origin.prerequisite, actual.prerequisite)
   )
     return;
-  const grades = await readCardGrades(root, identity);
-  if (!grades) return;
-  liveCards.set(identity.scorecardDigest, grades);
-  return grades.get(identity.assertionId);
+  const raw = await readInputBounded(
+    root,
+    identity.scorecard,
+    MaxNormalizedScorecardBytes,
+  ).catch(() => undefined);
+  if (!raw || digest(raw) !== identity.scorecardDigest) return;
+  return cardGrades(raw, identity)?.get(identity.assertionId);
 }
 
 async function checkEvidence(
   root: Root,
   campaign: Campaign,
-  liveCards: Map<string, CardGrades>,
   expected: Obligation,
 ): Promise<CheckResult> {
   const { criterion, ref, sourceRevision, check } = expected;
@@ -495,7 +528,7 @@ async function checkEvidence(
     )
       continue;
     const outcome = item
-      ? await observedGrade(root, references, liveCards, actual, expected, item)
+      ? await observedGrade(root, references, actual, expected, item)
       : observedCheck(actual);
     if (outcome === undefined) continue;
     const classification = reference(actual.classification)
@@ -618,12 +651,9 @@ export interface FrozenInventory {
 async function coverageFor(
   root: Root,
   campaign: Campaign,
-  frozen?: FrozenInventory,
+  inventory: unknown[],
+  listed: ReadonlyMap<string, CardGrades | null>,
 ): Promise<CriterionResult[]> {
-  const expected =
-    frozen?.targetRevision === campaign.targetRevision && sha256(frozen.digest)
-      ? await retained(root, "inventory.json", frozen.digest)
-      : undefined;
   // Resolve all observations before deciding any criterion. A later archive
   // can invalidate an earlier match, in either inventory order.
   const groups = new Map<
@@ -631,8 +661,7 @@ async function coverageFor(
     ({ row: Obligation; result: CheckResult; keys: string[] } | null)[]
   >();
   const sources = new Map<string, string | null>();
-  const liveCards = new Map<string, CardGrades>();
-  for (const row of Array.isArray(expected) ? expected : []) {
+  for (const row of inventory) {
     if (!record(row) || !reference(row.criterion)) continue;
     const checks = groups.get(row.criterion) ?? [];
     groups.set(row.criterion, checks);
@@ -640,7 +669,7 @@ async function coverageFor(
       checks.push(null);
       continue;
     }
-    const result = await checkEvidence(root, campaign, liveCards, row);
+    const result = await checkEvidence(root, campaign, row);
     const keys: string[] = [];
     checks.push({ row, result, keys });
     if (row.case) {
@@ -670,11 +699,15 @@ async function coverageFor(
       // Compare by digest after all observations, including cards selected
       // through a different assertion or retained at a different path.
       const item = result.case;
-      const grades = item && liveCards.get(item.scorecardDigest);
+      const grades =
+        item && row.expired === true
+          ? listed.get(item.scorecardDigest)
+          : undefined;
       if (
         result.disposition === "verified" &&
         (check.keys.some((key) => sources.get(key) === null) ||
-          (grades && grades.get(item.assertionId) !== result.outcome))
+          grades === null ||
+          (item && grades && grades.get(item.assertionId) !== result.outcome))
       )
         result.disposition = "missing";
       for (const prior of [refs.get(row.ref), joins.get(key)]) {
@@ -726,16 +759,16 @@ export async function auditCampaign(
       },
     );
     const campaign = parseCampaign(raw);
-    let unavailable = 0;
-    const controls = await readControlCards(
+    const expected =
+      frozen?.targetRevision === campaign.targetRevision &&
+      sha256(frozen.digest)
+        ? await retained(root, "inventory.json", frozen.digest)
+        : undefined;
+    const inventory: unknown[] = Array.isArray(expected) ? expected : [];
+    const { controls, unavailable, listed } = await campaignCards(
+      root,
       campaign.runs,
-      async (path) =>
-        (
-          await readInputBounded(root, path, MaxNormalizedScorecardBytes)
-        ).toString("utf8"),
-      () => {
-        unavailable++;
-      },
+      inventory,
     );
     let passed = 0,
       failed = 0,
@@ -760,7 +793,7 @@ export async function auditCampaign(
       ...missing,
       "",
     ].join("\n");
-    const coverage = await coverageFor(root, campaign, frozen);
+    const coverage = await coverageFor(root, campaign, inventory, listed);
     return { code: missing.length || unavailable ? 1 : 0, text, coverage };
   } finally {
     await root.close();
