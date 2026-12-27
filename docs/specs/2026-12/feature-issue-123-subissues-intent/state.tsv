@@ -93,3 +93,8 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T23:14:49Z	-	execute	order	2	ok	User directly released the hold for all 1560 attempts	entry=3bbba92e67d9c3647b8dcf84650008c995b94c9e1a44d33899538f5ec65a0701	execute unblock S2 discovery
 2026-12-27T23:14:49Z	-	execute	unblock	task-19	ok	User released paid discovery after TDD v3 correction	none	execute verify discovery packets
 2026-12-27T23:14:49Z	-	execute	unblock	task-20	ok	User released paid discovery after TDD v3 correction	none	execute verify discovery packets
+2026-12-27T23:41:25Z	-	execute	order	3	ok	User reaffirmed the development prerequisite after invalid selections	entry=787f862cb7a21c9e3b2d974a04009ac2670bb7977ff247bbe8ae41f56d03e2bb	execute record development result
+2026-12-27T23:41:25Z	-	execute	verify	task-19	failed	Development at a517f87a exit 1. All 936 attempts recorded across 26 banks, 893 valid, 43 non-roster selections. No retries.	cause=invalid-selection	execute block incomplete development
+2026-12-27T23:41:25Z	-	execute	block	task-19	blocked	Missing valid selections for 29 queries across 14 banks. Further paid attempts not authorized.	none	execute retain holdout block
+2026-12-27T23:41:26Z	-	execute	block	task-20	blocked	User requires a passing development run before any of the 624 holdout attempts.	none	execute pause discovery
+2026-12-27T23:41:26Z	-	execute	pause	run	pending	Development failed and holdout has not started. No publication until the full S2 gate clears.	none	execute resolve task-19 before holdout
