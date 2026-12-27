@@ -149,8 +149,8 @@ export interface ServedSessions {
 
 /**
  * Returns the conversations a run holds for `scenario`, grouped the way a run
- * grades them, or null when the bank has no such scenario. Each scenario
- * present in the bank requires declared subject input.
+ * grades them, or null when the bank has no such scenario. `bank` is the whole
+ * bank file as a byte string, and `input` its declared subject input, if any.
  */
 export function servedSessions(
   bank: string,

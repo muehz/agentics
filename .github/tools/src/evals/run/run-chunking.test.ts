@@ -1146,9 +1146,12 @@ test("without a chunk size each sub-scenario is graded alone with the shared lea
 });
 
 test("negative: without a chunk size a heading with fewer than two sub-scenarios, or with Artifacts: or Workspace:, is graded in one call", async (t) => {
-  // This lane stages no capture. Both cases have explicit requests, and
-  // the artifact declaration still keeps them in a single grading call.
-  const artifacts = largeBank(2, true);
+  // An artifact capture allows one conversation, so only the first of the two
+  // cases has text for a subject.
+  const artifacts = largeBank(2, true).replace(
+    "```text\nRun task 2.\n```\n",
+    "",
+  );
   const workspace = largeBank(2).replace(
     "Category lead instructions.\n",
     "Category lead instructions.\nWorkspace:\n- **fixture:** `empty`\n",
@@ -1164,7 +1167,7 @@ test("negative: without a chunk size a heading with fewer than two sub-scenarios
     ["one sub-scenario", 1, "read-only", largePrompt(1), largeBank(1)],
     // The lane stages no capture, so the declaration gives the session no
     // file it may write.
-    ["Artifacts:", 2, "read-only", largePrompt(2), artifacts],
+    ["Artifacts:", 1, "read-only", largePrompt(2), artifacts],
     ["Workspace:", 2, "workspace", largePrompt(2), workspace],
   ] as const) {
     // Codex is the one lane that runs a workspace on every platform.
@@ -1724,13 +1727,6 @@ test("a subject is sent the case's request and can read only the skill, while th
     f.dir,
     Buffer.concat([identityPrompt, readerPrompt]),
     fullBank,
-    [
-      "%% scenario happy",
-      "%% case",
-      "Fixture facts: repository has a single health endpoint.",
-      "%% turn",
-      "Add a readiness check to the service.",
-    ].join("\n"),
   );
   writeFileSync(
     join(packet, "skills", "review", "SKILL.md"),

@@ -73,22 +73,6 @@ async function prepare(t: TestContext) {
   return { selection, workspaceSmoke, dir, prompt };
 }
 
-test("a workspace declaration alone cannot replace development subject input", async (t) => {
-  const { selection, dir, prompt } = await prepare(t);
-  delete selection.workspaceSmoke;
-  const provider = failing();
-  const result = await within(live(), selection, dir, prompt, 0n, {
-    transport: provider.transport,
-    staging: plainStaging,
-  });
-  assert.match(
-    result.err?.message ?? "",
-    /subject input has no scenario smoke/,
-  );
-  assert.deepEqual(provider.requests, []);
-  assert.equal(existsSync(selection.scorecard!), false);
-});
-
 test("matching smoke inputs give the subject a blind turn and the grader the full assertions", async (t) => {
   const { selection, dir, prompt } = await prepare(t);
   const views: string[] = [];

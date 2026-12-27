@@ -16,11 +16,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import {
-  formatSubjectInput,
-  subjectInputPacketPath,
-} from "../bank/subject-input.ts";
-import { deriveSubjectInput } from "../bank/subject-migration.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { artifactCapture } from "../cycle/artifacts.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
@@ -101,20 +96,11 @@ function sourcePacket(
   dir: string,
   prompt = identityPrompt,
   bank = "## happy\nDo the task.\n",
-  declared?: string,
 ): string {
   const packet = join(dir, "packet");
   mkdirSync(join(packet, "_eval"), { recursive: true });
   writeFileSync(join(packet, "prompt.md"), prompt);
   writeFileSync(join(packet, "_eval", "bank.md"), bank);
-  // Convert the older synthetic multi-case fixtures before staging. Tests
-  // check delivered messages independently of this offline conversion.
-  const input =
-    declared ??
-    (bank === "## happy\nDo the task.\n" || bank === captureBank
-      ? "%% scenario happy\n%% case\nDo the task.\n"
-      : formatSubjectInput(deriveSubjectInput(bank)));
-  writeFileSync(join(packet, subjectInputPacketPath), input);
   writeFileSync(join(packet, "_eval", "rubric.md"), frozenRubric);
   writeFileSync(join(packet, "candidate.md"), "packet file outside skills/");
   mkdirSync(join(packet, "skills", "review"), { recursive: true });

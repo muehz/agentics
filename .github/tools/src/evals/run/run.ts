@@ -7,7 +7,6 @@ import {
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
-import { parseScenarioTurns } from "../bank/subject.ts";
 import { caseSessions, type CaseSession } from "../bank/sessions.ts";
 import {
   createArtifactLaneLifecycle,
@@ -649,16 +648,13 @@ function sameDeclarations(
 
 function scenarioSessions(
   frozen: FrozenInputs,
-  workspaceSmoke: WorkspaceSmoke | undefined,
   caseNumber?: (position: number) => number,
 ): CaseSession[] {
-  const bank = decodeByteString(frozen.bank);
-  const { scenario } = frozen.identity;
-  // The separate workspace command pins a self-contained smoke bank and
-  // prompt. A Workspace: block in a development bank grants no such exception.
-  const parsed = workspaceSmoke
-    ? parseScenarioTurns(bank, scenario)
-    : servedScenarioTurns(bank, scenario, frozen.subjectInput);
+  const parsed = servedScenarioTurns(
+    decodeByteString(frozen.bank),
+    frozen.identity.scenario,
+    frozen.subjectInput,
+  );
   const sessions = parsed === null ? [] : caseSessions(parsed, caseNumber);
   // A declared case with a heading and no text still yields a session, but
   // sending only the opening would grade a scenario that asked nothing.
@@ -1020,7 +1016,7 @@ async function attempt(
             },
           );
         }
-        const sessions = scenarioSessions(frozen, selection.workspaceSmoke);
+        const sessions = scenarioSessions(frozen);
         if (sessions.length > 1) {
           // A Workspace: scenario's cases run in order in one repository.
           // An artifact capture belongs to a turn number, which is ambiguous
@@ -2525,7 +2521,6 @@ async function runChunkedScenario(params: {
       const chunkFrozen = prepareChunkGradingInput(frozen, chunk);
       const sessions = scenarioSessions(
         chunkFrozen,
-        undefined,
         (position) => chunk.subScenarios[position - 1]!.index,
       );
       const chunkSelection: Selection = {

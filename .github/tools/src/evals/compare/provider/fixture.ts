@@ -33,10 +33,8 @@ export const fixtureDate = "2026-01-01T00:00:00Z";
 const copies = [
   "skills/handoff/SKILL.md",
   ".github/evals/skills/handoff.md",
-  ".github/evals/skills/subjects/handoff.md",
   "skills/forge",
   ".github/evals/skills/forge.md",
-  ".github/evals/skills/subjects/forge.md",
   "skills/gate/SKILL.md",
 ];
 const handoffTolerated = ".github/evals/skills/handoff.tolerated.tsv";
@@ -217,10 +215,6 @@ export function writeRunPacket(
     );
   if (options.separateGrading) {
     sandbox.write(`${rel}/_eval/bank.md`, sandbox.read(`${rel}/${bank}`));
-    sandbox.write(
-      `${rel}/_eval/subject-input.md`,
-      sandbox.read(`.github/evals/skills/subjects/${options.skill}.md`),
-    );
     sandbox.write(
       `${rel}/_eval/rubric.md`,
       sandbox.read(`${rel}/${runPacketRubric}`),

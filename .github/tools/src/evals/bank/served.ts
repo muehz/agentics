@@ -11,6 +11,7 @@ import {
   type SubjectInput,
 } from "./subject-input.ts";
 import {
+  parseScenarioTurns,
   parseScenarioTurnsFromStripped,
   renderSubjectBankForTurn,
   stripBankForSubject,
@@ -19,16 +20,17 @@ import {
 } from "./subject.ts";
 
 /**
- * Returns declared turns, or null if the bank has no such scenario. Treat a
- * missing subject file as having no declarations so an existing scenario
- * fails the same check as a missing entry in a present file.
+ * Returns the turns a subject is served for `scenario`: from `input` when the
+ * bank declares its subject input, otherwise derived from the bank text.
  */
 export function servedScenarioTurns(
   bank: string,
   scenario: string,
   input: SubjectInput | null,
 ): ParsedScenarioTurns | null {
-  return declaredScenarioTurns(bank, scenario, input ?? new Map());
+  return input === null
+    ? parseScenarioTurns(bank, scenario)
+    : declaredScenarioTurns(bank, scenario, input);
 }
 
 /** One subject call and the bank text each of its turns is served. */
@@ -39,9 +41,9 @@ export interface ServedCall {
 }
 
 /**
- * Reconstructs calls for offline migration comparisons. A null input selects
- * the historical rendering from mixed bank text. Live runs must use
- * servedScenarioTurns, which requires explicit input.
+ * Returns the calls a run makes for `scenario`, or null when the bank has no
+ * such scenario. `bank` is the whole bank file as a byte string, and `input`
+ * its declared subject input, if it has one.
  */
 export function servedCalls(
   bank: string,
