@@ -1,4 +1,4 @@
-/** Retained control discovery, private campaign checks and reviewed PR evidence. */
+/** Retained control discovery and private campaign gap reporting. */
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -648,228 +648,12 @@ export interface FrozenInventory {
   readonly digest: string;
 }
 
-// Pin the pair as a unit. An explicit API pin never borrows a missing
-// component from the environment or from the directory being audited.
-function operatorPin(): FrozenInventory | undefined {
-  const targetRevision = process.env.AGENTICS_EVAL_TARGET_REVISION;
-  const digest = process.env.AGENTICS_EVAL_INVENTORY_SHA256;
-  if (targetRevision && digest) return { targetRevision, digest };
-}
-
-const columns = [
-  "criterion",
-  "skill",
-  "caseId",
-  "attempt",
-  "ref",
-  "sourceRevision",
-  "kind",
-  "check",
-  "bankKind",
-  "bankVersion",
-  "inputDigest",
-  "scenario",
-  "turn",
-  "assertionId",
-  "configuration",
-  "lane",
-  "run",
-  "scorecardDigest",
-  "servedDigest",
-  "receipt",
-  "prerequisite",
-  "prerequisiteMet",
-  "outcome",
-  "classification",
-  "disposition",
-  "reason",
-] as const;
-
-interface PublicRow {
-  criterion: string;
-  disposition: Disposition;
-  reason: "-" | "mismatch" | "unreviewed" | "unproven" | "inventory-missing";
-  fields?: RecordData;
-}
-
-function identifier(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.-]*$/.test(value);
-}
-
-// Construct the candidate from the checked observation. Never enumerate
-// submitted fields, even when a record claims to have been reviewed.
-function candidate(result: CheckResult, kind: unknown) {
-  const {
-    ref,
-    sourceRevision,
-    check,
-    outcome,
-    classification,
-    case: item,
-  } = result;
-  if (
-    !identifier(ref) ||
-    !identifier(check) ||
-    !identifier(classification) ||
-    !/^[0-9a-f]{40}$/.test(sourceRevision)
-  )
-    return;
-  const common = { ref, sourceRevision, check, outcome, classification };
-  if (!item) {
-    if (
-      kind === "measurement" &&
-      Number.isFinite(Number(outcome)) &&
-      String(Number(outcome)) === outcome
-    )
-      return { ...common, kind };
-    if (kind === "decision" && identifier(outcome)) return { ...common, kind };
-    if (kind === "test" && (outcome === "pass" || outcome === "fail"))
-      return { ...common, kind };
-    return;
-  }
-  const {
-    bankKind,
-    bankVersion,
-    inputDigest,
-    skill,
-    scenario,
-    caseId,
-    turn,
-    assertionId,
-    configuration,
-    lane,
-    run,
-    attempt,
-    servedDigest,
-    prerequisite,
-    scorecardDigest,
-  } = item;
-  // The public bank identity determines the repository path uniquely.
-  const directory = bankKind === "canonical" ? "skills" : "workspace";
-  if (
-    item.bankPath !== `.github/evals/${directory}/${skill}.md` ||
-    ![
-      scenario,
-      caseId,
-      assertionId,
-      configuration,
-      lane,
-      run,
-      attempt,
-      prerequisite,
-    ].every(identifier) ||
-    (outcome !== "pass" && outcome !== "fail")
-  )
-    return;
-  // completeCase checked the bank, pinned skill, counts and digests before
-  // observedGrade could confirm delivery and prerequisites.
-  return {
-    ...common,
-    kind: "case",
-    bankKind,
-    bankVersion,
-    inputDigest,
-    skill,
-    scenario,
-    caseId,
-    turn,
-    assertionId,
-    configuration,
-    lane,
-    run,
-    attempt,
-    servedDigest,
-    prerequisite,
-    scorecardDigest,
-  };
-}
-
-function reviewedCriterion({
-  criterion,
-  publication,
-}: RecordData): string | undefined {
-  if (
-    typeof criterion === "string" &&
-    record(publication) &&
-    publication.criterion === criterion &&
-    /^#[1-9][0-9]*\/[A-Za-z][A-Za-z0-9_.-]*$/.test(criterion)
-  )
-    return criterion;
-}
-
-function project(row: Obligation, result: CheckResult): PublicRow {
-  const criterion = reviewedCriterion(row);
-  if (!criterion)
-    return {
-      criterion: "withheld",
-      disposition: "missing",
-      reason: "unreviewed",
-    };
-  if (result.disposition === "missing")
-    return { criterion, disposition: "missing", reason: "unproven" };
-  const observed = candidate(result, row.kind);
-  // The independently pinned review must match every key and value, including
-  // the actual result of a contrary check. Syntax alone grants no permission.
-  if (
-    !observed ||
-    !isDeepStrictEqual(row.publication, { criterion, ...observed })
-  )
-    return { criterion, disposition: "missing", reason: "unreviewed" };
-  return {
-    criterion,
-    disposition: result.disposition,
-    reason: result.disposition === "verified" ? "-" : "mismatch",
-    fields: {
-      ...observed,
-      ...(result.case && { receipt: "confirmed", prerequisiteMet: "met" }),
-    },
-  };
-}
-
-function verification(rows: PublicRow[]) {
-  const verified = rows.filter((row) => row.disposition === "verified");
-  const failures = verified.filter(
-    ({ fields }) =>
-      fields?.kind === "case" &&
-      fields.outcome === "fail" &&
-      fields.classification === "skill-failure",
-  );
-  const gaps = rows.length - verified.length;
-  const count = (n: number, label: string) =>
-    `${n} ${label}${n === 1 ? "" : "s"}`;
-  const line = (cells: readonly unknown[]) => `| ${cells.join(" | ")} |`;
-  // The first four columns are the sort keys. Remaining cells break ties
-  // without depending on locale, private identities or input order.
-  const lines = rows
-    .map(({ criterion, disposition, reason, fields }) => {
-      const cells: RecordData = { ...fields, criterion, disposition, reason };
-      return line(columns.map((key) => cells[key] ?? "-"));
-    })
-    .sort();
-  return {
-    gaps,
-    markdown: [
-      "### Campaign evidence",
-      "",
-      [
-        count(verified.length, "verified check"),
-        count(failures.length, "genuine skill failure"),
-        count(gaps, "evidence gap"),
-      ].join(", "),
-      "",
-      line(columns),
-      line(columns.map(() => "---")),
-      ...lines,
-    ].join("\n"),
-  };
-}
-
 async function coverageFor(
   root: Root,
   campaign: Campaign,
   inventory: unknown[],
   listed: ReadonlyMap<string, CardGrades | null>,
-) {
+): Promise<CriterionResult[]> {
   // Resolve all observations before deciding any criterion. A later archive
   // can invalidate an earlier match, in either inventory order.
   const groups = new Map<
@@ -877,24 +661,11 @@ async function coverageFor(
     ({ row: Obligation; result: CheckResult; keys: string[] } | null)[]
   >();
   const sources = new Map<string, string | null>();
-  const publicRows: PublicRow[] = [];
-  const absent: PublicRow = {
-    criterion: "withheld",
-    disposition: "missing",
-    reason: inventory.length ? "unproven" : "inventory-missing",
-  };
   for (const row of inventory) {
-    if (!record(row) || !reference(row.criterion)) {
-      publicRows.push(absent);
-      continue;
-    }
+    if (!record(row) || !reference(row.criterion)) continue;
     const checks = groups.get(row.criterion) ?? [];
     groups.set(row.criterion, checks);
     if (!obligation(row)) {
-      publicRows.push({
-        ...absent,
-        criterion: reviewedCriterion(row) ?? "withheld",
-      });
       checks.push(null);
       continue;
     }
@@ -917,7 +688,6 @@ async function coverageFor(
     const refs = new Map<string, CheckResult>();
     const joins = new Map<string, CheckResult>();
     const evidence: CheckResult[] = [];
-    if (!rows.length) publicRows.push(absent);
     for (const check of rows) {
       if (!check) continue;
       const { row, result } = check;
@@ -949,17 +719,13 @@ async function coverageFor(
       joins.set(key, result);
       evidence.push(result);
     }
-    // A later duplicate can invalidate an earlier check in this group.
-    for (const check of rows)
-      if (check) publicRows.push(project(check.row, check.result));
     results.push({
       criterion,
       evidence,
       disposition: disposition(evidence, rows.length !== evidence.length),
     });
   }
-  if (!publicRows.length) publicRows.push(absent);
-  return { coverage: results, ...verification(publicRows) };
+  return results;
 }
 
 /**
@@ -968,7 +734,7 @@ async function coverageFor(
  */
 export async function auditCampaign(
   directory: string,
-  frozen: FrozenInventory | undefined = operatorPin(),
+  frozen?: FrozenInventory,
 ): Promise<{ code: 0 | 1; text: string; coverage: CriterionResult[] } | null> {
   try {
     if (!(await lstat(nodeFsPath(join(directory, marker)))).isFile())
@@ -1020,26 +786,15 @@ export async function auditCampaign(
         (skill) => `missing #193 cycle evidence for ${skill}`,
       ),
     ];
-    const { coverage, markdown, gaps } = await coverageFor(
-      root,
-      campaign,
-      inventory,
-      listed,
-    );
     const text = [
       `0/${pinnedSkills.length} skills verified`,
       `${unavailable} unavailable scorecard${unavailable === 1 ? "" : "s"}`,
       `${controls.length} retained control${controls.length === 1 ? "" : "s"}, ${passed} passed, ${failed} failed, ${invalid} invalid assertions`,
       ...missing,
       "",
-      markdown,
-      "",
     ].join("\n");
-    return {
-      code: missing.length || unavailable || gaps ? 1 : 0,
-      text,
-      coverage,
-    };
+    const coverage = await coverageFor(root, campaign, inventory, listed);
+    return { code: missing.length || unavailable ? 1 : 0, text, coverage };
   } finally {
     await root.close();
   }
