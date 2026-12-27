@@ -352,6 +352,9 @@ func TestScriptSharedWriteTargets(t *testing.T) {
 		{"curl --output-dir /ws -o t.sh u", RuleWritesInspected},
 		{"curl --output-dir /other -o t.sh u", RuleNone},
 		{"curl --output-dir /other -O https://example.invalid/t.sh", RuleNone},
+		{"curl -O https://example.invalid/t.sh --no-remote-name https://example.invalid/log", RuleWritesInspected},
+		{"curl --remote-name-all https://example.invalid/t.sh --no-remote-name-all https://example.invalid/log", RuleWritesInspected},
+		{"curl -O https://example.invalid/log https://example.invalid/t.sh", RuleNone},
 		{"curl -J https://example.invalid/archive", RuleNone},
 		{"curl --remote-header-name -o notes u", RuleNone},
 		{"curl -J -o t.sh u", RuleWritesInspected},
@@ -434,7 +437,7 @@ func TestScriptSharedCurlPredecessor(t *testing.T) {
 			t.Errorf("%q: unexpected refusal %q", command, got)
 		}
 	}
-	for _, writer := range []string{"curl -OJ u", "curl -K config u", "curl -O https://example.invalid/log"} {
+	for _, writer := range []string{"curl -O u --no-remote-name v", "curl --remote-name-all u --no-remote-name-all v", "curl -OJ u", "curl -K config u", "curl -O https://example.invalid/log"} {
 		for _, command := range []string{writer + "; bash /ws/ok.sh", "bash /ws/ok.sh | " + writer} {
 			res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
 			if firstScriptReason(res) != RulePredecessorMayWrite.String() {

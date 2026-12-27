@@ -558,34 +558,6 @@ func gitGlobalExpands(g argv.Git, dialect Dialect, requireFixedArgv bool) bool {
 	return false
 }
 
-// Remote names remain unsafe in pipelines even when their URL basename
-// is known. A standalone download can instead compare that basename.
-func curlNamesFromURL(args []Word) bool {
-	if argv.ReadCurlWrites(args).UnnamedWrite {
-		return true
-	}
-	var remote, all bool
-	for _, arg := range argv.CurlSpec().Scan(args).Args {
-		if arg.Role != argv.RoleOption && arg.Role != argv.RoleUnknown {
-			continue
-		}
-		if strings.Contains(arg.Letters, "O") {
-			remote = true
-		}
-		switch arg.Name {
-		case "-O", "--remote-name":
-			remote = true
-		case "--remote-name-all":
-			all = true
-		case "--no-remote-name":
-			remote = false
-		case "--no-remote-name-all":
-			all = false
-		}
-	}
-	return remote || all
-}
-
 // writesUnnamedFiles reports a writer whose words do not list the files it may write: one that applies a patch, runs
 // a build or package script, unpacks an archive, checks out git content, or saves a download under a name the URL or
 // the server picks. A writer that names its targets (tee, cp, a redirect, sed -i) is left to the write-target check,
@@ -605,7 +577,8 @@ func writesUnnamedFiles(inv *Invocation) bool {
 	case "wget":
 		return len(optionValues(args, 'O', "--output-document")) == 0
 	case "curl":
-		return curlNamesFromURL(args)
+		// Even a known URL basename is not an explicit output path.
+		return argv.CurlWritesUnnamed(args)
 	case "git":
 		return gitWritesTree(args, inv.Dialect)
 	}

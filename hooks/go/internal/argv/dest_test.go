@@ -156,9 +156,29 @@ func TestReadCurlWrites(t *testing.T) {
 			},
 		},
 		{
-			name: "remote-name disabled by --no-remote-name",
+			name: "a later output choice does not cancel the first",
 			in:   words("-O", "--no-remote-name", "https://example.com/a.txt"),
-			want: CurlWrites{},
+			want: CurlWrites{Files: []Word{syn("a.txt")}},
+		},
+		{
+			name: "negation without a remote default does not take an output slot",
+			in:   words("-O", "one", "--no-remote-name", "-O", "two", "three"),
+			want: CurlWrites{Files: []Word{syn("one"), syn("two")}},
+		},
+		{
+			name: "output choices pair by index even after URLs",
+			in:   words("a", "b", "-o", "-", "-O", "--no-remote-name", "c"),
+			want: CurlWrites{Files: []Word{syn("b")}},
+		},
+		{
+			name: "remote name default applies when each URL is added",
+			in:   words("--remote-name-all", "--url", "one", "--no-remote-name-all", "two"),
+			want: CurlWrites{Files: []Word{syn("one")}},
+		},
+		{
+			name: "explicit stdout overrides first URL only",
+			in:   words("--remote-name-all", "--no-remote-name", "one", "two"),
+			want: CurlWrites{Files: []Word{syn("two")}},
 		},
 		{
 			name: "remote-name-all disabled by --no-remote-name-all",
@@ -181,7 +201,7 @@ func TestReadCurlWrites(t *testing.T) {
 			name: "post-double-dash URL operand feeds -O and stops option scan",
 			in:   words("-O", "--", "-o", "https://example.com/run.sh"),
 			want: CurlWrites{
-				Files: []Word{syn("-o"), syn("run.sh")},
+				Files: []Word{syn("-o")},
 			},
 		},
 		{
@@ -211,7 +231,7 @@ func TestReadCurlWrites(t *testing.T) {
 		},
 		{
 			name: "literal --output-dir joins relative -o and -O",
-			in:   words("--output-dir", "/ws", "-o", "rel.sh", "-O", "https://example.com/sub/other.sh"),
+			in:   words("--output-dir", "/ws", "-o", "rel.sh", "first", "-O", "https://example.com/sub/other.sh"),
 			want: CurlWrites{
 				Files:        []Word{syn("/ws/rel.sh"), syn("/ws/other.sh")},
 				OutputDir:    lit("/ws"),
@@ -239,7 +259,7 @@ func TestReadCurlWrites(t *testing.T) {
 		},
 		{
 			name: "dynamic --output-dir keeps relative -o and -O unjoined",
-			in:   []Word{lit("--output-dir"), expanded("$DIR"), lit("-o"), lit("rel.sh"), lit("-O"), lit("https://example.com/b.sh")},
+			in:   []Word{lit("--output-dir"), expanded("$DIR"), lit("-o"), lit("rel.sh"), lit("first"), lit("-O"), lit("https://example.com/b.sh")},
 			want: CurlWrites{
 				Files:            []Word{lit("rel.sh"), syn("b.sh")},
 				OutputDir:        expanded("$DIR"),
