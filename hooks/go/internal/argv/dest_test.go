@@ -593,6 +593,11 @@ func TestReadSedDest(t *testing.T) {
 			},
 		},
 		{
+			name: "BSD sed -ai.bak keeps the file operand",
+			in:   words("-ai.bak", "p", "file.txt"),
+			want: SedDest{InPlace: true, Operands: words("p", "file.txt"), Files: words("file.txt")},
+		},
+		{
 			name: "sed -ni.bak p file",
 			in:   words("-ni.bak", "p", "file.txt"),
 			want: SedDest{

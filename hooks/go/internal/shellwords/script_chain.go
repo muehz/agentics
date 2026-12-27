@@ -1511,7 +1511,12 @@ func commandWriteTargets(ctx context.Context, inv *Invocation) (files, dirs []Wo
 		}
 		return urlNames(args), nil
 	case "sed":
-		if sed := argv.ReadSedDest(args); sed.InPlace {
+		sed := argv.ReadSedDest(args)
+		if sed.Unknown {
+			// An unknown option can change which argument is the script and which are files.
+			return args, nil
+		}
+		if sed.InPlace {
 			return sed.Files, nil
 		}
 	case "perl", "awk", "gawk":

@@ -207,7 +207,7 @@ func ReadSedDest(args []Word) SedDest {
 		}
 		for j := 1; j < len(w.Text); j++ {
 			switch w.Text[j] {
-			case 'n', 'r', 'E', 's', 'u', 'z':
+			case 'a', 'n', 'r', 'E', 's', 'u', 'z':
 				continue
 			case 'i':
 				out.InPlace = true
