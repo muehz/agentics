@@ -16,3 +16,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:53:18Z	-	decompose	approve	plan.md	ok	Elevated: Deep tasks and CLI contracts, user approved corrected plan after independent review	text=369f14a3844ea38bc7d1a40940f7600cc2754d9c8145d937d7035e665fd2b3ba	execute run the plan
 2026-12-27T20:53:32Z	-	execute	enter	run	ok	Auto selected for approved plan with two user-launched lanes	mode=auto branch=feat/issue-45-subissues-intent	execute prepare lane packets
 2026-12-27T20:53:33Z	-	execute	pause	run	pending	S1 and S2 require separate user-launched sessions and merges before S3	none	execute resume after both lanes merge
+2026-12-27T20:59:25Z	-	execute	bind	feat/issue-45-subissues-intent-s1	ok	bound feat/issue-45-subissues-intent-s1 to this flow	slice=S1	execute resume after both lanes merge
+2026-12-27T20:59:25Z	-	execute	enter	run	ok	Approved S1 lane in auto mode	mode=auto branch=feat/issue-45-subissues-intent-s1	execute review S1 packets
