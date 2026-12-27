@@ -189,10 +189,10 @@ func (p *program) audit(args []string) int {
 
 	// evidence holds the rows that may account for a commit, and naming the
 	// valid rows that name one whether or not they count, so that a commit
-	// only an unattested commit row names can be marked. checked is the trail
-	// the supersession and commit checks read: a small fix's record alone.
+	// only an unattested commit row names can be marked. A malformed quote
+	// warrants a format check without belonging to the branch's record.
 	var evidence, naming []trailRow
-	checked := t
+	checked, validation := t, t
 	if smallFix {
 		// The rows of every small fix share this trail, so the commits are read
 		// as the record asks for them, never all at once.
@@ -200,6 +200,10 @@ func (p *program) audit(args []string) int {
 		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet, p.ignoredField,
 			func(r trailRow) bool { return t.commitAttested(r, patchID) })
 		checked, evidence, naming = t.within(record.rows), record.counting, record.naming
+		validation = t.within(record.verifications)
+		for _, decision := range record.decisions {
+			fmt.Fprintln(p.stderr, decision)
+		}
 	} else {
 		evidence = t.accounting(patchIDsIn(gitDir, batchPatchIDsOf(gitDir, t.attestedCommitSHAs())))
 		naming = t.valid()
@@ -355,11 +359,11 @@ func (p *program) audit(args []string) int {
 	}
 
 	// A superseded verify row was corrected, so only the rest are findings.
-	for i, r := range checked.rows {
+	for i, r := range validation.rows {
 		if r.stateRow[3] != "verify" || r.reason == "" {
 			continue
 		}
-		if line, superseded := checked.invalidLine(i); !superseded {
+		if line, superseded := validation.invalidLine(i); !superseded {
 			findings = append(findings, line)
 		}
 	}
@@ -399,6 +403,8 @@ func (p *program) audit(args []string) int {
 // only an unattested row names.
 type smallFixSet struct {
 	rows, counting, naming []trailRow
+	verifications          []trailRow // member verifications and malformed quotes, in trail order
+	decisions              []string
 }
 
 // smallFixRecord returns branch's small-fix record among rows, the trail rows
@@ -415,8 +421,8 @@ type smallFixSet struct {
 // value is on the branch when a commit=, integrated= or head= value is a
 // unique prefix of one of branchCommits, or a patch-id= value is one of
 // rangeIDs. A row whose branch= names another branch is never in the record.
-// An invalid row is in the record only when its branch= is branch or its
-// commit= is on the branch, since its other values follow no form.
+// A quoted failure supplies no identifiers. An invalid unquoted row is in
+// the record only when its branch= is branch or its commit= is on the branch.
 //
 // Check 1 counts what the audit of a fix commit always counted: a valid row
 // with status ok that is an execute verify row not in the no-commit form, or
@@ -452,52 +458,81 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 		return uniquePrefix(branchCommits, lower)
 	}
 	var rangeIDs map[string]bool
-	// A quoted no-commit cell still places its row, by the words as written.
-	onBranch := func(r trailRow, keys ...string) bool {
-		for _, token := range r.cell.asWritten().pairs() {
-			if !slices.Contains(keys, token.key) {
-				continue
-			}
-			if token.key == "patch-id" {
-				if token.value != "" {
+	// Try identifiers in priority order regardless of their order in the
+	// cell. Only consult Git for patch IDs when no commit value matched.
+	matchingKey := func(r trailRow, keys ...string) string {
+		for _, key := range keys {
+			for _, token := range r.cell.pairs() {
+				if token.key != key || token.value == "" {
+					continue
+				}
+				if key == "patch-id" {
 					if rangeIDs == nil {
 						rangeIDs = rangeIDsOf()
 					}
 					if rangeIDs[token.value] {
-						return true
+						return key
 					}
+				} else if matchCommit(token.value) {
+					return key
 				}
-			} else if matchCommit(token.value) {
-				return true
 			}
 		}
-		return false
+		return ""
 	}
-	for i := start; i < len(rows); i++ {
-		r := rows[i]
-		rowBranch := r.cell.asWritten().last("branch")
-		if !r.cell.quoted && r.cell.textLast("branch") != rowBranch {
+	decide := func(r trailRow, decision string) {
+		set.decisions = append(set.decisions, fmt.Sprintf("flow: row %d: %s", r.number, decision))
+	}
+	set.rows = append(set.rows, rows[start])
+	for _, r := range rows[start+1:] {
+		verify := r.stateRow[3] == "verify" && (r.stateRow[4] == "fix" || r.stateRow[4] == "red-fix")
+		if r.cell.quoted {
+			if verify {
+				decide(r, "excluded (quoted output)")
+				if r.reason != "" {
+					set.verifications = append(set.verifications, r)
+				}
+			}
+			continue
+		}
+		rowBranch := r.cell.last("branch")
+		if r.cell.textLast("branch") != rowBranch {
 			ignored(r, "branch")
 		}
 		ownBranch := rowBranch == branch
+		if rowBranch != "" && !ownBranch {
+			if verify {
+				decide(r, "excluded (foreign branch)")
+			}
+			continue
+		}
 		in, counts, names := false, false, false
 		switch {
-		case i == start:
+		case verify:
+			var key string
+			switch {
+			case ownBranch:
+				key = "branch"
+			case r.reason != "":
+				key = matchingKey(r, "commit")
+			default:
+				key = matchingKey(r, "commit", "integrated", "head", "patch-id")
+			}
+			if key == "" {
+				decide(r, "excluded (no independent match)")
+				continue
+			}
+			decide(r, "included (matching "+key+")")
 			in = true
-		case rowBranch != "" && !ownBranch:
-			// A row that names another branch belongs to that branch's
-			// record, even when its commit is also on this one.
-		case r.reason != "":
-			in = ownBranch || onBranch(r, "commit")
-		case r.stateRow[3] == "verify" && (r.stateRow[4] == "fix" || r.stateRow[4] == "red-fix"):
-			in = ownBranch || onBranch(r, "commit", "integrated", "head", "patch-id")
-			counts = in && r.stateRow[5] == "ok" && r.stateRow[2] == "execute" && !r.cell.quoted
+			counts = r.reason == "" && r.stateRow[5] == "ok" && r.stateRow[2] == "execute"
 			names = counts
+		case r.reason != "":
+			in = ownBranch || matchingKey(r, "commit") != ""
 		case r.stateRow[3] == "review" && r.stateRow[4] == "fix":
 			in = true
 		case r.stateRow[3] == "enter" && r.stateRow[4] == "run":
 			in = ownBranch
-		case r.stateRow[3] == "commit" && onBranch(r, "commit", "patch-id"):
+		case r.stateRow[3] == "commit" && matchingKey(r, "commit", "patch-id") != "":
 			// An unattested commit row is no record, but it still names its
 			// commit, so check 1 can say a record this clone did not write
 			// exists.
@@ -507,6 +542,9 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 		}
 		if in {
 			set.rows = append(set.rows, r)
+			if r.stateRow[3] == "verify" {
+				set.verifications = append(set.verifications, r)
+			}
 		}
 		if counts {
 			set.counting = append(set.counting, r)

@@ -137,6 +137,12 @@ No helper command approves on the user's behalf.
 
 ### The commit check
 
+`flow status` and `flow audit` now read old rows without rewriting them. Field keys must match exactly, including case.
+Split each word at its first `=`. A longer key or nested value can change an older report. For each affected field,
+stderr names the row, field and reason once without values. Use the first matching metric and the last branch, mode,
+commit or patch ID for lookups. Membership checks all values. Whole-cell `text=` and legacy `blob=` approvals keep their
+original rules.
+
 A commit row is checked when all of these hold:
 
 - its `evidence` has a `commit=` value, and it is not a `review` row or a no-commit `verify` row
@@ -405,9 +411,8 @@ Exit codes:
 
 ### The small-fix record
 
-Every branch's small fix writes its rows to `<work-root>/unassigned/state.tsv`, and the rows of both stores' files are
-read. The record, not the file, keeps another branch's rows out of the audit. A branch's record is the latest
-`skip chain <branch>` row, which opens the small fix in progress, and these rows after it:
+Small fixes share `<work-root>/unassigned/state.tsv`. The audit reads both stores. The record starts with the latest
+`skip chain <branch>` for this branch and includes these later rows:
 
 - `verify fix` and `verify red-fix` rows whose `branch=` is the branch, or whose `commit=`, `integrated=`, `head=` or
   `patch-id=` value is on the branch
@@ -420,17 +425,22 @@ A `commit=`, `integrated=` or `head=` value is on the branch when it is at least
 one commit of `HEAD` not reachable from `<sha>`. A `patch-id=` value is on the branch when it equals the patch-id of a
 non-merge commit of `<sha>..HEAD`. Rows before the skip row belong to an earlier record.
 
-- A row whose `branch=` names another branch is never in the record, even when its commit is also on this branch.
-- A row that an `invalid:` line names is in the record only when its `branch=` is the branch or its `commit=` is on the
-  branch. It counts for nothing, as everywhere.
-- A `review fix` row carries no `branch=`, so every `review fix` row after the skip row joins the record, another
-  branch's included. A reader that needs this branch's review must not take another branch's row for it.
+For each later `verify fix` or `verify red-fix`, stderr gives the trail row number, `included` or `excluded`, and the
+first applicable reason. These notices omit evidence values and change neither findings nor exit codes.
 
-Checks 1, 2 and 4 run over the record's rows only. Check 1 counts a row with status `ok` that is an `execute`
-`verify fix` or `verify red-fix` row not in the no-commit form, or an attested `commit` row. Every other record row,
-such as a failed `verify` row, accounts for no commit. The `work-folder` exemption applies to a commit that changes only
-the `unassigned/state.tsv` file, since that folder logs every branch's small fixes. Check 3 does not run, and prints
-`note: scope not checked (small fix: the size signal applies)`.
+1. Exclude quoted output. A red cell starting with `no-commit` quotes the whole failure, even when malformed. Older
+   audits could use a branch or commit in the quote. Rereading the same file now leaves that row unattributed. It cannot
+   cover a commit, veto another row or supersede an invalid verification. Check 4 still reports format errors.
+2. Exclude a foreign branch even if the commit matches.
+3. Include a matching branch.
+4. Include a matching identifier, naming its key. Invalid unquoted rows can match only by branch or commit.
+5. Exclude a row with no independent match.
+
+The foreign branch rule applies to every unquoted row. A `review fix` has no branch, so check whose work it reviewed.
+
+Check 1 counts only valid `ok` rows in the record for `execute verify fix`, `execute verify red-fix` or an attested
+`commit`. The `work-folder` exemption covers only changes confined to `unassigned/state.tsv`. Check 3 skips scope and
+prints `note: scope not checked (small fix: the size signal applies)`.
 
 The audit reads no `waive` row. For gate's waiver lookup, a small fix's `waive` rows are those in
 `<work-root>/unassigned/state.tsv` after this branch's latest open `skip chain <branch>` row; gate writes them there
