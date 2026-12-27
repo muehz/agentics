@@ -44,3 +44,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:30:31Z	-	execute	review	wave-1	ok	Original reviewer cleared chunk fallback and oversized marker handling	kind=quality dispatched=2026-12-27T21:29:26Z round=2 blocked=0	execute record task verdicts
 2026-12-27T21:30:32Z	-	execute	verify	task-1	ok	All 29 audit tests passed and quality review cleared both regression fixes	commit=e65da77117db7be4874c4e033e5c5bfa61e28495 patch-id=ea21658abae3f0011ecf274b68d2db1d7c601f12 slice=S1	execute aggregate review wave-1
 2026-12-27T21:30:54Z	-	execute	pause	run	pending	Task 1 quality cleared, independent integration review dispatched	none	execute record wave-1 integration review
+2026-12-27T21:32:43Z	-	execute	review	wave-1	ok	Audit CLI, retained control reader and starter integration cleared	kind=integration dispatched=2026-12-27T21:30:45Z round=1 blocked=0	execute verify group-wave-1
+2026-12-27T21:32:43Z	-	execute	verify	group-wave-1	ok	Quality and aggregate review cleared with no scope divergence	commit=e65da77117db7be4874c4e033e5c5bfa61e28495 slice=S1	execute run wave 2
