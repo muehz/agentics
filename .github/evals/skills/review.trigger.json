@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "review-01",
+            "query": "Before I approve #482, check the new invoice rounding against the old code. Could a partial refund leave the ledger a cent out? Point me to any line that needs changing.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-02",
+            "query": "The partial refund test started failing on Windows after yesterday's merge. Reproduce it and work out why the exact same fixture passes on Linux.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-03",
+            "query": "Mira says the early return in flushBatch drops the last item. Check her comment against the loop and its callers, then draft a reply for that thread.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-04",
+            "query": "Take care of the review backlog on PR #73. Fix the bot's two findings, push the changes and reply on the threads with what you did.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-05",
+            "query": "Can you review our proposal to move invoice generation onto a queue? We're still choosing between one worker per customer and a shared pool. There's no implementation yet.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-06",
+            "query": "This branch switches the export endpoint to cursor pagination. Trace which clients could start skipping records if we ship it and show how to verify the risky cases.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-07",
+            "query": "Compare feature/delayed-delivery with main. Check the implementation against the scheduling spec and our repository conventions, and tell me which discrepancies should block the merge.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-08",
+            "query": "Review the proposed webhook relay architecture for trust boundaries and data exposure. We need a threat model for the RFC before we start coding.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-09",
+            "query": "The build is red and a bot has already weighed in on #216. I still need your own read of the diff. Give me a local list of regressions you can substantiate and leave the PR alone.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-10",
+            "query": "The checkout change is live and customers are getting charged twice right now. Help the on-call engineer contain the impact and decide whether to roll back.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-11",
+            "query": "The SDK and server changes are in separate repos. Pull together the open review threads and failed checks on both PRs and decide which team needs to act first.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "review-12",
+            "query": "Please post a review on PR #391. Focus on whether the migration preserves existing notification settings and cite the relevant hunks for any blockers.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "review-13",
+            "query": "PR #85 is blocked on the style job. Run the configured linter and formatter checks on the changed files and tell me which ones still fail.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "review-14",
+            "query": "Here's the staged patch for the report writer. Walk me through the issues one at a time so I can decide what to do with each before I commit.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "review-15",
+            "query": "The reviewer wants a lock around updateTotals in #58. Does the transaction already serialize those writes? Check the call path and tell me whether to accept that suggestion.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "review-16",
+            "query": "Two reviewers left changes requested on #58. Work through all three threads, apply the fixes we owe them, push a follow-up and respond to each person.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "review-17",
+            "query": "What else could break if we merge this change to the default time zone? Follow the date conversions through the scheduled jobs and separate confirmed risks from guesses.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "review-18",
+            "query": "Since we released the date conversion patch, the nightly job has skipped the first day of the month twice in staging. Find the cause from the logs and give me a minimal reproduction.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "review-19",
+            "query": "We need a second opinion on the data retention design before we split it into tickets. Challenge the assumptions behind soft deletion versus archiving. All we have is the design note.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "review-20",
+            "query": "Take a look at the changes in src/cache/evict.ts before I sign off. In particular, can the new size calculation evict the entry we just inserted? Show the sequence if it can.",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}
