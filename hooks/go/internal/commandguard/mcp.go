@@ -162,17 +162,22 @@ func isRecognizedGitHubMCPCall(toolName string) bool {
 	return !toolname.IsShell(toolName) && !toolcall.IsFileWrite(toolName) && isRecognizedGitHubMCPTool(toolname.Base(toolName))
 }
 
+// mcpGate selects both the argument proof and the condition for denial.
+// Zero is invalid so an omitted gate cannot silently change a rule's scope.
+type mcpGate uint8
+
+const (
+	mcpUnconditional mcpGate = iota + 1
+	mcpRequireDraft
+	mcpPreserveDraft
+)
+
 // mcpRule is one typed gate on one MCP tool.
 type mcpRule struct {
-	tool        string
-	rule        rule
-	suggestion  string
-	checksDraft bool
-
-	// denies reports whether a call with validated argument layers must be
-	// gated. A nil func denies every call of the tool without requiring
-	// ProofLayers.
-	denies func(layers []map[string]any) bool
+	tool       string
+	rule       rule
+	suggestion string
+	gate       mcpGate
 }
 
 // mcpDraftState summarizes the draft key across every validated argument layer.
@@ -207,24 +212,6 @@ func inspectDraft(layers []map[string]any) mcpDraftState {
 	return state
 }
 
-// draftMustBeTrue denies unless draft is present as literal boolean true with
-// no conflicting or non-boolean value across layers.
-func draftMustBeTrue(layers []map[string]any) bool {
-	return inspectDraft(layers) != mcpDraftTrue
-}
-
-// draftFlipsToReady denies whenever draft is present and is not cleanly
-// boolean true across every layer.
-//
-// An ABSENT draft field is not a promotion on update_pull_request: that tool
-// carries draft alongside title, body and state, and gating a call that never
-// mentions draft would block an ordinary title edit. Tools where draft is the
-// whole decision (create_pull_request, update_pull_request_draft_state) use
-// draftMustBeTrue instead.
-func draftFlipsToReady(layers []map[string]any) bool {
-	return inspectDraft(layers) == mcpDraftRejected
-}
-
 // mcpRules are the gated GitHub MCP tools, verified against
 // github/github-mcp-server v1.10.1.
 //
@@ -248,33 +235,31 @@ func draftFlipsToReady(layers []map[string]any) bool {
 //     reversible, and unsafe_publication is about what cannot be taken back.
 var mcpRules = []mcpRule{
 	{
-		tool:        "create_pull_request",
-		rule:        ruleMCPCreatePullRequest,
-		suggestion:  mcpCreatePullRequestSuggestion,
-		checksDraft: true,
-		denies:      draftMustBeTrue,
+		tool:       "create_pull_request",
+		rule:       ruleMCPCreatePullRequest,
+		suggestion: mcpCreatePullRequestSuggestion,
+		gate:       mcpRequireDraft,
 	},
 	{
-		tool:        "update_pull_request",
-		rule:        ruleMCPUpdatePullRequest,
-		suggestion:  mcpUpdatePullRequestSuggestion,
-		checksDraft: true,
-		denies:      draftFlipsToReady,
+		tool:       "update_pull_request",
+		rule:       ruleMCPUpdatePullRequest,
+		suggestion: mcpUpdatePullRequestSuggestion,
+		gate:       mcpPreserveDraft,
 	},
 	// The granular tool that does nothing but set the draft flag. Unlike
 	// update_pull_request it carries no other edit fields, so an absent draft
 	// leaves the requested state unknown and denies just like false or a
 	// non-boolean value.
 	{
-		tool:        "update_pull_request_draft_state",
-		rule:        ruleMCPDraftState,
-		suggestion:  mcpDraftStateSuggestion,
-		checksDraft: true,
-		denies:      draftMustBeTrue,
+		tool:       "update_pull_request_draft_state",
+		rule:       ruleMCPDraftState,
+		suggestion: mcpDraftStateSuggestion,
+		gate:       mcpRequireDraft,
 	},
 	{
 		tool: "delete_repository",
 		rule: ruleMCPDeleteRepository,
+		gate: mcpUnconditional,
 		suggestion: "Do not delete the repository; deletion destroys its issues, pull requests, and history. " +
 			"Tell the user that agents cannot delete repositories and ask them to use the repository settings UI if they still want to delete it.",
 	},
@@ -287,11 +272,13 @@ var mcpRules = []mcpRule{
 	{
 		tool:       "resolve_review_thread",
 		rule:       ruleMCPResolveReviewThread,
+		gate:       mcpUnconditional,
 		suggestion: reviewThreadSuggestion,
 	},
 	{
 		tool:       "unresolve_review_thread",
 		rule:       ruleMCPUnresolveReviewThread,
+		gate:       mcpUnconditional,
 		suggestion: reviewThreadSuggestion,
 	},
 }
@@ -313,21 +300,29 @@ func checkMCP(call toolcall.Call, report reportFunc) {
 	if base == "" {
 		return
 	}
-	for _, gate := range mcpRules {
-		if gate.tool != base {
+	for _, entry := range mcpRules {
+		if entry.tool != base {
 			continue
 		}
-		if gate.checksDraft {
+		switch entry.gate {
+		case mcpUnconditional:
+			// The tool name alone establishes the threat.
+		case mcpRequireDraft, mcpPreserveDraft:
 			layers, ok := call.ProofLayers()
 			if !ok || len(layers) == 0 || layers[0] == nil {
 				report(ruleUninspectableInvocation, toolName, mcpDraftEnvelopeSuggestion)
 				return
 			}
-			if !gate.denies(layers) {
+			// Only a general update can omit draft, for example on a title edit.
+			state := inspectDraft(layers)
+			if state == mcpDraftTrue || (entry.gate == mcpPreserveDraft && state == mcpDraftAbsent) {
 				return
 			}
+		default:
+			report(ruleUninspectableInvocation, toolName, "Cannot verify the GitHub MCP tool because its command gate is invalid.")
+			return
 		}
-		report(gate.rule, toolName, gate.suggestion)
+		report(entry.rule, toolName, entry.suggestion)
 		return
 	}
 }

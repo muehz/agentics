@@ -1,6 +1,10 @@
 package commandguard
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +12,86 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/settings/settingstest"
 	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
+
+// Compile each gate against the real table owner in a build-local overlay.
+func TestMCPGateAssignment(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "fixture.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{
+		"Replace": {"mcp_fixture.go": source},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, value string
+		valid       bool
+	}{
+		{"valid", "mcpRequireDraft", true},
+		{"flag_without_predicate", "true", false},
+		{"bare_predicate", "draftMustBeTrue", false},
+		{"draft_state", "mcpDraftTrue", false},
+		{"command_policy", "policyDraftPRs", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := `package commandguard
+func draftMustBeTrue(layers []map[string]any) bool { return inspectDraft(layers) != mcpDraftTrue }
+var _ = mcpRule{gate: ` + tc.value + `}`
+			if err := os.WriteFile(source, []byte(fixture), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			output, err := exec.Command("go", "build", "-overlay", overlay, ".").CombinedOutput()
+			if tc.valid {
+				if err != nil {
+					t.Fatalf("valid gate failed to compile: %v\n%s", err, output)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("mcpRule accepted %s as a gate", tc.value)
+			}
+			if !strings.Contains(string(output), "cannot use "+tc.value+" ") ||
+				!strings.Contains(string(output), "as mcpGate value in struct literal") {
+				t.Fatalf("expected a gate assignment type error, got:\n%s", output)
+			}
+		})
+	}
+}
+
+// An invalid gate must deny even a well-formed draft under disabled draft policy.
+func TestInvalidMCPGate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gate mcpGate
+	}{
+		{"zero", 0},
+		{"unknown", 255},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := mcpRules
+			t.Cleanup(func() { mcpRules = original })
+			mcpRules = []mcpRule{{
+				tool:       "create_pull_request",
+				rule:       ruleMCPCreatePullRequest,
+				suggestion: mcpCreatePullRequestSuggestion,
+				gate:       tc.gate,
+			}}
+			out, _, _ := runGo(t, tableCase{
+				tool:     "mcp__github__create_pull_request",
+				input:    `{"draft":true}`,
+				settings: settingstest.Policy(settings.DraftPRs).Source(),
+			})
+			const want = "1 blocking threat(s) detected: command_parse_limit - Cannot verify the GitHub MCP tool because its command gate is invalid."
+			if out.Kind() != "deny" || out.Payload() != want {
+				t.Fatalf("invalid gate produced %s %q, want fixed denial %q", out.Kind(), out.Payload(), want)
+			}
+		})
+	}
+}
 
 // TestMCPGates pins the typed GitHub MCP rules.
 //
