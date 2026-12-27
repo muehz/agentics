@@ -102,3 +102,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T23:30:35Z	-	execute	review	wave-3	ok	Operator inputs, public evidence, CLI and documentation integration cleared	kind=integration dispatched=2026-12-27T23:28:18Z round=1 blocked=0	execute verify group-wave-3
 2026-12-27T23:30:35Z	-	execute	verify	group-wave-3	ok	Quality and aggregate clear with no scope divergence	commit=7d2d11ef3d23cc2fb3866bc805a8b5e13b1cd734 slice=S1	execute run wave 4
 2026-12-27T23:31:13Z	-	execute	pause	run	pending	Task 4 correction lineage and replacement rechecks dispatched	none	execute verify task-4 on return
+2026-12-27T23:42:40Z	-	execute	verify	task-4	pending	Correction graph and pinned rechecks committed after failing transitive invalidation test	commit=bfaa776554b8c5a37655710141241cb0e9841025 patch-id=bc9712e9e85b19bed99800daef9a94208fdf3210 slice=S1	execute verify task-4
+2026-12-27T23:43:52Z	-	execute	verify	wave-4	ok	113 evidence and 29 audit tests passed, starter exit 1 with 0/26 and inventory gaps	commit=bfaa776554b8c5a37655710141241cb0e9841025 slice=S1	execute review group wave-4
+2026-12-27T23:44:22Z	-	execute	pause	run	pending	Task 4 focused checks passed, correction quality review dispatched	none	execute record quality review wave-4
