@@ -14,15 +14,42 @@ const (
 	KindError    = "error"
 )
 
+// Keep provider spellings at the boundary. Zero is reserved for a missing result.
+type outcomeKind uint8
+
+const (
+	passKind outcomeKind = iota + 1
+	continueKind
+	denyKind
+	contextKind
+	errorKind
+)
+
 // Outcome is one hook result. Only the five constructors create valid values;
 // the zero value represents a handler that failed to produce an outcome.
 type Outcome struct {
-	kind    string
+	kind    outcomeKind
 	payload string
 }
 
 // Kind identifies the decision independently of its provider rendering.
-func (o Outcome) Kind() string { return o.kind }
+// It returns an empty string for a missing or unknown kind.
+func (o Outcome) Kind() string {
+	switch o.kind {
+	case passKind:
+		return KindPass
+	case continueKind:
+		return KindContinue
+	case denyKind:
+		return KindDeny
+	case contextKind:
+		return KindContext
+	case errorKind:
+		return KindError
+	default:
+		return ""
+	}
+}
 
 // Payload is the deny reason or the context or error message.
 // Pass and continue have no payload.
@@ -31,9 +58,9 @@ func (o Outcome) Payload() string { return o.payload }
 // Valid reports whether a handler produced one of the five supported outcomes.
 func (o Outcome) Valid() bool {
 	switch o.kind {
-	case KindPass, KindContinue:
+	case passKind, continueKind:
 		return o.payload == ""
-	case KindDeny, KindContext, KindError:
+	case denyKind, contextKind, errorKind:
 		return true
 	default:
 		return false
@@ -41,21 +68,21 @@ func (o Outcome) Valid() bool {
 }
 
 // Pass reports that the hook ran and raised no objection.
-func Pass() Outcome { return Outcome{kind: KindPass} }
+func Pass() Outcome { return Outcome{kind: passKind} }
 
 // Continue reports that the hook declined to act and the turn should proceed.
-func Continue() Outcome { return Outcome{kind: KindContinue} }
+func Continue() Outcome { return Outcome{kind: continueKind} }
 
 // Deny blocks the tool call with a reason shown to the user.
-func Deny(reason string) Outcome { return newOutcome(KindDeny, reason) }
+func Deny(reason string) Outcome { return newOutcome(denyKind, reason) }
 
 // Context injects additional context into the turn.
-func Context(message string) Outcome { return newOutcome(KindContext, message) }
+func Context(message string) Outcome { return newOutcome(contextKind, message) }
 
 // Error reports that the hook itself failed.
-func Error(message string) Outcome { return newOutcome(KindError, message) }
+func Error(message string) Outcome { return newOutcome(errorKind, message) }
 
-func newOutcome(kind, payload string) Outcome {
+func newOutcome(kind outcomeKind, payload string) Outcome {
 	if !utf8.ValidString(payload) {
 		// Match encoding/json: replace each invalid byte, not each run of bytes.
 		var normalized strings.Builder
