@@ -197,7 +197,7 @@ func (p *program) audit(args []string) int {
 		// The rows of every small fix share this trail, so the commits are read
 		// as the record asks for them, never all at once.
 		patchID := patchIDsIn(gitDir, nil)
-		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet,
+		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet, p.ignoredField,
 			func(r trailRow) bool { return t.commitAttested(r, patchID) })
 		checked, evidence, naming = t.within(record.rows), record.counting, record.naming
 	} else {
@@ -266,21 +266,21 @@ func (p *program) audit(args []string) int {
 		if baseAncestors == nil {
 			resolvedBaseList := make([]string, 0, len(pending))
 			for _, pr := range pending {
-				if full := resolved[pr.cell.textLast("commit")]; full != "" {
+				if full := resolved[pr.cell.last("commit")]; full != "" {
 					resolvedBaseList = append(resolvedBaseList, full)
 				}
 			}
 			baseAncestors = batchIsAncestor(gitDir, resolvedBaseList, baseSHA)
 		}
 		cell := r.cell
-		sha := cell.textLast("commit")
+		sha := cell.last("commit")
 		if full := resolved[sha]; full != "" && baseAncestors[full] {
 			return true
 		}
-		if !cell.textHasValue("patch-id") {
+		if !cell.hasValue("patch-id") {
 			return false
 		}
-		id := cell.textLast("patch-id")
+		id := cell.last("patch-id")
 		// Only a hex value reaches Git as a revision, so a cell cannot pass
 		// it an option.
 		if hexAtLeast4(sha) && resolved[sha] != "" {
@@ -288,7 +288,7 @@ func (p *program) audit(args []string) int {
 		}
 		return baseIDsOf()[id]
 	}
-	checks := checked.commitChecks()
+	checks := checked.commitChecks(p.ignoredField)
 	findings = append(findings, mismatchLines(checks, gitDir, p.knownAncestors(scan.all, checks, gitDir), branchPatchIDSet, lowerLayer)...)
 
 	// A changed path is in scope when an in-scope task lists it, a recorded
@@ -422,7 +422,7 @@ type smallFixSet struct {
 // with status ok that is an execute verify row not in the no-commit form, or
 // an attested commit row. A row that only counts for checks 2 and 4, such as a
 // failed verify row, accounts for no commit.
-func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDsOf func() map[string]bool, attested func(trailRow) bool) smallFixSet {
+func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDsOf func() map[string]bool, ignored func(trailRow, string), attested func(trailRow) bool) smallFixSet {
 	var set smallFixSet
 	start := -1
 	for i, r := range rows {
@@ -475,7 +475,10 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 	}
 	for i := start; i < len(rows); i++ {
 		r := rows[i]
-		rowBranch := r.cell.textLast("branch")
+		rowBranch := r.cell.asWritten().last("branch")
+		if !r.cell.quoted && r.cell.textLast("branch") != rowBranch {
+			ignored(r, "branch")
+		}
 		ownBranch := rowBranch == branch
 		in, counts, names := false, false, false
 		switch {

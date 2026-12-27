@@ -2,7 +2,9 @@ package flow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -230,9 +232,9 @@ type evidenceToken struct {
 // set, by their exact key. asWritten gives the cell with quoted cleared, for the
 // one reader that reads the words of a quoted cell.
 //
-// The text questions read text as written, quoted or not, and find a key
-// anywhere in it, even inside a longer key or a value. They end a value at an
-// ASCII space, not at any word break. approved reads the whole-cell prefix.
+// Only compatibility notices use the text searches. They reproduce the old
+// reading of longer keys and nested values within each word.
+// Reports use the token questions or the whole-cell approval prefix.
 type evidenceCell struct {
 	text   string
 	quoted bool
@@ -256,6 +258,20 @@ func evidenceOf(event, target, text string) evidenceCell {
 
 // cellOf reads the evidence cell of a state row.
 func cellOf(row stateRow) evidenceCell { return evidenceOf(row[3], row[4], row[7]) }
+
+// reportCell keeps approval hashes, note contents and order entries out of
+// commit accounting. The writer still inspects cells for reserved entry= pairs.
+func reportCell(row stateRow) evidenceCell {
+	switch row[3] {
+	case "approve", "note":
+		return evidenceCell{text: row[7]}
+	case "order":
+		cell := cellOf(row)
+		cell.tokens = slices.DeleteFunc(cell.tokens, func(t evidenceToken) bool { return t.key != "entry" })
+		return cell
+	}
+	return cellOf(row)
+}
 
 // asWritten returns the cell with quoted cleared, so its token questions
 // answer over the words of a quoted cell.
@@ -317,6 +333,65 @@ func (c evidenceCell) list(key string) []string {
 	return strings.FieldsFunc(c.first(key), func(r rune) bool { return r == ',' })
 }
 
+// last includes an empty final value. An earlier nonempty value can still
+// satisfy hasValue, which answers presence rather than selecting a scalar.
+func (c evidenceCell) last(key string) string {
+	for _, token := range slices.Backward(c.pairs()) {
+		if token.pair && token.key == key {
+			return token.value
+		}
+	}
+	return ""
+}
+
+func (c evidenceCell) hasValue(key string) bool {
+	for _, token := range c.pairs() {
+		if token.key == key && token.value != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// metric returns the first complete matching field. The second result says
+// whether the earlier substring reader would have selected another value.
+func (c evidenceCell) metric(key string) (string, bool) {
+	var old string
+	switch key {
+	case "kind":
+		old = c.textRun(key, asciiLower)
+		if !inSet(old, reviewKinds) {
+			old = ""
+		}
+	case "blocked":
+		old = c.textRun(key, asciiDigit)
+	case "dispatched", "returned":
+		old = c.textTimestamp(key)
+	}
+	for _, token := range c.pairs() {
+		if token.key != key || !token.pair {
+			continue
+		}
+		v := token.value
+		switch key {
+		case "kind":
+			if !inSet(v, reviewKinds) {
+				continue
+			}
+		case "blocked":
+			if v != "0" && !isPositiveInt(v) {
+				continue
+			}
+		case "dispatched", "returned":
+			if !wholeTimestamp(v) {
+				continue
+			}
+		}
+		return v, old != "" && old != v
+	}
+	return "", old != ""
+}
+
 // textRun returns the run of accepted bytes after the first "key=" in the text
 // that has one, skipping an occurrence followed by none.
 func (c evidenceCell) textRun(key string, accept func(byte) bool) string {
@@ -354,30 +429,34 @@ func (c evidenceCell) textTimestamp(key string) string {
 			continue
 		}
 		candidate := text[start : start+20]
-		valid := true
-		for i := 0; i < 20; i++ {
-			switch i {
-			case 4, 7:
-				valid = valid && candidate[i] == '-'
-			case 10:
-				valid = valid && candidate[i] == 'T'
-			case 13, 16:
-				valid = valid && candidate[i] == ':'
-			case 19:
-				valid = valid && candidate[i] == 'Z'
-			default:
-				valid = valid && asciiDigit(candidate[i])
-			}
-		}
-		if valid {
+		if wholeTimestamp(candidate) {
 			return candidate
 		}
 	}
 	return ""
 }
 
+// Historical reports include dates outside the writer's 20xx range and
+// normalize calendar overflow in statusEpoch. Preserve that arithmetic.
+func wholeTimestamp(value string) bool {
+	const shape = "0000-00-00T00:00:00Z"
+	if len(value) != len(shape) {
+		return false
+	}
+	for i := range len(shape) {
+		if shape[i] == '0' {
+			if !asciiDigit(value[i]) {
+				return false
+			}
+		} else if value[i] != shape[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // textHasValue reports whether some "key=" in the text is followed by a
-// non-space byte.
+// non-space character.
 func (c evidenceCell) textHasValue(key string) bool {
 	text, key := c.text, key+"="
 	for offset := 0; offset < len(text); {
@@ -386,7 +465,8 @@ func (c evidenceCell) textHasValue(key string) bool {
 			return false
 		}
 		start := offset + at + len(key)
-		if start < len(text) && text[start] != ' ' {
+		ch, _ := utf8.DecodeRuneInString(text[start:])
+		if start < len(text) && !unicode.IsSpace(ch) {
 			return true
 		}
 		offset = start
@@ -394,8 +474,8 @@ func (c evidenceCell) textHasValue(key string) bool {
 	return false
 }
 
-// textLast returns what follows the last "key=" in the text, up to the next
-// ASCII space, or "" when the text has none.
+// textLast returns what follows the last "key=" through the end of the word.
+// A valid non-ASCII separator alone is no reason for a substring notice.
 func (c evidenceCell) textLast(key string) string {
 	key += "="
 	at := strings.LastIndex(c.text, key)
@@ -403,7 +483,7 @@ func (c evidenceCell) textLast(key string) string {
 		return ""
 	}
 	value := c.text[at+len(key):]
-	if end := strings.IndexByte(value, ' '); end >= 0 {
+	if end := strings.IndexFunc(value, unicode.IsSpace); end >= 0 {
 		value = value[:end]
 	}
 	return value
