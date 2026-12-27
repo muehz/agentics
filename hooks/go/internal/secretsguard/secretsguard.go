@@ -43,10 +43,11 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
 
-// The two fixed error messages a request can end with.
+// Fixed errors keep input and malformed rule data out of diagnostics.
 var (
-	errValidate = errors.New("secrets-guardian could not validate normalized input")
-	errRead     = errors.New("secrets-guardian could not read normalized input")
+	errValidate           = errors.New("secrets-guardian could not validate normalized input")
+	errRead               = errors.New("secrets-guardian could not read normalized input")
+	errCredentialSeverity = errors.New("secrets-guardian rejected an invalid credential severity")
 )
 
 const writeParseErrorMessage = "secrets-guardian could not inspect the apply_patch write because its patch body is malformed"
@@ -55,15 +56,56 @@ const writeParseErrorMessage = "secrets-guardian could not inspect the apply_pat
 // object says it replaces, or "" when the tool writes without one.
 type writeText struct{ path, text, old string }
 
+// Detector severity includes medium. Advisory status is a separate rule
+// property and cannot be inferred from the level.
+type patternSeverity uint8
+
+const (
+	patternCritical patternSeverity = iota + 1
+	patternHigh
+	patternMedium
+)
+
+func parsePatternSeverity(label string) (patternSeverity, bool) {
+	switch label {
+	case "critical":
+		return patternCritical, true
+	case "high":
+		return patternHigh, true
+	case "medium":
+		return patternMedium, true
+	default:
+		return 0, false
+	}
+}
+
+func (s patternSeverity) label() string {
+	switch s {
+	case patternCritical:
+		return "critical"
+	case patternHigh:
+		return "high"
+	case patternMedium:
+		return "medium"
+	default:
+		return ""
+	}
+}
+
 type writeHit struct {
-	name, severity, redacted, path string
-	advisory                       bool
+	name, redacted, path string
+	severity             patternSeverity
+	advisory             bool
 }
 
 type writeScan struct {
 	message  string
 	found    bool
 	blocking bool
+}
+
+func matchedWrite(message string, blocking bool) writeScan {
+	return writeScan{message: message, found: true, blocking: blocking}
 }
 
 // inspectedTools are the tools whose input can put file content in front of
@@ -251,9 +293,12 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		if reason, denied := callerArgumentReason(inspection.Calls, allowlist); denied {
 			return report(diag, mode, modeDiagnostic, reason)
 		}
-		findings, globErr := collectShell(inspection.Paths, allowlist, inspection.Overrides)
-		if globErr != nil {
-			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+globErr.Error()))
+		findings, err := collectShell(inspection.Paths, allowlist, inspection.Overrides)
+		if err == errCredentialSeverity {
+			return report(diag, mode, modeDiagnostic, err.Error())
+		}
+		if err != nil {
+			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+err.Error()))
 		}
 		if len(findings) > 0 {
 			return report(diag, mode, modeDiagnostic, renderMessage(findings))
@@ -283,7 +328,10 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		candidates = call.PathArguments()
 	}
 
-	findings := collect(candidates, allowlist)
+	findings, err := collect(candidates, allowlist)
+	if err != nil {
+		return report(diag, mode, modeDiagnostic, err.Error())
+	}
 	if len(findings) == 0 {
 		return contract.Pass()
 	}
@@ -370,6 +418,12 @@ func scanTexts(texts []writeText, target string) writeScan {
 		var carried map[string]int
 		for _, match := range matches {
 			pattern := match.Pattern
+			severity, ok := parsePatternSeverity(pattern.Severity)
+			if !ok {
+				// A malformed detector must never suppress its match or
+				// echo an untrusted label into the transcript.
+				return matchedWrite("secrets-guardian rejected an invalid secret pattern severity", true)
+			}
 			if pattern.Name != lastPattern {
 				lastPattern = pattern.Name
 				if t.old != "" && !pattern.MarkerOnly {
@@ -395,7 +449,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 			}
 			seen[key] = true
 			hits = append(hits, writeHit{
-				name: pattern.Name, severity: pattern.Severity,
+				name: pattern.Name, severity: severity,
 				redacted: maskAfterPrefix(match.Secret), path: t.path,
 				advisory: pattern.Advisory,
 			})
@@ -420,7 +474,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 		fmt.Fprintf(&b, "%d informational network endpoint(s) found before writing to %s:", len(hits), target)
 	}
 	for _, hit := range hits {
-		label := hit.severity
+		label := hit.severity.label()
 		if hit.advisory {
 			label += ", advisory"
 		}
@@ -452,7 +506,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 	} else {
 		b.WriteString("\nConfirm the internal endpoint is appropriate for committed or generated content.")
 	}
-	return writeScan{message: b.String(), found: true, blocking: blocking}
+	return matchedWrite(b.String(), blocking)
 }
 
 // carriedSecrets counts the secret values pattern finds in the text an edit
@@ -526,9 +580,9 @@ func maskAfterPrefix(match string) string {
 // collect classifies every candidate, drops allowlisted and duplicate paths,
 // and returns the findings sorted: critical before high, then by path, so the
 // message reads the same way for the same call.
-func collect(candidates []string, allowlist []string) []finding {
+func collect(candidates []string, allowlist []string) ([]finding, error) {
 	if len(candidates) == 0 {
-		return nil
+		return nil, nil
 	}
 	hostOverrides := normalizedOverridePaths(hostCredentialOverridePaths())
 	var seen map[string]bool
@@ -550,6 +604,9 @@ func collect(candidates []string, allowlist []string) []finding {
 			continue
 		}
 		if f, ok := classifyWithOverrideSets(candidate, hostOverrides, nil); ok {
+			if f.severity.label() == "" {
+				return nil, errCredentialSeverity
+			}
 			out = append(out, f)
 		}
 	}
@@ -564,7 +621,7 @@ func collect(candidates []string, allowlist []string) []finding {
 			return strings.Compare(a.path, b.path)
 		})
 	}
-	return out
+	return out, nil
 }
 
 // renderMessage is the deny reason. It names every match and one action the
@@ -585,7 +642,7 @@ func renderMessage(findings []finding) string {
 		b.WriteString(" (")
 		b.WriteString(f.category)
 		b.WriteString(", ")
-		b.WriteString(f.severity)
+		b.WriteString(f.severity.label())
 		b.WriteByte(')')
 	}
 	b.WriteByte('\n')
@@ -1227,11 +1284,15 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 				continue
 			}
 			if result, ok := classifyLiteralCandidateWithSets(actual, hostSet, activeCmdSet); ok {
+				label := result.severity.label()
+				if label == "" {
+					return nil, errCredentialSeverity
+				}
 				result.path, result.origin = candidate.Text, candidate.Origin
 				if seenFindings == nil {
 					seenFindings = map[string]bool{}
 				}
-				findingKey := result.path + "\x00" + result.category + "\x00" + result.severity
+				findingKey := result.path + "\x00" + result.category + "\x00" + label
 				if seenFindings[findingKey] {
 					continue
 				}

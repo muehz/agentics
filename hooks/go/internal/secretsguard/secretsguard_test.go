@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -19,10 +20,159 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/hookspec/hookspectest"
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 	"github.com/muehz/agentics/hooks/go/internal/scriptsnap"
+	"github.com/muehz/agentics/hooks/go/internal/secretpatterns"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
+
+func TestSeverityAssignments(t *testing.T) {
+	// Compile against the actual private fields without writing into the package.
+	dir := t.TempDir()
+	file := filepath.Join(dir, "severity_assignment.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"severity_assignment.go": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(assignments string) (string, error) {
+		t.Helper()
+		source := `package secretsguard
+import "github.com/muehz/agentics/hooks/go/internal/contract"
+var kind = contract.Deny("sample").Kind()
+` + assignments
+		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build(`var _ = finding{severity: sevCritical}
+var _ = credential{severity: sevHigh}
+var _ = writeHit{severity: patternMedium}
+`); err != nil {
+		t.Fatalf("valid severity assignments: %v\n%s", err, out)
+	}
+	out, err := build(`var _ = finding{severity: kind}
+var _ = credential{severity: "medium"}
+var _ = writeHit{severity: kind}
+var _ = finding{severity: writeHit{}.severity}
+`)
+	if err == nil {
+		t.Fatal("mixed outcome and severity assignments compiled")
+	}
+	for i, want := range []string{"readSeverity", "readSeverity", "patternSeverity", "readSeverity"} {
+		location := fmt.Sprintf("severity_assignment.go:%d:", i+4)
+		if !slices.ContainsFunc(strings.Split(out, "\n"), func(line string) bool {
+			return strings.Contains(line, location) && strings.Contains(line, "cannot use") &&
+				strings.Contains(line, "as "+want+" value in struct literal")
+		}) {
+			t.Fatalf("missing type rejection at %s\n%s", location, out)
+		}
+	}
+}
+
+func TestPatternSeverityBoundary(t *testing.T) {
+	// Exercise the real detector-to-guard conversion. Keep this test serial
+	// and restore the shared row even if a snapshot fails.
+	rows := secretpatterns.All()
+	i := slices.IndexFunc(rows, func(p secretpatterns.Pattern) bool { return p.Name == "INTERNAL_IP_PORT" })
+	if i < 0 {
+		t.Fatal("missing advisory detector")
+	}
+	row := &rows[i]
+	saved := *row
+	defer func() { *row = saved }()
+	const endpoint = "10.1." + "2.3:8080"
+	hosttest.ScrubGuardEnv(t)
+	event := buildEvent(t, "Write", map[string]any{"file_path": "sample", "content": endpoint})
+	check := func() (string, string) {
+		t.Helper()
+		var diag bytes.Buffer
+		out := Run(hookspec.Request{Event: event, Diag: &diag})
+		if !out.Valid() || diag.String() != out.Payload()+"\n" {
+			t.Fatal("expected a valid decision and matching redacted diagnostic")
+		}
+		return out.Kind(), out.Payload()
+	}
+	for _, label := range []string{"", "unknown", "info", "HIGH"} {
+		row.Severity = label
+		kind, message := check()
+		if kind != "deny" || message != "secrets-guardian rejected an invalid secret pattern severity" {
+			t.Errorf("invalid severity %q: want fixed denial without detector data, got %s", label, kind)
+		}
+	}
+	for _, label := range []string{"critical", "high", "medium"} {
+		row.Severity = label
+		for _, advisory := range []bool{false, true} {
+			row.Advisory = advisory
+			wantKind, wantLabel := "deny", label
+			if advisory {
+				wantKind, wantLabel = "context", label+", advisory"
+			}
+			kind, message := check()
+			want := "\n- INTERNAL_IP_PORT (" + wantLabel + ") 10.1*********\n"
+			if kind != wantKind || !strings.Contains(message, want) || strings.Contains(message, endpoint) {
+				t.Errorf("%s advisory=%t: unexpected decision or redacted label", label, advisory)
+			}
+		}
+	}
+}
+
+func TestMatchedCredentialSeverityBoundary(t *testing.T) {
+	hosttest.ScrubGuardEnv(t)
+	// Keep this test serial while the classifier uses the synthetic row.
+	const name = "synthetic-credential"
+	defer delete(exactNames, name)
+	direct := buildEvent(t, "Read", map[string]any{"file_path": name})
+	shell := buildEvent(t, "Bash", map[string]any{"command": "cat ordinary.txt " + name})
+	const want = "secrets-guardian rejected an invalid credential severity"
+	for _, severity := range []readSeverity{0, 255} {
+		exactNames[name] = credential{category: "synthetic-category", severity: severity}
+		for path, event := range map[string]hookspec.Event{"direct": direct, "shell": shell} {
+			for mode, kind := range map[string]string{"block": "deny", "warn": "context"} {
+				t.Run(fmt.Sprintf("%s/%d/%s", path, severity, mode), func(t *testing.T) {
+					t.Setenv("SECRETS_GUARD_MODE", mode)
+					var diag bytes.Buffer
+					out := Run(hookspec.Request{Event: event, Diag: &diag})
+					if !out.Valid() || out.Kind() != kind || out.Payload() != want || diag.String() != want+"\n" {
+						t.Errorf("want %s with fixed credential severity rejection in outcome and diagnostic, got %s %q", kind, out.Kind(), out.Payload())
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestReadSeveritySnapshot(t *testing.T) {
+	hosttest.ScrubGuardEnv(t)
+	paths := []string{"a/.netrc", "z/.env", "a/.netrc", "b/.env", "ordinary.txt"}
+	var operands []shellPath
+	for _, p := range paths {
+		operands = append(operands, shellPath{Text: p})
+	}
+	// Different candidates can still produce the same displayed finding.
+	operands[2].Cwd = "other"
+	direct, err := collect(paths, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, err := collectShell(operands, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "3 credential file read(s) blocked — this content would enter the transcript:" +
+		"\n- b/.env (dotenv, critical)\n- z/.env (dotenv, critical)\n- a/.netrc (netrc, high)" +
+		"\nRead the committed template (.env.example) instead, or ask the user for the one value you need"
+	for name, got := range map[string][]finding{"shell": shell, "direct": direct} {
+		if len(got) != 3 || renderMessage(got) != want {
+			t.Errorf("%s: credential ordering, deduplication or labels changed", name)
+		}
+	}
+}
 
 func TestBashInspectionCancelled(t *testing.T) {
 	for _, at := range []int{1, 4, 10} {
