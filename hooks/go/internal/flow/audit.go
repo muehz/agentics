@@ -492,9 +492,9 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 		if r.cell.quoted {
 			if verify {
 				decide(r, "excluded (quoted output)")
-				if r.reason != "" {
-					set.verifications = append(set.verifications, r)
-				}
+			}
+			if r.reason != "" {
+				set.verifications = append(set.verifications, r)
 			}
 			continue
 		}
