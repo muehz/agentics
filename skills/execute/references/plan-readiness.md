@@ -38,8 +38,8 @@ rechecked and recorded against that version. A later failure supersedes success.
 `decompose` for the correction check. Never infer closure from approval, a generic coverage pass or a waiver. Keep the
 one initial review separate from packet and completion reviews.
 
-Read `agx flow status --folder <plan folder>` and the underlying rows. Use the first matching row. An approval describes
-exact content. The separate `readiness: plan.md` line reports evidence only.
+Read `agx flow status --folder '<plan folder>'` and the underlying rows. Use the first matching row. An approval
+describes exact content. The separate `readiness: plan.md` line reports evidence only.
 
 | Evidence                                                                                                      | Next action                                                                                                                                                |
 | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

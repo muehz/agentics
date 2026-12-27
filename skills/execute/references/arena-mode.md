@@ -8,9 +8,10 @@ best ideas from the others into it. Then verify the synthesized result. Use aren
 - N attempts cost less than it costs to live with the first shape.
 
 Arena takes one task: a single already-decomposed task, an approved brief, or one task of an approved plan that the user
-names. Naming a task runs that task only, through [cleanup](#phase-f-verify): neither run nor plan the plan's other
-tasks, and name them as not started in the report. It needs the same approval as any other run (`SKILL.md` Step 0). It
-is not available on the `fix` entry.
+names. A request to race one named task runs that task only, through [cleanup](#phase-f-verify): neither run nor plan
+the plan's other tasks, and name them as not started in the report. In a run of the whole plan, the other tasks go on
+beside the arena. It needs the same approval as any other run (`SKILL.md` Step 0). It is not available on the `fix`
+entry.
 
 Arena is not wave execution. The N dispatches are deliberate duplicates of **one** task. They are not independent tasks,
 so the Independence Assessment Checklist does not apply between candidates. Workspace isolation still applies (Phase A,
@@ -66,9 +67,10 @@ Run it, or change any model?
   implementation target does not bind them. The graft implementer keeps that target when there is one, and otherwise
   takes the base candidate's model.
 - **An unattended run without a model named for every candidate and the judge does not run arena.** It does not pick a
-  lineup, and it does not do the task once instead. Report that the task needs an arena lineup, hold **only** that arena
-  task and its dependents, and **immediately continue independent non-dependent tasks** in this turn (emitting their
-  dispatch preview, implementer/reviewer packets, and `agx flow log` commands now rather than deferring them).
+  lineup, and it does not do the task once instead. Report that the task needs an arena lineup and hold **only** that
+  arena task and its dependents. In a run of the whole plan, **immediately continue independent tasks** in this turn
+  (emitting their dispatch preview, implementer/reviewer packets, and `agx flow log` commands now rather than deferring
+  them).
 
 [model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
 and reporting. Without an effort pin or a plan target, a model runs at its documented base effort. Record the lineup,
@@ -198,7 +200,7 @@ in that form mean this:
 - `<graft head>` is the commit the graft implementer returned. When Phase E grafted nothing, it is the base candidate's
   own head.
 - `integrated=` is the branch commit after the merge.
-- `<id>` is the first field of `git diff <base> <head> | git patch-id --stable`. Record it before the merge.
+- `<id>` is the first field of `git diff "$base_oid" "$head_oid" | git patch-id --stable`. Record it before the merge.
 
 `gate branch` audits the branch against that row. Then remove every candidate worktree as
 [isolated-packets.md](isolated-packets.md#cleanup) says.

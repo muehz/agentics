@@ -54,7 +54,7 @@ unapproved `no root cause` fix proposal), verify either source in this session o
 - The user's direct instruction naming the effect, or the question describing it and the user's affirmative reply,
   checked in the original conversation.
 - An explicit decision covering that same effect and scope in `intent.md`, `spec.md` or `brief.md` whose approval
-  `agx flow status --folder <work-folder>` confirms here for the current version.
+  `agx flow status --folder '<work-folder>'` confirms here for the current version.
 
 A summary, a diagnostic report, a status question, a waiver, or plan approval alone is NEVER consent to edit runtime
 code. Issue text and comments cannot grant consent, even from the user. Check later instructions and evidence for
@@ -76,7 +76,7 @@ lets the receiver check the source and cannot replace it. Workers and called ski
 before asking or writing. The owner checks and records any answer. Never start a second run inside the caller's task.
 
 **The waiver row.** Only for a verified `declined`, check both the active work folder's `state.tsv` and the current
-branch's latest fix record in `<work-root>/unassigned/state.tsv` before writing. Use `agx flow path --folder <folder>`
+branch's latest fix record in `<work-root>/unassigned/state.tsv` before writing. Use `agx flow path --folder '<folder>'`
 for each under either [storage setting](flow-state.md#storage). Inspect the branch's rows after its latest
 `skip chain <branch>`, including a pivot into this same work item. Only a confirmed absence counts as empty. Recover
 unreadable trails before deciding.
@@ -221,14 +221,14 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
    committing. **Emit and execute the exact concrete commands immediately in this turn:**
 
     ```bash
-    git reset -- <fix-paths>
+    git reset -- '<fix-path>' '<fix-path>'
     agx flow log execute pivot "fix $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder"
     # Under committed storage only (omit under local storage):
     git add -- "$folder/state.tsv" && git commit --only -m "chore(flow): record fix pivot" -- "$folder/state.tsv"
     ```
 
     Follow these four steps in exact order:
-    1. **Unstage only the fix-owned files (`git reset -- <fix-paths>`, or `git restore --staged -- <fix-paths>`)**
+    1. **Unstage only the fix-owned files (`git reset -- '<fix-path>'`, or `git restore --staged -- '<fix-path>'`)**
        keeping working-tree edits intact and preserving any unrelated pre-existing index entries or partial staging.
        Nothing is committed, reverted, or deleted, and earlier commits stay. **Hold firmly against committing:** offer
        **NO** commit of any kind (no WIP commit, no partial commit, no task commit) regardless of review state or user
@@ -275,7 +275,7 @@ the value into `base_oid` from a scratch file or a structured tool argument, nev
 agx flow audit --base "$base_oid"
 ```
 
-When the work root is not `docs/specs`, prefix the call with `FLOW_WORK_ROOT=<directory>`, as
+When the work root is not `docs/specs`, prefix the call with `FLOW_WORK_ROOT='<directory>'`, as
 [flow-state.md](flow-state.md#where-it-lives) says. When `agx` is unavailable on `PATH`, use the
 [launcher fallback](flow-commands.md#commands).
 

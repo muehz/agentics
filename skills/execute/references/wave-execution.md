@@ -16,9 +16,9 @@ Read the rows in order; the first match wins:
 3. The user drops a task: write its `drop` row and one for each dependent, then continue
    ([lines](run-template.md#when-the-user-drops-a-task)).
 4. The user changes a task's scope, criteria, order or the task list: the change belongs to the plan's owner, so send it
-   to `decompose` (`intent` for a brief) and never write it as a divergence entry. Hold only the affected tasks and
-   their dependents, then resume them at Step 0 with [plan readiness](plan-readiness.md). A verified in-scope adjustment
-   needs no further readiness answer.
+   to `decompose` (`intent` for a brief). A divergence entry never replaces that. Hold only the affected tasks and their
+   dependents, then resume them at Step 0 with [plan readiness](plan-readiness.md). A verified in-scope adjustment needs
+   no further readiness answer.
 5. Otherwise: ask one question.
 
 ### Task verification, commit evidence, and commit accounting
@@ -69,12 +69,12 @@ anything changed. Hold affected tasks, dependents and completion while any step 
 impact, hold all dispatch and handoff.
 
 1. Recheck [plan readiness](plan-readiness.md) and the dirty tree with `git status --porcelain`. Protect unrelated edits
-   as at [intake](mode-procedures.md#resume-reconciliation). Run `agx flow status --folder <plan folder>`. If unbound,
+   as at [intake](mode-procedures.md#resume-reconciliation). Run `agx flow status --folder '<plan folder>'`. If unbound,
    wait for Step 1 binding before the remaining checks.
 2. Normally use the merge base of HEAD and the default branch. For a pull request stacked on another open pull request
    use the [stack-base resolver](plan-divergence-and-trail.md#the-stack-base-resolver) and its `base_oid` instead. Count
    only this layer, `git rev-list HEAD --not "$base_oid"` for a stack. Run
-   `agx flow audit --folder <plan folder> --base <resolved SHA>`. Read **all** findings and notes, even on exit zero.
+   `agx flow audit --folder '<plan folder>' --base "$base_oid"`. Read **all** findings and notes, even on exit zero.
    [Audit](flow-approval-and-audit.md#auditing-a-branch) covers the full range even when status lists only 20 IDs.
    Resolve short IDs against the range. Never filter just the visible sample. Exclude proven lower-layer work. Treat
    failed reads, missing bases, `not computed`, `not run`, skipped scope, ambiguous matches and unexplained
@@ -85,7 +85,7 @@ impact, hold all dispatch and handoff.
    [record recovery](flow-evidence.md#recovering-commit-records) to invalid rows and every `unaccounted:` commit. Check
    for missing task evidence even on a clean audit.
 4. Compare every task and fix commit with **its own** packet's `**Files:**`, even when another packet covers the path or
-   the audit is clean. Resolve scope findings and record extras once with `diverge "<task-id> files"` under
+   the audit is clean. Resolve scope findings and record extras once with `diverge '<task-id> files'` under
    [plan divergence](plan-divergence-and-trail.md#plan-divergence). Recording a difference never authorizes it.
 5. After each repair or ownership confirmation repeat the checks against the current branch, base, trail and packets
    before continuing. Report what changed and what can proceed. Retain exact paths, versions, commit IDs, commands,
