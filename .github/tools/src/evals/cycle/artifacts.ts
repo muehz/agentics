@@ -471,38 +471,6 @@ export async function stageArtifactInputs(
   });
 }
 
-/**
- * A session stages an artifact only once, omitting a matching guidance path.
- * Check the actual packet because its shared skills are outside the digest.
- */
-export async function checkArtifactGuidance(
-  packet: string,
-  inputs: ReadonlyMap<string, Uint8Array>,
-): Promise<void> {
-  const sources = [...inputs].filter(([name]) => name.startsWith("skills/"));
-  if (sources.length === 0) return;
-  const root = await openRoot(packet);
-  await closeAfter(root, async () => {
-    for (const [name, bytes] of sources) {
-      let guidance: Buffer;
-      try {
-        guidance = await readConfigurationInputBounded(
-          root,
-          name,
-          maxArtifactBytes,
-        );
-      } catch (cause) {
-        if (isNotExist(cause)) continue;
-        throw cause;
-      }
-      if (!sameBytes(guidance, bytes))
-        throw new Error(
-          `artifact source ${name} conflicts with packet guidance`,
-        );
-    }
-  });
-}
-
 /** Reads one bundled fixture by skill and source; undefined when the engine ships none. */
 export type FixtureReader = (
   skill: string,
