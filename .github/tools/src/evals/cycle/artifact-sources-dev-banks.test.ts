@@ -176,6 +176,7 @@ async function observeStarts(
   sources: string[],
   repoRoot = root,
   scenarios = ["happy"],
+  platform = process.platform,
 ) {
   const dir = await mkdtemp(
     path.join(await realpath(tmpdir()), "agentics-forge-start-"),
@@ -202,6 +203,7 @@ async function observeStarts(
       }),
   });
   if (repoRoot !== root) deps.fixtureRoot = path.join(repoRoot, "fixtures");
+  deps.platform = platform;
   const outcome = await run(
     live(),
     {
@@ -295,3 +297,91 @@ test("negative: a missing bundled source stops the entire cycle", async (t) => {
     /scenario happy: artifact source .*triage\/SKILL\.md/,
   );
 });
+
+for (const name of ["docs/ORIGINAL.md", "docs", "docs/original.md/part"]) {
+  test(`negative: supplied ${name} collides with the artifact destination`, async (t) => {
+    const sandbox = forgeCheckout(t, supplied, "# Different\n");
+    const subject = subjectInputPath(forge.bank);
+    sandbox.write(
+      subject,
+      sandbox.read(subject).toString().replace(supplied, name),
+    );
+    const { calls, outcome } = await observeStarts(t, [], sandbox.root, [
+      "edge",
+      "happy",
+    ]);
+    assert.equal(
+      calls.length,
+      0,
+      "provider starts before path collision rejection",
+    );
+    const error = assertRejected(outcome, Status.PreflightRejected);
+    assert.match(error.message, /conflict|alias|overlap/i);
+    assert.ok(error.message.includes(name), error.message);
+    assert.ok(error.message.includes(supplied), error.message);
+  });
+}
+
+for (const source of [
+  "Skills/triage/SKILL.md",
+  "skills",
+  "skills/triage",
+  "skills/triage/SKILL.md/part",
+]) {
+  test(`negative: artifact ${source} collides with packet guidance`, async (t) => {
+    const sandbox = forgeCheckout(t, source, "# Different\n");
+    const { calls, outcome } = await observeStarts(t, [], sandbox.root, [
+      "edge",
+      "happy",
+    ]);
+    assert.equal(
+      calls.length,
+      0,
+      "provider starts before guidance collision rejection",
+    );
+    const error = assertRejected(outcome, Status.PreflightRejected);
+    assert.match(error.message, /conflict|alias|overlap/i);
+    assert.ok(error.message.includes(source), error.message);
+  });
+}
+
+for (const [problem, expected] of [
+  ["missing scenario", /subject input has no scenario happy/],
+  ["supplied file", /%% file is not supported in a Workspace: scenario/],
+] as const) {
+  test(`negative: Workspace with ${problem} stops the entire cycle`, async (t) => {
+    const sandbox = forgeCheckout(t, supplied, original);
+    sandbox.write(
+      forge.bank,
+      sandbox
+        .read(forge.bank)
+        .toString()
+        .replace(
+          /Artifacts:[\s\S]*?## edge/,
+          "Workspace:\n- **fixture:** `empty`\n\n## edge",
+        ),
+    );
+    const subject = subjectInputPath(forge.bank);
+    if (problem === "missing scenario")
+      sandbox.write(
+        subject,
+        sandbox.read(subject).toString().split("%% scenario happy")[0]!,
+      );
+    // Exercise workspace preflight even on hosts where Claude cannot run
+    // a real disposable repository. The transport intercepts every start.
+    const { calls, outcome } = await observeStarts(
+      t,
+      [],
+      sandbox.root,
+      ["edge", "happy"],
+      "linux",
+    );
+    assert.equal(
+      calls.length,
+      0,
+      "provider starts before workspace input rejection",
+    );
+    const error = assertRejected(outcome, Status.PreflightRejected);
+    assert.match(error.message, expected);
+  });
+}

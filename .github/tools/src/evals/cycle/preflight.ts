@@ -1,5 +1,14 @@
 import { lstatSync, readdirSync } from "node:fs";
-import { trimSpace } from "../encoding/text.ts";
+import { join } from "node:path";
+import { caseSessions } from "../bank/sessions.ts";
+import { servedScenarioTurns } from "../bank/served.ts";
+import { parseSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import {
+  describeUnsuppliedRead,
+  unsuppliedReads,
+} from "../bank/unsupplied-reads.ts";
+import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
+import { simpleFoldKey, trimSpace } from "../encoding/text.ts";
 import { fromNodeError, isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { skillTarget, validateName } from "../packet/target.ts";
@@ -10,7 +19,19 @@ import {
 } from "../provider/executable.ts";
 import { isProviderLane, validateEffort } from "../provider/types.ts";
 import { checkBank } from "../rules/banks.ts";
-import { defaultScenarios, type Config, type Provider } from "./config.ts";
+import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
+import { checkArtifactGuidance } from "./artifacts.ts";
+import {
+  cycleScenarios,
+  defaultScenarios,
+  packetDir,
+  subject,
+  type ArtifactScenario,
+  type Config,
+  type ConfigurationRecord,
+  type DigestSnapshot,
+  type Provider,
+} from "./config.ts";
 
 /** Reports a source selection or export refusal; the message is the whole refusal. */
 export class PreflightError extends Error {
@@ -164,6 +185,100 @@ export function preflight(
     });
   }
   return { config, runners };
+}
+
+// A path component has one spelling and one role on every supported host.
+// Exact duplicate files still need a separate byte comparison.
+function checkInputPaths(paths: readonly string[]): void {
+  const seen = new Map<
+    string,
+    { name: string; part: string; directory: boolean }
+  >();
+  for (const name of paths) {
+    const parts = name.split("/");
+    let key = "";
+    for (const [index, part] of parts.entries()) {
+      key += "/" + simpleFoldKey(part);
+      const directory = index < parts.length - 1;
+      const prior = seen.get(key);
+      if (prior && (prior.part !== part || prior.directory !== directory))
+        throw new PreflightError(
+          `input path ${name} conflicts with ${prior.name}`,
+        );
+      if (!prior) seen.set(key, { name, part, directory });
+    }
+  }
+}
+
+/**
+ * All configurations share the bank and subject input. Check the selected
+ * cases before any lane starts, then compare each packet's own guidance.
+ */
+export async function preflightSubjectFiles(
+  config: Config,
+  configurations: readonly ConfigurationRecord[],
+  snapshot: DigestSnapshot,
+  artifacts: ReadonlyMap<string, ArtifactScenario>,
+): Promise<void> {
+  const { bank } = subject(config);
+  const bytes = snapshot.files.get(bank)!;
+  const text = decodeByteString(bytes);
+  const declared = snapshot.files.get(subjectInputPath(bank));
+  const input = declared && parseSubjectInput(decodeByteString(declared));
+  for (const scenario of cycleScenarios(config)) {
+    const inputs = artifacts.get(scenario)?.inputs;
+    const sources = [...(inputs?.keys() ?? [])];
+    if (input) {
+      const parsed = servedScenarioTurns(text, scenario, input);
+      const sessions = parsed ? caseSessions(parsed) : [];
+      if (bankWorkspaceDeclaration(bytes, scenario)) {
+        if (sessions.some((session) => session.files !== undefined))
+          throw new PreflightError(
+            `${scenario}: %% file is not supported in a Workspace: scenario; put the file in the workspace fixture`,
+          );
+        continue;
+      }
+      const missing = unsuppliedReads(text, scenario, input, new Set(sources));
+      if (missing.length)
+        throw new PreflightError(
+          missing
+            .map((read) => describeUnsuppliedRead(scenario, read))
+            .join("\n"),
+        );
+      for (const session of sessions) {
+        if (!session.files) continue;
+        checkInputPaths([
+          ...sources,
+          ...session.files.flatMap((files) => [...files.keys()]),
+        ]);
+        if (!inputs) continue;
+        for (const files of session.files)
+          for (const [name, content] of files) {
+            const fixture = inputs.get(name);
+            if (
+              fixture &&
+              Buffer.compare(fixture, encodeByteString(content)) !== 0
+            )
+              throw new PreflightError(
+                `${scenario}: artifact source ${name} conflicts with a supplied file`,
+              );
+          }
+      }
+    }
+    if (!inputs) continue;
+    for (const configuration of configurations) {
+      const paths =
+        configuration.legacyInputs?.get(scenario) ??
+        configuration.packets?.get(scenario)?.files ??
+        [];
+      checkInputPaths([
+        ...sources,
+        ...paths.filter((name) => name.startsWith("skills/")),
+      ]);
+      const output = join(config.outputDir, configuration.root);
+      await checkArtifactGuidance(packetDir(output, scenario), inputs);
+    }
+  }
 }
 
 /** Requires an absent or empty directory that is not a symbolic link. */

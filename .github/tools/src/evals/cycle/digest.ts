@@ -16,6 +16,7 @@ import { dirTree, type Tree } from "../repo/tree.ts";
 import type { ConfigurationProvider } from "../runs/manifest.ts";
 import { CycleRecordVersion, type CycleRecord } from "../runs/schema.ts";
 import { publishMetadata } from "../storage/publication.ts";
+import { preflightSubjectFiles } from "./preflight.ts";
 import {
   checkArtifactCacheAgreement,
   type FixtureReader,
@@ -340,6 +341,7 @@ export async function verifyPackets(
             ?.inputs.map((input) => input.path),
       );
   }
+  await preflightSubjectFiles(config, configurations, current, artifacts);
   return record;
 }
 
