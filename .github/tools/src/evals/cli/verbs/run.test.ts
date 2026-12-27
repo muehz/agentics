@@ -85,6 +85,15 @@ function packetBox(bankText = bank): { box: Sandbox; packet: string } {
   const box = createSandbox();
   sandboxes.push(box);
   box.write(".github/evals/skills/demo.md", bankText);
+  box.write(
+    ".github/evals/skills/subjects/demo.md",
+    bankText === bank
+      ? "%% scenario happy\n%% case\nHappy request.\n"
+      : "%% scenario happy\n" +
+          [1, 2, 3]
+            .map((n) => `%% case\n### Case number ${n}\nRequest ${n}.\n`)
+            .join(""),
+  );
   return {
     box,
     packet: writeRunPacket(box, {
