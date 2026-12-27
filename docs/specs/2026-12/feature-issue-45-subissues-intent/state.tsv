@@ -33,3 +33,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:20:31Z	-	execute	review	A	ok	Aggregate reviewer confirmed independent deadline closes orphan wait	kind=integration dispatched=2026-12-27T21:19:45Z round=2 blocked=28	execute verify group-A
 2026-12-27T21:20:31Z	-	execute	verify	group-A	ok	S2 quality and integration cleared, later slices and hosted qualification pending	commit=14238bd3c36674b887e54276947b9993a5deb247 slice=S2	gate branch draft PR
 2026-12-27T21:35:24Z	-	gate	branch	feat/issue-45-subissues-intent-s2	ok	S2 draft opened, reviews and audit clear, named Windows and Linux tests and holdout-excluded validation passed, hosted CI pending	pr=340 slice=S2	gate await human review of draft PR
+2026-12-27T22:31:46Z	-	execute	note	lane-S2	ok	PR #340 merged into main and task-3 evidence matches the lane tip	merged=dabaab2afd0109181992ca0da68a141ebdd2db31	execute check remaining lanes
+2026-12-27T22:31:47Z	-	execute	pause	run	pending	S2 integrated locally. S3 also depends on S1, still in progress	none	execute resume after S1 merges
