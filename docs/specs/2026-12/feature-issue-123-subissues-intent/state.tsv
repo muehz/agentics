@@ -19,3 +19,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:12:11Z	-	decompose	approve	plan.md	ok	User reaffirmed unchanged elevated plan after spec header repair and requested S1 to S3 launch	text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791	execute run the plan
 2026-12-27T20:12:23Z	-	execute	enter	run	ok	Auto mode for approved issue 123 plan and user requested lane launch	mode=auto branch=feat/issue-123-subissues-intent	execute prepare S1 S2 S3
 2026-12-27T20:12:23Z	-	execute	pause	run	pending	Home slices depend on lane merges	plan.md	execute resume after lane integration
+2026-12-27T20:13:34Z	-	execute	bind	feat/issue-123-subissues-intent-s1	ok	bound feat/issue-123-subissues-intent-s1 to this flow	slice=S1	execute resume after lane integration
+2026-12-27T20:13:51Z	-	execute	enter	run	ok	auto chosen for approved S1 lane	mode=auto branch=feat/issue-123-subissues-intent-s1	execute run wave 1
