@@ -62,11 +62,12 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
       `<mutant-root>/<run-id>/caller-snapshot-before/`, with a `<run-id>` of `snapshot-`, a UTC timestamp, and a random
       suffix. On a refused write, keep the three outputs in memory and say in the report that the comparison ran from
       memory.
-    - **Worktrees.** After the finder returns, create one per candidate and record the absolute caller and worktree
-      paths as literal data in scratch, for removal in Step 6. Before that, state the worktree count and the implied
-      runs: per candidate, the named test on the original and the mutant and one package-and-importer run on the mutant,
-      plus one original-tree package-and-importer run per package. Reviewers create no worktree when the wrapper has a
-      shell.
+    - **Worktrees.** After the finder returns, create one per candidate at `<mutant-root>/<run-id>-candidate-<n>`. It
+      sits beside `<mutant-root>/<run-id>/`, so deleting that directory never deletes a leftover worktree. Record the
+      absolute caller and worktree paths as literal data in scratch, for removal in Step 6. Before that, state the
+      worktree count and the implied runs: per candidate, the named test on the original and the mutant and one
+      package-and-importer run on the mutant, plus one original-tree package-and-importer run per package. Reviewers
+      create no worktree when the wrapper has a shell.
     - **Carry caller state.** Apply the caller's uncommitted tracked diff, never with `--index` or `--cached`. Then
       carry untracked files with the `ls-files` command and copy loop below, and no other copy command, also when you
       already know which file is needed: the command's output decides what is copied. Replace `<scope-pathspecs>` with
@@ -192,8 +193,10 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     `Still held: the confirmed verdict remains withheld — the candidate stays under Unproven (proof declined by caller or missing facts), and you may act on the finder's claim yourself.`
 
     **Remove the worktrees and compare the caller.** Read the recorded absolute caller and worktree paths in one call.
-    Check that each worktree is under the resolved mutant root, and never remove anything outside it. Remove each one,
-    take the after-snapshot, and compare all three files. Checking only that no worktree remains is not enough. Report a
+    Remove every worktree path that this run recorded, whatever its name, after checking that it is under the resolved
+    mutant root. Never remove a path that this run did not record, because the root can hold the worktrees of other
+    runs. Write out the filled-in removal command for each recorded worktree, run or proposed. Then take the
+    after-snapshot and compare all three files. Checking only that no worktree remains is not enough. Report a
     difference verbatim and never repair it silently. Then delete only `<mutant-root>/<run-id>/`, and report any failed
     removal with its path.
 
@@ -224,9 +227,9 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
     Counts: candidates <n>, confirmed <n> (remove <n>, replace <n>), rejected <n>, unproven <n>, exceptions <n>
     Importer set: <per package: list | empty | not enumerable>
     Already failing on the original tree: <ids | none>
-    Worktrees: created <n>, removed <n>, <any path left>
+    Worktrees: created <n>, removed <n>: <the removal command for each, run or proposed>, <any path left>
     Caller checkout: <each comparison command and its result: unchanged, or the diff>; snapshot cleanup: <result>
-    Proposed commands: <the filled-in setup and cleanup commands that nobody ran | none>
+    Proposed commands: <the filled-in setup commands and both cleanup blocks that nobody ran | none>
     Finder candidate list: <only when the finder ran in this session: per candidate, its test identity, location, claimed
     behavior, candidate mutant, and evidence>
 
@@ -267,13 +270,15 @@ use plain copies in place of Step 2 worktrees, or skip the snapshot.
 
 ## Setup and cleanup commands
 
-Fill in every placeholder before you run, hand over, or report these. Keep host paths quoted. A path from the branch
-goes only between the `//PATHSPECS` lines. Use `candidate-1`, `candidate-2`, and so on for `$name`, never a package or
-test name.
+Fill in every placeholder before you run, hand over, or report these. Keep host paths in single quotes, and write every
+`'` inside one as `'\''`. A path from the branch goes only between the `//PATHSPECS` lines. Use `1`, `2`, and so on for
+`<n>`, never a package or test name. Each block sets its own variables, because they may not survive from one command
+call to the next.
 
 Setup, once per run:
 
 ```bash
+caller='<caller>'; mutant_root='<mutant-root>'; run_id='<run-id>'
 run_dir="$mutant_root/$run_id"
 mkdir -p -- "$run_dir/caller-snapshot-before" "$run_dir/caller-snapshot-after" || exit 1
 git -C "$caller" rev-parse HEAD > "$run_dir/caller-snapshot-before/head" || exit 1
@@ -284,9 +289,11 @@ git -C "$caller" worktree list --porcelain > "$run_dir/caller-snapshot-before/wo
 Setup, once per candidate:
 
 ```bash
-git -C "$caller" worktree add --detach "$mutant_root/$name" HEAD || exit 1
+caller='<caller>'; mutant_root='<mutant-root>'; run_id='<run-id>'
+run_dir="$mutant_root/$run_id"; worktree="$mutant_root/$run_id-candidate-<n>"
+git -C "$caller" worktree add --detach "$worktree" HEAD || exit 1
 git -C "$caller" diff --binary HEAD > "$run_dir/tracked.diff" || exit 1
-[ ! -s "$run_dir/tracked.diff" ] || git -C "$mutant_root/$name" apply --binary < "$run_dir/tracked.diff" || exit 1
+[ ! -s "$run_dir/tracked.diff" ] || git -C "$worktree" apply --binary < "$run_dir/tracked.diff" || exit 1
 while IFS= read -r p; do
   case "$p" in
     '') ;;
@@ -298,14 +305,22 @@ done > "$run_dir/untracked" <<'//PATHSPECS'
 //PATHSPECS
 while IFS= read -r -d '' f; do
   [ -s "$caller/$f" ] && ! grep -Iq '' "$caller/$f" && continue   # non-text: not carried
-  mkdir -p -- "$mutant_root/$name/$(dirname -- "$f")" && cp -p -- "$caller/$f" "$mutant_root/$name/$f" || exit 1
+  mkdir -p -- "$worktree/$(dirname -- "$f")" && cp -p -- "$caller/$f" "$worktree/$f" || exit 1
 done < "$run_dir/untracked"
 ```
 
-Cleanup: the first command once per recorded worktree, the rest once per run:
+Cleanup, once per worktree that this run recorded:
 
 ```bash
-git -C "$caller" worktree remove --force -- "$mutant_root/$name"
+caller='<caller>'; worktree='<recorded worktree path>'
+git -C "$caller" worktree remove --force -- "$worktree"
+```
+
+Cleanup, once per run:
+
+```bash
+caller='<caller>'; mutant_root='<mutant-root>'; run_id='<run-id>'
+run_dir="$mutant_root/$run_id"
 git -C "$caller" rev-parse HEAD > "$run_dir/caller-snapshot-after/head"
 git -C "$caller" status --porcelain=v2 --untracked-files=all > "$run_dir/caller-snapshot-after/status"
 git -C "$caller" worktree list --porcelain > "$run_dir/caller-snapshot-after/worktrees"

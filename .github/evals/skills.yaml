@@ -132,5 +132,5 @@ skills:
   zealot:
     last-evaluated: 2026-12-26
     eval-status: passing
-    eval-digest: cbfa836a7105587f4bbf4e27e4798051a0307e07e4e171c43b87e5cfe309b16f
+    eval-digest: 23ad8a907e17a0507d2a6dc5f70ac9125a71ce3605495aa3e4fc15d05d31df69
     grading-method: separate-provider-v1
