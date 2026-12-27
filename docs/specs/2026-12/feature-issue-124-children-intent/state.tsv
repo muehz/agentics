@@ -1,0 +1,6 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-27T20:08:57Z	-	intent	create	intent.md	ok	Hook correctness and parsing cost regressions need reproducible checks across all five children of issue 124	intent.md	intent record the challenge result
+2026-12-27T20:08:57Z	-	intent	challenge	intent.md	ok	User accepted Q1 through Q6 on contract fixes, coverage, types, independent checks, CI cost and release recovery	intent.md	intent ask for approval
+2026-12-27T20:12:05Z	-	intent	approve	intent.md	ok	User approved the shared direction for issue 124 and five children after accepting Q1 through Q6	text=cf9b0d569bac9e0ace8d8308191d246a25637e77e20c5b0620a3fde2fa989338	spec define the solution
+2026-12-27T20:12:21Z	-	intent	approve	intent.md	ok	Retry user approval after sandbox prevented the local receipt for the same text	text=cf9b0d569bac9e0ace8d8308191d246a25637e77e20c5b0620a3fde2fa989338	spec define the solution
+2026-12-27T20:12:30Z	-	intent	bind	feat/issue-124-children-intent	ok	bound feat/issue-124-children-intent to this flow	none	spec define the solution
