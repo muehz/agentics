@@ -371,17 +371,16 @@ if resolve_runtime; then
     exit $?
   fi
   [ -n "${AGX_DEBUG:-}" ] && echo "run-hook resolved binary: $HOOK_BIN" >&2
-  # Antigravity fails open on non-zero hook exits, so grouped pre-tool runs as
-  # a child process and converts any non-zero exit (launch failure, crash, or
-  # usage error) into a fail-closed deny document on exit 0.
+  # Antigravity fails open on non-zero hook exits, so grouped pre-tool captures
+  # stdout in memory (avoiding mktemp/cat/rm subprocesses and disk I/O) and
+  # converts any non-zero exit (launch failure, crash, or usage error) into a
+  # fail-closed deny document on exit 0. A trailing sentinel byte preserves
+  # exact trailing newlines across command substitution.
   if [ "${1:-}" = "antigravity" ] && [ "${2:-}" = "pre-tool" ]; then
-    stdout_buffer="$(command -p mktemp "${TMPDIR:-/tmp}/agx-pretool-stdout.XXXXXX" 2>/dev/null)" || missing_runtime "$@"
-    if "$HOOK_BIN" "$@" >"$stdout_buffer"; then
-      command -p cat "$stdout_buffer"
-      command -p rm -f "$stdout_buffer"
+    if stdout_buffer="$("$HOOK_BIN" "$@"; status=$?; printf x; exit "$status")"; then
+      printf '%s' "${stdout_buffer%x}"
       exit 0
     fi
-    command -p rm -f "$stdout_buffer"
     missing_runtime "$@"
   fi
   # A present executable can still lack its interpreter. Only grouped events
