@@ -385,12 +385,12 @@ func TestPackedRefsWithOtherNamesStayReadable(t *testing.T) {
 	body := "# pack-refs with: peeled fully-peeled sorted \n" +
 		sha + " refs/heads/main\n^" + sha + "\n" +
 		sha + " refs/remotes/origin/fix(ui),\u00fc\n"
-	if !validPackedRefs([]byte(body)) {
-		t.Fatalf("validPackedRefs(%q) = false", body)
+	if ok, sorted := validatePackedRefs([]byte(body)); !ok || !sorted {
+		t.Fatalf("validatePackedRefs(%q) = (%v, %v), want (true, true)", body, ok, sorted)
 	}
 	for _, line := range []string{"garbage", sha + " heads/main", sha + " refs/heads/a b", "^" + sha} {
-		if validPackedRefs([]byte(line + "\n")) {
-			t.Errorf("validPackedRefs(%q) = true", line)
+		if ok, _ := validatePackedRefs([]byte(line + "\n")); ok {
+			t.Errorf("validatePackedRefs(%q) = true", line)
 		}
 	}
 }
