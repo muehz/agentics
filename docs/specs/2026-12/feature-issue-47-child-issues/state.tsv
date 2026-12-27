@@ -288,3 +288,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T03:17:48Z	-	gate	escape	task-13	failed	Account for unresolved copy destinations in script write checks	found-by=copilot severity=important review=quality	gate await draft PR review
 2026-12-27T03:17:48Z	-	gate	escape	task-12	failed	Reject indirect variable writes in temporary cleanup proof	found-by=copilot severity=important review=quality	gate await draft PR review
 2026-12-27T03:17:48Z	-	gate	escape	task-12	failed	Require unconditional temporary file setup before cleanup	found-by=copilot severity=important review=quality	gate await draft PR review
+2026-12-27T03:54:51Z	-	gate	commit	triage	ok	fix(hooks): preserve tar -C after bare --checkpoint	commit=d3db6d796ceffd24c4426922cf74767acceb0ee3 patch-id=0a06169f81c200a14ab7cd5438d4bdbd10ee2300	gate await draft PR review
+2026-12-27T03:54:51Z	-	gate	commit	triage	ok	build(hooks): refresh checksums for tar checkpoint parsing	commit=4ca7856d11946ef46bd44e7487b509f0d9ce0302 patch-id=11c9e0df05837f224bb38f9321aec692a25a003a	gate await draft PR review
