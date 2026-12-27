@@ -194,6 +194,25 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 ## Divergences
 
+- **2026-12-27, execute wave 7, task-7 files** — `27151603` changes `bank/served.ts`, `run/run.ts` and the affected runner, comparison and CLI fixtures instead of changing `bank/subject.ts` or `bank/subject-input.ts`. Reason: the live runner calls `servedScenarioTurns` directly and the separate pinned workspace smoke command has no development sidecar. Recheck chunked sessions and the smoke distinction in task 9.
+- **2026-12-27, execute wave 7, task-7 files** — The exact additional paths in `27151603` are
+  `.github/tools/src/evals/bank/served.ts`,
+  `.github/tools/src/evals/cli/verbs/baseline-progress.test.ts`,
+  `.github/tools/src/evals/cli/verbs/cycle-progress.test.ts`,
+  `.github/tools/src/evals/cli/verbs/run-progress.test.ts`,
+  `.github/tools/src/evals/cli/verbs/run.test.ts`,
+  `.github/tools/src/evals/compare/provider/fixture.ts`,
+  `.github/tools/src/evals/compare/scenarios/run.ts`,
+  `.github/tools/src/evals/run/launch-progress.test.ts`,
+  `.github/tools/src/evals/run/rate-limit-classification.test.ts`,
+  `.github/tools/src/evals/run/run-chunking.test.ts`,
+  `.github/tools/src/evals/run/run-harness.ts`,
+  `.github/tools/src/evals/run/run.test.ts`,
+  `.github/tools/src/evals/run/run.ts`,
+  `.github/tools/src/evals/run/subject-view.test.ts`,
+  `.github/tools/src/evals/run/workspace-smoke.test.ts`.
+  Reason: identify each live entry point and affected fixture for the slice audit.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
