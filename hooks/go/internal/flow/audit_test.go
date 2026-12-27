@@ -94,6 +94,50 @@ func wantLines(t *testing.T, got, want []string) {
 	}
 }
 
+func testExactCommitChecks(t *testing.T) {
+	t.Parallel()
+	repo, base := auditRepo(t)
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	id := patchIDOf(repo, tip)
+	if id == "" {
+		t.Fatal("fixture needs a patch")
+	}
+	const stamp = "2026-10-14T10:00:00Z"
+	// The first exact commit accounts for the change. The last commit and
+	// patch-id name the mismatch. Neither nested field can clear it.
+	rows := []string{
+		row(stamp, "execute", "bind", "topic", "ok", "bind", "none", "execute go"),
+		row(stamp, "execute", "diverge", "one", "ok", "v", "commit="+tip+" commit="+sha40+" patch-id="+pid64+" patch-id="+pid40+" priorcommit="+base+" note=patch-id="+id, "execute go"),
+		row(stamp, "execute", "diverge", "two", "ok", "v", "why=commit="+sha64+" xcommit="+sha40, "execute go"),
+		row(stamp, "execute", "diverge", "three", "ok", "v", "commit="+sha64+" oldpatch-id="+id, "execute go"),
+		row(stamp, "execute", "diverge", "four", "ok", "v", "commit="+sha40+" patch-id="+pid40+" patch-id=", "execute go"),
+		row(stamp, "execute", "verify", "bad", "ok", "v", "xcommit="+sha40+" patch-id="+pid40, "execute go"),
+	}
+	writeState(t, repo, auditFolder, rows...)
+	want := []string{
+		"mismatch: diverge four commit " + sha40 + " is not an ancestor of HEAD and patch-id  matches no commit on this branch",
+		"mismatch: diverge one commit " + sha40 + " is not an ancestor of HEAD and patch-id " + pid40 + " matches no commit on this branch",
+		"mismatch: diverge three commit " + sha64 + " is not an ancestor of HEAD",
+	}
+	const invalid = "invalid: " + stamp + " s1 verify bad: key xcommit belongs to no task form"
+	for _, args := range [][]string{{"status", "--folder", auditFolder}, {"audit", "--folder", auditFolder, "--base", base}} {
+		t.Run(args[0], func(t *testing.T) {
+			res := runFlow(t, repo, nil, args...)
+			mustExit(t, res, 0, args[0])
+			assertPortabilityBytes(t, filepath.Join(repo, auditFolder, "state.tsv"), []byte(headerRow+"\n"+strings.Join(rows, "\n")+"\n"))
+			assertFieldNotices(t, res.stderr, map[int][]string{2: {"commit", "patch-id"}, 3: {"commit"}, 4: {"patch-id"}}, base, tip, sha40, sha64, pid40, id)
+			lines := strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n")
+			wantLines(t, linesWith(lines, "invalid:"), []string{invalid})
+			wantLines(t, linesWith(lines, "mismatch:"), want)
+			if args[0] == "audit" {
+				wantLines(t, lines, append(slices.Clone(want), invalid, "audit: 4 findings"))
+			} else {
+				wantLines(t, linesWith(lines, "unaccounted:"), []string{"unaccounted: none"})
+			}
+		})
+	}
+}
+
 func TestAuditListsEveryUnaccountedCommitWithoutACap(t *testing.T) {
 	t.Parallel()
 	repo, base := auditRepo(t)

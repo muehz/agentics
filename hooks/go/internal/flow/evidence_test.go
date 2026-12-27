@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -266,6 +267,33 @@ func TestEvidenceCellQuoted(t *testing.T) {
 			t.Errorf("evidenceOf(%q, %q, %q).quoted = %v; want %v", tc.event, tc.target, tc.text, got, tc.want)
 		}
 	}
+}
+
+func testWholeEvidenceCells(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	const stamp = "2026-10-14T10:00:00Z"
+	const entry = "Keep this divergence.\n"
+	writeFile(t, repo, folderX+"/plan.md", "# Plan\n\n## Divergences\n\n- "+entry)
+	rows := []string{
+		row(stamp, "intent", "approve", "intent.md", "ok", "approved", "blob=legacy=hash text=rest", "spec go"),
+		row(stamp, "spec", "approve", "spec.md", "ok", "approved", "text=current=hash blob=rest", "execute go"),
+		row(stamp, "execute", "diverge", "task-1", "ok", "recorded", "note=entry=other entry="+sha256Hex(entry), "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "note", "free text kind=plan blocked=95 mode=pair branch=main commit=abcdef0", "execute go"),
+		row(stamp, "execute", "review", "task-1", "ok", "covered", "kind=packet dispatched="+stamp+" round=1 blocked=0 commit=abcdef0", "execute go"),
+	}
+	writeState(t, repo, folderX, rows...)
+	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+	mustExit(t, res, 0, "historical forms")
+	for _, want := range []string{"approved blob=legacy=hash text=rest,", "approved text=current=hash blob=rest,", "divergences: 1 recorded, 0 unrecorded", "reviews: packet=1", "review-time: latency=0s blocked=0s"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("missing %q in %q", want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "mismatch:") || strings.Contains(res.stdout, "mode:") {
+		t.Errorf("unrelated evidence changed the report: %s", res.stdout)
+	}
+	assertPortabilityBytes(t, filepath.Join(repo, folderX, "state.tsv"), []byte(headerRow+"\n"+strings.Join(rows, "\n")+"\n"))
 }
 
 func TestEvidenceCellApproved(t *testing.T) {

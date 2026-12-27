@@ -2215,13 +2215,84 @@ func TestStatusBlockSortAndLatestDate(t *testing.T) {
 	}
 }
 
-func TestStatusReviewEvidenceSubstringSemantics(t *testing.T) {
+// A notice identifies one logical trail row and field, in any order. Its
+// explanation must describe why a substring was ignored without quoting it.
+func assertFieldNotices(t *testing.T, stderr string, want map[int][]string, private ...string) {
+	t.Helper()
+	for _, value := range private {
+		if strings.Contains(stderr, value) {
+			t.Errorf("notice repeated evidence %q in %q", value, stderr)
+		}
+	}
+	lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
+	reason := regexp.MustCompile("(?i)substring|embedded|longer|exact|whole|invalid|partial|incomplete|malformed|prefix|suffix|inside|token")
+	count := 0
+	for row, keys := range want {
+		for _, key := range keys {
+			count++
+			rowRE := regexp.MustCompile("\\brow[ #=]+" + strconv.Itoa(row) + "\\b")
+			keyRE := regexp.MustCompile("\\b" + regexp.QuoteMeta(key) + "\\b")
+			found := 0
+			for _, line := range lines {
+				if rowRE.MatchString(line) && keyRE.MatchString(line) && reason.MatchString(line) {
+					found++
+				}
+			}
+			if found != 1 {
+				t.Errorf("want one explanation for row %d field %s, got %d in %q", row, key, found, stderr)
+			}
+		}
+	}
+	if len(lines) != count {
+		t.Errorf("want %d notices, got %q", count, stderr)
+	}
+}
+
+func TestExactFlowReports(t *testing.T) {
+	t.Parallel()
+	t.Run("review metrics", testExactReviewMetrics)
+	t.Run("run mode", testExactRunMode)
+	t.Run("whole cells", testWholeEvidenceCells)
+	t.Run("commit checks", testExactCommitChecks)
+	t.Run("presence and sorting", testExactMarkerSort)
+}
+
+func testExactReviewMetrics(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	writeState(t, repo, folderX,
 		row("2026-10-14T10:01:00Z", "execute", "review", "one", "failed", "review", "kind=plan kind=quality dispatched=bad dispatched=2026-10-14T10:00:00Z blocked=7junk blocked=9", "execute go"),
-		row("2026-10-14T10:02:00Z", "execute", "review", "two", "pending", "review", "KIND=quality xkind=packet dispatched=2026-10-14T10:00:00z blocked=3", "execute go"))
-	assertAfterPlanToVerdict(t, statusOf(t, repo, folderX, "--metrics"), []string{"reviews: plan=1 packet=1", "review-time: latency=60s blocked=10s", "escapes: 0"})
+		row("2026-10-14T10:02:00Z", "execute", "review", "two", "pending", "review", "KIND=quality xkind=packet dispatched=2026-10-14T10:00:00z blocked=3", "execute go"),
+		row("2026-10-14T10:03:00Z", "execute", "review", "three", "ok", "review", "why=kind=spec xkind=packet xdispatched=2026-10-14T10:01:45Z note=blocked=938 xblocked=917", "execute go"),
+		row("2026-10-14T10:04:00Z", "execute", "review", "four", "ok", "review", "kind=packet=bad dispatched=2026-10-14T10:03:37Ztail blocked=8bad", "execute go"),
+		row("2026-10-14T10:05:00Z", "execute", "review", "five", "ok", "review", "kind= kind=quality dispatched= dispatched=2026-10-14T10:04:50Z dispatched=2026-10-14T10:00:00Z blocked= blocked=4 blocked=5", "execute go"))
+	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+	mustExit(t, res, 0, "review metrics")
+	assertAfterPlanToVerdict(t, strings.Split(res.stdout, "\n"), []string{"reviews: plan=1 quality=1", "review-time: latency=70s blocked=16s", "escapes: 0"})
+	assertFieldNotices(t, res.stderr, map[int][]string{
+		1: {"blocked"}, 2: {"kind"}, 3: {"kind", "dispatched", "blocked"}, 4: {"kind", "dispatched", "blocked"},
+	}, "7junk", "packet", "spec", "2026-", "938", "917", "8bad")
+}
+
+func testExactRunMode(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "topic=one")
+	writeState(t, repo, folderX,
+		row("2026-10-14T10:00:00Z", "execute", "enter", "run", "ok", "mode", "branch=other branch=topic=one\u2003mode=auto mode=pair xmode=arena why=mode=solo", "execute go"),
+		row("2026-10-14T10:00:01Z", "execute", "enter", "run", "ok", "mode", "branch=other mode=auto xbranch=topic=one why=branch=topic=one", "execute go"),
+		row("2026-10-14T10:00:02Z", "execute", "enter", "plan.md", "ok", "phase", "branch=topic=one mode=auto", "execute go"))
+	res := runFlow(t, repo, nil, "status", "--folder", folderX)
+	mustExit(t, res, 0, "run mode")
+	if got := lineWith(strings.Split(res.stdout, "\n"), "mode:"); got != "mode: pair (topic=one)" {
+		t.Errorf("last exact mode on matching branch = %q", got)
+	}
+	assertFieldNotices(t, res.stderr, map[int][]string{1: {"mode"}, 2: {"branch"}}, "topic=one", "arena", "solo")
+	writeState(t, repo, folderX,
+		row("2026-10-14T10:00:00Z", "execute", "enter", "run", "ok", "mode", "mode=pair mode= branch=topic=one", "execute go"))
+	if got := lineWith(statusOf(t, repo, folderX), "mode:"); got != "mode: unknown (topic=one)" {
+		t.Errorf("trailing empty mode = %q", got)
+	}
 	writeState(t, repo, folderX,
 		row("2026-10-14T10:00:00Z", "execute", "enter", "run", "ok", "mode", "mode=pair branch=one", "execute go"),
 		row("2026-10-14T10:01:00Z", "execute", "enter", "run", "ok", "clear mode", "", "execute go"))
@@ -2230,7 +2301,7 @@ func TestStatusReviewEvidenceSubstringSemantics(t *testing.T) {
 	}
 }
 
-func TestStatusAuditMarkerSubstringsAndSort(t *testing.T) {
+func testExactMarkerSort(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	writeState(t, repo, folderX,
@@ -2242,16 +2313,13 @@ func TestStatusAuditMarkerSubstringsAndSort(t *testing.T) {
 		// A verify row whose target sorts between the diverge targets: lines
 		// sort by event before target, so it comes last, not before z.
 		row("2026-10-14T10:03:00Z", "execute", "verify", "m", "ok", "v", "commit=0000000000000000000000000000000000000009 patch-id="+pid40, "execute go"))
-	var mismatches []string
-	for _, line := range statusOf(t, repo, folderX) {
-		if strings.HasPrefix(line, "mismatch:") {
-			mismatches = append(mismatches, line)
-		}
-	}
+	res := runFlow(t, repo, nil, "status", "--folder", folderX)
+	mustExit(t, res, 0, "marker sort")
+	assertFieldNotices(t, res.stderr, map[int][]string{1: {"commit"}}, "missing")
+	mismatches := linesWith(strings.Split(res.stdout, "\n"), "mismatch:")
 	want := []string{
 		"mismatch: diverge B commit  is not an ancestor of HEAD and patch-id bad matches no commit on this branch",
 		"mismatch: diverge a commit missing is not an ancestor of HEAD and patch-id bad matches no commit on this branch",
-		"mismatch: diverge z commit missing is not an ancestor of HEAD and patch-id bad matches no commit on this branch",
 		"mismatch: verify m commit 0000000000000000000000000000000000000009 is not an ancestor of HEAD and patch-id " + pid40 + " matches no commit on this branch",
 	}
 	if !slices.Equal(mismatches, want) {
