@@ -197,7 +197,7 @@ func (p *program) audit(args []string) int {
 		// The rows of every small fix share this trail, so the commits are read
 		// as the record asks for them, never all at once.
 		patchID := patchIDsIn(gitDir, nil)
-		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet,
+		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet, p.ignoredField,
 			func(r trailRow) bool { return t.commitAttested(r, patchID) })
 		checked, evidence, naming = t.within(record.rows), record.counting, record.naming
 		validation = t.within(record.verifications)
@@ -238,6 +238,7 @@ func (p *program) audit(args []string) int {
 		}
 	}
 	var findings []string
+	ignored := p.commitNotices()
 	if len(unaccounted) > 0 {
 		// A commit that only an unattested commit row names is marked, so the
 		// reader knows a record exists that this clone did not write.
@@ -245,6 +246,7 @@ func (p *program) audit(args []string) int {
 		for _, commit := range unaccounted {
 			open[commit.sha] = true
 		}
+		explainUnaccounted(evidence, commits, open, inRange, ensureBranchPatchIDs, ignored)
 		stillOpen := map[string]bool{}
 		for _, sha := range unnamedCommitsLazy(commits, naming, func(c rangeCommit) bool { return open[c.sha] }, inRange, ensureBranchPatchIDs) {
 			stillOpen[sha] = true
@@ -270,21 +272,21 @@ func (p *program) audit(args []string) int {
 		if baseAncestors == nil {
 			resolvedBaseList := make([]string, 0, len(pending))
 			for _, pr := range pending {
-				if full := resolved[pr.cell.textLast("commit")]; full != "" {
+				if full := resolved[pr.cell.last("commit")]; full != "" {
 					resolvedBaseList = append(resolvedBaseList, full)
 				}
 			}
 			baseAncestors = batchIsAncestor(gitDir, resolvedBaseList, baseSHA)
 		}
 		cell := r.cell
-		sha := cell.textLast("commit")
+		sha := cell.last("commit")
 		if full := resolved[sha]; full != "" && baseAncestors[full] {
 			return true
 		}
-		if !cell.textHasValue("patch-id") {
+		if !cell.hasValue("patch-id") {
 			return false
 		}
-		id := cell.textLast("patch-id")
+		id := cell.last("patch-id")
 		// Only a hex value reaches Git as a revision, so a cell cannot pass
 		// it an option.
 		if hexAtLeast4(sha) && resolved[sha] != "" {
@@ -292,7 +294,7 @@ func (p *program) audit(args []string) int {
 		}
 		return baseIDsOf()[id]
 	}
-	checks := checked.commitChecks()
+	checks := checked.commitChecks(ignored)
 	findings = append(findings, mismatchLines(checks, gitDir, p.knownAncestors(scan.all, checks, gitDir), branchPatchIDSet, lowerLayer)...)
 
 	// A changed path is in scope when an in-scope task lists it, a recorded
@@ -428,7 +430,7 @@ type smallFixSet struct {
 // with status ok that is an execute verify row not in the no-commit form, or
 // an attested commit row. A row that only counts for checks 2 and 4, such as a
 // failed verify row, accounts for no commit.
-func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDsOf func() map[string]bool, attested func(trailRow) bool) smallFixSet {
+func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rangeIDsOf func() map[string]bool, ignored func(trailRow, string), attested func(trailRow) bool) smallFixSet {
 	var set smallFixSet
 	start := -1
 	for i, r := range rows {

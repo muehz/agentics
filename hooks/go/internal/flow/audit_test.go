@@ -100,6 +100,39 @@ func wantLines(t *testing.T, got, want []string) {
 	}
 }
 
+func testIgnoredAccounting(t *testing.T) {
+	t.Parallel()
+	repo, base := auditRepo(t)
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	id := patchIDOf(repo, tip)
+	if id == "" {
+		t.Fatal("fixture needs a patch")
+	}
+	const stamp = "2026-10-14T10:00:00Z"
+	rows := []string{
+		row(stamp, "execute", "bind", "topic", "ok", "bind", "none", "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "patch", "patch-id="+id+" patch-id="+pid40, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "irrelevant", "patch-id="+pid64+" reason=commit="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "range", "base="+base+" head="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "integrated", "integrated="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "latest", "commit="+tip+" commit="+base, "execute go"),
+		row(stamp, "execute", "verify", "red-task-1", "ok", "quote", "no-commit exit=1 cmd=test out=patch-id="+id, "execute go"),
+	}
+	writeState(t, repo, auditFolder, rows...)
+	for _, args := range [][]string{{"status", "--folder", auditFolder}, {"audit", "--folder", auditFolder, "--base", base}} {
+		t.Run(args[0], func(t *testing.T) {
+			res := runFlow(t, repo, nil, args...)
+			mustExit(t, res, 0, args[0])
+			want := "unaccounted: 1 " + tip[:7]
+			if args[0] == "audit" {
+				want = "unaccounted: " + tip[:12] + " change"
+			}
+			wantLines(t, linesWith(strings.Split(res.stdout, "\n"), "unaccounted:"), []string{want})
+			assertFieldNotices(t, res.stderr, map[int][]string{2: {"patch-id"}, 4: {"base", "head"}, 5: {"integrated"}, 6: {"commit"}}, base, tip, pid40, id)
+		})
+	}
+}
+
 func testExactCommitChecks(t *testing.T) {
 	t.Parallel()
 	repo, base := auditRepo(t)

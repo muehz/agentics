@@ -2254,7 +2254,20 @@ func TestExactFlowReports(t *testing.T) {
 	t.Run("run mode", testExactRunMode)
 	t.Run("whole cells", testWholeEvidenceCells)
 	t.Run("commit checks", testExactCommitChecks)
+	t.Run("ignored accounting", testIgnoredAccounting)
 	t.Run("presence and sorting", testExactMarkerSort)
+	t.Run("masked review kind", func(t *testing.T) {
+		repo := newRepo(t)
+		const stamp = "2026-10-14T10:01:00Z"
+		writeState(t, repo, folderX,
+			row(stamp, "execute", "review", "one", "ok", "review", "xkind=bogus kind=plan", "execute go"),
+			row(stamp, "execute", "review", "two", "ok", "review", "xkind=bogus kind=other", "execute go"),
+			row(stamp, "execute", "review", "three", "ok", "review", "xkind=quality kind=quality", "execute go"))
+		res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+		mustExit(t, res, 0, "masked review")
+		wantLines(t, linesWith(strings.Split(res.stdout, "\n"), "reviews:"), []string{"reviews: plan=1 quality=1"})
+		assertFieldNotices(t, res.stderr, map[int][]string{1: {"kind"}}, "bogus", "other", "quality", "plan")
+	})
 }
 
 func testExactReviewMetrics(t *testing.T) {

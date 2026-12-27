@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ type trailRow struct {
 	stateRow
 	cell   evidenceCell
 	reason string
+	number int // one-based position before filtering a shared trail
 }
 
 // trail is a flow's rows as status and audit read them: each row with its cell
@@ -58,7 +60,7 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 	reasons := invalidRowReasons(gitDir, rows)
 	t := &trail{flow: flow, header: header, gitDir: gitDir, common: common, rows: make([]trailRow, len(rows))}
 	for i, r := range rows {
-		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
+		t.rows[i] = trailRow{stateRow: r, cell: reportCell(r), reason: reasons[i], number: i + 1}
 	}
 	t.load = func() map[ledgerEntry]string {
 		return readLedger(common, flow.ledgerKey, t.events)
@@ -383,12 +385,73 @@ func (t *trail) accounting(patchID func(string) string) []trailRow {
 	return rows
 }
 
+// ignoredField names the logical row without disclosing any of its contents.
+func (p *program) ignoredField(row trailRow, key string) {
+	reason := "expected a whole field with an exact key and complete value"
+	switch row.stateRow[3] {
+	case "approve", "note", "order":
+		reason = "the field is outside this event's evidence form"
+	}
+	fmt.Fprintf(p.stderr, "flow: row %d: ignored %s substring (%s)\n", row.number, key, reason)
+}
+
+// commitNotices shares one report's notices between accounting and mismatch
+// checks. The same ignored commit can affect both.
+func (p *program) commitNotices() func(trailRow, string) {
+	type field struct {
+		row int
+		key string
+	}
+	seen := make(map[field]bool)
+	return func(row trailRow, key string) {
+		f := field{row.number, key}
+		if !seen[f] {
+			p.ignoredField(row, key)
+			seen[f] = true
+		}
+	}
+}
+
+// explainUnaccounted checks the old all-value interpretation only for rows
+// that now have a separate grammar. Reuse the full range for prefix uniqueness
+// but report only fields that used to account for a currently open change.
+// Unlike mismatch selection this includes earlier rows of the same target.
+func explainUnaccounted(rows []trailRow, commits []rangeCommit, open map[string]bool, inRange func(string, string) map[string]bool, ensurePatchIDs func(), ignored func(trailRow, string)) {
+	for _, row := range rows {
+		switch row.stateRow[3] {
+		case "approve", "note", "order":
+		default:
+			continue
+		}
+		old := cellOf(row.stateRow)
+		for _, keys := range [][]string{{"commit"}, {"integrated"}, {"patch-id"}, {"base", "head"}} {
+			if !old.hasValue(keys[0]) {
+				continue
+			}
+			var probe trailRow
+			for _, token := range old.pairs() {
+				if slices.Contains(keys, token.key) {
+					probe.cell.tokens = append(probe.cell.tokens, token)
+				}
+			}
+			remaining := unnamedCommitsLazy(commits, []trailRow{probe}, func(c rangeCommit) bool {
+				return open[c.sha]
+			}, inRange, ensurePatchIDs)
+			if len(remaining) < len(open) {
+				for _, key := range keys {
+					ignored(row, key)
+				}
+			}
+		}
+	}
+}
+
 // commitChecks returns the rows whose commit the commit check reads, in the
 // order of their event and target: the latest valid row of each event and
 // target whose evidence holds commit=, unless a later verdict retired it. An
 // invalid row leaves the latest valid row for its target in place. The commit
 // check reads these whatever the ledger holds.
-func (t *trail) commitChecks() []trailRow {
+func (t *trail) commitChecks(ignored func(trailRow, string)) []trailRow {
 	type commitRecord struct {
 		row   trailRow
 		index int
@@ -417,8 +480,15 @@ func (t *trail) commitChecks() []trailRow {
 			commits[r.stateRow[3]+"\t"+r.stateRow[4]] = commitRecord{r, i + 1}
 		}
 	}
+	// Walk the latest rows in trail order for stable diagnostics. The mismatch
+	// report below retains its independent event and target ordering.
 	var keys []string
-	for key, rec := range commits {
+	for i, row := range t.rows {
+		key := row.stateRow[3] + "\t" + row.stateRow[4]
+		rec := commits[key]
+		if rec.index != i+1 {
+			continue
+		}
 		// A review row's commit= pair names what the review covered, and a no-commit
 		// cell quotes a command; neither claims a commit of this branch.
 		if rec.row.stateRow[3] == "review" || rec.row.cell.quoted {
@@ -428,7 +498,18 @@ func (t *trail) commitChecks() []trailRow {
 		for _, v := range verdicts {
 			retired = retired || v.index >= rec.index && (v.all || sharesSliceID(v.ids, rec.row.cell))
 		}
-		if !retired && rec.row.cell.textHasValue("commit") {
+		if retired {
+			continue
+		}
+		cell := rec.row.cell
+		present := cell.hasValue("commit")
+		if cell.textHasValue("commit") != present || present && cell.textLast("commit") != cell.last("commit") {
+			ignored(rec.row, "commit")
+		}
+		if present {
+			if cell.textHasValue("patch-id") != cell.hasValue("patch-id") || cell.textLast("patch-id") != cell.last("patch-id") {
+				ignored(rec.row, "patch-id")
+			}
 			keys = append(keys, key)
 		}
 	}

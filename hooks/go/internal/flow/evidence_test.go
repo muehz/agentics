@@ -190,8 +190,8 @@ func TestEvidenceCellAnswers(t *testing.T) {
 			[]evidenceToken{pair("a", "1"), pair("b", "2"), pair("c", "3"), pair("d", "4"), pair("e", "5")},
 			[]cellProbe{
 				{"a", true, "1", words("1"), words("1"), "", "1", true, "1"},
-				{"b", true, "2", words("2"), words("2"), "", "2", true, "2\u0085c=3\vd=4"},
-				{"c", true, "3", words("3"), words("3"), "", "3", true, "3\vd=4"},
+				{"b", true, "2", words("2"), words("2"), "", "2", true, "2"},
+				{"c", true, "3", words("3"), words("3"), "", "3", true, "3"},
 				{"d", true, "4", words("4"), words("4"), "", "4", true, "4"},
 				{"e", true, "5", words("5"), words("5"), "", "5", true, "5"},
 			}},
@@ -211,11 +211,6 @@ func TestEvidenceCellAnswers(t *testing.T) {
 		if got := cell.pairs(); !slices.Equal(got, wantPairs) {
 			t.Errorf("%s: pairs() = %v; want %v", tc.name, got, wantPairs)
 		}
-		// The one reader that reads the tokens of a quoted cell asks the cell as written.
-		written, unquoted := cell.asWritten(), evidenceOf("review", "task-1", tc.text)
-		if !reflect.DeepEqual(written, unquoted) {
-			t.Errorf("%s: asWritten() = %+v; want the unquoted reading %+v", tc.name, written, unquoted)
-		}
 		for _, probe := range tc.probes {
 			got := cellProbe{probe.key, cell.has(probe.key), cell.first(probe.key), cell.values(probe.key), cell.list(probe.key),
 				cell.textRun(probe.key, asciiLower), cell.textRun(probe.key, asciiDigit), cell.textHasValue(probe.key), cell.textLast(probe.key)}
@@ -226,8 +221,8 @@ func TestEvidenceCellAnswers(t *testing.T) {
 		}
 	}
 
-	if cell := evidenceOf("verify", "red-task-1", "no-commit exit=1 commit=abc"); !cell.asWritten().has("commit") || cell.has("commit") || cell.asWritten().quoted {
-		t.Errorf("asWritten() of a quoted cell must answer its tokens with quoted cleared, and the cell itself must answer none: %+v", cell.asWritten())
+	if cell := evidenceOf("verify", "red-task-1", "no-commit exit=1 commit=abc"); cell.hasValue("commit") || cell.last("commit") != "" {
+		t.Errorf("quoted evidence supplied a commit: %+v", cell)
 	}
 
 	// A cell is split by strings.Fields once, and a question over it allocates nothing.
@@ -281,10 +276,12 @@ func testWholeEvidenceCells(t *testing.T) {
 		row(stamp, "execute", "diverge", "task-1", "ok", "recorded", "note=entry=other entry="+sha256Hex(entry), "execute go"),
 		row(stamp, "execute", "note", "coverage", "ok", "note", "free text kind=plan blocked=95 mode=pair branch=main commit=abcdef0", "execute go"),
 		row(stamp, "execute", "review", "task-1", "ok", "covered", "kind=packet dispatched="+stamp+" round=1 blocked=0 commit=abcdef0", "execute go"),
+		row(stamp, "execute", "order", "1", "ok", "recorded", "entry="+sha256Hex(entry)+" commit=abcdef0", "execute go"),
 	}
 	writeState(t, repo, folderX, rows...)
 	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
 	mustExit(t, res, 0, "historical forms")
+	assertFieldNotices(t, res.stderr, map[int][]string{4: {"commit"}, 6: {"commit"}}, "abcdef0", "legacy=hash", "current=hash")
 	for _, want := range []string{"approved blob=legacy=hash text=rest,", "approved text=current=hash blob=rest,", "divergences: 1 recorded, 0 unrecorded", "reviews: packet=1", "review-time: latency=0s blocked=0s"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("missing %q in %q", want, res.stdout)
