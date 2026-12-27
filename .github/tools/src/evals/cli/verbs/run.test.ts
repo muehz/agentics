@@ -739,6 +739,10 @@ async function prebuiltArtifactPacket() {
   box.write(".claude-plugin/plugin.json", '{"skills":["./skills/forge"]}\n');
   box.write("skills/demo/SKILL.md", "# Demo\n");
   box.write(
+    ".github/evals/skills/subjects/demo.md",
+    "%% scenario happy\n%% case\nHappy request.\n",
+  );
+  box.write(
     ".github/evals/skills/demo.md",
     bank +
       "\nArtifacts:\n\n- **D-H01:** turn 1, source `docs/original.md`, output `outputs/copy.md`\n",
@@ -1248,6 +1252,14 @@ async function pairedUsageRuns() {
     '{"skills":["./skills/explain","./skills/forge"]}',
   );
   source.write("skills/explain/SKILL.md", "# Explain\n");
+  source.write(
+    ".github/evals/skills/subjects/explain.md",
+    usageCases
+      .map(
+        ({ scenario }) => `%% scenario ${scenario}\n%% case\nHappy request.\n`,
+      )
+      .join("\n"),
+  );
   source.write(RUBRIC_FILE, "# Rubric\n");
   source.write(SKILL_RUNNER_FILE, "# Runner\n");
   source.write(
