@@ -8,3 +8,11 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:14:44Z	-	spec	review	spec.md	failed	2 findings, 1 blocking; reviewed text=db33333277e4d38e2b10644797df7c5077a7edc1ccb0ed76c2026d3d5b115332	kind=spec dispatched=2026-12-27T20:13:24Z round=1 blocked=60 rev=1 by=independent	spec revise the spec
 2026-12-27T20:16:13Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=846f2382af4ea72ee867d6352a8cb43872a93b6beaee517c2012b3d82cebb8ee	kind=spec dispatched=2026-12-27T20:15:02Z round=2 blocked=61 rev=1 by=independent	spec ask for approval
 2026-12-27T20:40:16Z	-	spec	approve	spec.md	ok	User approved elevated CLI and confirmation contracts for planning	text=846f2382af4ea72ee867d6352a8cb43872a93b6beaee517c2012b3d82cebb8ee	decompose write the plan
+2026-12-27T20:48:19Z	-	decompose	create	plan.md	ok	Six slices for reliable flow evidence and native qualification	plan.md	decompose challenge the plan
+2026-12-27T20:48:20Z	-	decompose	review	plan	failed	All six slices: 2 critical, 2 important, 1 minor, 1 informational	kind=plan dispatched=2026-12-27T20:44:29Z round=1 blocked=127 rev=1 by=independent	decompose challenge the plan
+2026-12-27T20:48:20Z	-	decompose	challenge	plan.md	ok	Checked both audit modes, dependencies, native proof and six criteria	plan.md	decompose ask for approval
+2026-12-27T20:48:32Z	-	decompose	note	coverage	ok	rev=1 round=1 text=369f14a3844ea38bc7d1a40940f7600cc2754d9c8145d937d7035e665fd2b3ba Verified three manifest owners, seven eval record tasks, all missing producers and named JSON pass checks. All six criteria covered.	plan.md#provenance	decompose ask for approval
+2026-12-27T20:48:32Z	-	decompose	pause	plan.md	pending	Awaiting user approval of the reviewed plan	none	decompose ask for approval
+2026-12-27T20:53:18Z	-	decompose	approve	plan.md	ok	Elevated: Deep tasks and CLI contracts, user approved corrected plan after independent review	text=369f14a3844ea38bc7d1a40940f7600cc2754d9c8145d937d7035e665fd2b3ba	execute run the plan
+2026-12-27T20:53:32Z	-	execute	enter	run	ok	Auto selected for approved plan with two user-launched lanes	mode=auto branch=feat/issue-45-subissues-intent	execute prepare lane packets
+2026-12-27T20:53:33Z	-	execute	pause	run	pending	S1 and S2 require separate user-launched sessions and merges before S3	none	execute resume after both lanes merge
