@@ -224,7 +224,7 @@ func TestSQLStructuredFieldsTraverseArraysAndReportSuggestions(t *testing.T) {
 	}}, nil, func(r rule, match, suggestion string) {
 		reports = append(reports, threat{rule: r, match: match, suggestion: suggestion})
 	})
-	if len(reports) != 1 || reports[0].rule.category != "database_destruction" || reports[0].rule.severity != "critical" || reports[0].match != "TRUNCATE TABLE audit" || !strings.Contains(reports[0].suggestion, "truncating") {
+	if len(reports) != 1 || reports[0].rule.category != "database_destruction" || reports[0].rule.severity != severityCritical || reports[0].match != "TRUNCATE TABLE audit" || !strings.Contains(reports[0].suggestion, "truncating") {
 		t.Fatalf("structured SQL reports = %#v", reports)
 	}
 

@@ -30,7 +30,6 @@ var ruleCategories = map[string]bool{
 const parsedRuleCount = 38
 
 func TestRuleTableIsClosed(t *testing.T) {
-	named := map[string]bool{"critical": true, "high": true, "medium": true, severityInfo: true}
 	governable := map[settings.Key]bool{}
 	for _, key := range settings.Keys {
 		governable[key] = key != settings.RequireDeployRecord
@@ -48,7 +47,7 @@ func TestRuleTableIsClosed(t *testing.T) {
 		if !ruleCategories[r.category] {
 			t.Errorf("rule %q has category %q outside the closed list", r.id, r.category)
 		}
-		if !named[r.severity] {
+		if !r.severity.valid() {
 			t.Errorf("rule %q has severity %q that severityRank does not name", r.id, r.severity)
 		}
 		if r.governed != (r.policy != "") {

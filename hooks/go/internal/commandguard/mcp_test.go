@@ -216,7 +216,7 @@ func TestMCPRuleTableIsWellFormed(t *testing.T) {
 		if gate.tool != toolname.Base(gate.tool) {
 			t.Fatalf("rule %q is not a bare server-side name; it can never match", gate.tool)
 		}
-		if gate.rule.severity != "critical" && gate.rule.severity != "high" {
+		if gate.rule.severity != severityCritical && gate.rule.severity != severityHigh {
 			t.Fatalf("rule %q has severity %q, which does not block", gate.tool, gate.rule.severity)
 		}
 		if gate.suggestion == "" {
