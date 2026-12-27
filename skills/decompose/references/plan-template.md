@@ -71,9 +71,11 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 > - **Challenged:** the Step 4b result for this plan only: `yes <date>` for a completed pass, `pending <date>` for an
 >   asked round that awaits answers, `declined by user`, or `not run` when no round was asked. Never inherit a source
 >   artifact's date or verdict.
-> - **Result:** `pass` when all ten checklist rows ran this session and passed; `failed — <rows and what each needs>`
->   when all ten ran and at least one still fails; `not run — <rows that did not run>` otherwise, a waived checklist
->   included. A row that ran and failed is `failed`, never `not run`.
+> - **Result:** `pass` when all ten checklist rows ran on this version and passed, and the coverage check (or its `n/a`)
+>   and the plan review (a self-read, or a review kept after its corrections were checked, counts) also ran on it, in
+>   this session or in a run the conversation reports; `failed — <rows and what each needs>` when all ten ran and at
+>   least one still fails; `not run — <rows or checks that did not run>` otherwise, a waived checklist included. A row
+>   that ran and failed is `failed`, never `not run`.
 > - **Coverage:** the real result of `coverage-check.md`, or its `n/a — …` form.
 > - **Written by:** `decompose` and the skill's version. A plan whose existing line names a `decompose` version earlier
 >   than 4.22.0, or that has no line, is a pre-4.22 plan: keep an existing line unchanged and add none. `execute` then
@@ -117,7 +119,8 @@ are. Then carry the five fields that the record rule names in references/chain-a
 
 1. [The target artifact and scope reviewed.]
 2. [The execution reference, in one of three forms:]
-    - [The session date, the rounds asked and answered, and the question numbers.]
+    - [The session date, the rounds asked and answered, and the question numbers. A pass that found no open decision
+      reads `<date>, 0 rounds asked`.]
     - [`prior record dated YYYY-MM-DD`.]
     - [`declined YYYY-MM-DD, no round asked`, when the user declined before any round.]
 3. [Each resolution with its answer and source.]
@@ -173,8 +176,8 @@ after `ID`.
 | --------------------- | ------- | --------------------------- |
 | [What could go wrong] | [H/M/L] | [How to prevent or recover] |
 
-[At least three rows, or one per task when the plan has fewer than three tasks. A risky operation's row names how to
-recover from it.]
+[One row for a one-task plan, and more only for real risks. Two rows for two tasks, at least three for three or more. A
+risky operation's row names how to recover from it.]
 
 ## Standing orders
 
@@ -280,3 +283,24 @@ task commit per task (the **Commit cadence** paragraph of [execute](../../execut
   "none".]
 - **User-environment effects:** [Authentication prompts, browser launches, profile or global config mutation,
   installed-tool state changes this plan causes. Write "none".]
+
+---
+
+> **Shape check.** Not part of the plan. Compare the finished text with this list before you show or save it:
+>
+> 1. `derived-from:` names the one source, or `none` for inline requirements and a legacy design.
+> 2. The header fields appear in this order: `Goal`, `Why now`, `Biggest risk`, `Size`, `Outcome proof`,
+>    `Skeleton path`, `Dispatch surface`, `Scope`. `## Task index` comes directly after them, then `## Provenance`.
+> 3. Several increments are `## S<n>` sections of one `plan.md`. A single increment uses `## Tasks`.
+> 4. Every task body has `Tier`, `Role`, `Packet review`, `Covers`, `Target model`, `Effort`, `Fallbacks` and exact
+>    `Files`. The index row alone is not enough.
+> 5. Every task's steps sit in one `<details>` block. Provenance shows `Challenged`, `Result` and `Coverage` and folds
+>    the rest.
+> 6. The number of `### Task` entries matches `Size`, the Task index, the Parallel Groups table and the Proportionality
+>    line.
+> 7. A task that relies on an interface, schema or payload the spec defines cites that spec section by name.
+> 8. A one-task plan has one Risk Notes row unless it carries another real risk.
+> 9. Items the source assigns to another slice than the selected one read `n/a — outside selected slice`.
+>
+> A legacy plan (no `## Task index`) keeps its layout and gains only the missing dispatch surface, target model, effort
+> and fallbacks.

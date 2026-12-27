@@ -62,18 +62,19 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   `"This is still an idea with no stated requirements, so I'm handing it to intent to shape the problem."`). When
   drafting a spec inline under row 11, fill the spec card's `Out of scope` and `Risk` lines from the body sections
   rather than writing `'none stated'`. When the user insists on a plan anyway (even asking you to make reasonable
-  assumptions), ask once for the requirements the plan would rest on—listing the open decisions—without making
-  assumptions on the user's behalf and without forwarding again. Requirements the user states in reply are concrete
-  inline requirements, and row 12 accepts them. Only if the user answers that requirements ask with explicit assumptions
-  may you write the plan recording each assumed value in the plan context as a `user-approved assumption` (not as a
-  requirement), and ask nothing further.
+  assumptions), ask once for the requirements the plan would rest on, one plain question per open decision. Attach no
+  proposed value, example number, default or recommended answer, do not ask for a yes to values of your own, and do not
+  forward again. Requirements the user states in reply are concrete inline requirements, and row 12 accepts them. Only
+  if the user answers that requirements ask with explicit assumptions may you write the plan recording each assumed
+  value in the plan context as a `user-approved assumption` (not as a requirement), and ask nothing further.
 - **Input readiness.** A source artifact is an intent, spec, or design in the repository. An approved spec carries real
   solution behavior, acceptance criteria, and scope; approval does not fill placeholders. Inline requirements and a
-  legacy design need enough definition to write testable tasks. When a source leaves solution behavior, an interface, or
-  a meaningful design choice undefined, run `spec draft` inline in this reply with no forward line (for example, under
-  row 11: draft the spec inline, then continue writing the plan in the same turn), passing the existing decisions and
-  the precise gap. Do not infer missing requirements. Do not count explicitly deferred follow-ups as requested
-  increments. No internal handoff authorizes implementation or external publication.
+  legacy design need enough definition to write testable tasks. When the user has already answered a gap the source is
+  silent on, record the answer in the plan with its source and continue. When a source leaves solution behavior, an
+  interface, or a meaningful design choice undefined and nobody has answered it, run `spec draft` inline in this reply
+  with no forward line (for example, under row 11: draft the spec inline, then continue writing the plan in the same
+  turn), passing the existing decisions and the precise gap. Do not infer missing requirements. Do not count explicitly
+  deferred follow-ups as requested increments. No internal handoff authorizes implementation or external publication.
 - **The routine hand-off.** Before accepting a reviewed routine spec or offering or recording combined approval, even on
   re-entry with a staged draft, verify its `**Spec review:**` line under **Scope Decisions**, no `Resolution: open`
   under **Policy Conflicts** and no pending solution challenge. Check field 4 and **Further Notes** against
@@ -126,9 +127,12 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   beside the plan into those sections per [chain-artifacts.md](chain-artifacts.md) and remove it. Preserve stable IDs
   and external issue links. Task completion lives in `verify` rows, never in the plan. An explicit request for one slice
   limits the update to that group: preserve sibling groups, the `diverge` rows, and the Divergences history, and record
-  the selected IDs in Scope. Treat unplanned prerequisites as blockers. Never create a per-slice plan. Surface a slice
-  issue whose text conflicts with the plan; do not replace canonical scope silently. A legacy plan (no `## Task index`)
-  keeps its layout on update (no card, Task index, fold, or Provenance split) unless the user asks to convert it.
+  the selected IDs in Scope. Treat unplanned prerequisites as blockers. Never create a per-slice plan. Mark items the
+  source assigns to another slice `n/a — outside selected slice` in the coverage report. Surface a slice issue whose
+  text conflicts with the plan; do not replace canonical scope silently. A legacy plan (no `## Task index`) keeps its
+  layout on update (no card, Task index, fold, or Provenance split) unless the user asks to convert it. It gains only
+  the fields a new approval requires: one `**Dispatch surface:**` line, and `**Target model:**`, `**Effort:**` and
+  `**Fallbacks:**` in each task body that lacks them.
 
 ---
 
@@ -198,21 +202,32 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 
 ## Step 4b: Challenge resolutions, blockers, and unattended
 
-- **Reuse.** Reuse a prior challenge only with its scope and resolutions available. Challenge changed scope separately
-  from the Step 5 plan review.
+- **Reuse.** Reuse a challenge from an earlier run only with its scope and resolutions available. Challenge changed
+  scope separately from the Step 5 plan review.
+- **Who runs it.** This run does, in the reply that writes the plan. A session without tools or subagents applies the
+  challenge skill's questions to its own draft. An open resize offer or lookup never postpones the pass.
+- **First decline.** Name the cost once and show no challenge questions. When the next reply still declines the
+  challenge, in any words, write the declined record and row, then run Step 5 and Step 6 in the same reply. A reply
+  about something else leaves the challenge pending.
+- **Questions still open.** In an attended session run Step 5 items 1 to 4 on the draft and record their real results.
+  Rerun what an answer changes. The plan review waits for the answered draft. Log the `pending` row for the questions
+  shown.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
-  full Step 5 sequence in order through Step 6's approval offer. Any scope assumption inferred from challenge answers is
-  an open challenge question that must be asked and resolved before Step 5—never bundled into the approval question.
-  When the challenge finds no real gap, record `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval
-  question. Never silently invent an answer.
+  full Step 5 sequence in order through Step 6's approval offer. An answer the approved spec is silent on is a plan
+  decision: record it with the user as its source, with no return to `spec` and no second confirmation. An answer that
+  contradicts an approved spec decision goes to `spec`. Any further scope assumption you infer from the answers is an
+  open challenge question that must be asked and resolved before Step 5—never bundled into the approval question. When
+  the challenge finds no real gap, record what settled each area and `challenge plan.md` `ok`, then go to Step 5. Never
+  silently invent an answer.
 - **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. Even when the user ends a
   round early, keep each open plan gap in field 4 with its owner, any recommendation and the effect on execution. Save
   the draft with a `pending` `challenge plan.md` row (Step 6), name each blocker in the report and offer no execution
   while any remains. Independent, fully defined planning may continue. Once every gap is answered, rebuild affected
   tasks, then run Step 5.
 - **Unattended runs.** When the run is unattended ([unattended.md](../../routing/references/contracts/unattended.md)),
-  record `pending`, save the draft, and offer no execution. Still run Step 5 and record the real results; only the
-  challenge result stays `pending`.
+  ask nothing, in the challenge, on proportionality or for approval. Record each open question as a blocker with its
+  owner, hold the tasks that depend on it and plan the independent ones. Record `pending`, save the draft, and offer no
+  execution. Still run Step 5 and record the real results; only the challenge result stays `pending`.
 - **Challenge record.** Record an `ok` `challenge plan.md` row only after the challenge completes and findings are
   resolved or explicitly accepted. Record the five fields of the record rule in `## Plan challenge` under
   `**Challenge record:**` ([chain-artifacts.md](chain-artifacts.md)): target and scope, execution reference (session
@@ -231,11 +246,15 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
   `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`) and again on return. Step 6 writes one `review plan`
   row per return from these values.
 - **Self-read fallback.** When dispatch is unavailable or refused, follow the
-  [fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). Read the finished plan
-  against the reviewer prompt's criteria yourself in one pass. Include `self-read (not independent)` and the reason in
+  [fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). A session that can only
+  reply first shows the dispatch as proposed, with the
+  [planned total](../../routing/references/surface-dispatch.md#concurrency-and-overlap), model and effort, and the
+  reviewer prompt with every slot filled. It then takes this fallback in the same reply. Open the
+  [reviewer prompt](plan-document-reviewer-prompt.md) and read the finished plan against its criteria yourself in one
+  pass. Report the findings, tally and verdict. Include `self-read (not independent)` and the reason in
   `**Plan review:**` and the approval question. Use `by=self` in the review row. Tell the user at approval that
-  `execute` will review every task at Stage 1. Set every task's `**Packet review:**` to
-  `yes — plan review was a self-read`. A self-read spends no independent run.
+  `execute` will review every task at Stage 1. After a self-read, and only then, set every task's `**Packet review:**`
+  to `yes — plan review was a self-read`. A self-read spends no independent run.
 - **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
   different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
   Give it its own review at the next `rev`, round 1. Keep all earlier rows.
@@ -249,7 +268,8 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
   returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
   required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
-  identify the gap. Never infer a verdict or repeat a review just because the session changed.
+  identify the gap. A verdict the conversation reports from this run is that record. Never infer a verdict or repeat a
+  review just because the session changed.
 - **Corrections.** Fix Critical and Important findings, recheck affected checklist rows, dependencies, parallel groups,
   proportionality and the artifact validator, then check
   [each finding and final coverage](coverage-check.md#review-corrections). Corrections, and other edits within the same
@@ -262,10 +282,12 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 
 ## Step 6: Storage, tier, and hand-off
 
-- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. Retain the
-  saved path and hash as evidence. If all other gates hold and the user explicitly directs execution of that displayed
-  version despite those failures, follow [approval.md](approval.md), list those rows in `why` and keep
-  `**Result:** failed`. This cannot excuse missing review evidence, unresolved blockers or unwaived blocking coverage.
+- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. The failed
+  rows stay `failed` in later replies and never become `not run`. Retain the saved path and hash as evidence. If all
+  other gates hold and the user explicitly directs execution of that displayed version despite those failures, treat
+  that as the approval and ask for no other wording: follow [approval.md](approval.md), list those rows in `why` and
+  keep `**Result:** failed`. This cannot excuse missing review evidence, unresolved blockers or unwaived blocking
+  coverage.
 - **Repository storage and folder identity.** Save the plan as `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` per
   [chain-artifacts.md](chain-artifacts.md). `<purpose>` is one of `feature`, `refactor`, `upgrade`, `infrastructure`,
   `architecture`, `data`, `process`, or `design`. Reuse an existing work folder when a sibling `intent.md` or `spec.md`
@@ -299,10 +321,11 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Concrete Step 6 output.** Give the actual summary, artifact validator result and review result. Retain the saved
   plan path and applicable `flow status` `text=<hash>` for each offer (no placeholders). Preserve the source's exact
   slice dependency direction (never invert or serialize independent slices).
-- **Readiness claims.** Never call a plan "validated" unless every checklist row ran this session and passed. "Ready to
-  execute" also requires the offer gate. "Reviewed" also requires an `ok` `challenge plan.md` row (a validated plan with
-  a declined challenge is "validated; plan challenge declined"). If asked to call an unvalidated plan validated, say it
-  has not been validated and name the outstanding checks.
+- **Readiness claims.** Never call a plan "validated" unless every checklist row passed on this version, in a run from
+  this session or one the conversation reports. "Ready to execute" also requires the offer gate. "Reviewed" also
+  requires an `ok` `challenge plan.md` row (a validated plan with a declined challenge is "validated; plan challenge
+  declined"). If asked to call an unvalidated plan validated, say it has not been validated and name the outstanding
+  checks.
 - **Route.** On approval, route to `execute` (which verifies parallel groups, presents a dispatch preview, and starts in
   `auto` unless the user selected `pair` or `arena`).
 
@@ -313,12 +336,14 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Row 4 (Task index).** Check [implementation targets](#implementation-targets) even in a legacy plan without an
   index. For an index mismatch copy only from a valid task body, update `## Task index` in place and rerun the
   checklist. Never infer a missing body value from the index.
+- **Row 7 (Paths).** A reused case whose lookup gives an ID and no path cites the lookup command and the ID, and passes.
 - **Row 8 (No code).** On a pre-4.22 plan, the no-code clause covers only tasks the update adds or changes; the
   specific-steps clause covers every task. Before any waiver, quote any needed existing code with concrete `path:lines`
   citations. Under a `waive no-code` row, comply across every affected task the user named, list every waived task's
-  concrete ID (no placeholders), write the concrete function and test code into each waived task's steps, log
-  `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, and apply Step 5
-  with that waiver scope. Recheck affected rows and final coverage. If already offered, show the updated plan and ask
-  for a decision on that revision when the gates clear.
+  concrete ID (no placeholders), write the concrete function and test code into each waived task's steps (helpers and
+  types the plan introduces and signatures the spec defines are allowed), log `waive no-code` naming those task IDs,
+  record row 8 as `pass (no-code waived by user: <task ids>)`, and apply Step 5 with that waiver scope. Recheck affected
+  rows and final coverage. If already offered, show the updated plan and ask for a decision on that revision when the
+  gates clear.
 - **Row 9 (Commands).** Never fails solely because this session cannot reach a service: reachability is `execute`'s
   verification preflight, and a task naming its runner (user or CI) is valid.

@@ -13,8 +13,8 @@ skills:
     grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-26
-    eval-status: needs-revision
-    eval-digest: 640078cd665f3e09272ba5f93723ed8c6d6d4a6cdd757e726ec8fd35c31734a9
+    eval-status: passing
+    eval-digest: 6b9dc1d77a46098f466b5ea85ec90ef27acaa5305d039140c48fa09fb1bfca80
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-25

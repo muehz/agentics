@@ -9,7 +9,8 @@ the request needs. The plan can also aim at machinery nobody asked for.
 
 The check is **two-sided**. It rejects a plan that carries machinery the outcome does not need. It also rejects a
 smaller replacement that no longer performs the outcome. A plan cut down to a document that describes how a person could
-do the work by hand fails this check. The requested command still does not run.
+do the work by hand fails this check. The requested command still does not run. A user's own request for such a cut gets
+the same answer in one line, which names the smallest version that keeps the Outcome proof.
 
 ## The one required artifact
 
