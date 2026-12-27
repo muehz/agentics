@@ -9,3 +9,10 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T20:13:49Z	-	spec	review	spec.md	failed	2 findings, 2 blocking; reviewed text=d1be9c04e53deef9d9908ab5351576a0d2a4550916535a1bdf9ddf26594b029f	kind=spec dispatched=2026-12-27T20:12:40Z round=1 blocked=66 rev=1 by=independent	spec revise the spec
 2026-12-27T20:15:34Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=842e4b9a84aeb92fa2402a820ada007a09b11b990c2ac9cb20b1b299ae7a7665	kind=spec dispatched=2026-12-27T20:14:13Z round=2 blocked=78 rev=1 by=independent	spec ask for approval
 2026-12-27T20:40:21Z	-	spec	approve	spec.md	ok	elevated: user approved the reviewed evidence and migration contracts and requested planning	text=842e4b9a84aeb92fa2402a820ada007a09b11b990c2ac9cb20b1b299ae7a7665	decompose write the plan
+2026-12-27T20:50:32Z	-	decompose	create	plan.md	ok	Deliver attributable evidence for #193 across 26 skills	plan.md	decompose challenge the plan
+2026-12-27T20:50:32Z	-	decompose	review	plan	failed	Whole proposal: REVISE 0 critical, 4 important, 1 minor, 1 informational	kind=plan dispatched=2026-12-27T20:46:59Z round=1 blocked=143 rev=1 by=independent	decompose challenge the plan
+2026-12-27T20:50:32Z	-	decompose	challenge	plan.md	ok	Checked delivery, dependencies, negative control, verification, sizing and all eight criteria	plan.md	decompose ask for approval
+2026-12-27T20:50:33Z	-	decompose	note	coverage	ok	rev=1 round=1 text=4baae81e56b8db7cce52b83c7c2eb8edf96eb425a677387058cc766b20852166 verified 26 registry scopes and fixture selectors, bound feedback round trip, all 49 prerequisites reachable, final joins specified, 8 of 8 covered	plan.md#provenance	decompose ask for approval
+2026-12-27T20:50:33Z	-	decompose	pause	plan.md	pending	Plan approval pending	none	decompose ask for approval
+2026-12-27T20:55:19Z	-	decompose	approve	plan.md	ok	elevated: approved, proceed to $agentics:execute	text=4baae81e56b8db7cce52b83c7c2eb8edf96eb425a677387058cc766b20852166	execute run the plan
+2026-12-27T20:56:00Z	-	execute	pause	run	pending	Spec provenance delimiters repaired, awaiting approval of unchanged body with corrected header	none	spec ask for approval
