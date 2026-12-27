@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
 import { testScorecard } from "../results/testing.ts";
 import { auditCampaign } from "./coverage-index.ts";
@@ -279,6 +281,400 @@ const testProof = {
   ...testCheck,
   observation: { test: testCheck.check, exitCode: 0 },
 };
+
+const publication = {
+  criterion,
+  ref: expected.ref,
+  sourceRevision: revision,
+  kind: "case",
+  check: expected.check,
+  outcome: "fail",
+  classification: "skill-failure",
+  bankKind: "canonical",
+  bankVersion: 7,
+  inputDigest: identity.inputDigest,
+  skill: "forge",
+  scenario: "happy",
+  caseId: "s1",
+  turn: 2,
+  assertionId: "F-1",
+  configuration: "with_skill",
+  lane: "claude",
+  run: "run-1",
+  attempt: "attempt-1",
+  servedDigest: identity.servedDigest,
+  prerequisite: "file-visible",
+  scorecardDigest: identity.scorecardDigest,
+};
+const reviewed = { ...expected, publication };
+
+test("a malformed obligation retains only its reviewed criterion and counts a gap", async (t) => {
+  const { freeze, audit } = fixture(t);
+  freeze([{ ...reviewed, outcome: undefined, check: "PRIVATE check" }, null]);
+  const result = await audit();
+  assert.ok(result);
+  assert.match(
+    result.text,
+    /\| #193\/recorded-grade \| .*\| missing \| unproven \|/,
+  );
+  assert.match(result.text, /\| withheld \| .*\| missing \| unproven \|/);
+  assert.match(
+    result.text,
+    /0 verified checks, 0 genuine skill failures, 2 evidence gaps/,
+  );
+  assert.doesNotMatch(result.text, /PRIVATE|F-1|attempt-1/);
+});
+
+test("the index orders criteria, skills, cases and attempts independently of submission order", async (t) => {
+  const { freeze, write, audit } = fixture(t);
+  const links: (typeof link)[] = [];
+  const rows = [
+    [criterion, "forge", "s1", "attempt-2"],
+    [criterion, "forge", "s2", "attempt-1"],
+    [criterion, "docs", "s2", "attempt-1"],
+    ["#155/check", "forge", "s2", "attempt-3"],
+    [criterion, "forge", "s1", "attempt-1"],
+  ] as const;
+  const inventory = rows.map(([id, skill, caseId, attempt], index) => {
+    const ref = "ref-" + index;
+    const path = ref + ".json";
+    links.push({ criterion: id, ref, path });
+    const fields = { skill, caseId, attempt, scorecardDigest: hash(ref) };
+    const item = {
+      ...identity,
+      ...fields,
+      scorecard: ref + ".scorecard.json",
+      bankPath: `.github/evals/skills/${skill}.md`,
+    };
+    const actual = {
+      ...proof,
+      criterion: id,
+      ref,
+      case: item,
+      grade: { id: identity.assertionId, passed: false },
+    };
+    write(path, actual);
+    return {
+      ...expected,
+      criterion: id,
+      ref,
+      case: item,
+      expired: true,
+      retainedDigest: hash(actual),
+      publication: { ...publication, ...fields, criterion: id, ref },
+    };
+  });
+  write("campaign.json", {
+    ...campaign,
+    criteria: [criterion, "#155/check"],
+    runs: [],
+    evidence: links,
+  });
+  freeze(inventory);
+  const result = await audit();
+  assert.ok(result);
+  assert.deepEqual(result.text.match(/ref-\d/g), [
+    "ref-3",
+    "ref-2",
+    "ref-4",
+    "ref-0",
+    "ref-1",
+  ]);
+  freeze(inventory.reverse());
+  assert.equal((await audit())?.text, result.text);
+  write("campaign.json", {
+    ...campaign,
+    criteria: [criterion, "#155/check"],
+    runs: [],
+    evidence: links.slice(1),
+  });
+  const missing = await audit();
+  assert.ok(missing);
+  assert.match(
+    missing.text,
+    /\| #193\/recorded-grade \| .*\| missing \| unproven \|/,
+  );
+  assert.match(
+    missing.text,
+    /4 verified checks, 4 genuine skill failures, 1 evidence gap/,
+  );
+});
+
+test("audit --results publishes reviewed evidence only with independent process pins", (t) => {
+  const { root, write, freeze } = fixture(t);
+  freeze([reviewed]);
+  const digest = hash([reviewed]);
+  write("campaign.json", { ...campaign, inventoryDigest: digest, publication });
+  write("pin.json", { targetRevision: revision, digest });
+  function run(target: string, inventory: string) {
+    const cli = fileURLToPath(new URL("../cli/main.ts", import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      [cli, "audit", "--results", root],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        env: {
+          ...process.env,
+          AGENTICS_EVAL_TARGET_REVISION: target,
+          AGENTICS_EVAL_INVENTORY_SHA256: inventory,
+        },
+      },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr, "");
+    return result.stdout;
+  }
+  const trusted = run(revision, digest);
+  assert.match(
+    trusted,
+    /\| #193\/recorded-grade \| forge \| s1 \| attempt-1 \| first \|/,
+  );
+  assert.match(
+    trusted,
+    /1 verified check, 1 genuine skill failure, 0 evidence gaps/,
+  );
+  assert.match(trusted, /0\/26 skills verified/);
+  for (const [target, inventory] of [
+    ["", ""],
+    ["b".repeat(40), digest],
+    [revision, "d".repeat(64)],
+  ] as const) {
+    const out = run(target, inventory);
+    assert.match(out, /\| withheld \| .*\| missing \| inventory-missing \|/);
+    assert.match(
+      out,
+      /0 verified checks, 0 genuine skill failures, 1 evidence gap/,
+    );
+    assert.doesNotMatch(out, /recorded-grade|attempt-1|F-1/);
+  }
+});
+
+test("only explicitly reviewed case fields reach the Markdown, even for privately verified checks", async (t) => {
+  const { write, freeze, audit } = fixture(t);
+  const privateData = {
+    diagnostics: "RAW|OUTPUT",
+    localPath: "C:\\PRIVATE",
+    elapsedMs: 987654,
+  };
+  write(link.path, {
+    ...proof,
+    ...privateData,
+    publication: { ...publication, ...privateData },
+  });
+  freeze([{ ...reviewed, ...privateData }]);
+  const result = await audit();
+  assert.ok(result);
+  const row = result.text
+    .split("\n")
+    .find((line) => line.startsWith("| " + criterion + " |"));
+  assert.ok(row, "missing reviewed case row");
+  for (const value of Object.values(publication))
+    assert.ok(row.includes(`| ${value} |`), String(value));
+  assert.match(row, /\| confirmed \| file-visible \| met \|/);
+  assert.match(row, /\| fail \| skill-failure \| verified \| - \|/);
+  assert.doesNotMatch(
+    result.text,
+    /RAW|PRIVATE|987654|scorecard\.json|No file written|\.github/,
+  );
+  freeze([expected]);
+  const unreviewed = await audit();
+  assert.equal(unreviewed?.coverage[0]?.disposition, "verified");
+  assert.match(unreviewed.text, /\| withheld \| .*\| missing \| unreviewed \|/);
+  assert.doesNotMatch(unreviewed.text, /recorded-grade|attempt-1|F-1/);
+});
+
+test("each unsafe or changed publication field withholds the entire check and counts its gap", async (t) => {
+  const { freeze, audit } = fixture(t);
+  const seeds = [
+    "C:\\PRIVATE\\file",
+    "PRIVATE free prose",
+    "private-42",
+    "RAW|OUTPUT\nmore",
+    987654,
+  ];
+  for (const key of [
+    ...Object.keys(publication),
+    "durationMs",
+    "reason",
+    "disposition",
+    "receipt",
+    "prerequisiteMet",
+    "PRIVATE",
+  ]) {
+    for (const value of seeds) {
+      freeze([{ ...reviewed, publication: { ...publication, [key]: value } }]);
+      const result = await audit();
+      assert.equal(result?.coverage[0]?.disposition, "verified");
+      assert.match(
+        result.text,
+        /0 verified checks, 0 genuine skill failures, 1 evidence gap/,
+        key,
+      );
+      const id = key === "criterion" ? "withheld" : criterion;
+      assert.ok(result.text.includes(`| ${id} | - | - | - |`), key);
+      assert.match(result.text, /\| missing \| unreviewed \|/, key);
+      assert.doesNotMatch(
+        result.text,
+        /PRIVATE|private-42|RAW|987654|attempt-1|F-1/,
+        key,
+      );
+    }
+  }
+});
+
+test("matching review cannot turn unsafe case values into public identifiers", async (t) => {
+  const { freeze, write, audit } = fixture(t);
+  write("campaign.json", { ...campaign, runs: [] });
+  for (const field of [
+    "scenario",
+    "caseId",
+    "assertionId",
+    "configuration",
+    "lane",
+    "run",
+    "attempt",
+    "prerequisite",
+    "bankPath",
+  ]) {
+    const seed = "C:\\PRIVATE|raw output\n";
+    const item = { ...identity, [field]: seed };
+    const actual = {
+      ...proof,
+      case: item,
+      grade: { id: item.assertionId, passed: false },
+      prerequisite: { id: item.prerequisite, met: true },
+    };
+    write(link.path, actual);
+    freeze([
+      {
+        ...expected,
+        case: item,
+        expired: true,
+        retainedDigest: hash(actual),
+        publication:
+          field === "bankPath"
+            ? publication
+            : { ...publication, [field]: seed },
+      },
+    ]);
+    const result = await audit();
+    assert.equal(result?.coverage[0]?.disposition, "verified");
+    assert.match(result.text, /\| missing \| unreviewed \|/, field);
+    assert.doesNotMatch(
+      result.text,
+      /PRIVATE|raw output|attempt-1|file-visible/,
+      field,
+    );
+  }
+});
+
+test("matching review and evidence still reject unsafe values in public identifiers", async (t) => {
+  const { freeze, write, audit } = fixture(t);
+  for (const field of [
+    "criterion",
+    "ref",
+    "check",
+    "classification",
+    "outcome",
+  ]) {
+    for (const seed of [
+      "C:\\PRIVATE",
+      "PRIVATE prose",
+      "RAW|OUTPUT\n",
+      "../private",
+      "987654",
+    ]) {
+      const row = {
+        ...testCheck,
+        kind: "decision",
+        outcome: "approved",
+        [field]: seed,
+      };
+      freeze([{ ...row, publication: row }]);
+      write("campaign.json", {
+        ...campaign,
+        criteria: [row.criterion],
+        evidence: [{ ...testLink, criterion: row.criterion, ref: row.ref }],
+      });
+      write(testLink.path, {
+        ...row,
+        observation: { decision: row.check, value: row.outcome },
+      });
+      const result = await audit();
+      assert.equal(result?.coverage[0]?.disposition, "verified");
+      assert.match(result.text, /\| missing \| unreviewed \|/, field);
+      assert.ok(!result.text.includes(seed), field);
+    }
+  }
+});
+
+test("reviewed decisions and test outcomes do not count as failed skill assertions", async (t) => {
+  const { freeze, write, audit } = fixture(t);
+  write("campaign.json", { ...campaign, runs: [], evidence: [testLink] });
+  for (const [kind, outcome, observation] of [
+    ["decision", "rejected", { decision: testCheck.check, value: "rejected" }],
+    ["test", "fail", { test: testCheck.check, exitCode: 1 }],
+  ] as const) {
+    const row = { ...testCheck, kind, outcome };
+    freeze([{ ...row, publication: row }]);
+    write(testLink.path, { ...row, observation });
+    const result = await audit();
+    assert.ok(result);
+    assert.ok(
+      result.text.includes(`| ${outcome} | regression | verified | - |`),
+    );
+    assert.match(
+      result.text,
+      /1 verified check, 0 genuine skill failures, 0 evidence gaps/,
+    );
+  }
+});
+
+test("only reviewed measurement results appear and contrary checks remain gaps", async (t) => {
+  const { freeze, write, audit } = fixture(t);
+  const row = {
+    ...testCheck,
+    kind: "measurement",
+    check: "sample-count",
+    outcome: "9",
+  };
+  freeze([{ ...row, publication: row }, reviewed]);
+  write("campaign.json", { ...campaign, evidence: [link, testLink] });
+  write(testLink.path, {
+    ...row,
+    observation: { measurement: row.check, value: 9, durationMs: 987654 },
+  });
+  const result = await audit();
+  assert.ok(result);
+  assert.match(
+    result.text,
+    /\| #193\/recorded-grade \| - \| - \| - \| recording-test \|/,
+  );
+  assert.match(result.text, /\| 9 \| regression \| verified \| - \|/);
+  assert.doesNotMatch(result.text, /987654/);
+  freeze([reviewed, { ...row, publication: row }]);
+  assert.equal((await audit())?.text, result.text);
+  freeze([{ ...row, outcome: "8", publication: row }, reviewed]);
+  const contrary = await audit();
+  assert.ok(contrary);
+  assert.match(
+    contrary.text,
+    /\| 9 \| regression \| contradicted \| mismatch \|/,
+  );
+  assert.match(
+    contrary.text,
+    /1 verified check, 1 genuine skill failure, 1 evidence gap/,
+  );
+  write(testLink.path, {
+    ...row,
+    observation: { measurement: row.check, value: 987654 },
+  });
+  const changed = await audit();
+  assert.ok(changed);
+  assert.doesNotMatch(changed.text, /987654/);
+  assert.match(changed.text, /\| missing \| unreviewed \|/);
+});
 
 test("contrary observations take precedence over missing checks, which take precedence over verified checks", async (t) => {
   const { write, freeze, disposition } = fixture(t);
