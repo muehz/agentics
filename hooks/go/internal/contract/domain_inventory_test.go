@@ -22,6 +22,23 @@ type domainInventory struct {
 	sites  map[string]int
 }
 
+// Keep these requirements independent of the document. Relabelling a
+// decision as data must not remove either its type check or its sites.
+var decisionFields = map[string]string{
+	"contract.Outcome.kind":               "outcomeKind",
+	"checkrun.cell.kind":                  "faultKind",
+	"provider.codexPatchWriteState.kind":  "codexPatchOperation",
+	"commandguard.rule.severity":          "commandSeverity",
+	"commandguard.threatPattern.severity": "commandSeverity",
+	"commandguard.rule.policy":            "commandPolicy",
+	"commandguard.mcpRule.gate":           "mcpGate",
+	"secretsguard.credential.severity":    "readSeverity",
+	"secretsguard.finding.severity":       "readSeverity",
+	"secretsguard.writeHit.severity":      "patternSeverity",
+	"secretsguard.writeScan.state":        "writeScanState",
+	"releaseguard.deployShape.operation":  "deployOperation",
+}
+
 func readDomainInventory(t *testing.T) domainInventory {
 	t.Helper()
 	data, err := os.ReadFile("../../domain-inventory.md")
@@ -77,6 +94,7 @@ type domainSource struct {
 	fset       *token.FileSet
 	files      map[string]*ast.File
 	types      map[string]domainType
+	defined    map[string]bool     // aliases do not separate decision domains
 	fields     map[string][]string // declaration order, including grouped names
 	fieldTypes map[string]string
 	positions  map[string]token.Position
@@ -92,7 +110,7 @@ func loadDomainSource(t *testing.T) domainSource {
 	t.Helper()
 	src := domainSource{
 		fset: token.NewFileSet(), files: map[string]*ast.File{}, types: map[string]domainType{},
-		fields: map[string][]string{}, fieldTypes: map[string]string{}, positions: map[string]token.Position{},
+		defined: map[string]bool{}, fields: map[string][]string{}, fieldTypes: map[string]string{}, positions: map[string]token.Position{},
 	}
 	for _, pkg := range strings.Fields("contract hookspec hooks surface provider checkrun guardmode commandguard secretsguard secretpatterns releaseguard") {
 		paths, err := filepath.Glob("../" + pkg + "/*.go")
@@ -134,6 +152,7 @@ func (s domainSource) addFile(t *testing.T, name string, data []byte) {
 				t.Fatalf("%s: ambiguous inventory type %s", s.fset.Position(n.Pos()), name)
 			}
 			s.types[name] = domainType{file, n.Type}
+			s.defined[name] = !n.Assign.IsValid()
 			if st, ok := ast.Unparen(n.Type).(*ast.StructType); ok {
 				owners[st] = n.Name.Name
 			}
@@ -169,21 +188,139 @@ func (s domainSource) addFile(t *testing.T, name string, data []byte) {
 	}
 }
 
-func (s domainSource) missingFields(inv domainInventory) []string {
-	var missing []string
+func (s domainSource) fieldIssues(inv domainInventory) []string {
+	var issues []string
 	for _, name := range slices.Sorted(maps.Keys(s.positions)) {
-		if inv.fields[name] == "" {
-			missing = append(missing, fmt.Sprintf("%s: unclassified field %s", s.positions[name], name))
+		pos, role := s.positions[name], inv.fields[name]
+		switch role {
+		case "":
+			issues = append(issues, fmt.Sprintf("%s: unclassified field %s", pos, name))
+		case "review", "migrate":
+			issues = append(issues, fmt.Sprintf("%s: unresolved decision %s (%s)", pos, name, role))
+		default:
+			if want := decisionFields[name]; want != "" && (role != "typed" || s.fieldTypes[name] != want) {
+				issues = append(issues, fmt.Sprintf("%s: %s requires typed %s, got %s %s", pos, name, want, role, s.fieldTypes[name]))
+			}
 		}
 	}
-	return missing
+	for name := range decisionFields {
+		if _, ok := s.positions[name]; !ok {
+			issues = append(issues, "missing decision field "+name)
+		}
+	}
+	return issues
+}
+
+func TestDomainInventoryResolution(t *testing.T) {
+	src := loadDomainSource(t)
+	const field = "contract.Outcome.kind"
+	inv := readDomainInventory(t)
+	for _, role := range []string{"review", "migrate"} {
+		t.Run(role, func(t *testing.T) {
+			broken := inv
+			broken.fields = maps.Clone(inv.fields)
+			broken.fields[field] = role
+			want := fmt.Sprintf("%s: unresolved decision %s (%s)", src.positions[field], field, role)
+			if got := src.fieldIssues(broken); !slices.Equal(got, []string{want}) {
+				t.Fatalf("got %v, want %s", got, want)
+			}
+		})
+	}
+	for name, typ := range decisionFields {
+		t.Run(name, func(t *testing.T) {
+			broken := inv
+			broken.fields = maps.Clone(inv.fields)
+			broken.fields[name] = "data"
+			want := fmt.Sprintf("%s: %s requires typed %s, got data %s", src.positions[name], name, typ, typ)
+			if got := src.fieldIssues(broken); !slices.Equal(got, []string{want}) {
+				t.Fatalf("masked decision: got %v, want %s", got, want)
+			}
+			raw := src
+			raw.fieldTypes = maps.Clone(src.fieldTypes)
+			raw.fieldTypes[name] = "string"
+			want = fmt.Sprintf("%s: %s requires typed %s, got typed string", src.positions[name], name, typ)
+			if got := raw.fieldIssues(inv); !slices.Equal(got, []string{want}) {
+				t.Fatalf("weakened decision: got %v, want %s", got, want)
+			}
+		})
+	}
+	if got := src.fieldIssues(inv); len(got) != 0 {
+		t.Fatalf("restored decision: %v", got)
+	}
+}
+
+// Two decisions travel through a lookup table or functions without a
+// struct field. Check both ends independently of the reviewed site counts.
+func TestDomainInventoryBoundaries(t *testing.T) {
+	src := loadDomainSource(t)
+	for field, typ := range decisionFields {
+		pkg, _, _ := strings.Cut(field, ".")
+		if !src.defined[pkg+"."+typ] {
+			t.Errorf("%s: %s requires a distinct definition of %s", src.positions[field], field, typ)
+		}
+	}
+	for _, typ := range []string{"secretsguard.mcpReadShape", "secretsguard.searchOptionRole"} {
+		if !src.defined[typ] {
+			t.Errorf("missing distinct definition of %s", typ)
+		}
+	}
+	want := map[string]string{
+		"filesystemMCPReads": "map[string]mcpReadShape",
+		"typedMCPReadPaths":  "mcpReadShape",
+		"searchLongOption":   "searchOptionRole",
+		"searchShortOption":  "searchOptionRole",
+		"searchTakesValue":   "searchOptionRole",
+		"consume":            "searchOptionRole",
+	}
+	check := func(id *ast.Ident, expr ast.Expr) {
+		expected := want[id.Name]
+		if got := types.ExprString(expr); got != expected {
+			t.Errorf("%s: %s requires %s, got %s", src.fset.Position(id.Pos()), id.Name, expected, got)
+		}
+		delete(want, id.Name)
+	}
+	for _, file := range src.files {
+		if file.Name.Name != "secretsguard" {
+			continue
+		}
+		for node := range ast.Preorder(file) {
+			switch n := node.(type) {
+			case *ast.ValueSpec:
+				if len(n.Names) == 1 && n.Names[0].Name == "filesystemMCPReads" && len(n.Values) == 1 {
+					if table, ok := n.Values[0].(*ast.CompositeLit); ok {
+						check(n.Names[0], table.Type)
+					}
+				}
+			case *ast.FuncDecl:
+				switch n.Name.Name {
+				case "typedMCPReadPaths", "searchTakesValue":
+					if params := n.Type.Params.List; len(params) > 0 {
+						check(n.Name, params[len(params)-1].Type)
+					}
+				case "searchLongOption", "searchShortOption":
+					if n.Type.Results.NumFields() == 1 {
+						check(n.Name, n.Type.Results.List[0].Type)
+					}
+				}
+			case *ast.AssignStmt:
+				if id, ok := n.Lhs[0].(*ast.Ident); ok && id.Name == "consume" && len(n.Lhs) == 1 {
+					if fn, ok := n.Rhs[0].(*ast.FuncLit); ok && len(fn.Type.Params.List) > 0 {
+						check(id, fn.Type.Params.List[0].Type)
+					}
+				}
+			}
+		}
+	}
+	for name := range want {
+		t.Errorf("missing decision boundary %s", name)
+	}
 }
 
 func TestDomainInventory(t *testing.T) {
 	src := loadDomainSource(t)
 	inv := readDomainInventory(t)
-	if missing := src.missingFields(inv); len(missing) > 0 {
-		t.Fatal(strings.Join(missing, "\n"))
+	if issues := src.fieldIssues(inv); len(issues) > 0 {
+		t.Fatal(strings.Join(issues, "\n"))
 	}
 	for name := range inv.fields {
 		if _, ok := src.positions[name]; !ok {
@@ -197,7 +334,7 @@ func TestDomainInventory(t *testing.T) {
 	t.Run("omitted_positional_severity", func(t *testing.T) {
 		broken := inv
 		broken.sites = maps.Clone(inv.sites)
-		const key = "commandguard/patterns.go commandguard.threatPattern.severity"
+		const key = "commandguard/patterns.go commandguard.threatPattern.severity=severityCritical"
 		broken.sites[key]--
 		got := broken.siteIssues(sites)
 		if len(got) != 1 || !strings.HasPrefix(got[0], "commandguard/patterns.go:") || !strings.Contains(got[0], ": unclassified construction "+key+" ") {
@@ -208,7 +345,7 @@ func TestDomainInventory(t *testing.T) {
 		broken := inv
 		broken.fields = maps.Clone(inv.fields)
 		delete(broken.fields, "contract.Outcome.kind")
-		got := src.missingFields(broken)
+		got := src.fieldIssues(broken)
 		if len(got) != 1 || !strings.HasPrefix(got[0], "contract/outcome.go:") || !strings.HasSuffix(got[0], ": unclassified field contract.Outcome.kind") {
 			t.Fatalf("omission must identify the declaration, got %v", got)
 		}
@@ -226,21 +363,22 @@ type byName map[string]rows
 type groups = byName
 type keys map[indirect]bool
 `
-	const field = "commandguard.rule.severity"
+	const field = "commandguard.rule.severity=severityCritical"
 	fixtures := []struct{ file, literal string }{
-		{"direct", "alternate{severity: severityCritical}"},
-		{"positional", `[1]indirect{{"id", "category", severityCritical, "", false}}`},
-		{"nested", `groups{"set": {0: {severity: severityCritical}}}`},
-		{"key", "keys{{severity: severityCritical}: true}"},
+		{"direct", "alternate{severity: severityCritical, policy: policyFixed}"},
+		{"positional", `[1]indirect{{"id", "category", severityCritical, policyFixed}}`},
+		{"nested", `groups{"set": {0: {severity: severityCritical, policy: policyFixed}}}`},
+		{"key", "keys{{severity: severityCritical, policy: policyFixed}: true}"},
 	}
 	src.addFile(t, "commandguard/aliases.go", []byte(declarations))
 	// Only severity is omitted from the positional row.
-	for _, entry := range []string{"id", "category", `policy=""`, "governed=false"} {
+	for _, entry := range []string{"id", "category"} {
 		inv.sites["commandguard/positional.go commandguard.rule."+entry] = 1
 	}
 	var want []string
 	for _, fixture := range fixtures {
 		file := "commandguard/" + fixture.file + ".go"
+		inv.sites[file+" commandguard.rule.policy=policyFixed"] = 1
 		source := "var _ = " + fixture.literal
 		src.addFile(t, file, []byte("package commandguard\n"+source))
 		column := strings.Index(source, "severityCritical") + 1
@@ -283,12 +421,33 @@ var _ = events{{Surface: "codex"}}
 	if len(got) != 1 || !strings.HasPrefix(got[0], name+":4:9: unclassified construction "+name+" unresolved-literal ") {
 		t.Fatalf("unresolved literal must identify its use, got %v", got)
 	}
+	inv.sites[name+" unresolved-literal"] = 1
+	if masked := inv.siteIssues(src.constructions(inv)); !slices.Equal(masked, got) {
+		t.Fatalf("an inventory entry masked an unresolved owner: %v", masked)
+	}
+}
+
+func TestDomainInventoryImplicitDecision(t *testing.T) {
+	src := loadDomainSource(t)
+	inv := readDomainInventory(t)
+	const file = "secretsguard/implicit.go"
+	src.addFile(t, file, []byte(`package secretsguard
+var _ = writeScan{message: "missing state"}
+`))
+	got := inv.siteIssues(src.constructions(inv))
+	const want = file + ":2:9: unclassified construction " + file + " secretsguard.writeScan.state=<omitted> (found 1, reviewed 0)"
+	if !slices.Equal(got, []string{want}) {
+		t.Fatalf("got %v, want %s", got, want)
+	}
 }
 
 func (inv domainInventory) siteIssues(sites map[string][]token.Position) []string {
 	var issues []string
 	for _, key := range slices.Sorted(maps.Keys(sites)) {
 		got, want := sites[key], inv.sites[key]
+		if strings.HasSuffix(key, " unresolved-literal") {
+			want = 0
+		}
 		if len(got) > want {
 			issues = append(issues, fmt.Sprintf("%s: unclassified construction %s (found %d, reviewed %d)", got[want], key, len(got), want))
 		}
@@ -308,15 +467,8 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 	// A selector assignment does not carry its receiver's type in syntax.
 	// Overcount matching names so an unrelated write needs explicit review.
 	selectors := map[string]bool{}
-	// Private enum members introduced by a pending conversion are reconciled
-	// with the inventory after the owner switches its field to that type.
-	migrating := map[string]bool{}
 	for field, role := range inv.fields {
-		if role == "migrate" && s.fieldTypes[field] != "string" {
-			pkg, _, _ := strings.Cut(field, ".")
-			migrating[pkg+"."+s.fieldTypes[field]] = true
-		}
-		if role != "data" && role != "flag" {
+		if role != "data" && role != "flag" || field == "releaseguard.inspection.droppable" {
 			selectors[field[strings.LastIndexByte(field, '.')+1:]] = true
 		}
 	}
@@ -329,9 +481,32 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 		elided := map[*ast.CompositeLit]domainType{}
 		for node := range ast.Preorder(f) {
 			switch n := node.(type) {
+			case *ast.FuncDecl:
+				if pkg == "secretsguard" && (n.Name.Name == "searchLongOption" || n.Name.Name == "searchShortOption") {
+					for child := range ast.Preorder(n.Body) {
+						if ret, ok := child.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+							add(ret.Pos(), n.Name.Name+"="+types.ExprString(ret.Results[0]))
+						}
+					}
+				}
+				if pkg == "releaseguard" && n.Name.Name == "destructive" {
+					for child := range ast.Preorder(n.Body) {
+						if clause, ok := child.(*ast.CaseClause); ok {
+							result := "unknown"
+							if len(clause.Body) == 1 {
+								if ret, ok := clause.Body[0].(*ast.ReturnStmt); ok && len(ret.Results) == 2 {
+									result = types.ExprString(ret.Results[0])
+								}
+							}
+							for _, op := range clause.List {
+								add(op.Pos(), "destructive."+types.ExprString(op)+"="+result)
+							}
+						}
+					}
+				}
 			case *ast.GenDecl:
 				if n.Tok == token.CONST {
-					inventoryConstants(pkg, n, migrating, add)
+					inventoryConstants(pkg, n, add)
 				}
 			case *ast.ValueSpec:
 				for i, value := range n.Values {
@@ -340,7 +515,7 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 						continue
 					}
 					name := pkg + "." + n.Names[i].Name
-					if name != "checkrun.stepSeverity" && name != "releaseguard.destructiveOperations" {
+					if name != "checkrun.stepSeverity" && name != "secretsguard.filesystemMCPReads" {
 						continue
 					}
 					for _, row := range table.Elts {
@@ -355,27 +530,26 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 				name := types.ExprString(n.Fun)
 				switch name {
 				case "contract.Pass", "contract.Continue", "contract.Deny", "contract.Context", "contract.Error",
-					"severityRank", "sqlDialect", "searchShortOption", "searchLongOption":
+					"severityRank", "sqlDialect", "searchShortOption", "searchLongOption", "searchTakesValue",
+					"typedMCPReadPaths", "parsePatternSeverity", "shape.operation.destructive", "rl.policy.setting":
 					add(n.Pos(), name)
-				case "legacy", "goPattern", "mustUpstream":
+				case "legacy", "goPattern", "mustUpstream", "newOutcome":
 					idx := 1
 					if name == "mustUpstream" {
 						idx = 2
+					} else if name == "newOutcome" {
+						idx = 0
 					}
 					if idx >= len(n.Args) {
 						add(n.Pos(), name)
 						continue
 					}
 					add(n.Pos(), name+"="+types.ExprString(n.Args[idx]))
-				case "newOutcome":
-					add(n.Pos(), name)
-					if len(n.Args) > 0 {
-						if arg, ok := n.Args[0].(*ast.BasicLit); ok {
-							add(arg.Pos(), "newOutcome="+arg.Value)
-						}
-					}
 				}
 			case *ast.AssignStmt:
+				if file == "secretsguard/secretsguard.go" && len(n.Lhs) == 1 && types.ExprString(n.Lhs[0]) == "state" {
+					add(n.Pos(), "state="+types.ExprString(n.Rhs[0]))
+				}
 				for _, lhs := range n.Lhs {
 					if sel, ok := lhs.(*ast.SelectorExpr); ok && selectors[sel.Sel.Name] {
 						add(sel.Pos(), "assign."+sel.Sel.Name)
@@ -448,6 +622,24 @@ func (s domainSource) inventoryLiteral(file *ast.File, n *ast.CompositeLit, elid
 		index, elem = x.Key, x.Value
 	}
 	fields := s.fields[owner]
+	// A keyed literal can set only payload fields and still implicitly
+	// construct a zero decision. Positional literals supply every field.
+	for _, field := range fields {
+		key := owner + "." + field
+		if decisionFields[key] == "" && key != "releaseguard.deployOperation.name" {
+			continue
+		}
+		if len(n.Elts) == 0 {
+			add(n.Pos(), owner+".zero")
+			break
+		}
+		if _, keyed := n.Elts[0].(*ast.KeyValueExpr); keyed && !slices.ContainsFunc(n.Elts, func(v ast.Expr) bool {
+			pair, ok := v.(*ast.KeyValueExpr)
+			return ok && types.ExprString(pair.Key) == field
+		}) {
+			add(n.Pos(), key+"=<omitted>")
+		}
+	}
 	for i, v := range n.Elts {
 		var name string
 		if pair, ok := v.(*ast.KeyValueExpr); ok {
@@ -467,33 +659,17 @@ func (s domainSource) inventoryLiteral(file *ast.File, n *ast.CompositeLit, elid
 		switch role {
 		case "", "data", "flag":
 			continue
-		case "review", "wire", "typed":
+		case "wire", "typed":
 			switch v.(type) {
 			case *ast.BasicLit, *ast.Ident, *ast.SelectorExpr:
 				key += "=" + types.ExprString(v)
-			}
-		case "migrate":
-			if lit, ok := v.(*ast.BasicLit); ok && !knownDomainLiteral(key, lit.Value) {
-				key += "=" + lit.Value
 			}
 		}
 		add(v.Pos(), key)
 	}
 }
 
-// Typed identifiers may replace the old inputs during migration. Raw
-// literals in these slots still need to belong to the original domain.
-func knownDomainLiteral(key, value string) bool {
-	switch key {
-	case "commandguard.rule.severity", "commandguard.threatPattern.severity":
-		return value == `"critical"` || value == `"high"` || value == `"medium"` || value == `"info"`
-	default:
-		// The outcome and secret owners already use constants or variables.
-		return false
-	}
-}
-
-func inventoryConstants(pkg string, decl *ast.GenDecl, migrating map[string]bool, add func(token.Pos, string)) {
+func inventoryConstants(pkg string, decl *ast.GenDecl, add func(token.Pos, string)) {
 	var kind string
 	for _, spec := range decl.Specs {
 		v := spec.(*ast.ValueSpec)
@@ -512,7 +688,7 @@ func inventoryConstants(pkg string, decl *ast.GenDecl, migrating map[string]bool
 				} else {
 					add(id.Pos(), id.Name)
 				}
-			case kind != "" && types.Universe.Lookup(kind) == nil && !migrating[pkg+"."+kind]:
+			case kind != "" && types.Universe.Lookup(kind) == nil:
 				add(id.Pos(), kind+"."+id.Name)
 			}
 		}
