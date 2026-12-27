@@ -247,16 +247,16 @@ Neither a filename nor a prior housekeeping record covers another change to that
 separately under [Check 3](#auditing-a-branch).
 
 `flow status` lists every other non-merge commit between the merge base with the default branch and `HEAD` that no row
-names. An eligible row names a commit in one of these ways:
+names. A row of any event names a commit in one of these ways:
 
 - a `commit=` or `integrated=` value that is the commit's sha, or a prefix of it of at least four characters that no
   other commit in the range shares
 - a `base=` and `head=` pair whose range holds the commit
 - a `patch-id=` value equal to the commit's patch-id
 
-`approve`, `note` and `order` rows and quoted `no-commit` failures never name a commit. The same applies to
-[invalid](flow-commands.md#invalid-rows) `verify`, `waive` or `demote` rows and to `commit` rows that
-[the ledger](#the-ledger) does not attest.
+Two kinds of row name no commit by any of their values: a `verify`, `waive`, or `demote` row that an `invalid:` line
+names ([Invalid rows](flow-commands.md#invalid-rows)), and a `commit` row that [the ledger](#the-ledger) does not
+attest.
 
 The line has four forms:
 
