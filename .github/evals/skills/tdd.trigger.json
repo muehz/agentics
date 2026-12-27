@@ -1,5 +1,5 @@
 {
-    "version": 3,
+    "version": 2,
     "queries": [
         {
             "id": "q-01",
@@ -27,7 +27,7 @@
         },
         {
             "id": "q-05",
-            "query": "On my local branch I changed the player to load the volume with `savedVolume || 50`, so a saved volume of 0 now comes back as 50. This hasn't shipped. Write a failing test first that checks we restore 0, then fix the loader and rerun the test.",
+            "query": "Add the missing null check for the shipping address parser; customers with a blank apartment field are crashing checkout right now. Write the failing test that reproduces the crash first, then patch the parser until it passes.",
             "should_trigger": true,
             "split": "development"
         },
