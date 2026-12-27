@@ -8,3 +8,14 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T19:48:05Z	-	spec	review	spec.md	failed	3 findings, 2 blocking, fixed fixture path, workspace invocation and links; reviewed text=320f8ce8b10e28c322220dd93c6be43ea5b91c71f76d9c95fcd27c6eb38419b2	kind=spec dispatched=2026-12-27T19:46:16Z round=1 blocked=79 rev=1 by=independent	spec revise the spec
 2026-12-27T19:49:07Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=d7e8ef478622f6942734ca53c0b00ee62a93451cbbc9ec20484f3679bd30c94e	kind=spec dispatched=2026-12-27T19:48:05Z round=2 blocked=45 rev=1 by=independent	spec ask for approval
 2026-12-27T20:01:06Z	-	spec	approve	spec.md	ok	Elevated hook boundary, user approved reviewed specification and requested planning	text=d7e8ef478622f6942734ca53c0b00ee62a93451cbbc9ec20484f3679bd30c94e	decompose write the plan
+2026-12-27T20:01:26Z	-	spec	bind	feat/issue-123-subissues-intent	ok	bound feat/issue-123-subissues-intent to this flow	none	decompose write the plan
+2026-12-27T20:09:00Z	-	decompose	create	plan.md	ok	Plan workspace discovery and stamp coverage	plan.md	decompose challenge the plan
+2026-12-27T20:09:00Z	-	decompose	review	plan	failed	Coverage plan: 0 critical, 5 important, 2 minor, 1 informational	kind=plan dispatched=2026-12-27T20:05:00Z round=1 blocked=130 rev=1 by=independent	decompose challenge the plan
+2026-12-27T20:09:00Z	-	decompose	challenge	plan.md	ok	Separate three lanes, isolate hook qualification and reconcile final evidence	plan.md	decompose ask for approval
+2026-12-27T20:09:11Z	-	decompose	note	coverage	ok	rev=1 round=1 text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791 Checked proof command, paid prerequisites, revision capture, prototype fixture and runner ownership. All five criteria covered.	plan.md#provenance	decompose ask for approval
+2026-12-27T20:09:12Z	-	decompose	pause	plan.md	pending	Awaiting user approval of the reviewed plan	none	decompose ask for approval
+2026-12-27T20:10:59Z	-	decompose	approve	plan.md	ok	Elevated Deep tasks and live hook boundary. User approved corrected plan and requested execute.	text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791	execute run the plan
+2026-12-27T20:12:08Z	-	spec	approve	spec.md	ok	User approved the provenance header repair, independent review unchanged	text=f80add4175d8059dff8351465933d0725dad4ee149f0d9147a8b5b11770a9946	decompose confirm plan
+2026-12-27T20:12:11Z	-	decompose	approve	plan.md	ok	User reaffirmed unchanged elevated plan after spec header repair and requested S1 to S3 launch	text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791	execute run the plan
+2026-12-27T20:12:23Z	-	execute	enter	run	ok	Auto mode for approved issue 123 plan and user requested lane launch	mode=auto branch=feat/issue-123-subissues-intent	execute prepare S1 S2 S3
+2026-12-27T20:12:23Z	-	execute	pause	run	pending	Home slices depend on lane merges	plan.md	execute resume after lane integration
