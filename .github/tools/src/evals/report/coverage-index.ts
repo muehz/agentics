@@ -486,10 +486,27 @@ async function observedGrade(
   return cardGrades(raw, identity)?.get(identity.assertionId);
 }
 
+function matchesEvidence(
+  actual: unknown,
+  expected: Obligation,
+): actual is EvidenceIdentity {
+  return (
+    hasIdentity(actual) &&
+    actual.ref === expected.ref &&
+    actual.criterion === expected.criterion &&
+    actual.sourceRevision === expected.sourceRevision &&
+    actual.check === expected.check &&
+    actual.kind === expected.kind &&
+    actual.supersedes === expected.supersedes &&
+    isDeepStrictEqual(actual.case, expected.case)
+  );
+}
+
 async function checkEvidence(
   root: Root,
   campaign: Campaign,
   expected: Obligation,
+  node?: Conclusion,
 ): Promise<CheckResult> {
   const { criterion, ref, sourceRevision, check } = expected;
   const result: CheckResult = {
@@ -499,6 +516,21 @@ async function checkEvidence(
     disposition: "missing",
   };
   if (!/^[0-9a-f]{40}$/.test(sourceRevision)) return result;
+  if (node)
+    for (const prior of node.history) {
+      const link = campaign.evidence?.find((entry) => entry.ref === prior.ref);
+      const pin = sha256(prior.retainedDigest)
+        ? prior.retainedDigest
+        : undefined;
+      if (
+        !link ||
+        (prior.supersedes !== undefined && !pin) ||
+        !matchesEvidence(await retained(root, link.path, pin), prior)
+      ) {
+        node.blocked = true;
+        break;
+      }
+    }
   const item = expected.case;
   if (item && !completeCase(item)) return result;
   const references = item
@@ -522,16 +554,20 @@ async function checkEvidence(
   const outcomes = new Set<string>();
   for (const link of links) {
     const actual = await retained(root, link.path, pin);
-    if (
-      !hasIdentity(actual) ||
-      actual.ref !== ref ||
-      actual.criterion !== criterion ||
-      actual.sourceRevision !== sourceRevision ||
-      actual.check !== check ||
-      actual.kind !== expected.kind ||
-      !isDeepStrictEqual(actual.case, item)
-    )
-      continue;
+    if (!matchesEvidence(actual, expected)) continue;
+    // Bind the recheck to independently pinned bytes. A submitted list of
+    // replacement refs alone is not evidence that a check was repeated.
+    if (node && (node.history.length || actual.rechecks !== undefined)) {
+      const refs = actual.rechecks === undefined ? [] : actual.rechecks;
+      if (
+        !pin ||
+        !Array.isArray(refs) ||
+        !refs.every(reference) ||
+        new Set(refs).size !== refs.length
+      )
+        node.blocked = true;
+      else node.rechecks = new Set(refs);
+    }
     const outcome = item
       ? await observedGrade(root, references, actual, expected, item)
       : observedCheck(actual);
@@ -641,7 +677,12 @@ function bindings(row: Obligation, item: RecordData, outcome?: string) {
  * Capture each origin from run records before collecting submissions. It
  * records sourceRevision, full case identity (including the card digest),
  * receipt and prerequisite. Never derive the pin from submitted files.
- * Individual checks may refer to historical source revisions.
+ * Individual checks may refer to historical source revisions. Linked rows
+ * use campaign-wide refs. In the frozen inventory, dependsOn lists direct
+ * refs and supersedes identifies the immediately preceding row. Repeat
+ * supersedes in the retained replacement and submit the pair in corrections.
+ * Pin replacement and recheck bytes with retainedDigest. A retained recheck
+ * lists the current refs of all corrected ancestors in rechecks.
  */
 export interface FrozenInventory {
   readonly targetRevision: string;
@@ -870,11 +911,168 @@ function verification(rows: PublicRow[]) {
   };
 }
 
+interface Conclusion {
+  ref: string;
+  history: Obligation[];
+  parents: Set<Conclusion>;
+  children: Set<Conclusion>;
+  rechecks?: Set<string>;
+  blocked: boolean;
+  result?: CheckResult;
+}
+
+// Only linked refs must be unique across criteria. Legacy criteria can
+// independently cite the same local ref.
+function correctionGraph(campaign: Campaign, inventory: unknown[] | undefined) {
+  const rows = new Map<string, Obligation | null>();
+  const links = new Map<string, string | null>();
+  const dependencies = new Map<string, string[]>();
+  const successor = new Map<string, string>();
+  const submitted = new Set<string>();
+  const involved = new Set<string>();
+  function connect(original: string, replacement: string) {
+    if (successor.has(original)) throw new CampaignInputError();
+    successor.set(original, replacement);
+    involved.add(original);
+    involved.add(replacement);
+  }
+  for (const { original, replacement } of campaign.corrections) {
+    connect(original, replacement);
+    submitted.add(original);
+  }
+  for (const { ref, criterion } of campaign.evidence ?? [])
+    links.set(ref, links.has(ref) ? null : criterion);
+  for (const row of inventory ?? []) {
+    if (!record(row) || !reference(row.ref)) continue;
+    const { ref, supersedes, dependsOn } = row;
+    rows.set(ref, rows.has(ref) || !obligation(row) ? null : row);
+    // A submitted marker cannot erase independently recorded history.
+    if (supersedes !== undefined) {
+      if (!reference(supersedes)) throw new CampaignInputError();
+      if (successor.get(supersedes) !== ref) connect(supersedes, ref);
+    }
+    if (dependsOn === undefined) continue;
+    if (
+      !Array.isArray(dependsOn) ||
+      !dependsOn.every(reference) ||
+      new Set(dependsOn).size !== dependsOn.length
+    )
+      throw new CampaignInputError();
+    if (dependsOn.length) involved.add(ref);
+    for (const parent of dependsOn) involved.add(parent);
+    dependencies.set(ref, dependsOn);
+  }
+  for (const ref of involved) {
+    const row = rows.get(ref);
+    const link = links.get(ref);
+    if (
+      row === null ||
+      link === null ||
+      (row && link && row.criterion !== link)
+    )
+      throw new CampaignInputError();
+  }
+
+  // Collapse each history into one obligation before checking duplicates.
+  // All historical refs resolve to its tip, including dependencies recorded
+  // before a later correction. A cycle has no starting point.
+  const replacements = new Set(successor.values());
+  if (replacements.size !== successor.size) throw new CampaignInputError();
+  const aliases = new Map<string, Conclusion>();
+  const superseded = new Set<string>();
+  for (const start of involved) {
+    if (replacements.has(start)) continue;
+    const node: Conclusion = {
+      ref: start,
+      history: [],
+      parents: new Set(),
+      children: new Set(),
+      blocked: false,
+    };
+    aliases.set(start, node);
+    for (let next = successor.get(node.ref); next; next = successor.get(next)) {
+      aliases.set(next, node);
+      const prior = rows.get(node.ref);
+      const replacement = rows.get(next);
+      if (!inventory) continue;
+      if (!prior) throw new CampaignInputError();
+      if (!replacement) {
+        node.blocked = true;
+        if (successor.has(next)) throw new CampaignInputError();
+        break;
+      }
+      if (
+        replacement.supersedes !== prior.ref ||
+        replacement.criterion !== prior.criterion ||
+        replacement.check !== prior.check ||
+        replacement.kind !== prior.kind ||
+        !!replacement.case !== !!prior.case
+      )
+        throw new CampaignInputError();
+      if (!submitted.has(prior.ref)) node.blocked = true;
+      superseded.add(prior.ref);
+      node.history.push(prior);
+      node.ref = next;
+    }
+  }
+  if (aliases.size !== involved.size) throw new CampaignInputError();
+  const active = (inventory ?? []).filter(
+    (row) => !obligation(row) || !superseded.has(row.ref),
+  );
+  return { order: dependencyOrder(aliases, dependencies), active };
+}
+
+function dependencyOrder(
+  aliases: Map<string, Conclusion>,
+  dependencies: Map<string, string[]>,
+) {
+  // Inherit dependencies across corrections. Resolve parents first, even
+  // when the inventory or correction pairs arrive in reverse order.
+  for (const [ref, node] of aliases) {
+    for (const dep of dependencies.get(ref) ?? []) {
+      const parent = aliases.get(dep)!;
+      node.parents.add(parent);
+      parent.children.add(node);
+    }
+  }
+  const order = new Map<string, Conclusion>();
+  const remaining = new Map<Conclusion, number>();
+  for (const node of aliases.values()) {
+    remaining.set(node, node.parents.size);
+    if (!node.parents.size) order.set(node.ref, node);
+  }
+  for (const node of order.values()) {
+    for (const child of node.children) {
+      const left = remaining.get(child)! - 1;
+      remaining.set(child, left);
+      if (!left) order.set(child.ref, child);
+    }
+  }
+  if (order.size !== remaining.size) throw new CampaignInputError();
+  return order;
+}
+
+// Verified parents have already proven their exact recheck sets. Reuse
+// those sets instead of materializing every transitive path in advance.
+function dependenciesMet(node: Conclusion) {
+  const required = new Set<string>();
+  for (const parent of node.parents) {
+    if (parent.result?.disposition !== "verified") return false;
+    if (parent.history.length) required.add(parent.ref);
+    for (const ref of parent.rechecks ?? []) required.add(ref);
+  }
+  return (
+    required.size === (node.rechecks?.size ?? 0) &&
+    [...required].every((ref) => node.rechecks?.has(ref))
+  );
+}
+
 async function coverageFor(
   root: Root,
   campaign: Campaign,
   inventory: unknown[],
   listed: ReadonlyMap<string, CardGrades | null>,
+  order: Map<string, Conclusion>,
 ) {
   // Resolve all observations before deciding any criterion. A later archive
   // can invalidate an earlier match, in either inventory order.
@@ -904,7 +1102,9 @@ async function coverageFor(
       checks.push(null);
       continue;
     }
-    const result = await checkEvidence(root, campaign, row);
+    const node = order.get(row.ref);
+    const result = await checkEvidence(root, campaign, row, node);
+    if (node) node.result = result;
     const keys: string[] = [];
     checks.push({ row, result, keys });
     if (row.case) {
@@ -919,10 +1119,9 @@ async function coverageFor(
   }
   for (const id of campaign.criteria) if (!groups.has(id)) groups.set(id, []);
   const results: CriterionResult[] = [];
-  for (const [criterion, rows] of groups) {
+  for (const rows of groups.values()) {
     const refs = new Map<string, CheckResult>();
     const joins = new Map<string, CheckResult>();
-    const evidence: CheckResult[] = [];
     if (!rows.length) publicRows.push(absent);
     for (const check of rows) {
       if (!check) continue;
@@ -953,11 +1152,29 @@ async function coverageFor(
       }
       refs.set(row.ref, result);
       joins.set(key, result);
-      evidence.push(result);
     }
-    // A later duplicate can invalidate an earlier check in this group.
-    for (const check of rows)
-      if (check) publicRows.push(project(check.row, check.result));
+  }
+  // Join conflicts and contrary observations must be settled before a
+  // dependent can rely on any parent. Never downgrade a contradiction.
+  for (const node of order.values()) {
+    const result = node.result;
+    node.blocked ||= !dependenciesMet(node);
+    if (result?.disposition === "verified" && node.blocked)
+      result.disposition = "missing";
+  }
+  for (const [criterion, rows] of groups) {
+    const evidence: CheckResult[] = [];
+    for (const check of rows) {
+      if (!check) continue;
+      // Keep the private disposition, but never publish or count an old
+      // verdict while its correction or a required recheck is unresolved.
+      const { ref, sourceRevision, check: name, disposition } = check.result;
+      const result = order.get(ref)?.blocked
+        ? { ref, sourceRevision, check: name, disposition }
+        : check.result;
+      evidence.push(result);
+      publicRows.push(project(check.row, result));
+    }
     results.push({
       criterion,
       evidence,
@@ -1004,7 +1221,10 @@ export async function auditCampaign(
       sha256(frozen.digest)
         ? await retained(root, "inventory.json", frozen.digest)
         : undefined;
-    const inventory: unknown[] = Array.isArray(expected) ? expected : [];
+    const { active: inventory, order } = correctionGraph(
+      campaign,
+      Array.isArray(expected) ? expected : undefined,
+    );
     const { controls, unavailable, listed } = await campaignCards(
       root,
       campaign.runs,
@@ -1031,6 +1251,7 @@ export async function auditCampaign(
       campaign,
       inventory,
       listed,
+      order,
     );
     const text = [
       `0/${pinnedSkills.length} skills verified`,

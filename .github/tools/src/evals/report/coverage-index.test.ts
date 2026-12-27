@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
 import { testScorecard } from "../results/testing.ts";
-import { auditCampaign } from "./coverage-index.ts";
+import { auditCampaign, CampaignInputError } from "./coverage-index.ts";
 
 const skills =
   "challenge decompose deepen diagnose docs execute explain forge gate gh git handoff hillclimb intent ops principles prototype recall review routing scaffold spec tdd threat-model triage zealot".split(
@@ -307,6 +313,470 @@ const publication = {
   scorecardDigest: identity.scorecardDigest,
 };
 const reviewed = { ...expected, publication };
+
+function correctionFixture(t: TestContext) {
+  const fixtureData = fixture(t);
+  const { write, freeze } = fixtureData;
+  function conclusion(ref: string, dependsOn: string[]) {
+    const fields = { ...testCheck, criterion: "#193/" + ref, ref, check: ref };
+    const row = { ...fields, publication: fields, dependsOn };
+    const evidence = { ...fields, observation: { test: ref, exitCode: 0 } };
+    const entry = { criterion: fields.criterion, ref, path: ref + ".json" };
+    write(entry.path, evidence);
+    return { row, evidence, entry };
+  }
+  const direct = conclusion("direct", [expected.ref]);
+  const indirect = conclusion("indirect", [direct.row.ref]);
+  const unrelated = conclusion("unrelated", []);
+  const rows = [reviewed, direct.row, indirect.row, unrelated.row];
+  const correction = { original: expected.ref, replacement: "private-next" };
+  const manifest = {
+    ...campaign,
+    criteria: rows.map((row) => row.criterion),
+    corrections: [correction],
+    evidence: [link, direct.entry, indirect.entry, unrelated.entry],
+  };
+  freeze(rows);
+  write("campaign.json", manifest);
+  return {
+    ...fixtureData,
+    rows,
+    manifest,
+    direct,
+    indirect,
+    unrelated,
+    correction,
+  };
+}
+
+test("an unresolved correction suspends the grade and all dependent conclusions only", async (t) => {
+  const { root, audit } = correctionFixture(t);
+  const result = await audit();
+  assert.ok(result);
+  assert.deepEqual(
+    result.coverage.map((row) => row.disposition),
+    ["missing", "missing", "missing", "verified"],
+  );
+  assert.deepEqual(
+    result.coverage.map((row) => row.evidence[0]?.disposition),
+    ["missing", "missing", "missing", "verified"],
+  );
+  assert.match(
+    result.text,
+    /1 verified check, 0 genuine skill failures, 3 evidence gaps/,
+  );
+  assert.match(result.text, /#193\/unrelated .* verified /);
+  assert.doesNotMatch(
+    result.text,
+    /private-next|F-1|skill-failure|first|proof.json/,
+  );
+  assert.equal(
+    readFileSync(join(root, link.path), "utf8"),
+    JSON.stringify(proof),
+  );
+  assert.deepEqual(result.coverage[0]?.evidence, [
+    {
+      ref: expected.ref,
+      sourceRevision: revision,
+      check: expected.check,
+      disposition: "missing",
+    },
+  ]);
+});
+
+test("correction and dependency graphs reject ambiguous identities, missing originals and cycles safely", async (t) => {
+  const { write, freeze, audit, rows, manifest, direct, indirect, correction } =
+    correctionFixture(t);
+  const { original, replacement } = correction;
+  const cases = [
+    {
+      corrections: [{ original, replacement: original }],
+      inventory: [reviewed],
+    },
+    {
+      corrections: [
+        correction,
+        { original: replacement, replacement: original },
+      ],
+    },
+    { corrections: [{ original: "private-missing", replacement }] },
+    { corrections: [correction, correction] },
+    { corrections: [correction, { original, replacement: "fork" }] },
+    { corrections: [correction, { original: direct.row.ref, replacement }] },
+    { corrections: [{ original, replacement: direct.row.ref }] },
+    { inventory: [reviewed, { ...reviewed, ref: replacement }] },
+    {
+      inventory: [
+        reviewed,
+        {
+          ...reviewed,
+          ref: replacement,
+          supersedes: original,
+          criterion: "#193/other",
+        },
+      ],
+    },
+    {
+      inventory: [
+        reviewed,
+        { ...reviewed, ref: replacement, supersedes: original, check: "other" },
+      ],
+    },
+    { evidence: [...manifest.evidence, link] },
+    { inventory: [...rows, { ...reviewed, criterion: "#193/other" }] },
+    {
+      inventory: [
+        reviewed,
+        { ...direct.row, dependsOn: [indirect.row.ref] },
+        indirect.row,
+      ],
+    },
+    {
+      inventory: [reviewed, { ...direct.row, dependsOn: "private-malformed" }],
+    },
+    {
+      inventory: [reviewed, { ...direct.row, dependsOn: [original, original] }],
+    },
+    { inventory: [] },
+  ];
+  for (const { inventory, ...change } of cases) {
+    freeze(inventory ?? rows);
+    write("campaign.json", { ...manifest, ...change });
+    await assert.rejects(
+      audit(),
+      (error: unknown) =>
+        error instanceof CampaignInputError &&
+        error.message === "malformed campaign.json",
+      JSON.stringify({ inventory, ...change }),
+    );
+  }
+});
+
+function correctedCampaign(t: TestContext) {
+  const setup = correctionFixture(t);
+  const { write, freeze, manifest, direct, indirect, unrelated, correction } =
+    setup;
+  const last = { original: correction.replacement, replacement: "current" };
+  function replace({ original, replacement }: typeof correction) {
+    const entry = { ...link, ref: replacement, path: replacement + ".json" };
+    const evidence = { ...proof, ref: replacement, supersedes: original };
+    write(entry.path, evidence);
+    const row = {
+      ...reviewed,
+      ref: replacement,
+      supersedes: original,
+      retainedDigest: hash(evidence),
+      publication: { ...publication, ref: replacement },
+    };
+    return { entry, evidence, row };
+  }
+  const middle = replace(correction);
+  const current = replace(last);
+  const marker = {
+    ...manifest,
+    corrections: [correction, last],
+    evidence: [...manifest.evidence, middle.entry, current.entry],
+  };
+  write("campaign.json", marker);
+  function recheck(check: typeof direct, rechecks: string[]) {
+    const evidence = { ...check.evidence, rechecks };
+    write(check.entry.path, evidence);
+    return { ...check.row, retainedDigest: hash(evidence) };
+  }
+  const inventory = [reviewed, middle.row, current.row, unrelated.row];
+  freeze([...inventory, direct.row, indirect.row]);
+  return { ...setup, middle, current, marker, inventory, recheck };
+}
+
+test("rechecks must name the current replacement throughout a chain, in either input order", async (t) => {
+  const {
+    write,
+    freeze,
+    audit,
+    marker,
+    inventory,
+    recheck,
+    direct,
+    indirect,
+    middle,
+    current,
+  } = correctedCampaign(t);
+  for (const [directRefs, indirectRefs, statuses, count] of [
+    [[], [], ["missing", "missing"], 2],
+    [[middle.row.ref], [current.row.ref], ["missing", "missing"], 2],
+    [
+      [current.row.ref, current.row.ref],
+      [current.row.ref],
+      ["missing", "missing"],
+      2,
+    ],
+    [
+      [current.row.ref],
+      [current.row.ref, middle.row.ref],
+      ["verified", "missing"],
+      3,
+    ],
+    [[current.row.ref], [middle.row.ref], ["verified", "missing"], 3],
+    [[current.row.ref], [current.row.ref], ["verified", "verified"], 4],
+  ] as const) {
+    const rows = [
+      ...inventory,
+      recheck(direct, [...directRefs]),
+      recheck(indirect, [...indirectRefs]),
+    ];
+    let markdown;
+    for (const reverse of [false, true]) {
+      freeze(reverse ? [...rows].reverse() : rows);
+      write(
+        "campaign.json",
+        reverse
+          ? {
+              ...marker,
+              corrections: [...marker.corrections].reverse(),
+              evidence: [...marker.evidence].reverse(),
+            }
+          : marker,
+      );
+      const result = await audit();
+      assert.ok(result);
+      const byRef = new Map(
+        result.coverage.flatMap((row) =>
+          row.evidence.map((check) => [check.ref, check.disposition] as const),
+        ),
+      );
+      assert.deepEqual(
+        byRef,
+        new Map([
+          ["current", "verified"],
+          ["unrelated", "verified"],
+          ["direct", statuses[0]],
+          ["indirect", statuses[1]],
+        ]),
+      );
+      assert.ok(
+        result.text.includes(
+          count +
+            " verified checks, 1 genuine skill failure, " +
+            (4 - count) +
+            " evidence gap",
+        ),
+      );
+      assert.doesNotMatch(
+        result.text,
+        /private-next|first|supersedes|rechecks/,
+      );
+      markdown ??= result.text;
+      assert.equal(result.text, markdown);
+    }
+  }
+});
+
+test("a replacement and its rechecks need independent pins, retained links and real observations", async (t) => {
+  const {
+    write,
+    freeze,
+    audit,
+    marker,
+    unrelated,
+    recheck,
+    direct,
+    indirect,
+    current,
+    middle,
+  } = correctedCampaign(t);
+  const directCheck = recheck(direct, [current.row.ref]);
+  const indirectCheck = recheck(indirect, [current.row.ref]);
+  const base = [reviewed, middle.row, unrelated.row, indirectCheck];
+  const unlinked = { ...current.evidence, supersedes: undefined };
+  const unobserved = {
+    ...direct.evidence,
+    rechecks: [current.row.ref],
+    observation: undefined,
+  };
+  for (const mutation of [
+    { marker: { ...marker, corrections: [] } },
+    {
+      marker: {
+        ...marker,
+        evidence: marker.evidence.filter((entry) => entry.ref !== expected.ref),
+      },
+    },
+    { current: { ...current.row, retainedDigest: undefined } },
+    {
+      current: { ...current.row, retainedDigest: hash(unlinked) },
+      proof: unlinked,
+    },
+    { current: { ...current.row, origin: undefined } },
+    { direct: { ...directCheck, retainedDigest: undefined } },
+    {
+      direct: { ...directCheck, retainedDigest: hash(unobserved) },
+      evidence: unobserved,
+    },
+    { evidence: direct.evidence },
+  ]) {
+    write("campaign.json", mutation.marker ?? marker);
+    write(current.entry.path, mutation.proof ?? current.evidence);
+    write(
+      direct.entry.path,
+      mutation.evidence ?? { ...direct.evidence, rechecks: [current.row.ref] },
+    );
+    freeze([
+      ...base,
+      mutation.current ?? current.row,
+      mutation.direct ?? directCheck,
+    ]);
+    const result = await audit();
+    assert.ok(result);
+    const replacementVerified = mutation.direct || mutation.evidence;
+    assert.deepEqual(
+      result.coverage
+        .filter((row) => row.disposition === "verified")
+        .map((row) => row.criterion)
+        .sort(),
+      replacementVerified
+        ? ["#193/unrelated", criterion].sort()
+        : ["#193/unrelated"],
+    );
+    assert.ok(
+      result.text.includes(
+        replacementVerified
+          ? "1 genuine skill failure"
+          : "0 genuine skill failures",
+      ),
+    );
+    assert.doesNotMatch(result.text, /private-next|first|supersedes|rechecks/);
+  }
+});
+
+test("a correction chain without a trusted inventory remains a private evidence gap", async (t) => {
+  const { root } = correctedCampaign(t);
+  const result = await auditCampaign(root, {
+    targetRevision: revision,
+    digest: "0".repeat(64),
+  });
+  assert.ok(result);
+  assert.equal(result.code, 1);
+  assert.deepEqual(
+    result.coverage.map((row) => row.disposition),
+    Array(4).fill("missing"),
+  );
+  assert.match(
+    result.text,
+    /0 verified checks, 0 genuine skill failures, 4 evidence gaps/,
+  );
+  assert.doesNotMatch(result.text, /private-next|first|current|#193\/direct/);
+});
+
+test("a contrary replacement blocks rechecks and keeps the observed contradiction", async (t) => {
+  const {
+    write,
+    freeze,
+    audit,
+    recheck,
+    direct,
+    indirect,
+    current,
+    middle,
+    unrelated,
+  } = correctedCampaign(t);
+  const contrary = { ...current.row, outcome: "pass" };
+  freeze([
+    reviewed,
+    middle.row,
+    contrary,
+    unrelated.row,
+    recheck(direct, ["current"]),
+    recheck(indirect, ["current"]),
+  ]);
+  const result = await audit();
+  assert.ok(result);
+  assert.deepEqual(
+    result.coverage.map((row) => row.disposition),
+    ["contradicted", "verified", "missing", "missing"],
+  );
+  assert.match(
+    result.text,
+    /1 verified check, 0 genuine skill failures, 3 evidence gaps/,
+  );
+  assert.match(result.text, /current .* contradicted \| mismatch/);
+  write(current.entry.path, proof);
+  const missing = await audit();
+  assert.equal(missing?.coverage[0]?.disposition, "missing");
+});
+
+test("an unresolved correction keeps contrary evidence private without losing precedence", async (t) => {
+  const { freeze, audit, direct, indirect, unrelated } = correctionFixture(t);
+  freeze([
+    { ...reviewed, outcome: "pass" },
+    direct.row,
+    indirect.row,
+    unrelated.row,
+  ]);
+  const result = await audit();
+  assert.ok(result);
+  assert.equal(result.coverage[0]?.disposition, "contradicted");
+  assert.match(
+    result.text,
+    /1 verified check, 0 genuine skill failures, 3 evidence gaps/,
+  );
+  assert.doesNotMatch(result.text, /F-1|skill-failure|first/);
+});
+
+test("a replacement pass retires the failure even when a dependent lacks a recheck", async (t) => {
+  const {
+    write,
+    freeze,
+    audit,
+    bind,
+    current,
+    middle,
+    marker,
+    direct,
+    indirect,
+    unrelated,
+  } = correctedCampaign(t);
+  const passed = {
+    ...card,
+    assertions: card.assertions.map((item) => ({ ...item, passed: true })),
+  };
+  const fields = { attempt: "attempt-2", scorecardDigest: hash(passed) };
+  const item = { ...identity, ...fields, scorecard: "new.scorecard.json" };
+  const verdict = { outcome: "pass", classification: "skill-pass" };
+  const evidence = { ...current.evidence, case: item, ...verdict };
+  write(item.scorecard, passed);
+  write(current.entry.path, evidence);
+  write("campaign.json", {
+    ...marker,
+    runs: [...campaign.runs, item.scorecard],
+  });
+  const row = {
+    ...current.row,
+    case: item,
+    ...verdict,
+    origin: bind(item),
+    retainedDigest: hash(evidence),
+    publication: { ...current.row.publication, ...fields, ...verdict },
+  };
+  freeze([reviewed, middle.row, row, unrelated.row, direct.row, indirect.row]);
+  const result = await audit();
+  assert.ok(result);
+  assert.deepEqual(
+    result.coverage[0]?.evidence.map((check) => [
+      check.ref,
+      check.disposition,
+      check.outcome,
+    ]),
+    [["current", "verified", "pass"]],
+  );
+  assert.match(
+    result.text,
+    /2 verified checks, 0 genuine skill failures, 2 evidence gaps/,
+  );
+  assert.doesNotMatch(
+    result.text,
+    /first|private-next|attempt-1|skill-failure/,
+  );
+});
 
 test("two reviewed criteria can verify one failed grade without counting it twice", async (t) => {
   const { write, freeze, audit, bind } = fixture(t);
