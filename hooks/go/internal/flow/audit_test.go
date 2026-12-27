@@ -544,6 +544,37 @@ func testSmallFixMembership(t *testing.T) {
 	}
 }
 
+// Only a branch substring that could change attribution warrants a notice.
+func TestAuditSmallFixBranchNotices(t *testing.T) {
+	t.Parallel()
+	repo, base := smallFixRepo(t, "fix/a")
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	stamp := nowStamp()
+	appendUnassigned(t, repo,
+		row(stamp, "execute", "note", "coverage", "ok", "notes", "tested branch=fix/a", "execute go"),
+		row(stamp, "execute", "enter", "run", "ok", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "ambiguous", "oldbranch=fix/a", "execute go"),
+		row(stamp, "execute", "verify", "task-1", "ok", "old match", "oldbranch=fix/a", "execute go"),
+		row(stamp, "execute", "verify", "task-2", "ok", "unrelated", "oldbranch=fix/b", "execute go"),
+		row(stamp, "execute", "verify", "task-3", "ok", "old veto", "commit="+tip+" oldbranch=fix/b", "execute go"))
+	res := runFlow(t, repo, nil, "audit", "--base", base)
+	mustExit(t, res, 0, "audit branch notices")
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stderr, "\n"), "\n"), []string{
+		"flow: row 5: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 6: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 8: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 4: excluded (foreign branch)",
+		"flow: row 5: excluded (no independent match)",
+	})
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n"), []string{
+		"unaccounted: " + tip[:12] + " change",
+		"invalid: " + stamp + " s1 verify task-3: key oldbranch belongs to no task form",
+		smallFixNote,
+		"audit: 2 findings",
+	})
+}
+
 // Two branches share the unassigned file, so each audit reads only its own
 // branch's record, and a commit row flow log writes accounts for a hand
 // commit.
