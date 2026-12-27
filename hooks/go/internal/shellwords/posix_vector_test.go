@@ -30,8 +30,8 @@ func TestPOSIXLiteralVectors(t *testing.T) {
 	// from the very first launch, including any interpreter probes.
 	ambient := fileOracle{dir: t.TempDir()}
 	t.Chdir(ambient.dir)
-	profile := ambient.write(t, ".profile", "printf 'ambient profile ran'; exit 91\n")
-	ambient.write(t, "recorder.sh", "printf 'ambient cwd ran'; exit 92\n")
+	profile := ambient.write(t, ".profile", `: > "${BASH_ENV:-$ENV}.ran"`+"\n")
+	ambient.write(t, "recorder.sh", ": > ./recorder.sh.ran\n"+posixRecorder)
 	t.Setenv("BASH_ENV", filepath.ToSlash(profile))
 	t.Setenv("ENV", filepath.ToSlash(profile))
 	t.Setenv("HOME", ambient.dir)
@@ -39,14 +39,34 @@ func TestPOSIXLiteralVectors(t *testing.T) {
 
 	for _, name := range []string{"sh", "bash"} {
 		t.Run(name, func(t *testing.T) {
-			checkPOSIXLiterals(t, name)
+			checkPOSIXLiterals(t, name, ambient)
 		})
 	}
 }
 
-func checkPOSIXLiterals(t *testing.T, name string) {
+func checkPOSIXAmbient(ambient fileOracle) error {
+	// A probe may discard its output. The markers survive until inspected.
+	for _, sentinel := range []struct{ file, message string }{
+		{".profile.ran", "ambient profile ran"},
+		{"recorder.sh.ran", "ambient cwd ran"},
+	} {
+		_, err := os.Stat(filepath.Join(ambient.dir, sentinel.file))
+		if err == nil {
+			return fmt.Errorf("%s", sentinel.message)
+		}
+		if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkPOSIXLiterals(t *testing.T, name string, ambient fileOracle) {
 	// Discovery must not run a candidate in the test process's environment.
 	path, err := oracleInterpreterPath(name, filepath.SplitList(os.Getenv("PATH")))
+	if leak := checkPOSIXAmbient(ambient); leak != nil {
+		t.Fatal(leak)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +86,57 @@ func checkPOSIXLiterals(t *testing.T, name string) {
 	if name == "bash" {
 		args = []string{"--noprofile", "--norc", "-s"}
 	}
+	record := func(t *testing.T, dir, source string, exposeProfile bool) ([][]string, error) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, path, args...)
+		cmd.Dir = dir
+		cmd.Env = []string{
+			"PATH=" + bin, "HOME=" + home, "USERPROFILE=" + home,
+			"XDG_CONFIG_HOME=" + config, "LC_ALL=C",
+		}
+		script := "set -e\n. ./recorder.sh\n" + source + "\n"
+		if exposeProfile {
+			profile := filepath.ToSlash(filepath.Join(ambient.dir, ".profile"))
+			if name == "bash" {
+				cmd.Env = append(cmd.Env, "BASH_ENV="+profile)
+			} else {
+				// Noninteractive sh ignores ENV, so source the synthetic profile explicitly.
+				cmd.Env = append(cmd.Env, "ENV="+profile)
+				script = ". \"$ENV\"\n" + script
+			}
+		}
+		cmd.Stdin = strings.NewReader(script)
+		cmd.WaitDelay = time.Second
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s recorder failed: %v", name, err)
+		}
+		recorded, version, err := decodePOSIXVectors(string(out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "bash" && version == "" {
+			t.Fatal("bash recorder did not report BASH_VERSION")
+		}
+		t.Logf("%s (%s), BASH_VERSION=%q, calls=%d", name, path, version, len(recorded))
+		return recorded, checkPOSIXAmbient(ambient)
+	}
+	for _, control := range []struct{ id, dir, marker, want string }{
+		{"profile", work.dir, ".profile.ran", "ambient profile ran"},
+		{"cwd", ambient.dir, "recorder.sh.ran", "ambient cwd ran"},
+	} {
+		t.Run(control.id, func(t *testing.T) {
+			_, err := record(t, control.dir, "agx_record first '' last", control.id == "profile")
+			if err == nil || err.Error() != control.want {
+				t.Errorf("exposed %s: got %v, want %s", control.id, err, control.want)
+			}
+			if err := os.Remove(filepath.Join(ambient.dir, control.marker)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 	// Only these reviewed literal calls enter the shell. Noninteractive
 	// sh skips login profiles and receives neither ENV nor BASH_ENV.
 	for _, fixture := range []struct{ id, source string }{
@@ -77,33 +148,10 @@ func checkPOSIXLiterals(t *testing.T, name string) {
 		{"order", "agx_next same; agx_record same; agx_next 'line\nbreak'"},
 	} {
 		t.Run(fixture.id, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, path, args...)
-			cmd.Dir = work.dir
-			cmd.Env = []string{
-				"PATH=" + bin, "HOME=" + home, "USERPROFILE=" + home,
-				"XDG_CONFIG_HOME=" + config, "LC_ALL=C",
-			}
-			cmd.Stdin = strings.NewReader("set -e\n. ./recorder.sh\n" + fixture.source + "\n")
-			cmd.WaitDelay = time.Second
-			out, err := cmd.CombinedOutput()
-			for _, sentinel := range []string{"ambient profile ran", "ambient cwd ran"} {
-				if strings.Contains(string(out), sentinel) {
-					t.Fatal(sentinel)
-				}
-			}
-			if err != nil {
-				t.Fatalf("%s recorder failed: %v", name, err)
-			}
-			recorded, version, err := decodePOSIXVectors(string(out))
+			recorded, err := record(t, work.dir, fixture.source, false)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name == "bash" && version == "" {
-				t.Fatal("bash recorder did not report BASH_VERSION")
-			}
-			t.Logf("%s (%s), BASH_VERSION=%q, calls=%d", name, path, version, len(recorded))
 			parsed := shellwords.Parse(fixture.source, shellwords.POSIX)
 			if err := comparePOSIXVectors(parsed, recorded); err != nil {
 				t.Fatal(err)
