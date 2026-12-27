@@ -4,6 +4,7 @@
  * turns. Category leads, case headings, case labels and turn numbers are
  * structure of the bank and are never part of a message.
  */
+import { quoteDiagnostic, trimSpace } from "../encoding/text.ts";
 import type { DispatchScript } from "../standin/script.ts";
 import { servedScenarioTurns } from "./served.ts";
 import { sliceBankSubScenarios } from "./structure.ts";
@@ -31,6 +32,21 @@ export interface CaseSession {
    * tools.
    */
   dispatch?: DispatchScript;
+}
+
+/** Rejects scenarios that would send only the engine's opening to the subject. */
+export function requireSubjectText(
+  scenario: string,
+  sessions: readonly CaseSession[],
+): void {
+  if (
+    sessions.every((session) =>
+      session.messages.every((message) => trimSpace(message) === ""),
+    )
+  )
+    throw new Error(
+      `_eval/bank.md: scenario ${quoteDiagnostic(scenario)} has no text to send a subject`,
+    );
 }
 
 interface MessageParts {

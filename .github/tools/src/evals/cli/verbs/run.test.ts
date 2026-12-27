@@ -1893,6 +1893,49 @@ for (const [mode, artifact = ""] of [
   });
 }
 
+for (const [path, input, present] of [
+  ["skills/issue-intake/SKILL.md", "", false],
+  ["skills/demo/SKILL.md", "", true],
+  [
+    "spec.md",
+    "%% turn\nFirst.\n%% file spec.md\n```\nx\n```\n%% independent\n%% turn\nSecond.\n",
+    false,
+  ],
+] as const) {
+  test(`standalone checks availability of ${path} in every conversation`, async () => {
+    const fixture = packetBox();
+    const declaration = input
+      ? ""
+      : `\nArtifacts:\n\n- **D-H01:** turn 1, source \`${path}\`, output \`outputs/copy.md\`\n`;
+    fixture.box.write(
+      "packet/_eval/bank.md",
+      bank.replace("Does the first thing.", `Reads \`${path}\`.`) + declaration,
+    );
+    if (input)
+      fixture.box.write(
+        "packet/_eval/subject-input.md",
+        "%% scenario happy\n%% case\n" + input,
+      );
+    const { code, got, requests } = await launchInProcess(
+      ["claude"],
+      async (req) => ({ stdout: inProcessAnswer(req) }),
+      [],
+      fixture,
+    );
+    if (present) {
+      assert.ok(requests.length > 0, got.stderrText);
+      assert.doesNotMatch(got.stderrText, /does not supply/);
+    } else {
+      assert.equal(requests.length, 0);
+      assert.equal(code, 2);
+      assert.equal(
+        got.stderrText,
+        `evals: happy: D-H01 needs ${path}, which the case does not supply\n`,
+      );
+    }
+  });
+}
+
 test("a case with no missing named read reaches the provider without a warning", async () => {
   const { got, requests } = await launchInProcess(["claude"], async (req) => ({
     stdout: inProcessAnswer(req),

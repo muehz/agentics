@@ -18,6 +18,7 @@ import { maxRawOutputBytes } from "../provider/redaction.ts";
 import { parsePromptRoles } from "../reader/coverage.ts";
 import { openRoot } from "../storage/root.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
+import { readPacketGuidance } from "./grading-input.ts";
 
 /**
  * Returns one line per file the packet at `packetDir` asks its subject to read
@@ -59,6 +60,7 @@ export async function unsuppliedReadWarnings(
         scenario,
         input,
         staged,
+        mode === "standalone" ? await readPacketGuidance(root) : undefined,
       ).map((finding) => describeUnsuppliedRead(scenario, finding));
     } finally {
       await root.close();

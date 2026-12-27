@@ -267,6 +267,54 @@ for (const source of [guidance, supplied]) {
   });
 }
 
+for (const [problem, body, expected] of [
+  ["no cases", "", /has no text to send a subject/],
+  ["empty case", "%% case\n", /has no text to send a subject/],
+  [
+    "one conversation missing a read",
+    "%% case\n%% turn\nFirst.\n%% file spec.md\n```\nx\n```\n%% independent\n%% turn\nSecond.\n",
+    /H-1 needs spec\.md/,
+  ],
+  ...["outputs", "outputs/copy.md", "OuTpUtS/other.md", "outputſ"].map(
+    (name) =>
+      [
+        "reserved " + name,
+        `%% case\n%% turn\nGo.\n%% file ${name}\n\`\`\`\nx\n\`\`\`\n`,
+        /artifact outputs must be absent/,
+      ] as const,
+  ),
+] as const) {
+  test(`negative: ${problem} stops the entire cycle`, async (t) => {
+    const sandbox = forgeCheckout(t, supplied, original);
+    if (problem === "one conversation missing a read")
+      sandbox.write(
+        forge.bank,
+        sandbox
+          .read(forge.bank)
+          .toString()
+          .replace("Copies the original.", "Reads `spec.md`.")
+          .replace(/Artifacts:[\s\S]*?## edge/, "## edge"),
+      );
+    const subject = subjectInputPath(forge.bank);
+    sandbox.write(
+      subject,
+      sandbox
+        .read(subject)
+        .toString()
+        .replace(/%% scenario happy[\s\S]*/, "%% scenario happy\n" + body),
+    );
+    const { calls, outcome } = await observeStarts(t, [], sandbox.root, [
+      "edge",
+      "happy",
+    ]);
+    assert.equal(calls.length, 0, "provider started before input rejection");
+    assert.match(
+      assertRejected(outcome, Status.PreflightRejected).message,
+      expected,
+    );
+  });
+}
+
 test("negative: an unsupplied named read stops the entire cycle", async (t) => {
   const sandbox = forgeCheckout(
     t,

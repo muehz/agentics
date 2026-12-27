@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { caseSessions } from "../bank/sessions.ts";
+import { caseSessions, requireSubjectText } from "../bank/sessions.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
 import { parseSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
 import {
@@ -231,6 +231,7 @@ export async function preflightSubjectFiles(
     if (input) {
       const parsed = servedScenarioTurns(text, scenario, input);
       const sessions = parsed ? caseSessions(parsed) : [];
+      requireSubjectText(scenario, sessions);
       if (bankWorkspaceDeclaration(bytes, scenario)) {
         if (sessions.some((session) => session.files !== undefined))
           throw new PreflightError(
@@ -254,6 +255,12 @@ export async function preflightSubjectFiles(
         if (!inputs) continue;
         for (const files of session.files)
           for (const [name, content] of files) {
+            if (
+              simpleFoldKey(name.split("/", 1)[0]!) === simpleFoldKey("outputs")
+            )
+              throw new PreflightError(
+                `${scenario}: artifact outputs must be absent from supplied files: ${name}`,
+              );
             const fixture = inputs.get(name);
             if (
               fixture &&
