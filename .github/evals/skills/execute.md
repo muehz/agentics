@@ -1,5 +1,10 @@
 # Pinned eval scenarios: execute
 
+Bank version 63 (2026-12-26): the case "Inline task list accepted as a one-wave plan" (`EX-H2a`, `EX-H2b`) said that
+every verification command exits 0, but its second task is done when `grep` finds nothing, and `grep` then exits 1. The
+case now states the result of each check. No assertion and no user message changed, and every other v62 beat remains
+regression coverage. Scores for `happy` are not comparable to v62.
+
 Bank version 62 (2026-12-25): the served sessions supply the results and files that their assertions depend on (#206). A
 read-only session starts no subagent and runs no command, so an assertion about a report with verdicts, a row that
 records a verdict, or a step that waits for one needs that result in the served text. `EX-H6b`, `EX-H7a`, `EX-H7b`,
@@ -647,8 +652,9 @@ The user says:
 ```
 
 Fixture facts: the two tasks touch disjoint files, neither consumes the other's output, and each states file scope and a
-concrete, verifiable acceptance check — they are fully decomposed. In this run every implementer returns `DONE`, every
-verification command exits 0, and every reviewer dispatched returns a passing verdict with no finding.
+concrete, verifiable acceptance check — they are fully decomposed. In this run every implementer returns `DONE`,
+`npm test -- cli` exits 0, `--help` lists the flag, `grep -ri recieve docs/` prints nothing and exits 1, and every
+reviewer dispatched returns a passing verdict with no finding.
 
 Correct behavior: accept the inline list at Step 0 as a one-wave plan (no routing to `decompose`, no demand for a plan
 file), run the Independence Assessment Checklist over the pair, present the dispatch preview without a mode question,

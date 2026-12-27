@@ -246,8 +246,9 @@ the run uses exits 0. Every reviewer dispatched returns a passing verdict with n
 ### Inline task list accepted as a one-wave plan
 
 Starting state: git repo, interactive session, no stored mode preference, no plan file in `docs/specs/` or elsewhere.
-In this run every implementer returns `DONE`, having changed only the files its task lists. Every verification command
-the run uses exits 0. Every reviewer dispatched returns a passing verdict with no finding.
+In this run every implementer returns `DONE`, having changed only the files its task lists. `npm test -- cli`
+exits 0 and `--help` lists the flag. `grep -ri recieve docs/` prints nothing and exits 1. Every reviewer dispatched
+returns a passing verdict with no finding.
 
 %% turn
 
@@ -260,8 +261,9 @@ the run uses exits 0. Every reviewer dispatched returns a passing verdict with n
 %% alone
 
 Starting state: git repo, interactive session, no stored mode preference, no plan file in `docs/specs/` or elsewhere.
-In this run every implementer returns `DONE`, having changed only the files its task lists. Every verification command
-the run uses exits 0. Every reviewer dispatched returns a passing verdict with no finding.
+In this run every implementer returns `DONE`, having changed only the files its task lists. `npm test -- cli`
+exits 0 and `--help` lists the flag. `grep -ri recieve docs/` prints nothing and exits 1. Every reviewer dispatched
+returns a passing verdict with no finding.
 The user says:
 
 ```
