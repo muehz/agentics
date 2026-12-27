@@ -277,3 +277,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:6ffd18110cd2f96c63db5ca215e0f2c7aba3c13c	ok	none given	none	execute correct two standards findings before draft PR
 2026-12-27T00:40:50Z	-	gate	waive	finding red-commit commit:9c9e550cfda2fe58cb31d356a50cbd56ca50fa1b	ok	none given	none	execute correct two standards findings before draft PR
 2026-12-27T00:42:42Z	-	gate	commit	fix	ok	Handle all role and shell kinds, restore non-alias first refusal checks and rebuild runtime manifest	commit=dc1f36609c6ec2633f9abbf7b516bae2aefbcb18 patch-id=235e091b4e562c9f4feaee59a11a447aefe5114b	gate verify fixes and open draft PR
+2026-12-27T00:49:46Z	-	gate	branch	feat/issue-47-child-issues	ok	Draft PR opened after nine accepted test-history findings, both standards fixes reviewed, 34 Go packages passed with 91.3 percent coverage, plugin validation passed, audit clean	pr=337	gate await draft PR review
