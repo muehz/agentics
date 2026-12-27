@@ -103,18 +103,11 @@ const (
 	responseUnanswered
 )
 
-// faultKind reserves zero for cells that do not supply an outcome.
-type faultKind uint8
-
-const (
-	faultDeny faultKind = iota + 1
-	faultError
-)
-
 // cell is one plan's posture for one fault.
 type cell struct {
 	response response
-	kind     faultKind
+	// kind is contract.KindError or contract.KindDeny for responseOutcome.
+	kind string
 	// message is the outcome's text. When formatted is set it is a format
 	// over the subject (%[1]s, a hook name or a step label), the value
 	// (%[2]v, a panic value or a read error) and the stack (%[3]s).
@@ -140,14 +133,10 @@ func (c cell) outcome(subject string, value any, stack []byte) hookspec.Outcome 
 	case c.formatted:
 		text = fmt.Sprintf(c.message, subject)
 	}
-	switch c.kind {
-	case faultDeny:
+	if c.kind == contract.KindDeny {
 		return contract.Deny(text)
-	case faultError:
-		return contract.Error(text)
-	default:
-		return hookspec.Outcome{}
 	}
+	return contract.Error(text)
 }
 
 // plan is the whole posture of one way of running a hook.
@@ -180,21 +169,21 @@ var legacyPlan = plan{
 	name: "legacy",
 	cells: [faultCount]cell{
 		faultDispatchRejected: {response: responseRejection},
-		faultUnreadableInput: {response: responseOutcome, kind: faultError,
+		faultUnreadableInput: {response: responseOutcome, kind: contract.KindError,
 			message: "unable to read the hook payload: %[2]v", formatted: true, showsValue: true},
 		faultMalformedPayload: {response: responseRejection},
 		faultInputDeadline:    {response: responseAbsent},
 		faultInputPanic:       {response: responseAbsent},
 		faultInvalidEvent:     {response: responseAbsent},
 		faultSelection:        {response: responseAbsent},
-		faultPipelinePanic: {response: responseOutcome, kind: faultError,
+		faultPipelinePanic: {response: responseOutcome, kind: contract.KindError,
 			message: "agx: internal error: %[2]v\n%[3]s", formatted: true, showsValue: true},
 		faultLookupMiss: {response: responseUnanswered},
-		faultHandlerPanic: {response: responseOutcome, kind: faultError,
+		faultHandlerPanic: {response: responseOutcome, kind: contract.KindError,
 			message: "agx: internal error in %[1]s hook: %[2]v\n%[3]s", formatted: true, showsValue: true, keepChatter: true},
 		// A broken core must not smuggle text into an error it did not
 		// legitimately produce, so its chatter goes with the outcome.
-		faultInvalidOutcome:        {response: responseOutcome, kind: faultError, message: invalidOutcomeDiagnostic},
+		faultInvalidOutcome:        {response: responseOutcome, kind: contract.KindError, message: invalidOutcomeDiagnostic},
 		faultGuardError:            {response: responseOwn, keepChatter: true},
 		faultCheckDeadline:         {response: responseAbsent},
 		faultCleanupUnacknowledged: {response: responseAbsent},
@@ -212,31 +201,31 @@ var legacyPlan = plan{
 var eventPlan = plan{
 	name: "event",
 	cells: [faultCount]cell{
-		faultDispatchRejected: {response: responseOutcome, kind: faultDeny, message: "agx: grouped event dispatch rejected the invocation"},
-		faultUnreadableInput:  {response: responseOutcome, kind: faultDeny, message: "agx: unable to read the bounded event payload"},
-		faultMalformedPayload: {response: responseOutcome, kind: faultDeny, message: "agx: malformed or mismatched event payload"},
-		faultInputDeadline:    {response: responseOutcome, kind: faultDeny, message: "agx: event payload receive/decode deadline exceeded"},
-		faultInputPanic:       {response: responseOutcome, kind: faultDeny, message: "agx: event input normalization panicked"},
-		faultInvalidEvent:     {response: responseOutcome, kind: faultDeny, message: "agx: normalized event fields are invalid"},
-		faultSelection:        {response: responseOutcome, kind: faultDeny, message: "agx: event selection failed"},
-		faultPipelinePanic:    {response: responseOutcome, kind: faultDeny, message: "agx: grouped event infrastructure panicked"},
-		faultLookupMiss: {response: responseOutcome, kind: faultError, message: "registered check is unavailable",
+		faultDispatchRejected: {response: responseOutcome, kind: contract.KindDeny, message: "agx: grouped event dispatch rejected the invocation"},
+		faultUnreadableInput:  {response: responseOutcome, kind: contract.KindDeny, message: "agx: unable to read the bounded event payload"},
+		faultMalformedPayload: {response: responseOutcome, kind: contract.KindDeny, message: "agx: malformed or mismatched event payload"},
+		faultInputDeadline:    {response: responseOutcome, kind: contract.KindDeny, message: "agx: event payload receive/decode deadline exceeded"},
+		faultInputPanic:       {response: responseOutcome, kind: contract.KindDeny, message: "agx: event input normalization panicked"},
+		faultInvalidEvent:     {response: responseOutcome, kind: contract.KindDeny, message: "agx: normalized event fields are invalid"},
+		faultSelection:        {response: responseOutcome, kind: contract.KindDeny, message: "agx: event selection failed"},
+		faultPipelinePanic:    {response: responseOutcome, kind: contract.KindDeny, message: "agx: grouped event infrastructure panicked"},
+		faultLookupMiss: {response: responseOutcome, kind: contract.KindError, message: "registered check is unavailable",
 			fault: "missing handler", guardDenies: true},
-		faultHandlerPanic: {response: responseOutcome, kind: faultError, message: "check panicked",
+		faultHandlerPanic: {response: responseOutcome, kind: contract.KindError, message: "check panicked",
 			fault: "panic", keepChatter: true, guardDenies: true},
-		faultInvalidOutcome: {response: responseOutcome, kind: faultError, message: invalidOutcomeDiagnostic,
+		faultInvalidOutcome: {response: responseOutcome, kind: contract.KindError, message: invalidOutcomeDiagnostic,
 			fault: "invalid outcome", keepChatter: true, guardDenies: true},
 		faultGuardError:    {response: responseOwn, fault: "check failed", keepChatter: true, guardDenies: true},
 		faultCheckDeadline: {response: responseOwn, fault: "deadline exceeded; incomplete check", keepChatter: true, guardDenies: true},
-		faultCleanupUnacknowledged: {response: responseOutcome, kind: faultError,
+		faultCleanupUnacknowledged: {response: responseOutcome, kind: contract.KindError,
 			message: "check did not acknowledge cancellation within cleanup grace",
 			fault:   "deadline exceeded; cleanup unacknowledged", guardDenies: true},
-		faultWorkerPanic: {response: responseOutcome, kind: faultError, message: "check infrastructure panicked",
+		faultWorkerPanic: {response: responseOutcome, kind: contract.KindError, message: "check infrastructure panicked",
 			fault: "worker infrastructure panic", guardDenies: true},
 		// A rule set's fault becomes the check's error outcome, which the
 		// guard error cell then denies; it carries no notice of its own.
-		faultStepPanic:   {response: responseOutcome, kind: faultError, message: "%[1]s panicked", formatted: true},
-		faultStepInvalid: {response: responseOutcome, kind: faultError, message: "rule set returned an invalid outcome"},
+		faultStepPanic:   {response: responseOutcome, kind: contract.KindError, message: "%[1]s panicked", formatted: true},
+		faultStepInvalid: {response: responseOutcome, kind: contract.KindError, message: "rule set returned an invalid outcome"},
 	},
 	inputBudget:    2 * time.Second,
 	checkBudget:    10 * time.Second,
