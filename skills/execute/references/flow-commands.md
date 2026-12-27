@@ -47,8 +47,10 @@ arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus o
 `--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due `agx flow log` command
 in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
 `auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same commands
-as text and never leaves them to a later session. Values the conversation supplies, such as a hash, SHA, branch, folder
-or time, replace the matching variable literally.
+as text and never leaves them to a later session. A value the conversation supplies, such as a hash, SHA, branch, folder
+or time, appears literally in the row. In every command of these references a value is either a single-quoted literal or
+a `"$variable"` set from a file or a command's output. Text typed into double quotes can run as a command
+([how to fill in values](run-template.md#fill-in-the-values)).
 
 Call the helper as bare `agx`:
 
@@ -64,8 +66,8 @@ agx flow audit [--folder <dir>] --base <sha>
 ### Worked 7-argument sequence
 
 [run-template.md](run-template.md) holds the copy-ready rows of a run in order: opening, tasks, failure and retry, wave
-end, group reviews, drops, waivers and divergences. Commit flow artifacts in their own artifact-only commit, separate
-from task, red, revert, and `.gitattributes` commits.
+end, group and final reviews, drops, waivers and divergences. Commit flow artifacts in their own artifact-only commit,
+separate from task, red, revert, and `.gitattributes` commits.
 
 PowerShell uses the same six lines. Claude Code puts the plugin's `bin/` directory on the PATH of its Bash and
 PowerShell tools. Codex and Copilot CLI do not, so there bare `agx` is routinely not found.
@@ -86,9 +88,9 @@ records a divergence entry, and `--slice` a branch's slice; see [The ledger](flo
 When bare `agx` is not found (Bash exit 127, PowerShell `CommandNotFoundException`), run the launcher by path for the
 rest of the session:
 
-- Bash, any OS: `"<plugin-root>/bin/agx" flow status`
-- PowerShell on Windows: `& "<plugin-root>/bin/agx.exe" flow status`
-- PowerShell elsewhere: `& "<plugin-root>/bin/agx" flow status`
+- Bash, any OS: `'<plugin-root>/bin/agx' flow status`
+- PowerShell on Windows: `& '<plugin-root>/bin/agx.exe' flow status`
+- PowerShell elsewhere: `& '<plugin-root>/bin/agx' flow status`
 
 The other commands take the same prefix in place of `agx`. In the PowerShell fallback forms, call the launcher with `&`.
 In PowerShell, read `$LASTEXITCODE` after every call, of bare `agx` or of a fallback form. Keep the executable word

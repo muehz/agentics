@@ -50,7 +50,7 @@ plan. For each merged lane, say `S<n> merged, no packet`, and treat it as merged
 have all merged runs in this session (**What this session runs**). A lane is merged in the base but not in HEAD when
 either of these holds:
 
-- `git merge-base --is-ancestor <lane-branch> HEAD` exits 1.
+- `git merge-base --is-ancestor "$lane_ref" HEAD` exits 1.
 - Both of these hold:
     - The lane counts as merged by its pull request state or by the base branch's `state.tsv`.
     - HEAD's `state.tsv` lacks the lane's `verify` rows with status `ok`.
@@ -82,8 +82,8 @@ directory. Each packet holds, in this order:
     branch, so the slice ID appears once, as decompose's branch rule requires (for example `feat/reports-s2`).
 
 6. the instruction: "In that worktree, use the `agx` helper (see [flow-state.md](flow-commands.md#commands) for the
-   fallback): run `agx flow bind --folder <work folder> --slice S<n>` before your first row, so this branch binds to the
-   shared flow with its slice. Write out `<work folder>` in the packet. Pass `--folder <work folder>` on every
+   fallback): run `agx flow bind --folder '<work folder>' --slice 'S<n>'` before your first row, so this branch binds to
+   the shared flow with its slice. Write out `<work folder>` in the packet. Pass `--folder '<work folder>'` on every
    `flow status` and `flow log` call of the lane run too. Read `$LASTEXITCODE` after each call in PowerShell. Then run
    `/agentics:execute auto <plan path> S<n>`. Execute only the tasks under `## S<n>`. Close out through `gate` to a
    **draft** pull request and stop there. Do not start another slice."
@@ -111,8 +111,9 @@ launch from inside that worktree. A session launched from this checkout must mov
 - Codex and Copilot: `cd`.
 
 Single-quote every argument built from a branch name or path in each printed shell command. Single quotes keep a name
-that holds shell syntax from running as a command. These launches are user-only. Print them, but never run them. Never
-report a lane as started. A launch line names the packet and nothing else.
+that holds shell syntax from running as a command; write an apostrophe in it as
+[the quoting rule](run-template.md#fill-in-the-values) says. These launches are user-only. Print them, but never run
+them. Never report a lane as started. A launch line names the packet and nothing else.
 
 **What this session runs.** Execute dispatches no task of a lane slice here. Slices that are not lanes run through Steps
 1 and 2 as usual. A slice that depends on an unmerged lane is not run this session. Say so in the run report. The user
@@ -122,8 +123,8 @@ this session. When nothing is left for this session, the run ends after the laun
 **Running one lane.** Invoked with a slice ID (`/agentics:execute auto <plan path> S<n>`), execute runs one lane. It
 runs only the tasks under that slice, through the same Steps 0 to 2. `S<n>` composes with any mode argument. The packet
 names `auto`, and a user who types `pair` gets `mode=pair`, which covers this lane branch only. After
-`agx flow bind --slice S<n>` the first new row is `enter run` with `evidence` `mode=<mode> branch=<lane branch>`. Reuse
-it on interrupted startup. At lane intake and resume apply [plan readiness](plan-readiness.md) to the whole plan.
+`agx flow bind --slice 'S<n>'` the first new row is `enter run` with `evidence` `mode=<mode> branch=<lane branch>`.
+Reuse it on interrupted startup. At lane intake and resume apply [plan readiness](plan-readiness.md) to the whole plan.
 Recheck disjoint ownership, dependencies, packet and start commit against the branch, then repeat the
 [boundary check](wave-execution.md#the-boundary-check) with the slice binding. A verified comparison writes no second
 `approve plan.md` row. A lane is not an isolated packet. Its implementers run in the lane session's own worktree and
@@ -133,7 +134,7 @@ packets, asks no union question and makes no start-point commit.
 
 ### The union rule
 
-For a fresh start, check `git check-attr merge -- <work folder>/state.tsv` from the repository root using the logical
+For a fresh start, check `git check-attr merge -- '<work folder>/state.tsv'` from the repository root using the logical
 path. An effective `merge: union` needs no new setup or question. Confirm it applies at the lane start point. Reuse an
 existing valid `waive union-rule`. Neither excuses an unexplained change. A dirty file cannot prove the rule will travel
 to a lane. Stop on failed reads or an uncertain result.
@@ -177,7 +178,7 @@ push to the authorized close-out.
 4. Immediately record the verified setup once. Substitute the full setup SHA and logical folder. For local storage use
    `execute check the lane start point` as the next step.
 
-    `agx flow log execute commit housekeeping ok "Keep progress from each lane in local merges" "auto:<sha>" "execute save the plan and trail" --folder "<work folder>"`
+    `agx flow log execute commit housekeeping ok 'Keep progress from each lane in local merges' 'auto:<sha>' 'execute save the plan and trail' --folder '<work folder>'`
 
     Check the exit, actual row and [clone ledger](flow-approval-and-audit.md#the-ledger) for this folder, `housekeeping`
     and full SHA. Hold on any failure. Never use a task verdict, user attribution, waiver or path exemption in place of
@@ -222,7 +223,7 @@ Then take the matching case of [Check the session first](../SKILL.md#check-the-s
 reply, and a request for a preview, follow [Reply-only run](../SKILL.md#reply-only-run), never the stop below.
 
 **A live host with a shell but no subagent tool.** `auto` and `arena` dispatch every implementer, so neither can run
-there. Do these steps:
+there. When the user already chose `pair`, run it as described below. Otherwise do these steps:
 
 1. Implement nothing and write no row or file.
 2. Tell the user that `auto` and `arena` can't run here and that `pair` is the only mode that can. State it as a fact,
@@ -256,13 +257,17 @@ user-typed skill invocation counts. Silent auto-selection of this skill does not
   [approval cases](../SKILL.md#step-0-preflight). Never ask the user to paste a plan whose tasks are already stated.
 - **Independence.** Compute waves in `auto` with no mode menu, and write `demote wave-<N>` rows when a group serializes.
 - **A single scoped inline task** still gets its `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md`, its
-  `approve plan.md --expect-blob <hash>` row, `enter run`, and a separate artifact commit.
+  `approve plan.md --expect-blob <hash>` row, `enter run`, and in committed storage a separate artifact commit.
 - **Rows.** Copy each due line from the [run template](run-template.md) where it falls in the order. Never leave rows
   for "the next session". Rows for steps that have not happened are part of the proposal, not a claim.
 - **Prompts.** Fill in every section of the prompt template. A section with nothing to say reads `None recorded.` or
   states the gap.
 - **Holds.** A task with a gap or a held gate gets its question, and its dependents wait. Every other task still gets
   all its items.
+- **`fix`.** Follow [its steps](fix-entry.md#steps) in place of the list: the `skip chain` and `enter run` rows under
+  `unassigned`, a bug fix's red test, the exact diff and its check, the staged diff in the full quality prompt,
+  `review fix`, the commit and `verify fix`, the trail commit, the audit and the handoff. It has no `plan.md`, `approve`
+  row, wave or aggregate review.
 - **`arena`.** Once the lineup is named, write the whole flow: worktrees, candidates, cross-judge, base pick, graft at
   the task's target, quality review and synthesis note, merge, isolated `verify <task>`, and cleanup.
 - **`pair` and `auto pause`.** Each wave's report ends with `"Ready for feedback."` after the quality review of every

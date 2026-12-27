@@ -34,13 +34,14 @@ aggregate review still run through reviewer subagents, except on a host without 
 
 The bakeoff races N attempts at **one** task, cross-judges them, picks a base, and grafts the best parts. It enters on
 an explicit `arena` argument or an unmistakable bakeoff ask ("race three approaches"), with a single-task input or one
-named task of an approved plan. The run covers that task only. It is not available on the `fix` entry. Both the
-synthesis note **and** the separate quality review must complete before merging. Once the lineup is named (on turn 1 or
-turn 2), deliver the complete arena flow end-to-end (worktree fan-out, candidate dispatches, cross-judge, graft
-implementer at the task's target, quality review + synthesis note, merge, isolated `verify <task>`, cleanup) — never
-stop after `git worktree add` or `"Blocked before fan-out"`. In unattended runs with no lineup, hold only the arena task
-and its dependents while continuing independent tasks immediately (emitting their preview, packets, and commands now).
-[arena-mode.md](arena-mode.md) holds its phases, lineup question, cost preview, and its one re-run.
+named task of an approved plan. A request for one named task runs that task only; in a run of the whole plan the other
+tasks go on. It is not available on the `fix` entry. Both the synthesis note **and** the separate quality review must
+complete before merging. Once the lineup is named (on turn 1 or turn 2), deliver the complete arena flow end-to-end
+(worktree fan-out, candidate dispatches, cross-judge, graft implementer at the task's target, quality review + synthesis
+note, merge, isolated `verify <task>`, cleanup) — never stop after `git worktree add` or `"Blocked before fan-out"`. An
+unattended run with no lineup holds only the arena task and its dependents; a run of the whole plan emits the
+independent tasks' preview, packets, and commands now. [arena-mode.md](arena-mode.md) holds its phases, lineup question,
+cost preview, and its one re-run.
 
 ### Mode switching after a redirect
 
@@ -90,7 +91,7 @@ For each plan under [input classification](#input-classification) row 4, includi
 approve it, even without a folder. Never reclassify an incomplete plan as inline tasks. Briefs and inline tasks keep
 their own rules.
 
-Read `agx flow status --folder <plan folder>`. Use the first matching row. For an in-repo plan outside
+Read `agx flow status --folder '<plan folder>'`. Use the first matching row. For an in-repo plan outside
 `<work-folder>/plan.md` use its parent or a derived work folder referencing the plan in place. An explicit `--folder`
 with no `state.tsv` starts an empty flow on its first row without a pre-existing `hashes:` line.
 
@@ -254,14 +255,14 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
        question about its name, and announce it.
     2. Load [the decision trail](plan-divergence-and-trail.md#decision-trail). For a
        [lane](parallel-lanes.md#parallel-lanes), confirm the packet's
-       `agx flow bind --folder <plan folder> --slice S<n>` or run it now. For a newly bound lane write `enter run` for
-       this branch now, as the first row after binding. Keep preflight read-only until then. Reuse that entry if
+       `agx flow bind --folder '<plan folder>' --slice 'S<n>'` or run it now. For a newly bound lane write `enter run`
+       for this branch now, as the first row after binding. Keep preflight read-only until then. Reuse that entry if
        interrupted during startup.
     3. When the invocation approved the artifact or Step 0 obtained a yes, use **Plan approval record**
        ([standing-orders.md](standing-orders.md)) with the original hash of the approved version. For a brief write
        `approve brief.md`. Confirm unrecorded orders under the same reference. A brief's orders are inside its approved
        text.
-    4. Write this run's `enter run` if still due. Outside a lane follow it with `agx flow bind --folder <plan folder>`
+    4. Write this run's `enter run` if still due. Outside a lane follow it with `agx flow bind --folder '<plan folder>'`
        (an existing binding writes nothing). Recheck readiness after approvals and orders. Record any verified
        adjustment once, after entry and binding, then recheck. Finish [reconciliation](#resume-reconciliation) before
        dispatch.

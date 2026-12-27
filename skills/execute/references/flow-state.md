@@ -9,11 +9,11 @@ A work folder is `<work-root>/YYYY-MM/<purpose>-<topic>/`. It holds the item's `
 `brief.md`, and `state.tsv`. `<work-root>` is `docs/specs`. The [storage setting](#storage) decides whether the folder
 is committed under the work root or kept in the clone's Git directory.
 
-When `AGENTS.md` or `CLAUDE.md` names another directory, prefix every `flow` call with `FLOW_WORK_ROOT=<directory>` in
+When `AGENTS.md` or `CLAUDE.md` names another directory, prefix every `flow` call with `FLOW_WORK_ROOT='<directory>'` in
 the same command. A shell call keeps no variables from the one before. The directory is relative to the repository root.
 Use these forms:
 
-- bash: `FLOW_WORK_ROOT=<directory> agx flow …`
+- bash: `FLOW_WORK_ROOT='<directory>' agx flow …`
 - PowerShell: `$env:FLOW_WORK_ROOT = '<directory>'` before the call
 
 Rows that belong to no flow (a small fix, a gate verdict on the default branch) go to
