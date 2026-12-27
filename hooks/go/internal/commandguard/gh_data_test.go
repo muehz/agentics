@@ -123,7 +123,14 @@ func TestGhDataFlagPositionsPass(t *testing.T) {
 			{"Bash", `git commit --message="` + verb + `"`},
 			// Both lines read to the commit verb, so the message stays data.
 			{"Bash", `git --config-env=core.editor=E commit -m "` + verb + `"`},
+			{"Bash", `git --config-env core.editor=E commit -m "` + verb + `"`},
+			{"Bash", `git --config-env k=v commit -m "` + verb + `"`},
+			{"Bash", `git --config-env=k=v commit -m "` + verb + `"`},
+			{"Bash", `git -c user.name=a commit -am "` + verb + `"`},
 			{"Bash", `git -C=x commit -m "` + verb + `"`},
+			{"Bash", `git commit -S -m "` + verb + `"`},
+			{"Bash", `git commit --gpg-sign -m "` + verb + `"`},
+			{"Bash", `git commit -qm "` + verb + `"`},
 			{"Bash", `gh issue comment 1 --body "run ` + verb + `"`},
 			{"Bash", `gh issue create --title "` + verb + `" -b x`},
 			{"Bash", `gh pr comment 1 -b "` + verb + `"`},
@@ -155,10 +162,20 @@ func TestGhDataFlagPositionsStillGate(t *testing.T) {
 		`git --unknown commit -m "` + create + `"`,
 		`git --help commit -m "` + create + `"`,
 		`git -- commit -m "` + create + `"`,
-		// The separated value is read as an option, so commit is never found
-		// and the message was never blanked.
-		`git --config-env core.editor=E commit -m "` + create + `"`,
+		// Commit options that consume -m, non-exact --message abbreviations,
+		// joined -S keyids, and arguments after -- never blank the following text.
+		`git commit -F -m "` + create + `"`,
+		`git commit --fil -m "` + create + `"`,
+		`git commit --me "` + create + `"`,
+		`git commit -Sm "` + create + `"`,
+		`git commit -- -m "` + create + `"`,
 	} {
 		t.Run(command, func(t *testing.T) { assertGhOutcome(t, "Bash", command, "deny", "unsafe_publication") })
+	}
+	for _, command := range []string{
+		`git -c core.hooksPath=/tmp commit -m "ok"`,
+		`git --config-env core.hooksPath=H commit -m "ok"`,
+	} {
+		t.Run(command, func(t *testing.T) { assertGhOutcome(t, "Bash", command, "deny", "git_hook_bypass") })
 	}
 }

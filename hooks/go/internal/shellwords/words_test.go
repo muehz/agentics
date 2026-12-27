@@ -1208,3 +1208,216 @@ func TestWordIsArgvWord(t *testing.T) {
 		}
 	}
 }
+
+func TestHeredocStripTabsRedirectLexing(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+	}{
+		{"spaced", "cat <<- 'EOF'"},
+		{"attached", "cat <<-'EOF'"},
+	} {
+		t.Run("lexSegment/"+tc.name, func(t *testing.T) {
+			seg := lexSegment(tc.command, POSIX)
+			if seg.refusal.Refused() {
+				t.Fatalf("%q: unexpected refusal %q", tc.command, seg.refusal.String())
+			}
+			if len(seg.words) != 1 || seg.words[0].Text != "cat" {
+				t.Fatalf("%q: words = %+v, want [cat]", tc.command, seg.words)
+			}
+			if len(seg.redirects) != 1 {
+				t.Fatalf("%q: redirects = %+v, want 1 <<- redirect", tc.command, seg.redirects)
+			}
+			r := seg.redirects[0]
+			if r.Operator != "<<-" || r.Target.Text != "EOF" || r.Target.Raw != "'EOF'" || !r.Target.Quoted || !r.Target.Literal {
+				t.Fatalf("%q: redirect = %+v, want Operator=<<- Target={Text:EOF Raw:'EOF' Quoted:true Literal:true}", tc.command, r)
+			}
+		})
+	}
+
+	t.Run("OwnRedirects", func(t *testing.T) {
+		redirects, complete := (Invocation{Raw: "cat <<- 'EOF'", Dialect: POSIX}).OwnRedirects()
+		if !complete || len(redirects) != 1 {
+			t.Fatalf("redirects=%+v complete=%v", redirects, complete)
+		}
+		if redirects[0].Operator != "<<-" || redirects[0].Target.Text != "EOF" || !redirects[0].Target.Quoted {
+			t.Fatalf("redirect=%+v", redirects[0])
+		}
+	})
+
+	t.Run("Parse", func(t *testing.T) {
+		parsed := Parse("cat <<- 'EOF'\nhi\nEOF\n", POSIX)
+		if len(parsed.Invocations) != 1 {
+			t.Fatalf("invocations = %+v", parsed.Invocations)
+		}
+		inv := parsed.Invocations[0]
+		if len(inv.Words) != 1 || inv.Words[0].Text != "cat" {
+			t.Fatalf("words = %+v, want [cat]", inv.Words)
+		}
+		redirects, complete := inv.OwnRedirects()
+		if !complete || len(redirects) != 1 || redirects[0].Operator != "<<-" || redirects[0].Target.Text != "EOF" || !redirects[0].Target.Quoted {
+			t.Fatalf("redirects=%+v complete=%v", redirects, complete)
+		}
+	})
+}
+
+func TestHeredocUnificationAndProvability(t *testing.T) {
+	rmCmd := "rm -" + "rf /tmp/x"
+	hasExecutable := func(invocations []Invocation, exe string) bool {
+		for _, inv := range invocations {
+			if len(inv.Words) > 0 && inv.Words[0].Text == exe {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("backslash delimiter is quoted", func(t *testing.T) {
+		viewCmd := "cat <<\\EOF\nbody $x\nEOF\necho done\n"
+		view := QuotedHeredocView(viewCmd)
+		if !view.Complete || !view.Reliable {
+			t.Errorf("view = %+v, want Complete=true Reliable=true", view)
+		}
+		if len(view.Text) != len(viewCmd) {
+			t.Errorf("view length = %d, want %d", len(view.Text), len(viewCmd))
+		}
+		if strings.Contains(view.Text, "body") || strings.Contains(view.Text, "$x") {
+			t.Errorf("view left quoted body unblanked: %q", view.Text)
+		}
+		if !strings.Contains(view.Text, "echo done") {
+			t.Errorf("view erased trailing command: %q", view.Text)
+		}
+
+		parseCmd := "cat <<\\EOF\n$(echo inner)\nEOF\necho done\n"
+		if got := stripHeredocBodies(parseCmd); got != "cat <<\\EOF\necho done\n" {
+			t.Errorf("stripHeredocBodies = %q, want %q", got, "cat <<\\EOF\necho done\n")
+		}
+		invocations := Parse(parseCmd, POSIX).Invocations
+		sawDone := false
+		for _, inv := range invocations {
+			if len(inv.Words) > 1 && inv.Words[0].Text == "echo" && inv.Words[1].Text == "inner" {
+				t.Errorf("quoted heredoc substitution parsed as command: %+v", invocations)
+			}
+			if len(inv.Words) > 1 && inv.Words[0].Text == "echo" && inv.Words[1].Text == "done" {
+				sawDone = true
+			}
+		}
+		if !sawDone {
+			t.Errorf("trailing echo done missing: %+v", invocations)
+		}
+	})
+
+	t.Run("unquoted delimiter stops at closing paren", func(t *testing.T) {
+		cmd := "echo $(cat <<EOF)\nhello\nEOF\necho after\n"
+		wantStripped := "echo $(cat <<EOF)\necho after\n"
+		if got := stripHeredocBodies(cmd); got != wantStripped {
+			t.Fatalf("stripHeredocBodies = %q, want %q", got, wantStripped)
+		}
+		invocations := Parse(cmd, POSIX).Invocations
+		sawAfter := false
+		for _, inv := range invocations {
+			if len(inv.Words) > 1 && inv.Words[0].Text == "echo" && inv.Words[1].Text == "after" {
+				sawAfter = true
+			}
+		}
+		if !sawAfter {
+			t.Fatalf("command after EOF was swallowed: %+v", invocations)
+		}
+	})
+
+	t.Run("active strip-tabs body drops tab-indented closing line", func(t *testing.T) {
+		cmd := "cat <<-E\n\t$(id)\n\tE\nnext\n"
+		want := "cat <<-E\n  (id)\nnext\n"
+		if got := stripHeredocBodies(cmd); got != want {
+			t.Fatalf("stripHeredocBodies = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("unprovable bodies stay unstripped and visible to Parse", func(t *testing.T) {
+		cases := []struct {
+			name, command      string
+			expectUnterminated bool
+		}{
+			{"crlf", "cat <<'EOF'\r\n" + rmCmd + "\r\nEOF\r\n", false},
+			{"intro CR with LF close", "cat <<EOF\r\n" + rmCmd + "\nEOF\n", false},
+			{"intro comment CR", "cat <<EOF # note\r\n" + rmCmd + "\nEOF\n", false},
+			{"backslash inside bare delimiter", "cat <<E\\OF\n" + rmCmd + "\nEOF\n", false},
+			{"mixed quoted and backslash delimiter", "cat <<'E'\\OF\n" + rmCmd + "\nEOF\n", false},
+			{"dollar single quoted delimiter", "cat <<$'EOF'\n" + rmCmd + "\nEOF\n", false},
+			{"empty delimiter with plain sibling", "cat <<'' <<'EOF'\n" + rmCmd + "\nEOF\n", false},
+			{"empty delimiter alone", "cat <<''\n" + rmCmd + "\n\n", false},
+			// An unclosed single quote keeps subsequent lines inside the quote
+			// after stripHeredocBodies returns the text unchanged, so Parse
+			// must fail closed with unterminated quoted word instead.
+			{"unclosed quote", "cat <<'EOF\n" + rmCmd + "\nEOF\n", true},
+			// Insert a blank line after the continuation backslash so the
+			// backslash joins only that blank line, leaving rmCmd at the start
+			// of its own segment once stripHeredocBodies returns unchanged.
+			{"trailing backslash continuation", "cat <<EOF \\\n\n" + rmCmd + "\nEOF\n", false},
+			{"dangling backslash in delimiter", "cat <<EOF\\\n\n" + rmCmd + "\nEOF\n", false},
+			{"unterminated body", "cat <<'EOF'\n" + rmCmd + "\n", false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := stripHeredocBodies(tc.command); got != tc.command {
+					t.Errorf("stripHeredocBodies(%q) = %q, want unchanged", tc.command, got)
+				}
+				invocations := Parse(tc.command, POSIX).Invocations
+				if tc.expectUnterminated {
+					if len(invocations) != 1 || invocations[0].Inspectable || invocations[0].Reason.String() != "unterminated quoted word" {
+						t.Errorf("Parse(%q) = %+v, want single unterminated quoted word refusal", tc.command, invocations)
+					}
+					return
+				}
+				if !hasExecutable(invocations, "rm") {
+					t.Errorf("Parse(%q) hid rm invocation: %+v", tc.command, invocations)
+				}
+			})
+		}
+	})
+
+	t.Run("CRLF fails closed while body-only CR stays provable", func(t *testing.T) {
+		crlf := "cat <<'EOF'\r\nbody\r\nEOF\r\n"
+		if view := QuotedHeredocView(crlf); view.Complete || view.Reliable || view.Text != crlf {
+			t.Errorf("CRLF QuotedHeredocView = %+v, want Complete=false Reliable=false unchanged text", view)
+		}
+
+		crlfClose := "cat <<'EOF'\nbody\nEOF\r\necho later\n"
+		if view := QuotedHeredocView(crlfClose); view.Complete || view.Reliable || view.Text != crlfClose {
+			t.Errorf("CRLF close QuotedHeredocView = %+v, want Complete=false Reliable=false unchanged text", view)
+		}
+		wantStarts := []bool{true, false, false, false, false}
+		if got := LineStarts(crlfClose); !reflect.DeepEqual(got, wantStarts) {
+			t.Errorf("LineStarts(%q) = %v, want %v", crlfClose, got, wantStarts)
+		}
+
+		bodyOnlyCR := "cat <<'EOF'\nbody\r\nEOF\n"
+		view := QuotedHeredocView(bodyOnlyCR)
+		wantBlank := "cat <<'EOF'\n    \r\nEOF\n"
+		if !view.Complete || !view.Reliable || view.Text != wantBlank {
+			t.Errorf("body-only CR QuotedHeredocView = %+v, want Complete=true Reliable=true Text=%q", view, wantBlank)
+		}
+	})
+
+	t.Run("clean LF quoted heredoc inside command substitution strips cleanly", func(t *testing.T) {
+		cmd := "git commit -m \"$(cat <<'EOF'\nit's fine\n" + rmCmd + "\nEOF\n)\""
+		wantStripped := "git commit -m \"$(cat <<'EOF'\n)\""
+		if got := stripHeredocBodies(cmd); got != wantStripped {
+			t.Fatalf("stripHeredocBodies = %q, want %q", got, wantStripped)
+		}
+		invocations := Parse(cmd, POSIX).Invocations
+		if !hasExecutable(invocations, "git") {
+			t.Fatalf("git invocation missing: %+v", invocations)
+		}
+		if hasExecutable(invocations, "rm") {
+			t.Fatalf("quoted heredoc body parsed as rm: %+v", invocations)
+		}
+		for _, inv := range invocations {
+			if inv.Reason.String() == "unterminated quoted word" {
+				t.Fatalf("unexpected formUnterminated refusal: %+v", invocations)
+			}
+		}
+		if view := QuotedHeredocView(cmd); !view.Complete || view.Reliable || view.Text != cmd {
+			t.Fatalf("QuotedHeredocView = %+v, want Complete=true Reliable=false unchanged text", view)
+		}
+	})
+}

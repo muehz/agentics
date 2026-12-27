@@ -165,3 +165,66 @@ func TestQuotedFakeHeredocIntroDenies(t *testing.T) {
 		})
 	}
 }
+
+func TestCommitHeredocSafeGlobalsPass(t *testing.T) {
+	gated := "gh pr " + "create"
+	body := commitHeredocMarker + "\nit's fine\n" + gated + "\n"
+	for _, tc := range []struct{ name, command string }{
+		{"-C repo", "git -C repo commit -F - <<'EOF'\n" + body + "EOF\n"},
+		{"-C quoted path", `git -C "my repo" commit -F - <<'EOF'` + "\n" + body + "EOF\n"},
+		{"--no-pager tab-stripped", "git --no-pager commit -F - <<-'EOF'\n" + body + "\tEOF\n"},
+		{"-P", "git -P commit -F - <<'EOF'\n" + body + "EOF\n"},
+		{"--git-dir", "git --git-dir .git commit -F - <<'EOF'\n" + body + "EOF\n"},
+		{"--work-tree", "git --work-tree . commit -F - <<'EOF'\n" + body + "EOF\n"},
+		{"--namespace", "git --namespace ns commit -F - <<'EOF'\n" + body + "EOF\n"},
+		{"-C substitution single-quoted", "git -C repo commit -m \"$(cat <<'EOF'\n" + body + "EOF\n)\""},
+		{"-C substitution tab-stripped", "git -C repo commit -m \"$(cat <<-'EOF'\n" + body + "\tEOF\n)\""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := commitHeredocScan(t, tc.command); strings.Contains(got, commitHeredocMarker) {
+				t.Fatalf("safe commit heredoc was not stripped: %q", got)
+			}
+			assertGhOutcome(t, "Bash", tc.command, "pass", "")
+		})
+	}
+}
+
+func TestCommitHeredocRejectedFormsDeny(t *testing.T) {
+	gated := "gh pr " + "create"
+	destructive := "rm -" + "rf /"
+	for _, tc := range []struct{ name, command, category string }{
+		{"-c config override", "git -c user.name=a commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"--config-env override", "git --config-env k=v commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"dynamic -C var", "git -C \"$REPO\" commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"dynamic -C subst", "git -C \"$(pwd)\" commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"-t consumes -F", "git commit -t -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"-- precedes -F -", "git commit -- -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+		{"CRLF commit heredoc", "git commit -F - <<'EOF'\r\n" + commitHeredocMarker + "\r\n" + gated + "\r\nEOF\r\n", "unsafe_publication"},
+		{"plain credit cannot pay for tab-stripped fake intro", "git commit -F - <<'EOF'\nmsg\nEOF\necho \"x; git commit -F - <<-'EOF'\n\"; " + commitHeredocMarker + "\n" + destructive + "\n\tEOF\n", "destructive_file_ops"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := commitHeredocScan(t, tc.command); !strings.Contains(got, commitHeredocMarker) {
+				t.Fatalf("unsafe commit heredoc was stripped: %q", got)
+			}
+			assertGhOutcome(t, "Bash", tc.command, "deny", tc.category)
+		})
+	}
+	t.Run("EOF quote suffix does not close early", func(t *testing.T) {
+		for _, tc := range []struct{ name, closingLine, category string }{
+			{"unclosed quote", `EOF"foo`, "command_parse_limit"},
+			{"balanced quote", `EOF"foo"`, "destructive_file_ops"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				command := "git commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + tc.closingLine + "\n" + destructive
+				// Feed an unescaped quote after EOF on a non-final JSON segment to pin
+				// that only the closing quote on the final segment can terminate a body.
+				text := "Bash {\"command\":\"git commit -F - <<'EOF'\\n" + commitHeredocMarker + "\\n" + tc.closingLine + "\\n" + destructive + "\"}"
+				invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
+				if got := stripHeredocsFor(text, command, invocations, true); !strings.Contains(got, commitHeredocMarker) {
+					t.Fatalf("early quote-suffix terminator stripped body: %q", got)
+				}
+				assertGhOutcome(t, "Bash", command, "deny", tc.category)
+			})
+		}
+	})
+}

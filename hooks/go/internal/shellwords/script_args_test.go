@@ -376,3 +376,62 @@ func TestScanParamsNonSplittingPositions(t *testing.T) {
 		}
 	}
 }
+
+func TestScanParamsArithmeticAndHeredocUnification(t *testing.T) {
+	cases := []struct {
+		name               string
+		body               string
+		consumes, unquoted bool
+	}{
+		// Arithmetic << is a shift operator, not a heredoc.
+		{"dollar arithmetic var shift", "echo $((a<<b))\n", false, false},
+		{"standalone arithmetic var shift", "((a<<b))\n", false, false},
+		{"standalone arithmetic num shift", "((1<<2))\n", false, false},
+		{"for arithmetic spaced num shift", "for ((i=1<<2; i<10; i++)); do echo ok; done\n", false, false},
+		{"for arithmetic attached num shift", "for((i=1<<2; i<10; i++)); do echo ok; done\n", false, false},
+		{"for arithmetic spaced var shift", "for ((i=a<<b; i<10; i++)); do echo ok; done\n", false, false},
+		{"for arithmetic attached var shift", "for((i=a<<b; i<10; i++)); do echo ok; done\n", false, false},
+
+		// Positional parameters inside arithmetic stay scanned.
+		{"param in dollar arithmetic", "echo $(( $1 << 2 ))\n", true, true},
+		{"param in standalone arithmetic", "(( x = $1 ))\n", true, true},
+		{"param in nested subst inside arithmetic", "x=$(( $(echo $1) << 2 ))\n", true, true},
+
+		// Unclosed arithmetic fails closed.
+		{"unclosed standalone arithmetic", "((1<<2\n", true, true},
+
+		// Unprovable heredocs fail closed.
+		{"crlf heredoc", "cat <<EOF\r\nx\r\nEOF\r\n", true, true},
+		{"intro CR with LF close", "cat <<EOF\r\nx\nEOF\n", true, true},
+		{"intro comment CR", "cat <<EOF # note\r\nx\nEOF\n", true, true},
+		{"intro redirect CR", "cat <<EOF > out\r\nx\nEOF\n", true, true},
+		{"lone CR after delimiter", "cat <<EOF\rx\nEOF\n", true, true},
+		{"backslash inside bare delimiter prefix close", "cat <<E\\OF\nx\nE\n", true, true},
+		{"backslash inside bare delimiter", "cat <<E\\OF\nx\nEOF\n", true, true},
+		{"mixed quoted and backslash delimiter prefix close", "cat <<'E'\\OF\nx\nE\n", true, true},
+		{"mixed quoted and backslash delimiter", "cat <<'E'\\OF\nx\nEOF\n", true, true},
+		{"dollar single quoted delimiter", "cat <<$'EOF'\nx\nEOF\n", true, true},
+		{"empty single quoted delimiter", "cat <<''\n\n", true, true},
+		{"empty double quoted delimiter", "cat <<\"\"\n\n", true, true},
+		{"unclosed quote delimiter", "cat <<'EOF\nx\nEOF\n", true, true},
+		{"bare operator", "cat <<\nx\n", true, true},
+		{"trailing backslash in delimiter", "cat <<EOF\\\nx\nEOF\n", true, true},
+		{"separated continuation backslash", "cat <<EOF \\\necho hi\nEOF\n", true, true},
+		{"unterminated body", "cat <<EOF\nx\n", true, true},
+
+		// Plain delimiters and tab-stripped quoted heredocs close cleanly.
+		{"hyphen delimiter", "cat <<E-1\nx\nE-1\n", false, false},
+		{"dot delimiter", "cat <<E.F\nx\nE.F\n", false, false},
+		{"digit delimiter", "cat <<1\nx\n1\n", false, false},
+		{"backslash quoted delimiter", "cat <<\\EOF\n$1\nEOF\n", false, false},
+		{"strip tabs spaced quoted delimiter", "cat <<- 'EOF'\n\t$1\n\tEOF\n", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			consumes, unquoted := scanParams(tc.body)
+			if consumes != tc.consumes || unquoted != tc.unquoted {
+				t.Errorf("scanParams(%q) = (%v, %v), want (%v, %v)", tc.body, consumes, unquoted, tc.consumes, tc.unquoted)
+			}
+		})
+	}
+}

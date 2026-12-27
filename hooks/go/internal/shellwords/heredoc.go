@@ -10,11 +10,9 @@ type heredoc struct {
 	quoted    bool
 }
 
-// closedBy reports whether line, a body line without its newline, is the closing line of d under g.
-func (d heredoc) closedBy(line string, g delimiterGrammar) bool {
-	if g == parserDelimiters {
-		line = strings.TrimSuffix(line, "\r")
-	}
+// closedBy reports whether line, a body line without its newline, is the closing line of d.
+// Only leading tabs are stripped for <<-; a trailing \r never closes a delimiter.
+func (d heredoc) closedBy(line string) bool {
 	if d.stripTabs {
 		line = strings.TrimLeft(line, "\t")
 	}
@@ -27,18 +25,21 @@ func (e heredocExtent) heredoc() heredoc {
 }
 
 // isPlainDelimiter matches the delimiter words whose end of body the lexer and bash agree on: a word of letters, digits
-// and _ . -, bare, in single or double quotes, or after one backslash. Inside double quotes bash keeps a backslash
-// that the lexer drops, the $ before a quoted word starts a quote to bash and is a letter to the lexer, and other
-// characters have meanings the lexer does not model.
+// and _ . -, bare, in single or double quotes, or after one backslash. Single-quoted delimiters also allow / because /
+// has no special meaning inside POSIX single quotes. Inside double quotes bash keeps a backslash that the lexer drops,
+// the $ before a quoted word starts a quote to bash and is a letter to the lexer, and other characters have meanings
+// the lexer does not model.
 func isPlainDelimiter(s string) bool {
 	if len(s) == 0 {
 		return false
 	}
+	allowSlash := false
 	switch s[0] {
 	case '\'', '"':
 		if len(s) < 3 || s[len(s)-1] != s[0] {
 			return false
 		}
+		allowSlash = s[0] == '\''
 		s = s[1 : len(s)-1]
 	case '\\':
 		if len(s) < 2 {
@@ -48,107 +49,73 @@ func isPlainDelimiter(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-') {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || (allowSlash && c == '/')) {
 			return false
 		}
 	}
 	return true
 }
 
-// delimiterGrammar is how a heredoc delimiter word is read and how its closing line is matched. The parser and the
-// parameter scan read delimiters differently on purpose: either reading imposed on the other would loosen it, so the
-// grammar is the caller's choice and the body walk is shared.
-type delimiterGrammar int
-
-const (
-	// parserDelimiters reads the word as the parser's lexer does: quotes and backslashes are removed, a backslash does
-	// not mark the body quoted, and any byte up to a blank or an operator belongs to the word. A closing line matches
-	// after one final \r is removed and, for <<-, its leading tabs.
-	parserDelimiters delimiterGrammar = iota
-	// identifierDelimiters reads a quoted run, or an optional backslash and a C identifier, and the backslash marks
-	// the body quoted. A closing line matches after the <<- tab strip only, so a CRLF closing line never closes.
-	identifierDelimiters
-)
-
-// readHeredocOperator reads the heredoc operator that starts at text[i:] (<< or <<- and its delimiter word) and
-// returns it with the offset after the word, or end 0 when it opens no body: a here-string, no word, or a word the
-// grammar does not accept. The caller owns the quote walk that decides an operator starts at i. Under
-// identifierDelimiters a shift such as 1<<2 is no operator, because its operand does not start like an identifier.
-// Under parserDelimiters the word is read on the line holding i with any \r kept, and an empty word opens no body.
-func readHeredocOperator(text string, i int, g delimiterGrammar) (heredoc, int) {
-	if g == identifierDelimiters {
-		return readIdentifierOperator(text, i)
+// readHeredocOperator reads the heredoc operator that starts at line[i:] (<< or <<- and its delimiter word) and
+// returns it with the offset after the word, or end 0 when it opens no body (a here-string or an empty delimiter).
+// reliable reports well-formed delimiter quoting and escaping; odd reports a delimiter word that fails
+// isPlainDelimiter (which also sets reliable false); cr reports any \r terminating the delimiter word or appearing
+// later on the same raw line after <<.
+func readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
+	if n := strings.IndexByte(line[i:], '\n'); n >= 0 {
+		line = line[:i+n]
 	}
-	return readParserOperator(text, i)
+	return readHeredocWord(line, i, strings.IndexByte(line[i:], '\r') >= 0)
 }
 
-func readIdentifierOperator(text string, i int) (heredoc, int) {
-	j := i + 2
-	if j >= len(text) || text[j] == '<' {
-		return heredoc{}, 0
-	}
-	var doc heredoc
-	if text[j] == '-' {
-		doc.stripTabs = true
-		j++
-	}
-	for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
-		j++
-	}
-	if j < len(text) && (text[j] == '\'' || text[j] == '"') {
-		end := strings.IndexByte(text[j+1:], text[j])
-		if end < 0 {
-			return heredoc{}, 0
-		}
-		doc.delimiter, doc.quoted = text[j+1:j+1+end], true
-		return doc, j + end + 2
-	}
-	if j < len(text) && text[j] == '\\' {
-		doc.quoted = true
-		j++
-	}
-	k := j
-	for k < len(text) && (text[k] == '_' || text[k] >= 'a' && text[k] <= 'z' || text[k] >= 'A' && text[k] <= 'Z' || k > j && text[k] >= '0' && text[k] <= '9') {
-		k++
-	}
-	if k == j {
-		return heredoc{}, 0
-	}
-	doc.delimiter = text[j:k]
-	return doc, k
-}
-
-// readParserOperator reads the delimiter word exactly as inspectHeredocsOnLine's word loop does, so the two agree on
-// every word, including an unclosed quote that runs to the end of the line.
-func readParserOperator(text string, i int) (heredoc, int) {
-	line := text
-	if n := strings.IndexByte(text[i:], '\n'); n >= 0 {
-		line = text[:i+n]
-	}
+func readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {
 	j := i + 2
 	if j < len(line) && line[j] == '<' {
-		return heredoc{}, 0
+		return heredoc{}, 0, false, false, cr
 	}
-	var doc heredoc
+	stripTabs := false
 	if j < len(line) && line[j] == '-' {
-		doc.stripTabs = true
+		stripTabs = true
 		j++
 	}
 	for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
 		j++
 	}
-	var delimiter strings.Builder
+	var delimBuf [32]byte
+	delimSlice := delimBuf[:0]
+	delimStart, delimEnd, delimDirty := -1, 0, false
+	appendDelimSpan := func(a, b int) {
+		if a >= b {
+			return
+		}
+		if !delimDirty {
+			if delimStart < 0 {
+				delimStart, delimEnd = a, b
+				return
+			}
+			if delimEnd == a {
+				delimEnd = b
+				return
+			}
+			delimSlice = append(delimSlice[:0], line[delimStart:delimEnd]...)
+			delimDirty = true
+		}
+		delimSlice = append(delimSlice, line[a:b]...)
+	}
+	reliable = true
 	quoted, escaped := false, false
+	word := j
 	for j < len(line) {
 		c := line[j]
 		if escaped {
-			delimiter.WriteByte(c)
+			appendDelimSpan(j, j+1)
 			escaped = false
 			j++
 			continue
 		}
-		if c == '\\' && !quoted {
+		if c == '\\' {
 			escaped = true
+			quoted = true
 			j++
 			continue
 		}
@@ -160,49 +127,47 @@ func readParserOperator(text string, i int) (heredoc, int) {
 				if quote == '"' && line[j] == '\\' && j+1 < len(line) {
 					j++
 				}
-				delimiter.WriteByte(line[j])
+				appendDelimSpan(j, j+1)
 				j++
 			}
 			if j < len(line) {
 				j++
+			} else {
+				reliable = false
 			}
 			continue
 		}
-		if strings.ContainsRune(" \t\r;|&<>", rune(c)) {
+		if c == '\r' || byteClass[c]&bcHeredocWS != 0 {
+			if c == '\r' {
+				cr = true
+			}
 			break
 		}
-		delimiter.WriteByte(c)
+		appendDelimSpan(j, j+1)
 		j++
 	}
-	if delimiter.Len() == 0 {
-		return heredoc{}, 0
+	if !isPlainDelimiter(line[word:j]) {
+		odd, reliable = true, false
 	}
-	doc.delimiter, doc.quoted = delimiter.String(), quoted
-	return doc, j
+	if escaped {
+		reliable = false
+	}
+	var delimStr string
+	if delimDirty {
+		delimStr = string(delimSlice)
+	} else if delimStart >= 0 {
+		delimStr = line[delimStart:delimEnd]
+	}
+	if len(delimStr) == 0 {
+		return heredoc{}, 0, false, odd, cr
+	}
+	return heredoc{delimiter: delimStr, stripTabs: stripTabs, quoted: quoted}, j, reliable, odd, cr
 }
 
-// walkHeredocBodies steps over the bodies of docs, in order, starting at from. Each span is the byte range of one
-// body with its closing line and that line's newline included. A body with no closing line runs to the end of the
-// text, and every doc after it gets the empty span at the end. next is the end of the last span, or from when docs
-// is empty.
-func walkHeredocBodies(text string, from int, docs []heredoc, g delimiterGrammar) (spans [][2]int, next int, terminated bool) {
-	next, terminated = from, true
-	if len(docs) > 0 {
-		spans = make([][2]int, 0, len(docs))
-	}
-	for _, doc := range docs {
-		end, _, closed := walkHeredocBody(text, next, doc, g)
-		spans = append(spans, [2]int{next, end})
-		next = end
-		terminated = terminated && closed
-	}
-	return spans, next, terminated
-}
-
-// walkHeredocBody steps over one body starting at from and returns the offset after its closing line and the number
-// of lines it read. A line exists only before the end of the text, so the empty remainder after a final newline is
-// never a closing line, even for an empty delimiter.
-func walkHeredocBody(text string, from int, doc heredoc, g delimiterGrammar) (end, lines int, terminated bool) {
+// walkHeredocBody steps over one body starting at from and returns the offset after its closing line, the number of
+// lines it read, whether it closed cleanly, and whether a line matched only after stripping a trailing \r. A line
+// exists only before the end of the text, so the empty remainder after a final newline is never a closing line.
+func walkHeredocBody(text string, from int, doc heredoc) (end, lines int, terminated, crClose bool) {
 	for from < len(text) {
 		line, after := text[from:], len(text)
 		if n := strings.IndexByte(line, '\n'); n >= 0 {
@@ -210,11 +175,14 @@ func walkHeredocBody(text string, from int, doc heredoc, g delimiterGrammar) (en
 		}
 		from = after
 		lines++
-		if doc.closedBy(line, g) {
-			return from, lines, true
+		if doc.closedBy(line) {
+			return from, lines, true, crClose
+		}
+		if strings.HasSuffix(line, "\r") && doc.closedBy(strings.TrimSuffix(line, "\r")) {
+			crClose = true
 		}
 	}
-	return len(text), lines, false
+	return len(text), lines, false, crClose
 }
 
 // heredocExtent is one heredoc body as the parser reads it. introLine is the 0-based line of its operator, and the
@@ -229,154 +197,132 @@ type heredocExtent struct {
 	terminated bool
 }
 
-// heredocExtents is the parser's reading of every heredoc in a text: which lines start executable text, where each
-// body lies, and whether the reading can be trusted.
+// heredocExtents is the unified reading of every heredoc in a text: which lines start executable text, where each
+// body lies, whether every body terminated, whether the reading is unambiguous (reliable), and whether body
+// boundaries are provable for whole-text stripping.
 type heredocExtents struct {
-	starts      []bool
-	extents     []heredocExtent
-	odd         int
-	isComplete  bool
-	isReliable  bool
-	hasOperator bool
+	starts           []bool
+	extents          []heredocExtent
+	odd              int
+	isComplete       bool
+	isReliable       bool
+	boundaryProvable bool
+	hasOperator      bool
 }
 
-// lineReading is inspectHeredocsOnLine's answer for one line, kept so the second walk does not read the line again.
-type lineReading struct {
-	index         int
-	docs          []heredoc
-	reliable, odd bool
-}
-
-// readHeredocExtents reads text under parserDelimiters, including the per-line
-// executable start mask required by LineStarts.
+// readHeredocExtents reads text with the unified POSIX heredoc grammar,
+// including the per-line executable start mask required by LineStarts.
 func readHeredocExtents(text string) heredocExtents {
 	return readHeredocExtentsMode(text, true)
 }
 
-// readHeredocExtentsMode reads text under parserDelimiters. When needStarts is
-// false, the per-line start mask is skipped when not needed by a \r two-pass
-// walk.
-//
-// An introducing line has two readings, which differ only when its last
-// delimiter word runs into a final \r: the line starts strip that \r, and every
-// other answer keeps it and takes its start lines from the first reading. When
-// text has no \r, both readings agree on every line so one pass suffices.
+// readHeredocExtentsMode reads text in a single pass with the unified POSIX
+// heredoc grammar. When needStarts is false, the per-line start mask is skipped.
 func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
-	h := heredocExtents{isComplete: true, isReliable: true, hasOperator: strings.Contains(text, "<<")}
+	h := heredocExtents{
+		isComplete:       true,
+		isReliable:       true,
+		boundaryProvable: true,
+		hasOperator:      strings.Contains(text, "<<"),
+	}
 	if !h.hasOperator {
 		if !needStarts {
 			return h
 		}
 		h.starts = make([]bool, strings.Count(text, "\n")+1)
 		var st lineState
-		walkIntroLines(text, func(index int, raw string) []heredoc {
+		walkIntroLines(text, func(index, _ int, raw string) ([]heredoc, bool) {
 			h.starts[index] = st.clean()
 			st.scan(strings.TrimSuffix(raw, "\r"))
-			return nil
+			return nil, false
 		}, nil)
 		return h
 	}
-	if strings.IndexByte(text, '\r') < 0 {
-		if needStarts {
-			h.starts = make([]bool, strings.Count(text, "\n")+1)
-		}
-		var st lineState
-		var docsBuf [4]heredoc
-		walkIntroLines(text, func(index int, raw string) []heredoc {
-			clean := st.clean()
-			if needStarts {
-				h.starts[index] = clean
-			}
-			var docs []heredoc
-			if strings.Contains(raw, "<<") {
-				var reliable, odd bool
-				docs, reliable, odd = inspectHeredocsOnLineInto(raw, docsBuf[:0])
-				if !reliable {
-					h.isReliable = false
-				}
-				if !clean {
-					if len(docs) != 0 {
-						h.isReliable = false
-					}
-					docs = nil
-				} else {
-					if odd && h.odd == 0 {
-						h.odd = index + 1
-					}
-					if len(docs) > 0 && (strings.ContainsAny(raw, "`()") || strings.HasSuffix(raw, "\\")) {
-						h.isReliable = false
-					}
-				}
-			}
-			st.scan(raw)
-			return docs
-		}, func(e heredocExtent) {
-			h.extents = append(h.extents, e)
-			if !e.terminated {
-				h.isComplete = false
-			}
-		})
-		return h
+	textHasCR := strings.IndexByte(text, '\r') >= 0
+	if needStarts {
+		h.starts = make([]bool, strings.Count(text, "\n")+1)
 	}
-	h.starts = make([]bool, strings.Count(text, "\n")+1)
 	var st lineState
-	var readings []lineReading
-	walkIntroLines(text, func(index int, raw string) []heredoc {
-		h.starts[index] = st.clean()
-		line := strings.TrimSuffix(raw, "\r")
+	var docsBuf [4]heredoc
+	var frames [8]heredocFrame
+	lexer := heredocLexer{stack: frames[:0]}
+	var awaitingOuterQuote bool
+	walkIntroLines(text, func(index, lineStart int, raw string) ([]heredoc, bool) {
+		clean := st.clean() && lexer.arithmetic == 0
+		if needStarts {
+			h.starts[index] = clean
+		}
 		var docs []heredoc
-		if h.starts[index] && strings.Contains(line, "<<") {
-			r := lineReading{index: index}
-			r.docs, r.reliable, r.odd = inspectHeredocsOnLine(line)
-			docs = r.docs
-			if len(line) == len(raw) {
-				readings = append(readings, r)
-			}
-		}
-		st.scan(line)
-		return docs
-	}, nil)
-	walkIntroLines(text, func(index int, raw string) []heredoc {
-		for len(readings) > 0 && readings[0].index < index {
-			readings = readings[1:]
-		}
-		var r lineReading
-		if len(readings) > 0 && readings[0].index == index {
-			r = readings[0]
-		} else if strings.Contains(raw, "<<") {
-			r.docs, r.reliable, r.odd = inspectHeredocsOnLine(raw)
-		} else {
-			r.reliable = true
-		}
-		if !r.reliable {
-			h.isReliable = false
-		}
-		if !h.starts[index] {
-			if len(r.docs) != 0 {
+		var introCR bool
+		// A fresh arithmetic span cannot start in a multiline quote.
+		// Still check non-clean lines for ambiguous heredoc operators.
+		if lexer.arithmetic > 0 || strings.Contains(raw, "<<") || clean && strings.Contains(raw, "((") {
+			var reliable, odd, uncertain bool
+			docs, reliable, odd, introCR, uncertain = lexer.inspect(raw, docsBuf[:0], textHasCR, text, lineStart)
+			if !reliable {
 				h.isReliable = false
 			}
-			return nil
+			if uncertain {
+				h.isReliable = false
+				h.boundaryProvable = false
+			}
+			if !clean {
+				if len(docs) != 0 {
+					h.isReliable = false
+					h.boundaryProvable = false
+				}
+				docs = nil
+			} else {
+				if odd {
+					h.boundaryProvable = false
+					if h.odd == 0 {
+						h.odd = index + 1
+					}
+				}
+				if introCR {
+					h.isReliable = false
+					h.boundaryProvable = false
+				}
+				if len(docs) > 0 && strings.ContainsAny(raw, "`()") {
+					h.isReliable = false
+				}
+				if len(docs) > 0 && strings.HasSuffix(raw, "\\") {
+					h.isReliable = false
+					h.boundaryProvable = false
+				}
+			}
 		}
-		if r.odd && h.odd == 0 {
-			h.odd = index + 1
-		}
-		if len(r.docs) > 0 && (strings.ContainsAny(raw, "`()") || strings.HasSuffix(raw, "\\")) {
+		st.scan(strings.TrimSuffix(raw, "\r"))
+		if len(docs) > 0 && st.backtick {
 			h.isReliable = false
+			h.boundaryProvable = false
 		}
-		return r.docs
-	}, func(e heredocExtent) {
+		// A double quote surrounding $(cat <<EOF ...) can only close after
+		// the body. Do not authorize stripping until that quote closes.
+		awaitingOuterQuote = st.double && (awaitingOuterQuote || len(docs) > 0)
+		return docs, introCR
+	}, func(e heredocExtent, crClose bool) {
 		h.extents = append(h.extents, e)
 		if !e.terminated {
 			h.isComplete = false
+			h.boundaryProvable = false
+			if crClose {
+				h.isReliable = false
+			}
 		}
 	})
+	if lexer.arithmetic > 0 || awaitingOuterQuote {
+		h.isReliable = false
+		h.boundaryProvable = false
+	}
 	return h
 }
 
-// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index and its bytes without the
-// newline, and steps over the bodies of the heredocs visit returns. The lines are those of strings.Split on \n, so a
-// text ending in a newline has an empty last line; a body with no closing line takes every remaining line.
-func walkIntroLines(text string, visit func(index int, raw string) []heredoc, body func(heredocExtent)) {
+// walkIntroLines calls visit for every line outside a heredoc body with its 0-based index, byte start offset, and
+// bytes without the newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body
+// introduced on that line is marked unterminated through the end of text. The lines are those of strings.Split on \n,
+// so a text ending in a newline has an empty last line; a body with no closing line takes every remaining line.
+func walkIntroLines(text string, visit func(index, lineStart int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
 	lines := strings.Count(text, "\n") + 1
 	pos := 0
 	for index := 0; index < lines; {
@@ -384,17 +330,23 @@ func walkIntroLines(text string, visit func(index int, raw string) []heredoc, bo
 		if n := strings.IndexByte(text[pos:], '\n'); n >= 0 {
 			end = pos + n
 		}
-		docs := visit(index, text[pos:end])
+		docs, introCR := visit(index, pos, text[pos:end])
 		introLine := index
 		index++
 		pos = min(end+1, len(text))
 		for _, doc := range docs {
-			bodyEnd, read, terminated := walkHeredocBody(text, pos, doc, parserDelimiters)
+			var bodyEnd, read int
+			var terminated, crClose bool
+			if introCR {
+				bodyEnd, terminated = len(text), false
+			} else {
+				bodyEnd, read, terminated, crClose = walkHeredocBody(text, pos, doc)
+			}
 			if body != nil {
 				body(heredocExtent{
 					introLine: introLine, delimiter: doc.delimiter, stripTabs: doc.stripTabs, quoted: doc.quoted,
 					bodyStart: pos, bodyEnd: bodyEnd, terminated: terminated,
-				})
+				}, crClose)
 			}
 			pos = bodyEnd
 			if terminated {
@@ -460,12 +412,12 @@ func (h heredocExtents) blankQuoted(text string) string {
 	return string(out)
 }
 
-// stripBodies returns text, the text these extents were read from, without its heredoc bodies. An unquoted body that
-// holds a substitution is kept as masked data so its commands stay inspectable, without the lines that equal the
-// delimiter before any tab strip. A tab-indented closing line therefore stays as data, while
-// a line equal to a delimiter that itself starts with a tab is dropped even where it does not close the body.
+// stripBodies returns text, the text these extents were read from, without its heredoc bodies. When boundaries are
+// not provable or any body is unterminated, text is returned unchanged so callers fail closed. An unquoted body that
+// holds a substitution is kept as masked data so its commands stay inspectable, with any closing line matched by
+// closedBy dropped.
 func (h heredocExtents) stripBodies(text string) string {
-	if !h.hasOperator || len(h.extents) == 0 {
+	if !h.hasOperator || len(h.extents) == 0 || !h.boundaryProvable || !h.isComplete {
 		return text
 	}
 	var out strings.Builder
@@ -478,9 +430,10 @@ func (h heredocExtents) stripBodies(text string) string {
 		if e.quoted || !strings.Contains(body, "$(") && !strings.Contains(body, "`") {
 			continue
 		}
+		doc := e.heredoc()
 		var data strings.Builder
 		for line := range strings.Lines(body) {
-			if strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r") != e.delimiter {
+			if !doc.closedBy(strings.TrimSuffix(line, "\n")) {
 				data.WriteString(line)
 			}
 		}
@@ -502,37 +455,97 @@ func (e heredocExtent) contentEnd(text string) int {
 	return e.bodyStart + strings.LastIndexByte(text[e.bodyStart:last], '\n') + 1
 }
 
-// inspectHeredocsOnLine returns the heredocs a line introduces. reliable is false when the line's shape leaves the
-// introductions in doubt. odd reports an introduction whose delimiter word is not a plain one, where the lexer may end
-// the body on another line than bash; such a line is never reliable. The heredocs returned do not depend on either
-// flag, so how commands are split is the same for every caller.
-func inspectHeredocsOnLine(line string) (docs []heredoc, reliable, odd bool) {
-	return inspectHeredocsOnLineInto(line, nil)
+// heredocFrame tracks the quotes and grouping parentheses local to a command
+// substitution or arithmetic expression. An outer double quote is suspended
+// while a nested command reads its own arguments and heredoc operators.
+type heredocFrame struct {
+	arith bool
+	quote byte
+	depth int
 }
 
-func inspectHeredocsOnLineInto(line string, dst []heredoc) (docs []heredoc, reliable, odd bool) {
-	if !strings.Contains(line, "<<") {
-		return nil, true, false
+type heredocLexer struct {
+	stack      []heredocFrame
+	arithmetic int
+	checked    int
+}
+
+// subshell reports the spaced close of $((cmd) ), where the first ( opens
+// a command substitution and the second a subshell. A heredoc in cmd may
+// start before either closes. Limit lookahead to disjoint spans, stopping at
+// nested substitutions whose own commands need the ordinary lexer.
+func (l *heredocLexer) subshell(text string, open int) bool {
+	if open < l.checked {
+		return false
 	}
-	docs = dst
-	reliable = true
-	inSingle, inDouble := false, false
-	// quotedSubst holds one paren depth per $( opened inside double quotes.
-	// Inside such a frame the shell is unquoted again, so a heredoc intro
-	// there is recognized exactly as in an unquoted $( … ).
-	var quotedSubst []int
-	wordStart := true
-	for i := 0; i+1 < len(line); i++ {
-		c := line[i]
-		if inSingle {
-			if c == '\'' {
-				inSingle = false
+	depth := 0
+	var quote byte
+	for i := open; i < len(text); i++ {
+		c := text[i]
+		if quote == '\'' {
+			if c == quote {
+				quote = 0
 			}
 			continue
 		}
-		if !inDouble && c == '$' && line[i+1] == '\'' {
-			i = ansiCEnd(line, i) - 1
-			wordStart = false
+		if c == '\\' {
+			i++
+			continue
+		}
+		if c == '`' || c == '$' && strings.HasPrefix(text[i:], "$(") {
+			l.checked = i
+			return false
+		}
+		if quote == '"' {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				l.checked = i + 1
+				return text[i-1] != ')'
+			}
+		}
+	}
+	l.checked = len(text)
+	return false
+}
+
+// inspect reads a physical line once. The stack survives a newline inside
+// arithmetic, including when a nested command reads its heredoc first.
+func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text string, lineStart int) (docs []heredoc, reliable, odd, cr, uncertain bool) {
+	lastCR := -1
+	if textHasCR {
+		lastCR = strings.LastIndexByte(line, '\r')
+	}
+	docs = dst
+	reliable = true
+	wordStart := true
+	firstDocFrame := -1
+	continued := l.arithmetic > 0
+	shift := false
+	if len(l.stack) == 0 {
+		l.stack = append(l.stack, heredocFrame{})
+	}
+	for i := 0; i < len(line); i++ {
+		top := &l.stack[len(l.stack)-1]
+		c := line[i]
+		var next byte
+		if i+1 < len(line) {
+			next = line[i+1]
+		}
+		if top.quote == '\'' {
+			if c == '\'' {
+				top.quote = 0
+			}
 			continue
 		}
 		if c == '\\' {
@@ -540,180 +553,134 @@ func inspectHeredocsOnLineInto(line string, dst []heredoc) (docs []heredoc, reli
 			i++
 			continue
 		}
-		// A span that closes as `))` on this line with no command substitution
-		// inside is arithmetic, so a << in it is a shift, never a heredoc:
-		// skip to the matching close. Anything else — an unclosed span, a
-		// close with anything but another `)` immediately before it, or a
-		// nested $( or backtick — is read by bash as $(( cmd ) ), a command
-		// substitution wrapping a subshell, not arithmetic (this is exactly
-		// bash's own rule for telling the two apart), so a heredoc inside it
-		// must still be recognized: fall through to the existing
-		// quotedSubst/unquoted handling below instead of skipping.
-		if c == '$' && line[i+1] == '(' && i+2 < len(line) && line[i+2] == '(' {
-			depth := 0
-			j := i + 1
-			for ; j < len(line); j++ {
-				if line[j] == '(' {
-					depth++
-				} else if line[j] == ')' {
-					depth--
-					if depth == 0 {
-						break
-					}
-				}
+		if c == '"' {
+			if top.quote == '"' {
+				top.quote = 0
+			} else {
+				top.quote = '"'
 			}
-			if j < len(line) && line[j-1] == ')' {
-				span := line[i+3 : j-1]
-				if !strings.Contains(span, "$(") && !strings.ContainsRune(span, '`') {
-					i = j
-					wordStart = false
-					continue
-				}
+			wordStart = false
+			continue
+		}
+		if c == '$' && next == '(' {
+			arith := strings.HasPrefix(line[i:], "$((") && !l.subshell(text, lineStart+i+1)
+			l.stack = append(l.stack, heredocFrame{arith: arith})
+			if arith {
+				l.arithmetic++
+				i++
+			}
+			i++
+			wordStart = true
+			continue
+		}
+		if c == '`' && l.arithmetic > 0 {
+			uncertain = true
+		}
+		if top.quote == '"' {
+			continue
+		}
+		if c == '\'' {
+			top.quote = '\''
+			wordStart = false
+			continue
+		}
+		if c == '$' && next == '\'' {
+			end, closed := ansiCEndClosed(line, i)
+			if !closed {
+				uncertain = true
+			}
+			i = end - 1
+			wordStart = false
+			continue
+		}
+		if !top.arith && wordStart && c == 'f' && strings.HasPrefix(line[i:], "for") && atCommandPosition(line, i) {
+			k := i + 3
+			for k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+				k++
+			}
+			if strings.HasPrefix(line[k:], "((") {
+				l.stack = append(l.stack, heredocFrame{arith: true})
+				l.arithmetic++
+				i = k + 1
+				continue
 			}
 		}
-		if inDouble && c == '$' && line[i+1] == '(' {
-			quotedSubst = append(quotedSubst, 1)
-			inDouble = false
-			wordStart = true
+		if c == '(' && !top.arith && next == '(' && atCommandPosition(line, i) {
+			l.stack = append(l.stack, heredocFrame{arith: true})
+			l.arithmetic++
 			i++
 			continue
 		}
-		if !inDouble && len(quotedSubst) > 0 && (c == '(' || c == ')') {
-			top := len(quotedSubst) - 1
-			if c == '(' {
-				quotedSubst[top]++
-			} else {
-				quotedSubst[top]--
-			}
-			if quotedSubst[top] == 0 {
-				quotedSubst = quotedSubst[:top]
-				inDouble = true
-				wordStart = false
-				continue
-			}
+		if c == '(' {
+			top.depth++
 			wordStart = true
 			continue
 		}
-		if c == '"' {
-			inDouble = !inDouble
-			wordStart = false
+		if c == ')' {
+			wordStart = true
+			if top.depth > 0 {
+				top.depth--
+			} else if len(l.stack) > 1 {
+				if top.arith {
+					if next == ')' {
+						i++
+					} else {
+						uncertain = true
+					}
+					l.arithmetic--
+				}
+				l.stack = l.stack[:len(l.stack)-1]
+				wordStart = false
+			}
 			continue
 		}
-		if !inDouble && c == '\'' {
-			inSingle = true
-			wordStart = false
+		if top.arith {
+			if c == '<' && next == '<' {
+				shift = true
+			}
 			continue
 		}
-		// A shell comment cannot introduce a heredoc on a later executable line.
-		if !inDouble && c == '#' && wordStart {
+		if c == '#' && wordStart {
 			break
 		}
-		if !inDouble {
-			wordStart = c == '\r' || byteClass[c]&bcHeredocWS != 0
+		wordStart = c == '\r' || byteClass[c]&bcHeredocWS != 0
+		if c != '<' || next != '<' {
+			continue
 		}
-		// A here-string (<<<) feeds one word to a command and opens no body. Consume all three characters: leaving the
-		// second and third to the loop reads them as a << introducer whose delimiter is the word after the here-string,
-		// and every following line is then swallowed as heredoc data. The span stays unreliable so callers that need
-		// proof of the line's shape keep treating it conservatively.
-		if !inDouble && c == '<' && line[i+1] == '<' && i+2 < len(line) && line[i+2] == '<' {
+		if strings.HasPrefix(line[i:], "<<<") {
 			reliable = false
 			wordStart = false
 			i += 2
 			continue
 		}
-		if inDouble || c != '<' || line[i+1] != '<' {
+		doc, end, docReliable, docOdd, docCR := readHeredocWord(line, i, lastCR >= i)
+		reliable = reliable && docReliable
+		odd = odd || docOdd
+		cr = cr || docCR
+		wordStart = false
+		if end == 0 {
 			continue
 		}
-		j := i + 2
-		stripTabs := false
-		if j < len(line) && line[j] == '-' {
-			stripTabs = true
-			j++
+		if firstDocFrame < 0 {
+			firstDocFrame = len(l.stack)
 		}
-		for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
-			j++
-		}
-		var delimBuf [32]byte
-		delimSlice := delimBuf[:0]
-		delimStart, delimEnd, delimDirty := -1, 0, false
-		appendDelimSpan := func(a, b int) {
-			if a >= b {
-				return
-			}
-			if !delimDirty {
-				if delimStart < 0 {
-					delimStart, delimEnd = a, b
-					return
-				}
-				if delimEnd == a {
-					delimEnd = b
-					return
-				}
-				delimSlice = append(delimSlice[:0], line[delimStart:delimEnd]...)
-				delimDirty = true
-			}
-			delimSlice = append(delimSlice, line[a:b]...)
-		}
-		quoted, escaped := false, false
-		word := j
-		for j < len(line) {
-			c = line[j]
-			if escaped {
-				appendDelimSpan(j, j+1)
-				escaped = false
-				j++
-				continue
-			}
-			if c == '\\' && !quoted {
-				escaped = true
-				j++
-				continue
-			}
-			if c == '\'' || c == '"' {
-				quote := c
-				quoted = true
-				j++
-				for j < len(line) && line[j] != quote {
-					if quote == '"' && line[j] == '\\' && j+1 < len(line) {
-						j++
-					}
-					appendDelimSpan(j, j+1)
-					j++
-				}
-				if j < len(line) {
-					j++
-				} else {
-					reliable = false
-				}
-				continue
-			}
-			if c == '\r' || (byteClass[c]&bcHeredocWS != 0 && c != '(' && c != ')') {
-				break
-			}
-			appendDelimSpan(j, j+1)
-			j++
-		}
-		if !isPlainDelimiter(line[word:j]) {
-			odd, reliable = true, false
-		}
-		var delimStr string
-		if delimDirty {
-			delimStr = string(delimSlice)
-		} else if delimStart >= 0 {
-			delimStr = line[delimStart:delimEnd]
-		}
-		if len(delimStr) > 0 {
-			docs = append(docs, heredoc{delimiter: delimStr, stripTabs: stripTabs, quoted: quoted})
-		} else {
-			reliable = false
-		}
-		if escaped {
-			reliable = false
-		}
-		i = j - 1
-		wordStart = false
+		docs = append(docs, doc)
+		i = end - 1
 	}
-	return docs, reliable, odd
+	top := l.stack[len(l.stack)-1]
+	if len(docs) > 0 && (top.quote != 0 || top.arith || len(l.stack) > firstDocFrame) {
+		// An intro cannot end in a quote or in a command opened after
+		// its operator. The apparent body may still be executable text.
+		uncertain = true
+		l.arithmetic = 0
+	}
+	if shift && (continued || l.arithmetic > 0) {
+		uncertain = true
+	}
+	if l.arithmetic == 0 {
+		l.stack = l.stack[:0]
+	}
+	return docs, reliable, odd, cr, uncertain
 }
 
 type lineState struct {

@@ -36,10 +36,10 @@ func init() {
 		exeDispatch[name] |= f
 	}
 	add("git", exeGit|exeHookEdit)
-	for _, name := range []string{"rm", "remove-item", "ri", "del", "find", "chmod"} {
+	for _, name := range []string{"rm", "remove-item", "ri", "del", "erase", "find", "chmod"} {
 		add(name, exeDestructive)
 	}
-	for _, name := range []string{"rm", "unlink", "del", "remove-item", "ri"} {
+	for _, name := range []string{"rm", "unlink", "del", "erase", "remove-item", "ri"} {
 		add(name, exeProtectedDel)
 	}
 	for name := range settingsWriteVerbs {
@@ -74,13 +74,14 @@ func init() {
 type invMeta struct {
 	exe   string
 	flags exeFlags
+	edit  *fileEdit
 	// gitSlot is one more than the index of this invocation's reading in
 	// runCache.gitReads, or 0 before the first read. Keeping it here makes a
 	// repeated read one lookup, however many git invocations the command has.
 	gitSlot int32
 }
 
-// runCache memoizes normalized executable names, dispatch bitmasks, and
+// runCache memoizes normalized executable names, dispatch bitmasks, file edits, and
 // argv.ReadGit results across all rule passes for one command-guardian Run.
 // An inline metaBuf avoids heap allocations for common 1-8 segment commands;
 // git caching allocates lazily only when a git invocation is actually read.
@@ -127,6 +128,19 @@ func (c *runCache) init(invocations []shellwords.Invocation) {
 			c.hasGitEnv = true
 		}
 	}
+}
+
+// A removal can reach four rules. Read its arguments once, but leave the
+// disposition of unknown options and previews to each rule.
+func (c *runCache) fileEdit(idx int, name string, inv shellwords.Invocation) fileEdit {
+	if c == nil || c.meta[idx].flags&exeHookEdit == 0 {
+		return bindFileEdit(name, inv.Words[1:], inv.Dialect)
+	}
+	if c.meta[idx].edit == nil {
+		edit := bindFileEdit(name, inv.Words[1:], inv.Dialect)
+		c.meta[idx].edit = &edit
+	}
+	return *c.meta[idx].edit
 }
 
 func normalizedExeName(word string) string {

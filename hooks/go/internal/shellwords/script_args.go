@@ -114,9 +114,10 @@ var powerShellInput = regexp.MustCompile(`(?i)\$(?:input\b|\{input\})|\[\s*(?:sy
 // argFrame is one open context of the parameter scan.
 type argFrame struct {
 	kind   int
-	parens int  // the open ( inside a command context
+	parens int  // the open ( inside a command or arithmetic context
 	dbl    bool // inside [[ ]], where the shell does not split words
 	subj   bool // between case and in, where the subject is not split
+	cmd    bool // true for standalone ((...)) or for ((...)), false for $((...))
 }
 
 // declarationBuiltins take assignment words whose value is not split.
@@ -274,14 +275,56 @@ const (
 	argSingle
 	argANSI
 	argBacktick
+	argArith
 )
+
+// arithClosesWithDoubleParen reports whether the (( starting at text[open:]
+// closes with adjacent )) outside quotes and escapes. Anything else (such as
+// $((cmd) ) with a space between closing parens) is read by bash as a command
+// substitution wrapping a subshell, not arithmetic.
+func arithClosesWithDoubleParen(text string, open int) bool {
+	depth := 0
+	var quote byte
+	for j := open; j < len(text); j++ {
+		c := text[j]
+		if quote == '\'' {
+			if c == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\\' {
+			j++
+			continue
+		}
+		if quote == '"' {
+			if c == '"' {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return j > open && text[j-1] == ')'
+			}
+		}
+	}
+	return false
+}
 
 // scanParams reports whether text uses a positional parameter outside single quotes (consumes) and whether it expands
 // one outside double quotes, where word splitting applies (unquoted). Quote state runs across lines, and the quotes
 // inside $( ) start a fresh context, so "$(clean "$2")" counts as quoted. A comment hides its words. When a context
-// is still open at the end, or a heredoc has no closing line, the scan cannot vouch for its reading, and the answer is
-// the stricter one. A heredoc body is data: its quotes change nothing, and a parameter in an unquoted body is expanded
-// without word splitting.
+// is still open at the end, or a heredoc is unprovable or has no closing line, the scan cannot vouch for its reading,
+// and the answer is the stricter one. A heredoc body is data: its quotes change nothing, and a parameter in an
+// unquoted body is expanded without word splitting. Arithmetic contexts ($((...)), standalone ((...)), and C-style
+// for ((...))) keep << from opening a heredoc while still scanning parameters and nested command substitutions.
 func scanParams(text string) (consumes, unquoted bool) {
 	var stackBuf [8]argFrame
 	stack := append(stackBuf[:0], argFrame{kind: argCommand})
@@ -292,28 +335,39 @@ func scanParams(text string) (consumes, unquoted bool) {
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		top := &stack[len(stack)-1]
-		if c == '\n' && len(pending) > 0 && top.kind == argCommand {
-			next, used, ok := heredocBodiesUse(text, i+1, pending)
-			if !ok {
+		if len(pending) > 0 && top.kind == argCommand {
+			if c == '\\' && i+1 < len(text) && (text[i+1] == '\n' || text[i+1] == '\r') {
 				return true, true
 			}
-			consumes = consumes || used
-			if consumes && unquoted {
-				return true, true
+			if c == '\n' {
+				next, used, ok := heredocBodiesUse(text, i+1, pending)
+				if !ok {
+					return true, true
+				}
+				consumes = consumes || used
+				if consumes && unquoted {
+					return true, true
+				}
+				pending, i, wordStart = pending[:0], next-1, true
+				continue
 			}
-			pending, i, wordStart = pending[:0], next-1, true
-			continue
 		}
 		if c == '<' && i+1 < len(text) && text[i+1] == '<' && top.kind == argCommand {
 			if i+2 < len(text) && text[i+2] == '<' {
 				i, wordStart = i+2, false // a here-string
 				continue
 			}
-			if doc, end := readHeredocOperator(text, i, identifierDelimiters); end > 0 {
-				pending = append(pending, doc)
-				i, wordStart = end-1, false
-				continue
+			doc, end, reliable, odd, cr := readHeredocOperator(text, i)
+			if !reliable || odd || cr || end == 0 {
+				return true, true
 			}
+			pending = append(pending, doc)
+			i, wordStart = end-1, false
+			continue
+		}
+		next := byte(0)
+		if i+1 < len(text) {
+			next = text[i+1]
 		}
 		switch top.kind {
 		case argSingle:
@@ -326,6 +380,50 @@ func scanParams(text string) (consumes, unquoted bool) {
 				i++
 			} else if c == '\'' {
 				stack = stack[:len(stack)-1]
+			}
+			continue
+		case argArith:
+			switch {
+			case c == '\\':
+				i++
+				wordStart = false
+			case c == '\'':
+				stack = append(stack, argFrame{kind: argSingle})
+			case c == '"':
+				stack = append(stack, argFrame{kind: argDouble})
+			case c == '`':
+				stack = append(stack, argFrame{kind: argBacktick})
+			case c == '$' && next == '\'':
+				stack = append(stack, argFrame{kind: argANSI})
+				i++
+			case c == '$' && next == '(':
+				if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+					stack = append(stack, argFrame{kind: argArith})
+					i += 2
+				} else {
+					stack = append(stack, argFrame{kind: argCommand})
+					i++
+				}
+				wordStart = true
+			case c == '$':
+				use, splits := paramAt(text[i+1:])
+				consumes = consumes || use
+				unquoted = unquoted || use && splits && !top.dbl && !top.subj && !assign.splitFreeAt(i)
+				if consumes && unquoted {
+					return true, true
+				}
+			case c == '(':
+				top.parens++
+			case c == ')':
+				if top.parens > 0 {
+					top.parens--
+				} else if next == ')' {
+					wordStart = top.cmd
+					stack = stack[:len(stack)-1]
+					i++
+				} else {
+					return true, true
+				}
 			}
 			continue
 		}
@@ -348,11 +446,20 @@ func scanParams(text string) (consumes, unquoted bool) {
 				if hasWordAt(text[i:], "in") {
 					top.subj = false
 				}
+			case 'f':
+				if strings.HasPrefix(text[i:], "for") && atCommandPosition(text, i) {
+					k := i + 3
+					for k < len(text) && (text[k] == ' ' || text[k] == '\t') {
+						k++
+					}
+					if k+1 < len(text) && text[k] == '(' && text[k+1] == '(' {
+						stack = append(stack, argFrame{kind: argArith, cmd: true})
+						i = k + 1
+						wordStart = true
+						continue
+					}
+				}
 			}
-		}
-		next := byte(0)
-		if i+1 < len(text) {
-			next = text[i+1]
 		}
 		switch {
 		case c == '\\':
@@ -377,8 +484,13 @@ func scanParams(text string) (consumes, unquoted bool) {
 			stack = append(stack, argFrame{kind: argANSI})
 			i++
 		case c == '$' && next == '(':
-			stack = append(stack, argFrame{kind: argCommand})
-			i++
+			if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+				stack = append(stack, argFrame{kind: argArith})
+				i += 2
+			} else {
+				stack = append(stack, argFrame{kind: argCommand})
+				i++
+			}
 			wordStart = true
 			continue
 		case c == '$':
@@ -392,6 +504,11 @@ func scanParams(text string) (consumes, unquoted bool) {
 			for i < len(text) && text[i] != '\n' {
 				i++
 			}
+			wordStart = true
+			continue
+		case !quoted && top.kind == argCommand && c == '(' && next == '(' && atCommandPosition(text, i):
+			stack = append(stack, argFrame{kind: argArith, cmd: true})
+			i++
 			wordStart = true
 			continue
 		case !quoted && top.kind == argCommand && c == '(':
@@ -432,7 +549,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
 	next, ok = from, true
 	for _, doc := range docs {
-		end, _, closed := walkHeredocBody(text, next, doc, identifierDelimiters)
+		end, _, closed, _ := walkHeredocBody(text, next, doc)
 		if !doc.quoted && !used {
 			e := heredocExtent{bodyStart: next, bodyEnd: end, terminated: closed}
 			content := e.contentEnd(text)

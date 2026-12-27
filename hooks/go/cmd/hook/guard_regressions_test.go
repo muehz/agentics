@@ -499,3 +499,68 @@ func guardRegressionEvent(t *testing.T, payload string, surface surface.ID, guar
 		requireOutcome(t, surface, "pass", "", code, out, diagnostic)
 	}
 }
+
+// requirePolicyRoutes checks the owning guard independently so a denial by a
+// different guard cannot satisfy a grouped regression. Empty reasons mean pass.
+func requirePolicyRoutes(t *testing.T, id surface.ID, payload, guard, reason string) {
+	t.Helper()
+	want := "pass"
+	if reason != "" {
+		want = "deny"
+	}
+	for _, route := range []string{guard, "pre-tool"} {
+		t.Run(route, func(t *testing.T) {
+			code, out, diagnostic := invokeWithLegalArgs(t, payload, id, route)
+			requireOutcome(t, id, want, reason, code, out, diagnostic)
+		})
+	}
+}
+
+func TestGuardPolicyRoutes(t *testing.T) {
+	pinScriptGuardEnv(t)
+	root := t.TempDir()
+	writeScript(t, root, "settings", "echo ok\n")
+	writeScript(t, root, "odd.sh", "cat <<E\\OF\nmessage\nEOF\n")
+	writeScript(t, root, "literal.sh", "cat <<'//PATHSPECS'\ntext\n//PATHSPECS\n")
+	const (
+		command = "command-guardian"
+		release = "release-guardian"
+		secrets = "secrets-guardian"
+		deploy  = "production-shaped deploy command"
+		cleanup = "tmp=$(mktemp)\ntrap 'rm -f -- \"$tmp\"' EXIT"
+	)
+	writeScript(t, root, "cleanup.sh", cleanup+"\n")
+	for _, tc := range []struct{ name, guard, line, reason string }{
+		{"repo deletion", command, "gh repo delete owner/repo", "destructive_git_ops"},
+		{"repo help", command, "gh repo delete --help", ""},
+		{"source extensionless", command, "source ./settings", ""},
+		{"alias query", command, "shopt -q expand_aliases", "script-opaque:alias"},
+		{"typed cleanup", command, cleanup, ""},
+		{"script cleanup", command, "bash ./cleanup.sh", "script-opaque:trap"},
+		{"kubectl preview", release, "kubectl -v 2 apply --server-side -R --dry-run=client -f app.yaml", ""},
+		{"kubectl split", release, "kubectl -v 2 apply --dry-run client -f app.yaml", deploy},
+		{"helm preview", release, "helm --burst-limit 5 upgrade --install --wait --atomic --dry-run=client --hide-secret app ./chart", ""},
+		{"helm split", release, "helm --burst-limit 5 upgrade app ./chart --dry-run client --hide-secret", deploy},
+		{"secret projection", secrets, "kubectl get -oyaml secret/api", "structured Secret output"},
+		{"redacted", secrets, "kubectl get --unknown x pods -o name", ""},
+		{"raw endpoint", secrets, "kubectl get -- --raw /api/v1/secrets", "kubectl raw Secret API reads"},
+		{"helm ambiguous", secrets, "helm --mystery install app ./chart --dry-run=client --hide-secret", "helm install dry-run"},
+		{"move target", command, "mv -vt .agentics hooks.json", "hook_settings_edit"},
+		{"copy source", command, "cp .agentics/hooks.json backup.json", ""},
+		{"preview", command, "pwsh -Command 'Set-Content .agentics/hooks.json x -WhatIf'", ""},
+		{"false preview", command, "pwsh -Command 'Set-Content .agentics/hooks.json x -WhatIf:$false'", "hook_settings_edit"},
+		{"message", command, "git --config-env=core.editor=E commit -m 'gh pr create'", ""},
+		{"config", command, "git -c core.hooksPath=other commit -m 'gh pr create'", "git_hook_bypass"},
+		{"tab stripped", command, "git --no-pager commit -F - <<-'EOF'\nit's gh pr create\n\tEOF\n", ""},
+		{"config heredoc", command, "git -c user.name=a commit -F - <<'EOF'\ngh pr create\nEOF\n", "unsafe_publication"},
+		{"slash delimiter", command, "bash ./literal.sh", ""},
+		{"mixed delimiter", command, "bash ./odd.sh", "heredoc-delimiter"},
+		{"CRLF", command, "git commit -F - <<'EOF'\r\ngh pr create\r\nEOF\r\n", "unsafe_publication"},
+	} {
+		for _, id := range surface.All() {
+			t.Run(string(id)+"/"+tc.name, func(t *testing.T) {
+				requirePolicyRoutes(t, id, scriptStdin(id, root, tc.line), tc.guard, tc.reason)
+			})
+		}
+	}
+}

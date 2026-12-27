@@ -24,6 +24,117 @@ func scriptReasons(t *testing.T, body string, extra fakeReader) []string {
 	return reasons
 }
 
+func TestDirectUnsupportedInterpreters(t *testing.T) {
+	for _, tc := range []struct {
+		commands []string
+		want     string
+	}{
+		{[]string{"ash", "mksh", "pdksh", "rbash", "nu", "nushell", "elvish", "xonsh", "pwsh-preview",
+			"busybox sh", "busybox ash", "busybox bash", "busybox dash", "busybox ksh", "busybox zsh"}, "script-opaque:other-shell"},
+		{[]string{"busybox ls", "python", "node", "perl", "ruby", "awk", "make"}, ""},
+	} {
+		for _, name := range tc.commands {
+			command := name + " ./tool.py"
+			for mode, result := range map[string]Result{
+				"POSIX":      parseScript(command, nil),
+				"PowerShell": parsePowerShellCall(t, command, nil),
+				"shebang":    parseScript("./tool", fakeReader{"/ws/tool": {Header: ScriptHeader{Shebang: "#!/bin/" + name}}}),
+			} {
+				if got := firstScriptReason(result); got != tc.want {
+					t.Errorf("%s %q: got %q, want %q", mode, command, got, tc.want)
+				}
+			}
+		}
+	}
+}
+
+func TestTypedBuiltinIdentity(t *testing.T) {
+	files := fakeReader{
+		"/ws/alias.exe":   {Header: ScriptHeader{BinaryMagic: true}},
+		"/ws/trap":        {Header: ScriptHeader{Shebang: "#!/usr/bin/env python3"}},
+		"/ws/builtin.exe": {Header: ScriptHeader{BinaryMagic: true}},
+	}
+	for _, tc := range []struct{ command, want string }{
+		{"./alias.exe x=y", ""},
+		{"./trap exit", ""},
+		{"./builtin.exe alias x=y", ""},
+		{"alias.exe x=y", ""},
+		{"TRAP exit", ""},
+		{"alias x=y", "script-opaque:alias"},
+		{"trap exit EXIT", "script-opaque:trap"},
+		{"builtin -- alias x=y", "script-opaque:alias"},
+		{"builtin builtin trap exit EXIT", "script-opaque:trap"},
+	} {
+		res := parseScript(tc.command, files)
+		if got := firstScriptReason(res); got != tc.want || len(res.Invocations) != 1 {
+			t.Errorf("%q: got %q in %d invocations, want %q in one", tc.command, got, len(res.Invocations), tc.want)
+		}
+	}
+}
+
+func TestTypedTempFileTrap(t *testing.T) {
+	const assign = "tmp=$(mktemp)\n"
+	const cleanup = `trap 'rm -f -- "$tmp"' EXIT`
+	for _, command := range []string{
+		assign + cleanup,
+		assign + cleanup + "\nprintf '%s' \"$value\"",
+		`staged=$(mktemp) || exit 1
+trap 'rm -f -- "$staged"' EXIT
+git diff --cached --name-only --no-renames --no-relative -z > "$staged" || exit 1`,
+		`staged=$(mktemp) || exit 1
+trap 'rm -f -- "$staged"' EXIT
+git diff --cached --name-only --no-renames --no-relative -z -- ':(top)' "${exclude_paths[@]}" > "$staged" || exit 1`,
+		`message_file=$(mktemp) || exit 1
+trap 'rm -f -- "$message_file"' EXIT
+cat <<'EOF' > "$message_file"
+test message
+EOF
+git commit --file "$message_file"`,
+	} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "" {
+			t.Errorf("typed %q: unexpected %q", command, got)
+		}
+		if got := scriptReasons(t, command+"\n", nil); !hasRule(got, "trap") {
+			t.Errorf("script %q: want trap refusal, got %v", command, got)
+		}
+	}
+	for _, command := range []string{
+		cleanup, cleanup + "\n" + assign, "tmp=file\n" + cleanup, "other=$(mktemp)\n" + cleanup,
+		"false &&\n" + assign + cleanup, "true ||\n" + assign + cleanup,
+		"[ \"$#\" -eq 1 ] && [ -n \"$1\" ] || exit 2\nfalse &&\n" + assign + cleanup,
+		assign + cleanup + "\nslot=tmp; printf -v \"$slot\" '%s' notes.txt",
+		assign + cleanup + "\nread \"$slot\"",
+		"tmp=first\n" + assign + cleanup, assign + "tmp=second\n" + cleanup, assign + cleanup + "\ntmp=third",
+		assign + cleanup + "; tmp+=suffix", assign + cleanup + "\nexport tmp=other", assign + cleanup + "\nread tmp",
+		"tmp=$(mktemp -d)\n" + cleanup, "echo 'tmp=$(mktemp)'\n" + cleanup,
+		assign + `trap 'rm -f -- "$tmp"' INT`, assign + `trap 'rm -f -- "$tmp"; echo x' EXIT`,
+		assign + `trap 'rm -f -- $tmp' EXIT`, assign + `trap 'rm -f "$tmp"' EXIT`,
+	} {
+		if got := firstScriptReason(parseScript(command, nil)); got != "script-opaque:trap" {
+			t.Errorf("%q: got %q, want script-opaque:trap", command, got)
+		}
+	}
+}
+
+func TestTypedTempFileTrapHeredoc(t *testing.T) {
+	const assignment = "message_file=$(mktemp) || exit 1\n"
+	const trap = `trap 'rm -f -- "$message_file"' EXIT` + "\n"
+	const body = "Document ${message_file:=example}\nEOF\ngit commit --file \"$message_file\""
+	const deny = "script-opaque:trap"
+	for _, tc := range []struct{ name, command, want string }{
+		{"quoted message", assignment + trap + "cat <<'EOF' > \"$message_file\"\n" + body, ""},
+		{"unquoted expansion", assignment + trap + "cat <<EOF > \"$message_file\"\n" + body, deny},
+		{"unterminated", assignment + trap + "cat <<'EOF'\nmessage\n", deny},
+		{"uncertain delimiter", assignment + trap + "cat <<E'OF'\nmessage\nEOF\n", deny},
+		{"assignment spelling only in data", "false && " + assignment + trap + "cat <<'EOF'\nmessage_file=$(mktemp)\nEOF\n", deny},
+		{"later write", assignment + trap + "cat <<'EOF'\n" + body + "\nmessage_file=other", deny},
+	} {
+		if got := firstScriptReason(parseScript(tc.command, nil)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestScriptOpacityCore(t *testing.T) {
 	cases := []struct{ body, want string }{
 		{"eval \"$x\"\n", "script-opaque:eval in /ws/t.sh:1"},

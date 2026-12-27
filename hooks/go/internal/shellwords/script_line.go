@@ -438,7 +438,8 @@ func blankCommentsCore(text string, out []byte, bodies [][2]int, extents []hered
 			push(inCommand)
 			i++
 			start, after = true, true
-		case c == '(' && start && i+1 < len(text) && text[i+1] == '(':
+		case c == '(' && i+1 < len(text) && text[i+1] == '(' &&
+			(start || i >= 3 && text[i-3:i] == "for" && (i == 3 || byteClass[text[i-4]]&bcWordStart != 0) && atCommandPosition(text, i-3)):
 			push(inArith)
 			stack[len(stack)-1].command = true
 			i++

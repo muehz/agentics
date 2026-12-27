@@ -203,7 +203,7 @@ func TestShellOptionsAndExpansionsThatAssignState(t *testing.T) {
 		// A + option does not end the options, and shopt -o is the set -o namespace (bash 5.3 turns allexport on in each).
 		"set +x -a", "set +o pipefail -a", "set +o pipefail -o allexport", "set -o errexit -o allexport", "set -ea", "set -e -a",
 		"shopt -so allexport", "shopt -o -s allexport", "shopt -s -o allexport", "shopt -so keyword", "shopt -os allexport",
-		"shopt -s expand_aliases", "shopt -s cdable_vars", "shopt -s \"$n\"", "shopt -s nullglob -o allexport", "shopt -su nullglob",
+		"shopt -s cdable_vars", "shopt -s \"$n\"", "shopt -s nullglob -o allexport", "shopt -su nullglob",
 		"shopt -u interactive_comments", "set +o interactive-comments", "set -o posix", "set -P", "set -o physical", "set -r",
 		"set -o \"$n\" -e", "set -o nosuchoption", "set -Z", "set x", "set -", "set -o -a", "set -oo pipefail allexport", "shopt -z",
 		// The variable an indirect default names is built at run time; $[ ] is arithmetic; so are [[ ]] and subscripts.
@@ -224,9 +224,20 @@ func TestShellOptionsAndExpansionsThatAssignState(t *testing.T) {
 		"set +a", "set +o allexport", "set -o", ": ${PATH:-x}", "echo ${BASH_ENV:-none}", "((n==1))", "echo $((1+2))", "echo $((n=PATH))",
 		"cat <<'EOF'\nhello\nEOF\n:", "set -euxo pipefail", "set -eu", "set -ex", "set -o nounset -o errexit", "set +o", "set",
 		"set -Ceufo pipefail", "set +e", "set -o pipefail +x", "set -oo pipefail errexit", "set -o interactive-comments", "set +P", "set +o posix",
-		"shopt -s nullglob", "shopt -s extglob globstar dotglob", "shopt -u nullglob", "shopt -u expand_aliases", "shopt", "shopt -p",
+		"shopt -s nullglob", "shopt -s extglob globstar dotglob", "shopt -u nullglob", "shopt", "shopt -p",
 		"shopt -q extglob", "shopt -o allexport", "shopt -po", "shopt -uo allexport", "shopt -so pipefail", "shopt -s lastpipe inherit_errexit",
 		": ${!x}", "echo ${!x:-d}", "echo $[1+2]", "echo $[n=1]", "echo ${a[i+1]}", "declare -a arr"}
+	for _, flag := range []string{"-s", "-u"} {
+		if !shoptChangesState([]Word{{Text: flag, Literal: true}, {Text: "expand_aliases", Literal: true}}) {
+			t.Errorf("shopt %s expand_aliases cannot be a safe predecessor", flag)
+		}
+		for _, call := range []string{"bash /ws/ok.sh", "bash ./ok.sh"} {
+			command := "shopt " + flag + " expand_aliases; " + call
+			if got := firstScriptReason(parseScript(command, chainFiles())); got != "script-opaque:alias" {
+				t.Errorf("%q: got %q, want script-opaque:alias", command, got)
+			}
+		}
+	}
 	// The directory proof already refuses a call after any [[ ]] test or subscript assignment, so the text rule for
 	// them is judged directly.
 	for _, text := range []string{"[[ $x == y ]]", "[[ x = y ]]", "a[0]=x", "a[i+1]=x", "[[ n -eq m=1 ]]"} {
@@ -323,12 +334,143 @@ func TestWriteHostSpellings(t *testing.T) {
 	}
 }
 
+func TestBSDWriteTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"tar -H -x -C /ws -f a", RuleWritesInspected},
+		{"tar -LxC /ws -f a", RuleWritesInspected},
+		{"tar HxfC a /ws", RuleWritesInspected},
+		{"tar -L -t -C /ws -f a", RuleNone},
+		{"tar -t -Hposix -f a", RuleNone},
+		{"tar --create -Hpax -f a", RuleNone},
+		{"tar -x -H -C /other -f a", RuleNone},
+		{"tar -H pax -x -C /other -f a", RuleNone},
+		{"tar -L 100 -x -C /ws -f a", RuleWritesInspected},
+		{"install -S src /ws/t.sh", RuleWritesInspected},
+		{"install -pS archive/t.sh /ws", RuleWritesInspected},
+		{"install -S archive/t.sh other /ws", RuleWritesInspected},
+		{"install src /ws/t.sh -S .bak", RuleWritesInspected},
+		{"install src /other -S /ws/t.sh", RuleWritesInspected},
+		{"install -S .bak src /other", RuleNone},
+		{"install -S /ws/t.sh /other", RuleNone},
+	} {
+		files := fakeReader{"/ws/t.sh": {ID: "t", Text: tc.line + "\n"}}
+		res := parseScriptOn(pathshape.For("linux"), "bash /ws/t.sh", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
+	}
+}
+
 func TestFunctionDefinitionOpener(t *testing.T) {
 	for raw, want := range map[string]bool{"f": true, " name ": true, "function g": true, "echo hi": true,
 		"then": false, " do ": false, "if": false, "elif": false, "while": false, "until": false, "!": false, "for": false, "time": false,
 		"arr=": false, "arr+=": false, "ls @": false, "": false, "  ": false} {
 		if got := funcDefBefore(raw); got != want {
 			t.Errorf("%q: got %v", raw, got)
+		}
+	}
+}
+
+func TestScriptSharedWriteTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"curl --output-dir /ws -o t.sh u", RuleWritesInspected},
+		{"curl --output-dir /other -o t.sh u", RuleNone},
+		{"curl --output-dir /other -O https://example.invalid/t.sh", RuleNone},
+		{"curl -O https://example.invalid/t.sh --no-remote-name https://example.invalid/log", RuleWritesInspected},
+		{"curl --remote-name-all https://example.invalid/t.sh --no-remote-name-all https://example.invalid/log", RuleWritesInspected},
+		{"curl -O https://example.invalid/log https://example.invalid/t.sh", RuleNone},
+		{"curl -J https://example.invalid/archive", RuleNone},
+		{"curl --remote-header-name -o notes u", RuleNone},
+		{"curl -J -o t.sh u", RuleWritesInspected},
+		{"curl -OJ https://example.invalid/archive", RuleWritesInspected},
+		{"curl -J --remote-name-all https://example.invalid/archive", RuleWritesInspected},
+		{"curl -J --remote-name-all --no-remote-name-all u", RuleNone},
+		{"curl -J u -: -O https://example.invalid/archive", RuleNone},
+		{"curl -K config u", RuleWritesInspected},
+		{"curl --output-dir /other -K config u", RuleWritesInspected},
+		{"curl --config=config --output-dir /other -J u", RuleWritesInspected},
+		{"curl -o t.sh u -: --output-dir /other -o notes v", RuleWritesInspected},
+		{"curl --output-dir /other -o t.sh u --next -o t.sh v", RuleWritesInspected},
+		{"curl --output-dir /other -o t.sh u --next -o notes v", RuleNone},
+		{"curl --output-dir /other -OJ u", RuleNone},
+		{"curl -D t.sh u", RuleWritesInspected},
+		{"curl -c t.sh u", RuleWritesInspected},
+		{"curl --trace=t.sh u", RuleWritesInspected},
+		{`curl --stderr "$0" u`, RuleWritesInspected},
+		{`curl --etag-save "$BASH_SOURCE" u`, RuleWritesInspected},
+		{`curl --trace "$dir/t.sh" u`, RuleWritesInspected},
+		{`curl --trace "$logPath" u`, RuleNone},
+		{"curl -u user:O https://example.invalid/t.sh", RuleNone},
+		{"curl -uuser:O https://example.invalid/t.sh", RuleNone},
+		{"curl -O -H https://example.invalid/t.sh https://example.invalid/log", RuleNone},
+		{"curl -- -o t.sh", RuleNone},
+		{"cp -vt /ws archive/t.sh", RuleWritesInspected},
+		{"cp --target-dir=/ws archive/t.sh", RuleWritesInspected},
+		{"tar -x --exclude-caches -C /other -f archive.tar", RuleNone},
+		{"tar -x --checkpoint -C /other -f archive.tar", RuleNone},
+		{"tar -x --checkpoint=10 -C /other -f archive.tar", RuleNone},
+		{"tar -x --checkpoint -C /ws -f archive.tar", RuleWritesInspected},
+		{"tar -x --checkpoint=10 -C /ws -f archive.tar", RuleWritesInspected},
+		{"cp -t/ws archive/t.sh", RuleWritesInspected},
+		{"cp a t.sh -S .bak", RuleWritesInspected},
+		{"tee -- -a t.sh", RuleWritesInspected},
+		{"sed -ai.bak p t.sh", RuleWritesInspected},
+		{"sed -ai.bak p out.txt", RuleNone},
+		{"sed -a p t.sh", RuleNone},
+		{"sed --unknown p t.sh", RuleWritesInspected},
+		{"sed --unknown -i t.sh out.txt", RuleWritesInspected},
+		{"sed -- -ai.bak t.sh", RuleNone},
+		{"sed -- -i t.sh", RuleNone},
+		{"truncate -r t.sh out", RuleNone},
+		{"git rm -- t.sh", RuleWritesInspected},
+		{"git rm --cached -- t.sh", RuleNone},
+		{"tar -- -x t.sh", RuleNone},
+		{"unzip -- -l", RuleWritesInspected},
+		{"unzip -qod/other archive.zip", RuleNone},
+	} {
+		files := fakeReader{"/ws/t.sh": {ID: "t", Text: tc.line + "\n"}}
+		res := parseScriptOn(pathshape.For("linux"), "bash /ws/t.sh", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
+	}
+}
+
+func checkScriptWriteRule(t *testing.T, line string, res Result, want Rule) {
+	t.Helper()
+	child := scriptChild(res)
+	if len(res.Scripts) != 1 || child == nil {
+		t.Errorf("%q: expected one inspected script, got %q", line, firstScriptReason(res))
+		return
+	}
+	if child.Reason.Rule() != want || child.Inspectable != (want == RuleNone) || firstScriptReason(res) != child.Reason.String() {
+		t.Errorf("%q: got %q, want rule %q", line, firstScriptReason(res), want)
+	}
+}
+
+func TestScriptSharedCurlPredecessor(t *testing.T) {
+	// A separate preceding curl invocation is outside the read-only allowlist
+	// regardless of -J. Pipeline siblings use the narrower write-target proof.
+	for _, command := range []string{"curl u; bash /ws/ok.sh", "curl -J u; bash /ws/ok.sh"} {
+		res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+		if got := firstScriptReason(res); got != RulePredecessorMayWrite.String() {
+			t.Errorf("%q: got %q, want script-predecessor-may-write", command, got)
+		}
+	}
+	for _, command := range []string{"bash /ws/ok.sh | curl -J u", "bash /ws/ok.sh | curl --remote-header-name u"} {
+		res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+		if got := firstScriptReason(res); got != "" {
+			t.Errorf("%q: unexpected refusal %q", command, got)
+		}
+	}
+	for _, writer := range []string{"curl -O u --no-remote-name v", "curl --remote-name-all u --no-remote-name-all v", "curl -OJ u", "curl -K config u", "curl -O https://example.invalid/log"} {
+		for _, command := range []string{writer + "; bash /ws/ok.sh", "bash /ws/ok.sh | " + writer} {
+			res := parseScriptOn(pathshape.For("linux"), command, chainFiles())
+			if firstScriptReason(res) != RulePredecessorMayWrite.String() {
+				t.Errorf("%q: got %q, want script-predecessor-may-write", command, firstScriptReason(res))
+			}
 		}
 	}
 }

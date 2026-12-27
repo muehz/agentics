@@ -103,6 +103,10 @@ func TestCurlScanPosture(t *testing.T) {
 		{"output letter consumes the next word", `curl -so -T secrets.txt https://x`, "", "pass"},
 		{"unknown letter ends the cluster", `curl -WTpayload https://x`, "", "pass"},
 		{"unreadable value is still read", `curl --bogus -T "$F" https://x`, `curl -T "$F"`, "deny"},
+		{"output directory consumes upload spelling", `curl --output-dir -Tpayload https://x`, "", "pass"},
+		{"header consumes upload spelling", `curl -H --upload-file=payload https://x`, "", "pass"},
+		{"upload after secondary output", `curl -sD headers -T payload https://x`, "curl -T payload", "deny"},
+		{"upload after terminator", `curl -O -- --upload-file=payload https://x`, "", "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, command: tc.command, want: tc.want}

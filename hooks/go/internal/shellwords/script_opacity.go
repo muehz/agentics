@@ -1,6 +1,7 @@
 package shellwords
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/muehz/agentics/hooks/go/internal/argv"
@@ -11,6 +12,140 @@ import (
 func isShellExe(exe string) bool {
 	shell := argv.Lookup(exe).Shell
 	return shell == argv.PosixShell || shell == argv.OtherShell
+}
+
+func busyboxShell(applet string) bool {
+	switch asciiLower(applet) {
+	case "sh", "ash", "bash", "dash", "ksh", "zsh":
+		return true
+	}
+	return false
+}
+
+func unsupportedShell(exe string, args []Word) bool {
+	return argv.Lookup(exe).Shell == argv.OtherShell || exe == "busybox" && len(args) > 0 && busyboxShell(args[0].Text)
+}
+
+func cmdRunsCommand(args []Word) bool {
+	for _, w := range args {
+		if strings.HasPrefix(w.Text, "/c") || strings.HasPrefix(w.Text, "/C") {
+			return true
+		}
+	}
+	return false
+}
+
+// Mark typed builtins after parsing the whole command: an EXIT handler observes
+// assignments made after its registration, including writes by other builtins.
+func (p *parser) markTypedOpacity(command string) {
+	checkedTrap := false
+	for i := range p.result.Invocations {
+		inv := &p.result.Invocations[i]
+		if inv.Script != nil || inv.Dialect != POSIX || !inv.Inspectable {
+			continue
+		}
+		// Shell builtins require exact names. A local program named builtin.exe
+		// does not dispatch its arguments as builtins in the caller's shell.
+		words := inv.Words
+		for len(words) > 1 && words[0].Literal && words[0].Text == "builtin" {
+			words = words[1:]
+			if words[0].Literal && words[0].Text == "--" {
+				words = words[1:]
+			}
+		}
+		if len(words) == 0 || !words[0].Literal {
+			continue
+		}
+		exe := words[0].Text
+		rule := dynamicBuiltin(exe, words[1:])
+		if exe == "trap" {
+			if checkedTrap || !p.tempFileCleanup(command, i) {
+				rule = constructTrap
+			}
+			checkedTrap = true
+		}
+		if rule != constructNone {
+			inv.Inspectable = false
+			inv.Reason = opaqueRefusal(rule, nil)
+		}
+	}
+}
+
+var cleanupTrap = regexp.MustCompile(`^trap 'rm -f -- "\$([A-Za-z_]\w*)"' EXIT$`)
+
+// Argument validation can precede cleanup in a typed command. Admit only a
+// complete initial guard and optional closed array-building loop. Neither can
+// make the next line conditional. Keep the original text for write tracking.
+var cleanupPrologue = regexp.MustCompile(`^\[ "\$#" -(?:eq|ge) [0-9]+ \] && \[ -n "\$1" \] \|\| exit [0-9]+\n` +
+	`(?:\w+=\$1\nshift\n\w+=\(\)\nfor \w+ in "\$@"; do\n` +
+	`[ \t]*\[ -n "\$\w+" \] \|\| exit [0-9]+\n[ \t]*\w+\+=\("[():,\w-]*\$\w+"\)\ndone\n)?`)
+
+// tempFileCleanup admits only a top-level trap for the single bare assignment
+// NAME=$(mktemp), with an optional exit on failure. The raw spelling preserves
+// the two levels of quoting needed to expand the path once, at exit.
+func (p *parser) tempFileCleanup(command string, index int) bool {
+	inv := p.result.Invocations[index]
+	if p.dialect != POSIX || p.typedFunction || len(inv.Wrappers) != 0 || inv.Parent >= 0 || inv.PipelineInput || inv.PipelineOutput {
+		return false
+	}
+	raw := strings.TrimSpace(inv.Raw)
+	match := cleanupTrap.FindStringSubmatch(raw)
+	if match == nil || dynamicName(match[1]) {
+		return false
+	}
+	name := match[1]
+	assignment := name + "=$(mktemp)"
+	found := false
+	for i, b := range p.result.BareAssignments {
+		if assignmentName(b) != name {
+			continue
+		}
+		if found || p.isBareClaimed(i) || p.bareAt[i] >= index || !b.Substituted || b.Raw != assignment {
+			return false
+		}
+		found = true
+	}
+	if !found {
+		return false
+	}
+	// Quoted bodies can neither assign the variable nor prove the assignment's
+	// spelling. Unquoted bodies still expand parameters when the shell reads them.
+	view := QuotedHeredocView(command)
+	if !view.Complete || !view.Reliable || p.indirectBuiltinWrite() {
+		return false
+	}
+	prologue := cleanupPrologue.FindString(view.Text)
+	facts := p.gatherOperandFacts(0, view.Text[len(prologue):])
+	return !facts.written[name] && (facts.flatTop(assignment) || facts.flatTop(assignment+" || exit 1") || facts.flatTop(assignment+"; "+raw))
+}
+
+// A computed destination can name the cleanup variable even when its spelling
+// is absent from writtenNames. A literal printf format ends option parsing.
+func (p *parser) indirectBuiltinWrite() bool {
+	for _, inv := range p.result.Invocations {
+		words := stripBuiltin(inv.Words)
+		if len(words) < 2 || !nameWriters[words[0].Text] {
+			continue
+		}
+		args := words[1:]
+		switch words[0].Text {
+		case "printf":
+			if args[0].Literal && args[0].Text != "-v" {
+				continue
+			}
+			if len(args) > 2 {
+				args = args[:2]
+			}
+		case "for", "select":
+			args = args[:1]
+		}
+		for _, arg := range args {
+			if !arg.Literal {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isScriptCallExe reports whether exe starts a script-call form, whose refusals carry a named script- reason.
@@ -56,7 +191,7 @@ func scriptConstruct(inv *Invocation) construct {
 		return constructTrap
 	case exe == "source" || exe == ".":
 		return constructSource
-	case argv.Lookup(exe).Shell == argv.OtherShell:
+	case unsupportedShell(exe, words[1:]):
 		return constructOtherShell
 	}
 	return constructNone

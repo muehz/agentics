@@ -31,6 +31,105 @@ func firstScriptReason(res Result) string {
 // TestScriptParentReferenceFollowsTheHost covers the hosts with real symlinks.
 var spellingHost = pathshape.For("windows")
 
+func TestMissingLocalExecutableInsideScript(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{"./missing-bin", ""},
+		{"make && ./missing-bin", "script-predecessor-may-write"},
+		{"bash ./outer.sh", "script-unreadable in /ws/outer.sh:1"},
+	} {
+		files := fakeReader{"/ws/outer.sh": {Text: "./gen\n"}}
+		if got := firstScriptReason(parseScript(tc.command, files)); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.command, got, tc.want)
+		}
+	}
+}
+
+func TestDirectExeContent(t *testing.T) {
+	for _, host := range []string{"linux", "windows", "darwin"} {
+		for _, tc := range []struct {
+			dialect       Dialect
+			shebang, want string
+		}{
+			{POSIX, "", "script-opaque:eval in /ws/run.exe:1"},
+			{POSIX, "#!/bin/sh\n", "script-opaque:eval in /ws/run.exe:2"},
+			{PowerShell, "#!/bin/sh\n", "script-opaque:eval in /ws/run.exe:2"},
+			{PowerShell, "", "script-extension"},
+		} {
+			files := fakeReader{"/ws/run.exe": {
+				Text: tc.shebang + "eval x\n", Header: ScriptHeader{Shebang: strings.TrimSpace(tc.shebang)},
+			}}
+			res := ParseScripts(t.Context(), "./run.exe", tc.dialect, ScriptOptions{
+				Reader: files, Context: ExecutionContext{Dialect: tc.dialect, Proven: true}, Cwd: "/ws", Host: pathshape.For(host),
+			})
+			if got := firstScriptReason(res); got != tc.want {
+				t.Errorf("%s dialect %v shebang %q: got %q, want %q", host, tc.dialect, tc.shebang, got, tc.want)
+			}
+		}
+	}
+}
+
+// Metadata probes may select a PowerShell suffix. Neither content reader may open an
+// inspectable script until the execution context qualifies for a new proof.
+type contextSpyReader struct {
+	fakeReader
+	inspects, reads int
+}
+
+func (r *contextSpyReader) InspectScript(path string) ScriptRead {
+	r.inspects++
+	return r.fakeReader.ReadScript(path)
+}
+
+func (r *contextSpyReader) ReadScript(path string) ScriptRead {
+	r.reads++
+	return r.fakeReader.ReadScript(path)
+}
+
+func TestUnqualifiedDirectScriptReads(t *testing.T) {
+	const unqualified = "script-context-unqualified"
+	native := ScriptRead{Header: ScriptHeader{BinaryMagic: true}}
+	shell := ScriptRead{Header: ScriptHeader{Shebang: "#!/bin/sh"}}
+	for _, tc := range []struct {
+		command  string
+		dialect  Dialect
+		read     ScriptRead
+		want     string
+		inspects int
+	}{
+		{"./deploy.sh", POSIX, shell, unqualified, 0},
+		{"./deploy.bash", POSIX, shell, unqualified, 0},
+		{"./deploy.dash", POSIX, shell, unqualified, 0},
+		{"./deploy.ksh", POSIX, shell, unqualified, 0},
+		{"./deploy.ps1", POSIX, shell, unqualified, 0},
+		{`.\deploy.ps1`, PowerShell, shell, unqualified, 0},
+		{`.\deploy`, PowerShell, shell, unqualified, 0},
+		{"./deploy.bat", POSIX, shell, "script-opaque:batch-file", 0},
+		{"./deploy.cmd", POSIX, shell, "script-opaque:batch-file", 0},
+		{"./deploy.zsh", POSIX, shell, "script-opaque:other-shell", 0},
+		{"./deploy.fish", POSIX, shell, "script-opaque:other-shell", 0},
+		{"./deploy.csh", POSIX, shell, "script-opaque:other-shell", 0},
+		{"./deploy.tcsh", POSIX, shell, "script-opaque:other-shell", 0},
+		{"./tool", POSIX, native, "", 1},
+		{"./app.exe", PowerShell, native, "", 1},
+		{"./helper.py", POSIX, ScriptRead{Header: ScriptHeader{Shebang: "#!/usr/bin/env python3"}}, "", 1},
+		{"./agx", POSIX, ScriptRead{Header: shell.Header, SHA256: AgxLauncherSHA256}, "", 1},
+		{"./run", POSIX, shell, unqualified, 1},
+		{"./run.exe", POSIX, shell, unqualified, 1},
+	} {
+		path := "/ws/" + tc.command[2:]
+		if tc.command == `.\deploy` {
+			path += ".ps1"
+		}
+		spy := &contextSpyReader{fakeReader: fakeReader{path: tc.read}}
+		res := ParseScripts(t.Context(), tc.command, tc.dialect, ScriptOptions{
+			Reader: spy, Context: ExecutionContext{Dialect: tc.dialect}, Cwd: "/ws", Host: spellingHost,
+		})
+		if got := firstScriptReason(res); got != tc.want || spy.inspects != tc.inspects || spy.reads != 0 {
+			t.Errorf("%q: reason/inspections/reads = %q/%d/%d, want %q/%d/0", tc.command, got, spy.inspects, spy.reads, tc.want, tc.inspects)
+		}
+	}
+}
+
 func TestScriptPathResolution(t *testing.T) {
 	host := spellingHost
 	files := fakeReader{

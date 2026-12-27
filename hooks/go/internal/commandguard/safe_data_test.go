@@ -82,6 +82,26 @@ func TestSafeHeredocVariableOutput(t *testing.T) {
 	assertGhOutcome(t, "Bash", "cat > \"$TMPDIR/draft.md\" <<'EOF'\ngh stack submit\nEOF\n", "pass", "")
 }
 
+func TestSafeDataHeredocDialects(t *testing.T) {
+	gated := "gh pr " + "create"
+	for _, tc := range []struct{ name, command string }{
+		{"tab-stripped single-quoted", "cat <<-'EOF'\n" + gated + "\n\tEOF\n"},
+		{"backslash-escaped delimiter", "cat > draft.md <<\\EOF\n" + gated + "\nEOF\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed := shellwords.Parse(tc.command, shellwords.POSIX)
+			if !fullInertInvocationProof(tc.command, parsed, nil, nil) {
+				t.Fatalf("fullInertInvocationProof(%q) = false, want true", tc.command)
+			}
+			assertGhOutcome(t, "Bash", tc.command, "pass", "")
+		})
+	}
+	t.Run("CRLF denied", func(t *testing.T) {
+		command := "cat > draft.md <<'EOF'\r\n" + gated + "\r\nEOF\r\n"
+		assertGhOutcome(t, "Bash", command, "deny", "unsafe_publication")
+	})
+}
+
 func TestSafeDataConsumerBarrier(t *testing.T) {
 	assertGhOutcome(t, "Bash", "cat > p.sh <<'EOF'\ngh stack submit\nEOF\nrg --pre sh x p.sh", "deny", "unsafe_publication")
 }

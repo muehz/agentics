@@ -219,6 +219,12 @@ func TestPowerShellWriteListUsesActiveCancellation(t *testing.T) {
 // wantState is the reason for a state change before a call. A compound keyword or an exec in the list leaves a relative
 // call without a directory, and that reason comes first.
 func wantState(predecessor, call string) string {
+	if strings.HasPrefix(predecessor, "alias ") {
+		return "script-opaque:alias"
+	}
+	if strings.HasPrefix(predecessor, "trap ") || strings.HasPrefix(predecessor, "builtin trap ") {
+		return "script-opaque:trap"
+	}
 	if strings.HasPrefix(call, "bash ./") && (strings.HasPrefix(predecessor, "function") || strings.HasPrefix(predecessor, "exec")) {
 		return "script-cwd-unproven"
 	}
@@ -566,5 +572,30 @@ func TestRefusedScriptCallLeavesNoSpelling(t *testing.T) {
 	}
 	if len(p.result.Scripts) != 0 || len(p.scriptSpellings) != 0 {
 		t.Fatalf("scripts %+v spellings %+v", p.result.Scripts, p.scriptSpellings)
+	}
+}
+
+func TestScriptSharedPowerShellTargets(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Rule
+	}{
+		{"Set-Content -Recurse notes.txt x", RuleWritesInspected},
+		{"Tee-Object -Force notes.txt", RuleWritesInspected},
+		{"Set-Content -Mystery notes.txt x", RuleWritesInspected},
+		{"Set-Content -wi -lp:$PSCommandPath x", RuleWritesInspected},
+		{"Set-Content -WhatIf:$true -Path report.ps1 x", RuleWritesInspected},
+		{"Set-Content -Path notes.txt report.ps1", RuleNone},
+		{"Set-Content $logPath x", RuleNone},
+		{"Set-Content '-Path' report.ps1", RuleNone},
+		{"Set-Content -- -Path report.ps1", RuleNone},
+		{"Copy-Item $src report.ps1", RuleWritesInspected},
+		{"Copy-Item report.ps1 $dst", RuleNone},
+		{"Copy-Item -r:$false notes.txt /ws", RuleNone},
+		{"Copy-Item -r notes.txt /ws", RuleWritesInspected},
+	} {
+		files := fakeReader{"/ws/report.ps1": {ID: "report", Text: tc.line + "\n"}}
+		res := parsePowerShellCall(t, "./report.ps1", files)
+		checkScriptWriteRule(t, tc.line, res, tc.want)
 	}
 }

@@ -429,6 +429,7 @@ func ParseScripts(ctx context.Context, command string, dialect Dialect, opts Scr
 	p := newParser(ctx, dialect, opts)
 	p.parseCommand(command, dialect, nil, true, Start, -1, 0)
 	if opts.Reader != nil {
+		p.markTypedOpacity(command)
 		p.checkScriptWrites()
 	}
 	if len(p.result.Invocations) == 0 {
@@ -1594,7 +1595,7 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 				if next == c || c == '<' && (next == '>' || next == '&' || next == '(') || c == '>' && (next == '&' || next == '|') {
 					i++
 					op = segment[i-1 : i+1]
-					if op == "<<" && i+1 < len(segment) && segment[i+1] == '<' {
+					if op == "<<" && i+1 < len(segment) && (segment[i+1] == '<' || segment[i+1] == '-') {
 						i++
 						op = segment[i-2 : i+1]
 					}

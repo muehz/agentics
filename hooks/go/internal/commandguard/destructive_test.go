@@ -12,6 +12,64 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
+func TestDestructiveDeletionBinding(t *testing.T) {
+	const inspection = "command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."
+	for _, tc := range []struct{ tool, command, reason string }{
+		{"Bash", `rm --unknown scratch`, inspection},
+		{"Bash", `unlink "$file"`, inspection},
+		{"Bash", `rm cache/*.tmp`, inspection},
+		{"PowerShell", `Remove-Item -Verbose -- -Force`, ""},
+		{"PowerShell", `Remove-Item –lp 'cache/[old].txt'`, ""},
+		{"PowerShell", `Remove-Item -re -lp:cache`, ""},
+		{"PowerShell", `Remove-Item -r cache`, ""},
+		{"PowerShell", `Remove-Item -re .`, "destructive_file_ops - " + destructiveFileSuggestion},
+		{"PowerShell", `Remove-Item -lp:.env`, "destructive_file_ops - Move the .env file"},
+		{"PowerShell", `erase -lp .env`, "destructive_file_ops - Move the .env file"},
+		{"PowerShell", `Remove-Item -WhatIf cache`, inspection},
+		{"PowerShell", `Remove-Item -wi cache`, inspection},
+		{"PowerShell", `Remove-Item --% cache`, inspection},
+		{"PowerShell", `Remove-Item @args`, inspection},
+		{"PowerShell", `Remove-Item -Unknown cache`, inspection},
+		{"PowerShell", `Remove-Item -lp $tmp`, inspection},
+		{"PowerShell", `Remove-Item -Path 'cache/*.txt'`, inspection},
+		{"PowerShell", `Remove-Item cache,other`, inspection},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			out, _, _ := runGo(t, tableCase{tool: tc.tool, command: tc.command})
+			if tc.reason == "" {
+				if out.Kind() != "pass" {
+					t.Fatalf("got %s %q, want pass", out.Kind(), out.Payload())
+				}
+			} else if out.Kind() != "deny" || !strings.Contains(out.Payload(), tc.reason) {
+				t.Fatalf("got %s %q, want denial containing %q", out.Kind(), out.Payload(), tc.reason)
+			}
+		})
+	}
+}
+
+// PowerShell normalizes erase to Remove-Item. Keep the native spelling on
+// the POSIX route to exercise the dispatch table and its uncached sibling.
+func TestDestructiveEraseDispatch(t *testing.T) {
+	invs := shellwords.Parse("erase .env.production", shellwords.POSIX).Invocations
+	var cache runCache
+	cache.init(invs)
+	const want = exeDestructive | exeProtectedDel
+	if cache.unionFlags&want != want {
+		t.Errorf("erase dispatch = %b, missing %b", cache.unionFlags, want&^cache.unionFlags)
+	}
+	for _, c := range []*runCache{nil, &cache} {
+		found := false
+		checkProtectedDeletionWithContext(invs, c, false, func(r rule, match, suggestion string) {
+			if r.id == ruleProtectedDeletion.id && match == "erase .env.production" {
+				found = true
+			}
+		})
+		if !found {
+			t.Errorf("cached=%v: missing protected deletion for erase", c != nil)
+		}
+	}
+}
+
 func TestPowerShellRemovalUnicodeOptionsWithScriptInspection(t *testing.T) {
 	hosttest.ScrubGuardEnv(t)
 	for _, tc := range []struct{ command, reason string }{
@@ -272,6 +330,9 @@ func TestProtectedDeletionPrecision(t *testing.T) {
 		{name: "docker bind mount", command: `docker run --rm --mount type=bind,source=/work/.git,target=/g,readonly image ls /g`, want: "pass"},
 		{name: "unlink scratch", command: `unlink scratch.txt`, want: "pass"},
 		{name: "del scratch", command: `del scratch.txt`, want: "pass"},
+		{name: "erase scratch", command: `erase scratch.txt`, want: "pass"},
+		{name: "rm terminator", command: `rm -- --unknown`, want: "pass"},
+		{name: "unlink terminator", command: `unlink -- -i`, want: "pass"},
 		{name: "env directory child", command: `rm .env.directory/scratch.txt`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
@@ -284,6 +345,8 @@ func TestProtectedDeletionPrecision(t *testing.T) {
 		{"unlink end marker", `unlink -- .env`, "destructive_file_ops - Move the .env file"},
 		{"del git", `del .git/config`, "destructive_file_ops - Do not delete the .git directory."},
 		{"del unknown option", `del /q .git/config`, "destructive_file_ops - Do not delete the .git directory."},
+		{"erase env", `erase .env.production`, "destructive_file_ops - Move the .env file"},
+		{"erase unknown option", `erase /q .git/config`, "destructive_file_ops - Do not delete the .git directory."},
 		{"multiple targets", `rm -riv scratch.txt .env.production other`, "destructive_file_ops - Move the .env file"},
 		{"escaped operand", `rm .g\it/config`, "destructive_file_ops - Do not delete the .git directory."},
 		{"dot segments", `rm parent/../.git/./config`, "destructive_file_ops - Do not delete the .git directory."},
