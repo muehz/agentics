@@ -2038,3 +2038,7 @@ S1, S2 and S3 are independent. Tasks 48–49 use miniature data only and can sta
 - **Verification stop:** Require integrated validation, every ordinary result, both complete splits and all current stamps. Report partial completion while qualification blocks live pairs. Full acceptance also requires all five pairs.
 - **Optional confidence work:** None. Additional providers are outside the required evidence.
 - **User-environment effects:** Billable model calls, local Git commits, ephemeral repositories, temporary evidence, package and image cache writes. Reuse authorized sessions only. No profile changes, browser login, publication or global installs.
+
+## Standing orders
+
+1. S2 discovery measurements — Hold paid runs and return the correction to the plan owner.
