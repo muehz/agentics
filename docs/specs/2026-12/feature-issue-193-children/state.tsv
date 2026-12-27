@@ -101,3 +101,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T23:28:29Z	-	execute	pause	run	pending	Public reporting integration review dispatched after task 3 quality clearance	none	execute record wave-3 integration review
 2026-12-27T23:30:35Z	-	execute	review	wave-3	ok	Operator inputs, public evidence, CLI and documentation integration cleared	kind=integration dispatched=2026-12-27T23:28:18Z round=1 blocked=0	execute verify group-wave-3
 2026-12-27T23:30:35Z	-	execute	verify	group-wave-3	ok	Quality and aggregate clear with no scope divergence	commit=7d2d11ef3d23cc2fb3866bc805a8b5e13b1cd734 slice=S1	execute run wave 4
+2026-12-27T23:31:13Z	-	execute	pause	run	pending	Task 4 correction lineage and replacement rechecks dispatched	none	execute verify task-4 on return
