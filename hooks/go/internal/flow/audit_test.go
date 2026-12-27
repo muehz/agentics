@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -60,16 +61,21 @@ func appendRows(t *testing.T, repo string, rows ...string) {
 	}
 }
 
-// auditOf runs flow audit with args, requires exit 0 and no stderr, and
-// returns its stdout lines.
+var smallFixDecision = regexp.MustCompile("^flow: row [1-9][0-9]*: (included \\(matching (branch|commit|integrated|head|patch-id)\\)|" +
+	"excluded \\((quoted output|foreign branch|no independent match)\\))$")
+
+// auditOf requires exit 0 and silent stderr except for small-fix decisions.
 func auditOf(t *testing.T, repo string, args ...string) []string {
 	t.Helper()
 	res := runFlow(t, repo, nil, append([]string{"audit"}, args...)...)
 	mustExit(t, res, 0, "audit")
-	if res.stderr != "" {
-		t.Fatalf("audit stderr = %q", res.stderr)
+	lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
+	for line := range strings.Lines(res.stderr) {
+		if !slices.Contains(lines, smallFixNote) || !smallFixDecision.MatchString(strings.TrimSuffix(line, "\n")) {
+			t.Fatalf("audit stderr = %q", res.stderr)
+		}
 	}
-	return strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
+	return lines
 }
 
 func auditFolderOf(t *testing.T, repo, base string) []string {
@@ -451,6 +457,59 @@ func appendUnassigned(t *testing.T, repo string, rows ...string) {
 // nowStamp is a row timestamp for the current second, so a hand-written row
 // sorts after the rows flow log wrote before it.
 func nowStamp() string { return time.Now().UTC().Format("2006-01-02T15:04:05Z") }
+
+// Supply classified rows directly to exercise deterministic ambiguous prefixes
+// and the identifier rule independently of the narrower fix evidence grammar.
+func testSmallFixMembership(t *testing.T) {
+	commits := []string{sha40, "aaaaaaa" + strings.Repeat("b", 33)}
+	classified := func(number int, event, target, evidence string) trailRow {
+		r := stateRow{"t", "s", "execute", event, target, "ok", "checked", evidence, "next"}
+		return trailRow{stateRow: r, cell: reportCell(r), number: number}
+	}
+	skip := classified(1, "skip", "chain fix/a", "none")
+	review := classified(2, "review", "fix", "kind=packet")
+	enter := classified(3, "enter", "run", "mode=pair branch=fix/a")
+	other := classified(4, "enter", "run", "mode=pair branch=fix/b")
+	for _, tc := range []struct {
+		name, evidence, invalid string
+		in, counts              bool
+	}{
+		{"unique", "commit=aaaaaaaa", "", true, true},
+		{"ambiguous", "commit=aaaaaaa", "", false, false},
+		{"nested commit", "why=commit=" + sha40, "invalid form", false, false},
+		{"all commits", "commit=aaaaaaaa commit=aaaaaaa", "repeated key", true, false},
+		{"integrated", "integrated=aaaaaaaa", "", true, true},
+		{"head", "head=aaaaaaab", "", true, true},
+		{"ambiguous head", "head=aaaaaaa", "", false, false},
+		{"invalid branch", "branch=fix/a", "invalid form", true, false},
+		{"foreign branch", "branch=fix/b commit=" + sha40, "invalid form", false, false},
+		{"quoted branch", "no-commit exit=1 cmd=test out=error branch=fix/a", "", false, false},
+		{"quoted commit", "no-commit exit=1 cmd=test out=error commit=" + sha40, "", false, false},
+		{"quoted patch", "no-commit exit=1 cmd=test out=error patch-id=" + pid40, "", false, false},
+		{"malformed quote", "no-commit! branch=fix/a commit=" + sha40, "invalid quote", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			verify := classified(5, "verify", "red-fix", tc.evidence)
+			verify.reason = tc.invalid
+			rows := []trailRow{skip, review, enter, other, verify}
+			set := smallFixRecord(rows, "fix/a", commits, func() map[string]bool {
+				t.Error("membership read patch IDs without independent evidence")
+				return map[string]bool{pid40: true}
+			}, func(trailRow, string) { t.Error("unexpected substring notice") }, nil)
+			want := []int{1, 2, 3}
+			if tc.in {
+				want = append(want, 5)
+			}
+			var got []int
+			for _, r := range set.rows {
+				got = append(got, r.number)
+			}
+			if !slices.Equal(got, want) || (len(set.counting) == 1) != tc.counts || (len(set.naming) == 1) != tc.counts {
+				t.Errorf("record rows=%v counting=%d naming=%d, want rows=%v counting=%t", got, len(set.counting), len(set.naming), want, tc.counts)
+			}
+		})
+	}
+}
 
 // Two branches share the unassigned file, so each audit reads only its own
 // branch's record, and a commit row flow log writes accounts for a hand
