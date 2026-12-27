@@ -303,7 +303,7 @@ func TestPowerShellDeletionUnsupportedPaths(t *testing.T) {
 				parsed := shellwords.Parse(command, shellwords.PowerShell)
 				inspectionDenial := false
 				complete := checkProtectedDeletion(parsed.Invocations, func(r rule, match, suggestion string) {
-					if r.category == "command_parse_limit" && r.severity == "high" && suggestion == "Use literal deletion operands and supported options so the guard can inspect every target." {
+					if r.category == "command_parse_limit" && r.severity == severityHigh && suggestion == "Use literal deletion operands and supported options so the guard can inspect every target." {
 						inspectionDenial = true
 					}
 				})

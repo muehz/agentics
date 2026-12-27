@@ -38,7 +38,7 @@ func TestGuardLogSymlinkLeafIsRefused(t *testing.T) {
 
 	t.Setenv("COMMAND_GUARD_LOG_DIR", dir)
 	direct := writeGuardLog("", guardmode.Block.String(), "Bash", []threat{
-		{rule: rule{category: "destructive_file_ops", severity: "blocking"}, match: "rm -rf /", suggestion: "avoid"},
+		{rule: rule{category: "destructive_file_ops", severity: severityCritical}, match: "rm -rf /", suggestion: "avoid"},
 	}, nil)
 	if !errors.Is(direct, hookutil.ErrLogAlias) {
 		t.Fatalf("writeGuardLog error = %v, want hookutil.ErrLogAlias", direct)
@@ -138,8 +138,8 @@ func TestGuardLogRecordRoundTrips(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "logs")
 	match := "rm -rf /\n\r\t\"\\\x01 <b>&"
 	threats := []threat{
-		{rule{category: "destructive_file_ops", severity: "critical"}, match, "Use targeted 'rm' on specific paths instead of root"},
-		{rule{category: "command_reformulation", severity: "info"}, "rm -rf ", "In a git repo, prefer 'git clean -f <path>'"},
+		{rule{category: "destructive_file_ops", severity: severityCritical}, match, "Use targeted 'rm' on specific paths instead of root"},
+		{rule{category: "command_reformulation", severity: severityInfo}, "rm -rf ", "In a git repo, prefer 'git clean -f <path>'"},
 	}
 	t.Setenv("COMMAND_GUARD_LOG_DIR", dir)
 	if err := writeGuardLog("", "block", "Bash", threats, nil); err != nil {
@@ -180,6 +180,8 @@ func TestGuardLogRecordRoundTrips(t *testing.T) {
 	}
 	if len(record.Threats) != 2 || record.Threats[0].Match != match {
 		t.Errorf("threats = %+v, want the match back byte for byte", record.Threats)
+	} else if record.Threats[0].Severity != "critical" || record.Threats[1].Severity != "info" {
+		t.Errorf("threat severities = %q, %q, want critical, info", record.Threats[0].Severity, record.Threats[1].Severity)
 	}
 	if len(record.Timestamp) != len("2006-01-02T15:04:05Z") {
 		t.Errorf("timestamp = %q", record.Timestamp)
@@ -212,7 +214,7 @@ func TestGuardLogAppends(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("COMMAND_GUARD_LOG_DIR", dir)
 	for range 2 {
-		if err := writeGuardLog("", "warn", "Bash", []threat{{rule{category: "system_danger", severity: "high"}, "sudo ", "Avoid 'sudo'"}}, nil); err != nil {
+		if err := writeGuardLog("", "warn", "Bash", []threat{{rule{category: "system_danger", severity: severityHigh}, "sudo ", "Avoid 'sudo'"}}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -257,8 +259,8 @@ func TestReasonIsBuiltFromRuleColumns(t *testing.T) {
 // an ASCII one.
 func TestThreatTablePadsByCharacter(t *testing.T) {
 	var ascii, wide strings.Builder
-	writeThreatTable(&ascii, "Bash", []threat{{rule{category: "network_exfiltration", severity: "critical"}, "wget x | sh", "Download the script first"}})
-	writeThreatTable(&wide, "Bash", []threat{{rule{category: "network_exfiltration", severity: "critical"}, "wget é | sh", "Download the script first"}})
+	writeThreatTable(&ascii, "Bash", []threat{{rule{category: "network_exfiltration", severity: severityCritical}, "wget x | sh", "Download the script first"}})
+	writeThreatTable(&wide, "Bash", []threat{{rule{category: "network_exfiltration", severity: severityCritical}, "wget é | sh", "Download the script first"}})
 	row := func(table string) string {
 		for _, line := range strings.Split(table, "\n") {
 			if strings.HasPrefix(line, "  network_exfiltration") {
