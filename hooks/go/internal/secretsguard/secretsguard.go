@@ -131,16 +131,19 @@ var mcpReadTools = map[string]bool{
 	"read_multiple_files": true,
 }
 
-type mcpReadShape struct {
-	field    string
-	multiple bool
-}
+// Each filesystem read shape fixes both the wire field and its cardinality.
+type mcpReadShape uint8
+
+const (
+	mcpSinglePath mcpReadShape = iota + 1
+	mcpPathList
+)
 
 var filesystemMCPReads = map[string]mcpReadShape{
-	"read_file":           {field: "path"},
-	"read_text_file":      {field: "path"},
-	"read_media_file":     {field: "path"},
-	"read_multiple_files": {field: "paths", multiple: true},
+	"read_file":           mcpSinglePath,
+	"read_text_file":      mcpSinglePath,
+	"read_media_file":     mcpSinglePath,
+	"read_multiple_files": mcpPathList,
 }
 
 const mcpReadErrorMessage = "secrets-guardian could not inspect a recognized filesystem MCP read because its required path field is missing or has the wrong type"
@@ -533,37 +536,38 @@ func carriedSecrets(pattern secretpatterns.Pattern, old, foldedOld string) map[s
 // argument layers: the first layer that has the shape's field decides, and a
 // missing field, a wrong type, or an empty list is not readable.
 func typedMCPReadPaths(layers []map[string]any, shape mcpReadShape) ([]string, bool) {
-	var value any
-	found := false
-	for _, object := range layers {
-		if candidate, ok := object[shape.field]; ok {
-			value, found = candidate, true
-			break
+	first := func(field string) any {
+		for _, object := range layers {
+			if value, ok := object[field]; ok {
+				return value
+			}
 		}
+		return nil
 	}
-	if !found {
-		return nil, false
-	}
-	if !shape.multiple {
-		pathValue, ok := value.(string)
+	switch shape {
+	case mcpSinglePath:
+		pathValue, ok := first("path").(string)
 		if !ok {
 			return nil, false
 		}
 		return []string{pathValue}, true
-	}
-	items, ok := value.([]any)
-	if !ok || len(items) == 0 {
-		return nil, false
-	}
-	paths := make([]string, len(items))
-	for i, item := range items {
-		pathValue, ok := item.(string)
-		if !ok {
+	case mcpPathList:
+		items, ok := first("paths").([]any)
+		if !ok || len(items) == 0 {
 			return nil, false
 		}
-		paths[i] = pathValue
+		paths := make([]string, len(items))
+		for i, item := range items {
+			pathValue, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			paths[i] = pathValue
+		}
+		return paths, true
+	default:
+		return nil, false
 	}
-	return paths, true
 }
 
 // maskAfterPrefix keeps a short prefix so a reader can tell which credential
