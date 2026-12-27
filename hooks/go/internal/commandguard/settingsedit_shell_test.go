@@ -52,6 +52,7 @@ func TestShellCommandsThatWriteASettingsFileAreDenied(t *testing.T) {
 		// Value-free letters from cp, install, and ln may precede -t in a cluster.
 		{"Bash", `cp -Rt .agentics hooks.json`},
 		{"Bash", `install -S hooks.json .agentics`},
+		{"Bash", `install -S hooks.json notes .agentics`},
 		{"Bash", `install -Dt .agentics hooks.json`},
 		{"Bash", `ln -Ft .agentics ../hooks.json`},
 		{"Bash", `cp -t "$DIR" hooks.json`},

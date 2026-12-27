@@ -1192,25 +1192,28 @@ func directoryCopySource(text string) bool {
 // A destination may be a directory, in which case each source contributes
 // its basename. A bulk source can reach any inspected file in that directory.
 func copyDestinations(exe string, args []Word) (files, bulk []Word) {
-	var dest Word
-	var sources []Word
 	if exe == "rsync" {
 		operands := operandWords(args)
 		if len(operands) < 2 {
 			return nil, nil
 		}
-		dest, sources = operands[len(operands)-1], operands[:len(operands)-1]
-	} else {
-		copy := argv.ReadCopyDest(exe, args)
-		if copy.Unknown {
-			// An unread option may itself supply a target directory.
-			return nil, []Word{dotWord}
-		}
-		if !copy.HasDestination {
-			return nil, nil
-		}
-		dest, sources = copy.Destination, copy.Sources
+		return copyTargets(operands[len(operands)-1], operands[:len(operands)-1])
 	}
+	c := argv.ReadCopyDest(exe, args)
+	if c.Unknown {
+		// An unread option may itself supply a target directory.
+		bulk = []Word{dotWord}
+	} else if c.HasDestination {
+		files, bulk = copyTargets(c.Destination, c.Sources)
+	}
+	if alt := c.Alternate; alt != nil {
+		f, b := copyTargets(alt.Destination, alt.Sources)
+		files, bulk = append(files, f...), append(bulk, b...)
+	}
+	return files, bulk
+}
+
+func copyTargets(dest Word, sources []Word) (files, bulk []Word) {
 	files = []Word{dest}
 	for _, s := range sources {
 		if s.Literal && s.Text != "" {

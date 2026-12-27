@@ -1,6 +1,21 @@
 package argv
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+// BSD and GNU disagree about whether these short options consume a value.
+// Keep the long options and the rest of each clustered grammar identical.
+func bsdSwitches(spec Spec, letters string) Spec {
+	rows := spec.Options()
+	for i, row := range rows {
+		if len(row.Name) == 2 && strings.IndexByte(letters, row.Name[1]) >= 0 {
+			rows[i].Arity = ArityFlag
+		}
+	}
+	return NewSpec(rows...).With(Clusters)
+}
 
 func shortFlagOptions(letters string) []Option {
 	rows := make([]Option, len(letters))
@@ -34,7 +49,7 @@ func hasLetter(arg Arg, target byte) bool {
 }
 
 // booleanCopyFlags are the value-free short options shared by cp, mv, install,
-// and ln on GNU and BSD systems. -Z stays boolean; -t and -S take values.
+// and ln on GNU and BSD systems. BSD install also treats -S as a switch.
 const booleanCopyFlags = "abcCdDfFHiLlnNPpRrsTuvXxZ"
 
 var copyBaseRows = combineOptions(
@@ -58,10 +73,13 @@ var (
 		valueOptions("-m", "--mode", "-o", "--owner", "-g", "--group", "--strip-program"),
 		flagOptions("--compare", "--directory", "--strip", "--preserve-timestamps", "--preserve-context"),
 	)...).With(Clusters)
+	bsdInstallSpec = bsdSwitches(installSpec, "S")
 )
 
 // CopyDest describes the source and destination operands of cp, mv, install, or ln.
 type CopyDest struct {
+	// Alternate holds a distinct BSD install write when both readings apply.
+	Alternate        *CopyDest
 	Sources          []Word
 	Destination      Word
 	HasDestination   bool
@@ -79,16 +97,27 @@ func isCopyTarget(name string) bool {
 // ReadCopyDest parses arguments for cp, mv, install, or ln, preserving dynamic
 // operand positions and explicit target directories.
 func ReadCopyDest(verb string, args []Word) CopyDest {
-	var spec Spec
 	switch strings.ToLower(verb) {
 	case "cp", "mv", "ln":
-		spec = copySpec
+		return readCopyDest(copySpec, args)
 	case "install":
-		spec = installSpec
+		gnu := readCopyDest(installSpec, args)
+		bsd := readCopyDest(bsdInstallSpec, args)
+		if !bsd.Unknown && bsd.HasDestination {
+			if !gnu.Unknown && !gnu.HasDestination {
+				return bsd
+			}
+			if gnu.Unknown || gnu.Destination != bsd.Destination || !slices.Equal(gnu.Sources, bsd.Sources) {
+				gnu.Alternate = &bsd
+			}
+		}
+		return gnu
 	default:
 		return CopyDest{Unknown: true}
 	}
+}
 
+func readCopyDest(spec Spec, args []Word) CopyDest {
 	var out CopyDest
 	scan := spec.Scan(args)
 	hasTargetDirValue := false
@@ -451,11 +480,32 @@ var tarSpec = NewSpec(combineOptions(
 	),
 )...).With(Clusters)
 
-// ReadTarDest parses tar arguments, including old-style bundled flags in args[0].
+var bsdTarSpec = bsdSwitches(tarSpec, "HL")
+
+// ReadTarDest preserves extraction directories from both tar grammars,
+// including old-style bundled flags in args[0]. Operands follow GNU syntax
+// unless only BSD recognizes extraction.
 func ReadTarDest(args []Word) TarDest {
+	gnu, _ := readTarDest(tarSpec, args)
+	bsd, otherMode := readTarDest(bsdTarSpec, args)
+	// A GNU format such as -Hposix can look like a BSD cluster ending
+	// in x. A list or create mode rules out that extraction reading.
+	if bsd.Extracts && !bsd.Unknown && !otherMode {
+		if !gnu.Extracts {
+			return bsd
+		}
+		if !slices.Equal(gnu.Dirs, bsd.Dirs) {
+			gnu.Dirs = append(gnu.Dirs, bsd.Dirs...)
+		}
+	}
+	return gnu
+}
+
+func readTarDest(spec Spec, args []Word) (TarDest, bool) {
 	var out TarDest
+	otherMode := false
 	if len(args) == 0 {
-		return out
+		return out, false
 	}
 
 	rest := args
@@ -466,13 +516,16 @@ func ReadTarDest(args []Word) TarDest {
 		pos := 1
 		for i := 0; i < len(bundle); i++ {
 			c := bundle[i]
-			opt, ok := tarSpec.letter(c)
+			opt, ok := spec.letter(c)
 			if !ok {
 				out.Unknown = true
 				continue
 			}
 			if c == 'x' {
 				out.Extracts = true
+			}
+			if strings.IndexByte("ctruAd", c) >= 0 {
+				otherMode = true
 			}
 			if opt.Arity == ArityValue {
 				if pos >= len(args) {
@@ -489,7 +542,7 @@ func ReadTarDest(args []Word) TarDest {
 		rest = args[pos:]
 	}
 
-	scan := tarSpec.Scan(rest)
+	scan := spec.Scan(rest)
 	end := scan.End()
 	for _, arg := range scan.Args {
 		switch arg.Role {
@@ -501,11 +554,19 @@ func ReadTarDest(args []Word) TarDest {
 			if end >= 0 && arg.At >= end {
 				continue
 			}
-			if scan.MissingValue(arg) || flagWithJoinedValue(tarSpec, arg) {
+			if scan.MissingValue(arg) || flagWithJoinedValue(spec, arg) {
 				out.Unknown = true
 			}
 			if arg.Name == "--extract" || arg.Name == "--get" || hasLetter(arg, 'x') {
 				out.Extracts = true
+			}
+			if strings.ContainsAny(arg.Letters, "ctruAd") {
+				otherMode = true
+			}
+			switch arg.Name {
+			case "-c", "-t", "-r", "-u", "-A", "-d", "--create", "--list", "--append", "--update",
+				"--concatenate", "--catenate", "--diff", "--compare", "--delete":
+				otherMode = true
 			}
 			if (arg.Name == "-C" || arg.Name == "--directory") && arg.HasValue {
 				out.Dirs = append(out.Dirs, arg.Value)
@@ -516,7 +577,7 @@ func ReadTarDest(args []Word) TarDest {
 			panic("argv: unexpected argument role")
 		}
 	}
-	return out
+	return out, otherMode
 }
 
 // UnzipDest describes extraction state, -d directories, and archive operand of unzip.

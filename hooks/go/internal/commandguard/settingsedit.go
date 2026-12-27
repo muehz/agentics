@@ -215,11 +215,19 @@ func settingsShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (s
 			return target, true
 		}
 	}
-	if edit.dynamicDir && namesHooksFile(edit.sources) {
+	if alt := edit.alternate; alt != nil {
+		if target, ok := settingsCopyTarget(alt.Destination, alt.Sources, alt.DynamicTargetDir); ok {
+			return target, true
+		}
+	}
+	return settingsCopyTarget(edit.destination, edit.sources, edit.dynamicDir)
+}
+
+func settingsCopyTarget(dst shellwords.Word, sources []shellwords.Word, dynamicDir bool) (string, bool) {
+	if dynamicDir && namesHooksFile(sources) {
 		return ".agentics/hooks.json", true
 	}
-	dst := edit.destination
-	if dst.Literal && (isSettingsPath(dst.Text) || writesIntoSettingsDirectory(dst.Text, edit.sources)) {
+	if dst.Literal && (isSettingsPath(dst.Text) || writesIntoSettingsDirectory(dst.Text, sources)) {
 		return dst.Text, true
 	}
 	return "", false
@@ -228,6 +236,7 @@ func settingsShellTarget(inv shellwords.Invocation, idx int, cache *runCache) (s
 // A move changes its sources as well as its destination. Keep the destination
 // separate because Git hook protection permits replacing an existing hook.
 type fileEdit struct {
+	alternate                     *argv.CopyDest
 	targets, sources              []shellwords.Word
 	destination                   shellwords.Word
 	dynamicDir, unknown, preview  bool
@@ -300,6 +309,7 @@ func bindFileEdit(name string, args []shellwords.Word, dialect shellwords.Dialec
 		c := argv.ReadCopyDest(name, args)
 		if c.Unknown {
 			edit := ambiguousFileEdit(args)
+			edit.alternate = c.Alternate
 			// The reader may still have identified an attached -tDIR.
 			if c.HasTargetDir {
 				edit.targets = append(edit.targets, c.TargetDir)
@@ -307,7 +317,7 @@ func bindFileEdit(name string, args []shellwords.Word, dialect shellwords.Dialec
 			}
 			return edit
 		}
-		edit := fileEdit{sources: c.Sources, destination: c.Destination, dynamicDir: c.DynamicTargetDir}
+		edit := fileEdit{sources: c.Sources, destination: c.Destination, dynamicDir: c.DynamicTargetDir, alternate: c.Alternate}
 		if name == "mv" {
 			edit.targets = c.Sources
 		}
