@@ -1285,14 +1285,16 @@ func testWave1ReleaseGuardian(t *testing.T) {
 		// The copilot row is item 1's end-to-end pin: hosttest.NativeTool lowercases
 		// the tool name for copilot, so the event reaches the guard only because
 		// provider/copilot.go maps the lowercased powershell tool name to PowerShell.
-		{"W1 powershell exe path deploy", `C:\tools\kubectl.exe apply -f prod.yaml`, "deny", "kubectl apply"},
-		{"W1 powershell get is fine", `C:\tools\kubectl.exe get pods`, "pass", ""},
+		{"W1 powershell exe path deploy", "./kubectl.exe apply -f prod.yaml", "deny", "kubectl apply"},
+		{"W1 powershell get is fine", "./kubectl.exe get pods", "pass", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, surface := range surfaces {
 				t.Run(string(surface), func(t *testing.T) {
 					root := t.TempDir()
+					// A PE header lets the guard inspect the path without requiring kubectl.
+					writeScript(t, root, "kubectl.exe", "MZ\x00\x00")
 					t.Setenv("AGX_RELEASE_RECORD", "")
 					payload := string(hosttest.Stdin(surface, hosttest.Call{Tool: "PowerShell", Input: map[string]any{"command": tc.command}, Cwd: root}))
 					code, out, diagnostic := invokeWithLegalArgs(t, payload, surface, "release-guardian")
