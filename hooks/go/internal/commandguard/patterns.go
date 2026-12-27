@@ -28,7 +28,7 @@ import (
 // command-guardian outcome instead of pinning this internal table's shape.
 type threatPattern struct {
 	category   string
-	severity   commandSeverity
+	severity   string
 	re         *regexp.Regexp
 	suggestion string
 
@@ -80,6 +80,10 @@ func (p threatPattern) find(text string) string {
 	return text[idx[0]:end]
 }
 
+// severityInfo is the advisory tier: reported in the log and the diagnostic
+// table, never blocking.
+const severityInfo = "info"
+
 // rmBroadTargetTerminator is the shared terminator class of the four anchored
 // rm -rf rules: a quote, whitespace, a glob, a shell separator, a backslash
 // (the start of a JSON-escaped newline), a substitution or grouping closer,
@@ -114,67 +118,67 @@ func threatPatternBank() []threatPattern {
 
 func buildThreatPatterns() []threatPattern {
 	return []threatPattern{
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)rm -rf /` + rmBroadTargetTerminator),
 			"Remove only specific, verified paths instead of the filesystem root. If the user still wants to delete the root, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal.", nil, []string{"rm -rf /"}, ruleBankRmRfRoot, true, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)rm -rf ~` + rmBroadTargetTerminator),
 			"Remove only specific, verified paths instead of the home directory. If the user still wants to delete the entire home directory, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal.", nil, []string{"rm -rf ~"}, ruleBankRmRfHome, true, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)rm -rf \.` + rmBroadTargetTerminator),
 			"Remove only specific, verified paths instead of the current directory. If the user still wants to delete the entire current directory, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal.", nil, []string{"rm -rf ."}, ruleBankRmRfCurrentDir, true, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)rm -rf \.\.` + rmBroadTargetTerminator),
 			"Remove only specific, verified paths instead of a parent directory. If the user still wants to delete the parent directory recursively, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal.", nil, []string{"rm -rf .."}, ruleBankRmRfParentDir, true, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)\b(rm|del|unlink)\b.*\.env\b`),
 			"Move the .env file to a backup location instead of removing it.", nil, []string{".env"}, ruleBankEnvDeletion, false, true},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)\b(rm|del|unlink)\b.*\.git\b`),
 			"Do not delete the .git directory. Use Git commands to manage repository state.", nil, []string{".git"}, ruleBankGitDirDeletion, false, true},
 
 		// Destructive git operations (git reset --hard, git clean) are bespoke checks in git.go.
 
-		{"database_destruction", severityCritical,
+		{"database_destruction", "critical",
 			regexp.MustCompile(`(?i)DROP(?:[[:space:]]|\\[nrt])+TABLE`),
 			"Use 'ALTER TABLE' or create a reversible migration instead of dropping the table.", nil, []string{"table", "drop"}, ruleBankDropTable, false, false},
-		{"database_destruction", severityCritical,
+		{"database_destruction", "critical",
 			regexp.MustCompile(`(?i)DROP(?:[[:space:]]|\\[nrt])+DATABASE`),
 			"Create a verified backup and use a reversible migration instead of dropping the database.", nil, []string{"database", "drop"}, ruleBankDropDatabase, false, false},
-		{"database_destruction", severityCritical,
+		{"database_destruction", "critical",
 			regexp.MustCompile(`(?i)TRUNCATE(?:[[:space:]]|\\[nrt])+(TABLE|ONLY)`),
 			"Use 'DELETE FROM ... WHERE' with a specific condition instead of truncating the table.", nil, []string{"truncate"}, ruleBankTruncateTable, true, false},
-		{"database_destruction", severityHigh,
+		{"database_destruction", "high",
 			regexp.MustCompile(`(?i)DELETE(?:[[:space:]]|\\[nrt])+FROM(?:[[:space:]]|\\[nrt])+[a-zA-Z_]+(?:[[:space:]]|\\[nrt])*;`),
 			"Add a specific WHERE clause to 'DELETE FROM' instead of deleting every row.", nil, []string{"from", "delete", ";"}, ruleBankUnboundedDeleteFrom, true, false},
 
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)chmod 777`),
 			"Use 'chmod 755' for directories or 'chmod 644' for files instead.", nil, []string{"chmod 777"}, ruleBankChmod777, true, false},
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)chmod -R 777`),
 			"Use specific permissions such as 'chmod -R 755' and limit the operation to verified paths.", nil, []string{"chmod -r 777"}, ruleBankRecursiveChmod777, true, false},
 
-		{"network_exfiltration", severityCritical,
+		{"network_exfiltration", "critical",
 			regexp.MustCompile(`(?i)curl.*\|.*bash`),
 			"Download the script to a file, inspect it, and run it only after verifying its contents.", nil, []string{"curl", "|", "bash"}, ruleBankCurlPipeBash, true, false},
-		{"network_exfiltration", severityCritical,
+		{"network_exfiltration", "critical",
 			regexp.MustCompile(`(?i)wget.*\|.*sh`),
 			"Download the script to a file, inspect it, and run it only after verifying its contents.", nil, []string{"wget", "|", "sh"}, ruleBankWgetPipeShell, true, false},
-		{"network_exfiltration", severityHigh,
+		{"network_exfiltration", "high",
 			regexp.MustCompile(`(?i)curl.*--data.*@`),
 			"Inspect the file and destination before sending data with 'curl --data @file'.", nil, []string{"curl", "--data", "@"}, ruleBankCurlDataUpload, true, false},
 
-		{"system_danger", severityHigh,
+		{"system_danger", "high",
 			regexp.MustCompile(`(?i)sudo(?:[[:space:]]|\\[nrt])+`),
 			"Avoid 'sudo' and run the command with the least privilege required.", nil, []string{"sudo"}, ruleBankSudo, false, false},
-		{"system_danger", severityHigh,
+		{"system_danger", "high",
 			regexp.MustCompile(`(?i)npm publish`),
 			npmPublishSuggestion, nil, []string{"npm publish"}, ruleBankNpmPublish, true, false},
 
 		// Windows: destructive file operations. See the type comment for the
 		// boundary groups the rd and del rows trim.
-		{category: "destructive_file_ops", severity: severityCritical,
+		{category: "destructive_file_ops", severity: "critical",
 			re: regexp.MustCompile(`(?i)rd` + windowsGap + `+` +
 				`(?:` +
 				`(?:/[A-Za-z]+` + windowsGap + `*)*?/s(?:` + windowsGap + `*/[A-Za-z]+)*` + windowsGap + `+[A-Z]:\\\\(?P<rootBoundary>` + windowsRootBoundary + `)` +
@@ -185,7 +189,7 @@ func buildThreatPatterns() []threatPattern {
 			trimNames:  []string{"rootBoundary", "flagBoundary"},
 			gates:      []string{":\\\\", "/s", "rd"},
 			rule:       ruleBankRdDriveRoot},
-		{category: "destructive_file_ops", severity: severityCritical,
+		{category: "destructive_file_ops", severity: "critical",
 			re: regexp.MustCompile(`(?i)del` + windowsGap + `+` +
 				`(?:` +
 				`(?:/[A-Za-z]+` + windowsGap + `*)*?/s(?:` + windowsGap + `*/[A-Za-z]+)*` + windowsGap + `+[A-Z]:\\\\(?P<rootBoundary>` + windowsRootBoundary + `)` +
@@ -196,70 +200,70 @@ func buildThreatPatterns() []threatPattern {
 			trimNames:  []string{"rootBoundary", "flagBoundary"},
 			gates:      []string{":\\\\", "/s", "del"},
 			rule:       ruleBankDelDriveRoot},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)Format-Volume`),
 			"Do not format a volume. Tell the user that agents cannot perform this action and ask them to format it manually in Windows Disk Management if they still want to proceed.", nil, []string{"format-volume"}, ruleBankFormatVolume, false, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)Clear-Disk`),
 			"Do not wipe disk partitions. Tell the user that agents cannot perform this action and ask them to clear the disk manually in Windows Disk Management if they still want to proceed.", nil, []string{"clear-disk"}, ruleBankClearDisk, false, false},
-		{"destructive_file_ops", severityCritical,
+		{"destructive_file_ops", "critical",
 			regexp.MustCompile(`(?i)format [A-Z][:]`),
 			"Do not format a drive. Tell the user that agents cannot perform this action and ask them to format it manually in Windows Disk Management if they still want to proceed.", nil, []string{"format "}, ruleBankFormatDrive, false, false},
 
-		{"registry_destruction", severityCritical,
+		{"registry_destruction", "critical",
 			regexp.MustCompile(`(?i)reg delete.*HKLM.*/f`),
 			"Do not force-delete machine-wide registry keys. Tell the user that agents cannot perform this action and ask them to make the change manually in Registry Editor if they still want to proceed.", nil, []string{"hklm", "/f", "reg delete"}, ruleBankRegDeleteMachineKey, false, false},
-		{"registry_destruction", severityCritical,
+		{"registry_destruction", "critical",
 			regexp.MustCompile(`(?i)Remove-Item.*Registry[:][:] `),
 			"Do not delete an entire registry key. Use a targeted registry edit instead. If the user still wants to delete the key, tell the user that agents cannot perform this action and ask them to make the change manually in Registry Editor.", nil, []string{"registry:: ", "remove-item"}, ruleBankRemoveRegistryKey, false, false},
-		{"registry_destruction", severityCritical,
+		{"registry_destruction", "critical",
 			regexp.MustCompile(`(?i)Remove-ItemProperty.*HKLM`),
 			"Do not modify machine-wide registry values. Tell the user that agents cannot perform this action and ask them to make the change manually in Registry Editor if they still want to proceed.", nil, []string{"hklm", "remove-itemproperty"}, ruleBankRemoveMachineRegistryValue, false, false},
 
-		{"service_disruption", severityCritical,
+		{"service_disruption", "critical",
 			regexp.MustCompile(`(?i)sc delete`),
 			"Do not permanently delete a Windows service registration. Tell the user that agents cannot perform this action and ask them to remove the service manually with Windows administrative tooling if they still want to proceed.", nil, []string{"sc delete"}, ruleBankServiceDelete, false, false},
 
-		{"permission_abuse", severityCritical,
+		{"permission_abuse", "critical",
 			regexp.MustCompile(`(?i)net localgroup administrators.*/add`),
 			"Do not grant a user administrator privileges. Tell the user that agents cannot perform this action and ask them to change the account manually in Windows account settings if they still want to proceed.", nil, []string{"net localgroup administrators", "/add"}, ruleBankAddLocalAdministrator, false, false},
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)net user.*/add`),
 			"Do not create an operating-system user account. Tell the user that agents cannot perform this action and ask them to create the account manually in Windows account settings if they still want to proceed.", nil, []string{"net user", "/add"}, ruleBankAddUser, false, false},
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)netsh advfirewall.*disable`),
 			"Do not disable Windows Firewall. Tell the user that agents cannot perform this action and ask them to change the firewall state manually in Windows Security if they still want to proceed.", nil, []string{"netsh advfirewall", "disable"}, ruleBankDisableFirewall, false, false},
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)Set-ExecutionPolicy.*(Unrestricted|Bypass)`),
 			"Use the per-process '-ExecutionPolicy Bypass' flag instead of changing the system policy.", nil, []string{"set-executionpolicy"}, ruleBankSystemExecutionPolicy, false, false},
-		{"permission_abuse", severityHigh,
+		{"permission_abuse", "high",
 			regexp.MustCompile(`(?i)icacls.*/grant.*:F`),
 			"Avoid granting Full Control and use a least-privilege ACL instead.", nil, []string{"icacls", "/grant", ":f"}, ruleBankFullControlGrant, false, false},
 
-		{"network_exfiltration", severityCritical,
+		{"network_exfiltration", "critical",
 			regexp.MustCompile(`(?i)Invoke-Expression.*(Invoke-WebRequest|iwr)`),
 			"Download the content to a file, inspect it, and run it only after verifying its contents.", nil, []string{"invoke-expression"}, ruleBankInvokeExpressionDownload, true, false},
 
-		{"system_danger", severityCritical,
+		{"system_danger", "critical",
 			regexp.MustCompile(`(?i)bcdedit`),
 			"Do not modify the boot configuration. Tell the user that agents cannot perform this action and ask them to make the change manually with Windows recovery or administrative tooling if they still want to proceed.", nil, []string{"bcdedit"}, ruleBankBootConfiguration, false, false},
-		{"system_danger", severityCritical,
+		{"system_danger", "critical",
 			regexp.MustCompile(`(?i)Disable-Computer`),
 			"Do not disable the computer account. Tell the user that agents cannot perform this action and ask them to make the change manually with Windows administrative tooling if they still want to proceed.", nil, []string{"disable-computer"}, ruleBankDisableComputer, false, false},
-		{"system_danger", severityCritical,
+		{"system_danger", "critical",
 			regexp.MustCompile(`(?i)Restart-Computer.*-Force`),
 			"Do not force-restart the machine. Tell the user that agents cannot perform this action and ask them to restart it manually if they still want to proceed.", nil, []string{"restart-computer", "-force"}, ruleBankForceRestart, false, false},
-		{"system_danger", severityCritical,
+		{"system_danger", "critical",
 			regexp.MustCompile(`(?i)Stop-Computer.*-Force`),
 			"Do not force-shut down the machine. Tell the user that agents cannot perform this action and ask them to shut it down manually if they still want to proceed.", nil, []string{"stop-computer", "-force"}, ruleBankForceShutdown, false, false},
 
-		{"unsafe_finding_disposal", severityHigh,
+		{"unsafe_finding_disposal", "high",
 			regexp.MustCompile(`(?i)resolveReviewThread`),
 			reviewThreadSuggestion, nil, []string{"resolvereviewthread"}, ruleBankResolveReviewThread, false, false},
-		{"unsafe_finding_disposal", severityHigh,
+		{"unsafe_finding_disposal", "high",
 			regexp.MustCompile(`(?i)(code[-_]scanning|dependabot)[/_]alerts?.*[^?&]state=[\\"']*dismissed|[^?&]state=[\\"']*dismissed.*(code[-_]scanning|dependabot)[/_]alerts?`),
 			alertDismissalSuggestion, nil, []string{"dismissed", "state=", "alert"}, ruleBankAlertDismissedState, false, false},
-		{"unsafe_finding_disposal", severityHigh,
+		{"unsafe_finding_disposal", "high",
 			regexp.MustCompile(`(?i)(code[-_]scanning|dependabot)[/_]alerts?.*dismissed_reason[\\"[:space:]]*[=:]|dismissed_reason[\\"[:space:]]*[=:].*(code[-_]scanning|dependabot)[/_]alerts?`),
 			alertDismissalSuggestion, nil, []string{"dismissed_reason", "alert"}, ruleBankAlertDismissedReason, false, false},
 

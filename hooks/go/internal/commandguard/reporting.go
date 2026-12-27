@@ -237,10 +237,7 @@ func writeGuardLog(logRoot, mode, toolName string, threats []threat, scripts []s
 		Threats:     make([]guardLogThreat, 0, len(threats)),
 	}
 	for _, t := range threats {
-		if !t.rule.severity.valid() {
-			return errors.New("invalid command severity")
-		}
-		record.Threats = append(record.Threats, guardLogThreat{t.rule.category, t.rule.severity.String(), t.match, t.suggestion})
+		record.Threats = append(record.Threats, guardLogThreat{t.rule.category, t.rule.severity, t.match, t.suggestion})
 	}
 	for _, rec := range scripts {
 		record.Scripts = append(record.Scripts, guardLogScript{rec.Path, rec.SHA256, rec.Bytes})

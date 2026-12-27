@@ -1,43 +1,33 @@
 package commandguard
 
-// commandSeverity is ordered from advisory to critical. Zero is invalid so
-// an omitted severity cannot make a blocking rule advisory.
-type commandSeverity uint8
-
-const (
-	severityInfo commandSeverity = iota + 1
-	severityMedium
-	severityHigh
-	severityCritical
-)
-
-func (s commandSeverity) valid() bool {
-	return s >= severityInfo && s <= severityCritical
-}
-
-// String gives the diagnostic and guard.log spelling of a command severity.
-func (s commandSeverity) String() string {
-	switch s {
+// severityRank orders the blocking tiers. The deny reason names the first
+// threat of the highest rank, so a parse limit never fronts a critical rule.
+// The four cases are the package's whole severity vocabulary (the rule
+// declarations in rules.go and the rows of patterns.go); TestEverySeverityIsNamed
+// enumerates every one the package can emit and fails the build the moment a
+// fifth string appears here unnamed.
+//
+// The default is not reachable from any severity this package emits today,
+// but it must still fail loud rather than silently rank an unrecognized
+// string as harmless: it outranks every named tier, so a mostSevere call
+// that ever saw one would surface it as the reason instead of burying it
+// under a real critical threat. It does not panic — cmd/hook/main.go
+// recovers a panic into a contract.Error, and that outcome renders
+// fail-open on some surfaces, so a typo here must never be able to turn a
+// deny into a pass at runtime.
+func severityRank(severity string) int {
+	switch severity {
+	case "critical":
+		return 3
+	case "high":
+		return 2
+	case "medium":
+		return 1
 	case severityInfo:
-		return "info"
-	case severityMedium:
-		return "medium"
-	case severityHigh:
-		return "high"
-	case severityCritical:
-		return "critical"
+		return 0
 	default:
-		return "invalid"
-	}
-}
-
-// An invalid rule must still lead a denial. Panicking here would produce
-// an error outcome, which some providers allow through.
-func severityRank(s commandSeverity) int {
-	if !s.valid() {
 		return 4
 	}
-	return int(s - severityInfo)
 }
 
 // mostSevere returns the first threat of the highest severity rank in

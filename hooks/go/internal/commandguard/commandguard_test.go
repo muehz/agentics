@@ -838,7 +838,7 @@ func assertCaseSemantics(t *testing.T, c tableCase, got semanticRecord) {
 			reasonThreats = nil
 			countLabel = "blocking threat(s)"
 			for _, threat := range log.Threats {
-				if threat.Severity != "info" {
+				if threat.Severity != severityInfo {
 					reasonThreats = append(reasonThreats, threat)
 				}
 			}
