@@ -23,3 +23,10 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:17:53Z	-	execute	pause	run	pending	Home awaits user-launched lanes S1 through S4, S5 and S6 require merged dependencies	none	execute reconcile merged lanes
 2026-12-27T21:24:15Z	-	execute	bind	feat/issue-124-children-intent-s3	ok	bound feat/issue-124-children-intent-s3 to this flow	slice=S3	execute reconcile merged lanes
 2026-12-27T21:24:32Z	-	execute	enter	run	ok	auto chosen by user for S3	mode=auto branch=feat/issue-124-children-intent-s3	execute review S3 packets
+2026-12-27T21:30:35Z	-	execute	review	task-8	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:27:57Z round=1 blocked=59	execute run wave 1
+2026-12-27T21:30:35Z	-	execute	review	task-9	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:07Z round=1 blocked=78	execute run wave 1
+2026-12-27T21:30:35Z	-	execute	review	task-10	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:16Z round=1 blocked=74	execute run wave 1
+2026-12-27T21:30:35Z	-	execute	review	task-11	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:25Z round=1 blocked=61	execute run wave 1
+2026-12-27T21:30:35Z	-	execute	review	task-12	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:34Z round=1 blocked=59	execute run wave 1
+2026-12-27T21:30:35Z	-	execute	review	task-13	ok	Independent packet review READY gpt-6.3-astra high	kind=packet dispatched=2026-12-27T21:28:45Z round=1 blocked=53	execute run wave 1
+2026-12-27T21:30:43Z	-	execute	demote	wave-1	ok	Tasks 8, 9, 11 and 12 require isolated verification and cannot share dirty lane state	none	execute run wave 1 one task at a time
