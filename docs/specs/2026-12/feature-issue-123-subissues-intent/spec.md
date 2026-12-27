@@ -1,4 +1,6 @@
+---
 derived-from: [intent.md]
+---
 
 # Spec: Expand skill evaluation coverage
 
