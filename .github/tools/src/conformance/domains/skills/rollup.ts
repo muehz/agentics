@@ -3,11 +3,10 @@ import { isFileErrorOfKind, readRepoFile } from "./files.ts";
 import type { SkillsTreeModel } from "./tree-model.ts";
 
 // The rendered shape of a triage rollup (Status banner plus drawers, Pure GFM): an execution key line as the second line
-// and no other, `## agentics:triage summary` followed by one status banner, a `> [!TIP]` alert when nothing needs the
+// and no other, `## Triage Summary` followed by one status banner, a `> [!TIP]` alert when nothing needs the
 // author or a `> [!IMPORTANT]` alert that carries the sole author mention and one numbered item per decision, with
 // title counts matching the balanced 7-column `Sources & coverage` table (a blocked sync is a `> [!CAUTION]` banner
-// inside `base-sync` anchors), `Addressed findings` open when <= 10 rows and collapsed above 10, `Sources & coverage`
-// collapsed, optional `Check run details` / `Source details` preserving section anchors, quiet `<h6>` `Run info`
+// inside `base-sync` anchors), an `Addressed findings` table that is always visible, `Sources & coverage` collapsed, optional `Check run details` / `Source details` preserving section anchors, quiet `<h6>` `Run info`
 // drawer holding `base-sync` and matching Execution ID, at most one earlier-pass link, no drafts, no emoji, and the
 // shared posting-envelope footer on the last line.
 
@@ -28,7 +27,7 @@ const EM = String.fromCodePoint(0x2014);
 const MIDDLE_DOT = String.fromCodePoint(0x00b7);
 
 const ROLLUP_MARKER_LINE = "<!-- agentics:triage:rollup -->";
-const SUMMARY_HEADING = "## agentics:triage summary";
+const SUMMARY_HEADING = "## Triage Summary";
 const TIP_OPEN = "> [!TIP]";
 const IMPORTANT_OPEN = "> [!IMPORTANT]";
 const CAUTION_OPEN = "> [!CAUTION]";
@@ -39,7 +38,6 @@ const SECTION_END_PREFIX = "<!-- agentics:triage:section-end:";
 const NO_ACTIONABLE_FINDINGS = "no actionable findings";
 const TITLE_SEPARATOR = ` ${MIDDLE_DOT} `;
 const MIN_ROLLUP_EXAMPLES = 3;
-const ADDRESSED_OPEN_MAX_ROWS = 10;
 
 const SPACE = "\\t\\n\\f\\r ";
 const LINE_START = "(?<=^|\\n)";
@@ -86,6 +84,8 @@ const AUTHOR_MENTION_RE = /(?:^|\s)@[A-Za-z0-9_-]+/u;
 const NUMBERED_ALERT_ITEM_RE = /^> ([1-9][0-9]*)\. (.+)$/u;
 const EARLIER_PASS_LINE_RE =
   /^(?:- \*\*Earlier triage pass:\*\*|Earlier triage pass:) /u;
+const ADDRESSED_LINE_RE = /^\*\*Addressed findings\*\*(?: \u00b7 .+)?$/u;
+// The folded form is still recognized, so a table hidden in a drawer is named as hidden rather than missing.
 const ADDRESSED_SUMMARY_RE =
   /^<summary><strong>Addressed findings<\/strong>(?: \u00b7 .+)?<\/summary>$/u;
 const SOURCES_SUMMARY_RE =
@@ -401,37 +401,55 @@ function parseRollupTable(
   return { rows, msgs };
 }
 
-/** Parses the 4-column Addressed findings table inside its drawer and validates the `open` threshold (<= 10 rows). */
-function checkAddressedDrawer(
-  lines: readonly string[],
-  drawer: { start: number; end: number; open: boolean },
-): { sources: string[]; rowCount: number; msgs: string[] } {
-  const msgs: string[] = [];
-  const slice = lines.slice(drawer.start, drawer.end + 1);
-  if (!slice.includes("<dl><dd>") || !slice.includes("</dd></dl>"))
-    msgs.push("Addressed findings drawer must wrap its body in `<dl><dd>`");
-  const tableRel = indexWhere(slice, (line) => line.startsWith("| Finding |"));
-  if (tableRel < 0) {
-    msgs.push("Addressed findings drawer has no `| Finding |` table");
-    return { sources: [], rowCount: 0, msgs };
+/** Whether the line at `at` renders folded or indented: inside an unclosed `<details>` drawer or `<dl><dd>`. */
+function isNested(lines: readonly string[], at: number): boolean {
+  let details = 0;
+  let indent = 0;
+  for (const line of lines.slice(0, at)) {
+    if (line.startsWith("<details")) details += 1;
+    else if (line === "</details>") details -= 1;
+    else if (line === "<dl><dd>") indent += 1;
+    else if (line === "</dd></dl>") indent -= 1;
   }
-  const got = splitRow(slice[tableRel] ?? "");
+  return details > 0 || indent > 0;
+}
+
+/** Parses the 4-column Addressed findings table under its heading line at `at` and checks that it is not folded away. */
+function checkAddressedSection(
+  lines: readonly string[],
+  at: number,
+): { sources: string[]; msgs: string[] } {
+  const msgs: string[] = [];
+  if (isNested(lines, at)) {
+    msgs.push(
+      "Addressed findings must stay visible, outside every `<details>` drawer and `<dl><dd>` indent",
+    );
+    return { sources: [], msgs };
+  }
+  const tableAt = at + 2;
+  if (
+    lines[at + 1] !== "" ||
+    !(lines[tableAt] ?? "").startsWith("| Finding |")
+  ) {
+    msgs.push(
+      "Addressed findings needs a blank line and then its `| Finding |` table",
+    );
+    return { sources: [], msgs };
+  }
+  const got = splitRow(lines[tableAt] ?? "");
   if (got.join("|") !== ADDRESSED_COLUMNS.join("|")) {
     msgs.push(
       `Addressed findings columns are ${listText(got)}, want ${listText(ADDRESSED_COLUMNS)}`,
     );
-    return { sources: [], rowCount: 0, msgs };
+    return { sources: [], msgs };
   }
-  if (
-    tableRel + 1 >= slice.length ||
-    !SEPARATOR_4_RE.test(slice[tableRel + 1] ?? "")
-  ) {
+  if (!SEPARATOR_4_RE.test(lines[tableAt + 1] ?? "")) {
     msgs.push("Addressed findings table has no separator row under its header");
-    return { sources: [], rowCount: 0, msgs };
+    return { sources: [], msgs };
   }
   const sources: string[] = [];
   let rowCount = 0;
-  for (const line of slice.slice(tableRel + 2)) {
+  for (const line of lines.slice(tableAt + 2)) {
     if (!line.startsWith("|")) break;
     const cells = splitRow(line);
     if (cells.length !== ADDRESSED_COLUMNS.length) {
@@ -444,15 +462,7 @@ function checkAddressedDrawer(
     sources.push(cells[1] ?? "");
   }
   if (rowCount === 0) msgs.push("Addressed findings table has no finding rows");
-  else if (rowCount <= ADDRESSED_OPEN_MAX_ROWS && !drawer.open)
-    msgs.push(
-      `Addressed findings with <= ${ADDRESSED_OPEN_MAX_ROWS} rows must open with \`<details open>\``,
-    );
-  else if (rowCount > ADDRESSED_OPEN_MAX_ROWS && drawer.open)
-    msgs.push(
-      `Addressed findings with > ${ADDRESSED_OPEN_MAX_ROWS} rows must be collapsed (\`<details>\`)`,
-    );
-  return { sources, rowCount, msgs };
+  return { sources, msgs };
 }
 
 /** Reads the contiguous blockquote block starting at `at`. */
@@ -521,12 +531,15 @@ export function checkRollupBody(body: string): string[] {
   const linkAt = linkLines[0]?.index ?? -1;
 
   const headingAt = indexOf(lines, SUMMARY_HEADING);
-  if (headingAt < 0) msgs.push("no `## agentics:triage summary` heading");
+  if (headingAt < 0) msgs.push("no `## Triage Summary` heading");
 
   const tipAt = indexOf(lines, TIP_OPEN);
   const importantAt = indexOf(lines, IMPORTANT_OPEN);
   const cautionAt = indexOf(lines, CAUTION_OPEN);
-  const addressed = findDrawer(lines, ADDRESSED_SUMMARY_RE);
+  const addressedAt = indexWhere(
+    lines,
+    (line) => ADDRESSED_LINE_RE.test(line) || ADDRESSED_SUMMARY_RE.test(line),
+  );
   const sources = findDrawer(lines, SOURCES_SUMMARY_RE);
   const sectionDrawer = findDrawer(lines, SECTION_DRAWER_SUMMARY_RE);
   const runInfo = findDrawer(lines, RUN_INFO_SUMMARY_RE);
@@ -572,12 +585,12 @@ export function checkRollupBody(body: string): string[] {
       msgs.push("a blocked base sync renders no `> [!TIP]` alert");
     if (tableAt >= 0) msgs.push("a blocked rollup renders no table");
     if (
-      addressed !== undefined ||
+      addressedAt >= 0 ||
       sources !== undefined ||
       sectionDrawer !== undefined ||
       runInfo !== undefined
     )
-      msgs.push("a blocked base sync renders no drawers");
+      msgs.push("a blocked base sync renders no findings table or drawers");
     if (baseSyncAt < 0 || baseSyncEndAt < baseSyncAt)
       msgs.push(
         `no base sync block: a blocked rollup wraps its caution alert in ${BASE_SYNC_ANCHOR}`,
@@ -617,7 +630,7 @@ export function checkRollupBody(body: string): string[] {
   const order: ReadonlyArray<{ name: string; at: number }> = [
     { name: "heading", at: headingAt },
     { name: "status banner", at: bannerAt },
-    { name: "Addressed findings", at: addressed?.start ?? -1 },
+    { name: "Addressed findings", at: addressedAt },
     { name: "Sources & coverage", at: sources?.start ?? -1 },
     { name: "Source details", at: sectionDrawer?.start ?? -1 },
     { name: "Run info", at: runInfo?.start ?? -1 },
@@ -667,10 +680,10 @@ export function checkRollupBody(body: string): string[] {
       "status banner must end with a `> <sub>Head `{SHA}`` line (Validation optional)",
     );
 
-  // Tier 2a: Addressed findings drawer.
+  // Tier 2a: Addressed findings table.
   let addressedSources: string[] = [];
-  if (addressed !== undefined) {
-    const res = checkAddressedDrawer(lines, addressed);
+  if (addressedAt >= 0) {
+    const res = checkAddressedSection(lines, addressedAt);
     addressedSources = res.sources;
     msgs.push(...res.msgs);
   }
@@ -776,13 +789,13 @@ export function checkRollupBody(body: string): string[] {
   if (push) wantNeeds = wrap(wantNeeds + 1n);
 
   if (tableAt >= 0) {
-    if (totalAddressed > 0n && addressed === undefined)
+    if (totalAddressed > 0n && addressedAt < 0)
       msgs.push(
-        "Addressed findings drawer is required when findings were fixed, accepted, or dismissed",
+        "Addressed findings table is required when findings were fixed, accepted, or dismissed",
       );
-    if (totalAddressed === 0n && addressed !== undefined)
+    if (totalAddressed === 0n && addressedAt >= 0)
       msgs.push(
-        "Addressed findings drawer renders although no findings were addressed",
+        "Addressed findings table renders although no findings were addressed",
       );
   }
 

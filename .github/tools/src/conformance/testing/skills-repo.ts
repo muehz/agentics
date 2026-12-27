@@ -212,7 +212,7 @@ export const VALID_ROLLUP = [
   "<!-- agentics:triage:rollup -->",
   "<!-- agentics:triage:execution:1790000000-12345 -->",
   "",
-  "## agentics:triage summary",
+  "## Triage Summary",
   "",
   "> [!IMPORTANT]",
   "> **1 needs your decision (@jdoe)** " +
@@ -229,13 +229,11 @@ export const VALID_ROLLUP = [
   ">",
   "> <sub>Head `a1b2c3d4` " + MIDDLE_DOT + " Validation: tests passed</sub>",
   "",
-  "<details open>",
-  "<summary><strong>Addressed findings</strong> " +
+  "**Addressed findings** " +
     MIDDLE_DOT +
     " 6 fixed " +
     MIDDLE_DOT +
-    " 1 accepted</summary>",
-  "<dl><dd>",
+    " 1 accepted",
   "",
   "| Finding | Source | Severity | Outcome |",
   "| :--- | :--- | :--- | :--- |",
@@ -260,9 +258,6 @@ export const VALID_ROLLUP = [
     " `a1b2c3d4` |",
   "",
   "<sub>6 replies posted</sub>",
-  "",
-  "</dd></dl>",
-  "</details>",
   "",
   "<details>",
   "<summary><strong>Sources &amp; coverage</strong> " +

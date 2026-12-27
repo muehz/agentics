@@ -1,7 +1,7 @@
 ---
 name: zealot
 description: "Use when code is cluttered with comments that merely narrate it, or when tests seem to pass without proving anything. Remove low-value commentary and use mutation to identify assertions that survive the very defects they should catch."
-version: "4.1.1"
+version: "4.1.2"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[comments|decomment|tests] [files, directory or diff range; tests also takes all]"

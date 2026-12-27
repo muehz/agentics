@@ -3,8 +3,8 @@
 The one summary comment the orchestrator posts to the PR after all triage sources complete. It opens with one status
 banner, a GitHub alert whose type gives the state (green when nothing needs the author, purple when a decision waits,
 red when the run is blocked) and which holds the headline counts, any unresolved decisions, and the head SHA and
-validation summary. Purpose-built `<details>` drawers hold addressed findings, per-source coverage, and threadless
-source sections, and a quiet `<h6>` drawer holds run metadata.
+validation summary. The addressed findings table follows it, always visible. Purpose-built `<details>` drawers hold
+per-source coverage and threadless source sections, and a quiet `<h6>` drawer holds run metadata.
 
 The rollup is a posted body, so the floor in [posting-envelope.md](../../gh/references/posting-envelope.md#2-body)
 applies to all of it: no emoji, no external SVG/CDN dependencies, written for a reader who has never seen Agentics, a
@@ -20,8 +20,8 @@ execution ends with the conversation; a later conversation never adopts an earli
 follow-ups, and a run that stops before posting begins no execution.
 
 **Execution key line.** Line 2 of every rollup is `<!-- agentics:triage:execution:{RUN_ID} -->`, directly after
-`<!-- agentics:triage:rollup -->` and followed by a blank line and `## agentics:triage summary`. The run retains the
-created comment id (`posted_comment` in Phase 7) and its last written body so follow-ups edit that rollup in place
+`<!-- agentics:triage:rollup -->` and followed by a blank line and `## Triage Summary`. The run retains the created
+comment id (`posted_comment` in Phase 7) and its last written body so follow-ups edit that rollup in place
 ([`orchestration-lifecycle.md`](orchestration-lifecycle.md)). Older rollups without a key line are never edited.
 
 ## Idempotency
@@ -57,7 +57,7 @@ empty block along with its trailing blank line. There is **no blank line** insid
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:{RUN_ID} -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!{ALERT_TYPE}]
 > **{TITLE}**{TITLE_COUNTS}
@@ -66,18 +66,13 @@ empty block along with its trailing blank line. There is **no blank line** insid
 >
 > <sub>Head `{SHORT_SHA}` · Validation: {VALIDATION_SUMMARY}</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · {NON_ZERO_DISPOSITION_COUNTS}</summary>
-<dl><dd>
+**Addressed findings** · {NON_ZERO_DISPOSITION_COUNTS}
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
 | [{summary}]({thread_url})<br><sub>`{path}:{line}`</sub> | {Source} | {Severity} | Fixed · `{short_sha}` |
 
 <sub>{REPLY_AND_BUDGET_NOTES}</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · {STATUS_COUNTS}</summary>
@@ -129,8 +124,8 @@ branch sets `footer: false`.
 
 ## Status banner (Tier 1)
 
-Every rollup opens with `## agentics:triage summary` followed by exactly one GitHub Alert, the status banner. The alert
-type is the state, so the opening block looks the same on every run and only its color and words change:
+Every rollup opens with `## Triage Summary` followed by exactly one GitHub Alert, the status banner. The alert type is
+the state, so the opening block looks the same on every run and only its color and words change:
 
 | State                  | Alert            | `{TITLE}`                                                                                |
 | ---------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
@@ -185,17 +180,17 @@ count of numbered items always equals `{NEEDS}`:
 - **A push excluded by scope** (one item per run with unpublished changes) records that the fixes remain local and
   nothing was pushed. Use `Push Skipped`, omit fresh source sections and unpushed SHAs, and count no landed fixes.
 
-## Drawers (Tier 2)
+## Findings and drawers (Tier 2)
 
-Tier 2 uses up to three `<details>` drawers indented with `<dl><dd>`. Omit an empty drawer and its trailing blank line.
+Tier 2 is the addressed findings table followed by up to two `<details>` drawers indented with `<dl><dd>`. Omit an empty
+block and its trailing blank line.
 
 1. **Addressed findings.** Render whenever at least one finding across the table was `Fixed`, `Accepted`, or `Dismissed`
-   (including triaged findings on `Push Blocked` or `Push Skipped` rows). Use `<details open>` when the table has
-   `<= 10` finding rows and `<details>` (collapsed) above `10`. Summary:
-   `<strong>Addressed findings</strong> · {NON_ZERO_DISPOSITION_COUNTS}`. Holds the 4-column table
-   (`Finding | Source | Severity | Outcome`) and an optional closing `<sub>` line for reply counts, failed reply
-   targets, or size-budget notes (see
-   [rollup-details-and-examples.md](rollup-details-and-examples.md#addressed-findings-drawer)).
+   (including triaged findings on `Push Blocked` or `Push Skipped` rows). It is never folded: no `<details>` drawer and
+   no `<dl><dd>` indent, at any row count. Heading line: `**Addressed findings** · {NON_ZERO_DISPOSITION_COUNTS}`, then
+   a blank line and the 4-column table (`Finding | Source | Severity | Outcome`) and an optional closing `<sub>` line
+   for reply counts, failed reply targets, or size-budget notes (see
+   [rollup-details-and-examples.md](rollup-details-and-examples.md#addressed-findings-table)).
 2. **Sources &amp; coverage.** Always render on non-blocked rollups, collapsed (`<details>`). Summary:
    `<strong>Sources &amp; coverage</strong> · {STATUS_COUNTS}` (e.g.,
    `2 completed · 1 partial · 1 pending · 1 unavailable`, or `0 sources` when empty). Holds the balanced 7-column source
@@ -240,7 +235,7 @@ compact comment with no table and no drawers. Its banner is a `> [!CAUTION]` ale
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:{RUN_ID} -->
 
-## agentics:triage summary
+## Triage Summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]
@@ -365,7 +360,7 @@ If a subagent returned no parseable JSON:
 
 ## Details, sections, budget, and examples
 
-- [rollup-details-and-examples.md § Addressed findings drawer](rollup-details-and-examples.md#addressed-findings-drawer)
+- [rollup-details-and-examples.md § Addressed findings table](rollup-details-and-examples.md#addressed-findings-table)
 - [rollup-details-and-examples.md § Source sections](rollup-details-and-examples.md#source-sections)
 - [rollup-details-and-examples.md § Base sync block](rollup-details-and-examples.md#base-sync-block)
 - [rollup-details-and-examples.md § Body size budget](rollup-details-and-examples.md#body-size-budget)
@@ -396,14 +391,14 @@ them over the examples in [rollup-details-and-examples.md](rollup-details-and-ex
 
 1. Line 1 is `<!-- agentics:triage:rollup -->` and line 2 is the sole `<!-- agentics:triage:execution:{RUN_ID} -->`
    line.
-2. `## agentics:triage summary` is followed by exactly one status banner whose title counts match the table and the
-   numbered decision list (`blocked` uses `> [!CAUTION]` inside `base-sync` anchors, with at least one bullet and the
-   `Head` and `Base` meta line, and no table or drawers).
+2. `## Triage Summary` is followed by exactly one status banner whose title counts match the table and the numbered
+   decision list (`blocked` uses `> [!CAUTION]` inside `base-sync` anchors, with at least one bullet and the `Head` and
+   `Base` meta line, and no table or drawers).
 3. The banner is `> [!TIP]` when `{NEEDS} = 0` and `> [!IMPORTANT]` when `{NEEDS} > 0`. Only the `> [!IMPORTANT]` and
    `> [!CAUTION]` titles carry the rollup's sole `@`-mention (`@{PR_AUTHOR}`), and the `> [!IMPORTANT]` banner has
    exactly `{NEEDS}` numbered items.
-4. Addressed findings renders whenever addressed counts exceed zero, opens when `<= 10` rows and collapses above `10`,
-   and uses the 4-column table (`Finding | Source | Severity | Outcome`).
+4. Addressed findings renders whenever addressed counts exceed zero, stays outside every `<details>` and `<dl><dd>`, and
+   uses the 4-column table (`Finding | Source | Severity | Outcome`).
 5. **Sources &amp; coverage** is present on every non-blocked rollup, uses the 7-column balanced table, uses only the
    eight statuses, and includes `**Total**` iff `>= 2` rows and `>= 1` counted.
 6. Blocks appear in fixed layout order, `Run info` holds `<!-- agentics:triage:section:base-sync -->` ...

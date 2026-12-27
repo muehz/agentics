@@ -36,9 +36,10 @@ With only an intent present:
 ## The trace
 
 A task covers an item when its `**Covers:**` field names the item's location, such as `spec.md Success Criteria 2` or
-`spec.md User Stories 3`. The pass reads the field and infers nothing, so a re-run on the same plan returns the same
-result. A task with no `**Covers:**` field, on a plan written before the field existed, is traced by reading its
-acceptance criteria against the item, and the report says which tasks were traced that way.
+`spec.md User Stories 3`. The pass compares two texts, so it needs no command and runs in any session that can read the
+source and the plan. It reads the field and infers nothing, so a re-run on the same plan returns the same result. A task
+with no `**Covers:**` field, on a plan written before the field existed, is traced by reading its acceptance criteria
+against the item, and the report says which tasks were traced that way.
 
 ## Dispositions
 

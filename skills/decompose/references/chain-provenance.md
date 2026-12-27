@@ -64,8 +64,12 @@ spec reviews the solution, and plan reviews the written task graph.
 
 **Execution rule.** A challenge pass earns `ok` only when the skill completed the required discussion for this artifact
 and scope in an identifiable session. Intent and plan findings must be resolved or explicitly accepted. Spec can retain
-optional implementation follow-ups under [solution questions](../../spec/references/draft.md#solution-questions). None
-of these alone earns `ok`:
+optional implementation follow-ups under [solution questions](../../spec/references/draft.md#solution-questions). A plan
+pass that questions every area of the written plan in this session and leaves no decision for the user also completes
+the discussion, when the reply shows what settled each area. Its record reads `<date>, 0 rounds asked` and carries those
+findings as resolutions with their sources.
+
+None of these alone earns `ok`:
 
 - A read of the challenge skill.
 - A mention of the challenge skill.

@@ -1,7 +1,7 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## agentics:triage summary
+## Triage Summary
 
 > [!IMPORTANT]
 > **2 need your decision (@jdoe)** · 1 fixed
@@ -11,18 +11,13 @@
 >
 > <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
-<details open>
-<summary><strong>Addressed findings</strong> · 1 fixed</summary>
-<dl><dd>
+**Addressed findings** · 1 fixed
 
 | Finding | Source | Severity | Outcome |
 | :--- | :--- | :--- | :--- |
 | [Close body](https://example.invalid/r/3)<br><sub>`client/http.go:71`</sub> | Bot Review (chatgpt-codex-connector[bot]) | Minor (P2) | Fixed · `4c1d2e3f` |
 
 <sub>1 reply posted</sub>
-
-</dd></dl>
-</details>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 failed</summary>
