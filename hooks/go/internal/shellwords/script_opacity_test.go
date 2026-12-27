@@ -77,6 +77,7 @@ func TestTypedTempFileTrap(t *testing.T) {
 	const cleanup = `trap 'rm -f -- "$tmp"' EXIT`
 	for _, command := range []string{
 		assign + cleanup,
+		assign + cleanup + "\nprintf '%s' \"$value\"",
 		`staged=$(mktemp) || exit 1
 trap 'rm -f -- "$staged"' EXIT
 git diff --cached --name-only --no-renames --no-relative -z > "$staged" || exit 1`,
@@ -99,6 +100,10 @@ git commit --file "$message_file"`,
 	}
 	for _, command := range []string{
 		cleanup, cleanup + "\n" + assign, "tmp=file\n" + cleanup, "other=$(mktemp)\n" + cleanup,
+		"false &&\n" + assign + cleanup, "true ||\n" + assign + cleanup,
+		"[ \"$#\" -eq 1 ] && [ -n \"$1\" ] || exit 2\nfalse &&\n" + assign + cleanup,
+		assign + cleanup + "\nslot=tmp; printf -v \"$slot\" '%s' notes.txt",
+		assign + cleanup + "\nread \"$slot\"",
 		"tmp=first\n" + assign + cleanup, assign + "tmp=second\n" + cleanup, assign + cleanup + "\ntmp=third",
 		assign + cleanup + "; tmp+=suffix", assign + cleanup + "\nexport tmp=other", assign + cleanup + "\nread tmp",
 		"tmp=$(mktemp -d)\n" + cleanup, "echo 'tmp=$(mktemp)'\n" + cleanup,

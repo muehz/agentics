@@ -34,7 +34,7 @@ func TestCurlSpecParityAndFlags(t *testing.T) {
 		"--location-trusted", "--proxytunnel", "--ssl", "--ssl-reqd",
 		"--tlsv1", "--tlsv1.2", "--tlsv1.3", "--no-keepalive", "--tcp-nodelay",
 		"--tr-encoding", "--xattr", "--show-headers", "--styled-output",
-		"--no-styled-output", "--version",
+		"--no-styled-output", "--version", "--next",
 	} {
 		arity, ok := spec.OptionArity(name)
 		if !ok || arity != ArityFlag {
@@ -116,6 +116,11 @@ func TestReadCurlWrites(t *testing.T) {
 			name: "plain GET writes nothing",
 			in:   words("-sS", "https://example.com/a.sh"),
 			want: CurlWrites{},
+		},
+		{
+			name: "operation-local output and remote name",
+			in:   words("-O", "https://example.com/one", "--next", "--output-dir", "/out", "-o", "two", "u", "-:", "-o", "three", "v"),
+			want: CurlWrites{Files: []Word{syn("one"), syn("/out/two"), lit("three")}},
 		},
 		{
 			name: "explicit -o and --output",
@@ -287,10 +292,10 @@ func TestReadCurlWrites(t *testing.T) {
 			},
 		},
 		{
-			name: "-K with literal --output-dir emits OutputDir",
+			name: "config writes are independent of --output-dir",
 			in:   words("--output-dir", "/ws", "--config", "curl.cfg"),
 			want: CurlWrites{
-				Dirs:         []Word{lit("/ws")},
+				Dirs:         []Word{syn(".")},
 				OutputDir:    lit("/ws"),
 				HasOutputDir: true,
 				UnnamedWrite: true,
@@ -882,6 +887,12 @@ func TestReadGitRMDest(t *testing.T) {
 }
 
 func TestReadTarDest(t *testing.T) {
+	for _, flag := range []string{"--exclude-caches", "--exclude-caches-all", "--exclude-caches-under"} {
+		got := ReadTarDest(words("-x", flag, "-C", "/other", "-f", "archive.tar"))
+		if !reflect.DeepEqual(got, TarDest{Extracts: true, Dirs: words("/other")}) {
+			t.Errorf("%s: got %+v, want extraction into /other", flag, got)
+		}
+	}
 	tests := []struct {
 		name string
 		in   []Word
