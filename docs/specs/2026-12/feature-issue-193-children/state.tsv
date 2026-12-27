@@ -38,3 +38,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:22:49Z	-	execute	verify	task-1	failed	Preserve readable chunks and classify oversized marker as malformed	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c patch-id=cf51b4fa9ca6dcade620696f8dca956bb68f546e slice=S1	execute revert and retry task-1
 2026-12-27T21:23:03Z	-	execute	revert	task-1	ok	Reverted rejected campaign reader	commit=957b4f6c6afa2f9034ae8400c0d32925349416f1 patch-id=7d2cbf8c7b995080a94fdbc5647afe11eb63a8da slice=S1	execute retry task-1
 2026-12-27T21:23:28Z	-	execute	pause	run	pending	Fresh implementer dispatched with both campaign reader findings	none	execute verify task-1 retry
+2026-12-27T21:29:02Z	-	execute	verify	task-1	pending	Retry preserves chunks and classifies oversized markers after failing regression checks	commit=e65da77117db7be4874c4e033e5c5bfa61e28495 patch-id=ea21658abae3f0011ecf274b68d2db1d7c601f12 slice=S1	execute verify task-1
+2026-12-27T21:29:15Z	-	execute	verify	wave-1	ok	Retry audit suite 29 passed, live empty starter exit 1 with 0/26 and missing attribution	commit=e65da77117db7be4874c4e033e5c5bfa61e28495 slice=S1	execute review group wave-1
+2026-12-27T21:29:34Z	-	execute	pause	run	pending	Original reviewer rechecking both findings against retry	none	execute record wave-1 quality round 2
