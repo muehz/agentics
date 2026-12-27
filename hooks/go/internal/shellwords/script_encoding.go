@@ -134,14 +134,17 @@ func ClassifyShebang(line string) ShebangKind {
 		return ShebangPowerShell
 	case argv.OtherShell:
 		return ShebangOtherShell
+	case argv.NotShell:
+		if base == "cmd" {
+			return ShebangBatch
+		}
+		if base == "busybox" && len(fields) > 0 && busyboxShell(fields[0]) {
+			return ShebangOtherShell
+		}
+		return ShebangNonShell
+	default:
+		panic("shellwords: unexpected shell kind")
 	}
-	if base == "cmd" {
-		return ShebangBatch
-	}
-	if base == "busybox" && len(fields) > 0 && busyboxShell(fields[0]) {
-		return ShebangOtherShell
-	}
-	return ShebangNonShell
 }
 
 func resolveEnvShebang(fields []string) (string, []string, bool) {

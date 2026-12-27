@@ -83,18 +83,25 @@ func TestSetAndShoptMatchRealBash(t *testing.T) {
 		}
 		command := r.builtin + " " + r.words + "; bash /ws/ok.sh"
 		res := parseScript(command, chainFiles())
-		// The alias policy applies to every operand, even a query or unset.
-		// An exporting command must still independently block the following script.
-		if mentionsAliases && firstScriptReason(res) != "script-opaque:alias" {
-			t.Errorf("%q: expected alias refusal, got %q", command, firstScriptReason(res))
-		}
+		first := firstScriptReason(res)
 		if exports {
 			exporting++
-			if !slices.ContainsFunc(res.Invocations, func(inv Invocation) bool {
-				return !inv.Inspectable && inv.Reason.Rule() == RulePredecessorState
-			}) {
-				t.Errorf("%q leaves $- = %q in bash, missing predecessor refusal (first refusal %q)", command, f, firstScriptReason(res))
+		}
+		if !mentionsAliases {
+			if !strings.HasPrefix(first, "script-predecessor-state") {
+				t.Errorf("%q leaves $- = %q in bash, got %q", command, f, first)
 			}
+			continue
+		}
+		// The alias policy applies to every operand, even a query or unset.
+		if first != "script-opaque:alias" {
+			t.Errorf("%q: expected alias refusal, got %q", command, first)
+		}
+		// An exporting command must still independently block the following script.
+		if exports && !slices.ContainsFunc(res.Invocations, func(inv Invocation) bool {
+			return !inv.Inspectable && inv.Reason.Rule() == RulePredecessorState
+		}) {
+			t.Errorf("%q leaves $- = %q in bash, missing predecessor refusal (first refusal %q)", command, f, first)
 		}
 	}
 	if exporting == 0 {

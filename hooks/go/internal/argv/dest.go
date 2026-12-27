@@ -123,6 +123,10 @@ func ReadCopyDest(verb string, args []Word) CopyDest {
 					hasTargetDirValue = true
 				}
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 
@@ -265,6 +269,10 @@ func ReadTeeDest(args []Word) TeeDest {
 			if arg.Name == "--append" || hasLetter(arg, 'a') {
 				out.Append = true
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 	return out
@@ -337,6 +345,10 @@ func ReadRMDest(verb string, args []Word) RMDest {
 					out.Force = true
 				}
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 	return out
@@ -384,6 +396,10 @@ func ReadGitRMDest(args []Word) GitRMDest {
 			if arg.Name == "--pathspec-from-file" {
 				out.PathspecFromFile = true
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 	return out
@@ -493,6 +509,10 @@ func ReadTarDest(args []Word) TarDest {
 			if (arg.Name == "-C" || arg.Name == "--directory") && arg.HasValue {
 				out.Dirs = append(out.Dirs, arg.Value)
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 	return out
@@ -548,6 +568,10 @@ func ReadUnzipDest(args []Word) UnzipDest {
 			if hasLetter(arg, 'x') {
 				sawExclude = true
 			}
+		case RoleValue, RoleEnd:
+			continue
+		default:
+			panic("argv: unexpected argument role")
 		}
 	}
 	return out
