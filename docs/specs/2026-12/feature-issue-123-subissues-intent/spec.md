@@ -77,7 +77,13 @@ Keep summaries outside grader input. Preserve existing restrictions on tool data
 ### Discovery (#109)
 
 Add version 1 sets for challenge, deepen, docs, explain, gh, git, handoff, hillclimb, ops, prototype, recall,
-review, scaffold, spec, threat-model and triage. Retain the other ten. Follow the
+review, scaffold, spec, threat-model and triage. Keep nine existing sets unchanged. In the tenth,
+`.github/evals/skills/tdd.trigger.json`, advance version 2 to 3. Change only the query text of development
+positive `q-05`. Use a local regression with a known cause, no current customer impact and an explicit failing
+test before the fix. The old live incident requires Ops under
+[the safety stop](../../../../skills/routing/references/forwarding.md), making its positive TDD label misleading.
+Keep all IDs, labels, split assignments, order and the other 19 queries identical. Require a fresh independent
+review before freezing v3 and a new baseline for both splits. Never reuse v2 results for v3. Follow the
 [query contract](../../../../.github/evals/skills/README.md#trigger-query-sets) and
 [review rules](../../../../skills/forge/references/quality/trigger-eval.md). An independent author uses accepted jobs
 and neighboring routing boundaries. A separate reviewer checks labels and realistic wording before freezing.
@@ -113,7 +119,8 @@ Discovery and workspace results cannot substitute for this evidence.
    required effects and no unrelated change. No case writes to a real external destination.
 2. Unsupported hook runs refuse before subject or grader startup. All five live cases remain visibly outstanding
    until each control and denial has matching live evidence on a qualified build.
-3. All 26 discovery sets conform. Both fleet reports contain every expected selection with zero execution failures,
+3. All 26 discovery sets conform. The independently reviewed TDD v3 differs from v2 only in version and q-05 text.
+   Both fresh fleet reports identify TDD v3 and contain every expected selection with zero execution failures,
    distinct split results and visible routing mistakes.
 4. All 26 stamps are passing and match final digests. Each replacement traces to a full baseline cycle.
 5. Canonical banks and protected holdout files remain untouched. #204 supplies the completed #166 record.
@@ -137,7 +144,8 @@ protected holdout files.
 ## Scope Decisions
 
 - **Written by:** `spec` v3.19.0
-- **Spec review:** 2026-12-27, 0 findings, 0 resolved, 0 presented, run 2
+- **Spec review:** 2026-12-27, 0 findings, 0 resolved, 0 presented, run 1
+- **Scope amendment (user, 2026-12-27):** Correct TDD development q-05 only and preserve the discovery balance.
 - The user selected a full Haiku cycle with baseline and carried #204 forward. No dual-provider requirement remains.
 - Use existing evidence formats and provider boundaries. The timing condition in #107 leaves production qualification
   separate. The approved intent requires live proof once supported.
