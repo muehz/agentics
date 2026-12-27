@@ -24,3 +24,8 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:22:30Z	-	execute	bind	feat/issue-124-children-intent-s2	ok	bound feat/issue-124-children-intent-s2 to this flow	slice=S2	execute reconcile merged lanes
 2026-12-27T21:22:49Z	-	execute	enter	run	ok	User selected auto for release recovery	mode=auto branch=feat/issue-124-children-intent-s2	execute review packets
 2026-12-27T21:22:49Z	-	execute	demote	wave-2	ok	task-5 and task-6 share a writable checkout restricted to this lane. Serialize to isolate dirty state.	none	execute review packets
+2026-12-27T21:27:14Z	-	execute	review	task-4	ok	READY. Isolate the credential control on an accepted request.	kind=packet dispatched=2026-12-27T21:24:15Z round=1 blocked=0	execute reconcile S2 packet reviews
+2026-12-27T21:27:44Z	-	execute	review	task-6	failed	REVISE. Inline clean replay and mismatched artifact rejection before dependent writes.	kind=packet dispatched=2026-12-27T21:25:27Z round=1 blocked=0	execute reconcile S2 packet reviews
+2026-12-27T21:28:25Z	-	execute	review	task-5	ok	READY. Check modes, tags, warnings and clean replay.	kind=packet dispatched=2026-12-27T21:25:19Z round=1 blocked=0	execute reconcile S2 packet reviews
+2026-12-27T21:28:25Z	-	execute	review	task-7	ok	READY. Distinguish newly published from previously published and check notes gates separately.	kind=packet dispatched=2026-12-27T21:25:34Z round=1 blocked=0	execute reconcile S2 packet reviews
+2026-12-27T21:29:17Z	-	execute	review	task-6	ok	READY. Corrected brief includes independent clean replay and target and artifact mismatch stops.	kind=packet dispatched=2026-12-27T21:27:59Z round=2 blocked=0	execute reconcile S2 packet reviews
