@@ -31,3 +31,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T21:08:37Z	-	execute	review	task-2	ok	Positive matches, expiry and precedence checks cleared	kind=packet dispatched=2026-12-27T21:06:39Z round=2 blocked=0	execute run wave 1
 2026-12-27T21:08:37Z	-	execute	review	task-3	ok	Spec allowlist and numeric rejection checks cleared	kind=packet dispatched=2026-12-27T21:07:08Z round=2 blocked=0	execute run wave 1
 2026-12-27T21:09:11Z	-	execute	pause	run	pending	Task 1 implementation dispatched after all five packet reviews cleared	none	execute verify task-1 on return
+2026-12-27T21:20:01Z	-	execute	verify	task-1	pending	Campaign reader committed after red control and malformed marker checks	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c patch-id=cf51b4fa9ca6dcade620696f8dca956bb68f546e slice=S1	execute verify task-1
+2026-12-27T21:20:14Z	-	execute	verify	wave-1	ok	Audit suite 24 passed, live report exit 1 with 0/26 and missing attribution as expected for empty starter	commit=433790a3bb46b0cf1c9b131fdc9d7459dbd5248c slice=S1	execute review group wave-1
+2026-12-27T21:20:36Z	-	execute	pause	run	pending	Task 1 focused checks passed, independent quality review dispatched	none	execute record quality review wave-1
