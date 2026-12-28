@@ -25,8 +25,8 @@ open question that blocks the approval question. Settle an observable question b
 [process gate](../../routing/references/contracts/gates.md#process-gate): when the user asks to go on anyway, name the
 cost once (the implementer would have to invent the answer). On the next reply that still asks to go on, record the
 question under **Decisions** as `waived by the user`, left to the implementer under `execute`, run
-`agx flow log intent waive brief-questions ok "<the user's reason, or none given>" none "intent ask for approval" --folder <work-folder>`,
-and continue.
+`agx flow log intent waive brief-questions ok "$reason" none "intent ask for approval" --folder "$folder"`, and
+continue.
 
 ## Write
 
@@ -146,10 +146,12 @@ re-entry, include `self-read (not independent)` and the recorded reason in the a
 > "Approve this change? Your yes lets `execute` make this one change. Commits, the pull request and the merge keep their
 > own gates."
 
-The rows are:
+Before logging, bind the resolved folder to `$folder` and the offered brief's text hash to `$hash`. Bind the approval
+basis or the user's reason for declining to `$decision` on one line. If the user gives no reason for a decline, use
+`none given`. Write only the matching row:
 
-    agx flow log intent approve brief.md ok "<what the approval rested on>" auto "execute run the brief" --folder <work-folder> --expect-blob <hash>
-    agx flow log intent approve brief.md declined "<one line: why the user declined>" none "intent revisit the brief" --folder <work-folder>
+    agx flow log intent approve brief.md ok "$decision" auto "execute run the brief" --folder "$folder" --expect-blob "$hash"
+    agx flow log intent approve brief.md declined "$decision" none "intent revisit the brief" --folder "$folder"
 
 An unattended run writes and reviews the brief, asks nothing, and reports that approval is pending.
 

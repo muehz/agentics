@@ -76,19 +76,31 @@ not go on. When a git repository is stated in context (or not proven absent), **
 `"not a git repository"` or omit the `git add` and `git diff --cached` commands — skip staging **only** when storage is
 explicitly `local` (where rows still go through `flow`).
 
-The calls, each with `--folder <work-folder>`, are these:
+For the challenge, bind the outcome to `$decision`, the result (`ok`, `declined` or `pending`) to `$status` and the next
+step to `$next`. Append `--folder "$folder"` to each call with the work folder already loaded.
 
 ```text
 agx flow log spec create spec.md ok "<core choice>" spec.md "spec review the draft"
-agx flow log spec challenge spec.md <ok|declined|pending> "<what the challenge settled>" spec.md "<next>"
+agx flow log spec challenge spec.md "$status" "$decision" spec.md "$next"
 agx flow log spec challenge spec.md ok "scan clear: nothing to challenge" scan=clear "spec review the draft"
-agx flow log spec waive direction-review ok "<the user's reason, or none given>" none "spec review the draft"
-agx flow log spec waive "spec-step <step>" ok "<the user's reason, or none given>" none "<next>"
+agx flow log spec waive direction-review ok "$reason" none "spec review the draft"
+agx flow log spec waive "spec-step $step" ok "$reason" none "$next"
 agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
 agx flow log spec approve spec.md ok "<tier>: <signals>; <basis>" auto "decompose write the plan" --expect-blob <hash>
-agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none "spec revise the spec"
 agx flow log spec pause spec.md pending "approval deferred text=<hash>" none "spec await approval"
 agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
+```
+
+For a no, bind the reply to `$decision`, the offered hash to `$hash` and the work folder to `$folder`. Run one form.
+
+```bash
+agx flow log spec approve spec.md declined "$decision text=$hash" none "spec revise the spec" --folder "$folder" || exit $?
+```
+
+```powershell
+$cells = @('flow', 'log', 'spec', 'approve', 'spec.md', 'declined', "$decision text=$hash", 'none', 'spec revise the spec', '--folder', $folder)
+agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 - For a no or “not yet”, use only the offered `spec.md` hash in the matching row. Silence writes no row. Without a hash,
