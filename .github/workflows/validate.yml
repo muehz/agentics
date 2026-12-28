@@ -552,6 +552,21 @@ jobs:
         run: node .github/tools/src/scripts/ci-hooks-test.ts test
         id: go-test
 
+      - name: Calibrate shell allocations
+        if: matrix.check == 'tests' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          CGO_ENABLED: "0"
+          GOFLAGS: ""
+          AGX_CALIBRATION_REVISION: ${{ github.sha }}
+          AGX_CALIBRATION_DIR: ${{ runner.temp }}
+        run: |
+          AGX_CALIBRATION_RUN=1 go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee "$AGX_CALIBRATION_DIR/run-1.log"
+          AGX_CALIBRATION_RUN=2 go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee "$AGX_CALIBRATION_DIR/run-2.log"
+          AGX_CALIBRATION_RUN=3 go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee "$AGX_CALIBRATION_DIR/run-3.log"
+          AGX_CALIBRATION_RUN=4 go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee "$AGX_CALIBRATION_DIR/run-4.log"
+          AGX_CALIBRATION_RUN=5 go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee "$AGX_CALIBRATION_DIR/run-5.log"
+          go test -C hooks/go -count=1 -v -run '^TestBudgetEvidence$' ./internal/shellwords | grep -Fx 'Validated five calibration processes'
+
       - name: Enforce the 90% coverage floor
         if: matrix.check == 'tests' && matrix.os == 'ubuntu-latest'
         run: node .github/tools/src/scripts/ci-hooks-test.ts floor

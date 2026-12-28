@@ -6913,6 +6913,7 @@ test("negative: the shellcheck guard rejects the old scripts, a wrong subcommand
 // and belongs in a ci-*.ts module unless it is one of these: the conformance auditor check, the launcher tests, the
 // short plain sequences, and the blocks in jobs that check out no repository code.
 const INLINE_BLOCKS = [
+  [".github/workflows/validate.yml", "go-suite", "Calibrate shell allocations"],
   [".github/actions/conformance/action.yml", ACTION_JOB, "Check the auditor"],
   [".github/actions/release/action.yml", ACTION_JOB, "Build the hook verifier"],
   [".github/workflows/test-evals.yml", "test", "Verify without Go"],
@@ -7217,8 +7218,8 @@ function assertRunInventory(steps: RunStep[]): void {
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
-test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
-  assert.equal(INLINE_BLOCKS.length, 23);
+test("exactly the 24 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
+  assert.equal(INLINE_BLOCKS.length, 24);
   assert.equal(MOVED_STEPS.length, 23);
   const modules = new Set(
     MOVED_STEPS.map(([, , , command]) => /ci-[a-z-]+\.ts/.exec(command)![0]),
@@ -7240,7 +7241,7 @@ test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps c
     ".github/workflows/test-evals-native.yml": 2,
     ".github/workflows/validate-coverage.yml": 3,
     ".github/workflows/validate-manual.yml": 9,
-    ".github/workflows/validate.yml": 6,
+    ".github/workflows/validate.yml": 7,
   });
 });
 
@@ -7694,5 +7695,96 @@ test("negative: a repeated step name within a job is rejected naming it", () => 
         ),
       ),
     /\.github\/actions\/release\/action\.yml job runs step "Run"/,
+  );
+});
+function assertBudgetCalibration(source: string) {
+  const suite = parseWorkflow(source).jobs["go-suite"]!;
+  const steps = suite.steps.filter(
+    (s) => s.name === "Calibrate shell allocations",
+  );
+  assert.equal(steps.length, 1, "expected one allocation calibration step");
+  const step = steps[0]!;
+  assert.deepEqual(step.env, {
+    CGO_ENABLED: "0",
+    GOFLAGS: "",
+    AGX_CALIBRATION_REVISION: "${{ github.sha }}",
+    AGX_CALIBRATION_DIR: "${{ runner.temp }}",
+  });
+  assert.equal(step["continue-on-error"], undefined);
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    const full =
+      event_name === "schedule" || event_name === "workflow_dispatch";
+    const systems = actionsExpression<string[]>(
+      suite.strategy.matrix.os as string,
+      ["github", "fromJSON"],
+      [{ event_name }, JSON.parse],
+    );
+    assert.deepEqual(
+      systems,
+      full
+        ? ["ubuntu-latest", "xcode-27", "windows-latest"]
+        : ["ubuntu-latest"],
+    );
+    for (const os of systems) {
+      for (const check of ["tests", "race", "fuzz"]) {
+        assert.equal(
+          actionsExpression(
+            step.if!,
+            ["github", "matrix"],
+            [{ event_name }, { os, check }],
+          ),
+          full && check === "tests",
+          "wrong calibration leg",
+        );
+      }
+    }
+  }
+  const lines = step.run.trim().split("\n");
+  assert.equal(
+    lines.length,
+    6,
+    "expected five calibration processes and evidence validation",
+  );
+  for (let run = 1; run <= 5; run++) {
+    assert.equal(
+      lines[run - 1],
+      "AGX_CALIBRATION_RUN=" +
+        run +
+        " go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee \"$AGX_CALIBRATION_DIR/run-" +
+        run +
+        '.log"',
+      "expected verbose uncached allocation measurement",
+    );
+  }
+  assert.equal(
+    lines[5],
+    "go test -C hooks/go -count=1 -v -run '^TestBudgetEvidence$' ./internal/shellwords | grep -Fx 'Validated five calibration processes'",
+  );
+}
+
+test("allocation calibration checks five verbose processes only on full matrix test legs", () => {
+  const source = readWorkflow();
+  assertBudgetCalibration(source);
+  assert.throws(
+    () =>
+      assertBudgetCalibration(
+        source.replace(/^ +AGX_CALIBRATION_RUN=5 .*\n/m, ""),
+      ),
+    /expected five calibration processes/,
+  );
+  assert.throws(
+    () =>
+      assertBudgetCalibration(
+        source.replace(
+          "-v -run '^TestBudgetCalibration$'",
+          () => "-run '^TestBudgetCalibration$'",
+        ),
+      ),
+    /expected verbose uncached allocation measurement/,
   );
 });
