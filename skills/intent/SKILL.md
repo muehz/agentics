@@ -146,9 +146,9 @@ Summarize the direction, then print one line: `Status: <n> open questions (<d> d
 
 Ask once when due in attended runs (including capture-only). On resume apply [Asking again](../routing/references/contracts/approval.md#asking-again) first, and report an unchanged deferral or decline without asking. Unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
-**The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). On a clear affirmative, write the guarded row with the noted hash and stage `state.tsv`:
+**The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). Before logging either answer, bind the resolved folder to `$folder`, the offered intent's text hash to `$hash` and the approval basis or decline from the reply to `$decision`. On a clear affirmative, write the guarded row and stage `state.tsv`:
 
-    agx flow log intent approve intent.md ok "<what the approval rested on>" auto "spec define the solution" --folder <work-folder> --expect-blob <hash>
+    agx flow log intent approve intent.md ok "$decision" auto "spec define the solution" --folder "$folder" --expect-blob "$hash"
 
 If the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses, `intent.md` changed after display: re-run `flow status`, re-show, and re-ask (never bypass the guard).
 
