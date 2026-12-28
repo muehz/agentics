@@ -105,3 +105,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:38:00Z	-	execute	verify	wave-4	ok	Linux flow passed 12.035s, focused Windows replay passed and all six native checksums matched	commit=645bf376d204cfe8c6ce0a0fd41f71074a30a6c0 slice=S3	execute task-6
 2026-12-28T01:43:49Z	-	execute	verify	task-6	pending	Committed and awaiting controller checks and S3 reviews	commit=42ceb147684701267c3547010e1992e352d6ca35 patch-id=310db16d4604fc6f3465b52578a98695f73c7f1a slice=S3	execute verify task-6
 2026-12-28T01:43:59Z	-	execute	verify	wave-5	ok	Review event fixtures and eval metadata passed. Live model evaluation pending	commit=42ceb147684701267c3547010e1992e352d6ca35 slice=S3	execute task-7
+2026-12-28T01:50:51Z	-	execute	verify	task-7	pending	Committed and awaiting controller checks and S3 reviews	commit=f6b0c4a4fb697ac819b2d1ba5c2817aac19f9daf patch-id=abb5d866cafcca9c9c01f96af54c18f131518e08 slice=S3	execute verify task-7
+2026-12-28T01:50:59Z	-	execute	verify	wave-6	ok	17 refusal checks and eval metadata passed. Windows flow passed in 448.065 seconds	commit=f6b0c4a4fb697ac819b2d1ba5c2817aac19f9daf slice=S3	execute review S3
