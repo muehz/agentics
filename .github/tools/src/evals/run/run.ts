@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { closeSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -7,7 +6,6 @@ import {
   sliceBankSubScenarios,
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
-import { bankCases } from "../bank/unsupplied-reads.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
 import { parseScenarioTurns } from "../bank/subject.ts";
 import {
@@ -71,7 +69,6 @@ import {
   windowsCodexWorkspaceOptInEnv,
   workspaceSupportError,
 } from "../provider/argv.ts";
-import { resolvedModel as reportedModel } from "../provider/resolved-model.ts";
 import { claudeStructuredFailure } from "../provider/usage.ts";
 import { isProviderExit, runProvider } from "../provider/run.ts";
 import { continueConversation, openConversation } from "../provider/session.ts";
@@ -122,8 +119,6 @@ import {
   type ObservedUsage,
   type UsageCounts,
 } from "../results/usage.ts";
-import { digest } from "../evidence/validate.ts";
-import type { DeliveryAttempt, TurnDelivery } from "../runs/receipts.ts";
 import { FailureKind } from "../runs/failure.ts";
 import {
   workspaceSha256,
@@ -131,13 +126,10 @@ import {
 } from "../runs/workspace-smoke.ts";
 import { mkdirAll } from "../storage/directories.ts";
 import {
-  publishNoReplace,
   publishNoReplaceWithReceipt,
   type PublicationReceipt,
 } from "../storage/publication.ts";
 import {
-  bindTurn,
-  observeTurn,
   prepareGradingEvidence,
   type SubjectCaseEvidence,
 } from "./grading-evidence.ts";
@@ -525,15 +517,10 @@ export async function launch(
     preflight = asError(error);
   }
   if (!(preflight instanceof Error)) selections = preflight.selections;
-  const runId = "run-" + randomUUID();
   return Promise.all(
     selections.map(async (selection) => {
       const run = () =>
-        attempt(parent, selection, packet, timeout, deps, preflight, {
-          run: runId,
-          attempt: "attempt-" + randomUUID(),
-          lane: selection.name,
-        });
+        attempt(parent, selection, packet, timeout, deps, preflight);
       return lanes ? reported(selection, lanes, run) : (await run()).result;
     }),
   );
@@ -765,7 +752,6 @@ async function attempt(
   timeout: bigint,
   deps: Dependencies,
   preflight: HookPreflight | Error,
-  delivery: DeliveryAttempt,
 ): Promise<{ result: Result; resolvedModel?: string }> {
   let budget = startLaneBudget(parent, timeout, deps.now);
   const handles = new Set([
@@ -951,7 +937,6 @@ async function attempt(
       if (closeTopErrors.length) throw joinErrors(closeTopErrors);
 
       const chunked = await runChunkedScenario({
-        delivery,
         parent,
         selection,
         frozen,
@@ -979,18 +964,9 @@ async function attempt(
       const publishBudget = startLaneBudget(parent, 0n, deps.now);
       const receipt = await publishBudget.handoff(async () => {
         try {
-          const fitted = fitObservedUsage(card);
-          await retainDelivery(
-            dirname(stdout.path),
-            delivery,
-            frozen,
-            chunked.deliveries,
-            fitted,
-            selection.workspaceSmoke,
-          );
           const receipt = await publishGradedCard(
             selection.scorecard ?? "",
-            fitted,
+            fitObservedUsage(card),
           );
           if (receipt?.committed !== true)
             throw new Error(
@@ -1151,7 +1127,6 @@ async function attempt(
         let subjectFailure: Error | undefined;
         try {
           subjectOutcome = await runSubjectSessions({
-            delivery,
             parent,
             selection,
             subject,
@@ -1283,18 +1258,9 @@ async function attempt(
       const receipt = await budget.handoff(async () => {
         verifyDeclaration?.();
         try {
-          const fitted = fitObservedUsage(card);
-          await retainDelivery(
-            dirname(stdout.path),
-            delivery,
-            frozen,
-            turnDeliveries(subjectOutcome),
-            fitted,
-            selection.workspaceSmoke,
-          );
           const receipt = await publishGradedCard(
             selection.scorecard ?? "",
-            fitted,
+            fitObservedUsage(card),
           );
           if (receipt?.committed !== true)
             throw new Error(
@@ -1641,7 +1607,6 @@ function sharedClaudeTempDenyWrites(
 }
 
 async function runSubjectSessions(params: {
-  delivery: DeliveryAttempt;
   parent: AbortSignal;
   selection: Selection;
   subject: SelectionRequest;
@@ -1953,20 +1918,12 @@ async function runSubjectSessions(params: {
           );
         const text = session.messages[turnNumber - 1]!;
         const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
-        const binding = bindTurn(
-          params.delivery,
-          session.id,
-          turnNumber,
-          sent,
-          selection.name === "claude" && !hooks,
-        );
         const input = await stageSessionMessage(sent, deps.staging);
         try {
           onPhase("subject");
           const ran = await invoke(
             {
               ...turnRequest,
-              ...(binding.messageId && { deliveryId: binding.messageId }),
               conversation,
               packetDir: directoryStage.dir,
               promptFile: input.promptFile,
@@ -2037,40 +1994,28 @@ async function runSubjectSessions(params: {
           for (const call of turnCalls)
             dispatchCalls.push({ session: session.id, call });
         }
+        turns.push({
+          message: sent,
+          ...(supplied?.size && { files: supplied }),
+          ...(turnReceipts !== undefined && { receipts: turnReceipts }),
+          ...(turnCalls !== undefined && { dispatch: turnCalls }),
+        });
+
         onPhase("subject evidence");
         let output: ReturnType<typeof decodeRetainedOutput>;
         try {
           const loaded = await turnStdout.loadParsed();
           if (!loaded.ok) throw loaded.error;
-          const { delivery, answer } = observeTurn(
-            binding,
-            loaded.parsed,
-            loaded.raw,
-          );
           output = decodeRetainedOutput(
             { lane: selection.name },
             loaded.raw,
-            answer,
+            loaded.parsed,
           );
           conversation = continueConversation(
             selection.name,
             conversation,
             loaded.parsed,
           );
-          // The replay stream ends with the result document used for model reporting.
-          const terminal = loaded.parsed.values.at(-1);
-          if (binding.messageId && !resolvedModel && terminal)
-            resolvedModel = reportedModel(
-              selection.name,
-              encodeByteString(terminal.raw),
-            );
-          turns.push({
-            message: sent,
-            delivery,
-            ...(supplied?.size && { files: supplied }),
-            ...(turnReceipts !== undefined && { receipts: turnReceipts }),
-            ...(turnCalls !== undefined && { dispatch: turnCalls }),
-          });
         } catch (cause) {
           if (cause instanceof ProviderTransportError) throw cause;
           throw new ProviderTransportError(message(cause), { cause });
@@ -2122,61 +2067,6 @@ async function runSubjectSessions(params: {
     subjectWarnings,
     subjectCases,
   };
-}
-
-function turnDeliveries(subject: SubjectOutcome): TurnDelivery[] {
-  return subject.subjectCases.flatMap(({ turns }) =>
-    turns.map(({ delivery }) => {
-      if (!delivery) throw new Error("missing staged turn binding");
-      return delivery;
-    }),
-  );
-}
-
-// Join only facts this run observed. A campaign must independently establish
-// assertion prerequisites and pin the source revision and bank inventory.
-async function retainDelivery(
-  directory: string,
-  attempt: DeliveryAttempt,
-  frozen: FrozenInputs,
-  turns: TurnDelivery[],
-  card: Scorecard,
-  smoke?: WorkspaceSmoke,
-) {
-  const graded = new Set(card.assertions.map(({ id }) => id));
-  const groups = bankCases(
-    decodeByteString(frozen.bank),
-    frozen.identity.scenario,
-  );
-  const assertionsByCase = Object.fromEntries(
-    groups.flatMap(({ assertions }, index) => {
-      const ids = assertions.map(({ id }) => id).filter((id) => graded.has(id));
-      return ids.length ? [["s" + index, ids]] : [];
-    }),
-  );
-  const record = {
-    ...attempt,
-    ...frozen.identity,
-    kind: smoke ? "workspace-smoke" : "graded",
-    bankDigest: digest(frozen.bank),
-    inputDigest: frozen.inputDigest,
-    assertionsByCase,
-    scorecardDigest: digest(marshalNormalizedScorecard(card)),
-    turns: turns.map(({ run, attempt: id, lane, ...turn }) => {
-      if (
-        run !== attempt.run ||
-        id !== attempt.attempt ||
-        lane !== attempt.lane
-      )
-        throw new ProviderTransportError("turn delivery identity mismatch");
-      return { ...turn, prerequisite: null };
-    }),
-  };
-  await publishNoReplace(
-    join(directory, attempt.lane + ".delivery.json"),
-    Buffer.from(JSON.stringify(record, null, 2) + "\n"),
-    "turn delivery",
-  );
 }
 
 async function gradeWithRetries(params: {
@@ -2475,7 +2365,6 @@ function chunkTag(chunk: BankSubScenarioChunk): string {
 }
 
 async function runChunkedScenario(params: {
-  delivery: DeliveryAttempt;
   parent: AbortSignal;
   selection: Selection;
   frozen: FrozenInputs;
@@ -2487,7 +2376,6 @@ async function runChunkedScenario(params: {
   addDuration: (ms: number) => void;
 }): Promise<{
   card: Scorecard;
-  deliveries: TurnDelivery[];
   warnings: string[];
   resolvedModel?: string;
 }> {
@@ -2529,18 +2417,9 @@ async function runChunkedScenario(params: {
   let firstError: Error | null = null;
   const withReader = Boolean(selection.readerLog && selection.mcpConfig);
 
-  interface PreparedChunk {
-    outputs: ReturnType<typeof openChunkOutputs>;
-    subject: SubjectOutcome;
-    durationMs: number;
-    budget: ReturnType<typeof startLaneBudget>;
-    resume: () => void;
-  }
-  const prepared: PreparedChunk[] = [];
   const executeOneChunk = async (
     chunk: BankSubScenarioChunk,
     slotIndex: number,
-    phase: "subject" | "grader",
   ): Promise<void> => {
     if (chunkAbort.signal.aborted) return;
     const tag = chunkTag(chunk);
@@ -2572,16 +2451,13 @@ async function runChunkedScenario(params: {
       await cleanup?.();
     };
 
-    const prior = phase === "grader" ? prepared[slotIndex]! : undefined;
-    let chunkDurationMs = prior?.durationMs ?? 0;
-    let chunkPhase = prior ? "grader preparation" : "subject preparation";
+    let chunkDurationMs = 0;
+    let chunkPhase = "subject preparation";
     let chunkOutputs: ReturnType<typeof openChunkOutputs> | undefined;
     // Each chunk receives a fresh timeout budget once it begins executing (after
     // leaving any provider slot queue), preventing queued multi-wave chunks from
     // expiring on a shared category-level clock.
-    let chunkBudget =
-      prior?.budget ?? startLaneBudget(chunkAbort.signal, timeout, deps.now);
-    prior?.resume();
+    let chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
 
     const invokeChunk = async (
       stage: Omit<ProviderRequest, "signal" | "timeoutMs">,
@@ -2633,17 +2509,19 @@ async function runChunkedScenario(params: {
 
     try {
       chunkBudget.remainingMs();
-      if (prior) chunkOutputs = prior.outputs;
-      else {
-        await mkdirAll(chunkDir, 0o755);
-        chunkOutputs = openChunkOutputs(chunkDir, selection.name, withReader);
-        localHandles.add(chunkOutputs.stdout);
-        localHandles.add(chunkOutputs.stderr);
-        localHandles.add(chunkOutputs.readerLog);
-        localHandles.add(chunkOutputs.mcpConfig);
-      }
+      await mkdirAll(chunkDir, 0o755);
+      chunkOutputs = openChunkOutputs(chunkDir, selection.name, withReader);
+      localHandles.add(chunkOutputs.stdout);
+      localHandles.add(chunkOutputs.stderr);
+      localHandles.add(chunkOutputs.readerLog);
+      localHandles.add(chunkOutputs.mcpConfig);
 
       const chunkFrozen = prepareChunkGradingInput(frozen, chunk);
+      const sessions = scenarioSessions(
+        chunkFrozen,
+        undefined,
+        (position) => chunk.subScenarios[position - 1]!.index,
+      );
       const chunkSelection: Selection = {
         ...selection,
         stdout: chunkOutputs.stdout,
@@ -2662,51 +2540,29 @@ async function runChunkedScenario(params: {
       delete chunkSubject.jsonSchema;
       delete chunkSubject.outputSchemaPath;
 
-      if (!prior) {
-        const sessions = scenarioSessions(
-          chunkFrozen,
-          undefined,
-          (position) => chunk.subScenarios[position - 1]!.index,
-        );
-        const chunkSubjectOutcome = await runSubjectSessions({
-          delivery: params.delivery,
-          parent: chunkAbort.signal,
-          selection: chunkSelection,
-          subject: chunkSubject,
-          frozen: chunkFrozen,
-          sessions,
-          declarations: [],
-          directory: chunkDir,
-          stdout: chunkOutputs.stdout,
-          stderr: chunkOutputs.stderr,
-          sessionBudget: (index) => {
-            if (index > 0)
-              chunkBudget = startLaneBudget(
-                chunkAbort.signal,
-                timeout,
-                deps.now,
-              );
-            return chunkBudget;
-          },
-          deps,
-          handles: localHandles,
-          invoke: invokeChunk,
-          onPhase: (nextPhase) => {
-            chunkPhase = nextPhase;
-          },
-        });
+      const chunkSubjectOutcome = await runSubjectSessions({
+        parent: chunkAbort.signal,
+        selection: chunkSelection,
+        subject: chunkSubject,
+        frozen: chunkFrozen,
+        sessions,
+        declarations: [],
+        directory: chunkDir,
+        stdout: chunkOutputs.stdout,
+        stderr: chunkOutputs.stderr,
+        sessionBudget: (index) => {
+          if (index > 0)
+            chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
+          return chunkBudget;
+        },
+        deps,
+        handles: localHandles,
+        invoke: invokeChunk,
+        onPhase: (nextPhase) => {
+          chunkPhase = nextPhase;
+        },
+      });
 
-        prepared[slotIndex] = {
-          outputs: chunkOutputs,
-          subject: chunkSubjectOutcome,
-          durationMs: chunkDurationMs,
-          budget: chunkBudget,
-          resume: chunkBudget.pause(),
-        };
-        return;
-      }
-
-      const chunkSubjectOutcome = prior.subject;
       const graded = await gradeWithRetries({
         parent: chunkAbort.signal,
         selection: chunkSelection,
@@ -2825,7 +2681,7 @@ async function runChunkedScenario(params: {
     }
   };
 
-  const runPhase = async (phase: "subject" | "grader") => {
+  try {
     if (selection.acquireProviderSlot !== undefined) {
       const acquire = selection.acquireProviderSlot;
       await Promise.all(
@@ -2834,7 +2690,7 @@ async function runChunkedScenario(params: {
           const releaseSlot = await acquire();
           try {
             if (!chunkAbort.signal.aborted) {
-              await executeOneChunk(chunk, index, phase);
+              await executeOneChunk(chunk, index);
             }
           } finally {
             releaseSlot();
@@ -2855,17 +2711,11 @@ async function runChunkedScenario(params: {
         while (next < chunks.length) {
           if (chunkAbort.signal.aborted) return;
           const index = next++;
-          await executeOneChunk(chunks[index]!, index, phase);
+          await executeOneChunk(chunks[index]!, index);
         }
       };
       await Promise.all(Array.from({ length: limit }, () => worker()));
     }
-  };
-  try {
-    // A contradictory acknowledgement anywhere invalidates the lane. Release
-    // each subject slot before waiting for siblings, even with a one-slot pool.
-    await runPhase("subject");
-    if (!chunkAbort.signal.aborted) await runPhase("grader");
   } finally {
     parent.removeEventListener("abort", forwardAbort);
   }
@@ -2966,7 +2816,6 @@ async function runChunkedScenario(params: {
 
   return {
     card: aggregated,
-    deliveries: prepared.flatMap(({ subject }) => turnDeliveries(subject)),
     warnings: allWarnings,
     ...(subjectResolvedModel !== undefined && {
       resolvedModel: subjectResolvedModel,

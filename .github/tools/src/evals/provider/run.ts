@@ -47,22 +47,6 @@ import {
   type ProviderResult,
 } from "./types.ts";
 
-function claudeInput(request: ProviderRequest, prompt: Uint8Array): Uint8Array {
-  const text = claudeStdin(prompt);
-  if (request.deliveryId === undefined) return text;
-  const conversation = request.conversation;
-  return Buffer.from(
-    JSON.stringify({
-      type: "user",
-      uuid: request.deliveryId,
-      session_id:
-        conversation && conversation.kind !== "single" ? conversation.id : "",
-      message: { role: "user", content: Buffer.from(text).toString("utf8") },
-      parent_tool_use_id: null,
-    }) + "\n",
-  );
-}
-
 /** Provider transport always supplies a borrowed prompt descriptor. */
 export type ProviderManagedSpec = Omit<ManagedSpec, "stdin" | "timeoutMs"> & {
   stdin: { readonly file: number };
@@ -473,7 +457,7 @@ export async function runProvider(
               "utf8",
             )
           : request.lane === "claude"
-            ? claudeInput(request, assembled)
+            ? claudeStdin(assembled)
             : assembled;
       input = await ops.preparePrompt(framed);
     } catch (error) {

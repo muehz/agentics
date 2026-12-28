@@ -194,10 +194,7 @@ async function run(
   const subjects: Call[] = [];
   const graders: Grader[] = [];
   const transport = managed((req, spec) => {
-    const input = readFileSync(spec.stdin.file, "utf8");
-    const message: string = req.deliveryId
-      ? JSON.parse(input).message.content
-      : input;
+    const message = readFileSync(spec.stdin.file, "utf8");
     if (req.reader !== undefined)
       writeFileSync(req.reader.log.path, readerLog(packetPrompt));
     if (message.startsWith("You are an independent read-only grader")) {

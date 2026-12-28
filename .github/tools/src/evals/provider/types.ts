@@ -58,8 +58,6 @@ export interface ProviderRequest {
    * runs that are not subject turns, which are never resumed.
    */
   conversation?: Conversation;
-  /** Per-turn UUID for Claude's stream-json user acknowledgement. Never sent to the grader. */
-  deliveryId?: string;
   timeoutMs: number;
   progress?: (event: ProviderProgressEvent) => void;
   stdout: { path: string; fd: number };

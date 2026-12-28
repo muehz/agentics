@@ -130,10 +130,7 @@ async function subjectCalls(
   const f = lane(t, provider, { executable: provider, chunkConcurrency: 1 });
   const calls: Call[] = [];
   const transport = managed((req, spec) => {
-    const input = readFileSync(spec.stdin.file, "utf8");
-    const message: string = req.deliveryId
-      ? JSON.parse(input).message.content
-      : input;
+    const message = readFileSync(spec.stdin.file, "utf8");
     if (message.startsWith("You are an independent read-only grader")) {
       const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
       const turns = JSON.parse(
