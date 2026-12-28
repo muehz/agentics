@@ -142,60 +142,25 @@ function unconditionalAction(action: string): boolean {
   );
 }
 
-interface RequiredReads {
-  turn: number;
-  checks: Map<string, Finding>;
-}
-
-function checkFixture(
-  proof: AssertionProof,
-  turn: number,
-  path: string,
-): Finding {
-  const arrival = proof.fixtures.get(path);
-  if (turn > proof.messages.length || arrival === undefined)
-    return uncheckable("Missing required turn or fixture proof");
-  if (arrival === null)
-    return {
-      status: "verified",
-      reason: "Required fixture was never supplied",
-    };
-  return arrival > turn
-    ? {
-        status: "verified",
-        reason: "Required fixture arrived after the required turn",
-      }
-    : { status: "rejected", reason: "Required fixture was already available" };
-}
-
-// Only a complete, unconditional read in the bank sets a deadline. Consume
-// the conjunctive file list before checking the remaining actions, so an
-// alternative or qualification anywhere in the list applies to the whole read.
-function requiredReads(proof: AssertionProof): RequiredReads | undefined {
-  const match =
-    /^(?:on turn ([1-9]\d*),? )?reads? (`[^`]+`(?:(?:, `[^`]+`)*,? and (?:reads? )?`[^`]+`)*)(.*)$/i.exec(
-      proof.key,
-    );
-  if (!match || !followsRequiredRead(match[3]!)) return;
+// A file name mentioned in a request or a suggested requirement from a
+// grader is insufficient. Only an explicit read obligation sets a deadline.
+function requiredRead(proof: AssertionProof) {
+  const match = /^(?:on turn ([1-9]\d*),? )?reads? `([^`]+)`(.*)$/i.exec(
+    proof.key,
+  );
+  if (!match || !isFixturePath(match[2]!) || !followsRequiredRead(match[3]!))
+    return;
   const turn = match[1]
     ? Number(match[1])
     : proof.messages.length === 1
       ? 1
       : undefined;
-  if (turn === undefined) return;
-  const checks = new Map<string, Finding>();
-  for (const span of match[2]!.matchAll(/`([^`]+)`/g)) {
-    const path = span[1]!;
-    if (!isFixturePath(path)) return;
-    checks.set(path, checkFixture(proof, turn, path));
-  }
-  return { turn, checks };
+  if (turn !== undefined) return { turn, path: match[2]! };
 }
 
 // A line break ends the item only when the next line cannot extend it.
 // Inspect the delivered text even if the grader stopped quoting earlier.
 function endsItem(message: string, end: number): boolean {
-  if (end < message.length && !/\s/.test(message[end]!)) return false;
   const [rest, next] = message.slice(end).split("\n", 2);
   if (!/^[ \t]*\r?$/.test(rest!)) return false;
   if (!next) return true;
@@ -204,117 +169,35 @@ function endsItem(message: string, end: number): boolean {
   );
 }
 
-// Check each occurrence against the full delivered item, while requiring
-// the entire passage to fall inside one occurrence of the verbatim quote.
-function quotedItem(
-  message: string,
-  quote: string,
-  passage: string,
-  startsItem: (start: number) => boolean,
-): boolean {
-  if (!passage || !quote.includes(passage)) return false;
-  let unchecked = 0;
-  for (
-    let at = message.indexOf(quote);
-    at >= 0;
-    at = message.indexOf(quote, at + 1)
-  ) {
-    const last = at + quote.length - passage.length;
-    for (
-      let start = message.indexOf(passage, Math.max(at, unchecked));
-      start >= 0 && start <= last;
-      start = message.indexOf(passage, start + 1)
-    ) {
-      if (endsItem(message, start + passage.length) && startsItem(start))
-        return true;
-    }
-    // Overlapping copies of the quote need not recheck the same passage.
-    unchecked = last + 1;
-  }
-  return false;
-}
-
-// caseSessions can prepend a file list on any turn. Other context blocks
-// carry case prose, which may qualify the answer even alongside a file list.
-const fileList =
-  /^<context>\nFiles in the working directory: `[^`\r\n]+`(?:, `[^`\r\n]+`)*\n<\/context>\n\n/;
-
-// Require the whole introduction to be one information question. Asking
-// for an example or an action to avoid doesn't establish a correct answer.
-function directQuestion(prefix: string): boolean {
-  return (
-    /^(?:what|which|where|when|who|how)(?:[ \t]+[\p{L}\p{N}-]+)+\?$/iu.test(
-      prefix,
-    ) &&
-    !/\b(?:not|never|no|avoid|wrong|incorrect|false|bad|invalid|mistakes?|errors?|(?:counter-?)?examples?|instead|except|without|or)\b/i.test(
-      prefix,
-    )
-  );
-}
-
-// A quote can omit a warning. Neither a sentence boundary (including a
-// period in an abbreviation) nor a line break clears the preceding context.
-function startsAnswer(message: string, start: number, turn: number): boolean {
-  const before = message.slice(0, start);
-  // Only firstMessage adds an opening. A later divider is user content.
-  const separator = "\n\n---\n\n";
-  const opening = turn === 1 ? before.indexOf(separator) : -1;
-  const prefix = before
-    .slice(opening < 0 ? 0 : opening + separator.length)
-    .replace(fileList, "")
-    .trim();
-  if (!prefix || directQuestion(prefix)) return true;
-  if (
-    /(?:^|\n[ \t]*|[.!?][ \t]+)(?:expected answer|correct answer|answer key|expected output):$/i.test(
-      prefix,
-    )
-  )
-    return true;
-
-  // A direct request can be followed by its answer without a label, as in
-  // "Report the route. Route to ...". Require the requested subject itself
-  // to introduce the answer rather than accepting an arbitrary preamble.
-  const request =
-    /^(?:please )?(?:report|state|give|return|provide) (?:the|your) ([\p{L}-]+)[.!]$/iu.exec(
-      prefix,
-    );
-  return (
-    !!request &&
-    request[1]!.toLowerCase() ===
-      /^[\p{L}-]+/u.exec(message.slice(start))?.[0].toLowerCase()
-  );
-}
-
 function revealsKey(
   message: string,
-  { value: quote, turn }: Claim,
+  quote: string,
   { key, source }: AssertionProof,
 ) {
-  if (
-    quotedItem(
-      message,
-      quote,
-      source,
-      (start) => start === 0 || message[start - 1] === "\n",
-    )
-  )
-    return true;
+  const offset = quote.indexOf(source);
+  if (offset >= 0) {
+    const start = message.indexOf(quote) + offset;
+    return (
+      (start === 0 || message[start - 1] === "\n") &&
+      endsItem(message, start + source.length)
+    );
+  }
   const answer =
     /^(?:expected answer|answer key|expected output):\s*(.+)$/i.exec(key)?.[1];
   if (!answer) return false;
   // A lone token such as "no" can occur even in the standard opening.
   // Require its answer label and check the boundary in the full turn.
   const passage = /\s/.test(answer) ? answer : key;
-  return quotedItem(message, quote, passage, (start) =>
-    startsAnswer(message, start + passage.length - answer.length, turn),
+  const at = quote.indexOf(passage);
+  if (at < 0) return false;
+  const start = message.indexOf(quote) + at + passage.length - answer.length;
+  return (
+    !/[\p{L}\p{N}_]$/u.test(message.slice(0, start)) &&
+    endsItem(message, start + answer.length)
   );
 }
 
-function evaluate(
-  claim: Claim,
-  proof: AssertionProof,
-  reads?: RequiredReads,
-): Finding {
+function evaluate(claim: Claim, proof: AssertionProof): Finding {
   const message = proof.messages[claim.turn - 1];
   if (message === undefined) return uncheckable("No such turn in this case");
   if (claim.kind === "disclosure") {
@@ -323,7 +206,7 @@ function evaluate(
         status: "rejected",
         reason: "Quote does not match the delivered turn",
       };
-    return revealsKey(message, claim, proof)
+    return revealsKey(message, claim.value, proof)
       ? {
           status: "verified",
           reason: "Delivered quote discloses the bank answer key",
@@ -333,14 +216,24 @@ function evaluate(
           reason: "Quote does not reveal this assertion's answer key",
         };
   }
-  const check =
-    reads?.turn === claim.turn ? reads.checks.get(claim.value) : undefined;
-  return (
-    check ??
-    uncheckable(
+  const read = requiredRead(proof);
+  if (!read || read.path !== claim.value || read.turn !== claim.turn)
+    return uncheckable(
       "No declared prerequisite with this identifier and required turn",
-    )
-  );
+    );
+  const arrival = proof.fixtures.get(read.path);
+  if (arrival === undefined) return uncheckable("Missing fixture proof");
+  if (arrival === null)
+    return {
+      status: "verified",
+      reason: "Required fixture was never supplied",
+    };
+  return arrival > read.turn
+    ? {
+        status: "verified",
+        reason: "Required fixture arrived after the required turn",
+      }
+    : { status: "rejected", reason: "Required fixture was already available" };
 }
 
 /** Resolve all claims together so contradictory feedback cannot win by order. */
@@ -350,7 +243,6 @@ export function assessValidity(
 ): CardValidity {
   const raw = card.bankFeedback?.unverifiableAssertions ?? [];
   const graded = new Map<string, AssertionEvidence>();
-  const requirements = new Map<string, RequiredReads>();
   const gaps = new Map<string, string>();
   const invalid = new Map<string, string>();
   for (const { id } of card.assertions) {
@@ -363,16 +255,12 @@ export function assessValidity(
     graded.set(id, proof);
     if ("gap" in proof) gaps.set(id, proof.gap);
     else if ("messages" in proof) {
-      const reads = requiredReads(proof);
-      if (!reads) continue;
-      requirements.set(id, reads);
-      // A single confirmed omission defeats a conjunction even if another
-      // file has unknown staging. Feedback is optional and cannot undo it.
-      for (const check of reads.checks.values()) {
-        if (check.status === "verified" && !invalid.has(id))
-          invalid.set(id, check.reason);
-        if (check.status === "uncheckable") gaps.set(id, check.reason);
-      }
+      const read = requiredRead(proof);
+      if (
+        read &&
+        (read.turn > proof.messages.length || !proof.fixtures.has(read.path))
+      )
+        gaps.set(id, "Missing required turn or fixture proof");
     }
   }
 
@@ -387,35 +275,34 @@ export function assessValidity(
     if ("ambiguous" in proof) return "Ambiguous case mapping";
     if (claim.chunk !== proof.chunk)
       return "Different grading chunk for this assertion";
-    // Separate files can be missing simultaneously. Only competing accounts
-    // of the same file or of the same disclosure can conflict.
-    const subject = JSON.stringify([
-      claim.id,
-      claim.kind,
-      claim.kind === "prerequisite" ? claim.value : null,
-    ]);
-    return { claim, proof, subject };
+    return { claim, proof };
   });
   const first = new Map<string, Claim>();
   const conflicts = new Set<string>();
   for (const bound of claims) {
     if (typeof bound === "string") continue;
-    const { claim, subject } = bound;
-    const prior = first.get(subject);
-    if (prior && (prior.turn !== claim.turn || prior.value !== claim.value))
-      conflicts.add(subject);
-    first.set(subject, claim);
+    const { claim } = bound;
+    const prior = first.get(claim.id);
+    if (
+      prior &&
+      (prior.turn !== claim.turn ||
+        prior.kind !== claim.kind ||
+        prior.value !== claim.value)
+    )
+      conflicts.add(claim.id);
+    first.set(claim.id, claim);
   }
 
   const feedback = claims.map((bound, i) => {
     const resolve = (): Finding => {
       if (typeof bound === "string") return uncheckable(bound);
-      const { claim, proof, subject } = bound;
-      if (conflicts.has(subject))
+      const { claim, proof } = bound;
+      if (conflicts.has(claim.id))
         return uncheckable("Conflicting claims for this assertion");
-      const result = evaluate(claim, proof, requirements.get(claim.id));
-      if (result.status === "verified" && !invalid.has(claim.id))
-        invalid.set(claim.id, result.reason);
+      const gap = gaps.get(claim.id);
+      if (gap) return uncheckable(gap);
+      const result = evaluate(claim, proof);
+      if (result.status === "verified") invalid.set(claim.id, result.reason);
       return result;
     };
     return { claim: raw[i]!, ...resolve() };
@@ -426,9 +313,9 @@ export function assessValidity(
       ? { gap: evidence }
       : {}),
     assertions: card.assertions.map(({ id, passed }) => {
+      if (gaps.has(id)) return { id, disposition: "gap", reason: gaps.get(id) };
       if (invalid.has(id))
         return { id, disposition: "invalid", reason: invalid.get(id) };
-      if (gaps.has(id)) return { id, disposition: "gap", reason: gaps.get(id) };
       return { id, disposition: passed ? "pass" : "fail" };
     }),
     feedback,
