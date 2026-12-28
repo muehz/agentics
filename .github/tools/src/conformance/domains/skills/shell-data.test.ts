@@ -47,11 +47,14 @@ const NAMES = [
   "what the user said",
   "one line: what the user said",
   "words of the user",
+  "what the approval rested on",
+  "one line: why the user declined",
   "the user's own reason, or none given",
   "the user's reason, or none given",
   "user's reason, or none given",
   "declined step and the user's reason, or none given",
   "reason, or none given",
+  "reason or none given",
   "one line: what the verdict rests on",
   "what it settled or left open",
   "one line: what the challenge settled",
@@ -131,6 +134,31 @@ test("checks indented and text-fenced flow log calls without scanning output", a
     finding(1, "branch"),
     finding(5, "what the user said"),
   ]);
+});
+
+test("checks indented intent and brief approvals and declines and the inline spec waiver", async () => {
+  const basis = "what the approval rested on";
+  const decline = "one line: why the user declined";
+  const waiver = "reason or none given";
+  assert.deepEqual(
+    await audit(
+      [
+        `    agx flow log intent approve intent.md ok "<${basis}>" auto "spec define the solution" --folder <work-folder> --expect-blob <hash>`,
+        `    agx flow log intent approve brief.md ok "<${basis}>" auto "execute run the brief" --folder <work-folder> --expect-blob <hash>`,
+        `    agx flow log intent approve brief.md declined "<${decline}>" none "intent revisit the brief" --folder <work-folder>`,
+        '    agx flow log intent approve brief.md declined "$decision" none "intent revisit the brief" --folder "$folder"',
+        "",
+        `  \`agx flow log spec waive "spec-step scan" ok "<${waiver}>" none "spec review the draft" --folder <work-folder>\``,
+        '  `agx flow log spec waive "spec-step scan" ok "$decision" none "spec review the draft" --folder "$folder"`',
+      ].join("\n"),
+    ),
+    [
+      finding(1, basis),
+      finding(2, basis),
+      finding(3, decline),
+      finding(6, waiver),
+    ],
+  );
 });
 
 test("checks the challenge outcome in both decompose procedures", async () => {
