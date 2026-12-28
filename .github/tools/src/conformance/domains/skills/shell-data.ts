@@ -198,6 +198,14 @@ function dedent(line: string, columns: number): string {
   return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
 }
 
+function continuesFlow(command: string): boolean {
+  const marker = command.at(-1);
+  if (marker !== "\\" && marker !== "`") return false;
+  let end = command.length;
+  while (command[end - 1] === marker) end--;
+  return (command.length - end) % 2 === 1;
+}
+
 function* commandLines(text: string): Iterable<CommandLine> {
   let heading = "";
   let fence: Fence | undefined;
@@ -205,7 +213,11 @@ function* commandLines(text: string): Iterable<CommandLine> {
   let previousQuoteDepth = 0;
   const listColumns: number[] = [];
   const prose: ProseLine[] = [];
+  let continuation: { quoteDepth: number; base: number } | undefined;
   for (const [index, original] of text.split(/\r?\n/).entries()) {
+    // Only the immediately following line in the same block can continue a call.
+    const previous = continuation;
+    continuation = undefined;
     let [line, quoteDepth] = quoteBody(original, fence?.quoteDepth);
     if (
       fence &&
@@ -284,8 +296,15 @@ function* commandLines(text: string): Iterable<CommandLine> {
         }
       }
       // Some references give literal flow calls as indented code without a shell fence.
-      if (offset > 3 && FLOW_LOG.test(relative)) {
+      if (
+        offset > 3 &&
+        (FLOW_LOG.test(relative) ||
+          (previous?.quoteDepth === quoteDepth &&
+            previous.base === base &&
+            base <= indent))
+      ) {
         yield* flushInlineCommands(prose);
+        if (continuesFlow(relative)) continuation = { quoteDepth, base };
         yield { number: index + 1, key, heading, commands: [relative] };
         continue;
       }
@@ -310,8 +329,10 @@ function* commandLines(text: string): Iterable<CommandLine> {
     const command = dedent(line, fence.indent);
     if (!SHELL_LABELS.has(fence.label)) {
       // Text fences also contain sample output. Check only explicit logging calls.
-      if (fence.label === "text" && FLOW_LOG.test(command))
+      if (fence.label === "text" && (previous || FLOW_LOG.test(command))) {
+        if (continuesFlow(command)) continuation = fence;
         yield { number: index + 1, key, heading, commands: [command] };
+      }
       continue;
     }
     const current = pending[0];

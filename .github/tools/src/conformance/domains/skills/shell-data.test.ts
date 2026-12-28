@@ -136,6 +136,40 @@ test("checks indented and text-fenced flow log calls without scanning output", a
   ]);
 });
 
+test("follows wrapped flow arguments only within their code block", async () => {
+  for (const marker of ["\\", "`"]) {
+    const start = "agx flow log decompose waive coverage " + marker;
+    const argument = '  "<decision>" none done';
+    const output = '    "<branch>"';
+    const result = await audit(
+      [
+        "    " + start,
+        "      ok " + marker,
+        "    " + argument,
+        output,
+        "    " + start,
+        "",
+        output,
+        ">     " + start,
+        output,
+        "~~~text",
+        start,
+        "  ok " + marker,
+        argument,
+        output,
+        start,
+        "~~~",
+        "~~~text",
+        output,
+        start + marker,
+        output,
+        "~~~",
+      ].join("\n"),
+    );
+    assert.deepEqual(result, [finding(13, "decision"), finding(3, "decision")]);
+  }
+});
+
 test("checks indented intent and brief approvals and declines and the inline spec waiver", async () => {
   const basis = "what the approval rested on";
   const decline = "one line: why the user declined";
