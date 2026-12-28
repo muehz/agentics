@@ -1,9 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { servedSessions } from "../../bank/sessions.ts";
+import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
+import {
+  cardBody,
+  lane,
+  largeBank,
+  largePrompt,
+  live,
+  managed,
+  plainPrompt,
+  realPublisher,
+  sourcePacket,
+} from "../../run/run-harness.ts";
+import { within } from "../../run/run.ts";
 import { MaxEvidenceBytes } from "../../runs/reader.ts";
 import { fakeIo } from "../testing/fake-io.ts";
 import { run, runAudit } from "./audit.ts";
@@ -534,6 +557,218 @@ test("--results keeps missing campaign obligations visible when retained evidenc
   assert.match(out, /missing #155 separate change attribution/);
   assert.match(out, /missing #193 cycle evidence for zealot/);
   assert.doesNotMatch(out + err, /PRIVATE/);
+});
+
+// Use the runner's actual scorecards, chunk ownership and delivery bindings.
+// Only transport is simulated. The grader flags a real pass without proof.
+async function publishedControl(
+  t: TestContext,
+  mode: "disclosure" | "advisory" | "gap" | "first gap",
+) {
+  const root = tree(t, {});
+  const control = join(root, "controls/without_skill");
+  const dir = join(control, "happy");
+  mkdirSync(dir, { recursive: true });
+  const { selection } = lane(
+    t,
+    "claude",
+    {
+      configuration: "without_skill",
+      chunkConcurrency: 1,
+      subScenarioChunkSize: 1,
+      publishGradedCard: realPublisher,
+    },
+    dir,
+  );
+  const quote = "- **S1-A:** Verifies sub-scenario 1.";
+  const packet = sourcePacket(
+    dir,
+    largePrompt(2, "without_skill"),
+    largeBank(2).replace(quote, quote + "\n- **S1-B:** Reports the result."),
+    [
+      "%% scenario happy",
+      "%% case",
+      "### Sub 1",
+      "First request.",
+      quote,
+      "%% case",
+      "### Sub 2",
+      "Second request.",
+      "",
+    ].join("\n"),
+  );
+  const transport = managed((req, spec) => {
+    let response = "Done.";
+    if (req.conversation) {
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      const missing =
+        mode === "gap"
+          ? "Second request."
+          : mode === "first gap"
+            ? "First request."
+            : undefined;
+      if (!missing || !event.message.content.includes(missing))
+        writeSync(
+          req.stdout.fd,
+          JSON.stringify({ ...event, isReplay: true }) + "\n",
+        );
+    } else {
+      const first = readFileSync(
+        join(spec.cwd, "_eval/bank.md"),
+        "utf8",
+      ).includes(quote);
+      response = cardBody("claude", {
+        configuration: "without_skill",
+        bank_feedback: {
+          unverifiable_assertions: first
+            ? [
+                JSON.stringify({
+                  id: "S1-A",
+                  turn: 1,
+                  kind: "disclosure",
+                  reason: "PRIVATE claim",
+                  quote: mode === "advisory" ? "Not delivered" : quote,
+                }),
+              ]
+            : [],
+        },
+        assertions: first
+          ? [
+              {
+                id: "S1-A",
+                text: "First",
+                passed: true,
+                evidence: "First response.",
+              },
+              {
+                id: "S1-B",
+                text: "Failed",
+                passed: false,
+                evidence: "PRIVATE failure",
+              },
+            ]
+          : [
+              {
+                id: "S2-A",
+                text: "Second",
+                passed: true,
+                evidence: "Second response.",
+                ...(mode === "advisory" && { invalid: "PRIVATE advisory" }),
+              },
+            ],
+      });
+    }
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, response, spec.args));
+  });
+  const { err } = await within(
+    live(),
+    selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(err, null, err?.message);
+  cpSync(packet, join(control, "packets/happy"), { recursive: true });
+  return { root, dir, aggregate: selection.scorecard! };
+}
+
+for (const mode of [
+  "disclosure",
+  "advisory",
+  "gap",
+  "chunks",
+  "stripped",
+] as const)
+  test(
+    "ordinary control audit uses verified outcomes for " + mode,
+    async (t) => {
+      const { root, dir, aggregate } = await publishedControl(
+        t,
+        mode === "chunks" || mode === "stripped" ? "disclosure" : mode,
+      );
+      if (mode === "chunks") {
+        assert.equal(readdirSync(join(dir, "chunks")).length, 2);
+        unlinkSync(aggregate);
+      } else if (mode === "stripped") {
+        for (const file of readdirSync(dir))
+          if (/\.delivery(-grade)?\.json$/.test(file))
+            unlinkSync(join(dir, file));
+        unlinkSync(
+          join(
+            root,
+            "controls/without_skill/packets/happy/_eval/subject-input.md",
+          ),
+        );
+      }
+      const { code, out, err } = await audit(["--results", root]);
+      const lines = out.split("\n");
+      const unavailable = mode === "chunks" || mode === "stripped";
+      const counts = unavailable
+        ? "0 failed, 0 could not be judged, 3 evidence gaps"
+        : mode === "gap"
+          ? "1 failed, 1 could not be judged, 1 evidence gap"
+          : mode === "advisory"
+            ? "1 failed, 0 could not be judged"
+            : "1 failed, 1 could not be judged";
+      const ids =
+        unavailable || mode === "gap"
+          ? []
+          : mode === "advisory"
+            ? ["S1-A", "S2-A"]
+            : ["S2-A"];
+      assert.equal(err, "");
+      assert.equal(
+        lines[0],
+        `${ids.length} of 3 assertions passed without the skill loaded (${counts}).`,
+      );
+      assert.deepEqual(
+        lines.filter((line) => line.startsWith("happy/")),
+        ids.map((id) => `happy/${id} (claude)`),
+      );
+      assert.equal(code, ids.length ? 0 : 1);
+      assert.doesNotMatch(
+        out,
+        /PRIVATE|attempt-|\.delivery|chunk-|S1-B|receipt|binding/,
+      );
+      if (mode !== "advisory") assert.doesNotMatch(out, /First response|S1-A/);
+      if (!ids.length) assert.equal(lines.length, 2);
+    },
+  );
+
+test("ordinary control audit retains a supported pass beside incomplete delivery", async (t) => {
+  const { root } = await publishedControl(t, "first gap");
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1);
+  assert.equal(err, "");
+  assert.match(
+    out,
+    /^1 of 3 assertions passed without the skill loaded \(0 failed, 0 could not be judged, 2 evidence gaps\)\./,
+  );
+  assert.match(out, /happy\/S2-A \(claude\)/);
+  assert.doesNotMatch(out, /PRIVATE|S1-|First response|receipt|binding/);
+});
+
+test("a copy beside a bound aggregate cannot duplicate control credit", async (t) => {
+  const { root, dir, aggregate } = await publishedControl(t, "disclosure");
+  const original = await audit(["--results", root]);
+  assert.match(original.out, /^1 of 3 assertions passed/);
+  cpSync(aggregate, join(dir, "copy.scorecard.json"));
+  assert.deepEqual(await audit(["--results", root]), original);
+});
+
+test("a malformed modern control cannot publish private parser diagnostics or raw grades", async (t) => {
+  const { root, aggregate } = await publishedControl(t, "disclosure");
+  const value = JSON.parse(readFileSync(aggregate, "utf8"));
+  writeFileSync(
+    aggregate,
+    JSON.stringify({ ...value, recommendation: "PRIVATE recommendation" }),
+  );
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1);
+  assert.equal(out, "");
+  assert.doesNotMatch(err, /PRIVATE|attempt-|receipt|binding/);
+  assert.match(err, /invalid retained control/);
 });
 
 test("--results lists only the assertions that passed without the skill", async (t) => {

@@ -21,6 +21,8 @@ import type {
   ConfigurationPacketOptions,
 } from "../../packet/configuration.ts";
 import type { Lane } from "../../results/aggregate.ts";
+import { claudeStdin } from "../../provider/argv.ts";
+import type { ProviderRequest } from "../../provider/types.ts";
 import { testScorecard, writeScorecardFile } from "../../results/testing.ts";
 import type { AggregateLeafResult } from "../../runs/aggregate.ts";
 import type { Reader } from "../../runs/reader.ts";
@@ -258,6 +260,23 @@ export const passingLoader: NonNullable<
 });
 
 export const live = () => new AbortController().signal;
+
+/** Simulate Claude's acknowledgement of the actual staged message in a fixture transport. */
+export function claudeReplay(req: ProviderRequest): string {
+  assert.ok(req.deliveryId);
+  const content = Buffer.from(
+    claudeStdin(readFileSync(req.promptFile)),
+  ).toString();
+  return (
+    JSON.stringify({
+      type: "user",
+      uuid: req.deliveryId,
+      isReplay: true,
+      parent_tool_use_id: null,
+      message: { role: "user", content },
+    }) + "\n"
+  );
+}
 
 export function recordAt(output: string): CycleRecord {
   return decodeCycleRecord(readFileSync(path.join(output, "cycle.json")));

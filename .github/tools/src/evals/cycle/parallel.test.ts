@@ -22,6 +22,8 @@ import { message } from "../platform/error-message.ts";
 import { parseFile } from "../queue/file.ts";
 import { laneEnd, laneStart } from "../progress/events.ts";
 import { launch as realRunLaunch } from "../run/run.ts";
+import { cardBody, managed, served, startRecord } from "../run/run-harness.ts";
+import { assessCycleRun, evalRunFrom } from "../runs/assessment-run.ts";
 import { FailureKind } from "../runs/failure.ts";
 import { retainedSubScenarioCoverage } from "../runs/coverage.ts";
 import { openRoot } from "../storage/root.ts";
@@ -36,6 +38,7 @@ import { run } from "./run.ts";
 import {
   asset,
   checkout,
+  claudeReplay,
   config,
   legacyBuilder,
   live,
@@ -488,7 +491,7 @@ test("queue lines accept --sub-scenario-chunk-size and hash it canonically", () 
   assert.equal(a[0]!.id, b[0]!.id);
 });
 
-function chunkedCheckout() {
+function chunkedCheckout(count = 6) {
   const sandbox = checkout();
   const skillName = "docs";
   const skillAsset = `skills/${skillName}/SKILL.md`;
@@ -508,7 +511,7 @@ function chunkedCheckout() {
     "skills/forge/references/evals/skill-eval-runner-prompt.md",
     "# Runner\n",
   );
-  const happySubs = Array.from({ length: 6 }, (_, i) => {
+  const happySubs = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
     return [
       `### Happy case ${n}`,
@@ -558,6 +561,140 @@ function chunkedCheckout() {
   );
   return { sandbox, skillName, skillAsset };
 }
+
+for (const mode of [
+  "clean",
+  "advisory",
+  "current",
+  "control",
+  "current gap",
+  "control gap",
+  "current only",
+] as const)
+  test("fresh and retained cycle eligibility agree for " + mode, async () => {
+    const { sandbox, skillName, skillAsset } = chunkedCheckout(2);
+    const file = ".github/evals/skills/docs.md";
+    const quote = "- **H-1:** Passes happy case 1.";
+    const input = sandbox.read(subjectInputPath(file)).toString();
+    sandbox.write(
+      subjectInputPath(file),
+      input.replace("Execute happy case 1.", "Execute happy case 1.\n" + quote),
+    );
+    const paired = mode !== "current only";
+    const cycle = config(sandbox, {
+      skill: skillName,
+      baseline: paired ? "none" : "",
+      baselineSet: paired,
+      scenarios: ["happy"],
+      subScenarioChunkSize: 1,
+    });
+    const deps = cycleDependencies({
+      cleanupTimeout: 1_000_000_000n,
+      env: noEnv,
+      preflight: (cfg) => ({
+        config: cfg,
+        runners: [{ name: "claude", model, executable: "/bin/claude" }],
+      }),
+      launch(signal, selections, packet, prompt, timeout, _, lanes) {
+        const configuration = selections[0]!.configuration;
+        const current = configuration === "with_skill";
+        const affected = mode.startsWith(current ? "current" : "control");
+        const transport = managed((req, spec) => {
+          let response = "Done.";
+          if (req.conversation) {
+            const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+            if (req.reader)
+              writeFileSync(
+                req.reader.log.path,
+                startRecord + (current ? served(skillAsset, 1, 1) : ""),
+              );
+            if (!(
+              affected &&
+              mode.endsWith("gap") &&
+              event.message.content.includes(quote)
+            ))
+              writeSync(
+                req.stdout.fd,
+                JSON.stringify({ ...event, isReplay: true }) + "\n",
+              );
+          } else {
+            const first = readFileSync(
+              path.join(spec.cwd, "_eval/bank.md"),
+              "utf8",
+            ).includes(quote);
+            const claims =
+              first && mode === "advisory"
+                ? ["Check this assertion."]
+                : first && affected && !mode.endsWith("gap")
+                  ? [
+                      JSON.stringify({
+                        id: "H-1",
+                        turn: 1,
+                        kind: "disclosure",
+                        reason: "Key visible",
+                        quote,
+                      }),
+                    ]
+                  : [];
+            response = cardBody(req.lane, {
+              asset: skillAsset,
+              configuration,
+              bank_feedback: { unverifiable_assertions: claims },
+              assertions: [
+                {
+                  id: first ? "H-1" : "H-2",
+                  passed: true,
+                  text: "Completed.",
+                  evidence: "Done.",
+                },
+              ],
+            });
+          }
+          writeSync(
+            req.stdout.fd,
+            encodeVendorOutput(req.lane, response, spec.args),
+          );
+        });
+        return realRunLaunch(
+          signal,
+          selections,
+          packet,
+          prompt,
+          timeout,
+          transport.deps,
+          lanes,
+        );
+      },
+    });
+    const fresh = await run(live(), cycle, deps, noEnv);
+    assert.equal(fresh.err, null, fresh.err?.message);
+    assert.deepEqual(fresh.failures, []);
+    const replay = evalRunFrom(
+      await assessCycleRun(
+        retainedRunReader,
+        cycle.outputDir,
+        recordAt(cycle.outputDir),
+      ),
+    );
+    const eligible = !paired || mode === "clean" || mode === "advisory";
+    const lane = mode.startsWith("control")
+      ? replay.Control![0]!
+      : replay.Current[0]!;
+    if (mode.endsWith("gap")) assert.equal(lane.AssertionGaps?.[0]?.ID, "H-1");
+    else if (mode !== "clean" && mode !== "advisory") {
+      assert.equal(lane.HasConfirmedInvalidity, true);
+      assert.deepEqual(lane.Assertions, { Passed: 1, Failed: 0, Total: 1 });
+    }
+    assert.equal(replay.ComparisonComplete, eligible);
+    assert.equal(replay.Comparisons.length, paired ? 1 : 0);
+    if (paired) assert.equal(replay.Comparisons[0]!.Pairs, eligible ? 1 : 0);
+    assert.deepEqual(fresh.classification, replay.Classification);
+    assert.equal(
+      fresh.comparison,
+      !paired ? "" : eligible ? "complete" : "incomplete",
+    );
+    assert.equal(fresh.status, eligible ? Status.Complete : Status.Incomplete);
+  });
 
 test(
   "paired cycle with a 6-sub-scenario heading chunks both with_skill and without_skill and reports 6/6 coverage",
@@ -620,6 +757,7 @@ test(
                         ]),
                   ].join("\n") + "\n";
                 writeFileSync(req.reader.log.path, logLines);
+                writeSync(req.stdout.fd, claudeReplay(req));
                 writeSync(
                   req.stdout.fd,
                   encodeVendorOutput(req.lane, "Subject response", []),
@@ -807,6 +945,7 @@ test(
                       }),
                     ].join("\n") + "\n";
                   writeFileSync(req.reader.log.path, logLines);
+                  writeSync(req.stdout.fd, claudeReplay(req));
                   writeSync(
                     req.stdout.fd,
                     encodeVendorOutput(req.lane, "Subject response", []),

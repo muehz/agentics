@@ -2,7 +2,10 @@ import { join, sep } from "node:path";
 import { message } from "../platform/error-message.ts";
 import { trimSpace } from "../encoding/text.ts";
 import type { CostStat, Lane } from "../results/aggregate.ts";
-import { classifyLanes } from "../results/classification.ts";
+import {
+  classifyLanes,
+  comparisonEligible,
+} from "../results/classification.ts";
 import { loadAggregateLeaf } from "../runs/aggregate.ts";
 import type { CycleRecord } from "../runs/schema.ts";
 import { mkdirAll } from "../storage/directories.ts";
@@ -716,8 +719,7 @@ export async function run(
       const result = await loadStrict(outputOf(control));
       if (
         result.error !== null ||
-        classifyLanes(result.leaf.Lanes, scenarios.length).Status ===
-          "incomplete"
+        !comparisonEligible(lanes, result.leaf.Lanes, scenarios.length)
       )
         comparisonIncomplete = true;
     }

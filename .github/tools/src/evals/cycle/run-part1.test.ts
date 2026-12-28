@@ -40,6 +40,7 @@ import {
   asset,
   bank,
   checkout,
+  claudeReplay,
   committed,
   config,
   legacyBuilder,
@@ -94,6 +95,7 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
     formatSubjectInput(deriveSubjectInput(pinnedBank)),
   );
   const stages: string[] = [];
+  const original = new Map<string, Buffer>();
   const deps = cycleDependencies({
     cleanupTimeout: 0n,
     env: noEnv,
@@ -109,6 +111,13 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
           stages.push(`${scenario}/${stage}`);
           if (scenario === "happy" && stage === "subject") {
             assert.ok(existsSync(path.join(cycle.outputDir, "cycle.json")));
+            for (const name of [
+              "_eval/bank.md",
+              bank,
+              "_eval/rubric.md",
+              "prompt.md",
+            ])
+              original.set(name, readFileSync(path.join(packet, name)));
             write(packet, "_eval/bank.md", artifactBank);
             write(packet, bank, artifactBank);
             write(packet, "_eval/rubric.md", "# Edited rubric\n");
@@ -137,6 +146,15 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
               ),
               rubric,
             );
+            // Keep the packet altered through both frozen-input checks.
+            // Retained delivery verification then needs its original bytes.
+            if (scenario === "happy") {
+              assert.equal(
+                readFileSync(path.join(packet, "_eval/bank.md"), "utf8"),
+                artifactBank,
+              );
+              for (const [name, bytes] of original) write(packet, name, bytes);
+            }
           } else {
             assert.equal(existsSync(path.join(req.packetDir, "_eval")), false);
           }
@@ -161,6 +179,7 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
               ),
               /"evidence":\["subject"\]/,
             );
+          if (stage === "subject") writeSync(req.stdout.fd, claudeReplay(req));
           writeSync(req.stdout.fd, delivery);
           writeSync(
             req.stdout.fd,
