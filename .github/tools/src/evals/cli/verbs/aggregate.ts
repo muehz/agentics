@@ -241,9 +241,12 @@ export async function runAggregate(
     if (!comparison.Complete) exit = 1;
   }
   for (const [name, control] of Object.entries(loadedRun.Controls))
-    for (const lane of control.Lanes)
+    for (const lane of control.Lanes) {
       for (const diagnostic of lane.Diagnostics ?? [])
         stderr.write(`${name}: ${diagnostic}\n`);
+      if (lane.AssertionFeedback?.length)
+        await stdout.write(formatAssertionFeedback(lane, name));
+    }
   for (const lane of lanes)
     if (lane.Verdict !== "passing" || (lane.Missing?.length ?? 0) > 0) exit = 1;
   return exit;
@@ -421,6 +424,7 @@ export async function printLanes(
           `  ${item.Scenario}/${terminalLiteral(item.ID)}: ${terminalLiteral(oneLine(item.Reason))}`,
         );
     }
+    out.push(formatAssertionFeedback(lane));
     if (lane.Assertions.Total === 0) continue;
     out.push(
       `\n${lane.Provider} assertions: ${formatAssertionsWithTier(lane.Assertions, lane.AssertionsByTier, true)}\n`,
@@ -440,6 +444,19 @@ export async function printLanes(
   }
   await w.write(out.join(""));
   return null;
+}
+
+function formatAssertionFeedback(
+  lane: Lane,
+  configuration = lane.Configuration ?? "with_skill",
+): string {
+  if (!lane.AssertionFeedback?.length) return "";
+  const lines = [`\n${configuration} ${lane.Provider} assertion feedback\n`];
+  for (const item of lane.AssertionFeedback)
+    lines.push(
+      `  ${terminalLiteral(oneLine(item.Scenario))} claim ${item.ClaimNumber}  ${item.Status}  ${terminalLiteral(oneLine(item.Reason))}\n`,
+    );
+  return lines.join("");
 }
 
 /**
