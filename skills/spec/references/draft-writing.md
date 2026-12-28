@@ -84,7 +84,7 @@ agx flow log spec challenge spec.md <ok|declined|pending> "<what the challenge s
 agx flow log spec challenge spec.md ok "scan clear: nothing to challenge" scan=clear "spec review the draft"
 agx flow log spec waive direction-review ok "<the user's reason, or none given>" none "spec review the draft"
 agx flow log spec waive "spec-step <step>" ok "<the user's reason, or none given>" none "<next>"
-agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
+agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
 agx flow log spec approve spec.md ok "<tier>: <signals>; <basis>" auto "decompose write the plan" --expect-blob <hash>
 agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none "spec revise the spec"
 agx flow log spec pause spec.md pending "approval deferred text=<hash>" none "spec await approval"
@@ -111,14 +111,12 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 - On `"not yet"` or an approval pause, log `pause spec.md` with `next="spec await approval"` and stage `state.tsv`. On
   an unapproved / routine handoff to `decompose`, log `pause spec.md` with `next="decompose write the plan"` and stage
   `state.tsv`.
-- For every review, capture UTC `<start>` immediately before dispatch and `<end>` as soon as the result is available
-  (`date -u +%Y-%m-%dT%H:%M:%SZ` / `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`). Save both times and
-  actual blocked seconds with each verdict, including failures. On a recording retry reuse them without dispatching
-  again. `<hash>` is `flow status`'s `text=` hash and status is `ok` (no Critical/Important) or `failed`. For a pending
-  challenge or open solution blocker, set `<next>` on both challenge and review rows to `spec resume the challenge`.
-  Otherwise use `spec review the draft` on the challenge row and `spec revise the spec` (failed),
-  `spec ask for approval` (elevated/spec-only/existing `plan.md`) or `decompose write the plan` (routine handoff) on
-  review.
+- A `review` row's `<ts>` is dispatch UTC time (`date -u +%Y-%m-%dT%H:%M:%SZ` /
+  `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`), `blocked` is total latency seconds, `<hash>` is
+  `flow status`'s `text=` hash and status is `ok` (no Critical/Important) or `failed`. For a pending challenge or open
+  solution blocker, set `<next>` on both challenge and review rows to `spec resume the challenge`. Otherwise use
+  `spec review the draft` on the challenge row and `spec revise the spec` (failed), `spec ask for approval`
+  (elevated/spec-only/existing `plan.md`) or `decompose write the plan` (routine handoff) on review.
 - Only `approve` with status `ok` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
 
 #### Independent review

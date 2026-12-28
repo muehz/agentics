@@ -241,10 +241,10 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 ## Step 5: Plan review and budget
 
 - **Dispatch inputs and timing.** Pass the plan path, source paths, and any recorded `waive no-code` scope to the
-  plan-review subagent. For pre-4.22 updates list added or changed task IDs. Capture UTC immediately before dispatch
-  (`date -u +%Y-%m-%dT%H:%M:%SZ`, or in PowerShell `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`) and
-  as each result arrives. Keep both times and blocked seconds per verdict through Step 6 and retries. Never redispatch
-  to log.
+  plan-review subagent. On an update of a pre-4.22 plan, list the task IDs the update adds or changes. Read current UTC
+  time before dispatch (`date -u +%Y-%m-%dT%H:%M:%SZ`, or in PowerShell
+  `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`) and again on return. Step 6 writes one `review plan`
+  row per return from these values.
 - **Self-read fallback.** When dispatch is unavailable or refused, follow the
   [fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). A session that can only
   reply first shows the dispatch as proposed, with the
@@ -299,8 +299,9 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Stage and log values.** Follow [save-and-stage.md](save-and-stage.md) exactly (commits nothing until approval):
     - `PLAN_EXISTED` is the value Step 4a recorded before the first write.
     - Each `review plan` row's evidence is
-      `kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>`. `round`
-      counts runs within `rev`. Use `ok` for `READY`, `failed` for `REVISE`.
+      `kind=plan dispatched=<UTC ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>`. `round` is the run's
+      number within revision `rev`; `blocked` is the whole latency. Status is `ok` for `READY` and `failed` for
+      `REVISE`.
     - A slicing-only run sets `CREATE_NEXT` to `decompose write the tasks` and writes no `challenge` or `review` row.
     - When the run ends without approval, end with a `pause plan.md` row whose `next` names what remains.
 - **The tier.** Check the tier once against the final plan, starting from the spec's tier. Raise it to elevated when the

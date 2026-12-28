@@ -3,8 +3,8 @@
 This run shows `auto` on an approved plan: Step 0 and Step 1, front-loaded Stage 1, one quality review per review group,
 and the integration review at each group boundary. The tiers (Deep, Standard, Light) are surface-agnostic task
 classifications. The [model ladder](../../routing/references/model-ladders.md) supplies planning defaults. Rows are
-shown as `phase | event | target | status | why | evidence | next`. Read `date -u +%Y-%m-%dT%H:%M:%SZ` just before each
-dispatch and when each result becomes available. The helper stamps `ts` on write.
+shown as `phase | event | target | status | why | evidence | next`. Each `ts` and `dispatched` time comes from
+`date -u +%Y-%m-%dT%H:%M:%SZ` run at that moment.
 
 ## Step 0 and Step 1
 
@@ -45,15 +45,12 @@ You: I'll run four tasks in two waves. I'll commit each task locally and save th
 ## Wave 1
 
 ```text
-[Both packet rows are deferred until 09:00:30Z. Keep the original results on a recording retry.
- The controller waits 10 seconds for task-3, then 2 more for task-1. The reviews contribute 18 seconds
- of latency and 12 blocked seconds.]
 Packet reviewer (task-3): READY
-  execute | review | task-3 | ok | packet cleared | kind=packet dispatched=2026-11-14T09:00:00Z returned=2026-11-14T09:00:10Z round=1 blocked=10 | execute continue wave 1
+  execute | review | task-3 | ok | packet cleared | kind=packet dispatched=2026-11-14T09:00:04Z round=1 blocked=95 | execute continue wave 1
 Packet reviewer (task-1): REVISE
   - Important: the packet does not say whether the hook installs per user or system-wide
   - Important: no acceptance criterion covers an existing hook file
-  execute | review | task-1 | failed | install scope and overwrite behavior unstated | kind=packet dispatched=2026-11-14T09:00:04Z returned=2026-11-14T09:00:12Z round=1 blocked=2 | execute ask the install scope
+  execute | review | task-1 | failed | install scope and overwrite behavior unstated | kind=packet dispatched=2026-11-14T09:00:04Z round=1 blocked=140 | execute ask the install scope
 
 [The plan does not decide the install scope, so the controller does not guess it.]
 You: Gap: the plan does not say where the hook installs. Blocked task(s): task-1 and task-3, which depends on it.
@@ -68,7 +65,7 @@ User: Per user. And it should refuse to overwrite unless --force is passed.
   decompose | approve | plan.md | ok | user approved the per-user install and --force revision | text=… | execute resume at step 0
 [Re-dispatch the task-1 packet reviewer with the revised packet: its first re-review within budget.]
 Packet reviewer (task-1): READY
-  execute | review | task-1 | ok | refined packet cleared | kind=packet dispatched=2026-11-14T09:04:10Z returned=2026-11-14T09:04:40Z round=2 blocked=0 | execute continue wave 1
+  execute | review | task-1 | ok | refined packet cleared | kind=packet dispatched=2026-11-14T09:04:10Z round=2 blocked=0 | execute continue wave 1
 
 User: For the reviewer role, use model=gpt-6-luna.
 [A first clear reviewer pin, scope role. Every later reviewer record shows override and scope=gpt-6-luna (role).]
@@ -93,7 +90,7 @@ Quality reviewer (wave-1): FINDINGS
   - task-2, important: extract the progress interval constant
   - task-2, important: no regression test covers a zero-item run
   - task-1: none
-  execute | review | wave-1 | failed | two important findings on task-2 | kind=quality dispatched=2026-11-14T09:20:11Z returned=2026-11-14T09:22:31Z round=1 blocked=140 | execute send the findings to task-2
+  execute | review | wave-1 | failed | two important findings on task-2 | kind=quality dispatched=2026-11-14T09:20:11Z round=1 blocked=140 | execute send the findings to task-2
   execute | verify | task-1 | ok | cleared by the group review | commit=1a2b3c4 patch-id=3f4e5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e | execute fix task-2
   execute | verify | task-2 | failed | progress interval was a literal; zero-item run untested | commit=9a8b7c6 patch-id=7c1d2e3f40a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9 | execute fix task-2
 [Revert the rejected commit: `git revert --no-edit 9a8b7c6` -> 0c1d2e3.]
@@ -103,7 +100,7 @@ Implementer (task-2): DONE — both modes again, with PROGRESS_INTERVAL extracte
 [Commit the retry: 2d3e4f5, verify task-2 pending, `npm test -- recovery` → 9 passed. Continue the same reviewer with
  "task-2: 2d3e4f5" and the new output.]
 Quality reviewer (wave-1): CLEAR
-  execute | review | wave-1 | ok | both task-2 findings closed | kind=quality dispatched=2026-11-14T09:31:50Z returned=2026-11-14T09:33:25Z round=2 blocked=95 | execute run the integration review
+  execute | review | wave-1 | ok | both task-2 findings closed | kind=quality dispatched=2026-11-14T09:31:50Z round=2 blocked=95 | execute run the integration review
   execute | verify | task-2 | ok | constant extracted, zero-item test added | commit=2d3e4f5 patch-id=8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c | execute run the integration review
 ```
 
@@ -117,12 +114,12 @@ Quality reviewer (wave-1): CLEAR
  task-3 depends on task-1, in the group under review, so it waits.]
 Aggregate reviewer (wave-1): FINDINGS
   - task-2, important: repair mode calls a helper task-1 renamed in scripts/common.sh; the seam breaks under --force
-  execute | review | wave-1 | failed | task-2 calls a helper task-1 renamed | kind=integration dispatched=2026-11-14T09:36:02Z returned=2026-11-14T09:37:02Z round=1 blocked=0 | execute send the finding to task-2
+  execute | review | wave-1 | failed | task-2 calls a helper task-1 renamed | kind=integration dispatched=2026-11-14T09:36:02Z round=1 blocked=0 | execute send the finding to task-2
 Implementer (task-2): DONE
 [Commit the fix: 6f7a8b9, verify task-2 pending; re-run `npm test` → 22 passed. Continue the same aggregate reviewer with
  "task-2: 6f7a8b9" only, so task-4's in-flight work is not in it.]
 Aggregate reviewer (wave-1): CLEAR
-  execute | review | wave-1 | ok | renamed helper finding closed | kind=integration dispatched=2026-11-14T09:44:30Z returned=2026-11-14T09:45:30Z round=2 blocked=0 | execute continue wave 2
+  execute | review | wave-1 | ok | renamed helper finding closed | kind=integration dispatched=2026-11-14T09:44:30Z round=2 blocked=0 | execute continue wave 2
   execute | verify | task-2 | ok | repair mode calls the renamed helper | commit=6f7a8b9 patch-id=4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d | execute continue wave 2
   execute | verify | group-wave-1 | ok | integration review of wave-1 clear | commit=6f7a8b9 | execute continue wave 2
 
@@ -153,7 +150,7 @@ User: The session driver is now gpt-6-luna/high.
  `npm test` → 31 passed.]
   execute | verify | wave-2 | ok | wave 2 integration verification passed | commit=5e6f7a8 | execute review group wave-2
 Quality reviewer (wave-2): CLEAR
-  execute | review | wave-2 | ok | task-3 and task-4 cleared | kind=quality dispatched=2026-11-14T10:02:15Z returned=2026-11-14T10:03:15Z round=1 blocked=60 | execute check the integration review
+  execute | review | wave-2 | ok | task-3 and task-4 cleared | kind=quality dispatched=2026-11-14T10:02:15Z round=1 blocked=60 | execute check the integration review
   execute | verify | task-3 | ok | docs page cleared | commit=3a4b5c6 patch-id=9d8e7f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e | execute check the integration review
   execute | verify | task-4 | ok | opt-in flag cleared | commit=5e6f7a8 patch-id=1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c | execute check the integration review
 [Material-integration check: task-3 adds docs/hooks.md, which names the flags task-1 shipped; each flag matches

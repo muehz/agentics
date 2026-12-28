@@ -64,8 +64,7 @@ user says "plan this".
     ```
 
 7. **Step 6.** The offer gate passes. Stage `plan.md` and confirm it is in the index. Log `create plan.md`, one
-   `review plan` row with evidence
-   `kind=plan dispatched=2026-09-12T10:00:00Z returned=2026-09-12T10:02:20Z round=1 blocked=140 rev=1 by=independent`,
+   `review plan` row with evidence `kind=plan dispatched=2026-09-12T10:00:00Z round=1 blocked=140 rev=1 by=independent`,
    and an `ok` `challenge plan.md` row. Stage `state.tsv`. Nothing is committed yet. The spec is approved, so the tier
    check reads only the plan: no `Deep` task, two file groups, every modified file exercised by a test, so the tier
    stays routine. Retain the plan hash. Summarize the export, route and audit log in order, the risk of misquoted

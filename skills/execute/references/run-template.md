@@ -30,11 +30,6 @@ backtick. In double quotes it runs. So every value you fill in is a single-quote
   into double quotes, not even where prose names a row that way, such as `waive "quality-review <group>"`.
 - **A slot that is itself a command** takes the approved packet's command and no other text.
 
-For each review round, read UTC immediately before submission (`$dispatched`) and as soon as that result is available
-(`$returned`), using `date -u +%Y-%m-%dT%H:%M:%SZ`. Save both with the verdict and seconds actually blocked (`$sec`),
-including failed and parallel reviews. Bind these variables from that review's saved result on each write or retry.
-Never dispatch again to recover a row.
-
 ## Bindings
 
 One line for each implementer, each Stage 1 reviewer, and each group's quality, aggregate and final reviewer. A tier
@@ -83,7 +78,7 @@ git add -- '<folder>/plan.md' '<folder>/state.tsv' && git commit --only -m 'chor
 When [Stage 1](stage-1-dispatch-rule.md) ran for the task, one row per return, `failed` for `REVISE`:
 
 ```bash
-agx flow log execute review 'task-1' ok 'packet cleared' "kind=packet dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute run wave 1' --folder '<folder>'
+agx flow log execute review 'task-1' ok 'packet cleared' "kind=packet dispatched=$ts round=1 blocked=$sec" 'execute run wave 1' --folder '<folder>'
 ```
 
 ```bash
@@ -150,7 +145,7 @@ One row per reviewer return: `failed` for `FINDINGS`, `ok` for `CLEAR`. After a 
 raise `round`, and give the task's `ok` row the retry's SHA.
 
 ```bash
-agx flow log execute review 'wave-1' ok 'group wave-1 cleared' "kind=quality dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute record task verdicts' --folder '<folder>'
+agx flow log execute review 'wave-1' ok 'group wave-1 cleared' "kind=quality dispatched=$ts round=1 blocked=$sec" 'execute record task verdicts' --folder '<folder>'
 agx flow log execute verify 'task-1' ok 'task-1 verified and cleared by quality review' "auto:$sha1" 'execute aggregate review wave-1' --folder '<folder>'
 ```
 
@@ -160,7 +155,7 @@ Then the aggregate review, or its evidenced skip. Write one, never both. A group
 
 ```bash
 # Aggregate reviewer returned. A commit that fixes its finding gets its own verify rows for the named task
-agx flow log execute review 'wave-1' ok 'cross-task contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute verify group-wave-1' --folder '<folder>'
+agx flow log execute review 'wave-1' ok 'cross-task contracts clear' "kind=integration dispatched=$ts round=1 blocked=$sec" 'execute verify group-wave-1' --folder '<folder>'
 # Or: the diff proves that no material integration change exists
 agx flow log execute waive aggregate-review ok 'wave-1: <what changed and which relationships you checked>' none 'execute verify group-wave-1' --folder '<folder>'
 # Either way
@@ -180,7 +175,7 @@ artifact commit:
 
 ```bash
 # Final reviewer returned
-agx flow log execute review final ok 'cross-group contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute verify final' --folder '<folder>'
+agx flow log execute review final ok 'cross-group contracts clear' "kind=integration dispatched=$ts round=1 blocked=$sec" 'execute verify final' --folder '<folder>'
 # Or: the whole branch diff proves that no unreviewed relationship between groups changed
 agx flow log execute waive final-review ok '<which relationships between groups you checked>' none 'execute verify final' --folder '<folder>'
 # Either way
