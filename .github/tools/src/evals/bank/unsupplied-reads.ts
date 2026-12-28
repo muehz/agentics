@@ -58,7 +58,8 @@ interface BankCase {
   assertions: { id: string; text: string }[];
 }
 
-function bankCases(bankText: string, scenario: string): BankCase[] {
+/** Read the original assertion groups, with the heading lead in slot zero. */
+export function bankCases(bankText: string, scenario: string): BankCase[] {
   const cases: BankCase[] = [];
   let inside = false;
   let listing = false;

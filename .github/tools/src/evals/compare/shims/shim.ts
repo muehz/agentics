@@ -1350,7 +1350,12 @@ async function main(): Promise<number> {
     else if (answer.text !== undefined)
       await writeAnswer(
         process.stdout,
-        encodeVendorOutput(lane, answer.text, argv),
+        encodeVendorOutput(
+          lane,
+          answer.text,
+          argv,
+          stage === "subject" && !argv.includes("--ephemeral") ? callIndex : 0,
+        ),
       );
     if (answer.stderr !== undefined)
       await writeAnswer(process.stderr, answer.stderr);

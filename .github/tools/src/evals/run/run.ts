@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { closeSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -6,6 +7,7 @@ import {
   sliceBankSubScenarios,
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
+import { bankCases } from "../bank/unsupplied-reads.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
 import { parseScenarioTurns } from "../bank/subject.ts";
 import {
@@ -29,7 +31,7 @@ import {
 import type { ArtifactDeclaration } from "../evidence/bindings.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import { message } from "../platform/error-message.ts";
-import { fromNodeError } from "../platform/fs-error.ts";
+import { fromNodeError, isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import {
@@ -69,6 +71,7 @@ import {
   windowsCodexWorkspaceOptInEnv,
   workspaceSupportError,
 } from "../provider/argv.ts";
+import { resolvedModel as reportedModel } from "../provider/resolved-model.ts";
 import { claudeStructuredFailure } from "../provider/usage.ts";
 import { isProviderExit, runProvider } from "../provider/run.ts";
 import { continueConversation, openConversation } from "../provider/session.ts";
@@ -103,7 +106,7 @@ import {
   type ChunkScorecardInput,
 } from "../results/chunk-aggregate.ts";
 import { children, nodeAt } from "../results/json-nodes.ts";
-import { AssetKind } from "../results/kind.ts";
+import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { OutputError, parseOutput } from "../results/output.ts";
 import { extractObject } from "../results/provider-output.ts";
 import { promptIdentity, runScorecardSchema } from "../results/schema.ts";
@@ -119,6 +122,10 @@ import {
   type ObservedUsage,
   type UsageCounts,
 } from "../results/usage.ts";
+import { digest } from "../evidence/validate.ts";
+import { withStoredRoot } from "../runs/artifacts.ts";
+import { readInputBounded } from "../runs/reader.ts";
+import type { DeliveryAttempt, TurnDelivery } from "../runs/receipts.ts";
 import { FailureKind } from "../runs/failure.ts";
 import {
   workspaceSha256,
@@ -126,10 +133,13 @@ import {
 } from "../runs/workspace-smoke.ts";
 import { mkdirAll } from "../storage/directories.ts";
 import {
+  publishNoReplace,
   publishNoReplaceWithReceipt,
   type PublicationReceipt,
 } from "../storage/publication.ts";
 import {
+  bindTurn,
+  observeTurn,
   prepareGradingEvidence,
   type SubjectCaseEvidence,
 } from "./grading-evidence.ts";
@@ -517,10 +527,15 @@ export async function launch(
     preflight = asError(error);
   }
   if (!(preflight instanceof Error)) selections = preflight.selections;
+  const runId = "run-" + randomUUID();
   return Promise.all(
     selections.map(async (selection) => {
       const run = () =>
-        attempt(parent, selection, packet, timeout, deps, preflight);
+        attempt(parent, selection, packet, timeout, deps, preflight, {
+          run: runId,
+          attempt: "attempt-" + randomUUID(),
+          lane: selection.name,
+        });
       return lanes ? reported(selection, lanes, run) : (await run()).result;
     }),
   );
@@ -752,6 +767,7 @@ async function attempt(
   timeout: bigint,
   deps: Dependencies,
   preflight: HookPreflight | Error,
+  attemptId: DeliveryAttempt,
 ): Promise<{ result: Result; resolvedModel?: string }> {
   let budget = startLaneBudget(parent, timeout, deps.now);
   const handles = new Set([
@@ -793,6 +809,7 @@ async function attempt(
   let resolvedModel: string | undefined;
   let err: Error | null = null;
   let verifyDeclaration: (() => void) | undefined;
+  let retainPartial: (() => Promise<void>) | undefined;
 
   const invoke = async (
     stage: Omit<ProviderRequest, "signal" | "timeoutMs">,
@@ -910,6 +927,42 @@ async function attempt(
     // Check every declaration against the frozen scenario before slicing by
     // position. A missing case would shift later inputs onto earlier keys.
     const sessions = scenarioSessions(frozen, selection.workspaceSmoke);
+    // Keep claims across all workers, even after a conversation finishes.
+    const claimedSessionIds = new Set<string>();
+    const delivery = deliveryLog(
+      dirname(stdout.path),
+      attemptId,
+      frozen,
+      sessions,
+      selection.workspaceSmoke,
+    );
+    retainPartial = () => delivery.save("partial");
+
+    const publish = async (card: Scorecard) => {
+      try {
+        const fitted = fitObservedUsage(card);
+        const bytes = marshalNormalizedScorecard(fitted);
+        const assertionIds = fitted.assertions
+          .filter((a) => a.invalid === undefined)
+          .map((a) => a.id);
+        const receipt = await publishGradedCard(
+          selection.scorecard ?? "",
+          fitted,
+        );
+        if (receipt?.committed !== true)
+          throw new Error("graded card publisher did not confirm publication");
+        // Publication is final. A missing grade binding leaves a campaign gap,
+        // never a reason to retry a committed card.
+        try {
+          await delivery.bindGrade(bytes, assertionIds);
+        } catch (cause) {
+          warnings.push("turn delivery grade binding: " + message(cause));
+        }
+        return receipt;
+      } catch (cause) {
+        throw new Failure(FailureKind.IO, asError(cause));
+      }
+    };
     const chunkSize = effectiveSubScenarioChunkSize(
       { subScenarioChunkSize: selection.subScenarioChunkSize },
       selection.env,
@@ -937,6 +990,8 @@ async function attempt(
       if (closeTopErrors.length) throw joinErrors(closeTopErrors);
 
       const chunked = await runChunkedScenario({
+        claimedSessionIds,
+        delivery,
         parent,
         selection,
         frozen,
@@ -962,21 +1017,7 @@ async function attempt(
       // only guards against parent cancellation so multi-wave chunked scenarios
       // do not expire after every chunk succeeds.
       const publishBudget = startLaneBudget(parent, 0n, deps.now);
-      const receipt = await publishBudget.handoff(async () => {
-        try {
-          const receipt = await publishGradedCard(
-            selection.scorecard ?? "",
-            fitObservedUsage(card),
-          );
-          if (receipt?.committed !== true)
-            throw new Error(
-              "graded card publisher did not confirm publication",
-            );
-          return receipt;
-        } catch (cause) {
-          throw new Failure(FailureKind.IO, asError(cause));
-        }
-      });
+      const receipt = await publishBudget.handoff(() => publish(card));
       if (receipt.cleanupError)
         warnings.push(
           `grader publication cleanup: ${message(receipt.cleanupError)}`,
@@ -1127,6 +1168,8 @@ async function attempt(
         let subjectFailure: Error | undefined;
         try {
           subjectOutcome = await runSubjectSessions({
+            claimedSessionIds,
+            delivery,
             parent,
             selection,
             subject,
@@ -1185,6 +1228,7 @@ async function attempt(
         }
         resolvedModel = subjectOutcome.resolvedModel;
 
+        await delivery.save("complete");
         capture = lifecycle.snapshotCapture(declarations ?? []);
 
         graded = await gradeWithRetries({
@@ -1255,21 +1299,9 @@ async function attempt(
       card.tokens = combinedUsage(graded.usage)?.tokens ?? null;
 
       phase = "grader publication";
-      const receipt = await budget.handoff(async () => {
+      const receipt = await budget.handoff(() => {
         verifyDeclaration?.();
-        try {
-          const receipt = await publishGradedCard(
-            selection.scorecard ?? "",
-            fitObservedUsage(card),
-          );
-          if (receipt?.committed !== true)
-            throw new Error(
-              "graded card publisher did not confirm publication",
-            );
-          return receipt;
-        } catch (cause) {
-          throw new Failure(FailureKind.IO, asError(cause));
-        }
+        return publish(card);
       });
       if (receipt.cleanupError)
         warnings.push(
@@ -1288,6 +1320,11 @@ async function attempt(
           ? FailureKind.Transport
           : FailureKind.Process;
     const failures = [wrap(phase, cause)];
+    try {
+      await retainPartial?.();
+    } catch (failure) {
+      failures.push(wrap("retain partial turn delivery", failure));
+    }
     try {
       await closeStage();
     } catch (cleanup) {
@@ -1607,6 +1644,8 @@ function sharedClaudeTempDenyWrites(
 }
 
 async function runSubjectSessions(params: {
+  claimedSessionIds: Set<string>;
+  delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
   selection: Selection;
   subject: SelectionRequest;
@@ -1918,12 +1957,20 @@ async function runSubjectSessions(params: {
           );
         const text = session.messages[turnNumber - 1]!;
         const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
+        const binding = bindTurn(
+          params.delivery.identity,
+          session.id,
+          turnNumber,
+          sent,
+          selection.name === "claude" && !hooks,
+        );
         const input = await stageSessionMessage(sent, deps.staging);
         try {
           onPhase("subject");
           const ran = await invoke(
             {
               ...turnRequest,
+              ...(binding.messageId && { deliveryId: binding.messageId }),
               conversation,
               packetDir: directoryStage.dir,
               promptFile: input.promptFile,
@@ -1994,25 +2041,48 @@ async function runSubjectSessions(params: {
           for (const call of turnCalls)
             dispatchCalls.push({ session: session.id, call });
         }
-        turns.push({
-          message: sent,
-          ...(supplied?.size && { files: supplied }),
-          ...(turnReceipts !== undefined && { receipts: turnReceipts }),
-          ...(turnCalls !== undefined && { dispatch: turnCalls }),
-        });
-
         onPhase("subject evidence");
         let output: ReturnType<typeof decodeRetainedOutput>;
-        let turnRawBytes: Buffer;
         try {
           const loaded = await turnStdout.loadParsed();
           if (!loaded.ok) throw loaded.error;
-          turnRawBytes = loaded.raw;
+          const { delivery, answer } = observeTurn(
+            binding,
+            loaded.parsed,
+            loaded.raw,
+          );
           output = decodeRetainedOutput(
             { lane: selection.name },
             loaded.raw,
+            answer,
+          );
+          conversation = continueConversation(
+            selection.name,
+            conversation,
             loaded.parsed,
           );
+          if (turnNumber === 1 && conversation.kind === "resume") {
+            if (params.claimedSessionIds.has(conversation.id))
+              throw new ProviderTransportError(
+                `${quoteDiagnostic(selection.name)} session id already owned by another conversation`,
+              );
+            params.claimedSessionIds.add(conversation.id);
+          }
+          // The replay stream ends with the result document used for model reporting.
+          const terminal = loaded.parsed.values.at(-1);
+          if (binding.messageId && !resolvedModel && terminal)
+            resolvedModel = reportedModel(
+              selection.name,
+              encodeByteString(terminal.raw),
+            );
+          params.delivery.record(delivery);
+          turns.push({
+            message: sent,
+            delivery,
+            ...(supplied?.size && { files: supplied }),
+            ...(turnReceipts !== undefined && { receipts: turnReceipts }),
+            ...(turnCalls !== undefined && { dispatch: turnCalls }),
+          });
         } catch (cause) {
           if (cause instanceof ProviderTransportError) throw cause;
           throw new ProviderTransportError(message(cause), { cause });
@@ -2026,12 +2096,6 @@ async function runSubjectSessions(params: {
               : `[${session.id} turn ${turnNumber}] ${warning}`,
           );
         }
-        if (turnNumber < totalTurns)
-          conversation = continueConversation(
-            selection.name,
-            conversation,
-            turnRawBytes,
-          );
       }
 
       if (receipts !== undefined) conversationReceipts.push(receipts);
@@ -2070,6 +2134,135 @@ async function runSubjectSessions(params: {
     subjectWarnings,
     subjectCases,
   };
+}
+
+// All chunks feed one attempt. Keep the order of the unsliced bank even
+// when providers finish out of order. Only a published grade can supply
+// the second, independent binding to these immutable subject observations.
+function deliveryLog(
+  directory: string,
+  identity: DeliveryAttempt,
+  frozen: FrozenInputs,
+  sessions: readonly CaseSession[],
+  smoke?: WorkspaceSmoke,
+) {
+  const stem = join(directory, identity.lane + "." + identity.attempt);
+  const turns = new Map<string, TurnDelivery>();
+  let deliveryDigest: string | undefined;
+  let attempted = false;
+
+  function record(turn: TurnDelivery) {
+    const key = turn.caseId + ":" + turn.turn;
+    if (
+      attempted ||
+      turns.has(key) ||
+      turn.run !== identity.run ||
+      turn.attempt !== identity.attempt ||
+      turn.lane !== identity.lane
+    )
+      throw new ProviderTransportError("turn delivery identity mismatch");
+    turns.set(key, turn);
+  }
+
+  async function save(mode: "partial" | "complete") {
+    const partial = mode === "partial";
+    if (attempted || (partial && !turns.size)) return;
+    attempted = true;
+    const ordered = sessions.flatMap((session) =>
+      session.messages.flatMap((_, i) => {
+        const turn = turns.get(session.id + ":" + (i + 1));
+        if (!turn) {
+          if (partial) return [];
+          throw new ProviderTransportError("missing staged turn binding");
+        }
+        const {
+          caseId,
+          turn: number,
+          messageId,
+          servedDigest,
+          stdoutDigest,
+          receipt,
+        } = turn;
+        return [
+          {
+            caseId,
+            turn: number,
+            messageId,
+            servedDigest,
+            stdoutDigest,
+            receipt,
+            prerequisite: null,
+          },
+        ];
+      }),
+    );
+    if (ordered.length !== turns.size)
+      throw new ProviderTransportError("turn delivery identity mismatch");
+    const groups = bankCases(
+      decodeByteString(frozen.bank),
+      frozen.identity.scenario,
+    );
+    // The bank binds assertions to headings. Only a single conversation
+    // has the heading's exact ID. Independent siblings have no such binding.
+    const sessionIds = new Set(sessions.map(({ id }) => id));
+    const assertionsByCase = Object.fromEntries(
+      groups.flatMap(({ assertions }, index) =>
+        assertions.length && sessionIds.has("s" + index)
+          ? [["s" + index, assertions.map(({ id }) => id)]]
+          : [],
+      ),
+    );
+    const bytes = Buffer.from(
+      JSON.stringify(
+        {
+          ...identity,
+          ...frozen.identity,
+          kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
+          bankDigest: digest(frozen.bank),
+          inputDigest: frozen.inputDigest,
+          assertionsByCase,
+          turns: ordered,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    try {
+      await publishNoReplace(stem + ".delivery.json", bytes, "turn delivery");
+    } catch (cause) {
+      throw new Failure(FailureKind.IO, asError(cause));
+    }
+    if (!partial) deliveryDigest = digest(bytes);
+  }
+
+  async function bindGrade(expected: Buffer, assertionIds: string[]) {
+    if (!deliveryDigest) throw new Error("missing subject delivery record");
+    // An in-memory publisher has no retained grade and cannot create an origin.
+    const actual = await withStoredRoot(directory, (root) =>
+      readInputBounded(
+        root,
+        identity.lane + ".scorecard.json",
+        MaxNormalizedScorecardBytes,
+      ),
+    ).catch((cause: unknown) => {
+      if (!isNotExist(cause)) throw cause;
+    });
+    if (!actual) return;
+    if (!actual.equals(expected))
+      throw new Error("published scorecard differs from the graded card");
+    const binding = {
+      ...identity,
+      deliveryDigest,
+      scorecardDigest: digest(actual),
+      assertionIds,
+    };
+    await publishNoReplace(
+      stem + ".delivery-grade.json",
+      Buffer.from(JSON.stringify(binding, null, 2) + "\n"),
+      "turn delivery grade",
+    );
+  }
+  return { identity, record, save, bindGrade };
 }
 
 async function gradeWithRetries(params: {
@@ -2368,6 +2561,8 @@ function chunkTag(chunk: BankSubScenarioChunk): string {
 }
 
 async function runChunkedScenario(params: {
+  claimedSessionIds: Set<string>;
+  delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
   selection: Selection;
   frozen: FrozenInputs;
@@ -2420,9 +2615,18 @@ async function runChunkedScenario(params: {
   let firstError: Error | null = null;
   const withReader = Boolean(selection.readerLog && selection.mcpConfig);
 
+  interface PreparedChunk {
+    outputs: ReturnType<typeof openChunkOutputs>;
+    subject: SubjectOutcome;
+    durationMs: number;
+    budget: ReturnType<typeof startLaneBudget>;
+    resume: () => void;
+  }
+  const prepared: PreparedChunk[] = [];
   const executeOneChunk = async (
     chunk: BankSubScenarioChunk,
     slotIndex: number,
+    phase: "subject" | "grader",
   ): Promise<void> => {
     if (chunkAbort.signal.aborted) return;
     const tag = chunkTag(chunk);
@@ -2454,13 +2658,16 @@ async function runChunkedScenario(params: {
       await cleanup?.();
     };
 
-    let chunkDurationMs = 0;
-    let chunkPhase = "subject preparation";
+    const prior = phase === "grader" ? prepared[slotIndex]! : undefined;
+    let chunkDurationMs = prior?.durationMs ?? 0;
+    let chunkPhase = prior ? "grader preparation" : "subject preparation";
     let chunkOutputs: ReturnType<typeof openChunkOutputs> | undefined;
     // Each chunk receives a fresh timeout budget once it begins executing (after
     // leaving any provider slot queue), preventing queued multi-wave chunks from
     // expiring on a shared category-level clock.
-    let chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
+    let chunkBudget =
+      prior?.budget ?? startLaneBudget(chunkAbort.signal, timeout, deps.now);
+    prior?.resume();
 
     const invokeChunk = async (
       stage: Omit<ProviderRequest, "signal" | "timeoutMs">,
@@ -2512,19 +2719,17 @@ async function runChunkedScenario(params: {
 
     try {
       chunkBudget.remainingMs();
-      await mkdirAll(chunkDir, 0o755);
-      chunkOutputs = openChunkOutputs(chunkDir, selection.name, withReader);
-      localHandles.add(chunkOutputs.stdout);
-      localHandles.add(chunkOutputs.stderr);
-      localHandles.add(chunkOutputs.readerLog);
-      localHandles.add(chunkOutputs.mcpConfig);
+      if (prior) chunkOutputs = prior.outputs;
+      else {
+        await mkdirAll(chunkDir, 0o755);
+        chunkOutputs = openChunkOutputs(chunkDir, selection.name, withReader);
+        localHandles.add(chunkOutputs.stdout);
+        localHandles.add(chunkOutputs.stderr);
+        localHandles.add(chunkOutputs.readerLog);
+        localHandles.add(chunkOutputs.mcpConfig);
+      }
 
       const chunkFrozen = prepareChunkGradingInput(frozen, chunk);
-      const sessions = scenarioSessions(
-        chunkFrozen,
-        undefined,
-        (position) => chunk.subScenarios[position - 1]!.index,
-      );
       const chunkSelection: Selection = {
         ...selection,
         stdout: chunkOutputs.stdout,
@@ -2543,29 +2748,52 @@ async function runChunkedScenario(params: {
       delete chunkSubject.jsonSchema;
       delete chunkSubject.outputSchemaPath;
 
-      const chunkSubjectOutcome = await runSubjectSessions({
-        parent: chunkAbort.signal,
-        selection: chunkSelection,
-        subject: chunkSubject,
-        frozen: chunkFrozen,
-        sessions,
-        declarations: [],
-        directory: chunkDir,
-        stdout: chunkOutputs.stdout,
-        stderr: chunkOutputs.stderr,
-        sessionBudget: (index) => {
-          if (index > 0)
-            chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
-          return chunkBudget;
-        },
-        deps,
-        handles: localHandles,
-        invoke: invokeChunk,
-        onPhase: (nextPhase) => {
-          chunkPhase = nextPhase;
-        },
-      });
+      if (!prior) {
+        const sessions = scenarioSessions(
+          chunkFrozen,
+          undefined,
+          (position) => chunk.subScenarios[position - 1]!.index,
+        );
+        const chunkSubjectOutcome = await runSubjectSessions({
+          claimedSessionIds: params.claimedSessionIds,
+          delivery: params.delivery,
+          parent: chunkAbort.signal,
+          selection: chunkSelection,
+          subject: chunkSubject,
+          frozen: chunkFrozen,
+          sessions,
+          declarations: [],
+          directory: chunkDir,
+          stdout: chunkOutputs.stdout,
+          stderr: chunkOutputs.stderr,
+          sessionBudget: (index) => {
+            if (index > 0)
+              chunkBudget = startLaneBudget(
+                chunkAbort.signal,
+                timeout,
+                deps.now,
+              );
+            return chunkBudget;
+          },
+          deps,
+          handles: localHandles,
+          invoke: invokeChunk,
+          onPhase: (nextPhase) => {
+            chunkPhase = nextPhase;
+          },
+        });
 
+        prepared[slotIndex] = {
+          outputs: chunkOutputs,
+          subject: chunkSubjectOutcome,
+          durationMs: chunkDurationMs,
+          budget: chunkBudget,
+          resume: chunkBudget.pause(),
+        };
+        return;
+      }
+
+      const chunkSubjectOutcome = prior.subject;
       const graded = await gradeWithRetries({
         parent: chunkAbort.signal,
         selection: chunkSelection,
@@ -2684,7 +2912,7 @@ async function runChunkedScenario(params: {
     }
   };
 
-  try {
+  const runPhase = async (phase: "subject" | "grader") => {
     if (selection.acquireProviderSlot !== undefined) {
       const acquire = selection.acquireProviderSlot;
       await Promise.all(
@@ -2693,7 +2921,7 @@ async function runChunkedScenario(params: {
           const releaseSlot = await acquire();
           try {
             if (!chunkAbort.signal.aborted) {
-              await executeOneChunk(chunk, index);
+              await executeOneChunk(chunk, index, phase);
             }
           } finally {
             releaseSlot();
@@ -2714,10 +2942,19 @@ async function runChunkedScenario(params: {
         while (next < chunks.length) {
           if (chunkAbort.signal.aborted) return;
           const index = next++;
-          await executeOneChunk(chunks[index]!, index);
+          await executeOneChunk(chunks[index]!, index, phase);
         }
       };
       await Promise.all(Array.from({ length: limit }, () => worker()));
+    }
+  };
+  try {
+    // A contradictory acknowledgement anywhere invalidates the lane. Release
+    // each subject slot before waiting for siblings, even with a one-slot pool.
+    await runPhase("subject");
+    if (!chunkAbort.signal.aborted) {
+      await params.delivery.save("complete");
+      if (!chunkAbort.signal.aborted) await runPhase("grader");
     }
   } finally {
     parent.removeEventListener("abort", forwardAbort);

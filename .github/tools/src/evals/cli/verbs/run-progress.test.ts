@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { writeRunPacket } from "../../compare/provider/fixture.ts";
+import { normalizeDelivery } from "../../compare/progress/delivery.ts";
 import { createSandbox, type Sandbox } from "../../compare/fixture.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
 import { canonicalTmpdir } from "../../compare/testing/tmp.ts";
@@ -188,6 +189,7 @@ function tree(dir: string, prefix = ""): Map<string, string> {
     } else
       found.set(rel, readFileSync(join(dir, entry.name)).toString("latin1"));
   }
+  if (!prefix) normalizeDelivery(found, "latin1");
   return found;
 }
 

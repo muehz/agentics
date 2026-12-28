@@ -59,6 +59,19 @@ export function claudeStdin(message: Uint8Array): Uint8Array {
     : message;
 }
 
+function claudeFormat(request: ProviderRequest): string[] {
+  if (request.deliveryId !== undefined)
+    return [
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--replay-user-messages",
+    ];
+  return ["--output-format", request.claudeTaskTools ? "stream-json" : "json"];
+}
+
 /** The reader tools as Claude names them in `--allowedTools`. */
 const claudeReaderTools = [
   "mcp__packet__list_packet_files",
@@ -530,8 +543,7 @@ function claudeWorkspaceArgv(
     request.model,
     ...(effort !== undefined ? ["--effort", effort] : []),
     ...claudeSessionArgs(request.conversation ?? { kind: "single" }),
-    "--output-format",
-    "json",
+    ...claudeFormat(request),
     "--setting-sources",
     "",
     "--strict-mcp-config",
@@ -733,8 +745,7 @@ function claudeReaderArgv(
     request.model,
     ...(effort !== undefined ? ["--effort", effort] : []),
     ...claudeSessionArgs(request.conversation),
-    "--output-format",
-    "json",
+    ...claudeFormat(request),
   ];
   if (request.artifactWrites.length > 0)
     args.push(
@@ -812,8 +823,7 @@ export function buildArgv(
         ...(effort !== undefined ? ["--effort", effort] : []),
         "--safe-mode",
         ...claudeSessionArgs(request.conversation),
-        "--output-format",
-        request.claudeTaskTools ? "stream-json" : "json",
+        ...claudeFormat(request),
       ];
       if (request.claudeTaskTools) {
         if (request.artifactWrites.length > 0 || request.jsonSchema)

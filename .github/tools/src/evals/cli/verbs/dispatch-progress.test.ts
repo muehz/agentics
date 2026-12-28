@@ -12,6 +12,7 @@ import { join, relative } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
+import { normalizeDelivery } from "../../compare/progress/delivery.ts";
 import { createSandbox, type Sandbox } from "../../compare/fixture.ts";
 import {
   fixtureDate,
@@ -297,6 +298,7 @@ function tree(root: string): Map<string, string> {
     }
   };
   walk(root);
+  normalizeDelivery(files);
   return files;
 }
 

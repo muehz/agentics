@@ -28,7 +28,8 @@ import { scenarios as dispatch } from "../scenarios/dispatch.ts";
 import { scenarios as observe } from "../scenarios/observe.ts";
 import { scenarios as queue } from "../scenarios/queue.ts";
 import { scenarios as run } from "../scenarios/run.ts";
-import type { RawShimRecord } from "../shims/records.ts";
+import { normalizeDelivery } from "./delivery.ts";
+import { readShimRecords, type RawShimRecord } from "../shims/records.ts";
 import { scenarios as trigger } from "../scenarios/trigger.ts";
 import { resolveCli, runCli, type Cli } from "../spawn.ts";
 import { ownerUnavailable } from "../testing/owner.ts";
@@ -144,7 +145,47 @@ function prepared(name: string, found: Scenario): Scenario {
     }),
     services: async (ctx) => {
       const service = await found.services!(ctx);
-      return { ...service, env: { ...service.env, ...separateGradingEnv } };
+      return {
+        ...service,
+        env: { ...service.env, ...separateGradingEnv },
+        async finish() {
+          // The service masks message and session IDs before exposing stdin.
+          // Check the original bytes first, while its recordings still exist.
+          const replay = new Set<string>();
+          let result;
+          try {
+            for (const { value } of readShimRecords(
+              service.env!.AGENTICS_EVAL_SHIM_DIR!,
+            )) {
+              if (
+                value.role !== "shim" ||
+                value.lane !== "claude" ||
+                !value.stdin.startsWith('{"type":"user","uuid":')
+              )
+                continue;
+              assert.equal(
+                value.stdinSha256,
+                createHash("sha256").update(value.stdin).digest("hex"),
+                "Claude replay stdin digest",
+              );
+              replay.add(value.stdinSha256);
+            }
+          } finally {
+            result = await service.finish();
+          }
+          // Keep the full masked envelope in the comparison. Only its verified
+          // derived digest varies independently of the normalized bytes.
+          let record = result.records.shims;
+          assert.ok(typeof record === "string");
+          for (const hash of replay)
+            record = record.replaceAll(
+              '"stdinSha256":"' + hash + '"',
+              '"stdinSha256":"<REPLAY>"',
+            );
+          result.records.shims = record;
+          return result;
+        },
+      };
     },
   };
 }
@@ -725,6 +766,7 @@ function withNativeRoot(base: Scenario): Scenario {
   return {
     ...base,
     normalize: (side, ctx) => {
+      normalizeDelivery(side.files);
       const root = ctx.sandbox.root;
       const native = realpathSync.native(root);
       if (native !== root) {

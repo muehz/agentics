@@ -121,6 +121,7 @@ export function encodeVendorOutput(
   lane: string,
   finalText: string,
   argv: readonly string[],
+  callIndex = 0,
 ): Buffer {
   const bytes = encodeOutputBytes(finalText);
   const quote = decodeJsonText(bytes);
@@ -142,10 +143,17 @@ export function encodeVendorOutput(
       ]);
     return Buffer.concat([head, Buffer.from("}")]);
   }
-  if (lane === "codex")
+  if (lane === "codex") {
+    // Persistent exec calls start distinct threads. A resume names the
+    // original thread immediately before the stdin marker.
+    const thread =
+      argv.at(-3) === "resume" && argv.at(-1) === "-"
+        ? argv.at(-2)
+        : `thread-${callIndex}`;
     return Buffer.from(
-      `{"type":"thread.started","thread_id":"thread-0"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":${quote}}}\n{"type":"turn.completed"}\n`,
+      `{"type":"thread.started","thread_id":${JSON.stringify(thread)}}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":${quote}}}\n{"type":"turn.completed"}\n`,
     );
+  }
   if (lane === "copilot")
     return Buffer.from(
       `{"type":"assistant.message","id":"message-id","parentId":"previous-event-id","data":{"content":${quote}}}\n{"type":"result","exitCode":0}\n`,

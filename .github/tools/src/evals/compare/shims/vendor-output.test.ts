@@ -11,6 +11,24 @@ import {
 // resumes by. The recorded Go rows predate that line.
 const threadStarted = '{"type":"thread.started","thread_id":"thread-0"}\n';
 
+test("Codex starts distinct persistent threads and resumes the requested one", async () => {
+  const { encodeVendorOutput } = await import("./vendor-output.ts");
+  function thread(index: number, ...args: string[]) {
+    const raw = encodeVendorOutput(
+      "codex",
+      "done",
+      ["exec", ...args, "-"],
+      index,
+    );
+    return JSON.parse(raw.toString().split("\n")[0]!).thread_id;
+  }
+  const first = thread(0);
+  const second = thread(1);
+  assert.notEqual(first, second);
+  assert.equal(thread(2, "resume", first), first);
+  assert.equal(thread(3, "resume", second), second);
+});
+
 type Row = {
   Name: string;
   Lane: string;
