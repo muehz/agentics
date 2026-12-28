@@ -73,7 +73,7 @@ A one-line change to a documented default is mutating. The user can move work on
 
 1. Resolve `<work-root>` from `AGENTS.md` (default `docs/specs`) and record one `waive` row. Ask for no reason: `why` is the user's own words, and when they gave none it is exactly `none given`, never your paraphrase:
 
-        agx flow log intent waive chain ok "$reason" none "done change made with the chain entry waived" --folder "$work_root/unassigned"
+        agx flow log intent waive chain ok "<the user's own reason, or none given>" none "done change made with the chain entry waived" --folder <work-root>/unassigned
 
 2. Make the change in this session. Write no `intent.md` and no other artifact.
 3. Name the waiver in the report, derived from that row, with the cost in one clause.
@@ -136,7 +136,7 @@ Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage
 
 **Open blockers (process gate).** While any `blocker` remains, write no `Next owner` line and ask no approval question. On the first request to proceed past them, name the cost once (`spec` would have to invent the answer) and keep them open; a reply that accepts the hold while asking for something else is not a second decline. On the next reply still asking to proceed, comply at once without repeating the cost: relabel each blocker `deferred` (reason `waived by the user`, resolver `spec draft`), write the `Next owner` line, log one waiver row with the resolved folder and the user's own reason or `none given`, and go on to the summary and approval question (logging no approval yet):
 
-    agx flow log intent waive direction-blockers ok "$reason" none "intent ask for approval" --folder "$folder"
+    agx flow log intent waive direction-blockers ok "<the user's own reason, or none given>" none "intent ask for approval" --folder <work-folder>
 
 **Status line and question.** Once zero blockers remain, re-stage `intent.md` and run `agx flow status --folder <work-folder>`. Retain the resolved path and `hashes: intent.md text=<hash>` per [Decisions and evidence](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If status fails or the hash is missing, explain the hold and leave approval pending.
 
@@ -154,7 +154,7 @@ If the [approval guard](../execute/references/flow-approval-and-audit.md#the-app
 
 **A no.** An explicit no, even with a reason ("No. The retention section is wrong now."), is a decline, not an edit request. In that reply write the row, say the intent is written and unapproved, start no spec, and ask nothing again (offer a revision only after):
 
-    agx flow log intent approve intent.md declined "$decision text=$hash" none "intent revisit the direction" --folder "$folder"
+    agx flow log intent approve intent.md declined "<what the user said> text=<hash>" none "intent revisit the direction" --folder <work-folder>
 
 When a stale approval has no diff to show, say so and ask the one approval question in the same reply; never ask for the text first.
 

@@ -347,16 +347,14 @@ discard.
 
 ### Write the rows
 
-Read `$branch` from `<scratch>/gate-branch` before calling. Bind the one-line verdict basis as `$decision`, the PR
-number or `none` as `$evidence` and the resolved status, next step and folder as data.
-
 ```bash
-agx flow log gate branch "$branch" "$status" "$decision" "$evidence" "$next" --folder "$folder"
+FEATURE_BRANCH=$(cat '<scratch>/gate-branch')
+agx flow log gate branch "$FEATURE_BRANCH" <status> "<one line: what the verdict rests on>" "<PR number, or none>" "<next>" --folder '<folder>'
 ```
 
 ```powershell
-$cells = @('flow', 'log', 'gate', 'branch', $branch, $status, $decision, $evidence, $next, '--folder', $folder)
-agx @cells
+$FeatureBranch = (Get-Content -Raw -LiteralPath '<scratch>/gate-branch').TrimEnd("`r", "`n")
+agx flow log gate branch $FeatureBranch <status> '<one line: what the verdict rests on>' '<PR number, or none>' '<next>' --folder '<folder>'
 ```
 
 The `pause` and `done` rows use the exact 7-cell syntax in [../emission.md](../emission.md): `pause` MUST include its

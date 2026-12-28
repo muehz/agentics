@@ -14,7 +14,7 @@ proposed, not run. Leave out a row that does not apply, any row the conversation
     agx flow log decompose create plan.md ok "<what the plan delivers>" plan.md "decompose challenge the plan" --folder <work-folder>
     agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
     agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "<next>" --folder <work-folder>
-    agx flow log decompose waive <head> ok "$reason" none "decompose ask for approval" --folder "$folder"
+    agx flow log decompose waive <head> ok "<user's reason, or none given>" none "decompose ask for approval" --folder <work-folder>
     git add -- <work-folder>/state.tsv
     agx flow status --folder <work-folder>
 
