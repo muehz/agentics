@@ -1137,9 +1137,9 @@ async function coverageFor(
       // when a later check is intended to resolve a contrary observation.
       for (const prior of node.history) {
         const historical = await checkEvidence(root, campaign, prior);
-        // Superseding a verdict cannot change which attempt produced a
-        // card or the grade observed for a particular assertion on it.
-        if (historical.case) register(prior, historical, node.historyKeys);
+        // The frozen identity still binds the card when its proof is
+        // unavailable. Only an observed grade binds the outcome.
+        register(prior, historical, node.historyKeys);
         if (historical.disposition === "contradicted")
           node.historicalContradiction = true;
         if (

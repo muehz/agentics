@@ -857,6 +857,79 @@ test("an unproven history cannot mask a listed card for a separate archived asse
   }
 });
 
+test("a superseded attempt still binds its card across criteria with or without the original proof", async (t) => {
+  const { write, freeze, audit, bind, manifest, middle, unrelated } =
+    correctedCampaign(t);
+  const fresh = { ...card, durationMs: 101 };
+  const fields = { attempt: "attempt-3", scorecardDigest: hash(fresh) };
+  const item = { ...identity, ...fields, scorecard: "new.scorecard.json" };
+  const evidence = { ...middle.evidence, case: item };
+  write(item.scorecard, fresh);
+  write(middle.entry.path, evidence);
+  const replacement = {
+    ...middle.row,
+    case: item,
+    origin: bind(item),
+    retainedDigest: hash(evidence),
+    publication: { ...middle.row.publication, ...fields },
+  };
+  const other = { criterion: "#193/other", ref: "other" };
+  const entry = { ...other, path: "other.json" };
+  for (const restored of [false, true]) {
+    const links = [middle.entry, entry, unrelated.entry];
+    write("campaign.json", {
+      ...manifest,
+      criteria: [criterion, other.criterion, unrelated.row.criterion],
+      runs: [identity.scorecard, item.scorecard],
+      evidence: restored ? [link, ...links] : links,
+    });
+    for (const attempt of ["attempt-2", identity.attempt]) {
+      const shared = { ...identity, attempt };
+      const claim = {
+        ...reviewed,
+        ...other,
+        case: shared,
+        origin: bind(shared),
+        publication: { ...publication, ...other, attempt },
+      };
+      write(entry.path, { ...proof, ...other, case: shared });
+      // An absent observation still binds the source, but the expected
+      // pass alone cannot contradict an observed failure on that source.
+      const matching = attempt === identity.attempt;
+      const original =
+        matching && !restored ? { ...reviewed, outcome: "pass" } : reviewed;
+      const rows = [original, replacement, claim, unrelated.row];
+      for (const inventory of [rows, [...rows].reverse()]) {
+        freeze(inventory);
+        const result = await audit();
+        assert.ok(result);
+        assert.deepEqual(
+          new Map(
+            result.coverage.map((row) => [row.criterion, row.disposition]),
+          ),
+          new Map([
+            [criterion, matching && restored ? "verified" : "missing"],
+            [other.criterion, matching ? "verified" : "missing"],
+            [unrelated.row.criterion, "verified"],
+          ]),
+          JSON.stringify({ restored, attempt }),
+        );
+        if (matching) assert.match(result.text, /#193\/other .* verified /);
+        else {
+          assert.match(
+            result.text,
+            /1 verified check, 0 genuine skill failures, 2 evidence gaps/,
+          );
+          assert.doesNotMatch(
+            result.text,
+            /attempt-2|private-next|skill-failure/,
+          );
+        }
+      }
+    }
+  }
+});
+
 test("without a listed card the full history must agree on each source and observed grade", async (t) => {
   const {
     write,
