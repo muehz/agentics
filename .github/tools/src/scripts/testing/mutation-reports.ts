@@ -75,8 +75,8 @@ export function strykerReport<F>(target: string, files: F) {
     schemaVersion: "1.0",
     framework: {
       name: "StrykerJS",
-      version: "10.1.1",
-      dependencies: { typescript: "7.0.2" },
+      version: "10.2.0",
+      dependencies: { typescript: "7.1.2" },
     },
     config: {
       testRunner: "tap",
@@ -101,7 +101,11 @@ export function strykerReport<F>(target: string, files: F) {
       ignorePatterns: [],
       ignoreStatic: false,
       dryRunOnly: false,
-      mutator: { plugins: null, excludedMutations: [] },
+      mutator: {
+        plugins: null,
+        excludedMutations: [],
+        legacyDecorators: true,
+      },
       timeoutFactor: 1.5,
       timeoutMS: 5000,
       ignorers: [],
