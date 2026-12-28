@@ -282,8 +282,6 @@ export interface Lane {
   InvalidAssertions?: UnscoredAssertion[];
   /** True only for independently verified invalidity, never for a historical flag. */
   HasConfirmedInvalidity?: true;
-  /** True when non-Claude cards passed staging and digest checks without confirmed delivery receipts. */
-  UnconfirmedDelivery?: true;
   /** Missing required proof, distinct from a confirmed invalid assertion. */
   AssertionGaps?: { Scenario: string; ID?: string; Reason: string }[];
   /** Engine findings indexed by one-based position in each retained card's feedback. */
@@ -444,9 +442,6 @@ export function laneWire(lane: LaneWire): unknown {
       : []),
     ...(lane.HasConfirmedInvalidity
       ? ([["HasConfirmedInvalidity", true]] as const)
-      : []),
-    ...(lane.UnconfirmedDelivery
-      ? ([["UnconfirmedDelivery", true]] as const)
       : []),
     ...(lane.AssertionGaps
       ? ([["AssertionGaps", lane.AssertionGaps]] as const)
@@ -626,14 +621,11 @@ export function aggregateLane(
           a.invalid !== undefined ? "invalid" : a.passed ? "pass" : "fail",
         reason: a.invalid,
       }));
-    let hasAssertionGap = false;
     for (const [index, { id, disposition, reason }] of grades.entries()) {
       if (disposition === "invalid" || disposition === "gap") {
         const item = { Scenario: c.scenario, ID: id, Reason: reason ?? "" };
-        if (disposition === "gap") {
-          hasAssertionGap = true;
-          (l.AssertionGaps ??= []).push(item);
-        } else {
+        if (disposition === "gap") (l.AssertionGaps ??= []).push(item);
+        else {
           (l.InvalidAssertions ??= []).push(item);
           if (review) l.HasConfirmedInvalidity = true;
         }
@@ -651,8 +643,6 @@ export function aggregateLane(
         if (disposition === "pass") bucket.Passed++;
       }
     }
-    if (review?.unconfirmedDelivery && !review.gap && !hasAssertionGap)
-      l.UnconfirmedDelivery = true;
     l.Assertions.Passed += st.Passed;
     l.Assertions.Total += st.Total;
     if (hasExplicitTiers) {

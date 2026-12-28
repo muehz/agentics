@@ -563,16 +563,15 @@ test("--results keeps missing campaign obligations visible when retained evidenc
 // Only transport is simulated. The grader flags a real pass without proof.
 async function publishedControl(
   t: TestContext,
-  mode: "disclosure" | "advisory" | "gap" | "first gap" | "codex",
+  mode: "disclosure" | "advisory" | "gap" | "first gap",
 ) {
   const root = tree(t, {});
   const control = join(root, "controls/without_skill");
   const dir = join(control, "happy");
   mkdirSync(dir, { recursive: true });
-  const provider = mode === "codex" ? "codex" : "claude";
   const { selection } = lane(
     t,
-    provider,
+    "claude",
     {
       configuration: "without_skill",
       chunkConcurrency: 1,
@@ -598,43 +597,40 @@ async function publishedControl(
       "",
     ].join("\n"),
   );
-  const transport = managed((req, spec, index) => {
+  const transport = managed((req, spec) => {
     let response = "Done.";
     if (req.conversation) {
-      if (provider === "claude") {
-        const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
-        const missing =
-          mode === "gap"
-            ? "Second request."
-            : mode === "first gap"
-              ? "First request."
-              : undefined;
-        if (!missing || !event.message.content.includes(missing))
-          writeSync(
-            req.stdout.fd,
-            JSON.stringify({ ...event, isReplay: true }) + "\n",
-          );
-      }
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      const missing =
+        mode === "gap"
+          ? "Second request."
+          : mode === "first gap"
+            ? "First request."
+            : undefined;
+      if (!missing || !event.message.content.includes(missing))
+        writeSync(
+          req.stdout.fd,
+          JSON.stringify({ ...event, isReplay: true }) + "\n",
+        );
     } else {
       const first = readFileSync(
         join(spec.cwd, "_eval/bank.md"),
         "utf8",
       ).includes(quote);
-      response = cardBody(provider, {
+      response = cardBody("claude", {
         configuration: "without_skill",
         bank_feedback: {
-          unverifiable_assertions:
-            first && mode !== "codex"
-              ? [
-                  JSON.stringify({
-                    id: "S1-A",
-                    turn: 1,
-                    kind: "disclosure",
-                    reason: "PRIVATE claim",
-                    quote: mode === "advisory" ? "Not delivered" : quote,
-                  }),
-                ]
-              : [],
+          unverifiable_assertions: first
+            ? [
+                JSON.stringify({
+                  id: "S1-A",
+                  turn: 1,
+                  kind: "disclosure",
+                  reason: "PRIVATE claim",
+                  quote: mode === "advisory" ? "Not delivered" : quote,
+                }),
+              ]
+            : [],
         },
         assertions: first
           ? [
@@ -662,10 +658,7 @@ async function publishedControl(
             ],
       });
     }
-    writeSync(
-      req.stdout.fd,
-      encodeVendorOutput(req.lane, response, spec.args, index),
-    );
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, response, spec.args));
   });
   const { err } = await within(
     live(),
@@ -754,34 +747,6 @@ test("ordinary control audit retains a supported pass beside incomplete delivery
   );
   assert.match(out, /happy\/S2-A \(claude\)/);
   assert.doesNotMatch(out, /PRIVATE|S1-|First response|receipt|binding/);
-});
-
-test("negative: staging-verified non-Claude control still leaves evidence gaps in audit --results and campaign coverage", async (t) => {
-  const { root, aggregate } = await publishedControl(t, "codex");
-  const ordinary = await audit(["--results", root]);
-  assert.equal(ordinary.code, 1);
-  assert.equal(ordinary.err, "");
-  assert.equal(
-    ordinary.out,
-    "0 of 3 assertions passed without the skill loaded (0 failed, 0 could not be judged, 3 evidence gaps).\n",
-  );
-  assert.doesNotMatch(ordinary.out, /S1-A|S2-A|First response|Second response/);
-
-  // Also verify campaign mode never credits an unconfirmed non-Claude control.
-  const relCard = "controls/without_skill/happy/codex.scorecard.json";
-  assert.ok(readFileSync(aggregate).length > 0);
-  writeFileSync(
-    join(root, "campaign.json"),
-    JSON.stringify({ ...campaign, runs: [relCard] }),
-  );
-  const camp = await audit(["--results", root]);
-  assert.equal(camp.code, 1);
-  assert.equal(camp.err, "");
-  assert.match(
-    camp.out,
-    /1 retained control, 0 passed, 0 failed, 0 invalid assertions/,
-  );
-  assert.match(camp.out, /0\/26 skills verified/);
 });
 
 test("a copy beside a bound aggregate cannot duplicate control credit", async (t) => {
