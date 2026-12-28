@@ -355,3 +355,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T02:59:48Z	-	gate	escape	task-4	failed	Equivalent case kinds blocked corrections	found-by=copilot severity=important review=quality	gate draft PR for S1
 2026-12-28T02:59:49Z	-	gate	escape	task-1	failed	Blank invalid reasons suppressed judgeable controls and archived grades	found-by=copilot severity=important review=quality	gate draft PR for S1
 2026-12-28T02:59:49Z	-	gate	escape	task-5	failed	Approved no-change replacements could not retire the bank PR requirement	found-by=copilot severity=important review=quality	gate draft PR for S1
+2026-12-28T04:44:42Z	-	gate	commit	triage	ok	Merge main and retain both workflow histories	commit=7c30d6d19e5bbdd07ece35534e7517b983d7c57e slice=S4	gate await draft review and remaining slices
+2026-12-28T04:44:43Z	-	gate	commit	triage	ok	Require exact conversation membership for receipt credit	commit=bf70a7c5be964da35c4e03e7f37391e0cc2bb8da patch-id=6db9334a51fe4f0026b7c62528598a26383ed4f3 slice=S4	gate await draft review and remaining slices
+2026-12-28T04:44:43Z	-	gate	escape	task-10	failed	Heading-level membership allowed independent conversations to share receipt credit	found-by=copilot severity=important review=integration	gate await draft review and remaining slices
