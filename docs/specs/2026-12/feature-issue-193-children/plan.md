@@ -261,6 +261,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 11, task-11 files** — `daedc6e4` extends `.github/tools/src/evals/results/validity-context.test.ts` with paired affirmative and contrary questions, both with and without a generated file list.
 
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `0a257306` checks configuration identity in `results/aggregate.ts` and uses it in `report/prepare.ts` so standalone reports and lane diagnostics agree. The regressions in `cli/verbs/aggregate-feedback.test.ts` cover both control types and scenario orders.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
