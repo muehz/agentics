@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "explain-01",
+            "query": "I’m new to the worker code. Can you follow one image upload from the HTTP handler to the point where the thumbnail shows up in storage? I lose the thread at enqueue().",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-02",
+            "query": "Walk me through why the invoice total test started failing after the currency library upgrade. It’s off by a cent only on partial refunds. Find the first calculation that changed.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-03",
+            "query": "Where did the 90-second grace period in LeaseManager come from? Check the old commits and discussion for what we were trying to accommodate.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-04",
+            "query": "We haven't built the activity feed yet. Help me decide whether to fan out on write or on read given that a few accounts have millions of followers.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-05",
+            "query": "Can you add a walkthrough of the local email preview flow to docs/onboarding.md? Include the command to start the mail catcher and where to see a message.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-06",
+            "query": "I know SQL joins but window functions haven’t clicked. Could we work through a running balance for three transactions, then let me try the next row?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-07",
+            "query": "Our search endpoint returns an exact count on page one and an estimate after that, just like the API contract says. How does it switch strategies, and why did we settle on that trade-off?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-08",
+            "query": "Look at the pagination diff in PR #82. Is the new cursor comparison correct when two rows share a timestamp? Flag any case where it skips a row.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-09",
+            "query": "Before I touch the discount rules next week, I need to know which package owns rounding today. Where does that responsibility pass from pricing to billing?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-10",
+            "query": "Show me where the CSV importer depends on the web framework and lay out a sequence of refactors to make it usable from the CLI.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-11",
+            "query": "The latest build is green but one approval predates the last push. Based on the recorded checks and reviews, can we merge this PR now?",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "explain-12",
+            "query": "Help me make sense of the current plugin loader. It handles both discovery and startup. What does that design buy us, and where does it make the architecture harder to reason about?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "explain-13",
+            "query": "Checkout latency just jumped to 30 seconds and customers are abandoning orders right now. Help me figure out what’s happening and get the service stable.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-14",
+            "query": "When I read the same config file twice, both callers get the very same object. The tests even assert that. What keeps that instance alive between calls?",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-15",
+            "query": "What’s backpressure? I’ve used async iterators, but I can’t picture what happens when the consumer takes ten times as long as the producer.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-16",
+            "query": "My proposed cutover is to dual-write for a day, compare record counts, then retire the old database. Walk through the plan and poke holes in my assumptions before we commit to it.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-17",
+            "query": "The oldest clients still send dates as integers. Can you trace the decision to keep accepting that format and separate what the maintainers actually said from what we can only infer?",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-18",
+            "query": "Why did you run the entire test suite just now when I asked you to check one package? I want to understand your choice in this session.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-19",
+            "query": "Post a comment on issue #314 explaining the workaround we just confirmed. Tell the reporter to reopen the project after changing the workspace path.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "explain-20",
+            "query": "I’m reading the parser and can follow each function in isolation. Could you sketch the call stack as it consumes a nested expression like 2 * (3 + 4)?",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}

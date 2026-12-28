@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "recall-01",
+            "query": "I'm back after two weeks off. What happened with the invoice export while I was gone? I remember a draft PR and a separate fix for empty rows.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-02",
+            "query": "I'm signing off on the invoice export. Leave the next engineer a handoff with the draft PR, the empty-row bug and the one check I couldn't run.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-03",
+            "query": "The last session ended with the same timeout in test_cancel_upload even after we doubled the wait. Can you reproduce it and work out what's actually hanging?",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-04",
+            "query": "Did we ever get past that timeout in test_cancel_upload? Look through yesterday's sessions and the branch and tell me what we tried and where we stopped.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-05",
+            "query": "I opened this worktree and there are edits in three packages. Can you piece together what I was in the middle of before my laptop restarted?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-06",
+            "query": "Those edits in the worktree are from our last pairing session. Split them into a commit for the parser and a second one for the CLI, leaving the sample data alone.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-07",
+            "query": "Friday's handoff says the queue migration was waiting on #468. The issue is closed now. What's still outstanding on the migration?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-08",
+            "query": "Let's pick the queue migration back up from Friday's handoff. Start on the outstanding work for #468 and carry on from there.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-09",
+            "query": "We settled on how to migrate saved searches in the last session. Update the upgrade guide so customers can tell which searches they'll have to recreate.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-10",
+            "query": "What did we settle on for saved searches last time, and how much of that decision made it into the importer?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-11",
+            "query": "I thought the duplicate notifications fix had shipped, but someone mentioned a rollback. Can you bring me up to date on the fix and any reports since then?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "recall-12",
+            "query": "The notification fix was rolled back last week. Use the failing delivery trace in #86 to pinpoint where we enqueue the second copy.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "recall-13",
+            "query": "We're about to lose the chat history. Save a short resume note with the branch, what passed locally and the next command so a fresh session can take over.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-14",
+            "query": "I found two different resume notes for the Android build. One says signing is fixed and one says it's blocked. Which one reflects where we are today?",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-15",
+            "query": "Can you jog my memory before standup? I was bouncing between a few worktrees yesterday and I've lost track of which threads I left open.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-16",
+            "query": "Yesterday we agreed to retire the old config format. Turn the discussion and the merged PR into a decision record under docs/adr so we don't have to dig through chat again.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-17",
+            "query": "The previous agent said it tested both config formats before the session cut out. What did it actually run, and what was left untested when it stopped?",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-18",
+            "query": "The last agent left off at step 3 of the approved config migration. Implement that step now and run the compatibility tests it lists.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-19",
+            "query": "Our release notes still say the billing API changes are in progress. Check the merged PRs and rewrite that section to reflect what went out in 2.4.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "recall-20",
+            "query": "I'm new to the billing API work. From this month's sessions and PRs, which parts landed in 2.4 and which are still sitting on a branch?",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}

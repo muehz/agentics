@@ -1,9 +1,11 @@
+import { isUtf8 } from "node:buffer";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Provider } from "../cycle/config.ts";
 import { fromNodeError, FilesystemError } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { fields, marshal } from "../encoding/json-write.ts";
+import { decodeValues } from "../evidence/json-stream.ts";
 import { readOutput, runProvider } from "../provider/index.ts";
 import type { Lane, ProviderResult } from "../provider/types.ts";
 import {
@@ -51,7 +53,38 @@ export interface AttemptDependencies {
 
 const promptInstructions =
   "Select the single best matching skill for this request. Return exactly its name, or NONE if no skill applies. Return no explanation or other text.";
+const claudeInstructions =
+  "Select the single best matching skill for this request. Set selection to its exact roster name, or NONE if no skill applies.";
 const directoryMode = 0o700;
+
+function selectionSchema(roster: readonly RosterEntry[]): string {
+  return JSON.stringify({
+    type: "object",
+    properties: {
+      selection: {
+        type: "string",
+        enum: [...roster.map(({ name }) => name), "NONE"],
+      },
+    },
+    required: ["selection"],
+    additionalProperties: false,
+  });
+}
+
+function selectionBytes(final: Uint8Array): Buffer {
+  if (!isUtf8(final)) throw new Error("invalid UTF-8 in selection object");
+  // Preserve duplicate keys so an ambiguous response cannot silently pick the last value.
+  const [document] = decodeValues(Buffer.from(final).toString("utf8"));
+  const members = document?.members;
+  const field = members?.[0];
+  if (
+    members?.length !== 1 ||
+    field?.[0] !== "selection" ||
+    typeof field[1].value !== "string"
+  )
+    throw new Error("expected exactly one selection string");
+  return Buffer.from(field[1].value);
+}
 
 function asError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
@@ -74,13 +107,17 @@ function makeDirectory(path: string): void {
 // The prompt uses JSON with no trailing newline, declared field order,
 // and HTML escaping. A plain object would be
 // written with sorted keys.
-function promptBytes(roster: readonly RosterEntry[], query: string): Buffer {
+function promptBytes(
+  roster: readonly RosterEntry[],
+  query: string,
+  instructions: string,
+): Buffer {
   return Buffer.from(
     marshal(
       fields([
         ["roster", roster.map(rosterEntryFields)],
         ["query", query],
-        ["instructions", promptInstructions],
+        ["instructions", instructions],
       ]),
     ),
     "utf8",
@@ -148,6 +185,10 @@ export async function runAttempt(
   // The owner's fixed workspace name; its layout has no `workName`, so keep this in step with it.
   const work = join(dir, "work");
   const promptFile = join(dir, "prompt.json");
+  const claude = request.provider.name === "claude";
+  const jsonSchema = claude
+    ? selectionSchema(request.roster)
+    : selection.jsonSchema;
 
   // The provider reads its prompt from a file. It sits beside the streams, not
   // in the packet the provider is staged from, and is removed before return.
@@ -158,7 +199,11 @@ export async function runAttempt(
       stdoutName: "stdout.txt",
       stderrName: "stderr.txt",
       promptName: "prompt.json",
-      prompt: promptBytes(request.roster, request.query),
+      prompt: promptBytes(
+        request.roster,
+        request.query,
+        claude ? claudeInstructions : promptInstructions,
+      ),
     });
   } catch (cause) {
     throw attemptPreparationError(cause, {
@@ -176,6 +221,7 @@ export async function runAttempt(
   try {
     ran = await (deps.transport ?? runProvider)({
       ...selection,
+      ...(jsonSchema !== undefined && { jsonSchema }),
       lane: request.provider.name as Lane,
       model: request.provider.model,
       packetDir: work,
@@ -195,12 +241,13 @@ export async function runAttempt(
   const { final } = await readOutput({
     lane: request.provider.name,
     stdoutPath,
-    ...(selection.jsonSchema !== undefined && {
-      jsonSchema: selection.jsonSchema,
-    }),
+    ...(jsonSchema !== undefined && { jsonSchema }),
   });
   return {
-    selection: parseSelection(final, request.roster),
+    selection: parseSelection(
+      claude ? selectionBytes(final) : final,
+      request.roster,
+    ),
     stdoutPath,
     stderrPath,
   };
