@@ -206,3 +206,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T19:23:48Z	-	execute	verify	wave-11	ok	Corrected templates and regression controls passed	commit=0ff07e4135be022bd33d0cc0a8776b4a0bb8376c slice=S5	execute review S5 integration
 2026-12-28T19:24:18Z	-	execute	review	S5	ok	All S5 corrections preserve the approval and waiver contracts	kind=integration dispatched=2026-12-28T19:23:48Z returned=2026-12-28T19:24:15Z round=2 blocked=27	execute verify group-S5
 2026-12-28T19:24:18Z	-	execute	verify	group-S5	ok	Quality and integration rechecks clear for corrected task-12	commit=0ff07e4135be022bd33d0cc0a8776b4a0bb8376c slice=S5	gate recheck S5
+2026-12-28T19:47:59Z	-	gate	branch	feat/issue-45-s5	ok	S5 corrected all four decision templates. Validation and branch review cleared. Draft PR #357 opened, hosted checks and live skill cycles pending	pr=357 slice=S5	gate await human review of draft PR
