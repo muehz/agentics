@@ -64,6 +64,18 @@ func artifactEntriesCached(cache *artifactCache, artifact, heading string) ([]se
 	return sectionEntriesFromLines(lines, heading), true
 }
 
+// orderPreview uses the summary's plan snapshot. Indent every line of the
+// canonical text so that only the numbered headers start in column one.
+func (c *artifactCache) orderPreview() ([]string, bool) {
+	entries, ok := artifactEntriesCached(c, "plan.md", standingOrdersHeading)
+	var preview []string
+	for _, e := range entries {
+		text := strings.ReplaceAll(e.text, "\n", "\n  ")
+		preview = append(preview, "order: "+strconv.Itoa(e.number)+" entry="+e.hash+"\n  "+text)
+	}
+	return preview, ok
+}
+
 // pickEntry returns the entry numbered which, or the last entry when which is
 // last, and false when the section holds no such entry.
 func pickEntry(entries []sectionEntry, which string) (sectionEntry, bool) {

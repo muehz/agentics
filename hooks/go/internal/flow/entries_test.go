@@ -124,6 +124,20 @@ func TestSectionEntries(t *testing.T) {
 	}
 }
 
+func TestOrderPreviewSnapshot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, dir, "plan.md", "## Standing orders\n- Original.\n")
+	cache := newArtifactCache(dir)
+	cache.textHashAndBytes("plan.md")
+	writeFile(t, dir, "plan.md", "## Standing orders\n- Edited.\n")
+	got, ok := cache.orderPreview()
+	want := []string{"order: 1 entry=" + sha256Hex("Original.\n") + "\n  Original."}
+	if !ok || !slices.Equal(got, want) {
+		t.Fatalf("preview = %q, %v, want snapshot %q", got, ok, want)
+	}
+}
+
 func TestArtifactEntriesNeedsARegularFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

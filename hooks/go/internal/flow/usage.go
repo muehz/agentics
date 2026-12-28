@@ -1,7 +1,7 @@
 package flow
 
 const usage = `Usage: flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--entry <n|last>]
-       flow status [--folder <dir>] [--metrics]
+       flow status [--folder <dir>] [--metrics] [--orders]
        flow where
        flow bind [--folder <dir>] [--slice <ids>]
        flow path [--folder <dir>]
@@ -21,6 +21,8 @@ log     appends one row to <dir>/state.tsv (the bound flow when --folder is omit
         otherwise plan.md, or brief.md when the folder has no plan. A rule row,
         target <task> rule or run rule, with --entry is also kept in the ledger.
 status  prints the flow summary; --metrics adds seven measures.
+        --orders adds each standing order's number, entry=<hash> and full text
+        in plan order. It requires a readable plan.md.
 where   prints the bound flow's folder.
 bind    appends a bind row naming the current branch, once; a second call writes
         nothing. Never on the default branch, a detached HEAD, a small fix, or a
