@@ -530,3 +530,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T19:48:16Z	-	execute	pause	run	pending	Tasks 11 and 12 await decisions after disclosure and paired control regressions. Downstream gate held	none	execute ask about tasks 11 and 12
 2026-12-28T19:49:46Z	-	execute	review	wave-11	failed	Independent review of reverted 61e52aeb confirms the same disclosure regression after direct questions and runner file context. 28 other integration cases passed	kind=integration dispatched=2026-12-28T19:46:47Z returned=2026-12-28T19:49:26Z round=3 blocked=159	execute ask about tasks 11 and 12
 2026-12-28T19:49:46Z	-	execute	pause	run	pending	Same rejected correction counted once. Both task 11 and task 12 remain blocked pending user decisions	none	execute ask about tasks 11 and 12
+2026-12-28T20:50:19Z	-	execute	unblock	task-11	ok	User approved a fresh implementer and two attempts for the disclosure correction	none	execute unblock task-12
+2026-12-28T20:50:19Z	-	execute	unblock	task-12	ok	User approved a fresh implementer and two attempts for the paired control reporting correction	none	execute retry both S5 corrections
+2026-12-28T20:51:08Z	-	execute	pause	run	pending	Two fresh implementers dispatched for direct answer context and paired control reporting. First attempt for each	none	execute verify both S5 corrections
