@@ -117,9 +117,9 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
   using `inspectDraft`. Invalid envelopes and unknown or zero gates report the fixed uninspectable rule. The gate stays
   internal and the selected rule supplies the reported severity.
 - [Search options](internal/secretsguard/search_args.go) decode long names and short bytes to `searchOptionRole`.
-  Boolean options consume no operand. `consume` accepts only pattern, file, filter or other value roles through
-  `searchTakesValue`. Unknown arity, including zero, discards pattern exemptions and retains recognized file reads.
-  Cancellation reports incomplete inspection. Roles have no wire representation.
+  Boolean options consume no operand. Both decoders preserve the role through operand handling. `searchTakesValue`
+  accepts only pattern, file, filter or other value roles. Unknown arity, including zero, discards pattern exemptions
+  and retains recognized file reads. Cancellation reports incomplete inspection. Roles have no wire representation.
 - [Write scans](internal/secretsguard/secretsguard.go) use `writeScanState` for direct and shell scans. Only a zero
   state with an empty message is a miss. Hits start advisory and any non-advisory hit makes the scan blocking. Both
   require a message. Advice produces context and a blocking scan follows the active mode. `writeScan.outcome` denies
@@ -167,7 +167,9 @@ declaration order. Each row lists a role, qualified type and fields. `data` cove
 containers whose members have their own rows. `flag` marks predicates. `typed` marks existing domain values, `wire`
 marks external representations and `label` marks reporting or identity fields. The gate rejects unresolved `review` and
 `migrate` rows. It checks the required fields and their distinct types independently of these classifications. It also
-checks the read table and search function boundaries where no struct field carries the choice.
+checks the read table and search function boundaries where no struct field carries the choice. For each search option
+decoder, it follows typed assignments and call arguments to verify that the result reaches `searchTakesValue` as
+`searchOptionRole`. A conversion to a raw byte breaks that path even if the caller converts it back.
 
 Site rows group syntax occurrences by file and field, constructor or constant. `*N` means N occurrences. An equals sign
 records a simple source expression. The `ref.` prefix marks an outcome constructor used as a function value. Direct

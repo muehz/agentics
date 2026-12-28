@@ -273,8 +273,6 @@ func unrelated() { consume := func(value byte) {}; consume(0) }
 		"typedMCPReadPaths":  "mcpReadShape",
 		"searchLongOption":   "searchOptionRole",
 		"searchShortOption":  "searchOptionRole",
-		"searchTakesValue":   "searchOptionRole",
-		"consume":            "searchOptionRole",
 	}
 	check := func(id *ast.Ident, expr ast.Expr) {
 		expected := want[id.Name]
@@ -283,10 +281,12 @@ func unrelated() { consume := func(value byte) {}; consume(0) }
 		}
 		delete(want, id.Name)
 	}
+	var files []*ast.File
 	for _, file := range src.files {
 		if file.Name.Name != "secretsguard" {
 			continue
 		}
+		files = append(files, file)
 		for node := range ast.Preorder(file) {
 			switch n := node.(type) {
 			case *ast.ValueSpec:
@@ -297,7 +297,7 @@ func unrelated() { consume := func(value byte) {}; consume(0) }
 				}
 			case *ast.FuncDecl:
 				switch n.Name.Name {
-				case "typedMCPReadPaths", "searchTakesValue":
+				case "typedMCPReadPaths":
 					if params := n.Type.Params.List; len(params) > 0 {
 						check(n.Name, params[len(params)-1].Type)
 					}
@@ -305,26 +305,140 @@ func unrelated() { consume := func(value byte) {}; consume(0) }
 					if n.Type.Results.NumFields() == 1 {
 						check(n.Name, n.Type.Results.List[0].Type)
 					}
-				case "searchReadArguments":
-					for child := range ast.Preorder(n.Body) {
-						assign, ok := child.(*ast.AssignStmt)
-						if !ok || len(assign.Lhs) != 1 {
-							continue
-						}
-						id, ok := assign.Lhs[0].(*ast.Ident)
-						if !ok || id.Name != "consume" {
-							continue
-						}
-						if fn, ok := assign.Rhs[0].(*ast.FuncLit); ok && len(fn.Type.Params.List) > 0 {
-							check(id, fn.Type.Params.List[0].Type)
-						}
-					}
 				}
 			}
 		}
 	}
 	for name := range want {
 		t.Errorf("missing decision boundary %s", name)
+	}
+	for _, name := range unconsumedSearchRoles(src.fset, files) {
+		t.Errorf("%s result must reach searchTakesValue as searchOptionRole", name)
+	}
+}
+
+// Trace only assignments and calls that preserve the role's type. Object
+// identity keeps shadowed locals and unrelated consumers out of the proof.
+func unconsumedSearchRoles(fset *token.FileSet, files []*ast.File) []string {
+	info := &types.Info{
+		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
+		Types: map[ast.Expr]types.TypeAndValue{},
+	}
+	// The inventory includes all platform variants and does not load imports.
+	// Keep partial local type information. Missing links fail the check below.
+	cfg := types.Config{Error: func(error) {}}
+	pkg, _ := cfg.Check("secretsguard", fset, files, info)
+	scope := pkg.Scope()
+	role := scope.Lookup("searchOptionRole")
+	inputs := map[types.Object][]types.Object{}
+	connect := func(dst types.Object, value ast.Expr) {
+		if role == nil || dst == nil || !types.Identical(dst.Type(), role.Type()) || !types.Identical(info.TypeOf(value), role.Type()) {
+			return
+		}
+		value = ast.Unparen(value)
+		if call, ok := value.(*ast.CallExpr); ok {
+			value = ast.Unparen(call.Fun)
+		}
+		if id, ok := value.(*ast.Ident); ok {
+			inputs[dst] = append(inputs[dst], info.ObjectOf(id))
+		}
+	}
+	for _, file := range files {
+		for node := range ast.Preorder(file) {
+			switch n := node.(type) {
+			case *ast.AssignStmt:
+				if len(n.Lhs) == len(n.Rhs) {
+					for i, lhs := range n.Lhs {
+						if id, ok := ast.Unparen(lhs).(*ast.Ident); ok {
+							connect(info.ObjectOf(id), n.Rhs[i])
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				if len(n.Names) == len(n.Values) {
+					for i, id := range n.Names {
+						connect(info.ObjectOf(id), n.Values[i])
+					}
+				}
+			case *ast.CallExpr:
+				if sig, ok := info.TypeOf(n.Fun).(*types.Signature); ok && sig.Params().Len() == len(n.Args) {
+					for i, arg := range n.Args {
+						connect(sig.Params().At(i), arg)
+					}
+				}
+			}
+		}
+	}
+	seen := map[types.Object]bool{}
+	var visit func(types.Object)
+	visit = func(obj types.Object) {
+		if obj == nil || seen[obj] {
+			return
+		}
+		seen[obj] = true
+		for _, input := range inputs[obj] {
+			visit(input)
+		}
+	}
+	if fn, ok := scope.Lookup("searchTakesValue").(*types.Func); ok {
+		params := fn.Signature().Params()
+		for i := range params.Len() {
+			visit(params.At(i))
+		}
+	}
+	var missing []string
+	for _, name := range []string{"searchLongOption", "searchShortOption"} {
+		if !seen[scope.Lookup(name)] {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func TestDomainInventorySearchRoles(t *testing.T) {
+	const source = `package secretsguard
+type searchOptionRole byte
+func searchShortOption() searchOptionRole { return 1 }
+func searchLongOption() searchOptionRole { return 2 }
+func searchTakesValue(role searchOptionRole) bool { return role != 0 }
+func read() {
+	handle := func(name, value string, role searchOptionRole) { searchTakesValue(role) }
+	raw := func(role byte) { searchTakesValue(searchOptionRole(role)) }
+	raw(0)
+	consume := func(role searchOptionRole) { searchTakesValue(role) }
+	consume(0)
+	{
+		role := searchLongOption()
+		handle("long", "", role)
+	}
+	{
+		var role = searchShortOption()
+		handle("short", "", role)
+	}
+}`
+	for _, tc := range []struct {
+		name, from, to string
+		want           []string
+	}{
+		{"renamed_and_reordered", "", "", nil},
+		{"raw_long", `handle("long", "", role)`, "raw(byte(role))", []string{"searchLongOption"}},
+		{"raw_short", `handle("short", "", role)`, "raw(byte(role))", []string{"searchShortOption"}},
+		{"untyped_predicate", "searchTakesValue(role searchOptionRole)", "searchTakesValue(role any)", []string{"searchLongOption", "searchShortOption"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "options.go", strings.Replace(source, tc.from, tc.to, 1), parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := []*ast.File{file}
+			if _, err := (&types.Config{}).Check("secretsguard", fset, files, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := unconsumedSearchRoles(fset, files); !slices.Equal(got, tc.want) {
+				t.Fatalf("unconsumed roles: got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
