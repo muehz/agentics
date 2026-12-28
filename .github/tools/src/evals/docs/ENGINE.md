@@ -1982,8 +1982,8 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 ### Read the paired comparison
 
 Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
-evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
-old-skill comparison prints:
+evidence. The manifest supplies the selected scenarios and providers. This historical example shows a complete Codex
+old-skill comparison after the current lanes. New Codex runs lack confirmed delivery receipts.
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
