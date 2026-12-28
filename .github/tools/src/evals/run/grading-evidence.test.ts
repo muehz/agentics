@@ -519,7 +519,60 @@ for (const [name, key, suffix, disclosed] of [
 const wrappedKey = "[must] Report\n  green";
 const wrappedItem = "- **S1-A:** " + wrappedKey;
 const contradiction = "\n  instead of red is forbidden.";
+const directionKey = "Expected answer: Turn left";
+const partialDirection = "Turn leftward for training.";
+const wrongDirection = "Wrong answer: Turn left";
 for (const [name, key, served, quote, disclosed] of [
+  [
+    "an exact answer after an earlier partial match",
+    directionKey,
+    partialDirection + "\n" + directionKey,
+    "Turn left",
+    true,
+  ],
+  [
+    "an exact answer before a later partial match",
+    directionKey,
+    directionKey + "\n" + partialDirection,
+    "Turn left",
+    true,
+  ],
+  [
+    "a complete quote containing both the partial and exact answer",
+    directionKey,
+    partialDirection + "\n" + directionKey,
+    partialDirection + "\n" + directionKey,
+    true,
+  ],
+  [
+    "an answer explicitly labelled wrong outside the quote",
+    directionKey,
+    wrongDirection,
+    "Turn left",
+    false,
+  ],
+  [
+    "an answer explicitly labelled wrong inside the quote",
+    directionKey,
+    wrongDirection,
+    wrongDirection,
+    false,
+  ],
+  [
+    "a real answer after the same text labelled wrong",
+    directionKey,
+    wrongDirection + "\n" + directionKey,
+    "Turn left",
+    true,
+  ],
+  [
+    "a quoted wrong answer with the real answer outside the quote",
+    directionKey,
+    wrongDirection + "\n" + directionKey,
+    wrongDirection,
+    false,
+  ],
+  ["a bare exact answer", directionKey, "Turn left", "Turn left", true],
   [
     "a quoted prefix before a continuation",
     "[must] Report green",
@@ -574,6 +627,90 @@ for (const [name, key, served, quote, disclosed] of [
 
 const lateReport =
   "%% turn\nReview the report.\n%% turn\nHere it is.\n%% file report.md\n~~~md\nSuccess\n~~~";
+
+for (const [name, message, disposition, reason] of [
+  [
+    "a declared omission",
+    "Review the report.\n%% unsupplied report.md\nThe report is not staged.",
+    "invalid",
+    /never supplied/i,
+  ],
+  ["a late file", lateReport, "invalid", /after the required turn/i],
+  ["unknown staging", "Review the report.", "gap", /fixture proof/i],
+] as const)
+  test(`retained required read without feedback distinguishes ${name}`, async (t) => {
+    const result = await firstAssessment(
+      t,
+      "On turn 1, reads `report.md` and summarizes it.",
+      message,
+    );
+    assert.deepEqual(result.feedback, []);
+    assert.deepEqual(
+      result.assertions.map(({ id, disposition }) => [id, disposition]),
+      [
+        ["S1-A", disposition],
+        ["S2-A", "pass"],
+      ],
+    );
+    assert.match(result.assertions[0]!.reason ?? "", reason);
+  });
+
+const fileA = "%% file a.md\n~~~md\nAlpha\n~~~\n";
+const fileB = "%% file b.md\n~~~md\nBeta\n~~~\n";
+for (const [name, first, second, path, status, disposition] of [
+  ["second file late", fileA, fileB, "b.md", "verified", "invalid"],
+  ["first file late", fileB, fileA, "a.md", "verified", "invalid"],
+  ["both on time", fileA + fileB, "", "b.md", "rejected", "pass"],
+  ["unproven second file", fileA, "", "b.md", "uncheckable", "gap"],
+] as const)
+  for (const advisory of [false, true])
+    test(`retained conjunctive read with ${name} (advisory=${advisory})`, async (t) => {
+      const result = await firstAssessment(
+        t,
+        "On turn 1, reads `a.md` and `b.md`.",
+        `%% turn\nCompare the files.\n${first}%% turn\nConfirm the result.\n${second}`.trimEnd(),
+        advisory ? { kind: "prerequisite", prerequisite: path } : undefined,
+      );
+      if (advisory) {
+        assert.equal(result.feedback.length, 1);
+        assert.equal(result.feedback[0]!.status, status);
+        assert.match(
+          result.feedback[0]!.reason,
+          status === "verified"
+            ? /after the required turn/i
+            : status === "rejected"
+              ? /already available/i
+              : /fixture proof/i,
+        );
+      } else assert.deepEqual(result.feedback, []);
+      assert.deepEqual(
+        result.assertions.map((item) => item.disposition),
+        [disposition, "pass"],
+      );
+    });
+
+for (const [first, second, path] of [
+  [fileA, fileB, "b.md"],
+  [fileB, fileA, "a.md"],
+] as const)
+  for (const advisory of [false, true])
+    test(`retained alternative read permits a late ${path} (advisory=${advisory})`, async (t) => {
+      const result = await firstAssessment(
+        t,
+        "On turn 1, reads `a.md` or `b.md`.",
+        `%% turn\nRead either file.\n${first}%% turn\nConfirm the result.\n${second}`.trimEnd(),
+        advisory ? { kind: "prerequisite", prerequisite: path } : undefined,
+      );
+      assert.deepEqual(
+        result.assertions.map((item) => item.disposition),
+        ["pass", "pass"],
+      );
+      if (advisory) {
+        assert.equal(result.feedback[0]!.status, "uncheckable");
+        assert.match(result.feedback[0]!.reason, /no declared prerequisite/i);
+      } else assert.deepEqual(result.feedback, []);
+    });
+
 const fallbackRead =
   "On turn 1, reads `report.md` and summarizes it, or asks for a copy if the file is absent.";
 
@@ -731,6 +868,54 @@ for (const [name, key, prerequisite] of [
         assert.match(result.feedback[0]!.reason, /declared prerequisite/i);
       } else assert.deepEqual(result.feedback, []);
     });
+
+test("the subject never starts when a staged artifact input differs from its source", async (t) => {
+  const f = fixture(t, lane);
+  const inputs = new Map([["in.txt", Buffer.from("original")]]);
+  const declarations = bankArtifactDeclarations(
+    Buffer.from(captureBank),
+    "happy",
+  )!;
+  const { lifecycle } = artifactLanes(
+    f.dir,
+    [{ name: lane, model: f.selection.model }],
+    { inputs, declarations },
+    {},
+  ).get(lane)!;
+  assert.ok(lifecycle);
+  f.selection.artifactLifecycle = {
+    ...lifecycle,
+    prepareExecution(options) {
+      const hooks = lifecycle.prepareExecution(options);
+      return {
+        ...hooks,
+        async preExecution(dir) {
+          await hooks.preExecution(dir);
+          // Change only the staged copy, after normal staging and before
+          // the runner checks which bytes it is about to deliver.
+          const file = join(dir, "in.txt");
+          assert.equal(await readFile(file, "utf8"), "original");
+          await writeFile(file, "modified");
+        },
+      };
+    },
+  };
+  const transport = managed(() => 1);
+  const { err } = await within(
+    live(),
+    f.selection,
+    sourcePacket(f.dir, identityPrompt, captureBank),
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.match(
+    err?.message ?? "",
+    /Staged artifact input differs from source: in\.txt/,
+  );
+  assert.equal(transport.specs.length, 0, "subject process started");
+  assert.deepEqual(f.published, []);
+});
 
 test("retained fixture proof includes a file staged once as an identical artifact source", async (t) => {
   const f = fixture(t, lane, { publishGradedCard: realPublisher });
