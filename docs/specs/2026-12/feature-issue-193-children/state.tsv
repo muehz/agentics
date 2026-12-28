@@ -166,3 +166,8 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:15:04Z	-	execute	review	wave-5	ok	Cross-criterion PR roles and dependency propagation cleared	kind=integration dispatched=2026-12-28T01:14:04Z round=2 blocked=0	execute verify task-5 integration fix
 2026-12-28T01:15:05Z	-	execute	verify	task-5	ok	Continued reviewer cleared PR role fix after 172 focused tests	commit=8302510e676f44b784d39bb369f1b4fb4f58d997 patch-id=aed99d54bb76c04de815d6b0435ac75a73c5fb98 slice=S1	execute verify group-wave-5
 2026-12-28T01:15:05Z	-	execute	verify	group-wave-5	ok	All S1 groups cleared with no waivers, starter correctly shows incomplete evidence	commit=8302510e676f44b784d39bb369f1b4fb4f58d997 slice=S1	gate branch draft PR
+2026-12-28T01:23:25Z	-	gate	escape	task-2	failed	Spec: optional case kind allows duplicate semantic joins to verify	found-by=gate severity=important review=quality word=Important	gate branch draft PR
+2026-12-28T01:23:25Z	-	gate	escape	task-2	failed	Standards: receipt and prerequisite fixtures do not isolate the semantic guards	found-by=gate severity=important review=quality word=Important	gate branch draft PR
+2026-12-28T01:23:26Z	-	gate	escape	task-1	failed	Standards: mixed campaign control counts lack invalid assertion coverage	found-by=gate severity=important review=quality word=Important	gate branch draft PR
+2026-12-28T01:23:47Z	-	gate	branch	feat/issue-193-children-s1	pending	User selected fixes for all three findings, snapshot validation in progress	slice=S1	gate recheck after fixes
+2026-12-28T01:23:47Z	-	gate	pause	feat/issue-193-children-s1	pending	Return to execute for duplicate joins and two coverage gaps	none	gate recheck after fixes
