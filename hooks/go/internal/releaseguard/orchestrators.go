@@ -63,7 +63,7 @@ func matchOrchestrator(inv shellwords.Invocation, executable string) (deployShap
 	if !mutating || (inv.Complete && standaloneOrchestratorHelp(parts[1:])) {
 		return deployShape{}, false, nil
 	}
-	return deployShape{executable + "_deploy", executable, verb}, true, nil
+	return deployShape{executable + "_deploy", executable, deployOperation{verb}}, true, nil
 }
 
 func standaloneOrchestratorHelp(words []shellwords.Word) bool {

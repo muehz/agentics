@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,6 +20,112 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
+
+func TestDeployOperationAssignments(t *testing.T) {
+	// Overlay one extra file on the real package so the private fields are
+	// checked without copying their declarations or changing the checkout.
+	dir := t.TempDir()
+	source := filepath.Join(dir, "deploy_fixture.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"deploy_fixture.go": source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(assignments string) (string, error) {
+		t.Helper()
+		fixture := `package releaseguard
+import "github.com/muehz/agentics/hooks/go/internal/shellwords"
+var deletion, _, _ = matchKubectl(shellwords.Invocation{Words: []shellwords.Word{
+    {Text: "kubectl", Literal: true}, {Text: "delete", Literal: true},
+}, Complete: true})
+` + assignments
+		if err := os.WriteFile(source, []byte(fixture), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build(`var _ = deployShape{executable: deletion.executable, operation: deletion.operation}`); err != nil {
+		t.Fatalf("valid deploy assignment: %v\n%s", err, out)
+	}
+	out, err := build(`var _ = deployShape{executable: deletion.operation, operation: deletion.executable}
+var _ = deployShape{operation: "kubectl"}`)
+	if err == nil {
+		t.Fatal("compiler accepted swapped delete operation and executable and a raw operation literal")
+	}
+	for _, diagnostic := range []string{
+		"cannot use deletion.operation (variable of struct type deployOperation) as string value in struct literal",
+		"cannot use deletion.executable (variable of type string) as deployOperation value in struct literal",
+		`cannot use "kubectl" (untyped string constant) as deployOperation value in struct literal`,
+	} {
+		if !strings.Contains(out, diagnostic) {
+			t.Fatalf("missing type error %q:\n%s", diagnostic, out)
+		}
+	}
+}
+
+func TestInvalidDeployOperationKeepsGate(t *testing.T) {
+	// Simulate a matcher returning a malformed hit, after its normal parsing.
+	for _, tc := range []struct {
+		name string
+		op   deployOperation
+	}{
+		{"zero", deployOperation{}},
+		{"executable", deployOperation{"kubectl"}},
+		{"unknown", deployOperation{"unknown"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			match := deployMatchers["kubectl"]
+			t.Cleanup(func() { deployMatchers["kubectl"] = match })
+			deployMatchers["kubectl"] = func(inv shellwords.Invocation, executable string) (deployShape, bool, error) {
+				shape, ok, err := match(inv, executable)
+				shape.operation = tc.op
+				return shape, ok, err
+			}
+			stub := settingstest.Policy(settings.RequireDeployRecord)
+			kind, message := bashCommandFrom(t, stub.Source(), "kubectl delete deployment api")
+			if kind != "deny" || !strings.Contains(message, "(invalid deployment operation)") || stub.Calls() != 0 {
+				t.Fatalf("invalid operation produced %s %q with %d settings calls", kind, message, stub.Calls())
+			}
+		})
+	}
+}
+
+func TestDeployAuditKeepsFirstOperationWhenLaterInvocationKeepsGate(t *testing.T) {
+	record := writeRecord(t, "# Change Record: deploy\n", time.Minute)
+	for _, tc := range []struct{ command, executable, operation string }{
+		{"kubectl set image deployment/api api=v2 && helm uninstall api", "kubectl", "set image"},
+		{"kubectl set env deployment/api K=V; helmfile delete", "kubectl", "set env"},
+		{"kubectl rollout restart deployment/api; terraform destroy", "kubectl", "rollout restart"},
+		{"kubectl rollout undo deployment/api; aws cloudformation delete-stack", "kubectl", "rollout undo"},
+		{"vercel --prod && doas -- true", "vercel", "deploy production"},
+		{"kubectl DELETE deployment api; helm upgrade api chart", "kubectl", "delete"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("RELEASE_GUARD_LOG_DIR", dir)
+			stub := settingstest.Policy(settings.RequireDeployRecord)
+			payload := buildEvent(t, "Bash", map[string]any{"command": tc.command})
+			if kind, msg := runWithRecordFrom(t, stub.Source(), payload, record); kind != "pass" || stub.Calls() != 0 {
+				t.Fatalf("expected fixed gate with record, got %s %q with %d settings calls", kind, msg, stub.Calls())
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "guard.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got deployRecord
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Event != "deploy_authorized" || got.Executable != tc.executable || got.Operation != tc.operation {
+				t.Fatalf("audit = %q %q %q, want deploy_authorized %q %q", got.Event, got.Executable, got.Operation, tc.executable, tc.operation)
+			}
+		})
+	}
+}
 
 func TestBashInspectionPrecision(t *testing.T) {
 	for _, command := range []string{"bash --version", "bash --help", "bash -n script.sh", "bash -n -- '.env'"} {

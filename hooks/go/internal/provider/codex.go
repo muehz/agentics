@@ -142,9 +142,16 @@ func codexNormalize(providerEvent string, payload map[string]any) (contract.Even
 // apply_patch
 // ---------------------------------------------------------------------------
 
+type codexPatchOperation uint8
+
+const (
+	codexPatchAdd codexPatchOperation = iota + 1
+	codexPatchUpdate
+)
+
 type codexPatchWriteState struct {
 	path               string
-	kind               string
+	kind               codexPatchOperation
 	hasHunk            bool
 	hasBody            bool
 	currentHunkHasBody bool
@@ -178,7 +185,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 			return false
 		}
 		state := states[active]
-		return state.kind == "update" && state.hasHunk && !state.currentHunkHasBody
+		return state.kind == codexPatchUpdate && state.hasHunk && !state.currentHunkHasBody
 	}
 	validPath := func(value string) bool { return value != "" && !strings.Contains(value, "\x00") }
 
@@ -202,7 +209,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 			if !validPath(filePath) {
 				return nil, false
 			}
-			states = append(states, &codexPatchWriteState{path: filePath, kind: "add"})
+			states = append(states, &codexPatchWriteState{path: filePath, kind: codexPatchAdd})
 			hasOperation = true
 			active, movable = len(states)-1, -1
 
@@ -214,7 +221,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 			if !validPath(filePath) {
 				return nil, false
 			}
-			states = append(states, &codexPatchWriteState{path: filePath, kind: "update"})
+			states = append(states, &codexPatchWriteState{path: filePath, kind: codexPatchUpdate})
 			hasOperation = true
 			active, movable = len(states)-1, len(states)-1
 
@@ -235,7 +242,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 			movable = -1
 
 		case line == "@@" || strings.HasPrefix(line, "@@ "):
-			if active < 0 || states[active].kind != "update" || emptyUpdateHunk() {
+			if active < 0 || states[active].kind != codexPatchUpdate || emptyUpdateHunk() {
 				return nil, false
 			}
 			states[active].hasHunk = true
@@ -243,7 +250,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 			movable = -1
 
 		case line == "*** End of File":
-			if active < 0 || states[active].kind != "update" || emptyUpdateHunk() {
+			if active < 0 || states[active].kind != codexPatchUpdate || emptyUpdateHunk() {
 				return nil, false
 			}
 			active, movable = -1, -1
@@ -257,7 +264,7 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 				return nil, false
 			}
 			state := states[active]
-			if state.kind == "add" {
+			if state.kind == codexPatchAdd {
 				if !strings.HasPrefix(line, "+") {
 					return nil, false
 				}
@@ -284,9 +291,20 @@ func parsePatchWrites(command string) ([]toolcall.FileWrite, bool) {
 		return nil, false
 	}
 
+	return collectPatchWrites(states)
+}
+
+func collectPatchWrites(states []*codexPatchWriteState) ([]toolcall.FileWrite, bool) {
 	writes := make([]toolcall.FileWrite, 0, len(states))
 	for _, state := range states {
-		if state.kind == "update" && !(state.moved || (state.hasHunk && state.hasBody)) {
+		switch state.kind {
+		case codexPatchAdd:
+			// An add may have no content.
+		case codexPatchUpdate:
+			if !state.moved && !(state.hasHunk && state.hasBody) {
+				return nil, false
+			}
+		default:
 			return nil, false
 		}
 		if len(state.added) == 0 {
