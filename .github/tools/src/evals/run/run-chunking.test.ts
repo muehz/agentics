@@ -1843,6 +1843,176 @@ test("a subject is sent the case's request and can read only the skill, while th
   assert.equal(f.published.length, 1);
 });
 
+// Give each case its own provider-assigned identity. A resume may omit the
+// event, or report more than one identity before the turn completes.
+function codexTurn(reply: string, ids: string[]) {
+  const [start, ...rest] = encodeVendorOutput("codex", reply, [])
+    .toString()
+    .split("\n");
+  assert.deepEqual(JSON.parse(start!), {
+    type: "thread.started",
+    thread_id: "thread-0",
+  });
+  return [
+    ...ids.map((thread_id) =>
+      JSON.stringify({ type: "thread.started", thread_id }),
+    ),
+    ...rest,
+  ].join("\n");
+}
+
+async function runIsolatedCases(t: test.TestContext, conflict?: 2 | 3) {
+  const f = lane(t, "codex", {
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const cases = [
+    {
+      id: "thread-amber",
+      turns: ["Inspect the report.", "Use JSON.", "Send the summary."],
+    },
+    { id: "thread-cobalt", turns: ["Check the invoice.", "Round to cents."] },
+    { id: "thread-slate", turns: ["List missing receipts."] },
+  ];
+  const declared = [
+    "%% scenario happy",
+    ...cases.flatMap(({ turns }, i) => [
+      "%% case",
+      `### Private heading ${i + 1}`,
+      ...turns.flatMap((turn) => ["%% turn", turn]),
+    ]),
+  ].join("\n");
+  const packet = sourcePacket(f.dir, largePrompt(3), largeBank(3), declared);
+  const calls: string[] = [];
+  const directories: string[] = [];
+  const messages: string[] = [];
+  let graded = 0;
+  const transport = managed((req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const n = graded + 1;
+    const { id, turns } = cases[graded]!;
+    if (req.conversation !== undefined) {
+      const turn = messages.push(prompt);
+      calls.push(`s${n} turn ${turn}`);
+      const resume = spec.args.indexOf("resume");
+      if (turn === 1) {
+        assert.equal(resume, -1);
+        assert.equal(spec.args.includes("--ephemeral"), turns.length === 1);
+        assert.ok(!directories.includes(spec.cwd));
+        directories.push(spec.cwd);
+        assert.equal(prompt.split("\n\n---\n\n").at(-1), turns[0]);
+      } else {
+        assert.ok(resume >= 0);
+        assert.equal(spec.args[resume + 1], id);
+        assert.equal(spec.cwd, directories[graded]);
+        assert.equal(prompt, turns[turn - 1]);
+      }
+      assert.doesNotMatch(
+        prompt,
+        /\bhappy\b|Category lead|Global bank preamble|Sub \d|Private heading|\bs\d+\b|S\d-A|Run task|Assertions:|Verifies sub-scenario|Reply-/,
+      );
+      assert.doesNotMatch(
+        prompt,
+        /Scenario heading:|Sub-scenario ids:|Exercise every listed|independent read-only grader|Rubric:|_eval|routing_accuracy|Report this exact configuration/,
+      );
+      assert.deepEqual(readdirSync(spec.cwd, { recursive: true }).sort(), [
+        "skills",
+        join("skills", "review"),
+        join("skills", "review", "SKILL.md"),
+      ]);
+      for (const request of cases.flatMap((item) => item.turns))
+        assert.equal(
+          prompt.includes(request),
+          request === turns[turn - 1],
+          request,
+        );
+      let ids = turn === 2 && n === 1 ? [] : [id];
+      if (n === 1 && turn === conflict)
+        ids = turn === 2 ? [cases[1]!.id] : [id, cases[1]!.id];
+      writeSync(req.stdout.fd, codexTurn(`Reply-${n}-${turn}`, ids));
+      return;
+    }
+
+    calls.push(`s${n} grader`);
+    assert.match(prompt, /^You are an independent read-only grader/);
+    assert.equal(messages.length, turns.length);
+    checkCaseMessages(spec.cwd, [{ case: `s${n}`, messages }]);
+    const bank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+    assert.deepEqual(bank.match(/^### .*$/gm), [`### Sub ${n}`]);
+    assert.deepEqual(bank.match(/S\d-A/g), [`S${n}-A`]);
+    assert.equal(
+      readFileSync(join(spec.cwd, "_eval", "subject-response.txt"), "utf8"),
+      `=== CASE s${n} ===\n` +
+        turns
+          .map(
+            (_, i) =>
+              (turns.length === 1 ? "" : `=== TURN ${i + 1} ===\n`) +
+              `Reply-${n}-${i + 1}`,
+          )
+          .join("\n\n"),
+    );
+    const grade = cardBody("codex", {
+      assertions: [
+        {
+          id: `S${n}-A`,
+          text: `Verifies sub-scenario ${n}.`,
+          passed: true,
+          evidence: "ok",
+        },
+      ],
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput("codex", grade, spec.args));
+    messages.length = 0;
+    graded++;
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  return { err: result.err, calls, scorecard: f.selection.scorecard! };
+}
+
+test("independent cases start fresh, resume only their own thread and grade each complete conversation alone", async (t) => {
+  const { err, calls, scorecard } = await runIsolatedCases(t);
+  assert.equal(err, null, err?.message ?? "");
+  assert.deepEqual(calls, [
+    "s1 turn 1",
+    "s1 turn 2",
+    "s1 turn 3",
+    "s1 grader",
+    "s2 turn 1",
+    "s2 turn 2",
+    "s2 grader",
+    "s3 turn 1",
+    "s3 grader",
+  ]);
+  const card = JSON.parse(readFileSync(scorecard, "utf8")) as Scorecard;
+  assert.deepEqual(
+    card.assertions.map(({ id }) => id),
+    ["S1-A", "S2-A", "S3-A"],
+  );
+});
+
+for (const turn of [2, 3] as const)
+  test(`negative: a conflicting thread on resumed turn ${turn} stops the lane before grading or publication`, async (t) => {
+    const { err, calls, scorecard } = await runIsolatedCases(t, turn);
+    assert.match(
+      err?.message ?? "",
+      /session id mismatch/i,
+      `${calls.join(", ")}; canonical scorecard exists: ${existsSync(scorecard)}`,
+    );
+    assert.equal(kindOf(err), FailureKind.Transport);
+    assert.deepEqual(
+      calls,
+      ["s1 turn 1", "s1 turn 2", "s1 turn 3"].slice(0, turn),
+    );
+    assert.equal(existsSync(scorecard), false);
+  });
+
 test("later turns are sent alone into the session the first turn started, and the grader gets the whole transcript", async (t) => {
   const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
   const multiTurnBank = [

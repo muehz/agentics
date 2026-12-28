@@ -54,6 +54,32 @@ test("Codex and Antigravity resume the id their first turn reported", () => {
   );
 });
 
+for (const lane of ["codex", "agy"] as const) {
+  const resumed = { kind: "resume", id: "original" } as const;
+  const identity = (id: string) =>
+    lane === "codex"
+      ? { type: "thread.started", thread_id: id }
+      : { event: "init", conversation_id: id };
+
+  test(`${lane} keeps the requested session when a resume omits or repeats its identity`, () => {
+    for (const stdout of [
+      none,
+      events(identity("original"), identity("original")),
+    ])
+      assert.deepEqual(continueConversation(lane, resumed, stdout), resumed);
+  });
+
+  test(`negative: ${lane} rejects a conflicting resume identity even after a matching event`, () => {
+    const stdout = events(identity("original"), identity("other"));
+    assert.throws(
+      () => continueConversation(lane, resumed, stdout),
+      (error: unknown) =>
+        error instanceof ProviderTransportError &&
+        /session id mismatch/i.test(error.message),
+    );
+  });
+}
+
 test("negative: output that names no usable session id cannot be resumed", () => {
   for (const stdout of [
     none,
