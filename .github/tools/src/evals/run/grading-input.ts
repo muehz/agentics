@@ -99,6 +99,15 @@ async function readGuidanceTree(
   }
 }
 
+/** Reads the guidance available to the subject from a packet root. */
+export async function readPacketGuidance(
+  root: Root,
+): Promise<Map<string, Buffer>> {
+  const guidance = new Map<string, Buffer>();
+  await readGuidanceTree(root, "skills", guidance, { total: 0 });
+  return guidance;
+}
+
 async function readInputs(dir: string) {
   const root = await openRoot(dir);
   const read = (name: string) =>
@@ -115,8 +124,7 @@ async function readInputs(dir: string) {
     } catch (cause) {
       if (!isNotExist(cause)) throw cause;
     }
-    const guidance = new Map<string, Buffer>();
-    await readGuidanceTree(root, "skills", guidance, { total: 0 });
+    const guidance = await readPacketGuidance(root);
     return { prompt, bank, rubric, subjectInput, guidance };
   } finally {
     await root.close();

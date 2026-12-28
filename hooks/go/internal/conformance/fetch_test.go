@@ -983,6 +983,33 @@ func TestDispatcherAntigravityUnixNonZeroChildFailsClosedJSON(t *testing.T) {
 			}
 		})
 	}
+	// Verify in-memory capture preserves exact trailing newlines (0, 1, or many)
+	// and empty stdout without touching TMPDIR or invoking mktemp/cat/rm.
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"empty", "#!/bin/sh\nexit 0\n", ""},
+		{"no-newline", "#!/bin/sh\nprintf '{\"decision\":\"allow\"}'\n", `{"decision":"allow"}`},
+		{"multi-newline", "#!/bin/sh\nprintf '{\"decision\":\"allow\"}\\n\\n'\n", "{\"decision\":\"allow\"}\n\n"},
+	} {
+		t.Run("preserve-"+tc.name, func(t *testing.T) {
+			f := newFetchFixture(t)
+			recordManifest(t, f.hooksDir, f.name, []byte(tc.body))
+			if err := os.WriteFile(filepath.Join(f.hooksDir, "bin", f.name), []byte(tc.body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			badTmp := filepath.Join(t.TempDir(), "not-a-dir")
+			if err := os.WriteFile(badTmp, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			exit, stdout, stderr := f.dispatch(t, []string{"AGX_NO_FETCH=1", "AGX_DEBUG=", "TMPDIR=" + badTmp}, "antigravity", "pre-tool")
+			if exit != 0 || stdout != tc.want || stderr != "" {
+				t.Fatalf("preserve-%s: exit=%d stdout=%q want=%q stderr=%q", tc.name, exit, stdout, tc.want, stderr)
+			}
+		})
+	}
 }
 
 func TestDispatcherFailsClosedWhenReleaseIsAbsent(t *testing.T) {

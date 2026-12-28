@@ -102,16 +102,16 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 		}
 	})
 
-	t.Run("helpConflictScan", func(t *testing.T) {
-		if !helpConflictScan(literalWords("--server-side", "--dry-run=client", "-f", "prod.yaml", "--help", "--help=false"), true, kubectlApplyNL) {
-			t.Fatal("valid ArityFlag short-circuited helpConflictScan")
+	t.Run("helpConflictFromScan", func(t *testing.T) {
+		if !helpConflictFromScan(kubectlApplyNL.Scan(literalWords("--server-side", "--dry-run=client", "-f", "prod.yaml", "--help", "--help=false")), true) {
+			t.Fatal("valid ArityFlag short-circuited helpConflictFromScan")
 		}
-		if helpConflictScan(literalWords("--dry-run=client", "-f", "prod.yaml", "--", "--help", "--help=false"), true, kubectlApplyNL) {
-			t.Fatal("helpConflictScan read past --")
+		if helpConflictFromScan(kubectlApplyNL.Scan(literalWords("--dry-run=client", "-f", "prod.yaml", "--", "--help", "--help=false")), true) {
+			t.Fatal("helpConflictFromScan read past --")
 		}
 	})
 
-	t.Run("exactValueScan", func(t *testing.T) {
+	t.Run("exactValueFromScan", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			spec argv.Spec
@@ -138,14 +138,14 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			{"helm uppercase rejected", helmUpgradeNL, literalWords("--dry-run=CLIENT"), false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				if got := exactValueScan(tc.args, "--dry-run", "client", tc.spec); got != tc.want {
-					t.Fatalf("exactValueScan = %v, want %v", got, tc.want)
+				if got := exactValueFromScan(tc.spec.Scan(tc.args), "--dry-run", "client"); got != tc.want {
+					t.Fatalf("exactValueFromScan = %v, want %v", got, tc.want)
 				}
 			})
 		}
 	})
 
-	t.Run("exactBoolScan", func(t *testing.T) {
+	t.Run("exactBoolFromScan", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			args []shellwords.Word
@@ -162,8 +162,8 @@ func TestSharedGrammarExemptionHelpers(t *testing.T) {
 			{"unknown after end ignored", literalWords("--hide-secret", "--", "--mystery"), true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				if got := exactBoolScan(tc.args, "--hide-secret", true, helmUpgradeNL); got != tc.want {
-					t.Fatalf("exactBoolScan = %v, want %v", got, tc.want)
+				if got := exactBoolFromScan(helmUpgradeNL.Scan(tc.args), "--hide-secret", true); got != tc.want {
+					t.Fatalf("exactBoolFromScan = %v, want %v", got, tc.want)
 				}
 			})
 		}

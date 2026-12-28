@@ -1,6 +1,6 @@
 /**
- * The warning a run prints before it calls any provider when a scenario asks
- * its subject to read a file the case does not supply.
+ * Pre-launch diagnostics for files a scenario asks its subject to read
+ * but does not supply.
  */
 import {
   subjectInputPacketPath,
@@ -18,14 +18,16 @@ import { maxRawOutputBytes } from "../provider/redaction.ts";
 import { parsePromptRoles } from "../reader/coverage.ts";
 import { openRoot } from "../storage/root.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
+import { readPacketGuidance } from "./grading-input.ts";
 
 /**
  * Returns one line per file the packet at `packetDir` asks its subject to read
- * and does not supply. A packet that cannot be read gets no lines: the run
- * that stages it reports the reason.
+ * and does not supply. Only a cycle stages the declared artifact sources.
+ * The run that stages an unreadable packet reports the reason.
  */
 export async function unsuppliedReadWarnings(
   packetDir: string,
+  mode: "cycle" | "standalone" = "cycle",
 ): Promise<string[]> {
   try {
     const root = await openRoot(packetDir);
@@ -47,14 +49,18 @@ export async function unsuppliedReadWarnings(
       } catch (cause) {
         if (!isNotExist(cause)) throw cause;
       }
-      const staged = new Set(
-        bankArtifactDeclarations(bank, scenario)?.map((d) => d.source),
-      );
+      const staged =
+        mode === "cycle"
+          ? new Set(
+              bankArtifactDeclarations(bank, scenario)?.map((d) => d.source),
+            )
+          : undefined;
       return unsuppliedReads(
         decodeByteString(bank),
         scenario,
         input,
         staged,
+        mode === "standalone" ? await readPacketGuidance(root) : undefined,
       ).map((finding) => describeUnsuppliedRead(scenario, finding));
     } finally {
       await root.close();
