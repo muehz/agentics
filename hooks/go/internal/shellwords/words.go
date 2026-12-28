@@ -244,7 +244,99 @@ type lexScratch struct {
 	rawBuf  []byte
 }
 
+// parserPass counts submitted bytes independently of loop iterations or
+// bytes consumed by a search. An early match may leave most input unread.
+type parserPass struct{ calls, bytes, visits int64 }
+
+func (pass *parserPass) submit(n int) {
+	pass.calls++
+	pass.bytes += int64(n)
+}
+
+// parserWork records a POSIX parse. Tokens include redirection targets.
+// Nested visits include recursive commands and in-place group and
+// substitution frames. Body walks count bytes through the closing line.
+// Scanner counts cover submissions of script text by this parse. The
+// scanner measures its own internal traversals separately.
+// A fork copies the counters by value. Only adoption publishes its work,
+// so an abandoned goroutine cannot change a completed measurement.
+type parserWork struct {
+	splits, lexes, rescans, searches                                   parserPass
+	prescans, extents, bodies, blanks, comments, parameters, locations parserPass
+	commands, commandBytes, tokens, nested                             int64
+	scannerCalls, scannerBytes                                         int64
+}
+
+// Search visits count the prefix through the first match or the whole
+// range on a miss, independent of the library's search implementation.
+func (pass *parserPass) search(size, index, width int) {
+	pass.submit(size)
+	if index >= 0 {
+		size = index + width
+	}
+	pass.visits += int64(size)
+}
+
+func (work *parserWork) indexByte(text string, c byte) int {
+	index := strings.IndexByte(text, c)
+	if work != nil {
+		work.searches.search(len(text), index, 1)
+	}
+	return index
+}
+
+func (work *parserWork) cutByte(text string, c byte) (string, string, bool) {
+	if i := work.indexByte(text, c); i >= 0 {
+		return text[:i], text[i+1:], true
+	}
+	return text, "", false
+}
+
+func (work *parserWork) lastIndexByte(text string, c byte) int {
+	index := strings.LastIndexByte(text, c)
+	if work != nil {
+		work.searches.submit(len(text))
+		// Visit the suffix through the match, or the full range on a miss.
+		work.searches.visits += int64(len(text) - max(index, 0))
+	}
+	return index
+}
+
+// containsAny searches for single-byte ASCII delimiters.
+func (work *parserWork) containsAny(text, delimiters string) bool {
+	index := strings.IndexAny(text, delimiters)
+	if work != nil {
+		work.searches.search(len(text), index, 1)
+	}
+	return index >= 0
+}
+
+func (work *parserWork) contains(text, needle string) bool {
+	index := strings.Index(text, needle)
+	if work != nil {
+		work.searches.search(len(text), index, len(needle))
+	}
+	return index >= 0
+}
+
+func (work *parserWork) count(text, sep string) int {
+	if work != nil {
+		work.searches.submit(len(text))
+		work.searches.visits += int64(len(text))
+	}
+	return strings.Count(text, sep)
+}
+
+func (p *parser) observer() *parserWork {
+	if !p.observing {
+		return nil
+	}
+	return &p.work
+}
+
 type parser struct {
+	observing         bool
+	work              parserWork
 	ctx               context.Context
 	dialect           Dialect
 	result            Result
@@ -427,6 +519,11 @@ func ParseContext(ctx context.Context, command string, dialect Dialect) Result {
 // call; a script call that would run past it is refused as script-budget.
 func ParseScripts(ctx context.Context, command string, dialect Dialect, opts ScriptOptions) Result {
 	p := newParser(ctx, dialect, opts)
+	return p.parse(command)
+}
+
+func (p *parser) parse(command string) Result {
+	ctx, dialect, opts := p.ctx, p.dialect, p.script.opts
 	p.parseCommand(command, dialect, nil, true, Start, -1, 0)
 	if opts.Reader != nil {
 		p.markTypedOpacity(command)
@@ -465,6 +562,14 @@ func (p *parser) parseCommandStripped(command string, dialect Dialect, wrappers 
 }
 
 func (p *parser) parseCommandCore(command string, preStripped bool, dialect Dialect, wrappers []Word, complete bool, inherited Separator, parent int, depth int) {
+	work := p.observer()
+	if work != nil {
+		work.commands++
+		work.commandBytes += int64(len(command))
+		if depth > 0 {
+			work.nested++
+		}
+	}
 	if dialect == PowerShell && p.script.opts.Reader != nil {
 		mode := psModeTyped
 		if len(p.script.chain) > 0 {
@@ -479,14 +584,14 @@ func (p *parser) parseCommandCore(command string, preStripped bool, dialect Dial
 		p.typedStateText = true
 	}
 	if dialect == POSIX && !preStripped {
-		command = stripHeredocBodies(command)
+		command = work.stripHeredocBodies(command)
 	}
 	typed := p.script.opts.Reader != nil && len(p.script.chain) == 0
-	segments := splitCommandSegments(p.ctx, command, dialect, &p.nextPipelineEdge, typed && dialect == POSIX)
+	segments := work.splitCommandSegments(p.ctx, command, dialect, &p.nextPipelineEdge, typed && dialect == POSIX)
 	list := len(p.lists)
 	cl := commandList{
 		depth:           len(wrappers),
-		grouped:         strings.ContainsAny(command, "(){}`"),
+		grouped:         work.containsAny(command, "(){}`"),
 		compoundChecked: p.script.opts.Reader == nil,
 		segments:        make([]segmentMark, 0, len(segments)),
 	}
@@ -594,18 +699,19 @@ func (p *parser) parseSegment(raw string, dialect Dialect, wrappers []Word, comp
 
 func (p *parser) parseRawSegmentWith(raw string, unterminated bool, dialect Dialect, wrappers []Word, wrapperIDs []int, resets []EnvironmentReset, complete bool, before Separator, parent int, depth int, pipelineInput, pipelineOutput bool, pipelineInputEdge, pipelineOutputEdge int, slab *[]Word, scratch *lexScratch) {
 	readerPOSIX := dialect == POSIX && p.script.opts.Reader != nil
-	lexed := lexSegmentInto(raw, dialect, readerPOSIX, slab, scratch)
+	work := p.observer()
+	lexed := work.lexSegmentInto(raw, dialect, readerPOSIX, slab, scratch)
 	ownRedirectsKnown := !lexed.usedParamWord
 	ownRedirectsComplete := !lexed.refusal.Refused()
 	if unterminated && lexed.refusal == (Refusal{}) {
 		lexed.refusal = formRefusal(formUnterminated)
 	}
 	typedPOSIX := readerPOSIX && len(p.script.chain) == 0
-	words, assignments := stripPrefixes(lexed.words, typedPOSIX)
+	words, assignments := work.stripPrefixes(lexed.words, typedPOSIX)
 	if typedPOSIX {
 		for _, assignment := range assignments {
-			head, _, _ := strings.Cut(assignment.Raw, "=")
-			if strings.Contains(head, "[$") {
+			head, _, _ := work.cutByte(assignment.Raw, '=')
+			if work.contains(head, "[$") {
 				// A Bash array subscript can evaluate the index variable as arithmetic.
 				p.typedStateText = true
 			}
@@ -613,9 +719,9 @@ func (p *parser) parseRawSegmentWith(raw string, unterminated bool, dialect Dial
 	}
 	if n := len(p.lists); n > 0 && len(p.lists[n-1].segments) > 0 {
 		for _, w := range lexed.words[:len(lexed.words)-len(words)] {
-			assignment := IsAssignment(w.Text)
+			assignment := work.isAssignment(w.Text)
 			if typedPOSIX {
-				_, assignment = typedPOSIXAssignment(w)
+				_, assignment = work.typedPOSIXAssignment(w)
 			}
 			if !assignment && !isOpenerKeyword(w, dialect) {
 				p.lists[n-1].segments[len(p.lists[n-1].segments)-1].foreignPrefix = true
@@ -797,7 +903,7 @@ func (p *parser) dispatchInvocation(base Invocation, meta psInvocationMeta, dept
 		} else if len(words) == 4 && words[1].Literal && words[1].Text == "-n" && words[2].Literal && words[2].Text == "--" && words[3].Literal && words[3].Text != "" && words[3].Text != "-" {
 			base.Inspection, base.SyntaxOperand = BashSyntaxRead, &words[3]
 		}
-		if base.Inspection != NoInspection && bashInspectionSource(p.ctx, raw) {
+		if base.Inspection != NoInspection && p.observer().bashInspectionSource(p.ctx, raw) {
 			p.result.Invocations = append(p.result.Invocations, base)
 			return
 		}
@@ -1113,9 +1219,19 @@ func bashMetadataOnly(words []Word) bool {
 // bashInspectionSource excludes active pathname/brace/tilde expansion while
 // preserving quoted file names. Polling spans whitespace as well as operands.
 func bashInspectionSource(ctx context.Context, raw string) bool {
+	return (*parserWork)(nil).bashInspectionSource(ctx, raw)
+}
+
+func (work *parserWork) bashInspectionSource(ctx context.Context, raw string) bool {
+	if work != nil {
+		work.rescans.submit(len(raw))
+	}
 	var quote byte
 	nextCheck := 0
 	for i := 0; i < len(raw); i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		if i >= nextCheck {
 			if ctx.Err() != nil {
 				return false
@@ -1146,6 +1262,10 @@ func bashInspectionSource(ctx context.Context, raw string) bool {
 }
 
 func stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
+	return (*parserWork)(nil).stripPrefixes(words, typedPOSIX)
+}
+
+func (work *parserWork) stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
 	i := 0
 	var assignments []Word
 	// When all stripped prefixes are unmodified assignments at the start of words
@@ -1154,9 +1274,9 @@ func stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
 	contiguous := true
 	for i < len(words) {
 		word := words[i]
-		assignment := IsAssignment(word.Text)
+		assignment := work.isAssignment(word.Text)
 		if typedPOSIX {
-			word, assignment = typedPOSIXAssignment(word)
+			word, assignment = work.typedPOSIXAssignment(word)
 		}
 		if assignment {
 			if contiguous && word == words[i] {
@@ -1194,22 +1314,22 @@ func stripPrefixes(words []Word, typedPOSIX bool) ([]Word, []Word) {
 	return words[i:], assignments
 }
 
-func typedPOSIXAssignment(word Word) (Word, bool) {
-	left, value, ok := strings.Cut(word.Text, "=")
-	rawLeft, _, rawOK := strings.Cut(word.Raw, "=")
+func (work *parserWork) typedPOSIXAssignment(word Word) (Word, bool) {
+	left, value, ok := work.cutByte(word.Text, '=')
+	rawLeft, _, rawOK := work.cutByte(word.Raw, '=')
 	if !ok || !rawOK || rawLeft != left {
 		return word, false
 	}
 	left = strings.TrimSuffix(left, "+")
 	name := left
-	if stem, subscript, indexed := strings.Cut(left, "["); indexed {
+	if stem, subscript, indexed := work.cutByte(left, '['); indexed {
 		index, closed := strings.CutSuffix(subscript, "]")
-		if !closed || index == "" || !allDigits(index) && (!strings.HasPrefix(index, "$") || !IsAssignment(strings.TrimPrefix(index, "$")+"=")) {
+		if !closed || index == "" || !allDigits(index) && (!strings.HasPrefix(index, "$") || !work.isAssignment(strings.TrimPrefix(index, "$")+"=")) {
 			return word, false
 		}
 		name = stem
 	}
-	if !IsAssignment(name + "=") {
+	if !work.isAssignment(name + "=") {
 		return word, false
 	}
 	word.Text = name + "=" + value
@@ -1317,11 +1437,21 @@ func ExecutableName(word string) string {
 
 // IsAssignment reports whether word is a literal NAME=value command prefix.
 func IsAssignment(word string) bool {
-	eq := strings.IndexByte(word, '=')
+	return (*parserWork)(nil).isAssignment(word)
+}
+
+func (work *parserWork) isAssignment(word string) bool {
+	eq := work.indexByte(word, '=')
 	if eq <= 0 {
 		return false
 	}
+	if work != nil {
+		work.rescans.submit(eq)
+	}
 	for i := 0; i < eq; i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		c := word[i]
 		letter := c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 		digit := c >= '0' && c <= '9'
@@ -1333,24 +1463,27 @@ func IsAssignment(word string) bool {
 }
 
 func lexSegment(segment string, dialect Dialect) lexedSegment {
-	return lexSegmentInto(segment, dialect, false, nil, nil)
+	return (*parserWork)(nil).lexSegmentInto(segment, dialect, false, nil, nil)
 }
 
 func isDoubleQuoteEscapable(c byte) bool {
 	return c == '$' || c == '`' || c == '"' || c == '\\' || c == '\n'
 }
 
-func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *[]Word, scratch *lexScratch) lexedSegment {
+func (work *parserWork) lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *[]Word, scratch *lexScratch) lexedSegment {
 	escape := byte('\\')
 	if dialect == PowerShell {
 		escape = '`'
+	}
+	if work != nil {
+		work.lexes.submit(len(segment))
 	}
 	var out lexedSegment
 	slabStart := 0
 	if slab != nil {
 		slabStart = len(*slab)
 	} else {
-		out.words = make([]Word, 0, min(strings.Count(segment, " ")+1, reserveCap))
+		out.words = make([]Word, 0, min(work.count(segment, " ")+1, reserveCap))
 	}
 	var textBuf, rawBuf []byte
 	if scratch != nil {
@@ -1442,6 +1575,9 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 		if !started {
 			return
 		}
+		if work != nil {
+			work.tokens++
+		}
 		word := Word{Text: currentText(), Raw: currentRaw(), Quoted: quoted, Literal: literal, Substituted: substituted}
 		if pendingOp != "" {
 			out.redirects = append(out.redirects, Redirection{FD: pendingFD, Operator: pendingOp, Target: word})
@@ -1459,6 +1595,9 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 		substituted = false
 	}
 	for i := 0; i < len(segment); i++ {
+		if work != nil {
+			work.lexes.visits++
+		}
 		c := segment[i]
 		if single {
 			appendRawSpan(i, i+1)
@@ -1495,14 +1634,14 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 				// of this word's own outer quote and split the word wrong.
 				if c == '$' && i+1 < len(segment) && segment[i+1] == '(' {
 					substituted = true
-					if end := heredocDollarParenEnd(segment, i); end > i {
+					if end := work.heredocDollarParenEnd(segment, i); end > i {
 						appendTextSpan(i+1, end)
 						appendRawSpan(i+1, end)
 						i = end - 1
 					}
 				} else if c == '`' {
 					substituted = true
-					if end := heredocBacktickEnd(segment, i); end > i {
+					if end := work.heredocBacktickEnd(segment, i); end > i {
 						appendTextSpan(i+1, end)
 						appendRawSpan(i+1, end)
 						i = end - 1
@@ -1556,15 +1695,15 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 			end := -1
 			if c == '$' && i+1 < len(segment) && segment[i+1] == '(' {
 				substituted = true
-				end = heredocDollarParenEnd(segment, i)
+				end = work.heredocDollarParenEnd(segment, i)
 			} else if parameterWords && c == '$' && i+1 < len(segment) && segment[i+1] == '{' {
-				end = plainParameterWordEnd(segment, i)
+				end = work.plainParameterWordEnd(segment, i)
 				if end > i {
 					out.usedParamWord = true
 				}
 			} else if c == '`' && dialect == POSIX {
 				substituted = true
-				end = heredocBacktickEnd(segment, i)
+				end = work.heredocBacktickEnd(segment, i)
 			}
 			if end > i {
 				appendTextSpan(i+1, end)
@@ -1640,10 +1779,20 @@ func lexSegmentInto(segment string, dialect Dialect, parameterWords bool, slab *
 // A plain braced parameter word can contain whitespace in its pattern or
 // alternative value. Leave complex quoting and command spans to the lexer.
 func plainParameterWordEnd(source string, start int) int {
+	return (*parserWork)(nil).plainParameterWordEnd(source, start)
+}
+
+func (work *parserWork) plainParameterWordEnd(source string, start int) int {
+	if work != nil {
+		work.rescans.submit(len(source) - start)
+	}
 	if start+2 >= len(source) || !isASCIILetter(source[start+2]) && source[start+2] != '_' {
 		return -1
 	}
 	for i := start + 2; i < len(source); i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		switch source[i] {
 		case '\'', '"', '`', '\\', '(', ')', '{':
 			return -1
@@ -1657,8 +1806,18 @@ func plainParameterWordEnd(source string, start int) int {
 // Logical operators inside a simple Bash test separate conditions, not shell
 // commands. More complex tests keep the original scanning and refusal paths.
 func plainBashConditionEnd(source string, start int) int {
+	return (*parserWork)(nil).plainBashConditionEnd(source, start)
+}
+
+func (work *parserWork) plainBashConditionEnd(source string, start int) int {
+	if work != nil {
+		work.rescans.submit(len(source) - start)
+	}
 	var quote byte
 	for i := start + 2; i < len(source); i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		c := source[i]
 		if quote == '\'' {
 			if c == quote {
@@ -1709,8 +1868,8 @@ func plainBashConditionEnd(source string, start int) int {
 	return -1
 }
 
-func bashConditionPrefix(prefix string) bool {
-	lexed := lexSegment(prefix, POSIX)
+func (work *parserWork) bashConditionPrefix(prefix string) bool {
+	lexed := work.lexSegmentInto(prefix, POSIX, false, nil, nil)
 	if lexed.refusal.Refused() || len(lexed.redirects) != 0 {
 		return false
 	}
@@ -1727,7 +1886,7 @@ func splitSegments(command string, dialect Dialect, nextPipelineEdge *int) []raw
 }
 
 func splitSegmentsContext(ctx context.Context, command string, dialect Dialect, nextPipelineEdge *int) []rawSegment {
-	return splitCommandSegments(ctx, command, dialect, nextPipelineEdge, false)
+	return (*parserWork)(nil).splitCommandSegments(ctx, command, dialect, nextPipelineEdge, false)
 }
 
 // segBuf accumulates one command segment from src, returning a zero-copy
@@ -1822,7 +1981,10 @@ func (s *segBuf) take() string {
 	return raw
 }
 
-func splitCommandSegments(ctx context.Context, command string, dialect Dialect, nextPipelineEdge *int, proveData bool) []rawSegment {
+func (work *parserWork) splitCommandSegments(ctx context.Context, command string, dialect Dialect, nextPipelineEdge *int, proveData bool) []rawSegment {
+	if work != nil {
+		work.splits.submit(len(command))
+	}
 	type caseState uint8
 	const (
 		caseSubject caseState = iota
@@ -1874,7 +2036,7 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 	}
 	segCap := 4
 	if len(command) >= 64 {
-		segCap = min(strings.Count(command, "\n")*3/2+8, len(command)/6+8)
+		segCap = min(work.count(command, "\n")*3/2+8, len(command)/6+8)
 	}
 	segments := make([]rawSegment, 0, segCap)
 	b := segBuf{src: command, start: -1}
@@ -2168,6 +2330,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		} else {
 			b.reset()
 		}
+		if work != nil {
+			work.nested++
+		}
 		frames = append(frames, frame{
 			closing:         closing,
 			outerDouble:     inDouble,
@@ -2221,6 +2386,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		escape = '`'
 	}
 	for i := 0; i < len(command); i++ {
+		if work != nil {
+			work.splits.visits++
+		}
 		c := command[i]
 		if b.empty() {
 			onlyWhitespace = true
@@ -2264,8 +2432,8 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		if proveData && cmdPos && wordStart && !inDouble && parameterDepth == 0 && !inActiveCaseHeaderOrPattern() &&
 			i+2 < len(command) && command[i] == '[' && command[i+1] == '[' &&
 			(command[i+2] == ' ' || command[i+2] == '\t' || command[i+2] == '\n') &&
-			bashConditionPrefix(b.view()) {
-			if end := plainBashConditionEnd(command, i); end > i {
+			work.bashConditionPrefix(b.view()) {
+			if end := work.plainBashConditionEnd(command, i); end > i {
 				b.writeSpan(i, end)
 				i = end - 1
 				wordStart, cmdPos = false, false
@@ -2340,6 +2508,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 			}
 			outerParamDepth := parameterDepth
 			parent := flush(Group)
+			if work != nil {
+				work.nested++
+			}
 			frames = append(frames, frame{
 				closing:         ')',
 				outerDouble:     inDouble,
@@ -2504,6 +2675,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 		// quoted and escaped hashes remain command data.
 		if !inDouble && c == '#' && wordStart {
 			for i+1 < len(command) && command[i+1] != '\n' && command[i+1] != '\r' {
+				if work != nil {
+					work.splits.visits++
+				}
 				i++
 			}
 			continue
@@ -2596,6 +2770,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 				segments[parent].funcDef = true
 			}
 			nextGroupID++
+			if work != nil {
+				work.nested++
+			}
 			frames = append(frames, frame{
 				dataOpener:        opener,
 				openAt:            i,
@@ -2680,6 +2857,9 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 					pendingBraced = true
 				}
 				nextGroupID++
+				if work != nil {
+					work.nested++
+				}
 				frames = append(frames, frame{
 					closing:           '}',
 					outerParamDepth:   outerParamDepth,
@@ -3150,33 +3330,49 @@ func splitCommandSegments(ctx context.Context, command string, dialect Dialect, 
 // stripHeredocBodies removes shell data regions before executable segments
 // are split. The command line that declares each heredoc remains inspectable.
 func stripHeredocBodies(command string) string {
+	return (*parserWork)(nil).stripHeredocBodies(command)
+}
+
+func (work *parserWork) stripHeredocBodies(command string) string {
 	// Every parse calls this, and a text without << opens no heredoc, so it skips the extents walk.
-	if !strings.Contains(command, "<<") {
+	if !work.contains(command, "<<") {
 		return command
 	}
-	return readHeredocExtentsMode(command, false).stripBodies(command)
+	return work.readHeredocExtentsMode(command, false).stripBodiesWithWork(command, work)
 }
 
 // maskHeredocData preserves only executable substitution spans from an
 // unquoted heredoc. The remaining body is data, even when another line in the
 // same heredoc contains a substitution that must be inspected.
-func maskHeredocData(line string) string {
+func (work *parserWork) maskHeredocData(line string) string {
+	if work != nil {
+		work.rescans.submit(len(line))
+	}
 	masked := []byte(line)
 	for i, c := range masked {
+		if work != nil {
+			work.rescans.visits++
+		}
 		if c != '\n' && c != '\r' {
 			masked[i] = ' '
 		}
 	}
+	if work != nil {
+		work.rescans.submit(len(line))
+	}
 	for i := 0; i < len(line); {
+		if work != nil {
+			work.rescans.visits++
+		}
 		start, end := -1, -1
 		if line[i] == '\\' && i+1 < len(line) {
 			i += 2
 			continue
 		}
 		if i+1 < len(line) && line[i] == '$' && line[i+1] == '(' {
-			start, end = i, heredocDollarParenEnd(line, i)
+			start, end = i, work.heredocDollarParenEnd(line, i)
 		} else if line[i] == '`' {
-			start, end = i, heredocBacktickEnd(line, i)
+			start, end = i, work.heredocBacktickEnd(line, i)
 		}
 		if start < 0 {
 			i++
@@ -3201,8 +3397,14 @@ func maskHeredocData(line string) string {
 	return string(masked)
 }
 
-func heredocBacktickEnd(text string, start int) int {
+func (work *parserWork) heredocBacktickEnd(text string, start int) int {
+	if work != nil {
+		work.rescans.submit(len(text) - start)
+	}
 	for i := start + 1; i < len(text); i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		if text[i] == '\\' && i+1 < len(text) {
 			i++
 			continue
@@ -3214,7 +3416,10 @@ func heredocBacktickEnd(text string, start int) int {
 	return -1
 }
 
-func heredocDollarParenEnd(text string, start int) int {
+func (work *parserWork) heredocDollarParenEnd(text string, start int) int {
+	if work != nil {
+		work.rescans.submit(len(text) - start)
+	}
 	type frame struct {
 		depth              int
 		inSingle, inDouble bool
@@ -3223,6 +3428,9 @@ func heredocDollarParenEnd(text string, start int) int {
 	}
 	frames := []frame{{depth: 1, wordStart: true}}
 	for i := start + 2; i < len(text); i++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		c := text[i]
 		current := &frames[len(frames)-1]
 		if current.inSingle {
@@ -3268,6 +3476,9 @@ func heredocDollarParenEnd(text string, start int) int {
 		// ends, even when the comment body contains a stray ')'.
 		if c == '#' && current.wordStart {
 			for i+1 < len(text) && text[i+1] != '\n' {
+				if work != nil {
+					work.rescans.visits++
+				}
 				i++
 			}
 			current.wordStart = false

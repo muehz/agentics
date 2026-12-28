@@ -299,11 +299,12 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 		if reason != RuleNone {
 			return reason
 		}
-		if reason = prescan(source); reason != RuleNone {
+		work := p.observer()
+		if reason = work.prescan(source); reason != RuleNone {
 			return reason
 		}
-		lines = newScriptLines(source)
-		consumes, unquoted = scanParams(lines.scan)
+		lines = work.newScriptLines(source)
+		consumes, unquoted = work.scanParams(lines.scan)
 		if form.sourced && consumes && !form.sourceArgsBound {
 			return RuleCallerArgument
 		}
@@ -326,7 +327,7 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 			args = append(args, scriptArgumentText(a, form.caller))
 			// The shell expands an unquoted pattern, so the script receives names the text does not show.
 			// A quoted glob is expanded too when the script uses the parameter unquoted.
-			pattern = pattern || scriptPatternArg(a, form.caller) || consumes && unquoted && strings.ContainsAny(a.Text, "*?[")
+			pattern = pattern || scriptPatternArg(a, form.caller) || consumes && unquoted && p.observer().containsAny(a.Text, "*?[")
 		case consumes:
 			// The caller's argument is a value the guard cannot read, and the script uses its parameters.
 			return RuleCallerArgument
