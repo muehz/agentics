@@ -8,9 +8,10 @@ files and its help text. Codex was checked from the installed build, its help te
 check ran no model. A statement marked unverified was not shown by that check and carries the date of the check it last
 passed. The VS Code section marks the statements that were source-confirmed against VS Code's documentation on
 2026-11-19; its other statements are unverified. The Antigravity section was checked from the Antigravity session tool
-schema on 2026-11-20; the check ran no model. Tool rosters drift between versions. When a named dispatch tool is absent,
-use the generic fallback at the end rather than invent an equivalent. A tool that does not dispatch follows **Tool
-names**.
+schema and vendor documentation on 2026-12-28; the check ran no model. Claude Code's concurrency limit was re-checked
+against Claude Code 2.1.358 documentation on 2026-12-28. Tool rosters drift between versions. When a named dispatch tool
+is absent, use the generic fallback at the end rather than invent an equivalent. A tool that does not dispatch follows
+**Tool names**.
 
 ## Feature-detect, don't surface-detect
 
@@ -75,12 +76,12 @@ supported. Allow room for known nested jobs when sizing a batch so waiting paren
 
 | Surface     | Recorded limit on subagents running at once                                                                                          | Setting                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Claude Code | 20                                                                                                                                   | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`                                    |
+| Claude Code | 64 on machines with more than 4 GB of RAM, 32 with 4 GB or less (since 2.1.349; previously 20)                                       | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`                                    |
 | Codex       | Codex chooses the default when the setting is unset; the Codex source used 6 (2026-11-18)                                            | `agents.max_concurrent_threads_per_session`                               |
 | Copilot CLI | By plan, 2 to 32: Free / Education 2, Pro / Pro+ 4, Max 8, Business 16, Enterprise 32, usage-based billing 32                        | `subagents.maxConcurrency`, usage-based billing only, capped at 32        |
 | VS Code     | Copilot harness: follows the Copilot CLI row, unverified for VS Code. Local harness: 1 (one at a time; parallel dispatch unverified) | Copilot harness: as Copilot CLI, unverified. Local harness: none recorded |
 | Cursor      | none recorded                                                                                                                        | none recorded                                                             |
-| Antigravity | none recorded (no fixed vendor limit verified; use Agentics default 2 unless higher is confirmed)                                    | none recorded                                                             |
+| Antigravity | none recorded (no fixed vendor concurrency cap published; max nesting depth 10; use Agentics default 2 unless higher is confirmed)   | none recorded                                                             |
 
 - **Stay under the limit.** No batch exceeds the surface's limit, counted over every subagent still running. The rest
   queue. Reviewer batches fall under the same limit. Copilot CLI's limit depends on a plan the session cannot see, so

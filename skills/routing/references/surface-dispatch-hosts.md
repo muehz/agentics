@@ -14,9 +14,11 @@ dispatch-permission, concurrency, fallback, and delta-continuation rules stay in
   arrive as notifications.
 - **Nesting and concurrency:** a subagent can spawn its own subagents up to three layers below the main conversation
   (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). At that depth `Agent` is withheld from an ordinary subagent. A fork keeps
-  the tool but gets an error instead of a spawn. A session runs at most 20 subagents at once
-  (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). A spawn past the cap fails. Claude must not retry it until one finishes.
-  **Concurrency and overlap** says what its task does meanwhile.
+  the tool but gets an error instead of a spawn. Since 2.1.349, a session runs at most 64 subagents at once on machines
+  with more than 4 GB of RAM and 32 with 4 GB or less (previously 20), overridable via
+  `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` ([subagents page](https://code.claude.com/docs/en/sub-agents), read
+  2026-12-28). A spawn past the cap fails. Claude must not retry it until one finishes. **Concurrency and overlap** says
+  what its task does meanwhile.
 - **Continuation:** `SendMessage` with the agent's ID or name resumes a completed subagent with its history intact. It
   does not need agent teams. Only team-protocol messages such as `shutdown_request` do. The built-in Explore and Plan
   agents are one-shot and return no agent ID, so they cannot be resumed. Dispatch a subagent that may be continued, such
@@ -152,26 +154,28 @@ surface-detect**.
 
 ## Antigravity
 
-Checked from the Antigravity session tool schema on 2026-11-20; the check ran no model.
+Checked from the Antigravity session tool schema and vendor documentation on 2026-12-28; the check ran no model.
 
 - **Dispatch (one-shot and persistent):** `invoke_subagent` with `TypeName`, `Role`, `Prompt`, optional `Model`, and
-  optional `Workspace`. Built-in types are `self` (inherits the parent configuration), `research` (read-only sandbox
-  with no network access), and `image-generator`. `define_subagent` registers a reusable custom type for the
-  conversation (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableMCPTools`, `EnableSubagentTools`).
-  Every `invoke_subagent` call runs in the background and returns a `conversationId`; results arrive automatically as
-  messages, so do not poll in a loop. Use one-shot dispatch when a single bounded result suffices, and persistent
-  continuation via `send_message` when the subagent needs multi-turn steering. `manage_subagents` (`Action`: `list`,
-  `kill`, or `kill_all`, with `ConversationIds` for `kill`) inspects and terminates direct subagents; killing a subagent
-  also terminates its descendants and deletes their branched workspaces.
-- **Parallelism:** batch multiple `invoke_subagent` calls in a single turn for independent tasks, bounded by
-  **Concurrency and overlap** (Agentics default 2 unless higher is confirmed). Tasks that write the same files still run
-  in sequence.
-- **Options and `Workspace` isolation:** per-call `Model` accepts `inherit` (default), `flash_lite`, `flash`, or `pro`,
-  with no per-dispatch effort parameter ([model-ladders.md](model-ladders.md) says how tiers bind to those aliases).
-  `Workspace` accepts `inherit` (default, shares the parent workspace), `share` (new workspace sharing the parent's
-  underlying repository directory, like a git worktree), and `branch` (new isolated workspace cloned or branched from
-  the parent). Use `share` or `branch` for arena candidates and isolated packets, not to parallelize tasks that write
-  the same files. See **Concurrency and overlap**.
+  optional `Workspace`. Built-in types are `research` (read-only sandbox with no network access), `browser`,
+  `image-generator`, and `self` (inherits the parent configuration). `define_subagent` registers a reusable custom type
+  for the conversation (`Name`, `Description`, `SystemPrompt`, `EnableWriteTools`, `EnableMCPTools`,
+  `EnableSubagentTools`). Every `invoke_subagent` call runs in the background and returns a `conversationId`; results
+  arrive automatically as messages, so do not poll in a loop. Since CLI `1.6.0`, subagents run non-interactively by
+  default (omitting `ask_question` and `update_steps`). Use one-shot dispatch when a single bounded result suffices, and
+  persistent continuation via `send_message` when the subagent needs multi-turn steering. `manage_subagents` (`Action`:
+  `list`, `kill`, or `kill_all`, with `ConversationIds` for `kill`) inspects and terminates direct subagents; killing a
+  subagent also terminates its descendants and deletes their branched workspaces.
+- **Parallelism and nesting:** batch multiple `invoke_subagent` calls in a single turn for independent tasks, bounded by
+  **Concurrency and overlap** (maximum nesting depth is 10 levels; no fixed vendor concurrency cap is published, so
+  Agentics uses its default of 2 unless higher is confirmed). Tasks that write the same files still run in sequence.
+- **Options and `Workspace` isolation:** per-call `Model` accepts `inherit` (default), `flash_lite`, `flash`, or `pro`
+  (plus any enabled Gemini model on personal Google Accounts since CLI `1.6.2` / App `2.43.0`), with no per-dispatch
+  effort parameter ([model-ladders.md](model-ladders.md) says how tiers bind to those aliases). `Workspace` accepts
+  `inherit` (default, shares the parent workspace), `share` (new workspace sharing the parent's underlying repository
+  directory, like a git worktree), and `branch` (new isolated workspace cloned or branched from the parent). Use `share`
+  or `branch` for arena candidates and isolated packets, not to parallelize tasks that write the same files. See
+  **Concurrency and overlap**.
 - **Continuation:** `send_message` with `Recipient` set to the subagent's `conversationId` and `Message` sends a
   follow-up or steering update to an existing subagent without launching a new one.
 - **Orchestration (`swarm` and `run_workflow`):** `swarm` coordinates named workers on a shared message board (`action`:

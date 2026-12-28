@@ -99,9 +99,8 @@ skills:
     grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-25
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 4d211cc110e46954581010ad88f66b9f2d366d9e20efef3b6638a2222344ee1f
-    grading-method: separate-provider-v1
   scaffold:
     last-evaluated: 2026-12-25
     eval-status: passing
