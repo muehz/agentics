@@ -174,6 +174,8 @@ CLI changes released together inside it.
   the existing conformance test checks the entire skills tree. It includes the affected task-13 templates in
   intent, spec, decompose, execute and gate plus `skills/intent/references/brief.md`,
   `skills/decompose/references/approval.md` and `skills/decompose/references/coverage-check.md`.
+- **2026-12-28, execute wave 13, task-14 files** — Commit `eff3f8f4` documents the observed Windows Codex refusal in
+  `skills/execute/references/flow-commands.md` so readers know the limits of the PowerShell examples.
 
 ## Documentation impact
 
