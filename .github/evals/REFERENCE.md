@@ -800,7 +800,10 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 
 Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
 evidence. The manifest supplies the selected scenarios and providers. This historical example shows a complete Codex
-old-skill comparison after the current lanes. New Codex runs lack confirmed delivery receipts.
+old-skill comparison after the current lanes. Non-Claude lanes (`codex`, `copilot`, `agy`) lack confirmed delivery
+receipts: their `cycle`, `baseline`, and `dispatch` runs still complete when staging, bindings, and digests match
+(recording `UnconfirmedDelivery`), while `evals stamp` passing, `evals decide` keep, and campaign coverage still require
+confirmed delivery receipts.
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -841,9 +844,10 @@ A scenario mismatch reports
 control characters so a model label cannot add terminal lines or terminal escape sequences.
 
 For each snapshot pair, `decide` checks both current and control lanes, including those in `--confirm`. A confirmed
-invalid assertion or missing assertion evidence makes the affected run incomplete even when the rubric comparison looks
-complete. The command omits that run's rows, prints `verdict: run again` and gives no stamp source. Advisory feedback
-and historical flags alone leave the normal decision rules in force.
+invalid assertion, missing assertion evidence, or unconfirmed delivery receipts (`UnconfirmedDelivery` on a non-Claude
+lane) makes the affected run incomplete even when the rubric comparison looks complete. The command omits that run's
+rows, prints `verdict: run again` and gives no stamp source. Advisory feedback and historical flags alone leave the
+normal decision rules in force.
 
 For each complete run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means
 from the paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
@@ -1169,10 +1173,13 @@ gives its status and reason even when the scenario has no score. Keep the origin
 The engine preserves the raw grade and supported siblings. Confirmed invalid assertions and evidence gaps contribute
 neither passes nor failures and are excluded from totals at every tier. A card with assertions but no supported grades
 supplies no rubric score. A gap prevents a complete lane. Even with a passing rubric, confirmed invalidity blocks a
-passing stamp on the current side and a `keep` decision on either side of a snapshot pair. On historical cards outside
-delivery verification, `invalid` flags remain visible and excluded from counts without establishing confirmed
-invalidity. Older development runs with delivery records or a declared subject packet still require verification. A
-discarded judgment that cannot be verified leaves a gap. See
+passing stamp on the current side and a `keep` decision on either side of a snapshot pair. Non-Claude lanes (`codex`,
+`copilot`, `agy`) without confirmed delivery receipts still verify staging, bindings, and digests so `cycle`,
+`baseline`, and `dispatch` can score and complete normally with `UnconfirmedDelivery`, while `evals stamp` passing,
+`evals decide` keep, and campaign coverage or control audits still require confirmed delivery receipts. On historical
+cards outside delivery verification, `invalid` flags remain visible and excluded from counts without establishing
+confirmed invalidity. Older development runs with delivery records or a declared subject packet still require
+verification. A discarded judgment that cannot be verified leaves a gap. See
 [Assertion evidence and bank feedback](../tools/src/evals/docs/ENGINE.md#assertion-evidence-and-bank-feedback).
 
 Graders should cite evidence for each criterion. When the rubric lacks middle anchors, score `output_quality` 3 if the
@@ -1318,10 +1325,11 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | No verified grading method        | `results have no verified grading method; rerun the cycle`                                        |
 | Passing with confirmed invalidity | `results contain confirmed invalid assertions; cannot stamp passing`                              |
 | Passing with missing proof        | `results lack required assertion evidence; cannot stamp passing`                                  |
+| Passing with unconfirmed delivery | `results lack confirmed delivery receipts; cannot stamp passing`                                  |
 | The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
 | The record does not parse         | `.github/evals/skills.yaml: <error>`                                                              |
 
-The two passing-only checks inspect current (`with_skill`) lanes. A control-only assertion defect blocks a complete
+The three passing-only checks inspect current (`with_skill`) lanes. A control-only assertion defect blocks a complete
 comparison and a snapshot `keep`. It does not by itself change the current stamp status. An incomplete current lane
 still prevents any stamp.
 

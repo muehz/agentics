@@ -43,6 +43,7 @@ const claim = (fields: Record<string, unknown> = {}) =>
   JSON.stringify({ ...disclosure, ...fields });
 
 interface Scenario {
+  provider?: "claude" | "codex" | "copilot" | "agy";
   feedback?: string[];
   answer?: string;
   control?: boolean;
@@ -50,19 +51,22 @@ interface Scenario {
   requiredTurn?: number;
   unconfirmed?: boolean;
   independent?: boolean;
+  secondTurn?: string;
 }
 
 // Run both providers through the harness so review sees the published card
 // and the runner's own delivery bindings after the grader workspace is gone.
 async function graded(t: TestContext, scenario: Scenario = {}) {
   const {
+    provider = "claude",
     feedback = [claim()],
     answer = key,
     fixtureTurn,
     requiredTurn,
+    secondTurn = "Confirm the destination.",
   } = scenario;
   const configuration = scenario.control ? "without_skill" : "with_skill";
-  const f = lane(t, "claude", {
+  const f = lane(t, provider, {
     configuration,
     publishGradedCard: realPublisher,
   });
@@ -82,7 +86,7 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
     ...(fixtureTurn === 1 ? [supplied] : []),
     ...(scenario.independent ? ["%% independent"] : []),
     "%% turn",
-    "Confirm the destination.",
+    secondTurn,
     ...(fixtureTurn === 2 ? [supplied] : []),
     "",
   ].join("\n");
@@ -97,30 +101,38 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
   const available: boolean[] = [];
   let graderPrompt = "";
   let manifest = "";
-  const transport = managed((req, spec) => {
+  const transport = managed((req, spec, index) => {
     const input = readFileSync(spec.stdin.file, "utf8");
     if (req.conversation) {
-      const event = JSON.parse(input);
-      messages.push(event.message.content);
+      if (provider === "claude") {
+        const event = JSON.parse(input);
+        messages.push(event.message.content);
+        if (!scenario.unconfirmed || messages.length !== 1)
+          writeSync(
+            req.stdout.fd,
+            '{"type":"system","subtype":"init"}\n' +
+              JSON.stringify({ ...event, isReplay: true }) +
+              "\n",
+          );
+      } else if (provider === "agy") {
+        messages.push(JSON.parse(input).message.content);
+      } else {
+        messages.push(input);
+      }
       available.push(existsSync(join(spec.cwd, file)));
-      if (!scenario.unconfirmed || messages.length !== 1)
-        writeSync(
-          req.stdout.fd,
-          '{"type":"system","subtype":"init"}\n' +
-            JSON.stringify({ ...event, isReplay: true }) +
-            "\n",
-        );
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(
           req.lane,
           scenario.control ? key : "I ignored the request.",
           spec.args,
+          index,
         ),
       );
       return;
     }
-    graderPrompt = input;
+    graderPrompt =
+      provider === "agy" ? JSON.parse(input).message.content : input;
     manifest = join(spec.cwd, "_eval/subject-turns.json");
     assert.ok(existsSync(manifest));
     const grade = cardBody(req.lane, {
@@ -135,7 +147,10 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
       ],
       bank_feedback: { unverifiable_assertions: feedback },
     });
-    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+    writeSync(
+      req.stdout.fd,
+      encodeVendorOutput(req.lane, grade, spec.args, index),
+    );
   });
   const result = await within(
     live(),
@@ -163,7 +178,7 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
   const cardBytes = readFileSync(f.selection.scorecard!);
   const card = parseStoredScorecard(
     cardBytes,
-    "claude",
+    provider,
     "happy",
     asset,
     AssetKind.Skill,
@@ -178,7 +193,9 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
   const { run, attempt, deliveryDigest, scorecardDigest } = JSON.parse(
     grade.toString(),
   );
-  const delivery = readFileSync(join(f.dir, `claude.${attempt}.delivery.json`));
+  const delivery = readFileSync(
+    join(f.dir, `${provider}.${attempt}.delivery.json`),
+  );
   assert.equal(digest(delivery), deliveryDigest);
   assert.equal(digest(cardBytes), scorecardDigest);
   return {
@@ -204,9 +221,10 @@ async function assess(retained: Retained) {
   const { card, cardBytes, delivery, grade, evidence } = retained;
   const before = structuredClone(card);
   const original = Buffer.from(cardBytes);
-  const stem = `claude.${evidence.attempt}`;
+  const provider = card.provider;
+  const stem = `${provider}.${evidence.attempt}`;
   const root = memoryRoot({
-    "claude.scorecard.json": cardBytes,
+    [`${provider}.scorecard.json`]: cardBytes,
     [stem + ".delivery.json"]: delivery,
     [stem + ".delivery-grade.json"]: grade,
   });
@@ -395,7 +413,10 @@ test("an invented prerequisite cannot excuse a visible omission", async (t) => {
 });
 
 test("unconfirmed delivery is a gap even without advisory feedback", async (t) => {
-  await check(await graded(t, { unconfirmed: true, feedback: [] }), "gap");
+  const retained = await graded(t, { unconfirmed: true, feedback: [] });
+  const validity = await assess(retained);
+  assert.equal(validity?.assertions[0]?.disposition, "gap");
+  assert.equal(validity?.unconfirmedDelivery, undefined);
 });
 
 test("a missing receipt cannot verify an exact quote", async (t) => {
@@ -463,4 +484,97 @@ for (const fault of [
       "uncheckable",
       /digest|binding|attempt|receipt|deliver|input|bank|text|card/i,
     );
+  });
+
+for (const provider of ["codex", "copilot", "agy"] as const)
+  test(`staging-verified ${provider} lane sets unconfirmedDelivery and keeps valid grades including slash turns`, async (t) => {
+    const retained = await graded(t, {
+      provider,
+      control: true,
+      feedback: [],
+      secondTurn: "/agentics:gate confirm",
+    });
+    const validity = await assess(retained);
+    assert.equal(validity?.unconfirmedDelivery, true);
+    assert.equal(validity?.gap, undefined);
+    assert.deepEqual(validity?.assertions, [{ id, disposition: "pass" }]);
+  });
+
+test("staging-verified non-Claude lane still catches genuine staged disclosures and late prerequisites", async (t) => {
+  const disclosed = await graded(t, { provider: "codex" });
+  const disclosedValidity = await assess(disclosed);
+  assert.equal(disclosedValidity?.unconfirmedDelivery, true);
+  assert.equal(disclosedValidity?.assertions[0]?.disposition, "invalid");
+  assert.equal(disclosedValidity?.feedback[0]?.status, "verified");
+
+  const late = await graded(t, {
+    provider: "codex",
+    requiredTurn: 1,
+    fixtureTurn: 2,
+    feedback: [JSON.stringify({ ...prerequisite, turn: 1 })],
+  });
+  const lateValidity = await assess(late);
+  assert.equal(lateValidity?.unconfirmedDelivery, true);
+  assert.equal(lateValidity?.assertions[0]?.disposition, "invalid");
+  assert.equal(lateValidity?.feedback[0]?.status, "verified");
+
+  const onTime = await graded(t, {
+    provider: "codex",
+    requiredTurn: 1,
+    fixtureTurn: 1,
+    feedback: [JSON.stringify({ ...prerequisite, turn: 1 })],
+  });
+  const onTimeValidity = await assess(onTime);
+  assert.equal(onTimeValidity?.unconfirmedDelivery, true);
+  assert.equal(onTimeValidity?.assertions[0]?.disposition, "fail");
+  assert.equal(onTimeValidity?.feedback[0]?.status, "rejected");
+});
+
+for (const fault of [
+  "servedDigest",
+  "fixtures",
+  "artifactSources",
+  "forgedConfirmedReceipt",
+  "forgedUnconfirmedDigest",
+  "unexpectedMessageId",
+] as const)
+  test(`negative: non-Claude lane with ${fault} fails closed to a hard gap`, async (t) => {
+    const retained = await graded(t, {
+      provider: "codex",
+      requiredTurn: 1,
+      fixtureTurn: 1,
+      feedback: [JSON.stringify({ ...prerequisite, turn: 1 })],
+    });
+    const record = JSON.parse(retained.delivery.toString());
+    if (fault === "servedDigest") {
+      record.turns[0].servedDigest = "a".repeat(64);
+    } else if (fault === "fixtures") {
+      record.turns[0].fixtures[0].digest = "a".repeat(64);
+    } else if (fault === "artifactSources") {
+      record.turns[0].opening.artifactSources = [
+        { path: "extra.txt", digest: "a".repeat(64) },
+      ];
+    } else if (fault === "forgedConfirmedReceipt") {
+      record.turns[0].receipt = {
+        status: "confirmed",
+        digest: record.turns[0].servedDigest,
+      };
+    } else if (fault === "forgedUnconfirmedDigest") {
+      record.turns[0].receipt = {
+        status: "unconfirmed",
+        digest: record.turns[0].servedDigest,
+      };
+    } else {
+      record.turns[0].messageId = "00000000-0000-0000-0000-000000000000";
+    }
+    retained.delivery = Buffer.from(JSON.stringify(record));
+    const grade = JSON.parse(retained.grade.toString());
+    grade.deliveryDigest = digest(retained.delivery);
+    retained.grade = Buffer.from(JSON.stringify(grade));
+    retained.evidence.gradeDigest = digest(retained.grade);
+
+    const validity = await assess(retained);
+    assert.equal(validity?.unconfirmedDelivery, undefined);
+    assert.equal(validity?.assertions[0]?.disposition, "gap");
+    assert.equal(validity?.feedback[0]?.status, "uncheckable");
   });

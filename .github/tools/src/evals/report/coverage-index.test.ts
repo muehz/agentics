@@ -13,7 +13,11 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
+import { parseStoredScorecard } from "../results/scorecard-parse.ts";
+import { AssetKind } from "../results/kind.ts";
 import { testScorecard } from "../results/testing.ts";
+import { firstMessage, sessionOpening } from "../run/subject-session.ts";
+import { assessRetainedValidity } from "../runs/assessment.ts";
 import { openRoot } from "../storage/root.ts";
 import { auditCampaign, CampaignInputError } from "./coverage-index.ts";
 
@@ -4057,3 +4061,178 @@ for (const omissions of [
     assert.equal(await disposition(), "missing");
   });
 }
+
+test("negative: a staging-verified non-Claude card leaves an evidence gap in campaign coverage", async (t) => {
+  const { root, write, freeze, audit } = fixture(t);
+  const runId = "run-11111111-1111-1111-1111-111111111111";
+  const attemptId = "attempt-11111111-1111-1111-1111-111111111111";
+  const promptText =
+    'The asset must be exactly "skills/forge/SKILL.md".\nScenario heading: happy\n';
+  const bankText =
+    "## happy\n\n### Sub 1\n\nAssertions:\n- **F-1:** Writes the file\n";
+  const subjectInputText =
+    "%% scenario happy\n%% case\n### Sub 1\nWrite the file.\n";
+  const sha = (data: string | Uint8Array) =>
+    createHash("sha256").update(data).digest("hex");
+  const promptBytes = Buffer.from(promptText);
+  const bankBytes = Buffer.from(bankText);
+  const subjectInputBytes = Buffer.from(subjectInputText);
+
+  mkdirSync(join(root, "packets", "happy", "_eval"), { recursive: true });
+  mkdirSync(join(root, "happy"), { recursive: true });
+  writeFileSync(join(root, "packets", "happy", "prompt.md"), promptBytes);
+  writeFileSync(join(root, "packets", "happy", "_eval", "bank.md"), bankBytes);
+  writeFileSync(
+    join(root, "packets", "happy", "_eval", "subject-input.md"),
+    subjectInputBytes,
+  );
+
+  const codexCardBytes = marshalNormalizedScorecard(
+    testScorecard({
+      asset: "skills/forge/SKILL.md",
+      configuration: "with_skill",
+      provider: "codex",
+      requestedModel: "subject",
+      graderModel: "grader",
+      scenario: "happy",
+      deliveryVersion: 1,
+      assertions: [
+        {
+          id: "F-1",
+          text: "Writes the file",
+          passed: false,
+          evidence: '"No file written"',
+        },
+      ],
+    }),
+  );
+  const scorecardPath = "happy/codex.scorecard.json";
+  writeFileSync(join(root, scorecardPath), codexCardBytes);
+
+  const preface = sessionOpening(
+    promptText,
+    { kind: "read-only" },
+    false,
+    false,
+  );
+  const servedDigest = sha(
+    Buffer.from(firstMessage(preface, "Write the file.")),
+  );
+  const deliveryBytes = Buffer.from(
+    JSON.stringify({
+      kind: "subject",
+      lane: "codex",
+      run: runId,
+      attempt: attemptId,
+      asset: "skills/forge/SKILL.md",
+      scenario: "happy",
+      configuration: "with_skill",
+      bankDigest: sha(bankBytes),
+      inputDigest: sha(subjectInputBytes),
+      promptDigest: sha(promptBytes),
+      assertionsByCase: { s1: ["F-1"] },
+      turns: [
+        {
+          caseId: "s1",
+          turn: 1,
+          servedDigest,
+          stdoutDigest: sha(""),
+          receipt: { status: "unconfirmed" },
+          opening: {
+            access: { kind: "read-only" },
+            reader: false,
+            dispatch: false,
+            artifactSources: [],
+          },
+          fixtures: [],
+        },
+      ],
+    }),
+  );
+  const gradeBytes = Buffer.from(
+    JSON.stringify({
+      lane: "codex",
+      run: runId,
+      attempt: attemptId,
+      deliveryDigest: sha(deliveryBytes),
+      scorecardDigest: sha(codexCardBytes),
+      assertionIds: ["F-1"],
+    }),
+  );
+  const stem = `codex.${attemptId}`;
+  writeFileSync(join(root, "happy", `${stem}.delivery.json`), deliveryBytes);
+  writeFileSync(join(root, "happy", `${stem}.delivery-grade.json`), gradeBytes);
+
+  // Confirm the underlying card passes staging/digest assessment with unconfirmedDelivery.
+  const scenarioRoot = await openRoot(join(root, "happy"));
+  try {
+    const parsedCard = parseStoredScorecard(
+      codexCardBytes,
+      "codex",
+      "happy",
+      "skills/forge/SKILL.md",
+      AssetKind.Skill,
+    );
+    const assessed = await assessRetainedValidity(
+      scenarioRoot,
+      codexCardBytes,
+      parsedCard,
+      {
+        root,
+        prefix: ".",
+        artifactSources: new Map(),
+      },
+    );
+    assert.equal(assessed.unconfirmedDelivery, true);
+    assert.deepEqual(assessed.assertions, [{ id: "F-1", disposition: "fail" }]);
+  } finally {
+    await scenarioRoot.close();
+  }
+
+  // Even with a matching pinned origin and submitted proof, campaign coverage
+  // must reject the unconfirmed non-Claude lane as an evidence gap.
+  const codexItem = {
+    ...identity,
+    lane: "codex",
+    run: runId,
+    attempt: attemptId,
+    turn: 1,
+    inputDigest: sha(subjectInputBytes),
+    servedDigest,
+    scorecard: scorecardPath,
+    scorecardDigest: sha(codexCardBytes),
+  };
+  const codexOrigin = {
+    sourceRevision: revision,
+    case: codexItem,
+    gradeDigest: sha(gradeBytes),
+    receipt: { status: "confirmed", digest: servedDigest },
+    prerequisite: { id: codexItem.prerequisite, met: true },
+  };
+  const originPath = "codex-origin.json";
+  write(originPath, codexOrigin);
+  const row = {
+    ...expected,
+    case: codexItem,
+    origin: { path: originPath, digest: hash(codexOrigin) },
+  };
+  write("campaign.json", {
+    ...campaign,
+    runs: [scorecardPath],
+    evidence: [link],
+  });
+  write(link.path, {
+    ...proof,
+    ...row,
+    receipt: codexOrigin.receipt,
+    prerequisite: codexOrigin.prerequisite,
+  });
+  freeze([row]);
+
+  const result = await audit();
+  assert.ok(result);
+  assert.equal(result.coverage[0]?.disposition, "missing");
+  assert.deepEqual(result.assertionEvidence[0]?.gaps, [
+    { id: "F-1", reason: "No confirmed delivery receipt for this lane" },
+  ]);
+});

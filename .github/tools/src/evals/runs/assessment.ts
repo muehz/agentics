@@ -526,6 +526,7 @@ async function retainedAttempt(root: Root, lane: string) {
 type LoggedTurn = Omit<RecordedTurn, keyof DeliveryAttempt>;
 
 function verifyConversation(
+  lane: string,
   session: CaseSession,
   turns: LoggedTurn[],
   prompt: string,
@@ -565,15 +566,20 @@ function verifyConversation(
   }
   for (const [i, text] of session.messages.entries()) {
     const turn = turns[i]!;
-    const served = claudeStdin(
-      Buffer.from(i === 0 ? firstMessage(preface, text) : text),
-    );
+    const raw = Buffer.from(i === 0 ? firstMessage(preface, text) : text);
+    const served = lane === "claude" ? claudeStdin(raw) : raw;
+    const receiptValid =
+      lane === "claude"
+        ? !!turn.messageId &&
+          /^[a-f0-9-]{36}$/.test(turn.messageId) &&
+          turn.receipt?.status === "confirmed" &&
+          turn.receipt.digest === turn.servedDigest
+        : turn.messageId === undefined &&
+          turn.receipt?.status === "unconfirmed" &&
+          Object.keys(turn.receipt).length === 1;
     if (
       turn.turn !== i + 1 ||
-      !turn.messageId ||
-      !/^[a-f0-9-]{36}$/.test(turn.messageId) ||
-      turn.receipt?.status !== "confirmed" ||
-      turn.receipt.digest !== turn.servedDigest ||
+      !receiptValid ||
       turn.servedDigest !== digest(served)
     )
       return {
@@ -646,6 +652,7 @@ function boundAssertions(
     sessions.map((session) => [
       session.id,
       verifyConversation(
+        card.provider,
         session,
         byCase.get(session.id) ?? [],
         prompt,
@@ -772,8 +779,6 @@ export async function assessRetainedValidity(
       digest(inputs.prompt) !== record.promptDigest
     )
       return gap("Bank, subject input or prompt digest mismatch");
-    if (lane !== "claude")
-      return gap("No confirmed delivery receipt for this lane");
     const artifactSources = pinned
       ? await validateStoredCycleArtifactsRoot(root, card)
       : source.artifactSources;
@@ -804,6 +809,10 @@ export async function assessRetainedValidity(
           disposition: "gap",
           reason: "Required bank assertion missing from scorecard",
         });
+    const hasGap =
+      validity.gap !== undefined ||
+      validity.assertions.some((a) => a.disposition === "gap");
+    if (lane !== "claude" && !hasGap) validity.unconfirmedDelivery = true;
     return validity;
   } catch {
     return gap(

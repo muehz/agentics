@@ -397,7 +397,8 @@ describe("decide verdicts", () => {
 });
 
 describe("decide checks assessed assertions even when comparisons look complete", () => {
-  type Evidence = "valid" | "advisory" | "invalid" | "gap" | "historical";
+  type Evidence =
+    "valid" | "advisory" | "invalid" | "gap" | "unconfirmed" | "historical";
 
   function lanes(
     configuration: "with_skill" | "old_skill",
@@ -461,6 +462,7 @@ describe("decide checks assessed assertions even when comparisons look complete"
       );
       if (state === "gap") proof.delete("A");
       const review = assessValidity(happy, proof);
+      if (state === "unconfirmed") review.unconfirmedDelivery = true;
       if (name === "codex")
         assert.equal(
           review.assertions[0]!.disposition,
@@ -483,6 +485,7 @@ describe("decide checks assessed assertions even when comparisons look complete"
     for (const [issue, problem] of [
       ["invalid", "confirmed invalidity"],
       ["gap", "missing evidence"],
+      ["unconfirmed", "unconfirmed delivery receipts"],
     ] as const)
       for (const position of ["single", "first", "confirm"] as const)
         test(`${problem} on the ${side} side of the ${position} run blocks keep and stamping`, async () => {
@@ -500,6 +503,13 @@ describe("decide checks assessed assertions even when comparisons look complete"
           assert.doesNotMatch(r.out, /^stamp from:/m);
           const label = position === "confirm" ? "confirm" : "run";
           assert.ok(r.out.includes(`reason: ${label} incomplete: `), r.out);
+          if (issue === "unconfirmed")
+            assert.ok(
+              r.out.includes(
+                `reason: ${label} incomplete: ${side} lanes: unconfirmed delivery receipts`,
+              ),
+              r.out,
+            );
           assert.ok(
             !lines(r.out).some((line) => line.startsWith(label + " ")),
             r.out,

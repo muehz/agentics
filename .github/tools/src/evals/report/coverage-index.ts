@@ -551,11 +551,25 @@ async function retainedValidity(
         scenario,
         card,
       );
-      return await assessRetainedValidity(scenario, raw, card, {
+      const validity = await assessRetainedValidity(scenario, raw, card, {
         ...source,
         artifactSources,
         expected,
       });
+      // Campaign coverage and control audits still require confirmed delivery
+      // receipts; never credit a non-Claude staging-verified grade here.
+      if (
+        validity.unconfirmedDelivery ||
+        (card.provider !== "claude" &&
+          validity.assertions.some(
+            (a) => a.disposition === "pass" || a.disposition === "fail",
+          ))
+      )
+        return assessValidity(
+          card,
+          "No confirmed delivery receipt for this lane",
+        );
+      return validity;
     } catch {
       return assessValidity(
         card,

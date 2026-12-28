@@ -1169,5 +1169,60 @@ test("negative: a lane with no flagged assertions carries no bank review fields"
   );
   assert.equal(lane.Verdict, "passing");
   assert.equal("InvalidAssertions" in lane, false);
-  assert.doesNotMatch(laneJSON(lane), /InvalidAssertions/);
+  assert.equal("UnconfirmedDelivery" in lane, false);
+  assert.doesNotMatch(laneJSON(lane), /InvalidAssertions|UnconfirmedDelivery/);
+});
+
+test("staging-verified non-Claude lane scores normally and serializes UnconfirmedDelivery only when set", () => {
+  const happy = card("happy", "codex", uniformScores(5), null, null);
+  happy.deliveryVersion = 1;
+  happy.assertions = [
+    { id: "A", text: "Required", passed: true, evidence: "e" },
+    { id: "B", text: "Required", passed: false, evidence: "e" },
+  ];
+  const unconfirmed = aggregateLane("codex", [happy], AssetKind.Skill, {
+    happy: {
+      unconfirmedDelivery: true,
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "fail" },
+      ],
+    },
+  });
+  assert.equal(unconfirmed.N, 1);
+  assert.equal(unconfirmed.Verdict, "passing");
+  assert.equal(unconfirmed.UnconfirmedDelivery, true);
+  assert.deepEqual(unconfirmed.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+  assert.equal(unconfirmed.AssertionGaps, undefined);
+  assert.equal(unconfirmed.Unscored, undefined);
+  const wire = JSON.parse(laneJSON(unconfirmed));
+  assert.equal(wire.UnconfirmedDelivery, true);
+
+  const confirmed = aggregateLane("claude", [happy], AssetKind.Skill, {
+    happy: {
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "fail" },
+      ],
+    },
+  });
+  assert.equal(confirmed.Verdict, "passing");
+  assert.equal("UnconfirmedDelivery" in confirmed, false);
+  assert.doesNotMatch(laneJSON(confirmed), /UnconfirmedDelivery/);
+
+  const gapped = aggregateLane("codex", [happy], AssetKind.Skill, {
+    happy: {
+      unconfirmedDelivery: true,
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "gap", reason: "Digest mismatch" },
+      ],
+    },
+  });
+  assert.equal(gapped.Verdict, "error");
+  assert.equal(gapped.AssertionGaps?.[0]?.ID, "B");
+  assert.equal("UnconfirmedDelivery" in gapped, false);
 });

@@ -415,6 +415,24 @@ describe("stamp checks verified current grades alongside the rubric", () => {
       assert.equal(calls.length, 0);
     });
 
+  test("negative: staging-verified non-Claude lane with UnconfirmedDelivery blocks a passing stamp and preserves skills.yaml bytes", async () => {
+    const repo = checkout({ comments: true, lineEnding: "crlf" });
+    const before = readFileSync(repo.record);
+    const run = assessedRun(repo.digest, "clean");
+    run.Current[1]!.UnconfirmedDelivery = true;
+    const calls: PublishCall[] = [];
+    const stampDeps = deps(run, { publish: diskPublisher(calls) });
+    assert.equal(run.Classification.Status, "passing");
+    assert.equal(run.Current[1]!.Verdict, "passing");
+    await assertRefusal(
+      repo,
+      stampDeps,
+      "results lack confirmed delivery receipts; cannot stamp passing",
+    );
+    assert.equal(calls.length, 0);
+    assert.deepEqual(readFileSync(repo.record), before);
+  });
+
   for (const evidence of [
     "advisory",
     "historical",
