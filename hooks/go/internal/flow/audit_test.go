@@ -603,6 +603,20 @@ func TestAuditSmallFixRecordOfInterleavedBranches(t *testing.T) {
 
 func TestAuditSmallFixRecord(t *testing.T) {
 	t.Parallel()
+	t.Run("corrected-red-task", func(t *testing.T) {
+		t.Parallel()
+		repo, base := smallFixRepo(t, "fix/a")
+		tip := commitFile(t, repo, "src/f", "one\n", "change")
+		stamp := nowStamp()
+		appendUnassigned(t, repo,
+			row(stamp, "execute", "verify", "red-task-1", "ok", "bad", "no-commit! exit=1 cmd=test out=FAIL", "execute go"),
+			row(stamp, "execute", "verify", "red-task-1", "ok", "fixed", "commit="+tip+" patch-id="+patchIDOf(repo, tip), "execute go"))
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
+			"unaccounted: " + tip[:12] + " change",
+			smallFixNote,
+			"audit: 1 findings",
+		})
+	})
 	// Rows before the latest skip row belong to an earlier record, which a
 	// pivot closed.
 	t.Run("reopened", func(t *testing.T) {

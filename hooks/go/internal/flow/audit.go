@@ -549,6 +549,12 @@ func smallFixRecord(rows []trailRow, branch string, branchCommits []string, rang
 			names = counts
 		case r.reason != "":
 			in = ownBranch || matchingKey(r, "commit") != ""
+		case r.stateRow[3] == "verify":
+			// A correction can retire a format error for its target without
+			// joining the small-fix record or accounting for a commit.
+			if ownBranch || matchingKey(r, "commit", "integrated", "head", "patch-id") != "" {
+				set.verifications = append(set.verifications, r)
+			}
 		case review:
 			in = true
 		case enter:
