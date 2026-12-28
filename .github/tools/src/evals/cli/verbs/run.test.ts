@@ -27,6 +27,8 @@ import { readShimRecords } from "../../compare/shims/records.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
 import { ownerUnavailable } from "../../compare/testing/owner.ts";
 import { encodeConfigurationPacket } from "../../cycle/packets.ts";
+import { claudeReplay } from "../../cycle/testing/run.ts";
+import { digest } from "../../evidence/validate.ts";
 import {
   artifactPrompt,
   buildConfiguration,
@@ -1159,11 +1161,14 @@ async function launchUsageCase(
       const usage = subject
         ? `{${split}"output_tokens":${largeOutput}}`
         : '{"output_tokens":2}';
-      const stdout = measured
+      const result = measured
         ? Buffer.from(
             `${answer.toString().slice(0, -1)},"usage":${usage},"num_turns":1}`,
           )
         : answer;
+      const stdout = subject
+        ? Buffer.concat([Buffer.from(claudeReplay(req)), result])
+        : result;
       streams.set(
         subject ? "claude.stdout" : "claude.grader.stdout.txt",
         stdout,
@@ -1182,6 +1187,29 @@ async function launchUsageCase(
     tree[`${prefix}${scenario}/${file}`] = bytes;
   }
   const bytes = readFileSync(join(ran.output, "claude.scorecard.json"));
+  // Both launches use the current publisher. Only the usage envelope differs,
+  // so retain the exact proof of delivery and publication for each attempt.
+  const bindings = readdirSync(ran.output).filter((file) =>
+    file.endsWith(".delivery-grade.json"),
+  );
+  assert.equal(bindings.length, 1);
+  const bindingFile = bindings[0]!;
+  const deliveryFile = bindingFile.replace(
+    ".delivery-grade.json",
+    ".delivery.json",
+  );
+  const bindingBytes = readFileSync(join(ran.output, bindingFile));
+  const deliveryBytes = readFileSync(join(ran.output, deliveryFile));
+  const binding = JSON.parse(bindingBytes.toString());
+  assert.equal(binding.scorecardDigest, digest(bytes));
+  assert.equal(binding.deliveryDigest, digest(deliveryBytes));
+  assert.deepEqual(binding.assertionIds, [id]);
+  assert.equal(
+    JSON.parse(deliveryBytes.toString()).turns[0].receipt.status,
+    "confirmed",
+  );
+  tree[`${prefix}${scenario}/${bindingFile}`] = bindingBytes;
+  tree[`${prefix}${scenario}/${deliveryFile}`] = deliveryBytes;
   const { observedUsage, ...card } = parseStoredScorecard(
     bytes,
     "claude",
