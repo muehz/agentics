@@ -364,3 +364,8 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T14:43:23Z	-	gate	bind	feat/issue-193-children-s5	ok	bound feat/issue-193-children-s5 to this flow	slice=S5	gate await draft review and remaining slices
 2026-12-28T14:43:53Z	-	execute	enter	run	ok	Approved S5 after merged S1 and S4	mode=auto branch=feat/issue-193-children-s5	execute review tasks 11 through 14
 2026-12-28T14:45:43Z	-	execute	pause	run	pending	Independent Stage 1 review in progress for all four S5 packets	none	execute reconcile packet verdicts before task-11
+2026-12-28T14:49:24Z	-	execute	review	task-11	failed	Define retained reconstruction, disclosure proof and required fixture identity	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
+2026-12-28T14:49:24Z	-	execute	review	task-12	failed	Preserve structured claims across chunks and both lane dispositions	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
+2026-12-28T14:49:24Z	-	execute	review	task-13	ok	Stamp packet ready with existing publication gates	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
+2026-12-28T14:49:24Z	-	execute	review	task-14	ok	Decision and guide packet ready including absent controls	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
+2026-12-28T14:49:50Z	-	execute	pause	run	pending	Revised retained evidence and aggregation packets under independent recheck	none	execute reconcile task-11 and task-12 recheck
