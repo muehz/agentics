@@ -44,9 +44,9 @@ func formsCases() []contractCase {
 	const (
 		escape      = "found-by=person severity=critical review=quality"
 		escapeShape = " -- escape evidence is: found-by severity review, and optionally: word"
-		review      = "kind=spec dispatched=2026-11-10T03:59:13Z returned=2026-11-10T03:59:45Z round=1 blocked=0"
-		reviewShape = " -- review evidence is: kind dispatched returned round blocked, and optionally: rev by commit"
-		reviewKeys  = "kind dispatched returned round blocked rev by commit"
+		review      = "kind=spec dispatched=2026-11-10T03:59:13Z round=1 blocked=0"
+		reviewShape = " -- review evidence is: kind dispatched round blocked, and optionally: rev by commit"
+		reviewKeys  = "kind dispatched round blocked rev by commit"
 		sha         = "0123456789abcdef0123456789abcdef01234567"
 		absent      = "0000000000000000000000000000000000000009"
 		noCommit    = "no-commit exit=1 cmd=go test ./internal/flow -run TestRed out=FAIL: TestRed"
@@ -74,10 +74,10 @@ func formsCases() []contractCase {
 
 		accepted("review-of-kind-spec-is-accepted", "review", "spec.md", "ok", review),
 		accepted("review-with-the-optional-pairs-is-accepted", "review", "spec.md", "failed", review+" rev=2 by=independent commit="+sha),
-		accepted("review-takes-the-optional-pairs-in-any-order", "review", "plan.md", "ok", "commit=0123abc by=self kind=plan dispatched=2026-11-10T03:59:13Z returned=2026-11-10T03:59:45Z rev=10 round=1 blocked=0"),
+		accepted("review-takes-the-optional-pairs-in-any-order", "review", "plan.md", "ok", "commit=0123abc by=self kind=plan dispatched=2026-11-10T03:59:13Z rev=10 round=1 blocked=0"),
 		accepted("review-takes-one-optional-pair", "review", "spec.md", "ok", review+" by=self"),
 		refused("review-of-another-kind-is-refused", "review", "spec.md", "ok", strings.Replace(review, "spec", "intent", 1), quoted(strings.Replace(review, "spec", "intent", 1))+" -- kind must be one of: plan packet quality integration spec"),
-		refused("review-with-an-optional-pair-in-place-of-a-required-one-is-refused", "review", "spec.md", "ok", "kind=spec dispatched=2026-11-10T03:59:13Z returned=2026-11-10T03:59:45Z round=1 rev=1", quoted("kind=spec dispatched=2026-11-10T03:59:13Z returned=2026-11-10T03:59:45Z round=1 rev=1")+reviewShape),
+		refused("review-with-an-optional-pair-in-place-of-a-required-one-is-refused", "review", "spec.md", "ok", "kind=spec dispatched=2026-11-10T03:59:13Z round=1 rev=1", quoted("kind=spec dispatched=2026-11-10T03:59:13Z round=1 rev=1")+reviewShape),
 		refused("review-with-revision-zero-is-refused", "review", "spec.md", "ok", review+" rev=0", quoted(review+" rev=0")+" -- rev must be a positive integer"),
 		refused("review-with-a-revision-that-is-no-number-is-refused", "review", "spec.md", "ok", review+" rev=two", quoted(review+" rev=two")+" -- rev must be a positive integer"),
 		refused("review-by-another-reviewer-is-refused", "review", "spec.md", "ok", review+" by=author", quoted(review+" by=author")+" -- by must be one of: independent self"),
@@ -85,7 +85,7 @@ func formsCases() []contractCase {
 		refused("review-with-a-six-character-commit-is-refused", "review", "spec.md", "ok", review+" commit=0123ab", quoted(review+" commit=0123ab")+" -- commit must be a commit id"),
 		refused("review-with-the-revision-twice-is-refused", "review", "spec.md", "ok", review+" rev=1 rev=2", quoted(review+" rev=1 rev=2")+" -- key rev repeats"),
 		refused("review-with-another-pair-is-refused", "review", "spec.md", "ok", review+" note=a", quoted(review+" note=a")+" -- unknown key note; expected: "+reviewKeys),
-		refused("review-with-nine-pairs-is-refused", "review", "spec.md", "ok", review+" rev=1 by=self commit="+sha+" rev=2", quoted(review+" rev=1 by=self commit="+sha+" rev=2")+reviewShape),
+		refused("review-with-eight-pairs-is-refused", "review", "spec.md", "ok", review+" rev=1 by=self commit="+sha+" rev=2", quoted(review+" rev=1 by=self commit="+sha+" rev=2")+reviewShape),
 		{
 			name:  "forms/metrics-count-a-spec-review",
 			setup: emptyRepo,

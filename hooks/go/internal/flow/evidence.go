@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -428,8 +427,8 @@ func (c evidenceCell) textTimestamp(key string) string {
 	return ""
 }
 
-// wholeTimestamp reproduces the historical shape check for substring notices.
-// Review intervals also need a real calendar date in the writer's UTC format.
+// Historical reports include dates outside the writer's 20xx range and
+// normalize calendar overflow in statusEpoch. Preserve that arithmetic.
 func wholeTimestamp(value string) bool {
 	const shape = "0000-00-00T00:00:00Z"
 	if len(value) != len(shape) {
@@ -521,11 +520,6 @@ func validateNoCommit(evidence string) error {
 	return nil
 }
 
-func reviewTime(value string) (time.Time, bool) {
-	stamp, err := time.Parse(time.RFC3339, value)
-	return stamp, err == nil && evidenceTimestamp().MatchString(value)
-}
-
 func validateEvidence(event, target, status, evidence string) error {
 	// Status reads an entry= pair as the hash of an entry the helper read from
 	// the artifact, so a pair typed by the caller could record an entry nobody
@@ -540,7 +534,7 @@ func validateEvidence(event, target, status, evidence string) error {
 		if !inSet(status, "ok failed") {
 			return invalidCell("status", status, "a review row is ok or failed")
 		}
-		keys, optional = "kind dispatched returned round blocked", "rev by commit"
+		keys, optional = "kind dispatched round blocked", "rev by commit"
 	case "escape":
 		if status != "failed" {
 			return invalidCell("status", status, "an escape row is failed")
@@ -638,7 +632,6 @@ func validateEvidence(event, target, status, evidence string) error {
 		return fail(shape)
 	}
 	seen := make(map[string]bool, most)
-	var dispatched, returned time.Time
 	for _, pair := range pairs {
 		if !isEvidencePair(pair) {
 			return fail("'" + pair + "' is not a key=value pair")
@@ -672,15 +665,9 @@ func validateEvidence(event, target, status, evidence string) error {
 			if !isCommitID(value) {
 				return fail("commit must be a commit id")
 			}
-		case "dispatched", "returned":
-			stamp, ok := reviewTime(value)
-			if !ok {
-				return fail(key + " must be an ISO 8601 UTC ts like 2026-10-30T10:00:00Z")
-			}
-			if key == "dispatched" {
-				dispatched = stamp
-			} else {
-				returned = stamp
+		case "dispatched":
+			if !evidenceTimestamp().MatchString(value) {
+				return fail("dispatched must be an ISO 8601 UTC ts like 2026-10-30T10:00:00Z")
 			}
 		case "round":
 			if !isPositiveInt(value) {
@@ -721,9 +708,6 @@ func validateEvidence(event, target, status, evidence string) error {
 		if !seen[key] {
 			return fail(shape)
 		}
-	}
-	if returned.Before(dispatched) {
-		return fail("returned must not precede dispatched")
 	}
 	return nil
 }

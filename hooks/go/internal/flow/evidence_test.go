@@ -275,7 +275,7 @@ func testWholeEvidenceCells(t *testing.T) {
 		row(stamp, "spec", "approve", "spec.md", "ok", "approved", "text=current=hash blob=rest", "execute go"),
 		row(stamp, "execute", "diverge", "task-1", "ok", "recorded", "note=entry=other entry="+sha256Hex(entry), "execute go"),
 		row(stamp, "execute", "note", "coverage", "ok", "note", "free text kind=plan blocked=95 mode=pair branch=main commit=abcdef0", "execute go"),
-		row(stamp, "execute", "review", "task-1", "ok", "covered", "kind=packet dispatched="+stamp+" returned="+stamp+" round=1 blocked=0 commit=abcdef0", "execute go"),
+		row(stamp, "execute", "review", "task-1", "ok", "covered", "kind=packet dispatched="+stamp+" round=1 blocked=0 commit=abcdef0", "execute go"),
 		row(stamp, "execute", "order", "1", "ok", "recorded", "entry="+sha256Hex(entry)+" commit=abcdef0", "execute go"),
 	}
 	writeState(t, repo, folderX, rows...)
@@ -353,13 +353,13 @@ func TestEvidenceCellTimestamp(t *testing.T) {
 
 func TestValidateEvidence(t *testing.T) {
 	t.Parallel()
-	const review = "kind=quality dispatched=2026-11-10T03:59:13Z returned=2026-11-10T03:59:45Z round=1 blocked=0"
+	const review = "kind=quality dispatched=2026-11-10T03:59:13Z round=1 blocked=0"
 	const escape = "found-by=gate severity=important review=quality"
-	const reviewShape = "review evidence is: kind dispatched returned round blocked, and optionally: rev by commit"
+	const reviewShape = "review evidence is: kind dispatched round blocked, and optionally: rev by commit"
 	const escapeShape = "escape evidence is: found-by severity review, and optionally: word"
 	for _, tc := range []struct{ event, status, evidence string }{
 		{"review", "ok", review}, {"review", "failed", review}, {"escape", "failed", escape},
-		{"review", "ok", "blocked=999999999999999999999999999 round=999999999999999999999999999 dispatched=2099-12-31T23:59:59Z returned=2099-12-31T23:59:59Z kind=plan"},
+		{"review", "ok", "blocked=999999999999999999999999999 round=999999999999999999999999999 dispatched=2099-99-99T99:99:99Z kind=plan"},
 		{"create", "pending", "not structured"},
 		{"review", "ok", review + " rev=3 by=independent commit=0123abc"},
 		{"review", "ok", "by=self " + review + " commit=" + strings.Repeat("a", 64)},
@@ -402,7 +402,7 @@ func TestValidateEvidence(t *testing.T) {
 		{"review", "ok", strings.Replace(review, "kind=quality", "kind:quality", 1), "evidence", "'kind:quality' is not a key=value pair"},
 		{"review", "ok", strings.Replace(review, "kind=quality", "kind=", 1), "evidence", "'kind=' is not a key=value pair"},
 		{"review", "ok", strings.Replace(review, "kind=quality", "Kind=quality", 1), "evidence", "'Kind=quality' is not a key=value pair"},
-		{"review", "ok", strings.Replace(review, "kind=quality", "other=quality", 1), "evidence", "unknown key other; expected: kind dispatched returned round blocked rev by commit"},
+		{"review", "ok", strings.Replace(review, "kind=quality", "other=quality", 1), "evidence", "unknown key other; expected: kind dispatched round blocked rev by commit"},
 		{"review", "ok", strings.Replace(review, "blocked=0", "kind=plan", 1), "evidence", "key kind repeats"},
 		{"review", "ok", strings.Replace(review, "quality", "bogus", 1), "evidence", "kind must be one of: plan packet quality integration spec"},
 		{"escape", "failed", strings.Replace(escape, "quality", "bogus", 1), "evidence", "review must be one of: plan packet quality integration"},
