@@ -15,7 +15,7 @@ unmeasured.
 **Biggest risk:** A check could accept its own incorrect assumption, so every family must catch a deliberate violation
 of an independently established expectation.
 
-**Size:** 6 slices, 39 tasks (38 outcome, 1 support) in 15 parallel groups, with the skeleton path from task-1 through
+**Size:** 6 slices, 40 tasks (39 outcome, 1 support) in 16 parallel groups, with the skeleton path from task-1 through
 task-30.
 
 **Outcome proof:** Run `npm run test:hooks && npm run test:tools && npm run plugin:validate` in PowerShell 7 at the root
@@ -25,9 +25,9 @@ declaring the outcome complete. The local command cannot establish hosted perfor
 
 **Skeleton path:** Complete the following outcome paths in group order. Parentheses denote independent branches. S1 runs
 1 → (2, 3). S2 runs 4 → (5, 6) → 7. S3 joins (8, 9) → 10 with 11 and 12 at 13.
-S4 runs 14 → (15, 16, 17) → (32, 33, 34, 35, 36) → (37, 38, 39) → 18. Then
+S4 runs 14 → (15, 16, 17) → (32, 33, 34, 35, 36) → (37, 38, 39) → 40 → 18. Then
 (13, 18) → 19 → (20, 21) → 22 → 23. Join (2, 3, 7, 18, 23) → (24, 25) → 26 → 27 → (28, 29) → 30. The first runnable
-comparison is task-1. The full local proof requires tasks 1–30 and 32–39, including explicit cmd/hook coverage through test:hooks
+comparison is task-1. The full local proof requires tasks 1–30 and 32–40, including explicit cmd/hook coverage through test:hooks
 on Windows. Only task-31 supports the already runnable proof.
 
 **Dispatch surface:** Codex on Windows with isolated task workspaces and GitHub Actions for hosted checks.
@@ -68,7 +68,8 @@ on Windows. Only task-31 supports the already runnable proof.
 | task-37 | S4    | Bind draft predicates to command gates          | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
 | task-38 | S4    | Separate search roles from option bytes         | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
 | task-39 | S4    | Constrain write scan states                     | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
-| task-18 | S4    | Audit remaining construction sites              | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-36, task-37, task-38, task-39 | C              |
+| task-40 | S4    | Classify joined search paths                    | outcome | Deep     | gpt-6.3-astra | high   | task-37, task-38, task-39                            | P              |
+| task-18 | S4    | Audit remaining construction sites              | outcome | Deep     | gpt-6.3-astra | high   | task-40                                              | C              |
 | task-19 | S5    | Record allocation baselines                     | outcome | Standard | gpt-6.3-astra | medium | task-13, task-18                                     | D              |
 | task-20 | S5    | Count parser visits                             | outcome | Deep     | gpt-6.3-astra | high   | task-19                                              | E              |
 | task-21 | S5    | Count scanner work                              | outcome | Deep     | gpt-6.3-astra | high   | task-19                                              | E              |
@@ -96,16 +97,22 @@ on Windows. Only task-31 supports the already runnable proof.
 
 - **Written by:** `decompose` v4.28.2
 - **Validated:** 2026-12-27 — rows 1-10 all run
-- **Plan review:** REVISE — 0 critical, 1 important, 3 minor, 2 informational, rev 2, run 1
-- **Review scope:** Tasks 32–39, task 18 and their integration with the five unchanged slices.
+- **Plan review:** READY — 0 critical, 0 important, 1 minor, 1 informational, rev 3, run 1
+- **Review correction:** Minor, task 40 now pairs joined wildcard checks across both dialects. Confirmed the existing
+  producer marks these two options as file reads only in PowerShell.
+- **Plan review finding (presented):** All 40 task rows match the acyclic graph (Task index and Parallel Groups).
+- **Source correction:** Restored the Combined replay command from main at b7588b0e without changing S6 tasks.
+- **Review scope:** S4 joined path construction and task 18 reconciliation only.
+- **Previous review:** REVISE — 0 critical, 1 important, 3 minor, 2 informational, rev 2, run 1
+- **Previous review scope:** Tasks 32–39, task 18 and their integration with the five unchanged slices.
 - **Review correction:** Important, tasks 37–39 could start before group N finished. Each now depends on all five
   tasks 32–36. Checked all 15 direct edges in the index and task bodies and verified the graph remains acyclic.
 - **Review correction:** Minor, task 18 now names the exact post-build checks and separates lane from combined proof.
 - **Review correction:** Minor, tasks 32–39 now cite the owner and consumer lines checked in the S4 checkout.
 - **Review correction:** Minor, aligned the Task index and Parallel Groups tables and checked their column widths.
 - **Plan review finding (presented):** The reviewer confirmed 38 outcome tasks and one support task (Proportionality).
-- **Plan review finding (presented):** Pre-existing hosted evidence text interrupts the replay command (Combined replay).
-  Correct that separately before combined replay. This amendment leaves that section unchanged.
+- **Plan review finding (presented):** Revision 2 reported an interrupted replay command (Combined replay).
+  The source correction above resolves it.
 - **Previous review:** REVISE — 1 critical, 4 important, 1 minor, 0 informational, rev 1, run 1
 - **Review correction:** Critical, S4 and S5: assigned missing hooks/SHA256SUMS generation to tasks 18 and 22. Checked
   task-19 follows task-18, the second rebuild precedes combined calibration and both name the hosted diff gate.
@@ -120,7 +127,7 @@ on Windows. Only task-31 supports the already runnable proof.
 - **Review correction:** Minor, tasks 29–31: verified the named replay, mutated failure and two restored results are
   specified together. These checks concern the plan. Runtime evidence is due during execution.
 - **Previous review scope:** Revision 1 covered the original six slices and their CI evidence.
-- **Proportionality:** pass — skeleton `task-1`→`task-30`, 0 tasks ahead of it (0 support); 38 outcome / 1 support
+- **Proportionality:** pass — skeleton `task-1`→`task-30`, 0 tasks ahead of it (0 support); 39 outcome / 1 support
   tasks; signals fired: none
 - **Source:** The 2026-12-27 spec challenge at 20:52:37 UTC resolved Q1–Q7. The spec approval at 20:57:47 UTC and intent
   approval are current. The workflow ledger records the plan challenge, review, approval and later execution evidence
@@ -139,6 +146,8 @@ on Windows. Only task-31 supports the already runnable proof.
    validate.yml. Isolate package tests in separate workspaces, then rerun combined validation. Matched hosted
    comparisons and actual weekly evidence close the timing gap.
    The eight reproduced S4 cases require owner changes. Separate shared writers and join all eight before the audit.
+   Task 40 follows group O because it changes both search and scan owners. It feeds the existing audit and builds.
+   The joined path flags admit a contradiction even though the current producer computes exclusive values.
    Existing table tests alone accepted mixed constructions. Keep imported settings and public wire strings unchanged.
 4. None. Missing hosted results during implementation mean qualification is incomplete.
 5. Rejected one delivery per tracker issue because flow and release require distinct proofs. Rejected time-only parsing
@@ -175,6 +184,7 @@ CI qualification do not authorize a push.
 | B     | task-2, task-3, task-5, task-6, task-10, task-15, task-16, task-17 | Separate test files, types and service instances after their own prerequisites.    |
 | N     | task-32, task-33, task-34, task-35, task-36                        | Five package owners with isolated fixtures after the original migrations.          |
 | O     | task-37, task-38, task-39                                          | Separate command and secret files in isolated module copies after N.               |
+| P     | task-40                                                            | One joined-path decision spans the search producer and guard consumer.             |
 | C     | task-7, task-13, task-18                                           | Workflow selection, release transition tests and type audit use separate files.    |
 | D     | task-19                                                            | Capture raw allocation data before adding counters.                                |
 | E     | task-20, task-21                                                   | Independent parser and line scanner counters in distinct files, each tested alone. |
@@ -1877,11 +1887,82 @@ Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 0, ok a
 
 </details>
 
+### Task 40: Classify joined search paths
+
+**ID:** task-40
+
+**Dependencies:** task-37, task-38, task-39
+
+**Parallel group:** P
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — file inspection and argument exemptions
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/secretsguard/search_args.go`
+- Modify: `hooks/go/internal/secretsguard/secretsguard.go`
+- Modify: `hooks/go/internal/secretsguard/search_args_test.go`
+- Test: `hooks/go/internal/secretsguard/search_args_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Joined suffixes have one role each. Reject conflicting file and data classifications, foreign option roles
+      and unknown roles. No invalid combination may exempt a read. Preserve the ordinary literal candidate, file
+      wildcard handling, conditional PowerShell data exemption, cancellation and unknown-arity behavior.
+- [ ] `go test -C hooks/go -count=1 ./internal/secretsguard` exits 0 with ok and all retained controls running.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Classify joined search paths</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/secretsguard/search_args_test.go`, isolate a valid joined file and a contradictory
+`searchPath` with both file and data true. The latter currently compiles. With pattern proof present the consumer
+checks data first. Use synthetic fixtures. No current producer is known to emit that pair.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 1 because the conflicting construction
+is accepted while the valid counterpart works. Missing fields, imports or unrelated diagnostics do not qualify.
+
+**Step 3: Implement the contract**
+
+Follow `hooks/go/internal/secretsguard/search_args.go:18`, the joined option and preprocessor constructions at
+lines 76 and 112, and `hooks/go/internal/secretsguard/secretsguard.go:924`. Use one distinct role for ordinary
+literal paths, file reads and proven data candidates. Require explicit construction for all three. Reject invalid
+and zero roles before granting exemptions. Keep the preprocessor file candidate and earlier file reads when proof
+is lost. Preserve both dialects and existing reporting.
+Pair joined wildcard fixtures for rg --ignore-file and grep --exclude-from. Require ordinary literal handling on
+POSIX and file wildcard handling on PowerShell. Use the S4 amendment controls. Exercise the real owner with
+a valid compilation fixture, a conflicting anonymous pair and a decoded option role. Check the intended type errors.
+Exercise the consuming path with and without proof and deliberately weaken role handling to demonstrate detection.
+
+**Step 4: Verify the restored result**
+
+Restore the correct implementation and rerun `go test -C hooks/go -count=1 ./internal/secretsguard`.
+Require exit 0, ok, retained negative controls and unchanged valid behavior.
+
+</details>
+
 ### Task 18: Audit remaining construction sites
 
 **ID:** task-18
 
-**Dependencies:** task-32, task-33, task-36, task-37, task-38, task-39
+**Dependencies:** task-40
 
 **Parallel group:** C
 
@@ -1932,7 +2013,10 @@ against typed implementations and justified exceptions. Assert zero unsafe uncla
 another unsafe domain, stop this gate and add its exact inventory paths and mixed-type control via a scoped plan
 amendment before delivery. Do not accept an exception for a required conversion.
 
-Reconcile the eight controls from tasks 32–39. Replace temporary migration allowances with checks against the final
+Reconcile the eight controls from tasks 32–39 and the joined path role from task 40. Replace the data-only
+classification of `secretsguard.searchPath` in `hooks/go/domain-inventory.md` with separate text and typed role
+entries. Count both producers and reject a masked or omitted role in the inventory test. Repeat both builds and the
+full lane proof after the last production change. Replace temporary migration allowances with checks against the final
 types and construction sites, preserving the original compatibility snapshots and alias controls. Reject unresolved
 review or migration entries. Verify no new exception masks a required conversion. Run
 `go test -C hooks/go -count=1 ./internal/contract ./internal/checkrun ./internal/provider ./internal/commandguard ./internal/secretsguard ./internal/releaseguard`
@@ -2844,7 +2928,7 @@ and the retained control to reject its broken fixture.
   packages. Use current pinned actions in .github/workflows/validate.yml. Capture host interpreter versions. The
   approved spec requires the platform interpreters, not a new distribution.
 - **Non-goals:** No deployment, publication, platform expansion or unrelated policy changes.
-- **Verification stop:** Tasks 1–30 and 32–39 supply required checks. Task 31 supplies the comparison fixture and evidence
+- **Verification stop:** Tasks 1–30 and 32–40 supply required checks. Task 31 supplies the comparison fixture and evidence
   procedure. Require all acceptance checks, full green combined validation and actual external results below. No release
   is authorized.
 - **Optional confidence work:** none.
@@ -2856,21 +2940,7 @@ and the retained control to reject its broken fixture.
 
 Task 31 requires the task-29 control on the candidate. Run
 `node --test --test-name-pattern=SyntheticReplay .github/tools/src/scripts/ci-crashers.test.ts`. The test runs `go test
--C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124
-
-CI performs the long-running checks. Each task's focused verification is local. Do not block an agent turn waiting for a
-schedule. Use the existing manual full matrix on an authorized calibration branch for raw samples, then verify the
-frozen values at the final revision. An Ubuntu non-coverage invocation is required even though the ordinary suite
-collects coverage. Use the same fixture definitions and toolchain before and after instrumentation. No platform may
-silently inherit a local limit.
-
-Compare three successful matched pairs of Ubuntu PR fuzz jobs, including all target searches, by runner image,
-toolchain, selection and cache policy. Compare completion minus start, excluding queue time. Record failed attempts
-separately. Candidate median must be at most base median plus 30 seconds. Require an actual successful weekly run within
-45 minutes and a complete platform receipt. A simulated receipt is useful for testing the checker only. Use the
-scheduled revision's tree identity to establish equivalence to the candidate or requalify after any relevant change. A
-missing scheduled run, missing platform or absent publication authorization leaves the corresponding evidence pending.
-Report local readiness and hosted qualification separately. ./internal/flow` at its disposable repository root. Require
+-C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124$' ./internal/flow` at its disposable repository root. Require
 nonzero status and a logical-row mismatch for the mutated reader. Restore the copied source and rerun the same command
 twice. Require both named subtest passes, identical logical rows and exit 0. A missing subtest fails the Node check.
 Expect one selected passing Node test, no failures and no tracked changes. This supplements the retained artifact from
