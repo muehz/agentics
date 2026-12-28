@@ -775,14 +775,20 @@ const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 interface DefaultWindowsCache {
   readonly base: string;
   readonly dir: string;
+  readonly present: boolean;
 }
 
 type CachedExecutableState = "valid" | "missing" | "invalid";
+type DefaultSegmentsState = "present" | "missing" | "invalid";
 
 function envValue(
   env: Readonly<Record<string, string | undefined>>,
   name: string,
 ): string | undefined {
+  const direct = env[name];
+  if (direct !== undefined) return direct;
+  // On Windows, Node's process.env lookup is already case-insensitive.
+  if (env === process.env && process.platform === "win32") return undefined;
   const wanted = name.toUpperCase();
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined && key.toUpperCase() === wanted) {
@@ -792,7 +798,7 @@ function envValue(
   return undefined;
 }
 
-function canonicalLocalAppDataBase(candidate: string): string | null {
+function canonicalLocalAppDataPath(candidate: string): string | null {
   if (
     candidate === "" ||
     candidate.includes("\0") ||
@@ -802,11 +808,7 @@ function canonicalLocalAppDataBase(candidate: string): string | null {
   }
   try {
     const resolved = realpathSync.native(candidate);
-    if (
-      resolved.includes("\0") ||
-      !WINDOWS_DRIVE_PATH.test(resolved) ||
-      !statSync(resolved).isDirectory()
-    ) {
+    if (resolved.includes("\0") || !WINDOWS_DRIVE_PATH.test(resolved)) {
       return null;
     }
     return resolved;
@@ -815,19 +817,30 @@ function canonicalLocalAppDataBase(candidate: string): string | null {
   }
 }
 
-function verifyExistingDefaultSegments(base: string): boolean {
+function inspectDefaultSegments(base: string): DefaultSegmentsState {
   let current = base;
-  for (const segment of DEFAULT_CACHE_SEGMENTS) {
-    current = path.win32.join(current, segment);
+  for (let i = 0; i < DEFAULT_CACHE_SEGMENTS.length; i += 1) {
+    current = path.win32.join(current, DEFAULT_CACHE_SEGMENTS[i]!);
     try {
       const stat = lstatSync(current);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return "invalid";
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
-      return false;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        // When the first child is absent, confirm base itself is a directory;
+        // once a child exists under base, base is already known to be one.
+        if (i === 0) {
+          try {
+            if (!statSync(base).isDirectory()) return "invalid";
+          } catch {
+            return "invalid";
+          }
+        }
+        return "missing";
+      }
+      return "invalid";
     }
   }
-  return true;
+  return "present";
 }
 
 function verifyDefaultCachePresent(cache: DefaultWindowsCache): boolean {
@@ -890,11 +903,14 @@ function resolveDefaultWindowsCacheDir(
     }
   }
   if (baseCandidate === null) return null;
-  const base = canonicalLocalAppDataBase(baseCandidate);
-  if (base === null || !verifyExistingDefaultSegments(base)) return null;
+  const base = canonicalLocalAppDataPath(baseCandidate);
+  if (base === null) return null;
+  const segmentsState = inspectDefaultSegments(base);
+  if (segmentsState === "invalid") return null;
   return {
     base,
     dir: path.win32.join(base, ...DEFAULT_CACHE_SEGMENTS),
+    present: segmentsState === "present",
   };
 }
 
@@ -1236,8 +1252,8 @@ export async function resolveWindowsManagedLauncher(
   if (cached !== undefined) {
     if (cached === null) return null;
     if (
-      inspectCachedExecutable(cached) === "valid" &&
-      (defaultCache === null || verifyDefaultCachePresent(defaultCache))
+      (defaultCache === null || defaultCache.present) &&
+      inspectCachedExecutable(cached) === "valid"
     ) {
       return cached;
     }
@@ -1257,15 +1273,14 @@ export async function resolveWindowsManagedLauncher(
     .digest("hex")
     .slice(0, 16);
   const target = path.join(cacheDir, `agentics-managed-launcher-${hash}.exe`);
-  const targetState = inspectCachedExecutable(target);
-  if (targetState === "valid") {
-    if (defaultCache === null || verifyDefaultCachePresent(defaultCache)) {
+  if (defaultCache === null || defaultCache.present) {
+    const targetState = inspectCachedExecutable(target);
+    if (targetState === "valid") {
       compiledLaunchers.set(cacheKey, target);
       return target;
     }
-    return null;
+    if (targetState === "invalid") return null;
   }
-  if (targetState === "invalid") return null;
   const rawTimeout = options.compileTimeoutMs ?? MAX_COMPILE_TIMEOUT_MS;
   const compileBudget = Number.isFinite(rawTimeout)
     ? Math.min(MAX_COMPILE_TIMEOUT_MS, Math.floor(rawTimeout))

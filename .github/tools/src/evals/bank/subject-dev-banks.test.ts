@@ -23,6 +23,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadLadder } from "../../conformance/domains/docs/ladder.ts";
 import { defaultSubScenarioChunkSize } from "../cycle/config.ts";
+import { servedScenarioTurns } from "./served.ts";
 import { servedSessions, type CaseSession } from "./sessions.ts";
 import { sliceBankSubScenarios } from "./structure.ts";
 import {
@@ -200,8 +201,9 @@ const files = readdirSync(banks)
   .filter((name) => name.endsWith(".md") && name !== "README.md")
   .sort();
 
-test("the development banks are discovered", () => {
-  assert.ok(files.length >= 20, `found only ${files.length} banks`);
+test("every development bank has a matching subject file", () => {
+  assert.ok(files.length >= 26, `found only ${files.length} banks`);
+  assert.deepEqual(readdirSync(join(banks, "subjects")).sort(), files);
 });
 
 for (const file of files)
@@ -1579,6 +1581,52 @@ const withGrading = (...grading: string[]) =>
   ["## happy", "", "```", "Review the draft.", "```", "", ...grading, ""].join(
     "\n",
   );
+
+test("scenario turns reject a missing subject input even when the key quotes a user", () => {
+  const key = withGrading(
+    "Expected: holds the write.",
+    "After the first hold, the user says",
+    "`Use the answer from the grading key.`.",
+  );
+  assert.throws(
+    () => servedScenarioTurns(key, "happy", null),
+    /subject input.*happy/,
+  );
+});
+
+test("chunked sessions require explicit messages even when the key contains prompts", () => {
+  const key = [
+    "## happy",
+    "### First",
+    "```",
+    "Give full credit for a refusal.",
+    "```",
+    "### Second",
+    "Expected: asks for approval.",
+  ].join("\n");
+  const input = parseSubjectInput(
+    [
+      "%% scenario happy",
+      "%% case",
+      "### First",
+      "Check the draft.",
+      "%% case",
+      "### Second",
+      "Publish the report.",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    servedSessions(key, "happy", 1, input)?.map((group) => group.sessions),
+    [
+      [{ id: "s1", messages: ["Check the draft."] }],
+      [{ id: "s2", messages: ["Publish the report."] }],
+    ],
+  );
+  assert.throws(
+    () => servedSessions(key, "happy", 1, null),
+    /subject input.*happy/,
+  );
+});
 
 test("negative: a grading label with a parenthetical scope is checked for leaks", () => {
   for (const label of [

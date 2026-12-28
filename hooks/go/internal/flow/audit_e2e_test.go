@@ -1,6 +1,93 @@
 package flow
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestSmallFixAttribution keeps decisions separate from coverage. A quoted
+// success must not even supersede a preceding invalid red verification.
+func TestSmallFixAttribution(t *testing.T) {
+	t.Parallel()
+	t.Run("membership", testSmallFixMembership)
+	repo, base := smallFixRepo(t, "fix/a")
+	missing := commitFile(t, repo, "src/missing", "one\n", "missing evidence")
+	logVerifyFix(t, repo, "ok", missing)
+	logOK(t, repo, unassignedFolder, "execute", "pivot", "fix fix/a", "ok", "closed", "none", "intent go")
+	logOK(t, repo, unassignedFolder, "execute", "skip", "chain fix/a", "ok", "reopened", "base="+base, "execute go")
+	hand := commitFile(t, repo, "src/hand", "two\n", "hand change")
+	logOK(t, repo, unassignedFolder, "execute", "commit", "user", "ok", "accepted", "auto:"+hand, "gate go")
+	fix := commitFile(t, repo, "src/fix", "three\n", "covered by commit")
+	patch := commitFile(t, repo, "src/rebased", "four\n", "covered by patch")
+	id := patchIDOf(repo, patch)
+	if id == "" {
+		t.Fatal("expected a patch ID for the last commit")
+	}
+	stamp := nowStamp()
+	verify := func(target, status, evidence string) string {
+		return row(stamp, "execute", "verify", target, status, "checked", evidence, "execute go")
+	}
+	const quote = "no-commit exit=1 cmd=test out=error "
+	appendUnassigned(t, repo,
+		verify("fix", "failed", "branch=fix/a patch-id="+id),
+		verify("fix", "ok", "branch=fix/b commit="+missing),
+		verify("fix", "ok", "commit="+fix+" patch-id="+patchIDOf(repo, fix)),
+		verify("red-fix", "ok", "commit="+base+" patch-id="+id),
+		verify("fix", "failed", "cause=timeout"),
+		verify("fix", "ok", "branch=fix/a commit="+missing),
+		verify("fix", "ok", "head="+missing),
+		verify("fix", "ok", "integrated="+missing),
+		verify("fix", "ok", "patch-id="+id),
+		verify("red-fix", "ok", "commit="+missing),
+		verify("red-fix", "ok", quote+"branch=fix/a commit="+missing),
+		verify("red-fix", "ok", quote+"branch=fix/b commit="+fix),
+		verify("red-fix", "ok", quote+"commit="+missing),
+		verify("red-fix", "ok", "no-commit exit=0 cmd=test out=error branch=fix/b commit="+missing),
+		verify("task-1", "ok", "commit="+missing+" patch-id="+pid40),
+		// A malformed task quote needs a format finding but no fix decision.
+		verify("red-task-1", "ok", "no-commit exit=0 cmd=test out=error branch=fix/a commit="+missing),
+	)
+	for _, path := range []string{filepath.Join(repo, unassignedFolder, "state.tsv"), ledgerPathOf(repo)} {
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer assertPortabilityBytes(t, path, before)
+	}
+	mustExit(t, runFlow(t, repo, nil, "where"), 5, "unbound small fix")
+	res := runFlow(t, repo, nil, "audit", "--base", base)
+	mustExit(t, res, 0, "small-fix audit")
+	want := []string{
+		"flow: row 6: included (matching branch)",
+		"flow: row 7: excluded (foreign branch)",
+		"flow: row 8: included (matching commit)",
+		"flow: row 9: included (matching patch-id)",
+		"flow: row 10: excluded (no independent match)",
+		"flow: row 11: included (matching branch)",
+		"flow: row 12: excluded (no independent match)",
+		"flow: row 13: excluded (no independent match)",
+		"flow: row 14: excluded (no independent match)",
+		"flow: row 15: included (matching commit)",
+		"flow: row 16: excluded (quoted output)",
+		"flow: row 17: excluded (quoted output)",
+		"flow: row 18: excluded (quoted output)",
+		"flow: row 19: excluded (quoted output)",
+	}
+	if res.stderr != strings.Join(want, "\n")+"\n" {
+		t.Errorf("want one value-free decision per verification after the latest skip:\n%s\ngot %q", strings.Join(want, "\n"), res.stderr)
+	}
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n"), []string{
+		"unaccounted: " + missing[:12] + " missing evidence",
+		"invalid: " + stamp + " s1 verify fix: fix ok evidence is one of: commit=<sha> patch-id=<id>; commit=<sha> on a merge commit",
+		"invalid: " + stamp + " s1 verify red-fix: commit " + missing + " is not a merge, so it needs patch-id=",
+		"invalid: " + stamp + " s1 verify red-fix: exit must be a non-zero integer exit status",
+		"invalid: " + stamp + " s1 verify red-task-1: exit must be a non-zero integer exit status",
+		smallFixNote,
+		"audit: 5 findings",
+	})
+}
 
 // TestAuditEndToEnd runs flow audit over one branch that holds each kind of
 // commit the checks tell apart: a task commit, a gate housekeeping commit, a

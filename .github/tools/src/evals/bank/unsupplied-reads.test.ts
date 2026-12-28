@@ -144,6 +144,43 @@ test("negative: a file supplied to one case does not answer for another", () => 
   );
 });
 
+test("independent conversations share case files, omissions and staged inputs, but only their own turn files", () => {
+  const input = parseSubjectInput(
+    [
+      "%% scenario edge",
+      "%% case",
+      "### Glossary",
+      "%% file shared.md",
+      "```",
+      "shared",
+      "```",
+      "%% unsupplied absent.md",
+      "Deliberately missing.",
+      "%% turn",
+      "First.",
+      "%% independent",
+      "%% turn",
+      "Second.",
+      "%% file second.md",
+      "```",
+      "second",
+      "```",
+    ].join("\n"),
+  );
+  const bank = bankWith(
+    "Reads `shared.md`, `absent.md` and `staged.md`.",
+    "[must] Leg B turn 1 reads `second.md`.",
+    "[must] Leg A reads `second.md`.",
+    "Reads `second.md`.",
+  );
+  assert.deepEqual(
+    unsuppliedReads(bank, "edge", input, new Set(["staged.md"])).map(
+      (read) => read.assertion,
+    ),
+    ["D-3", "D-4"],
+  );
+});
+
 test("only the named scenario's assertions are read", () => {
   const bank = [
     "## happy",

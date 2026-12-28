@@ -408,6 +408,11 @@ for (const tamper of ["evaluated file", "retained capture"] as const) {
 
 for (const [label, prepare, diagnostic] of [
   [
+    "missing development subject input",
+    (packet: string) => rmSync(join(packet, "_eval", "subject-input.md")),
+    /subject input has no scenario happy/,
+  ],
+  [
     "unreadable rubric",
     (packet: string) => rmSync(join(packet, "_eval", "rubric.md")),
     /rubric\.md/,

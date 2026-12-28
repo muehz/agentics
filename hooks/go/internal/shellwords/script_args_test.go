@@ -1,10 +1,12 @@
 package shellwords
 
 import (
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
@@ -434,4 +436,130 @@ func TestScanParamsArithmeticAndHeredocUnification(t *testing.T) {
 			}
 		})
 	}
+}
+
+func arithClosesWithDoubleParenRef(text string, open int) bool {
+	depth := 0
+	var quote byte
+	for j := open; j < len(text); j++ {
+		c := text[j]
+		if quote == '\'' {
+			if c == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\\' {
+			j++
+			continue
+		}
+		if quote == '"' {
+			if c == '"' {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return j > open && text[j-1] == ')'
+			}
+		}
+	}
+	return false
+}
+
+func TestArithCloseCacheMatchesReference(t *testing.T) {
+	samples := []string{
+		"echo $((1 + 2))",
+		"echo $(( (echo hi) ))",
+		"echo $(( (echo hi) ) )",
+		`echo $(( "$((1 + 2))" ))`,
+		`echo $(( 'x))' $(( 'y))' ))`,
+		strings.Repeat("$((", 100) + "1" + strings.Repeat("))", 100),
+		strings.Repeat("$(( 'x))' ", 200),
+		strings.Repeat("$(( \"", 200),
+		strings.Repeat("$(( \" '", 200),
+		strings.Repeat("$(( \\' ", 200) + "'",
+		strings.Repeat("$(( \\\" ", 200) + "\"",
+		`"$(( "$((1+2))" ))" $((a) ) $(( (1+2) ))`,
+	}
+	rng := rand.New(rand.NewSource(42))
+	tokens := []string{"$((", "))", ") )", "(", ")", "'", `"`, `\'`, `\"`, `\\'`, `\\"`, " ", "1", "a", "\n"}
+	for range 200 {
+		var sb strings.Builder
+		for range 80 {
+			sb.WriteString(tokens[rng.Intn(len(tokens))])
+		}
+		samples = append(samples, sb.String())
+	}
+	for idx, text := range samples {
+		cache := arithCloseCache{text: text}
+		for i := 0; i+2 < len(text); i++ {
+			if text[i] == '$' && text[i+1] == '(' && text[i+2] == '(' {
+				got := cache.closesWithDoubleParen(i + 1)
+				want := arithClosesWithDoubleParenRef(text, i+1)
+				if got != want {
+					t.Fatalf("sample %d at %d (%q): got %v, want %v", idx, i, text, got, want)
+				}
+			}
+		}
+	}
+	// Short ordinary $((...)) expressions stay zero-allocation on the fast path.
+	plain := strings.Repeat("count=$((count + 1))\n", 50)
+	if n := testing.AllocsPerRun(50, func() {
+		c, u := scanParams(plain)
+		if c || u {
+			t.Fatalf("unexpected params on plain script")
+		}
+	}); n != 0 {
+		t.Errorf("scanParams allocated %v times on plain arithmetic script, want 0", n)
+	}
+}
+
+func TestScanParamsLinearTime(t *testing.T) {
+	within := func(name string, fn func()) {
+		t.Helper()
+		start := time.Now()
+		fn()
+		if elapsed := time.Since(start); elapsed > time.Second {
+			t.Errorf("%s took %v, want < 1s", name, elapsed)
+		}
+	}
+	// Repeated $(( followed by quoted '))' passes prescan (deepest=2) and used
+	// to run O(N^2) in arithClosesWithDoubleParen.
+	unclosedArith := strings.Repeat("$(( 'x))' ", 10000)
+	within("repeated unclosed $(( with quoted ))", func() {
+		consumes, unquoted := scanParams(unclosedArith)
+		if !consumes || !unquoted {
+			t.Fatalf("unclosed arithmetic must fail closed: got (%v, %v)", consumes, unquoted)
+		}
+	})
+	nestedArith := strings.Repeat("$((", 2000) + "1<<2" + strings.Repeat("))", 2000) + "\n"
+	within("deeply nested $((...))", func() {
+		consumes, unquoted := scanParams(nestedArith)
+		if consumes || unquoted {
+			t.Fatalf("balanced nested arithmetic with shift should not consume params: got (%v, %v)", consumes, unquoted)
+		}
+	})
+	manyHeredocs := "cat" + strings.Repeat(" <<A", 20000) + "\n" + strings.Repeat("A\n", 20000)
+	within("many << operators on one line", func() {
+		consumes, unquoted := scanParams(manyHeredocs)
+		if consumes || unquoted {
+			t.Fatalf("terminated plain heredocs should not consume params: got (%v, %v)", consumes, unquoted)
+		}
+	})
+	// Negative: trailing CR on the long line must still fail closed.
+	manyHeredocsCR := "cat" + strings.Repeat(" <<A", 5000) + "\r\n" + strings.Repeat("A\n", 5000)
+	within("many << operators with trailing CR", func() {
+		consumes, unquoted := scanParams(manyHeredocsCR)
+		if !consumes || !unquoted {
+			t.Fatalf("CR on heredoc intro line must fail closed: got (%v, %v)", consumes, unquoted)
+		}
+	})
 }

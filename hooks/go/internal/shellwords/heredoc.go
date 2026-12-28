@@ -56,18 +56,11 @@ func isPlainDelimiter(s string) bool {
 	return true
 }
 
-// readHeredocOperator reads the heredoc operator that starts at line[i:] (<< or <<- and its delimiter word) and
-// returns it with the offset after the word, or end 0 when it opens no body (a here-string or an empty delimiter).
-// reliable reports well-formed delimiter quoting and escaping; odd reports a delimiter word that fails
-// isPlainDelimiter (which also sets reliable false); cr reports any \r terminating the delimiter word or appearing
-// later on the same raw line after <<.
-func readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
-	if n := strings.IndexByte(line[i:], '\n'); n >= 0 {
-		line = line[:i+n]
-	}
-	return readHeredocWord(line, i, strings.IndexByte(line[i:], '\r') >= 0)
-}
-
+// readHeredocWord reads the heredoc operator that starts at line[i:] (<< or <<- and its delimiter word) on a single
+// physical line (without its trailing newline) and returns it with the offset after the word, or end 0 when it opens
+// no body (a here-string or an empty delimiter). reliable reports well-formed delimiter quoting and escaping; odd
+// reports a delimiter word that fails isPlainDelimiter (which also sets reliable false); crOut reports cr or any \r
+// terminating the delimiter word.
 func readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {
 	j := i + 2
 	if j < len(line) && line[j] == '<' {

@@ -278,12 +278,67 @@ const (
 	argArith
 )
 
-// arithClosesWithDoubleParen reports whether the (( starting at text[open:]
-// closes with adjacent )) outside quotes and escapes. Anything else (such as
-// $((cmd) ) with a space between closing parens) is read by bash as a command
-// substitution wrapping a subshell, not arithmetic.
-func arithClosesWithDoubleParen(text string, open int) bool {
-	depth := 0
+// arithCloseCache answers whether a (( at open closes with adjacent )) outside
+// quotes and escapes, keeping repeated or nested $(( lookaheads in scanParams
+// linear in len(text). Short spans finish without allocating; once a span or
+// cumulative lookahead exceeds the fast budget, matchEnd memoizes every '('
+// matched from quote == 0 (0 = unvisited, -1 = unclosed to EOF, >0 = closeIdx+1).
+type arithCloseCache struct {
+	text      string
+	matchEnd  []int32
+	stack     []int
+	fastSteps int
+}
+
+func (a *arithCloseCache) closesWithDoubleParen(open int) bool {
+	text := a.text
+	if a.matchEnd == nil && a.fastSteps <= len(text) {
+		limit := min(open+64, len(text))
+		depth := 0
+		var quote byte
+		for j := open; j < limit; j++ {
+			c := text[j]
+			if quote == '\'' {
+				if c == '\'' {
+					quote = 0
+				}
+				continue
+			}
+			if c == '\\' {
+				j++
+				continue
+			}
+			if quote == '"' {
+				if c == '"' {
+					quote = 0
+				}
+				continue
+			}
+			switch c {
+			case '\'', '"':
+				quote = c
+			case '(':
+				depth++
+			case ')':
+				depth--
+				if depth == 0 {
+					a.fastSteps += j - open + 1
+					return j > open && text[j-1] == ')'
+				}
+			}
+		}
+		if limit == len(text) {
+			a.fastSteps += limit - open
+			return false
+		}
+		a.matchEnd = make([]int32, len(text))
+	} else if a.matchEnd == nil {
+		a.matchEnd = make([]int32, len(text))
+	}
+	if m := a.matchEnd[open]; m != 0 {
+		return m > 0 && int(m)-1 > open && text[int(m)-2] == ')'
+	}
+	stack := a.stack[:0]
 	var quote byte
 	for j := open; j < len(text); j++ {
 		c := text[j]
@@ -307,14 +362,32 @@ func arithClosesWithDoubleParen(text string, open int) bool {
 		case '\'', '"':
 			quote = c
 		case '(':
-			depth++
+			if m := a.matchEnd[j]; m != 0 {
+				if m < 0 {
+					for _, pos := range stack {
+						a.matchEnd[pos] = -1
+					}
+					a.stack = stack[:0]
+					return false
+				}
+				j = int(m) - 1
+				continue
+			}
+			stack = append(stack, j)
 		case ')':
-			depth--
-			if depth == 0 {
+			top := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			a.matchEnd[top] = int32(j + 1)
+			if len(stack) == 0 {
+				a.stack = stack
 				return j > open && text[j-1] == ')'
 			}
 		}
 	}
+	for _, pos := range stack {
+		a.matchEnd[pos] = -1
+	}
+	a.stack = stack[:0]
 	return false
 }
 
@@ -332,6 +405,8 @@ func scanParams(text string) (consumes, unquoted bool) {
 	var pendingBuf [4]heredoc
 	pending := pendingBuf[:0]
 	assign := assignScan{text: text, allowed: true, tokenAt: -1, wordAt: -1}
+	arithClose := arithCloseCache{text: text}
+	lineEnd, lastCR := -1, -1
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		top := &stack[len(stack)-1]
@@ -357,7 +432,19 @@ func scanParams(text string) (consumes, unquoted bool) {
 				i, wordStart = i+2, false // a here-string
 				continue
 			}
-			doc, end, reliable, odd, cr := readHeredocOperator(text, i)
+			if i >= lineEnd {
+				if n := strings.IndexByte(text[i:], '\n'); n >= 0 {
+					lineEnd = i + n
+				} else {
+					lineEnd = len(text)
+				}
+				if r := strings.LastIndexByte(text[i:lineEnd], '\r'); r >= 0 {
+					lastCR = i + r
+				} else {
+					lastCR = -1
+				}
+			}
+			doc, end, reliable, odd, cr := readHeredocWord(text[:lineEnd], i, lastCR >= i)
 			if !reliable || odd || cr || end == 0 {
 				return true, true
 			}
@@ -397,7 +484,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 				stack = append(stack, argFrame{kind: argANSI})
 				i++
 			case c == '$' && next == '(':
-				if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+				if i+2 < len(text) && text[i+2] == '(' && arithClose.closesWithDoubleParen(i+1) {
 					stack = append(stack, argFrame{kind: argArith})
 					i += 2
 				} else {
@@ -484,7 +571,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 			stack = append(stack, argFrame{kind: argANSI})
 			i++
 		case c == '$' && next == '(':
-			if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+			if i+2 < len(text) && text[i+2] == '(' && arithClose.closesWithDoubleParen(i+1) {
 				stack = append(stack, argFrame{kind: argArith})
 				i += 2
 			} else {
