@@ -1,6 +1,6 @@
 /** Retained control discovery, private campaign checks and reviewed PR evidence. */
 import { lstat } from "node:fs/promises";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { terminalLiteral, trimSpace } from "../encoding/text.ts";
@@ -9,15 +9,7 @@ import { message } from "../platform/error-message.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
-import type { Scorecard, ScorecardAssertion } from "../results/scorecard.ts";
-import { assessValidity, type CardValidity } from "../results/validity.ts";
-import { openSubRoot } from "../runs/aggregate.ts";
-import { validateStoredCycleArtifactsRoot } from "../runs/artifacts.ts";
-import {
-  assessRetainedValidity,
-  isDeliveryAttempt,
-  requiresDelivery,
-} from "../runs/assessment.ts";
+import type { ScorecardAssertion } from "../results/scorecard.ts";
 import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
 import { portablePath } from "../storage/paths.ts";
 import { openRoot, type Root } from "../storage/root.ts";
@@ -44,7 +36,6 @@ interface ControlCard {
   scenario: string;
   /** The scorecard writer omits an empty list. */
   assertions?: ControlAssertion[];
-  assessment?: AssertionSummary;
 }
 
 function isControlAssertion(value: unknown): value is ControlAssertion {
@@ -85,7 +76,6 @@ export async function readControlCards(
   entries: string[],
   read: (path: string) => Promise<string>,
   unavailable?: () => void,
-  assessments?: ReadonlyMap<string, AssertionSummary>,
 ): Promise<ControlCard[]> {
   const paths = new Set(
     entries.filter((path) => path.endsWith(scorecardSuffix)),
@@ -120,8 +110,6 @@ export async function readControlCards(
       throw new Error(`${terminalLiteral(path)}: ${message(cause)}`, { cause });
     }
     if (isControlCard(value)) {
-      // A scorecard cannot supply its own independent assessment.
-      if (assessments) value.assessment = assessments.get(path);
       cards.push(value);
       if (unavailable && !chunkDirectory.test(path)) aggregates.add(path);
     }
@@ -325,9 +313,6 @@ function positiveInteger(value: unknown): boolean {
 }
 
 interface CaseIdentity extends RecordData {
-  run: string;
-  attempt: string;
-  inputDigest: string;
   lane: string;
   scenario: string;
   assertionId: string;
@@ -409,108 +394,31 @@ function liveKey(path: string, hash: string, parser: string) {
   return JSON.stringify([path, hash, parser]);
 }
 
-/** Private only. The public verification table has its own reviewed fields. */
-interface AssertionSummary {
-  scorecard: string;
-  passed: number;
-  failed: number;
-  invalid: { id: string; reason: string }[];
-  gaps: { id?: string; reason: string }[];
-}
-
-async function campaignValidity(
-  root: Root,
-  path: string,
-  raw: Buffer,
-  identity: Pick<Scorecard, "provider" | "scenario">,
-  pinned?: { card: Scorecard; expected: CaseIdentity },
-) {
-  const directory = posix.dirname(path);
-  const source = { root, prefix: posix.dirname(directory) };
-  const scenario =
-    directory === "." ? root : await openSubRoot(root, directory);
+function cardGrades(
+  raw: Uint8Array,
+  identity: CaseIdentity,
+): CardGrades | undefined {
   try {
-    if (
-      !(pinned && isDeliveryAttempt(pinned.expected.attempt)) &&
-      !(await requiresDelivery(
-        scenario,
-        identity.provider,
-        source,
-        identity.scenario,
-      ))
-    )
-      return;
-    // Historical control summaries can be narrower than a stored card. Only
-    // the canonical parser can admit a grade into the delivery-aware index.
-    const card =
-      pinned?.card ??
-      parseStoredScorecard(
-        raw,
-        identity.provider,
-        identity.scenario,
-        "",
-        AssetKind.Skill,
-      );
-    try {
-      const artifactSources = await validateStoredCycleArtifactsRoot(
-        scenario,
-        card,
-      );
-      return await assessRetainedValidity(scenario, raw, card, {
-        ...source,
-        artifactSources,
-        expected: pinned?.expected,
-      });
-    } catch {
-      return assessValidity(
-        card,
-        "Missing or malformed retained artifact evidence",
-      );
+    const card = parseStoredScorecard(
+      raw,
+      identity.lane,
+      identity.scenario,
+      `skills/${identity.skill}/SKILL.md`,
+      AssetKind.Skill,
+    );
+    if (card.configuration !== identity.configuration) return;
+    const grades: CardGrades = new Map();
+    for (const grade of card.assertions) {
+      // Keep duplicate IDs ambiguous even if their verdicts agree.
+      if (grades.has(grade.id) || invalidReason(grade.invalid))
+        grades.set(grade.id, undefined);
+      else grades.set(grade.id, grade.passed ? "pass" : "fail");
     }
-  } finally {
-    if (scenario !== root) await scenario.close();
+    return grades;
+  } catch {
+    // Malformed retained grades cannot establish a result.
+    return;
   }
-}
-
-function historicalGrades(card: Scorecard): CardGrades {
-  const grades: CardGrades = new Map();
-  for (const grade of card.assertions) {
-    // Keep duplicate IDs ambiguous even if their verdicts agree.
-    if (grades.has(grade.id) || invalidReason(grade.invalid))
-      grades.set(grade.id, undefined);
-    else grades.set(grade.id, grade.passed ? "pass" : "fail");
-  }
-  return grades;
-}
-
-function assessedGrades(
-  validity: CardValidity,
-  path: string,
-  summaries: Map<string, AssertionSummary>,
-): CardGrades {
-  const grades: CardGrades = new Map();
-  const summary: AssertionSummary = {
-    scorecard: path,
-    passed: 0,
-    failed: 0,
-    invalid: [],
-    gaps: validity.gap ? [{ reason: validity.gap }] : [],
-  };
-  for (const { id, disposition, reason } of validity.assertions) {
-    if (disposition === "pass" || disposition === "fail") {
-      grades.set(id, disposition);
-      if (disposition === "pass") summary.passed++;
-      else summary.failed++;
-    } else {
-      grades.set(id, undefined);
-      (disposition === "gap" ? summary.gaps : summary.invalid).push({
-        id,
-        reason: reason ?? "",
-      });
-    }
-  }
-  summaries.set(path, summary);
-  return grades;
 }
 
 // Share one bounded read per listed path. Live checks must match the path,
@@ -540,77 +448,32 @@ async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
   // An absent digest leaves the archive to stand on its own. Null marks
   // multiple references to the same validated bytes, including aliases.
   const listed = new Map<string, CardGrades | null>();
-  const summaries = new Map<string, AssertionSummary>();
   async function read(path: string) {
-    const count = pending.get(path) ?? 0;
+    const count = pending.get(path);
     pending.delete(path);
     const raw = await readInputBounded(root, path, MaxNormalizedScorecardBytes);
-    const key = digest(raw);
-    const text = raw.toString("utf8");
     if (count) {
+      const key = digest(raw);
       // A later archive can name the same bytes under a different
       // configuration. One canonical parse checks every assertion on them.
       for (const [parser, item] of candidates.get(key) ?? []) {
-        let card: Scorecard;
-        try {
-          card = parseStoredScorecard(
-            raw,
-            item.lane,
-            item.scenario,
-            `skills/${item.skill}/SKILL.md`,
-            AssetKind.Skill,
-          );
-        } catch {
-          continue;
-        }
-        if (card.configuration !== item.configuration) continue;
-        const validity = await campaignValidity(root, path, raw, card, {
-          card,
-          expected: item,
-        });
-        const grades = validity
-          ? assessedGrades(validity, path, summaries)
-          : historicalGrades(card);
+        const grades = cardGrades(raw, item);
+        if (!grades) continue;
         live.set(liveKey(path, key, parser), grades);
         if (archived.has(key))
           listed.set(key, count > 1 || listed.has(key) ? null : grades);
-        return text;
+        break;
       }
     }
-    // Cards with no proof row still contribute private diagnostics and
-    // control totals, but must not establish a live or archived outcome.
-    const value: unknown = JSON.parse(text);
-    if (
-      record(value) &&
-      typeof value.provider === "string" &&
-      typeof value.scenario === "string"
-    ) {
-      const validity = await campaignValidity(root, path, raw, {
-        provider: value.provider,
-        scenario: value.scenario,
-      });
-      if (validity) assessedGrades(validity, path, summaries);
-    }
-    return text;
+    return raw.toString("utf8");
   }
   let unavailable = 0;
-  const controls = await readControlCards(
-    runs,
-    read,
-    () => {
-      unavailable++;
-    },
-    summaries,
-  );
+  const controls = await readControlCards(runs, read, () => {
+    unavailable++;
+  });
   // A retained aggregate suppresses chunks only in the control totals.
   for (const path of pending.keys()) await read(path).catch(() => undefined);
-  return {
-    controls,
-    unavailable,
-    listed,
-    live,
-    assertionEvidence: [...summaries.values()],
-  };
+  return { controls, unavailable, listed, live };
 }
 
 async function observedGrade(
@@ -1472,7 +1335,6 @@ export async function auditCampaign(
   code: 0 | 1;
   text: string;
   coverage: CriterionResult[];
-  assertionEvidence: AssertionSummary[];
   criteria: Pick<CriterionResult, "criterion" | "disposition">[];
 } | null> {
   try {
@@ -1505,24 +1367,20 @@ export async function auditCampaign(
         : undefined;
     const allRows = Array.isArray(expected) ? expected : undefined;
     const { active: inventory, order } = correctionGraph(campaign, allRows);
-    const { controls, unavailable, listed, live, assertionEvidence } =
-      await campaignCards(root, campaign.runs, allRows ?? []);
+    const { controls, unavailable, listed, live } = await campaignCards(
+      root,
+      campaign.runs,
+      allRows ?? [],
+    );
     let passed = 0,
       failed = 0,
       invalid = 0;
-    for (const control of controls) {
-      if (control.assessment) {
-        passed += control.assessment.passed;
-        failed += control.assessment.failed;
-        invalid += control.assessment.invalid.length;
-        continue;
-      }
+    for (const control of controls)
       for (const assertion of control.assertions ?? []) {
         if (invalidReason(assertion.invalid)) invalid++;
         else if (assertion.passed) passed++;
         else failed++;
       }
-    }
 
     const missing = [
       "missing #155 separate change attribution",
@@ -1568,7 +1426,6 @@ export async function auditCampaign(
           : 0,
       text,
       coverage,
-      assertionEvidence,
       criteria,
     };
   } finally {

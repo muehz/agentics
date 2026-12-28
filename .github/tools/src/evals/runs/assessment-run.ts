@@ -454,12 +454,8 @@ export function evalRunFrom(assessment: CycleRunAssessment): EvalRun {
     run.ComparisonComplete = true;
     return run;
   }
-  if (control.Validity) run.Control = control.Lanes;
   run.ComparisonComplete =
-    classifyLanes(control.Lanes, cardsPerLane).Status !== "incomplete" &&
-    ![...run.Current, ...control.Lanes].some(
-      (lane) => lane.HasConfirmedInvalidity || lane.AssertionGaps?.length,
-    );
+    classifyLanes(control.Lanes, cardsPerLane).Status !== "incomplete";
   for (const c of comparisons ?? []) {
     if (c.Configuration !== record.control!.configuration) continue;
     run.Comparisons.push(c);
