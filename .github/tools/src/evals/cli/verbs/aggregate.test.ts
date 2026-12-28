@@ -18,6 +18,8 @@ import { digest } from "../../evidence/validate.ts";
 import { marshal } from "../../encoding/json-write.ts";
 import { FilesystemError } from "../../platform/fs-error.ts";
 import { renderConfigurationPrompt } from "../../packet/prompt.ts";
+import { auditCampaign } from "../../report/coverage-index.ts";
+import { laneJson } from "../../report/wire.ts";
 import { aggregateLane, laneWire, type Lane } from "../../results/aggregate.ts";
 import { classifyLanes } from "../../results/classification.ts";
 import {
@@ -53,6 +55,7 @@ import {
   type ConfigurationRunManifest,
 } from "../../runs/manifest.ts";
 import type { PacketInventory } from "../../runs/reader.ts";
+import { captureDeliveryOrigin } from "../../runs/receipts.ts";
 import { memoryRoot, type Tree } from "../../storage/testing.ts";
 import { cycleRecordText } from "../../compare/results-fixtures/runs.ts";
 import { defaultScenarios as cycleDefaultScenarios } from "../../cycle/config.ts";
@@ -212,11 +215,28 @@ const usage =
 
 // ---- the passing and failing runs ----
 
+// The first entry is legacy advice. The next two concern the same ID,
+// so the original position distinguishes the rejected claim from the
+// uncheckable one without disclosing either string.
+const privateClaim = {
+  id: "S1-A",
+  turn: 1,
+  kind: "disclosure",
+  reason: "PRIVATE grader explanation at /private/reviewer/notes.md",
+};
+const reviewClaims = [
+  "PRIVATE advisory prose",
+  JSON.stringify({ ...privateClaim, quote: "NEVER_DELIVERED_QUOTE" }),
+  JSON.stringify(privateClaim),
+];
+const privateDetails =
+  /PRIVATE|reviewer\/notes|NEVER_DELIVERED_QUOTE|\.delivery|attempt-[a-f0-9-]+/i;
+
 // Publish real subject, grade and binding files, changing only the simulated
 // provider's replay and grade. The second case in a mixed run has no IDs.
 async function publishHappy(
   t: TestContext,
-  mode: "confirmed" | "unconfirmed" | "mixed" | "invalid" | "gap",
+  mode: "confirmed" | "unconfirmed" | "mixed" | "invalid" | "gap" | "feedback",
   tiered = false,
 ) {
   const root = tempDir(t);
@@ -232,7 +252,11 @@ async function publishHappy(
     },
     dir,
   );
-  const graded = mode === "mixed" || mode === "invalid" || mode === "gap";
+  const graded =
+    mode === "mixed" ||
+    mode === "invalid" ||
+    mode === "gap" ||
+    mode === "feedback";
   const item =
     "- **S1-A:** " + (tiered ? "[must] " : "") + "Reports the result.";
   const bank = [
@@ -285,6 +309,9 @@ async function publishHappy(
               },
             ]
           : [],
+        ...(mode === "feedback" && {
+          bank_feedback: { unverifiable_assertions: reviewClaims },
+        }),
         ...(mode === "invalid" && {
           bank_feedback: {
             unverifiable_assertions: [
@@ -364,8 +391,203 @@ async function inspectPublished(root: string, scenarios: string[]) {
     scenarios.join(","),
   ]);
   assert.equal(result.err, "");
-  return { validity, summary, ...result };
+  return { validity, summary, retained: leaf.Cards.claude!.happy!, ...result };
 }
+
+async function assessedFeedback(t: TestContext) {
+  const root = await publishHappy(t, "feedback");
+  const file = join(root, "happy/claude.scorecard.json");
+  const before = readFileSync(file);
+  const { validity, summary, retained, code, out } = await inspectPublished(
+    root,
+    ["happy"],
+  );
+  assert.equal(code, 0);
+  assert.equal(classifyLanes([summary], 1).Status, "passing");
+  assert.deepEqual(summary.Assertions, { Passed: 1, Failed: 0, Total: 1 });
+  assert.equal(summary.InvalidAssertions, undefined);
+  assert.equal(summary.AssertionGaps, undefined);
+  assert.equal(summary.HasConfirmedInvalidity, undefined);
+  assert.deepEqual(retained.bankFeedback?.unverifiableAssertions, reviewClaims);
+  assert.deepEqual(
+    validity.feedback.map((entry) => entry.claim),
+    reviewClaims,
+  );
+  assert.deepEqual(
+    validity.feedback.map((entry) => entry.status),
+    ["uncheckable", "rejected", "uncheckable"],
+  );
+  assert.equal(
+    validity.feedback[1]!.reason,
+    "Quote does not match the delivered turn",
+  );
+  assert.deepEqual(readFileSync(file), before);
+  return { root, validity, summary, out };
+}
+
+test("aggregate prints the rejected disclosure and uncheckable feedback by scenario and original claim number", async (t) => {
+  const { out, validity } = await assessedFeedback(t);
+  assert.doesNotMatch(out, privateDetails);
+  assert.match(out, /claude assertions: 1\/1/);
+  assert.match(
+    out,
+    /happy.*claim 2\b.*rejected.*Quote does not match the delivered turn/,
+  );
+  const lines = out.split("\n").filter((line) => /\bclaim \d+\b/.test(line));
+  assert.equal(lines.length, 3);
+  for (const [i, entry] of validity.feedback.entries()) {
+    const line = lines[i]!;
+    assert.ok(
+      line.includes("happy") && line.includes("claim " + (i + 1)),
+      line,
+    );
+    assert.ok(line.includes(entry.status) && line.includes(entry.reason), line);
+  }
+});
+
+test("lane JSON attributes feedback without embedding private claims or changing scores", async (t) => {
+  const { summary, validity } = await assessedFeedback(t);
+  const json = laneJson(summary);
+  assert.doesNotMatch(json, privateDetails);
+  const wire = JSON.parse(json);
+  assert.deepEqual(wire.Assertions, { Passed: 1, Failed: 0, Total: 1 });
+  assert.deepEqual(
+    wire.AssertionFeedback,
+    validity.feedback.map(({ status, reason }, i) => ({
+      Scenario: "happy",
+      ClaimNumber: i + 1,
+      Status: status,
+      Reason: reason,
+    })),
+  );
+});
+
+test("legacy aggregate output does not reinterpret unassessed feedback", async () => {
+  const plain = legacyTree();
+  const advisory = legacyTree([], () => ({
+    bankFeedback: {
+      unverifiableAssertions: reviewClaims,
+      uncoveredOutcomes: [],
+      couldPassWrongOutput: [],
+    },
+  }));
+  const baseline = await exec(flagsFor(RESULTS), {
+    environment: serve(plain).environment,
+  });
+  assert.equal(baseline.code, 0);
+  assert.deepEqual(
+    await exec(flagsFor(RESULTS), { environment: serve(advisory).environment }),
+    baseline,
+  );
+  async function laneOutput(tree: Tree) {
+    const loaded = await loadAggregateRun(
+      reader,
+      RESULTS,
+      SCENARIOS,
+      PROVIDERS,
+      true,
+      true,
+      serve(tree).environment,
+    );
+    assert.equal(loaded.error, null);
+    assert.equal(loaded.run.Current.Validity, undefined);
+    return loaded.run.Current.Lanes.map(laneJson);
+  }
+  assert.deepEqual(await laneOutput(advisory), await laneOutput(plain));
+});
+
+test("verified campaign proof does not publish local disclosure diagnostics or grader input", async (t) => {
+  const { root } = await assessedFeedback(t);
+  const dir = join(root, "happy");
+  const file = readdirSync(dir).find((name) =>
+    name.endsWith(".delivery-grade.json"),
+  )!;
+  const bytes = readFileSync(join(dir, file));
+  const { run, attempt, scorecardDigest } = JSON.parse(bytes.toString());
+  const record = JSON.parse(
+    readFileSync(
+      join(dir, file.replace(".delivery-grade.json", ".delivery.json")),
+      "utf8",
+    ),
+  );
+  const sourceRevision = "a".repeat(40);
+  const item = {
+    bankKind: "canonical" as const,
+    bankPath: ".github/evals/skills/review.md",
+    bankVersion: 1,
+    inputDigest: record.inputDigest,
+    skill: "review",
+    scenario: "happy",
+    caseId: "s1",
+    turn: 1,
+    assertionId: "S1-A",
+    configuration: "with_skill",
+    lane: "claude",
+    run,
+    attempt,
+    servedDigest: record.turns[0].servedDigest,
+    prerequisite: "request-visible",
+    scorecard: "happy/claude.scorecard.json",
+    scorecardDigest,
+  };
+  const origin = await captureDeliveryOrigin(dir, {
+    sourceRevision,
+    case: item,
+    deliveryDigest: digest(bytes),
+    bankDigest: record.bankDigest,
+    prerequisite: { id: item.prerequisite, met: true },
+  });
+  assert.ok(origin);
+  function write(path: string, value: unknown) {
+    const data = Buffer.from(JSON.stringify(value));
+    writeFileSync(join(root, path), data);
+    return { path, digest: digest(data) };
+  }
+  const criterion = "#193/recorded-grade";
+  const ref = "PRIVATE check";
+  const row = {
+    criterion,
+    ref,
+    sourceRevision,
+    check: "record-assertion",
+    case: item,
+    origin: write("PRIVATE-origin.json", origin),
+    outcome: "pass",
+    classification: "pass",
+  };
+  const pin = write("inventory.json", [row]);
+  const proof = write("PRIVATE-proof.json", {
+    ...row,
+    receipt: origin.receipt,
+    prerequisite: origin.prerequisite,
+  });
+  write("campaign.json", {
+    version: 1,
+    targetRevision: sourceRevision,
+    skills:
+      "challenge decompose deepen diagnose docs execute explain forge gate gh git handoff hillclimb intent ops principles prototype recall review routing scaffold spec tdd threat-model triage zealot".split(
+        " ",
+      ),
+    criteria: [criterion],
+    mappings: [],
+    corrections: [],
+    runs: [item.scorecard],
+    evidence: [{ criterion, ref, path: proof.path }],
+  });
+  const result = await auditCampaign(root, {
+    targetRevision: sourceRevision,
+    digest: pin.digest,
+  });
+  assert.ok(result);
+  assert.partialDeepStrictEqual(result.coverage[0]!.evidence, [
+    { ref, disposition: "verified", outcome: "pass" },
+  ]);
+  assert.doesNotMatch(result.text, privateDetails);
+  assert.doesNotMatch(
+    result.text,
+    /S1-A|claude\.scorecard|AssertionFeedback|Quote does not match|Malformed or legacy feedback JSON/,
+  );
+});
 
 for (const mode of ["confirmed", "unconfirmed", "mixed"] as const)
   test(

@@ -21,6 +21,7 @@ import {
   usageRows,
   type Lane,
 } from "./aggregate.ts";
+import { aggregateChunkScorecards } from "./chunk-aggregate.ts";
 import { AssetKind } from "./kind.ts";
 import { Criteria, type Scorecard } from "./scorecard.ts";
 import { testScorecard, uniformScores } from "./testing.ts";
@@ -1046,6 +1047,40 @@ test("negative: rubric bar still fails when overall < 3.75 or minScenario < 3.00
   );
   assert.equal(passesRubricBar(4.5, 4.0, {}, []), false);
 });
+
+// Assign versions to the actual chunk indices. The merger sorts its inputs,
+// so reversing the array alone would exercise the same order twice.
+for (const versionedIndex of [1, 2])
+  test(
+    "a versioned chunk at index " +
+      versionedIndex +
+      " cannot merge with a historical sibling",
+    () => {
+      const historical = testScorecard({ configuration: "with_skill" });
+      const versioned: Scorecard = { ...historical, deliveryVersion: 1 };
+      function merge(first: Scorecard, second: Scorecard) {
+        return aggregateChunkScorecards({
+          fullInventory: null,
+          chunks: [first, second].map((card, i) => ({
+            card,
+            chunkIndex: i + 1,
+            chunkCount: 2,
+            subScenarioIndices: [i + 1],
+            includesLeadSlot: i === 0,
+          })),
+        });
+      }
+      assert.equal(merge(historical, historical).deliveryVersion, undefined);
+      assert.equal(merge(versioned, versioned).deliveryVersion, 1);
+      assert.throws(
+        () =>
+          versionedIndex === 1
+            ? merge(versioned, historical)
+            : merge(historical, versioned),
+        { message: "chunk 2 scorecard identity does not match chunk 1" },
+      );
+    },
+  );
 
 test("versioned grades require assessment and count only supported outcomes in each tier", () => {
   const graded = card("edge", "claude", uniformScores(5), null, null);
