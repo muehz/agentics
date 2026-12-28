@@ -273,6 +273,30 @@ test("an in-root case retains its gap for unsafe or duplicate joins and conflict
   assert.equal(await disposition(), "missing");
 });
 
+for (const explicitFirst of [false, true]) {
+  test(`duplicate case joins leave both refs missing with ${explicitFirst ? "explicit" : "omitted"} kind first`, async (t) => {
+    const { write, freeze, audit, disposition } = fixture(t);
+    const second = { ...link, ref: "second", path: "second.json" };
+    const explicit = { ...expected, ref: second.ref, kind: "case" };
+    write(second.path, { ...proof, ...explicit });
+    const rows = explicitFirst ? [explicit, expected] : [expected, explicit];
+    const evidence = explicitFirst ? [second, link] : [link, second];
+
+    freeze([rows[0]]);
+    write("campaign.json", { ...campaign, evidence: [evidence[0]] });
+    assert.equal(await disposition(), "verified");
+
+    freeze(rows);
+    write("campaign.json", { ...campaign, evidence });
+    const row = (await audit())?.coverage[0];
+    assert.deepEqual(
+      row?.evidence.map(({ ref, disposition }) => [ref, disposition]),
+      rows.map(({ ref }) => [ref, "missing"]),
+    );
+    assert.equal(row?.disposition, "missing");
+  });
+}
+
 const testCheck = {
   criterion,
   ref: "recording-test",
@@ -3350,6 +3374,43 @@ test("a live grade needs a retained origin, its frozen bytes and a matching deli
     assert.equal(await disposition(), "missing", JSON.stringify(change));
   }
 });
+
+for (const [reason, change, verdict] of [
+  ["confirmed delivery and met prerequisite", {}, "verified"],
+  [
+    "staged receipt",
+    { receipt: { ...proof.receipt, status: "staged" } },
+    "missing",
+  ],
+  [
+    "wrong delivery digest",
+    { receipt: { ...proof.receipt, digest: changes.servedDigest } },
+    "missing",
+  ],
+  [
+    "unmet prerequisite",
+    { prerequisite: { ...proof.prerequisite, met: false } },
+    "missing",
+  ],
+  [
+    "mismatched prerequisite ID",
+    { prerequisite: { ...proof.prerequisite, id: changes.prerequisite } },
+    "missing",
+  ],
+] as const) {
+  test(`a live grade is ${verdict} when the pinned origin and submitted proof agree on ${reason}`, async (t) => {
+    const { write, freeze, disposition } = fixture(t);
+    const observed = { ...origin, ...change };
+    const row = {
+      ...expected,
+      origin: { ...expected.origin, digest: hash(observed) },
+    };
+    write(row.origin.path, observed);
+    freeze([row]);
+    write(link.path, { ...proof, ...row, ...change });
+    assert.equal(await disposition(), verdict);
+  });
+}
 
 for (const change of [
   { attempt: changes.attempt },
