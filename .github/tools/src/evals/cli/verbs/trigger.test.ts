@@ -552,10 +552,7 @@ test("standalone trigger scores each single provider selection in the engine", a
             callIndex: launches.length - 1,
           });
           assert.ok(answer.text);
-          writeSync(
-            req.stdout.fd,
-            encodeVendorOutput(req.lane, answer.text, []),
-          );
+          writeSync(req.stdout.fd, triggerOutput(req.lane, answer.text));
         } finally {
           closeSync(req.stdout.fd);
           closeSync(req.stderr.fd);
@@ -664,6 +661,12 @@ function fleetRepo(): string {
   return repo;
 }
 
+function triggerOutput(lane: string, selection: string): Buffer {
+  return lane === "claude"
+    ? encodeVendorOutput(lane, JSON.stringify({ selection }), ["--json-schema"])
+    : encodeVendorOutput(lane, selection, []);
+}
+
 function fleetTransport(
   respond: (
     req: ProviderRequest,
@@ -673,14 +676,22 @@ function fleetTransport(
   return async (req) => {
     try {
       const prompt = JSON.parse(readFileSync(req.promptFile, "utf8"));
+      if (req.lane === "claude") {
+        assert.deepEqual(
+          JSON.parse(req.jsonSchema!).properties.selection.enum,
+          [...fleetRoster.map(({ name }) => name), "NONE"],
+        );
+      }
       assert.deepEqual(prompt, {
         roster: fleetRoster,
         query: prompt.query,
         instructions:
-          "Select the single best matching skill for this request. Return exactly its name, or NONE if no skill applies. Return no explanation or other text.",
+          req.lane === "claude"
+            ? "Select the single best matching skill for this request. Set selection to its exact roster name, or NONE if no skill applies."
+            : "Select the single best matching skill for this request. Return exactly its name, or NONE if no skill applies. Return no explanation or other text.",
       });
       const { answer, ...result } = respond(req, prompt.query);
-      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, answer, []));
+      writeSync(req.stdout.fd, triggerOutput(req.lane, answer));
       writeSync(req.stderr.fd, prompt.query);
       return {
         stdoutPath: req.stdout.path,
@@ -838,7 +849,7 @@ function checkFleetEvidence(
         assert.equal(record.stderr_path, `${dir}/stderr.txt`);
         assert.deepEqual(
           readFileSync(join(output, record.stdout_path)),
-          encodeVendorOutput(provider, record.observed_selection, []),
+          triggerOutput(provider, record.observed_selection),
         );
         assert.equal(
           readFileSync(join(output, record.stderr_path), "utf8"),

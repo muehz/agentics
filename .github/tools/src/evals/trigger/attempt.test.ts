@@ -28,6 +28,7 @@ import type { ScenarioService } from "../compare/scenario.ts";
 import { readShimRecords } from "../compare/shims/records.ts";
 import { ownerUnavailable } from "../compare/testing/owner.ts";
 import type { Provider } from "../cycle/config.ts";
+import { buildArgv } from "../provider/index.ts";
 import { FilesystemError } from "../platform/fs-error.ts";
 import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
 import { request, type Transport } from "../run/run.ts";
@@ -48,7 +49,7 @@ const responder = fileURLToPath(
 const windows = process.platform === "win32";
 
 const instructions =
-  "Select the single best matching skill for this request. Return exactly its name, or NONE if no skill applies. Return no explanation or other text.";
+  "Select the single best matching skill for this request. Set selection to its exact roster name, or NONE if no skill applies.";
 
 const roots: string[] = [];
 const sandboxes: Sandbox[] = [];
@@ -88,7 +89,8 @@ function resultDocument(text: string): string {
     type: "result",
     subtype: "success",
     is_error: false,
-    result: text,
+    result: "ignored",
+    structured_output: { selection: text },
   });
 }
 
@@ -189,6 +191,7 @@ test("the lane and model come from the request provider", async () => {
     },
   );
   assert.equal(seen?.lane, "codex");
+  assert.equal(seen?.jsonSchema, undefined);
   assert.equal(seen?.model, "gpt-x");
 });
 
@@ -312,18 +315,87 @@ test("negative: selection is parsed", async () => {
   );
 });
 
-test("negative: a pinned claude schema reads structured output", async () => {
+test("Claude constrains selection to the full roster and NONE", async () => {
+  const result = await runAttempt(
+    new AbortController().signal,
+    attemptRequest(join(scratch(), "attempt")),
+    selection(),
+    {
+      transport: answering("NONE", (given) => {
+        const argv = buildArgv(given);
+        const index = argv.indexOf("--json-schema");
+        assert.ok(index >= 0);
+        assert.deepEqual(JSON.parse(argv[index + 1]!), {
+          type: "object",
+          properties: {
+            selection: { type: "string", enum: ["gate", "ops", "NONE"] },
+          },
+          required: ["selection"],
+          additionalProperties: false,
+        });
+      }),
+    },
+  );
+  assert.equal(result.selection, "NONE");
+});
+
+function claudeEnvelope(fields: string): Transport {
+  return async (given) => {
+    writeSync(
+      given.stdout.fd,
+      `{"type":"result","subtype":"success","is_error":false,"result":"gate"${fields}}`,
+    );
+    return finished();
+  };
+}
+
+test("negative: Claude cannot fall back to an unconstrained answer", async () => {
   const dir = join(scratch(), "attempt");
   await assert.rejects(
-    runAttempt(
-      new AbortController().signal,
-      attemptRequest(dir),
-      request({ name: "claude", model: "unused", jsonSchema: "{}" }),
-      { transport: answering("gate") },
-    ),
+    runAttempt(new AbortController().signal, attemptRequest(dir), selection(), {
+      transport: claudeEnvelope(""),
+    }),
     {
       message: "invalid claude output: missing structured_output (absent)",
     },
+  );
+});
+
+for (const malformed of [
+  "{}",
+  '{"skill":"gate"}',
+  '{"selection":1}',
+  '{"selection":"gate","extra":true}',
+  '{"selection":"ops","selection":"gate"}',
+]) {
+  test(`negative: Claude rejects invalid selection object ${malformed}`, async () => {
+    await assert.rejects(
+      runAttempt(
+        new AbortController().signal,
+        attemptRequest(join(scratch(), "attempt")),
+        selection(),
+        {
+          transport: claudeEnvelope(`,"structured_output":${malformed}`),
+        },
+      ),
+      { message: "expected exactly one selection string" },
+    );
+  });
+}
+
+test("negative: even a structured single-token name must be on the roster", async () => {
+  await assert.rejects(
+    runAttempt(
+      new AbortController().signal,
+      attemptRequest(join(scratch(), "attempt")),
+      selection(),
+      {
+        transport: claudeEnvelope(
+          ',"structured_output":{"selection":"runbook"}',
+        ),
+      },
+    ),
+    { message: "expected exactly one roster skill name or NONE" },
   );
 });
 
