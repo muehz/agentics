@@ -82,15 +82,7 @@ before the check and the row so neither keys on the default branch. Its `next` r
 (`intent record the challenge result` after `create intent.md`, `intent review the brief` after `create brief.md`). Use
 the work branch in `$branch` and the declined step and reason (or `none given`) in `$decision`.
 
-```bash
-agx flow log intent waive "diagnose $branch" ok "$decision" none "$next" --folder "$folder" || exit $?
-```
-
-```powershell
-$cells = @('flow', 'log', 'intent', 'waive', "diagnose $branch", 'ok', $decision, 'none', $next, '--folder', $folder)
-agx @cells
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-```
+    agx flow log intent waive "diagnose $branch" ok "$decision" none "$next" --folder "$folder"
 
 Report any failure to stage `intent.md` or `state.tsv`, and write no `create` row if `intent.md` is not confirmed
 staged.

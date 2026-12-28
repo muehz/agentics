@@ -69,22 +69,9 @@ before approving the plan and recheck readiness before entering the run.
 # Only when the same answer also approved a routine spec.md: this line, before the plan's
 agx flow log execute approve spec.md ok "$tier_and_signals; $decision" auto 'execute approve plan.md' --folder "$folder" --expect-blob "$spec_hash" || exit $?
 agx flow log execute approve plan.md ok "$plan_basis; $decision" auto 'execute enter run' --folder "$folder" --expect-blob "$plan_hash" || exit $?
-```
-
-Bind `$branch` from `git branch --show-current`, `$mode` to auto, pair or arena and `$mode_reason` to the mode chosen
-and why, or exactly `auto with wave pauses` when applicable. Enter the run once using one of these forms.
-
-```bash
+# mode: auto, pair or arena. Set mode_reason to the mode chosen and why, or exactly 'auto with wave pauses' when applicable.
+mode='<mode>'; branch=$(git branch --show-current)
 agx flow log execute enter run ok "$mode_reason" "mode=$mode branch=$branch" 'execute run wave 1' --folder "$folder" || exit $?
-```
-
-```powershell
-$cells = @('flow', 'log', 'execute', 'enter', 'run', 'ok', $mode_reason, "mode=$mode branch=$branch", 'execute run wave 1', '--folder', $folder)
-agx @cells
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-```
-
-```bash
 agx flow bind --folder '<folder>' || exit $?
 # auto: one row per group that fails an independence check
 agx flow log execute demote wave-1 ok '<task pair>: <failed check>' none 'execute run wave 1 one task at a time' --folder '<folder>' || exit $?
