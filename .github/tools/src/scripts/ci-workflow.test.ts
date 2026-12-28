@@ -2762,7 +2762,76 @@ test("each Go shard sets up the toolchain hooks/go/go.mod names", () => {
   assertShardModules(readWorkflow());
 });
 
-test("shard commands select each package exactly once", () => {
+function assertWorkBudgetStep(source: string): void {
+  const suite = parseWorkflow(source).jobs["go-suite"]!;
+  assert.doesNotMatch(
+    withoutComments(jobBlock(source, "go-suite")),
+    /AGX_CALIBRATION_|TestBudgetCalibration|TestBudgetEvidence|TestWorkBudgets/,
+    "work budgets belong in the hooks runner without inline measurement or calibration",
+  );
+  const steps = suite.steps.filter((s) => s.run?.includes(HOOKS_TEST_COMMAND));
+  assert.equal(steps.length, 1, "expected one hooks test invocation");
+  const step = steps[0]!;
+  assert.equal(step.run, HOOKS_TEST_COMMAND);
+  assert.equal(step.id, "go-test");
+  assert.equal(suite["continue-on-error"], undefined);
+  assert.equal(
+    step["continue-on-error"],
+    undefined,
+    "work budgets must block failures",
+  );
+  assert.equal(step.env.CGO_ENABLED, "0");
+  for (const os of FULL_OS) {
+    for (const check of ["tests", "race", "fuzz"]) {
+      assert.equal(
+        actionsExpression(step.if!, ["matrix"], [{ os, check }]),
+        check === "tests",
+        `wrong work budget selection for ${os} ${check}`,
+      );
+    }
+    assert.equal(
+      actionsExpression(step.env.COVERAGE!, ["matrix"], [{ os }]),
+      os === "ubuntu-latest" ? "1" : "",
+    );
+  }
+}
+
+test("every Go tests leg requires one hooks runner with work budgets", () => {
+  const source = readWorkflow();
+  assertWorkBudgetStep(source);
+  const step =
+    "      - name: Test the hooks module\n        if: matrix.check == 'tests'\n";
+  for (const [from, to, message] of [
+    [
+      step,
+      step.trimEnd() + " && matrix.os == 'ubuntu-latest'\n",
+      /wrong work budget selection/,
+    ],
+    [
+      step,
+      step + "        continue-on-error: true\n",
+      /work budgets must block failures/,
+    ],
+    [
+      MODULE_TESTS,
+      MODULE_TESTS + `      - run: ${HOOKS_TEST_COMMAND}\n`,
+      /expected one hooks test invocation/,
+    ],
+    [
+      MODULE_TESTS,
+      MODULE_TESTS +
+        "      - run: go test -run TestWorkBudgets ./internal/shellwords\n",
+      /without inline measurement/,
+    ],
+  ] as const) {
+    assert.throws(
+      () => assertWorkBudgetStep(replaceInJob(source, "go-suite", from, to)),
+      message,
+    );
+  }
+});
+
+test("the hooks shard selects every package and propagates a work budget failure", () => {
   const suite = parseWorkflow(readWorkflow()).jobs["go-suite"]!;
   const step = suite.steps.find((s) => s.name === "Test the hooks module")!;
   assert.equal(step.run, HOOKS_TEST_COMMAND);
@@ -2771,14 +2840,17 @@ test("shard commands select each package exactly once", () => {
     env: { COVERAGE: "" },
     run: (_command, args) => {
       calls.push(args);
-      return { status: 0, stdout: "" };
+      return { status: args.includes("-json") ? 7 : 0, stdout: "" };
     },
   });
-  assert.equal(status, 0);
+  assert.equal(status, 7);
   assert.deepEqual(
     calls.map((args) => args.join(" ")),
-    ["test -C hooks/go -count=1 ./..."],
-    "hooks must select only its own packages",
+    [
+      "test -C hooks/go -count=1 -skip ^TestWorkBudgets$ ./...",
+      "test -C hooks/go -count=1 -json -run ^TestWorkBudgets$ ./internal/shellwords",
+    ],
+    "the dedicated invocation alone must measure work budgets",
   );
 });
 
@@ -6913,7 +6985,6 @@ test("negative: the shellcheck guard rejects the old scripts, a wrong subcommand
 // and belongs in a ci-*.ts module unless it is one of these: the conformance auditor check, the launcher tests, the
 // short plain sequences, and the blocks in jobs that check out no repository code.
 const INLINE_BLOCKS = [
-  [".github/workflows/validate.yml", "go-suite", "Calibrate shell allocations"],
   [".github/actions/conformance/action.yml", ACTION_JOB, "Check the auditor"],
   [".github/actions/release/action.yml", ACTION_JOB, "Build the hook verifier"],
   [".github/workflows/test-evals.yml", "test", "Verify without Go"],
@@ -7218,8 +7289,8 @@ function assertRunInventory(steps: RunStep[]): void {
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
-test("exactly the 24 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
-  assert.equal(INLINE_BLOCKS.length, 24);
+test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
+  assert.equal(INLINE_BLOCKS.length, 23);
   assert.equal(MOVED_STEPS.length, 23);
   const modules = new Set(
     MOVED_STEPS.map(([, , , command]) => /ci-[a-z-]+\.ts/.exec(command)![0]),
@@ -7241,7 +7312,7 @@ test("exactly the 24 inline run: blocks stay multi-line and the 23 moved steps c
     ".github/workflows/test-evals-native.yml": 2,
     ".github/workflows/validate-coverage.yml": 3,
     ".github/workflows/validate-manual.yml": 9,
-    ".github/workflows/validate.yml": 7,
+    ".github/workflows/validate.yml": 6,
   });
 });
 
@@ -7695,96 +7766,5 @@ test("negative: a repeated step name within a job is rejected naming it", () => 
         ),
       ),
     /\.github\/actions\/release\/action\.yml job runs step "Run"/,
-  );
-});
-function assertBudgetCalibration(source: string) {
-  const suite = parseWorkflow(source).jobs["go-suite"]!;
-  const steps = suite.steps.filter(
-    (s) => s.name === "Calibrate shell allocations",
-  );
-  assert.equal(steps.length, 1, "expected one allocation calibration step");
-  const step = steps[0]!;
-  assert.deepEqual(step.env, {
-    CGO_ENABLED: "0",
-    GOFLAGS: "",
-    AGX_CALIBRATION_REVISION: "${{ github.sha }}",
-    AGX_CALIBRATION_DIR: "${{ runner.temp }}",
-  });
-  assert.equal(step["continue-on-error"], undefined);
-  for (const event_name of [
-    "pull_request",
-    "push",
-    "schedule",
-    "workflow_dispatch",
-  ]) {
-    const full =
-      event_name === "schedule" || event_name === "workflow_dispatch";
-    const systems = actionsExpression<string[]>(
-      suite.strategy.matrix.os as string,
-      ["github", "fromJSON"],
-      [{ event_name }, JSON.parse],
-    );
-    assert.deepEqual(
-      systems,
-      full
-        ? ["ubuntu-latest", "xcode-27", "windows-latest"]
-        : ["ubuntu-latest"],
-    );
-    for (const os of systems) {
-      for (const check of ["tests", "race", "fuzz"]) {
-        assert.equal(
-          actionsExpression(
-            step.if!,
-            ["github", "matrix"],
-            [{ event_name }, { os, check }],
-          ),
-          full && check === "tests",
-          "wrong calibration leg",
-        );
-      }
-    }
-  }
-  const lines = step.run.trim().split("\n");
-  assert.equal(
-    lines.length,
-    6,
-    "expected five calibration processes and evidence validation",
-  );
-  for (let run = 1; run <= 5; run++) {
-    assert.equal(
-      lines[run - 1],
-      "AGX_CALIBRATION_RUN=" +
-        run +
-        " go test -C hooks/go -count=1 -v -run '^TestBudgetCalibration$' ./internal/shellwords | tee \"$AGX_CALIBRATION_DIR/run-" +
-        run +
-        '.log"',
-      "expected verbose uncached allocation measurement",
-    );
-  }
-  assert.equal(
-    lines[5],
-    "go test -C hooks/go -count=1 -v -run '^TestBudgetEvidence$' ./internal/shellwords | grep -Fx 'Validated five calibration processes'",
-  );
-}
-
-test("allocation calibration checks five verbose processes only on full matrix test legs", () => {
-  const source = readWorkflow();
-  assertBudgetCalibration(source);
-  assert.throws(
-    () =>
-      assertBudgetCalibration(
-        source.replace(/^ +AGX_CALIBRATION_RUN=5 .*\n/m, ""),
-      ),
-    /expected five calibration processes/,
-  );
-  assert.throws(
-    () =>
-      assertBudgetCalibration(
-        source.replace(
-          "-v -run '^TestBudgetCalibration$'",
-          () => "-run '^TestBudgetCalibration$'",
-        ),
-      ),
-    /expected verbose uncached allocation measurement/,
   );
 });
