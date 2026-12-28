@@ -41,9 +41,10 @@ skills:
     eval-digest: dd7dd494e659490ebb331396b25f405d827274546a121cc8131a7468637caa99
     grading-method: separate-provider-v1
   forge:
-    last-evaluated: 2026-12-25
-    eval-status: not-run
-    eval-digest: 5811d09c7498de76a0e57db9b19230840058a2949fd52dc2e04e8d2d1480e7c7
+    last-evaluated: 2026-12-27
+    eval-status: passing
+    eval-digest: ba9e4d374da35b978318b42235f5d902f37ac4f2145101e35e0e6ee4e3c4f6ab
+    grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-25
     eval-status: passing

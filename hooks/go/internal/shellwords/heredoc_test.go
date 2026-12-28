@@ -12,7 +12,7 @@ type heredocExtentsRow struct {
 	name string
 	text string
 
-	// at is the offset of an operator readHeredocOperator reads; 0 skips the operator check, since no row has an
+	// at is the offset of an operator readHeredocWord reads; 0 skips the operator check, since no row has an
 	// operator at offset 0.
 	at         int
 	doc        heredoc
@@ -194,9 +194,13 @@ func TestHeredocExtents(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			if row.at > 0 {
-				doc, end, reliable, odd, cr := readHeredocOperator(row.text, row.at)
+				line := row.text
+				if n := strings.IndexByte(line[row.at:], '\n'); n >= 0 {
+					line = line[:row.at+n]
+				}
+				doc, end, reliable, odd, cr := readHeredocWord(line, row.at, strings.IndexByte(line[row.at:], '\r') >= 0)
 				if doc != row.doc || end != row.end || reliable != row.opReliable || odd != row.opOdd || cr != row.opCR {
-					t.Errorf("readHeredocOperator(%q, %d) = (%+v, %d, reliable=%v, odd=%v, cr=%v); want (%+v, %d, reliable=%v, odd=%v, cr=%v)",
+					t.Errorf("readHeredocWord(%q, %d) = (%+v, %d, reliable=%v, odd=%v, cr=%v); want (%+v, %d, reliable=%v, odd=%v, cr=%v)",
 						row.text, row.at, doc, end, reliable, odd, cr, row.doc, row.end, row.opReliable, row.opOdd, row.opCR)
 				}
 			}
