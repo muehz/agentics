@@ -225,6 +225,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 9, task-9 files** — `d15ef596` also changes `.github/tools/src/evals/provider/session.ts`, `.github/tools/src/evals/provider/session.test.ts`, `.github/tools/src/evals/provider/json-stream.ts` and `.github/tools/src/evals/provider/response-core.ts` so session checks and answer decoding interpret provider fields and result envelopes consistently.
 
+- **2026-12-27, execute wave 10, task-10 files** — `382218c92` also changes `.github/tools/src/evals/bank/unsupplied-reads.ts`, `.github/tools/src/evals/provider/argv.ts`, `.github/tools/src/evals/provider/run.ts`, `.github/tools/src/evals/provider/types.ts`, `.github/tools/src/evals/run/grading-input.ts`, `.github/tools/src/evals/run/lane-budget.ts`, `.github/tools/src/evals/run/run-chunking.test.ts`, `.github/tools/src/evals/run/run.test.ts`, `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/run/standin-run.test.ts`, `.github/tools/src/evals/run/subject-view.test.ts`. These files bind provider replay to frozen inputs and assertion groups, defer grading until all subject chunks finish, preserve active timeout budgets and update the affected fixtures.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
