@@ -71,7 +71,7 @@ func TestOutcomeDiagnostics(t *testing.T) {
 		}
 	}
 
-	// Before the kind became a private enum, fmt applied the verb to each string.
+	// Guard diagnostics rely on fmt's quoting and field labels for two string fields.
 	value := Deny("line\n100%")
 	for format, want := range map[string]string{
 		"%v":  "{deny line\n100%}",
