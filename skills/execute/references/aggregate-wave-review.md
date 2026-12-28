@@ -86,13 +86,17 @@ agx flow log execute verify 'group-<group>' ok 'quality verdict and integration 
 `## Blocked tasks` (never passed) and ask the `override by user` question when set. Those groups carry a question only
 the agent can answer.
 
+For each group or final review round, capture UTC `$dispatched` immediately before submission and `$returned` when the
+result becomes available. Keep both with the verdict and seconds spent waiting (`$sec`), even for FINDINGS. Reuse that
+record on a logging retry without repeating the review.
+
 **Verdict rows.** Load [flow-commands.md](flow-commands.md#commands) before writing any `agx flow log` row. Write
 `verify group-<name>`, with status `ok` and evidence `commit=<integrated sha>` written by hand, when the review returns
 CLEAR (after any fix rounds on the continued reviewer) and, on a recorded skip, together with the
 `waive aggregate-review` row:
 
 ```bash
-agx flow log execute review '<group>' ok 'cross-task contracts clear' "kind=integration dispatched=$ts round=$n blocked=$sec" 'execute verify group-<group>' --folder '<folder>'
+agx flow log execute review '<group>' ok 'cross-task contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=$n blocked=$sec" 'execute verify group-<group>' --folder '<folder>'
 agx flow log execute verify 'group-<group>' ok 'integration review of <group> clear' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>'
 ```
 
