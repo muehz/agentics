@@ -11,6 +11,11 @@ import {
 import { basename, join } from "node:path";
 import { after, before, test } from "node:test";
 import type { Sandbox } from "../../compare/fixture.ts";
+import {
+  formatSubjectInput,
+  subjectInputPath,
+} from "../../bank/subject-input.ts";
+import { deriveSubjectInput } from "../../bank/subject-migration.ts";
 import { ok, separateGradingEnv } from "../../compare/provider/responders.ts";
 import type { ScenarioService } from "../../compare/scenario.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
@@ -256,6 +261,10 @@ function declareHappy(box: Sandbox): void {
 }
 
 function evaluatorInputs(box: Sandbox): void {
+  box.write(
+    subjectInputPath(bank),
+    formatSubjectInput(deriveSubjectInput(box.read(bank).toString())),
+  );
   box.write(".claude-plugin/plugin.json", '{"skills":["./skills/forge"]}\n');
   box.write(RUBRIC_FILE, "# Fixture rubric\n");
   box.write(SKILL_RUNNER_FILE, "# Fixture runner\n");

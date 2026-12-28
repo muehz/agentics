@@ -1,0 +1,35 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-27T19:27:15Z	-	intent	create	intent.md	ok	Cover missing workspace, discovery and passing evidence for issue 123	intent.md	intent record the challenge result
+2026-12-27T19:27:15Z	-	intent	challenge	intent.md	ok	Only forge lacks a current pass, use full Haiku with baseline and carry forward PR 204	intent.md	intent ask for approval
+2026-12-27T19:43:42Z	-	intent	approve	intent.md	ok	User approved the shared direction for issue 123 and requested spec draft	text=c306cd31f2832e3be59a6f2801b1e0d93a2c530a383b6fdeab177a1cb574bb65	spec define the solution
+2026-12-27T19:44:00Z	-	intent	approve	intent.md	ok	Retry local receipt for the same user approval after sandbox denied ledger write	text=c306cd31f2832e3be59a6f2801b1e0d93a2c530a383b6fdeab177a1cb574bb65	spec define the solution
+2026-12-27T19:46:16Z	-	spec	create	spec.md	ok	Separate workspace, discovery and current stamp evidence	spec.md	spec review the draft
+2026-12-27T19:46:16Z	-	spec	challenge	spec.md	ok	scan clear: nothing to challenge	scan=clear	spec review the draft
+2026-12-27T19:48:05Z	-	spec	review	spec.md	failed	3 findings, 2 blocking, fixed fixture path, workspace invocation and links; reviewed text=320f8ce8b10e28c322220dd93c6be43ea5b91c71f76d9c95fcd27c6eb38419b2	kind=spec dispatched=2026-12-27T19:46:16Z round=1 blocked=79 rev=1 by=independent	spec revise the spec
+2026-12-27T19:49:07Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=d7e8ef478622f6942734ca53c0b00ee62a93451cbbc9ec20484f3679bd30c94e	kind=spec dispatched=2026-12-27T19:48:05Z round=2 blocked=45 rev=1 by=independent	spec ask for approval
+2026-12-27T20:01:06Z	-	spec	approve	spec.md	ok	Elevated hook boundary, user approved reviewed specification and requested planning	text=d7e8ef478622f6942734ca53c0b00ee62a93451cbbc9ec20484f3679bd30c94e	decompose write the plan
+2026-12-27T20:01:26Z	-	spec	bind	feat/issue-123-subissues-intent	ok	bound feat/issue-123-subissues-intent to this flow	none	decompose write the plan
+2026-12-27T20:09:00Z	-	decompose	create	plan.md	ok	Plan workspace discovery and stamp coverage	plan.md	decompose challenge the plan
+2026-12-27T20:09:00Z	-	decompose	review	plan	failed	Coverage plan: 0 critical, 5 important, 2 minor, 1 informational	kind=plan dispatched=2026-12-27T20:05:00Z round=1 blocked=130 rev=1 by=independent	decompose challenge the plan
+2026-12-27T20:09:00Z	-	decompose	challenge	plan.md	ok	Separate three lanes, isolate hook qualification and reconcile final evidence	plan.md	decompose ask for approval
+2026-12-27T20:09:11Z	-	decompose	note	coverage	ok	rev=1 round=1 text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791 Checked proof command, paid prerequisites, revision capture, prototype fixture and runner ownership. All five criteria covered.	plan.md#provenance	decompose ask for approval
+2026-12-27T20:09:12Z	-	decompose	pause	plan.md	pending	Awaiting user approval of the reviewed plan	none	decompose ask for approval
+2026-12-27T20:10:59Z	-	decompose	approve	plan.md	ok	Elevated Deep tasks and live hook boundary. User approved corrected plan and requested execute.	text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791	execute run the plan
+2026-12-27T20:12:08Z	-	spec	approve	spec.md	ok	User approved the provenance header repair, independent review unchanged	text=f80add4175d8059dff8351465933d0725dad4ee149f0d9147a8b5b11770a9946	decompose confirm plan
+2026-12-27T20:12:11Z	-	decompose	approve	plan.md	ok	User reaffirmed unchanged elevated plan after spec header repair and requested S1 to S3 launch	text=f300ea50abe905df9608326d10dcba4935f24fa9e68b534155b38b93f50e5791	execute run the plan
+2026-12-27T20:12:23Z	-	execute	enter	run	ok	Auto mode for approved issue 123 plan and user requested lane launch	mode=auto branch=feat/issue-123-subissues-intent	execute prepare S1 S2 S3
+2026-12-27T20:12:23Z	-	execute	pause	run	pending	Home slices depend on lane merges	plan.md	execute resume after lane integration
+2026-12-27T20:13:34Z	-	execute	bind	feat/issue-123-subissues-intent-s1	ok	bound feat/issue-123-subissues-intent-s1 to this flow	slice=S1	execute resume after lane integration
+2026-12-27T20:13:51Z	-	execute	enter	run	ok	auto chosen for approved S1 lane	mode=auto branch=feat/issue-123-subissues-intent-s1	execute run wave 1
+2026-12-27T20:49:04Z	-	execute	review	task-1	ok	Packet READY for paired Forge measurement, review timing approximate	kind=packet dispatched=2026-12-27T20:15:38Z round=1 blocked=200	execute run wave 1
+2026-12-27T20:49:05Z	-	execute	review	task-2	ok	Packet READY subject to complete passing evidence, review timing approximate	kind=packet dispatched=2026-12-27T20:15:38Z round=1 blocked=90	execute run wave 1
+2026-12-27T20:49:05Z	-	execute	verify	wave-1	ok	Forge Haiku cycle against 044bee9e complete, 8 of 8 records, 79 of 91 on each side, passing with retest recommended and 12 must misses	commit=950c37ee5a60443321015e231c6b7a90c6440a2f slice=S1	execute run wave 2
+2026-12-27T20:49:31Z	-	execute	verify	task-1	pending	External measurement verified, ledger-only receipt awaits S1 quality review	commit=d8581d695c05b46afc3d673e112ad118b1b0d593 patch-id=cf648c91ce3b6915a1ca462146a4437f22c550f1 slice=S1	execute run wave 2
+2026-12-27T20:51:16Z	-	execute	verify	task-2	pending	Forge stamp awaits controller verification and S1 review	commit=cc024f9db136fe1fa09c920f79a0b8b732651d79 patch-id=f4d323c08f0ee4336bc3e79a1daf5904e40e7c07 slice=S1	execute verify task-2
+2026-12-27T20:51:26Z	-	execute	verify	wave-2	ok	Forge entry matches measured digest, other entries unchanged, 46 stamp tests and eval check passed	commit=cc024f9db136fe1fa09c920f79a0b8b732651d79 slice=S1	execute review group S1
+2026-12-27T20:53:44Z	-	execute	review	S1	ok	Both tasks cleared, complete measurement and matching Forge-only stamp	kind=quality dispatched=2026-12-27T20:51:26Z round=1 blocked=115	execute record task verdicts
+2026-12-27T20:53:44Z	-	execute	verify	task-1	ok	Measured clean 950c37ee against 044bee9e, all eight records retained, evidence-only receipt	commit=d8581d695c05b46afc3d673e112ad118b1b0d593 patch-id=cf648c91ce3b6915a1ca462146a4437f22c550f1 slice=S1	execute aggregate review S1
+2026-12-27T20:53:45Z	-	execute	verify	task-2	ok	Forge stamp matches passing comparison and leaves other entries unchanged	commit=cc024f9db136fe1fa09c920f79a0b8b732651d79 patch-id=f4d323c08f0ee4336bc3e79a1daf5904e40e7c07 slice=S1	execute aggregate review S1
+2026-12-27T20:55:22Z	-	execute	review	S1	ok	Complete baseline and current evidence trace to the sole changed registry entry	kind=integration dispatched=2026-12-27T20:53:21Z round=1 blocked=112	execute verify group-S1
+2026-12-27T20:55:22Z	-	execute	verify	group-S1	ok	Both reviews clear and 26 current local digests match, combined proof remains with S5	commit=cc024f9db136fe1fa09c920f79a0b8b732651d79 slice=S1	gate close out the branch
+2026-12-27T21:12:58Z	-	gate	branch	feat/issue-123-subissues-intent-s1	ok	Keep S1 local for draft PR, validation and review clear at 3c376990, full paired Forge pass with retest recommended	none slice=S1	gate await authorized draft publication

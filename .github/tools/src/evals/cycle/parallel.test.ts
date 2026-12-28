@@ -11,6 +11,8 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseCycleFlags } from "../cli/cycle-flags.ts";
+import { formatSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import { deriveSubjectInput } from "../bank/subject-migration.ts";
 import { cycleDependencies } from "../cli/cycle-run.ts";
 import { retainedRunReader } from "../cli/retained-reader.ts";
 import { fakeIo } from "../cli/testing/fake-io.ts";
@@ -486,72 +488,82 @@ test("queue lines accept --sub-scenario-chunk-size and hash it canonically", () 
   assert.equal(a[0]!.id, b[0]!.id);
 });
 
+function chunkedCheckout() {
+  const sandbox = checkout();
+  const skillName = "docs";
+  const skillAsset = `skills/${skillName}/SKILL.md`;
+  sandbox.write(
+    ".claude-plugin/plugin.json",
+    JSON.stringify({ skills: [`./skills/${skillName}`] }) + "\n",
+  );
+  sandbox.write(
+    skillAsset,
+    `---\nname: ${skillName}\ndescription: docs test skill\n---\n# Docs\n`,
+  );
+  sandbox.write(
+    "skills/forge/references/evals/skill-eval-criteria.md",
+    "# Rubric\n",
+  );
+  sandbox.write(
+    "skills/forge/references/evals/skill-eval-runner-prompt.md",
+    "# Runner\n",
+  );
+  const happySubs = Array.from({ length: 6 }, (_, i) => {
+    const n = i + 1;
+    return [
+      `### Happy case ${n}`,
+      "```text",
+      `Execute happy case ${n}.`,
+      "```",
+      "Assertions:",
+      `- **H-${n}:** Passes happy case ${n}.`,
+      "",
+    ].join("\n");
+  }).join("\n");
+  sandbox.write(
+    `.github/evals/skills/${skillName}.md`,
+    [
+      `# Pinned eval scenarios: ${skillName}`,
+      "",
+      "## happy",
+      happySubs,
+      "## edge",
+      "```text",
+      "Edge prompt.",
+      "```",
+      "Assertions:",
+      "- **E-1:** Passes edge.",
+      "",
+      "## routing_boundary",
+      "```text",
+      "Routing prompt.",
+      "```",
+      "Assertions:",
+      "- **R-1:** Passes routing.",
+      "",
+      "## adversarial",
+      "```text",
+      "Adversarial prompt.",
+      "```",
+      "Assertions:",
+      "- **A-1:** Passes adversarial.",
+      "",
+    ].join("\n"),
+  );
+
+  const file = `.github/evals/skills/${skillName}.md`;
+  sandbox.write(
+    subjectInputPath(file),
+    formatSubjectInput(deriveSubjectInput(sandbox.read(file).toString())),
+  );
+  return { sandbox, skillName, skillAsset };
+}
+
 test(
   "paired cycle with a 6-sub-scenario heading chunks both with_skill and without_skill and reports 6/6 coverage",
   { timeout: 90_000 },
   async () => {
-    const sandbox = checkout();
-    const skillName = "docs";
-    const skillAsset = `skills/${skillName}/SKILL.md`;
-    sandbox.write(
-      ".claude-plugin/plugin.json",
-      JSON.stringify({ skills: [`./skills/${skillName}`] }) + "\n",
-    );
-    sandbox.write(
-      skillAsset,
-      `---\nname: ${skillName}\ndescription: docs test skill\n---\n# Docs\n`,
-    );
-    sandbox.write(
-      "skills/forge/references/evals/skill-eval-criteria.md",
-      "# Rubric\n",
-    );
-    sandbox.write(
-      "skills/forge/references/evals/skill-eval-runner-prompt.md",
-      "# Runner\n",
-    );
-    const happySubs = Array.from({ length: 6 }, (_, i) => {
-      const n = i + 1;
-      return [
-        `### Happy case ${n}`,
-        "```text",
-        `Execute happy case ${n}.`,
-        "```",
-        "Assertions:",
-        `- **H-${n}:** Passes happy case ${n}.`,
-        "",
-      ].join("\n");
-    }).join("\n");
-    sandbox.write(
-      `.github/evals/skills/${skillName}.md`,
-      [
-        `# Pinned eval scenarios: ${skillName}`,
-        "",
-        "## happy",
-        happySubs,
-        "## edge",
-        "```text",
-        "Edge prompt.",
-        "```",
-        "Assertions:",
-        "- **E-1:** Passes edge.",
-        "",
-        "## routing_boundary",
-        "```text",
-        "Routing prompt.",
-        "```",
-        "Assertions:",
-        "- **R-1:** Passes routing.",
-        "",
-        "## adversarial",
-        "```text",
-        "Adversarial prompt.",
-        "```",
-        "Assertions:",
-        "- **A-1:** Passes adversarial.",
-        "",
-      ].join("\n"),
-    );
-
+    const { sandbox, skillName, skillAsset } = chunkedCheckout();
     const cycle = config(sandbox, {
       skill: skillName,
       baseline: "none",
@@ -738,68 +750,7 @@ test(
   "mixed chunked and single-shot scenarios share the per-provider concurrency cap",
   { timeout: 90_000 },
   async () => {
-    const sandbox = checkout();
-    const skillName = "docs";
-    const skillAsset = `skills/${skillName}/SKILL.md`;
-    sandbox.write(
-      ".claude-plugin/plugin.json",
-      JSON.stringify({ skills: [`./skills/${skillName}`] }) + "\n",
-    );
-    sandbox.write(
-      skillAsset,
-      `---\nname: ${skillName}\ndescription: docs test skill\n---\n# Docs\n`,
-    );
-    sandbox.write(
-      "skills/forge/references/evals/skill-eval-criteria.md",
-      "# Rubric\n",
-    );
-    sandbox.write(
-      "skills/forge/references/evals/skill-eval-runner-prompt.md",
-      "# Runner\n",
-    );
-    const happySubs = Array.from({ length: 6 }, (_, i) => {
-      const n = i + 1;
-      return [
-        `### Happy case ${n}`,
-        "```text",
-        `Execute happy case ${n}.`,
-        "```",
-        "Assertions:",
-        `- **H-${n}:** Passes happy case ${n}.`,
-        "",
-      ].join("\n");
-    }).join("\n");
-    sandbox.write(
-      `.github/evals/skills/${skillName}.md`,
-      [
-        `# Pinned eval scenarios: ${skillName}`,
-        "",
-        "## happy",
-        happySubs,
-        "## edge",
-        "```text",
-        "Edge prompt.",
-        "```",
-        "Assertions:",
-        "- **E-1:** Passes edge.",
-        "",
-        "## routing_boundary",
-        "```text",
-        "Routing prompt.",
-        "```",
-        "Assertions:",
-        "- **R-1:** Passes routing.",
-        "",
-        "## adversarial",
-        "```text",
-        "Adversarial prompt.",
-        "```",
-        "Assertions:",
-        "- **A-1:** Passes adversarial.",
-        "",
-      ].join("\n"),
-    );
-
+    const { sandbox, skillName, skillAsset } = chunkedCheckout();
     const cycle = config(sandbox, {
       skill: skillName,
       scenarios: ["happy", "edge"],

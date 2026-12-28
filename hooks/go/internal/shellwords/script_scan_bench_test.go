@@ -153,3 +153,21 @@ func BenchmarkParsePowerShellScript(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkScanParamsArithLookahead(b *testing.B) {
+	text := strings.Repeat("$(( 'x))' ", 10000)
+	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, _ = scanParams(text)
+	}
+}
+
+func BenchmarkScanParamsManyHeredocsOneLine(b *testing.B) {
+	text := "cat" + strings.Repeat(" <<A", 10000) + "\n" + strings.Repeat("A\n", 10000)
+	b.SetBytes(int64(len(text)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, _ = scanParams(text)
+	}
+}
