@@ -217,6 +217,20 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 8, task-8 files** — `14b1046d` also updates `.github/tools/src/evals/run/unsupplied-read-warnings.ts`. Reason: only the cycle stages the bundled fixtures it declares.
 
+- **2026-12-27, execute wave 9, task-9 files** — `3918e86e` also changes `.github/tools/src/evals/provider/session.test.ts`. The provider owns the identity events used to verify each resumed turn.
+
+- **2026-12-27, execute wave 9, task-9 files** — `091f9bf4` also changes `.github/tools/src/evals/provider/session.ts`. The provider owns the identity events used to verify each resumed turn.
+
+- **2026-12-27, execute wave 9, task-9 files** — `ed49f890` also changes `.github/tools/src/evals/provider/session.ts` and `.github/tools/src/evals/provider/session.test.ts` to check start and result identities reported by providers.
+
+- **2026-12-27, execute wave 9, task-9 files** — `d15ef596` also changes `.github/tools/src/evals/provider/session.ts`, `.github/tools/src/evals/provider/session.test.ts`, `.github/tools/src/evals/provider/json-stream.ts` and `.github/tools/src/evals/provider/response-core.ts` so session checks and answer decoding interpret provider fields and result envelopes consistently.
+
+- **2026-12-27, execute wave 10, task-10 files** — `382218c92` also changes `.github/tools/src/evals/bank/unsupplied-reads.ts`, `.github/tools/src/evals/provider/argv.ts`, `.github/tools/src/evals/provider/run.ts`, `.github/tools/src/evals/provider/types.ts`, `.github/tools/src/evals/run/grading-input.ts`, `.github/tools/src/evals/run/lane-budget.ts`, `.github/tools/src/evals/run/run-chunking.test.ts`, `.github/tools/src/evals/run/run.test.ts`, `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/run/standin-run.test.ts`, `.github/tools/src/evals/run/subject-view.test.ts`. These files bind provider replay to frozen inputs and assertion groups, defer grading until all subject chunks finish, preserve active timeout budgets and update the affected fixtures.
+
+- **2026-12-27, execute wave 10, task-10 files** — `fe8d1889` also changes `.github/tools/src/evals/bank/unsupplied-reads.ts`, `.github/tools/src/evals/provider/argv.ts`, `.github/tools/src/evals/provider/run.ts`, `.github/tools/src/evals/provider/session.test.ts`, `.github/tools/src/evals/provider/session.ts`, `.github/tools/src/evals/provider/types.ts`, `.github/tools/src/evals/run/grading-input.ts`, `.github/tools/src/evals/run/lane-budget.ts`, `.github/tools/src/evals/run/run-chunking.test.ts`, `.github/tools/src/evals/run/run.test.ts`, `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/run/standin-run.test.ts`, `.github/tools/src/evals/run/subject-view.test.ts`. The runner validates single-turn identities, captures provider replay against frozen inputs, retains observations before grading and binds published grades separately. Fixtures cover failures and timeout accounting.
+
+- **2026-12-28, execute wave 9, task-9 files** — `3f83ef1b` adds `.github/tools/src/evals/run/session-ownership.test.ts` to isolate duplicate provider handles across independent conversations, including concurrent chunks.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |

@@ -30,6 +30,490 @@ import {
 import { footer } from "../reader/paging.ts";
 import { prepareGradingEvidence } from "./grading-evidence.ts";
 import { prepareGradingInput } from "./grading-input.ts";
+import { captureDeliveryOrigin, type TurnDelivery } from "../runs/receipts.ts";
+import { FailureKind } from "../runs/failure.ts";
+import { within } from "./run.ts";
+import { readFileSync, writeFileSync, writeSync } from "node:fs";
+import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import {
+  cardBody,
+  completeLog,
+  kindOf,
+  lane as fixture,
+  largeBank,
+  largePrompt,
+  live,
+  managed,
+  plainPrompt,
+  readerPrompt,
+  realPublisher,
+  runFixture,
+  sourcePacket,
+} from "./run-harness.ts";
+
+test("only a matching receiver replay confirms the staged turn, independently of file reads", async (t) => {
+  for (const mode of ["absent", "guidance", "confirmed", "blocks"] as const) {
+    const confirmed = mode === "confirmed" || mode === "blocks";
+    const f = fixture(
+      t,
+      "claude",
+      {
+        inventory: new Map([["CHECK-1", "First requirement"]]),
+        publishGradedCard: realPublisher,
+      },
+      undefined,
+      mode !== "absent",
+    );
+    const stale = join(
+      f.dir,
+      "claude.attempt-00000000-0000-0000-0000-000000000000.delivery.json",
+    );
+    await writeFile(stale, "earlier attempt");
+    await writeFile(join(f.dir, "claude.delivery.json"), "legacy evidence");
+    let graderDir = "";
+    let sent = "";
+    let manifest: { reader: unknown; receipt: unknown } | undefined;
+    let prompt = "";
+    const transport = managed((req, spec) => {
+      const input = readFileSync(spec.stdin.file, "utf8");
+      if (req.reader) writeFileSync(req.reader.log.path, completeLog);
+      if (req.conversation) {
+        sent = readFileSync(req.promptFile, "utf8");
+        if (confirmed) {
+          assert.ok(spec.args.includes("--replay-user-messages"));
+          for (const flag of ["--input-format", "--output-format"])
+            assert.equal(spec.args[spec.args.indexOf(flag) + 1], "stream-json");
+          const event = JSON.parse(input);
+          assert.equal(event.message.content, sent);
+          assert.equal(Object.hasOwn(event, "session_id"), false);
+          assert.match(event.uuid, /^[a-f0-9-]{36}$/);
+          if (mode === "blocks")
+            event.message.content = [{ type: "text", text: sent }];
+          const init = '{"type":"system","subtype":"init"}\n';
+          const replay = JSON.stringify({ ...event, isReplay: true }) + "\n";
+          writeSync(
+            req.stdout.fd,
+            mode === "blocks" ? replay + init : init + replay,
+          );
+        }
+        const response = JSON.parse(
+          encodeVendorOutput(
+            req.lane,
+            "I ignored the request.",
+            spec.args,
+          ).toString(),
+        );
+        response.modelUsage = { "receiver-runtime": { outputTokens: 5 } };
+        writeSync(req.stdout.fd, JSON.stringify(response));
+        return;
+      }
+      graderDir = spec.cwd;
+      prompt = input;
+      manifest = JSON.parse(
+        readFileSync(join(spec.cwd, "_eval/subject-turns.json"), "utf8"),
+      ).cases[0].turns[0];
+      const grade = cardBody(req.lane, {
+        assertions: [
+          {
+            id: "CHECK-1",
+            text: "First requirement",
+            passed: false,
+            evidence: "Ignored request.",
+          },
+        ],
+      });
+      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+    });
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      mode === "absent" ? plainPrompt : readerPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(result.err, null, result.err?.message);
+    assert.ok(manifest);
+    const turn = manifest;
+    assert.equal(turn.reader === null, mode === "absent");
+    const servedDigest = digest(Buffer.from(sent));
+    const expected = confirmed
+      ? { status: "confirmed", digest: servedDigest }
+      : { status: "unconfirmed" };
+    assert.deepEqual(turn.receipt, expected);
+    assert.match(prompt, /unconfirmed.*gap/i);
+    assert.match(prompt, /confirmed.*prerequisites.*fail/i);
+    await assert.rejects(
+      readFile(join(graderDir, "_eval/subject-turns.json")),
+      { code: "ENOENT" },
+    );
+    const card = await readFile(f.selection.scorecard!);
+    assert.equal(JSON.parse(card.toString()).assertions[0].passed, false);
+    assert.equal(
+      JSON.parse(card.toString()).grading.subject.resolved_model,
+      "receiver-runtime",
+    );
+    assert.equal(await readFile(stale, "utf8"), "earlier attempt");
+    assert.equal(
+      await readFile(join(f.dir, "claude.delivery.json"), "utf8"),
+      "legacy evidence",
+    );
+    const files = (await readdir(f.dir)).filter(
+      (file) =>
+        file.startsWith("claude.attempt-") &&
+        file.endsWith(".delivery.json") &&
+        join(f.dir, file) !== stale,
+    );
+    assert.equal(files.length, 1);
+    const raw = await readFile(join(f.dir, files[0]!), "utf8");
+    const record = JSON.parse(raw);
+    assert.equal(record.scorecardDigest, undefined);
+    const gradeFile = join(
+      f.dir,
+      "claude." + record.attempt + ".delivery-grade.json",
+    );
+    const grade = await readFile(gradeFile);
+    const binding = JSON.parse(grade.toString());
+    assert.equal(binding.deliveryDigest, digest(Buffer.from(raw)));
+    assert.equal(binding.scorecardDigest, digest(card));
+    assert.deepEqual(binding.assertionIds, ["CHECK-1"]);
+    assert.equal(binding.run, record.run);
+    assert.equal(binding.attempt, record.attempt);
+    assert.equal(record.lane, "claude");
+    assert.equal(record.scenario, "happy");
+    assert.equal(record.configuration, "with_skill");
+    assert.match(record.run, /^run-[a-f0-9-]{36}$/);
+    assert.match(record.attempt, /^attempt-[a-f0-9-]{36}$/);
+    assert.equal(record.turns.length, 1);
+    assert.equal(record.turns[0].caseId, "s0");
+    assert.equal(record.turns[0].turn, 1);
+    assert.equal(record.turns[0].servedDigest, servedDigest);
+    assert.deepEqual(record.turns[0].receipt, expected);
+    assert.equal(record.turns[0].prerequisite, null);
+    assert.doesNotMatch(raw, /Do the task|ignored the request/i);
+    const item = {
+      bankKind: "canonical" as const,
+      bankPath: ".github/evals/skills/review.md",
+      bankVersion: 1,
+      inputDigest: digest(
+        await readFile(join(f.dir, "packet", "_eval", "subject-input.md")),
+      ),
+      skill: "review",
+      scenario: "happy",
+      caseId: "s0",
+      turn: 1,
+      assertionId: "CHECK-1",
+      configuration: "with_skill",
+      lane: "claude",
+      run: record.run,
+      attempt: record.attempt,
+      servedDigest,
+      prerequisite: "request-visible",
+      scorecard: "claude.scorecard.json",
+      scorecardDigest: digest(card),
+    };
+    const pin = {
+      sourceRevision: "a".repeat(40),
+      deliveryDigest: digest(grade),
+      bankDigest: digest(
+        await readFile(join(f.dir, "packet", "_eval", "bank.md")),
+      ),
+      case: item,
+      prerequisite: { id: "request-visible", met: true },
+    };
+    const origin = await captureDeliveryOrigin(f.dir, pin);
+    if (!confirmed) {
+      assert.equal(origin, undefined);
+      continue;
+    }
+    assert.deepEqual(origin, {
+      sourceRevision: pin.sourceRevision,
+      case: item,
+      receipt: expected,
+      prerequisite: pin.prerequisite,
+    });
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, {
+        ...pin,
+        deliveryDigest: digest(Buffer.from(raw)),
+      }),
+      undefined,
+    );
+    for (const change of [
+      { bankPath: ".github/evals/workspace/review.md" },
+      { attempt: "other" },
+      { run: "other" },
+      { turn: 2 },
+      { caseId: "s1" },
+      { servedDigest: "e".repeat(64) },
+      { inputDigest: "f".repeat(64) },
+      { assertionId: "OTHER" },
+    ]) {
+      assert.equal(
+        await captureDeliveryOrigin(f.dir, {
+          ...pin,
+          case: { ...item, ...change },
+        }),
+        undefined,
+      );
+    }
+    for (const prerequisite of [
+      undefined,
+      { id: "other", met: true },
+      { id: "request-visible", met: false },
+    ])
+      assert.equal(
+        await captureDeliveryOrigin(f.dir, { ...pin, prerequisite }),
+        undefined,
+      );
+    await writeFile(
+      f.selection.scorecard!,
+      Buffer.concat([card, Buffer.from(" ")]),
+    );
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, pin),
+      undefined,
+      "changed scorecard bytes must break the binding",
+    );
+    await writeFile(f.selection.scorecard!, card);
+    await writeFile(join(f.dir, files[0]!), raw + " ");
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, pin),
+      undefined,
+      "changed delivery bytes must break the binding",
+    );
+    await writeFile(join(f.dir, files[0]!), raw);
+    await writeFile(
+      gradeFile,
+      JSON.stringify({ ...binding, assertionIds: [] }),
+    );
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, {
+        ...pin,
+        deliveryDigest: digest(await readFile(gradeFile)),
+      }),
+      undefined,
+      "a missing grade cannot count",
+    );
+    await writeFile(
+      gradeFile,
+      JSON.stringify({ ...binding, attempt: "other" }),
+    );
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, {
+        ...pin,
+        deliveryDigest: digest(await readFile(gradeFile)),
+      }),
+      undefined,
+    );
+  }
+});
+
+async function gradedSiblings(t: TestContext, declared?: string) {
+  const f = fixture(t, lane, {
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2), declared);
+  const sent: string[] = [];
+  const transport = managed((req, spec) => {
+    if (req.conversation) {
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      sent.push(event.message.content);
+      if (!event.message.content.includes("No replay."))
+        writeSync(
+          req.stdout.fd,
+          '{"type":"system","subtype":"init"}\n' +
+            JSON.stringify({ ...event, isReplay: true }) +
+            "\n",
+        );
+      writeSync(req.stdout.fd, encodeVendorOutput(lane, "Done.", spec.args));
+      return;
+    }
+    const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
+    const n = staged.includes("S1-A") ? 1 : 2;
+    const grade = cardBody(lane, {
+      assertions: [
+        {
+          id: `S${n}-A`,
+          text: `Verifies sub-scenario ${n}.`,
+          passed: true,
+          evidence: "Done.",
+        },
+      ],
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput(lane, grade, spec.args));
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message);
+  const files = (await readdir(f.dir)).filter((name) =>
+    name.endsWith(".delivery-grade.json"),
+  );
+  assert.equal(files.length, 1);
+  const binding = await readFile(join(f.dir, files[0]!));
+  const { run, attempt, assertionIds } = JSON.parse(binding.toString());
+  assert.deepEqual(assertionIds, ["S1-A", "S2-A"]);
+  const common = {
+    bankKind: "canonical" as const,
+    bankPath: ".github/evals/skills/review.md",
+    bankVersion: 1,
+    inputDigest: digest(await readFile(join(packet, "_eval/subject-input.md"))),
+    skill: "review",
+    scenario: "happy",
+    turn: 1,
+    configuration: "with_skill",
+    lane,
+    run,
+    attempt,
+    prerequisite: "request-visible",
+    scorecard: "claude.scorecard.json",
+    scorecardDigest: digest(await readFile(f.selection.scorecard!)),
+  };
+  const pin = {
+    sourceRevision: "a".repeat(40),
+    deliveryDigest: digest(binding),
+    bankDigest: digest(await readFile(join(packet, "_eval/bank.md"))),
+    prerequisite: { id: common.prerequisite, met: true },
+  };
+  return { f, pin, common, sent, gradeFile: join(f.dir, files[0]!) };
+}
+
+test("independent conversations cannot borrow a confirmed receipt under the same heading", async (t) => {
+  const { f, pin, common, sent, gradeFile } = await gradedSiblings(
+    t,
+    `%% scenario happy
+%% case
+### Sub 1
+%% independent
+%% turn
+Run task 1.
+%% independent
+%% turn
+No replay.
+%% case
+### Sub 2
+Run task 2.
+`,
+  );
+  const file = join(f.dir, `${lane}.${common.attempt}.delivery.json`);
+  const record = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(
+    record.turns.map((turn: TurnDelivery) => [
+      turn.caseId,
+      turn.receipt.status,
+    ]),
+    [
+      ["s1.1", "confirmed"],
+      ["s1.2", "unconfirmed"],
+      ["s2", "confirmed"],
+    ],
+  );
+  const item = {
+    ...common,
+    caseId: "s1.1",
+    assertionId: "S1-A",
+    servedDigest: digest(Buffer.from(sent[0]!)),
+  };
+  assert.equal(
+    await captureDeliveryOrigin(f.dir, { ...pin, case: item }),
+    undefined,
+    "a heading alone cannot bind an assertion to the confirmed conversation",
+  );
+  assert.deepEqual(record.assertionsByCase, { s2: ["S2-A"] });
+
+  // Re-pin a legacy record so only its heading-level membership is at issue.
+  record.assertionsByCase.s1 = ["S1-A"];
+  const legacy = Buffer.from(JSON.stringify(record));
+  await writeFile(file, legacy);
+  const binding = JSON.parse(await readFile(gradeFile, "utf8"));
+  binding.deliveryDigest = digest(legacy);
+  const grade = Buffer.from(JSON.stringify(binding));
+  await writeFile(gradeFile, grade);
+  assert.equal(
+    await captureDeliveryOrigin(f.dir, {
+      ...pin,
+      deliveryDigest: digest(grade),
+      case: item,
+    }),
+    undefined,
+    "a legacy heading must not authorize a suffixed conversation",
+  );
+});
+
+test("a graded sibling assertion cannot use another case's confirmed receipt", async (t) => {
+  const { f, pin, common, sent } = await gradedSiblings(t);
+  assert.equal(sent.length, 2);
+  const cases = sent.map((message, i) => ({
+    ...common,
+    caseId: `s${i + 1}`,
+    assertionId: `S${i + 1}-A`,
+    servedDigest: digest(Buffer.from(message)),
+  }));
+  for (const item of cases)
+    assert.deepEqual(
+      await captureDeliveryOrigin(f.dir, { ...pin, case: item }),
+      {
+        sourceRevision: pin.sourceRevision,
+        case: item,
+        receipt: { status: "confirmed", digest: item.servedDigest },
+        prerequisite: pin.prerequisite,
+      },
+    );
+  // Only the assertion changes. Both ids were graded on the same canonical card.
+  for (const [i, item] of cases.entries())
+    assert.equal(
+      await captureDeliveryOrigin(f.dir, {
+        ...pin,
+        case: { ...item, assertionId: cases[1 - i]!.assertionId },
+      }),
+      undefined,
+      "a sibling grade must not borrow this receipt",
+    );
+});
+
+test("two identical Claude replay acknowledgements stop the lane before grading", async (t) => {
+  const f = fixture(t, lane, { publishGradedCard: realPublisher });
+  const transport = managed((req, spec) => {
+    if (req.conversation) {
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      const replay = JSON.stringify({ ...event, isReplay: true }) + "\n";
+      writeSync(
+        req.stdout.fd,
+        '{"type":"system","subtype":"init"}\n' + replay + replay,
+      );
+    }
+    writeSync(
+      req.stdout.fd,
+      encodeVendorOutput(
+        lane,
+        req.conversation ? "Done." : cardBody(lane),
+        spec.args,
+      ),
+    );
+  });
+  const result = await runFixture(
+    live(),
+    f.selection,
+    f.dir,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.match(
+    result.err?.message ?? "",
+    /subject evidence: turn delivery identity mismatch/,
+  );
+  assert.equal(kindOf(result.err), FailureKind.Transport);
+  assert.equal(transport.requests.filter((req) => !req.conversation).length, 0);
+  await assert.rejects(readFile(f.selection.scorecard!), { code: "ENOENT" });
+});
 
 const lane = "claude";
 const identity = {
@@ -59,6 +543,83 @@ async function retained(t: TestContext, final = response) {
   );
   return { directory, stdoutPath };
 }
+
+// Supply the receipt directly so only the grader's evidence checks can reject it.
+async function prepareRecordedTurn(
+  t: TestContext,
+  change: Partial<TurnDelivery> = {},
+  suffix = "",
+) {
+  const { stdoutPath } = await retained(t);
+  const message = "Send the résumé.";
+  const servedDigest = digest(Buffer.from(message));
+  const delivery: TurnDelivery = {
+    run: "run-demo",
+    attempt: "attempt-demo",
+    lane,
+    caseId: "s0",
+    turn: 1,
+    servedDigest,
+    stdoutDigest: digest(await readFile(stdoutPath)),
+    receipt: { status: "confirmed", digest: servedDigest },
+    ...change,
+  };
+  const prepared = await prepareGradingEvidence({
+    frozen: { identity, bank, rubric },
+    lane,
+    accessKind: "read-only",
+    stdoutPath,
+    subjectCases: [
+      { id: "s0", turns: [{ message: message + suffix, delivery }] },
+    ],
+  });
+  t.after(prepared.release);
+  return prepared.grader;
+}
+
+test("grader evidence preserves a correctly placed confirmed delivery", async (t) => {
+  const grader = await prepareRecordedTurn(t);
+  const stage = await grader.stage(grader.packetDir);
+  t.after(stage.release);
+  const manifest = JSON.parse(
+    await readFile(join(stage.dir, "_eval/subject-turns.json"), "utf8"),
+  );
+  assert.deepEqual(manifest.cases[0].turns[0].receipt, {
+    status: "confirmed",
+    digest: digest(Buffer.from("Send the résumé.")),
+  });
+});
+
+for (const [field, change] of [
+  ["lane", { lane: "codex" }],
+  ["case", { caseId: "s1" }],
+  ["turn", { turn: 2 }],
+] as const)
+  test(`grader evidence rejects delivery for a different ${field}`, async (t) => {
+    await assert.rejects(prepareRecordedTurn(t, change), {
+      name: "ProviderTransportError",
+      message: "turn delivery identity mismatch",
+    });
+  });
+
+test("grader evidence rejects changed staged text even when the two digests agree", async (t) => {
+  await assert.rejects(prepareRecordedTurn(t, {}, " "), {
+    name: "ProviderTransportError",
+    message: "turn delivery text mismatch",
+  });
+});
+
+test("grader evidence rejects a changed confirmed receipt digest for unchanged text", async (t) => {
+  await assert.rejects(
+    prepareRecordedTurn(t, {
+      receipt: { status: "confirmed", digest: "f".repeat(64) },
+    }),
+    {
+      name: "ProviderTransportError",
+      message: "turn delivery text mismatch",
+    },
+  );
+});
 
 function declared(path: string, assertion_id: string) {
   return { turn: 1, source: "fixture.txt", path, assertion_id };

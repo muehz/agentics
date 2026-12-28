@@ -167,6 +167,9 @@ CLI changes released together inside it.
   `skills/execute/references/run-template.md` so failed writes stop dependent shell actions.
 - **2026-12-28, execute wave 6, task-7 files** — Commit `2823c3f9` updates
   `skills/execute/references/aggregate-wave-review.md` to stop verification on review or waiver failure.
+- **2026-12-28, execute wave 9, task-10 files** — Commit `2cb3255f` also updates `skills/execute/SKILL.md`,
+  `skills/execute/references/when-to-pause.md` and `skills/execute/references/flow-approval-and-audit.md`.
+  The mid-run rule and linked order contract must require confirmation of the preview before dependent work.
 
 ## Documentation impact
 

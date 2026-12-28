@@ -13,6 +13,60 @@ import (
 
 const folderX = "docs/specs/2026-10/feature-x"
 
+func TestOrderPreview(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	writeState(t, repo, folderX)
+	const first = "Keep changes local.\n  Include tests.\n\n  - Report failures."
+	const second = "Ask before publishing."
+	a := " entry=" + sha256Hex(first+"\n") + "\n  Keep changes local.\n    Include tests.\n  \n    - Report failures."
+	b := " entry=" + sha256Hex(second+"\n") + "\n  Ask before publishing."
+	for _, tc := range []struct{ name, body, want string }{
+		{"multiline and duplicate", "9. " + first + "  \n- " + second + "\n* " + second, "\norder: 1" + a + "\norder: 2" + b + "\norder: 3" + b},
+		{"reordered", "- " + second + "\n1) " + first, "\norder: 1" + b + "\norder: 2" + a},
+		{"empty", "None recorded.", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := "## Standing orders\n\n" + tc.body + "\n\n## Tasks\n- outside\n"
+			writeFile(t, repo, folderX+"/plan.md", strings.ReplaceAll(plan, "\n", "\r\n"))
+			plain := strings.Join(statusOf(t, repo, folderX), "\n")
+			if strings.Contains(plain, "order: ") || strings.Contains(plain, "entry=") || strings.Contains(plain, second) {
+				t.Fatalf("ordinary status included preview: %q", plain)
+			}
+			if got := strings.Join(statusOf(t, repo, folderX, "--orders"), "\n"); got != plain+tc.want {
+				t.Fatalf("preview = %q, want %q", got, plain+tc.want)
+			}
+		})
+	}
+}
+
+func TestOrderPreviewUnavailable(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	writeState(t, repo, folderX)
+	writeFile(t, repo, folderX+"/brief.md", "## Standing orders\n- Brief only.\n")
+	check := func(t *testing.T, args ...string) {
+		t.Helper()
+		res := runFlow(t, repo, nil, append([]string{"status", "--orders"}, args...)...)
+		mustExit(t, res, 1, "no readable plan")
+		if res.stdout != "" || !strings.Contains(res.stderr, "cannot read plan.md") {
+			t.Fatalf("expected explicit plan failure, got %+v", res)
+		}
+	}
+	t.Run("missing", func(t *testing.T) { check(t, "--folder", folderX) })
+	t.Run("unreadable", func(t *testing.T) {
+		if err := os.Mkdir(filepath.Join(repo, folderX, "plan.md"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		check(t, "--folder", folderX)
+	})
+	t.Run("small fix", func(t *testing.T) {
+		git(t, repo, "switch", "-q", "-c", "fix/zero-limit")
+		logOK(t, repo, "docs/specs/unassigned", "execute", "skip", "chain fix/zero-limit", "ok", "bug fix: one concern", "base=abc", "execute go")
+		check(t)
+	})
+}
+
 func TestStatusReadFailureDoesNotReportASummary(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {

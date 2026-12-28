@@ -34,10 +34,10 @@ hash ([flow-state.md](../../execute/references/flow-approval-and-audit.md#approv
 only through the [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard). The
 `approve spec.md` row is what `skills/decompose/SKILL.md` Step 0 reads for an approved spec. An `approve plan.md` row
 records the go-ahead to execute the plan. `decompose` writes it when the user answers yes to the execution question.
-That yes also confirms the plan's standing orders, so right after it `decompose` writes one `order <n>` row with
-evidence `auto` for each line of the plan's `## Standing orders` section ([save-and-stage.md](save-and-stage.md) gives
-the call). When `execute` materializes a session plan, it verifies the user's yes covers that exact plan. Invoking
-`execute` alone gives no approval. Require the same guarded decision for an unapproved repository plan outside
+That yes covers only the orders shown with the plan. Record each confirmed order with `auto` and its reviewed
+`--expect-entry` as [save-and-stage.md](save-and-stage.md) describes. When `execute` materializes a session plan, it
+verifies the user's yes covers that exact plan. Invoking `execute` alone gives no approval. Require the same guarded
+decision for an unapproved repository plan outside
 [direct intake](../../execute/references/mode-procedures.md#approval-decision-table). `execute` never writes an
 `approve plan.md` row for a plan with no `### Task` entry. It refuses such a plan and routes to `decompose`. An intent's
 approval is the user's yes to the one approval question `intent` asks. The yes is recorded as an `approve intent.md`

@@ -80,7 +80,11 @@ func TestLogAcceptsEveryEventAndStatusInTheClosedSets(t *testing.T) {
 		}
 		used[st] = true
 		folder := filepath.Join(dir, "f")
-		mustExit(t, runFlow(t, dir, nil, "log", "execute", ev, target, st, "why", evidence, "execute go", "--folder", folder), 0, ev)
+		args := []string{"log", "execute", ev, target, st, "why", evidence, "execute go", "--folder", folder}
+		if ev == "order" {
+			args = append(args, "--expect-entry", sha256Hex("an order\n"))
+		}
+		mustExit(t, runFlow(t, dir, nil, args...), 0, ev)
 	}
 	if got := len(readLines(t, filepath.Join(dir, "f", "state.tsv"))); got != 1+len(all) {
 		t.Fatalf("want %d lines, got %d", 1+len(all), got)
@@ -550,6 +554,97 @@ func checkPartialReceipt(t *testing.T, res result, kind, detail string) {
 	if res.code == 0 || res.stdout != "" || !strings.Contains(res.stderr, "partial") ||
 		!strings.Contains(res.stderr, "receipt") || !strings.Contains(res.stderr, kind) || !strings.Contains(res.stderr, detail) {
 		t.Errorf("want partial write naming %s receipt and %s, got exit %d stdout %q stderr %q", kind, detail, res.code, res.stdout, res.stderr)
+	}
+}
+
+func TestOrderGuard(t *testing.T) {
+	t.Parallel()
+	const first = "- Keep changes local.\n"
+	const second = "- Include tests.\n"
+	const original = first + second
+	const edited = first + "- Include integration tests.\n"
+	const flag = "--expect-entry"
+	order := contractLog("execute", "order", "2", "ok", contractWhy, "auto", contractNext)
+	create := contractLog("intent", "create", "intent.md", "ok", contractWhy, "none", contractNext)
+	for _, tc := range []struct {
+		name, body string
+		args       []string
+		flags      []string
+		reason     string
+	}{
+		{"missing", original, order, nil, "order needs --expect-entry"},
+		{"missing value", original, order, []string{flag}, "64 lowercase hex"},
+		{"option instead of value", original, order, []string{flag, "--folder", contractFolder}, "64 lowercase hex"},
+		{"blank", original, order, []string{flag, ""}, "64 lowercase hex"},
+		{"malformed", original, order, []string{flag, "not-a-hash"}, "64 lowercase hex"},
+		{"short", original, order, []string{flag, strings.Repeat("a", 40)}, "64 lowercase hex"},
+		{"nonhex", original, order, []string{flag, strings.Repeat("g", 64)}, "64 lowercase hex"},
+		{"duplicate", original, order, []string{flag, "HASH", flag, "HASH"}, "only once"},
+		{"wrong event", original, create, []string{flag, "HASH"}, "only to order rows"},
+		{"deleted", first, order, []string{flag, "HASH"}, "no entry 2"},
+		{"reordered", second + first, order, []string{flag, "HASH"}, "does not match --expect-entry"},
+		{"edited", edited, order, []string{flag, "HASH"}, "does not match --expect-entry"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := emptyRepo(t)
+			writeFile(t, fx.repo, fx.folder+"/state.tsv", headerRow+"\n")
+			writePlan := func(body string) {
+				writeFile(t, fx.repo, fx.folder+"/plan.md", "## Standing orders\n\n"+body)
+			}
+			preview := func() string {
+				t.Helper()
+				const prefix = "order: 2 entry="
+				lines := statusOf(t, fx.repo, fx.folder, "--orders")
+				hash := strings.TrimPrefix(lineWith(lines, prefix), prefix)
+				if len(hash) != 64 {
+					t.Fatalf("missing second preview hash: %q", lines)
+				}
+				return hash
+			}
+			writePlan(original)
+			hash := preview()
+			writePlan(tc.body)
+			args := append([]string(nil), tc.args...)
+			for _, arg := range tc.flags {
+				if arg == "HASH" {
+					arg = hash
+				}
+				args = append(args, arg)
+			}
+			res := runFlow(t, fx.repo, nil, args...)
+			if got := readLines(t, fx.statePath()); len(got) != 1 || got[0] != headerRow {
+				t.Errorf("refused order changed state: %q", got)
+			}
+			ledgerAre(noLedger)(t, fx)
+			if res.code != 2 || !strings.Contains(res.stderr, tc.reason) || !strings.Contains(res.stderr, "status --orders") {
+				t.Errorf("want exit 2, %q and preview guidance, got exit %d: %.300s", tc.reason, res.code, res.stderr)
+			}
+			if tc.body == edited || tc.body == second+first {
+				if !strings.Contains(res.stderr, "order 2") || !strings.Contains(res.stderr, "confirm") {
+					t.Errorf("missing order number or confirmation guidance: %.200s", res.stderr)
+				}
+			}
+			if tc.body != edited {
+				return
+			}
+			fresh := preview()
+			if fresh == hash {
+				t.Fatal("preview reused the hash after editing the order")
+			}
+			retry := runFlow(t, fx.repo, nil, append(order, flag, fresh)...)
+			mustExit(t, retry, 0, "confirmed retry")
+			if rows := stateRowsIn(t, fx.statePath()); len(rows) != 1 || rows[0][4] != "2" || rows[0][7] != "entry="+fresh {
+				t.Fatalf("retry should record only the confirmed entry: %q", rows)
+			}
+			ledgerAre(func(fx *contractFixture) []string { return []string{"order\t" + fx.folder + "\t2\t" + fresh} })(t, fx)
+			if got := lineWith(statusOf(t, fx.repo, fx.folder), "orders:"); got != "orders: 1 recorded, 1 unrecorded" {
+				t.Fatalf("confirmed order not recognized: %q", got)
+			}
+			writePlan(original)
+			if got := lineWith(statusOf(t, fx.repo, fx.folder), "orders:"); got != "orders: 0 recorded, 2 unrecorded" {
+				t.Fatalf("later edit inherited the receipt: %q", got)
+			}
+		})
 	}
 }
 

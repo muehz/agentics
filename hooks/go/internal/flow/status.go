@@ -14,6 +14,11 @@ func (p *program) status(args []string) int {
 	}
 	folder := ""
 	metrics := false
+	orders := false
+	unavailableOrders := func() int {
+		fmt.Fprintln(p.stderr, "flow: cannot read plan.md for --orders")
+		return 1
+	}
 	usageError := func() int { fmt.Fprint(p.stderr, usage); return 1 }
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -25,6 +30,8 @@ func (p *program) status(args []string) int {
 			folder = args[i]
 		case "--metrics":
 			metrics = true
+		case "--orders":
+			orders = true
 		default:
 			return usageError()
 		}
@@ -34,6 +41,9 @@ func (p *program) status(args []string) int {
 		found := p.lookupFlow()
 		switch found.outcome {
 		case lookupSmallFix:
+			if orders {
+				return unavailableOrders()
+			}
 			fmt.Fprintln(p.stdout, "small fix: "+found.branch)
 			return 0
 		case lookupAmbiguous:
@@ -52,6 +62,14 @@ func (p *program) status(args []string) int {
 	}
 	stored := loc.stored
 	logical := loc.logical
+	var preview []string
+	if orders {
+		var ok bool
+		preview, ok = t.artifactCache().orderPreview()
+		if !ok {
+			return unavailableOrders()
+		}
+	}
 	report := p.statusDetails(top, loc, t, metrics)
 	invalid := t.invalidLines()
 	sessions := make(map[string]bool)
@@ -174,6 +192,9 @@ func (p *program) status(args []string) int {
 	}
 	if t.header != stateHeaderRow {
 		fmt.Fprintf(p.stdout, "mismatch: header row is '%s', expected '%s'\n", t.header, stateHeaderRow)
+	}
+	for _, order := range preview {
+		fmt.Fprintln(p.stdout, order)
 	}
 	return 0
 }

@@ -20,7 +20,7 @@ export function startLaneBudget(
   now = () => performance.now(),
 ) {
   const startedAtMs = now();
-  const deadlineMs = timeout > 0n ? startedAtMs + Number(timeout) / 1e6 : null;
+  let deadlineMs = timeout > 0n ? startedAtMs + Number(timeout) / 1e6 : null;
   /** Throws on cancellation or expiry; zero means parent cancellation only. */
   const remainingMs = (): number => {
     if (parent.aborted)
@@ -38,6 +38,14 @@ export function startLaneBudget(
   };
   return {
     startedAtMs,
+    /** Exclude sibling work and slot queueing between subject and grader. */
+    pause() {
+      remainingMs();
+      const paused = now();
+      return () => {
+        if (deadlineMs !== null) deadlineMs += now() - paused;
+      };
+    },
     remainingMs,
     /** Check immediately before invoking the publisher and let it finish. */
     handoff<T>(publish: () => T): T {

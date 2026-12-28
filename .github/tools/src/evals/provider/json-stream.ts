@@ -30,6 +30,16 @@ function fold(name: string): string {
   );
 }
 
+/** Yields every assignment to a struct field, including folded and repeated keys. */
+export function* structMembers(
+  value: JsonValue,
+  tag: string,
+): Generator<JsonValue> {
+  const target = fold(tag);
+  for (const [key, member] of value.members ?? [])
+    if (key === tag || fold(key) === target) yield member;
+}
+
 type Kind =
   "string" | "stringPointer" | "boolPointer" | "intPointer" | "raw" | "struct";
 type Field = {
