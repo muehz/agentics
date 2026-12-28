@@ -46,9 +46,8 @@ skills:
     grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-25
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 26a0fc275b073453c4b0aaacb9f6ca4c28bb1ff96827fc3ac61cd16a164cf5c7
-    grading-method: separate-provider-v1
   gh:
     last-evaluated: 2026-12-25
     eval-status: passing
@@ -71,9 +70,8 @@ skills:
     grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-25
-    eval-status: passing
+    eval-status: not-run
     eval-digest: f07f691b0d05628b0f30ec74dae511db042cd3922f7859ccbc15fd7737e149ab
-    grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-25
     eval-status: passing

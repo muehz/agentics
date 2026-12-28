@@ -76,8 +76,8 @@ decision trail, and immediately emit the `waive aggregate-review` row followed b
 7-argument `agx flow log` form ([flow-commands.md](flow-commands.md#commands)):
 
 ```bash
-agx flow log execute waive aggregate-review ok '<evidence>' none 'execute verify group-<group>' --folder '<folder>'
-agx flow log execute verify 'group-<group>' ok 'quality verdict and integration verification; aggregate review skipped' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>'
+agx flow log execute waive aggregate-review ok '<evidence>' none 'execute verify group-<group>' --folder '<folder>' || exit $?
+agx flow log execute verify 'group-<group>' ok 'quality verdict and integration verification; aggregate review skipped' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>' || exit $?
 ```
 
 `<evidence>` names what the diff changes and which other-group relationships you inspected (passing
@@ -96,8 +96,8 @@ CLEAR (after any fix rounds on the continued reviewer) and, on a recorded skip, 
 `waive aggregate-review` row:
 
 ```bash
-agx flow log execute review '<group>' ok 'cross-task contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=$n blocked=$sec" 'execute verify group-<group>' --folder '<folder>'
-agx flow log execute verify 'group-<group>' ok 'integration review of <group> clear' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>'
+agx flow log execute review '<group>' ok 'cross-task contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=$n blocked=$sec" 'execute verify group-<group>' --folder '<folder>' || exit $?
+agx flow log execute verify 'group-<group>' ok 'integration review of <group> clear' "commit=$integrated_sha" 'execute continue next wave' --folder '<folder>' || exit $?
 ```
 
 A FINDINGS return is recorded as a `failed` `review` row, not as a `verify group-<name>` row. A commit that fixes an
