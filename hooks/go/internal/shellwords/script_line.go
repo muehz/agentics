@@ -42,7 +42,6 @@ func firstNonBlankLine(s string) string {
 // first of what the delimiter check and the comment tracker's heredoc check find. The commands the parser found after
 // it cannot be trusted, so the script is refused there.
 type scriptLines struct {
-	work       *parserWork
 	text       string
 	scan       string
 	stripped   string
@@ -54,13 +53,9 @@ type scriptLines struct {
 }
 
 func newScriptLines(source string) *scriptLines {
-	return (*parserWork)(nil).newScriptLines(source)
-}
-
-func (work *parserWork) newScriptLines(source string) *scriptLines {
-	h := work.readHeredocExtentsMode(source, false)
-	text, sure, operator := work.blankQuotedAndComments(source, h.extents)
-	s := &scriptLines{work: work, text: text, scan: text, stripped: h.stripBodiesWithWork(source, work), oddHeredoc: h.oddLine()}
+	h := readHeredocExtentsMode(source, false)
+	text, sure, operator := blankQuotedAndComments(source, h.extents)
+	s := &scriptLines{text: text, scan: text, stripped: h.stripBodies(source), oddHeredoc: h.oddLine()}
 	if operator > 0 && (s.oddHeredoc == 0 || operator < s.oddHeredoc) {
 		s.oddHeredoc = operator
 	}
@@ -68,10 +63,10 @@ func (work *parserWork) newScriptLines(source string) *scriptLines {
 		s.scan = source
 	}
 	// Index source newlines once so locating many matches does not rescan their prefixes.
-	if n := work.count(text, "\n"); n > 0 {
+	if n := strings.Count(text, "\n"); n > 0 {
 		s.newlines = make([]uint32, 0, n)
 		for pos := 0; pos < len(text); {
-			idx := work.indexByte(text[pos:], '\n')
+			idx := strings.IndexByte(text[pos:], '\n')
 			if idx < 0 {
 				break
 			}
@@ -87,17 +82,11 @@ func (s *scriptLines) ensureNorm() {
 		return
 	}
 	s.normBuilt = true
-	if s.work != nil {
-		s.work.rescans.submit(len(s.text))
-	}
 	// norm never outgrows text (a run of white space folds to one space), so neither does back.
 	norm := make([]byte, 0, len(s.text))
 	s.back = make([]uint32, 0, len(s.text))
 	pending := false
 	for i := 0; i < len(s.text); i++ {
-		if s.work != nil {
-			s.work.rescans.visits++
-		}
 		c := s.text[i]
 		switch {
 		case c == '\\' && i+1 < len(s.text) && s.text[i+1] == '\n':
@@ -184,26 +173,20 @@ type pendingHeredoc struct {
 // paren opened in a word (an array or an extended glob), and inside backticks, whose body bash looks for in the
 // backtick text. A body inside a $( ) that spans lines only makes the answer unsure.
 func blankComments(text string, bodies [][2]int) (blanked string, sure bool, heredoc int) {
-	return (*parserWork)(nil).blankCommentsCore(text, nil, bodies, nil)
+	return blankCommentsCore(text, nil, bodies, nil)
 }
 
 // blankQuotedAndComments fuses blankQuoted and blankComments into at most one
 // []byte copy of source, skipping the copy altogether when neither quoted
 // heredoc bodies nor comments change any bytes.
-func (work *parserWork) blankQuotedAndComments(source string, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
+func blankQuotedAndComments(source string, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
 	var out []byte
 	for _, e := range extents {
 		if !e.quoted {
 			continue
 		}
 		end := e.contentEnd(source)
-		if work != nil {
-			work.blanks.submit(end - e.bodyStart)
-		}
 		for j := e.bodyStart; j < end; j++ {
-			if work != nil {
-				work.blanks.visits++
-			}
 			if source[j] != '\n' && source[j] != '\r' && source[j] != ' ' {
 				if out == nil {
 					out = []byte(source)
@@ -212,18 +195,15 @@ func (work *parserWork) blankQuotedAndComments(source string, extents []heredocE
 			}
 		}
 	}
-	return work.blankCommentsCore(source, out, nil, extents)
+	return blankCommentsCore(source, out, nil, extents)
 }
 
-func (work *parserWork) blankCommentsCore(text string, out []byte, bodies [][2]int, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
-	if work != nil {
-		work.comments.submit(len(text))
-	}
+func blankCommentsCore(text string, out []byte, bodies [][2]int, extents []heredocExtent) (blanked string, sure bool, heredoc int) {
 	sure = true
 	disagree := func(pos int) {
 		sure = false
 		if heredoc == 0 {
-			heredoc = work.count(text[:max(pos, 0)], "\n") + 1
+			heredoc = strings.Count(text[:max(pos, 0)], "\n") + 1
 		}
 	}
 	frames := 1
@@ -315,9 +295,6 @@ func (work *parserWork) blankCommentsCore(text string, out []byte, bodies [][2]i
 		return j == len(text) || byteClass[text[j]]&bcKeywordEnd != 0
 	}
 	for i := 0; i < len(text); i++ {
-		if work != nil {
-			work.comments.visits++
-		}
 		if next < numBodies && i >= bodyStart(next) {
 			// The operators of the line before must account for exactly the bodies that follow it, and bash only reads a
 			// body at a newline token that ends the command in the operator's own frame or an enclosing one. A body is
@@ -489,9 +466,6 @@ func (work *parserWork) blankCommentsCore(text string, out []byte, bodies [][2]i
 				out = []byte(text)
 			}
 			for i < len(text) && text[i] != '\n' {
-				if work != nil {
-					work.comments.visits++
-				}
 				out[i] = ' '
 				i++
 			}
@@ -576,33 +550,24 @@ func (s *scriptLines) locate(from int, raw string) (line, next int) {
 		from = 0
 	}
 	// Fast path: matches on the first check for nearly every non-continued line without building norm or folded.
-	if idx := s.index(s.text[from:], needle); idx >= 0 {
+	if idx := strings.Index(s.text[from:], needle); idx >= 0 {
 		return s.lineAt(from + idx)
 	}
 	s.ensureNorm()
 	folded := strings.Join(strings.Fields(raw), " ")
 	nstart := sort.Search(len(s.back), func(k int) bool { return int(s.back[k]) >= from })
-	if idx := s.index(s.norm[nstart:], folded); idx >= 0 {
+	if idx := strings.Index(s.norm[nstart:], folded); idx >= 0 {
 		return s.lineAt(int(s.back[nstart+idx]))
 	}
 	if from > 0 {
-		if idx := s.index(s.text, needle); idx >= 0 {
+		if idx := strings.Index(s.text, needle); idx >= 0 {
 			return s.lineAt(idx)
 		}
-		if idx := s.index(s.norm, folded); idx >= 0 {
+		if idx := strings.Index(s.norm, folded); idx >= 0 {
 			return s.lineAt(int(s.back[idx]))
 		}
 	}
 	return 0, from
-}
-
-// Count the searched prefix separately from the entire submitted suffix.
-func (s *scriptLines) index(text, needle string) int {
-	idx := strings.Index(text, needle)
-	if s.work != nil {
-		s.work.locations.search(len(text), idx, len(needle))
-	}
-	return idx
 }
 
 func (s *scriptLines) lineAt(offset int) (line, next int) {

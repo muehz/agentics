@@ -62,20 +62,13 @@ func isPlainDelimiter(s string) bool {
 // isPlainDelimiter (which also sets reliable false); cr reports any \r terminating the delimiter word or appearing
 // later on the same raw line after <<.
 func readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
-	return (*parserWork)(nil).readHeredocOperator(line, i)
-}
-
-func (work *parserWork) readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
-	if n := work.indexByte(line[i:], '\n'); n >= 0 {
+	if n := strings.IndexByte(line[i:], '\n'); n >= 0 {
 		line = line[:i+n]
 	}
-	return work.readHeredocWord(line, i, work.indexByte(line[i:], '\r') >= 0)
+	return readHeredocWord(line, i, strings.IndexByte(line[i:], '\r') >= 0)
 }
 
-func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {
-	if work != nil {
-		work.rescans.submit(len(line) - i)
-	}
+func readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {
 	j := i + 2
 	if j < len(line) && line[j] == '<' {
 		return heredoc{}, 0, false, false, cr
@@ -86,9 +79,6 @@ func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredo
 		j++
 	}
 	for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
-		if work != nil {
-			work.rescans.visits++
-		}
 		j++
 	}
 	var delimBuf [32]byte
@@ -116,9 +106,6 @@ func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredo
 	quoted, escaped := false, false
 	word := j
 	for j < len(line) {
-		if work != nil {
-			work.rescans.visits++
-		}
 		c := line[j]
 		if escaped {
 			appendDelimSpan(j, j+1)
@@ -137,9 +124,6 @@ func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredo
 			quoted = true
 			j++
 			for j < len(line) && line[j] != quote {
-				if work != nil {
-					work.rescans.visits++
-				}
 				if quote == '"' && line[j] == '\\' && j+1 < len(line) {
 					j++
 				}
@@ -183,17 +167,11 @@ func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredo
 // walkHeredocBody steps over one body starting at from and returns the offset after its closing line, the number of
 // lines it read, whether it closed cleanly, and whether a line matched only after stripping a trailing \r. A line
 // exists only before the end of the text, so the empty remainder after a final newline is never a closing line.
-func (work *parserWork) walkHeredocBody(text string, from int, doc heredoc) (end, lines int, terminated, crClose bool) {
-	if work != nil {
-		work.bodies.submit(len(text) - from)
-	}
+func walkHeredocBody(text string, from int, doc heredoc) (end, lines int, terminated, crClose bool) {
 	for from < len(text) {
 		line, after := text[from:], len(text)
-		if n := work.indexByte(line, '\n'); n >= 0 {
+		if n := strings.IndexByte(line, '\n'); n >= 0 {
 			line, after = line[:n], from+n+1
-		}
-		if work != nil {
-			work.bodies.visits += int64(after - from)
 		}
 		from = after
 		lines++
@@ -235,44 +213,41 @@ type heredocExtents struct {
 // readHeredocExtents reads text with the unified POSIX heredoc grammar,
 // including the per-line executable start mask required by LineStarts.
 func readHeredocExtents(text string) heredocExtents {
-	return (*parserWork)(nil).readHeredocExtentsMode(text, true)
+	return readHeredocExtentsMode(text, true)
 }
 
 // readHeredocExtentsMode reads text in a single pass with the unified POSIX
 // heredoc grammar. When needStarts is false, the per-line start mask is skipped.
-func (work *parserWork) readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
-	if work != nil {
-		work.extents.submit(len(text))
-	}
+func readHeredocExtentsMode(text string, needStarts bool) heredocExtents {
 	h := heredocExtents{
 		isComplete:       true,
 		isReliable:       true,
 		boundaryProvable: true,
-		hasOperator:      work.contains(text, "<<"),
+		hasOperator:      strings.Contains(text, "<<"),
 	}
 	if !h.hasOperator {
 		if !needStarts {
 			return h
 		}
-		h.starts = make([]bool, work.count(text, "\n")+1)
+		h.starts = make([]bool, strings.Count(text, "\n")+1)
 		var st lineState
-		work.walkIntroLines(text, func(index, _ int, raw string) ([]heredoc, bool) {
+		walkIntroLines(text, func(index, _ int, raw string) ([]heredoc, bool) {
 			h.starts[index] = st.clean()
-			st.scan(strings.TrimSuffix(raw, "\r"), work)
+			st.scan(strings.TrimSuffix(raw, "\r"))
 			return nil, false
 		}, nil)
 		return h
 	}
-	textHasCR := work.indexByte(text, '\r') >= 0
+	textHasCR := strings.IndexByte(text, '\r') >= 0
 	if needStarts {
-		h.starts = make([]bool, work.count(text, "\n")+1)
+		h.starts = make([]bool, strings.Count(text, "\n")+1)
 	}
 	var st lineState
 	var docsBuf [4]heredoc
 	var frames [8]heredocFrame
 	lexer := heredocLexer{stack: frames[:0]}
 	var awaitingOuterQuote bool
-	work.walkIntroLines(text, func(index, lineStart int, raw string) ([]heredoc, bool) {
+	walkIntroLines(text, func(index, lineStart int, raw string) ([]heredoc, bool) {
 		clean := st.clean() && lexer.arithmetic == 0
 		if needStarts {
 			h.starts[index] = clean
@@ -281,9 +256,9 @@ func (work *parserWork) readHeredocExtentsMode(text string, needStarts bool) her
 		var introCR bool
 		// A fresh arithmetic span cannot start in a multiline quote.
 		// Still check non-clean lines for ambiguous heredoc operators.
-		if lexer.arithmetic > 0 || work.contains(raw, "<<") || clean && work.contains(raw, "((") {
+		if lexer.arithmetic > 0 || strings.Contains(raw, "<<") || clean && strings.Contains(raw, "((") {
 			var reliable, odd, uncertain bool
-			docs, reliable, odd, introCR, uncertain = lexer.inspect(raw, docsBuf[:0], textHasCR, text, lineStart, work)
+			docs, reliable, odd, introCR, uncertain = lexer.inspect(raw, docsBuf[:0], textHasCR, text, lineStart)
 			if !reliable {
 				h.isReliable = false
 			}
@@ -317,7 +292,7 @@ func (work *parserWork) readHeredocExtentsMode(text string, needStarts bool) her
 				}
 			}
 		}
-		st.scan(strings.TrimSuffix(raw, "\r"), work)
+		st.scan(strings.TrimSuffix(raw, "\r"))
 		if len(docs) > 0 && st.backtick {
 			h.isReliable = false
 			h.boundaryProvable = false
@@ -347,16 +322,13 @@ func (work *parserWork) readHeredocExtentsMode(text string, needStarts bool) her
 // bytes without the newline, and steps over the bodies of the heredocs visit returns. When introCR is true, every body
 // introduced on that line is marked unterminated through the end of text. The lines are those of strings.Split on \n,
 // so a text ending in a newline has an empty last line; a body with no closing line takes every remaining line.
-func (work *parserWork) walkIntroLines(text string, visit func(index, lineStart int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
-	lines := work.count(text, "\n") + 1
+func walkIntroLines(text string, visit func(index, lineStart int, raw string) ([]heredoc, bool), body func(heredocExtent, bool)) {
+	lines := strings.Count(text, "\n") + 1
 	pos := 0
 	for index := 0; index < lines; {
 		end := len(text)
-		if n := work.indexByte(text[pos:], '\n'); n >= 0 {
+		if n := strings.IndexByte(text[pos:], '\n'); n >= 0 {
 			end = pos + n
-		}
-		if work != nil {
-			work.extents.visits += int64(min(end+1, len(text)) - pos)
 		}
 		docs, introCR := visit(index, pos, text[pos:end])
 		introLine := index
@@ -368,7 +340,7 @@ func (work *parserWork) walkIntroLines(text string, visit func(index, lineStart 
 			if introCR {
 				bodyEnd, terminated = len(text), false
 			} else {
-				bodyEnd, read, terminated, crClose = work.walkHeredocBody(text, pos, doc)
+				bodyEnd, read, terminated, crClose = walkHeredocBody(text, pos, doc)
 			}
 			if body != nil {
 				body(heredocExtent{
@@ -445,10 +417,6 @@ func (h heredocExtents) blankQuoted(text string) string {
 // holds a substitution is kept as masked data so its commands stay inspectable, with any closing line matched by
 // closedBy dropped.
 func (h heredocExtents) stripBodies(text string) string {
-	return h.stripBodiesWithWork(text, nil)
-}
-
-func (h heredocExtents) stripBodiesWithWork(text string, work *parserWork) string {
 	if !h.hasOperator || len(h.extents) == 0 || !h.boundaryProvable || !h.isComplete {
 		return text
 	}
@@ -459,23 +427,17 @@ func (h heredocExtents) stripBodiesWithWork(text string, work *parserWork) strin
 		out.WriteString(text[pos:e.bodyStart])
 		pos = e.bodyEnd
 		body := text[e.bodyStart:e.bodyEnd]
-		if e.quoted || !work.contains(body, "$(") && !work.contains(body, "`") {
+		if e.quoted || !strings.Contains(body, "$(") && !strings.Contains(body, "`") {
 			continue
 		}
 		doc := e.heredoc()
 		var data strings.Builder
-		if work != nil {
-			work.rescans.submit(len(body))
-		}
 		for line := range strings.Lines(body) {
-			if work != nil {
-				work.rescans.visits += int64(len(line))
-			}
 			if !doc.closedBy(strings.TrimSuffix(line, "\n")) {
 				data.WriteString(line)
 			}
 		}
-		out.WriteString(work.maskHeredocData(data.String()))
+		out.WriteString(maskHeredocData(data.String()))
 	}
 	out.WriteString(text[pos:])
 	return out.String()
@@ -512,19 +474,13 @@ type heredocLexer struct {
 // a command substitution and the second a subshell. A heredoc in cmd may
 // start before either closes. Limit lookahead to disjoint spans, stopping at
 // nested substitutions whose own commands need the ordinary lexer.
-func (l *heredocLexer) subshell(text string, open int, work *parserWork) bool {
-	if work != nil {
-		work.rescans.submit(len(text) - open)
-	}
+func (l *heredocLexer) subshell(text string, open int) bool {
 	if open < l.checked {
 		return false
 	}
 	depth := 0
 	var quote byte
 	for i := open; i < len(text); i++ {
-		if work != nil {
-			work.rescans.visits++
-		}
 		c := text[i]
 		if quote == '\'' {
 			if c == quote {
@@ -565,10 +521,7 @@ func (l *heredocLexer) subshell(text string, open int, work *parserWork) bool {
 
 // inspect reads a physical line once. The stack survives a newline inside
 // arithmetic, including when a nested command reads its heredoc first.
-func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text string, lineStart int, work *parserWork) (docs []heredoc, reliable, odd, cr, uncertain bool) {
-	if work != nil {
-		work.rescans.submit(len(line))
-	}
+func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text string, lineStart int) (docs []heredoc, reliable, odd, cr, uncertain bool) {
 	lastCR := -1
 	if textHasCR {
 		lastCR = strings.LastIndexByte(line, '\r')
@@ -583,9 +536,6 @@ func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text 
 		l.stack = append(l.stack, heredocFrame{})
 	}
 	for i := 0; i < len(line); i++ {
-		if work != nil {
-			work.rescans.visits++
-		}
 		top := &l.stack[len(l.stack)-1]
 		c := line[i]
 		var next byte
@@ -613,7 +563,7 @@ func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text 
 			continue
 		}
 		if c == '$' && next == '(' {
-			arith := strings.HasPrefix(line[i:], "$((") && !l.subshell(text, lineStart+i+1, work)
+			arith := strings.HasPrefix(line[i:], "$((") && !l.subshell(text, lineStart+i+1)
 			l.stack = append(l.stack, heredocFrame{arith: arith})
 			if arith {
 				l.arithmetic++
@@ -703,7 +653,7 @@ func (l *heredocLexer) inspect(line string, dst []heredoc, textHasCR bool, text 
 			i += 2
 			continue
 		}
-		doc, end, docReliable, docOdd, docCR := work.readHeredocWord(line, i, lastCR >= i)
+		doc, end, docReliable, docOdd, docCR := readHeredocWord(line, i, lastCR >= i)
 		reliable = reliable && docReliable
 		odd = odd || docOdd
 		cr = cr || docCR
@@ -744,16 +694,10 @@ func (s *lineState) clean() bool {
 
 // scan advances the state across one line. A # at word start outside any
 // quote ends the scan; a trailing unescaped backslash sets continued.
-func (s *lineState) scan(line string, work *parserWork) {
-	if work != nil {
-		work.rescans.submit(len(line))
-	}
+func (s *lineState) scan(line string) {
 	s.continued = false
 	wordStart := true
 	for i := 0; i < len(line); i++ {
-		if work != nil {
-			work.rescans.visits++
-		}
 		c := line[i]
 		switch {
 		case s.single:

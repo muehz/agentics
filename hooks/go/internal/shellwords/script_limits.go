@@ -40,19 +40,9 @@ const (
 // prescan refuses script text too large to parse within the budget, in one pass that ignores quotes and comments:
 // counting brackets inside a string or a comment only makes it stricter. A ${ counts as an opening brace.
 func prescan(text string) Rule {
-	return (*parserWork)(nil).prescan(text)
-}
-
-func (work *parserWork) prescan(text string) Rule {
-	if work != nil {
-		work.prescans.submit(len(text))
-	}
 	lines, tokens, nesting, deepest := 0, 0, 0, 0
 	inToken := false
 	for i := 0; i < len(text); i++ {
-		if work != nil {
-			work.prescans.visits++
-		}
 		switch c := text[i]; c {
 		case ' ', '\t', '\n', '\v', '\f', '\r':
 			inToken = false
