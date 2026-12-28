@@ -25,6 +25,7 @@ import {
   asset,
   bank,
   checkout,
+  claudeReplay,
   committed,
   legacyBuilder,
   pairedBuilder,
@@ -214,6 +215,8 @@ const inventories =
         }
         const delivered = readEveryPage(req);
         if (delivered) writeSync(req.stdout.fd, delivered);
+        if (req.lane === "claude" && req.deliveryId !== undefined)
+          writeSync(req.stdout.fd, claudeReplay(req));
         writeSync(
           req.stdout.fd,
           encodeVendorOutput(
