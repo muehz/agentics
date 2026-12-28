@@ -282,6 +282,13 @@ export interface Lane {
   HasConfirmedInvalidity?: true;
   /** Missing required proof, distinct from a confirmed invalid assertion. */
   AssertionGaps?: { Scenario: string; ID?: string; Reason: string }[];
+  /** Engine findings indexed by one-based position in each retained card's feedback. */
+  AssertionFeedback?: {
+    Scenario: string;
+    ClaimNumber: number;
+    Status: CardValidity["feedback"][number]["status"];
+    Reason: string;
+  }[];
   AdjudicatedAssertions: AssertionStat;
   DurationMS: CostStat;
   Tokens: CostStat;
@@ -434,6 +441,21 @@ export function laneWire(lane: LaneWire): unknown {
     ...(lane.AssertionGaps
       ? ([["AssertionGaps", lane.AssertionGaps]] as const)
       : []),
+    ...(lane.AssertionFeedback
+      ? ([
+          [
+            "AssertionFeedback",
+            lane.AssertionFeedback.map((item) =>
+              fields([
+                ["Scenario", item.Scenario],
+                ["ClaimNumber", item.ClaimNumber],
+                ["Status", item.Status],
+                ["Reason", item.Reason],
+              ]),
+            ),
+          ],
+        ] as const)
+      : []),
     ["AdjudicatedAssertions", assertionStatWire(lane.AdjudicatedAssertions)],
     ["DurationMS", costStatWire(lane.DurationMS)],
     ["Tokens", costStatWire(lane.Tokens)],
@@ -544,6 +566,15 @@ export function aggregateLane(
       (c.deliveryVersion
         ? assessValidity(c, "Missing delivery assessment")
         : undefined);
+    // The reviewer can locate each claim on the private card. Keep grader
+    // text and quoted material out of the lane and its serialized form.
+    for (const [index, finding] of review?.feedback.entries() ?? [])
+      (l.AssertionFeedback ??= []).push({
+        Scenario: c.scenario,
+        ClaimNumber: index + 1,
+        Status: finding.status,
+        Reason: finding.reason,
+      });
     if (review?.gap) {
       (l.AssertionGaps ??= []).push({
         Scenario: c.scenario,

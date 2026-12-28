@@ -1161,6 +1161,10 @@ original grade intact. A verified answer disclosure or a confirmed missing or la
 assertion. Missing proof leaves a gap. A pass without the skill is a reason to review the case and cannot establish a
 disclosure on its own.
 
+To review a claim locally, find its scenario and claim number in `aggregate` output or the lane's `AssertionFeedback`
+list. Claim 1 is the first entry in `bank_feedback.unverifiable_assertions` on that scenario's retained scorecard. The
+engine gives its status and reason even when the scenario has no score. Keep the original claim private.
+
 The engine preserves the raw grade and supported siblings. Confirmed invalid assertions and evidence gaps contribute
 neither passes nor failures and are excluded from totals at every tier. A card with assertions but no supported grades
 supplies no rubric score. A gap prevents a complete lane. Even with a passing rubric, confirmed invalidity blocks a
