@@ -28,6 +28,9 @@ import {
   type ProviderRequest,
 } from "../provider/types.ts";
 import { footer } from "../reader/paging.ts";
+import { AssetKind } from "../results/kind.ts";
+import { collectAggregateLeaf } from "../runs/aggregate.ts";
+import { memoryRoot } from "../storage/testing.ts";
 import { prepareGradingEvidence } from "./grading-evidence.ts";
 import { prepareGradingInput } from "./grading-input.ts";
 import { captureDeliveryOrigin, type TurnDelivery } from "../runs/receipts.ts";
@@ -309,12 +312,17 @@ test("only a matching receiver replay confirms the staged turn, independently of
   }
 });
 
-async function gradedSiblings(t: TestContext, declared?: string) {
+async function gradedSiblings(
+  t: TestContext,
+  declared?: string,
+  firstFeedback?: string[],
+  bank = largeBank(2),
+) {
   const f = fixture(t, lane, {
     chunkConcurrency: 1,
     publishGradedCard: realPublisher,
   });
-  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2), declared);
+  const packet = sourcePacket(f.dir, largePrompt(2), bank, declared);
   const sent: string[] = [];
   const transport = managed((req, spec) => {
     if (req.conversation) {
@@ -333,6 +341,10 @@ async function gradedSiblings(t: TestContext, declared?: string) {
     const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
     const n = staged.includes("S1-A") ? 1 : 2;
     const grade = cardBody(lane, {
+      ...(n === 1 &&
+        firstFeedback && {
+          bank_feedback: { unverifiable_assertions: firstFeedback },
+        }),
       assertions: [
         {
           id: `S${n}-A`,
@@ -384,6 +396,180 @@ async function gradedSiblings(t: TestContext, declared?: string) {
   };
   return { f, pin, common, sent, gradeFile: join(f.dir, files[0]!) };
 }
+
+async function retainedSiblings({
+  f,
+  common,
+}: Awaited<ReturnType<typeof gradedSiblings>>) {
+  const files: Record<string, Buffer> = {};
+  const stem = lane + "." + common.attempt;
+  for (const path of [
+    common.scorecard,
+    stem + ".delivery.json",
+    stem + ".delivery-grade.json",
+  ])
+    files["happy/" + path] = await readFile(join(f.dir, path));
+  for (const path of ["prompt.md", "_eval/bank.md", "_eval/subject-input.md"])
+    files["packets/happy/" + path] = await readFile(
+      join(f.dir, "packet", path),
+    );
+  const read = async () => {
+    const root = memoryRoot(files);
+    try {
+      const { leaf, error } = await collectAggregateLeaf(
+        {
+          kindForAsset: () => AssetKind.Skill,
+          validAsset: () => true,
+          extractOutput: () => assert.fail("unexpected observation"),
+        },
+        f.dir,
+        ["happy"],
+        [lane],
+        "skills/review/SKILL.md",
+        "",
+        null,
+        root,
+        ".",
+      );
+      assert.equal(error, null);
+      assert.deepEqual(
+        leaf.Cards[lane]?.happy?.assertions.map((a) => a.passed),
+        [true, true],
+      );
+      const validity = leaf.Validity?.[lane]?.happy;
+      assert.ok(validity);
+      return validity;
+    } finally {
+      await root.close();
+    }
+  };
+  return { files, read };
+}
+
+test("the run reader binds chunk feedback to the issuing conversation after cleanup", async (t) => {
+  const keys = [1, 2].map((n) => `- **S${n}-A:** Verifies sub-scenario ${n}.`);
+  const run = await gradedSiblings(
+    t,
+    `%% scenario happy
+%% case
+### Sub 1
+Run task 1.
+${keys[0]}
+%% case
+### Sub 2
+Run task 2.
+${keys[1]}
+`,
+    keys.map((quote, i) =>
+      JSON.stringify({
+        id: `S${i + 1}-A`,
+        turn: 1,
+        kind: "disclosure",
+        reason: "Grading key visible.",
+        quote,
+      }),
+    ),
+  );
+  const { files, read } = await retainedSiblings(run);
+  const result = await read();
+  assert.deepEqual(
+    result.feedback.map((item) => item.status),
+    ["verified", "uncheckable"],
+  );
+  assert.match(result.feedback[1]!.reason, /chunk/i);
+  assert.deepEqual(
+    result.assertions.map((item) => item.disposition),
+    ["invalid", "pass"],
+  );
+  delete files["packets/happy/_eval/subject-input.md"];
+  const missing = await read();
+  assert.deepEqual(
+    missing.assertions.map((item) => item.disposition),
+    ["gap", "gap"],
+  );
+  assert.match(missing.feedback[0]!.reason, /input/i);
+});
+
+for (const labelled of [false, true])
+  test(`a single word only reveals the answer with its label (labelled=${labelled})`, async (t) => {
+    const answer = "Expected answer: no";
+    const run = await gradedSiblings(
+      t,
+      `%% scenario happy
+%% case
+### Sub 1
+Check these notes.${labelled ? " " + answer : ""}
+%% case
+### Sub 2
+Run task 2.
+`,
+      [
+        JSON.stringify({
+          id: "S1-A",
+          turn: 1,
+          kind: "disclosure",
+          reason: "Answer present.",
+          quote: labelled ? answer : "no",
+        }),
+      ],
+      largeBank(2).replace("Verifies sub-scenario 1.", answer),
+    );
+    const { read } = await retainedSiblings(run);
+    const result = await read();
+    assert.equal(
+      result.assertions[0]!.disposition,
+      labelled ? "invalid" : "pass",
+    );
+    assert.equal(
+      result.feedback[0]!.status,
+      labelled ? "verified" : "rejected",
+    );
+    assert.match(result.feedback[0]!.reason, /answer key/i);
+  });
+
+test("a declared omission with complete staging proof differs from missing fixture evidence", async (t) => {
+  for (const declared of [true, false]) {
+    const run = await gradedSiblings(
+      t,
+      `%% scenario happy
+%% case
+### Sub 1
+Review the report.
+${declared ? "%% unsupplied report.md\nThe report is not staged." : ""}
+%% case
+### Sub 2
+Run task 2.
+`,
+      [
+        JSON.stringify({
+          id: "S1-A",
+          turn: 1,
+          kind: "prerequisite",
+          reason: "No report.",
+          prerequisite: "report.md",
+        }),
+      ],
+      largeBank(2).replace(
+        "Verifies sub-scenario 1.",
+        "Reads \`report.md\` and summarizes it.",
+      ),
+    );
+    const { read } = await retainedSiblings(run);
+    const result = await read();
+    assert.equal(
+      result.assertions[0]!.disposition,
+      declared ? "invalid" : "gap",
+    );
+    assert.equal(
+      result.feedback[0]!.status,
+      declared ? "verified" : "uncheckable",
+    );
+    assert.match(
+      result.feedback[0]!.reason,
+      declared ? /never supplied/i : /fixture proof/i,
+    );
+  }
+});
 
 test("independent conversations cannot borrow a confirmed receipt under the same heading", async (t) => {
   const { f, pin, common, sent, gradeFile } = await gradedSiblings(
