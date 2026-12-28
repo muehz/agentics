@@ -240,12 +240,13 @@ A `commit` row takes `auto:<sha>`, never a bare `auto`. A `drop` row's evidence 
 row's depends on its target, as the `note` table in [flow-state.md](flow-state.md#events) lists. A `verify wave-<N>` row
 records the controller's wave integration verification and carries no aggregate verdict. A `verify wave-<N>`,
 `verify group-<name>`, or `verify final` row writes `commit=<integrated sha>` by hand, with no `auto` and no patch-id. A
-`review` row writes `kind=<plan|packet|quality|integration> dispatched=<ts> round=<n> blocked=<seconds>`, and an
-`escape` row writes `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<kind>`, both as
-[flow-state.md](flow-evidence.md#evidence-forms) defines them. An isolated packet's `verify` row writes
-`base=<sha> head=<sha> integrated=<sha> patch-id=<id>` itself. Other rows use the pointer
-[flow-state.md](flow-evidence.md#evidence-forms) lists, or `none`. `next` opens with `execute` while tasks remain, and
-with `gate` on the row that closes the last wave. On a fix, `next` opens as follows:
+`review` row writes
+`kind=<plan|packet|quality|integration> dispatched=<start> returned=<end> round=<n> blocked=<seconds>`, and an `escape`
+row writes `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<kind>`, both as
+[flow-state.md](flow-evidence.md#evidence-forms) defines them. Reuse each verdict's saved UTC start, return and blocked
+seconds on retry. An isolated packet's `verify` row writes `base=<sha> head=<sha> integrated=<sha> patch-id=<id>`
+itself. Other rows use the pointer [flow-state.md](flow-evidence.md#evidence-forms) lists, or `none`. `next` opens with
+`execute` while tasks remain, and with `gate` on the row that closes the last wave. On a fix, `next` opens as follows:
 
 - The `skip chain` and `enter run` rows open it with `execute`.
 - A `verify fix` row with status `ok` opens it with `gate`.

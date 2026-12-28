@@ -297,8 +297,9 @@ A commit check mismatch reads `mismatch: <event> <target> commit <sha> is not an
 - `plan-to-verdict`: the first `approve plan.md` to the first `branch` row
 - `reviews`: the count of `review` rows by kind, as `reviews: plan=<n> packet=<n> quality=<n> integration=<n> spec=<n>`
   with a zero kind left out, or `reviews: none`
-- `review-time`: `review-time: latency=<S>s blocked=<B>s`, the summed `ts` minus `dispatched` and the summed `blocked`
-  seconds
+- `review-time`: `review-time: latency=<S>s blocked=<B>s`, sums `returned` minus `dispatched` per review, including
+  overlap and failed reviews. Sum reported `blocked` seconds separately. Only historical rows missing `returned` use
+  write time `ts` with a diagnostic. Invalid intervals produce a diagnostic and contribute no latency.
 - `escapes`: the count of `escape` rows
 
 A line reads `n/a` when a row it needs does not exist. `time-to-intent`, `intent-to-spec`, and `plan-to-verdict` print

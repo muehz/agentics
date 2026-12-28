@@ -12,7 +12,7 @@ proposed, not run. Leave out a row that does not apply, any row the conversation
     git add -- <work-folder>/plan.md <each adopted source>
     git diff --cached --name-only
     agx flow log decompose create plan.md ok "<what the plan delivers>" plan.md "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<UTC ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
+    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
     agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "<next>" --folder <work-folder>
     agx flow log decompose waive <head> ok "<user's reason, or none given>" none "decompose ask for approval" --folder <work-folder>
     git add -- <work-folder>/state.tsv
@@ -134,10 +134,11 @@ Set the values below before the snippet runs:
   return, in order. Each status is `ok` when the verdict is Ready and `failed` when it asked for revision. Each `why` is
   one line identifying the proposal and tally by severity. For a failed verdict include the blocker IDs or locations so
   the corrections can be checked against the original findings. Each evidence is
-  `kind=plan dispatched=<UTC ts, form 2026-10-30T10:00:00Z> round=<k> blocked=<latency seconds> rev=<n> by=<independent|self>`.
-  `round` is the actual run within revision `rev`. Use `by=self` for a self-read. The latency is the whole blocked time,
-  because `decompose` runs no implementer. The entry list is empty when no review ran. The rows carry the same `next` as
-  the `create` row, `CREATE_NEXT`.
+  `kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>`. `round` is
+  the actual run within revision `rev`. Use `by=self` for a self-read. Use Step 5's UTC times (e.g.
+  `2026-10-30T10:00:00Z`) immediately before dispatch and when the result became available. Count only seconds spent
+  waiting. On delay or retry reuse each saved entry, including failures, without a new review. The entry list is empty
+  when no review ran. The rows carry the same `next` as the `create` row, `CREATE_NEXT`.
 
 ```bash
 WORK_ROOT="docs/specs" # or the directory AGENTS.md / CLAUDE.md names
