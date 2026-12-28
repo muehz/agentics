@@ -13,6 +13,11 @@ import type { ScorecardAssertion } from "../results/scorecard.ts";
 import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
 import { portablePath } from "../storage/paths.ts";
 import { openRoot, type Root } from "../storage/root.ts";
+import {
+  coversCriterion,
+  hasCriterionProof,
+  requiredCriteria,
+} from "./criteria.ts";
 
 interface ControlAssertion extends Pick<
   ScorecardAssertion,
@@ -565,6 +570,7 @@ async function checkEvidence(
         node.blocked = true;
       else node.rechecks = new Set(refs);
     }
+    if (!hasCriterionProof(actual, pin !== undefined)) continue;
     const outcome = item
       ? await observedGrade(root, references, actual, expected, item)
       : observedCheck(actual);
@@ -602,7 +608,7 @@ async function checkEvidence(
 }
 
 function disposition(
-  evidence: CheckResult[],
+  evidence: Pick<CheckResult, "disposition">[],
   incomplete: boolean,
 ): Disposition {
   if (evidence.some((check) => check.disposition === "contradicted"))
@@ -1156,10 +1162,14 @@ async function coverageFor(
   }
   for (const id of campaign.criteria) if (!groups.has(id)) groups.set(id, []);
   const results: CriterionResult[] = [];
-  for (const rows of groups.values()) {
+  for (const [criterion, rows] of groups) {
     const refs = new Map<string, CheckResult>();
     const joins = new Map<string, CheckResult>();
     if (!rows.length) publicRows.push(absent);
+    const complete = coversCriterion(
+      criterion,
+      rows.map((check) => check?.result.outcome),
+    );
     for (const check of rows) {
       if (!check) continue;
       const { row, result } = check;
@@ -1170,7 +1180,8 @@ async function coverageFor(
       ]);
       if (
         result.disposition === "verified" &&
-        (check.keys.some((key) => sources.get(key) === null) ||
+        (!complete ||
+          check.keys.some((key) => sources.get(key) === null) ||
           archiveConflict(row, result, listed))
       )
         result.disposition = "missing";
@@ -1199,8 +1210,10 @@ async function coverageFor(
       result.disposition = "contradicted";
     }
   }
+  const reviewed = new Map<string, Disposition>();
   for (const [criterion, rows] of groups) {
     const evidence: CheckResult[] = [];
+    const projected: PublicRow[] = [];
     for (const check of rows) {
       if (!check) continue;
       // Keep the private disposition, but never publish or count an old
@@ -1210,8 +1223,13 @@ async function coverageFor(
         ? { ref, sourceRevision, check: name, disposition }
         : check.result;
       evidence.push(result);
-      publicRows.push(project(check.row, result));
+      projected.push(project(check.row, result));
     }
+    publicRows.push(...projected);
+    reviewed.set(
+      criterion,
+      disposition(projected, rows.length !== projected.length),
+    );
     results.push({
       criterion,
       evidence,
@@ -1219,17 +1237,30 @@ async function coverageFor(
     });
   }
   if (!publicRows.length) publicRows.push(absent);
-  return { coverage: results, ...verification(publicRows) };
+  // Evidence counts describe submitted checks. The public obligation count
+  // must include even criteria absent from both submitted and frozen rows.
+  const criteria = requiredCriteria.map((criterion) => ({
+    criterion,
+    disposition: reviewed.get(criterion) ?? ("missing" as const),
+  }));
+  return { coverage: results, criteria, ...verification(publicRows) };
 }
 
 /**
  * Returns null for an ordinary run. Without an independent inventory pin,
- * campaign criteria stay missing. Only text and code cross the CLI boundary.
+ * campaign criteria stay missing. Coverage retains private check details.
+ * Criteria summarizes the fixed inventory using only publishable verdicts.
+ * Only text and code cross the CLI boundary.
  */
 export async function auditCampaign(
   directory: string,
   frozen: FrozenInventory | undefined = operatorPin(),
-): Promise<{ code: 0 | 1; text: string; coverage: CriterionResult[] } | null> {
+): Promise<{
+  code: 0 | 1;
+  text: string;
+  coverage: CriterionResult[];
+  criteria: Pick<CriterionResult, "criterion" | "disposition">[];
+} | null> {
   try {
     if (!(await lstat(nodeFsPath(join(directory, marker)))).isFile())
       throw new CampaignInputError();
@@ -1281,26 +1312,43 @@ export async function auditCampaign(
         (skill) => `missing #193 cycle evidence for ${skill}`,
       ),
     ];
-    const { coverage, markdown, gaps } = await coverageFor(
+    const { coverage, criteria, markdown, gaps } = await coverageFor(
       root,
       campaign,
       inventory,
       listed,
       order,
     );
+    const verified = criteria.filter(
+      (row) => row.disposition === "verified",
+    ).length;
     const text = [
       `0/${pinnedSkills.length} skills verified`,
       `${unavailable} unavailable scorecard${unavailable === 1 ? "" : "s"}`,
       `${controls.length} retained control${controls.length === 1 ? "" : "s"}, ${passed} passed, ${failed} failed, ${invalid} invalid assertions`,
       ...missing,
       "",
+      "### Issue criteria",
+      "",
+      `${verified}/${criteria.length} criteria verified`,
+      "",
+      "| criterion | disposition |",
+      "| --- | --- |",
+      ...criteria.map(
+        ({ criterion, disposition }) => `| ${criterion} | ${disposition} |`,
+      ),
+      "",
       markdown,
       "",
     ].join("\n");
     return {
-      code: missing.length || unavailable || gaps ? 1 : 0,
+      code:
+        missing.length || unavailable || gaps || verified !== criteria.length
+          ? 1
+          : 0,
       text,
       coverage,
+      criteria,
     };
   } finally {
     await root.close();
