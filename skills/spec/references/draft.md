@@ -321,11 +321,11 @@ unreadable in a reply-only session, emit in that **same reply**:
 - **Full labeled provisional `spec.md` block:** all seven required sections + five-line card, every unsourced item
   concrete and labeled `"assumed, pending author confirmation"`, **zero unfilled placeholders** (no empty `Why now` or
   bracketed `<…>` slots).
-- **Exact flow/staging rows:** `create spec.md`, `challenge spec.md` (or on the **second decline** of the scan, the
-  exact
-  `agx flow log spec waive "spec-step scan" ok "<reason or none given>" none "spec review the draft" --folder <work-folder>`
-  row — never on first decline), and `review spec.md` (`by=independent` only after a real return; else completed labeled
-  self-read `by=self` when dispatch is unavailable), with `git add` for `spec.md` and `state.tsv` when not `local`.
+- **Exact flow/staging rows:** `create spec.md`, `challenge spec.md` and `review spec.md` (`by=independent` only after a
+  real return; else completed labeled self-read `by=self` when dispatch is unavailable), with `git add` for `spec.md`
+  and `state.tsv` when not `local`. Only on the **second decline** of the scan, replace the challenge row with the
+  waiver. First bind the user's reason or `none given` to `$reason` and the resolved folder to `$folder`:
+  `agx flow log spec waive "spec-step scan" ok "$reason" none "spec review the draft" --folder "$folder"`.
 - **Exact reviewer dispatch request:** charter, `<SPEC_PATH>`, `<INTENT_PATH>`, tier, and `rev=` + `round=` — including
   `rev=1` (`round=<k+1>`) for an extra user-requested run without a scope edit, and `rev=2` `round=1` plus the written
   criterion in `spec.md` for a behavioral/criteria `/agentics:spec align` write.

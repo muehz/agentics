@@ -47,10 +47,18 @@ arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus o
 `--expect-blob`, `--expect-entry`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due
 `agx flow log` command in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why`
 such as `auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same
-commands as text and never leaves them to a later session. A value the conversation supplies, such as a hash, SHA,
-branch, folder or time, appears literally in the row. In every command of these references a value is either a
-single-quoted literal or a `"$variable"` set from a file or a command's output. Text typed into double quotes can run as
-a command ([how to fill in values](run-template.md#fill-in-the-values)).
+commands as text and never leaves them to a later session.
+
+Keep the command fixed. Before calling, load each value from a data source such as a file or command output. Use the
+work branch for `$branch`, the user’s decision for `$decision`, and their own reason or `none given` for `$reason`. Keep
+each cell, including any required prefix or hash, in one argument. In Bash quote expansions (`"$branch"`,
+`"$decision"`). In PowerShell build a native argument array with one element per argument and call `agx @cells`. Never
+paste the values into shell source, even between quotes, or evaluate them as commands. See
+[how to fill in values](run-template.md#fill-in-the-values).
+
+On Windows, Codex reports PowerShell commands as Bash. The pre-tool hook refuses the PowerShell examples that start with
+`$cells =` as `command_parse_limit`. If refused, stop and report the refusal. Do not override the hook or claim the row
+was logged.
 
 Call the helper as bare `agx`:
 
