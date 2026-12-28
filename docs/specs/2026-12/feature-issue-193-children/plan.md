@@ -217,6 +217,10 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 8, task-8 files** — `14b1046d` also updates `.github/tools/src/evals/run/unsupplied-read-warnings.ts`. Reason: only the cycle stages the bundled fixtures it declares.
 
+- **2026-12-27, execute wave 9, task-9 files** — `3918e86e` also changes `.github/tools/src/evals/provider/session.test.ts`. The provider owns the identity events used to verify each resumed turn.
+
+- **2026-12-27, execute wave 9, task-9 files** — `091f9bf4` also changes `.github/tools/src/evals/provider/session.ts`. The provider owns the identity events used to verify each resumed turn.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
