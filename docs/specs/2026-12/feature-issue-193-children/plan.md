@@ -251,6 +251,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `072f7f62` checks local rejection diagnostics and campaign privacy in `.github/tools/src/evals/cli/verbs/aggregate.test.ts` and both mixed delivery version orders in `.github/tools/src/evals/results/aggregate.test.ts`.
 
+- **2026-12-28, execute wave 12, task-12 files** — `9743129f` exposes claim numbers and engine reasons in `.github/tools/src/evals/results/aggregate.ts` and `.github/tools/src/evals/cli/verbs/aggregate.ts`. The local review instructions in `.github/evals/REFERENCE.md` and `.github/tools/src/evals/docs/ENGINE.md` explain how to locate original claims privately.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
