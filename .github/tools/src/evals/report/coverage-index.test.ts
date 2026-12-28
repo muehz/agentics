@@ -14,6 +14,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
 import { testScorecard } from "../results/testing.ts";
+import { openRoot } from "../storage/root.ts";
 import { auditCampaign, CampaignInputError } from "./coverage-index.ts";
 
 const skills =
@@ -337,6 +338,102 @@ const publication = {
   scorecardDigest: identity.scorecardDigest,
 };
 const reviewed = { ...expected, publication };
+
+test("one audit reads a shared live card once and checks each origin independently", async (t) => {
+  const { root, write, freeze, audit } = fixture(t);
+  const handle = await openRoot(root);
+  const prototype = Object.getPrototypeOf(handle) as typeof handle;
+  await handle.close();
+  const opens = t.mock.method(prototype, "open");
+  const other = {
+    ...link,
+    criterion: "#155/shared",
+    ref: "other",
+    path: "other.json",
+  };
+  const second = { ...expected, criterion: other.criterion, ref: other.ref };
+  write(other.path, { ...proof, ...second });
+  write("campaign.json", {
+    ...campaign,
+    criteria: [criterion, other.criterion],
+    evidence: [link, other],
+  });
+  freeze([expected, second]);
+  const statuses = async () =>
+    (await audit())?.coverage.map((row) => row.disposition);
+  assert.deepEqual(await statuses(), ["verified", "verified"]);
+  assert.equal(
+    opens.mock.calls.filter((call) => call.arguments[0] === identity.scorecard)
+      .length,
+    1,
+  );
+  freeze([
+    expected,
+    {
+      ...second,
+      origin: { ...origin, path: "absent.json", digest: hash(origin) },
+    },
+  ]);
+  assert.deepEqual(await statuses(), ["verified", "missing"]);
+  write(identity.scorecard, {});
+  assert.deepEqual(await statuses(), ["missing", "missing"]);
+});
+
+test("blank invalid reasons remain judgeable for archived grades and campaign control counts", async (t) => {
+  const { write, freeze, audit } = fixture(t);
+  const reasons = ["", " \t\u00a0", "reason", false, null];
+  write("control.scorecard.json", {
+    ...card,
+    configuration: "without_skill",
+    assertions: reasons.map((invalid, i) => ({
+      ...card.assertions[0],
+      id: "C-" + i,
+      passed: i === 0,
+      invalid,
+    })),
+  });
+  write("campaign.json", { ...campaign, runs: ["control.scorecard.json"] });
+  for (const invalid of reasons) {
+    const archived = {
+      ...proof,
+      grade: { id: identity.assertionId, passed: false, invalid },
+    };
+    write(link.path, archived);
+    freeze([{ ...expected, expired: true, retainedDigest: hash(archived) }]);
+    const result = await audit();
+    assert.ok(result);
+    assert.equal(
+      result.coverage[0]?.disposition,
+      typeof invalid === "string" && !invalid.trim() ? "verified" : "missing",
+    );
+    assert.match(
+      result.text,
+      /1 retained control, 1 passed, 1 failed, 3 invalid assertions/,
+    );
+  }
+});
+
+for (const explicitFirst of [false, true]) {
+  test(`a case correction accepts equivalent kind spellings, explicit first: ${explicitFirst}`, async (t) => {
+    const { write, freeze, manifest, middle, audit } = correctedCampaign(t);
+    const oldKind = explicitFirst ? { kind: "case" } : {};
+    const newKind = explicitFirst ? {} : { kind: "case" };
+    const actual = { ...middle.evidence, ...newKind };
+    write(middle.entry.path, actual);
+    write("campaign.json", {
+      ...manifest,
+      criteria: [criterion],
+      evidence: [link, middle.entry],
+    });
+    freeze([
+      { ...reviewed, ...oldKind },
+      { ...middle.row, ...newKind, retainedDigest: hash(actual) },
+    ]);
+    assert.equal((await audit())?.coverage[0]?.disposition, "verified");
+    write(link.path, { ...proof, ...newKind });
+    assert.equal((await audit())?.coverage[0]?.disposition, "verified");
+  });
+}
 
 // This list is independent of both the campaign fixture and the report's catalog.
 const closed = [
@@ -908,6 +1005,59 @@ test("a later execute bank decision still needs fresh approval and a separate PR
         { fields, observation: { ...observation, approval }, resolution },
       ]);
       issueStatus((await audit())!.text, criterion, "missing");
+    }
+  }
+});
+
+test("an execute bank supersession can retire a change but cannot erase the skill obligation", async (t) => {
+  const { submit, audit } = issueFixture(t);
+  for (const id of ["#185/EX-E8a", "#185/EX-R9b"]) {
+    const bank = decisionRow(id, "bank");
+    const skill = decisionRow(id, "skill");
+    const unchanged = decisionRow(id, "no-change");
+    const commentId = 8000000001;
+    const replacement = {
+      fields: {
+        ...unchanged.fields,
+        check: bank.fields.check,
+        supersedes: bank.fields.ref,
+      },
+      observation: {
+        ...unchanged.observation,
+        decision: bank.fields.check,
+        commentId,
+      },
+      resolution: {
+        criterion: id,
+        role: "maintainer",
+        commentId,
+        value: "no-change",
+        supersedesCommentId: bank.observation.commentId,
+      },
+    };
+    for (const rows of [
+      [bank, replacement, skill],
+      [skill, replacement, bank],
+    ]) {
+      submit(rows);
+      issueStatus((await audit())!.text, id, "verified");
+    }
+    for (const rows of [
+      [bank, replacement],
+      [skill],
+      [skill, unchanged],
+      [
+        bank,
+        replacement,
+        {
+          ...bank,
+          fields: { ...bank.fields, ref: "duplicate", check: "other-check" },
+          observation: { ...bank.observation, decision: "other-check" },
+        },
+      ],
+    ]) {
+      submit(rows);
+      issueStatus((await audit())!.text, id, "missing");
     }
   }
 });

@@ -389,25 +389,37 @@ export function hasCriterionProof(
 }
 
 /**
- * Only active checks count. The #185 execute decisions each cover two
- * changes. Neither the skill nor the approved bank change can stand alone.
+ * Both original execute decisions must be accounted for. A pinned
+ * supersession can retire a change, but cannot stand in for the other role.
  */
 export function coversCriterion(
   criterion: string,
-  checks: readonly ({ outcome?: string; pullRequest?: number } | undefined)[],
+  checks: readonly (
+    | {
+        originalRole: string | undefined;
+        outcome: string | undefined;
+        pullRequest: number | undefined;
+      }
+    | undefined
+  )[],
 ) {
   if (pending.has(criterion)) return false;
   const source = disputes.get(criterion);
   if (source === undefined) return true;
   if (source?.bank && source.skill) {
-    const bank = checks.find((check) => check?.outcome === "bank");
-    const skill = checks.find((check) => check?.outcome === "skill");
-    return (
-      checks.length === 2 &&
-      bank?.pullRequest !== undefined &&
-      skill?.pullRequest !== undefined &&
-      bank.pullRequest !== skill.pullRequest
-    );
+    if (
+      checks.length !== 2 ||
+      !checks.some((check) => check?.originalRole === "skill") ||
+      !checks.some((check) => check?.originalRole === "bank")
+    )
+      return false;
+    const changes = new Set<number>();
+    for (const check of checks) {
+      if (check?.outcome === "no-change") continue;
+      if (!check?.pullRequest || changes.has(check.pullRequest)) return false;
+      changes.add(check.pullRequest);
+    }
+    return true;
   }
   return checks.length === 1;
 }

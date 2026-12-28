@@ -3,7 +3,7 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
-import { terminalLiteral } from "../encoding/text.ts";
+import { terminalLiteral, trimSpace } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
 import { message } from "../platform/error-message.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
@@ -374,6 +374,26 @@ function observedCheck({
 
 type CardGrades = Map<string, "pass" | "fail" | undefined>;
 
+function invalidReason(value: unknown) {
+  return (
+    value !== undefined &&
+    (typeof value !== "string" || trimSpace(value) !== "")
+  );
+}
+
+function parserKey(item: CaseIdentity) {
+  return JSON.stringify([
+    item.lane,
+    item.scenario,
+    item.skill,
+    item.configuration,
+  ]);
+}
+
+function liveKey(path: string, hash: string, parser: string) {
+  return JSON.stringify([path, hash, parser]);
+}
+
 function cardGrades(
   raw: Uint8Array,
   identity: CaseIdentity,
@@ -390,7 +410,7 @@ function cardGrades(
     const grades: CardGrades = new Map();
     for (const grade of card.assertions) {
       // Keep duplicate IDs ambiguous even if their verdicts agree.
-      if (grades.has(grade.id) || grade.invalid !== undefined)
+      if (grades.has(grade.id) || invalidReason(grade.invalid))
         grades.set(grade.id, undefined);
       else grades.set(grade.id, grade.passed ? "pass" : "fail");
     }
@@ -401,32 +421,29 @@ function cardGrades(
   }
 }
 
-// The control report and archive checks share the bounded reads. Only a
-// frozen archive identity can select a card for comparison, never its name.
+// Share one bounded read per listed path. Live checks must match the path,
+// digest and parser inputs. Archives can also match relocated bytes.
 async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
-  const archived = new Map<string, Map<string, CaseIdentity>>();
+  const candidates = new Map<string, Map<string, CaseIdentity>>();
+  const archived = new Set<string>();
+  const live = new Map<string, CardGrades>();
   for (const row of inventory) {
     if (
       obligation(row) &&
-      row.expired === true &&
-      sha256(row.retainedDigest) &&
+      (row.expired !== true || sha256(row.retainedDigest)) &&
       row.case &&
       completeCase(row.case)
     ) {
       // Assertions and turns on one card share the same parser inputs.
-      const { scorecardDigest, lane, scenario, skill, configuration } =
-        row.case;
-      const candidates =
-        archived.get(scorecardDigest) ?? new Map<string, CaseIdentity>();
-      candidates.set(
-        JSON.stringify([lane, scenario, skill, configuration]),
-        row.case,
-      );
-      archived.set(scorecardDigest, candidates);
+      const hash = row.case.scorecardDigest;
+      if (row.expired === true) archived.add(hash);
+      const parsers = candidates.get(hash) ?? new Map<string, CaseIdentity>();
+      parsers.set(parserKey(row.case), row.case);
+      candidates.set(hash, parsers);
     }
   }
   const pending = new Map<string, number>();
-  if (archived.size)
+  if (candidates.size)
     for (const path of runs) pending.set(path, (pending.get(path) ?? 0) + 1);
   // An absent digest leaves the archive to stand on its own. Null marks
   // multiple references to the same validated bytes, including aliases.
@@ -439,10 +456,12 @@ async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
       const key = digest(raw);
       // A later archive can name the same bytes under a different
       // configuration. One canonical parse checks every assertion on them.
-      for (const item of archived.get(key)?.values() ?? []) {
+      for (const [parser, item] of candidates.get(key) ?? []) {
         const grades = cardGrades(raw, item);
         if (!grades) continue;
-        listed.set(key, count > 1 || listed.has(key) ? null : grades);
+        live.set(liveKey(path, key, parser), grades);
+        if (archived.has(key))
+          listed.set(key, count > 1 || listed.has(key) ? null : grades);
         break;
       }
     }
@@ -454,11 +473,12 @@ async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
   });
   // A retained aggregate suppresses chunks only in the control totals.
   for (const path of pending.keys()) await read(path).catch(() => undefined);
-  return { controls, unavailable, listed };
+  return { controls, unavailable, listed, live };
 }
 
 async function observedGrade(
   root: Root,
+  live: ReadonlyMap<string, CardGrades>,
   references: number,
   actual: EvidenceIdentity,
   expected: Obligation,
@@ -479,7 +499,7 @@ async function observedGrade(
       !record(grade) ||
       grade.id !== identity.assertionId ||
       typeof grade.passed !== "boolean" ||
-      grade.invalid !== undefined
+      invalidReason(grade.invalid)
     )
       return;
     return grade.passed ? "pass" : "fail";
@@ -498,13 +518,19 @@ async function observedGrade(
     !isDeepStrictEqual(origin.prerequisite, actual.prerequisite)
   )
     return;
-  const raw = await readInputBounded(
-    root,
-    identity.scorecard,
-    MaxNormalizedScorecardBytes,
-  ).catch(() => undefined);
-  if (!raw || digest(raw) !== identity.scorecardDigest) return;
-  return cardGrades(raw, identity)?.get(identity.assertionId);
+  return live
+    .get(
+      liveKey(
+        identity.scorecard,
+        identity.scorecardDigest,
+        parserKey(identity),
+      ),
+    )
+    ?.get(identity.assertionId);
+}
+
+function evidenceKind(row: EvidenceIdentity) {
+  return row.case && row.kind === undefined ? "case" : row.kind;
 }
 
 function matchesEvidence(
@@ -517,7 +543,7 @@ function matchesEvidence(
     actual.criterion === expected.criterion &&
     actual.sourceRevision === expected.sourceRevision &&
     actual.check === expected.check &&
-    actual.kind === expected.kind &&
+    evidenceKind(actual) === evidenceKind(expected) &&
     actual.supersedes === expected.supersedes &&
     isDeepStrictEqual(actual.case, expected.case)
   );
@@ -526,6 +552,7 @@ function matchesEvidence(
 async function checkEvidence(
   root: Root,
   campaign: Campaign,
+  live: ReadonlyMap<string, CardGrades>,
   expected: Obligation,
   node?: Conclusion,
   history: readonly Obligation[] = node?.history ?? [],
@@ -585,7 +612,7 @@ async function checkEvidence(
     )
       continue;
     const outcome = item
-      ? await observedGrade(root, references, actual, expected, item)
+      ? await observedGrade(root, live, references, actual, expected, item)
       : observedCheck(actual);
     if (outcome === undefined) continue;
     const classification = reference(actual.classification)
@@ -941,6 +968,7 @@ interface Conclusion {
   parents: Set<Conclusion>;
   children: Set<Conclusion>;
   rechecks?: Set<string>;
+  originalRole?: string;
   historicalContradiction: boolean;
   blocked: boolean;
   result?: CheckResult;
@@ -1032,7 +1060,7 @@ function correctionGraph(campaign: Campaign, inventory: unknown[] | undefined) {
         replacement.supersedes !== prior.ref ||
         replacement.criterion !== prior.criterion ||
         replacement.check !== prior.check ||
-        replacement.kind !== prior.kind ||
+        evidenceKind(replacement) !== evidenceKind(prior) ||
         !!replacement.case !== !!prior.case
       )
         throw new CampaignInputError();
@@ -1115,6 +1143,7 @@ async function coverageFor(
   campaign: Campaign,
   inventory: unknown[],
   listed: ReadonlyMap<string, CardGrades | null>,
+  live: ReadonlyMap<string, CardGrades>,
   order: Map<string, Conclusion>,
   roleConflicts: ReadonlySet<string>,
 ) {
@@ -1161,7 +1190,7 @@ async function coverageFor(
       continue;
     }
     const node = order.get(row.ref);
-    const result = await checkEvidence(root, campaign, row, node);
+    const result = await checkEvidence(root, campaign, live, row, node);
     if (node) {
       node.result = result;
       // History needs the original observation and a complete verdict, even
@@ -1171,10 +1200,12 @@ async function coverageFor(
         const historical = await checkEvidence(
           root,
           campaign,
+          live,
           prior,
           undefined,
           earlier,
         );
+        if (!earlier.length) node.originalRole = historical.outcome;
         earlier.push(prior);
         // The frozen identity still binds the card when its proof is
         // unavailable. Only an observed grade binds the outcome.
@@ -1201,7 +1232,17 @@ async function coverageFor(
     if (!rows.length) publicRows.push(absent);
     const complete = coversCriterion(
       criterion,
-      rows.map((check) => check?.result),
+      rows.map((check) => {
+        if (!check) return;
+        const node = order.get(check.row.ref);
+        return {
+          originalRole: node?.history.length
+            ? node.originalRole
+            : check.result.outcome,
+          outcome: check.result.outcome,
+          pullRequest: check.result.pullRequest,
+        };
+      }),
     );
     for (const check of rows) {
       if (!check) continue;
@@ -1326,7 +1367,7 @@ export async function auditCampaign(
         : undefined;
     const allRows = Array.isArray(expected) ? expected : undefined;
     const { active: inventory, order } = correctionGraph(campaign, allRows);
-    const { controls, unavailable, listed } = await campaignCards(
+    const { controls, unavailable, listed, live } = await campaignCards(
       root,
       campaign.runs,
       allRows ?? [],
@@ -1336,7 +1377,7 @@ export async function auditCampaign(
       invalid = 0;
     for (const control of controls)
       for (const assertion of control.assertions ?? []) {
-        if (assertion.invalid !== undefined) invalid++;
+        if (invalidReason(assertion.invalid)) invalid++;
         else if (assertion.passed) passed++;
         else failed++;
       }
@@ -1352,6 +1393,7 @@ export async function auditCampaign(
       campaign,
       inventory,
       listed,
+      live,
       order,
       conflictingChangeCriteria(allRows ?? []),
     );
