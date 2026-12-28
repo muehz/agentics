@@ -245,6 +245,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `62b2eeff` retains the additional paths recorded for `49896e75` and `fd5ef75f`. The CLI and its tests in `cli/verbs/aggregate.ts` and `cli/verbs/aggregate.test.ts` distinguish missing and unscored scenarios. Cost totals include retained cards in `report/html/render.ts` and `report/markdown/render.ts`, with coverage in `report/html/render.test.ts` and `report/markdown/render.test.ts`.
 
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `57601893` shares comparison eligibility in `results/classification.ts` between `cycle/run.ts` and `runs/assessment-run.ts`. The ordinary control audit in `cli/verbs/audit.ts` uses the same retained evidence as the campaign index. Regression coverage and replay fixtures use `cli/verbs/audit.test.ts`, `cycle/parallel.test.ts`, `cycle/run-part1.test.ts` and `cycle/testing/run.ts`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
