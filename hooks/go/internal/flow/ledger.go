@@ -21,7 +21,7 @@ type ledgerEntry struct {
 	kind, folder, target, hash string
 }
 
-var errNoLedger = errors.New("cannot locate the Git common directory")
+var errNoLedger = errors.New("flow: no ledger outside a Git repository")
 
 // ledgerRecordOf returns the kind and hash of the ledger line a state row of the
 // given event, target, and evidence cell records, and ok false when the row
