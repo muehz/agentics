@@ -79,6 +79,8 @@ function replayFixture(
     chunked?: boolean;
     includeReplay?: boolean;
     tamperTurn2Session?: boolean;
+    s1Session?: string;
+    s2Session?: string;
   } = {},
 ) {
   const identity = {
@@ -91,7 +93,7 @@ function replayFixture(
   const grade = stem + ".delivery-grade.json";
   const card = "out/claude.scorecard.json";
   const includeReplay = options.includeReplay ?? true;
-  const s1Session = randomUUID();
+  const s1Session = options.s1Session ?? randomUUID();
   const s1Turn1Id = randomUUID();
   const s1Turn2Id = randomUUID();
   const s2Turn1Id = randomUUID();
@@ -107,7 +109,7 @@ function replayFixture(
       )
     : '{"type":"result","subtype":"success","is_error":false,"result":"ok"}';
   const s2Turn1Out = includeReplay
-    ? replayLine(s2Turn1Id, "case 2")
+    ? replayLine(s2Turn1Id, "case 2", options.s2Session)
     : '{"type":"result","subtype":"success","is_error":false,"result":"ok"}';
 
   const s1Turn1Path = options.chunked
@@ -259,4 +261,18 @@ test("negative: tampered stdout or mismatched stdoutDigest throws before masking
 test("negative: mismatched session_id across turns of one conversation throws", () => {
   const sample = replayFixture({ tamperTurn2Session: true });
   assert.throws(() => normalizeDelivery(sample.files), /session ID mismatch/);
+});
+
+test("negative: non-UUID session_id in replay line throws", () => {
+  const sample = replayFixture({ s1Session: "not-a-uuid" });
+  assert.throws(() => normalizeDelivery(sample.files), {
+    name: "AssertionError",
+    message: /not-a-uuid/,
+  });
+});
+
+test("negative: reused session_id across distinct conversations throws", () => {
+  const shared = randomUUID();
+  const sample = replayFixture({ s1Session: shared, s2Session: shared });
+  assert.throws(() => normalizeDelivery(sample.files), /reused session ID/);
 });

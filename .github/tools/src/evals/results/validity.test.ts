@@ -270,6 +270,7 @@ async function check(
     assert.equal(item.status, status);
     assert.match(item.reason, reason ?? /\S/);
   }
+  return validity;
 }
 
 test("the actual grader request asks for one case-local JSON object per feedback string", async (t) => {
@@ -413,10 +414,11 @@ test("an invented prerequisite cannot excuse a visible omission", async (t) => {
 });
 
 test("unconfirmed delivery is a gap even without advisory feedback", async (t) => {
-  const retained = await graded(t, { unconfirmed: true, feedback: [] });
-  const validity = await assess(retained);
-  assert.equal(validity?.assertions[0]?.disposition, "gap");
-  assert.equal(validity?.unconfirmedDelivery, undefined);
+  const validity = await check(
+    await graded(t, { unconfirmed: true, feedback: [] }),
+    "gap",
+  );
+  assert.equal(validity.unconfirmedDelivery, undefined);
 });
 
 test("a missing receipt cannot verify an exact quote", async (t) => {

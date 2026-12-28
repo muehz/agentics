@@ -947,6 +947,52 @@ test("a malformed modern control cannot publish private parser diagnostics or ra
   assert.match(err, /invalid retained control/);
 });
 
+test("negative: malformed modern without_skill non-control cards fail cleanly without leaking private text", async (t) => {
+  const sibling = card("without_skill", [{ id: "D-9", passed: true }], "edge");
+  for (const [path, malformed] of [
+    [
+      "controls/without_skill/happy/claude.scorecard.json",
+      {
+        configuration: "without_skill",
+        delivery_version: 1,
+        scenario: 42,
+        scores: "PRIVATE non-object scores",
+        assertions: "PRIVATE malformed assertions",
+      },
+    ],
+    [
+      "controls/without_skill/happy/chunks/chunk-01/claude.scorecard.json",
+      {
+        configuration: "without_skill",
+        grading: { model: "PRIVATE grader" },
+        provider: "claude",
+        scenario: "happy",
+        assertions: [
+          {
+            id: "D-1",
+            text: "PRIVATE assertion text",
+            passed: "yes",
+            evidence: "PRIVATE grader output",
+          },
+        ],
+      },
+    ],
+  ] as const) {
+    const root = tree(t, {
+      "controls/without_skill/edge/claude.scorecard.json": sibling,
+      [path]: JSON.stringify(malformed),
+    });
+    const { code, out, err } = await audit(["--results", root]);
+    assert.equal(code, 1);
+    assert.equal(out, "");
+    assert.match(err, /invalid retained control/);
+    assert.doesNotMatch(
+      err,
+      /PRIVATE|delivery_version|grading|scores|assertions/,
+    );
+  }
+});
+
 test("--results lists only the assertions that passed without the skill", async (t) => {
   const root = tree(t, {
     "happy/claude.scorecard.json": card("with_skill", [
