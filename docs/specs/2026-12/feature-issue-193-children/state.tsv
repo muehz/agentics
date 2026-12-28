@@ -148,3 +148,23 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T02:48:17Z	-	execute	pause	run	pending	Aggregate review checking delivery integration after quality clearance	none	execute reconcile wave-10 integration
 2026-12-28T02:52:07Z	-	execute	review	wave-10	ok	Integration cleared across session, chunk and private evidence boundaries. Dispatch time approximate.	kind=integration dispatched=2026-12-28T02:48:10Z round=1 blocked=0	execute verify group-wave-10
 2026-12-28T02:52:13Z	-	execute	verify	group-wave-10	ok	Quality and aggregate cleared after 188 offline checks	commit=fe8d1889461aa39d6ce67f631f3f33ecff149155 slice=S4	gate check S4 branch
+2026-12-28T03:12:53Z	-	gate	escape	task-9	failed	Independent cases can receive the same provider-assigned session handle	found-by=gate severity=important review=integration word=Important	gate check S4 branch
+2026-12-28T03:14:04Z	-	gate	escape	task-10	failed	Missing negative for a graded sibling assertion paired with another case receipt	found-by=gate severity=important review=quality word=HARD	gate check S4 branch
+2026-12-28T03:14:04Z	-	gate	escape	task-10	failed	Missing negative for duplicate otherwise valid replay acknowledgements	found-by=gate severity=important review=quality word=HARD	gate check S4 branch
+2026-12-28T03:14:04Z	-	gate	escape	task-10	failed	Missing negatives for altered or misplaced delivery at grader projection	found-by=gate severity=important review=quality word=HARD	gate check S4 branch
+2026-12-28T03:14:04Z	-	gate	branch	feat/issue-193-children-s4	pending	Windows snapshot passed 6249 with 261 skipped. One spec gap, three test gaps, 13 inherited mismatches and six red-file edits await disposition.	none slice=S4	gate resolve S4 findings
+2026-12-28T03:14:04Z	-	gate	pause	feat/issue-193-children-s4	pending	Await decisions on duplicate case handles, three test gaps, inherited S3 records and six test-file edits before draft	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:14b1046dcc0f115ea56b174d35b2fa5ffc7e0cd7	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:271516036a421fff08b5dd7d45f1b8b9fe3e82b3	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:9fd4fa80a7ca7d1d29137d90d5ba594249cb2367	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:ac3a0b1d14474ce9d151217a3a5ae4c72ec5aad2	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:c9f8f5b7994d35908bb90f15f28d4dc1d5d0fa5a	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:ecf980d20241f3ba6c67255d159ef89af13c8142	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:f807684693a2d93fd21a40ac7c4390a4dff8b96b	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:43Z	-	gate	waive	finding audit commit:f978042c1c620144284d8b5650c992707bac7ec1	ok	Accept all 13 for S4 because #341 was squash-merged	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:fe8d1889461aa39d6ce67f631f3f33ecff149155	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:bb37803aa4dafdcbe1a0263b3b823f0e8ac2eb9d	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:382218c92433ca5eca2df9aaf111a0367c46b4a8	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:d15ef596ef9b21f41922aadc5a6bbecb181bbf46	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:13e9228133fa7e9652f44a4e34b437d6b11b33ed	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
+2026-12-28T03:23:44Z	-	gate	waive	finding red-commit commit:ed49f890e190a4ceed207816da6c04c7805ef1dc	ok	Accept all six because the original regression checks remain covered	none	gate resolve S4 findings
