@@ -249,6 +249,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `912ef22c` updates `.github/tools/src/evals/cli/verbs/run.test.ts` because the paired usage fixture must retain the publisher's delivery and grade bindings for both usage formats.
 
+- **2026-12-28, execute wave 12, task-12 files** — `072f7f62` checks local rejection diagnostics and campaign privacy in `.github/tools/src/evals/cli/verbs/aggregate.test.ts` and both mixed delivery version orders in `.github/tools/src/evals/results/aggregate.test.ts`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
