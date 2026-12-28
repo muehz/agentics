@@ -19,22 +19,31 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
 
-// destructiveOperations are the operations whose name deletes what they
-// target. They keep the release-record gate whatever policy.require_deploy_record
-// says. Every other recognized operation is workflow policy. The split is by
-// name and never by an inferred effect, so a change set, plan, or manifest is
-// not judged by its content.
-var destructiveOperations = map[string]bool{
-	"delete":       true,
-	"uninstall":    true,
-	"destroy":      true,
-	"delete-stack": true,
+// deployOperation keeps the normalized matcher spelling distinct from the
+// executable text, including when both come from string literals.
+type deployOperation struct {
+	name string
+}
+
+// destructive classifies only known names. An omitted or misspelled operation
+// must never default to a deployment that policy can exempt.
+func (op deployOperation) destructive() (bool, error) {
+	switch op.name {
+	case "delete", "uninstall", "destroy", "delete-stack":
+		return true, nil
+	case "apply", "create", "patch", "replace", "scale", "set image", "set env", "rollout restart", "rollout undo",
+		"install", "upgrade", "rollback", "sync", "up", "deploy", "create-stack", "update-stack", "execute-change-set",
+		"deploy production":
+		return false, nil
+	default:
+		return false, errors.New("invalid deployment operation")
+	}
 }
 
 type deployShape struct {
 	category   string
 	executable string
-	operation  string
+	operation  deployOperation
 }
 
 type inspection struct {
@@ -160,7 +169,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 				Event:           "deploy_authorized",
 				Tool:            *event.Tool.Name,
 				Executable:      result.shape.executable,
-				Operation:       result.shape.operation,
+				Operation:       result.shape.operation.name,
 				Category:        result.shape.category,
 				EnvironmentRule: environmentRuleLabel(filtered, result.rule),
 				Record:          os.Getenv("AGX_RELEASE_RECORD"),
@@ -197,7 +206,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 	if result.origin != nil {
 		where = " in " + result.origin.Location()
 	}
-	return contract.Deny(fmt.Sprintf("%s %s is a production-shaped deploy command (%s)%s; %s", result.shape.executable, result.shape.operation, result.shape.category, where, recordRemedy) + note)
+	return contract.Deny(fmt.Sprintf("%s %s is a production-shaped deploy command (%s)%s; %s", result.shape.executable, result.shape.operation.name, result.shape.category, where, recordRemedy) + note)
 }
 
 // inspectDeployExecution scans each shell invocation of inspected for a recognized deploy shape. When filtered is
@@ -231,6 +240,10 @@ func inspectDeployExecution(ctx context.Context, inspected toolcall.Inspection, 
 		if !ok {
 			continue
 		}
+		destructive, err := shape.operation.destructive()
+		if err != nil {
+			return settle(first, inspection{err: err, origin: invocation.Script})
+		}
 		hit := inspection{shape: shape, match: true, origin: invocation.Script}
 		if filtered {
 			rule, matched := environmentRule(invocation, markers)
@@ -239,7 +252,7 @@ func inspectDeployExecution(ctx context.Context, inspected toolcall.Inspection, 
 			}
 			hit.rule = rule
 		}
-		if destructiveOperations[strings.ToLower(shape.operation)] {
+		if destructive {
 			return settle(first, hit)
 		}
 		if !first.match {
@@ -429,7 +442,7 @@ func matchTerraform(invocation shellwords.Invocation, executable string) (deploy
 	if verb != "apply" && verb != "destroy" {
 		return deployShape{}, false, nil
 	}
-	return deployShape{executable + "_deploy", executable, verb}, true, nil
+	return deployShape{executable + "_deploy", executable, deployOperation{verb}}, true, nil
 }
 
 var pulumiOptionRows = optionRows(
@@ -460,7 +473,7 @@ func matchPulumi(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if hasHelpScan(parts[1:], false, invocation.Complete, pulumiValueFlagsSpec) || (verb != "up" && verb != "destroy") {
 		return deployShape{}, false, nil
 	}
-	return deployShape{"pulumi_deploy", "pulumi", verb}, true, nil
+	return deployShape{"pulumi_deploy", "pulumi", deployOperation{verb}}, true, nil
 }
 
 var awsOptionRows = optionRows(
@@ -504,7 +517,7 @@ func matchAWS(invocation shellwords.Invocation) (deployShape, bool, error) {
 	default:
 		return deployShape{}, false, nil
 	}
-	return deployShape{"cloudformation_deploy", "aws cloudformation", verb}, true, nil
+	return deployShape{"cloudformation_deploy", "aws cloudformation", deployOperation{verb}}, true, nil
 }
 
 var gcloudOptionRows = optionRows(
@@ -541,7 +554,7 @@ func matchGcloud(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if hasHelpScan(operations[1:], false, invocation.Complete, gcloudValueFlagsSpec) {
 		return deployShape{}, false, nil
 	}
-	return deployShape{"gcloud_run_deploy", "gcloud run", "deploy"}, true, nil
+	return deployShape{"gcloud_run_deploy", "gcloud run", deployOperation{"deploy"}}, true, nil
 }
 
 // hasTerminalHelpScan reports a complete line whose only operand is a final `help`, after nothing but value options
@@ -614,7 +627,7 @@ func matchVercel(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if !prod {
 		return deployShape{}, false, nil
 	}
-	return deployShape{"vercel_production_deploy", "vercel", "deploy production"}, true, nil
+	return deployShape{"vercel_production_deploy", "vercel", deployOperation{"deploy production"}}, true, nil
 }
 
 // hasHelpWithBoolsScan reports a complete line that carries --help in any spelling, with nothing but the grammar's
@@ -819,7 +832,7 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 			}
 		}
 	}
-	return deployShape{"kubernetes_deploy", "kubectl", operation}, true, nil
+	return deployShape{"kubernetes_deploy", "kubectl", deployOperation{operation}}, true, nil
 }
 
 func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
@@ -860,7 +873,7 @@ func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
 			}
 		}
 	}
-	return deployShape{"helm_deploy", "helm", verb}, true, nil
+	return deployShape{"helm_deploy", "helm", deployOperation{verb}}, true, nil
 }
 
 // isStandaloneHelpFlag reports whether word is a literal standalone help flag

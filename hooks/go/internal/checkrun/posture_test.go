@@ -3,9 +3,13 @@ package checkrun
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -528,6 +532,120 @@ func TestPostureTable(t *testing.T) {
 	}
 }
 
+func TestFaultResponseOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind faultKind
+		want hookspec.Outcome
+	}{
+		{"deny", faultDeny, contract.Deny("fault")},
+		{"error", faultError, contract.Error("fault")},
+		{"zero", 0, contract.Error("invalid fault response kind")},
+		{"unknown", 255, contract.Error("invalid fault response kind")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			substitute := cell{response: responseOutcome, kind: tc.kind, message: "fault"}
+			got, ok := accepted(hookspec.Outcome{}, substitute)
+			if ok || got != tc.want {
+				t.Fatalf("substitution returned %+v, %t; want %+v, false", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestFoldStepsRejectsInvalidFaultKind(t *testing.T) {
+	invalid := boundStep{handler: postureHandler(hookspec.Outcome{}, false)}
+	deny := boundStep{handler: postureHandler(contract.Deny("blocked"), false)}
+	for _, kind := range []faultKind{0, 255} {
+		t.Run(fmt.Sprint(kind), func(t *testing.T) {
+			pl := eventPlan
+			pl.cells[faultStepInvalid].kind = kind
+			got := foldSteps(pl, []boundStep{invalid}, hookspec.Request{})
+			if want := contract.Error("invalid fault response kind"); got != want {
+				t.Errorf("invalid step returned %+v, want %+v", got, want)
+			}
+			got = foldSteps(pl, []boundStep{invalid, deny, invalid}, hookspec.Request{})
+			if want := contract.Deny("invalid fault response kind\n\nblocked\n\ninvalid fault response kind"); got != want {
+				t.Errorf("steps with deny returned %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+type faultFormatProbe struct{ called bool }
+
+func (p *faultFormatProbe) String() string {
+	p.called = true
+	return "private value"
+}
+
+func TestInvalidFaultKindSkipsFormatting(t *testing.T) {
+	for _, kind := range []faultKind{0, 255} {
+		c := cell{response: responseOutcome, kind: kind, formatted: true, showsValue: true, message: "%[1]s: %[2]v\n%[3]s"}
+		var probe faultFormatProbe
+		got := c.outcome("rules", &probe, []byte("stack"))
+		if probe.called || got != contract.Error("invalid fault response kind") {
+			t.Errorf("kind %d: formatted value = %t, outcome = %+v", kind, probe.called, got)
+		}
+	}
+}
+
+// Add assignments to the real package only for the duration of each build.
+func TestFaultResponseKindAssignments(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "fixture.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{
+		"Replace": {"fault_kind_fixture.go": source},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(kinds ...string) (string, error) {
+		t.Helper()
+		var fixture strings.Builder
+		fixture.WriteString(`package checkrun
+import "github.com/muehz/agentics/hooks/go/internal/contract"
+func checkFaultKinds(out contract.Outcome) {
+`)
+		for _, kind := range kinds {
+			fmt.Fprintf(&fixture, "_ = cell{response: responseOutcome, kind: %s}\n", kind)
+		}
+		fixture.WriteString("}\n")
+		if err := os.WriteFile(source, []byte(fixture.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".")
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		output, err := cmd.CombinedOutput()
+		return string(output), err
+	}
+	if output, err := build("faultDeny", "faultError"); err != nil {
+		t.Fatalf("valid fault kinds failed to compile: %v\n%s", err, output)
+	}
+	mixed := []string{`""`, "contract.KindPass", `"critical"`, "out.Kind()"}
+	output, err := build(mixed...)
+	if err == nil {
+		t.Fatal("foreign strings compiled as fault response kinds")
+	}
+	for i, kind := range mixed {
+		location := fmt.Sprintf("fixture.go:%d:", i+4)
+		found := false
+		for line := range strings.SplitSeq(output, "\n") {
+			if strings.Contains(line, location) && strings.Contains(line, "cannot use "+kind) &&
+				strings.Contains(line, "as faultKind value in struct literal") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing type rejection for %s at %s\n%s", kind, location, output)
+		}
+	}
+}
+
 // TestPostureTableIsClosed requires both plans to answer every fault kind:
 // each cell holds a posture or says the plan has no such stage, and no cell
 // can show a panic value it does not declare.
@@ -553,14 +671,14 @@ func TestPostureTableIsClosed(t *testing.T) {
 						t.Fatalf("a cell answered by %d carries posture fields: %+v", c.response, c)
 					}
 				case responseOutcome:
-					if c.kind != contract.KindError && c.kind != contract.KindDeny {
-						t.Fatalf("kind %q, want error or deny", c.kind)
+					if c.kind != faultError && c.kind != faultDeny {
+						t.Fatalf("kind %d, want error or deny", c.kind)
 					}
 					if c.message == "" {
 						t.Fatal("an outcome cell needs a message")
 					}
 				case responseOwn:
-					if c.kind != "" || c.message != "" {
+					if c.kind != 0 || c.message != "" {
 						t.Fatalf("a cell that keeps the check's outcome carries an outcome: %+v", c)
 					}
 				default:
@@ -575,7 +693,7 @@ func TestPostureTableIsClosed(t *testing.T) {
 				if c.showsValue && pl.name == "event" {
 					t.Fatalf("an event cell shows a panic value or a read error: %+v", c)
 				}
-				if c.response == responseOutcome && c.kind == contract.KindError && pl.name == "event" && c.fault != "" && !c.guardDenies {
+				if c.response == responseOutcome && c.kind == faultError && pl.name == "event" && c.fault != "" && !c.guardDenies {
 					t.Fatalf("an event fault with a notice must deny a guard: %+v", c)
 				}
 			})

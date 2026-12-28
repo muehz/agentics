@@ -54,7 +54,7 @@ func matchAzure(inv shellwords.Invocation) (deployShape, bool, error) {
 	if inv.Complete && len(parts) == 2 && parts[1].Literal && (parts[1].Text == "--help" || parts[1].Text == "-h") {
 		return deployShape{}, false, nil
 	}
-	return deployShape{"azure_deploy", "az deployment " + scope, "create"}, true, nil
+	return deployShape{"azure_deploy", "az deployment " + scope, deployOperation{"create"}}, true, nil
 }
 
 var azurePowerShellValuesRows = optionRows([]string{
@@ -106,5 +106,5 @@ func matchAzurePowerShell(inv shellwords.Invocation, executable string) (deployS
 	if azureWhatIfScan(inv.Words[1:], inv.Complete) {
 		return deployShape{}, false, nil
 	}
-	return deployShape{"azure_deploy", executable, "deploy"}, true, nil
+	return deployShape{"azure_deploy", executable, deployOperation{"deploy"}}, true, nil
 }

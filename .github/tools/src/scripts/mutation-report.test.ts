@@ -780,7 +780,7 @@ test("a first scheduled engine run reports without a baseline and may be publish
   assert.doesNotMatch(run.stdout, /New survivors:/);
   assert.equal(outputs(), "publishable=true\n");
   const seed: WeeklyRecord = JSON.parse(fs.readFileSync(record, "utf8"));
-  assert.deepEqual(seed.tools, { stryker: "10.1.1" });
+  assert.deepEqual(seed.tools, { stryker: "10.2.0" });
   assert.deepEqual(seed.targets, evalsRoster.targets);
   assert.equal(parseWeeklyRecord(seed, { roster: evalsRoster }).complete, true);
   assert.match(fs.readFileSync(calls, "utf8"), /event=schedule/);

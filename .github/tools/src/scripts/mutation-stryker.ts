@@ -655,7 +655,12 @@ async function listMutants(files: readonly string[]) {
       content: fs.readFileSync(path.resolve(ROOT, name), "utf8"),
       mutate: true,
     })),
-    { plugins: null, excludedMutations: [], ignorers: [] },
+    {
+      plugins: null,
+      excludedMutations: [],
+      ignorers: [],
+      legacyDecorators: true,
+    },
   );
   return result.mutants;
 }

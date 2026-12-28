@@ -2,9 +2,80 @@ package provider
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func TestCodexPatchOperationAssignments(t *testing.T) {
+	// Compile inside the real package without adding files to the checkout.
+	dir := t.TempDir()
+	file := filepath.Join(dir, "patch_assignment.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"patch_assignment.go": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(assignments string) (string, error) {
+		t.Helper()
+		source := `package provider
+var filePath = "app.txt"
+` + assignments
+		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build(`var _ = codexPatchWriteState{path: filePath, kind: codexPatchAdd}
+var _ = codexPatchWriteState{path: filePath, kind: codexPatchUpdate}`); err != nil {
+		t.Fatalf("valid patch assignments: %v\n%s", err, out)
+	}
+	out, err := build(`var _ = codexPatchWriteState{path: codexPatchAdd, kind: filePath}
+var _ = codexPatchWriteState{path: "add", kind: "app.txt"}`)
+	if err == nil {
+		t.Fatal("compiler accepted file paths as patch operations")
+	}
+	for _, want := range []string{
+		"cannot use filePath (variable of type string) as codexPatchOperation value in struct literal",
+		`cannot use "app.txt" (untyped string constant) as codexPatchOperation value in struct literal`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing type rejection %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestCollectPatchWritesRejectsInvalidOperation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		kind  codexPatchOperation
+		added []string
+	}{
+		{"zero", 0, []string{"new"}},
+		{"unknown", 255, []string{"new"}},
+		{"zero without content", 0, nil},
+		{"unknown without content", 255, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// An otherwise complete hunk must not let an unknown operation
+			// pass as an update or release an earlier write.
+			writes, ok := collectPatchWrites([]*codexPatchWriteState{
+				{path: "first.txt", kind: codexPatchAdd, added: []string{"first"}},
+				{path: "app.txt", kind: tc.kind, hasHunk: true, hasBody: true, currentHunkHasBody: true, added: tc.added},
+			})
+			if ok || writes != nil {
+				t.Fatalf("invalid operation returned (%v, %v), want (nil, false)", writes, ok)
+			}
+		})
+	}
+}
 
 func TestCodexPatchGrammarThroughNormalize(t *testing.T) {
 	pinCodexRuntime(t)
@@ -18,6 +89,7 @@ func TestCodexPatchGrammarThroughNormalize(t *testing.T) {
 		{"empty environment ID", "*** Environment ID: \n*** Add File: app.txt\n+new", false, nil},
 		{"empty add path", "*** Add File: \n+new", false, nil},
 		{"empty update path", "*** Update File: \n@@\n+new", false, nil},
+		{"update without move or hunk", "*** Add File: first.txt\n+first\n*** Update File: app.txt", false, nil},
 		{"empty delete path", "*** Delete File: ", false, nil},
 		{"empty hunk before add", "*** Update File: app.txt\n@@\n*** Add File: next.txt\n+new", false, nil},
 		{"empty hunk before update", "*** Update File: app.txt\n@@\n*** Update File: next.txt\n@@\n+new", false, nil},
@@ -67,6 +139,7 @@ func TestCodexPatchWithoutAddedTextHasEmptyFileList(t *testing.T) {
 	pinCodexRuntime(t)
 	for _, tc := range []struct{ name, body string }{
 		{"delete only", "*** Delete File: x"},
+		{"empty add", "*** Add File: x"},
 		{"move without hunk", "*** Update File: x\n*** Move to: y"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

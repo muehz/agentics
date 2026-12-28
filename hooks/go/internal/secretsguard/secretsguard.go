@@ -43,10 +43,12 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
 
-// The two fixed error messages a request can end with.
+// Fixed errors keep input and malformed rule data out of diagnostics.
 var (
-	errValidate = errors.New("secrets-guardian could not validate normalized input")
-	errRead     = errors.New("secrets-guardian could not read normalized input")
+	errValidate           = errors.New("secrets-guardian could not validate normalized input")
+	errRead               = errors.New("secrets-guardian could not read normalized input")
+	errCredentialSeverity = errors.New("secrets-guardian rejected an invalid credential severity")
+	errSearchPathRole     = errors.New("secrets-guardian rejected an invalid joined search path role")
 )
 
 const writeParseErrorMessage = "secrets-guardian could not inspect the apply_patch write because its patch body is malformed"
@@ -55,15 +57,75 @@ const writeParseErrorMessage = "secrets-guardian could not inspect the apply_pat
 // object says it replaces, or "" when the tool writes without one.
 type writeText struct{ path, text, old string }
 
-type writeHit struct {
-	name, severity, redacted, path string
-	advisory                       bool
+// Detector severity includes medium. Advisory status is a separate rule
+// property and cannot be inferred from the level.
+type patternSeverity uint8
+
+const (
+	patternCritical patternSeverity = iota + 1
+	patternHigh
+	patternMedium
+)
+
+func parsePatternSeverity(label string) (patternSeverity, bool) {
+	switch label {
+	case "critical":
+		return patternCritical, true
+	case "high":
+		return patternHigh, true
+	case "medium":
+		return patternMedium, true
+	default:
+		return 0, false
+	}
 }
 
+func (s patternSeverity) label() string {
+	switch s {
+	case patternCritical:
+		return "critical"
+	case patternHigh:
+		return "high"
+	case patternMedium:
+		return "medium"
+	default:
+		return ""
+	}
+}
+
+type writeHit struct {
+	name, redacted, path string
+	severity             patternSeverity
+	advisory             bool
+}
+
+type writeScanState uint8
+
+const (
+	writeMiss writeScanState = iota
+	writeAdvisory
+	writeBlocking
+)
+
 type writeScan struct {
-	message  string
-	found    bool
-	blocking bool
+	state   writeScanState
+	message string
+}
+
+// Only the zero scan is a miss. Never echo a malformed scan's payload or
+// let warn mode turn an invalid decision into permission to proceed.
+func (s writeScan) outcome(diag, advisoryDiag io.Writer, mode guardmode.Mode, modeDiagnostic string) hookspec.Outcome {
+	switch {
+	case s.state == writeMiss && s.message == "":
+		return contract.Pass()
+	case s.state == writeAdvisory && s.message != "":
+		fmt.Fprintln(advisoryDiag, s.message)
+		return contract.Context(reportMessage(modeDiagnostic, s.message))
+	case s.state == writeBlocking && s.message != "":
+		return report(diag, mode, modeDiagnostic, s.message)
+	default:
+		return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian rejected an invalid write scan"))
+	}
 }
 
 // inspectedTools are the tools whose input can put file content in front of
@@ -89,16 +151,19 @@ var mcpReadTools = map[string]bool{
 	"read_multiple_files": true,
 }
 
-type mcpReadShape struct {
-	field    string
-	multiple bool
-}
+// Each filesystem read shape fixes both the wire field and its cardinality.
+type mcpReadShape uint8
+
+const (
+	mcpSinglePath mcpReadShape = iota + 1
+	mcpPathList
+)
 
 var filesystemMCPReads = map[string]mcpReadShape{
-	"read_file":           {field: "path"},
-	"read_text_file":      {field: "path"},
-	"read_media_file":     {field: "path"},
-	"read_multiple_files": {field: "paths", multiple: true},
+	"read_file":           mcpSinglePath,
+	"read_text_file":      mcpSinglePath,
+	"read_media_file":     mcpSinglePath,
+	"read_multiple_files": mcpPathList,
 }
 
 const mcpReadErrorMessage = "secrets-guardian could not inspect a recognized filesystem MCP read because its required path field is missing or has the wrong type"
@@ -219,14 +284,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			firstPath = paths[0]
 		}
 		result := scanWrite(writes, firstPath, allowlist)
-		if !result.found {
-			return contract.Pass()
-		}
-		if result.blocking {
-			return report(diag, mode, modeDiagnostic, result.message)
-		}
-		fmt.Fprintln(diag, result.message)
-		return hookspec.Outcome(contract.Context(reportMessage(modeDiagnostic, result.message)))
+		return result.outcome(diag, diag, mode, modeDiagnostic)
 	}
 
 	var candidates []string
@@ -240,6 +298,9 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			mode = guardmode.Block
 		}
 		inspection := inspectShellReads(req.ExecutionContext(), call, parsed)
+		if inspection.Err != nil {
+			return contract.Deny(reportMessage(modeDiagnostic, inspection.Err.Error()))
+		}
 		if inspection.Reason.Refused() {
 			return hookspec.Outcome(contract.Deny(reportMessage(modeDiagnostic, shellParseMessage(inspection.Reason))))
 		}
@@ -251,9 +312,12 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		if reason, denied := callerArgumentReason(inspection.Calls, allowlist); denied {
 			return report(diag, mode, modeDiagnostic, reason)
 		}
-		findings, globErr := collectShell(inspection.Paths, allowlist, inspection.Overrides)
-		if globErr != nil {
-			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+globErr.Error()))
+		findings, err := collectShell(inspection.Paths, allowlist, inspection.Overrides)
+		if err == errCredentialSeverity {
+			return report(diag, mode, modeDiagnostic, err.Error())
+		}
+		if err != nil {
+			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+err.Error()))
 		}
 		if len(findings) > 0 {
 			return report(diag, mode, modeDiagnostic, renderMessage(findings))
@@ -266,13 +330,9 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		// exposed in transcripts and logs even when nothing is written. The
 		// path allowlist does not apply here: without shellwords there is no
 		// reliable redirect target to compare against it.
-		if result := scanTexts([]writeText{{text: command}}, "the shell command"); result.found {
-			if result.blocking {
-				return report(diag, mode, modeDiagnostic, result.message)
-			}
-			return hookspec.Outcome(contract.Context(reportMessage(modeDiagnostic, result.message)))
-		}
-		return contract.Pass()
+		result := scanTexts([]writeText{{text: command}}, "the shell command")
+		// Shell advisories reach the provider as context only.
+		return result.outcome(diag, io.Discard, mode, modeDiagnostic)
 	} else if shape, strict := filesystemMCPReads[base]; strict {
 		var valid bool
 		candidates, valid = typedMCPReadPaths(call.Layers(), shape)
@@ -283,7 +343,10 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		candidates = call.PathArguments()
 	}
 
-	findings := collect(candidates, allowlist)
+	findings, err := collect(candidates, allowlist)
+	if err != nil {
+		return report(diag, mode, modeDiagnostic, err.Error())
+	}
 	if len(findings) == 0 {
 		return contract.Pass()
 	}
@@ -358,7 +421,8 @@ func scanTexts(texts []writeText, target string) writeScan {
 
 	var hits []writeHit
 	var seen map[string]bool
-	blocking, valueHit, markerHit := false, false, false
+	state := writeAdvisory
+	valueHit, markerHit := false, false
 	for _, t := range texts {
 		matches := secretpatterns.ScanAll(t.text)
 		if len(matches) == 0 {
@@ -370,6 +434,12 @@ func scanTexts(texts []writeText, target string) writeScan {
 		var carried map[string]int
 		for _, match := range matches {
 			pattern := match.Pattern
+			severity, ok := parsePatternSeverity(pattern.Severity)
+			if !ok {
+				// A malformed detector must never suppress its match or
+				// echo an untrusted label into the transcript.
+				return writeScan{state: writeBlocking, message: "secrets-guardian rejected an invalid secret pattern severity"}
+			}
 			if pattern.Name != lastPattern {
 				lastPattern = pattern.Name
 				if t.old != "" && !pattern.MarkerOnly {
@@ -395,12 +465,12 @@ func scanTexts(texts []writeText, target string) writeScan {
 			}
 			seen[key] = true
 			hits = append(hits, writeHit{
-				name: pattern.Name, severity: pattern.Severity,
+				name: pattern.Name, severity: severity,
 				redacted: maskAfterPrefix(match.Secret), path: t.path,
 				advisory: pattern.Advisory,
 			})
 			if !pattern.Advisory {
-				blocking = true
+				state = writeBlocking
 				if pattern.MarkerOnly {
 					markerHit = true
 				} else {
@@ -414,13 +484,13 @@ func scanTexts(texts []writeText, target string) writeScan {
 	}
 
 	var b strings.Builder
-	if blocking {
+	if state == writeBlocking {
 		fmt.Fprintf(&b, "%d potential secret(s) found before writing to %s:", len(hits), target)
 	} else {
 		fmt.Fprintf(&b, "%d informational network endpoint(s) found before writing to %s:", len(hits), target)
 	}
 	for _, hit := range hits {
-		label := hit.severity
+		label := hit.severity.label()
 		if hit.advisory {
 			label += ", advisory"
 		}
@@ -429,7 +499,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 			fmt.Fprintf(&b, " in %s", hit.path)
 		}
 	}
-	if blocking {
+	if state == writeBlocking {
 		b.WriteString("\nUse a placeholder and load the real value from the environment at run time.")
 		// A shell command has no old text to repeat and no file to write
 		// instead — the edit-carry and marker-carry advice below is
@@ -452,7 +522,7 @@ func scanTexts(texts []writeText, target string) writeScan {
 	} else {
 		b.WriteString("\nConfirm the internal endpoint is appropriate for committed or generated content.")
 	}
-	return writeScan{message: b.String(), found: true, blocking: blocking}
+	return writeScan{state: state, message: b.String()}
 }
 
 // carriedSecrets counts the secret values pattern finds in the text an edit
@@ -479,37 +549,38 @@ func carriedSecrets(pattern secretpatterns.Pattern, old, foldedOld string) map[s
 // argument layers: the first layer that has the shape's field decides, and a
 // missing field, a wrong type, or an empty list is not readable.
 func typedMCPReadPaths(layers []map[string]any, shape mcpReadShape) ([]string, bool) {
-	var value any
-	found := false
-	for _, object := range layers {
-		if candidate, ok := object[shape.field]; ok {
-			value, found = candidate, true
-			break
+	first := func(field string) any {
+		for _, object := range layers {
+			if value, ok := object[field]; ok {
+				return value
+			}
 		}
+		return nil
 	}
-	if !found {
-		return nil, false
-	}
-	if !shape.multiple {
-		pathValue, ok := value.(string)
+	switch shape {
+	case mcpSinglePath:
+		pathValue, ok := first("path").(string)
 		if !ok {
 			return nil, false
 		}
 		return []string{pathValue}, true
-	}
-	items, ok := value.([]any)
-	if !ok || len(items) == 0 {
-		return nil, false
-	}
-	paths := make([]string, len(items))
-	for i, item := range items {
-		pathValue, ok := item.(string)
-		if !ok {
+	case mcpPathList:
+		items, ok := first("paths").([]any)
+		if !ok || len(items) == 0 {
 			return nil, false
 		}
-		paths[i] = pathValue
+		paths := make([]string, len(items))
+		for i, item := range items {
+			pathValue, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			paths[i] = pathValue
+		}
+		return paths, true
+	default:
+		return nil, false
 	}
-	return paths, true
 }
 
 // maskAfterPrefix keeps a short prefix so a reader can tell which credential
@@ -526,9 +597,9 @@ func maskAfterPrefix(match string) string {
 // collect classifies every candidate, drops allowlisted and duplicate paths,
 // and returns the findings sorted: critical before high, then by path, so the
 // message reads the same way for the same call.
-func collect(candidates []string, allowlist []string) []finding {
+func collect(candidates []string, allowlist []string) ([]finding, error) {
 	if len(candidates) == 0 {
-		return nil
+		return nil, nil
 	}
 	hostOverrides := normalizedOverridePaths(hostCredentialOverridePaths())
 	var seen map[string]bool
@@ -550,6 +621,9 @@ func collect(candidates []string, allowlist []string) []finding {
 			continue
 		}
 		if f, ok := classifyWithOverrideSets(candidate, hostOverrides, nil); ok {
+			if f.severity.label() == "" {
+				return nil, errCredentialSeverity
+			}
 			out = append(out, f)
 		}
 	}
@@ -564,7 +638,7 @@ func collect(candidates []string, allowlist []string) []finding {
 			return strings.Compare(a.path, b.path)
 		})
 	}
-	return out
+	return out, nil
 }
 
 // renderMessage is the deny reason. It names every match and one action the
@@ -585,7 +659,7 @@ func renderMessage(findings []finding) string {
 		b.WriteString(" (")
 		b.WriteString(f.category)
 		b.WriteString(", ")
-		b.WriteString(f.severity)
+		b.WriteString(f.severity.label())
 		b.WriteByte(')')
 	}
 	b.WriteByte('\n')
@@ -619,6 +693,7 @@ type shellInspection struct {
 	Paths       []shellPath
 	Overrides   []string
 	Reason      shellwords.Refusal
+	Err         error
 	// Scripts are the script files read as data while parsing, kept so the
 	// guard can check a script's own path and log what it inspected.
 	Scripts []shellwords.ScriptRecord
@@ -851,17 +926,9 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 				result.Reason = shellwords.GuardRefusal(search.reason)
 				return result
 			}
-			for _, path := range search.joinedPaths {
-				if path.data && search.patterns != nil {
-					continue
-				}
-				// A joined option's suffix is not independently shell-expanded.
-				candidate := shellPath{Text: path.text, Cwd: candidateCwd, Dialect: candidateDialect, Origin: invocation.Script}
-				if path.file && strings.ContainsAny(path.text, "*?[") {
-					candidate.ExpandPattern = true
-					candidate.GlobReason = "joined search file wildcard is unsupported"
-				}
-				result.Paths = append(result.Paths, candidate)
+			result.Paths, result.Err = search.appendJoinedPaths(result.Paths, candidateCwd, candidateDialect, invocation.Script)
+			if result.Err != nil {
+				return result
 			}
 			for index, arg := range invocation.Words[1:] {
 				if search.patterns[index] {
@@ -894,6 +961,34 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 		result.Reason = shellwords.GuardRefusal(shellwords.GuardBashCanceled)
 	}
 	return result
+}
+
+// A joined suffix is never expanded separately by the shell. Only PowerShell
+// filter data can be skipped, and only while the invocation's proof still holds.
+func (s searchArguments) appendJoinedPaths(paths []shellPath, cwd string, dialect shellwords.Dialect, origin *shellwords.ScriptOrigin) ([]shellPath, error) {
+	for _, path := range s.joinedPaths {
+		candidate := shellPath{Text: path.text, Cwd: cwd, Dialect: dialect, Origin: origin}
+		switch path.role {
+		case searchLiteralPath:
+			// Even wildcard characters are literal in this suffix.
+		case searchFilePath:
+			if strings.ContainsAny(path.text, "*?[") {
+				candidate.ExpandPattern = true
+				candidate.GlobReason = "joined search file wildcard is unsupported"
+			}
+		case searchFilterData:
+			if dialect != shellwords.PowerShell {
+				return nil, errSearchPathRole
+			}
+			if s.patterns != nil {
+				continue
+			}
+		default:
+			return nil, errSearchPathRole
+		}
+		paths = append(paths, candidate)
+	}
+	return paths, nil
 }
 
 // readExecutableName retains the legacy module-qualified PowerShell reader
@@ -1227,11 +1322,15 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 				continue
 			}
 			if result, ok := classifyLiteralCandidateWithSets(actual, hostSet, activeCmdSet); ok {
+				label := result.severity.label()
+				if label == "" {
+					return nil, errCredentialSeverity
+				}
 				result.path, result.origin = candidate.Text, candidate.Origin
 				if seenFindings == nil {
 					seenFindings = map[string]bool{}
 				}
-				findingKey := result.path + "\x00" + result.category + "\x00" + result.severity
+				findingKey := result.path + "\x00" + result.category + "\x00" + label
 				if seenFindings[findingKey] {
 					continue
 				}
