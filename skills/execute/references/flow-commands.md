@@ -44,19 +44,19 @@ slice: not bound
 
 Load this file before writing **any** `agx flow log` row. Every `agx flow log` call takes **exactly 7 positional
 arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus optional flags (`--folder`,
-`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due `agx flow log` command
-in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
-`auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same commands
-as text and never leaves them to a later session. A value the conversation supplies, such as a hash, SHA, branch, folder
-or time, appears literally in the row. In every command of these references a value is either a single-quoted literal or
-a `"$variable"` set from a file or a command's output. Text typed into double quotes can run as a command
-([how to fill in values](run-template.md#fill-in-the-values)).
+`--expect-blob`, `--expect-entry`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due
+`agx flow log` command in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why`
+such as `auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same
+commands as text and never leaves them to a later session. A value the conversation supplies, such as a hash, SHA,
+branch, folder or time, appears literally in the row. In every command of these references a value is either a
+single-quoted literal or a `"$variable"` set from a file or a command's output. Text typed into double quotes can run as
+a command ([how to fill in values](run-template.md#fill-in-the-values)).
 
 Call the helper as bare `agx`:
 
 ```bash
-agx flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--entry <n|last>]
-agx flow status [--folder <dir>] [--metrics]
+agx flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--expect-entry <hash>] [--entry <n|last>]
+agx flow status [--folder <dir>] [--metrics] [--orders]
 agx flow where
 agx flow bind [--folder <dir>] [--slice <ids>]
 agx flow path [--folder <dir>]
@@ -79,9 +79,9 @@ hand off.
 Before retry, inspect `state.tsv`, `flow status`, the relevant `flow audit` and
 [local receipts](flow-approval-and-audit.md#the-ledger). Never edit the ledger. Copied or unconfirmed rows grant no
 authority. Obtain fresh confirmation if the reviewed identity or consent is uncertain. Retry only the affected recording
-under its original guard and evidence requirements, including the reviewed `--expect-blob` for approval. Keep completed
-reviews with their original `dispatched` and `returned` times and blocked seconds. Never redispatch them to repair a
-record. Resume only after verifying the row and all required receipts.
+under its original guard and evidence requirements, including the reviewed `--expect-blob` for approval or
+`--expect-entry` for orders. Keep completed reviews with their original `dispatched` and `returned` times and blocked
+seconds. Never redispatch them to repair a record. Resume only after verifying the row and all required receipts.
 
 ### Worked 7-argument sequence
 
@@ -100,6 +100,10 @@ PowerShell tools. Codex and Copilot CLI do not, so there bare `agx` is routinely
 | `bind`   | appends a `bind` row that names the current branch, once; see [Finding the flow](#finding-the-flow)                                                     |
 | `path`   | prints the absolute directory that holds the work folder's files, and creates nothing; see [Storage](flow-state.md#storage)                             |
 | `audit`  | prints one line per finding for the commits of `<sha>..HEAD`, and writes nothing; see [Auditing a branch](flow-approval-and-audit.md#auditing-a-branch) |
+
+`agx flow status --orders` adds `order: N entry=<hash>` for each plan order in order, followed by its canonical text
+with each line indented two spaces. An empty section adds none. A missing or unreadable plan fails. Use the number and
+`--expect-entry <hash>` from the [confirmed preview](standing-orders.md) only for `order` rows.
 
 `--expect-blob` guards an approval; see [The approval guard](flow-approval-and-audit.md#the-approval-guard). `--entry`
 records a divergence entry, and `--slice` a branch's slice; see [The ledger](flow-approval-and-audit.md#the-ledger) and

@@ -84,9 +84,10 @@ A request for a shortcut is read by the class of what it skips:
 2. **A process gate** in that section, Stage 1 packet review included. On the first ask name its cost, say that asking
    again skips it, and hold it unchanged. On the second ask write its `waive` row, release the affected tasks and
    continue in the same reply.
-3. **No gate at all.** Do it at once. A model, effort or reviewer pin goes into `Requested:` with the user as its
-   source. A departure from a repository or constitution rule is recorded with both `diverge '<task-id> rule'`
-   (`--entry last`) and its `## Standing orders` line and `order` row; it is not a waiver.
+3. **No gate at all.** A model, effort or reviewer pin goes immediately into `Requested:` with the user as its source. A
+   departure from a repository or constitution rule is recorded with both `diverge '<task-id> rule'` (`--entry last`)
+   and its `## Standing orders` line and `order` row. This requires no waiver. Confirm and record the
+   [order](standing-orders.md) before dependent work.
 4. **Unclear what it skips.** Ask one question about that.
 
 Never mark unverified work complete, whatever was waived.

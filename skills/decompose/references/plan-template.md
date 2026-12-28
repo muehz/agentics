@@ -182,8 +182,8 @@ risky operation's row names how to recover from it.]
 ## Standing orders
 
 [Optional. One numbered line per durable constraint the user stated for the whole run, such as "no new dependencies".
-Omit the section when the user stated none. The section sits outside the approval hash. The user's yes to the plan
-confirms these lines, and Step 6 writes one `order <n>` row for each.]
+Omit the section when the user stated none. The section sits outside the approval hash. For a saved work-folder plan,
+Step 6 shows the full preview and records each confirmed order with its displayed number and hash.]
 
 ## Divergences
 

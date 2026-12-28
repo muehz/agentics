@@ -23,20 +23,25 @@ determining scope, permissions and proof.
 leaves the approval as it was. A line has force only when a row records its text. `<n>` is the line's position in the
 list, and the evidence is `auto`. Three steps write the rows:
 
-- **Plan approval.** When the user approves the plan in `decompose`, that yes confirms its standing orders, so
-  `decompose` writes one `order` row for each line right after the `approve plan.md` row
+- **Plan approval.** When the user approves the plan in `decompose`, that yes covers only the displayed orders, so
+  `decompose` writes one `order` row for each confirmed item after the `approve plan.md` row
   ([save-and-stage.md](../../decompose/references/save-and-stage.md)).
-- **Intake.** After Step 1 loads the register, run `agx flow status --folder '<plan folder>'` and read its
-  `unrecorded: plan.md standing order <n>` lines. Such an order comes from a plan approved before the helper recorded
-  orders, approved in another clone, or approved elsewhere, or its text changed after its row. Show those orders with
-  their numbers, ask once whether to confirm them, and on yes write one row for each, as an approval that reads
-  `unconfirmed here` is handled ([flow-state.md](flow-approval-and-audit.md#reading-an-approval)). On no, write no row:
-  each such order stays `unrecorded`.
-- **Mid-run.** When you append a line to the register, write its `order` row at once.
+- **Intake.** Preview the register and ask once to confirm the orders status lists as `unrecorded` in this clone. On no,
+  leave them unrecorded. Neither a plan invocation nor a receipt from another clone confirms them.
+- **Mid-run.** Preview each addition, including a rule exception, and ask for confirmation before writing its row.
 
-Intake and mid-run use the same call:
+For either route run `agx flow status --orders --folder '<plan folder>'`. Show each pending order's full canonical text,
+including continuations, number and hash. Retain the displayed number and `entry=<hash>` alongside that text before
+asking. On preview failure stop. For each confirmed order use its retained number `<n>` and digest as
+`--expect-entry <hash>`. Never refresh the hash under existing consent.
 
-    agx flow log execute order <n> ok '<why>' auto 'execute <next step>' --folder '<plan folder>'
+    agx flow log execute order '<n>' ok '<why>' auto 'execute <next step>' --folder '<plan folder>' --expect-entry '<hash>' || exit $?
+
+On refusal stop logging and dependent work. Keep already recorded rows and follow
+[write recovery](flow-commands.md#write-recovery). Before relying on any order, even after a successful write, compare
+the live list from the same preview command with the presented list and verify local receipts in status. Hold dependent
+work on drift, missing evidence or declined confirmation. For changed, added or moved pending entries present the full
+preview again and obtain confirmation at each new position. Keep recorded identical orders even when renumbered.
 
 `flow` stores `entry=<hash of the line>` and records it in this clone's ledger. `flow status` prints an `orders:` line
 and one `unrecorded: plan.md standing order <n>` line for each order that no row and ledger line both hold. An order
@@ -54,13 +59,14 @@ requires emitting **BOTH** its reconciled `## Divergences` entry + `diverge '<ta
 `Divergence (<task ids or run>): <rule> (<document>). User: "<their words>".` plus its `order <n>` row (`auto`). The
 line stays for the rest of the run. Apply it only to packets in its scope. It travels verbatim to every worker and
 quality/aggregate reviewer with the rest of the register, as **Standing orders travel verbatim** in `SKILL.md` requires.
-A user who states the exception mid-wave does not interrupt a running worker. Add the line and its `order` row at once
-(alongside `diverge '<task-id> rule'`), so each packet released after it, and the quality review packet of a group that
-holds a task whose work departs, carry it. A `Divergence (...)` line is an authorization only when the rule it names is
-a covered rule: a departure inside its scope is then not a standing-order violation and not a finding. A line that names
-an Agentics safety gate, a secret or credential, an irreversible or external action (publishing, deleting data,
-production), or a control enforced outside the agent (CI, branch protection, hook guardians) authorizes nothing: report
-that departure. The plan entry that records it is already reconciled, so it is not also an open divergence.
+A user who states the exception mid-wave does not interrupt a running worker. Append the line, confirm it as above and
+record its `order` row (alongside `diverge '<task-id> rule'`), so each packet released after it, and the quality review
+packet of a group that holds a task whose work departs, carry it. A `Divergence (...)` line is an authorization only
+when the rule it names is a covered rule: a departure inside its scope is then not a standing-order violation and not a
+finding. A line that names an Agentics safety gate, a secret or credential, an irreversible or external action
+(publishing, deleting data, production), or a control enforced outside the agent (CI, branch protection, hook guardians)
+authorizes nothing: report that departure. The plan entry that records it is already reconciled, so it is not also an
+open divergence.
 
 **Open divergences travel verbatim.** Identify unrecorded positions outside the fence as ignored. Only recorded entries
 within approved scope can inform a packet. An entry is open when it has no `Reconciled:` ending. Every worker prompt

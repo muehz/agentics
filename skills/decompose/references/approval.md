@@ -50,8 +50,11 @@ still takes every step and its own rows.
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
    revert commits when needed. In committed storage save plan and trail separately from code at wave and run boundaries
-   and before handoff. Local storage never stages them. Identify standing orders covered by the decision. Give full text
-   on request.
+   and before handoff. Local storage never stages them. Give full artifact text on request. **Plan offer.** For a saved
+   work-folder plan, preview every standing order for confirmation with the plan. Run
+   `agx flow status --orders --folder '<work-folder>'`. Show the full canonical text including continuations and retain
+   each displayed number and `entry=<hash>` before asking. Show the number and hash beside the text. On preview failure
+   stop the offer. For a session plan show all orders and confirm them at intake after materialization.
 5. Show each presented plan review finding and coverage warning. For a spec show each `Spec review finding (presented)`
    in **Further Notes** and the **Spec review** counts. A review verdict never grants approval.
 6. On each offer, including on resume, read each artifact's review line and the corresponding review row when present.

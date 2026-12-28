@@ -203,11 +203,10 @@ Its number is its position in the section, counted from 1 over every top-level i
 SHA-256 of its normalized text, without the list marker, and with a closing `Reconciled: <date>.` removed first. A
 renumbered list keeps its records. An entry whose text changes loses its record.
 
-- **`order` rows.** `auto` on an `order <n>` row hashes entry `<n>` of `## Standing orders` in `plan.md`. An `order` row
-  in a folder with no `plan.md` is refused with exit 2, because a brief's standing orders are inside its approved text.
-  Three steps write them, as [standing-orders.md](standing-orders.md) describes: `decompose` writes one per order when
-  the user approves the plan, `execute` writes one at intake for each order still `unrecorded` that the user confirms,
-  and `execute` writes one for each line it appends to the register mid-run.
+- **`order` rows.** Use `auto` and the reviewed `--expect-entry <hash>` for entry `<n>` in `plan.md`. Missing, repeated,
+  malformed or mismatched expectations, unavailable entries and use on another event fail with exit 2. A mismatch writes
+  neither row nor receipt. Preview and confirm again. Follow [standing-orders.md](standing-orders.md) at plan approval,
+  intake and mid-run. Brief orders stay inside approved text and take no rows.
 - **`--entry <n|last>` on a `diverge` row** appends `entry=<hash>` of that entry of `## Divergences`. The artifact is
   the one the target's first word names (`intent.md`, `spec.md`, `plan.md`, or `brief.md`). When the target names a task
   or `run`, the artifact is `plan.md`, or `brief.md` when the folder has no plan. `--entry` is valid only on a `diverge`
