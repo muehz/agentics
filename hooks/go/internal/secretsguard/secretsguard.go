@@ -48,6 +48,7 @@ var (
 	errValidate           = errors.New("secrets-guardian could not validate normalized input")
 	errRead               = errors.New("secrets-guardian could not read normalized input")
 	errCredentialSeverity = errors.New("secrets-guardian rejected an invalid credential severity")
+	errSearchPathRole     = errors.New("secrets-guardian rejected an invalid joined search path role")
 )
 
 const writeParseErrorMessage = "secrets-guardian could not inspect the apply_patch write because its patch body is malformed"
@@ -297,6 +298,9 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			mode = guardmode.Block
 		}
 		inspection := inspectShellReads(req.ExecutionContext(), call, parsed)
+		if inspection.Err != nil {
+			return contract.Deny(reportMessage(modeDiagnostic, inspection.Err.Error()))
+		}
 		if inspection.Reason.Refused() {
 			return hookspec.Outcome(contract.Deny(reportMessage(modeDiagnostic, shellParseMessage(inspection.Reason))))
 		}
@@ -689,6 +693,7 @@ type shellInspection struct {
 	Paths       []shellPath
 	Overrides   []string
 	Reason      shellwords.Refusal
+	Err         error
 	// Scripts are the script files read as data while parsing, kept so the
 	// guard can check a script's own path and log what it inspected.
 	Scripts []shellwords.ScriptRecord
@@ -921,17 +926,9 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 				result.Reason = shellwords.GuardRefusal(search.reason)
 				return result
 			}
-			for _, path := range search.joinedPaths {
-				if path.data && search.patterns != nil {
-					continue
-				}
-				// A joined option's suffix is not independently shell-expanded.
-				candidate := shellPath{Text: path.text, Cwd: candidateCwd, Dialect: candidateDialect, Origin: invocation.Script}
-				if path.file && strings.ContainsAny(path.text, "*?[") {
-					candidate.ExpandPattern = true
-					candidate.GlobReason = "joined search file wildcard is unsupported"
-				}
-				result.Paths = append(result.Paths, candidate)
+			result.Paths, result.Err = search.appendJoinedPaths(result.Paths, candidateCwd, candidateDialect, invocation.Script)
+			if result.Err != nil {
+				return result
 			}
 			for index, arg := range invocation.Words[1:] {
 				if search.patterns[index] {
@@ -964,6 +961,34 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 		result.Reason = shellwords.GuardRefusal(shellwords.GuardBashCanceled)
 	}
 	return result
+}
+
+// A joined suffix is never expanded separately by the shell. Only PowerShell
+// filter data can be skipped, and only while the invocation's proof still holds.
+func (s searchArguments) appendJoinedPaths(paths []shellPath, cwd string, dialect shellwords.Dialect, origin *shellwords.ScriptOrigin) ([]shellPath, error) {
+	for _, path := range s.joinedPaths {
+		candidate := shellPath{Text: path.text, Cwd: cwd, Dialect: dialect, Origin: origin}
+		switch path.role {
+		case searchLiteralPath:
+			// Even wildcard characters are literal in this suffix.
+		case searchFilePath:
+			if strings.ContainsAny(path.text, "*?[") {
+				candidate.ExpandPattern = true
+				candidate.GlobReason = "joined search file wildcard is unsupported"
+			}
+		case searchFilterData:
+			if dialect != shellwords.PowerShell {
+				return nil, errSearchPathRole
+			}
+			if s.patterns != nil {
+				continue
+			}
+		default:
+			return nil, errSearchPathRole
+		}
+		paths = append(paths, candidate)
+	}
+	return paths, nil
 }
 
 // readExecutableName retains the legacy module-qualified PowerShell reader
