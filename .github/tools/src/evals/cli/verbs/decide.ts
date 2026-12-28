@@ -333,6 +333,16 @@ function decideIncompleteReason(run: EvalRun): string {
   if (run.Classification.Status === "incomplete")
     return `current lanes: ${run.Classification.Reason}`;
   if (run.Comparisons.length === 0) return "no old_skill comparison";
+  // Scored siblings can leave a complete rubric on either side of the snapshot.
+  for (const [side, lanes] of [
+    ["current", run.Current],
+    ["control", run.Control ?? []],
+  ] as const) {
+    if (lanes.some((lane) => lane.HasConfirmedInvalidity))
+      return `${side} lanes: confirmed invalid assertions`;
+    if (lanes.some((lane) => lane.AssertionGaps?.length))
+      return `${side} lanes: missing assertion evidence`;
+  }
   const parts: string[] = [];
   for (const c of run.Comparisons) {
     if (!c.Complete || c.Pairs === 0) {
