@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { normalizeDelivery } from "../compare/progress/delivery.ts";
 import {
   closeSync,
   mkdirSync,
@@ -195,24 +195,20 @@ function collect(extra?: Partial<LaneProgress>): {
   };
 }
 
-function hashDir(dir: string): string {
-  const hash = createHash("sha256");
+function outputFiles(dir: string): Map<string, string> {
+  const files = new Map<string, string>();
   const walk = (rel: string): void => {
     for (const entry of readdirSync(join(dir, rel), {
       withFileTypes: true,
     }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const next = join(rel, entry.name);
       if (entry.isDirectory()) walk(next);
-      else
-        hash
-          .update(next)
-          .update("\u0000")
-          .update(readFileSync(join(dir, next)))
-          .update("\u0000");
+      else files.set(next, readFileSync(join(dir, next), "latin1"));
     }
   };
   walk("");
-  return hash.digest("hex");
+  normalizeDelivery(files, "latin1");
+  return files;
 }
 
 const summary = (r: Run) => ({
@@ -223,7 +219,7 @@ const summary = (r: Run) => ({
     durationMs: x.durationMs,
     warnings: x.warnings,
   })),
-  bytes: hashDir(r.dir),
+  files: outputFiles(r.dir),
   published: r.published,
 });
 
