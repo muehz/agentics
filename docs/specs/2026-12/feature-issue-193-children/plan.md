@@ -241,6 +241,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `fd5ef75f` also changes `results/aggregate.ts` for lane counts, `results/validity.ts` and `runs/assessment.ts` for missing grades and delivery proof, and `runs/aggregate.test.ts` for empty cards. The comparison needs both sides of a pair, so `runs/configuration-reader.ts` selects supported pairs and `runs/assessment-run.ts` and `runs/evalrun.ts` carry control evidence to consumers.
 
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `49896e75` retains the seven additional paths above. The publisher and parser preserve original judgments and mark delivery requirements in `run/run.ts`, `results/output.ts`, `results/provider-output.ts`, `results/scorecard.ts` and `results/scorecard-parse.ts`. Campaign origins retain the grade digest in `runs/receipts.ts`. Standalone workspace checks use `report/workspace-materials.ts`. Regression coverage extends `report/coverage-index.test.ts`, `results/aggregate.test.ts`, `results/scorecard-parse.test.ts` and `run/grading-evidence.test.ts`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
