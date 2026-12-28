@@ -158,3 +158,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:03:55Z	-	execute	review	wave-5	ok	Original reviewer cleared cross-issue comment ownership and all earlier findings	kind=quality dispatched=2026-12-28T01:03:01Z round=4 blocked=0	execute record task verdicts
 2026-12-28T01:03:55Z	-	execute	verify	task-5	ok	140 evidence and 29 audit tests plus scoped typecheck passed, quality cleared	commit=dc36da2a06079c2e19fa33bf151b5829c77366e8 patch-id=d1f82bdaa9e872d8493ac521ab96c7d500ac08c6 slice=S1	execute aggregate review wave-5
 2026-12-28T01:04:20Z	-	execute	pause	run	pending	Independent issue inventory integration review dispatched after quality clearance	none	execute record wave-5 integration review
+2026-12-28T01:07:00Z	-	execute	review	wave-5	failed	One PR credited as bank and skill across assertions, both disputes and separation check verified in reproduction	kind=integration dispatched=2026-12-28T01:04:11Z round=1 blocked=0	execute correct task-5 integration
+2026-12-28T01:07:21Z	-	execute	pause	run	pending	Implementer reconciling PR roles across disputed criteria before dependency checks	none	execute verify task-5 integration fix
