@@ -170,6 +170,10 @@ CLI changes released together inside it.
 - **2026-12-28, execute wave 9, task-10 files** — Commit `2cb3255f` also updates `skills/execute/SKILL.md`,
   `skills/execute/references/when-to-pause.md` and `skills/execute/references/flow-approval-and-audit.md`.
   The mid-run rule and linked order contract must require confirmation of the preview before dependent work.
+- **2026-12-28, execute wave 11, task-12 files** — Commit `04b1167b` corrects 27 examples alongside the rule because
+  the existing conformance test checks the entire skills tree. It includes the affected task-13 templates in
+  intent, spec, decompose, execute and gate plus `skills/intent/references/brief.md`,
+  `skills/decompose/references/approval.md` and `skills/decompose/references/coverage-check.md`.
 
 ## Documentation impact
 
