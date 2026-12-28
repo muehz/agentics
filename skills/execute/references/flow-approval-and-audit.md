@@ -160,34 +160,20 @@ a mismatch and never repairs it. To repair one, write a new row for the same `(e
 
 ## The ledger
 
-The helper keeps one ledger per clone, `<git-common-dir>/agentics/flow/ledger.tsv`. Worktrees share it, and Git never
-commits it. A `state.tsv` row can be copied or committed into another clone; the ledger cannot. The ledger therefore
-records that a row was written in this clone.
+Worktrees share the clone's `<git-common-dir>/agentics/flow/ledger.tsv`. Git never commits it. Each local receipt holds
+five tab-separated fields (`ts`, kind, logical folder, target, hash). The helper records these kinds and hashes.
 
-Each line holds five tab-separated fields: `ts`, the kind, the logical folder, the target, and the hash. The helper
-appends a line when it writes one of these rows:
+- `approve` for a guarded `ok` approval uses the artifact's `text=` hash. A typed hash adds no receipt.
+- `order` for an order and `rule` for `diverge <task> rule` or `diverge run rule` with `--entry` use the entry hash.
+- `commit` for `commit <kind>` with `auto:<sha>` uses the full commit SHA.
+- `waive` for `waive finding <lane> <locator>` with status `ok` uses `-` and binds no content.
 
-| Row                                                                      | Kind      |
-| ------------------------------------------------------------------------ | --------- |
-| an `approve` row with status `ok`, written through the guard             | `approve` |
-| an `order` row                                                           | `order`   |
-| a `diverge <task> rule` or `diverge run rule` row written with `--entry` | `rule`    |
-| a `commit <kind>` row written with `auto:<sha>`                          | `commit`  |
-| a `waive finding <lane> <locator>` row with status `ok`                  | `waive`   |
+A guarded `plan.md` approval also requires a `plan-source` receipt when the guarded bytes link to the sibling spec, the
+spec derives from the sibling intent and both sources have current local approvals. Only the kind differs from the
+approval receipt. It proves provenance, adds no row or permission and follows the same revocation rule below. See
+[plan readiness](plan-readiness.md) for verified history when absent.
 
-After recording a guarded `plan.md` approval locally the helper also records kind `plan-source` when the guarded plan
-bytes prove the sibling spec link, the spec derives from the sibling intent and both sources have current local
-approvals. Use the same five fields with that folder, target `plan.md` and the approved `text=` hash. This proves only
-original provenance. Apply the same strict post-revocation time rule below. It adds no state row or permission and
-cannot replace the separate approval. See [plan readiness](plan-readiness.md) for verified history when this line is
-absent.
-
-The hash field holds a value the helper computed: the artifact's `text=` hash for `approve`, the hash of one entry's
-text for `order` and `rule`, and the full commit sha for `commit`. A `waive` line binds no content, so its hash field is
-`-`. An `approve` row with a typed hash adds no line.
-
-A row the ledger does not attest is a row written by hand, or one that arrived from another clone by commit or copy. It
-is reported, never trusted:
+Never trust a copied or unattested row as new authority.
 
 - A matching approval reads `unconfirmed here`. A hash mismatch still reads `stale`. A standing order or rule divergence
   reads `unrecorded`.
@@ -198,7 +184,14 @@ is reported, never trusted:
   marks a commit that only such a row names with `(row not attested here)` ([Auditing a branch](#auditing-a-branch)).
 - A finding waiver prints `unattested` on its `waivers:` line ([Reading the state](flow-commands.md#reading-the-state)).
 
-When the ledger cannot be written, the row is still written, and it reads as unattested in the same ways.
+A refusal before append leaves no row. On `partial write`, `flow log` exits 1 and names the failed receipt, including
+`plan-source`. Keep the row. Stop dependent work even if the approval itself reads `current`.
+
+Before retry, inspect `flow status`, the relevant `flow audit` and the error. Check each worktree's
+`git rev-parse --git-common-dir` and compare the row's folder, target, hash and time with the local receipts. Restore
+access. Never edit the ledger or infer consent. If reviewed content or consent is uncertain, obtain fresh confirmation.
+Repeat only the affected recording with its original guard and evidence requirements. For approvals use a later second
+and the reviewed `--expect-blob` hash. Verify the row, receipts and readiness before resuming.
 
 An approval reads `current` only when the ledger holds a line for its folder, target, and hash, written after the
 target's latest `revoke` row. A line written before the revoke, or in the revoke's own second, does not count.

@@ -192,12 +192,14 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
           (`max(added, removed) > base_lines / 2`);
         - no binary non-test file. Leave `<work-root>/unassigned/state.tsv` out of the count. If any limit or signal
           fails, stop immediately under step 6.
-    - Stage the change by name, and dispatch one quality reviewer on the staged diff with
-      [code-quality-reviewer-prompt.md](code-quality-reviewer-prompt.md). A fix is one task, so this is its whole
-      review.
+    - Stage the change by name. Capture UTC `<start>` immediately before dispatching one quality reviewer on the staged
+      diff with [code-quality-reviewer-prompt.md](code-quality-reviewer-prompt.md). A fix is one task, so this is its
+      whole review.
 
-    When the reviewer returns, log `review fix` with status `ok` on `CLEAR` or `failed` on `FINDINGS`, always carrying
-    `kind=quality` in evidence: `kind=quality dispatched=<ts> round=<n> blocked=<seconds>`
+    Capture UTC `<end>` when the result becomes available. Keep both times and seconds spent waiting with either
+    verdict. Retry only the recording with those values. Log `review fix` with status `ok` on `CLEAR` or `failed` on
+    `FINDINGS`, always carrying `kind=quality` in evidence:
+    `kind=quality dispatched=<start> returned=<end> round=<n> blocked=<seconds>`
     ([flow-state.md](flow-evidence.md#evidence-forms)). Then:
     - On `CLEAR`, confirm every signal still holds (if any limit failed, take step 6 — never commit); otherwise commit
       the staged change and log `verify fix` with status `ok` and evidence `auto`. Only now mark the task `done`.

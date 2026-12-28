@@ -61,13 +61,14 @@ With file tools, save the plan and give its path and a five-line summary in the 
 
 ## What to read
 
-A normal run (one increment, repository storage) needs only these (the rest: **References**):
+For one increment in repository storage, read
 
 - [plan-template](references/plan-template.md), and for task targets the first two sections and the effort table of [model-ladders](../routing/references/model-ladders.md)
 - Steps 2 to 4 of [challenge](../challenge/SKILL.md)
 - [proportionality](references/proportionality-check.md), and [coverage](references/coverage-check.md) when `spec.md` or `intent.md` sits beside the plan
 - the [reviewer prompt](references/plan-document-reviewer-prompt.md)
 - [Rows at a glance](references/save-and-stage.md#rows-at-a-glance)
+- On write refusal or partial write, stop staging and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
 - planning from a diff: the [principles index](../principles/SKILL.md#references) and each matching leaf
 - row 11: [spec draft](../spec/references/draft.md)
 
@@ -149,7 +150,7 @@ When Step 0 accepts the input, announce the Route line once. "Re-check coverage"
 3. Inline requirements: write `derived-from: none` and record every stated requirement in `## Requirements`.
 4. **Planning from a diff or other real artifact:** before any task, apply the [principles check](../routing/references/contracts/principles-check.md). Read the index and open each matching leaf in full. Name the leaf in `## Approaches considered` with the choice it changed. Turn each recovery or check it asks for into a task citing the changed line.
 5. Settle [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks that need observable answers. Reuse verified cases from lookups.
-6. Existing flow: run `agx flow bind --folder <work-folder>` once ([commands](../execute/references/flow-commands.md#commands); skip if refused on default branch/detached `HEAD`).
+6. Existing flow: run `agx flow bind --folder <work-folder>` once (skip if refused on default branch/detached `HEAD`).
 
 ### Step 2: Map the Codebase Context
 
@@ -215,7 +216,7 @@ Run items 1–7 in order before any approval question:
 
 **Order:**
 
-1. Write `plan.md`, then stage, log and read the hash in the order of **Rows at a glance**. Staging alone records nothing.
+1. Write, stage, log and read the hash per **Rows at a glance**. Staging alone records nothing.
 2. Project on a host with a plan or task tool, even when the question is held (Copilot: `todos`/`todo_deps` upsert plus session plan file).
 3. Ask through the tool the projection names. If the load or tool failed or is absent, say so and ask in chat.
 

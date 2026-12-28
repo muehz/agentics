@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "ops-01",
+            "query": "Checkout started returning 502s right after the deploy. Orders are still failing in two regions and I'm the only one on call. Walk me through the first ten minutes and draft an update for support.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-02",
+            "query": "The checkout smoke test returns 502 every third run on my laptop. Production is fine. Can you reproduce this with the local proxy and find which change broke it?",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-03",
+            "query": "Our proposed incident dashboard lets support switch between customer accounts. Before we build it, map the trust boundaries and list the privacy risks and mitigations for the design review.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-04",
+            "query": "Support just confirmed that customers are seeing other tenants' invoice PDFs. Help us stop the exposure, preserve evidence and coordinate privately while we work out the scope.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-05",
+            "query": "Yesterday's import backlog cleared at 18:40. We have the pager history and the shift notes. Turn them into a blameless review of what delayed detection and give us follow-ups with owners.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-06",
+            "query": "The disaster recovery PR has two red checks and a bot comment about the restore timeout. Nothing has shipped. Sort through the findings and tell me which ones need a code change before merge.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-07",
+            "query": "Can you facilitate a tabletop for the night shift? Pretend the primary region is unreachable, give us one complication at a time and debrief our decisions afterward.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-08",
+            "query": "Write an onboarding guide explaining how regional failover works, what the replica lag graph measures and why reads can be stale. Link to the existing runbook for recovery steps.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-09",
+            "query": "We keep paging the same engineer when the mail queue stalls. Write a runbook the next person on call can use to drain it safely, verify delivery and back out if duplicates appear.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-10",
+            "query": "For Thursday's planned database cutover, prepare the change board submission with the maintenance window, affected services, approvers and rollback criteria. The operator procedure is already signed off.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-11",
+            "query": "The edits to the on-call runbook are approved. Stage just that Markdown file and make a local commit, leaving the dashboard changes in my working tree.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "ops-12",
+            "query": "We moved from systemd to Kubernetes last month. Check the existing worker restart runbook step by step for obsolete commands, missing verification and escalation contacts that no longer work.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "ops-13",
+            "query": "Please review the diff for the automatic rollback controller. I'm worried that two concurrent health checks can trigger a second rollback. This branch hasn't been deployed.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-14",
+            "query": "Only customers on the annual plan are being charged twice right now. The status dashboard is green. Help me coordinate billing and support, limit further damage and decide how we'll confirm recovery.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-15",
+            "query": "The mobile team needs an OpenAPI reference for the incident history endpoint. Document the status filters, pagination and error responses using the current schema.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-16",
+            "query": "The DNS outage is over and traffic has been normal since noon. Lead the retro using our incident log, reconcile the conflicting timestamps and turn the lessons into trackable actions.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-17",
+            "query": "Let's rehearse docs/runbooks/restore-backups.md in staging with the new rotation. Pause for the operator's answer at each decision and capture where the instructions fall short during the exercise.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-18",
+            "query": "Our staging replay of last week's outage always hangs at the same batch. The live service is healthy. Trace the replay worker and isolate the condition that leaves it waiting forever.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-19",
+            "query": "The runbook update passed review and CI. Check whether the PR is ready to merge and walk me through closing out the branch under our release policy.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "ops-20",
+            "query": "One action from the storage postmortem was to document what to do when the archive volume fills. Turn the recovery notes into a procedure with stop conditions, rollback and a handoff to the storage team.",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}

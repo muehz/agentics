@@ -56,7 +56,8 @@ const resultDocument = (text: string): string =>
     type: "result",
     subtype: "success",
     is_error: false,
-    result: text,
+    result: "",
+    structured_output: { selection: text },
   });
 
 /** What one fake provider call does; the number is the call's position from 1. */

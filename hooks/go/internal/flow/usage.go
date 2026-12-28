@@ -54,8 +54,9 @@ Closed sets:
   next    first word is a phase name or done
 
 review evidence  kind=<plan|packet|quality|integration|spec> dispatched=<ts>
-                 round=<n> blocked=<seconds>; status ok or failed; optional
-                 pairs rev=<n> by=<independent|self> commit=<sha>
+                 returned=<ts> round=<n> blocked=<seconds>; status ok or failed
+                 UTC times like 2026-10-30T10:00:00Z, return at or after dispatch
+                 optional pairs rev=<n> by=<independent|self> commit=<sha>
 escape evidence  found-by=<gate|ci|copilot|person> severity=<critical|important>
                  review=<plan|packet|quality|integration>; status failed;
                  optional pair word=<the finder's own word>
