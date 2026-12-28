@@ -91,3 +91,10 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:15:02Z	-	gate	bind	feat/issue-193-children-s4	ok	bound feat/issue-193-children-s4 to this flow	slice=S4	gate await draft review and remaining slices
 2026-12-28T01:15:10Z	-	execute	enter	run	ok	Approved S4 after merged S3	mode=auto branch=feat/issue-193-children-s4	execute review tasks 9 and 10
 2026-12-28T01:19:36Z	-	execute	pause	run	pending	Both independent S4 packet reviews dispatched. Baselines passed 28 and 26 tests.	none	execute reconcile packet verdicts before wave 9
+2026-12-28T01:20:17Z	-	execute	review	task-9	failed	Provider identity guard needed on intermediate and final resumes. Initial dispatch time approximate.	kind=packet dispatched=2026-12-28T01:18:05Z round=1 blocked=0	execute refine task-9 packet
+2026-12-28T01:20:47Z	-	execute	review	task-10	failed	Need independent delivery observation and durable binding. Initial dispatch time approximate.	kind=packet dispatched=2026-12-28T01:18:18Z round=1 blocked=0	execute refine task-10 packet
+2026-12-28T01:21:30Z	-	execute	pause	run	pending	Revised both packets for provider and retained evidence support. Independent rechecks dispatched.	none	execute reconcile round 2 before wave 9
+2026-12-28T01:21:55Z	-	execute	review	task-9	ok	Revised scope covers provider identity and final resumes. Dispatch time approximate.	kind=packet dispatched=2026-12-28T01:20:30Z round=2 blocked=0	execute await task-10 packet review
+2026-12-28T01:22:31Z	-	execute	pause	run	pending	Task 9 regression test leg dispatched. Task 10 independent recheck pending.	none	execute verify task-9 red and reconcile task-10 packet
+2026-12-28T01:22:50Z	-	execute	review	task-10	ok	Independent receipt observation and durable origin covered. Dispatch time approximate.	kind=packet dispatched=2026-12-28T01:21:20Z round=2 blocked=0	execute verify task-9 red
+2026-12-28T01:22:50Z	-	execute	pause	run	pending	Both packets cleared. Task 9 regression test leg in progress.	none	execute verify task-9 red
