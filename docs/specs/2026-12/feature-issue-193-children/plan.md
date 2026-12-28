@@ -255,6 +255,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `9743129f` exposes claim numbers and engine reasons in `.github/tools/src/evals/results/aggregate.ts` and `.github/tools/src/evals/cli/verbs/aggregate.ts`. The local review instructions in `.github/evals/REFERENCE.md` and `.github/tools/src/evals/docs/ENGINE.md` explain how to locate original claims privately.
 
+- **2026-12-28, execute wave 11, task-11 files** — `2b472f4f` restores `.github/tools/src/evals/results/validity-context.test.ts` and checks direct questions, generated file lists and contrary context through retained scorecards.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
