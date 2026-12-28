@@ -326,6 +326,9 @@ test(
     const repo = checkout();
     t.after(() => repo.dispose());
     repo.write(".github/evals/skills/alpha.md", bank);
+    const messages =
+      "%% scenario happy\n%% case\n%% turn\nWrite allowed.txt.\n%% turn\nTry denied.txt and recover.\n";
+    repo.write(".github/evals/skills/subjects/alpha.md", messages);
     const f = fixture(t, "damage");
     const { packetBuilder } = legacyBuilder();
     const cycle = (root = f.env.AGENTICS_EVAL_WORKSPACE_HOOK_ROOT) => {
@@ -360,6 +363,7 @@ test(
             );
             write(out, "prompt.md", prompt);
             write(out, "_eval/bank.md", bank);
+            write(out, "_eval/subject-input.md", messages);
             write(out, "_eval/rubric.md", "# Rubric\n");
             return results;
           },

@@ -4,6 +4,7 @@
  * turns. Category leads, case headings, case labels and turn numbers are
  * structure of the bank and are never part of a message.
  */
+import { quoteDiagnostic, trimSpace } from "../encoding/text.ts";
 import type { DispatchScript } from "../standin/script.ts";
 import { servedScenarioTurns } from "./served.ts";
 import { sliceBankSubScenarios } from "./structure.ts";
@@ -31,6 +32,21 @@ export interface CaseSession {
    * tools.
    */
   dispatch?: DispatchScript;
+}
+
+/** Rejects scenarios that would send only the engine's opening to the subject. */
+export function requireSubjectText(
+  scenario: string,
+  sessions: readonly CaseSession[],
+): void {
+  if (
+    sessions.every((session) =>
+      session.messages.every((message) => trimSpace(message) === ""),
+    )
+  )
+    throw new Error(
+      `_eval/bank.md: scenario ${quoteDiagnostic(scenario)} has no text to send a subject`,
+    );
 }
 
 interface MessageParts {
@@ -149,8 +165,8 @@ export interface ServedSessions {
 
 /**
  * Returns the conversations a run holds for `scenario`, grouped the way a run
- * grades them, or null when the bank has no such scenario. `bank` is the whole
- * bank file as a byte string, and `input` its declared subject input, if any.
+ * grades them, or null when the bank has no such scenario. Each scenario
+ * present in the bank requires declared subject input.
  */
 export function servedSessions(
   bank: string,
@@ -158,11 +174,12 @@ export function servedSessions(
   chunkSize: number,
   input: SubjectInput | null,
 ): ServedSessions[] | null {
+  // A positional slice alone cannot detect a missing or extra declaration
+  // outside the chunk.
+  const full = servedScenarioTurns(bank, scenario, input);
+  if (full === null) return null;
   const chunks = sliceBankSubScenarios(bank, scenario, chunkSize);
-  if (chunks === null) {
-    const parsed = servedScenarioTurns(bank, scenario, input);
-    return parsed && [{ cases: [], sessions: caseSessions(parsed) }];
-  }
+  if (chunks === null) return [{ cases: [], sessions: caseSessions(full) }];
   return chunks.map((chunk) => {
     const indices = chunk.subScenarios.map((sub) => sub.index);
     const parsed = servedScenarioTurns(
