@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildArgv, claudeStdin } from "./argv.ts";
+import { extractProviderOutput } from "./response-core.ts";
 import {
   continueConversation,
   openConversation,
@@ -79,6 +80,186 @@ for (const lane of ["codex", "agy"] as const) {
     );
   });
 }
+
+const claudeInit = (session_id: string) => ({
+  type: "system",
+  subtype: "init",
+  session_id,
+});
+const claudeResult = (session_id: string) => ({
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  session_id,
+  result: "Done.",
+});
+const agyResult = (conversation_id: string) => ({
+  status: "SUCCESS",
+  conversation_id,
+  response: "Done.",
+});
+const copilotAnswer = { type: "assistant.message", data: { content: "Done." } };
+const codexAnswer = events(
+  { type: "item.completed", item: { type: "agent_message", text: "Done." } },
+  { type: "turn.completed" },
+);
+
+test("session checks ignore unrelated fields and payloads in successful responses", () => {
+  const resumed = { kind: "resume", id: "chosen" } as const;
+  for (const [lane, stdout] of [
+    [
+      "copilot",
+      events(
+        { type: "session.start", DATA: { sessionID: "chosen" } },
+        { type: "tool.execution_complete", data: { sessionId: "other" } },
+        copilotAnswer,
+        { Type: "result", exitCode: 0 },
+      ),
+    ],
+    [
+      "codex",
+      Buffer.concat([
+        events({
+          type: "turn.started",
+          event: "thread.started",
+          thread_id: "other",
+        }),
+        codexAnswer,
+      ]),
+    ],
+    [
+      "agy",
+      events({
+        ...agyResult("chosen"),
+        type: "result",
+        result: agyResult("other"),
+      }),
+    ],
+    [
+      "claude",
+      events({
+        ...claudeResult("chosen"),
+        structured_output: { session_id: "other" },
+      }),
+    ],
+  ] as const) {
+    assert.equal(extractProviderOutput(lane, stdout).final.toString(), "Done.");
+    assert.deepEqual(continueConversation(lane, resumed, stdout), resumed);
+  }
+});
+
+test("matching Claude and Antigravity result ids preserve the resumed conversation", () => {
+  const resumed = { kind: "resume", id: "chosen" } as const;
+  for (const [lane, stdout] of [
+    ["claude", events(claudeInit("chosen"), claudeResult("chosen"))],
+    ["claude", events(claudeResult("chosen"))],
+    [
+      "agy",
+      events(
+        { event: "init", conversation_id: "chosen" },
+        { event: "result", result: agyResult("chosen") },
+      ),
+    ],
+    ["agy", events(agyResult("chosen"))],
+  ] as const)
+    assert.deepEqual(continueConversation(lane, resumed, stdout), resumed);
+});
+
+for (const [lane, shape, stdout] of [
+  [
+    "claude",
+    "initialization",
+    events(claudeInit("other"), claudeResult("chosen")),
+  ],
+  [
+    "claude",
+    "stream result",
+    events(claudeInit("chosen"), claudeResult("other")),
+  ],
+  ["claude", "standalone result", events(claudeResult("other"))],
+  [
+    "agy",
+    "stream result",
+    events(
+      { event: "init", conversation_id: "chosen" },
+      { event: "result", result: agyResult("other") },
+    ),
+  ],
+  ["agy", "standalone result", events(agyResult("other"))],
+  [
+    "agy",
+    "standalone result with a type field",
+    events({ type: "result", ...agyResult("other") }),
+  ],
+  [
+    "copilot",
+    "case-folded result",
+    events(copilotAnswer, { Type: "result", sessionId: "other", exitCode: 0 }),
+  ],
+  [
+    "copilot",
+    "repeated start data",
+    Buffer.from(
+      '{"TYPE":"session.start","Data":{"SessionID":"other"},"data":{"sessionId":"chosen"}}' +
+        events(copilotAnswer, { type: "result", exitCode: 0 }),
+    ),
+  ],
+  [
+    "copilot",
+    "repeated result fields",
+    Buffer.from(
+      events(copilotAnswer) +
+        '{"type":"ignored","Type":"result","type":null,"sessionId":"other","sessionId":"chosen","exitCode":0}',
+    ),
+  ],
+  [
+    "codex",
+    "case-folded thread start",
+    Buffer.from(
+      '{"type":"ignored","TYPE":"thread.started","type":null,"THREAD_ID":"other"}' +
+        codexAnswer,
+    ),
+  ],
+  [
+    "codex",
+    "repeated thread id",
+    Buffer.from(
+      '{"type":"thread.started","thread_id":"other","thread_id":"chosen"}' +
+        codexAnswer,
+    ),
+  ],
+  [
+    "claude",
+    "case-folded result id",
+    events({ ...claudeResult("chosen"), SESSION_ID: "other" }),
+  ],
+  [
+    "agy",
+    "repeated result object",
+    Buffer.from(
+      '{"event":"result","result":{"conversation_id":"other"},"result":{"status":"SUCCESS","response":"Done.","conversation_id":"chosen"}}',
+    ),
+  ],
+  [
+    "agy",
+    "result wrapper",
+    events({
+      event: "result",
+      conversation_id: "other",
+      result: agyResult("chosen"),
+    }),
+  ],
+] as const)
+  test(`negative: ${lane} rejects a successful ${shape} with a conflicting session id`, () => {
+    assert.equal(extractProviderOutput(lane, stdout).final.toString(), "Done.");
+    const conversation = { kind: "resume", id: "chosen" } as const;
+    assert.throws(
+      () => continueConversation(lane, conversation, stdout),
+      (error: unknown) =>
+        error instanceof ProviderTransportError &&
+        /session id mismatch/i.test(error.message),
+    );
+  });
 
 test("negative: output that names no usable session id cannot be resumed", () => {
   for (const stdout of [

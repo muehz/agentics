@@ -207,6 +207,26 @@ function memberOf(value: JsonValue, name: string): JsonValue | undefined {
   return found;
 }
 
+/**
+ * Antigravity uses only the exact event key to distinguish a stream from a
+ * standalone result. The last result supplies the answer, but every result
+ * can report a conversation id.
+ */
+export function agyEnvelope(value: JsonValue): {
+  event: string | undefined;
+  results: JsonValue[];
+} {
+  if (value.kind !== "object") return fail("expected JSON object");
+  const field = memberOf(value, "event");
+  if (field === undefined) return { event: undefined, results: [value] };
+  if (typeof field.value !== "string") return fail("invalid event sequence");
+  const results: JsonValue[] = [];
+  if (field.value === "result")
+    for (const [key, entry] of value.members!)
+      if (key === "result") results.push(entry);
+  return { event: field.value, results };
+}
+
 function decodeAgyEnvelope(
   raw: Uint8Array,
   parsed?: ParsedJsonStream,
@@ -221,14 +241,12 @@ function decodeAgyEnvelope(
   let sawStreamEvent = false;
   const consume = (value: JsonValue) => {
     count++;
-    if (value.kind !== "object") return fail("expected JSON object");
-    const eventField = memberOf(value, "event");
-    if (eventField !== undefined) {
-      if (eventField.kind !== "string") return fail("invalid event sequence");
+    const { event, results } = agyEnvelope(value);
+    if (event !== undefined) {
       sawStreamEvent = true;
       if (lastResult !== undefined) return fail("invalid event sequence");
-      if (eventField.value === "result") {
-        const inner = memberOf(value, "result");
+      if (event === "result") {
+        const inner = results.at(-1);
         if (!inner || inner.kind !== "object")
           return fail("missing result object");
         lastResult = inner;
@@ -237,7 +255,7 @@ function decodeAgyEnvelope(
     }
     if (sawStreamEvent || count > 1)
       return fail("expected one result document");
-    lastResult = value;
+    lastResult = results[0];
   };
   if (parsed !== undefined) {
     for (const value of parsed.values) consume(value);
