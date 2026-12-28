@@ -56,6 +56,10 @@ each cell, including any required prefix or hash, in one argument. In Bash quote
 paste the values into shell source, even between quotes, or evaluate them as commands. See
 [how to fill in values](run-template.md#fill-in-the-values).
 
+On Windows, Codex reports PowerShell commands as Bash. The pre-tool hook refuses the PowerShell examples that start with
+`$cells =` as `command_parse_limit`. If refused, stop and report the refusal. Do not override the hook or claim the row
+was logged.
+
 Call the helper as bare `agx`:
 
 ```bash
