@@ -125,7 +125,7 @@ import {
 import { digest } from "../evidence/validate.ts";
 import { withStoredRoot } from "../runs/artifacts.ts";
 import { readInputBounded } from "../runs/reader.ts";
-import type { DeliveryAttempt, RecordedTurn } from "../runs/receipts.ts";
+import type { DeliveryAttempt, TurnDelivery } from "../runs/receipts.ts";
 import { FailureKind } from "../runs/failure.ts";
 import {
   workspaceSha256,
@@ -1644,7 +1644,6 @@ function sharedClaudeTempDenyWrites(
 }
 
 async function runSubjectSessions(params: {
-  chunk?: string;
   claimedSessionIds: Set<string>;
   delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
@@ -1944,16 +1943,18 @@ async function runSubjectSessions(params: {
         }
 
         const supplied = session.files?.[turnNumber - 1];
-        const additions = new Map(
-          [...(supplied ?? [])]
-            // A declared artifact source is staged by the lane itself.
-            .filter(([path]) => !inputs?.has(path))
-            .map(
-              ([path, content]) =>
-                [path, Buffer.from(encodeByteString(content))] as const,
+        if (supplied?.size)
+          await directoryStage.add(
+            new Map(
+              [...supplied]
+                // A declared artifact source is staged by the lane itself.
+                .filter(([path]) => !inputs?.has(path))
+                .map(([path, content]) => [
+                  path,
+                  Buffer.from(encodeByteString(content)),
+                ]),
             ),
-        );
-        if (supplied?.size) await directoryStage.add(additions);
+          );
         const text = session.messages[turnNumber - 1]!;
         const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
         const binding = bindTurn(
@@ -2074,21 +2075,7 @@ async function runSubjectSessions(params: {
               selection.name,
               encodeByteString(terminal.raw),
             );
-          params.delivery.record({
-            ...delivery,
-            ...(turnNumber === 1 && {
-              opening: {
-                access,
-                reader: withReader,
-                dispatch: script !== undefined,
-                chunk: params.chunk,
-              },
-            }),
-            fixtures: [...additions].map(([path, bytes]) => ({
-              path,
-              digest: digest(bytes),
-            })),
-          });
+          params.delivery.record(delivery);
           turns.push({
             message: sent,
             delivery,
@@ -2160,11 +2147,11 @@ function deliveryLog(
   smoke?: WorkspaceSmoke,
 ) {
   const stem = join(directory, identity.lane + "." + identity.attempt);
-  const turns = new Map<string, RecordedTurn>();
+  const turns = new Map<string, TurnDelivery>();
   let deliveryDigest: string | undefined;
   let attempted = false;
 
-  function record(turn: RecordedTurn) {
+  function record(turn: TurnDelivery) {
     const key = turn.caseId + ":" + turn.turn;
     if (
       attempted ||
@@ -2204,8 +2191,6 @@ function deliveryLog(
             servedDigest,
             stdoutDigest,
             receipt,
-            opening: turn.opening,
-            fixtures: turn.fixtures,
             prerequisite: null,
           },
         ];
@@ -2234,7 +2219,6 @@ function deliveryLog(
           ...frozen.identity,
           kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
           bankDigest: digest(frozen.bank),
-          promptDigest: digest(frozen.prompt),
           inputDigest: frozen.inputDigest,
           assertionsByCase,
           turns: ordered,
@@ -2771,7 +2755,6 @@ async function runChunkedScenario(params: {
           (position) => chunk.subScenarios[position - 1]!.index,
         );
         const chunkSubjectOutcome = await runSubjectSessions({
-          chunk: chunkDirName(chunk),
           claimedSessionIds: params.claimedSessionIds,
           delivery: params.delivery,
           parent: chunkAbort.signal,
