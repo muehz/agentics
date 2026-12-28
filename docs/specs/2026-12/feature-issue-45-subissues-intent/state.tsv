@@ -140,3 +140,10 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T02:55:19Z	-	gate	branch	feat/issue-45-subissues-intent	ok	S3 reviewed and audited, Windows validation and Linux flow passed, draft #349 opened, hosted checks and live skill evaluations pending	pr=349 slice=S3	gate await human review of draft PR
 2026-12-28T03:45:50Z	-	gate	bind	feat/issue-45-s4	ok	bound feat/issue-45-s4 to this flow	slice=S4	gate await human review of draft PR
 2026-12-28T03:46:04Z	-	execute	enter	run	ok	User requested S4 after S3 merge	mode=auto branch=feat/issue-45-s4	execute review S4 packets
+2026-12-28T03:47:40Z	-	execute	review	task-8	ok	S4 scope and verification cleared	kind=packet dispatched=2026-12-28T03:46:18Z returned=2026-12-28T03:47:26Z round=1 blocked=68	execute complete S4 packet review
+2026-12-28T03:47:40Z	-	execute	review	task-9	ok	S4 scope and verification cleared	kind=packet dispatched=2026-12-28T03:46:18Z returned=2026-12-28T03:47:26Z round=1 blocked=68	execute complete S4 packet review
+2026-12-28T03:47:41Z	-	execute	review	task-10	failed	Add the linked order contract to the packet	kind=packet dispatched=2026-12-28T03:46:18Z returned=2026-12-28T03:47:26Z round=1 blocked=68	execute complete S4 packet review
+2026-12-28T03:47:41Z	-	execute	review	task-11	ok	S4 scope and verification cleared	kind=packet dispatched=2026-12-28T03:46:18Z returned=2026-12-28T03:47:26Z round=1 blocked=68	execute complete S4 packet review
+2026-12-28T03:47:49Z	-	execute	review	task-10	ok	Revised packet includes the linked mid-run consent contract and test	kind=packet dispatched=2026-12-28T03:47:26Z returned=2026-12-28T03:47:41Z round=2 blocked=15	execute task-8
+2026-12-28T03:50:52Z	-	execute	verify	task-8	pending	Committed and awaiting controller checks and S4 reviews	commit=346bcf8a219fbcebf9e31bc1bf2ce3c7b6b35350 patch-id=0f960eedf5b44700587494ce1110a6cedd2d4ca0 slice=S4	execute verify task-8
+2026-12-28T03:51:23Z	-	execute	verify	wave-7	ok	Linux flow passed including TestOrderPreview and snapshot coverage. Combined proof pending	commit=346bcf8a219fbcebf9e31bc1bf2ce3c7b6b35350 slice=S4	execute task-9
