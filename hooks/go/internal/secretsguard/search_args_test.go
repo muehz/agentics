@@ -2,6 +2,11 @@ package secretsguard
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +16,231 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
+
+func TestSearchOptionRoleAssignment(t *testing.T) {
+	if role := searchShortOption("rg", 'g'); role != searchFilter || searchShortOption("rg", 'p') != searchUnknown {
+		t.Fatalf("expected g to decode as filter p and raw p to be unknown, got %q", role)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "search_assignment.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"search_assignment.go": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(input string) (string, error) {
+		t.Helper()
+		source := `package secretsguard
+var raw = byte('g')
+var role = searchShortOption("rg", raw)
+var _ = searchShortOption("rg", ` + input + `)
+`
+		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build("raw"); err != nil {
+		t.Fatalf("valid raw option: %v\n%s", err, out)
+	}
+	out, err := build("role")
+	if err == nil {
+		t.Fatal("decoded rg filter role compiled as a raw option byte")
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(line, "search_assignment.go:4:") && strings.Contains(line, "cannot use role") &&
+			strings.Contains(line, "searchOptionRole") && strings.Contains(line, "as byte value in argument to searchShortOption") {
+			return
+		}
+	}
+	t.Fatalf("expected a role-to-byte rejection at the short option argument: %s", out)
+}
+
+func TestJoinedSearchPathAssignments(t *testing.T) {
+	build := assignmentBuilder(t, "joined_path.go", "package secretsguard\nvar _ searchPath = ")
+	if out, err := build(`searchPath{text: "rules", role: searchFilePath}
+var _ = searchPath{text: "literal", role: searchLiteralPath}
+var _ = searchPath{text: "filter", role: searchFilterData}`); err != nil {
+		t.Fatalf("valid joined paths: %v\n%s", err, out)
+	}
+	// Assign the whole contradictory shape so a missing field cannot satisfy the check.
+	out, err := build(`struct{text string; file, data bool}{text: "rules", file: true, data: true}
+var _ = searchPath{text: "filter", role: searchShortOption("rg", 'g')}`)
+	if err == nil {
+		t.Fatal("conflicting joined path and decoded option role compiled")
+	}
+	for _, tc := range []struct{ location, source, target string }{
+		{"joined_path.go:2:", "struct{", "as searchPath value in variable declaration"},
+		{"joined_path.go:3:", "searchOptionRole", "as searchPathRole value in struct literal"},
+	} {
+		if !slices.ContainsFunc(strings.Split(out, "\n"), func(line string) bool {
+			return strings.Contains(line, tc.location) && strings.Contains(line, "cannot use") &&
+				strings.Contains(line, tc.source) && strings.Contains(line, tc.target)
+		}) {
+			t.Fatalf("missing type rejection at %s\n%s", tc.location, out)
+		}
+	}
+}
+
+func TestJoinedSearchPathRoles(t *testing.T) {
+	for _, proof := range []bool{false, true} {
+		var search searchArguments
+		if proof {
+			search.patterns = map[int]bool{1: true}
+		}
+		search.joinedPaths = []searchPath{
+			{text: "rules*", role: searchFilePath},
+			{text: ".env", role: searchFilterData},
+		}
+		want := []shellPath{{Text: "rules*", Dialect: shellwords.PowerShell, ExpandPattern: true, GlobReason: "joined search file wildcard is unsupported"}}
+		if !proof {
+			want = append(want, shellPath{Text: ".env", Dialect: shellwords.PowerShell})
+		}
+		got, err := search.appendJoinedPaths(nil, "", shellwords.PowerShell, nil)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("proof=%t: got %+v, %v, want %+v", proof, got, err, want)
+		}
+		for _, tc := range []struct {
+			role    searchPathRole
+			dialect shellwords.Dialect
+		}{
+			{0, shellwords.PowerShell},
+			{255, shellwords.PowerShell},
+			{searchPathRole(searchFilter), shellwords.PowerShell},
+			{searchFilterData, shellwords.POSIX},
+		} {
+			search.joinedPaths = []searchPath{{text: ".env", role: tc.role}}
+			if paths, err := search.appendJoinedPaths(nil, "", tc.dialect, nil); err != errSearchPathRole || paths != nil {
+				t.Errorf("proof=%t dialect=%v role=%d: got %+v, %v, want invalid role rejection", proof, tc.dialect, tc.role, paths, err)
+			}
+		}
+	}
+}
+
+func TestJoinedSearchPathRun(t *testing.T) {
+	checkJoinedSearchRun(t, searchFilterData, "pass", "")
+
+	// Corrupt the producer only in the child build. The focused test exists
+	// only in that overlay, so it cannot launch another copy of this test.
+	source, err := os.ReadFile("search_args.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const assignment = "pathRole = searchFilterData"
+	if strings.Count(string(source), assignment) != 1 {
+		t.Fatal("expected one joined filter data assignment")
+	}
+	dir := t.TempDir()
+	replace := make(map[string]string)
+	write := func(name, content string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		replace[name] = path
+	}
+	write("search_args.go", strings.Replace(string(source), assignment, "pathRole = 255", 1))
+	write("joined_role_test.go", `package secretsguard
+import "testing"
+func TestInjectedJoinedRole(t *testing.T) {
+	checkJoinedSearchRun(t, 255, "deny", "secrets-guardian rejected an invalid joined search path role")
+}
+`)
+	data, err := json.Marshal(map[string]map[string]string{"Replace": replace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-overlay", overlay, "-count=1", "-v", "-run", "^TestInjectedJoinedRole$", ".")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: TestInjectedJoinedRole/block ") ||
+		!strings.Contains(string(out), "--- PASS: TestInjectedJoinedRole/warn ") {
+		t.Fatalf("injected joined role: %v\n%s", err, out)
+	}
+}
+
+func checkJoinedSearchRun(t *testing.T, role searchPathRole, kind, payload string) {
+	t.Helper()
+	hosttest.ScrubGuardEnv(t)
+	clearCredentialPathEnv(t)
+	const command = "rg --no-config --glob=.env smoke source.txt"
+	words := shellwords.Parse(command, shellwords.PowerShell).Invocations[0].Words
+	search := searchReadArguments(t.Context(), "rg", words[1:], shellwords.PowerShell, false)
+	if search.patterns == nil || !slices.Equal(search.joinedPaths, []searchPath{{text: ".env", role: role}}) {
+		t.Fatalf("producer did not emit role %d with pattern proof", role)
+	}
+	event := buildEventAt(t, "PowerShell", map[string]any{"command": command}, globFixture(t, ".env", "source.txt"))
+	for _, mode := range []string{"block", "warn"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("SECRETS_GUARD_MODE", mode)
+			var diag strings.Builder
+			out := Run(hookspec.Request{Context: t.Context(), Event: event, Diag: &diag})
+			if !out.Valid() || out.Kind() != kind || out.Payload() != payload || diag.Len() != 0 {
+				t.Fatalf("role %d: got %q, want %q with exact payload and no diagnostics", role, out.Kind(), kind)
+			}
+		})
+	}
+}
+
+func TestSearchOptionRoles(t *testing.T) {
+	for _, tc := range []struct {
+		short byte
+		long  string
+		want  searchOptionRole
+	}{
+		{'n', "--line-number", searchBoolean},
+		{'e', "--regexp", searchPattern},
+		{'f', "--file", searchFile},
+		{'g', "--glob", searchFilter},
+		{'C', "--context", searchValue},
+		{'p', "--unknown", searchUnknown},
+	} {
+		short, long := searchShortOption("rg", tc.short), searchLongOption("rg", tc.long)
+		if short != tc.want || long != tc.want {
+			t.Errorf("-%c and %s: got roles %q and %q, want %q", tc.short, tc.long, short, long, tc.want)
+		}
+	}
+	for _, role := range []searchOptionRole{0, 0xff, searchBoolean} {
+		if searchTakesValue(role) {
+			t.Errorf("role %d consumes an operand", role)
+		}
+	}
+}
+
+func TestSearchOptionOperands(t *testing.T) {
+	for _, tc := range []struct {
+		options string
+		pattern int
+	}{
+		{"-nC 2", 3},
+		{"--context=2", 2},
+		{"-p 2", -1},
+		{"--unknown 2", -1},
+		{"--line-number=2", -1},
+	} {
+		command := "rg --ignore-file=rules " + tc.options + " pattern source"
+		words := shellwords.Parse(command, shellwords.POSIX).Invocations[0].Words
+		got := searchReadArguments(t.Context(), "rg", words[1:], shellwords.POSIX, false)
+		if len(got.joinedPaths) != 1 || got.joinedPaths[0].text != "rules" {
+			t.Errorf("%s lost the earlier joined path: %+v", command, got.joinedPaths)
+		}
+		if tc.pattern < 0 {
+			if got.patterns != nil {
+				t.Errorf("%s granted exemptions: %v", command, got.patterns)
+			}
+		} else if len(got.patterns) != 1 || !got.patterns[tc.pattern] {
+			t.Errorf("%s: got %v, want only pattern %d", command, got.patterns, tc.pattern)
+		}
+	}
+}
 
 type searchProofContext struct {
 	context.Context
@@ -97,7 +327,7 @@ func TestSearchRoleLoopPolling(t *testing.T) {
 			defer cancel()
 			probe = &searchProofContext{Context: ctx, cancelAt: baseline.checks + units, cancel: cancel}
 			result := decode(probe, prefix+tc.target+suffix, shellwords.PowerShell)
-			if ctx.Err() == nil || result.reason != shellwords.GuardSearchCanceled || result.patterns != nil || len(result.joinedPaths) == 0 || result.joinedPaths[0].text != ".env" || !result.joinedPaths[0].file {
+			if ctx.Err() == nil || result.reason != shellwords.GuardSearchCanceled || result.patterns != nil || len(result.joinedPaths) == 0 || result.joinedPaths[0].text != ".env" || result.joinedPaths[0].role != searchFilePath {
 				t.Fatalf("search %s cancellation: checks=%d reason=%q files=%d", tc.name, probe.checks, result.reason, len(result.joinedPaths))
 			}
 		})
@@ -118,7 +348,7 @@ func TestSearchRoleLoopPolling(t *testing.T) {
 		defer cancel()
 		probe = &searchProofContext{Context: ctx, cancelAt: 20, cancel: cancel}
 		result := searchReadArguments(probe, "grep", words, shellwords.POSIX, false)
-		if ctx.Err() == nil || result.reason == shellwords.GuardNone || result.patterns != nil || len(result.joinedPaths) == 0 || !result.joinedPaths[0].file {
+		if ctx.Err() == nil || result.reason == shellwords.GuardNone || result.patterns != nil || len(result.joinedPaths) == 0 || result.joinedPaths[0].role != searchFilePath {
 			t.Fatalf("search words cancellation: checks=%d reason=%q", probe.checks, result.reason)
 		}
 	})
@@ -153,7 +383,7 @@ func TestPowerShellSearchPrecisionDecoderCancellation(t *testing.T) {
 			if base.Err() == nil || result.reason == shellwords.GuardNone || result.patterns != nil {
 				t.Fatalf("mid-decoder cancellation published proof: canceled=%v reason=%q patterns=%v", base.Err(), result.reason, result.patterns)
 			}
-			if len(result.joinedPaths) == 0 || result.joinedPaths[0].text != ".env" || !result.joinedPaths[0].file {
+			if len(result.joinedPaths) == 0 || result.joinedPaths[0].text != ".env" || result.joinedPaths[0].role != searchFilePath {
 				t.Fatal("cancellation discarded known file evidence")
 			}
 		})
@@ -181,6 +411,7 @@ func TestPowerShellSearchPrecision(t *testing.T) {
 	root := globFixture(t, ".env", "source.txt")
 	for _, command := range []string{
 		`grep -n '.env' source.txt`,
+		`rg --no-config -C 2 '.env' source.txt`,
 		`rg --no-config -n smoke source.txt --glob '!.github/ci-cost/**'`,
 		`rg --no-config --glob='.env' smoke source.txt`,
 		`grep --exclude '.env' smoke source.txt`,
@@ -217,6 +448,7 @@ func TestPowerShellSearchPrecisionDenied(t *testing.T) {
 		`rg -e --no-config .env`,
 		`rg --no-config smoke -- .env`,
 		`rg --no-config --unknown '.env' source.txt`,
+		`rg --no-config -p 2 '.env' source.txt`,
 		`rg --no-config --pre .env smoke source.txt`,
 		`rg --no-config --pre=.env smoke source.txt`,
 		`rg --no-config '.env' source.txt < .env`,
@@ -426,13 +658,45 @@ func TestSearchAmbiguousArguments(t *testing.T) {
 
 func TestSearchJoinedWildcardFile(t *testing.T) {
 	t.Setenv("RIPGREP_CONFIG_PATH", "")
-	for _, command := range []string{`rg -f.e[n]v source.txt`, `grep --file='.e[n]v' source.txt`} {
+	for _, command := range []string{`rg -f.e[n]v source.txt`, `grep --file='.e[n]v' source.txt`, `rg --pre='.e[n]v' smoke source.txt`} {
 		t.Run(command, func(t *testing.T) {
 			kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": command}, t.TempDir()), nil)
 			if kind != "deny" || !strings.Contains(message, "could not inspect glob") || !strings.Contains(message, "joined search") {
 				t.Fatalf("kind=%s message=%s", kind, message)
 			}
 		})
+	}
+}
+
+func TestJoinedSearchFilterWildcards(t *testing.T) {
+	t.Setenv("RIPGREP_CONFIG_PATH", "")
+	root := globFixture(t, ".env", "source.txt")
+	for _, option := range []string{"rg --no-config --ignore-file", "grep --exclude-from"} {
+		for _, extra := range []string{"", " --unknown"} {
+			for _, tool := range []string{"Bash", "PowerShell"} {
+				t.Run(tool+"/"+option+extra, func(t *testing.T) {
+					command := option + "='.e[n]v'" + extra + " smoke source.txt"
+					inspection := shellReads(t, tool, command, root)
+					// The implicit pattern becomes a read when the later option loses proof.
+					patternRead := slices.ContainsFunc(inspection.Paths, func(p shellPath) bool { return p.Text == "smoke" })
+					wildcard := tool == "PowerShell"
+					if inspection.Err != nil || inspection.Reason.Refused() || patternRead != (extra != "") ||
+						!slices.ContainsFunc(inspection.Paths, func(p shellPath) bool {
+							return p.Text == ".e[n]v" && p.ExpandPattern == wildcard
+						}) {
+						t.Fatalf("unexpected joined path or proof: %+v", inspection.Paths)
+					}
+					kind, message := run(t, buildEventAt(t, tool, map[string]any{"command": command}, root), nil)
+					if wildcard {
+						if kind != "deny" || !strings.Contains(message, "joined search file wildcard is unsupported") {
+							t.Fatalf("expected wildcard refusal, got %s %s", kind, message)
+						}
+					} else if kind != "pass" {
+						t.Fatalf("expected literal suffix, got %s %s", kind, message)
+					}
+				})
+			}
+		}
 	}
 }
 

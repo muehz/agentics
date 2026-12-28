@@ -15,7 +15,7 @@ unmeasured.
 **Biggest risk:** A check could accept its own incorrect assumption, so every family must catch a deliberate violation
 of an independently established expectation.
 
-**Size:** 6 slices, 31 tasks (30 outcome, 1 support) in 13 parallel groups, with the skeleton path from task-1 through
+**Size:** 6 slices, 40 tasks (39 outcome, 1 support) in 16 parallel groups, with the skeleton path from task-1 through
 task-30.
 
 **Outcome proof:** Run `npm run test:hooks && npm run test:tools && npm run plugin:validate` in PowerShell 7 at the root
@@ -24,9 +24,10 @@ changed tracked files. Inspect the same revision's full Validate jobs and the qu
 declaring the outcome complete. The local command cannot establish hosted performance or weekly coverage.
 
 **Skeleton path:** Complete the following outcome paths in group order. Parentheses denote independent branches. S1 runs
-1 → (2, 3). S2 runs 4 → (5, 6) → 7. S3 joins (8, 9) → 10 with 11 and 12 at 13. S4 runs 14 → (15, 16, 17) → 18. Then
+1 → (2, 3). S2 runs 4 → (5, 6) → 7. S3 joins (8, 9) → 10 with 11 and 12 at 13.
+S4 runs 14 → (15, 16, 17) → (32, 33, 34, 35, 36) → (37, 38, 39) → 40 → 18. Then
 (13, 18) → 19 → (20, 21) → 22 → 23. Join (2, 3, 7, 18, 23) → (24, 25) → 26 → 27 → (28, 29) → 30. The first runnable
-comparison is task-1. The full local proof requires tasks 1–30, including explicit cmd/hook coverage through test:hooks
+comparison is task-1. The full local proof requires tasks 1–30 and 32–40, including explicit cmd/hook coverage through test:hooks
 on Windows. Only task-31 supports the already runnable proof.
 
 **Dispatch surface:** Codex on Windows with isolated task workspaces and GitHub Actions for hosted checks.
@@ -40,39 +41,48 @@ on Windows. Only task-31 supports the already runnable proof.
 
 ## Task index
 
-| ID      | Slice | Task                                           | Role    | Tier     | Target model  | Effort | Dependencies                             | Parallel group |
-| ------- | ----- | ---------------------------------------------- | ------- | -------- | ------------- | ------ | ---------------------------------------- | -------------- |
-| task-1  | S1    | Check equivalent histories                     | outcome | Deep     | gpt-6.3-astra | high   | none                                     | A              |
-| task-2  | S1    | Model approval and revocation                  | outcome | Deep     | gpt-6.3-astra | high   | task-1                                   | B              |
-| task-3  | S1    | Exercise ledger loading                        | outcome | Standard | gpt-6.3-astra | medium | task-1                                   | B              |
-| task-4  | S2    | Isolate release simulations                    | outcome | Deep     | gpt-6.3-astra | high   | none                                     | A              |
-| task-5  | S2    | Verify the resume decision table               | outcome | Standard | gpt-6.3-astra | medium | task-4                                   | B              |
-| task-6  | S2    | Check interrupted stage effects                | outcome | Deep     | gpt-6.3-astra | high   | task-4                                   | B              |
-| task-7  | S2    | Check release workflow transitions             | outcome | Deep     | gpt-6.3-astra | high   | task-5, task-6                           | C              |
-| task-8  | S3    | Record literal POSIX vectors                   | outcome | Deep     | gpt-6.3-astra | high   | none                                     | A              |
-| task-9  | S3    | Compare PowerShell literals                    | outcome | Deep     | gpt-6.3-astra | high   | none                                     | A              |
-| task-10 | S3    | Distinguish opaque cases from harness failures | outcome | Deep     | gpt-6.3-astra | high   | task-8, task-9                           | B              |
-| task-11 | S3    | Preserve command guard decisions               | outcome | Standard | gpt-6.3-astra | medium | none                                     | A              |
-| task-12 | S3    | Preserve release guard decisions               | outcome | Standard | gpt-6.3-astra | medium | none                                     | A              |
-| task-13 | S3    | Require the interpreter matrix                 | outcome | Deep     | gpt-6.3-astra | high   | task-10, task-11, task-12                | C              |
-| task-14 | S4    | Inventory closed decisions                     | outcome | Deep     | gpt-6.3-astra | high   | none                                     | A              |
-| task-15 | S4    | Constrain outcome construction                 | outcome | Deep     | gpt-6.3-astra | high   | task-14                                  | B              |
-| task-16 | S4    | Constrain command severity                     | outcome | Deep     | gpt-6.3-astra | high   | task-14                                  | B              |
-| task-17 | S4    | Constrain secret finding severity              | outcome | Deep     | gpt-6.3-astra | high   | task-14                                  | B              |
-| task-18 | S4    | Audit remaining construction sites             | outcome | Deep     | gpt-6.3-astra | high   | task-15, task-16, task-17                | C              |
-| task-19 | S5    | Record allocation baselines                    | outcome | Standard | gpt-6.3-astra | medium | task-13, task-18                         | D              |
-| task-20 | S5    | Count parser visits                            | outcome | Deep     | gpt-6.3-astra | high   | task-19                                  | E              |
-| task-21 | S5    | Count scanner work                             | outcome | Deep     | gpt-6.3-astra | high   | task-19                                  | E              |
-| task-22 | S5    | Freeze calibrated work limits                  | outcome | Deep     | gpt-6.3-astra | high   | task-20, task-21                         | F              |
-| task-23 | S5    | Enforce the uninstrumented CI gate             | outcome | Deep     | gpt-6.3-astra | high   | task-22                                  | G              |
-| task-24 | S6    | Isolate settings resolution                    | outcome | Deep     | gpt-6.3-astra | high   | task-2, task-3, task-7, task-18, task-23 | H              |
-| task-25 | S6    | Check path-shape stability                     | outcome | Standard | gpt-6.3-astra | medium | task-2, task-3, task-7, task-18, task-23 | H              |
-| task-26 | S6    | Exercise grouped pre-tool decisions            | outcome | Deep     | gpt-6.3-astra | high   | task-24, task-25                         | I              |
-| task-27 | S6    | Reconcile active targets and shares            | outcome | Standard | gpt-6.3-astra | medium | task-26                                  | J              |
-| task-28 | S6    | Run and account for every target               | outcome | Deep     | gpt-6.3-astra | high   | task-27                                  | K              |
-| task-29 | S6    | Restrict crash artifact collection             | outcome | Deep     | gpt-6.3-astra | high   | task-27                                  | K              |
-| task-30 | S6    | Integrate scheduled receipts and uploads       | outcome | Deep     | gpt-6.3-astra | high   | task-28, task-29                         | L              |
-| task-31 | S6    | Qualify combined evidence                      | support | Standard | gpt-6.3-astra | medium | task-30                                  | M              |
+| ID      | Slice | Task                                            | Role    | Tier     | Target model  | Effort | Dependencies                                         | Parallel group |
+| ------- | ----- | ----------------------------------------------- | ------- | -------- | ------------- | ------ | ---------------------------------------------------- | -------------- |
+| task-1  | S1    | Check equivalent histories                      | outcome | Deep     | gpt-6.3-astra | high   | none                                                 | A              |
+| task-2  | S1    | Model approval and revocation                   | outcome | Deep     | gpt-6.3-astra | high   | task-1                                               | B              |
+| task-3  | S1    | Exercise ledger loading                         | outcome | Standard | gpt-6.3-astra | medium | task-1                                               | B              |
+| task-4  | S2    | Isolate release simulations                     | outcome | Deep     | gpt-6.3-astra | high   | none                                                 | A              |
+| task-5  | S2    | Verify the resume decision table                | outcome | Standard | gpt-6.3-astra | medium | task-4                                               | B              |
+| task-6  | S2    | Check interrupted stage effects                 | outcome | Deep     | gpt-6.3-astra | high   | task-4                                               | B              |
+| task-7  | S2    | Check release workflow transitions              | outcome | Deep     | gpt-6.3-astra | high   | task-5, task-6                                       | C              |
+| task-8  | S3    | Record literal POSIX vectors                    | outcome | Deep     | gpt-6.3-astra | high   | none                                                 | A              |
+| task-9  | S3    | Compare PowerShell literals                     | outcome | Deep     | gpt-6.3-astra | high   | none                                                 | A              |
+| task-10 | S3    | Distinguish opaque cases from harness failures  | outcome | Deep     | gpt-6.3-astra | high   | task-8, task-9                                       | B              |
+| task-11 | S3    | Preserve command guard decisions                | outcome | Standard | gpt-6.3-astra | medium | none                                                 | A              |
+| task-12 | S3    | Preserve release guard decisions                | outcome | Standard | gpt-6.3-astra | medium | none                                                 | A              |
+| task-13 | S3    | Require the interpreter matrix                  | outcome | Deep     | gpt-6.3-astra | high   | task-10, task-11, task-12                            | C              |
+| task-14 | S4    | Inventory closed decisions                      | outcome | Deep     | gpt-6.3-astra | high   | none                                                 | A              |
+| task-15 | S4    | Constrain outcome construction                  | outcome | Deep     | gpt-6.3-astra | high   | task-14                                              | B              |
+| task-16 | S4    | Constrain command severity                      | outcome | Deep     | gpt-6.3-astra | high   | task-14                                              | B              |
+| task-17 | S4    | Constrain secret finding severity               | outcome | Deep     | gpt-6.3-astra | high   | task-14                                              | B              |
+| task-32 | S4    | Restrict fault response kinds                   | outcome | Deep     | gpt-6.3-astra | high   | task-15                                              | N              |
+| task-33 | S4    | Separate patch operations from paths            | outcome | Deep     | gpt-6.3-astra | high   | task-15                                              | N              |
+| task-34 | S4    | Constrain command policy selection              | outcome | Deep     | gpt-6.3-astra | high   | task-16                                              | N              |
+| task-35 | S4    | Bind read fields to cardinality                 | outcome | Deep     | gpt-6.3-astra | high   | task-17                                              | N              |
+| task-36 | S4    | Separate deployment operations from executables | outcome | Deep     | gpt-6.3-astra | high   | task-15                                              | N              |
+| task-37 | S4    | Bind draft predicates to command gates          | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
+| task-38 | S4    | Separate search roles from option bytes         | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
+| task-39 | S4    | Constrain write scan states                     | outcome | Deep     | gpt-6.3-astra | high   | task-32, task-33, task-34, task-35, task-36          | O              |
+| task-40 | S4    | Classify joined search paths                    | outcome | Deep     | gpt-6.3-astra | high   | task-37, task-38, task-39                            | P              |
+| task-18 | S4    | Audit remaining construction sites              | outcome | Deep     | gpt-6.3-astra | high   | task-40                                              | C              |
+| task-19 | S5    | Record allocation baselines                     | outcome | Standard | gpt-6.3-astra | medium | task-13, task-18                                     | D              |
+| task-20 | S5    | Count parser visits                             | outcome | Deep     | gpt-6.3-astra | high   | task-19                                              | E              |
+| task-21 | S5    | Count scanner work                              | outcome | Deep     | gpt-6.3-astra | high   | task-19                                              | E              |
+| task-22 | S5    | Freeze calibrated work limits                   | outcome | Deep     | gpt-6.3-astra | high   | task-20, task-21                                     | F              |
+| task-23 | S5    | Enforce the uninstrumented CI gate              | outcome | Deep     | gpt-6.3-astra | high   | task-22                                              | G              |
+| task-24 | S6    | Isolate settings resolution                     | outcome | Deep     | gpt-6.3-astra | high   | task-2, task-3, task-7, task-18, task-23             | H              |
+| task-25 | S6    | Check path-shape stability                      | outcome | Standard | gpt-6.3-astra | medium | task-2, task-3, task-7, task-18, task-23             | H              |
+| task-26 | S6    | Exercise grouped pre-tool decisions             | outcome | Deep     | gpt-6.3-astra | high   | task-24, task-25                                     | I              |
+| task-27 | S6    | Reconcile active targets and shares             | outcome | Standard | gpt-6.3-astra | medium | task-26                                              | J              |
+| task-28 | S6    | Run and account for every target                | outcome | Deep     | gpt-6.3-astra | high   | task-27                                              | K              |
+| task-29 | S6    | Restrict crash artifact collection              | outcome | Deep     | gpt-6.3-astra | high   | task-27                                              | K              |
+| task-30 | S6    | Integrate scheduled receipts and uploads        | outcome | Deep     | gpt-6.3-astra | high   | task-28, task-29                                     | L              |
+| task-31 | S6    | Qualify combined evidence                       | support | Standard | gpt-6.3-astra | medium | task-30                                              | M              |
 
 ---
 
@@ -87,7 +97,23 @@ on Windows. Only task-31 supports the already runnable proof.
 
 - **Written by:** `decompose` v4.28.2
 - **Validated:** 2026-12-27 — rows 1-10 all run
-- **Plan review:** REVISE — 1 critical, 4 important, 1 minor, 0 informational, rev 1, run 1
+- **Plan review:** READY — 0 critical, 0 important, 1 minor, 1 informational, rev 3, run 1
+- **Review correction:** Minor, task 40 now pairs joined wildcard checks across both dialects. Confirmed the existing
+  producer marks these two options as file reads only in PowerShell.
+- **Plan review finding (presented):** All 40 task rows match the acyclic graph (Task index and Parallel Groups).
+- **Source correction:** Restored the Combined replay command from main at b7588b0e without changing S6 tasks.
+- **Review scope:** S4 joined path construction and task 18 reconciliation only.
+- **Previous review:** REVISE — 0 critical, 1 important, 3 minor, 2 informational, rev 2, run 1
+- **Previous review scope:** Tasks 32–39, task 18 and their integration with the five unchanged slices.
+- **Review correction:** Important, tasks 37–39 could start before group N finished. Each now depends on all five
+  tasks 32–36. Checked all 15 direct edges in the index and task bodies and verified the graph remains acyclic.
+- **Review correction:** Minor, task 18 now names the exact post-build checks and separates lane from combined proof.
+- **Review correction:** Minor, tasks 32–39 now cite the owner and consumer lines checked in the S4 checkout.
+- **Review correction:** Minor, aligned the Task index and Parallel Groups tables and checked their column widths.
+- **Plan review finding (presented):** The reviewer confirmed 38 outcome tasks and one support task (Proportionality).
+- **Plan review finding (presented):** Revision 2 reported an interrupted replay command (Combined replay).
+  The source correction above resolves it.
+- **Previous review:** REVISE — 1 critical, 4 important, 1 minor, 0 informational, rev 1, run 1
 - **Review correction:** Critical, S4 and S5: assigned missing hooks/SHA256SUMS generation to tasks 18 and 22. Checked
   task-19 follows task-18, the second rebuild precedes combined calibration and both name the hosted diff gate.
 - **Review correction:** Important, proof: added full Go and TypeScript runs before plugin validation. Confirmed
@@ -100,8 +126,8 @@ on Windows. Only task-31 supports the already runnable proof.
   call, rejected at the frozen limit and restored with equal output.
 - **Review correction:** Minor, tasks 29–31: verified the named replay, mutated failure and two restored results are
   specified together. These checks concern the plan. Runtime evidence is due during execution.
-- **Review scope:** Entire six-slice proposal against approved spec and intent, including calibrated CI evidence.
-- **Proportionality:** pass — skeleton `task-1`→`task-30`, 0 tasks ahead of it (0 support); 30 outcome / 1 support
+- **Previous review scope:** Revision 1 covered the original six slices and their CI evidence.
+- **Proportionality:** pass — skeleton `task-1`→`task-30`, 0 tasks ahead of it (0 support); 39 outcome / 1 support
   tasks; signals fired: none
 - **Source:** The 2026-12-27 spec challenge at 20:52:37 UTC resolved Q1–Q7. The spec approval at 20:57:47 UTC and intent
   approval are current. The workflow ledger records the plan challenge, review, approval and later execution evidence
@@ -119,6 +145,10 @@ on Windows. Only task-31 supports the already runnable proof.
    release and types. Keep the interpreter matrix, budget entry and outcome receipt edits in order because all touch
    validate.yml. Isolate package tests in separate workspaces, then rerun combined validation. Matched hosted
    comparisons and actual weekly evidence close the timing gap.
+   The eight reproduced S4 cases require owner changes. Separate shared writers and join all eight before the audit.
+   Task 40 follows group O because it changes both search and scan owners. It feeds the existing audit and builds.
+   The joined path flags admit a contradiction even though the current producer computes exclusive values.
+   Existing table tests alone accepted mixed constructions. Keep imported settings and public wire strings unchanged.
 4. None. Missing hosted results during implementation mean qualification is incomplete.
 5. Rejected one delivery per tracker issue because flow and release require distinct proofs. Rejected time-only parsing
    checks and a single green local run because neither establishes the approved limits.
@@ -152,6 +182,9 @@ CI qualification do not authorize a push.
 | ----- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | A     | task-1, task-4, task-8, task-9, task-11, task-12, task-14          | Independent history, release, interpreter, guard and domain fixtures.              |
 | B     | task-2, task-3, task-5, task-6, task-10, task-15, task-16, task-17 | Separate test files, types and service instances after their own prerequisites.    |
+| N     | task-32, task-33, task-34, task-35, task-36                        | Five package owners with isolated fixtures after the original migrations.          |
+| O     | task-37, task-38, task-39                                          | Separate command and secret files in isolated module copies after N.               |
+| P     | task-40                                                            | One joined-path decision spans the search producer and guard consumer.             |
 | C     | task-7, task-13, task-18                                           | Workflow selection, release transition tests and type audit use separate files.    |
 | D     | task-19                                                            | Capture raw allocation data before adding counters.                                |
 | E     | task-20, task-21                                                   | Independent parser and line scanner counters in distinct files, each tested alone. |
@@ -1319,11 +1352,621 @@ control to reject its broken fixture.
 
 </details>
 
+### S4 amendment controls
+
+The task 18 audit reproduced eight invalid constructions. Tasks 32–39 address only those decisions in
+`hooks/go/domain-inventory.md`. Preserve the original acceptance checks and the approved SC5 and SC7 boundaries.
+Complete N before O. Task 37 consumes the policy representation from 34. Tasks 35 and 39 serialize writes to
+`secretsguard.go`. Task 38 uses separate files. Keep temporary roots and package fixtures independent.
+
+For every task use the real owner in an isolated Go compilation fixture with an accepted counterpart. Before changing
+production, show that the invalid construction compiles or the wrong result occurs. Afterward require a type-specific
+rejection at the intended assignment, or a checked construction failure for inconsistent states. A removed field,
+missing symbol or unrelated compiler error alone is insufficient. Exercise zero, unknown and valid boundary cases
+through the consuming path. Retain the negative control and a deliberately broken variant that demonstrates detection.
+Preserve all existing valid decisions and serialized text. Do not change policy, add settings or contact live services.
+
+The task 14 inventory captures the original structure. Owner changes can make its counts stale until task 18.
+Run each listed package independently, then reconcile every delta in task 18 before claiming combined verification.
+Never waive an unexplained inventory change or ship an intermediate revision.
+
+### Task 32: Restrict fault response kinds
+
+**ID:** task-32
+
+**Dependencies:** task-15
+
+**Parallel group:** N
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/checkrun/posture.go`
+- Modify: `hooks/go/internal/checkrun/posture_test.go`
+- Modify: `hooks/go/internal/checkrun/checkrun_test.go`
+- Test: `hooks/go/internal/checkrun/posture_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Restrict fault responses to deny and error. Reject foreign kind strings at compile time and invalid internal
+      values before conversion. Preserve non-outcome cells, both posture tables, fault diagnostics and grouped fold
+      precedence.
+- [ ] `go test -C hooks/go -count=1 ./internal/checkrun` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Restrict fault response kinds</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/checkrun/posture_test.go`, reproduce the inventory finding. A responseOutcome cell with
+empty, pass or critical kind produces a valid error. Compare with valid deny and error cells.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/checkrun`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/checkrun/posture.go:107`,
+`hooks/go/internal/checkrun/posture.go:128`,
+`hooks/go/internal/checkrun/fold.go:20`.
+Restrict fault responses to deny and error. Reject foreign kind strings at compile time and invalid internal
+values before conversion. Preserve non-outcome cells, both posture tables, fault diagnostics and grouped fold
+precedence.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/checkrun`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 33: Separate patch operations from paths
+
+**ID:** task-33
+
+**Dependencies:** task-15
+
+**Parallel group:** N
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/provider/codex.go`
+- Modify: `hooks/go/internal/provider/codex_test.go`
+- Test: `hooks/go/internal/provider/codex_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Require a distinct add or update operation. Reject raw paths at compilation and invalid operations before
+      emitting writes. Preserve Codex and Copilot valid writes, update checks and malformed patch errors.
+- [ ] `go test -C hooks/go -count=1 ./internal/provider` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Separate patch operations from paths</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/provider/codex_test.go`, reproduce the inventory finding. Swap a valid add operation and
+sample file path in codexPatchWriteState. The path currently compiles as the kind.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/provider`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/provider/codex.go:145`,
+`hooks/go/internal/provider/codex.go:318`,
+`hooks/go/internal/provider/copilot.go:175`.
+Require a distinct add or update operation. Reject raw paths at compilation and invalid operations before
+emitting writes. Preserve Codex and Copilot valid writes, update checks and malformed patch errors.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/provider`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 34: Constrain command policy selection
+
+**ID:** task-34
+
+**Dependencies:** task-16
+
+**Parallel group:** N
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/commandguard/rules.go`
+- Modify: `hooks/go/internal/commandguard/reporting.go`
+- Modify: `hooks/go/internal/commandguard/rules_test.go`
+- Modify: `hooks/go/internal/commandguard/workflow_settings_test.go`
+- Test: `hooks/go/internal/commandguard/rules_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Make fixed and governed choices exclusive. Reject release-only settings and inconsistent pairs. Verify all 84
+      identities, the exact 24 governed mappings, setting overrides, advisory labels and fixed blocker precedence.
+- [ ] `go test -C hooks/go -count=1 ./internal/commandguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Constrain command policy selection</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/commandguard/rules_test.go`, reproduce the inventory finding. A DraftPRs rule without the
+governed flag enters fixedBlocking. RequireDeployRecord also compiles in the command policy slot.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/commandguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/commandguard/rules.go:16`,
+`hooks/go/internal/commandguard/reporting.go:92`.
+Make fixed and governed choices exclusive. Reject release-only settings and inconsistent pairs. Verify all 84
+identities, the exact 24 governed mappings, setting overrides, advisory labels and fixed blocker precedence.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/commandguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 35: Bind read fields to cardinality
+
+**ID:** task-35
+
+**Dependencies:** task-17
+
+**Parallel group:** N
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/secretsguard/secretsguard.go`
+- Modify: `hooks/go/internal/secretsguard/mcp_test.go`
+- Test: `hooks/go/internal/secretsguard/mcp_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Derive field and cardinality from one closed read shape. Reject mismatched constructions and unknown shapes.
+      Preserve valid path and paths requests, rejection across argument layers and redacted messages.
+- [ ] `go test -C hooks/go -count=1 ./internal/secretsguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Bind read fields to cardinality</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/secretsguard/mcp_test.go`, reproduce the inventory finding. Pair the singular path field
+with list cardinality. typedMCPReadPaths accepts a list under that field.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/secretsguard/secretsguard.go:134`,
+`hooks/go/internal/secretsguard/secretsguard.go:323`,
+`hooks/go/internal/secretsguard/secretsguard.go:535`.
+Derive field and cardinality from one closed read shape. Reject mismatched constructions and unknown
+shapes. Preserve valid path and paths requests, rejection across argument layers and redacted messages.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 36: Separate deployment operations from executables
+
+**ID:** task-36
+
+**Dependencies:** task-15
+
+**Parallel group:** N
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/releaseguard/releaseguard.go`
+- Modify: `hooks/go/internal/releaseguard/azure.go`
+- Modify: `hooks/go/internal/releaseguard/orchestrators.go`
+- Modify: `hooks/go/internal/releaseguard/releaseguard_test.go`
+- Test: `hooks/go/internal/releaseguard/releaseguard_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Separate operation identity from command text at all matcher returns. Reject swapped strings and unknown
+      operations before classification. Preserve accepted spellings, destructive precedence, first operation in the
+      audit, opaque handling and independent aggregate droppable state. Use synthetic inputs only.
+- [ ] `go test -C hooks/go -count=1 ./internal/releaseguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Separate deployment operations from executables</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/releaseguard/releaseguard_test.go`, reproduce the inventory finding. Swap the executable
+and delete operation in deployShape. Classification loses the destructive operation.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/releaseguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/releaseguard/releaseguard.go:34`,
+`hooks/go/internal/releaseguard/releaseguard.go:242`,
+`hooks/go/internal/releaseguard/azure.go:57`,
+`hooks/go/internal/releaseguard/orchestrators.go:66`.
+Separate operation identity from command text at all matcher returns. Reject swapped strings and
+unknown operations before classification. Preserve accepted spellings, destructive precedence, first operation
+in the audit, opaque handling and independent aggregate droppable state. Use synthetic inputs only.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/releaseguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 37: Bind draft predicates to command gates
+
+**ID:** task-37
+
+**Dependencies:** task-32, task-33, task-34, task-35, task-36
+
+**Parallel group:** O
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/commandguard/mcp.go`
+- Modify: `hooks/go/internal/commandguard/mcp_test.go`
+- Test: `hooks/go/internal/commandguard/mcp_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Remove contradictory combinations. Preserve the three unconditional and three draft-sensitive rules, validation
+      of every argument layer, strict draft transitions and the selected rule policy. Reject malformed internal gates
+      without a panic or an unintended pass.
+- [ ] `go test -C hooks/go -count=1 ./internal/commandguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Bind draft predicates to command gates</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/commandguard/mcp_test.go`, reproduce the inventory finding. Construct checksDraft true
+without a predicate and false with draftMustBeTrue. Both combinations compile.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/commandguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/commandguard/mcp.go:166`,
+`hooks/go/internal/commandguard/mcp.go:320`.
+Remove contradictory combinations. Preserve the three unconditional and three draft-sensitive rules, validation
+of every argument layer, strict draft transitions and the selected rule policy. Reject malformed internal gates
+without a panic or an unintended pass.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/commandguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 38: Separate search roles from option bytes
+
+**ID:** task-38
+
+**Dependencies:** task-32, task-33, task-34, task-35, task-36
+
+**Parallel group:** O
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/secretsguard/search_args.go`
+- Modify: `hooks/go/internal/secretsguard/search_args_test.go`
+- Test: `hooks/go/internal/secretsguard/search_args_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Separate decoded roles from input bytes through short and long lookup and consumption. Reject the mixed
+      assignment. Preserve boolean, pattern, file, filter and value roles, conservative unknown handling,
+      cancellation and operand exemptions.
+- [ ] `go test -C hooks/go -count=1 ./internal/secretsguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Separate search roles from option bytes</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/secretsguard/search_args_test.go`, reproduce the inventory finding. Decode the rg short
+option g as filter role p. Passing that role back as a raw option compiles and produces unknown.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/secretsguard/search_args.go:255`,
+`hooks/go/internal/secretsguard/search_args.go:283`,
+`hooks/go/internal/secretsguard/search_args.go:120`,
+`hooks/go/internal/secretsguard/search_args.go:136`.
+Separate decoded roles from input bytes through short and long lookup and consumption. Reject the
+mixed assignment. Preserve boolean, pattern, file, filter and value roles, conservative unknown handling,
+cancellation and operand exemptions.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 39: Constrain write scan states
+
+**ID:** task-39
+
+**Dependencies:** task-32, task-33, task-34, task-35, task-36
+
+**Parallel group:** O
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — internal decision and boundary compatibility
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/secretsguard/secretsguard.go`
+- Modify: `hooks/go/internal/secretsguard/overrides_edge_test.go`
+- Modify: `hooks/go/internal/secretsguard/secretsguard_test.go`
+- Test: `hooks/go/internal/secretsguard/overrides_edge_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Represent no match, advice and blocking as exclusive states. Keep a legitimate zero miss, reject unknown states
+      and prevent inconsistent construction. Preserve direct and shell decisions, mode handling, detector severity
+      rejection and redaction.
+- [ ] `go test -C hooks/go -count=1 ./internal/secretsguard` exits 0 with an ok package result and retained controls.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Constrain write scan states</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/secretsguard/overrides_edge_test.go`, reproduce the inventory finding. Construct a
+blocking writeScan with no finding. The current flags accept it and the caller treats it as a miss.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require a nonzero exit from that control with the valid case passing.
+
+**Step 3: Implement the contract**
+
+Apply SC5 and the S4 controls. Follow the owner and callers at
+`hooks/go/internal/secretsguard/secretsguard.go:101`,
+`hooks/go/internal/secretsguard/secretsguard.go:264`,
+`hooks/go/internal/secretsguard/secretsguard.go:314`,
+`hooks/go/internal/secretsguard/secretsguard.go:402`.
+Represent no match, advice and blocking as exclusive states. Keep a legitimate zero miss, reject
+unknown states and prevent inconsistent construction. Preserve direct and shell decisions, mode handling,
+detector severity rejection and redaction.
+
+**Step 4: Verify the restored result**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 0, ok and the retained negative and compatibility cases.
+
+</details>
+
+### Task 40: Classify joined search paths
+
+**ID:** task-40
+
+**Dependencies:** task-37, task-38, task-39
+
+**Parallel group:** P
+
+**Tier:** Deep
+
+**Role:** outcome
+
+**Packet review:** yes — file inspection and argument exemptions
+
+**Covers:** spec.md Success Criteria 5, spec.md Success Criteria 7
+
+**Target model:** gpt-6.3-astra
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `hooks/go/internal/secretsguard/search_args.go`
+- Modify: `hooks/go/internal/secretsguard/secretsguard.go`
+- Modify: `hooks/go/internal/secretsguard/search_args_test.go`
+- Test: `hooks/go/internal/secretsguard/search_args_test.go`
+
+**Acceptance Criteria:**
+
+- [ ] Joined suffixes have one role each. Reject conflicting file and data classifications, foreign option roles
+      and unknown roles. No invalid combination may exempt a read. Preserve the ordinary literal candidate, file
+      wildcard handling, conditional PowerShell data exemption, cancellation and unknown-arity behavior.
+- [ ] `go test -C hooks/go -count=1 ./internal/secretsguard` exits 0 with ok and all retained controls running.
+
+**Steps:**
+
+<details>
+<summary>Steps 1-4: Classify joined search paths</summary>
+
+**Step 1: Write the failing test**
+
+In `hooks/go/internal/secretsguard/search_args_test.go`, isolate a valid joined file and a contradictory
+`searchPath` with both file and data true. The latter currently compiles. With pattern proof present the consumer
+checks data first. Use synthetic fixtures. No current producer is known to emit that pair.
+
+**Step 2: Verify the failure**
+
+Run `go test -C hooks/go -count=1 ./internal/secretsguard`. Require exit 1 because the conflicting construction
+is accepted while the valid counterpart works. Missing fields, imports or unrelated diagnostics do not qualify.
+
+**Step 3: Implement the contract**
+
+Follow `hooks/go/internal/secretsguard/search_args.go:18`, the joined option and preprocessor constructions at
+lines 76 and 112, and `hooks/go/internal/secretsguard/secretsguard.go:924`. Use one distinct role for ordinary
+literal paths, file reads and proven data candidates. Require explicit construction for all three. Reject invalid
+and zero roles before granting exemptions. Keep the preprocessor file candidate and earlier file reads when proof
+is lost. Preserve both dialects and existing reporting.
+Pair joined wildcard fixtures for rg --ignore-file and grep --exclude-from. Require ordinary literal handling on
+POSIX and file wildcard handling on PowerShell. Use the S4 amendment controls. Exercise the real owner with
+a valid compilation fixture, a conflicting anonymous pair and a decoded option role. Check the intended type errors.
+Exercise the consuming path with and without proof and deliberately weaken role handling to demonstrate detection.
+
+**Step 4: Verify the restored result**
+
+Restore the correct implementation and rerun `go test -C hooks/go -count=1 ./internal/secretsguard`.
+Require exit 0, ok, retained negative controls and unchanged valid behavior.
+
+</details>
+
 ### Task 18: Audit remaining construction sites
 
 **ID:** task-18
 
-**Dependencies:** task-15, task-16, task-17
+**Dependencies:** task-40
 
 **Parallel group:** C
 
@@ -1373,6 +2016,20 @@ Follow `hooks/go/internal/contract/outcome.go:32` and spec.md Models and domain 
 against typed implementations and justified exceptions. Assert zero unsafe unclassified sites. If the audit finds
 another unsafe domain, stop this gate and add its exact inventory paths and mixed-type control via a scoped plan
 amendment before delivery. Do not accept an exception for a required conversion.
+
+Reconcile the eight controls from tasks 32–39 and the joined path role from task 40. Replace the data-only
+classification of `secretsguard.searchPath` in `hooks/go/domain-inventory.md` with separate text and typed role
+entries. Count both producers and reject a masked or omitted role in the inventory test. Repeat both builds and the
+full lane proof after the last production change. Replace temporary migration allowances with checks against the final
+types and construction sites, preserving the original compatibility snapshots and alias controls. Reject unresolved
+review or migration entries. Verify no new exception masks a required conversion. Run
+`go test -C hooks/go -count=1 ./internal/contract ./internal/checkrun ./internal/provider ./internal/commandguard ./internal/secretsguard ./internal/releaseguard`
+and require six ok results before the manifest builds. After both builds, use PowerShell 7 at the lane root with Git
+usr/bin after the pinned tools on Windows so cygpath resolves. Run
+`npm run test:hooks && npm run test:tools && npm run plugin:validate`. Require exit 0, all required Go packages
+including cmd/hook, positive TypeScript test counts with zero failures, successful plugin validation and no unexpected
+tracked changes. This checks S4 locally. Combined SC1–7 and hosted qualification remain separate. Hold task 19
+until the S4 checkpoint clears.
 
 Run the S4 manifest checkpoint before task-19. A stale manifest must fail the comparison on the first production delta.
 Retain the clean rebuild evidence.
@@ -2275,7 +2932,7 @@ and the retained control to reject its broken fixture.
   packages. Use current pinned actions in .github/workflows/validate.yml. Capture host interpreter versions. The
   approved spec requires the platform interpreters, not a new distribution.
 - **Non-goals:** No deployment, publication, platform expansion or unrelated policy changes.
-- **Verification stop:** Tasks 1–30 supply required checks. Task 31 supplies the comparison fixture and evidence
+- **Verification stop:** Tasks 1–30 and 32–40 supply required checks. Task 31 supplies the comparison fixture and evidence
   procedure. Require all acceptance checks, full green combined validation and actual external results below. No release
   is authorized.
 - **Optional confidence work:** none.
@@ -2287,21 +2944,7 @@ and the retained control to reject its broken fixture.
 
 Task 31 requires the task-29 control on the candidate. Run
 `node --test --test-name-pattern=SyntheticReplay .github/tools/src/scripts/ci-crashers.test.ts`. The test runs `go test
--C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124
-
-CI performs the long-running checks. Each task's focused verification is local. Do not block an agent turn waiting for a
-schedule. Use the existing manual full matrix on an authorized calibration branch for raw samples, then verify the
-frozen values at the final revision. An Ubuntu non-coverage invocation is required even though the ordinary suite
-collects coverage. Use the same fixture definitions and toolchain before and after instrumentation. No platform may
-silently inherit a local limit.
-
-Compare three successful matched pairs of Ubuntu PR fuzz jobs, including all target searches, by runner image,
-toolchain, selection and cache policy. Compare completion minus start, excluding queue time. Record failed attempts
-separately. Candidate median must be at most base median plus 30 seconds. Require an actual successful weekly run within
-45 minutes and a complete platform receipt. A simulated receipt is useful for testing the checker only. Use the
-scheduled revision's tree identity to establish equivalence to the candidate or requalify after any relevant change. A
-missing scheduled run, missing platform or absent publication authorization leaves the corresponding evidence pending.
-Report local readiness and hosted qualification separately. ./internal/flow` at its disposable repository root. Require
+-C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124$' ./internal/flow` at its disposable repository root. Require
 nonzero status and a logical-row mismatch for the mutated reader. Restore the copied source and rerun the same command
 twice. Require both named subtest passes, identical logical rows and exit 0. A missing subtest fails the Node check.
 Expect one selected passing Node test, no failures and no tracked changes. This supplements the retained artifact from
