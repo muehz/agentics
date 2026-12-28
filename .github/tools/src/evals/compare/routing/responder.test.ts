@@ -53,6 +53,14 @@ function prompt(query: string, roster = ["gate", "ops", "review"]): string {
   });
 }
 
+test("the Claude routing shim wraps the selected name only for a schema request", () => {
+  const call = invocation(prompt("ROUTE:gate"), "ok");
+  assert.deepEqual(respond({ ...call, argv: ["--json-schema", "{}"] }), {
+    text: '{"selection":"gate"}',
+  });
+  assert.deepEqual(respond(call), { text: "gate" });
+});
+
 function invocation(
   stdin: string,
   mode: string | undefined,

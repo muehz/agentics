@@ -1,5 +1,5 @@
 {
-    "version": 2,
+    "version": 3,
     "queries": [
         {
             "id": "q-01",
@@ -27,7 +27,7 @@
         },
         {
             "id": "q-05",
-            "query": "Add the missing null check for the shipping address parser; customers with a blank apartment field are crashing checkout right now. Write the failing test that reproduces the crash first, then patch the parser until it passes.",
+            "query": "Please implement the approved address parser fix test-first. I reproduced the crash locally, traced it to calling trim() on a null apartment field and reverted my unshipped patch. The branch is green again. Write a regression test expecting a null apartment to become an empty string. Run it against the saved patch in isolation and confirm it fails on trim(). Then make the smallest fix to the patch and rerun the test.",
             "should_trigger": true,
             "split": "development"
         },

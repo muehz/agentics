@@ -10,7 +10,7 @@
 
 Every pre-tool call depends on prompt, consistent parsing. A parser can give the same wrong answer on every run,
 and fixed examples cover only some combinations of shell syntax, wrappers and malformed input. The
-[validation workflow](../../../.github/workflows/validate.yml) fuzzes only FuzzParse and FuzzNormalize, leaving
+[validation workflow](../../../../.github/workflows/validate.yml) fuzzes only FuzzParse and FuzzNormalize, leaving
 FuzzScan, FuzzReadGit, FuzzCall and FuzzJSONCodecParity without active CI fuzzing. A change that multiplies the
 work on a large input can still pass functional tests.
 
@@ -67,7 +67,7 @@ available CI budget. Wall-clock latency alone cannot decide whether parsing work
         - Q5. Bound pull-request feedback time, reserve extended exploration for scheduled runs and measure costs
           before setting numerical limits.
         - Q6. Cover partial completion and recovery across Go, TypeScript and the current
-          [release workflow](../../../.github/workflows/release.md), including attestation within staging.
+          [release workflow](../../../../.github/workflows/release.md), including attestation within staging.
     4. Three questions remain downstream for spec draft. No direction decisions remain open.
     5. The user ruled out silently changing policy (Q1), relying on self-confirming checks (Q4) and placing
        extended exploration on every pull request (Q5).

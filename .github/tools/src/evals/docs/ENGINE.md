@@ -1049,6 +1049,11 @@ Fields are additive within version 1: a new optional field can appear, so a read
 and routing instructions. The engine keeps the bank identity, split and expected answer out of the prompt. Choose one
 model per provider. The engine scores the reply directly, without a grader.
 
+For Claude, each attempt passes a JSON schema that restricts the required `selection` field to the full roster or
+`NONE`. The engine checks the structured answer against the roster again. A missing or malformed object or an unknown
+name fails the attempt, even if the plain-text result contains a valid name. Other providers keep their plain-text
+selection format. Start a fresh baseline when switching Claude from plain text to structured selection.
+
 | Mode                                                       | Queries per bank | Attempts per bank per provider | Use                                 |
 | ---------------------------------------------------------- | ---------------- | ------------------------------ | ----------------------------------- |
 | `trigger --skill <name>`                                   | All 20           | 60                             | Evaluate one bank on both splits    |

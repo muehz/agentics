@@ -23,7 +23,7 @@ each skill writes, and pre-v2 migration notes.
 | `drop <task>`                                                                                            | `none`, or a pointer                                                                                                                                            |
 | `note <target>`                                                                                          | by target, in the `note` table under [Events](flow-state.md#events)                                                                                             |
 | `challenge` with status `ok` and nothing to challenge                                                    | `scan=clear`                                                                                                                                                    |
-| `review`                                                                                                 | `kind=<plan\|packet\|quality\|integration\|spec> dispatched=<ts> round=<n> blocked=<seconds>`, then optional pairs                                              |
+| `review`                                                                                                 | `kind=<plan\|packet\|quality\|integration\|spec> dispatched=<start> returned=<end> round=<n> blocked=<seconds>`, then optional pairs                            |
 | `escape`                                                                                                 | `found-by=<gate\|ci\|copilot\|person> severity=<critical\|important> review=<plan\|packet\|quality\|integration>`, then optional `word=<the finder's own word>` |
 | `enter`                                                                                                  | `mode=<mode> branch=<branch>`                                                                                                                                   |
 | `bind`                                                                                                   | `none`, or `slice=<ids>` when `flow bind --slice <ids>` writes it                                                                                               |
@@ -33,7 +33,7 @@ each skill writes, and pre-v2 migration notes.
 | `release`, `change`                                                                                      | the tag or the change-record path                                                                                                                               |
 
 The optional pairs of a `review` row are `rev=<n>`, the revision of the artifact the run reviewed;
-`by=<independent|self>`; and `commit=<sha>`, the commit the review covered. The four other pairs stay required. A
+`by=<independent|self>`; and `commit=<sha>`, the commit the review covered. The five other pairs stay required. A
 `review` row's `commit=` names what the review covered, so the
 [commit check](flow-approval-and-audit.md#the-commit-check) skips it.
 
@@ -67,11 +67,14 @@ Pass `auto` as the evidence. `flow` computes it as:
 `entry=` is written only by the helper. A typed `entry=` pair is refused with exit 2, so a row cannot record an entry
 the helper did not read.
 
-A `review` row's own `ts` is the return time, so latency is `ts` minus `dispatched`. Its `status` is `ok` when the
-reviewer cleared the unit and `failed` when it reported findings. An `escape` row has status `failed` and copies the
-`next` of the row before it, so it never changes the phase a reader selects. It may be appended after a `branch` row.
-`triage` writes `escape` rows with phase `gate` and no `bind` row. Skills append nothing after a `done` row; a row
-appended anyway reopens the flow ([Closing a flow](flow-commands.md#closing-a-flow)).
+For each review, capture UTC `<start>` immediately before dispatch and `<end>` when its result first becomes available
+(format `2026-10-30T10:00:00Z`, end may equal start). For a self-read use its start and finish. Keep both with each
+result and the seconds actually blocked, even for parallel or failed reviews. On delay or retry reuse the saved values
+without dispatching again. The helper stamps `ts` at write time. A review's `status` is `ok` when the reviewer cleared
+the unit and `failed` when it reported findings. An `escape` row has status `failed` and copies the `next` of the row
+before it, so it never changes the phase a reader selects. It may be appended after a `branch` row. `triage` writes
+`escape` rows with phase `gate` and no `bind` row. Skills append nothing after a `done` row; a row appended anyway
+reopens the flow ([Closing a flow](flow-commands.md#closing-a-flow)).
 
 ### Verify evidence
 

@@ -58,7 +58,7 @@ func TestLogAcceptsEveryEventAndStatusInTheClosedSets(t *testing.T) {
 	// These events fix their target, status or evidence, so each gets a valid
 	// row instead of the generic target, the cycled status and none.
 	shaped := map[string][3]string{
-		"review": {"task-1", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=40"},
+		"review": {"task-1", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=40"},
 		"escape": {"task-1", "failed", "found-by=copilot severity=important review=quality"},
 		"commit": {"fix", "ok", "auto:HEAD"},
 		"drop":   {"task-1", "cancelled", "none"},
@@ -134,27 +134,27 @@ type reviewEscapeCase struct {
 
 // reviewEscapeCases holds the valid and invalid forms of review and escape rows.
 var reviewEscapeCases = []reviewEscapeCase{
-	{"valid review", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=40", 0},
-	{"valid failed review", "review", "failed", "kind=plan dispatched=2026-10-30T10:00:00Z round=2 blocked=0", 0},
+	{"valid review", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=40", 0},
+	{"valid failed review", "review", "failed", "kind=plan dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=2 blocked=0", 0},
 	{"valid escape", "escape", "failed", "found-by=copilot severity=important review=quality", 0},
-	{"valid spec review", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 0},
-	{"review with the optional pairs", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z round=1 blocked=0 rev=2 by=independent commit=0123abc", 0},
+	{"valid spec review", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 0},
+	{"review with the optional pairs", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0 rev=2 by=independent commit=0123abc", 0},
 	{"escape with a word", "escape", "failed", "found-by=person severity=critical review=quality word=blocker", 0},
-	{"review optional pair in place of a required one", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z round=1 rev=2", 2},
-	{"review by another reviewer", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z round=1 blocked=0 by=author", 2},
+	{"review optional pair in place of a required one", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 rev=2", 2},
+	{"review by another reviewer", "review", "ok", "kind=spec dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0 by=author", 2},
 	{"escape word in place of a required pair", "escape", "failed", "found-by=person severity=critical word=blocker", 2},
 	{"escape review spec", "escape", "failed", "found-by=person severity=critical review=spec", 2},
-	{"review status pending", "review", "pending", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
-	{"review kind correction", "review", "ok", "kind=correction dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
-	{"review missing blocked", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1", 2},
-	{"review repeats round", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 round=2 blocked=0", 2},
-	{"review repeats a key in place of another", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 round=2", 2},
-	{"review unknown key", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=0 extra=1", 2},
-	{"review round zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=0 blocked=0", 2},
-	{"review negative blocked", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=-1", 2},
-	{"review dispatched not a ts", "review", "ok", "kind=quality dispatched=yesterday round=1 blocked=0", 2},
-	{"review dispatched without Z", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00 round=1 blocked=0", 2},
-	{"review empty pair", "review", "ok", "kind=quality  dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
+	{"review status pending", "review", "pending", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review kind correction", "review", "ok", "kind=correction dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review missing blocked", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1", 2},
+	{"review repeats round", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 round=2 blocked=0", 2},
+	{"review repeats a key in place of another", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 round=2", 2},
+	{"review unknown key", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0 extra=1", 2},
+	{"review round zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=0 blocked=0", 2},
+	{"review negative blocked", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=-1", 2},
+	{"review dispatched not a ts", "review", "ok", "kind=quality dispatched=yesterday returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review dispatched without Z", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00 returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review empty pair", "review", "ok", "kind=quality  dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
 	{"review evidence none", "review", "ok", "none", 2},
 	{"review evidence auto", "review", "ok", "auto", 2},
 	{"escape status ok", "escape", "ok", "found-by=ci severity=critical review=plan", 2},
@@ -162,13 +162,13 @@ var reviewEscapeCases = []reviewEscapeCase{
 	{"escape severity minor", "escape", "failed", "found-by=ci severity=minor review=plan", 2},
 	{"escape review wave", "escape", "failed", "found-by=ci severity=critical review=wave", 2},
 	{"escape empty pair", "escape", "failed", "found-by=ci  severity=critical review=plan", 2},
-	{"review keys in any order", "review", "ok", "blocked=40 round=1 dispatched=2026-10-30T10:00:00Z kind=quality", 0},
-	{"review tab between pairs", "review", "ok", "kind=quality\tdispatched=2026-10-30T10:00:00Z round=1 blocked=40", 0},
-	{"review round leading zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=01 blocked=0", 2},
-	{"review blocked double zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=00", 2},
-	{"review empty kind value", "review", "ok", "kind= dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
-	{"review uppercase key", "review", "ok", "Kind=quality dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
-	{"review value with a second equals", "review", "ok", "kind=quality=x dispatched=2026-10-30T10:00:00Z round=1 blocked=0", 2},
+	{"review keys in any order", "review", "ok", "blocked=40 round=1 dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z kind=quality", 0},
+	{"review tab between pairs", "review", "ok", "kind=quality\tdispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=40", 0},
+	{"review round leading zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=01 blocked=0", 2},
+	{"review blocked double zero", "review", "ok", "kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=00", 2},
+	{"review empty kind value", "review", "ok", "kind= dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review uppercase key", "review", "ok", "Kind=quality dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
+	{"review value with a second equals", "review", "ok", "kind=quality=x dispatched=2026-10-30T10:00:00Z returned=2026-10-30T10:00:40Z round=1 blocked=0", 2},
 }
 
 func TestLogReviewAndEscapeEvidence(t *testing.T) {
@@ -193,6 +193,53 @@ func TestLogReviewAndEscapeEvidence(t *testing.T) {
 				if got := lastRow(t, dir)[7]; got != want {
 					t.Fatalf("%s: evidence stored %q, want %q", c.name, got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestReviewIntervalsLog(t *testing.T) {
+	t.Parallel()
+	const (
+		base  = "kind=quality round=1 blocked=3 "
+		start = "dispatched=2026-10-14T10:00:00Z"
+		end   = "returned=2026-10-14T10:00:10Z"
+	)
+	for _, tc := range []struct{ status, endpoints string }{
+		{"ok", start + " returned=2026-10-14T10:00:00Z"},
+		{"failed", end + " " + start},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			dir := t.TempDir()
+			now := func() time.Time { return time.Date(2026, 10, 14, 10, 0, 30, 0, time.UTC) }
+			var out bytes.Buffer
+			args := []string{"log", "execute", "review", "task-1", tc.status, "review", base + tc.endpoints, "execute go", "--folder", "f"}
+			if code := Run(args, dir, os.Getenv, now, &out, &out); code != 0 {
+				t.Fatalf("log exited %d: %s", code, out.String())
+			}
+			if got := lastRow(t, dir); got[0] != "2026-10-14T10:00:30Z" || got[7] != base+tc.endpoints {
+				t.Fatalf("log must retain write time and both endpoints: %q", got)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, endpoints, reason string }{
+		{"missing return", start, "kind dispatched returned round blocked"},
+		{"missing dispatch", end, "kind dispatched returned round blocked"},
+		{"reversed", start + " returned=2026-10-14T09:59:59Z", "returned must not precede dispatched"},
+		{"duplicate return", start + " " + end + " " + end, "key returned repeats"},
+		{"duplicate dispatch", start + " " + start + " " + end, "key dispatched repeats"},
+		{"invalid dispatch", "dispatched=2026-02-30T10:00:00Z " + end, "dispatched must be an ISO 8601 UTC ts"},
+		{"invalid return", start + " returned=2026-10-14T25:00:00Z", "returned must be an ISO 8601 UTC ts"},
+		{"missing UTC zone", start + " returned=2026-10-14T10:00:10", "returned must be an ISO 8601 UTC ts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			res := runFlow(t, dir, nil, "log", "execute", "review", "task-1", "failed", "review", base+tc.endpoints, "execute go", "--folder", "f")
+			if res.code != 2 || !strings.Contains(res.stderr, tc.reason) {
+				t.Errorf("want exit 2 mentioning %q, got %d: %s", tc.reason, res.code, res.stderr)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "f", "state.tsv")); !os.IsNotExist(err) {
+				t.Fatalf("refused review must leave state absent, stat error = %v", err)
 			}
 		})
 	}
@@ -416,6 +463,93 @@ func TestLogExpectBlobMatchStoresTheStatusHash(t *testing.T) {
 		if got := cells(line)[7]; got != "text="+hash {
 			t.Fatalf("guarded evidence %q, want text=%s", got, hash)
 		}
+	}
+}
+
+func TestPartialReceipt(t *testing.T) {
+	const plan = "---\nderived-from: none\n---\n\n# Plan\n"
+	hash := sha256Hex(plan)
+	args := expectBlobArgs("plan.md", "auto", hash, contractFolder)
+	t.Run("state", func(t *testing.T) {
+		fx := emptyRepo(t)
+		writeFile(t, fx.repo, fx.folder+"/plan.md", plan)
+		if err := os.Mkdir(fx.statePath(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		res := runFlow(t, fx.repo, nil, args...)
+		mustExit(t, res, 1, "state failure")
+		if !strings.Contains(res.stderr, "cannot append") || strings.Contains(res.stderr, "partial") {
+			t.Errorf("state failure reported as a receipt failure: %q", res.stderr)
+		}
+		ledgerAre(noLedger)(t, fx)
+	})
+	t.Run("no common directory", func(t *testing.T) {
+		repo := t.TempDir()
+		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(repo))
+		writeFile(t, repo, contractFolder+"/plan.md", plan)
+		res := runFlow(t, repo, nil, args...)
+		checkPartialReceipt(t, res, "approve", "Git")
+		if rows := stateRowsIn(t, filepath.Join(repo, contractFolder, "state.tsv")); len(rows) != 1 || rows[0][7] != "text="+hash {
+			t.Fatalf("missing approval row: %v", rows)
+		}
+	})
+	t.Run("blocked ledger and guarded recovery", func(t *testing.T) {
+		files := map[string]string{"plan.md": plan}
+		fx := localState(files)(t)
+		ledger := ledgerPathOf(fx.repo)
+		if err := os.MkdirAll(ledger, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// A retry needs a distinct second so its receipt cannot cover the failed write.
+		at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+		approve := func() result {
+			var out, stderr bytes.Buffer
+			code := Run(args, fx.repo, os.Getenv, func() time.Time { return at }, &out, &stderr)
+			return result{code, out.String(), stderr.String()}
+		}
+		checkPartialReceipt(t, approve(), "approve", "plan.md")
+		rows := stateRowsIn(t, fx.statePath())
+		if len(rows) != 1 || rows[0][7] != "text="+hash {
+			t.Fatalf("missing approval row: %v", rows)
+		}
+		if err := os.Remove(ledger); err != nil {
+			t.Fatal(err)
+		}
+		ledgerAre(noLedger)(t, fx)
+		checkReadiness := func(fx *contractFixture, want string) {
+			t.Helper()
+			if got := lineWith(statusOf(t, fx.repo, fx.folder), "readiness:"); got != "readiness: plan.md "+want {
+				t.Errorf("want %s, got %q", want, got)
+			}
+		}
+		checkReadiness(fx, "blocked")
+		at = at.Add(time.Second)
+		dir := filepath.Dir(fx.statePath())
+		writeFile(t, dir, "plan.md", plan+"Edited\n")
+		refused := approve()
+		mustExit(t, refused, 2, "stale retry")
+		if !strings.Contains(refused.stderr, "does not match --expect-blob") {
+			t.Fatal(refused.stderr)
+		}
+		ledgerAre(noLedger)(t, fx)
+		writeFile(t, dir, "plan.md", plan)
+		mustExit(t, approve(), 0, "guarded retry")
+		after := stateRowsIn(t, fx.statePath())
+		if len(after) != 2 || strings.Join(rows[0], "\t") != strings.Join(after[0], "\t") {
+			t.Fatalf("retry changed history: %v", after)
+		}
+		ledgerAre(func(fx *contractFixture) []string { return []string{"approve\t" + fx.folder + "\tplan.md\t" + hash} })(t, fx)
+		checkReadiness(fx, "current")
+		copied := localState(files, strings.Join(after[1], "\t"))(t)
+		checkReadiness(copied, "blocked")
+	})
+}
+
+func checkPartialReceipt(t *testing.T, res result, kind, detail string) {
+	t.Helper()
+	if res.code == 0 || res.stdout != "" || !strings.Contains(res.stderr, "partial") ||
+		!strings.Contains(res.stderr, "receipt") || !strings.Contains(res.stderr, kind) || !strings.Contains(res.stderr, detail) {
+		t.Errorf("want partial write naming %s receipt and %s, got exit %d stdout %q stderr %q", kind, detail, res.code, res.stdout, res.stderr)
 	}
 }
 

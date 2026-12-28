@@ -67,43 +67,6 @@ func firstOperation(words []string, operations ...string) (string, int) {
 }
 
 func helpProbe(executable string, words []shellwords.Word) bool {
-	if executable == "kubectl" {
-		rest, _, _, reason := leadingCommandScanWithHelp(words, 1, kubectlGlobalSecretSpec, true)
-		spec := kubectlGlobalSecretSpec
-		if reason == "" && len(rest) > 0 {
-			switch {
-			case strings.EqualFold(rest[0].Text, "get"):
-				spec = kubectlGetSecretSpec
-			case strings.EqualFold(rest[0].Text, "config"):
-				nested, _, _, nestedReason := leadingCommandScanWithHelp(rest, 1, kubectlGlobalSecretSpec, true)
-				if nestedReason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view") {
-					spec = kubectlConfigViewSecretSpec
-				}
-			}
-		}
-		return standaloneHelpProbeScan(words, spec)
-	}
-	if executable == "helm" {
-		rest, sawHelp, allLiteral, reason := leadingCommandScanWithHelp(words, 1, helmGlobalSecretSpec, true)
-		spec := helmGlobalSecretSpec
-		if reason == "" && len(rest) > 0 {
-			switch {
-			case strings.EqualFold(rest[0].Text, "install"):
-				spec = helmInstallSecretSpec
-			case strings.EqualFold(rest[0].Text, "upgrade"):
-				spec = helmUpgradeSecretSpec
-			default:
-				// Only helm install and upgrade are secret-reading verbs. When
-				// every pre-verb token is literal and a leading standalone help
-				// flag precedes a non-install/upgrade subcommand (before `--`),
-				// helm cannot execute install or upgrade.
-				if sawHelp && allLiteral {
-					return true
-				}
-			}
-		}
-		return standaloneHelpProbeScan(words, spec)
-	}
 	// A help word after the first `--` is an operand, never a help request.
 	probe := literalTexts(words)
 	if end := slices.Index(probe, "--"); end >= 0 {
@@ -195,26 +158,13 @@ func isStandaloneHelpFlag(word argv.Word) bool {
 	return lower == "--help" || lower == "--help=true" || lower == "-h"
 }
 
-// leadingCommandScan scans words[start:] with spec and returns the slice from
-// the first literal operand onward, or a non-empty reason when an unknown
-// option, a missing value-option operand, or a non-literal leading operand
-// appears before it.
-func leadingCommandScan(words []argv.Word, start int, spec argv.Spec) ([]argv.Word, string) {
-	rest, _, _, reason := leadingCommandScanWithHelp(words, start, spec, false)
-	return rest, reason
-}
-
-// leadingCommandScanWithHelp behaves like leadingCommandScan and, when
-// allowHelp is true, skips standalone help flags so help probing can still
-// select the subcommand grammar when --help or -h precedes the verb. It also
-// reports whether a standalone help flag appeared before the verb and whether
-// every word before that verb was literal.
-func leadingCommandScanWithHelp(words []argv.Word, start int, spec argv.Spec, allowHelp bool) (rest []argv.Word, sawHelp, allLiteral bool, reason string) {
-	if start >= len(words) {
-		return nil, false, true, ""
-	}
+// leadingCommandFromScanWithHelp interprets a pre-scanned global option pass
+// over words[start:] and returns the slice from the first literal operand
+// onward. When allowHelp is true, standalone help flags are skipped so help
+// probing can select the subcommand grammar when --help or -h precedes the
+// verb.
+func leadingCommandFromScanWithHelp(words []argv.Word, start int, scan argv.Scan, allowHelp bool) (rest []argv.Word, sawHelp, allLiteral bool, reason string) {
 	allLiteral = true
-	scan := spec.Scan(words[start:])
 	for _, arg := range scan.Args {
 		if !arg.Word.Literal {
 			allLiteral = false
@@ -320,17 +270,11 @@ func optionPresentScan(words []argv.Word, names ...string) bool {
 	return false
 }
 
-// standaloneHelpProbeScan reports whether a standalone help flag appears before
-// the first `--` after the executable, with no unknown options or missing
-// option values anywhere before `--`. Shared kubectl and helm specs omit
-// --help and -h so unconsumed help flags arrive as RoleUnknown while consumed
-// values arrive as RoleValue.
-func standaloneHelpProbeScan(words []argv.Word, spec argv.Spec) bool {
-	words = wordsBeforeDoubleDash(words)
-	if len(words) < 2 {
-		return false
-	}
-	scan := spec.Scan(words[1:])
+// standaloneHelpProbeFromScan reports whether a standalone help flag appears in
+// a pre-`--` scan, with no unknown options or missing option values. Shared
+// kubectl and helm specs omit --help and -h so unconsumed help flags arrive as
+// RoleUnknown while consumed values arrive as RoleValue.
+func standaloneHelpProbeFromScan(scan argv.Scan) bool {
 	found := false
 	for _, arg := range scan.Args {
 		switch arg.Role {
@@ -367,16 +311,14 @@ func booleanFlagScan(words []argv.Word, positive, negative string) flagState {
 		}
 		grammar = argv.NewSpec(rows...).With(argv.FoldNames, argv.ReadNonLiteral)
 	}
-	return booleanFlagWithValuesScan(words, positive, negative, grammar)
+	return booleanFlagFromScan(grammar.Scan(wordsBeforeDoubleDash(words)), positive, negative)
 }
 
-// booleanFlagWithValuesScan reads positive before the first `--` under
-// grammar, which must hold a row for it. An unreadable value reads unknown,
-// and true beside false reads conflict; the caller treats both as true. Only a
-// bare negative reads false: a negative with a value is not a spelling the
-// rule knows, and it is ignored, as it always was.
-func booleanFlagWithValuesScan(words []argv.Word, positive, negative string, grammar argv.Spec) flagState {
-	scan := grammar.Scan(wordsBeforeDoubleDash(words))
+// booleanFlagFromScan reads positive from a pre-`--` scan whose grammar holds a
+// row for it. An unreadable value reads unknown, and true beside false reads
+// conflict; the caller treats both as true. Only a bare negative reads false: a
+// negative with a value is not a spelling the rule knows, and it is ignored.
+func booleanFlagFromScan(scan argv.Scan, positive, negative string) flagState {
 	state := flagStateOf(scan.Flag(positive, ""))
 	if negative == "" || state == flagUnknown || state == flagConflict {
 		return state
@@ -391,15 +333,6 @@ func booleanFlagWithValuesScan(words []argv.Word, positive, negative string, gra
 		state = flagFalse
 	}
 	return state
-}
-
-// helmDryRunScan reads helm's --dry-run before the first `--` under spec.
-// Helm uses spf13/pflag NoOptDefVal, so only attached --dry-run=<mode> sets a
-// value: a bare --dry-run at end of line reads true, one followed by another
-// word reads unknown (requiring --hide-secret=true), and only --dry-run=false
-// reads false.
-func helmDryRunScan(words []argv.Word, spec argv.Spec) flagState {
-	return flagStateOf(spec.Scan(wordsBeforeDoubleDash(words)).Flag("--dry-run", ""))
 }
 
 // outputModeScan reads kubectl's output mode before the first `--`. A
@@ -462,25 +395,15 @@ func classifyKubernetesRawTarget(target string) kubernetesRawKind {
 	return kubernetesRawUnknown
 }
 
-// kubernetesRawReadScan classifies every --raw endpoint after the executable.
-// Words before the first `--` are scanned with preEndSpec so option values
-// (such as --context --raw) and config view's boolean --raw flag are not
-// misread as API paths; words after the first `--` use noOptionGrammar because
-// kubectl still reads --raw there.
-func kubernetesRawReadScan(words []argv.Word, preEndSpec argv.Spec) kubernetesRawKind {
+// kubernetesRawReadFromScan classifies every --raw endpoint after the
+// executable using preScan (for words before the first `--` under preEndSpec)
+// and postEnd (words after the first `--`, scanned with noOptionGrammar because
+// kubectl still reads --raw there).
+func kubernetesRawReadFromScan(preScan argv.Scan, postEnd []argv.Word, preEndSpec argv.Spec) kubernetesRawKind {
 	result := kubernetesRawAbsent
-	if len(words) < 2 {
-		return result
-	}
-	rest := words[1:]
-	preEnd := wordsBeforeDoubleDash(rest)
-	var postEnd []argv.Word
-	if len(preEnd) < len(rest) {
-		postEnd = rest[len(preEnd)+1:]
-	}
 	arity, ok := preEndSpec.OptionArity("--raw")
 	rawTakesValue := ok && arity == argv.ArityValue
-	preArgs := preEndSpec.Scan(preEnd).Args
+	preArgs := preScan.Args
 	for i := 0; i < len(preArgs); i++ {
 		arg := preArgs[i]
 		var target string
@@ -526,6 +449,9 @@ func kubernetesRawReadScan(words []argv.Word, preEndSpec argv.Spec) kubernetesRa
 			result = kubernetesRawUnknown
 		}
 	}
+	if len(postEnd) == 0 {
+		return result
+	}
 	postArgs := noOptionGrammar.Scan(postEnd).Args
 	for i := 0; i < len(postArgs); i++ {
 		text := strings.ToLower(postArgs[i].Word.Text)
@@ -559,14 +485,10 @@ func kubernetesRawReadScan(words []argv.Word, preEndSpec argv.Spec) kubernetesRa
 	return result
 }
 
-// kubernetesGetIndexScan returns the index in words of a leading get verb.
-// An unknown option, or a value option with no value, before the first
-// operand makes the verb ambiguous: the index is -1 and ambiguous is true.
-func kubernetesGetIndexScan(words []argv.Word) (index int, ambiguous bool) {
-	if len(words) < 2 {
-		return -1, false
-	}
-	for _, arg := range scanPastEnds(kubectlGlobalSecretSpec, words[1:]) {
+// kubernetesGetIndexFromArgs returns the index in invocation.Words of a leading
+// get verb from pre-scanned kubectlGlobalSecretSpec args (past any `--`).
+func kubernetesGetIndexFromArgs(args []argv.Arg) (index int, ambiguous bool) {
+	for _, arg := range args {
 		switch arg.Role {
 		case argv.RoleEnd, argv.RoleValue:
 			continue
@@ -660,13 +582,59 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		return "", false
 	}
 	words := literalTexts(invocation.Words)
-	if invocation.Complete && helpProbe(executable, invocation.Words) {
+	if executable != "kubectl" && executable != "helm" && invocation.Complete && helpProbe(executable, invocation.Words) {
 		return "", false
 	}
 
 	switch executable {
 	case "helm":
-		rest, reason := leadingCommandScan(invocation.Words, 1, helmGlobalSecretSpec)
+		restWords := invocation.Words[1:]
+		if len(restWords) == 0 {
+			return "", false
+		}
+		preEnd := wordsBeforeDoubleDash(restWords)
+		globalScan := helmGlobalSecretSpec.Scan(restWords)
+		// Track any subcommand pre-`--` scan performed for help probing so the
+		// dry-run and hide-secret checks reuse it without scanning twice.
+		var cachedOp string
+		var cachedPreScan argv.Scan
+		if invocation.Complete {
+			helpRest, sawHelp, allLiteral, helpReason := leadingCommandFromScanWithHelp(invocation.Words, 1, globalScan, true)
+			spec := helmGlobalSecretSpec
+			op := ""
+			if helpReason == "" && len(helpRest) > 0 {
+				switch strings.ToLower(helpRest[0].Text) {
+				case "install":
+					op = "install"
+					spec = helmInstallSecretSpec
+				case "upgrade":
+					op = "upgrade"
+					spec = helmUpgradeSecretSpec
+				default:
+					// Only helm install and upgrade are secret-reading verbs. When
+					// every pre-verb token is literal and a leading standalone help
+					// flag precedes a non-install/upgrade subcommand (before `--`),
+					// helm cannot execute install or upgrade.
+					if sawHelp && allLiteral {
+						return "", false
+					}
+				}
+			}
+			var helpScan argv.Scan
+			if op == "" && len(preEnd) == len(restWords) {
+				helpScan = globalScan
+			} else if len(preEnd) > 0 {
+				helpScan = spec.Scan(preEnd)
+				if op != "" {
+					cachedOp = op
+					cachedPreScan = helpScan
+				}
+			}
+			if standaloneHelpProbeFromScan(helpScan) {
+				return "", false
+			}
+		}
+		rest, _, _, reason := leadingCommandFromScanWithHelp(invocation.Words, 1, globalScan, false)
 		if reason == "" {
 			if len(rest) == 0 {
 				return "", false
@@ -683,14 +651,17 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 			default:
 				return "", false
 			}
-			dryRun := helmDryRunScan(invocation.Words[1:], spec)
+			subScan := cachedPreScan
+			if cachedOp != operation {
+				subScan = spec.Scan(preEnd)
+			}
+			dryRun := flagStateOf(subScan.Flag("--dry-run", ""))
 			if dryRun == flagTrue || dryRun == flagUnknown || dryRun == flagConflict {
-				hideSecret := booleanFlagWithValuesScan(invocation.Words[1:], "--hide-secret", "", spec)
+				hideSecret := booleanFlagFromScan(subScan, "--hide-secret", "")
 				safeHide := invocation.Complete && hideSecret == flagTrue
 				if safeHide {
-					scan := spec.Scan(wordsBeforeDoubleDash(invocation.Words[1:]))
-					for _, arg := range scan.Args {
-						if arg.Role == argv.RoleUnknown || scan.MissingValue(arg) {
+					for _, arg := range subScan.Args {
+						if arg.Role == argv.RoleUnknown || subScan.MissingValue(arg) {
 							safeHide = false
 							break
 						}
@@ -707,8 +678,12 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 				operation = "upgrade"
 				spec = helmUpgradeSecretSpec
 			}
-			dryRun := helmDryRunScan(invocation.Words[1:], spec)
-			dryRunPresent := optionPresentScan(invocation.Words[1:], "--dry-run")
+			subScan := cachedPreScan
+			if cachedOp != operation {
+				subScan = spec.Scan(preEnd)
+			}
+			dryRun := flagStateOf(subScan.Flag("--dry-run", ""))
+			dryRunPresent := optionPresentScan(restWords, "--dry-run")
 			if dryRun == flagTrue || dryRun == flagUnknown || dryRun == flagConflict || (dryRunPresent && dryRun != flagFalse) {
 				return fmt.Sprintf("helm %s dry-run can print Kubernetes Secret data; add --hide-secret=true", operation), true
 			}
@@ -730,25 +705,97 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		}
 
 	case "kubectl":
+		restWords := invocation.Words[1:]
+		if len(restWords) == 0 {
+			return "", false
+		}
+		preEnd := wordsBeforeDoubleDash(restWords)
+		var postEnd []argv.Word
+		if len(preEnd) < len(restWords) {
+			postEnd = restWords[len(preEnd)+1:]
+		}
+		globalScan := kubectlGlobalSecretSpec.Scan(restWords)
+		const (
+			kSpecNone = iota
+			kSpecGlobal
+			kSpecGet
+			kSpecConfigView
+		)
+		cachedKind := kSpecNone
+		var cachedPreScan argv.Scan
+		if invocation.Complete {
+			helpRest, _, _, helpReason := leadingCommandFromScanWithHelp(invocation.Words, 1, globalScan, true)
+			kind := kSpecGlobal
+			spec := kubectlGlobalSecretSpec
+			if helpReason == "" && len(helpRest) > 0 {
+				switch {
+				case strings.EqualFold(helpRest[0].Text, "get"):
+					kind = kSpecGet
+					spec = kubectlGetSecretSpec
+				case strings.EqualFold(helpRest[0].Text, "config"):
+					nestedScan := kubectlGlobalSecretSpec.Scan(helpRest[1:])
+					nested, _, _, nestedReason := leadingCommandFromScanWithHelp(helpRest, 1, nestedScan, true)
+					if nestedReason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view") {
+						kind = kSpecConfigView
+						spec = kubectlConfigViewSecretSpec
+					}
+				}
+			}
+			var helpScan argv.Scan
+			if kind == kSpecGlobal && len(preEnd) == len(restWords) {
+				helpScan = globalScan
+				cachedKind = kSpecGlobal
+				cachedPreScan = globalScan
+			} else if len(preEnd) > 0 {
+				helpScan = spec.Scan(preEnd)
+				cachedKind = kind
+				cachedPreScan = helpScan
+			}
+			if standaloneHelpProbeFromScan(helpScan) {
+				return "", false
+			}
+		}
 		configIndex := sequenceIndex(words, "config", "view")
 		if configIndex >= 0 {
 			if !invocation.Complete {
 				return "kubectl config view has dynamically appended arguments; omit dynamic execution and use the redacted form", true
 			}
-			raw := booleanFlagWithValuesScan(invocation.Words[1:], "--raw", "", kubectlConfigViewSecretSpec)
+			if cachedKind != kSpecConfigView {
+				cachedPreScan = kubectlConfigViewSecretSpec.Scan(preEnd)
+				cachedKind = kSpecConfigView
+			}
+			raw := booleanFlagFromScan(cachedPreScan, "--raw", "")
 			if raw == flagTrue || raw == flagUnknown || raw == flagConflict {
 				return "kubectl config view --raw prints credential material; omit --raw for redacted output", true
 			}
 		}
-		getIndex, getAmbiguous := kubernetesGetIndexScan(invocation.Words)
+		var getIndex int
+		var getAmbiguous bool
+		if len(preEnd) == len(restWords) {
+			getIndex, getAmbiguous = kubernetesGetIndexFromArgs(globalScan.Args)
+		} else {
+			getIndex, getAmbiguous = kubernetesGetIndexFromArgs(scanPastEnds(kubectlGlobalSecretSpec, restWords))
+		}
+		wantKind := kSpecGlobal
 		preEndSpec := kubectlGlobalSecretSpec
 		switch {
 		case configIndex >= 0:
+			wantKind = kSpecConfigView
 			preEndSpec = kubectlConfigViewSecretSpec
 		case getIndex >= 0:
+			wantKind = kSpecGet
 			preEndSpec = kubectlGetSecretSpec
 		}
-		switch kubernetesRawReadScan(invocation.Words, preEndSpec) {
+		var preScan argv.Scan
+		switch {
+		case cachedKind == wantKind:
+			preScan = cachedPreScan
+		case wantKind == kSpecGlobal && len(preEnd) == len(restWords):
+			preScan = globalScan
+		default:
+			preScan = preEndSpec.Scan(preEnd)
+		}
+		switch kubernetesRawReadFromScan(preScan, postEnd, preEndSpec) {
 		case kubernetesRawSecret:
 			return "kubectl raw Secret API reads print credential material; use a metadata endpoint or -o name", true
 		case kubernetesRawUnknown:

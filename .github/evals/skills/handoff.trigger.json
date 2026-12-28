@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "handoff-01",
+            "query": "I'm switching to a fresh chat for the invoice import. Leave the next agent a file with the mapping decisions we made, the sample that still breaks, and where to start debugging.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-02",
+            "query": "I lost the chat where we worked on the parser and never saved a checkpoint. Can you piece together what we finished from the branch, the issue and the test logs?",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-03",
+            "query": "Before we hand this branch over to the release team, check the diff against the acceptance criteria and tell me whether the evidence is strong enough to ship.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-04",
+            "query": "We're about to hit the context limit. Save a short checkpoint on disk with the current hypothesis about the timeout and the next experiment so we can pick up after compaction.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-05",
+            "query": "Please refresh the resume file you made earlier in this session. The first build failed and the retry went green. Keep both results and point me to the same file.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-06",
+            "query": "Turn today's decisions about retry limits and backoff into a feature spec the next engineer can implement. Include acceptance criteria for exhausted retries.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-07",
+            "query": "I'm done for today. Write up the database move for tomorrow's agent in notes/db-switch.md. Separate what we checked locally from the staging result I told you about.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-08",
+            "query": "Resume the approved rollout plan at step 4. The last session left a handoff in notes/rollout.md. Read it, wire up the feature flag and run the targeted tests.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-09",
+            "query": "Save the migration work before we break for lunch. Stage just the schema and its regression test and make a checkpoint commit on this branch.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-10",
+            "query": "Can you leave a local handover for the agent covering the rest of this migration? Include the reason we ruled out a table rewrite and link to the draft SQL. Keep it out of the commit.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-11",
+            "query": "Use what we learned this session to write a permanent troubleshooting page for support engineers. Include the signs of a stuck worker and how to verify recovery.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "handoff-12",
+            "query": "For the rest of this session, keep a brief restart note up to date after each completed task so a fresh agent knows which batch is in progress and what to do next.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "handoff-13",
+            "query": "The branch is ready to hand off for review. Finish the remaining commits, open a draft PR and put the change record and verification results in the description.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-14",
+            "query": "I'm moving this investigation to a different coding tool. Put everything its agent needs to continue in one Markdown file, including the reproduction steps and the traces we still need.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-15",
+            "query": "Save a tiny resume capsule now while the slow suite is running. Make clear which shard we're waiting on and which command to run next if it fails.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-16",
+            "query": "We took over this project without any transition notes. Look through the old commits and design records to recover why the sync job stopped deleting missing entries.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-17",
+            "query": "The handoff already exists at docs/handoffs/export.md. Commit that file alone on the current branch and leave the implementation edits untouched.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-18",
+            "query": "We only got as far as agreeing on the CSV delimiter. Leave a short file for the next session with that decision and the open question about quoted newlines.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-19",
+            "query": "The previous agent left a summary of the cache changes. Check its claims against the implementation and tests and give me a go or no-go before I take over.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "handoff-20",
+            "query": "Before I close this chat, write a handoff for the next agent focused on the blocked release. Include the pending approval and the exact build error from this session with sensitive values removed.",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}

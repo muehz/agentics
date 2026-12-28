@@ -160,6 +160,8 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
   a client name by switch. Unknown tries all dialects. Secret CLI flag and Kubernetes states separate absent, unknown
   and classified results. Placeholder policy distinguishes no exemption from a whole-value exemption. These
   discriminators have no wire field.
+- The command guard's heredoc cache stores the input pair, scan results and counts for one parse. `canStrip` records
+  whether the scan proved complete boundaries. Its zero value leaves the input intact. No cache field reaches the wire.
 - Booleans record predicates, observations or orthogonal switches. For example, both true and false can have been seen
   while reading flags. Marker-only and advisory describe different detector properties. Imported dialect, refusal,
   reason and settings types keep their owners' contracts. Scanner row indices, byte tags and masks address prefilter
@@ -268,7 +270,9 @@ flag commandguard.booleanFlagState trueSeen falseSeen invalidSeen
 data commandguard.ghParsedSubcommand command args globalHelp globalNonLiteral unreadable ok
 data commandguard.invMeta exe edit gitSlot
 typed commandguard.invMeta flags
-data commandguard.runCache invocations metaBuf meta gitReads unionFlags hasOutRedir hasGitEnv
+data commandguard.runCache invocations metaBuf meta gitReads unionFlags hasOutRedir hasGitEnv heredoc
+data commandguard.heredocStripCache text command segments scan extentsByLine intros eligible
+flag commandguard.heredocStripCache canStrip
 data commandguard.lazyGitPager call loaded value
 data commandguard.deleteVerbScan next seen
 typed commandguard.gitHookIssue kind

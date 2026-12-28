@@ -91,16 +91,20 @@ export default function respond(invocation: Invocation): ResponderResult {
   if (mode === "fail-all") return { exit: 1, stderr: failure };
   const prompt = readPrompt(invocation.stdin);
   const marker = markerOf(prompt.query);
+  const answer = (selection: string) =>
+    invocation.lane === "claude" && invocation.argv.includes("--json-schema")
+      ? JSON.stringify({ selection })
+      : selection;
   switch (marker) {
     case "HANG":
       return { delayMs: hangMs };
     case "DESCENDANT":
-      return { text: "NONE", descendant: true };
+      return { text: answer("NONE"), descendant: true };
     case "BAD":
-      return { text: "two words" };
+      return { text: answer("two words") };
     case "FAIL":
       return { exit: 1, stderr: failure };
     default:
-      return { text: marker };
+      return { text: answer(marker) };
   }
 }
