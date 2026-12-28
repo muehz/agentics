@@ -223,6 +223,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 9, task-9 files** — `ed49f890` also changes `.github/tools/src/evals/provider/session.ts` and `.github/tools/src/evals/provider/session.test.ts` to check start and result identities reported by providers.
 
+- **2026-12-27, execute wave 9, task-9 files** — `d15ef596` also changes `.github/tools/src/evals/provider/session.ts`, `.github/tools/src/evals/provider/session.test.ts`, `.github/tools/src/evals/provider/json-stream.ts` and `.github/tools/src/evals/provider/response-core.ts` so session checks and answer decoding interpret provider fields and result envelopes consistently.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
