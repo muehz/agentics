@@ -456,6 +456,8 @@ function decisionRow(criterion: string, value: string) {
 interface IssueRow {
   fields: typeof testCheck & { supersedes?: string };
   observation: Record<string, unknown>;
+  dependsOn?: string[];
+  expectedOutcome?: string;
   unpinned?: boolean;
   unreviewed?: boolean;
   resolution?: Record<string, unknown>;
@@ -475,12 +477,22 @@ function issueFixture(t: TestContext) {
     });
     const corrections: { original: string; replacement: string }[] = [];
     const inventory = rows.map(
-      ({ fields, observation, unpinned, unreviewed, resolution }) => {
+      ({
+        fields,
+        observation,
+        unpinned,
+        unreviewed,
+        resolution,
+        dependsOn,
+        expectedOutcome,
+      }) => {
         const { supersedes, ...publication } = fields;
         if (supersedes)
           corrections.push({ original: supersedes, replacement: fields.ref });
         return {
           ...fields,
+          outcome: expectedOutcome ?? fields.outcome,
+          dependsOn,
           resolution,
           publication: unreviewed ? undefined : publication,
           retainedDigest: unpinned
@@ -873,6 +885,129 @@ test("a later execute bank decision still needs fresh approval and a separate PR
       ]);
       issueStatus((await audit())!.text, criterion, "missing");
     }
+  }
+});
+
+test("one PR cannot implement bank and skill decisions across criteria in either order", async (t) => {
+  const { submit, audit } = issueFixture(t);
+  const id = "#185/EX-R9b";
+  const other = "#185/RV-E21";
+  const separate = "#185/separate-pull-requests";
+  const bank = decisionRow(id, "bank");
+  const rows = [
+    bank,
+    decisionRow(id, "skill"),
+    decisionRow(other, "skill"),
+    resolvedBank(id, 8000000001, 8000000002, 186, bank),
+    regressionRow(separate),
+  ];
+  for (const inventory of [rows, rows.toReversed()]) {
+    submit(inventory);
+    const result = await audit();
+    assert.ok(result);
+    assert.deepEqual(
+      result.coverage.map((row) => row.disposition),
+      ["missing", "missing", "missing"],
+    );
+    for (const criterion of [id, other, separate])
+      issueStatus(result.text, criterion, "missing");
+  }
+});
+
+test("known PR roles survive omitted rows and allow same-role sharing across issues", async (t) => {
+  const { submit, audit } = issueFixture(t);
+  const id = "#203/TR-A1d";
+  const other = "#203/HC-A4b";
+  const separate = "#203/separate-pull-requests";
+  const sibling = decisionRow(other, "skill");
+  const unrelated = "#185/DC-H2b";
+  for (const [bankPR, skillPR, status] of [
+    [180, 181, "missing"],
+    [187, 199, "missing"],
+    [777, 777, "missing"],
+    [181, 180, "verified"],
+    [197, 187, "verified"],
+  ] as const) {
+    submit([
+      resolvedBank(id, 101, 102, bankPR),
+      {
+        ...sibling,
+        resolution: { ...sibling.resolution, pullRequest: skillPR },
+        observation: {
+          ...sibling.observation,
+          support: { ...sibling.observation.support, pullRequest: skillPR },
+        },
+      },
+      regressionRow(separate),
+      decisionRow(unrelated, "bank"),
+    ]);
+    const result = await audit();
+    assert.ok(result);
+    for (const criterion of [id, other, separate])
+      issueStatus(result.text, criterion, status);
+    issueStatus(result.text, unrelated, "verified");
+  }
+});
+
+test("historical PR conflicts block affected issues and dependents before publication", async (t) => {
+  const { submit, audit } = issueFixture(t);
+  const bank = "#185/EX-A5b";
+  const skill = "#203/TR-A1d";
+  const original = decisionRow(bank, "bank");
+  const current = decisionRow(skill, "skill");
+  const bankSeparation = regressionRow("#185/separate-pull-requests");
+  const skillSeparation = regressionRow("#203/separate-pull-requests");
+  const dependent = {
+    ...regressionRow("#185/preserved-assertions"),
+    dependsOn: [bankSeparation.fields.ref],
+  };
+  const unrelated = regressionRow("#165/separate-pull-requests");
+  for (const [pr, status] of [
+    [202, "missing"],
+    [201, "verified"],
+  ] as const) {
+    const earlier = resolvedBank(bank, 8000000001, 8000000002, pr, original);
+    const latest = resolvedBank(bank, 8000000003, 8000000004, 777, earlier);
+    const rows = [
+      original,
+      earlier,
+      latest,
+      current,
+      bankSeparation,
+      skillSeparation,
+      dependent,
+      unrelated,
+    ];
+    for (const inventory of [rows, rows.toReversed()]) {
+      submit(inventory);
+      const result = await audit();
+      assert.ok(result);
+      for (const row of rows) {
+        issueStatus(
+          result.text,
+          row.fields.criterion,
+          row === unrelated ? "verified" : status,
+        );
+      }
+    }
+    if (status === "verified") continue;
+    submit([
+      original,
+      { ...earlier, expectedOutcome: "skill" },
+      latest,
+      { ...current, expectedOutcome: "bank" },
+    ]);
+    const result = await audit();
+    assert.ok(result);
+    assert.deepEqual(
+      result.coverage.map((row) => row.disposition),
+      ["contradicted", "contradicted"],
+    );
+    for (const id of [bank, skill]) issueStatus(result.text, id, "missing");
+    assert.doesNotMatch(
+      result.text,
+      /contradicted|PRIVATE|800000000[1-4]|pullRequest|ref-TR|ref-EX/,
+    );
   }
 });
 

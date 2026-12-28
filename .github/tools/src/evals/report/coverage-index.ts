@@ -14,6 +14,7 @@ import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
 import { portablePath } from "../storage/paths.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import {
+  conflictingChangeCriteria,
   coversCriterion,
   decisionCommentBindings,
   hasCriterionProof,
@@ -1115,6 +1116,7 @@ async function coverageFor(
   inventory: unknown[],
   listed: ReadonlyMap<string, CardGrades | null>,
   order: Map<string, Conclusion>,
+  roleConflicts: ReadonlySet<string>,
 ) {
   // Resolve all observations before deciding any criterion. A later archive
   // can invalidate an earlier match, in either inventory order.
@@ -1212,6 +1214,7 @@ async function coverageFor(
       if (
         result.disposition === "verified" &&
         (!complete ||
+          roleConflicts.has(criterion) ||
           check.keys.some((key) => sources.get(key) === null) ||
           archiveConflict(row, result, listed))
       )
@@ -1248,11 +1251,12 @@ async function coverageFor(
     for (const check of rows) {
       if (!check) continue;
       // Keep the private disposition, but never publish or count an old
-      // verdict while its correction or a required recheck is unresolved.
+      // verdict while a correction, recheck or PR role is unresolved.
       const { ref, sourceRevision, check: name, disposition } = check.result;
-      const result = order.get(ref)?.blocked
-        ? { ref, sourceRevision, check: name, disposition }
-        : check.result;
+      const result =
+        order.get(ref)?.blocked || roleConflicts.has(criterion)
+          ? { ref, sourceRevision, check: name, disposition }
+          : check.result;
       evidence.push(result);
       projected.push(project(check.row, result));
     }
@@ -1349,6 +1353,7 @@ export async function auditCampaign(
       inventory,
       listed,
       order,
+      conflictingChangeCriteria(allRows ?? []),
     );
     const verified = criteria.filter(
       (row) => row.disposition === "verified",

@@ -170,12 +170,68 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function positive(value: unknown) {
+function positive(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function nonblank(value: unknown) {
   return typeof value === "string" && value.trim() !== "";
+}
+
+function maintainerResolution(
+  criterion: string,
+  resolution: unknown,
+): resolution is Record<string, unknown> {
+  return (
+    disputes.has(criterion) &&
+    object(resolution) &&
+    resolution.criterion === criterion &&
+    resolution.role === "maintainer"
+  );
+}
+
+/**
+ * A PR can cover several assertions but cannot change both banks and skills.
+ * Keep recorded roles even if their rows were omitted or superseded. A mixed
+ * PR also invalidates the separation check for each issue that cites it.
+ */
+export function conflictingChangeCriteria(inventory: readonly unknown[]) {
+  const banks = new Map<number, Set<string>>();
+  const skills = new Map<number, Set<string>>();
+  function add(criterion: string, role: unknown, pullRequest: unknown) {
+    if (!positive(pullRequest) || (role !== "bank" && role !== "skill")) return;
+    const changes = role === "bank" ? banks : skills;
+    const criteria = changes.get(pullRequest) ?? new Set<string>();
+    criteria.add(criterion);
+    changes.set(pullRequest, criteria);
+  }
+  for (const [criterion, source] of disputes) {
+    add(criterion, "bank", source?.bank);
+    add(criterion, "skill", source?.skill);
+  }
+  for (const row of inventory) {
+    if (
+      !object(row) ||
+      row.kind !== "decision" ||
+      typeof row.criterion !== "string"
+    )
+      continue;
+    const { criterion, resolution } = row;
+    if (maintainerResolution(criterion, resolution))
+      add(criterion, resolution.value, resolution.pullRequest);
+  }
+  const conflicts = new Set<string>();
+  for (const [pullRequest, bank] of banks) {
+    const skill = skills.get(pullRequest);
+    if (!skill) continue;
+    for (const criterion of [...bank, ...skill]) {
+      conflicts.add(criterion);
+      conflicts.add(
+        criterion.slice(0, criterion.indexOf("/")) + "/separate-pull-requests",
+      );
+    }
+  }
+  return conflicts;
 }
 
 /**
@@ -187,13 +243,7 @@ export function decisionCommentBindings(
   criterion: string,
   resolution: unknown,
 ) {
-  if (
-    !disputes.has(criterion) ||
-    !object(resolution) ||
-    resolution.criterion !== criterion ||
-    resolution.role !== "maintainer"
-  )
-    return [];
+  if (!maintainerResolution(criterion, resolution)) return [];
   const issue = criterion.slice(0, criterion.indexOf("/"));
   const ids = [resolution.commentId];
   if (resolution.value === "bank") ids.push(resolution.approvalCommentId);
@@ -233,9 +283,7 @@ function matchesResolution(
     );
   }
   if (
-    !object(resolution) ||
-    resolution.role !== "maintainer" ||
-    resolution.criterion !== criterion ||
+    !maintainerResolution(criterion, resolution) ||
     resolution.value !== value ||
     resolution.commentId !== commentId ||
     resolution.pullRequest !== support.pullRequest ||
