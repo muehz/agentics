@@ -287,8 +287,8 @@ test("observed usage counts two turns per chunk and a grader retry once in rever
     }));
     const second = fake((_req, i) => ({
       raw: [
-        codexResponse("second", 10, 20),
-        codexResponse("follow up", 30, 40),
+        codexResponse("second", 10, 20).replace("thread-0", "thread-2"),
+        codexResponse("follow up", 30, 40).replace("thread-0", "thread-2"),
         codexResponse(grade("S2-A"), 50, 60),
       ][i],
       durationMs: 2,

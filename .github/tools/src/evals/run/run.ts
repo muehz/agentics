@@ -927,6 +927,8 @@ async function attempt(
     // Check every declaration against the frozen scenario before slicing by
     // position. A missing case would shift later inputs onto earlier keys.
     const sessions = scenarioSessions(frozen, selection.workspaceSmoke);
+    // Keep claims across all workers, even after a conversation finishes.
+    const claimedSessionIds = new Set<string>();
     const delivery = deliveryLog(
       dirname(stdout.path),
       attemptId,
@@ -988,6 +990,7 @@ async function attempt(
       if (closeTopErrors.length) throw joinErrors(closeTopErrors);
 
       const chunked = await runChunkedScenario({
+        claimedSessionIds,
         delivery,
         parent,
         selection,
@@ -1165,6 +1168,7 @@ async function attempt(
         let subjectFailure: Error | undefined;
         try {
           subjectOutcome = await runSubjectSessions({
+            claimedSessionIds,
             delivery,
             parent,
             selection,
@@ -1640,6 +1644,7 @@ function sharedClaudeTempDenyWrites(
 }
 
 async function runSubjectSessions(params: {
+  claimedSessionIds: Set<string>;
   delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
   selection: Selection;
@@ -2056,6 +2061,13 @@ async function runSubjectSessions(params: {
             conversation,
             loaded.parsed,
           );
+          if (turnNumber === 1 && conversation.kind === "resume") {
+            if (params.claimedSessionIds.has(conversation.id))
+              throw new ProviderTransportError(
+                `${quoteDiagnostic(selection.name)} session id already owned by another conversation`,
+              );
+            params.claimedSessionIds.add(conversation.id);
+          }
           // The replay stream ends with the result document used for model reporting.
           const terminal = loaded.parsed.values.at(-1);
           if (binding.messageId && !resolvedModel && terminal)
@@ -2546,6 +2558,7 @@ function chunkTag(chunk: BankSubScenarioChunk): string {
 }
 
 async function runChunkedScenario(params: {
+  claimedSessionIds: Set<string>;
   delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
   selection: Selection;
@@ -2739,6 +2752,7 @@ async function runChunkedScenario(params: {
           (position) => chunk.subScenarios[position - 1]!.index,
         );
         const chunkSubjectOutcome = await runSubjectSessions({
+          claimedSessionIds: params.claimedSessionIds,
           delivery: params.delivery,
           parent: chunkAbort.signal,
           selection: chunkSelection,
