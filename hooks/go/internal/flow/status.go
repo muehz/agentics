@@ -310,11 +310,7 @@ func (p *program) statusDetails(top string, loc locatedFlow, t *trail, metrics b
 			if kind := metric("kind"); kind != "" {
 				reviews[kind]++
 			}
-			if dispatched := metric("dispatched"); dispatched != "" {
-				if elapsed := statusEpoch(r[0]) - statusEpoch(dispatched); elapsed > 0 {
-					latency += elapsed
-				}
-			}
+			latency += p.reviewLatency(tr, metric("dispatched"), metric("returned"))
 			if seconds := metric("blocked"); seconds != "" {
 				blockedSeconds += statusNumber(seconds)
 			}
@@ -658,8 +654,32 @@ func statusNumber(text string) float64 {
 	return 0
 }
 
-// Keep the reference's arithmetic normalization of impossible date fields.
-// Rejecting them with a calendar parser would change existing review totals.
+// Only a complete historical review can use the write time as its endpoint.
+// A malformed or repeated return is evidence of an invalid interval.
+func (p *program) reviewLatency(row trailRow, dispatched, returned string) float64 {
+	cell, r := row.cell, row.stateRow
+	legacy := !cell.has("returned")
+	if legacy {
+		returned = r[0]
+	}
+	start, validStart := reviewTime(dispatched)
+	end, validEnd := reviewTime(returned)
+	valid := validStart && validEnd && !end.Before(start) &&
+		len(cell.values("dispatched")) == 1 && len(cell.values("returned")) <= 1
+	if legacy {
+		valid = valid && validateEvidence("review", r[4], r[5], cell.text+" returned="+returned) == nil
+	}
+	if !valid {
+		fmt.Fprintf(p.stderr, "flow: row %d: invalid review interval, omitted from latency\n", row.number)
+		return 0
+	}
+	if legacy {
+		fmt.Fprintf(p.stderr, "flow: row %d: historical review latency estimated from write time\n", row.number)
+	}
+	return end.Sub(start).Seconds()
+}
+
+// Preserve the reference's arithmetic for phase metrics.
 func statusEpoch(text string) float64 {
 	part := func(start, length int) float64 {
 		if start >= len(text) {

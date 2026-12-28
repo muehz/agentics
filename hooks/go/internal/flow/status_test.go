@@ -1940,14 +1940,14 @@ func TestReviewIntervals(t *testing.T) {
 func TestStatusMetricsReportReviewsAndEscapes(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	quality := row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z round=1 blocked=100", "execute go")
+	quality := row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z returned=2026-10-14T12:10:00Z round=1 blocked=100", "execute go")
 	writeState(t, repo, folderX,
 		row("2026-10-14T10:00:00Z", "intent", "create", "intent.md", "ok", "capture", "intent.md", "spec go"),
-		row("2026-10-14T10:30:00Z", "decompose", "review", "plan", "ok", "cleared", "kind=plan dispatched=2026-10-14T10:00:00Z round=1 blocked=1800", "execute go"),
+		row("2026-10-14T10:30:00Z", "decompose", "review", "plan", "ok", "cleared", "kind=plan dispatched=2026-10-14T10:00:00Z returned=2026-10-14T10:30:00Z round=1 blocked=1800", "execute go"),
 		quality,
 		quality, // a rebase replay: counted once
-		row("2026-10-14T12:20:00Z", "execute", "review", "group-a", "ok", "cleared", "kind=quality dispatched=2026-10-14T12:15:00Z round=2 blocked=0", "execute go"),
-		row("2026-10-14T13:00:00Z", "execute", "review", "final", "ok", "cleared", "kind=integration dispatched=2026-10-14T13:05:00Z round=1 blocked=0", "execute go"),
+		row("2026-10-14T12:20:00Z", "execute", "review", "group-a", "ok", "cleared", "kind=quality dispatched=2026-10-14T12:15:00Z returned=2026-10-14T12:20:00Z round=2 blocked=0", "execute go"),
+		row("2026-10-14T13:00:00Z", "execute", "review", "final", "ok", "cleared", "kind=integration dispatched=2026-10-14T12:59:00Z returned=2026-10-14T12:59:00Z round=1 blocked=0", "execute go"),
 		row("2026-10-14T14:00:00Z", "gate", "escape", "task-2", "failed", "missed nil check", "found-by=gate severity=important review=quality", "execute go"),
 	)
 	got := statusOf(t, repo, folderX, "--metrics")
@@ -1959,7 +1959,7 @@ func TestStatusMetricsReportReviewsAndEscapes(t *testing.T) {
 	assertAfterPlanToVerdict(t, got, want)
 
 	// A spec review is counted under its own kind, and its optional pairs change no measure.
-	logOK(t, repo, folderX, "spec", "review", "spec.md", "ok", "cleared", "kind=spec dispatched=2099-01-01T00:00:00Z round=1 blocked=0 rev=2 by=independent commit=0123abc", "decompose go")
+	logOK(t, repo, folderX, "spec", "review", "spec.md", "ok", "cleared", "kind=spec dispatched=2026-10-14T12:00:00Z returned=2026-10-14T12:00:00Z round=1 blocked=0 rev=2 by=independent commit=0123abc", "decompose go")
 	assertAfterPlanToVerdict(t, statusOf(t, repo, folderX, "--metrics"), []string{
 		"reviews: plan=1 quality=2 integration=1 spec=1",
 		"review-time: latency=2700s blocked=1900s",
@@ -2059,20 +2059,29 @@ func TestStatusReviewMetricsReferenceCorners(t *testing.T) {
 	repo := newRepo(t)
 	writeState(t, repo, folderX,
 		row("2026-10-14T10:00:00Z", "intent", "create", "intent.md", "ok", "capture", "intent.md", "spec go"),
-		row("2026-10-14T10:30:00Z", "decompose", "review", "plan", "ok", "cleared", "kind=plan dispatched=2026-10-14T10:00:00Z round=1 blocked=1800", "execute go"),
-		row("2026-10-14T11:00:00Z", "execute", "review", "task-1", "ok", "cleared", "kind=packet dispatched=2026-10-14T10:50:00Z round=1 blocked=5", "execute go"),
-		row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z round=1 blocked=100", "execute go"),
-		row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z round=1 blocked=100", "execute go"),
+		row("2026-10-14T10:30:00Z", "decompose", "review", "plan", "ok", "cleared", "kind=plan dispatched=2026-10-14T10:00:00Z returned=2026-10-14T10:30:00Z round=1 blocked=1800", "execute go"),
+		row("2026-10-14T11:00:00Z", "execute", "review", "task-1", "ok", "cleared", "kind=packet dispatched=2026-10-14T10:50:00Z returned=2026-10-14T11:00:00Z round=1 blocked=5", "execute go"),
+		row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z returned=2026-10-14T12:10:00Z round=1 blocked=100", "execute go"),
+		row("2026-10-14T12:10:00Z", "execute", "review", "group-a", "failed", "findings", "kind=quality dispatched=2026-10-14T12:00:00Z returned=2026-10-14T12:10:00Z round=1 blocked=100", "execute go"),
 		row("2026-10-14T13:00:00Z", "execute", "review", "final", "ok", "cleared", "kind=integration dispatched=2026-10-14T13:05:00Z round=1 blocked=0", "execute go"),
 		row("2026-10-14T14:00:00Z", "gate", "escape", "task-2", "failed", "missed nil check", "found-by=gate severity=important review=quality", "execute go"),
 		row("2026-10-14T15:00:00Z", "execute", "review", "odd", "ok", "cleared", "kind=quality dispatched=2026-13-40T25:61:61Z round=1 blocked=7", "execute go"),
 		row("2027-01-15T10:00:00Z", "execute", "review", "early", "ok", "cleared", "kind=packet dispatched=2026-12-40T09:00:00Z round=1 blocked=3", "execute go"),
 	)
-	got := statusOf(t, repo, folderX, "--metrics")
-	assertAfterPlanToVerdict(t, got, []string{"reviews: plan=1 packet=2 quality=2 integration=1", "review-time: latency=525000s blocked=1915s", "escapes: 1"})
+	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+	mustExit(t, res, 0, "review metrics")
+	if strings.Count(res.stderr, "invalid review interval") != 3 {
+		t.Errorf("expected diagnostics for reversed and impossible timestamps: %q", res.stderr)
+	}
+	assertAfterPlanToVerdict(t, strings.Split(res.stdout, "\n"), []string{"reviews: plan=1 packet=2 quality=2 integration=1", "review-time: latency=3000s blocked=1915s", "escapes: 1"})
 	huge := "kind=quality dispatched=2026-10-14T12:00:00Z round=1 blocked=9223372036854775807"
 	writeState(t, repo, folderX, row("2026-10-14T12:10:00Z", "execute", "review", "a", "ok", "cleared", huge, "execute go"), row("2026-10-14T12:20:00Z", "execute", "review", "b", "ok", "cleared", huge, "execute go"))
-	got = statusOf(t, repo, folderX, "--metrics")
+	res = runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+	mustExit(t, res, 0, "historical review metrics")
+	if strings.Count(res.stderr, "estimated from write time") != 2 {
+		t.Errorf("expected two historical estimates: %q", res.stderr)
+	}
+	got := strings.Split(res.stdout, "\n")
 	if !slices.Contains(got, "reviews: quality=2") || !strings.HasPrefix(lineWith(got, "review-time:"), "review-time: latency=1800s blocked=") {
 		t.Fatalf("overflowing sum lost metrics: %q", got)
 	}
@@ -2160,13 +2169,13 @@ func TestStatusReviewCalendarAndNumericOutput(t *testing.T) {
 		{"seconds", "2026-10-14T10:00:59Z", "2026-10-14T10:02:00Z", "61"},
 		{"year boundary", "2019-12-31T23:59:00Z", "2020-01-01T00:01:00Z", "120"},
 		{"leap day", "2024-02-28T23:59:00Z", "2024-03-01T00:01:00Z", "86520"},
-		{"nonleap century", "2100-02-28T23:59:00Z", "2100-03-01T00:01:00Z", "120"},
+		{"nonleap year", "2025-02-28T23:59:00Z", "2025-03-01T00:01:00Z", "120"},
 		{"leap century", "2000-02-28T23:59:00Z", "2000-03-01T00:01:00Z", "86520"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := newRepo(t)
-			writeState(t, repo, folderX, row(tc.end, "execute", "review", "calendar", "ok", "review", "kind=quality dispatched="+tc.start+" round=1 blocked=0", "execute go"))
+			writeState(t, repo, folderX, row(tc.end, "execute", "review", "calendar", "ok", "review", "kind=quality dispatched="+tc.start+" returned="+tc.end+" round=1 blocked=0", "execute go"))
 			want := "review-time: latency=" + tc.want + "s blocked=0s"
 			if got := lineWith(statusOf(t, repo, folderX, "--metrics"), "review-time:"); got != want {
 				t.Fatalf("calendar=%q, want %q", got, want)
@@ -2174,7 +2183,11 @@ func TestStatusReviewCalendarAndNumericOutput(t *testing.T) {
 		})
 	}
 	repo := newRepo(t)
-	writeState(t, repo, folderX, row("2026-10-14T10:00:00Z", "execute", "review", "numbers", "ok", "review", "kind=quality dispatched=2026-10-14T10:00:00Z round=1 blocked=2147483648", "execute go"))
+	// Phase dates can extend beyond the review writer's 20xx range.
+	if got := statusInterval("2100-02-28T23:59:00Z", "2100-03-01T00:01:00Z"); got != "120s" {
+		t.Fatalf("nonleap century: %q", got)
+	}
+	writeState(t, repo, folderX, row("2026-10-14T10:00:00Z", "execute", "review", "numbers", "ok", "review", "kind=quality dispatched=2026-10-14T10:00:00Z returned=2026-10-14T10:00:00Z round=1 blocked=2147483648", "execute go"))
 	if got := lineWith(statusOf(t, repo, folderX, "--metrics"), "review-time:"); got != "review-time: latency=0s blocked=2147483648s" {
 		t.Fatalf("reference numeric rendering: %q", got)
 	}
@@ -2199,7 +2212,7 @@ func TestStatusLinuxReferenceLargeMetrics(t *testing.T) {
 			repo := newRepo(t)
 			var rows []string
 			for i, blocked := range tc.blocked {
-				rows = append(rows, row("2026-10-14T12:00:00Z", "execute", "review", "task-"+strconv.Itoa(i), "ok", "review", "kind=quality dispatched=2026-10-14T12:00:00Z round=1 blocked="+blocked, "execute go"))
+				rows = append(rows, row("2026-10-14T12:00:00Z", "execute", "review", "task-"+strconv.Itoa(i), "ok", "review", "kind=quality dispatched=2026-10-14T12:00:00Z returned=2026-10-14T12:00:00Z round=1 blocked="+blocked, "execute go"))
 			}
 			writeState(t, repo, folderX, rows...)
 			want := "review-time: latency=0s blocked=" + tc.want + "s"
@@ -2312,7 +2325,7 @@ func TestExactFlowReports(t *testing.T) {
 		res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
 		mustExit(t, res, 0, "masked review")
 		wantLines(t, linesWith(strings.Split(res.stdout, "\n"), "reviews:"), []string{"reviews: plan=1 quality=1"})
-		assertFieldNotices(t, res.stderr, map[int][]string{1: {"kind"}}, "bogus", "other", "quality", "plan")
+		assertFieldNotices(t, res.stderr, map[int][]string{1: {"kind", "interval"}, 2: {"interval"}, 3: {"interval"}}, "bogus", "other", "quality", "plan")
 	})
 }
 
@@ -2327,9 +2340,10 @@ func testExactReviewMetrics(t *testing.T) {
 		row("2026-10-14T10:05:00Z", "execute", "review", "five", "ok", "review", "kind= kind=quality dispatched= dispatched=2026-10-14T10:04:50Z dispatched=2026-10-14T10:00:00Z blocked= blocked=4 blocked=5", "execute go"))
 	res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
 	mustExit(t, res, 0, "review metrics")
-	assertAfterPlanToVerdict(t, strings.Split(res.stdout, "\n"), []string{"reviews: plan=1 quality=1", "review-time: latency=70s blocked=16s", "escapes: 0"})
+	assertAfterPlanToVerdict(t, strings.Split(res.stdout, "\n"), []string{"reviews: plan=1 quality=1", "review-time: latency=0s blocked=16s", "escapes: 0"})
 	assertFieldNotices(t, res.stderr, map[int][]string{
-		1: {"blocked"}, 2: {"kind"}, 3: {"kind", "dispatched", "blocked"}, 4: {"kind", "dispatched", "blocked"},
+		1: {"blocked", "interval"}, 2: {"kind", "interval"}, 3: {"kind", "dispatched", "blocked", "interval"},
+		4: {"kind", "dispatched", "blocked", "interval"}, 5: {"interval"},
 	}, "7junk", "packet", "spec", "2026-", "938", "917", "8bad")
 }
 
