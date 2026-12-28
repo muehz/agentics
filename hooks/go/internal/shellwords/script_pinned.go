@@ -321,16 +321,11 @@ func pinnedConstruct(inv *Invocation, resets []EnvironmentReset) construct {
 var arithmeticAssign = regexp.MustCompile(`(?:^|[^\w$])([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:\*\*|<<|>>|[-+*/%&|^])?=(?:[^=]|$)`)
 
 func arithmeticAssignments(expression string) []string {
-	return arithmeticAssignmentsWithWork(expression, nil)
-}
-
-func arithmeticAssignmentsWithWork(expression string, w *scannerWork) []string {
-	if w.indexByte(expression, '=') < 0 {
+	if strings.IndexByte(expression, '=') < 0 {
 		return nil
 	}
 	var names []string
-	for _, m := range arithmeticAssign.FindAllStringSubmatch(w.submit(expression), -1) {
-		w.visit()
+	for _, m := range arithmeticAssign.FindAllStringSubmatch(expression, -1) {
 		names = append(names, m[1])
 	}
 	return names
@@ -369,90 +364,6 @@ type textHit struct {
 	line int
 }
 
-// scannerWork belongs to one scan. Line submissions include repeated and joined
-// lines, even when they produce no new hits. Searches charge the entire input
-// submitted, but visits only cover the logical prefix through a match or EOF
-// and explicit byte probes. Opaque library calls (such as regex matches) charge
-// their input without guessing how many bytes the library inspected. Pass work
-// separately from hitCollector so returning hits does not make work escape.
-type scannerWork struct {
-	physicalLines, physicalBytes         int
-	continuationLines, continuationBytes int
-	joinedScans, joinedBytes             int
-	searches, submittedBytes             int
-	lineScans, lineBytes                 int
-	innerVisits, visitedBytes            int
-}
-
-func (w *scannerWork) submit(s string) string {
-	if w != nil {
-		w.searches++
-		w.submittedBytes += len(s)
-	}
-	return s
-}
-
-func (w *scannerWork) searchEnd(index, width, size int) int {
-	if w != nil {
-		if index >= 0 {
-			size = index + width
-		}
-		w.visitedBytes += size
-	}
-	return index
-}
-
-func (w *scannerWork) indexByte(s string, b byte) int {
-	return w.searchEnd(strings.IndexByte(w.submit(s), b), 1, len(s))
-}
-
-func (w *scannerWork) index(s, token string) int {
-	return w.searchEnd(strings.Index(w.submit(s), token), len(token), len(s))
-}
-
-func (w *scannerWork) contains(s, token string) bool {
-	return w.index(s, token) >= 0
-}
-
-func (w *scannerWork) visit() {
-	if w != nil {
-		w.innerVisits++
-	}
-}
-
-func (w *scannerWork) visitByte(b byte) byte {
-	if w != nil {
-		w.innerVisits++
-		w.visitedBytes++
-	}
-	return b
-}
-
-// lineEnd counts each newline with its preceding line. The final fragment
-// participates even when empty, but only nonempty physical lines are scanned.
-func (w *scannerWork) lineEnd(text string, continuation bool) int {
-	nl := w.indexByte(text, '\n')
-	if w != nil {
-		n := len(text)
-		if nl >= 0 {
-			n = nl + 1
-		}
-		if continuation {
-			w.continuationLines++
-			w.continuationBytes += n
-		} else {
-			w.physicalLines++
-			w.physicalBytes += n
-		}
-	}
-	return nl
-}
-
-type hitCollector struct {
-	hits []textHit
-	seen map[textHit]bool
-}
-
 // scanTextConstructs scans the scan text of scriptLines line by line. When the heredoc view and the comment tracker
 // are sure of the script it has comments and the bodies of quoted heredocs blanked, so a note that mentions a shadow
 // form and a usage example held in a quoted heredoc are not marked. When they are not, it is the script as written and
@@ -465,8 +376,9 @@ type hitCollector struct {
 // joining can glue a word onto the one a definition needs to start at. An arithmetic command or expansion and a [[ ]]
 // test may also span lines, so those spans are matched across the whole text too. A construct found more than once on
 // a line is reported once.
-func scanTextConstructs(text string) []textHit {
-	return scanTextConstructsWithWork(text, nil)
+type hitCollector struct {
+	hits []textHit
+	seen map[textHit]bool
 }
 
 func (c *hitCollector) add(line int, rule construct) {
@@ -494,12 +406,12 @@ func (c *hitCollector) add(line int, rule construct) {
 	}
 }
 
-func scanTextConstructsWithWork(text string, work *scannerWork) []textHit {
+func scanTextConstructs(text string) []textHit {
 	var c hitCollector
 	hasContinuation := false
 	lineNo := 1
 	for pos := 0; ; {
-		nl := work.lineEnd(text[pos:], false)
+		nl := strings.IndexByte(text[pos:], '\n')
 		var line string
 		if nl < 0 {
 			line = text[pos:]
@@ -507,10 +419,10 @@ func scanTextConstructsWithWork(text string, work *scannerWork) []textHit {
 			line = text[pos : pos+nl]
 		}
 		if len(line) > 0 {
-			if work.visitByte(line[len(line)-1]) == '\\' {
+			if line[len(line)-1] == '\\' {
 				hasContinuation = true
 			}
-			scanLineInto(line, lineNo, &c, work)
+			scanLineInto(line, lineNo, &c)
 		}
 		if nl < 0 {
 			break
@@ -522,25 +434,25 @@ func scanTextConstructsWithWork(text string, work *scannerWork) []textHit {
 		var joined strings.Builder
 		lineNo = 1
 		for pos := 0; ; {
-			nl := work.lineEnd(text[pos:], true)
+			nl := strings.IndexByte(text[pos:], '\n')
 			var line string
 			if nl < 0 {
 				line = text[pos:]
 			} else {
 				line = text[pos : pos+nl]
 			}
-			if len(line) > 0 && work.visitByte(line[len(line)-1]) == '\\' {
+			if len(line) > 0 && line[len(line)-1] == '\\' {
 				firstLine := lineNo
 				joined.Reset()
 				for {
-					if len(line) > 0 && work.visitByte(line[len(line)-1]) == '\\' {
+					if len(line) > 0 && line[len(line)-1] == '\\' {
 						joined.WriteString(line[:len(line)-1])
 						if nl < 0 {
 							break
 						}
 						pos += nl + 1
 						lineNo++
-						nl = work.lineEnd(text[pos:], true)
+						nl = strings.IndexByte(text[pos:], '\n')
 						if nl < 0 {
 							line = text[pos:]
 						} else {
@@ -551,11 +463,7 @@ func scanTextConstructsWithWork(text string, work *scannerWork) []textHit {
 					joined.WriteString(line)
 					break
 				}
-				if work != nil {
-					work.joinedScans++
-					work.joinedBytes += joined.Len()
-				}
-				scanLineInto(joined.String(), firstLine, &c, work)
+				scanLineInto(joined.String(), firstLine, &c)
 			}
 			if nl < 0 {
 				break
@@ -564,55 +472,52 @@ func scanTextConstructsWithWork(text string, work *scannerWork) []textHit {
 			lineNo++
 		}
 	}
-	hasArithSubCandidate := work.indexByte(text, '[') >= 0 &&
-		(work.contains(text, "$(") || work.indexByte(text, '`') >= 0 ||
-			(hasContinuation && work.indexByte(text, '$') >= 0 && work.indexByte(text, '(') >= 0))
-	if work.contains(text, "((") && work.contains(text, "))") &&
-		(work.indexByte(text, '=') >= 0 || hasArithSubCandidate) {
-		scanMultiLineSpan(text, "((", "))", true, &c, work)
+	hasArithSubCandidate := strings.IndexByte(text, '[') >= 0 &&
+		(strings.Contains(text, "$(") || strings.IndexByte(text, '`') >= 0 ||
+			(hasContinuation && strings.IndexByte(text, '$') >= 0 && strings.IndexByte(text, '(') >= 0))
+	if strings.Contains(text, "((") && strings.Contains(text, "))") &&
+		(strings.IndexByte(text, '=') >= 0 || hasArithSubCandidate) {
+		scanMultiLineSpan(text, "((", "))", true, &c)
 	}
-	if hasArithSubCandidate && work.contains(text, "[[") && work.contains(text, "]]") {
-		scanMultiLineSpan(text, "[[", "]]", false, &c, work)
+	if hasArithSubCandidate && strings.Contains(text, "[[") && strings.Contains(text, "]]") {
+		scanMultiLineSpan(text, "[[", "]]", false, &c)
 	}
 	return c.hits
 }
 
 // scanMultiLineSpan matches non-greedy (?s)<open>(.*?)<close> directly via
 // strings.Index, inspecting only spans that cross a newline.
-func scanMultiLineSpan(text, openTok, closeTok string, checkAssign bool, c *hitCollector, work *scannerWork) {
+func scanMultiLineSpan(text, openTok, closeTok string, checkAssign bool, c *hitCollector) {
 	lineNum := 1
 	countedTo := 0
 	for pos := 0; pos < len(text); {
-		work.visit()
-		rel := work.index(text[pos:], openTok)
+		rel := strings.Index(text[pos:], openTok)
 		if rel < 0 {
 			return
 		}
 		openPos := pos + rel
 		innerStart := openPos + len(openTok)
-		closeRel := work.index(text[innerStart:], closeTok)
+		closeRel := strings.Index(text[innerStart:], closeTok)
 		if closeRel < 0 {
 			return
 		}
 		innerEnd := innerStart + closeRel
 		span := text[innerStart:innerEnd]
 		pos = innerEnd + len(closeTok)
-		if work.indexByte(span, '\n') < 0 {
+		if strings.IndexByte(span, '\n') < 0 {
 			continue
 		}
-		lineNum += strings.Count(work.submit(text[countedTo:openPos]), "\n")
+		lineNum += strings.Count(text[countedTo:openPos], "\n")
 		countedTo = openPos
-		span = strings.ReplaceAll(work.submit(span), "\\\n", "")
-		span = strings.ReplaceAll(work.submit(span), "\n", " ")
+		span = strings.ReplaceAll(strings.ReplaceAll(span, "\\\n", ""), "\n", " ")
 		if checkAssign {
-			for _, name := range arithmeticAssignmentsWithWork(span, work) {
-				work.visit()
+			for _, name := range arithmeticAssignments(span) {
 				if rule := namedVariable(name); rule != constructNone {
 					c.add(lineNum, rule)
 				}
 			}
 		}
-		if subscriptSubstitution.MatchString(work.submit(span)) {
+		if subscriptSubstitution.MatchString(span) {
 			c.add(lineNum, constructArithmeticSubstitution)
 		}
 	}
@@ -643,36 +548,31 @@ func checkFuncName(raw string, lineNo int, c *hitCollector) {
 // scanFuncDefParens matches funcDefParens (`(?:^|[\s;&|(){])(functionName)\s*\(\s*\)`)
 // with exact leftmost-first non-overlapping semantics and zero allocations.
 func scanFuncDefParens(line string, lineNo int, c *hitCollector) {
-	scanFuncDefParensWithWork(line, lineNo, c, nil)
-}
-
-func scanFuncDefParensWithWork(line string, lineNo int, c *hitCollector, work *scannerWork) {
 	matchEnd := 0
 	for searchFrom := 0; searchFrom < len(line); {
-		work.visit()
-		rel := work.indexByte(line[searchFrom:], '(')
+		rel := strings.IndexByte(line[searchFrom:], '(')
 		if rel < 0 {
 			return
 		}
 		lp := searchFrom + rel
 		j := lp + 1
-		for j < len(line) && isRE2Space(work.visitByte(line[j])) {
+		for j < len(line) && isRE2Space(line[j]) {
 			j++
 		}
-		if j >= len(line) || work.visitByte(line[j]) != ')' {
+		if j >= len(line) || line[j] != ')' {
 			searchFrom = lp + 1
 			continue
 		}
 		rp := j + 1
 		nameEnd := lp
-		for nameEnd > matchEnd && isRE2Space(work.visitByte(line[nameEnd-1])) {
+		for nameEnd > matchEnd && isRE2Space(line[nameEnd-1]) {
 			nameEnd--
 		}
 		nameStart := nameEnd
-		for nameStart > matchEnd && !isFuncNameStop(work.visitByte(line[nameStart-1])) {
+		for nameStart > matchEnd && !isFuncNameStop(line[nameStart-1]) {
 			nameStart--
 		}
-		if nameStart < nameEnd && (nameStart == 0 || (nameStart > matchEnd && isFuncDefBoundary(work.visitByte(line[nameStart-1])))) {
+		if nameStart < nameEnd && (nameStart == 0 || (nameStart > matchEnd && isFuncDefBoundary(line[nameStart-1]))) {
 			checkFuncName(line[nameStart:nameEnd], lineNo, c)
 			matchEnd = rp
 			searchFrom = rp
@@ -686,119 +586,107 @@ func scanFuncDefParensWithWork(line string, lineNo int, c *hitCollector, work *s
 // literal that a line of ordinary commands rarely holds, so a cheap substring test runs first and the expression,
 // which backtracks, only runs on a line that can match it. The tests are necessary conditions of the expressions,
 // never stricter, so the verdicts do not change.
-func scanLineInto(line string, lineNo int, c *hitCollector, work *scannerWork) {
-	if work != nil {
-		work.lineScans++
-		work.lineBytes += len(line)
-	}
-	if strings.TrimSpace(work.submit(line)) == "" {
+func scanLineInto(line string, lineNo int, c *hitCollector) {
+	if strings.TrimSpace(line) == "" {
 		return
 	}
 	// `rm() {`, `rm()` with the brace on the next line, `function rm`, and several definitions on one line.
-	if work.indexByte(line, '(') >= 0 && work.indexByte(line, ')') >= 0 {
-		scanFuncDefParensWithWork(line, lineNo, c, work)
+	if strings.IndexByte(line, '(') >= 0 && strings.IndexByte(line, ')') >= 0 {
+		scanFuncDefParens(line, lineNo, c)
 	}
-	if work.contains(line, "function") {
-		for _, m := range funcDefKeyword.FindAllStringSubmatch(work.submit(line), -1) {
-			work.visit()
+	if strings.Contains(line, "function") {
+		for _, m := range funcDefKeyword.FindAllStringSubmatch(line, -1) {
 			checkFuncName(m[1], lineNo, c)
 		}
 	}
-	if work.contains(line, "PROMPT_COMMAND") && promptCommand.MatchString(work.submit(line)) {
+	if strings.Contains(line, "PROMPT_COMMAND") && promptCommand.MatchString(line) {
 		c.add(lineNo, constructPromptCommand)
 	}
-	if idx := work.index(line, "${"); idx >= 0 && work.indexByte(line[idx+2:], '=') >= 0 {
-		for _, m := range defaultAssign.FindAllStringSubmatch(work.submit(line), -1) {
-			work.visit()
+	if idx := strings.Index(line, "${"); idx >= 0 && strings.IndexByte(line[idx+2:], '=') >= 0 {
+		for _, m := range defaultAssign.FindAllStringSubmatch(line, -1) {
 			if rule := namedVariable(m[1]); rule != constructNone {
 				c.add(lineNo, rule)
 			}
 		}
 	}
-	if work.indexByte(line, '{') >= 0 && (work.contains(line, "}<") || work.contains(line, "}>")) {
-		for _, m := range descriptorVar.FindAllStringSubmatch(work.submit(line), -1) {
-			work.visit()
+	if strings.IndexByte(line, '{') >= 0 && (strings.Contains(line, "}<") || strings.Contains(line, "}>")) {
+		for _, m := range descriptorVar.FindAllStringSubmatch(line, -1) {
 			if rule := namedVariable(m[1]); rule != constructNone {
 				c.add(lineNo, rule)
 			}
 		}
 	}
-	if work.indexByte(line, '=') >= 0 && work.contains(line, "((") {
+	if strings.IndexByte(line, '=') >= 0 && strings.Contains(line, "((") {
 		for pos := 0; pos < len(line); {
-			work.visit()
-			rel := work.index(line[pos:], "((")
+			rel := strings.Index(line[pos:], "((")
 			if rel < 0 {
 				break
 			}
 			innerStart := pos + rel + 2
-			closeRel := work.index(line[innerStart:], "))")
+			closeRel := strings.Index(line[innerStart:], "))")
 			if closeRel < 0 {
 				break
 			}
 			span := line[innerStart : innerStart+closeRel]
 			pos = innerStart + closeRel + 2
-			if work.indexByte(span, '=') < 0 {
+			if strings.IndexByte(span, '=') < 0 {
 				continue
 			}
-			for _, name := range arithmeticAssignmentsWithWork(span, work) {
-				work.visit()
+			for _, name := range arithmeticAssignments(span) {
 				if rule := namedVariable(name); rule != constructNone {
 					c.add(lineNo, rule)
 				}
 			}
 		}
 	}
-	if arithmeticSubstitution(line, work) {
+	if arithmeticSubstitution(line) {
 		c.add(lineNo, constructArithmeticSubstitution)
 	}
 }
 
 // arithmeticSubstitution reports whether line evaluates a subscript that holds a substitution as arithmetic: inside
 // (( )), in an argument of let, or in a [[ ]] test. A single-bracket test never evaluates its operands that way.
-func arithmeticSubstitution(line string, work *scannerWork) bool {
-	if work.indexByte(line, '[') < 0 || (!work.contains(line, "$(") && work.indexByte(line, '`') < 0) {
+func arithmeticSubstitution(line string) bool {
+	if strings.IndexByte(line, '[') < 0 || (!strings.Contains(line, "$(") && strings.IndexByte(line, '`') < 0) {
 		return false
 	}
-	if work.contains(line, "((") {
+	if strings.Contains(line, "((") {
 		for pos := 0; pos < len(line); {
-			work.visit()
-			rel := work.index(line[pos:], "((")
+			rel := strings.Index(line[pos:], "((")
 			if rel < 0 {
 				break
 			}
 			innerStart := pos + rel + 2
-			closeRel := work.index(line[innerStart:], "))")
+			closeRel := strings.Index(line[innerStart:], "))")
 			if closeRel < 0 {
 				break
 			}
-			if subscriptSubstitution.MatchString(work.submit(line[innerStart : innerStart+closeRel])) {
+			if subscriptSubstitution.MatchString(line[innerStart : innerStart+closeRel]) {
 				return true
 			}
 			pos = innerStart + closeRel + 2
 		}
 	}
-	if work.contains(line, "[[") {
+	if strings.Contains(line, "[[") {
 		for pos := 0; pos < len(line); {
-			work.visit()
-			rel := work.index(line[pos:], "[[")
+			rel := strings.Index(line[pos:], "[[")
 			if rel < 0 {
 				break
 			}
 			innerStart := pos + rel + 2
-			closeRel := work.index(line[innerStart:], "]]")
+			closeRel := strings.Index(line[innerStart:], "]]")
 			if closeRel < 0 {
 				break
 			}
-			if subscriptSubstitution.MatchString(work.submit(line[innerStart : innerStart+closeRel])) {
+			if subscriptSubstitution.MatchString(line[innerStart : innerStart+closeRel]) {
 				return true
 			}
 			pos = innerStart + closeRel + 2
 		}
 	}
-	if work.contains(line, "let") {
-		for _, m := range letArguments.FindAllStringSubmatch(work.submit(line), -1) {
-			work.visit()
-			if subscriptSubstitution.MatchString(work.submit(m[1])) {
+	if strings.Contains(line, "let") {
+		for _, m := range letArguments.FindAllStringSubmatch(line, -1) {
+			if subscriptSubstitution.MatchString(m[1]) {
 				return true
 			}
 		}
