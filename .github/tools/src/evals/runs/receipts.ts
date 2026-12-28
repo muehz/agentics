@@ -1,3 +1,6 @@
+import { rejectDuplicateProperties } from "../encoding/json-read.ts";
+import { digest } from "../evidence/validate.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import {
@@ -21,6 +24,113 @@ import {
   type ObservationHooks,
 } from "./observation.ts";
 import { MaxEvidenceBytes, readInputBounded } from "./reader.ts";
+
+/** Private identity shared by all chunks of one subject lane. */
+export interface DeliveryAttempt {
+  run: string;
+  attempt: string;
+  lane: string;
+}
+
+/** The message UUID is scoped to this exact attempt, conversation and turn. */
+export interface TurnBinding extends DeliveryAttempt {
+  caseId: string;
+  turn: number;
+  servedDigest: string;
+  messageId?: string;
+}
+
+/** File-reader logs and process success cannot establish message delivery. */
+export interface TurnDelivery extends TurnBinding {
+  receipt: { status: "unconfirmed" } | { status: "confirmed"; digest: string };
+  stdoutDigest: string;
+}
+
+/** Facts a reviewer must pin independently before collecting campaign submissions.
+ * The prerequisite comes from a separate check of this assertion on this attempt. */
+export interface DeliveryPin {
+  sourceRevision: string;
+  deliveryDigest: string;
+  bankDigest: string;
+  case: DeliveryAttempt & {
+    bankKind: "canonical" | "workspace";
+    bankPath: string;
+    bankVersion: number;
+    inputDigest: string;
+    skill: string;
+    scenario: string;
+    configuration: string;
+    caseId: string;
+    turn: number;
+    servedDigest: string;
+    assertionId: string;
+    prerequisite: string;
+    scorecard: string;
+    scorecardDigest: string;
+  };
+  prerequisite?: { id: string; met: boolean };
+}
+
+/** Build a private campaign origin from a pinned lane record. Without a
+ * matching receipt and independent prerequisite proof, leave the check open.
+ * The campaign auditor separately opens and checks the pinned grade bytes. */
+export async function captureDeliveryOrigin(
+  root: Root | string,
+  pin: DeliveryPin,
+) {
+  const { case: item, prerequisite, sourceRevision } = pin;
+  if (
+    !prerequisite ||
+    prerequisite.met !== true ||
+    prerequisite.id !== item.prerequisite ||
+    item.bankKind !== "canonical" ||
+    item.bankPath !== EVALS_SKILLS_DIR + "/" + item.skill + ".md" ||
+    !/^[a-z]+$/.test(item.lane) ||
+    !Number.isSafeInteger(item.turn) ||
+    item.turn < 1
+  )
+    return;
+  const raw = await withStoredRoot(root, (r) =>
+    readInputBounded(r, item.lane + ".delivery.json", MaxEvidenceBytes),
+  ).catch(() => undefined);
+  if (
+    !raw ||
+    digest(raw) !== pin.deliveryDigest ||
+    rejectDuplicateProperties(raw) !== null
+  )
+    return;
+  const record = JSON.parse(raw.toString("utf8"));
+  const assertions = record?.assertionsByCase?.[item.caseId.split(".")[0]!];
+  if (
+    record?.kind !== "graded" ||
+    record.bankDigest !== pin.bankDigest ||
+    record.inputDigest !== item.inputDigest ||
+    record.asset !== "skills/" + item.skill + "/SKILL.md" ||
+    record.scenario !== item.scenario ||
+    record.configuration !== item.configuration ||
+    record.lane !== item.lane ||
+    record.run !== item.run ||
+    record.attempt !== item.attempt ||
+    record.scorecardDigest !== item.scorecardDigest ||
+    !Array.isArray(record.turns) ||
+    !Array.isArray(assertions) ||
+    !assertions.includes(item.assertionId)
+  )
+    return;
+  const matching = record.turns.filter(
+    (turn: TurnDelivery) =>
+      turn?.caseId === item.caseId && turn.turn === item.turn,
+  );
+  if (matching.length !== 1) return;
+  const [turn] = matching;
+  if (
+    turn.servedDigest !== item.servedDigest ||
+    turn.receipt?.status !== "confirmed" ||
+    turn.receipt.digest !== item.servedDigest
+  )
+    return;
+  return { sourceRevision, case: item, receipt: turn.receipt, prerequisite };
+}
 
 const wrap = (prefix: string, cause: unknown) =>
   new Error(`${prefix}: ${(cause as Error).message}`, { cause });
