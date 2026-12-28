@@ -229,6 +229,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 10, task-10 files** — `fe8d1889` also changes `.github/tools/src/evals/bank/unsupplied-reads.ts`, `.github/tools/src/evals/provider/argv.ts`, `.github/tools/src/evals/provider/run.ts`, `.github/tools/src/evals/provider/session.test.ts`, `.github/tools/src/evals/provider/session.ts`, `.github/tools/src/evals/provider/types.ts`, `.github/tools/src/evals/run/grading-input.ts`, `.github/tools/src/evals/run/lane-budget.ts`, `.github/tools/src/evals/run/run-chunking.test.ts`, `.github/tools/src/evals/run/run.test.ts`, `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/run/standin-run.test.ts`, `.github/tools/src/evals/run/subject-view.test.ts`. The runner validates single-turn identities, captures provider replay against frozen inputs, retains observations before grading and binds published grades separately. Fixtures cover failures and timeout accounting.
 
+- **2026-12-28, execute wave 9, task-9 files** — `3f83ef1b` adds `.github/tools/src/evals/run/session-ownership.test.ts` to isolate duplicate provider handles across independent conversations, including concurrent chunks.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
