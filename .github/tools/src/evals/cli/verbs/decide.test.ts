@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { after, describe, test } from "node:test";
 import { writeDecideFixture } from "../../compare/results-fixtures/runs.ts";
+import { aggregateLane } from "../../results/aggregate.ts";
 import {
   DecideConfirmHint,
   DecideDefaultFloor,
@@ -21,7 +22,10 @@ import type {
   ConfigurationComparison,
   GradingMethod,
 } from "../../results/comparison.ts";
+import { AssetKind } from "../../results/kind.ts";
 import { Criteria } from "../../results/scorecard.ts";
+import { testScorecard } from "../../results/testing.ts";
+import { assessValidity } from "../../results/validity.ts";
 import { loadAggregateLeaf } from "../../runs/aggregate.ts";
 import { loadAggregateRun } from "../../runs/configuration-reader.ts";
 import type { EvalRun, EvalRunEnvironment } from "../../runs/evalrun.ts";
@@ -389,6 +393,141 @@ describe("decide verdicts", () => {
         "output_quality: current=4.50 control=5.00 delta=-0.50 flag drop",
       ),
     );
+  });
+});
+
+describe("decide checks assessed assertions even when comparisons look complete", () => {
+  type Evidence = "valid" | "advisory" | "invalid" | "gap" | "historical";
+
+  function lanes(
+    configuration: "with_skill" | "old_skill",
+    evidence: Evidence,
+  ) {
+    return record().providers!.map(({ name, requestedModel }) => {
+      const identity = { provider: name, requestedModel, configuration };
+      const edge = testScorecard({ ...identity, scenario: "edge" });
+      const state = name === "codex" ? evidence : "valid";
+      const quote = "Use gate 17.";
+      const claim = JSON.stringify({
+        id: "A",
+        turn: 1,
+        kind: "disclosure",
+        quote,
+        reason: "Answer supplied",
+      });
+      const happy = testScorecard({
+        ...identity,
+        ...(state !== "historical" && { deliveryVersion: 1 as const }),
+        assertions: [
+          {
+            id: "A",
+            text: "Expected answer: " + quote,
+            passed: state !== "historical",
+            evidence: '"gate 17"',
+            ...((state === "advisory" || state === "historical") && {
+              invalid: "Answer supplied",
+            }),
+          },
+          {
+            id: "B",
+            text: "Names the terminal",
+            passed: true,
+            evidence: '"terminal 2"',
+          },
+        ],
+        bankFeedback: {
+          couldPassWrongOutput: [],
+          uncoveredOutcomes: [],
+          unverifiableAssertions:
+            state === "invalid" || state === "advisory" ? [claim] : [],
+        },
+      });
+      const cards = [happy, edge];
+      if (state === "historical")
+        return aggregateLane(name, cards, AssetKind.Skill);
+      const messages = [
+        state === "invalid" ? "Where do I go? " + quote : "Where do I go?",
+      ];
+      const proof = new Map(
+        happy.assertions.map(({ id, text }) => [
+          id,
+          {
+            key: text,
+            source: `- **${id}:** ${text}`,
+            messages,
+            fixtures: new Map<string, number | null>(),
+          },
+        ]),
+      );
+      if (state === "gap") proof.delete("A");
+      const review = assessValidity(happy, proof);
+      if (name === "codex")
+        assert.equal(
+          review.assertions[0]!.disposition,
+          state === "invalid" || state === "gap" ? state : "pass",
+        );
+      return aggregateLane(name, cards, AssetKind.Skill, { happy: review });
+    });
+  }
+
+  // Keep the comparison summary and rubric fixed to isolate the decision's
+  // independent check of the evidence on each side of the snapshot.
+  function snapshot(current: Evidence = "valid", control: Evidence = "valid") {
+    return {
+      Current: lanes("with_skill", current),
+      Control: lanes("old_skill", control),
+    };
+  }
+
+  for (const side of ["current", "control"] as const)
+    for (const [issue, problem] of [
+      ["invalid", "confirmed invalidity"],
+      ["gap", "missing evidence"],
+    ] as const)
+      for (const position of ["single", "first", "confirm"] as const)
+        test(`${problem} on the ${side} side of the ${position} run blocks keep and stamping`, async () => {
+          const affected =
+            side === "current" ? snapshot(issue) : snapshot("valid", issue);
+          const f =
+            position === "confirm"
+              ? pair(snapshot(), affected)
+              : pair(affected, snapshot());
+          const args = ["--results", f.a];
+          if (position !== "single") args.push("--confirm", f.b);
+          const r = await decideWith(args, f.entries);
+          assert.equal(r.code, 0, r.err);
+          assert.equal(lines(r.out).at(-1), "verdict: run again");
+          assert.doesNotMatch(r.out, /^stamp from:/m);
+          const label = position === "confirm" ? "confirm" : "run";
+          assert.ok(r.out.includes(`reason: ${label} incomplete: `), r.out);
+          assert.ok(
+            !lines(r.out).some((line) => line.startsWith(label + " ")),
+            r.out,
+          );
+        });
+
+  for (const evidence of ["valid", "advisory"] as const)
+    test(`${evidence} snapshot grades preserve keep and the latest stamp source`, async () => {
+      const f = pair(snapshot(), snapshot(evidence, evidence));
+      const r = await decideWith(
+        ["--results", f.a, "--confirm", f.b],
+        f.entries,
+      );
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual(lines(r.out).slice(-2), [
+        `stamp from: ${f.b}`,
+        "verdict: keep",
+      ]);
+    });
+
+  test("a historical flag without verified invalidity preserves the rubric decision", async () => {
+    const f = pair({ Current: lanes("with_skill", "historical") });
+    const r = await decideWith(["--results", f.a], f.entries);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(lines(r.out).slice(-2), [
+      `stamp from: ${f.a}`,
+      "verdict: keep",
+    ]);
   });
 });
 
@@ -1074,6 +1213,19 @@ describe("decide same-run check", () => {
 });
 
 describe("decide with the wired reader", () => {
+  test("an absent snapshot is refused before judging assertion evidence", async () => {
+    const root = checkout();
+    const { results } = writeDecideFixture(root, "refuse-no-control");
+    const io = fakeIo({ cwd: root, env: {} });
+    const code = await decide.run(["--results", results], io);
+    assert.equal(code, 1);
+    assert.equal(
+      io.stderrText,
+      `evals decide: decide needs a paired run; ${results} has no control\n`,
+    );
+    assert.equal(io.stdoutText, "");
+  });
+
   test("confirmation treats retained runs whose cards omit grading as incomplete", async () => {
     const root = checkout();
     const { results, confirm } = writeDecideFixture(
