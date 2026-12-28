@@ -15,18 +15,10 @@ type searchArguments struct {
 	reason      shellwords.GuardReason
 }
 
-// Joined suffixes have different wildcard and exemption rules from whole words.
-type searchPathRole uint8
-
-const (
-	searchLiteralPath searchPathRole = iota + 1
-	searchFilePath
-	searchFilterData
-)
-
 type searchPath struct {
 	text string
-	role searchPathRole
+	file bool
+	data bool
 }
 
 // searchReadArguments exempts proven patterns and PowerShell filter data. Unknown arity
@@ -81,13 +73,11 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			}
 			if joined {
 				if role == searchFile || role == searchFilter {
-					pathRole := searchLiteralPath
-					if role == searchFile || dialect == shellwords.PowerShell && file {
-						pathRole = searchFilePath
-					} else if dialect == shellwords.PowerShell {
-						pathRole = searchFilterData
-					}
-					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole})
+					result.joinedPaths = append(result.joinedPaths, searchPath{
+						text: value,
+						file: role == searchFile || dialect == shellwords.PowerShell && file,
+						data: dialect == shellwords.PowerShell && role == searchFilter && !file,
+					})
 				}
 				return
 			}
@@ -120,7 +110,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			// A preprocessor executes code. Retain its joined executable as
 			// a read candidate without granting the command any data proof.
 			if verb == "rg" && name == "--pre" && joined {
-				result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath})
+				result.joinedPaths = append(result.joinedPaths, searchPath{text: value, file: true})
 			}
 			role := searchLongOption(verb, name)
 			if verb == "rg" && name == "--no-config" && !joined {
