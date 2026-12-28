@@ -131,3 +131,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T00:16:46Z	-	execute	verify	task-4	ok	Continued integration reviewer cleared fix after 150 focused tests	commit=d31811971e35987c12a82945309cfefbb3994572 patch-id=3f67fc24bf3e238ad8fca53fd2c7b7bf4911aaf9 slice=S1	execute verify group-wave-4
 2026-12-28T00:16:46Z	-	execute	verify	group-wave-4	ok	Quality and integration cleared without scope divergence	commit=d31811971e35987c12a82945309cfefbb3994572 slice=S1	execute run wave 5
 2026-12-28T00:17:30Z	-	execute	pause	run	pending	Task 5 independent criterion inventory and disputed evidence checks dispatched	none	execute verify task-5 on return
+2026-12-28T00:31:10Z	-	execute	verify	task-5	pending	Fixed issue inventory and disputed decisions after failing omitted-criterion checks	commit=02b6f19d516c2fb3d04bc2915a97ccab3ce21fcd patch-id=0ce02b13181df50ed95e217a4ac0e52dd5e478e2 slice=S1	execute verify task-5
+2026-12-28T00:31:59Z	-	execute	verify	wave-5	ok	128 evidence and 29 audit tests passed, starter exit 1 with 135 named gaps across 14 issues and 0/26	commit=02b6f19d516c2fb3d04bc2915a97ccab3ce21fcd slice=S1	execute review group wave-5
+2026-12-28T00:32:30Z	-	execute	pause	run	pending	Task 5 focused checks passed, inventory quality review dispatched	none	execute record quality review wave-5
