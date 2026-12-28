@@ -195,3 +195,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T15:12:44Z	-	execute	review	S5	ok	All ten example pairs agree with documented hook decisions and literal argument tests	kind=integration dispatched=2026-12-28T15:09:21Z returned=2026-12-28T15:12:40Z round=1 blocked=199	execute verify group-S5
 2026-12-28T15:12:44Z	-	execute	verify	group-S5	ok	All three tasks cleared quality and aggregate review	commit=fe214c3f935428d8bf5e930a51cffbee5b676502 slice=S5	execute verify S5 validation
 2026-12-28T15:25:09Z	-	execute	pause	run	pending	S5 cleared quality and integration. Windows holdout-excluded validation passed with 7091 tools tests passing and 156 skipped. Ten Codex policy cases passed on Linux. Live agent cycles pending	none	execute await S5 close-out decision
+2026-12-28T16:38:23Z	-	gate	branch	feat/issue-45-s5	pending	S5 tests passed. SC6 partial: four approval and waiver examples still interpolate decision placeholders	none slice=S5	gate resolve S5 spec finding
+2026-12-28T16:38:23Z	-	gate	pause	feat/issue-45-s5	pending	Await decision on SC6 missing intent and spec template coverage before destination	none	gate resolve S5 spec finding
