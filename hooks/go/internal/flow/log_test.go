@@ -80,7 +80,11 @@ func TestLogAcceptsEveryEventAndStatusInTheClosedSets(t *testing.T) {
 		}
 		used[st] = true
 		folder := filepath.Join(dir, "f")
-		mustExit(t, runFlow(t, dir, nil, "log", "execute", ev, target, st, "why", evidence, "execute go", "--folder", folder), 0, ev)
+		args := []string{"log", "execute", ev, target, st, "why", evidence, "execute go", "--folder", folder}
+		if ev == "order" {
+			args = append(args, "--expect-entry", sha256Hex("an order\n"))
+		}
+		mustExit(t, runFlow(t, dir, nil, args...), 0, ev)
 	}
 	if got := len(readLines(t, filepath.Join(dir, "f", "state.tsv"))); got != 1+len(all) {
 		t.Fatalf("want %d lines, got %d", 1+len(all), got)
@@ -566,19 +570,24 @@ func TestOrderGuard(t *testing.T) {
 		name, body string
 		args       []string
 		flags      []string
+		reason     string
 	}{
-		{"missing", original, order, nil},
-		{"missing value", original, order, []string{flag}},
-		{"malformed", original, order, []string{flag, "not-a-hash"}},
-		{"duplicate", original, order, []string{flag, "HASH", flag, "HASH"}},
-		{"wrong event", original, create, []string{flag, "HASH"}},
-		{"deleted", first, order, []string{flag, "HASH"}},
-		{"reordered", second + first, order, []string{flag, "HASH"}},
-		{"edited", edited, order, []string{flag, "HASH"}},
+		{"missing", original, order, nil, "order needs --expect-entry"},
+		{"missing value", original, order, []string{flag}, "64 lowercase hex"},
+		{"option instead of value", original, order, []string{flag, "--folder", contractFolder}, "64 lowercase hex"},
+		{"blank", original, order, []string{flag, ""}, "64 lowercase hex"},
+		{"malformed", original, order, []string{flag, "not-a-hash"}, "64 lowercase hex"},
+		{"short", original, order, []string{flag, strings.Repeat("a", 40)}, "64 lowercase hex"},
+		{"nonhex", original, order, []string{flag, strings.Repeat("g", 64)}, "64 lowercase hex"},
+		{"duplicate", original, order, []string{flag, "HASH", flag, "HASH"}, "only once"},
+		{"wrong event", original, create, []string{flag, "HASH"}, "only to order rows"},
+		{"deleted", first, order, []string{flag, "HASH"}, "no entry 2"},
+		{"reordered", second + first, order, []string{flag, "HASH"}, "does not match --expect-entry"},
+		{"edited", edited, order, []string{flag, "HASH"}, "does not match --expect-entry"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := emptyRepo(t)
-			writeState(t, fx.repo, fx.folder)
+			writeFile(t, fx.repo, fx.folder+"/state.tsv", headerRow+"\n")
 			writePlan := func(body string) {
 				writeFile(t, fx.repo, fx.folder+"/plan.md", "## Standing orders\n\n"+body)
 			}
@@ -607,8 +616,8 @@ func TestOrderGuard(t *testing.T) {
 				t.Errorf("refused order changed state: %q", got)
 			}
 			ledgerAre(noLedger)(t, fx)
-			if res.code != 2 || !strings.Contains(res.stderr, "status --orders") {
-				t.Errorf("want exit 2 and preview guidance, got exit %d: %.200s", res.code, res.stderr)
+			if res.code != 2 || !strings.Contains(res.stderr, tc.reason) || !strings.Contains(res.stderr, "status --orders") {
+				t.Errorf("want exit 2, %q and preview guidance, got exit %d: %.300s", tc.reason, res.code, res.stderr)
 			}
 			if tc.body == edited || tc.body == second+first {
 				if !strings.Contains(res.stderr, "order 2") || !strings.Contains(res.stderr, "confirm") {

@@ -1,6 +1,6 @@
 package flow
 
-const usage = `Usage: flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--entry <n|last>]
+const usage = `Usage: flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--expect-entry <hash>] [--entry <n|last>]
        flow status [--folder <dir>] [--metrics] [--orders]
        flow where
        flow bind [--folder <dir>] [--slice <ids>]
@@ -15,6 +15,9 @@ log     appends one row to <dir>/state.tsv (the bound flow when --folder is omit
         --expect-blob <hash> is required on an approve row with evidence "auto" and
         applies to no other row; it writes the row only if the artifact's current
         text hash, the one flow status prints, equals <hash>.
+        --expect-entry <hash> is required once on order rows only. Run flow
+        status --orders and confirm the numbered text before passing its
+        entry hash. If the order changes or moves, preview and confirm again.
         --entry <n|last> applies to a diverge row only; it appends entry=<hash>
         of entry <n>, or the last one, of ## Divergences in the artifact the
         target names: intent.md, spec.md, plan.md or brief.md as its first word,
