@@ -25,6 +25,7 @@ import {
 } from "../results/comparison.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard } from "../results/scorecard.ts";
+import type { CardValidity } from "../results/validity.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { validateStoredCycleArtifactsRoot } from "./artifacts.ts";
@@ -49,6 +50,8 @@ export interface AggregateLeaf {
   Lanes: Lane[];
   /** Provider, then scenario. */
   Cards: Record<string, Record<string, Scorecard>>;
+  /** Private assessment alongside each retained grade, by provider and scenario. */
+  Validity?: Record<string, Record<string, CardValidity>>;
   ExcludedCards: Record<string, Record<string, ExcludedScorecard>>;
 }
 
@@ -271,6 +274,7 @@ export async function collectAggregateLeaf(
         let ownedCardRoot: Root | null = null;
         let cardRoot: Root | null = null;
         let observation: ObservationCapture;
+        let artifactSources: ReadonlyMap<string, string>;
         try {
           card = parseStoredScorecardForAsset(data, p, s, expectedAsset, (a) =>
             reader.kindForAsset(a),
@@ -281,7 +285,10 @@ export async function collectAggregateLeaf(
           } else {
             cardRoot = await getScenarioSubRoot(s);
           }
-          await validateStoredCycleArtifactsRoot(cardRoot, card);
+          artifactSources = await validateStoredCycleArtifactsRoot(
+            cardRoot,
+            card,
+          );
           // The observation set is read once; the review and any adjudication
           // are judged against this same capture.
           observation = await captureStoredObservation(reader, cardRoot, card);
@@ -383,6 +390,15 @@ export async function collectAggregateLeaf(
             data,
             card,
             observation,
+            card.grading &&
+              (card.assertions.length ||
+                card.bankFeedback?.unverifiableAssertions.length)
+              ? {
+                  root: cachedRoot ?? results,
+                  prefix: cachedRoot ? rel : ".",
+                  artifactSources,
+                }
+              : undefined,
           );
         } finally {
           if (ownedCardRoot !== null) await closeQuietly(ownedCardRoot);
@@ -405,6 +421,11 @@ export async function collectAggregateLeaf(
             AdjudicationDiagnostic: outcome.adjudicationDiagnostic,
           });
           continue;
+        }
+        if (outcome.validity) {
+          const byProvider = (leaf.Validity ??= {});
+          if (!Object.hasOwn(byProvider, p)) put(byProvider, p, {});
+          put(byProvider[p]!, s, outcome.validity);
         }
         cards.push(card);
         put(accepted, s, card);
