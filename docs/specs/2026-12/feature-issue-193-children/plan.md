@@ -237,6 +237,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 11, task-11 files** — `1ff5d4e9` retains evidence through `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/runs/receipts.ts`, `.github/tools/src/evals/runs/aggregate.ts` and `.github/tools/src/evals/runs/artifacts.ts`. The bank and served message checks share the assertion continuation rule in `.github/tools/src/evals/bank/unsupplied-reads.ts`.
 
+- **2026-12-28, execute wave 11, task-11 files** — `4cdd77af` keeps the shared assertion parser in `.github/tools/src/evals/bank/unsupplied-reads.ts` and the evidence retention and lookup changes in `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/runs/receipts.ts`, `.github/tools/src/evals/runs/aggregate.ts` and `.github/tools/src/evals/runs/artifacts.ts` so assessment can check the complete obligation after workspace cleanup.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
