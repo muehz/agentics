@@ -120,6 +120,15 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
   Boolean options consume no operand. Both decoders preserve the role through operand handling. `searchTakesValue`
   accepts only pattern, file, filter or other value roles. Unknown arity, including zero, discards pattern exemptions
   and retains recognized file reads. Cancellation reports incomplete inspection. Roles have no wire representation.
+- [Joined search paths](internal/secretsguard/search_args.go) keep the suffix as open text and select one
+  `searchPathRole`. The option handler starts with `searchLiteralPath` and selects `searchFilePath` for `-f` and
+  `--file`. Joined `rg --ignore-file` and `grep --exclude-from` stay literal on POSIX and select the file role on
+  PowerShell. Other PowerShell filters select `searchFilterData`. The separate `rg --pre` producer always marks its
+  joined executable as a file and grants no pattern exemption.
+  [appendJoinedPaths](internal/secretsguard/secretsguard.go) flags file wildcards as unsupported and skips filter data
+  only on PowerShell while pattern proof holds. Without proof it retains the suffix as a literal candidate. Zero,
+  unknown and non-PowerShell data roles return an error. `shellInspection.Err` carries that failure to `Run`, which
+  denies even in warn mode. Only the diagnostic reaches the provider. The role stays internal.
 - [Write scans](internal/secretsguard/secretsguard.go) use `writeScanState` for direct and shell scans. Only a zero
   state with an empty message is a miss. Hits start advisory and any non-advisory hit makes the scan blocking. Both
   require a message. Advice produces context and a blocking scan follows the active mode. `writeScan.outcome` denies
@@ -176,10 +185,11 @@ records a simple source expression. The `ref.` prefix marks an outcome construct
 calls have no prefix. The scanner follows aliases and named types across files to the declaring struct. It resolves
 positional rows and carries element types through nested slices, arrays and maps, including elided pointer elements and
 map keys. An unresolved local literal requires an explicit type or a scanner update. The scanner counts matching
-selector writes conservatively, including diagnostic `fault` writes. A `.zero` site is an empty literal of a decision
-owner. `<omitted>` records an implicit zero in a keyed row, including the 15 cells without an outcome. The gate requires
-zero unclassified fields and construction sites. Compilation fixtures, table checks and runtime snapshots establish type
-separation, valid combinations and ordering.
+selector writes conservatively, including diagnostic `fault` and `Err` writes. For joined paths, `searchPathRole=`
+records the selections assigned to a typed local separately from the two `searchPath.role` initializers. A `.zero` site
+is an empty literal of a decision owner. `<omitted>` records an implicit zero in a keyed row, including the 15 cells
+without an outcome. The gate requires zero unclassified fields and construction sites. Compilation fixtures, table
+checks and runtime snapshots establish type separation, valid combinations and ordering.
 
 ## Reviewed fields
 
@@ -305,7 +315,8 @@ data secretsguard.explicitSuffixes suffix credential
 data secretsguard.dirSegments segment credential
 data secretsguard.searchArguments patterns joinedPaths
 typed secretsguard.searchArguments reason
-data secretsguard.searchPath text file data
+data secretsguard.searchPath text
+typed secretsguard.searchPath role
 data secretsguard.writeText path text old
 data secretsguard.writeHit name redacted path
 typed secretsguard.writeHit severity
@@ -314,7 +325,7 @@ data secretsguard.writeScan message
 typed secretsguard.writeScan state
 data secretsguard.shellPath Text Pattern ExpandPattern Cwd GitObject GlobReason Origin
 typed secretsguard.shellPath Dialect
-data secretsguard.shellInspection Invocations Paths Overrides Scripts Calls
+data secretsguard.shellInspection Invocations Paths Overrides Scripts Calls Err
 typed secretsguard.shellInspection Reason
 data secretsguard.readUncertainty call envLoaded overrides searchLoaded searchConfig cdpathLoaded cdpath globLoaded globOptions
 wire secretpatterns.Pattern Severity
@@ -472,6 +483,9 @@ site secretsguard/paths.go secretsguard.credential.severity=sevCritical*14 secre
 site secretsguard/paths.go secretsguard.finding.category*12 secretsguard.finding.severity=sevCritical*8 secretsguard.finding.severity=sevHigh
 site secretsguard/paths.go secretsguard.finding.severity=hit.severity secretsguard.finding.severity=explicit.severity secretsguard.finding.severity=store.severity
 site secretsguard/search_args.go assign.reason*3 searchLongOption searchShortOption searchTakesValue
+site secretsguard/search_args.go searchPathRole.searchLiteralPath searchPathRole.searchFilePath searchPathRole.searchFilterData
+site secretsguard/search_args.go searchPathRole=searchLiteralPath searchPathRole=searchFilePath searchPathRole=searchFilterData
+site secretsguard/search_args.go secretsguard.searchPath.role=pathRole secretsguard.searchPath.role=searchFilePath
 site secretsguard/search_args.go searchOptionRole.searchUnknown searchOptionRole.searchBoolean searchOptionRole.searchPattern
 site secretsguard/search_args.go searchOptionRole.searchFile searchOptionRole.searchFilter searchOptionRole.searchValue
 site secretsguard/search_args.go searchShortOption=searchUnknown searchShortOption=searchBoolean*2 searchShortOption=searchPattern
@@ -483,14 +497,14 @@ site secretsguard/secretsguard.go patternSeverity.patternCritical patternSeverit
 site secretsguard/secretsguard.go writeScanState.writeMiss writeScanState.writeAdvisory writeScanState.writeBlocking
 site secretsguard/secretsguard.go secretsguard.writeScan.zero*2 secretsguard.writeScan.state=state secretsguard.writeScan.state=writeBlocking
 site secretsguard/secretsguard.go state=writeAdvisory state=writeBlocking
-site secretsguard/secretsguard.go contract.Context*2 contract.Deny*8 contract.Error contract.Pass*5
+site secretsguard/secretsguard.go contract.Context*2 contract.Deny*9 contract.Error contract.Pass*5
 site secretsguard/secretsguard.go mcpReadShape.mcpSinglePath mcpReadShape.mcpPathList typedMCPReadPaths
 site secretsguard/secretsguard.go secretsguard.filesystemMCPReads."read_file"=mcpSinglePath
 site secretsguard/secretsguard.go secretsguard.filesystemMCPReads."read_text_file"=mcpSinglePath
 site secretsguard/secretsguard.go secretsguard.filesystemMCPReads."read_media_file"=mcpSinglePath
 site secretsguard/secretsguard.go secretsguard.filesystemMCPReads."read_multiple_files"=mcpPathList
-site secretsguard/secretsguard.go secretsguard.shellPath.Dialect=candidateDialect*4
+site secretsguard/secretsguard.go secretsguard.shellPath.Dialect=candidateDialect*3 secretsguard.shellPath.Dialect=dialect
 site secretsguard/secretsguard.go secretsguard.writeHit.advisory=pattern.Advisory secretsguard.writeHit.severity=severity
-site secretsguard/secretsguard.go assign.Reason*6 assign.reason
+site secretsguard/secretsguard.go assign.Reason*6 assign.reason assign.Err
 site surface/surface.go Antigravity="antigravity" ClaudeCode="claude-code" Codex="codex" Copilot="copilot"
 ```

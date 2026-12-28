@@ -34,6 +34,7 @@ var decisionFields = map[string]string{
 	"commandguard.mcpRule.gate":           "mcpGate",
 	"secretsguard.credential.severity":    "readSeverity",
 	"secretsguard.finding.severity":       "readSeverity",
+	"secretsguard.searchPath.role":        "searchPathRole",
 	"secretsguard.writeHit.severity":      "patternSeverity",
 	"secretsguard.writeScan.state":        "writeScanState",
 	"releaseguard.deployShape.operation":  "deployOperation",
@@ -317,9 +318,7 @@ func unrelated() { consume := func(value byte) {}; consume(0) }
 	}
 }
 
-// Trace only assignments and calls that preserve the role's type. Object
-// identity keeps shadowed locals and unrelated consumers out of the proof.
-func unconsumedSearchRoles(fset *token.FileSet, files []*ast.File) []string {
+func searchTypes(fset *token.FileSet, files []*ast.File) (*types.Scope, *types.Info) {
 	info := &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Types: map[ast.Expr]types.TypeAndValue{},
@@ -328,7 +327,13 @@ func unconsumedSearchRoles(fset *token.FileSet, files []*ast.File) []string {
 	// Keep partial local type information. Missing links fail the check below.
 	cfg := types.Config{Error: func(error) {}}
 	pkg, _ := cfg.Check("secretsguard", fset, files, info)
-	scope := pkg.Scope()
+	return pkg.Scope(), info
+}
+
+// Trace only assignments and calls that preserve the role's type. Object
+// identity keeps shadowed locals and unrelated consumers out of the proof.
+func unconsumedSearchRoles(fset *token.FileSet, files []*ast.File) []string {
+	scope, info := searchTypes(fset, files)
 	role := scope.Lookup("searchOptionRole")
 	inputs := map[types.Object][]types.Object{}
 	connect := func(dst types.Object, value ast.Expr) {
@@ -457,15 +462,28 @@ func TestDomainInventory(t *testing.T) {
 	for _, issue := range inv.siteIssues(sites) {
 		t.Error(issue)
 	}
-	t.Run("omitted_fault_constructor", func(t *testing.T) {
+	checkOmission := func(t *testing.T, file, site string) {
+		t.Helper()
+		key := file + " " + site
 		broken := inv
 		broken.sites = maps.Clone(inv.sites)
-		const key = "checkrun/posture.go ref.contract.Error"
 		delete(broken.sites, key)
 		got := broken.siteIssues(sites)
-		if len(got) != 1 || !strings.HasPrefix(got[0], "checkrun/posture.go:") || !strings.HasSuffix(got[0], ": unclassified construction "+key+" (found 1, reviewed 0)") {
-			t.Fatalf("omission must identify the constructor reference separately from the call, got %v", got)
+		if len(got) != 1 || !strings.HasPrefix(got[0], file+":") || !strings.HasSuffix(got[0], ": unclassified construction "+key+" (found 1, reviewed 0)") {
+			t.Fatalf("omission must identify %s, got %v", key, got)
 		}
+	}
+	// Losing a selection must fail even when the constant still exists.
+	for _, site := range []string{
+		"secretsguard.searchPath.role=pathRole", "secretsguard.searchPath.role=searchFilePath",
+		"searchPathRole=searchLiteralPath", "searchPathRole=searchFilePath", "searchPathRole=searchFilterData",
+	} {
+		t.Run("omitted_"+site, func(t *testing.T) {
+			checkOmission(t, "secretsguard/search_args.go", site)
+		})
+	}
+	t.Run("omitted_fault_constructor", func(t *testing.T) {
+		checkOmission(t, "checkrun/posture.go", "ref.contract.Error")
 	})
 	t.Run("omitted_positional_severity", func(t *testing.T) {
 		broken := inv
@@ -477,15 +495,17 @@ func TestDomainInventory(t *testing.T) {
 			t.Fatalf("omission must identify the positional severity, got %v", got)
 		}
 	})
-	t.Run("omitted_choice", func(t *testing.T) {
-		broken := inv
-		broken.fields = maps.Clone(inv.fields)
-		delete(broken.fields, "contract.Outcome.kind")
-		got := src.fieldIssues(broken)
-		if len(got) != 1 || !strings.HasPrefix(got[0], "contract/outcome.go:") || !strings.HasSuffix(got[0], ": unclassified field contract.Outcome.kind") {
-			t.Fatalf("omission must identify the declaration, got %v", got)
-		}
-	})
+	for _, field := range []string{"contract.Outcome.kind", "secretsguard.searchPath.role"} {
+		t.Run("omitted_"+field, func(t *testing.T) {
+			broken := inv
+			broken.fields = maps.Clone(inv.fields)
+			delete(broken.fields, field)
+			want := fmt.Sprintf("%s: unclassified field %s", src.positions[field], field)
+			if got := src.fieldIssues(broken); !slices.Equal(got, []string{want}) {
+				t.Fatalf("omission must identify the declaration, got %v, want %s", got, want)
+			}
+		})
+	}
 }
 
 func TestDomainInventoryAliasedConstructions(t *testing.T) {
@@ -569,11 +589,22 @@ func TestDomainInventoryImplicitDecision(t *testing.T) {
 	const file = "secretsguard/implicit.go"
 	src.addFile(t, file, []byte(`package secretsguard
 var _ = writeScan{message: "missing state"}
+var _ = searchPath{text: "missing role"}
+var _ = searchPath{}
 `))
 	got := inv.siteIssues(src.constructions(inv))
-	const want = file + ":2:9: unclassified construction " + file + " secretsguard.writeScan.state=<omitted> (found 1, reviewed 0)"
-	if !slices.Equal(got, []string{want}) {
-		t.Fatalf("got %v, want %s", got, want)
+	want := []string{
+		file + ":3:9: unclassified construction " + file + " secretsguard.searchPath.role=<omitted> (found 1, reviewed 0)",
+		file + ":4:9: unclassified construction " + file + " secretsguard.searchPath.zero (found 1, reviewed 0)",
+		file + ":2:9: unclassified construction " + file + " secretsguard.writeScan.state=<omitted> (found 1, reviewed 0)",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	inv.sites[file+" secretsguard.searchPath.role=<omitted>"] = 1
+	inv.sites[file+" secretsguard.searchPath.zero"] = 1
+	if masked := inv.siteIssues(src.constructions(inv)); !slices.Equal(masked, want) {
+		t.Fatalf("review masked an implicit search role: %v", masked)
 	}
 }
 
@@ -581,7 +612,9 @@ func (inv domainInventory) siteIssues(sites map[string][]token.Position) []strin
 	var issues []string
 	for _, key := range slices.Sorted(maps.Keys(sites)) {
 		got, want := sites[key], inv.sites[key]
-		if strings.HasSuffix(key, " unresolved-literal") {
+		_, site, _ := strings.Cut(key, " ")
+		switch site {
+		case "unresolved-literal", "secretsguard.searchPath.role=<omitted>", "secretsguard.searchPath.zero":
 			want = 0
 		}
 		if len(got) > want {
@@ -600,11 +633,19 @@ func (inv domainInventory) siteIssues(sites map[string][]token.Position) []strin
 // Carry the enclosing syntax down before visiting each child.
 func (s domainSource) constructions(inv domainInventory) map[string][]token.Position {
 	sites := map[string][]token.Position{}
+	var files []*ast.File
+	for _, file := range s.files {
+		if file.Name.Name == "secretsguard" {
+			files = append(files, file)
+		}
+	}
+	scope, info := searchTypes(s.fset, files)
+	pathRole := scope.Lookup("searchPathRole")
 	// A selector assignment does not carry its receiver's type in syntax.
 	// Overcount matching names so an unrelated write needs explicit review.
-	selectors := map[string]bool{}
+	selectors := map[string]bool{"droppable": true, "Err": true}
 	for field, role := range inv.fields {
-		if role != "data" && role != "flag" || field == "releaseguard.inspection.droppable" {
+		if role != "data" && role != "flag" {
 			selectors[field[strings.LastIndexByte(field, '.')+1:]] = true
 		}
 	}
@@ -613,6 +654,13 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 		add := func(pos token.Pos, key string) {
 			id := file + " " + strings.ReplaceAll(key, " ", `\x20`)
 			sites[id] = append(sites[id], s.fset.Position(pos))
+		}
+		// The joined option selects its role before constructing the
+		// path. Follow typed locals regardless of the closure's name.
+		recordSelection := func(id *ast.Ident, value ast.Expr) {
+			if obj, ok := info.ObjectOf(id).(*types.Var); ok && pathRole != nil && types.Identical(obj.Type(), pathRole.Type()) {
+				add(value.Pos(), "searchPathRole="+types.ExprString(value))
+			}
 		}
 		elided := map[*ast.CompositeLit]domainType{}
 		// Preorder visits a call before its selector. Count a constructor
@@ -649,6 +697,9 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 				}
 			case *ast.ValueSpec:
 				for i, value := range n.Values {
+					if pkg == "secretsguard" && len(n.Names) == len(n.Values) {
+						recordSelection(n.Names[i], value)
+					}
 					table, ok := value.(*ast.CompositeLit)
 					if !ok || i >= len(n.Names) {
 						continue
@@ -700,7 +751,10 @@ func (s domainSource) constructions(inv domainInventory) map[string][]token.Posi
 				if file == "secretsguard/secretsguard.go" && len(n.Lhs) == 1 && types.ExprString(n.Lhs[0]) == "state" {
 					add(n.Pos(), "state="+types.ExprString(n.Rhs[0]))
 				}
-				for _, lhs := range n.Lhs {
+				for i, lhs := range n.Lhs {
+					if id, ok := ast.Unparen(lhs).(*ast.Ident); ok && pkg == "secretsguard" && len(n.Lhs) == len(n.Rhs) {
+						recordSelection(id, n.Rhs[i])
+					}
 					if sel, ok := lhs.(*ast.SelectorExpr); ok && selectors[sel.Sel.Name] {
 						add(sel.Pos(), "assign."+sel.Sel.Name)
 					}
