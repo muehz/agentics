@@ -246,3 +246,9 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-27T23:49:22Z	-	gate	escape	task-8	failed	Standalone launch assumed guidance was present	found-by=copilot severity=important review=integration	gate retry validation before branch review
 2026-12-28T00:20:49Z	-	gate	commit	triage	ok	Complete subject inputs in audit, workspace, progress and cycle fixtures	commit=f978042c1c620144284d8b5650c992707bac7ec1 patch-id=b7b931ee48098a265eeda0b21df5940a54c5bfcd slice=S3	gate retry validation before branch review
 2026-12-28T00:20:49Z	-	gate	escape	task-7	failed	Remaining fixtures omitted subject messages or supplied empty sessions	found-by=ci severity=important review=integration	gate retry validation before branch review
+2026-12-28T02:59:48Z	-	gate	commit	triage	ok	Merge main into PR 348 and retain both workflow histories	commit=746e2b2caa6f198792912f3d0f74e29d3945fe3f slice=S1	gate draft PR for S1
+2026-12-28T02:59:48Z	-	gate	commit	triage	ok	Reuse validated grades and honor case, invalid reason and decision semantics	commit=66816b33b4a4055e6c3a90566104012dd1f8f014 patch-id=7f50e29e4fd434468058d4764c3e0eb8e69bf567 slice=S1	gate draft PR for S1
+2026-12-28T02:59:48Z	-	gate	escape	task-2	failed	Repeated live grade parsing amplified work per assertion	found-by=copilot severity=important review=quality	gate draft PR for S1
+2026-12-28T02:59:48Z	-	gate	escape	task-4	failed	Equivalent case kinds blocked corrections	found-by=copilot severity=important review=quality	gate draft PR for S1
+2026-12-28T02:59:49Z	-	gate	escape	task-1	failed	Blank invalid reasons suppressed judgeable controls and archived grades	found-by=copilot severity=important review=quality	gate draft PR for S1
+2026-12-28T02:59:49Z	-	gate	escape	task-5	failed	Approved no-change replacements could not retire the bank PR requirement	found-by=copilot severity=important review=quality	gate draft PR for S1
