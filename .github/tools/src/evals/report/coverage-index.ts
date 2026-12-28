@@ -1207,7 +1207,7 @@ async function coverageFor(
       if (!check) continue;
       const { row, result } = check;
       const key = JSON.stringify([
-        row.kind,
+        row.case ? "case" : row.kind,
         row.check,
         row.case && caseKey(row.case),
       ]);
