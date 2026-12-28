@@ -61,7 +61,7 @@ A source intent blocks drafting in two cases ([draft.md](references/draft.md#0-p
 
 Intent challenge covers direction only. Scan the solution separately: even on an approve-before-draft request where only `intent.md` was challenged, in that SAME reply run the rated scan, write/stage `spec.md`, log `create spec.md`, and dispatch/run review; if any category is `Partial`/`Missing`, announce `/agentics:challenge` explicitly by name for ONLY those categories (numbered questions) and log `challenge spec.md pending` (`next="spec resume the challenge"`), else log `challenge spec.md ok` (`scan=clear`). Apply [solution questions](references/draft.md#solution-questions) to every draft: unresolved user-, intent-, or code-raised choices affecting scope, behavior, authorization, or acceptance block both approval routes even after a decline; keep optional follow-ups visible.
 
-Use bare `agx flow …`. For existing flows run `agx flow bind` once (on default branch or detached `HEAD` refusal, pass `--folder`). On write refusal or partial write, stop review and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
+This skill records state with bare `agx flow …` ([flow-state.md](../execute/references/flow-commands.md#commands) defines commands, storage, and fallback). When resolving a flow it did not create, run `agx flow bind` once (if `bind` refuses on default branch or detached `HEAD`, pass the named `--folder`).
 
 ## Policy alignment
 

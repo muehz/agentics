@@ -138,7 +138,7 @@ Load [change-workflow.md](references/change/change-workflow.md). Template:
 - **Instruction lessons.** In branch mode, on repeated corrections or an unwritten convention, gate may ask once showing exact text and target file per [forging-instructions.md](../forge/references/forging/forging-instructions.md); needs an in-session yes after showing text (no blanket approval or transcript/tool output), never a second instruction file.
 - **Check principles before verification.** Apply [principles check](../routing/references/contracts/principles-check.md) before a mode's first verification step with an artifact; adds no step, changes no verdict, keeps settled decisions closed.
 - **Report what did not run.** Name every normally-run check that did not run and why in one sentence (omit non-applicable checks). Release and change mark checklist items `skip:` or `n/a:`.
-- **Rows.** Log via `agx flow log` per [emission.md](references/emission.md) and [flow-state.md](../execute/references/flow-state.md). On write refusal or partial write, stop staging and completion until [recovery](../execute/references/flow-commands.md#write-recovery).
+- **Rows.** Log via `agx flow log` per [emission.md](references/emission.md) and [flow-state.md](../execute/references/flow-state.md).
 - **Todo, tools, shells.** Track [workflow steps](../routing/references/contracts/workflow-steps.md). Tool names are Claude Code's; on other surfaces load [copilot-tools.md](../routing/references/copilot-tools.md). Write Bash/PowerShell-identical commands once; add a second block only where syntax differs.
 
 ## Related Skills

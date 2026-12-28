@@ -6,10 +6,6 @@ the commands, the columns, their closed sets, the exit codes and the append-only
 rows gate writes, which file takes them, and how the gate stages and commits that file. Call bare `agx flow …`, with the
 launcher-path fallback [flow-state.md](../../execute/references/flow-commands.md#commands) gives.
 
-On write refusal or partial write, stop staging and completion until
-[recovery](../../execute/references/flow-commands.md#write-recovery). This overrides immediate command delivery for
-dependent steps.
-
 ## Exact 7-cell syntax and immediate command delivery
 
 Every `agx flow log` call takes all **7 positional cells** in order, quoting any multi-word cell as one argument:

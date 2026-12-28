@@ -51,8 +51,6 @@ A concrete new request matches none of the `decompose`, `spec`, or `challenge` r
 
 ## Workflow
 
-On write refusal or partial write, stop staging and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
-
 Track Steps 0 to 4 under [workflow steps](../routing/references/contracts/workflow-steps.md) on the intent path. The brief path uses [brief.md](references/brief.md) (a folder holding `brief.md` and no `intent.md` resumes at [its Ask](references/brief.md#ask)).
 
 ### When the chain is required

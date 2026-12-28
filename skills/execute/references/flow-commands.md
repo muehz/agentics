@@ -63,26 +63,6 @@ agx flow path [--folder <dir>]
 agx flow audit [--folder <dir>] --base <sha>
 ```
 
-### Write recovery
-
-After every `flow log` or `bind`, immediately check the native exit code in Bash `$?` or PowerShell `$LASTEXITCODE`. On
-nonzero exit, report the phase, target and actionable helper error. Except for documented `bind` fallbacks, stop
-dependent work even if approval reads `current`. Do not stage the checkpoint as complete, dispatch dependent tasks or
-hand off.
-
-- A refusal before append leaves no row. Correct the cause.
-- If the state write failed or the outcome is unknown, inspect `state.tsv` and local confirmation before assuming
-  anything persisted or repeating a write.
-- On `partial write`, keep the row. The error names the missing ledger receipt, which may be the separate `plan-source`
-  receipt after successful approval. Restore access to the Git common directory.
-
-Before retry, inspect `state.tsv`, `flow status`, the relevant `flow audit` and
-[local receipts](flow-approval-and-audit.md#the-ledger). Never edit the ledger. Copied or unconfirmed rows grant no
-authority. Obtain fresh confirmation if the reviewed identity or consent is uncertain. Retry only the affected recording
-under its original guard and evidence requirements, including the reviewed `--expect-blob` for approval. Keep completed
-reviews with their original `dispatched` and `returned` times and blocked seconds. Never redispatch them to repair a
-record. Resume only after verifying the row and all required receipts.
-
 ### Worked 7-argument sequence
 
 [run-template.md](run-template.md) holds the copy-ready rows of a run in order: opening, tasks, failure and retry, wave
