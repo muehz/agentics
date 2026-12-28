@@ -738,17 +738,19 @@ test(
     const box = createSandbox();
     sandboxes.push(box);
     writeChainFixture({ sandbox: box, repoRoot });
-    const service = await shimServices({
-      lanes: ["copilot"],
-      mode: "ok",
-      scenarioTimeoutMs: budget,
-      env: separateGradingEnv,
-    })({ sandbox: box, repoRoot });
-    const failures: unknown[] = [];
     const ranges: { dir: string; ran: Ran }[] = [];
-    let calls: ReturnType<typeof shimCalls> = [];
-    try {
-      for (const progress of [false, true]) {
+    const captures: ReturnType<typeof shimCalls>[] = [];
+    // Keep each capture's process records separate. Windows can reuse a
+    // completed shim's PID by the time the second capture starts.
+    for (const progress of [false, true]) {
+      const service = await shimServices({
+        lanes: ["copilot"],
+        mode: "ok",
+        scenarioTimeoutMs: budget,
+        env: separateGradingEnv,
+      })({ sandbox: box, repoRoot });
+      const failures: unknown[] = [];
+      try {
         const dir = join(tempDir(), "base");
         const file = join(tempDir(), "progress.jsonl");
         const got = fakeIo({
@@ -777,29 +779,31 @@ test(
             lines: raw.map((l) => JSON.parse(l) as Record<string, unknown>),
           },
         });
+        captures.push(
+          shimCalls(
+            readShimRecords(service.env!.AGENTICS_EVAL_SHIM_DIR!).map(
+              ({ value }) => value,
+            ),
+          ).sort((a, b) => a.callIndex - b.callIndex),
+        );
+      } catch (cause) {
+        failures.push(cause);
       }
-      calls = shimCalls(
-        readShimRecords(service.env!.AGENTICS_EVAL_SHIM_DIR!).map(
-          ({ value }) => value,
-        ),
-      ).sort((a, b) => a.callIndex - b.callIndex);
-    } catch (cause) {
-      failures.push(cause);
+      try {
+        const observed = await service.observeSurvivors!(
+          service.observationDeadlineMs!,
+        );
+        assert.deepEqual(observed.survivors, [], "a recorded process survived");
+      } catch (cause) {
+        failures.push(cause);
+      }
+      try {
+        await service.finish();
+      } catch (cause) {
+        failures.push(cause);
+      }
+      if (failures.length) throw failures[0];
     }
-    try {
-      const observed = await service.observeSurvivors!(
-        service.observationDeadlineMs!,
-      );
-      assert.deepEqual(observed.survivors, [], "a recorded process survived");
-    } catch (cause) {
-      failures.push(cause);
-    }
-    try {
-      await service.finish();
-    } catch (cause) {
-      failures.push(cause);
-    }
-    if (failures.length) throw failures[0];
     const [plain, streamed] = ranges as [
       (typeof ranges)[0],
       (typeof ranges)[0],
@@ -810,16 +814,17 @@ test(
     const chunks = bankChunks(box.root);
     // Both runs launch the same calls: one grade per lane or chunk, and one
     // subject call per turn of each case.
-    const perRun = calls.length / 2;
-    assert.ok(Number.isInteger(perRun) && perRun >= 2 * lanes, String(perRun));
+    assert.equal(captures.length, 2);
+    assert.equal(captures[0]!.length, captures[1]!.length);
     const expected = baselineSkills.flatMap((skill) =>
       defaultScenarios.map((scenario) => [
         `skills/${skill}/SKILL.md`,
         scenario,
       ]),
     );
-    for (const offset of [0, perRun]) {
-      const actual = attemptCalls(calls.slice(offset, offset + perRun), true, {
+    for (const calls of captures) {
+      assert.ok(calls.length >= 2 * lanes, String(calls.length));
+      const actual = attemptCalls(calls, true, {
         expectedChunks: chunks,
       }).map(({ subject, grader }) => {
         for (const call of [subject, grader!]) {

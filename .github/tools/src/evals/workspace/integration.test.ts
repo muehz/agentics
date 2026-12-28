@@ -750,7 +750,12 @@ test("run refuses unbound workspace hooks and drift in either direction before t
 
 test("launch refuses an ordinary fixture that gains hooks while waiting for its slot", async (t) => {
   const scratch = await mkScratch(t, "evals-ws-hook-added-");
-  const packet = sourcePacket(scratch, identityPrompt, workspaceBank);
+  const packet = sourcePacket(
+    scratch,
+    identityPrompt,
+    workspaceBank,
+    "%% scenario happy\n%% case\nDo work.\n",
+  );
   const workspace = await loadWorkspaceFixture(
     bankWorkspaceDeclaration(Buffer.from(workspaceBank), "happy")!,
     scratch,
@@ -796,7 +801,12 @@ test("launch refuses an ordinary fixture that gains hooks while waiting for its 
 
 test("launch detects a dropped hook declaration while waiting for a slot, before staging a subject", async (t) => {
   const scratch = await mkScratch(t, "evals-ws-hook-slot-");
-  const packet = sourcePacket(scratch, identityPrompt, hookedBank);
+  const packet = sourcePacket(
+    scratch,
+    identityPrompt,
+    hookedBank,
+    "%% scenario happy\n%% case\nDo work.\n",
+  );
   const workspace = await loadWorkspaceFixture(
     bankWorkspaceDeclaration(Buffer.from(hookedBank), "happy")!,
     scratch,
@@ -898,6 +908,10 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     "- **check:** `W-readme` file-unchanged `README.md`",
   ].join("\n");
   await writeFile(path.join(packetDir, "_eval", "bank.md"), bankText);
+  await writeFile(
+    path.join(packetDir, "_eval", "subject-input.md"),
+    "%% scenario happy\n%% case\nAdd plan.md and commit it on main.\n",
+  );
   await writeFile(path.join(packetDir, "_eval", "rubric.md"), "# Rubric\n");
   await writeFile(
     path.join(packetDir, "prompt.md"),
