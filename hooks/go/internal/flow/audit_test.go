@@ -60,21 +60,20 @@ func appendRows(t *testing.T, repo string, rows ...string) {
 	}
 }
 
-// auditOf runs flow audit with args, requires exit 0 and no stderr, and
-// returns its stdout lines.
-func auditOf(t *testing.T, repo string, args ...string) []string {
+// auditOf requires exit 0 and exactly the expected stderr, including row order.
+func auditOf(t *testing.T, repo, wantStderr string, args ...string) []string {
 	t.Helper()
 	res := runFlow(t, repo, nil, append([]string{"audit"}, args...)...)
 	mustExit(t, res, 0, "audit")
-	if res.stderr != "" {
-		t.Fatalf("audit stderr = %q", res.stderr)
+	if res.stderr != wantStderr {
+		t.Fatalf("audit stderr = %q, want %q", res.stderr, wantStderr)
 	}
 	return strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 }
 
 func auditFolderOf(t *testing.T, repo, base string) []string {
 	t.Helper()
-	return auditOf(t, repo, "--folder", auditFolder, "--base", base)
+	return auditOf(t, repo, "", "--folder", auditFolder, "--base", base)
 }
 
 func linesWith(lines []string, prefix string) []string {
@@ -94,6 +93,83 @@ func wantLines(t *testing.T, got, want []string) {
 	}
 }
 
+func testIgnoredAccounting(t *testing.T) {
+	t.Parallel()
+	repo, base := auditRepo(t)
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	id := patchIDOf(repo, tip)
+	if id == "" {
+		t.Fatal("fixture needs a patch")
+	}
+	const stamp = "2026-10-14T10:00:00Z"
+	rows := []string{
+		row(stamp, "execute", "bind", "topic", "ok", "bind", "none", "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "patch", "patch-id="+id+" patch-id="+pid40, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "irrelevant", "patch-id="+pid64+" reason=commit="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "range", "base="+base+" head="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "integrated", "integrated="+tip, "execute go"),
+		row(stamp, "execute", "note", "coverage", "ok", "latest", "commit="+tip+" commit="+base, "execute go"),
+		row(stamp, "execute", "verify", "red-task-1", "ok", "quote", "no-commit exit=1 cmd=test out=patch-id="+id, "execute go"),
+	}
+	writeState(t, repo, auditFolder, rows...)
+	for _, args := range [][]string{{"status", "--folder", auditFolder}, {"audit", "--folder", auditFolder, "--base", base}} {
+		t.Run(args[0], func(t *testing.T) {
+			res := runFlow(t, repo, nil, args...)
+			mustExit(t, res, 0, args[0])
+			want := "unaccounted: 1 " + tip[:7]
+			if args[0] == "audit" {
+				want = "unaccounted: " + tip[:12] + " change"
+			}
+			wantLines(t, linesWith(strings.Split(res.stdout, "\n"), "unaccounted:"), []string{want})
+			assertFieldNotices(t, res.stderr, map[int][]string{2: {"patch-id"}, 4: {"base", "head"}, 5: {"integrated"}, 6: {"commit"}}, base, tip, pid40, id)
+		})
+	}
+}
+
+func testExactCommitChecks(t *testing.T) {
+	t.Parallel()
+	repo, base := auditRepo(t)
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	id := patchIDOf(repo, tip)
+	if id == "" {
+		t.Fatal("fixture needs a patch")
+	}
+	const stamp = "2026-10-14T10:00:00Z"
+	// The first exact commit accounts for the change. The last commit and
+	// patch-id name the mismatch. Neither nested field can clear it.
+	rows := []string{
+		row(stamp, "execute", "bind", "topic", "ok", "bind", "none", "execute go"),
+		row(stamp, "execute", "diverge", "one", "ok", "v", "commit="+tip+" commit="+sha40+" patch-id="+pid64+" patch-id="+pid40+" priorcommit="+base+" note=patch-id="+id, "execute go"),
+		row(stamp, "execute", "diverge", "two", "ok", "v", "why=commit="+sha64+" xcommit="+sha40, "execute go"),
+		row(stamp, "execute", "diverge", "three", "ok", "v", "commit="+sha64+" oldpatch-id="+id, "execute go"),
+		row(stamp, "execute", "diverge", "four", "ok", "v", "commit="+sha40+" patch-id="+pid40+" patch-id=", "execute go"),
+		row(stamp, "execute", "verify", "bad", "ok", "v", "xcommit="+sha40+" patch-id="+pid40, "execute go"),
+	}
+	writeState(t, repo, auditFolder, rows...)
+	want := []string{
+		"mismatch: diverge four commit " + sha40 + " is not an ancestor of HEAD and patch-id  matches no commit on this branch",
+		"mismatch: diverge one commit " + sha40 + " is not an ancestor of HEAD and patch-id " + pid40 + " matches no commit on this branch",
+		"mismatch: diverge three commit " + sha64 + " is not an ancestor of HEAD",
+	}
+	const invalid = "invalid: " + stamp + " s1 verify bad: key xcommit belongs to no task form"
+	for _, args := range [][]string{{"status", "--folder", auditFolder}, {"audit", "--folder", auditFolder, "--base", base}} {
+		t.Run(args[0], func(t *testing.T) {
+			res := runFlow(t, repo, nil, args...)
+			mustExit(t, res, 0, args[0])
+			assertPortabilityBytes(t, filepath.Join(repo, auditFolder, "state.tsv"), []byte(headerRow+"\n"+strings.Join(rows, "\n")+"\n"))
+			assertFieldNotices(t, res.stderr, map[int][]string{2: {"commit", "patch-id"}, 3: {"commit"}, 4: {"patch-id"}}, base, tip, sha40, sha64, pid40, id)
+			lines := strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n")
+			wantLines(t, linesWith(lines, "invalid:"), []string{invalid})
+			wantLines(t, linesWith(lines, "mismatch:"), want)
+			if args[0] == "audit" {
+				wantLines(t, lines, append(slices.Clone(want), invalid, "audit: 4 findings"))
+			} else {
+				wantLines(t, linesWith(lines, "unaccounted:"), []string{"unaccounted: none"})
+			}
+		})
+	}
+}
+
 func TestAuditListsEveryUnaccountedCommitWithoutACap(t *testing.T) {
 	t.Parallel()
 	repo, base := auditRepo(t)
@@ -105,7 +181,7 @@ func TestAuditListsEveryUnaccountedCommitWithoutACap(t *testing.T) {
 	want = append(want, "audit: 21 findings")
 	wantLines(t, auditFolderOf(t, repo, base), want)
 	// Without --folder the lookup finds the flow bound to this branch.
-	wantLines(t, auditOf(t, repo, "--base", base), want)
+	wantLines(t, auditOf(t, repo, "", "--base", base), want)
 }
 
 func TestAuditMarksACommitOnlyAnUnattestedRowNames(t *testing.T) {
@@ -408,6 +484,90 @@ func appendUnassigned(t *testing.T, repo string, rows ...string) {
 // sorts after the rows flow log wrote before it.
 func nowStamp() string { return time.Now().UTC().Format("2006-01-02T15:04:05Z") }
 
+// Supply classified rows directly to exercise deterministic ambiguous prefixes
+// and the identifier rule independently of the narrower fix evidence grammar.
+func testSmallFixMembership(t *testing.T) {
+	commits := []string{sha40, "aaaaaaa" + strings.Repeat("b", 33)}
+	classified := func(number int, event, target, evidence string) trailRow {
+		r := stateRow{"t", "s", "execute", event, target, "ok", "checked", evidence, "next"}
+		return trailRow{stateRow: r, cell: reportCell(r), number: number}
+	}
+	skip := classified(1, "skip", "chain fix/a", "none")
+	review := classified(2, "review", "fix", "kind=packet")
+	enter := classified(3, "enter", "run", "mode=pair branch=fix/a")
+	other := classified(4, "enter", "run", "mode=pair branch=fix/b")
+	for _, tc := range []struct {
+		name, evidence, invalid string
+		in, counts              bool
+	}{
+		{"unique", "commit=aaaaaaaa", "", true, true},
+		{"ambiguous", "commit=aaaaaaa", "", false, false},
+		{"nested commit", "why=commit=" + sha40, "invalid form", false, false},
+		{"all commits", "commit=aaaaaaaa commit=aaaaaaa", "repeated key", true, false},
+		{"integrated", "integrated=aaaaaaaa", "", true, true},
+		{"head", "head=aaaaaaab", "", true, true},
+		{"ambiguous head", "head=aaaaaaa", "", false, false},
+		{"invalid branch", "branch=fix/a", "invalid form", true, false},
+		{"foreign branch", "branch=fix/b commit=" + sha40, "invalid form", false, false},
+		{"quoted branch", "no-commit exit=1 cmd=test out=error branch=fix/a", "", false, false},
+		{"quoted commit", "no-commit exit=1 cmd=test out=error commit=" + sha40, "", false, false},
+		{"quoted patch", "no-commit exit=1 cmd=test out=error patch-id=" + pid40, "", false, false},
+		{"malformed quote", "no-commit! branch=fix/a commit=" + sha40, "invalid quote", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			verify := classified(5, "verify", "red-fix", tc.evidence)
+			verify.reason = tc.invalid
+			rows := []trailRow{skip, review, enter, other, verify}
+			set := smallFixRecord(rows, "fix/a", commits, func() map[string]bool {
+				t.Error("membership read patch IDs without independent evidence")
+				return map[string]bool{pid40: true}
+			}, func(trailRow, string) { t.Error("unexpected substring notice") }, nil)
+			want := []int{1, 2, 3}
+			if tc.in {
+				want = append(want, 5)
+			}
+			var got []int
+			for _, r := range set.rows {
+				got = append(got, r.number)
+			}
+			if !slices.Equal(got, want) || (len(set.counting) == 1) != tc.counts || (len(set.naming) == 1) != tc.counts {
+				t.Errorf("record rows=%v counting=%d naming=%d, want rows=%v counting=%t", got, len(set.counting), len(set.naming), want, tc.counts)
+			}
+		})
+	}
+}
+
+// Only a branch substring that could change attribution warrants a notice.
+func TestAuditSmallFixBranchNotices(t *testing.T) {
+	t.Parallel()
+	repo, base := smallFixRepo(t, "fix/a")
+	tip := commitFile(t, repo, "src/f", "one\n", "change")
+	stamp := nowStamp()
+	appendUnassigned(t, repo,
+		row(stamp, "execute", "note", "coverage", "ok", "notes", "tested branch=fix/a", "execute go"),
+		row(stamp, "execute", "enter", "run", "ok", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "unrelated", "branch=fix/b oldbranch=fix/c", "execute go"),
+		row(stamp, "execute", "verify", "fix", "failed", "ambiguous", "oldbranch=fix/a", "execute go"),
+		row(stamp, "execute", "verify", "task-1", "ok", "old match", "oldbranch=fix/a", "execute go"),
+		row(stamp, "execute", "verify", "task-2", "ok", "unrelated", "oldbranch=fix/b", "execute go"),
+		row(stamp, "execute", "verify", "task-3", "ok", "old veto", "commit="+tip+" oldbranch=fix/b", "execute go"))
+	res := runFlow(t, repo, nil, "audit", "--base", base)
+	mustExit(t, res, 0, "audit branch notices")
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stderr, "\n"), "\n"), []string{
+		"flow: row 5: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 6: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 8: ignored branch substring (expected a whole field with an exact key and complete value)",
+		"flow: row 4: excluded (foreign branch)",
+		"flow: row 5: excluded (no independent match)",
+	})
+	wantLines(t, strings.Split(strings.TrimSuffix(res.stdout, "\n"), "\n"), []string{
+		"unaccounted: " + tip[:12] + " change",
+		"invalid: " + stamp + " s1 verify task-3: key oldbranch belongs to no task form",
+		smallFixNote,
+		"audit: 2 findings",
+	})
+}
+
 // Two branches share the unassigned file, so each audit reads only its own
 // branch's record, and a commit row flow log writes accounts for a hand
 // commit.
@@ -424,19 +584,39 @@ func TestAuditSmallFixRecordOfInterleavedBranches(t *testing.T) {
 	hand := commitFile(t, repo, "src/hand.txt", "h\n", "hand change")
 	// A failed fix row of the other branch names that branch, not this one.
 	appendUnassigned(t, repo, row(nowStamp(), "execute", "verify", "fix", "failed", "b broke", "branch=fix/b patch-id="+strings.Repeat("0", 40), "execute go"))
-	wantLines(t, auditOf(t, repo, "--base", base), []string{
+	const wantA = "flow: row 3: excluded (no independent match)\n" +
+		"flow: row 4: included (matching commit)\n" +
+		"flow: row 5: excluded (foreign branch)\n"
+	const wantB = "flow: row 3: included (matching commit)\n" +
+		"flow: row 4: excluded (no independent match)\n" +
+		"flow: row 5: included (matching branch)\n"
+	wantLines(t, auditOf(t, repo, wantA, "--base", base), []string{
 		"unaccounted: " + hand[:12] + " hand change",
 		smallFixNote,
 		"audit: 1 findings",
 	})
 	logOK(t, repo, unassignedFolder, "execute", "commit", "user", "ok", "user commit", "auto:"+hand, "gate go")
-	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	wantLines(t, auditOf(t, repo, wantA, "--base", base), []string{smallFixNote, "audit: clean"})
 	git(t, repo, "switch", "-q", "fix/b")
-	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	wantLines(t, auditOf(t, repo, wantB, "--base", base), []string{smallFixNote, "audit: clean"})
 }
 
 func TestAuditSmallFixRecord(t *testing.T) {
 	t.Parallel()
+	t.Run("corrected-red-task", func(t *testing.T) {
+		t.Parallel()
+		repo, base := smallFixRepo(t, "fix/a")
+		tip := commitFile(t, repo, "src/f", "one\n", "change")
+		stamp := nowStamp()
+		appendUnassigned(t, repo,
+			row(stamp, "execute", "verify", "red-task-1", "ok", "bad", "no-commit! exit=1 cmd=test out=FAIL", "execute go"),
+			row(stamp, "execute", "verify", "red-task-1", "ok", "fixed", "commit="+tip+" patch-id="+patchIDOf(repo, tip), "execute go"))
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
+			"unaccounted: " + tip[:12] + " change",
+			smallFixNote,
+			"audit: 1 findings",
+		})
+	})
 	// Rows before the latest skip row belong to an earlier record, which a
 	// pivot closed.
 	t.Run("reopened", func(t *testing.T) {
@@ -448,7 +628,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		// A skip row identical to the first counts once, so the reopening row
 		// differs from it even when both land in the same second.
 		logOK(t, repo, unassignedFolder, "execute", "skip", "chain fix/a", "ok", "bug fix: reopened", "base="+base, "execute go")
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
 			"unaccounted: " + fix[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
@@ -463,7 +643,9 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		appendUnassigned(t, repo, row(nowStamp(), "execute", "verify", "red-fix", "ok", "fails first", "commit="+red[:12]+" patch-id="+strings.Repeat("0", 40), "execute go"))
 		fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 		logVerifyFix(t, repo, "ok", fix)
-		wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+		const wantStderr = "flow: row 2: included (matching commit)\n" +
+			"flow: row 3: included (matching commit)\n"
+		wantLines(t, auditOf(t, repo, wantStderr, "--base", base), []string{smallFixNote, "audit: clean"})
 	})
 	// A fix row has no integrated form, so such a row is invalid, names no
 	// commit and, carrying no commit= or branch=, is not in the record.
@@ -472,7 +654,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 		appendUnassigned(t, repo, row(nowStamp(), "execute", "verify", "fix", "ok", "fixed", "integrated="+fix, "gate go"))
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: excluded (no independent match)\n", "--base", base), []string{
 			"unaccounted: " + fix[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
@@ -485,13 +667,15 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 		logVerifyFix(t, repo, "failed", fix)
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: included (matching commit)\n", "--base", base), []string{
 			"unaccounted: " + fix[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
 		})
 		logVerifyFix(t, repo, "ok", fix)
-		wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+		const wantStderr = "flow: row 2: included (matching commit)\n" +
+			"flow: row 3: included (matching commit)\n"
+		wantLines(t, auditOf(t, repo, wantStderr, "--base", base), []string{smallFixNote, "audit: clean"})
 	})
 	// A verify row that is not from execute, such as one gate wrote, does
 	// not account for a commit.
@@ -500,7 +684,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 		logOK(t, repo, unassignedFolder, "gate", "verify", "fix", "ok", "fix checked", "auto:"+fix, "gate go")
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: included (matching commit)\n", "--base", base), []string{
 			"unaccounted: " + fix[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
@@ -511,7 +695,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		hand := commitFile(t, repo, "src/hand.txt", "h\n", "hand change")
 		appendUnassigned(t, repo, row(nowStamp(), "execute", "commit", "user", "ok", "by hand", "commit="+hand, "gate go"))
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
 			"unaccounted: " + hand[:12] + " hand change (row not attested here)",
 			smallFixNote,
 			"audit: 1 findings",
@@ -532,7 +716,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 				extra = "patch-id=" + patchIDOf(repo, other)
 			}
 			appendUnassigned(t, repo, row(nowStamp(), "execute", "commit", "user", "ok", "by hand", "commit="+hand+" "+extra, "gate go"))
-			lines := auditOf(t, repo, "--base", base)
+			lines := auditOf(t, repo, "", "--base", base)
 			if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "unaccounted: "+other[:12]+" other change") }) ||
 				!slices.Contains(lines, "audit: 1 findings") {
 				t.Fatalf("audit = %q, want other change unaccounted and 1 finding", lines)
@@ -557,7 +741,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		git(t, repo, "add", "src/a.txt")
 		git(t, repo, "-c", "core.editor=true", "rebase", "--continue")
 		rebased := gitOut(t, repo, "rev-parse", "HEAD")
-		wantLines(t, auditOf(t, repo, "--base", moved), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: excluded (no independent match)\n", "--base", moved), []string{
 			"unaccounted: " + rebased[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
@@ -578,7 +762,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		if gitOut(t, repo, "rev-parse", "HEAD") == hand {
 			t.Fatal("the rebase kept the hand commit's sha")
 		}
-		wantLines(t, auditOf(t, repo, "--base", moved), []string{smallFixNote, "audit: clean"})
+		wantLines(t, auditOf(t, repo, "", "--base", moved), []string{smallFixNote, "audit: clean"})
 	})
 	// A pair-mode row in the unassigned trail changes nothing about a small
 	// fix's audit.
@@ -587,7 +771,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		appendUnassigned(t, repo, row(nowStamp(), "execute", "enter", "run", "ok", "pairing", "mode=pair branch=fix/a", "execute go"))
 		hand := commitFile(t, repo, "src/hand.txt", "h\n", "hand change")
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
 			"unaccounted: " + hand[:12] + " hand change",
 			smallFixNote,
 			"audit: 1 findings",
@@ -599,7 +783,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		seedFlow(t, repo, auditFolder, "fix/a")
 		writePlan(t, repo, srcPlan)
 		change := commitFile(t, repo, "src/x.txt", "x\n", "change x")
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "", "--base", base), []string{
 			"unaccounted: " + change[:12] + " change x",
 			"audit: 1 findings",
 		})
@@ -618,7 +802,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		git(t, repo, "add", "-f", unassignedFolder+"/notes.md")
 		git(t, repo, "commit", "-q", "-m", "notes")
 		notes := gitOut(t, repo, "rev-parse", "HEAD")
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: included (matching commit)\n", "--base", base), []string{
 			"unaccounted: " + notes[:12] + " notes",
 			"note: exempt (work-folder) " + trail[:12],
 			smallFixNote,
@@ -634,7 +818,7 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		repo, base := smallFixRepo(t, "fix/a")
 		fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 		appendUnassigned(t, repo, row(nowStamp(), "execute", "verify", "fix", "ok", "fixed", "commit="+fix+" patch-id="+strings.Repeat("0", 40)+" branch=fix/b", "gate go"))
-		wantLines(t, auditOf(t, repo, "--base", base), []string{
+		wantLines(t, auditOf(t, repo, "flow: row 2: excluded (foreign branch)\n", "--base", base), []string{
 			"unaccounted: " + fix[:12] + " fix a",
 			smallFixNote,
 			"audit: 1 findings",
@@ -653,7 +837,9 @@ func TestAuditSmallFixRecord(t *testing.T) {
 		appendUnassigned(t, repo,
 			row(stamp, "execute", "verify", "fix", "ok", "fixed", "commit="+fix, "gate go"),
 			row(stamp, "execute", "verify", "red-fix", "ok", "fails first", "commit="+other, "execute go"))
-		got := auditOf(t, repo, "--base", base)
+		const wantStderr = "flow: row 2: included (matching commit)\n" +
+			"flow: row 3: excluded (no independent match)\n"
+		got := auditOf(t, repo, wantStderr, "--base", base)
 		invalid := linesWith(got, "invalid:")
 		if len(invalid) != 1 || !strings.HasPrefix(invalid[0], "invalid: "+stamp+" s1 verify fix: ") {
 			t.Fatalf("invalid lines = %q", invalid)
@@ -682,13 +868,13 @@ func TestAuditSmallFixRecordInTheLocalStore(t *testing.T) {
 	fix := commitFile(t, repo, "src/a.txt", "a\n", "fix a")
 	logVerifyFix(t, repo, "ok", fix)
 	hand := commitFile(t, repo, "src/hand.txt", "h\n", "hand change")
-	wantLines(t, auditOf(t, repo, "--base", base), []string{
+	wantLines(t, auditOf(t, repo, "flow: row 2: included (matching commit)\n", "--base", base), []string{
 		"unaccounted: " + hand[:12] + " hand change",
 		smallFixNote,
 		"audit: 1 findings",
 	})
 	logOK(t, repo, unassignedFolder, "execute", "commit", "user", "ok", "user commit", "auto:"+hand, "gate go")
-	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	wantLines(t, auditOf(t, repo, "flow: row 2: included (matching commit)\n", "--base", base), []string{smallFixNote, "audit: clean"})
 }
 
 func TestAuditFullOutputOrder(t *testing.T) {

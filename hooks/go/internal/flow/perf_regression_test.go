@@ -199,7 +199,7 @@ func TestSmallFixAuditReadsNoOtherBranchesCommits(t *testing.T) {
 	logVerifyFix(t, repo, "ok", commitFile(t, repo, "src/a.txt", "a\n", "fix a"))
 
 	c := countCost(t)
-	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	wantLines(t, auditOf(t, repo, "flow: row 6: included (matching commit)\n", "--base", base), []string{smallFixNote, "audit: clean"})
 	if c.gitStarts["show"] != 0 {
 		t.Errorf("the audit of fix/a diffed the commits of fix/b: %v", c.gitStarts)
 	}
