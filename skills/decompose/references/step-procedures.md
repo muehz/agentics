@@ -317,9 +317,9 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
   the full plan, comply immediately without re-arguing: write the full plan, record
   `**Proportionality:** override by user` with all five real computed signal counts and fired signals, log one
   `waive proportionality` row without asking for a reason, and still run the Plan Validation Checklist.
-- **Concrete Step 6 output.** Give the actual summary, artifact validator result and review result. Retain the saved
-  plan path and applicable `flow status` `text=<hash>` for each offer (no placeholders). Preserve the source's exact
-  slice dependency direction (never invert or serialize independent slices).
+- **Concrete Step 6 output.** Give the summary, validator and review results. For each offer retain the saved plan path,
+  applicable `flow status` `text=<hash>` (no placeholders) and [previewed](approval.md) order numbers and hashes for
+  work folders. Preserve the source's exact slice dependency direction (never invert or serialize independent slices).
 - **Readiness claims.** Never call a plan "validated" unless every checklist row passed on this version, in a run from
   this session or one the conversation reports. "Ready to execute" also requires the offer gate. "Reviewed" also
   requires an `ok` `challenge plan.md` row (a validated plan with a declined challenge is "validated; plan challenge

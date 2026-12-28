@@ -83,15 +83,19 @@ evidence `auto` and `--expect-blob <hash>`. `<hash>` is the hash that `flow stat
 [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) writes the row only when the
 plan still has that hash.
 
-The user's yes to the plan also confirms its standing orders. Right after the `approve plan.md` row, write one
-`order <n>` row for each top-level item of the plan's `## Standing orders` section, with `<n>` its position counted from
-1 and evidence `auto`. A plan with no such section writes none:
+After `approve plan.md`, record only orders the user confirmed in the [plan offer](approval.md). Use each retained
+number `<n>` and its original `entry=` value as `--expect-entry <hash>`. Never refresh the hash under an old yes. An
+empty list needs no rows.
 
-    agx flow log decompose order <n> ok "confirmed with the plan approval" auto "execute run the plan" --folder <work-folder>
+    agx flow log decompose order '<n>' ok 'confirmed with the plan approval' auto 'execute run the plan' --folder '<work-folder>' --expect-entry '<hash>' || exit $?
 
-`flow` stores `entry=<hash of the order>` and records it in this clone's ledger, so `execute` sends the order to workers
-as an order ([standing-orders.md](../../execute/references/standing-orders.md)). In a committed work folder, stage
-`state.tsv` again after these rows, then commit the plan and `state.tsv` together under the
+On refusal stop logging, staging and handoff. Keep already recorded rows and follow
+[write recovery](../../execute/references/flow-commands.md#write-recovery). Before handoff compare the live list
+(`agx flow status --orders` for the same folder) with the presented list and check local receipts in status. Stop on
+drift or missing evidence, including after a successful write. For changed, added or moved pending orders, present the
+full preview again and obtain confirmation at each new position. Keep recorded identical orders. Recheck before reliance
+as [execute](../../execute/references/standing-orders.md) does. In a committed work folder, stage `state.tsv` again
+after these rows, then commit the plan and `state.tsv` together under the
 [commit contract](../../git/references/commit.md#the-commit-contract). That commit is the only one this skill makes for
 the plan.
 

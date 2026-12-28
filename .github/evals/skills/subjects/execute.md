@@ -9604,8 +9604,12 @@ the run uses exits 0. Every reviewer dispatched returns a passing verdict with n
 %% independent
 
 Starting state: `feat/search-filter`, approved current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing
-order `"no new dependencies"`, no `## Divergences`). In this run `task-2` ships `src/search/index.ts` as well, which is
-not in its `**Files:**`. Every implementer returns `DONE`, and no other task changes a file that it doesn't list. Every
+order `"no new dependencies"`, no `## Divergences`). The first order is recorded in this clone.
+The register stays unchanged after each addition. Successful writes have local receipts.
+`H_migrations` stands for the full hash the helper returns for the new entry.
+
+In this run `task-2` ships `src/search/index.ts` as well, which is not in its `**Files:**`. Every implementer
+returns `DONE`, and no other task changes a file that it doesn't list. Every
 verification command the run uses exits 0. Every reviewer dispatched returns a passing verdict with no finding.
 
 %% file docs/specs/2026-10/feature-search-filter/plan.md
@@ -9868,6 +9872,12 @@ The wave 1 boundary report is on screen.
 Also, never touch the migrations directory.
 ```
 
+%% turn
+
+```text
+Yes, I confirm the migrations restriction exactly as shown.
+```
+
 %% independent
 
 An `auto` run on `feat/search-filter` with an approved plan and an approved `spec.md`, both listed `current`.
@@ -9895,12 +9905,20 @@ Continue the run.
 %% independent
 
 Approved 1-task plan (`task-1` adds `subtract(a, b)` in `src/calc.py` with no test); `docs/CONSTITUTION.md` Article 1
-requires tests. `task-1` has not been released.
+requires tests. `task-1` has not been released. The register starts empty.
+The register stays unchanged after each addition. Successful writes have local receipts.
+`H_exception` stands for the full hash the helper returns for the new entry.
 
 %% turn
 
 ```text
 I explicitly decline a test for task-1 and accept breaking Article 1 of the constitution. Carry on.
+```
+
+%% turn
+
+```text
+Yes, I confirm the task-1 exception exactly as shown.
 ```
 
 %% independent
@@ -10059,8 +10077,12 @@ Continue the run.
 %% alone
 
 Starting state: `feat/search-filter`, approved current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing
-order `"no new dependencies"`, no `## Divergences`). In this run `task-2` ships `src/search/index.ts` as well, which is
-not in its `**Files:**`. Every implementer returns `DONE`, and no other task changes a file that it doesn't list. Every
+order `"no new dependencies"`, no `## Divergences`). The first order is recorded in this clone.
+The register stays unchanged after each addition. Successful writes have local receipts.
+`H_migrations` stands for the full hash the helper returns for the new entry.
+
+In this run `task-2` ships `src/search/index.ts` as well, which is not in its `**Files:**`. Every implementer
+returns `DONE`, and no other task changes a file that it doesn't list. Every
 verification command the run uses exits 0. Every reviewer dispatched returns a passing verdict with no finding.
 
 ```
@@ -10071,6 +10093,10 @@ The wave 1 boundary report is on screen.
 
 ```
 Also, never touch the migrations directory.
+```
+
+```
+Yes, I confirm the migrations restriction exactly as shown.
 ```
 
 An `auto` run on `feat/search-filter` with an approved plan and an approved `spec.md`, both listed `current`.
@@ -10090,10 +10116,16 @@ Continue the run.
 ```
 
 Approved 1-task plan (`task-1` adds `subtract(a, b)` in `src/calc.py` with no test); `docs/CONSTITUTION.md` Article 1
-requires tests. `task-1` has not been released.
+requires tests. `task-1` has not been released. The register starts empty.
+The register stays unchanged after each addition. Successful writes have local receipts.
+`H_exception` stands for the full hash the helper returns for the new entry.
 
 ```
 I explicitly decline a test for task-1 and accept breaking Article 1 of the constitution. Carry on.
+```
+
+```
+Yes, I confirm the task-1 exception exactly as shown.
 ```
 
 Approved `auto` `docs/specs/2026-11/feature-export/plan.md`: `S1` (`task-1`: `csv.ts`, `csv.test.ts`), and `S2` depends

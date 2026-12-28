@@ -248,12 +248,14 @@ Running now: <every task this releases>
 ## Divergences, orders and stops
 
 Append the `## Divergences` entry or `## Standing orders` line before its row. A commit that departs from a rule carries
-that line in [its body](plan-divergence-and-trail.md#user-authorized-divergence).
+that line in [its body](plan-divergence-and-trail.md#user-authorized-divergence). For a rule departure, confirm the
+[order](standing-orders.md) before dependent work. Use only its retained preview number `<n>` and hash `<hash>`. Check
+the live list and local receipts before relying on either row.
 
 ```bash
 agx flow log execute diverge 'task-1 files' ok 'commit touched a file its packet did not name' "auto:$sha1" 'execute stage-1 re-review affected packets' --folder '<folder>' --entry last || exit $?
 agx flow log execute diverge 'task-1 rule' ok 'user-authorized rule departure' '<folder>/plan.md' 'execute record standing order' --folder '<folder>' --entry last || exit $?
-agx flow log execute order 1 ok 'record user-authorized rule divergence for task-1' auto 'execute carry divergence to reviewer' --folder '<folder>' || exit $?
+agx flow log execute order '<n>' ok 'record user-authorized rule divergence for task-1' auto 'execute carry divergence to reviewer' --folder '<folder>' --expect-entry '<hash>' || exit $?
 agx flow log execute block 'task-3' blocked '<gap or fourth failure>' none 'execute ask about task-3' --folder '<folder>' || exit $?
 agx flow log execute pause run pending '<what is unfinished>' none 'execute resume at <step>' --folder '<folder>' || exit $?
 ```
