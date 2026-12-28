@@ -394,20 +394,16 @@ const sameDeclaration = (a: ArtifactDeclaration, b: ArtifactDeclaration) =>
 /**
  * Re-proves retained capture evidence without the original workspace. A card
  * without artifact records passes only when no capture file exists, so a
- * missing public inventory cannot erase retained evidence. Return the verified
- * source digests for comparison with the same attempt's staging receipts.
+ * missing public inventory cannot erase retained evidence.
  */
 export async function validateStoredCycleArtifactsRoot(
   root: Root | string,
   card: Scorecard,
-): Promise<ReadonlyMap<string, string>> {
-  return withStoredRoot(root, (r) => validateCaptured(r, card));
+): Promise<void> {
+  await withStoredRoot(root, (r) => validateCaptured(r, card));
 }
 
-async function validateCaptured(
-  root: Root,
-  card: Scorecard,
-): Promise<ReadonlyMap<string, string>> {
+async function validateCaptured(root: Root, card: Scorecard): Promise<void> {
   let data: Buffer;
   try {
     data = await readInputBounded(
@@ -416,7 +412,7 @@ async function validateCaptured(
       MaxEvidenceBytes,
     );
   } catch (cause) {
-    if (isNotExist(cause) && card.artifacts.length === 0) return new Map();
+    if (isNotExist(cause) && card.artifacts.length === 0) return;
     throw new Error(
       `artifact records without retained artifact inputs: ${(cause as Error).message}`,
       { cause },
@@ -491,7 +487,4 @@ async function validateCaptured(
   );
   const failure = artifactClaimError(card, declarations, card.artifacts);
   if (failure) throw failure;
-  return new Map(
-    proofs.map((proof) => [proof.declaration.source, proof.source_sha256]),
-  );
 }

@@ -25,11 +25,6 @@ const filePath = new RegExp(`^(?:[\\w.@-]+/)*[\\w.@-]*\\.(?:${extensions})$`);
 // Served from the packet or produced by the run, so no case supplies them.
 const enginePath = /^(?:references|outputs|_eval)\//;
 
-/** Whether a bank code span names a possible supplied file, excluding engine paths. */
-export function isFixturePath(path: string): boolean {
-  return filePath.test(path) && !enginePath.test(path);
-}
-
 const readVerb = /\b(?:reads?|re-reads?|reading|grounded in)\b/gi;
 const negation = /\b(?:not|never|without|no)\b[^,]{0,25}$/i;
 const writeVerb =
@@ -41,7 +36,7 @@ function pathsRead(text: string): string[] {
   const paths = new Set<string>();
   for (const span of flat.matchAll(/`([^`\s]+)`/g)) {
     const path = span[1]!.replace(/:[\d,-]+$/, "");
-    if (!isFixturePath(path)) continue;
+    if (!filePath.test(path) || enginePath.test(path)) continue;
     // Other code spans are blanked so their periods do not end the clause.
     const clause = flat
       .slice(0, span.index)
@@ -60,7 +55,7 @@ function pathsRead(text: string): string[] {
 
 interface BankCase {
   title: string | null;
-  assertions: { id: string; text: string; source: string }[];
+  assertions: { id: string; text: string }[];
 }
 
 /** Read the original assertion groups, with the heading lead in slot zero. */
@@ -68,7 +63,6 @@ export function bankCases(bankText: string, scenario: string): BankCase[] {
   const cases: BankCase[] = [];
   let inside = false;
   let listing = false;
-  let continuation = -1;
   let current: BankCase = { title: null, assertions: [] };
   for (const line of scanBank(bankText, { carriageReturns: "all-trailing" })) {
     if (line.kind === "section") {
@@ -85,23 +79,8 @@ export function bankCases(bankText: string, scenario: string): BankCase[] {
     } else if (listing && !line.fenced) {
       const item = parseAssertionItem(line.trimmed);
       const last = current.assertions.at(-1);
-      if (item !== null) {
-        current.assertions.push({ ...item, source: line.raw });
-        continuation = line.index + 1;
-      } else if (last !== undefined) {
-        last.text += ` ${line.trimmed}`;
-        // Preserve the tier, indentation and original wrapping for disclosure
-        // checks. Linting uses the flattened text above.
-        if (
-          line.index === continuation &&
-          /^[ \t]/.test(line.raw) &&
-          line.trimmed &&
-          !line.trimmed.startsWith("- ")
-        ) {
-          last.source += "\n" + line.raw;
-          continuation++;
-        }
-      }
+      if (item !== null) current.assertions.push(item);
+      else if (last !== undefined) last.text += ` ${line.trimmed}`;
     }
   }
   return cases;

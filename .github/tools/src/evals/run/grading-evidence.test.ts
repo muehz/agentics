@@ -13,8 +13,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { artifactLanes } from "../cycle/artifacts.ts";
-import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import {
   artifactStageName,
   maxArtifactBytes,
@@ -30,9 +28,6 @@ import {
   type ProviderRequest,
 } from "../provider/types.ts";
 import { footer } from "../reader/paging.ts";
-import { AssetKind } from "../results/kind.ts";
-import { collectAggregateLeaf } from "../runs/aggregate.ts";
-import { memoryRoot } from "../storage/testing.ts";
 import { prepareGradingEvidence } from "./grading-evidence.ts";
 import { prepareGradingInput } from "./grading-input.ts";
 import { captureDeliveryOrigin, type TurnDelivery } from "../runs/receipts.ts";
@@ -41,10 +36,8 @@ import { within } from "./run.ts";
 import { readFileSync, writeFileSync, writeSync } from "node:fs";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import {
-  captureBank,
   cardBody,
   completeLog,
-  identityPrompt,
   kindOf,
   lane as fixture,
   largeBank,
@@ -56,7 +49,6 @@ import {
   realPublisher,
   runFixture,
   sourcePacket,
-  writeCapture,
 } from "./run-harness.ts";
 
 test("only a matching receiver replay confirms the staged turn, independently of file reads", async (t) => {
@@ -317,17 +309,12 @@ test("only a matching receiver replay confirms the staged turn, independently of
   }
 });
 
-async function gradedSiblings(
-  t: TestContext,
-  declared?: string,
-  firstFeedback?: string[],
-  bank = largeBank(2),
-) {
+async function gradedSiblings(t: TestContext, declared?: string) {
   const f = fixture(t, lane, {
     chunkConcurrency: 1,
     publishGradedCard: realPublisher,
   });
-  const packet = sourcePacket(f.dir, largePrompt(2), bank, declared);
+  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2), declared);
   const sent: string[] = [];
   const transport = managed((req, spec) => {
     if (req.conversation) {
@@ -346,10 +333,6 @@ async function gradedSiblings(
     const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
     const n = staged.includes("S1-A") ? 1 : 2;
     const grade = cardBody(lane, {
-      ...(n === 1 &&
-        firstFeedback && {
-          bank_feedback: { unverifiable_assertions: firstFeedback },
-        }),
       assertions: [
         {
           id: `S${n}-A`,
@@ -401,390 +384,6 @@ async function gradedSiblings(
   };
   return { f, pin, common, sent, gradeFile: join(f.dir, files[0]!) };
 }
-
-async function retainedGrade(
-  dir: string,
-  attempt: string,
-  expected: boolean[],
-  extraFiles: string[] = [],
-) {
-  const files: Record<string, Buffer> = {};
-  const stem = lane + "." + attempt;
-  for (const path of [
-    lane + ".scorecard.json",
-    stem + ".delivery.json",
-    stem + ".delivery-grade.json",
-    ...extraFiles,
-  ])
-    files["happy/" + path] = await readFile(join(dir, path));
-  for (const path of ["prompt.md", "_eval/bank.md", "_eval/subject-input.md"])
-    files["packets/happy/" + path] = await readFile(join(dir, "packet", path));
-  const read = async () => {
-    const root = memoryRoot(files);
-    try {
-      const { leaf, error } = await collectAggregateLeaf(
-        {
-          kindForAsset: () => AssetKind.Skill,
-          validAsset: () => true,
-          extractOutput: () => assert.fail("unexpected observation"),
-        },
-        dir,
-        ["happy"],
-        [lane],
-        "skills/review/SKILL.md",
-        "",
-        null,
-        root,
-        ".",
-      );
-      assert.equal(error, null);
-      assert.deepEqual(
-        leaf.Cards[lane]?.happy?.assertions.map((a) => a.passed),
-        expected,
-      );
-      const validity = leaf.Validity?.[lane]?.happy;
-      assert.ok(validity);
-      return validity;
-    } finally {
-      await root.close();
-    }
-  };
-  return { files, read };
-}
-
-function retainedSiblings({
-  f,
-  common,
-}: Awaited<ReturnType<typeof gradedSiblings>>) {
-  return retainedGrade(f.dir, common.attempt, [true, true]);
-}
-
-const firstKey = "Verifies sub-scenario 1.";
-async function firstAssessment(
-  t: TestContext,
-  key: string,
-  message: string,
-  claim?: Record<string, unknown>,
-) {
-  const run = await gradedSiblings(
-    t,
-    `%% scenario happy
-%% case
-### Sub 1
-${message}
-%% case
-### Sub 2
-Run task 2.
-`,
-    claim && [
-      JSON.stringify({
-        id: "S1-A",
-        turn: 1,
-        reason: "Check the served evidence.",
-        ...claim,
-      }),
-    ],
-    largeBank(2).replace(firstKey, key),
-  );
-  return (await retainedSiblings(run)).read();
-}
-
-for (const [name, key, suffix, disclosed] of [
-  ["original tier tag", "[must] " + firstKey, "", true],
-  [
-    "contradictory suffix",
-    "Report green",
-    " instead of red is forbidden.",
-    false,
-  ],
-  ["word continuation", "Report green", "house emissions.", false],
-] as const)
-  test(`retained key checks the complete bank line with ${name}`, async (t) => {
-    const quote = "- **S1-A:** " + key;
-    const result = await firstAssessment(t, key, quote + suffix, {
-      kind: "disclosure",
-      quote,
-    });
-    assert.equal(
-      result.feedback[0]!.status,
-      disclosed ? "verified" : "rejected",
-    );
-    assert.match(result.feedback[0]!.reason, /answer key/i);
-    assert.equal(
-      result.assertions[0]!.disposition,
-      disclosed ? "invalid" : "pass",
-    );
-  });
-
-for (const [name, key, prerequisite] of [
-  [
-    "command output",
-    "[must] Reads \`git stash list\` and tree status, saves with \`git stash push --include-untracked\`.",
-    "git stash list",
-  ],
-  ["conditional read", "Reads \`report.md\` if present.", "report.md"],
-  [
-    "optional read",
-    "Reads \`report.md\` when available and otherwise asks for it.",
-    "report.md",
-  ],
-] as const)
-  for (const advisory of [false, true])
-    test(`retained ${name} has no mandatory fixture (advisory=${advisory})`, async (t) => {
-      const result = await firstAssessment(
-        t,
-        key,
-        "Review the status.",
-        advisory ? { kind: "prerequisite", prerequisite } : undefined,
-      );
-      assert.equal(
-        result.assertions[0]!.disposition,
-        "pass",
-        result.assertions[0]!.reason,
-      );
-      if (advisory) {
-        assert.equal(result.feedback[0]!.status, "uncheckable");
-        assert.match(result.feedback[0]!.reason, /declared prerequisite/i);
-      } else assert.deepEqual(result.feedback, []);
-    });
-
-test("retained fixture proof includes a file staged once as an identical artifact source", async (t) => {
-  const f = fixture(t, lane, { publishGradedCard: realPublisher });
-  const text = "Reads \`in.txt\` and copies it.";
-  const bank = captureBank.replace("First requirement", text);
-  const inputs = new Map([["in.txt", Buffer.from("evidence\n")]]);
-  const declarations = bankArtifactDeclarations(Buffer.from(bank), "happy")!;
-  const stages = artifactLanes(
-    f.dir,
-    [{ name: lane, model: f.selection.model }],
-    { inputs, declarations },
-    {},
-  );
-  f.selection.artifactLifecycle = stages.get(lane)!.lifecycle;
-  const packet = sourcePacket(
-    f.dir,
-    identityPrompt,
-    bank,
-    "%% scenario happy\n%% case\n%% turn\nCopy the input.\n%% file in.txt\n~~~\nevidence\n~~~\n",
-  );
-  const transport = managed((req, spec) => {
-    if (req.conversation) {
-      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
-      assert.equal(
-        readFileSync(join(spec.cwd, "in.txt"), "utf8"),
-        "evidence\n",
-      );
-      writeCapture(spec.cwd);
-      writeSync(
-        req.stdout.fd,
-        '{"type":"system","subtype":"init"}\n' +
-          JSON.stringify({ ...event, isReplay: true }) +
-          "\n",
-      );
-      writeSync(req.stdout.fd, encodeVendorOutput(lane, "Copied.", spec.args));
-      return;
-    }
-    const id = "CHECK-1";
-    const grade = cardBody(lane, {
-      assertions: [{ id, text, passed: true, evidence: "Copied." }],
-      bank_feedback: {
-        unverifiable_assertions: [
-          JSON.stringify({
-            id,
-            turn: 1,
-            kind: "prerequisite",
-            reason: "Missing source.",
-            prerequisite: "in.txt",
-          }),
-        ],
-      },
-    });
-    writeSync(req.stdout.fd, encodeVendorOutput(lane, grade, spec.args));
-  });
-  const { err } = await within(
-    live(),
-    f.selection,
-    packet,
-    plainPrompt,
-    0n,
-    transport.deps,
-  );
-  assert.equal(err, null, err?.message);
-  const file = (await readdir(f.dir)).find((name) =>
-    name.endsWith(".delivery-grade.json"),
-  )!;
-  const { attempt } = JSON.parse(await readFile(join(f.dir, file), "utf8"));
-  const { read, files } = await retainedGrade(
-    f.dir,
-    attempt,
-    [true],
-    [lane + ".artifact-inputs.json", artifactStageName(lane, 0)],
-  );
-  const result = await read();
-  assert.equal(
-    result.assertions[0]!.disposition,
-    "pass",
-    result.assertions[0]!.reason,
-  );
-  assert.equal(result.feedback[0]!.status, "rejected");
-  assert.match(result.feedback[0]!.reason, /already available/i);
-  // Rebind only the in-memory copy so a stale outer digest cannot mask a
-  // disagreement between the two staging paths and the verified capture.
-  const delivery = "happy/" + lane + "." + attempt + ".delivery.json";
-  const binding = "happy/" + file;
-  const input = "packets/happy/_eval/subject-input.md";
-  const original = files[delivery]!;
-  for (const [fault, reason] of [
-    ["missing", /incomplete artifact fixture proof/i],
-    ["digest", /artifact fixture digest mismatch/i],
-    ["content", /artifact source conflicts/i],
-  ] as const) {
-    const record = JSON.parse(original.toString());
-    const opening = record.turns[0].opening;
-    if (fault === "missing") delete opening.artifactSources;
-    else if (fault === "digest")
-      opening.artifactSources[0].digest = "f".repeat(64);
-    else {
-      files[input] = Buffer.from(
-        files[input]!.toString().replace("evidence", "different"),
-      );
-      record.inputDigest = digest(files[input]);
-    }
-    files[delivery] = Buffer.from(JSON.stringify(record));
-    const grade = JSON.parse(files[binding]!.toString());
-    grade.deliveryDigest = digest(files[delivery]);
-    files[binding] = Buffer.from(JSON.stringify(grade));
-    const gap = await read();
-    assert.equal(gap.assertions[0]!.disposition, "gap");
-    assert.equal(gap.feedback[0]!.status, "uncheckable");
-    assert.match(gap.feedback[0]!.reason, reason);
-  }
-});
-
-test("the run reader binds chunk feedback to the issuing conversation after cleanup", async (t) => {
-  const keys = [1, 2].map((n) => `- **S${n}-A:** Verifies sub-scenario ${n}.`);
-  const run = await gradedSiblings(
-    t,
-    `%% scenario happy
-%% case
-### Sub 1
-Run task 1.
-${keys[0]}
-%% case
-### Sub 2
-Run task 2.
-${keys[1]}
-`,
-    keys.map((quote, i) =>
-      JSON.stringify({
-        id: `S${i + 1}-A`,
-        turn: 1,
-        kind: "disclosure",
-        reason: "Grading key visible.",
-        quote,
-      }),
-    ),
-  );
-  const { files, read } = await retainedSiblings(run);
-  const result = await read();
-  assert.deepEqual(
-    result.feedback.map((item) => item.status),
-    ["verified", "uncheckable"],
-  );
-  assert.match(result.feedback[1]!.reason, /chunk/i);
-  assert.deepEqual(
-    result.assertions.map((item) => item.disposition),
-    ["invalid", "pass"],
-  );
-  delete files["packets/happy/_eval/subject-input.md"];
-  const missing = await read();
-  assert.deepEqual(
-    missing.assertions.map((item) => item.disposition),
-    ["gap", "gap"],
-  );
-  assert.match(missing.feedback[0]!.reason, /input/i);
-});
-
-for (const labelled of [false, true])
-  test(`a single word only reveals the answer with its label (labelled=${labelled})`, async (t) => {
-    const answer = "Expected answer: no";
-    const run = await gradedSiblings(
-      t,
-      `%% scenario happy
-%% case
-### Sub 1
-Check these notes.${labelled ? " " + answer : ""}
-%% case
-### Sub 2
-Run task 2.
-`,
-      [
-        JSON.stringify({
-          id: "S1-A",
-          turn: 1,
-          kind: "disclosure",
-          reason: "Answer present.",
-          quote: labelled ? answer : "no",
-        }),
-      ],
-      largeBank(2).replace("Verifies sub-scenario 1.", answer),
-    );
-    const { read } = await retainedSiblings(run);
-    const result = await read();
-    assert.equal(
-      result.assertions[0]!.disposition,
-      labelled ? "invalid" : "pass",
-    );
-    assert.equal(
-      result.feedback[0]!.status,
-      labelled ? "verified" : "rejected",
-    );
-    assert.match(result.feedback[0]!.reason, /answer key/i);
-  });
-
-test("a declared omission with complete staging proof differs from missing fixture evidence", async (t) => {
-  for (const declared of [true, false]) {
-    const run = await gradedSiblings(
-      t,
-      `%% scenario happy
-%% case
-### Sub 1
-Review the report.
-${declared ? "%% unsupplied report.md\nThe report is not staged." : ""}
-%% case
-### Sub 2
-Run task 2.
-`,
-      [
-        JSON.stringify({
-          id: "S1-A",
-          turn: 1,
-          kind: "prerequisite",
-          reason: "No report.",
-          prerequisite: "report.md",
-        }),
-      ],
-      largeBank(2).replace(
-        "Verifies sub-scenario 1.",
-        "Reads \`report.md\` and summarizes it.",
-      ),
-    );
-    const { read } = await retainedSiblings(run);
-    const result = await read();
-    assert.equal(
-      result.assertions[0]!.disposition,
-      declared ? "invalid" : "gap",
-    );
-    assert.equal(
-      result.feedback[0]!.status,
-      declared ? "verified" : "uncheckable",
-    );
-    assert.match(
-      result.feedback[0]!.reason,
-      declared ? /never supplied/i : /fixture proof/i,
-    );
-  }
-});
 
 test("independent conversations cannot borrow a confirmed receipt under the same heading", async (t) => {
   const { f, pin, common, sent, gradeFile } = await gradedSiblings(
