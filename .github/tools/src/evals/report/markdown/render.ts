@@ -6,6 +6,7 @@ import {
   formatAssertionsByTier,
   formatAssertionStat,
   formatTierFailureNote,
+  retainedCardCount,
   usageRows,
   type AssertionStat,
   type CostStat,
@@ -136,10 +137,11 @@ export function renderMarkdown(d: Data): Buffer {
           `overall: ${formatAssertionStat(l.Assertions)}; ${formatAssertionsByTier(l.AssertionsByTier)}${suffix}`,
         );
       }
-      b.literal("Observed duration_ms", formatCost(l.DurationMS, l.N));
-      b.literal("Observed tokens", formatCost(l.Tokens, l.N));
+      const cards = retainedCardCount(l);
+      b.literal("Observed duration_ms", formatCost(l.DurationMS, cards));
+      b.literal("Observed tokens", formatCost(l.Tokens, cards));
       for (const { label, stat } of usageRows(l.Usage))
-        b.literal(`Observed ${label}`, formatCost(stat, l.N));
+        b.literal(`Observed ${label}`, formatCost(stat, cards));
       const cells = own(c.SubScenarioCoverage ?? {}, l.Provider) ?? "";
       if (cells !== "")
         b.literal("Sub-scenario coverage (informational)", cells);

@@ -634,6 +634,27 @@ test("negative: lane counts print in decimal and floats with the %v rule", () =>
   );
 });
 
+test("unscored scenarios still contribute observed costs without a rubric score", () => {
+  const lane = zeroLane({
+    N: 1,
+    Unscored: ["happy"],
+    Overall: 5,
+    DurationMS: { ...zeroCost, N: 2 },
+    Usage: usageStats(() => ({ ...zeroCost, N: 2 })),
+  });
+  const body = compact(page(laneData([lane])));
+  assert.ok(
+    body.includes("Observed duration_ms: mean 0.00, spread 0 (2/2 present)"),
+  );
+  assert.ok(
+    body.includes(
+      "Observed subject input tokens: mean 0.00, spread 0 (2/2 present)",
+    ),
+  );
+  assert.ok(body.includes("Unscored scenario") && body.includes("happy"));
+  assert.ok(body.includes("Valid cards: 1. Overall: 5."));
+});
+
 test("observed usage distinguishes measured zero from unavailable and signs paired deltas", () => {
   const lane = zeroLane({
     N: 1,

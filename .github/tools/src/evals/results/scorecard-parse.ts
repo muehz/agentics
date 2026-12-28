@@ -473,6 +473,7 @@ export function validateScorecard(
   provider: string,
   requestedModel: string,
   kind: AssetKind,
+  deliveryVersion?: 1,
 ): Scorecard {
   let artifacts: Artifact[] = [];
   if (raw.artifacts !== undefined) {
@@ -575,11 +576,14 @@ export function validateScorecard(
       id: a.id as string,
       ...(tier !== undefined && { tier }),
       text: a.text as string,
-      passed: invalid === undefined && (a.passed as boolean),
+      passed:
+        (deliveryVersion === 1 || invalid === undefined) &&
+        (a.passed as boolean),
       ...(invalid !== undefined && { invalid }),
       ...(leakedText !== undefined && { leakedText }),
       ...(rejectedLeak !== undefined && { rejectedLeak }),
-      ...(invalid !== undefined &&
+      ...(deliveryVersion === undefined &&
+        invalid !== undefined &&
         leakedText !== undefined && { judgedPassed: a.passed as boolean }),
       evidence: evNode!.text,
     });
@@ -719,6 +723,7 @@ export function validateScorecard(
     artifacts,
     observation,
     assertions,
+    ...(deliveryVersion && { deliveryVersion }),
     claims,
     bankFeedback,
     durationMs,
@@ -768,6 +773,7 @@ const storedScorecardCompiled = compileFields({
   grader_model: "string",
   reported_model: "string",
   grading: "raw",
+  delivery_version: "raw",
 });
 
 function decodeScorecardFromSpanned(
@@ -890,11 +896,15 @@ export function parseStoredScorecardForAsset(
     ...decoded.raw,
     model: decoded.text("reported_model"),
   };
+  const version = decoded.retained("delivery_version");
+  if (version !== undefined && version.text !== "1")
+    throw new Error("unsupported delivery_version");
   const card = validateScorecard(
     raw,
     provider,
     decoded.text("requested_model"),
     kindForAsset(raw.asset),
+    version === undefined ? undefined : 1,
   );
   if (card.scenario !== scenario)
     throw new Error(

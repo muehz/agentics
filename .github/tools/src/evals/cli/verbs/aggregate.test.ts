@@ -1,17 +1,38 @@
 import assert from "node:assert/strict";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { after, describe, test, type TestContext } from "node:test";
+import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
+import { digest } from "../../evidence/validate.ts";
+import { marshal } from "../../encoding/json-write.ts";
 import { FilesystemError } from "../../platform/fs-error.ts";
 import { renderConfigurationPrompt } from "../../packet/prompt.ts";
-import { aggregateLane, type Lane } from "../../results/aggregate.ts";
+import { aggregateLane, laneWire, type Lane } from "../../results/aggregate.ts";
+import { classifyLanes } from "../../results/classification.ts";
+import {
+  asset,
+  cardBody,
+  lane,
+  largePrompt,
+  live,
+  managed,
+  plainPrompt,
+  realPublisher,
+  sourcePacket,
+  tempDir,
+} from "../../run/run-harness.ts";
+import { within } from "../../run/run.ts";
 import { compareConfiguration } from "../../results/comparison.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../../results/kind.ts";
 import {
@@ -190,6 +211,284 @@ const usage =
   '  -scenarios string\n    \tcomma-separated scenario directories, in report order (default "happy,edge,routing_boundary,adversarial")\n';
 
 // ---- the passing and failing runs ----
+
+// Publish real subject, grade and binding files, changing only the simulated
+// provider's replay and grade. The second case in a mixed run has no IDs.
+async function publishHappy(
+  t: TestContext,
+  mode: "confirmed" | "unconfirmed" | "mixed" | "invalid" | "gap",
+  tiered = false,
+) {
+  const root = tempDir(t);
+  const dir = join(root, "happy");
+  mkdirSync(dir);
+  const f = lane(
+    t,
+    "claude",
+    {
+      configuration: "with_skill",
+      subScenarioChunkSize: 0,
+      publishGradedCard: realPublisher,
+    },
+    dir,
+  );
+  const graded = mode === "mixed" || mode === "invalid" || mode === "gap";
+  const item =
+    "- **S1-A:** " + (tiered ? "[must] " : "") + "Reports the result.";
+  const bank = [
+    "## happy",
+    "### Sub 1",
+    "Report the result.",
+    ...(graded ? ["Assertions:", item] : []),
+    ...(mode === "mixed" ? ["### Sub 2", "A second request."] : []),
+    "",
+  ].join("\n");
+  const input = [
+    "%% scenario happy",
+    "%% case",
+    "### Sub 1",
+    "Report the result.",
+    ...(mode === "invalid" ? [item] : []),
+    ...(mode === "mixed" ? ["%% case", "### Sub 2", "A second request."] : []),
+    "",
+  ].join("\n");
+  const packet = sourcePacket(
+    dir,
+    largePrompt(mode === "mixed" ? 2 : 1),
+    bank,
+    input,
+  );
+  const transport = managed((req, spec) => {
+    let response = "Done.";
+    if (req.conversation) {
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      if (
+        mode !== "unconfirmed" &&
+        mode !== "gap" &&
+        !event.message.content.includes("A second request.")
+      )
+        writeSync(
+          req.stdout.fd,
+          '{"type":"system","subtype":"init"}\n' +
+            JSON.stringify({ ...event, isReplay: true }) +
+            "\n",
+        );
+    } else {
+      response = cardBody("claude", {
+        assertions: graded
+          ? [
+              {
+                id: "S1-A",
+                text: "Reports the result.",
+                passed: true,
+                evidence: "Done.",
+              },
+            ]
+          : [],
+        ...(mode === "invalid" && {
+          bank_feedback: {
+            unverifiable_assertions: [
+              JSON.stringify({
+                id: "S1-A",
+                turn: 1,
+                kind: "disclosure",
+                reason: "Key visible",
+                quote: item,
+              }),
+            ],
+          },
+        }),
+      });
+    }
+    writeSync(req.stdout.fd, encodeVendorOutput("claude", response, spec.args));
+  });
+  const { err } = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(err, null, err?.message);
+  cpSync(packet, join(root, "packets/happy"), { recursive: true });
+  const name = readdirSync(dir).find((file) =>
+    file.endsWith(".delivery-grade.json"),
+  );
+  assert.ok(name);
+  const binding = JSON.parse(readFileSync(join(dir, name), "utf8"));
+  const record = readFileSync(
+    join(dir, name.replace(".delivery-grade.json", ".delivery.json")),
+  );
+  assert.equal(binding.deliveryDigest, digest(record));
+  assert.equal(
+    binding.scorecardDigest,
+    digest(readFileSync(f.selection.scorecard!)),
+  );
+  assert.deepEqual(binding.assertionIds, graded ? ["S1-A"] : []);
+  assert.deepEqual(
+    JSON.parse(record.toString()).turns.map(
+      (turn: { receipt: { status: string } }) => turn.receipt.status,
+    ),
+    mode === "mixed"
+      ? ["confirmed", "unconfirmed"]
+      : [
+          mode === "unconfirmed" || mode === "gap"
+            ? "unconfirmed"
+            : "confirmed",
+        ],
+  );
+  return root;
+}
+
+async function inspectPublished(root: string, scenarios: string[]) {
+  const loaded = await loadAggregateRun(
+    reader,
+    root,
+    scenarios,
+    ["claude"],
+    true,
+    true,
+  );
+  assert.equal(loaded.error, null);
+  const leaf = loaded.run.Current;
+  const validity = leaf.Validity?.claude?.happy;
+  assert.ok(validity);
+  const summary = leaf.Lanes[0]!;
+  const result = await exec([
+    "--results",
+    root,
+    "--providers",
+    "claude",
+    "--scenarios",
+    scenarios.join(","),
+  ]);
+  assert.equal(result.err, "");
+  return { validity, summary, ...result };
+}
+
+for (const mode of ["confirmed", "unconfirmed", "mixed"] as const)
+  test(
+    "an assertion-free conversation requires a replay even with both delivery files: " +
+      mode,
+    async (t) => {
+      const root = await publishHappy(t, mode);
+      const { validity, summary, code, out } = await inspectPublished(root, [
+        "happy",
+      ]);
+      assert.deepEqual(
+        validity.assertions,
+        mode === "mixed" ? [{ id: "S1-A", disposition: "pass" }] : [],
+      );
+      const count = mode === "mixed" ? 1 : 0;
+      assert.deepEqual(summary.Assertions, {
+        Passed: count,
+        Failed: 0,
+        Total: count,
+      });
+      if (mode === "confirmed") {
+        assert.equal(validity.gap, undefined);
+        assert.equal(summary.N, 1);
+        assert.equal(code, 0);
+        assert.match(out, /claude +4\.67\n/);
+        return;
+      }
+      assert.match(validity.gap ?? "", /delivery receipt/);
+      assert.deepEqual(summary.AssertionGaps, [
+        { Scenario: "happy", Reason: validity.gap },
+      ]);
+      assert.equal(summary.N, 0);
+      assert.equal(summary.ScenarioOveralls, null);
+      assert.equal(classifyLanes([summary], 1).Status, "incomplete");
+      assert.equal(code, 1);
+      assert.match(out, /unscored happy\/claude\.scorecard\.json/);
+      assert.doesNotMatch(out, /no cards|4\.67/);
+      if (mode === "mixed") assert.match(out, /happy: 1\/1/);
+    },
+  );
+
+for (const mode of ["invalid", "gap"] as const)
+  for (const tiered of [false, true])
+    test(`unscored ${mode} scenario keeps its position and denominator (tiered=${tiered})`, async (t) => {
+      const root = await publishHappy(t, mode, tiered);
+      mkdirSync(join(root, "edge"));
+      writeFileSync(
+        join(root, "edge/claude.scorecard.json"),
+        bytes(
+          card(
+            "claude",
+            "edge",
+            {
+              asset,
+              durationMs: 500n,
+              assertions: [
+                {
+                  id: "E-1",
+                  text: "Valid",
+                  passed: true,
+                  evidence: '"Done."',
+                  ...(tiered && { tier: "should" as const }),
+                },
+              ],
+            },
+            "with_skill",
+          ),
+        ),
+      );
+      for (const scenarios of [
+        ["happy", "edge"],
+        ["edge", "happy"],
+        ["happy", "pressure", "edge"],
+      ]) {
+        const { validity, summary, code, out } = await inspectPublished(
+          root,
+          scenarios,
+        );
+        assert.equal(validity.assertions[0]?.disposition, mode);
+        assert.equal(summary.N, 1);
+        assert.deepEqual(summary.ScenarioOveralls, [5]);
+        assert.deepEqual(
+          summary.Missing,
+          scenarios.length === 3 ? ["pressure"] : null,
+        );
+        const header = "per-scenario overall (" + scenarios.join(", ") + ")\n";
+        const row = out.split(header)[1]?.split("\n")[0]?.replace(/ +/g, " ");
+        const scores = scenarios
+          .map((s) => (s === "edge" ? "5.00" : "-"))
+          .join(", ");
+        assert.deepEqual(
+          { code, row, counts: out.split("\n")[0] },
+          {
+            code: 1,
+            row: "claude " + scores,
+            counts: `cards: 2/${scenarios.length} present, 1/${scenarios.length} scored`,
+          },
+        );
+        assert.match(out, /unscored happy\/claude\.scorecard\.json/);
+        assert.doesNotMatch(out, /missing happy|no cards|2\/1 present/);
+        assert.match(out, /claude duration_ms: .*\(2\/2 present\)/);
+        assert.equal(summary.Verdict, "error");
+        assert.equal(
+          classifyLanes([summary], scenarios.length).Status,
+          "incomplete",
+        );
+        assert.partialDeepStrictEqual(JSON.parse(marshal(laneWire(summary))), {
+          Unscored: ["happy"],
+        });
+        assert.deepEqual(summary.Assertions, {
+          Passed: 1,
+          Failed: 0,
+          Total: 1,
+        });
+        assert.equal(
+          summary.AssertionsByTier?.Should.Total,
+          tiered ? 1 : undefined,
+        );
+        if (tiered) assert.equal(summary.AssertionsByTier!.Must.Total, 0);
+        if (scenarios.length === 3)
+          assert.match(out, /missing pressure\/claude\.scorecard\.json/);
+      }
+    });
 
 describe("a legacy run", () => {
   test("a passing two-lane run prints the table and exits 0", async () => {

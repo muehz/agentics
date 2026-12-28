@@ -3874,6 +3874,37 @@ test("a relocated card listed under two names leaves even a matching archive amb
   assert.equal(await disposition(), "missing");
 });
 
+test("a delivery-versioned control without a pinned origin cannot count raw grades or duplicate suppressed chunks", async (t) => {
+  const { root, write, audit } = fixture(t);
+  const aggregate = "control.scorecard.json";
+  const chunk = "chunks/chunk-01/" + aggregate;
+  mkdirSync(join(root, "chunks", "chunk-01"), { recursive: true });
+  const control = {
+    ...card,
+    configuration: "without_skill",
+    delivery_version: 1,
+  };
+  write(aggregate, control);
+  write(chunk, control);
+  write("campaign.json", { ...campaign, runs: [chunk, aggregate] });
+  const result = await audit();
+  assert.ok(result);
+  assert.match(
+    result.text,
+    /1 retained control, 0 passed, 0 failed, 0 invalid assertions/,
+  );
+  assert.doesNotMatch(result.text, /F-1|control\.scorecard|grade binding/);
+  assert.deepEqual(
+    result.assertionEvidence.map((row) => row.scorecard),
+    [aggregate],
+  );
+  assert.equal(result.assertionEvidence[0]?.gaps[0]?.id, "F-1");
+  assert.match(
+    result.assertionEvidence[0]!.gaps[0]!.reason,
+    /independent delivery grade binding/,
+  );
+});
+
 test("a relocated card in a suppressed chunk still checks the archive without affecting control totals", async (t) => {
   const { root, write, freeze, audit } = fixture(t);
   const chunk = "chunks/chunk-01/aggregate.scorecard.json";

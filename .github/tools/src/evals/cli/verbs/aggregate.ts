@@ -15,6 +15,7 @@ import {
   formatAssertionsByTier,
   formatTierFailureNote,
   laneCriteriaHinted,
+  retainedCardCount,
   usageRows,
   type AssertionStat,
   type CostStat,
@@ -333,15 +334,24 @@ export async function printLanes(
   const out: string[] = [];
   const line = (text = "") => out.push(`${text}\n`);
   let total = 0;
-  let valid = 0;
+  let present = 0;
+  let scored = 0;
   for (const lane of lanes) {
-    total += lane.N + (lane.Missing?.length ?? 0);
-    valid += lane.N;
+    const cards = retainedCardCount(lane);
+    total += cards + (lane.Missing?.length ?? 0);
+    present += cards;
+    scored += lane.N;
   }
-  line(`cards: ${valid}/${total} present`);
-  for (const lane of lanes)
+  const scoreCount = present === scored ? "" : `, ${scored}/${total} scored`;
+  line(`cards: ${present}/${total} present${scoreCount}`);
+  for (const lane of lanes) {
     for (const scenario of lane.Missing ?? [])
       line(`  missing ${scenario}/${lane.Provider}.scorecard.json`);
+    for (const scenario of lane.Unscored ?? [])
+      line(
+        `  unscored ${terminalLiteral(scenario)}/${lane.Provider}.scorecard.json`,
+      );
+  }
   line();
   line(
     `${padRight("lane", 26)} ${padLeft("n", 2)} ${padLeft("overall", 8)} ${padLeft("minScn", 8)} ${padRight("verdict", 15)} reported model`,
@@ -350,9 +360,9 @@ export async function printLanes(
     let name = lane.Provider;
     if (lane.RequestedModel !== "")
       name += `/${terminalLiteral(lane.RequestedModel)}`;
-    if (lane.Verdict === "error") {
+    if (lane.Verdict === "error" && lane.N === 0) {
       line(
-        `${padRight(name, 26)} ${padLeft(String(lane.N), 2)} ${padLeft("-", 8)} ${padLeft("-", 8)} ${padRight("error", 15)} no cards`,
+        `${padRight(name, 26)} ${padLeft(String(lane.N), 2)} ${padLeft("-", 8)} ${padLeft("-", 8)} ${padRight("error", 15)} ${lane.Unscored?.length ? "no scored cards" : "no cards"}`,
       );
       continue;
     }
@@ -380,7 +390,7 @@ export async function printLanes(
   line();
   line(`per-scenario overall (${scenarios.join(", ")})`);
   for (const lane of lanes) {
-    if (lane.Verdict === "error") continue;
+    if (retainedCardCount(lane) === 0 && lane.Verdict === "error") continue;
     line(
       `${padRight(lane.Provider, 26)} ${scenarioRow(lane, scenarios).join(", ")}`,
     );
@@ -422,12 +432,11 @@ export async function printLanes(
   }
   line();
   for (const lane of lanes) {
-    line(
-      `${lane.Provider} duration_ms: ${formatCost(lane.DurationMS, lane.N)}`,
-    );
-    line(`${lane.Provider} tokens: ${formatCost(lane.Tokens, lane.N)}`);
+    const cards = retainedCardCount(lane);
+    line(`${lane.Provider} duration_ms: ${formatCost(lane.DurationMS, cards)}`);
+    line(`${lane.Provider} tokens: ${formatCost(lane.Tokens, cards)}`);
     for (const { label, stat } of usageRows(lane.Usage))
-      line(`${lane.Provider} ${label}: ${formatCost(stat, lane.N)}`);
+      line(`${lane.Provider} ${label}: ${formatCost(stat, cards)}`);
   }
   await w.write(out.join(""));
   return null;
@@ -435,18 +444,18 @@ export async function printLanes(
 
 /**
  * Returns one display cell for each scenario in header order. Overall values
- * are consumed in order by the scenarios that are not missing.
+ * are consumed only by scenarios that contributed rubric scores.
  */
 export function scenarioRow(
   lane: Lane,
   scenarios: readonly string[],
 ): string[] {
-  const missing = new Set(lane.Missing ?? []);
+  const skipped = new Set([...(lane.Missing ?? []), ...(lane.Unscored ?? [])]);
   const overalls = lane.ScenarioOveralls ?? [];
   const parts: string[] = [];
   let next = 0;
   for (const scenario of scenarios) {
-    if (missing.has(scenario) || next >= overalls.length) {
+    if (skipped.has(scenario) || next >= overalls.length) {
       parts.push("-");
       continue;
     }

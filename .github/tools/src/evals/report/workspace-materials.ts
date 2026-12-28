@@ -59,6 +59,7 @@ export function workspaceReader(
   const expected = `skills/${smoke.skill}/SKILL.md`;
   return {
     ...reader,
+    workspaceSmokeScenario: smoke.scenario,
     kindForAsset(asset) {
       if (asset !== expected)
         throw new Error(`workspace asset mismatch: expected ${expected}`);
@@ -103,7 +104,12 @@ export function validateWorkspaceCards(
       const existing = leaf.Lanes.find((lane) => lane.Provider === provider);
       if (existing) return existing;
       const card = own(leaf.Cards[provider] ?? {}, scenario);
-      return aggregateLane(provider, card ? [card] : [], AssetKind.Skill);
+      return aggregateLane(
+        provider,
+        card ? [card] : [],
+        AssetKind.Skill,
+        leaf.Validity?.[provider],
+      );
     }
     return {
       ...aggregateLane(provider, [], AssetKind.Skill),

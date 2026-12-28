@@ -1047,6 +1047,41 @@ test("negative: rubric bar still fails when overall < 3.75 or minScenario < 3.00
   assert.equal(passesRubricBar(4.5, 4.0, {}, []), false);
 });
 
+test("versioned grades require assessment and count only supported outcomes in each tier", () => {
+  const graded = card("edge", "claude", uniformScores(5), null, null);
+  graded.deliveryVersion = 1;
+  graded.assertions = [
+    { id: "A", tier: "must", text: "Required", passed: true, evidence: "e" },
+    { id: "B", tier: "must", text: "Required", passed: false, evidence: "e" },
+    { id: "C", tier: "should", text: "Preferred", passed: true, evidence: "e" },
+  ];
+  const missing = aggregateLane("claude", [graded], AssetKind.Skill);
+  assert.equal(missing.N, 0);
+  assert.equal(missing.Assertions.Total, 0);
+  assert.deepEqual(
+    missing.AssertionGaps?.map((a) => a.ID),
+    ["A", "B", "C"],
+  );
+  const assessed = aggregateLane("claude", [graded], AssetKind.Skill, {
+    edge: {
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "invalid", reason: "Confirmed disclosure" },
+        { id: "B", disposition: "fail" },
+        { id: "C", disposition: "pass" },
+      ],
+    },
+  });
+  const wire = JSON.parse(laneJSON(assessed));
+  assert.equal(wire.HasConfirmedInvalidity, true);
+  const tiers = {
+    Must: { Passed: 0, Failed: 1, Total: 1 },
+    Should: { Passed: 1, Failed: 0, Total: 1 },
+  };
+  assert.deepEqual(wire.AssertionsByTier, tiers);
+  assert.deepEqual(wire.ScenarioAssertions[0].ByTier, tiers);
+});
+
 test("a historical assertion flagged invalid is left out of counts without overriding the rubric verdict", () => {
   const flagged = card("edge", "codex", uniformScores(5), null, null, true);
   flagged.assertions = [

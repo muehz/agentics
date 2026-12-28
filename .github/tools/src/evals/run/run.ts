@@ -943,9 +943,8 @@ async function attempt(
       try {
         const fitted = fitObservedUsage(card);
         const bytes = marshalNormalizedScorecard(fitted);
-        const assertionIds = fitted.assertions
-          .filter((a) => a.invalid === undefined)
-          .map((a) => a.id);
+        // Bind the entire inventory before judging any advisory objection.
+        const assertionIds = fitted.assertions.map((a) => a.id);
         const receipt = await publishGradedCard(
           selection.scorecard ?? "",
           fitted,
@@ -2310,6 +2309,7 @@ async function gradeWithRetries(params: {
   parent: AbortSignal;
   selection: Pick<
     Selection,
+    | "workspaceSmoke"
     | "name"
     | "model"
     | "graderProvider"
@@ -2518,7 +2518,13 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader, graderStdout);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(output, lane, frozen, selection.model);
+      parsed = parseLaneOutput(
+        output,
+        lane,
+        frozen,
+        selection.model,
+        selection.workspaceSmoke ? undefined : 1,
+      );
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -3139,6 +3145,7 @@ function parseLaneOutput(
   lane: string,
   frozen: FrozenInputs,
   subjectModel: string,
+  deliveryVersion: 1 | undefined,
 ): { card: Scorecard; warnings: string[] } {
   try {
     let body: Buffer;
@@ -3155,6 +3162,7 @@ function parseLaneOutput(
       body,
       frozen.inventory,
       frozen.assertionTiers,
+      deliveryVersion,
     );
     // Legacy response parsing can remove formatting characters from identifiers.
     return {
