@@ -124,3 +124,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T00:09:43Z	-	execute	pause	run	pending	Correction integration review dispatched after task 4 quality clearance	none	execute record wave-4 integration review
 2026-12-28T00:12:07Z	-	execute	review	wave-4	failed	Missing original proof can conceal conflicting frozen historical identity on another attempt	kind=integration dispatched=2026-12-28T00:09:37Z round=1 blocked=0	execute correct task-4 integration
 2026-12-28T00:12:31Z	-	execute	pause	run	pending	Implementer correcting historical identity registration when proof is unavailable	none	execute verify task-4 integration fix
+2026-12-28T00:15:20Z	-	execute	verify	task-4	pending	Integration fix preserves historical bindings without inferring unobserved grades	commit=d31811971e35987c12a82945309cfefbb3994572 patch-id=3f67fc24bf3e238ad8fca53fd2c7b7bf4911aaf9 slice=S1	execute verify task-4 integration
+2026-12-28T00:15:44Z	-	execute	verify	wave-4	ok	121 evidence and 29 audit tests passed after historical binding fix, starter exit 1 with 0/26 and inventory gaps	commit=d31811971e35987c12a82945309cfefbb3994572 slice=S1	execute recheck integration wave-4
+2026-12-28T00:16:02Z	-	execute	pause	run	pending	Original integration reviewer rechecking missing historical proof behavior	none	execute record wave-4 integration round 2
