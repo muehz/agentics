@@ -92,7 +92,7 @@ build a plan that leaves the item undelivered, and yield on the next reply that 
 reason. Record it as one row, with the reason the user gave or `none given` (a decline phrased only as an instruction,
 such as `"skip X"`, gives no reason and logs `none given`):
 
-    agx flow log decompose waive coverage ok "<item ids>: <reason, or none given>" none "decompose ask for approval" --folder <work-folder>
+    agx flow log decompose waive coverage ok "$ids: $reason" none "decompose ask for approval" --folder "$folder"
 
 If the waiver changes the draft, update `**Coverage:**`, restage and log the waiver. Recheck the corrected plan before
 offering the new version. Even "skip X and approve it" cannot approve text the user has yet to see.

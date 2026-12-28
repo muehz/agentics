@@ -42,6 +42,17 @@ const NAMES = [
   "subject",
   "body",
   "message",
+  "decision",
+  "user-decision",
+  "what the user said",
+  "one line: what the user said",
+  "words of the user",
+  "the user's own reason, or none given",
+  "the user's reason, or none given",
+  "user's reason, or none given",
+  "declined step and the user's reason, or none given",
+  "reason, or none given",
+  "one line: what the verdict rests on",
 ];
 
 function audit(text: string) {
@@ -77,6 +88,47 @@ for (const [label, lines] of [
     );
   });
 }
+
+test("flow calls pass branch and decision data as arguments in both shells", async () => {
+  const result = await audit(
+    [
+      "```bash",
+      'agx flow log gate branch "$branch" ok "$decision" none done',
+      'agx flow log gate branch "<branch>" ok "<decision>" none done',
+      "```",
+      "```powershell",
+      "$cells = @('flow', 'log', 'gate', 'branch', $branch, 'ok', $decision, 'none', 'done')",
+      "agx @cells",
+      "$cells = @('flow', 'log', 'gate', 'branch', '<branch>', 'ok', '<user-decision>', 'none', 'done')",
+      "agx @cells",
+      "```",
+    ].join("\n"),
+  );
+  assert.deepEqual(result, [
+    finding(3, "branch"),
+    finding(3, "decision"),
+    finding(8, "branch"),
+    finding(8, "user-decision"),
+  ]);
+});
+
+test("checks indented and text-fenced flow log calls without scanning output", async () => {
+  const result = await audit(
+    [
+      '    agx flow log intent waive "diagnose <branch>" ok "$reason" none done',
+      "",
+      "```text",
+      "slice: all (<branch>)",
+      'agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none done',
+      'agx flow log spec approve spec.md declined "$decision text=$hash" none done',
+      "```",
+    ].join("\n"),
+  );
+  assert.deepEqual(result, [
+    finding(1, "branch"),
+    finding(5, "what the user said"),
+  ]);
+});
 
 test("uses the first fence info word and reports each occurrence", async () => {
   assert.deepEqual(

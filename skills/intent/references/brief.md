@@ -25,8 +25,8 @@ open question that blocks the approval question. Settle an observable question b
 [process gate](../../routing/references/contracts/gates.md#process-gate): when the user asks to go on anyway, name the
 cost once (the implementer would have to invent the answer). On the next reply that still asks to go on, record the
 question under **Decisions** as `waived by the user`, left to the implementer under `execute`, run
-`agx flow log intent waive brief-questions ok "<the user's reason, or none given>" none "intent ask for approval" --folder <work-folder>`,
-and continue.
+`agx flow log intent waive brief-questions ok "$reason" none "intent ask for approval" --folder "$folder"`, and
+continue.
 
 ## Write
 
