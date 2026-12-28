@@ -159,6 +159,14 @@ CLI changes released together inside it.
 - **2026-12-28, execute wave 4, task-5 files** — Commit `645bf376` updates
   `hooks/go/internal/flow/approval_model_test.go` from #343 to distinguish partial writes from guard refusals.
   The replay still checks the same state, ledger and readiness outcomes.
+- **2026-12-28, execute wave 3, task-4 files** — Commit `97e8a2ff` updates
+  `hooks/SHA256SUMS` to match the corrected historical review reader.
+- **2026-12-28, execute wave 5, task-6 files** — Commit `a8e57d92` updates
+  `skills/execute/references/wave-execution.md` to include the missing return time in prose.
+- **2026-12-28, execute wave 6, task-7 files** — Commit `b8d148fa` updates
+  `skills/execute/references/run-template.md` so failed writes stop dependent shell actions.
+- **2026-12-28, execute wave 6, task-7 files** — Commit `2823c3f9` updates
+  `skills/execute/references/aggregate-wave-review.md` to stop verification on review or waiver failure.
 
 ## Documentation impact
 
