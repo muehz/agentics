@@ -264,10 +264,14 @@ const (
 // An unrecognized role cannot consume a word and shift the implicit pattern.
 func searchTakesValue(role searchOptionRole) bool {
 	switch role {
+	case searchUnknown, searchBoolean:
+		return false
 	case searchPattern, searchFile, searchFilter, searchValue:
 		return true
+	default:
+		// The consumer must discard all exemptions for an invalid role.
+		return false
 	}
-	return false
 }
 
 // The tools intentionally have separate arity tables.

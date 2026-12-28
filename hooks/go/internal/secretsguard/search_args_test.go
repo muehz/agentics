@@ -280,6 +280,7 @@ func TestPowerShellSearchPrecision(t *testing.T) {
 	root := globFixture(t, ".env", "source.txt")
 	for _, command := range []string{
 		`grep -n '.env' source.txt`,
+		`rg --no-config -C 2 '.env' source.txt`,
 		`rg --no-config -n smoke source.txt --glob '!.github/ci-cost/**'`,
 		`rg --no-config --glob='.env' smoke source.txt`,
 		`grep --exclude '.env' smoke source.txt`,
@@ -316,6 +317,7 @@ func TestPowerShellSearchPrecisionDenied(t *testing.T) {
 		`rg -e --no-config .env`,
 		`rg --no-config smoke -- .env`,
 		`rg --no-config --unknown '.env' source.txt`,
+		`rg --no-config -p 2 '.env' source.txt`,
 		`rg --no-config --pre .env smoke source.txt`,
 		`rg --no-config --pre=.env smoke source.txt`,
 		`rg --no-config '.env' source.txt < .env`,
