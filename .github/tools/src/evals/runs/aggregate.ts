@@ -26,7 +26,6 @@ import {
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard } from "../results/scorecard.ts";
 import type { CardValidity } from "../results/validity.ts";
-import { requiresDelivery } from "./assessment.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { validateStoredCycleArtifactsRoot } from "./artifacts.ts";
@@ -60,10 +59,7 @@ export interface AggregateLeaf {
 export type AggregateHooks = Pick<
   Reader,
   "kindForAsset" | "validAsset" | "extractOutput"
-> & {
-  /** A verified standalone smoke packet uses workspace checks instead of declared subject inputs. */
-  workspaceSmokeScenario?: string;
-};
+>;
 
 /**
  * Pairs the partial leaf with the read errors. `errors` keeps each read error
@@ -388,22 +384,20 @@ export async function collectAggregateLeaf(
         // adjudication, so both agree on the review and the observation set.
         let outcome: CardReviewOutcome;
         try {
-          const source = {
-            root: cachedRoot ?? results,
-            prefix: cachedRoot ? rel : ".",
-            artifactSources,
-          };
           outcome = await assessCardReview(
             reader,
             cardRoot,
             data,
             card,
             observation,
-            card.deliveryVersion ||
-              (card.grading &&
-                reader.workspaceSmokeScenario !== s &&
-                (await requiresDelivery(cardRoot, p, source, s)))
-              ? source
+            card.grading &&
+              (card.assertions.length ||
+                card.bankFeedback?.unverifiableAssertions.length)
+              ? {
+                  root: cachedRoot ?? results,
+                  prefix: cachedRoot ? rel : ".",
+                  artifactSources,
+                }
               : undefined,
           );
         } finally {
@@ -466,12 +460,7 @@ export async function collectAggregateLeaf(
             cards.length > 0
               ? reader.kindForAsset(cards[0]!.asset)
               : AssetKind.Skill;
-          const lane = aggregateLane(
-            provider,
-            cards,
-            kind,
-            leaf.Validity?.[provider],
-          );
+          const lane = aggregateLane(provider, cards, kind);
           lane.AdjudicatedAssertions = adjudicated;
           lane.Missing = missing;
           lane.Diagnostics = diagnostics;

@@ -183,13 +183,7 @@ export async function captureDeliveryOrigin(
     turn.receipt.digest !== item.servedDigest
   )
     return;
-  return {
-    sourceRevision,
-    case: item,
-    gradeDigest: pin.deliveryDigest,
-    receipt: turn.receipt,
-    prerequisite,
-  };
+  return { sourceRevision, case: item, receipt: turn.receipt, prerequisite };
 }
 
 const wrap = (prefix: string, cause: unknown) =>

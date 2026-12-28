@@ -236,7 +236,6 @@ test("only a matching receiver replay confirms the staged turn, independently of
     }
     assert.deepEqual(origin, {
       sourceRevision: pin.sourceRevision,
-      gradeDigest: digest(grade),
       case: item,
       receipt: expected,
       prerequisite: pin.prerequisite,
@@ -845,56 +844,6 @@ test("retained fixture proof includes a file staged once as an identical artifac
   }
 });
 
-test("a pre-version delivery binding can support a sibling but cannot reconstruct a normalized flag", async (t) => {
-  const { f, common } = await gradedSiblings(t);
-  const { files, read } = await retainedGrade(f.dir, common.attempt, [
-    false,
-    true,
-  ]);
-  const path = "happy/" + lane + ".scorecard.json";
-  const binding =
-    "happy/" + lane + "." + common.attempt + ".delivery-grade.json";
-  const card = JSON.parse(files[path]!.toString());
-  const grade = JSON.parse(files[binding]!.toString());
-  assert.equal(card.delivery_version, 1);
-  // Only the old publisher omitted flagged IDs. Its false placeholder
-  // carries no information about the original grader response.
-  card.assertions[0].invalid = "Cannot judge";
-  card.assertions[0].passed = false;
-  grade.assertionIds = ["S2-A"];
-  function retain() {
-    files[path] = Buffer.from(JSON.stringify(card));
-    grade.scorecardDigest = digest(files[path]);
-    files[binding] = Buffer.from(JSON.stringify(grade));
-  }
-  retain();
-  const modern = await read();
-  assert.deepEqual(
-    modern.assertions.map((a) => a.disposition),
-    ["gap", "gap"],
-  );
-  assert.match(modern.assertions[1]!.reason!, /Grade binding/);
-  delete card.delivery_version;
-  retain();
-  assert.deepEqual((await read()).assertions, [
-    {
-      id: "S1-A",
-      disposition: "gap",
-      reason: "Historical flagged judgment unavailable",
-    },
-    { id: "S2-A", disposition: "pass" },
-  ]);
-  // An omitted flag must not borrow the ID of a bound sibling.
-  card.assertions[0].id = "S2-A";
-  retain();
-  const duplicate = await read();
-  assert.deepEqual(
-    duplicate.assertions.map((a) => a.disposition),
-    ["gap", "gap"],
-  );
-  assert.match(duplicate.assertions[0]!.reason!, /Grade binding/);
-});
-
 test("the run reader binds chunk feedback to the issuing conversation after cleanup", async (t) => {
   const keys = [1, 2].map((n) => `- **S${n}-A:** Verifies sub-scenario ${n}.`);
   const run = await gradedSiblings(
@@ -1160,7 +1109,6 @@ test("a graded sibling assertion cannot use another case's confirmed receipt", a
       await captureDeliveryOrigin(f.dir, { ...pin, case: item }),
       {
         sourceRevision: pin.sourceRevision,
-        gradeDigest: pin.deliveryDigest,
         case: item,
         receipt: { status: "confirmed", digest: item.servedDigest },
         prerequisite: pin.prerequisite,

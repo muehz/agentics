@@ -529,11 +529,9 @@ async function load(
   for (const loaded of leaves) loaded.summarize();
 
   const comparisons: ConfigurationComparison[] = [];
-  const currentCards = comparableCards(r.Current);
   const rubric = criteriaForAsset(reader.kindForAsset(asset));
   for (const name of selected) {
     if (name === "with_skill") continue;
-    const controlCards = comparableCards(r.Controls[name]!);
     for (const p of r.Providers!)
       comparisons.push(
         compareConfiguration(
@@ -541,31 +539,11 @@ async function load(
           p,
           rubric,
           r.Scenarios!,
-          currentCards,
-          controlCards,
+          r.Current.Cards,
+          r.Controls[name]!.Cards,
         ),
       );
   }
   r.Comparisons = comparisons;
   return { run: r, errors: readErrors, error, ...(binding && { binding }) };
-}
-
-// Preserve the raw cards for diagnosis and grading-method checks. Only a
-// complete scenario can supply a rubric pair, even if some siblings scored.
-function comparableCards(leaf: AggregateLeaf): AggregateLeaf["Cards"] {
-  if (!leaf.Validity) return leaf.Cards;
-  const cards = { ...leaf.Cards };
-  for (const [provider, assessments] of Object.entries(leaf.Validity)) {
-    const selected = { ...cards[provider] };
-    for (const [scenario, assessment] of Object.entries(assessments))
-      if (
-        assessment.gap ||
-        assessment.assertions.some(
-          (a) => a.disposition === "invalid" || a.disposition === "gap",
-        )
-      )
-        delete selected[scenario];
-    put(cards, provider, selected);
-  }
-  return cards;
 }

@@ -1396,31 +1396,6 @@ test("cross-provider retained cards require a matching subject identity", () => 
     );
 });
 
-test("the retained delivery version preserves original judgments and refuses unsupported formats", () => {
-  const assertions = JSON.stringify(
-    [true, false].map((passed, i) => ({
-      id: "A" + i,
-      text: "t",
-      passed,
-      evidence: "e",
-      invalid: "Check this.",
-      leaked_text: "Maybe.",
-    })),
-  );
-  const graded = parse(card({ delivery_version: "1", assertions }));
-  assert.equal(graded.deliveryVersion, 1);
-  assert.deepEqual(
-    graded.assertions.map((a) => a.passed),
-    [true, false],
-  );
-  assert.deepEqual(parse(marshalNormalizedScorecard(graded)), graded);
-  for (const version of ['"1"', "null", "false", "2"])
-    assert.throws(
-      () => parse(card({ delivery_version: version, assertions })),
-      /unsupported delivery_version/,
-    );
-});
-
 test("an assertion's invalid reason parses, round-trips, and forces its grade to false", () => {
   const assertions = (entries: readonly object[]) =>
     card({ assertions: JSON.stringify(entries) });

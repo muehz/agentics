@@ -41,9 +41,9 @@ export interface ScorecardAssertion {
   passed: boolean;
   evidence: string;
   /**
-   * The grader's advisory objection. Delivery-versioned cards keep the
-   * underlying judgment. Older cards normalize flagged grades to false,
-   * which cannot be used as a judgment.
+   * Why the grader could not fairly judge this assertion, such as a
+   * prerequisite the subject was never shown. Present only on such
+   * assertions, whose `passed` is then false and means nothing.
    */
   invalid?: string;
   /** The text a grader quoted as having shown the subject this assertion's answer. */
@@ -103,8 +103,6 @@ export interface Scorecard {
   claims: ScorecardClaim[];
   bankFeedback: ScorecardBankFeedback | null;
   grading?: ScorecardGrading;
-  /** The writer requires delivery proof and retains flagged pass/fail judgments. */
-  deliveryVersion?: 1;
   durationMs: bigint | null;
   tokens: bigint | null;
   observedUsage?: ObservedUsage;
@@ -674,8 +672,6 @@ function compactCard(card: ScorecardWireInput): string {
     entries.push(["configuration", marshal(card.configuration)]);
   if (card.grading !== undefined)
     entries.push(["grading", marshal(validateScorecardGrading(card.grading))]);
-  if (card.deliveryVersion !== undefined)
-    entries.push(["delivery_version", marshal(card.deliveryVersion)]);
   entries.push(
     ["provider", marshal(card.provider)],
     ["requested_model", marshal(card.requestedModel)],

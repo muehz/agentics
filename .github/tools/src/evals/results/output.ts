@@ -69,19 +69,10 @@ export function parseOutput(
   out: Uint8Array,
   inventory: ReadonlyMap<string, string> | null,
   assertionTiers: ReadonlyMap<string, AssertionTier> | null = null,
-  deliveryVersion?: 1,
 ): Scorecard {
   let card: Scorecard;
   try {
-    // Only the publishing engine can select this format. A grader cannot
-    // opt into legacy flag normalization by changing its response.
-    card = parseScorecardForAsset(
-      provider,
-      model,
-      kindForAsset,
-      out,
-      deliveryVersion,
-    );
+    card = parseScorecardForAsset(provider, model, kindForAsset, out);
   } catch (cause) {
     throw new OutputError(
       false,

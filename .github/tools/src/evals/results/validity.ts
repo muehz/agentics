@@ -21,8 +21,6 @@ export type AssertionEvidence =
 
 /** Independent dispositions beside the original, unmodified scorecard. */
 export interface CardValidity {
-  /** Unavailable proof on a card with no assertion ID to attach it to. */
-  gap?: string;
   assertions: {
     id: string;
     disposition: "pass" | "fail" | "invalid" | "gap";
@@ -309,9 +307,6 @@ export function assessValidity(
   });
 
   return {
-    ...(typeof evidence === "string" && !card.assertions.length
-      ? { gap: evidence }
-      : {}),
     assertions: card.assertions.map(({ id, passed }) => {
       if (gaps.has(id)) return { id, disposition: "gap", reason: gaps.get(id) };
       if (invalid.has(id))
