@@ -269,6 +269,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `953ff4fb` updates `.github/tools/src/evals/results/validity.ts`, `.github/tools/src/evals/results/validity.test.ts`, `.github/tools/src/evals/runs/assessment.ts`, `.github/tools/src/evals/results/aggregate.ts`, `.github/tools/src/evals/results/aggregate.test.ts`, `.github/tools/src/evals/metadata/stamp.ts`, `.github/tools/src/evals/metadata/stamp.test.ts`, `.github/tools/src/evals/cli/verbs/decide.ts`, `.github/tools/src/evals/cli/verbs/decide.test.ts`, `.github/tools/src/evals/report/coverage-index.test.ts`, `.github/tools/src/evals/cli/verbs/audit.test.ts`, `.github/evals/REFERENCE.md` and `.github/tools/src/evals/docs/ENGINE.md` alongside `report/coverage-index.ts` to implement Standing Order 1 atomically across assessment, aggregation, stamp, decide, campaign/control coverage and guides.
 
+- **2026-12-28, execute wave 12, task-12 files** — `70a187fe` retains the 14 Standing Order 1 paths from `953ff4fb`, tightens `report/coverage-index.ts` to refuse any non-gap non-Claude assertion disposition on partial-gap cards, adds sensitive partial-gap tests in `report/coverage-index.test.ts` and `cli/verbs/audit.test.ts`, and routes `metadata/stamp.test.ts` through `assessedRun` and `aggregateLane`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
