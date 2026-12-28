@@ -259,6 +259,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `5d193142` restores the local feedback paths recorded for `9743129f` and adds `.github/tools/src/evals/cli/verbs/aggregate-feedback.test.ts` to cover paired control feedback and unscored lanes.
 
+- **2026-12-28, execute wave 11, task-11 files** — `daedc6e4` extends `.github/tools/src/evals/results/validity-context.test.ts` with paired affirmative and contrary questions, both with and without a generated file list.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
