@@ -221,6 +221,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-27, execute wave 9, task-9 files** — `091f9bf4` also changes `.github/tools/src/evals/provider/session.ts`. The provider owns the identity events used to verify each resumed turn.
 
+- **2026-12-27, execute wave 9, task-9 files** — `ed49f890` also changes `.github/tools/src/evals/provider/session.ts` and `.github/tools/src/evals/provider/session.test.ts` to check start and result identities reported by providers.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
