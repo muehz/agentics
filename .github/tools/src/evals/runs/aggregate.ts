@@ -9,6 +9,8 @@ import { join as slashJoin } from "../packet/slash-path.ts";
 import type { AssertionAdjudication } from "../results/adjudication.ts";
 import {
   aggregateLane,
+  MixedConfigurations,
+  requireSingleConfiguration,
   type AssertionStat,
   type Lane,
 } from "../results/aggregate.ts";
@@ -48,6 +50,8 @@ export interface ExcludedScorecard {
 
 /** Holds accepted cards, excluded evidence, and lane summaries for one configuration. */
 export interface AggregateLeaf {
+  /** Inferred identity for a standalone selection without a manifest. */
+  Configuration?: string;
   Lanes: Lane[];
   /** Provider, then scenario. */
   Cards: Record<string, Record<string, Scorecard>>;
@@ -81,7 +85,14 @@ export interface AggregateLeafEvidence extends AggregateLeafResult {
   summarize(): void;
 }
 
-/** Loads a leaf and checks all accepted methods and effort levels before scoring. */
+// Excluded cards still appear in the report section alongside accepted cards.
+function* retainedCards(leaf: AggregateLeaf) {
+  yield* selectedScorecards(leaf.Cards);
+  for (const lane of Object.values(leaf.ExcludedCards))
+    for (const excluded of Object.values(lane)) yield excluded.Card;
+}
+
+/** Checks configuration identity, grading methods and effort levels before scoring. */
 export async function loadAggregateLeaf(
   reader: AggregateHooks,
   results: string,
@@ -113,11 +124,18 @@ export async function loadAggregateLeaf(
   );
   if (stopOnReadError && error !== null) return { leaf, errors, error };
   try {
+    // Workspace smoke validates each provider against its own pinned packet.
+    if (!configuration && !reader.workspaceSmokeScenario) {
+      const selected = requireSingleConfiguration(retainedCards(leaf));
+      if (selected !== undefined) leaf.Configuration = selected;
+    }
     requireSameGradingMethod(selectedScorecards(leaf.Cards));
     requireSameEffortByProvider(selectedScorecards(leaf.Cards));
   } catch (cause) {
     if (!(
-      cause instanceof GradingMethodMismatch || cause instanceof EffortMismatch
+      cause instanceof MixedConfigurations ||
+      cause instanceof GradingMethodMismatch ||
+      cause instanceof EffortMismatch
     ))
       throw cause;
     return { leaf, errors: [...errors, cause], error: cause };

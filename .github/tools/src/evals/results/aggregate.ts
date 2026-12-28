@@ -505,6 +505,29 @@ export function mean(xs: readonly number[]): number {
   return sum / xs.length;
 }
 
+/** A single lane or report section cannot represent different configurations. */
+export class MixedConfigurations extends Error {
+  constructor() {
+    super("mixed scorecard configurations: select a single configuration");
+    this.name = "MixedConfigurations";
+  }
+}
+
+/** Resolves the configuration before scoring, including cards without feedback or scores. */
+export function requireSingleConfiguration(
+  cards: Iterable<Scorecard | null>,
+): string | undefined {
+  let selected: string | undefined;
+  for (const card of cards) {
+    if (!card) continue;
+    const name = card.configuration || "with_skill";
+    if (selected !== undefined && selected !== name)
+      throw new MixedConfigurations();
+    selected = name;
+  }
+  return selected;
+}
+
 /**
  * Grades cards against the skill release bar (overall at least 3.75, every
  * scenario at least 3.00, and every criterion at least 3.00) with two-place
@@ -540,6 +563,7 @@ export function aggregateLane(
     l.Verdict = "error";
     return l;
   }
+  const configuration = requireSingleConfiguration(cards);
   l.RequestedModel = cards[0]!.requestedModel;
   if (cards.some((card) => card.observedUsage)) {
     const observations = cards.map(usageValues);
@@ -573,15 +597,13 @@ export function aggregateLane(
         : undefined);
     // The reviewer can locate each claim on the private card. Keep grader
     // text and quoted material out of the lane and its serialized form.
-    for (const [index, finding] of review?.feedback.entries() ?? []) {
-      l.Configuration ??= c.configuration || "with_skill";
+    for (const [index, finding] of review?.feedback.entries() ?? [])
       (l.AssertionFeedback ??= []).push({
         Scenario: c.scenario,
         ClaimNumber: index + 1,
         Status: finding.status,
         Reason: finding.reason,
       });
-    }
     if (review?.gap) {
       (l.AssertionGaps ??= []).push({
         Scenario: c.scenario,
@@ -661,6 +683,7 @@ export function aggregateLane(
     (l.Recommendations ??= []).push(c.recommendation);
     (l.TopFixes ??= []).push(c.topFix);
   }
+  if (l.AssertionFeedback) l.Configuration = configuration;
   if (hasExplicitTiers) l.AssertionsByTier = laneByTier;
   if (validity || cards.some((c) => c.deliveryVersion)) {
     for (const stat of [l.Assertions, laneByTier.Must, laneByTier.Should])

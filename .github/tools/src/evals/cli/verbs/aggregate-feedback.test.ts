@@ -9,7 +9,13 @@ import {
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
+import { renderViewHtml } from "../../report/html/render.ts";
+import { renderMarkdown } from "../../report/markdown/render.ts";
+import { prepare } from "../../report/prepare.ts";
 import { laneJson } from "../../report/wire.ts";
+import { aggregateLane } from "../../results/aggregate.ts";
+import { AssetKind } from "../../results/kind.ts";
+import { testScorecard, writeScorecardFile } from "../../results/testing.ts";
 import {
   cardBody,
   lane,
@@ -43,9 +49,10 @@ async function publish(
   t: TestContext,
   root: string,
   configuration: "with_skill" | Control,
-  combined: boolean,
+  feedback: "none" | "uncheckable" | "rejected" | "verified",
+  scenario = "happy",
 ) {
-  const dir = join(root, "happy");
+  const dir = join(root, scenario);
   mkdirSync(dir, { recursive: true });
   const { selection } = lane(
     t,
@@ -57,32 +64,35 @@ async function publish(
     },
     dir,
   );
-  const current = configuration === "with_skill";
-  const disclose = !current && combined;
+  const disclose = feedback === "verified";
   const prompt = largePrompt(
     1,
     configuration === "without_skill" ? configuration : "with_skill",
   );
   const packet = sourcePacket(
     dir,
-    Buffer.from(prompt.toString().replace("with_skill", configuration)),
-    `## happy\n### Sub 1\nReport the result.\nAssertions:\n${key}\n`,
-    "%% scenario happy\n%% case\n### Sub 1\nReport the result.\n" +
+    Buffer.from(
+      prompt
+        .toString()
+        .replace("with_skill", configuration)
+        .replace("Scenario heading: happy", `Scenario heading: ${scenario}`),
+    ),
+    `## ${scenario}\n### Sub 1\nReport the result.\nAssertions:\n${key}\n`,
+    `%% scenario ${scenario}\n%% case\n### Sub 1\nReport the result.\n` +
       (disclose ? key + "\n" : ""),
   );
-  const claims = current
-    ? combined
-      ? ["PRIVATE advisory prose"]
-      : []
-    : [
-        JSON.stringify({
-          id: "S1-A",
-          turn: 1,
-          kind: "disclosure",
-          reason: "PRIVATE explanation at /private/notes.md",
-          quote: disclose ? key : "PRIVATE undelivered quote",
-        }),
-      ];
+  const claims: string[] = [];
+  if (feedback === "uncheckable") claims.push("PRIVATE advisory prose");
+  if (feedback === "verified" || feedback === "rejected")
+    claims.push(
+      JSON.stringify({
+        id: "S1-A",
+        turn: 1,
+        kind: "disclosure",
+        reason: "PRIVATE explanation at /private/notes.md",
+        quote: disclose ? key : "PRIVATE undelivered quote",
+      }),
+    );
   const transport = managed((req, spec) => {
     let response = "Done.";
     if (req.conversation) {
@@ -96,6 +106,7 @@ async function publish(
     } else {
       response = cardBody("claude", {
         configuration,
+        scenario,
         assertions: [
           {
             id: "S1-A",
@@ -118,7 +129,7 @@ async function publish(
     transport.deps,
   );
   assert.equal(err, null, err?.message);
-  cpSync(packet, join(root, "packets/happy"), { recursive: true });
+  cpSync(packet, join(root, "packets", scenario), { recursive: true });
   return readFileSync(selection.scorecard!);
 }
 
@@ -144,8 +155,18 @@ async function paired(t: TestContext, control: Control, combined: boolean) {
       ],
     }),
   );
-  const before = await publish(t, root, "with_skill", combined);
-  const baseline = await publish(t, join(root, controlRoot), control, combined);
+  const before = await publish(
+    t,
+    root,
+    "with_skill",
+    combined ? "uncheckable" : "none",
+  );
+  const baseline = await publish(
+    t,
+    join(root, controlRoot),
+    control,
+    combined ? "verified" : "rejected",
+  );
   const environment = {
     checkRoot() {},
     openRoot,
@@ -219,4 +240,178 @@ test("aggregate distinguishes current feedback from an unscored control with the
   assert.equal(other.Configuration, "old_skill");
   assert.deepEqual(other.Unscored, ["happy"]);
   assert.equal(other.AssertionFeedback[0].Status, "verified");
+});
+
+async function standalone(root: string, scenarios: string[]) {
+  const io = fakeIo({ cwd: root, env: {} });
+  const code = await runAggregate(
+    [
+      "--results",
+      root,
+      "--providers",
+      "claude",
+      "--scenarios",
+      scenarios.join(","),
+    ],
+    io,
+    {},
+  );
+  const report = await prepare(
+    retainedRunReader,
+    root,
+    scenarios,
+    ["claude"],
+    true,
+    true,
+  );
+  return { code, out: io.stdoutText, err: io.stderrText, report };
+}
+
+for (const control of ["without_skill", "old_skill"] as const) {
+  test(`a standalone ${control} grade keeps its identity in aggregate and report output`, async (t) => {
+    const root = tempDir(t);
+    const unscored = control === "old_skill";
+    await publish(t, root, control, unscored ? "verified" : "rejected");
+    // Without a manifest the report looks for the historical bank path.
+    const packet = join(root, "packets/happy");
+    cpSync(
+      join(packet, "_eval/bank.md"),
+      join(packet, "evals/skills/review.md"),
+    );
+    const { code, out, err, report } = await standalone(root, ["happy"]);
+    assert.equal(err, "");
+    assert.equal(code, unscored ? 1 : 0);
+    assert.ok(out.includes(`${control} claude assertion feedback`));
+    assert.equal(report.Diagnostics, null);
+    assert.equal(report.Complete, !unscored);
+    const section = report.Configurations![0]!;
+    const json = laneJson(section.Leaf.Lanes[0]!);
+    assert.doesNotMatch(out + json, privateDetails);
+    assert.equal(JSON.parse(json).Configuration, control);
+    assert.equal(section.Name, control);
+    assert.equal(
+      section.Observations![0]!.FeedbackKey,
+      JSON.stringify(["happy", control, "claude", "claude-model"]),
+    );
+    assert.ok(
+      renderMarkdown(report)
+        .toString()
+        .split("### Lane aggregate")[0]!
+        .includes(control),
+    );
+    assert.ok(
+      renderViewHtml(report)
+        .toString()
+        .includes(`Configuration: ${control}</h3>`),
+    );
+    const missing = await prepare(
+      retainedRunReader,
+      root,
+      ["edge", "happy"],
+      ["claude"],
+      true,
+      true,
+    );
+    assert.deepEqual(
+      missing.Configurations![0]!.Observations!.map(
+        (o) => JSON.parse(o.FeedbackKey)[1],
+      ),
+      [control, control],
+    );
+  });
+}
+
+const mixed = /mixed scorecard configurations/;
+for (const feedback of ["current", "control", "both"]) {
+  for (const scenarios of [
+    ["happy", "edge"],
+    ["edge", "happy"],
+  ]) {
+    test(`manifest-less ${scenarios.join(",")} refuses mixed configurations with feedback on ${feedback}`, async (t) => {
+      const root = tempDir(t);
+      await publish(
+        t,
+        root,
+        "with_skill",
+        feedback === "control" ? "none" : "uncheckable",
+      );
+      await publish(
+        t,
+        root,
+        "without_skill",
+        feedback === "current" ? "none" : "rejected",
+        "edge",
+      );
+      const loaded = await loadAggregateRun(
+        retainedRunReader,
+        root,
+        scenarios,
+        ["claude"],
+        true,
+        true,
+      );
+      const leaf = loaded.run.Current;
+      assert.equal(
+        leaf.Validity!.claude!.happy!.feedback[0]?.status,
+        feedback === "control" ? undefined : "uncheckable",
+      );
+      assert.equal(
+        leaf.Validity!.claude!.edge!.feedback[0]?.status,
+        feedback === "current" ? undefined : "rejected",
+      );
+      assert.match(loaded.error?.message ?? "", mixed);
+      assert.deepEqual(leaf.Lanes, []);
+      const { code, out, err, report } = await standalone(root, scenarios);
+      assert.equal(code, 1);
+      assert.equal(out, "");
+      assert.match(err, mixed);
+      assert.doesNotMatch(err, privateDetails);
+      assert.equal(report.Complete, false);
+      assert.match(report.Diagnostics![0]!, mixed);
+      assert.equal(report.Configurations, null);
+    });
+  }
+}
+
+test("one section cannot combine different provider configurations even without claims", async (t) => {
+  const root = tempDir(t);
+  mkdirSync(join(root, "happy"));
+  for (const provider of ["claude", "codex"])
+    await writeScorecardFile(
+      join(root, "happy", provider + ".scorecard.json"),
+      testScorecard({
+        provider,
+        configuration: provider === "claude" ? "old_skill" : "",
+      }),
+    );
+  const loaded = await loadAggregateRun(
+    retainedRunReader,
+    root,
+    ["happy"],
+    ["claude", "codex"],
+    true,
+    true,
+  );
+  assert.match(loaded.error?.message ?? "", mixed);
+  assert.deepEqual(loaded.run.Current.Lanes, []);
+});
+
+test("direct aggregation refuses mixed cards and treats an omitted configuration as with_skill", () => {
+  const card = testScorecard();
+  const control = testScorecard({
+    scenario: "edge",
+    configuration: "old_skill",
+  });
+  for (const cards of [
+    [card, control],
+    [control, card],
+  ])
+    assert.throws(() => aggregateLane("codex", cards, AssetKind.Skill), mixed);
+  const lane = aggregateLane(
+    "codex",
+    [card, { ...control, configuration: "with_skill" }],
+    AssetKind.Skill,
+  );
+  assert.equal(lane.N, 2);
+  assert.equal(JSON.parse(laneJson(lane)).Configuration, undefined);
 });
