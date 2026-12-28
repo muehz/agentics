@@ -263,6 +263,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `0a257306` checks configuration identity in `results/aggregate.ts` and uses it in `report/prepare.ts` so standalone reports and lane diagnostics agree. The regressions in `cli/verbs/aggregate-feedback.test.ts` cover both control types and scenario orders.
 
+- **2026-12-28, execute wave 12, run rule** — Non-Claude lanes lacking confirmed delivery receipts may complete ordinary cycle, baseline and dispatch scoring when staging, bindings and digests match (`spec.md` §From request to grade). User: "Relax cycle/baseline/dispatch scoring for non-Claude lanes (record a rule divergence: keep strict confirmed receipts on Claude and keep stamp/decide/campaign refusals for all lanes, while letting Copilot/Codex cycles complete when staging/digests match)". Reason: keep Copilot/Codex cycle, baseline and dispatch workflows running while preserving strict confirmed delivery receipts on Claude and keeping passing-stamp, keep-decision and campaign-coverage refusals for all unconfirmed lanes. Reconciled: 2026-12-28.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
@@ -2669,3 +2671,7 @@ and skill to lose coverage. Restore by using the untouched campaign. Do not stam
 - **Verification stop:** Tasks 1–48 supply release evidence. Task-49 blocks release until positive and negative proofs, combined tests, native checks and all required independent evidence pass. Report exact gaps and stop on missing access, proof or authorization.
 - **Optional confidence work:** none.
 - **User-environment effects:** Local dependencies and ignored run files, Git fixtures and temporary Docker containers. Paid model calls consume quota and require existing authorized credentials. Stop if sign-in is needed. No browser launches, global config or installed-tool changes.
+
+## Standing orders
+
+1. Divergence (run): Non-Claude lanes lacking confirmed delivery receipts may complete ordinary cycle, baseline and dispatch scoring when staging, bindings and digests match (spec.md). User: "Relax cycle/baseline/dispatch scoring for non-Claude lanes (record a rule divergence: keep strict confirmed receipts on Claude and keep stamp/decide/campaign refusals for all lanes, while letting Copilot/Codex cycles complete when staging/digests match)".
