@@ -243,6 +243,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `49896e75` retains the seven additional paths above. The publisher and parser preserve original judgments and mark delivery requirements in `run/run.ts`, `results/output.ts`, `results/provider-output.ts`, `results/scorecard.ts` and `results/scorecard-parse.ts`. Campaign origins retain the grade digest in `runs/receipts.ts`. Standalone workspace checks use `report/workspace-materials.ts`. Regression coverage extends `report/coverage-index.test.ts`, `results/aggregate.test.ts`, `results/scorecard-parse.test.ts` and `run/grading-evidence.test.ts`.
 
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `62b2eeff` retains the additional paths recorded for `49896e75` and `fd5ef75f`. The CLI and its tests in `cli/verbs/aggregate.ts` and `cli/verbs/aggregate.test.ts` distinguish missing and unscored scenarios. Cost totals include retained cards in `report/html/render.ts` and `report/markdown/render.ts`, with coverage in `report/html/render.test.ts` and `report/markdown/render.test.ts`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
