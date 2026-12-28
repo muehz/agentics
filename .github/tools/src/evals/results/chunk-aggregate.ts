@@ -125,7 +125,6 @@ function mergeBankFeedback(
 
   const seenCould = new Set<string>();
   const seenUncovered = new Set<string>();
-  const seenUnverifiable = new Set<string>();
   for (const chunk of chunks) {
     const fb = chunk.card.bankFeedback;
     if (fb === null) continue;
@@ -137,12 +136,10 @@ function mergeBankFeedback(
       fb.couldPassWrongOutput,
     );
     appendUnique(uncoveredOutcomes, seenUncovered, label, fb.uncoveredOutcomes);
-    appendUnique(
-      unverifiableAssertions,
-      seenUnverifiable,
-      label,
-      fb.unverifiableAssertions,
-    );
+    // Claims are individual observations. Preserve their order and exact
+    // spelling after the runner-owned prefix, including repeated claims.
+    for (const claim of fb.unverifiableAssertions)
+      unverifiableAssertions.push(`[${label}] ${claim}`);
   }
   if (
     couldPassWrongOutput.length === 0 &&

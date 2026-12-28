@@ -433,6 +433,8 @@ export interface ValiditySource {
   prefix: string;
   /** Verified by the card reader from this lane's retained artifact proofs. */
   artifactSources: ReadonlyMap<string, string>;
+  /** An independently pinned campaign identity must describe this attempt. */
+  expected?: { run: string; attempt: string; inputDigest: string };
 }
 
 async function readBinding(root: Root, path: string) {
@@ -460,6 +462,46 @@ async function packetInputs(source: ValiditySource, scenario: string) {
 }
 
 const attemptName = /^attempt-[a-f0-9-]{36}$/;
+
+/** Recognizes the identity format used by the delivery recorder. */
+export function isDeliveryAttempt(name: string): boolean {
+  return attemptName.test(name);
+}
+
+/**
+ * Old runs have neither a delivery log nor a declared subject packet.
+ * Either remnant requires verification even if publication was interrupted.
+ * An unreadable directory must never opt a run out of the check.
+ */
+export async function requiresDelivery(
+  root: Root,
+  lane: string,
+  source: Pick<ValiditySource, "root" | "prefix">,
+  scenario: string,
+): Promise<boolean> {
+  try {
+    if (
+      (await root.readDir(".")).some(
+        ({ name }) =>
+          name.startsWith(lane + ".attempt-") &&
+          (name.endsWith(".delivery.json") ||
+            name.endsWith(".delivery-grade.json")),
+      )
+    )
+      return true;
+    portablePath(scenario);
+    if (scenario.includes("/")) return true;
+    const prefix = source.prefix === "." ? "" : source.prefix + "/";
+    const packet =
+      prefix + "packets/" + scenario + "/" + subjectInputPacketPath;
+    await withStoredRoot(source.root, async (run) => {
+      await run.lstat(native(packet));
+    });
+    return true;
+  } catch (cause) {
+    return !isNotExist(cause);
+  }
+}
 
 // Only a completed publication binds a grade. Never pick an attempt by
 // listing order, mtime or the assertion ID mentioned in grader feedback.
@@ -662,7 +704,7 @@ export async function assessRetainedValidity(
     if (!isProviderLane(lane)) return gap("Unsupported delivery lane");
     const pinned = "attempt" in source;
     const attempt = pinned ? source.attempt : await retainedAttempt(root, lane);
-    if (!attemptName.test(attempt)) return gap("Invalid delivery attempt");
+    if (!isDeliveryAttempt(attempt)) return gap("Invalid delivery attempt");
     const stem = lane + "." + attempt;
     const { bytes, data: grade } = await readBinding(
       root,
@@ -687,6 +729,11 @@ export async function assessRetainedValidity(
     );
     if (
       digest(raw) !== grade.deliveryDigest ||
+      (!pinned &&
+        source.expected &&
+        (record.run !== source.expected.run ||
+          record.attempt !== source.expected.attempt ||
+          record.inputDigest !== source.expected.inputDigest)) ||
       record.kind !== "subject" ||
       record.lane !== lane ||
       record.attempt !== attempt ||
@@ -709,16 +756,25 @@ export async function assessRetainedValidity(
     const artifactSources = pinned
       ? await validateStoredCycleArtifactsRoot(root, card)
       : source.artifactSources;
-    return assessValidity(
+    const evidence = boundAssertions(
       card,
-      boundAssertions(
-        card,
-        inputs,
-        record.turns,
-        record.assertionsByCase,
-        artifactSources,
-      ),
+      inputs,
+      record.turns,
+      record.assertionsByCase,
+      artifactSources,
     );
+    const validity = assessValidity(card, evidence);
+    // A shortened card can agree with its own grade binding. The separately
+    // retained bank defines the denominator, including omitted assertions.
+    const graded = new Set(grade.assertionIds);
+    for (const id of evidence.keys())
+      if (!graded.has(id))
+        validity.assertions.push({
+          id,
+          disposition: "gap",
+          reason: "Required bank assertion missing from scorecard",
+        });
+    return validity;
   } catch {
     return gap(
       "Missing or malformed retained delivery or packet input evidence",

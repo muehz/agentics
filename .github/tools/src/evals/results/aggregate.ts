@@ -7,6 +7,7 @@ import { sortBytes } from "../encoding/text.ts";
 import type { AssetKind } from "./kind.ts";
 import { criterionPassingFloor, passesRubricBar } from "./bar.ts";
 import { combinedUsage, type UsageCounts } from "./usage.ts";
+import type { CardValidity } from "./validity.ts";
 import {
   Criteria,
   criteriaForAsset,
@@ -87,8 +88,8 @@ export interface CriterionStat {
   Values: number[];
 }
 
-/** One assertion the grader could not fairly judge, and its reason. */
-interface InvalidAssertion {
+/** One unscored assertion and its diagnostic. */
+interface UnscoredAssertion {
   Scenario: string;
   ID: string;
   Reason: string;
@@ -97,6 +98,8 @@ interface InvalidAssertion {
 /** Counts passed and total assertions. */
 export interface AssertionStat {
   Passed: number;
+  /** Explicit for delivery-assessed grades. Older reports omit it. */
+  Failed?: number;
   Total: number;
 }
 
@@ -270,8 +273,12 @@ export interface Lane {
   /** Present when any card in the lane carries explicit assertion tiers; omitted for legacy/untagged runs. */
   AssertionsByTier?: TieredAssertionStat;
   ScenarioAssertions: ScenarioAssertionStat[] | null;
-  /** Left out of every assertion count; present only when a card flags one. */
-  InvalidAssertions?: InvalidAssertion[];
+  /** Includes advisory historical flags on cards that predate delivery records. */
+  InvalidAssertions?: UnscoredAssertion[];
+  /** True only for independently verified invalidity, never for a historical flag. */
+  HasConfirmedInvalidity?: true;
+  /** Missing required proof, distinct from a confirmed invalid assertion. */
+  AssertionGaps?: { Scenario: string; ID?: string; Reason: string }[];
   AdjudicatedAssertions: AssertionStat;
   DurationMS: CostStat;
   Tokens: CostStat;
@@ -296,6 +303,7 @@ export type LaneWire = Omit<Lane, "ByCriterion"> & {
 function assertionStatWire(stat: AssertionStat): unknown {
   return fields([
     ["Passed", stat.Passed],
+    ...(stat.Failed === undefined ? [] : ([["Failed", stat.Failed]] as const)),
     ["Total", stat.Total],
   ]);
 }
@@ -387,6 +395,9 @@ export function laneWire(lane: LaneWire): unknown {
             fields([
               ["Scenario", stat.Scenario],
               ["Passed", stat.Passed],
+              ...(stat.Failed === undefined
+                ? []
+                : ([["Failed", stat.Failed]] as const)),
               ["Total", stat.Total],
               ...(stat.ByTier !== undefined
                 ? ([["ByTier", tieredAssertionStatWire(stat.ByTier)]] as const)
@@ -407,6 +418,9 @@ export function laneWire(lane: LaneWire): unknown {
             ),
           ],
         ] as const)
+      : []),
+    ...(lane.AssertionGaps
+      ? ([["AssertionGaps", lane.AssertionGaps]] as const)
       : []),
     ["AdjudicatedAssertions", assertionStatWire(lane.AdjudicatedAssertions)],
     ["DurationMS", costStatWire(lane.DurationMS)],
@@ -461,6 +475,7 @@ export function aggregateLane(
   provider: string,
   cards: readonly Scorecard[],
   kind: AssetKind,
+  validity?: Readonly<Record<string, CardValidity>>,
 ): Lane {
   const l: Lane = {
     Provider: provider,
@@ -501,36 +516,53 @@ export function aggregateLane(
   const hasExplicitTiers = cards.some((c) =>
     c.assertions.some((a) => a.tier !== undefined),
   );
-  const laneByTier: TieredAssertionStat = {
+  const scored: Scorecard[] = [];
+  const byTier = (): TieredAssertionStat => ({
     Must: { Passed: 0, Total: 0 },
     Should: { Passed: 0, Total: 0 },
-  };
+  });
+  const laneByTier = byTier();
   for (const c of cards) {
     addCost(l.DurationMS, c.durationMs);
     addCost(l.Tokens, c.tokens);
     const st: AssertionStat = { Passed: 0, Total: 0 };
-    const scenarioByTier: TieredAssertionStat = {
-      Must: { Passed: 0, Total: 0 },
-      Should: { Passed: 0, Total: 0 },
-    };
-    for (const a of c.assertions) {
-      if (a.invalid !== undefined) {
-        (l.InvalidAssertions ??= []).push({
-          Scenario: c.scenario,
-          ID: a.id,
-          Reason: a.invalid,
-        });
+    const scenarioByTier = byTier();
+    const review = validity && own(validity, c.scenario);
+    if (review?.gap) {
+      (l.AssertionGaps ??= []).push({
+        Scenario: c.scenario,
+        Reason: review.gap,
+      });
+      continue;
+    }
+    const assertions = new Map(c.assertions.map((a) => [a.id, a]));
+    const grades =
+      review?.assertions ??
+      c.assertions.map((a) => ({
+        id: a.id,
+        disposition:
+          a.invalid !== undefined ? "invalid" : a.passed ? "pass" : "fail",
+        reason: a.invalid,
+      }));
+    for (const { id, disposition, reason } of grades) {
+      if (disposition === "invalid" || disposition === "gap") {
+        const item = { Scenario: c.scenario, ID: id, Reason: reason ?? "" };
+        if (disposition === "gap") (l.AssertionGaps ??= []).push(item);
+        else {
+          (l.InvalidAssertions ??= []).push(item);
+          if (review) l.HasConfirmedInvalidity = true;
+        }
         continue;
       }
       st.Total++;
-      if (a.passed) st.Passed++;
+      if (disposition === "pass") st.Passed++;
       if (hasExplicitTiers) {
         const bucket =
-          effectiveAssertionTier(a) === "should"
+          assertions.get(id)?.tier === "should"
             ? scenarioByTier.Should
             : scenarioByTier.Must;
         bucket.Total++;
-        if (a.passed) bucket.Passed++;
+        if (disposition === "pass") bucket.Passed++;
       }
     }
     l.Assertions.Passed += st.Passed;
@@ -541,12 +573,20 @@ export function aggregateLane(
       laneByTier.Should.Passed += scenarioByTier.Should.Passed;
       laneByTier.Should.Total += scenarioByTier.Should.Total;
     }
+    if (review) {
+      for (const stat of [st, scenarioByTier.Must, scenarioByTier.Should])
+        stat.Failed = stat.Total - stat.Passed;
+    }
     if (st.Total > 0)
       (l.ScenarioAssertions ??= []).push({
         Scenario: c.scenario,
         ...st,
         ...(hasExplicitTiers && { ByTier: scenarioByTier }),
       });
+    // Retain grade diagnostics and costs even when no assertion on this
+    // card can support a rubric score.
+    if (review && grades.length && !st.Total) continue;
+    scored.push(c);
     const judge = c.grading?.grader;
     const cross = judge && judge.provider !== c.provider;
     if (cross) l.GraderProvider = judge.provider;
@@ -563,6 +603,15 @@ export function aggregateLane(
     (l.TopFixes ??= []).push(c.topFix);
   }
   if (hasExplicitTiers) l.AssertionsByTier = laneByTier;
+  if (validity) {
+    for (const stat of [l.Assertions, laneByTier.Must, laneByTier.Should])
+      stat.Failed = stat.Total - stat.Passed;
+  }
+  l.N = scored.length;
+  if (!scored.length) {
+    l.Verdict = "error";
+    return l;
+  }
 
   const score = (c: Scorecard, crit: string) => own(c.scores, crit) ?? 0;
   const crits = criteriaForAsset(kind);
@@ -577,14 +626,14 @@ export function aggregateLane(
       Values: [],
     };
     let sum = 0;
-    for (const c of cards) {
+    for (const c of scored) {
       const v = score(c, crit);
       st.Values.push(v);
       sum += v;
       if (v < st.Min) st.Min = v;
       if (v > st.Max) st.Max = v;
     }
-    st.Mean = round2(sum / cards.length);
+    st.Mean = round2(sum / scored.length);
     st.Spread = st.Max - st.Min;
     l.ByCriterion[crit] = st;
     critMeans.push(st.Mean);
@@ -593,7 +642,7 @@ export function aggregateLane(
   l.Overall = round2(mean(critMeans));
 
   l.MinScenario = Infinity;
-  for (const c of cards) {
+  for (const c of scored) {
     let sum = 0;
     for (const crit of crits) sum += score(c, crit);
     const so = round2(sum / crits.length);
@@ -606,7 +655,11 @@ export function aggregateLane(
     critMeanByName,
     crits,
   );
-  l.Verdict = passing ? "passing" : "needs-revision";
+  l.Verdict = l.AssertionGaps
+    ? "error"
+    : passing
+      ? "passing"
+      : "needs-revision";
   return l;
 }
 

@@ -79,11 +79,13 @@ export interface EvalRun {
   LaneEfforts?: Readonly<Record<string, LaneEffort>>;
   /** The with_skill lanes in Record.providers order. */
   Current: Lane[];
+  /** Assessed lanes for the bound control, when it has delivery records. */
+  Control?: Lane[];
   /** `classifyLanes(Current, Record.scenarios.length)`. */
   Classification: CycleClassification;
   /** One per provider for a paired run; empty otherwise. */
   Comparisons: ConfigurationComparison[];
-  /** Current-only: true. Paired: every comparison complete and the control lanes classify as not incomplete. */
+  /** Current-only: true. Paired: complete pairs, with no invalid or unproven grades on either side. */
   ComparisonComplete: boolean;
 }
 

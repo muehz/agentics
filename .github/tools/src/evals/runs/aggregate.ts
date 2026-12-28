@@ -26,6 +26,7 @@ import {
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard } from "../results/scorecard.ts";
 import type { CardValidity } from "../results/validity.ts";
+import { requiresDelivery } from "./assessment.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { validateStoredCycleArtifactsRoot } from "./artifacts.ts";
@@ -384,20 +385,19 @@ export async function collectAggregateLeaf(
         // adjudication, so both agree on the review and the observation set.
         let outcome: CardReviewOutcome;
         try {
+          const source = {
+            root: cachedRoot ?? results,
+            prefix: cachedRoot ? rel : ".",
+            artifactSources,
+          };
           outcome = await assessCardReview(
             reader,
             cardRoot,
             data,
             card,
             observation,
-            card.grading &&
-              (card.assertions.length ||
-                card.bankFeedback?.unverifiableAssertions.length)
-              ? {
-                  root: cachedRoot ?? results,
-                  prefix: cachedRoot ? rel : ".",
-                  artifactSources,
-                }
+            card.grading && (await requiresDelivery(cardRoot, p, source, s))
+              ? source
               : undefined,
           );
         } finally {
@@ -460,7 +460,12 @@ export async function collectAggregateLeaf(
             cards.length > 0
               ? reader.kindForAsset(cards[0]!.asset)
               : AssetKind.Skill;
-          const lane = aggregateLane(provider, cards, kind);
+          const lane = aggregateLane(
+            provider,
+            cards,
+            kind,
+            leaf.Validity?.[provider],
+          );
           lane.AdjudicatedAssertions = adjudicated;
           lane.Missing = missing;
           lane.Diagnostics = diagnostics;
