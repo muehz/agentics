@@ -23,6 +23,19 @@ its actual run `<k>` within revision `<n>`. The challenge row's `<next>` is
 `decompose answer the open challenge questions` for `pending`, else `decompose ask for approval`. A slicing-only plan
 gets the `create` row with the next `decompose write the tasks`, and no `review` or `challenge` row.
 
+For an `ok` challenge, bind the one-line outcome to `$decision` and the work folder to `$folder`. Use one of the
+following forms for the challenge row.
+
+```bash
+agx flow log decompose challenge plan.md ok "$decision" plan.md 'decompose ask for approval' --folder "$folder" || exit $?
+```
+
+```powershell
+$cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', 'ok', $decision, 'plan.md', 'decompose ask for approval', '--folder', $folder)
+agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
 The `waive` heads are `checklist`, `proportionality`, `coverage` (its reason starts with the item IDs) and
 `"no-code <task ids>"`. When `AGENTS.md` or `CLAUDE.md` names another work root, every `agx flow` call starts with
 `FLOW_WORK_ROOT=<directory>`.
