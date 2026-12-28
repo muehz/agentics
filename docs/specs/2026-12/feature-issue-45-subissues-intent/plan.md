@@ -176,6 +176,8 @@ CLI changes released together inside it.
   `skills/decompose/references/approval.md` and `skills/decompose/references/coverage-check.md`.
 - **2026-12-28, execute wave 13, task-14 files** — Commit `eff3f8f4` documents the observed Windows Codex refusal in
   `skills/execute/references/flow-commands.md` so readers know the limits of the PowerShell examples.
+- **2026-12-28, execute wave 11, task-12 files** — Commit `0ff07e41` also updates
+  `skills/spec/references/draft.md`. The inline scan waiver was one of four decision templates identified at Gate.
 
 ## Documentation impact
 
