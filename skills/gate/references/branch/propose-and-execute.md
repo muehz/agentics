@@ -351,12 +351,13 @@ Read `$branch` from `<scratch>/gate-branch` before calling. Bind the one-line ve
 number or `none` as `$evidence` and the resolved status, next step and folder as data.
 
 ```bash
-agx flow log gate branch "$branch" "$status" "$decision" "$evidence" "$next" --folder "$folder"
+agx flow log gate branch "$branch" "$status" "$decision" "$evidence" "$next" --folder "$folder" || exit $?
 ```
 
 ```powershell
 $cells = @('flow', 'log', 'gate', 'branch', $branch, $status, $decision, $evidence, $next, '--folder', $folder)
 agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 The `pause` and `done` rows use the exact 7-cell syntax in [../emission.md](../emission.md): `pause` MUST include its
