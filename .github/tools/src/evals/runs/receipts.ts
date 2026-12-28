@@ -135,7 +135,7 @@ export async function captureDeliveryOrigin(
   }).catch(() => undefined);
   if (!raw) return;
   const record = JSON.parse(raw.toString("utf8"));
-  const assertions = record?.assertionsByCase?.[item.caseId.split(".")[0]!];
+  const assertions = record?.assertionsByCase?.[item.caseId];
   if (
     record?.kind !== "subject" ||
     record.bankDigest !== pin.bankDigest ||

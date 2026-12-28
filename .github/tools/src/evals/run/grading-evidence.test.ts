@@ -309,23 +309,24 @@ test("only a matching receiver replay confirms the staged turn, independently of
   }
 });
 
-test("a graded sibling assertion cannot use another case's confirmed receipt", async (t) => {
+async function gradedSiblings(t: TestContext, declared?: string) {
   const f = fixture(t, lane, {
     chunkConcurrency: 1,
     publishGradedCard: realPublisher,
   });
-  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2));
+  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2), declared);
   const sent: string[] = [];
   const transport = managed((req, spec) => {
     if (req.conversation) {
       const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
       sent.push(event.message.content);
-      writeSync(
-        req.stdout.fd,
-        '{"type":"system","subtype":"init"}\n' +
-          JSON.stringify({ ...event, isReplay: true }) +
-          "\n",
-      );
+      if (!event.message.content.includes("No replay."))
+        writeSync(
+          req.stdout.fd,
+          '{"type":"system","subtype":"init"}\n' +
+            JSON.stringify({ ...event, isReplay: true }) +
+            "\n",
+        );
       writeSync(req.stdout.fd, encodeVendorOutput(lane, "Done.", spec.args));
       return;
     }
@@ -352,7 +353,6 @@ test("a graded sibling assertion cannot use another case's confirmed receipt", a
     transport.deps,
   );
   assert.equal(result.err, null, result.err?.message);
-  assert.equal(sent.length, 2);
   const files = (await readdir(f.dir)).filter((name) =>
     name.endsWith(".delivery-grade.json"),
   );
@@ -382,6 +382,74 @@ test("a graded sibling assertion cannot use another case's confirmed receipt", a
     bankDigest: digest(await readFile(join(packet, "_eval/bank.md"))),
     prerequisite: { id: common.prerequisite, met: true },
   };
+  return { f, pin, common, sent, gradeFile: join(f.dir, files[0]!) };
+}
+
+test("independent conversations cannot borrow a confirmed receipt under the same heading", async (t) => {
+  const { f, pin, common, sent, gradeFile } = await gradedSiblings(
+    t,
+    `%% scenario happy
+%% case
+### Sub 1
+%% independent
+%% turn
+Run task 1.
+%% independent
+%% turn
+No replay.
+%% case
+### Sub 2
+Run task 2.
+`,
+  );
+  const file = join(f.dir, `${lane}.${common.attempt}.delivery.json`);
+  const record = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(
+    record.turns.map((turn: TurnDelivery) => [
+      turn.caseId,
+      turn.receipt.status,
+    ]),
+    [
+      ["s1.1", "confirmed"],
+      ["s1.2", "unconfirmed"],
+      ["s2", "confirmed"],
+    ],
+  );
+  const item = {
+    ...common,
+    caseId: "s1.1",
+    assertionId: "S1-A",
+    servedDigest: digest(Buffer.from(sent[0]!)),
+  };
+  assert.equal(
+    await captureDeliveryOrigin(f.dir, { ...pin, case: item }),
+    undefined,
+    "a heading alone cannot bind an assertion to the confirmed conversation",
+  );
+  assert.deepEqual(record.assertionsByCase, { s2: ["S2-A"] });
+
+  // Re-pin a legacy record so only its heading-level membership is at issue.
+  record.assertionsByCase.s1 = ["S1-A"];
+  const legacy = Buffer.from(JSON.stringify(record));
+  await writeFile(file, legacy);
+  const binding = JSON.parse(await readFile(gradeFile, "utf8"));
+  binding.deliveryDigest = digest(legacy);
+  const grade = Buffer.from(JSON.stringify(binding));
+  await writeFile(gradeFile, grade);
+  assert.equal(
+    await captureDeliveryOrigin(f.dir, {
+      ...pin,
+      deliveryDigest: digest(grade),
+      case: item,
+    }),
+    undefined,
+    "a legacy heading must not authorize a suffixed conversation",
+  );
+});
+
+test("a graded sibling assertion cannot use another case's confirmed receipt", async (t) => {
+  const { f, pin, common, sent } = await gradedSiblings(t);
+  assert.equal(sent.length, 2);
   const cases = sent.map((message, i) => ({
     ...common,
     caseId: `s${i + 1}`,

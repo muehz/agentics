@@ -2202,9 +2202,12 @@ function deliveryLog(
       decodeByteString(frozen.bank),
       frozen.identity.scenario,
     );
+    // The bank binds assertions to headings. Only a single conversation
+    // has the heading's exact ID. Independent siblings have no such binding.
+    const sessionIds = new Set(sessions.map(({ id }) => id));
     const assertionsByCase = Object.fromEntries(
       groups.flatMap(({ assertions }, index) =>
-        assertions.length
+        assertions.length && sessionIds.has("s" + index)
           ? [["s" + index, assertions.map(({ id }) => id)]]
           : [],
       ),
