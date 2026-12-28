@@ -36,6 +36,7 @@ export function parseScorecardForAsset(
   requestedModel: string,
   kindForAsset: (asset: string) => AssetKind,
   stdout: Uint8Array,
+  deliveryVersion?: 1,
 ): Scorecard {
   let rawDecoded: RawScorecard | undefined;
 
@@ -111,6 +112,7 @@ export function parseScorecardForAsset(
     provider,
     requestedModel,
     kindForAsset(raw.asset),
+    deliveryVersion,
   );
 }
 

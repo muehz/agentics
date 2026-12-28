@@ -125,7 +125,6 @@ function mergeBankFeedback(
 
   const seenCould = new Set<string>();
   const seenUncovered = new Set<string>();
-  const seenUnverifiable = new Set<string>();
   for (const chunk of chunks) {
     const fb = chunk.card.bankFeedback;
     if (fb === null) continue;
@@ -137,12 +136,10 @@ function mergeBankFeedback(
       fb.couldPassWrongOutput,
     );
     appendUnique(uncoveredOutcomes, seenUncovered, label, fb.uncoveredOutcomes);
-    appendUnique(
-      unverifiableAssertions,
-      seenUnverifiable,
-      label,
-      fb.unverifiableAssertions,
-    );
+    // Claims are individual observations. Preserve their order and exact
+    // spelling after the runner-owned prefix, including repeated claims.
+    for (const claim of fb.unverifiableAssertions)
+      unverifiableAssertions.push(`[${label}] ${claim}`);
   }
   if (
     couldPassWrongOutput.length === 0 &&
@@ -187,6 +184,7 @@ export function aggregateChunkScorecards(
     const c = chunk.card;
     if (
       c.provider !== first.provider ||
+      c.deliveryVersion !== first.deliveryVersion ||
       c.requestedModel !== first.requestedModel ||
       c.grading?.grader.provider !== first.grading?.grader.provider ||
       c.grading?.grader.requested_model !==
@@ -345,6 +343,7 @@ export function aggregateChunkScorecards(
     assertions,
     claims,
     bankFeedback,
+    ...(first.deliveryVersion && { deliveryVersion: first.deliveryVersion }),
     ...(first.grading !== undefined && { grading: first.grading }),
     durationMs: hasDuration ? durationSum : null,
     tokens,
