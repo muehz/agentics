@@ -322,6 +322,7 @@ async function gradedSiblings(
   declared?: string,
   firstFeedback?: string[],
   bank = largeBank(2),
+  secondFeedback?: string[],
 ) {
   const f = fixture(t, lane, {
     chunkConcurrency: 1,
@@ -345,11 +346,9 @@ async function gradedSiblings(
     }
     const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
     const n = staged.includes("S1-A") ? 1 : 2;
+    const feedback = n === 1 ? firstFeedback : secondFeedback;
     const grade = cardBody(lane, {
-      ...(n === 1 &&
-        firstFeedback && {
-          bank_feedback: { unverifiable_assertions: firstFeedback },
-        }),
+      ...(feedback && { bank_feedback: { unverifiable_assertions: feedback } }),
       assertions: [
         {
           id: `S${n}-A`,
@@ -888,6 +887,70 @@ ${keys[1]}
   );
   assert.match(missing.feedback[0]!.reason, /input/i);
 });
+
+// The aggregate orders feedback by chunk. Varying the owner exercises both
+// orders through publication and reload without rearranging retained bytes.
+for (const owner of [1, 2])
+  for (const mode of ["same quote", "different quote", "owner conflict"])
+    test(`retained cross-chunk claims with owner ${owner} and ${mode}`, async (t) => {
+      const id = `S${owner}-A`;
+      const key = `- **${id}:** Verifies sub-scenario ${owner}.`;
+      const claim = (quote: string) =>
+        JSON.stringify({
+          id,
+          turn: 1,
+          kind: "disclosure",
+          reason: "Grading key visible.",
+          quote,
+        });
+      const exact = claim(key);
+      const other = claim(`Run task ${owner}.`);
+      const conflict = mode === "owner conflict";
+      const owned = conflict ? [exact, other] : [exact];
+      const foreign = mode === "different quote" ? [other] : [exact];
+      const first = owner === 1 ? owned : foreign;
+      const second = owner === 2 ? owned : foreign;
+      const run = await gradedSiblings(
+        t,
+        `%% scenario happy
+%% case
+### Sub 1
+Run task 1.
+- **S1-A:** Verifies sub-scenario 1.
+%% case
+### Sub 2
+Run task 2.
+- **S2-A:** Verifies sub-scenario 2.
+`,
+        first,
+        undefined,
+        second,
+      );
+      const result = await (await retainedSiblings(run)).read();
+      assert.deepEqual(
+        result.feedback.map((item) => item.claim),
+        [
+          ...first.map((raw) => "[chunk-01 s0-s1] " + raw),
+          ...second.map((raw) => "[chunk-02 s2] " + raw),
+        ],
+      );
+      for (const item of result.feedback) {
+        if (!item.claim.startsWith(`[chunk-0${owner} `)) {
+          assert.equal(item.status, "uncheckable");
+          assert.match(item.reason, /different grading chunk/i);
+        } else if (conflict) {
+          assert.equal(item.status, "uncheckable");
+          assert.match(item.reason, /conflicting claims/i);
+        } else {
+          assert.equal(item.status, "verified");
+          assert.match(item.reason, /discloses the bank answer key/i);
+        }
+      }
+      assert.deepEqual(
+        result.assertions.map((item) => item.disposition),
+        [1, 2].map((n) => (n === owner && !conflict ? "invalid" : "pass")),
+      );
+    });
 
 for (const labelled of [false, true])
   test(`a single word only reveals the answer with its label (labelled=${labelled})`, async (t) => {

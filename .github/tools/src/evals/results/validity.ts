@@ -198,8 +198,6 @@ function revealsKey(
 function evaluate(claim: Claim, proof: AssertionProof): Finding {
   const message = proof.messages[claim.turn - 1];
   if (message === undefined) return uncheckable("No such turn in this case");
-  if (claim.chunk !== proof.chunk)
-    return uncheckable("Different grading chunk for this assertion");
   if (claim.kind === "disclosure") {
     if (!message.includes(claim.value))
       return {
@@ -242,31 +240,18 @@ export function assessValidity(
   evidence: ReadonlyMap<string, AssertionEvidence> | string,
 ): CardValidity {
   const raw = card.bankFeedback?.unverifiableAssertions ?? [];
-  const claims = raw.map(parseClaim);
-  const first = new Map<string, Claim>();
-  const conflicts = new Set<string>();
-  for (const claim of claims) {
-    if (typeof claim === "string") continue;
-    const prior = first.get(claim.id);
-    if (
-      prior &&
-      (prior.turn !== claim.turn ||
-        prior.kind !== claim.kind ||
-        prior.value !== claim.value ||
-        prior.chunk !== claim.chunk)
-    )
-      conflicts.add(claim.id);
-    first.set(claim.id, claim);
-  }
-
+  const graded = new Map<string, AssertionEvidence>();
   const gaps = new Map<string, string>();
   const invalid = new Map<string, string>();
-  const graded = new Set(card.assertions.map(({ id }) => id));
   for (const { id } of card.assertions) {
     const proof =
-      typeof evidence === "string" ? { gap: evidence } : evidence.get(id);
-    if (!proof) gaps.set(id, "Assertion missing from delivery binding");
-    else if ("gap" in proof) gaps.set(id, proof.gap);
+      typeof evidence === "string"
+        ? { gap: evidence }
+        : (evidence.get(id) ?? {
+            gap: "Assertion missing from delivery binding",
+          });
+    graded.set(id, proof);
+    if ("gap" in proof) gaps.set(id, proof.gap);
     else if ("messages" in proof) {
       const read = requiredRead(proof);
       if (
@@ -277,18 +262,43 @@ export function assessValidity(
     }
   }
 
-  const feedback = claims.map((claim, i) => {
+  // Keep feedback from other chunks visible, but exclude it before it can
+  // contradict a claim from the chunk that actually graded this assertion.
+  const claims = raw.map((text) => {
+    const claim = parseClaim(text);
+    if (typeof claim === "string") return claim;
+    const proof = graded.get(claim.id);
+    if (!proof) return "Unknown assertion ID";
+    if ("gap" in proof) return proof.gap;
+    if ("ambiguous" in proof) return "Ambiguous case mapping";
+    if (claim.chunk !== proof.chunk)
+      return "Different grading chunk for this assertion";
+    return { claim, proof };
+  });
+  const first = new Map<string, Claim>();
+  const conflicts = new Set<string>();
+  for (const bound of claims) {
+    if (typeof bound === "string") continue;
+    const { claim } = bound;
+    const prior = first.get(claim.id);
+    if (
+      prior &&
+      (prior.turn !== claim.turn ||
+        prior.kind !== claim.kind ||
+        prior.value !== claim.value)
+    )
+      conflicts.add(claim.id);
+    first.set(claim.id, claim);
+  }
+
+  const feedback = claims.map((bound, i) => {
     const resolve = (): Finding => {
-      if (typeof claim === "string") return uncheckable(claim);
-      if (!graded.has(claim.id)) return uncheckable("Unknown assertion ID");
+      if (typeof bound === "string") return uncheckable(bound);
+      const { claim, proof } = bound;
       if (conflicts.has(claim.id))
         return uncheckable("Conflicting claims for this assertion");
       const gap = gaps.get(claim.id);
       if (gap) return uncheckable(gap);
-      const proof =
-        typeof evidence === "string" ? undefined : evidence.get(claim.id);
-      if (!proof) return uncheckable("Unknown assertion ID");
-      if (!("messages" in proof)) return uncheckable("Ambiguous case mapping");
       const result = evaluate(claim, proof);
       if (result.status === "verified") invalid.set(claim.id, result.reason);
       return result;
