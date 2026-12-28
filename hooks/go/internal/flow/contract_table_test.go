@@ -1166,7 +1166,7 @@ func ledgerCases() []contractCase {
 			},
 			steps: []contractStep{{argsOf: func(fx *contractFixture) []string {
 				return append(append([]string{"log"}, waiveCells(finding, "ok")...), "--folder", filepath.Join(fx.repo, filepath.FromSlash(contractFolder)))
-			}, check: quiet}},
+			}, code: 1, stderrHas: []string{"partial", "waive", "receipt", "Git"}}},
 			rows:  []string{waiveRow(finding, "ok")},
 			check: ledgerAre(noLedger),
 		},
@@ -1409,10 +1409,11 @@ func ledgerCases() []contractCase {
 				return &contractFixture{repo: repo, folder: contractFolder, values: map[string]string{}}
 			},
 			steps: []contractStep{
-				{args: approve, check: quiet},
+				{args: approve, code: 1, stderrHas: []string{"partial", "approve", "receipt", "Git"}},
 				{args: status, check: planReads("unconfirmed here", contractFolder)},
 			},
-			rows: []string{approvedRow},
+			rows:  []string{approvedRow},
+			check: ledgerAre(noLedger),
 		},
 		{
 			name:   "ledger/without-git-the-approval-is-written-and-no-ledger-line",
@@ -1427,9 +1428,8 @@ func ledgerCases() []contractCase {
 				return fx
 			},
 			steps: []contractStep{
-				{args: approve, check: func(t *testing.T, fx *contractFixture, res result) {
+				{args: approve, code: 1, stderrHas: []string{"partial", "approve", "receipt", "Git"}, check: func(t *testing.T, fx *contractFixture, res result) {
 					t.Helper()
-					quiet(t, fx, res)
 					// Git is back for the read, so only a missing line can make it unconfirmed.
 					if err := os.Setenv("PATH", fx.values["path"]); err != nil {
 						t.Fatal(err)

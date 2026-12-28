@@ -466,6 +466,93 @@ func TestLogExpectBlobMatchStoresTheStatusHash(t *testing.T) {
 	}
 }
 
+func TestPartialReceipt(t *testing.T) {
+	const plan = "---\nderived-from: none\n---\n\n# Plan\n"
+	hash := sha256Hex(plan)
+	args := expectBlobArgs("plan.md", "auto", hash, contractFolder)
+	t.Run("state", func(t *testing.T) {
+		fx := emptyRepo(t)
+		writeFile(t, fx.repo, fx.folder+"/plan.md", plan)
+		if err := os.Mkdir(fx.statePath(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		res := runFlow(t, fx.repo, nil, args...)
+		mustExit(t, res, 1, "state failure")
+		if !strings.Contains(res.stderr, "cannot append") || strings.Contains(res.stderr, "partial") {
+			t.Errorf("state failure reported as a receipt failure: %q", res.stderr)
+		}
+		ledgerAre(noLedger)(t, fx)
+	})
+	t.Run("no common directory", func(t *testing.T) {
+		repo := t.TempDir()
+		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(repo))
+		writeFile(t, repo, contractFolder+"/plan.md", plan)
+		res := runFlow(t, repo, nil, args...)
+		checkPartialReceipt(t, res, "approve", "Git")
+		if rows := stateRowsIn(t, filepath.Join(repo, contractFolder, "state.tsv")); len(rows) != 1 || rows[0][7] != "text="+hash {
+			t.Fatalf("missing approval row: %v", rows)
+		}
+	})
+	t.Run("blocked ledger and guarded recovery", func(t *testing.T) {
+		files := map[string]string{"plan.md": plan}
+		fx := localState(files)(t)
+		ledger := ledgerPathOf(fx.repo)
+		if err := os.MkdirAll(ledger, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// A retry needs a distinct second so its receipt cannot cover the failed write.
+		at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+		approve := func() result {
+			var out, stderr bytes.Buffer
+			code := Run(args, fx.repo, os.Getenv, func() time.Time { return at }, &out, &stderr)
+			return result{code, out.String(), stderr.String()}
+		}
+		checkPartialReceipt(t, approve(), "approve", "plan.md")
+		rows := stateRowsIn(t, fx.statePath())
+		if len(rows) != 1 || rows[0][7] != "text="+hash {
+			t.Fatalf("missing approval row: %v", rows)
+		}
+		if err := os.Remove(ledger); err != nil {
+			t.Fatal(err)
+		}
+		ledgerAre(noLedger)(t, fx)
+		checkReadiness := func(fx *contractFixture, want string) {
+			t.Helper()
+			if got := lineWith(statusOf(t, fx.repo, fx.folder), "readiness:"); got != "readiness: plan.md "+want {
+				t.Errorf("want %s, got %q", want, got)
+			}
+		}
+		checkReadiness(fx, "blocked")
+		at = at.Add(time.Second)
+		dir := filepath.Dir(fx.statePath())
+		writeFile(t, dir, "plan.md", plan+"Edited\n")
+		refused := approve()
+		mustExit(t, refused, 2, "stale retry")
+		if !strings.Contains(refused.stderr, "does not match --expect-blob") {
+			t.Fatal(refused.stderr)
+		}
+		ledgerAre(noLedger)(t, fx)
+		writeFile(t, dir, "plan.md", plan)
+		mustExit(t, approve(), 0, "guarded retry")
+		after := stateRowsIn(t, fx.statePath())
+		if len(after) != 2 || strings.Join(rows[0], "\t") != strings.Join(after[0], "\t") {
+			t.Fatalf("retry changed history: %v", after)
+		}
+		ledgerAre(func(fx *contractFixture) []string { return []string{"approve\t" + fx.folder + "\tplan.md\t" + hash} })(t, fx)
+		checkReadiness(fx, "current")
+		copied := localState(files, strings.Join(after[1], "\t"))(t)
+		checkReadiness(copied, "blocked")
+	})
+}
+
+func checkPartialReceipt(t *testing.T, res result, kind, detail string) {
+	t.Helper()
+	if res.code == 0 || res.stdout != "" || !strings.Contains(res.stderr, "partial") ||
+		!strings.Contains(res.stderr, "receipt") || !strings.Contains(res.stderr, kind) || !strings.Contains(res.stderr, detail) {
+		t.Errorf("want partial write naming %s receipt and %s, got exit %d stdout %q stderr %q", kind, detail, res.code, res.stdout, res.stderr)
+	}
+}
+
 func TestLogExpectBlobMismatchWritesNoRow(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
