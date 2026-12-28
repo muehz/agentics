@@ -369,3 +369,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T14:49:24Z	-	execute	review	task-13	ok	Stamp packet ready with existing publication gates	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
 2026-12-28T14:49:24Z	-	execute	review	task-14	ok	Decision and guide packet ready including absent controls	kind=packet dispatched=2026-12-28T14:45:03Z returned=2026-12-28T14:47:51Z round=1 blocked=0	execute refine tasks 11 and 12
 2026-12-28T14:49:50Z	-	execute	pause	run	pending	Revised retained evidence and aggregation packets under independent recheck	none	execute reconcile task-11 and task-12 recheck
+2026-12-28T14:51:59Z	-	execute	review	task-11	ok	Served bytes and independent disclosure and fixture proof covered	kind=packet dispatched=2026-12-28T14:49:43Z returned=2026-12-28T14:51:34Z round=2 blocked=0	execute run wave 11
+2026-12-28T14:51:59Z	-	execute	review	task-12	ok	Chunk round trip and both lane dispositions covered	kind=packet dispatched=2026-12-28T14:49:43Z returned=2026-12-28T14:51:34Z round=2 blocked=0	execute run wave 11
+2026-12-28T14:52:50Z	-	execute	pause	run	pending	Task 11 regression leg dispatched after all four packet verdicts cleared	none	execute verify task-11 red
