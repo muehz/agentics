@@ -50,6 +50,20 @@ const DATA_PLACEHOLDERS = [
   "subject",
   "body",
   "message",
+  "decision",
+  "user-decision",
+  "what the user said",
+  "one line: what the user said",
+  "words of the user",
+  "the user's own reason, or none given",
+  "the user's reason, or none given",
+  "user's reason, or none given",
+  "declined step and the user's reason, or none given",
+  "reason, or none given",
+  "one line: what the verdict rests on",
+  "what it settled or left open",
+  "one line: what the challenge settled",
+  "what the challenge settled",
 ] as const;
 
 const PLACEHOLDER_SOURCE = `<(${DATA_PLACEHOLDERS.join("|")})>`;
@@ -70,6 +84,7 @@ const PROSE_BREAK =
   /^(?:=+|-+|(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const INLINE = /(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)/gs;
 const INLINE_COMMAND = /^(?:git|gh|agx) /;
+const FLOW_LOG = /^\s*(?:FLOW_WORK_ROOT="\$WORK_ROOT"\s+)?agx\s+flow\s+log\s+/;
 
 interface Fence {
   state: FenceState;
@@ -129,7 +144,8 @@ function* flushInlineCommands(buffer: ProseLine[]): Iterable<CommandLine> {
   let lineOffset = 0;
   for (const match of text.matchAll(INLINE)) {
     const pieces = match[2]!.split("\n");
-    if (!INLINE_COMMAND.test(pieces.join(" ").trim())) continue;
+    const command = pieces.join(" ").trim();
+    if (!INLINE_COMMAND.test(command) && !FLOW_LOG.test(command)) continue;
     const bodyStart = match.index + match[1]!.length;
     // Locate the opening line by its offset in the paragraph, then keep each piece on its source line.
     while (bodyStart > lineOffset + lines[firstLine]!.content.length) {
@@ -264,6 +280,12 @@ function* commandLines(text: string): Iterable<CommandLine> {
           continue;
         }
       }
+      // Some references give literal flow calls as indented code without a shell fence.
+      if (offset > 3 && FLOW_LOG.test(relative)) {
+        yield* flushInlineCommands(prose);
+        yield { number: index + 1, key, heading, commands: [relative] };
+        continue;
+      }
       // An indented line can continue a paragraph, but cannot start one.
       if (offset > 3 && prose.length === 0) continue;
       const title = /^ {0,3}#{1,6}(?:[ \t]+(.*)|$)/.exec(relative);
@@ -282,8 +304,13 @@ function* commandLines(text: string): Iterable<CommandLine> {
       pending = [];
       continue;
     }
-    if (!SHELL_LABELS.has(fence.label)) continue;
     const command = dedent(line, fence.indent);
+    if (!SHELL_LABELS.has(fence.label)) {
+      // Text fences also contain sample output. Check only explicit logging calls.
+      if (fence.label === "text" && FLOW_LOG.test(command))
+        yield { number: index + 1, key, heading, commands: [command] };
+      continue;
+    }
     const current = pending[0];
     if (current) {
       const candidate = current.stripTabs

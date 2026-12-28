@@ -79,9 +79,10 @@ row, so a fix that pivoted here keeps one row. `<branch>` is the work item's bra
 `HEAD`, follow
 [Feature branch before the first commit](../../routing/references/chain-phases.md#feature-branch-before-the-first-commit)
 before the check and the row so neither keys on the default branch. Its `next` repeats the `create` row's
-(`intent record the challenge result` after `create intent.md`, `intent review the brief` after `create brief.md`):
+(`intent record the challenge result` after `create intent.md`, `intent review the brief` after `create brief.md`). Use
+the work branch in `$branch` and the declined step and reason (or `none given`) in `$decision`.
 
-    agx flow log intent waive "diagnose <branch>" ok "<declined step and the user's reason, or none given>" none "<next of the create row>" --folder <work-folder>
+    agx flow log intent waive "diagnose $branch" ok "$decision" none "$next" --folder "$folder"
 
 Report any failure to stage `intent.md` or `state.tsv`, and write no `create` row if `intent.md` is not confirmed
 staged.
