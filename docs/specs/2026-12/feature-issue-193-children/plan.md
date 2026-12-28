@@ -247,6 +247,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `57601893` shares comparison eligibility in `results/classification.ts` between `cycle/run.ts` and `runs/assessment-run.ts`. The ordinary control audit in `cli/verbs/audit.ts` uses the same retained evidence as the campaign index. Regression coverage and replay fixtures use `cli/verbs/audit.test.ts`, `cycle/parallel.test.ts`, `cycle/run-part1.test.ts` and `cycle/testing/run.ts`.
 
+- **2026-12-28, execute wave 12, task-12 files** — `912ef22c` updates `.github/tools/src/evals/cli/verbs/run.test.ts` because the paired usage fixture must retain the publisher's delivery and grade bindings for both usage formats.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
