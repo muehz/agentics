@@ -416,3 +416,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T17:00:39Z	-	execute	review	wave-11	ok	Chunk ownership correction cleared with 16 additional independent integration cases	kind=integration dispatched=2026-12-28T16:59:30Z returned=2026-12-28T17:00:17Z round=2 blocked=0	execute record task-11 correction
 2026-12-28T17:00:39Z	-	execute	verify	task-11	ok	Original aggregate reviewer confirmed foreign claims cannot suppress a verified disclosure	commit=3b9e8d9abca4a4aaeeaf8b89ea13cb2e65402153 patch-id=fbf57d33bf364d9b69b1bd52e198f4b3a5a109eb slice=S5	execute verify group-wave-11
 2026-12-28T17:00:40Z	-	execute	verify	group-wave-11	ok	Quality and integration reviews cleared, 125 focused tests and typecheck passed	commit=3b9e8d9abca4a4aaeeaf8b89ea13cb2e65402153 slice=S5	execute run wave 12
+2026-12-28T17:01:19Z	-	execute	pause	run	pending	Task 12 regression leg dispatched after task 11 aggregate clearance	none	execute verify task-12 red
