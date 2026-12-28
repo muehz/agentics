@@ -186,6 +186,10 @@ func (p *program) resolveVerify(target, status, evidence string) error {
 }
 
 func (p *program) log(args []string) int {
+	return p.logWithLedger(args, appendLedger)
+}
+
+func (p *program) logWithLedger(args []string, writeReceipt func(string, ledgerEntry, time.Time) error) int {
 	if code := p.checkStorage(); code != 0 {
 		return code
 	}
@@ -356,9 +360,7 @@ func (p *program) log(args []string) int {
 	// and ledgerRecordOf shapes the stored row into its line. Only a hash the
 	// helper computed from the file records consent, so a typed text= approval
 	// stays unrecorded, and an approval or a waiver that is not ok records
-	// nothing. The target is the cell status reads back. A ledger that cannot
-	// be resolved or written leaves the record unconfirmed here, which status
-	// reports, so it does not fail the row already written.
+	// nothing. The target is the cell status reads back.
 	kind, hash, ok := ledgerRecordOf(values[1], values[2], evidenceOf(values[1], values[2], values[5]))
 	switch values[1] {
 	case "approve":
@@ -366,13 +368,24 @@ func (p *program) log(args []string) int {
 	case "waive":
 		ok = ok && values[3] == "ok"
 	}
-	if ok {
-		entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
-		common := p.repo.common()
-		at := now()
-		if appendLedger(common, entry, at) == nil && plan != nil && p.hasPlanSources(loc, plan, hash) {
-			entry.kind = "plan-source"
-			_ = appendLedger(common, entry, at)
+	if !ok {
+		return 0
+	}
+	// State is append-only. Report the failed receipt without undoing the row
+	// or any earlier receipt, even if the guarded plan approval succeeded.
+	entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
+	common := p.repo.common()
+	at := now()
+	partial := func(err error) int {
+		return p.fail(fmt.Sprintf("partial write: appended %s/state.tsv but could not record %s receipt for %s: %v", logical, entry.kind, entry.target, err))
+	}
+	if err := writeReceipt(common, entry, at); err != nil {
+		return partial(err)
+	}
+	if plan != nil && p.hasPlanSources(loc, plan, hash) {
+		entry.kind = "plan-source"
+		if err := writeReceipt(common, entry, at); err != nil {
+			return partial(err)
 		}
 	}
 	return 0

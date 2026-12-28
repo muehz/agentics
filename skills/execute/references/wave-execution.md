@@ -128,11 +128,12 @@ result.
   prerequisites are all in its own group starts once each has a task commit that passed your verification, or a task
   commit and a `waive` row that waives or defers its verification; the dependent's packet names each such unverified
   prerequisite. Independent tasks proceed immediately when the boundary check shows they are unaffected.
-- Every reviewer return writes one `review` row with `kind`, `dispatched`, `round`, and `blocked`. Take both times from
-  the clock: run `date -u +%Y-%m-%dT%H:%M:%SZ` (PowerShell:
-  `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`) at dispatch and at return. `blocked` is the seconds
-  of that interval in which no implementer ran. The target is the task id for a packet review, the group name for a
-  quality or integration review, or `final`.
+- Every reviewer return writes one `review` row with `kind`, `dispatched`, `returned`, `round`, and `blocked`. Run
+  `date -u +%Y-%m-%dT%H:%M:%SZ` (PowerShell: `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`)
+  immediately before each dispatch and when that result becomes available. `blocked` counts seconds in that interval
+  when no implementer ran. Save both times and blocked seconds with each verdict, including failures. Reuse them on
+  delayed writes or retries without dispatching another review. The target is the task id for a packet review, the group
+  name for a quality or integration review, or `final`.
 - When `gate`, `ci`, `copilot`, or a person reports a defect that a review cleared during the run, map its severity with
   [severity.md](../../routing/references/contracts/severity.md). A Critical or Important one writes an `escape` row with
   phase `execute`, status `failed`, evidence

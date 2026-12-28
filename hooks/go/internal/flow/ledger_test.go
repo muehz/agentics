@@ -12,6 +12,47 @@ import (
 	"time"
 )
 
+func TestPartialReceiptPlanSource(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan}
+	fx := localState(files)(t)
+	for _, target := range []string{"intent.md", "spec.md"} {
+		args := expectBlobArgs(target, "auto", sha256Hex(files[target]), fx.folder)
+		mustExit(t, runFlow(t, fx.repo, nil, args...), 0, "approve "+target)
+	}
+	// Both receipts use the same file. Fail only the source line after the
+	// real approval has been recorded and the source chain checked.
+	write := func(common string, entry ledgerEntry, at time.Time) error {
+		if entry.kind == "plan-source" {
+			return os.ErrPermission
+		}
+		return appendLedger(common, entry, at)
+	}
+	var out, stderr bytes.Buffer
+	p := program{dir: fx.repo, getenv: os.Getenv, now: time.Now, stdout: &out, stderr: &stderr, repo: newRepoView(fx.repo, os.Getenv)}
+	hash := sha256Hex(linkedPlan)
+	args := expectBlobArgs("plan.md", "auto", hash, fx.folder)
+	code := p.logWithLedger(args[1:], write)
+	checkPartialReceipt(t, result{code, out.String(), stderr.String()}, "plan-source", "plan.md")
+	rows := stateRowsIn(t, fx.statePath())
+	if len(rows) != 3 || rows[2][7] != "text="+hash {
+		t.Fatalf("missing plan approval after source failure: %v", rows)
+	}
+	ledger := ledgerPathOf(fx.repo)
+	before := ledgerLinesIn(t, ledger)
+	key := "\t" + fx.folder + "\tplan.md\t" + hash
+	if len(before) != 3 || before[2] != rows[2][0]+"\tapprove"+key {
+		t.Fatalf("expected only the three approvals: %q", before)
+	}
+	mustExit(t, runFlow(t, fx.repo, nil, args...), 0, "guarded plan retry")
+	after := ledgerLinesIn(t, ledger)
+	rows = stateRowsIn(t, fx.statePath())
+	if len(rows) != 4 || len(after) != 5 || !slices.Equal(before, after[:3]) ||
+		after[3] != rows[3][0]+"\tapprove"+key || after[4] != rows[3][0]+"\tplan-source"+key {
+		t.Fatalf("guarded retry failed to append both receipts: rows %v, ledger %q", rows, after)
+	}
+}
+
 func TestPlanReadinessDuplicateGuardedApproval(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan}

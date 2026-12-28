@@ -153,6 +153,20 @@ CLI changes released together inside it.
 - **2026-12-27, execute wave 2, task-2 files** — Commit `6ab33fb7` also updates
   `hooks/go/internal/flow/perf_regression_test.go`. Reason: the shared audit helper now requires this caller to
   specify its exact decision line. The Git cost assertion is unchanged. Reconciled: 2026-12-27.
+- **2026-12-28, execute wave 4, task-5 files** — Commit `43b63e12` also updates
+  `hooks/go/internal/flow/contract_table_test.go`. Three existing cases expected silent success after a missing
+  receipt. The revised packet preserves their state and ledger checks and requires an explicit partial-write error.
+- **2026-12-28, execute wave 4, task-5 files** — Commit `645bf376` updates
+  `hooks/go/internal/flow/approval_model_test.go` from #343 to distinguish partial writes from guard refusals.
+  The replay still checks the same state, ledger and readiness outcomes.
+- **2026-12-28, execute wave 3, task-4 files** — Commit `97e8a2ff` updates
+  `hooks/SHA256SUMS` to match the corrected historical review reader.
+- **2026-12-28, execute wave 5, task-6 files** — Commit `a8e57d92` updates
+  `skills/execute/references/wave-execution.md` to include the missing return time in prose.
+- **2026-12-28, execute wave 6, task-7 files** — Commit `b8d148fa` updates
+  `skills/execute/references/run-template.md` so failed writes stop dependent shell actions.
+- **2026-12-28, execute wave 6, task-7 files** — Commit `2823c3f9` updates
+  `skills/execute/references/aggregate-wave-review.md` to stop verification on review or waiver failure.
 
 ## Documentation impact
 

@@ -9,6 +9,9 @@ No spec and no plan are written.
 Track these [workflow steps](../../routing/references/contracts/workflow-steps.md): gather, write, review, ask, hand
 off.
 
+On write refusal or partial write, stop staging and handoff until
+[recovery](../../execute/references/flow-commands.md#write-recovery).
+
 ## Gather
 
 Run [Step 1](../SKILL.md#step-1-gather-the-direction) of the skill, including its flow binding. The middle path runs no

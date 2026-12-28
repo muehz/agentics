@@ -80,7 +80,7 @@ func TestApprovalModelMissingReceipt(t *testing.T) {
 	}
 }
 
-func runApprovalLog(t *testing.T, repo string, at time.Time, cells []string, reject string) {
+func runApprovalLog(t *testing.T, repo string, at time.Time, cells []string, want int, reject string) {
 	t.Helper()
 	args := append([]string{"log", "decompose"}, cells...)
 	args = append(args, "--folder", folderX)
@@ -92,10 +92,6 @@ func runApprovalLog(t *testing.T, repo string, at time.Time, cells []string, rej
 	}
 	getenv := func(key string) string { return env[key] }
 	code := Run(args, repo, getenv, func() time.Time { return at }, &out, &err)
-	want := 0
-	if reject != "" {
-		want = 2
-	}
 	if code != want || !strings.Contains(err.String(), reject) || (reject == "" && err.Len() != 0) {
 		t.Fatalf("log %v: exit %d, stdout %q, stderr %q, want exit %d with %q", cells, code, out.String(), err.String(), want, reject)
 	}
@@ -152,7 +148,7 @@ func TestApprovalModelPrefixes(t *testing.T) {
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			runApprovalLog(t, cut, at, args, "")
+			runApprovalLog(t, cut, at, args, 1, "partial write: appended "+folderX+"/state.tsv but could not record approve receipt for plan.md")
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
@@ -162,16 +158,16 @@ func TestApprovalModelPrefixes(t *testing.T) {
 			p.state += modelApproval(ts, hash)
 			p.check(t, cut, step.interim, "blocked")
 			p.check(t, p.replay(t), step.interim, "blocked")
-			runApprovalLog(t, repo, at, args, "")
+			runApprovalLog(t, repo, at, args, 0, "")
 			p.ledger += ts + "\tapprove\t" + folderX + "\tplan.md\t" + hash + "\n"
 		case "missing guard":
-			runApprovalLog(t, repo, at, approve, "approve needs --expect-blob")
+			runApprovalLog(t, repo, at, approve, 2, "approve needs --expect-blob")
 		case "wrong guard":
-			runApprovalLog(t, repo, at, append(approve, "--expect-blob", originalHash), "current text="+hash+" does not match --expect-blob")
+			runApprovalLog(t, repo, at, append(approve, "--expect-blob", originalHash), 2, "current text="+hash+" does not match --expect-blob")
 		case "invalid revoke":
-			runApprovalLog(t, repo, at, []string{"revoke", "plan.md", "ok", "withdrawn", "auto", "decompose go"}, "auto applies to approve, order")
+			runApprovalLog(t, repo, at, []string{"revoke", "plan.md", "ok", "withdrawn", "auto", "decompose go"}, 2, "auto applies to approve, order")
 		case "revoke":
-			runApprovalLog(t, repo, at, []string{"revoke", "plan.md", "ok", "withdrawn", "none", "decompose go"}, "")
+			runApprovalLog(t, repo, at, []string{"revoke", "plan.md", "ok", "withdrawn", "none", "decompose go"}, 0, "")
 			p.state += row(ts, "decompose", "revoke", "plan.md", "ok", "withdrawn", "none", "decompose go") + "\n"
 		case "edit":
 			p.plan = edited
