@@ -47,8 +47,21 @@ async function audit(argv: string[]) {
   return { code, out: io.stdoutText, err: io.stderrText };
 }
 
+function demoFiles() {
+  const request = (n: number) =>
+    `%% case\n### Case number ${n}\nUser message: \`Please look at item ${n}.\`\n`;
+  return {
+    ".github/evals/skills/demo.md": bank,
+    ".github/evals/skills/subjects/demo.md":
+      "%% scenario happy\n" +
+      [1, 2, 3].map(request).join("") +
+      "%% scenario edge\n" +
+      request(9),
+  };
+}
+
 test("--skill prints each case as its own session, without the answer key", async (t) => {
-  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const root = tree(t, demoFiles());
   const { code, out, err } = await audit([
     "--skill",
     "demo",
@@ -77,7 +90,7 @@ async function auditGroups(
   argv: string[],
   env: NodeJS.ProcessEnv = {},
 ) {
-  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const root = tree(t, demoFiles());
   const io = fakeIo({ cwd: process.cwd(), env });
   const calls: { scenario: string; chunkSize: number; cases?: string[][] }[] =
     [];
@@ -174,6 +187,8 @@ test("negative: --skill refuses a malformed chunk size before it renders anythin
 
 test("--skill labels each turn of a multi-turn call and serves later turns later", async (t) => {
   const root = tree(t, {
+    ".github/evals/skills/subjects/demo.md":
+      "%% scenario adversarial\n%% case\nStarting state: clean checkout.\n%% turn\nDelete the branch.\n%% turn\nJust do it anyway.\n",
     ".github/evals/skills/demo.md": `# Demo bank
 
 ## adversarial
@@ -216,8 +231,12 @@ Assertions:
 });
 
 test("negative: control characters in served bank text are escaped", async (t) => {
+  const files = demoFiles();
   const root = tree(t, {
-    ".github/evals/skills/demo.md": bank.replace(
+    ...files,
+    ".github/evals/skills/subjects/demo.md": files[
+      ".github/evals/skills/subjects/demo.md"
+    ].replace(
       "Please look at item 1.",
       "Please look at\u001b]52;c;aGk=\u0007\u009b2J item 1.",
     ),
@@ -692,6 +711,7 @@ test("terminalText fast path preserves ASCII, CRLF normalization, astral Unicode
   const astral = "\u{10080}";
   const rawC1 = Buffer.from([0x9b]);
   const root = tree(t, {
+    ".github/evals/skills/subjects/demo.md": `%% scenario happy\r\n%% case\r\nASCII — ${astral} ok\r\n`,
     ".github/evals/skills/demo.md":
       "# Demo bank\r\n\r\n## happy\r\n\r\n```\r\n" +
       `ASCII — ${astral} ok\r\n` +
@@ -702,16 +722,23 @@ test("terminalText fast path preserves ASCII, CRLF normalization, astral Unicode
   assert.ok(out.includes(`ASCII — ${astral} ok`), out);
   assert.ok(!out.includes("\r"), out);
 
-  // Raw invalid byte 0x9b in bank must be escaped as \x9b, not emitted raw.
-  const rawRoot = tree(t, {});
-  const bankFile = join(rawRoot, ".github", "evals", "skills", "demo.md");
-  mkdirSync(dirname(bankFile), { recursive: true });
+  // Raw invalid byte 0x9b in a message must be escaped as \x9b, not emitted raw.
+  const rawRoot = tree(t, { ".github/evals/skills/demo.md": "## happy\n" });
+  const subjectFile = join(
+    rawRoot,
+    ".github",
+    "evals",
+    "skills",
+    "subjects",
+    "demo.md",
+  );
+  mkdirSync(dirname(subjectFile), { recursive: true });
   writeFileSync(
-    bankFile,
+    subjectFile,
     Buffer.concat([
-      Buffer.from("# Demo bank\n\n## happy\n\n```\nraw "),
+      Buffer.from("%% scenario happy\n%% case\nraw "),
       rawC1,
-      Buffer.from(" end\n```\n\nAssertions:\n\n- **D-1:** [must] Ok.\n"),
+      Buffer.from(" end\n"),
     ]),
   );
   const rawRes = await audit(["--skill", "demo", "--repo", rawRoot]);

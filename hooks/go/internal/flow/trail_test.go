@@ -9,6 +9,31 @@ import (
 // rowCells splits a row written by row into the cells of a state row.
 func rowCells(line string) stateRow { return stateRow(strings.Split(line, "\t")) }
 
+func TestExplainRepeatedRanges(t *testing.T) {
+	t.Parallel()
+	var rows []trailRow
+	for i, evidence := range []string{"base=aaaa head=bbbb", "base=aaaa head=cccc", "base=dddd head=bbbb", "base=aaaa head=bbbb"} {
+		r := stateRow{"t", "s", "execute", "note", "coverage", "ok", "range", evidence, "next"}
+		rows = append(rows, trailRow{stateRow: r, number: i + 1})
+	}
+	calls := 0
+	open := map[string]bool{sha40: true}
+	lookup := func(base, head string) map[string]bool {
+		calls++
+		if base == "aaaa" && head == "bbbb" {
+			return open
+		}
+		return nil
+	}
+	notices := make(map[int]string)
+	explainUnaccounted(rows, []rangeCommit{{sha: sha40}}, open, lookup, nil, func(r trailRow, key string) {
+		notices[r.number] += key
+	})
+	if calls != 3 || len(notices) != 2 || notices[1] != "basehead" || notices[4] != "basehead" {
+		t.Fatalf("got %d lookups and notices %v, want 3 lookups and both fields on rows 1 and 4", calls, notices)
+	}
+}
+
 // TestTrailCommitAttested pins when a commit row accounts for its commit: one
 // commit= value that this clone's ledger records for the row's target under
 // the flow's key, at most one patch-id=, which must be that commit's own, and

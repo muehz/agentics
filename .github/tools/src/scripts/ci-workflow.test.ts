@@ -7334,9 +7334,14 @@ const INTERPRETER_LEGS = [
   ["validate.yml", "ts-suite", { os: "ubuntu-latest" }, "sh,bash,pwsh"],
   ["validate.yml", "ts-suite", { os: "windows-latest" }, "sh,bash,pwsh"],
   ["validate.yml", "ts-suite", { os: "xcode-27" }, "sh,bash"],
+  [
+    "validate.yml",
+    "go-suite",
+    { os: "ubuntu-latest", check: "tests" },
+    "sh,bash,pwsh",
+  ],
   ...(
     [
-      ["ubuntu-latest", "tests"],
       ["ubuntu-latest", "race"],
       ["ubuntu-latest", "fuzz"],
       ["xcode-27", "tests"],
@@ -7404,6 +7409,16 @@ function assertInterpreterLists(docs: InterpreterDocs): void {
 
 test("each CI leg requires the interpreters its runner has", () => {
   assertInterpreterLists(readInterpreterDocs());
+});
+
+test("go-suite rejects a job list that leaves pwsh optional on Ubuntu tests", () => {
+  const docs = readInterpreterDocs();
+  docs["validate.yml"]!.jobs["go-suite"]!.env.AGX_REQUIRED_INTERPRETERS =
+    "sh,bash";
+  assert.throws(
+    () => assertInterpreterLists(docs),
+    /: go-suite leg \{"os":"ubuntu-latest","check":"tests"\} must require sh,bash,pwsh\n/,
+  );
 });
 
 test("negative: the interpreter guard rejects a dropped or changed list, naming the job", () => {

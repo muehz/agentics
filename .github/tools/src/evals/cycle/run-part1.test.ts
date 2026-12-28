@@ -21,6 +21,8 @@ import {
 } from "../packet/index.ts";
 import { uniformScores } from "../results/testing.ts";
 import { sliceBankScenario } from "../bank/structure.ts";
+import { formatSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import { deriveSubjectInput } from "../bank/subject-migration.ts";
 import { launchWithPlainStaging as launch } from "../testing/plain-stage.ts";
 import { decodeCycleRecord } from "../runs/schema.ts";
 import {
@@ -87,6 +89,10 @@ function defaultCycle() {
 test("default legacy cycle scores the frozen inputs with a separate grader", async () => {
   const { sandbox, cycle } = defaultCycle();
   const pinnedBank = sandbox.read(bank).toString();
+  sandbox.write(
+    subjectInputPath(bank),
+    formatSubjectInput(deriveSubjectInput(pinnedBank)),
+  );
   const stages: string[] = [];
   const deps = cycleDependencies({
     cleanupTimeout: 0n,

@@ -11,6 +11,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tinyCheckout, type Sandbox } from "../fixture.ts";
+import {
+  formatSubjectInput,
+  subjectInputPath,
+} from "../../bank/subject-input.ts";
+import { deriveSubjectInput } from "../../bank/subject-migration.ts";
 import { fixtureDate } from "../provider/fixture.ts";
 import { defaultScenarios } from "../../cycle/config.ts";
 import {
@@ -81,7 +86,13 @@ export function writeChainFixture(ctx: {
   sandbox.write(SKILL_RUNNER_FILE, "# Runner\n");
   for (const skill of chainSkills) {
     sandbox.write(`skills/${skill}/SKILL.md`, skillDocument(skill));
-    sandbox.write(`.github/evals/skills/${skill}.md`, bank(skill));
+    const file = `.github/evals/skills/${skill}.md`;
+    const text = bank(skill);
+    sandbox.write(file, text);
+    sandbox.write(
+      subjectInputPath(file),
+      formatSubjectInput(deriveSubjectInput(text)),
+    );
   }
   sandbox.write(".github/evals/skills/intent.tolerated.tsv", intentTolerated);
   sandbox.write(
