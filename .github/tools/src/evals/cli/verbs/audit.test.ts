@@ -373,6 +373,31 @@ test("--results reads a retained control but still reports every omitted campaig
   );
 });
 
+test("--results excludes invalid campaign control assertions from both pass and fail counts", async (t) => {
+  const root = tree(t, {
+    "campaign.json": JSON.stringify(campaign),
+    [controlPath]: card("without_skill", [
+      { id: "D-1", passed: true },
+      { id: "D-2", passed: false },
+      { id: "D-3", passed: false },
+      { id: "D-4", passed: false },
+      { id: "D-5", passed: true, invalid: "Missing evidence." },
+      { id: "D-6", passed: false, invalid: "Never shown." },
+    ]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1, err);
+  const summary = out
+    .split("\n")
+    .find((line) => line.includes("retained control"));
+  assert.ok(summary, out);
+  const [controls, passed, failed, invalid] = summary.split(", ");
+  assert.equal(controls, "1 retained control");
+  assert.equal(passed, "1 passed");
+  assert.equal(failed, "3 failed");
+  assert.equal(invalid, "2 invalid assertions");
+});
+
 test("--results prefers a usable campaign aggregate even when its chunk sorts first", async (t) => {
   const root = tree(t, {
     "campaign.json": JSON.stringify({
