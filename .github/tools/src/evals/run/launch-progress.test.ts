@@ -133,6 +133,10 @@ async function run(
     "# Review\n\n## happy\n\nTask.\n",
   );
   writeFileSync(join(packet, "_eval/rubric.md"), "# Rubric\n");
+  writeFileSync(
+    join(packet, "_eval/subject-input.md"),
+    "%% scenario happy\n%% case\nTask.\n",
+  );
   const published: Run["published"] = [];
   const selections: Selection[] = names.map((name) => ({
     name,

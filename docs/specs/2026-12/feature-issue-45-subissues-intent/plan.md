@@ -150,6 +150,10 @@ CLI changes released together inside it.
 
 ## Divergences
 
+- **2026-12-27, execute wave 2, task-2 files** — Commit `6ab33fb7` also updates
+  `hooks/go/internal/flow/perf_regression_test.go`. Reason: the shared audit helper now requires this caller to
+  specify its exact decision line. The Git cost assertion is unchanged. Reconciled: 2026-12-27.
+
 ## Documentation impact
 
 | Doc                                                    | Affected by                      | Change needed                                                                                                                    |

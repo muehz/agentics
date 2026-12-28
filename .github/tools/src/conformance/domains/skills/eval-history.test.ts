@@ -238,8 +238,7 @@ test("PR history requires HEAD to be the supplied merge with the supplied base a
  * Builds the merges GitHub tests for a PR stack. Each layer's head is merged into the merge commit of the layer below
  * it, or into main for the bottom layer, while the event reports the lower layer's head as the base.
  */
-function stack(t: TestContext) {
-  const { root, write, commit } = checkout(t);
+function stack(t: TestContext, { root, write, commit } = checkout(t)) {
   const merge = (tree: string, ...parents: string[]) =>
     git(
       root,
@@ -388,6 +387,81 @@ test("offline eval contract CLI passes an upper layer of a PR stack", async () =
       }),
       { status: 0, stderr: "", stdout: "PASS skills\n" },
     );
+  });
+});
+
+test("offline eval contract CLI checks only additions on the tested PR in a shallow checkout", async (t) => {
+  await withSkillsRepo(async (root) => {
+    const s = stack(t, history(root));
+    const upper = s.fetched(s.middleMerge);
+    assert.throws(() => git(upper, "cat-file", "-e", s.lowerHead));
+    assert.deepEqual(
+      await audit(upper, {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_SHA: s.middleMerge,
+        AGX_EVAL_PR_BASE: s.lowerHead,
+      }),
+      { status: 0, stderr: "", stdout: "PASS skills\n" },
+    );
+
+    s.write("lower", [row, other]);
+    const head = s.commit();
+    const tested = s.merge(head, s.lowerMerge, head);
+    for (const [merge, base, line] of [
+      [s.lowerMerge, s.main, 2],
+      [tested, s.lowerHead, 3],
+    ] as const) {
+      const result = await audit(s.fetched(merge), {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_SHA: merge,
+        AGX_EVAL_PR_BASE: base,
+      });
+      assert.equal(result.status, 1);
+      assert.equal(
+        result.stderr,
+        `FAIL skills [eval-bank-tolerated-added] .github/evals/skills/lower.tolerated.tsv: ${added("lower", line).message}\nskills: 1 failure(s)\n`,
+      );
+    }
+  });
+});
+
+test("offline eval contract CLI rejects unrelated bases and unreadable comparison parents for single and stacked PRs", async (t) => {
+  await withSkillsRepo(async (root) => {
+    const s = stack(t, history(root));
+    // A root commit with the same tree as main is readable but has no ancestry in the stack.
+    const unrelated = s.merge(s.main);
+    for (const [name, merge, base, missing] of [
+      ["single", s.lowerMerge, s.main, /eval history: cannot read base commit/],
+      [
+        "stacked",
+        s.middleMerge,
+        s.lowerHead,
+        /eval history: cannot read first parent/,
+      ],
+    ] as const) {
+      const event = { GITHUB_EVENT_NAME: "pull_request", GITHUB_SHA: merge };
+      await t.test(`${name} PR with an unrelated base`, async () => {
+        git(root, "update-ref", "HEAD", merge);
+        const mismatch = await audit(root, {
+          ...event,
+          AGX_EVAL_PR_BASE: unrelated,
+        });
+        assert.match(
+          mismatch.stderr,
+          /eval history: first parent does not match the base/,
+        );
+        assert.equal(mismatch.status, 1);
+      });
+
+      await t.test(`${name} PR without the comparison parent`, async () => {
+        const shallow = await audit(s.fetched(merge, 1), {
+          ...event,
+          AGX_EVAL_PR_BASE: base,
+        });
+        assert.match(shallow.stderr, missing);
+        assert.equal(shallow.status, 1);
+      });
+    }
   });
 });
 
