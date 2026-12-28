@@ -37,7 +37,7 @@ Row 1's exception: [a user's change](references/fix-entry.md#a-users-change) aft
 
 ## Check the session first
 
-When execute runs, take the first match, judged by the tools the conversation says this host has, else by your own.
+First match by stated host tools, else your own:
 
 1. **You can only reply (no shell), or the user wants a preview or commands only:** write the whole run as text ([Reply-only run](#reply-only-run)).
 2. **A shell, but `agx` runs neither bare nor by its [launcher path](references/flow-commands.md#commands):** STOP before any edit, commit or dispatch, in every mode. Say `flow unavailable: <reason>`: the run can't be recorded. No request lifts this stop.
@@ -83,7 +83,9 @@ First match: (1) explicit `pair`, `arena`, or wave pauses; (2) stored harness-me
 
 ## Step 0: Preflight
 
-[Check the session](#check-the-session-first), load [modes](references/mode-procedures.md#step-0-preflight) and [commands](references/flow-commands.md#commands), then run `agx flow status --folder '<plan folder>'` (`agx flow where` for `fix`; neither for an input with no folder yet) before any edit or commit. An `agx` exit code, such as 3 for no flow yet, is an answer, not a missing helper.
+[Check the session](#check-the-session-first), load [modes](references/mode-procedures.md#step-0-preflight) and [commands](references/flow-commands.md#commands). Before edits or commits run `agx flow status --folder '<plan folder>'` (`agx flow where` for `fix`, neither without a folder otherwise). Exit codes (e.g. 3 for no flow) mean the helper ran.
+
+On write refusal or partial write, stop dependent dispatch until [recovery](references/flow-commands.md#write-recovery).
 
 - **Examine first,** read-only: **Don't use when**, coverage, group cycles, dispatch, plan targets.
 - **Approval:** apply [readiness](references/plan-readiness.md) at intake/resume/dispatch/release/completion. Take the first match ([table](references/mode-procedures.md#approval-decision-table)):
