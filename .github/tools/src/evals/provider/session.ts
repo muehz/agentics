@@ -91,7 +91,8 @@ function* sessionIds(
 
 /**
  * Validates a successful turn, including the last, and returns its resume
- * handle. If the caller did not choose an id, the first turn must supply one.
+ * handle. A single turn needs no id, but all reported ids must agree.
+ * For a resumable case without a caller-selected id the first turn must supply one.
  * Later turns may omit it, but every reported id must match the case's handle.
  */
 export function continueConversation(
@@ -99,20 +100,25 @@ export function continueConversation(
   conversation: Conversation,
   stdout: Uint8Array | ParsedJsonStream,
 ): Conversation {
-  if (conversation.kind === "single") return conversation;
-  let id = conversation.id;
+  let id = conversation.kind === "single" ? undefined : conversation.id;
   const stream =
     stdout instanceof Uint8Array ? parseJsonStream(stdout) : stdout;
   for (const report of sessionIds(lane, stream)) {
     if (id === undefined) {
-      if (typeof report.value !== "string" || !reportedId.test(report.value))
+      if (typeof report.value !== "string" || !reportedId.test(report.value)) {
+        if (conversation.kind === "single")
+          throw new ProviderTransportError(
+            `${quoteDiagnostic(lane)} reported an invalid session id`,
+          );
         break;
+      }
       id = report.value;
     } else if (report.value !== id)
       throw new ProviderTransportError(
         `${quoteDiagnostic(lane)} session id mismatch`,
       );
   }
+  if (conversation.kind === "single") return conversation;
   if (id === undefined)
     throw new ProviderTransportError(
       `${quoteDiagnostic(lane)} reported no session id, so the next turn cannot resume its conversation`,

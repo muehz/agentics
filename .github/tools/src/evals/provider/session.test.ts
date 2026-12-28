@@ -261,6 +261,41 @@ for (const [lane, shape, stdout] of [
     );
   });
 
+test("single turns require consistent reported ids but need no resume handle", () => {
+  const single = { kind: "single" } as const;
+  for (const [lane, first, other] of [
+    ["claude", claudeInit("first"), { type: "result", SESSION_ID: "other" }],
+    [
+      "codex",
+      { type: "thread.started", thread_id: "first" },
+      { type: "thread.started", thread_id: "other" },
+    ],
+    ["agy", { event: "init", conversation_id: "first" }, agyResult("other")],
+    [
+      "copilot",
+      { type: "session.start", data: { sessionId: "first" } },
+      { type: "result", sessionId: "other" },
+    ],
+  ] as const) {
+    for (const stdout of [none, events(first, first)])
+      assert.deepEqual(continueConversation(lane, single, stdout), single);
+    assert.throws(
+      () => continueConversation(lane, single, events(first, other)),
+      /session id mismatch/,
+    );
+  }
+  for (const id of ["", null, 42])
+    assert.throws(
+      () =>
+        continueConversation(
+          "claude",
+          single,
+          events({ type: "result", session_id: id }),
+        ),
+      /invalid session id/,
+    );
+});
+
 test("negative: output that names no usable session id cannot be resumed", () => {
   for (const stdout of [
     none,
