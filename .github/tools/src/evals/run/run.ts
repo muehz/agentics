@@ -2003,17 +2003,14 @@ async function runSubjectSessions(params: {
 
         onPhase("subject evidence");
         let output: ReturnType<typeof decodeRetainedOutput>;
+        let turnRawBytes: Buffer;
         try {
           const loaded = await turnStdout.loadParsed();
           if (!loaded.ok) throw loaded.error;
+          turnRawBytes = loaded.raw;
           output = decodeRetainedOutput(
             { lane: selection.name },
             loaded.raw,
-            loaded.parsed,
-          );
-          conversation = continueConversation(
-            selection.name,
-            conversation,
             loaded.parsed,
           );
         } catch (cause) {
@@ -2029,6 +2026,12 @@ async function runSubjectSessions(params: {
               : `[${session.id} turn ${turnNumber}] ${warning}`,
           );
         }
+        if (turnNumber < totalTurns)
+          conversation = continueConversation(
+            selection.name,
+            conversation,
+            turnRawBytes,
+          );
       }
 
       if (receipts !== undefined) conversationReceipts.push(receipts);

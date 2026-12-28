@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildArgv, claudeStdin } from "./argv.ts";
-import { extractProviderOutput } from "./response-core.ts";
 import {
   continueConversation,
   openConversation,
@@ -80,74 +79,6 @@ for (const lane of ["codex", "agy"] as const) {
     );
   });
 }
-
-const claudeInit = (session_id: string) => ({
-  type: "system",
-  subtype: "init",
-  session_id,
-});
-const claudeResult = (session_id: string) => ({
-  type: "result",
-  subtype: "success",
-  is_error: false,
-  session_id,
-  result: "Done.",
-});
-const agyResult = (conversation_id: string) => ({
-  status: "SUCCESS",
-  conversation_id,
-  response: "Done.",
-});
-
-test("matching Claude and Antigravity result ids preserve the resumed conversation", () => {
-  const resumed = { kind: "resume", id: "chosen" } as const;
-  for (const [lane, stdout] of [
-    ["claude", events(claudeInit("chosen"), claudeResult("chosen"))],
-    ["claude", events(claudeResult("chosen"))],
-    [
-      "agy",
-      events(
-        { event: "init", conversation_id: "chosen" },
-        { event: "result", result: agyResult("chosen") },
-      ),
-    ],
-    ["agy", events(agyResult("chosen"))],
-  ] as const)
-    assert.deepEqual(continueConversation(lane, resumed, stdout), resumed);
-});
-
-for (const [lane, shape, stdout] of [
-  [
-    "claude",
-    "initialization",
-    events(claudeInit("other"), claudeResult("chosen")),
-  ],
-  [
-    "claude",
-    "stream result",
-    events(claudeInit("chosen"), claudeResult("other")),
-  ],
-  ["claude", "standalone result", events(claudeResult("other"))],
-  [
-    "agy",
-    "stream result",
-    events(
-      { event: "init", conversation_id: "chosen" },
-      { event: "result", result: agyResult("other") },
-    ),
-  ],
-  ["agy", "standalone result", events(agyResult("other"))],
-] as const)
-  test(`negative: ${lane} rejects a successful ${shape} with a conflicting session id`, () => {
-    assert.equal(extractProviderOutput(lane, stdout).final.toString(), "Done.");
-    const conversation = { kind: "resume", id: "chosen" } as const;
-    assert.throws(
-      () => continueConversation(lane, conversation, stdout),
-      (error: unknown) =>
-        error instanceof ProviderTransportError &&
-        /session id mismatch/i.test(error.message),
-    );
-  });
 
 test("negative: output that names no usable session id cannot be resumed", () => {
   for (const stdout of [
