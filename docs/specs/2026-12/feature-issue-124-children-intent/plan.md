@@ -2283,21 +2283,7 @@ and the retained control to reject its broken fixture.
 
 Task 31 requires the task-29 control on the candidate. Run
 `node --test --test-name-pattern=SyntheticReplay .github/tools/src/scripts/ci-crashers.test.ts`. The test runs `go test
--C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124
-
-CI performs the long-running checks. Each task's focused verification is local. Do not block an agent turn waiting for a
-schedule. Use the existing manual full matrix on an authorized calibration branch for raw samples, then verify the
-frozen values at the final revision. An Ubuntu non-coverage invocation is required even though the ordinary suite
-collects coverage. Use the same fixture definitions and toolchain before and after instrumentation. No platform may
-silently inherit a local limit.
-
-Compare three successful matched pairs of Ubuntu PR fuzz jobs, including all target searches, by runner image,
-toolchain, selection and cache policy. Compare completion minus start, excluding queue time. Record failed attempts
-separately. Candidate median must be at most base median plus 30 seconds. Require an actual successful weekly run within
-45 minutes and a complete platform receipt. A simulated receipt is useful for testing the checker only. Use the
-scheduled revision's tree identity to establish equivalence to the candidate or requalify after any relevant change. A
-missing scheduled run, missing platform or absent publication authorization leaves the corresponding evidence pending.
-Report local readiness and hosted qualification separately. ./internal/flow` at its disposable repository root. Require
+-C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124$' ./internal/flow` at its disposable repository root. Require
 nonzero status and a logical-row mismatch for the mutated reader. Restore the copied source and rerun the same command
 twice. Require both named subtest passes, identical logical rows and exit 0. A missing subtest fails the Node check.
 Expect one selected passing Node test, no failures and no tracked changes. This supplements the retained artifact from
