@@ -417,6 +417,16 @@ func (p *program) commitNotices() func(trailRow, string) {
 // but report only fields that used to account for a currently open change.
 // Unlike mismatch selection this includes earlier rows of the same target.
 func explainUnaccounted(rows []trailRow, commits []rangeCommit, open map[string]bool, inRange func(string, string) map[string]bool, ensurePatchIDs func(), ignored func(trailRow, string)) {
+	// Each row needs its own notices, but identical ranges share one Git lookup.
+	ranges := make(map[[2]string]map[string]bool)
+	cachedRange := func(base, head string) map[string]bool {
+		key := [2]string{base, head}
+		if held, ok := ranges[key]; ok {
+			return held
+		}
+		ranges[key] = inRange(base, head)
+		return ranges[key]
+	}
 	for _, row := range rows {
 		switch row.stateRow[3] {
 		case "approve", "note", "order":
@@ -436,7 +446,7 @@ func explainUnaccounted(rows []trailRow, commits []rangeCommit, open map[string]
 			}
 			remaining := unnamedCommitsLazy(commits, []trailRow{probe}, func(c rangeCommit) bool {
 				return open[c.sha]
-			}, inRange, ensurePatchIDs)
+			}, cachedRange, ensurePatchIDs)
 			if len(remaining) < len(open) {
 				for _, key := range keys {
 					ignored(row, key)
