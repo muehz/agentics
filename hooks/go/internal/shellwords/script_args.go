@@ -152,6 +152,7 @@ func atCommandPosition(text string, i int) bool {
 // keeps what it learned about the words of the command, so each byte is read once. It must be asked about the $
 // of the text, in increasing order.
 type assignScan struct {
+	work *parserWork
 	text string
 	// wordPos has read text[:wordPos] to find the start of the word that ends at the next $: one past the last byte
 	// that ends a word.
@@ -206,7 +207,13 @@ func (s *assignScan) wordOK(from, end int, bad bool) (ok, declared, options bool
 
 // advance reads text[fieldPos:to], which ends at a byte that is not part of a rune.
 func (s *assignScan) advance(to int) {
+	if s.work != nil {
+		s.work.rescans.submit(to - s.fieldPos)
+	}
 	for s.fieldPos < to {
+		if s.work != nil {
+			s.work.rescans.visits++
+		}
 		c := s.text[s.fieldPos]
 		size := 1
 		space := false
@@ -246,7 +253,13 @@ func (s *assignScan) advance(to int) {
 // same command must all be assignments, or a declaration builtin and its options; anything else, including a quote
 // that may hide a separator, reads as a splitting position.
 func (s *assignScan) splitFreeAt(i int) bool {
+	if s.work != nil {
+		s.work.rescans.submit(i - s.wordPos)
+	}
 	for ; s.wordPos < i; s.wordPos++ {
+		if s.work != nil {
+			s.work.rescans.visits++
+		}
 		if byteClass[s.text[s.wordPos]]&bcAssignBreak != 0 {
 			s.wordStart = s.wordPos + 1
 		}
@@ -282,10 +295,16 @@ const (
 // closes with adjacent )) outside quotes and escapes. Anything else (such as
 // $((cmd) ) with a space between closing parens) is read by bash as a command
 // substitution wrapping a subshell, not arithmetic.
-func arithClosesWithDoubleParen(text string, open int) bool {
+func (work *parserWork) arithClosesWithDoubleParen(text string, open int) bool {
+	if work != nil {
+		work.rescans.submit(len(text) - open)
+	}
 	depth := 0
 	var quote byte
 	for j := open; j < len(text); j++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		c := text[j]
 		if quote == '\'' {
 			if c == '\'' {
@@ -326,13 +345,23 @@ func arithClosesWithDoubleParen(text string, open int) bool {
 // unquoted body is expanded without word splitting. Arithmetic contexts ($((...)), standalone ((...)), and C-style
 // for ((...))) keep << from opening a heredoc while still scanning parameters and nested command substitutions.
 func scanParams(text string) (consumes, unquoted bool) {
+	return (*parserWork)(nil).scanParams(text)
+}
+
+func (work *parserWork) scanParams(text string) (consumes, unquoted bool) {
+	if work != nil {
+		work.parameters.submit(len(text))
+	}
 	var stackBuf [8]argFrame
 	stack := append(stackBuf[:0], argFrame{kind: argCommand})
 	wordStart := true
 	var pendingBuf [4]heredoc
 	pending := pendingBuf[:0]
-	assign := assignScan{text: text, allowed: true, tokenAt: -1, wordAt: -1}
+	assign := assignScan{work: work, text: text, allowed: true, tokenAt: -1, wordAt: -1}
 	for i := 0; i < len(text); i++ {
+		if work != nil {
+			work.parameters.visits++
+		}
 		c := text[i]
 		top := &stack[len(stack)-1]
 		if len(pending) > 0 && top.kind == argCommand {
@@ -340,7 +369,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 				return true, true
 			}
 			if c == '\n' {
-				next, used, ok := heredocBodiesUse(text, i+1, pending)
+				next, used, ok := work.heredocBodiesUse(text, i+1, pending)
 				if !ok {
 					return true, true
 				}
@@ -357,7 +386,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 				i, wordStart = i+2, false // a here-string
 				continue
 			}
-			doc, end, reliable, odd, cr := readHeredocOperator(text, i)
+			doc, end, reliable, odd, cr := work.readHeredocOperator(text, i)
 			if !reliable || odd || cr || end == 0 {
 				return true, true
 			}
@@ -397,7 +426,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 				stack = append(stack, argFrame{kind: argANSI})
 				i++
 			case c == '$' && next == '(':
-				if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+				if i+2 < len(text) && text[i+2] == '(' && work.arithClosesWithDoubleParen(text, i+1) {
 					stack = append(stack, argFrame{kind: argArith})
 					i += 2
 				} else {
@@ -450,6 +479,9 @@ func scanParams(text string) (consumes, unquoted bool) {
 				if strings.HasPrefix(text[i:], "for") && atCommandPosition(text, i) {
 					k := i + 3
 					for k < len(text) && (text[k] == ' ' || text[k] == '\t') {
+						if work != nil {
+							work.parameters.visits++
+						}
 						k++
 					}
 					if k+1 < len(text) && text[k] == '(' && text[k+1] == '(' {
@@ -484,7 +516,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 			stack = append(stack, argFrame{kind: argANSI})
 			i++
 		case c == '$' && next == '(':
-			if i+2 < len(text) && text[i+2] == '(' && arithClosesWithDoubleParen(text, i+1) {
+			if i+2 < len(text) && text[i+2] == '(' && work.arithClosesWithDoubleParen(text, i+1) {
 				stack = append(stack, argFrame{kind: argArith})
 				i += 2
 			} else {
@@ -502,6 +534,9 @@ func scanParams(text string) (consumes, unquoted bool) {
 			}
 		case !quoted && c == '#' && wordStart:
 			for i < len(text) && text[i] != '\n' {
+				if work != nil {
+					work.parameters.visits++
+				}
 				i++
 			}
 			wordStart = true
@@ -546,15 +581,15 @@ func scanParams(text string) (consumes, unquoted bool) {
 // heredocBodiesUse steps over the bodies of docs, which start at from, as the parameter scan reads them, and returns
 // the offset after the last body. used reports a positional parameter on a body line of an unquoted doc; a closing line
 // is not a body line. ok is false when a body has no closing line, and the scan then gives its strict answer.
-func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
+func (work *parserWork) heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
 	next, ok = from, true
 	for _, doc := range docs {
-		end, _, closed, _ := walkHeredocBody(text, next, doc)
+		end, _, closed, _ := work.walkHeredocBody(text, next, doc)
 		if !doc.quoted && !used {
 			e := heredocExtent{bodyStart: next, bodyEnd: end, terminated: closed}
 			content := e.contentEnd(text)
 			for pos := e.bodyStart; pos < content; {
-				nl := strings.IndexByte(text[pos:content], '\n')
+				nl := work.indexByte(text[pos:content], '\n')
 				var line string
 				if nl < 0 {
 					line = text[pos:content]
@@ -563,7 +598,7 @@ func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok
 					line = text[pos : pos+nl]
 					pos += nl + 1
 				}
-				if lineUsesParam(line) {
+				if work.lineUsesParam(line) {
 					used = true
 					break
 				}
@@ -576,12 +611,18 @@ func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok
 }
 
 // lineUsesParam reports a positional parameter or the count after any $ in line.
-func lineUsesParam(line string) bool {
-	for k := strings.IndexByte(line, '$'); k >= 0; {
+func (work *parserWork) lineUsesParam(line string) bool {
+	if work != nil {
+		work.rescans.submit(len(line))
+	}
+	for k := work.indexByte(line, '$'); k >= 0; {
+		if work != nil {
+			work.rescans.visits++
+		}
 		if use, _ := paramAt(line[k+1:]); use {
 			return true
 		}
-		n := strings.IndexByte(line[k+1:], '$')
+		n := work.indexByte(line[k+1:], '$')
 		if n < 0 {
 			break
 		}

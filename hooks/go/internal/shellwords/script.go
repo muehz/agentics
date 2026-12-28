@@ -299,11 +299,12 @@ func (p *parser) expandScript(form scriptForm, wrappers []Word, shell *Word, com
 		if reason != RuleNone {
 			return reason
 		}
-		if reason = prescan(source); reason != RuleNone {
+		work := p.observer()
+		if reason = work.prescan(source); reason != RuleNone {
 			return reason
 		}
-		lines = newScriptLines(source)
-		consumes, unquoted = scanParams(lines.scan)
+		lines = work.newScriptLines(source)
+		consumes, unquoted = work.scanParams(lines.scan)
 		if form.sourced && consumes && !form.sourceArgsBound {
 			return RuleCallerArgument
 		}
