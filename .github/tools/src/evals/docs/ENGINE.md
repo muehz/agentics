@@ -541,11 +541,6 @@ delivered turn in that conversation or checks when a required fixture became ava
 alone leaves the judgment intact. A verified disclosure or confirmed missing or late prerequisite invalidates only the
 affected assertion. Missing delivery or prerequisite proof leaves an evidence gap.
 
-The local `aggregate` command shows each assessed claim under its provider. Lane JSON includes `AssertionFeedback` only
-when there are findings. Each entry records `Scenario`, `ClaimNumber`, `Status` and the engine's `Reason`, even for an
-unscored scenario. Count from 1 in the retained scorecard's `bank_feedback.unverifiable_assertions` list, including
-repeated entries. The original claim stays on the private card. Public campaign text omits these findings.
-
 The lane reports confirmed invalid assertions in `InvalidAssertions` with `HasConfirmedInvalidity` and records gaps in
 `AssertionGaps`. Both are excluded from pass, fail and total counts, including by tier. Supported siblings retain their
 grades. A card with assertions but no supported grades supplies no rubric score. A gap prevents a complete lane.

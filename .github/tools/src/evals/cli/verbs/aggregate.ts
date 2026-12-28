@@ -421,13 +421,6 @@ export async function printLanes(
           `  ${item.Scenario}/${terminalLiteral(item.ID)}: ${terminalLiteral(oneLine(item.Reason))}`,
         );
     }
-    if (lane.AssertionFeedback) {
-      line(`\n${lane.Provider} assertion feedback`);
-      for (const item of lane.AssertionFeedback)
-        line(
-          `  ${terminalLiteral(oneLine(item.Scenario))} claim ${item.ClaimNumber}  ${item.Status}  ${terminalLiteral(oneLine(item.Reason))}`,
-        );
-    }
     if (lane.Assertions.Total === 0) continue;
     out.push(
       `\n${lane.Provider} assertions: ${formatAssertionsWithTier(lane.Assertions, lane.AssertionsByTier, true)}\n`,
