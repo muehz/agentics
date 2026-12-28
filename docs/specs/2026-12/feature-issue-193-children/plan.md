@@ -231,6 +231,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 9, task-9 files** — `3f83ef1b` adds `.github/tools/src/evals/run/session-ownership.test.ts` to isolate duplicate provider handles across independent conversations, including concurrent chunks.
 
+- **2026-12-28, execute wave 11, task-11 files** — `3ee13c42` also changes `.github/tools/src/evals/run/run.ts` to retain opening parameters and fixture digests, `.github/tools/src/evals/runs/receipts.ts` to verify published cards and `.github/tools/src/evals/runs/aggregate.ts` to expose validity alongside the original grades after workspace cleanup.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
