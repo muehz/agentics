@@ -1,0 +1,4 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-28T21:49:06Z	-	intent	create	intent.md	ok	Claude Code 2.1.358 command_lifecycle stream-json events break eval engine parsing	intent.md	intent record the challenge result
+2026-12-28T21:49:07Z	-	intent	challenge	intent.md	ok	direction settled in Q1-Q3: strict command_lifecycle allowlist, five stream-json consumers, single-scenario live smoke check	intent.md	intent ask for approval
+2026-12-28T21:51:34Z	-	intent	approve	intent.md	ok	direction approved after challenge Q1-Q3	text=cb52575d8ba94131c85b0c8c27bacdfe03ca8b41d5f5fef1da0840b00da55281	spec define the solution
