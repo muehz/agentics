@@ -271,6 +271,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `70a187fe` retains the 14 Standing Order 1 paths from `953ff4fb`, tightens `report/coverage-index.ts` to refuse any non-gap non-Claude assertion disposition on partial-gap cards, adds sensitive partial-gap tests in `report/coverage-index.test.ts` and `cli/verbs/audit.test.ts`, and routes `metadata/stamp.test.ts` through `assessedRun` and `aggregateLane`.
 
+- **2026-12-28, execute wave 12, task-12 files** — `1173b08e` updates `.github/tools/src/evals/results/validity.test.ts` to restore all original red-commit assertions from `acc1179b`, adds sensitive `session_id` negative tests to `.github/tools/src/evals/compare/progress/delivery.test.ts`, and adds a sensitive malformed modern non-control negative test to `.github/tools/src/evals/cli/verbs/audit.test.ts`.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
