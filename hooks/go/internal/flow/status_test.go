@@ -1891,6 +1891,52 @@ func TestStatusMetricsSkipADeclinedApproveRow(t *testing.T) {
 	}
 }
 
+func TestReviewIntervals(t *testing.T) {
+	t.Parallel()
+	const (
+		written = "2026-10-14T10:00:30Z"
+		start   = "dispatched=2026-10-14T10:00:00Z"
+		end     = "returned=2026-10-14T10:00:10Z"
+	)
+	repo := newRepo(t)
+	first := row(written, "execute", "review", "a", "ok", "clear", "kind=packet "+start+" "+end+" round=1 blocked=2", "execute go")
+	t.Run("delayed overlapping reviews include failures", func(t *testing.T) {
+		writeState(t, repo, folderX, first,
+			row(written, "execute", "review", "b", "failed", "findings", "kind=packet dispatched=2026-10-14T10:00:04Z returned=2026-10-14T10:00:12Z round=1 blocked=3", "execute go"),
+			row(written, "execute", "review", "c", "ok", "clear", "kind=quality "+start+" returned=2026-10-14T10:00:00Z round=1 blocked=0", "execute go"))
+		assertAfterPlanToVerdict(t, statusOf(t, repo, folderX, "--metrics"), []string{
+			"reviews: packet=2 quality=1", "review-time: latency=18s blocked=5s", "escapes: 0",
+		})
+	})
+	for _, tc := range []struct {
+		name, evidence, latency, diagnostic string
+	}{
+		{"historical", start + " round=1", "40", "write time"},
+		{"historical missing round", start, "10", "invalid"},
+		{"historical reversed", "dispatched=2026-10-14T10:00:31Z round=1", "10", "invalid"},
+		{"reversed", start + " returned=2026-10-14T09:59:59Z round=1", "10", "invalid"},
+		{"missing dispatch", end + " round=1", "10", "invalid"},
+		{"empty return", start + " returned= round=1", "10", "invalid"},
+		{"malformed return", start + " returned=2026-02-30T10:00:10Z round=1", "10", "invalid"},
+		{"trailing junk", start + " " + end + "junk round=1", "10", "invalid"},
+		{"duplicate return", start + " " + end + " " + end + " round=1", "10", "invalid"},
+		{"duplicate dispatch", start + " " + start + " " + end + " round=1", "10", "invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeState(t, repo, folderX, first,
+				row(written, "execute", "review", "b", "failed", "findings", "kind=quality "+tc.evidence+" blocked=3", "execute go"))
+			res := runFlow(t, repo, nil, "status", "--folder", folderX, "--metrics")
+			mustExit(t, res, 0, "status")
+			if !strings.Contains(res.stderr, "row 2:") || !strings.Contains(res.stderr, tc.diagnostic) {
+				t.Errorf("want row 2 diagnostic mentioning %q, got %q", tc.diagnostic, res.stderr)
+			}
+			assertAfterPlanToVerdict(t, strings.Split(res.stdout, "\n"), []string{
+				"reviews: packet=1 quality=1", "review-time: latency=" + tc.latency + "s blocked=5s", "escapes: 0",
+			})
+		})
+	}
+}
+
 func TestStatusMetricsReportReviewsAndEscapes(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)

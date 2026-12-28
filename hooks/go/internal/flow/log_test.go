@@ -198,6 +198,53 @@ func TestLogReviewAndEscapeEvidence(t *testing.T) {
 	}
 }
 
+func TestReviewIntervalsLog(t *testing.T) {
+	t.Parallel()
+	const (
+		base  = "kind=quality round=1 blocked=3 "
+		start = "dispatched=2026-10-14T10:00:00Z"
+		end   = "returned=2026-10-14T10:00:10Z"
+	)
+	for _, tc := range []struct{ status, endpoints string }{
+		{"ok", start + " returned=2026-10-14T10:00:00Z"},
+		{"failed", end + " " + start},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			dir := t.TempDir()
+			now := func() time.Time { return time.Date(2026, 10, 14, 10, 0, 30, 0, time.UTC) }
+			var out bytes.Buffer
+			args := []string{"log", "execute", "review", "task-1", tc.status, "review", base + tc.endpoints, "execute go", "--folder", "f"}
+			if code := Run(args, dir, os.Getenv, now, &out, &out); code != 0 {
+				t.Fatalf("log exited %d: %s", code, out.String())
+			}
+			if got := lastRow(t, dir); got[0] != "2026-10-14T10:00:30Z" || got[7] != base+tc.endpoints {
+				t.Fatalf("log must retain write time and both endpoints: %q", got)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, endpoints, reason string }{
+		{"missing return", start, "kind dispatched returned round blocked"},
+		{"missing dispatch", end, "kind dispatched returned round blocked"},
+		{"reversed", start + " returned=2026-10-14T09:59:59Z", "returned must not precede dispatched"},
+		{"duplicate return", start + " " + end + " " + end, "key returned repeats"},
+		{"duplicate dispatch", start + " " + start + " " + end, "key dispatched repeats"},
+		{"invalid dispatch", "dispatched=2026-02-30T10:00:00Z " + end, "dispatched must be an ISO 8601 UTC ts"},
+		{"invalid return", start + " returned=2026-10-14T25:00:00Z", "returned must be an ISO 8601 UTC ts"},
+		{"missing UTC zone", start + " returned=2026-10-14T10:00:10", "returned must be an ISO 8601 UTC ts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			res := runFlow(t, dir, nil, "log", "execute", "review", "task-1", "failed", "review", base+tc.endpoints, "execute go", "--folder", "f")
+			if res.code != 2 || !strings.Contains(res.stderr, tc.reason) {
+				t.Errorf("want exit 2 mentioning %q, got %d: %s", tc.reason, res.code, res.stderr)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "f", "state.tsv")); !os.IsNotExist(err) {
+				t.Fatalf("refused review must leave state absent, stat error = %v", err)
+			}
+		})
+	}
+}
+
 func TestLogUsageErrorExitsOne(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
