@@ -153,6 +153,12 @@ CLI changes released together inside it.
 - **2026-12-27, execute wave 2, task-2 files** — Commit `6ab33fb7` also updates
   `hooks/go/internal/flow/perf_regression_test.go`. Reason: the shared audit helper now requires this caller to
   specify its exact decision line. The Git cost assertion is unchanged. Reconciled: 2026-12-27.
+- **2026-12-28, execute wave 4, task-5 files** — Commit `43b63e12` also updates
+  `hooks/go/internal/flow/contract_table_test.go`. Three existing cases expected silent success after a missing
+  receipt. The revised packet preserves their state and ledger checks and requires an explicit partial-write error.
+- **2026-12-28, execute wave 4, task-5 files** — Commit `645bf376` updates
+  `hooks/go/internal/flow/approval_model_test.go` from #343 to distinguish partial writes from guard refusals.
+  The replay still checks the same state, ledger and readiness outcomes.
 
 ## Documentation impact
 
