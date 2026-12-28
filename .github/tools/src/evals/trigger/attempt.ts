@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Provider } from "../cycle/config.ts";
@@ -71,6 +72,7 @@ function selectionSchema(roster: readonly RosterEntry[]): string {
 }
 
 function selectionBytes(final: Uint8Array): Buffer {
+  if (!isUtf8(final)) throw new Error("invalid UTF-8 in selection object");
   // Preserve duplicate keys so an ambiguous response cannot silently pick the last value.
   const [document] = decodeValues(Buffer.from(final).toString("utf8"));
   const members = document?.members;

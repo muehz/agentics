@@ -383,6 +383,26 @@ for (const malformed of [
   });
 }
 
+test("Claude keeps invalid UTF-8 distinct from a U+FFFD roster name", async () => {
+  const attempt = (transport: Transport) =>
+    runAttempt(
+      new AbortController().signal,
+      attemptRequest(join(scratch(), "attempt"), {
+        roster: [{ name: "\ufffd", description: "" }],
+      }),
+      selection(),
+      { transport },
+    );
+  assert.equal((await attempt(answering("\ufffd"))).selection, "\ufffd");
+  await assert.rejects(
+    attempt(async (given) => {
+      writeSync(given.stdout.fd, Buffer.from(resultDocument("\xff"), "latin1"));
+      return finished();
+    }),
+    { message: "invalid UTF-8 in selection object" },
+  );
+});
+
 test("negative: even a structured single-token name must be on the roster", async () => {
   await assert.rejects(
     runAttempt(
