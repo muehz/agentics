@@ -171,3 +171,6 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:23:26Z	-	gate	escape	task-1	failed	Standards: mixed campaign control counts lack invalid assertion coverage	found-by=gate severity=important review=quality word=Important	gate branch draft PR
 2026-12-28T01:23:47Z	-	gate	branch	feat/issue-193-children-s1	pending	User selected fixes for all three findings, snapshot validation in progress	slice=S1	gate recheck after fixes
 2026-12-28T01:23:47Z	-	gate	pause	feat/issue-193-children-s1	pending	Return to execute for duplicate joins and two coverage gaps	none	gate recheck after fixes
+2026-12-28T01:44:59Z	-	execute	verify	task-1	pending	Mixed campaign counts failed on guard removal, 30 audit tests passed	commit=d1dea41c82872260ef0439918098f3bfdf5f9ed8 patch-id=c536c6c6fa427fce61a80bab478275df916cb753 slice=S1	execute recheck task-1
+2026-12-28T01:45:12Z	-	execute	verify	red-task-2	ok	Duplicate joins incorrectly verified in both kind orders, four independent guard removals detected	commit=8edd0b4d512d885e5bf65166c165f9d710d07a43 patch-id=094d3e23801303c9f2bd5430f8632c656d5b5a1f slice=S1	execute fix task-2
+2026-12-28T01:46:10Z	-	execute	pause	run	pending	Duplicate join fix dispatched after two failing cases and five isolated guard checks	none	execute verify corrected task-2
