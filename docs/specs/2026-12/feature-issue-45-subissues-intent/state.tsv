@@ -87,3 +87,11 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-28T01:15:55Z	-	gate	commit	triage	ok	User approved S1 squash correction for ec820564 after matching hooks with PR #342 merge	commit=fec42f14585de657fea3b3205fb54f926ac26a55 patch-id=d1113176619273a67f5012a233974a0f4c83b10a	execute resume S3
 2026-12-28T01:15:55Z	-	execute	enter	run	ok	Resume approved S3 after both lanes merged	mode=auto branch=feat/issue-45-subissues-intent	execute review S3 packets
 2026-12-28T01:15:55Z	-	execute	bind	feat/issue-45-subissues-intent	ok	bound feat/issue-45-subissues-intent to this flow	slice=S3	execute review S3 packets
+2026-12-28T01:16:59Z	-	execute	review	task-4	ok	Ready with legacy interval fixture guidance	kind=packet dispatched=2026-12-28T01:14:50Z round=1 blocked=66	execute run S3
+2026-12-28T01:17:58Z	-	execute	review	task-6	ok	Ready with reference size checks	kind=packet dispatched=2026-12-28T01:15:00Z round=1 blocked=126	execute run S3
+2026-12-28T01:17:58Z	-	execute	review	task-7	ok	Ready with shared guidance and skill size checks	kind=packet dispatched=2026-12-28T01:15:00Z round=1 blocked=126	execute run S3
+2026-12-28T01:17:58Z	-	execute	review	task-5	failed	Missing contract fixtures and partial source recovery detail	kind=packet dispatched=2026-12-28T01:14:55Z round=1 blocked=153	execute revise task-5 packet
+2026-12-28T01:18:08Z	-	execute	review	task-5	ok	Revised packet covers three contract cases and guarded recovery after source failure	kind=packet dispatched=2026-12-28T01:17:46Z round=2 blocked=12	execute run S3
+2026-12-28T01:20:42Z	-	execute	verify	red-task-4	ok	TestReviewIntervals fails on unknown returned and missing endpoint acceptance	commit=76e0c862120b508015d9f5ce3ba9fe7ede2c2086 patch-id=78ca0a73fe7bcf0ae13eee5d356dc1ae6e90435b slice=S3	execute fix task-4
+2026-12-28T01:24:06Z	-	execute	verify	task-4	pending	Committed and awaiting controller checks and S3 reviews	commit=fb1545da7d06962ad11a34e4685b64b14aeae7d4 patch-id=3d49412d6179c756f2e87c70d9db9dda484fd0b0 slice=S3	execute verify task-4
+2026-12-28T01:24:53Z	-	execute	verify	wave-3	ok	Linux flow passed 4.174s. Packet timing metadata estimated from nearby clock reads. Integrated proof awaits later waves	commit=fb1545da7d06962ad11a34e4685b64b14aeae7d4 slice=S3	execute task-5
