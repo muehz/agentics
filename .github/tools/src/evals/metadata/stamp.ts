@@ -194,6 +194,10 @@ export async function stamp(
       return refuse(
         "results lack required assertion evidence; cannot stamp passing",
       );
+    if (run.Current.some((lane) => lane.UnconfirmedDelivery))
+      return refuse(
+        "results lack confirmed delivery receipts; cannot stamp passing",
+      );
   }
   let date: string;
   try {

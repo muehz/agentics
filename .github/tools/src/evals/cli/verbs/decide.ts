@@ -342,6 +342,8 @@ function decideIncompleteReason(run: EvalRun): string {
       return `${side} lanes: confirmed invalid assertions`;
     if (lanes.some((lane) => lane.AssertionGaps?.length))
       return `${side} lanes: missing assertion evidence`;
+    if (lanes.some((lane) => lane.UnconfirmedDelivery))
+      return `${side} lanes: unconfirmed delivery receipts`;
   }
   const parts: string[] = [];
   for (const c of run.Comparisons) {

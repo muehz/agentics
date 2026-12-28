@@ -308,7 +308,8 @@ describe("stamp records a complete run", () => {
 describe("stamp checks verified current grades alongside the rubric", () => {
   function assessedRun(
     digest: string,
-    evidence: "confirmed" | "gap" | "advisory" | "historical" | "clean",
+    evidence:
+      "confirmed" | "gap" | "unconfirmed" | "advisory" | "historical" | "clean",
   ) {
     const run = evalRun({ digest });
     const scenarios = run.Record.scenarios!;
@@ -363,6 +364,7 @@ describe("stamp checks verified current grades alongside the rubric", () => {
       );
       if (evidence === "gap") proof.delete("A");
       const review = assessValidity(card, proof);
+      if (evidence === "unconfirmed") review.unconfirmedDelivery = true;
       if (evidence === "advisory")
         assert.equal(review.feedback[0]?.status, "rejected");
       return aggregateLane(name, cards, AssetKind.Skill, {
@@ -414,6 +416,24 @@ describe("stamp checks verified current grades alongside the rubric", () => {
       await assertRefusal(repo, stampDeps, refusal);
       assert.equal(calls.length, 0);
     });
+
+  test("negative: staging-verified non-Claude lane with UnconfirmedDelivery blocks a passing stamp and preserves skills.yaml bytes", async () => {
+    const repo = checkout({ comments: true, lineEnding: "crlf" });
+    const before = readFileSync(repo.record);
+    const run = assessedRun(repo.digest, "unconfirmed");
+    const calls: PublishCall[] = [];
+    const stampDeps = deps(run, { publish: diskPublisher(calls) });
+    assert.equal(run.Current[1]!.UnconfirmedDelivery, true);
+    assert.equal(run.Classification.Status, "passing");
+    assert.equal(run.Current[1]!.Verdict, "passing");
+    await assertRefusal(
+      repo,
+      stampDeps,
+      "results lack confirmed delivery receipts; cannot stamp passing",
+    );
+    assert.equal(calls.length, 0);
+    assert.deepEqual(readFileSync(repo.record), before);
+  });
 
   for (const evidence of [
     "advisory",

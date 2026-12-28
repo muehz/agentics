@@ -23,6 +23,8 @@ export type AssertionEvidence =
 export interface CardValidity {
   /** Missing proof without an assertion ID. Other cases can still have grades. */
   gap?: string;
+  /** True for non-Claude lanes verified by staging and digests without a confirmed delivery receipt. */
+  unconfirmedDelivery?: true;
   assertions: {
     id: string;
     disposition: "pass" | "fail" | "invalid" | "gap";
