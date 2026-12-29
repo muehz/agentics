@@ -19,6 +19,7 @@ import {
   failureProducers,
   parseFailureRecord,
 } from "./failure-record.ts";
+import { readEvidenceText } from "./files.ts";
 import { addPublishedTag, git, GithubClient, writeOutputs } from "./github.ts";
 import {
   BUILD_RECORD,
@@ -445,16 +446,12 @@ export async function verifyRecovery(
     throw new Error("expected private download directory");
   const files = readdirSync(path);
   const file = join(path, "failure.json");
-  const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (
-    files.length !== 1 ||
-    files[0] !== "failure.json" ||
-    !stat?.isFile() ||
-    stat.nlink !== 1 ||
-    stat.size > 2048
-  )
-    throw new Error("expected one regular failure.json report");
-  const record = parseFailureRecord(readFileSync(file, "utf8"));
+  const invalid = "expected one regular failure.json report";
+  if (files.length !== 1 || files[0] !== "failure.json")
+    throw new Error(invalid);
+  const text = readEvidenceText(file, invalid, 2048);
+  if (text === undefined) throw new Error(invalid);
+  const record = parseFailureRecord(text);
   const current = await binding(client, target);
   if (
     readFileSync(join(dir, "identity.json"), "utf8") !== JSON.stringify(current)

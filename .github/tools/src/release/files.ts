@@ -1,4 +1,13 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 
 // Release production code may import only node: modules and relative files, so it keeps its own copy of the file
 // error sentences conformance uses rather than importing them.
@@ -96,6 +105,53 @@ export function readFile(path: string): Buffer {
     return readFileSync(path);
   } catch (error) {
     throw fileErrorOf(error, path);
+  }
+}
+
+/**
+ * Read a regular evidence file through the descriptor we inspected. A missing
+ * file returns undefined. Private reports also require one link and a byte limit.
+ */
+export function readEvidenceText(
+  path: string,
+  invalid: string,
+  maxReportBytes?: number,
+): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(
+      path,
+      constants.O_RDONLY |
+        (constants.O_NOFOLLOW ?? 0) |
+        (constants.O_NONBLOCK ?? 0),
+    );
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" && !lstatSync(path, { throwIfNoEntry: false }))
+      return undefined;
+    if (code === "ELOOP" || code === "EISDIR")
+      throw new Error(invalid, { cause: error });
+    throw error;
+  }
+  try {
+    // Windows lacks O_NOFOLLOW. Require the name to match the opened file.
+    const opened = fstatSync(fd, { bigint: true });
+    const named = lstatSync(path, { bigint: true });
+    if (
+      !opened.isFile() ||
+      !named.isFile() ||
+      opened.dev !== named.dev ||
+      opened.ino !== named.ino ||
+      (maxReportBytes !== undefined &&
+        (opened.nlink !== 1n || opened.size > maxReportBytes))
+    )
+      throw new Error(invalid);
+    const bytes = readFileSync(fd);
+    if (maxReportBytes !== undefined && bytes.length > maxReportBytes)
+      throw new Error(invalid);
+    return bytes.toString("utf8");
+  } finally {
+    closeSync(fd);
   }
 }
 

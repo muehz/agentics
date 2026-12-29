@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { HOOK_BINARIES, parseChecksumLine } from "../../../release/assets.ts";
+import { readEvidenceText } from "../../../release/files.ts";
 import {
   type AuditResult,
   errorMessage,
@@ -220,9 +221,10 @@ function recordMismatch(
     throw new Error("expected distinct lowercase SHA-256 digests");
 
   const file = path.join(repoRoot, "hooks/BUILD-SHA256SUMS");
-  if (!lstatSync(file).isFile())
-    throw new Error("expected a regular hooks/BUILD-SHA256SUMS");
-  const lines = readFileSync(file, "utf8").split("\n");
+  const invalid = "expected a regular hooks/BUILD-SHA256SUMS";
+  const text = readEvidenceText(file, invalid);
+  if (text === undefined) throw new Error(invalid);
+  const lines = text.split("\n");
   const end = lines.pop();
   const entries = lines.map(parseChecksumLine);
   if (

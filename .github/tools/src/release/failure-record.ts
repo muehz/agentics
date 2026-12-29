@@ -1,6 +1,6 @@
 // The reviewed workspace owns both this recorder and the step-to-kind
 // mapping. The only input from a comparison is a private four-field file.
-import { lstatSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import {
   expectedAssetNames,
@@ -8,6 +8,7 @@ import {
   HOOK_BINARIES,
   verifyLocalAssets,
 } from "./assets.ts";
+import { readEvidenceText } from "./files.ts";
 import { addPublishedTag, writeOutputs } from "./github.ts";
 
 /** Release job and step IDs, with the exact step names exposed by the jobs API. */
@@ -218,11 +219,9 @@ function main() {
     !lstatSync(dir).isDirectory()
   )
     throw new Error("invalid release mismatch path");
-  const file = lstatSync(path, { throwIfNoEntry: false });
-  if (!file) return;
-  if (!file.isFile() || file.nlink !== 1 || file.size > 1024)
-    throw new Error("invalid release mismatch file");
-  const proof = mismatch(readFields(readFileSync(path, "utf8")), context);
+  const text = readEvidenceText(path, "invalid release mismatch file", 1024);
+  if (text === undefined) return;
+  const proof = mismatch(readFields(text), context);
   const report = join(dir, "failure.json");
   writeFileSync(report, JSON.stringify({ ...context, ...proof }) + "\n", {
     flag: "wx",
