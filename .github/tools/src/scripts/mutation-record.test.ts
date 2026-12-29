@@ -15,10 +15,12 @@ import {
   parseWeeklyRecord,
 } from "./mutation-record.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
+import { parseStrykerShard } from "./mutation-shards.ts";
 import {
   goTarget,
   gremlinsResult,
   strykerReport,
+  strykerTarget,
 } from "./testing/mutation-reports.ts";
 
 const env = {
@@ -78,11 +80,11 @@ function run(dir: string, file: string, overrides: NodeJS.ProcessEnv = {}) {
 
 test("weekly reporting retains repeated raw identities and display lines even for incomplete results", (t) => {
   const { dir, file } = temp(t);
-  const sourceFile = ".github/tools/src/scripts/example.ts";
+  const sourceFile = strykerTarget("tools-rest-1");
   report(
     dir,
-    "tools-rest",
-    strykerReport("tools-rest", {
+    "tools-rest-1",
+    strykerReport("tools-rest-1", {
       [sourceFile]: {
         source: "  x++  \nfoo\nx++",
         mutants: [1, 1, 3].map((line, i) => ({
@@ -145,19 +147,13 @@ test("weekly CLI requires scheduled run metadata and reports failed current writ
 
 function matrix(t: TestContext, line = 3) {
   const fixture = temp(t);
-  const files: Record<string, string> = {
-    conformance: "conformance/a",
-    commands: "release/commands/a",
-    "release-rest": "release/b",
-    "tools-rest": "scripts/c",
-  };
   for (const { tool, id, target } of weeklyTargets) {
     if (tool === "stryker") {
       report(
         fixture.dir,
         id,
         strykerReport(target, {
-          [".github/tools/src/" + files[id] + ".ts"]: {
+          [strykerTarget(target, ".github/tools/src/release/commands/a.ts")]: {
             source: "x",
             mutants: [],
           },
@@ -266,9 +262,16 @@ test("weekly Go lines resolve against the tested commit and retain verified rece
 });
 
 // The literal pins the default roster's record bytes. Any change to its serialized evidence, including a new field, a
-// reordered key or a changed target, breaks comparison with published records. A flow shard's fixture names a real file
-// of its shard, so its report digest follows the flow package's files and is replaced on both sides.
-const flowDigest = "f".repeat(64);
+// reordered key or a changed target, breaks comparison with published records. A sharded target's fixture names real
+// files of its shard, so its report digest follows the shard's files and is replaced on both sides.
+const shardDigest = "f".repeat(64);
+function isShardedTarget(target: string): boolean {
+  return (
+    target.startsWith("flow-") ||
+    target.startsWith("shellwords-") ||
+    parseStrykerShard(target) !== undefined
+  );
+}
 const pinnedDefaultRecord = {
   format: 1,
   run: "417",
@@ -284,11 +287,13 @@ const pinnedDefaultRecord = {
     stryker: "10.2.0",
   },
   targets: [
-    {
-      tool: "gremlins",
-      target: "./internal/shellwords",
-      id: "shellwords",
-    },
+    ...[
+      "shellwords-1",
+      "shellwords-2",
+      "shellwords-3",
+      "shellwords-4",
+      "shellwords-5",
+    ].map((target) => ({ tool: "gremlins", target, id: target })),
     {
       tool: "gremlins",
       target: "./internal/commandguard",
@@ -304,21 +309,11 @@ const pinnedDefaultRecord = {
       target: "./cmd/hook",
       id: "hook",
     },
-    {
+    ...["flow-1", "flow-2", "flow-3"].map((target) => ({
       tool: "gremlins",
-      target: "flow-1",
-      id: "flow-1",
-    },
-    {
-      tool: "gremlins",
-      target: "flow-2",
-      id: "flow-2",
-    },
-    {
-      tool: "gremlins",
-      target: "flow-3",
-      id: "flow-3",
-    },
+      target,
+      id: target,
+    })),
     {
       tool: "gremlins",
       target: "./internal/conformance",
@@ -329,26 +324,22 @@ const pinnedDefaultRecord = {
       target: "rest",
       id: "rest",
     },
-    {
-      tool: "stryker",
-      target: ".github/tools/src/conformance",
-      id: "conformance",
-    },
+    ...["conformance-1", "conformance-2", "conformance-3", "conformance-4"].map(
+      (target) => ({ tool: "stryker", target, id: target }),
+    ),
     {
       tool: "stryker",
       target: ".github/tools/src/release/commands",
       id: "commands",
     },
-    {
+    ...["release-rest-1", "release-rest-2"].map((target) => ({
       tool: "stryker",
-      target: "release-rest",
-      id: "release-rest",
-    },
-    {
-      tool: "stryker",
-      target: "tools-rest",
-      id: "tools-rest",
-    },
+      target,
+      id: target,
+    })),
+    ...["tools-rest-1", "tools-rest-2", "tools-rest-3", "tools-rest-4"].map(
+      (target) => ({ tool: "stryker", target, id: target }),
+    ),
   ],
   settings: {
     gremlins: [
@@ -425,7 +416,7 @@ const pinnedDefaultRecord = {
   ],
   issues: [],
   counts: {
-    killed: 8,
+    killed: 12,
     survived: 2,
     uncovered: 0,
     timedOut: 0,
@@ -433,15 +424,20 @@ const pinnedDefaultRecord = {
     nonviable: 1,
   },
   receipts: [
-    {
+    ...[
+      "shellwords-1",
+      "shellwords-2",
+      "shellwords-3",
+      "shellwords-4",
+      "shellwords-5",
+    ].map((target) => ({
       run: "417",
       attempt: "2",
       tool: "gremlins",
-      target: "./internal/shellwords",
+      target,
       success: true,
-      sha256:
-        "21ec505f26fe03749496f8f2f69c7a9c1c85f0e772a75bb0afe25b122b779d5a",
-    },
+      sha256: shardDigest,
+    })),
     {
       run: "417",
       attempt: "2",
@@ -475,7 +471,7 @@ const pinnedDefaultRecord = {
       tool: "gremlins",
       target,
       success: true,
-      sha256: flowDigest,
+      sha256: shardDigest,
     })),
     {
       run: "417",
@@ -495,15 +491,16 @@ const pinnedDefaultRecord = {
       sha256:
         "780cf893bedcc2dfb4cd93ca5b0ea596abd21a827d2be3d1c8c8587966aaa5c1",
     },
-    {
-      run: "417",
-      attempt: "2",
-      tool: "stryker",
-      target: ".github/tools/src/conformance",
-      success: true,
-      sha256:
-        "ba919eed42f75d0745f54d626857c22877ed5325e21c105d5efe3049685a7f8b",
-    },
+    ...["conformance-1", "conformance-2", "conformance-3", "conformance-4"].map(
+      (target) => ({
+        run: "417",
+        attempt: "2",
+        tool: "stryker",
+        target,
+        success: true,
+        sha256: shardDigest,
+      }),
+    ),
     {
       run: "417",
       attempt: "2",
@@ -513,24 +510,24 @@ const pinnedDefaultRecord = {
       sha256:
         "3d1fa2160b1abb9b3da40caf1a8c8b4d76ea9eb20f0e3c48176b4e9c75252432",
     },
-    {
+    ...["release-rest-1", "release-rest-2"].map((target) => ({
       run: "417",
       attempt: "2",
       tool: "stryker",
-      target: "release-rest",
+      target,
       success: true,
-      sha256:
-        "fbd0fe2bb28083a6253240e5b5a143cdef44db7f7686f945a3258df7a3fa68d8",
-    },
-    {
-      run: "417",
-      attempt: "2",
-      tool: "stryker",
-      target: "tools-rest",
-      success: true,
-      sha256:
-        "c07e99b4bbae67a1a889cd45a29df2c77b9f5c59df856eccb8b3bffb2669d91c",
-    },
+      sha256: shardDigest,
+    })),
+    ...["tools-rest-1", "tools-rest-2", "tools-rest-3", "tools-rest-4"].map(
+      (target) => ({
+        run: "417",
+        attempt: "2",
+        tool: "stryker",
+        target,
+        success: true,
+        sha256: shardDigest,
+      }),
+    ),
   ],
   survivors: [
     {
@@ -549,7 +546,7 @@ test("the default roster writes the pinned record bytes", (t) => {
   const { dir, file } = matrix(t);
   const record = createWeeklyRecord(dir, env, goList, git);
   for (const receipt of record.receipts)
-    if (receipt.target.startsWith("flow-")) receipt.sha256 = flowDigest;
+    if (isShardedTarget(receipt.target)) receipt.sha256 = shardDigest;
   writeWeeklyRecord(file, record);
   assert.equal(
     fs.readFileSync(file, "utf8"),
@@ -757,8 +754,8 @@ test("stored survivor counts must agree with distinct raw identities and positiv
 });
 
 function producer() {
-  return strykerReport("tools-rest", {
-    ".github/tools/src/scripts/c.ts": {
+  return strykerReport("tools-rest-1", {
+    [strykerTarget("tools-rest-1")]: {
       source: "x++",
       mutants: [
         {
@@ -781,7 +778,7 @@ test("weekly records require each Stryker producer's pinned framework and TypeSc
     { ...raw.framework, dependencies: { typescript: "6.0.0" } },
     undefined,
   ]) {
-    report(dir, "tools-rest", { ...raw, framework });
+    report(dir, "tools-rest-1", { ...raw, framework });
     const current = createWeeklyRecord(dir, env, goList, git);
     assert.equal(
       current.complete,
@@ -790,7 +787,7 @@ test("weekly records require each Stryker producer's pinned framework and TypeSc
     );
     assert.match(
       current.issues.join("\n"),
-      /stryker tools-rest: invalid framework/,
+      /stryker tools-rest-1: invalid framework/,
     );
     assert.equal(current.counts.survived, 3);
     assert.equal(current.survivors.at(-1)?.source, "x++");
@@ -829,24 +826,27 @@ test("weekly records reject changed or missing Stryker measurement settings with
     { checkers: ["typescript"] },
     { testRunnerNodeArgs: ["--test-only"] },
   ]) {
-    report(dir, "tools-rest", { ...raw, config: { ...raw.config, ...damage } });
+    report(dir, "tools-rest-1", {
+      ...raw,
+      config: { ...raw.config, ...damage },
+    });
     const current = createWeeklyRecord(dir, env, goList, git);
     assert.equal(current.complete, false, JSON.stringify(damage));
     assert.match(
       current.issues.join("\n"),
-      /stryker tools-rest: invalid measurement settings/,
+      /stryker tools-rest-1: invalid measurement settings/,
     );
     assert.equal(current.counts.survived, 3);
   }
-  report(dir, "tools-rest", { ...raw, config: undefined });
+  report(dir, "tools-rest-1", { ...raw, config: undefined });
   const missing = createWeeklyRecord(dir, env, goList, git);
   assert.equal(missing.complete, false);
   assert.match(
     missing.issues.join("\n"),
-    /stryker tools-rest: invalid measurement settings/,
+    /stryker tools-rest-1: invalid measurement settings/,
   );
   assert.equal(missing.counts.survived, 3);
-  report(dir, "tools-rest", {
+  report(dir, "tools-rest-1", {
     ...raw,
     config: { ...raw.config, incremental: false, force: false },
   });
@@ -870,7 +870,7 @@ test("weekly TAP evidence requires permitted tests and the configured runner whi
     { forceBail: false },
     { nodeArgs: [] },
   ]) {
-    report(dir, "tools-rest", {
+    report(dir, "tools-rest-1", {
       ...raw,
       config: { ...raw.config, tap: { ...raw.config.tap, ...damage } },
     });
@@ -878,11 +878,11 @@ test("weekly TAP evidence requires permitted tests and the configured runner whi
     assert.equal(current.complete, false, JSON.stringify(damage));
     assert.match(
       current.issues.join("\n"),
-      /stryker tools-rest: invalid measurement settings/,
+      /stryker tools-rest-1: invalid measurement settings/,
     );
   }
   const testFiles = [".github/tools/src/scripts/another.test.ts"];
-  report(dir, "tools-rest", {
+  report(dir, "tools-rest-1", {
     ...raw,
     config: { ...raw.config, tap: { ...raw.config.tap, testFiles } },
   });

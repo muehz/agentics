@@ -9,9 +9,13 @@ import {
   isGremlinsSource,
   isProductionSource,
   SOURCE_ROOTS,
-  MUTATION_CONFIG_FILES,
   strykerSourceGlobs,
 } from "./mutation-source.ts";
+import {
+  parseStrykerShard,
+  strykerShardArea,
+  strykerShardFiles,
+} from "./mutation-shards.ts";
 import {
   targetPackages,
   MODULE_PREFIX,
@@ -74,13 +78,15 @@ const outcomes: Record<Tool, ReadonlyMap<string, keyof WeeklyCounts>> = {
   ]),
 };
 
-const conformance = SOURCE_ROOTS[0] + "/conformance";
-const release = SOURCE_ROOTS[0] + "/release";
-const commands = release + "/commands";
+const commands = SOURCE_ROOTS[0] + "/release/commands";
 
 /** Full schedule, independent of the downloaded artifact names and contents. */
 export const weeklyTargets: readonly Target[] = [
-  { tool: "gremlins", target: "./internal/shellwords", id: "shellwords" },
+  { tool: "gremlins", target: "shellwords-1", id: "shellwords-1" },
+  { tool: "gremlins", target: "shellwords-2", id: "shellwords-2" },
+  { tool: "gremlins", target: "shellwords-3", id: "shellwords-3" },
+  { tool: "gremlins", target: "shellwords-4", id: "shellwords-4" },
+  { tool: "gremlins", target: "shellwords-5", id: "shellwords-5" },
   { tool: "gremlins", target: "./internal/commandguard", id: "commandguard" },
   { tool: "gremlins", target: "./internal/secretsguard", id: "secretsguard" },
   { tool: "gremlins", target: "./cmd/hook", id: "hook" },
@@ -93,10 +99,17 @@ export const weeklyTargets: readonly Target[] = [
     id: "go-conformance",
   },
   { tool: "gremlins", target: "rest", id: "rest" },
-  { tool: "stryker", target: conformance, id: "conformance" },
+  { tool: "stryker", target: "conformance-1", id: "conformance-1" },
+  { tool: "stryker", target: "conformance-2", id: "conformance-2" },
+  { tool: "stryker", target: "conformance-3", id: "conformance-3" },
+  { tool: "stryker", target: "conformance-4", id: "conformance-4" },
   { tool: "stryker", target: commands, id: "commands" },
-  { tool: "stryker", target: "release-rest", id: "release-rest" },
-  { tool: "stryker", target: "tools-rest", id: "tools-rest" },
+  { tool: "stryker", target: "release-rest-1", id: "release-rest-1" },
+  { tool: "stryker", target: "release-rest-2", id: "release-rest-2" },
+  { tool: "stryker", target: "tools-rest-1", id: "tools-rest-1" },
+  { tool: "stryker", target: "tools-rest-2", id: "tools-rest-2" },
+  { tool: "stryker", target: "tools-rest-3", id: "tools-rest-3" },
+  { tool: "stryker", target: "tools-rest-4", id: "tools-rest-4" },
 ];
 
 /**
@@ -459,21 +472,12 @@ function canonical(file: string) {
 
 function area(file: string) {
   if (!isProductionSource(file, "stryker") || !canonical(file)) return;
-  if (file.startsWith(conformance + "/")) return conformance;
   if (file.startsWith(commands + "/")) return commands;
-  return file.startsWith(release + "/") ? "release-rest" : "tools-rest";
+  return strykerShardArea(file);
 }
 
 function selection(target: string) {
-  if (target === "tools-rest")
-    return [
-      ...strykerSourceGlobs(SOURCE_ROOTS[0]),
-      "!" + conformance + "/**",
-      "!" + release + "/**",
-      ...MUTATION_CONFIG_FILES.map((file) => "!" + file),
-    ];
-  if (target === "release-rest")
-    return [...strykerSourceGlobs(release), "!" + commands + "/**"];
+  if (parseStrykerShard(target)) return strykerShardFiles(target);
   return strykerSourceGlobs(target);
 }
 
