@@ -441,4 +441,132 @@ if (selected !== undefined) {
     repo.write(".gitignore", "");
     await reject(/ignored/);
   });
+
+  test("audit ignores local Git replacements on frozen and history commits", async (t) => {
+    const runGit = (root: string, args: string[]) => {
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      );
+      const res = spawnSync(
+        "git",
+        ["-C", root, "-c", "commit.gpgsign=false", ...args],
+        {
+          env: {
+            ...env,
+            GIT_AUTHOR_NAME: "Fixture",
+            GIT_AUTHOR_EMAIL: "fixture@example.com",
+            GIT_COMMITTER_NAME: "Fixture",
+            GIT_COMMITTER_EMAIL: "fixture@example.com",
+            GIT_AUTHOR_DATE: "2026-01-03T00:00:00Z",
+            GIT_COMMITTER_DATE: "2026-01-03T00:00:00Z",
+            GIT_CONFIG_NOSYSTEM: "1",
+          },
+          windowsHide: true,
+          encoding: "utf8",
+        },
+      );
+      assert.equal(
+        res.status,
+        0,
+        `git ${args.join(" ")} failed: ${res.stderr}`,
+      );
+      return res.stdout.trim();
+    };
+
+    await t.test(
+      "rejects a replaced frozen commit that alters an unselected assertion",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        repo.initGit();
+        repo.write(".gitignore", "/.github/evals/runs/\n");
+        const frozen = pair(true);
+        const current = pair(false);
+        repo.write(bank, frozen.key);
+        repo.write(input, frozen.subject);
+        repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+        const base = resolveCommit(repo.root, "HEAD");
+
+        // Build a replacement commit for `base` whose tree preserves the privately
+        // selected cases while altering an unselected canonical assertion.
+        const forgedKey = frozen.key.replace(
+          "- **happy:** Advice only.",
+          "- **happy:** Forged advice.",
+        );
+        repo.write(bank, forgedKey);
+        repo.commitAll("Forged frozen pair", "2026-01-02T00:00:00Z");
+        const forgedBase = resolveCommit(repo.root, "HEAD");
+        runGit(repo.root, ["reset", "--hard", base]);
+        runGit(repo.root, ["replace", base, forgedBase]);
+
+        // Plain Git honors the local replacement ref.
+        assert.match(
+          runGit(repo.root, ["show", `${base}:${bank}`]),
+          /Forged advice\./,
+        );
+
+        repo.write(
+          bank,
+          current.key.replace(
+            "- **happy:** Advice only.",
+            "- **happy:** Forged advice.",
+          ),
+        );
+        repo.write(input, current.subject);
+        repo.write(workspace, moved);
+        repo.write(proofPath, JSON.stringify(manifest));
+
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(result.err, /changed assertion happy/);
+      },
+    );
+
+    await t.test(
+      "rejects a replaced history commit that hides an unpaired edit",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        repo.initGit();
+        repo.write(".gitignore", "/.github/evals/runs/\n");
+        const frozen = pair(true);
+        const current = pair(false);
+        repo.write(bank, frozen.key);
+        repo.write(input, frozen.subject);
+        repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+        const base = resolveCommit(repo.root, "HEAD");
+
+        // Commit an unpaired v2 edit (bank changes without subject input).
+        repo.write(bank, frozen.key.replace("version 1", "version 2"));
+        repo.commitAll("Unpaired bump", "2026-01-02T00:00:00Z");
+
+        // Commit a paired v3 conversion on top of the unpaired edit.
+        repo.write(bank, current.key.replace("version 2", "version 3"));
+        repo.write(input, current.subject);
+        repo.write(workspace, moved);
+        repo.commitAll("Move both action cases", "2026-01-03T00:00:00Z");
+        const head = resolveCommit(repo.root, "HEAD");
+        const headTree = runGit(repo.root, ["rev-parse", `${head}^{tree}`]);
+
+        // Replace HEAD with a commit whose parent is `base`, hiding the unpaired commit.
+        const graftedHead = runGit(repo.root, [
+          "commit-tree",
+          headTree,
+          "-p",
+          base,
+          "-m",
+          "Grafted conversion",
+        ]);
+        runGit(repo.root, ["replace", head, graftedHead]);
+        assert.equal(runGit(repo.root, ["rev-parse", `${head}^`]), base);
+
+        repo.write(proofPath, JSON.stringify(manifest));
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(result.err, /unpaired/);
+      },
+    );
+  });
 }

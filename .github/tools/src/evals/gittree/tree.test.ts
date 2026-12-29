@@ -420,3 +420,58 @@ test("validPath accepts valid astral surrogate pairs and rejects lone surrogates
     );
   }
 });
+
+test("ignores local Git replacement objects across load, revisionTree, and mergeBase", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    const gitEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      ),
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.com",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.com",
+      GIT_AUTHOR_DATE: "2026-01-02T00:00:00Z",
+      GIT_COMMITTER_DATE: "2026-01-02T00:00:00Z",
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    const git = (args: string[]) =>
+      execFileSync(
+        "git",
+        ["-C", s.root, "-c", "commit.gpgsign=false", ...args],
+        {
+          env: gitEnv,
+          encoding: "utf8",
+        },
+      ).trim();
+    s.write("file.txt", "original");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = resolve(s.root, "HEAD");
+    s.write("file.txt", "replaced");
+    s.commitAll("later", "2026-01-02T00:00:00Z");
+    const later = resolve(s.root, "HEAD");
+    const laterTree = git(["rev-parse", `${later}^{tree}`]);
+    const orphan = git(["commit-tree", laterTree, "-m", "orphan replacement"]);
+    git(["replace", base, orphan]);
+
+    // Plain Git honors the local replacement.
+    assert.equal(git(["show", `${base}:file.txt`]), "replaced");
+
+    // gittree reads the real underlying commit and ancestry.
+    assert.equal(
+      load(s.root, base, "file.txt").readFile("file.txt").toString(),
+      "original",
+    );
+    assert.equal(
+      revisionTree(s.root, base).readFile("file.txt").toString(),
+      "original",
+    );
+    assert.equal(mergeBase(s.root, base, later), base);
+  } finally {
+    s.dispose();
+  }
+});
