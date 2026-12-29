@@ -8,6 +8,7 @@ import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { digest } from "../evidence/validate.ts";
 import {
+  assertNoGrafts,
   gitEnvironment,
   load,
   mergeBase,
@@ -226,6 +227,8 @@ function checkHistory(
     [
       "-C",
       root,
+      "-c",
+      "core.commitGraph=false",
       "log",
       "--full-history",
       "--no-patch",
@@ -386,6 +389,7 @@ export async function auditCaseProof(
     const selected = selection(manifest, skill);
     const bankPath = ".github/evals/skills/" + skill + ".md";
     const inputPath = subjectInputPath(bankPath);
+    assertNoGrafts(root);
     const base = resolveCommit(root, revision);
     const frozen = committedPair(root, base, bankPath);
     const original = new Set<string>();

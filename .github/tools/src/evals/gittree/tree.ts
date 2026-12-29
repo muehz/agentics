@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { posix } from "node:path";
+import { lstatSync } from "node:fs";
+import { posix, resolve as resolvePath } from "node:path";
 import { FilesystemError } from "../platform/fs-error.ts";
 import { childEnvironment } from "../platform/child-environment.ts";
+import { nodeFsPath } from "../platform/fs-path.ts";
 import { quoteDiagnostic, sortBytes, toUpper } from "../encoding/text.ts";
 import type { Tree, TreeInfo } from "../repo/tree.ts";
 
@@ -24,29 +26,39 @@ class GitError extends Error {
   }
 }
 
-/** Returns a child environment with Git replacement objects disabled. */
+const strippedGitVars = new Set(["GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE"]);
+
+/** Returns a child environment with Git replacement objects and graft overrides disabled. */
 export function gitEnvironment(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: string = process.platform,
 ): NodeJS.ProcessEnv {
   const result = childEnvironment(env, platform);
-  if (platform === "win32") {
-    for (const key of Object.keys(result)) {
-      if (toUpper(key) === "GIT_NO_REPLACE_OBJECTS") delete result[key];
-    }
+  for (const key of Object.keys(result)) {
+    const normalized = platform === "win32" ? toUpper(key) : key;
+    if (strippedGitVars.has(normalized)) delete result[key];
   }
   result["GIT_NO_REPLACE_OBJECTS"] = "1";
   return result;
 }
 
-function git(root: string, args: string[], input?: Buffer): Buffer {
-  const result = spawnSync("git", ["-C", root, ...args], {
-    env: gitEnvironment(process.env),
-    input,
-    maxBuffer: 256 * 1024 * 1024,
-    windowsHide: true,
-    shell: false,
-  });
+function git(
+  root: string,
+  args: string[],
+  input?: Buffer,
+  extraFlags?: string[],
+): Buffer {
+  const result = spawnSync(
+    "git",
+    ["-C", root, ...(extraFlags ?? []), ...args],
+    {
+      env: gitEnvironment(process.env),
+      input,
+      maxBuffer: 256 * 1024 * 1024,
+      windowsHide: true,
+      shell: false,
+    },
+  );
   if (result.error || result.status !== 0)
     throw new GitError(
       args,
@@ -55,6 +67,28 @@ function git(root: string, args: string[], input?: Buffer): Buffer {
       result.error,
     );
   return result.stdout;
+}
+
+/** Rejects legacy `.git/info/grafts` files so local grafts cannot rewrite commit parents. */
+export function assertNoGrafts(root: string): void {
+  const commonGrafts = git(root, ["rev-parse", "--git-path", "info/grafts"])
+    .toString()
+    .trim();
+  const gitDir = git(root, ["rev-parse", "--git-dir"]).toString().trim();
+  const candidates = new Set([
+    resolvePath(root, commonGrafts),
+    resolvePath(root, gitDir, "info", "grafts"),
+  ]);
+  for (const candidate of candidates) {
+    try {
+      lstatSync(nodeFsPath(candidate));
+    } catch (cause) {
+      const code = (cause as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      throw cause;
+    }
+    throw new Error("local Git grafts are not allowed");
+  }
 }
 
 function quietFailure(error: unknown): boolean {
@@ -87,8 +121,14 @@ export function mergeBase(root: string, a: string, b: string): string {
     throw new Error(
       `merge-base needs resolved commit ids, got ${quoteDiagnostic(a)} and ${quoteDiagnostic(b)}`,
     );
+  assertNoGrafts(root);
   try {
-    return git(root, ["merge-base", a, b]).toString().trim();
+    return git(root, ["merge-base", a, b], undefined, [
+      "-c",
+      "core.commitGraph=false",
+    ])
+      .toString()
+      .trim();
   } catch (error) {
     if (quietFailure(error))
       throw new Error(

@@ -701,6 +701,8 @@ export function safeCaptureGitFlags(homeDir: string): string[] {
   const hooks = path.join(homeDir, "hooks").replaceAll("\\", "/");
   return [
     "-c",
+    "core.commitGraph=false",
+    "-c",
     "core.fsmonitor=false",
     "-c",
     "core.untrackedCache=false",
@@ -1025,7 +1027,8 @@ function addParentPrefixes(relPath: string, target: Set<string>): void {
  * (`openRoot`), strictly rejecting symlinks, irregular files, `.git` pointer
  * files, `.git/commondir`, and `.git/objects/info/*alternates`.
  *
- * `.git/config`, `.git/config.worktree`, `.git/hooks`, and `.git/info/attributes`
+ * `.git/config`, `.git/config.worktree`, `.git/hooks`, `.git/info/attributes`,
+ * `.git/info/grafts`, `.git/shallow`, and `.git/objects/info/commit-graph*`
  * are NEVER copied into `destRepoDir`; remotes are parsed in memory from
  * `.git/config` and an engine-owned minimal safe config is written directly into
  * `destRepoDir/.git/config` preserving the engine-initialized `core.fileMode`.
@@ -1160,7 +1163,11 @@ export async function snapshotRepoForCapture(
           full === ".git/config" ||
           full === ".git/config.worktree" ||
           full === ".git/hooks" ||
-          full === ".git/info/attributes"
+          full === ".git/info/attributes" ||
+          full === ".git/info/grafts" ||
+          full === ".git/shallow" ||
+          full === ".git/objects/info/commit-graph" ||
+          full === ".git/objects/info/commit-graphs"
         ) {
           continue;
         }
