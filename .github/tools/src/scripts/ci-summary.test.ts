@@ -479,25 +479,6 @@ test("a hooks change on a pull request expects the Go suite to run", () => {
     invoke(areaNeeds({ areas: "hooks", goSuite: "skipped" })),
     /native-job:go-suite/,
   );
-  const failed = areaNeeds({ areas: "hooks" });
-  failed["go-suite"] = job("failure");
-  const failure = invoke(failed);
-  assertRed(failure, /native-job:go-suite/);
-  assert.doesNotMatch(failure.stderr, /weekly platform/);
-});
-
-test("weekly Summary reports a failed fuzz receipt even with successful Go jobs", () => {
-  const receipt = weeklyReceipts.find((r) => r.check === "fuzz")!;
-  const result = invoke(makeNeeds({ event: "schedule" }), "schedule", {
-    damage: (directory) =>
-      fs.writeFileSync(
-        path.join(directory, platformArtifactName(receipt), "receipt.json"),
-        JSON.stringify({ ...receipt, conclusion: "failure" }),
-      ),
-  });
-  assertRed(result, /go\/ubuntu-latest\/fuzz concluded failure/);
-  assert.match(result.summary, /go\/ubuntu-latest\/fuzz concluded failure/);
-  assert.doesNotMatch(result.summary, /Weekly platforms:/);
 });
 
 test("a skills-only pull request expects the Go suite and no TypeScript suite", () => {

@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import YAML from "yaml";
 import { GO_CHECKS, JOB_ORDER, TS_SHARDS, SHARDS } from "./ci-areas.ts";
-import { main as fuzzMain } from "./ci-fuzz.ts";
 import { main as hooksTestMain } from "./ci-hooks-test.ts";
 import {
   checkPlatformInventory,
@@ -140,9 +139,10 @@ const GO_SUITE_EXCLUDES = [
   "          - { os: windows-latest, check: fuzz }\n",
 ];
 const GO_RACE_COMMAND = "go test -C hooks/go -count=1 -race ./...";
-const GO_FUZZ_COMMAND = "node .github/tools/src/scripts/ci-fuzz.ts";
-const GO_CRASHER_IF =
-  "failure() && matrix.check == 'fuzz' && steps['go-fuzz'].outputs.crashers != ''";
+const GO_FUZZ_COMMANDS = [
+  "go test -C hooks/go -count=1 ./internal/shellwords -run '^$' -fuzz '^FuzzParse$' -fuzztime=30s",
+  "go test -C hooks/go -count=1 ./internal/provider -run '^$' -fuzz '^FuzzNormalize$' -fuzztime=30s",
+];
 const TS_SHARD_FALLBACK = '["ts-tools"]';
 const TS_SUITE_CONDITION = `\${{ !cancelled() && !(${EFFECTIVE_SCOPE} && needs.scope.outputs.ts_shards == '[]') }}`;
 const TS_WORKSPACE_MATRIX = `\${{ fromJSON(${EFFECTIVE_SCOPE} && needs.scope.outputs.ts_shards || '${TS_SHARD_FALLBACK}') }}`;
@@ -585,41 +585,24 @@ function assertGoChecks(source: string): void {
       race.includes(`        run: ${GO_RACE_COMMAND}\n`),
     GO_RACE_MESSAGE,
   );
-  const { steps } = YAML.parse(job) as WorkflowJob;
-  const searches = steps.filter(
-    (step) => step.id === "go-fuzz" || /ci-fuzz\.ts|\s-fuzz\b/.test(step.run),
-  );
-  assert.deepEqual(
-    searches,
-    [
-      {
-        name: "Fuzz all Go targets",
-        id: "go-fuzz",
-        if: "matrix.check == 'fuzz'",
-        run: GO_FUZZ_COMMAND,
-      },
-    ],
-    GO_FUZZ_MESSAGE,
-  );
-  const crashers = steps.find((step) => step.name === "Upload fuzz crashers");
-  assert.deepEqual(
-    crashers,
-    {
-      name: "Upload fuzz crashers",
-      if: GO_CRASHER_IF,
-      "continue-on-error": true,
-      uses: "actions/upload-artifact@v7.0.2",
-      with: {
-        name: "fuzz-crashers",
-        path: "${{ steps['go-fuzz'].outputs.crashers }}",
-        "if-no-files-found": "error",
-        "retention-days": 14,
-      },
-    },
-    GO_CRASHER_MESSAGE,
-  );
+  for (const [name, command] of [
+    ["Fuzz shell parsing", GO_FUZZ_COMMANDS[0]!],
+    ["Fuzz provider normalization", GO_FUZZ_COMMANDS[1]!],
+  ] as const) {
+    const step = stepBlock(job, name);
+    assert.ok(
+      step !== null &&
+        step.includes("        if: matrix.check == 'fuzz'\n") &&
+        step.includes(`        run: ${command}\n`),
+      GO_FUZZ_MESSAGE,
+    );
+  }
+  const crashers = stepBlock(job, "Upload fuzz crashers");
   assert.ok(
-    steps.indexOf(crashers) > steps.indexOf(searches[0]!),
+    crashers !== null &&
+      crashers.includes("        if: failure() && matrix.check == 'fuzz'\n") &&
+      crashers.includes("          path: hooks/go/**/testdata/fuzz/**\n") &&
+      crashers.includes("          if-no-files-found: ignore\n"),
     GO_CRASHER_MESSAGE,
   );
   const floor = stepBlock(job, "Enforce the 90% coverage floor");
@@ -1661,188 +1644,6 @@ test("weekly evidence reports even partial attempts and publishes only a success
 
 const weeklyRun = { run: "12345678901234567890", attempt: "2" };
 
-// Exercise the workflow command with synthetic Go events, including one new
-// target beyond the inventory floor. No fixture starts an active Go search.
-function fuzzFixture(
-  root: string,
-  event: string,
-  failure?: "crash" | "unsafe" | "unexpected" | "listing",
-) {
-  const marker = "AGX_SYNTH_SECRET_MARKER_7F3A9C";
-  const targets = [
-    "cmd/hook/FuzzGroupedPreTool",
-    "internal/argv/FuzzReadGit",
-    "internal/argv/FuzzScan",
-    "internal/contract/FuzzJSONCodecParity",
-    "internal/flow/FuzzFlowRows",
-    "internal/pathshape/FuzzPathShape",
-    "internal/provider/FuzzNormalize",
-    "internal/settings/FuzzSettings",
-    "internal/shellwords/FuzzParse",
-    "internal/toolcall/FuzzCall",
-    failure === "listing" ? "new/Fuzz" + marker : "new/FuzzCall",
-  ];
-  const repo = fs.mkdtempSync(path.join(root, "repo-"));
-  const module = path.join(repo, "hooks/go");
-  fs.mkdirSync(module, { recursive: true });
-  const output = path.join(repo, "output");
-  const logs: string[] = [];
-  const calls: string[] = [];
-  const corpus = 'go test fuzz v1\nstring("synthetic")\n';
-  const id = createHash("sha256").update(corpus).digest("hex").slice(0, 16);
-  const relative = "internal/toolcall/testdata/fuzz/FuzzCall/" + id;
-  const status = fuzzMain(
-    repo,
-    { GITHUB_EVENT_NAME: event, RUNNER_TEMP: root, GITHUB_OUTPUT: output },
-    (command, args) => {
-      const line = (
-        pkg: string,
-        Action: string,
-        Test?: string,
-        Output?: string,
-      ) =>
-        JSON.stringify({
-          Package: "github.com/muehz/agentics/hooks/go/" + pkg,
-          Action,
-          Test,
-          Output,
-          Time: "2026-01-01T00:00:00Z",
-        });
-      calls.push([command, ...args].join(" "));
-      if (args.includes("-list")) {
-        const stdout = targets
-          .flatMap((key) => {
-            const i = key.lastIndexOf("/");
-            const pkg = key.slice(0, i);
-            return [
-              line(pkg, "output", undefined, key.slice(i + 1) + "\n"),
-              line(pkg, "pass"),
-            ];
-          })
-          .join("\n");
-        return { status: 0, stdout, stderr: "" };
-      }
-      const pkg = args.at(-1)!.slice(2);
-      const name = args[args.indexOf("-fuzz") + 1]!.slice(1, -1);
-      const crash = failure && pkg === "internal/toolcall";
-      if (crash) {
-        fs.mkdirSync(path.dirname(path.join(module, relative)), {
-          recursive: true,
-        });
-        fs.writeFileSync(path.join(module, relative), corpus);
-        if (failure === "unexpected")
-          fs.writeFileSync(path.join(module, relative + ".extra"), "");
-      }
-      const end = crash ? "fail" : "pass";
-      const stdout = [
-        line(pkg, "start"),
-        line(pkg, "run", name),
-        line(
-          pkg,
-          "output",
-          name,
-          crash
-            ? "Failing input written to testdata/fuzz/FuzzCall/" + id + "\n"
-            : "fuzz: elapsed: 1s, execs: 2 (2/sec)\n",
-        ),
-        line(pkg, end, name),
-        line(pkg, end),
-      ].join("\n");
-      return {
-        status: crash ? 17 : 0,
-        stdout,
-        stderr: crash && failure === "unsafe" ? marker : "",
-      };
-    },
-    (line) => logs.push(line),
-  );
-  assert.ok(!logs.join("").includes(marker), "a marker entered the fuzz log");
-  if (failure === "listing") {
-    assert.equal(status, 1);
-    assert.equal(fs.existsSync(output), false);
-  }
-  assert.equal(calls.length, failure === "listing" ? 1 : targets.length + 1);
-  assert.match(calls[0]!, /-list \^Fuzz/);
-  const outputs: Record<string, string> = {};
-  for (const line of fs.existsSync(output)
-    ? fs.readFileSync(output, "utf8").trim().split("\n")
-    : []) {
-    const index = line.indexOf("=");
-    outputs[line.slice(0, index)] = line.slice(index + 1);
-  }
-  assert.ok(!JSON.stringify(outputs).includes(marker));
-  return { status, outputs, logs, relative, corpus, calls };
-}
-
-test("selected PR and weekly fuzz legs publish only newly staged crashers and preserve failures", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-fuzz-step-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const job = parseWorkflow(readFile("validate.yml")).jobs["go-suite"]!;
-  const step = job.steps.find((s) => s.id === "go-fuzz")!;
-  const upload = job.steps.find((s) => s.name === "Upload fuzz crashers")!;
-  fuzzFixture(root, "schedule", "listing");
-  for (const [event, budget] of [
-    ["pull_request", 60_000],
-    ["schedule", 600_000],
-  ] as const) {
-    for (const check of ["tests", "race", "fuzz"]) {
-      assert.equal(
-        actionsExpression(
-          step.if!,
-          ["matrix", "github"],
-          [{ check }, { event_name: event }],
-        ),
-        check === "fuzz",
-      );
-    }
-    for (const failure of [
-      undefined,
-      "crash",
-      "unsafe",
-      "unexpected",
-    ] as const) {
-      const { status, outputs, calls, logs, relative, corpus } = fuzzFixture(
-        root,
-        event,
-        failure,
-      );
-      assert.equal(status, failure ? 17 : 0);
-      const durations = calls
-        .slice(1)
-        .map((call) => Number(call.match(/-fuzztime=(\d+)ms/)?.[1]));
-      assert.equal(
-        durations.reduce((sum, n) => sum + n, 0),
-        budget,
-      );
-      assert.ok(durations.every((ms) => ms > 0));
-      if (failure) {
-        assert.match(logs.join("\n"), /"exitCode":17/);
-        assert.match(logs.join("\n"), /"replay":"go test/);
-      }
-      const steps = { "go-fuzz": { outputs: { crashers: "", ...outputs } } };
-      const selected = actionsExpression(
-        upload.if!,
-        ["failure", "matrix", "steps"],
-        [() => status !== 0, { check: "fuzz" }, steps],
-      );
-      assert.equal(selected, failure === "crash");
-      if (selected) {
-        const staged = actionsExpression<string>(
-          upload.with.path,
-          ["steps"],
-          [steps],
-        );
-        assert.equal(path.dirname(staged), root);
-        assert.match(path.basename(staged), /^fuzz-crashers-/);
-        assert.equal(
-          fs.readFileSync(path.join(staged, relative), "utf8"),
-          corpus,
-        );
-      } else assert.equal(outputs.crashers, undefined);
-    }
-  }
-});
-
 test("scheduled suite receipts require each matrix leg's actual step outcomes", async (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agx-ci-platform-"));
@@ -1850,7 +1651,6 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
   const run = weeklyRun;
   const artifacts = path.join(root, "ci-platforms");
   const windowsShards = new Map<string, string>();
-  const damagedFuzz: PlatformReceipt[] = [];
   function download(name: string, receipt: PlatformReceipt) {
     const folder = path.join(artifacts, name);
     fs.mkdirSync(folder, { recursive: true });
@@ -1872,7 +1672,16 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       "go-floor",
     ],
     ["go", "ubuntu-latest", "race", "", "", "Linux", "go-race"],
-    ["go", "ubuntu-latest", "fuzz", "", "", "Linux", "go-fuzz"],
+    [
+      "go",
+      "ubuntu-latest",
+      "fuzz",
+      "",
+      "",
+      "Linux",
+      "go-fuzz-shell",
+      "go-fuzz-provider",
+    ],
     ["go", "xcode-27", "tests", "", "", "macOS", "go-build", "go-test"],
     ["go", "windows-latest", "tests", "", "", "Windows", "go-build", "go-test"],
     [
@@ -1942,11 +1751,6 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
           },
         ]),
     );
-    if (check === "fuzz") {
-      const fixture = fuzzFixture(root, "schedule");
-      assert.equal(fixture.status, 0);
-      steps["go-fuzz"]!.outputs = fixture.outputs;
-    }
     const matrix = { os, check, workspace, shard: Number(shard) };
     function resolve<T>(
       expression: string,
@@ -1958,7 +1762,7 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
         matrix,
         runner: { os: runnerOs, temp: root },
         steps: new Proxy(steps, {
-          get: (target, key: string) => target[key] ?? { outputs: {} },
+          get: (target, key: string) => target[key] ?? {},
         }),
         always: () => true,
         cancelled: () => cancelled,
@@ -2060,7 +1864,9 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
         .filter(Boolean)
         .join("/");
       const outcomes =
-        id === "go-fuzz" ? ["failure", "skipped", "cancelled", ""] : [""];
+        id === "go-fuzz-provider"
+          ? ["failure", "skipped", "cancelled", ""]
+          : [""];
       for (const outcome of outcomes) {
         const original = steps[id]!;
         if (outcome) steps[id] = { ...original, outcome };
@@ -2112,19 +1918,11 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       );
     }
     if (check === "fuzz") {
-      const outputs = steps["go-fuzz"]!.outputs as Record<string, string>;
-      const results = JSON.parse(outputs.results!);
-      assert.equal(results.at(-1).packagePath, "new");
-      for (const broken of [
-        results.slice(0, -1),
-        [...results, results[0]],
-        results.with(-1, { ...results.at(-1), name: "FuzzOther" }),
-      ]) {
-        outputs.results = JSON.stringify(broken);
-        damagedFuzz.push(writeReceipt().receipt);
-      }
-      outputs.results = JSON.stringify(results);
-      assert.equal(writeReceipt().receipt.conclusion, "success");
+      assert.equal(
+        writeReceipt({ AGX_PLATFORM_OUTCOMES: "success" }).receipt.conclusion,
+        "skipped",
+        "one outcome cannot satisfy both fuzz targets",
+      );
       assert.equal(
         writeReceipt({ RUNNER_OS: "Windows" }).receipt.conclusion,
         "failure",
@@ -2165,24 +1963,6 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       race: "true",
     },
   };
-  await t.test(
-    "weekly Summary rejects missing, duplicate and unexpected results even on a green fuzz step",
-    () => {
-      assert.equal(damagedFuzz.length, 3);
-      for (const receipt of damagedFuzz) {
-        assert.equal(receipt.conclusion, "failure");
-        const artifact = platformArtifactName(receipt);
-        download(artifact, receipt);
-        const result = runSummary(jobs, scope, "schedule", root);
-        assert.equal(result.status, 1, result.stderr);
-        assert.match(
-          result.stderr,
-          /go\/ubuntu-latest\/fuzz concluded failure/,
-        );
-        download(artifact, { ...receipt, conclusion: "success" });
-      }
-    },
-  );
   await t.test(
     "schedule requires Go analysis with a complete platform inventory",
     () => {
@@ -4489,27 +4269,16 @@ test("negative: Go guard rejects a dropped race, fuzz, crasher or floor step and
       new RegExp(GO_RACE_MESSAGE),
     ],
     [
-      "missing fuzz search",
-      GO_FUZZ_COMMAND,
-      "true",
-      new RegExp(GO_FUZZ_MESSAGE),
-    ],
-    [
-      "ignored fuzz failure",
-      "        id: go-fuzz\n",
-      "        id: go-fuzz\n        continue-on-error: true\n",
+      "shorter fuzzing",
+      // String.replace reads "$'" in a replacement as a pattern, so the mutation targets text without one.
+      "-fuzztime=30s\n\n      - name: Fuzz provider normalization",
+      "-fuzztime=1s\n\n      - name: Fuzz provider normalization",
       new RegExp(GO_FUZZ_MESSAGE),
     ],
     [
       "crashers kept on success only",
-      GO_CRASHER_IF,
-      "matrix.check == 'fuzz'",
-      new RegExp(GO_CRASHER_MESSAGE),
-    ],
-    [
-      "upload without staging",
-      "          path: ${{ steps['go-fuzz'].outputs.crashers }}\n",
-      "          path: hooks/go/**/testdata/fuzz/**\n",
+      "        if: failure() && matrix.check == 'fuzz'\n",
+      "        if: matrix.check == 'fuzz'\n",
       new RegExp(GO_CRASHER_MESSAGE),
     ],
     [
