@@ -514,6 +514,30 @@ test("changed bytes and the committed path decide distinct claims in a mixed cas
   assert.deepEqual(await grade(), expected(true, true));
 });
 
+test("commit grading reads the original blob despite a local Git replacement", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `COMMIT` command `@subject commit result.txt`",
+    "- **decide:** `COMMIT` file-equals `result.txt` `correct`",
+  ]);
+  const { repoDir, gitEnv } = fixture.workspace;
+  const git = (...args: string[]) =>
+    runIsolatedGit(repoDir, args, gitEnv).stdout;
+  await writeFile(path.join(repoDir, "result.txt"), "correct");
+  git("add", "result.txt");
+  git("commit", "-m", "update result");
+  git("replace", "HEAD:result.txt", "HEAD^:result.txt");
+
+  const { checks } = await captureWorkspaceEvidence(fixture);
+  assert.equal(
+    git("cat-file", "blob", "HEAD:result.txt").toString(),
+    "original",
+  );
+  assert.deepEqual(
+    checks.map(({ passed }) => passed),
+    [true, true],
+  );
+});
+
 test("incomplete action declarations are gaps and never verifier commands", async (t) => {
   const fixture = await actionWorkspace(t, [
     "- **decide:** `RUN` file-exists `result.txt`",
