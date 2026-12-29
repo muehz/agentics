@@ -6,6 +6,12 @@ import {
   decodeStream,
   type JsonValue,
 } from "./json-stream.ts";
+import {
+  classifyClaudeStream,
+  isClaudeCommandLifecycle,
+  isClaudeSystemEvent,
+  type ClaudeStreamFrame,
+} from "../evidence/claude-stream.ts";
 import { formatJsonSyntaxError } from "../evidence/json-stream.ts";
 import { ProviderTransportError } from "./types.ts";
 
@@ -121,43 +127,60 @@ function decode<T>(
   }
 }
 
-function streamStart(value: JsonValue): boolean {
-  return (
-    value.kind === "object" &&
-    (value.members ?? []).some(
-      ([key, member]) =>
-        key === "type" && member.kind === "string" && member.value === "system",
-    )
+function checkSuccessfulClaudeResult(
+  result: ReturnType<typeof decodeClaudeValue>,
+) {
+  if (
+    result.type !== "result" ||
+    result.subtype !== "success" ||
+    result.isError !== false
+  ) {
+    return fail("missing successful result");
+  }
+  return result;
+}
+
+function decodeClaudeFrame(
+  raw: Uint8Array,
+  frame: ClaudeStreamFrame,
+  trailingError?: unknown,
+) {
+  if (frame.kind === "empty") return fail("EOF");
+  if (frame.kind === "single") {
+    // Decode the first document before checking trailing documents or syntax
+    // errors so Go-parity type errors take precedence over framing errors.
+    const result = decode(frame.value, "claude", decodeClaudeValue);
+    if (frame.extra || trailingError !== undefined) {
+      return fail("expected one result document");
+    }
+    return checkSuccessfulClaudeResult(result);
+  }
+  if (trailingError !== undefined) return fail(streamError(raw, trailingError));
+  if (frame.kind === "invalid") {
+    return fail(
+      frame.reason === "lifecycle-only" || frame.reason === "missing-result"
+        ? "missing successful result"
+        : "invalid event sequence",
+    );
+  }
+  return checkSuccessfulClaudeResult(
+    decode(frame.result, "claude", decodeClaudeValue),
   );
 }
 
 function firstClaude(raw: Uint8Array, parsed?: ParsedJsonStream) {
   if (parsed !== undefined) {
     if (parsed.values.length === 0) {
-      if (parsed.error !== undefined)
+      if (parsed.error !== undefined) {
         return fail(streamError(raw, parsed.error));
+      }
       return fail("EOF");
     }
-    const firstValue = parsed.values[0]!;
-    let last = firstValue;
-    if (streamStart(firstValue)) {
-      if (parsed.error !== undefined)
-        return fail(streamError(raw, parsed.error));
-      last = parsed.values[parsed.values.length - 1]!;
-    }
-    const result = decode(last, "claude", decodeClaudeValue);
-    if (
-      last === firstValue &&
-      (parsed.values.length > 1 || parsed.error !== undefined)
-    )
-      return fail("expected one result document");
-    if (
-      result.type !== "result" ||
-      result.subtype !== "success" ||
-      result.isError !== false
-    )
-      return fail("missing successful result");
-    return result;
+    return decodeClaudeFrame(
+      raw,
+      classifyClaudeStream(parsed.values),
+      parsed.error,
+    );
   }
   const stream = decodeStream(raw);
   let first: IteratorResult<JsonValue>;
@@ -167,31 +190,29 @@ function firstClaude(raw: Uint8Array, parsed?: ParsedJsonStream) {
     return fail(streamError(raw, e));
   }
   if (first.done) return fail("EOF");
-  let last = first.value;
-  if (streamStart(first.value)) {
-    // Task-tool observations record Claude's stream-json events, which end
-    // with the same result document that json output prints alone.
-    try {
-      for (let next = stream.next(); !next.done; next = stream.next())
-        last = next.value;
-    } catch (e) {
-      return fail(streamError(raw, e));
-    }
-  }
-  const result = decode(last, "claude", decodeClaudeValue);
-  if (last === first.value)
+  if (
+    !isClaudeSystemEvent(first.value) &&
+    !isClaudeCommandLifecycle(first.value, "leading")
+  ) {
+    const result = decode(first.value, "claude", decodeClaudeValue);
     try {
       if (!stream.next().done) return fail("expected one result document");
     } catch {
       return fail("expected one result document");
     }
-  if (
-    result.type !== "result" ||
-    result.subtype !== "success" ||
-    result.isError !== false
-  )
-    return fail("missing successful result");
-  return result;
+    return checkSuccessfulClaudeResult(result);
+  }
+  // Task-tool observations record Claude's stream-json events, which may be
+  // wrapped in leading/trailing command_lifecycle events around the stream.
+  const values: JsonValue[] = [first.value];
+  try {
+    for (let next = stream.next(); !next.done; next = stream.next()) {
+      values.push(next.value);
+    }
+  } catch (e) {
+    return fail(streamError(raw, e));
+  }
+  return decodeClaudeFrame(raw, classifyClaudeStream(values));
 }
 
 function finalText(value: string | null): Buffer {

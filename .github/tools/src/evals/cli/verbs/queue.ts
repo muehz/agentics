@@ -287,7 +287,11 @@ async function probeIn(
       error: probeFailure(signal, timeout, stderrPath, failure, errors),
     };
   try {
-    const { final } = await readOutput({ lane: target.name, stdoutPath });
+    const { final } = await readOutput({
+      lane: target.name,
+      stdoutPath,
+      claudeSingleDocument: true,
+    });
     return { answer: trimSpace(final.toString("utf8")), tail, error: null };
   } catch (cause) {
     return { answer: "", tail, error: asError(cause) };

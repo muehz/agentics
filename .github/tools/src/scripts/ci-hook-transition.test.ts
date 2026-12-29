@@ -155,11 +155,13 @@ async function freezeRelease(t: TestContext, root: string, sha: string) {
   const asset = (name: string) =>
     `${api}/assets/${assets.find((a) => a.name === name)!.id}`;
   const metadata = [`${api}/tags/${tag}`, asset(CHECKSUMS_NAME)];
+  const manifest = `/${tag}/${CHECKSUMS_NAME}`;
   const download = `/${tag}/${host}`;
   const responses = new Map<string, string | Buffer>([
     [metadata[0]!, release],
     [metadata[1]!, sums],
     [asset(plugin), archive],
+    [manifest, sums],
     [download, runtime],
   ]);
   const server = await startServer((req, _, res) => {
@@ -174,7 +176,12 @@ async function freezeRelease(t: TestContext, root: string, sha: string) {
     metadata,
     download,
     requests: server.requests,
-    cleanRequests: [...metadata, ...(windows ? [asset(plugin)] : []), download],
+    cleanRequests: [
+      ...metadata,
+      ...(windows ? [asset(plugin)] : []),
+      manifest,
+      download,
+    ],
     fixture: { releaseUrl: server.url },
     input: {
       root,
@@ -577,7 +584,11 @@ test("recovery transition enforces fresh timestamps end-to-end from published-ho
         }),
       );
     }
-    if (req.url === assetRoute(CHECKSUMS_NAME)) return void res.end(sums);
+    if (
+      req.url === assetRoute(CHECKSUMS_NAME) ||
+      req.url === `/${tag}/${CHECKSUMS_NAME}`
+    )
+      return void res.end(sums);
     if (req.url === assetRoute(plugin)) return void res.end(archive);
     if (req.url === `/${tag}/${host}`) return void res.end(runtime);
     if (req.url === `${api}git/ref/tags/${tag}`) {

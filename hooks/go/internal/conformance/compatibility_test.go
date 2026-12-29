@@ -155,8 +155,8 @@ func TestCompatibilityCallbacks(t *testing.T) {
 	}
 	for _, phase := range []string{"cold", "offline"} {
 		count, err := RunCompatibility(run.root, run.fixtures, run.goos, phase)
-		if err != nil || count != fields || f.requests.Load() != 1 {
-			t.Errorf("%s: exercised %d fields, %d downloads, error %v", phase, count, f.requests.Load(), err)
+		if err != nil || count != fields || f.requests.Load() != 2 {
+			t.Errorf("%s: exercised %d fields, %d requests, error %v", phase, count, f.requests.Load(), err)
 		}
 	}
 	if err := os.Rename(filepath.Join(run.root, "bin"), filepath.Join(run.root, "no-launcher")); err != nil {
@@ -175,8 +175,8 @@ func TestCompatibilityCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = RunCompatibility(run.root, run.fixtures, run.goos, "offline")
-	if err == nil || !strings.Contains(err.Error(), preTool+" allow: exit 2, want 0") || f.requests.Load() != 1 {
-		t.Errorf("offline cache miss: %v, downloads %d", err, f.requests.Load())
+	if err == nil || !strings.Contains(err.Error(), preTool+" allow: exit 2, want 0") || f.requests.Load() != 2 {
+		t.Errorf("offline cache miss: %v, requests %d", err, f.requests.Load())
 	}
 }
 
@@ -210,7 +210,7 @@ func TestCompatibilityCoverage(t *testing.T) {
 			}
 		})
 	}
-	if f.requests.Load() != 1 {
+	if f.requests.Load() != 2 {
 		t.Fatal("unexpected download")
 	}
 }

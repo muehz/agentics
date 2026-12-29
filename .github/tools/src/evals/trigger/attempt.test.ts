@@ -30,7 +30,11 @@ import { ownerUnavailable } from "../compare/testing/owner.ts";
 import type { Provider } from "../cycle/config.ts";
 import { buildArgv } from "../provider/index.ts";
 import { FilesystemError } from "../platform/fs-error.ts";
-import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
+import {
+  ProviderTransportError,
+  type ProviderRequest,
+  type ProviderResult,
+} from "../provider/types.ts";
 import { request, type Transport } from "../run/run.ts";
 import { openRoot } from "../storage/root.ts";
 import {
@@ -360,6 +364,47 @@ test("negative: Claude cannot fall back to an unconstrained answer", async () =>
     },
   );
 });
+
+for (const [label, stdout] of [
+  [
+    "unwrapped stream",
+    `{"type":"system","subtype":"init"}\n${resultDocument("gate")}\n`,
+  ],
+  [
+    "wrapped stream",
+    [
+      '{"type":"command_lifecycle","state":"queued"}',
+      '{"type":"command_lifecycle","state":"started"}',
+      '{"type":"system","subtype":"init"}',
+      resultDocument("gate"),
+      '{"type":"command_lifecycle","state":"completed"}',
+    ].join("\n") + "\n",
+  ],
+] as const) {
+  test(`negative: Claude trigger attempt is JSON-only and rejects ${label}`, async () => {
+    await assert.rejects(
+      runAttempt(
+        new AbortController().signal,
+        attemptRequest(join(scratch(), "attempt")),
+        selection(),
+        {
+          transport: async (given) => {
+            writeSync(given.stdout.fd, stdout);
+            return finished();
+          },
+        },
+      ),
+      (error: unknown) => {
+        assert.ok(error instanceof ProviderTransportError);
+        assert.equal(
+          error.message,
+          "invalid claude output: expected one result document",
+        );
+        return true;
+      },
+    );
+  });
+}
 
 for (const malformed of [
   "{}",

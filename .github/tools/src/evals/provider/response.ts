@@ -1,4 +1,8 @@
 import { open as openFile } from "node:fs/promises";
+import {
+  isClaudeCommandLifecycle,
+  isClaudeSystemEvent,
+} from "../evidence/claude-stream.ts";
 import { posixNodeErrorText } from "../platform/errno.ts";
 import { fromNodeError, FilesystemError } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
@@ -31,6 +35,12 @@ export interface ReadOutputRequest {
   stdoutPath: string;
   jsonSchema?: string;
   outputSchemaPath?: string;
+  /**
+   * When true on the `claude` lane, requires `--output-format json` stdout to
+   * contain a single standalone JSON result document and rejects `stream-json`
+   * transcripts. Ignored for other lanes.
+   */
+  claudeSingleDocument?: boolean;
 }
 
 function nativeError(op: string, path: string, cause: unknown): unknown {
@@ -111,6 +121,22 @@ function selectAnswer(
   return extractProviderOutput(request.lane, raw, parsed);
 }
 
+function enforceClaudeSingleDocument(
+  stream: ParsedJsonStream | undefined,
+): void {
+  if (stream === undefined || stream.values.length === 0) return;
+  const first = stream.values[0]!;
+  if (
+    !isClaudeSystemEvent(first) &&
+    !isClaudeCommandLifecycle(first, "leading")
+  ) {
+    return;
+  }
+  if (stream.values.length > 1 || stream.error !== undefined) {
+    throw new ProviderTransportError("expected one result document");
+  }
+}
+
 /** Select the answer and optional measurements from the same bounded stdout bytes. */
 export function decodeOutput(
   request: OutputOptions,
@@ -125,6 +151,9 @@ export function decodeOutput(
     request.lane === "agy"
       ? parseJsonStream(raw)
       : undefined);
+  if (request.lane === "claude" && request.claudeSingleDocument) {
+    enforceClaudeSingleDocument(stream);
+  }
   const answer = selectAnswer(request, raw, stream);
   const usage = acceptedUsage(request.lane, raw, stream);
   return usage ? { ...answer, usage } : answer;

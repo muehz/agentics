@@ -396,7 +396,13 @@ async function runStage(
     throw attachStageOutcome(joinErrors(ran.errors), stageMeta);
   try {
     const raw = await readBounded(stdout.path, maxRawOutputBytes);
-    const { final, usage } = decodeOutput({ lane: selection.name }, raw);
+    const { final, usage } = decodeOutput(
+      {
+        lane: selection.name,
+        claudeSingleDocument: !request.claudeTaskTools,
+      },
+      raw,
+    );
     return {
       final,
       raw,
