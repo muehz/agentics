@@ -143,6 +143,12 @@ None.
 
 - **2026-12-29, execute wave 5, task-5 files** — Aligned the historical comparator in `.github/tools/src/evals/baseline/baseline.ts`, `.github/tools/src/evals/baseline/baseline.test.ts`, `.github/tools/src/evals/baseline/card.ts`, `.github/tools/src/evals/baseline/compare.ts`, `.github/tools/src/evals/baseline/compare.test.ts`, `.github/tools/src/evals/results/scorecard-parse.ts` in commit 7b7b5bbc. Reason: Quality review identified a separate baseline card reader. Four mixed and gap cases reproduced unsupported comparisons before correction. Reconciled: 2026-12-29.
 
+- **2026-12-29, execute gate correction, task-2 files** — Added `.github/tools/src/evals/run/empty-inventory.test.ts` in commit 8b7f8507. Reason: Direct checks for explicitly empty command and dispatch records were missing. Reconciled: 2026-12-29.
+
+- **2026-12-29, execute gate correction, task-4 files** — Added `.github/tools/src/evals/run/gap-identity.test.ts` and strengthened the exact source, coverage and live contract expectations in commit bd5d8762. Reason: Gate found that the private gap lost its source. Distinct inputs produced identical failures. Reconciled: 2026-12-29.
+
+- **2026-12-29, execute gate correction, task-4 files** — Added `.github/tools/src/evals/results/gap-source.test.ts` in commit 135942e5. Reason: The private source rules needed individual rejection controls with valid prefixes and UTF-8 byte boundaries. Reconciled: 2026-12-29.
+
 ## Documentation impact
 
 Update `.github/tools/src/evals/docs/ENGINE.md` and `.github/tools/src/evals/docs/CONTRACT.md` for the live response requirements, evidence gaps, legacy compatibility and the limits of automated checks.
