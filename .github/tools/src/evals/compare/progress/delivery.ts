@@ -1,6 +1,10 @@
 /** Compare progress runs with fresh delivery identities but the same retained evidence. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import {
+  isClaudeCommandLifecycle,
+  isClaudeSystemEvent,
+} from "../../evidence/claude-stream.ts";
 import { decodeValues, type JsonValue } from "../../evidence/json-stream.ts";
 import type { DeliveryAttempt, TurnDelivery } from "../../runs/receipts.ts";
 import type { SnapshotEntry } from "../snapshot-contract.ts";
@@ -29,36 +33,177 @@ function turnStdoutPath(
   return `${prefix}${lane}${tag}.stdout`;
 }
 
+type Span = { start: number; end: number };
+type Replacement = Span & { value: string };
+
+interface ReplayNormalization {
+  uuidSpan: Span;
+  sessionId?: string;
+  sessionSpans: Span[];
+}
+
+function skipJsonWhitespace(text: string, pos: number): number {
+  while (pos < text.length) {
+    const c = text.charCodeAt(pos);
+    if (c === 32 || c === 9 || c === 13 || c === 10) pos++;
+    else break;
+  }
+  return pos;
+}
+
+function skipJsonString(text: string, pos: number): number {
+  pos++;
+  while (pos < text.length) {
+    const c = text.charCodeAt(pos++);
+    if (c === 92) pos++;
+    else if (c === 34) return pos;
+  }
+  return pos;
+}
+
+// Locate the exact source span of each top-level member value in an already-
+// decoded JSON object, stepping over nested values by their raw byte length so
+// nested fields and surrounding formatting are never inspected or rewritten.
+function topLevelMemberSpans(
+  rawStdout: string,
+  eventStart: number,
+  event: JsonValue,
+): { key: string; value: JsonValue; span: Span }[] {
+  const members = event.members;
+  if (event.kind !== "object" || members === undefined) return [];
+  const result: { key: string; value: JsonValue; span: Span }[] = [];
+  let pos = eventStart + 1;
+  for (const [key, value] of members) {
+    pos = skipJsonWhitespace(rawStdout, pos);
+    pos = skipJsonString(rawStdout, pos);
+    pos = skipJsonWhitespace(rawStdout, pos);
+    pos++;
+    pos = skipJsonWhitespace(rawStdout, pos);
+    const start = pos;
+    const end = start + value.raw.length;
+    result.push({ key, value, span: { start, end } });
+    pos = skipJsonWhitespace(rawStdout, end);
+    if (rawStdout.charCodeAt(pos) === 44) pos++;
+  }
+  return result;
+}
+
+function uniqueTopLevelSpan(
+  members: readonly { key: string; value: JsonValue; span: Span }[],
+  key: string,
+): { value: JsonValue; span: Span } | undefined {
+  let matched: { value: JsonValue; span: Span } | undefined;
+  for (const member of members) {
+    if (member.key !== key) continue;
+    if (matched !== undefined) return undefined;
+    matched = { value: member.value, span: member.span };
+  }
+  return matched;
+}
+
+function exactStringMember(event: JsonValue, key: string): string | undefined {
+  if (event.kind !== "object" || event.members === undefined) return undefined;
+  let matched: JsonValue | undefined;
+  for (const [memberKey, memberValue] of event.members) {
+    if (memberKey !== key) continue;
+    if (matched !== undefined) return undefined;
+    matched = memberValue;
+  }
+  return matched?.kind === "string" && typeof matched.value === "string"
+    ? matched.value
+    : undefined;
+}
+
+function isClaudeLifecycleEvent(event: JsonValue): boolean {
+  return (
+    isClaudeCommandLifecycle(event, "leading") ||
+    isClaudeCommandLifecycle(event, "trailing") ||
+    isClaudeSystemEvent(event) ||
+    exactStringMember(event, "type") === "result"
+  );
+}
+
 // Locate the sole top-level user replay event for `messageId` across a valid
-// JSON stream, rejecting malformed streams, duplicate keys, nested replays,
-// and multiple replay events.
-function replaySessionId(
+// JSON stream and collect exact top-level spans for its `uuid` and matching
+// lifecycle/replay `session_id` values, rejecting malformed streams, duplicate
+// keys, nested replays, and multiple replay events.
+function analyzeClaudeReplay(
   rawStdout: string,
   messageId: string,
-): string | undefined {
-  let matched: Map<string, JsonValue> | undefined;
-  for (const event of decodeValues(rawStdout)) {
-    if (event.kind !== "object" || event.members === undefined) continue;
-    const hasReplay = event.members.some(
-      ([key, value]) => key === "isReplay" && value.value === true,
+): ReplayNormalization | undefined {
+  const events: { start: number; value: JsonValue }[] = [];
+  let cursor = 0;
+  for (const value of decodeValues(rawStdout)) {
+    cursor = skipJsonWhitespace(rawStdout, cursor);
+    events.push({ start: cursor, value });
+    cursor += value.raw.length;
+  }
+
+  let replayEntry:
+    | { start: number; value: JsonValue; fields: Map<string, JsonValue> }
+    | undefined;
+  for (const entry of events) {
+    const { value } = entry;
+    if (value.kind !== "object" || value.members === undefined) continue;
+    const hasReplay = value.members.some(
+      ([key, member]) => key === "isReplay" && member.value === true,
     );
-    const fields = new Map(event.members);
+    const fields = new Map(value.members);
     if (!hasReplay || fields.get("type")?.value !== "user") continue;
     if (
-      fields.size !== event.members.length ||
+      fields.size !== value.members.length ||
       fields.get("isReplay")?.value !== true ||
       (fields.has("parent_tool_use_id") &&
         fields.get("parent_tool_use_id")?.value !== null) ||
       fields.get("uuid")?.value !== messageId ||
-      matched !== undefined
+      replayEntry !== undefined
     )
       return undefined;
-    matched = fields;
+    replayEntry = { ...entry, fields };
   }
-  const session = matched?.get("session_id");
-  return session?.kind === "string" && typeof session.value === "string"
-    ? session.value
-    : undefined;
+  if (replayEntry === undefined) return undefined;
+
+  const replayMembers = topLevelMemberSpans(
+    rawStdout,
+    replayEntry.start,
+    replayEntry.value,
+  );
+  const uuidMember = uniqueTopLevelSpan(replayMembers, "uuid");
+  if (uuidMember === undefined) return undefined;
+
+  const sessionField = replayEntry.fields.get("session_id");
+  if (sessionField?.kind !== "string" || typeof sessionField.value !== "string")
+    return { uuidSpan: uuidMember.span, sessionSpans: [] };
+
+  const sessionId = sessionField.value;
+  const sessionSpans: Span[] = [];
+  for (const entry of events) {
+    if (entry.value === replayEntry.value) {
+      const member = uniqueTopLevelSpan(replayMembers, "session_id");
+      if (member !== undefined) sessionSpans.push(member.span);
+      continue;
+    }
+    if (!isClaudeLifecycleEvent(entry.value)) continue;
+    const members = topLevelMemberSpans(rawStdout, entry.start, entry.value);
+    const member = uniqueTopLevelSpan(members, "session_id");
+    if (member?.value.kind === "string" && member.value.value === sessionId)
+      sessionSpans.push(member.span);
+  }
+  return { uuidSpan: uuidMember.span, sessionId, sessionSpans };
+}
+
+function applyReplacements(
+  text: string,
+  replacements: readonly Replacement[],
+): string {
+  const ordered = [...replacements].sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const { start, end, value } of ordered) {
+    out += text.slice(cursor, start) + value;
+    cursor = end;
+  }
+  return out + text.slice(cursor);
 }
 
 /**
@@ -177,31 +322,36 @@ export function normalizeDelivery(
       if (!files.has(stdoutName)) continue;
       assert.equal(turn.stdoutDigest, hash(stdoutName), "stdout digest");
       const rawStdout = bytes(stdoutName).toString();
-      const quotedId = JSON.stringify(messageId);
-      if (!rawStdout.includes(quotedId)) continue;
-      let maskedStdout = rawStdout.replace(quotedId, '"<MESSAGE>"');
+      let analysis: ReplayNormalization | undefined;
       try {
-        const sessionId = replaySessionId(rawStdout, messageId);
-        if (sessionId !== undefined) {
-          assert.match(sessionId, uuid);
-          const caseKey = `${scope}\0${caseId}`;
-          const prior = caseSessions.get(caseKey);
-          if (prior !== undefined) {
-            assert.equal(sessionId, prior, "session ID mismatch");
-          } else {
-            assert.ok(!seenSessions.has(sessionId), "reused session ID");
-            seenSessions.add(sessionId);
-            caseSessions.set(caseKey, sessionId);
-          }
-          maskedStdout = maskedStdout.replaceAll(
-            JSON.stringify(sessionId),
-            '"<SESSION>"',
-          );
-        }
-      } catch (cause) {
-        if (cause instanceof assert.AssertionError) throw cause;
+        analysis = analyzeClaudeReplay(rawStdout, messageId);
+      } catch {
+        continue;
       }
-      replace(stdoutName, stdoutName, maskedStdout);
+      if (analysis === undefined) continue;
+      const replacements: Replacement[] = [
+        { ...analysis.uuidSpan, value: '"<MESSAGE>"' },
+      ];
+      if (analysis.sessionId !== undefined) {
+        const { sessionId } = analysis;
+        assert.match(sessionId, uuid);
+        const caseKey = `${scope}\0${caseId}`;
+        const prior = caseSessions.get(caseKey);
+        if (prior !== undefined) {
+          assert.equal(sessionId, prior, "session ID mismatch");
+        } else {
+          assert.ok(!seenSessions.has(sessionId), "reused session ID");
+          seenSessions.add(sessionId);
+          caseSessions.set(caseKey, sessionId);
+        }
+        for (const span of analysis.sessionSpans)
+          replacements.push({ ...span, value: '"<SESSION>"' });
+      }
+      replace(
+        stdoutName,
+        stdoutName,
+        applyReplacements(rawStdout, replacements),
+      );
       normalized = normalized.replace(
         JSON.stringify(turn.stdoutDigest),
         '"<STDOUT>"',

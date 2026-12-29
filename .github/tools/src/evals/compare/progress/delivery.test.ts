@@ -432,5 +432,128 @@ test("negative: malformed, duplicate, nested, or non-top-level replay events do 
       !out.includes('"<SESSION>"'),
       `${label}: unexpected <SESSION> mask`,
     );
+    assert.ok(
+      out.includes(messageId),
+      `${label}: expected messageId to remain unmasked`,
+    );
+    assert.ok(
+      !out.includes('"<MESSAGE>"'),
+      `${label}: unexpected <MESSAGE> mask`,
+    );
   }
+});
+
+test("masks only top-level replay uuid and matching lifecycle/replay session_id while preserving nested fields and formatting", () => {
+  const messageId = randomUUID();
+  const sessionId = randomUUID();
+  const rawLines = [
+    `{  "type" : "command_lifecycle" , "state" : "queued" , "session_id" : "${sessionId}"  }`,
+    `{ "type": "system", "subtype": "init", "session_id": "${sessionId}", "note": "${messageId}", "alt_session": "${sessionId}", "meta": { "uuid": "${messageId}", "session_id": "${sessionId}" } }`,
+    `{  "type": "user", "uuid" : "${messageId}", "session_id" : "${sessionId}", "message": { "role": "user", "content": "${messageId} ${sessionId}" }, "parent_tool_use_id": null, "isReplay": true }`,
+    `{ "type": "result", "subtype": "success", "is_error": false, "session_id": "${sessionId}", "result": "${messageId} ${sessionId}", "meta": { "uuid": "${messageId}", "session_id": "${sessionId}" } }`,
+    `{ "type": "command_lifecycle", "state": "completed", "session_id": "${sessionId}" }`,
+  ];
+  const stdout = rawLines.join("\r\n") + "\r\n";
+  const expected =
+    [
+      `{  "type" : "command_lifecycle" , "state" : "queued" , "session_id" : "<SESSION>"  }`,
+      `{ "type": "system", "subtype": "init", "session_id": "<SESSION>", "note": "${messageId}", "alt_session": "${sessionId}", "meta": { "uuid": "${messageId}", "session_id": "${sessionId}" } }`,
+      `{  "type": "user", "uuid" : "<MESSAGE>", "session_id" : "<SESSION>", "message": { "role": "user", "content": "${messageId} ${sessionId}" }, "parent_tool_use_id": null, "isReplay": true }`,
+      `{ "type": "result", "subtype": "success", "is_error": false, "session_id": "<SESSION>", "result": "${messageId} ${sessionId}", "meta": { "uuid": "${messageId}", "session_id": "${sessionId}" } }`,
+      `{ "type": "command_lifecycle", "state": "completed", "session_id": "<SESSION>" }`,
+    ].join("\r\n") + "\r\n";
+
+  const sample = singleTurnStdoutFixture(stdout, messageId);
+  normalizeDelivery(sample.files);
+  assert.equal(sample.files.get(sample.stdoutPath), expected);
+});
+
+test("negative: different nested payloads stay distinguishable even when echoing session or message IDs", () => {
+  const build = (
+    messageId: string,
+    sessionId: string,
+    nestedUuid: string,
+    nestedSession: string,
+  ) =>
+    [
+      JSON.stringify({
+        type: "command_lifecycle",
+        state: "queued",
+        session_id: sessionId,
+      }),
+      JSON.stringify({
+        type: "system",
+        subtype: "init",
+        session_id: sessionId,
+        meta: { uuid: nestedUuid, session_id: nestedSession },
+      }),
+      JSON.stringify({
+        type: "user",
+        uuid: messageId,
+        session_id: sessionId,
+        message: { role: "user", content: "turn 1" },
+        parent_tool_use_id: null,
+        isReplay: true,
+      }),
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        session_id: sessionId,
+        result: nestedSession,
+      }),
+      JSON.stringify({
+        type: "command_lifecycle",
+        state: "completed",
+        session_id: sessionId,
+      }),
+    ].join("\n") + "\n";
+
+  const msgA = randomUUID();
+  const sessA = randomUUID();
+  const runA = singleTurnStdoutFixture(
+    build(msgA, sessA, "fixed-id", sessA),
+    msgA,
+  );
+  const msgB = randomUUID();
+  const sessB = randomUUID();
+  const runB = singleTurnStdoutFixture(
+    build(msgB, sessB, "fixed-id", "<SESSION>"),
+    msgB,
+  );
+  normalizeDelivery(runA.files);
+  normalizeDelivery(runB.files);
+  assert.notDeepEqual(runA.files, runB.files);
+
+  const msgNestedA = randomUUID();
+  const sessNestedA = randomUUID();
+  const nestedRunA = singleTurnStdoutFixture(
+    build(msgNestedA, sessNestedA, msgNestedA, "fixed-session"),
+    msgNestedA,
+  );
+  const msgNestedB = randomUUID();
+  const sessNestedB = randomUUID();
+  const nestedRunB = singleTurnStdoutFixture(
+    build(msgNestedB, sessNestedB, "<MESSAGE>", "fixed-session"),
+    msgNestedB,
+  );
+  normalizeDelivery(nestedRunA.files);
+  normalizeDelivery(nestedRunB.files);
+  assert.notDeepEqual(nestedRunA.files, nestedRunB.files);
+
+  const msgC = randomUUID();
+  const sessC = randomUUID();
+  const sameA = singleTurnStdoutFixture(
+    build(msgC, sessC, "fixed-id", "fixed-session"),
+    msgC,
+  );
+  const msgD = randomUUID();
+  const sessD = randomUUID();
+  const sameB = singleTurnStdoutFixture(
+    build(msgD, sessD, "fixed-id", "fixed-session"),
+    msgD,
+  );
+  normalizeDelivery(sameA.files);
+  normalizeDelivery(sameB.files);
+  assert.deepEqual(sameA.files, sameB.files);
 });
