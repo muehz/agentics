@@ -934,10 +934,14 @@ test("Windows adds only the verified release launcher to the candidate before di
         assetDigest(name),
         name,
       );
-      assert.equal(existsSync(cache), phase === "offline");
       if (phase === "cold") {
         mkdirSync(dirname(cache), { recursive: true });
-        writeFileSync(cache, ASSET_FIXTURES[name]!, { mode: 0o700 });
+        writeFileSync(cache, ASSET_FIXTURES[name]!, {
+          flag: "wx",
+          mode: 0o700,
+        });
+      } else {
+        assert.equal(readFileSync(cache, "utf8"), ASSET_FIXTURES[name]);
       }
     },
     { ...fixture, windowsX64: true },

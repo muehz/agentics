@@ -160,7 +160,8 @@ test("verifyReleaseCommit rejects a malformed parent shipped record even when pr
 });
 
 test("verifyReleaseCommit rejects equal but noncanonical records outside the diff", async () => {
-  const malformed = runtimeSums("b").replace("\n", "\r\n");
+  const [first, ...rest] = runtimeSums("b").split("\n");
+  const malformed = first + "\r\n" + rest.join("\n");
   const root = promotionRepo(malformed);
   const parent = commitFiles(root, { [BUILD]: malformed }, "malformed build");
   setVersion(root, "1.3.0");

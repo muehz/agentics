@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
   linkSync,
   lstatSync,
+  openSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -44,13 +46,28 @@ function readAll(root: string): string[] {
 function inputs(root: string) {
   const records = [BUILD, SHIPPED].map((path) => {
     const file = join(root, path);
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    if (!stat) return undefined;
-    return {
-      mode: stat.mode,
-      link: stat.isSymbolicLink() ? readlinkSync(file) : undefined,
-      bytes: readFileSync(file),
-    };
+    // Capture both the link itself and the bytes at its destination.
+    let fd: number;
+    try {
+      fd = openSync(file, "r");
+    } catch (error) {
+      if (
+        (error as NodeJS.ErrnoException).code === "ENOENT" &&
+        !lstatSync(file, { throwIfNoEntry: false })
+      )
+        return undefined;
+      throw error;
+    }
+    try {
+      const stat = lstatSync(file);
+      return {
+        mode: stat.mode,
+        link: stat.isSymbolicLink() ? readlinkSync(file) : undefined,
+        bytes: readFileSync(fd),
+      };
+    } finally {
+      closeSync(fd);
+    }
   });
   return {
     records,

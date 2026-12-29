@@ -154,8 +154,11 @@ test("source proof needs an opted-in fresh absolute path", async (t) => {
   f.options.env.AGX_MISMATCH_PATH = path.relative(process.cwd(), f.output);
   assert.match((await run(f.repo, f.options)).error!, /absolute/);
   assert.equal(existsSync(f.output), false);
-  f.options.env.AGX_MISMATCH_PATH = f.output;
-  writeFileSync(f.output, "existing");
+});
+
+test("source proof preserves an existing output file", async (t) => {
+  const f = sourceAudit(t, mismatch);
+  writeFileSync(f.output, "existing", { flag: "wx" });
   const result = await run(f.repo, f.options);
   assert.deepEqual(result.failures, [rebuild]);
   assert.match(result.error!, /EEXIST/);

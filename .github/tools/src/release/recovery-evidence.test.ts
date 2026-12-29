@@ -455,6 +455,18 @@ test("paginated runs, jobs and artifacts bind the newest run number and exact pr
   }
 });
 
+test("recovery stores only the binding digest and rejects a changed snapshot", async (t) => {
+  const h = await transport(t, release());
+  const d = h.reset();
+  const { path } = await h.discover();
+  const snapshot = join(path, "..", "identity.sha256");
+  const saved = readFileSync(snapshot, "utf8");
+  assert.match(saved, /^[0-9a-f]{64}$/u);
+  writeFileSync(join(path, "failure.json"), JSON.stringify(d.record));
+  writeFileSync(snapshot, (saved[0] === "0" ? "1" : "0") + saved.slice(1));
+  await assert.rejects(h.verify(path), /identity changed/);
+});
+
 test("a new run, changed digest, publication or moved tag invalidates a download", async (t) => {
   const target = release();
   const h = await transport(t, target);

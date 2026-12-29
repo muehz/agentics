@@ -1,11 +1,11 @@
 // Read-only recovery gate shared by release and PR validation. Run both halves
 // in the trusted checkout, with no candidate step between them. Only the
 // pinned downloader may populate the fresh directory returned by discovery.
+import { createHash } from "node:crypto";
 import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -406,6 +406,12 @@ async function binding(client: GithubClient, target: RecoveryTarget) {
   };
 }
 
+// Verification recomputes the full binding. Only its fingerprint needs to
+// survive the download, so no GitHub response fields are persisted here.
+function identityDigest(identity: Awaited<ReturnType<typeof binding>>) {
+  return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+}
+
 /**
  * Supply repository, runId, artifactId and path to actions/download-artifact
  * @9000827ccba6bdab643e8b6fd33ac0654aef8333 with github-token and
@@ -419,7 +425,7 @@ export async function discoverRecovery(
   const dir = mkdtempSync(join(target.runnerTemp, "recovery-"));
   const path = join(dir, "download");
   mkdirSync(path, { mode: 0o700 });
-  writeFileSync(join(dir, "identity.json"), JSON.stringify(identity), {
+  writeFileSync(join(dir, "identity.sha256"), identityDigest(identity), {
     flag: "wx",
     mode: 0o600,
   });
@@ -453,10 +459,9 @@ export async function verifyRecovery(
   if (text === undefined) throw new Error(invalid);
   const record = parseFailureRecord(text);
   const current = await binding(client, target);
-  if (
-    readFileSync(join(dir, "identity.json"), "utf8") !== JSON.stringify(current)
-  )
-    throw new Error("release evidence identity changed");
+  const changed = "release evidence identity changed";
+  const saved = readEvidenceText(join(dir, "identity.sha256"), changed, 64);
+  if (saved !== identityDigest(current)) throw new Error(changed);
   if (
     record.targetSha !== current.targetSha ||
     record.tag !== current.tag ||
