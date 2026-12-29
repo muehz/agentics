@@ -993,6 +993,26 @@ test("negative: malformed modern without_skill non-control cards fail cleanly wi
   }
 });
 
+test("negative: syntactically invalid retained scorecard JSON fails cleanly without leaking path or raw bytes", async (t) => {
+  const root = tree(t, {
+    "controls/without_skill/edge/claude.scorecard.json": card(
+      "without_skill",
+      [{ id: "D-9", passed: true }],
+      "edge",
+    ),
+    "controls/without_skill/private-scenario/secret-lane.scorecard.json":
+      "PRIVATE_RAW_BYTES {not json",
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1);
+  assert.equal(out, "");
+  assert.equal(err, "evals audit: invalid retained scorecard JSON\n");
+  assert.doesNotMatch(
+    err,
+    /PRIVATE|private-scenario|secret-lane|scorecard\.json|Unexpected token/i,
+  );
+});
+
 test("--results lists only the assertions that passed without the skill", async (t) => {
   const root = tree(t, {
     "happy/claude.scorecard.json": card("with_skill", [
