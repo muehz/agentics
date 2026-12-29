@@ -568,5 +568,81 @@ if (selected !== undefined) {
         assert.match(result.err, /unpaired/);
       },
     );
+
+    await t.test(
+      "rejects a local .git/info/grafts file that hides an unpaired edit",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        repo.initGit();
+        repo.write(".gitignore", "/.github/evals/runs/\n");
+        const frozen = pair(true);
+        const current = pair(false);
+        repo.write(bank, frozen.key);
+        repo.write(input, frozen.subject);
+        repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+        const base = resolveCommit(repo.root, "HEAD");
+
+        repo.write(bank, frozen.key.replace("version 1", "version 2"));
+        repo.commitAll("Unpaired bump", "2026-01-02T00:00:00Z");
+
+        repo.write(bank, current.key.replace("version 2", "version 3"));
+        repo.write(input, current.subject);
+        repo.write(workspace, moved);
+        repo.commitAll("Move both action cases", "2026-01-03T00:00:00Z");
+        const head = resolveCommit(repo.root, "HEAD");
+
+        // Legacy graft makes HEAD appear to descend directly from base.
+        repo.write(".git/info/grafts", `${head} ${base}\n`);
+        assert.equal(runGit(repo.root, ["rev-parse", `${head}^`]), base);
+
+        repo.write(proofPath, JSON.stringify(manifest));
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(result.err, /graft/);
+      },
+    );
+
+    await t.test(
+      "ignores GIT_GRAFT_FILE pointing to an external graft file",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        repo.initGit();
+        repo.write(".gitignore", "/.github/evals/runs/\n");
+        const frozen = pair(true);
+        const current = pair(false);
+        repo.write(bank, frozen.key);
+        repo.write(input, frozen.subject);
+        repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+        const base = resolveCommit(repo.root, "HEAD");
+
+        repo.write(bank, frozen.key.replace("version 1", "version 2"));
+        repo.commitAll("Unpaired bump", "2026-01-02T00:00:00Z");
+
+        repo.write(bank, current.key.replace("version 2", "version 3"));
+        repo.write(input, current.subject);
+        repo.write(workspace, moved);
+        repo.commitAll("Move both action cases", "2026-01-03T00:00:00Z");
+        const head = resolveCommit(repo.root, "HEAD");
+
+        repo.write(".github/evals/runs/external-grafts", `${head} ${base}\n`);
+        const externalGrafts = resolve(
+          repo.root,
+          ".github/evals/runs/external-grafts",
+        );
+        const saved = process.env["GIT_GRAFT_FILE"];
+        process.env["GIT_GRAFT_FILE"] = externalGrafts;
+        try {
+          repo.write(proofPath, JSON.stringify(manifest));
+          const result = await audit(repo.root, proofPath, base);
+          assert.equal(result.code, 1, result.out);
+          assert.match(result.err, /unpaired/);
+        } finally {
+          if (saved === undefined) delete process.env["GIT_GRAFT_FILE"];
+          else process.env["GIT_GRAFT_FILE"] = saved;
+        }
+      },
+    );
   });
 }

@@ -538,6 +538,35 @@ test("commit grading reads the original blob despite a local Git replacement", a
   );
 });
 
+test("commit grading ignores a local .git/info/grafts file", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `COMMIT` command `@subject commit result.txt`",
+    "- **decide:** `COMMIT` file-equals `result.txt` `correct`",
+  ]);
+  const { repoDir, gitEnv } = fixture.workspace;
+  const git = (...args: string[]) =>
+    runIsolatedGit(repoDir, args, gitEnv).stdout.toString("utf8").trim();
+  const base = git("rev-parse", "HEAD");
+  await writeFile(path.join(repoDir, "result.txt"), "correct");
+  git("add", "result.txt");
+  const tree = git("write-tree");
+  const orphan = git("commit-tree", tree, "-m", "unrelated orphan commit");
+  git("reset", "--hard", orphan);
+  await writeFile(
+    path.join(repoDir, ".git", "info", "grafts"),
+    `${orphan} ${base}\n`,
+  );
+
+  // Subject Git sees base as an ancestor via the local graft file.
+  assert.equal(git("rev-parse", "HEAD^"), base);
+
+  const { checks } = await captureWorkspaceEvidence(fixture);
+  assert.deepEqual(
+    checks.map(({ passed }) => passed),
+    [false, true],
+  );
+});
+
 test("incomplete action declarations are gaps and never verifier commands", async (t) => {
   const fixture = await actionWorkspace(t, [
     "- **decide:** `RUN` file-exists `result.txt`",

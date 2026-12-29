@@ -479,17 +479,64 @@ test("ignores local Git replacement objects across load, revisionTree, and merge
 
 test("gitEnvironment overrides existing GIT_NO_REPLACE_OBJECTS entries", () => {
   const posix = gitEnvironment(
-    { GIT_NO_REPLACE_OBJECTS: "0", PATH: "/usr/bin" },
+    {
+      GIT_NO_REPLACE_OBJECTS: "0",
+      GIT_GRAFT_FILE: "/tmp/grafts",
+      PATH: "/usr/bin",
+    },
     "linux",
   );
   assert.equal(posix["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal("GIT_GRAFT_FILE" in posix, false);
   assert.equal(posix["PATH"], "/usr/bin");
 
   const win = gitEnvironment(
-    { git_no_replace_objects: "0", Path: "C:\\Windows" },
+    {
+      git_no_replace_objects: "0",
+      git_graft_file: "C:\\temp\\grafts",
+      Path: "C:\\Windows",
+    },
     "win32",
   );
   assert.equal(win["GIT_NO_REPLACE_OBJECTS"], "1");
   assert.equal("git_no_replace_objects" in win, false);
+  assert.equal("git_graft_file" in win, false);
   assert.equal(win["Path"], "C:\\Windows");
+});
+
+test("mergeBase rejects local .git/info/grafts", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    const gitEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      ),
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.com",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.com",
+      GIT_AUTHOR_DATE: "2026-01-02T00:00:00Z",
+      GIT_COMMITTER_DATE: "2026-01-02T00:00:00Z",
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    const git = (args: string[]) =>
+      execFileSync(
+        "git",
+        ["-C", s.root, "-c", "commit.gpgsign=false", ...args],
+        { env: gitEnv, encoding: "utf8" },
+      ).trim();
+    s.write("file.txt", "original");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = resolve(s.root, "HEAD");
+    const baseTree = git(["rev-parse", `${base}^{tree}`]);
+    const orphan = git(["commit-tree", baseTree, "-m", "orphan"]);
+    s.write(".git/info/grafts", `${orphan} ${base}\n`);
+
+    assert.throws(() => mergeBase(s.root, base, orphan), /graft/);
+  } finally {
+    s.dispose();
+  }
 });
