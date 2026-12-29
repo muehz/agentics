@@ -3,6 +3,7 @@ import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { createSandbox } from "../testing/fixture.ts";
 import {
+  gitEnvironment,
   resolve,
   mergeBase,
   load,
@@ -474,4 +475,21 @@ test("ignores local Git replacement objects across load, revisionTree, and merge
   } finally {
     s.dispose();
   }
+});
+
+test("gitEnvironment overrides existing GIT_NO_REPLACE_OBJECTS entries", () => {
+  const posix = gitEnvironment(
+    { GIT_NO_REPLACE_OBJECTS: "0", PATH: "/usr/bin" },
+    "linux",
+  );
+  assert.equal(posix["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal(posix["PATH"], "/usr/bin");
+
+  const win = gitEnvironment(
+    { git_no_replace_objects: "0", Path: "C:\\Windows" },
+    "win32",
+  );
+  assert.equal(win["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal("git_no_replace_objects" in win, false);
+  assert.equal(win["Path"], "C:\\Windows");
 });

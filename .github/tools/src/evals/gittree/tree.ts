@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 import { FilesystemError } from "../platform/fs-error.ts";
 import { childEnvironment } from "../platform/child-environment.ts";
-import { quoteDiagnostic, sortBytes } from "../encoding/text.ts";
+import { quoteDiagnostic, sortBytes, toUpper } from "../encoding/text.ts";
 import type { Tree, TreeInfo } from "../repo/tree.ts";
 
 const commitID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -24,9 +24,24 @@ class GitError extends Error {
   }
 }
 
+/** Returns a child environment with Git replacement objects disabled. */
+export function gitEnvironment(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  platform: string = process.platform,
+): NodeJS.ProcessEnv {
+  const result = childEnvironment(env, platform);
+  if (platform === "win32") {
+    for (const key of Object.keys(result)) {
+      if (toUpper(key) === "GIT_NO_REPLACE_OBJECTS") delete result[key];
+    }
+  }
+  result["GIT_NO_REPLACE_OBJECTS"] = "1";
+  return result;
+}
+
 function git(root: string, args: string[], input?: Buffer): Buffer {
   const result = spawnSync("git", ["-C", root, ...args], {
-    env: childEnvironment(process.env),
+    env: gitEnvironment(process.env),
     input,
     maxBuffer: 256 * 1024 * 1024,
     windowsHide: true,

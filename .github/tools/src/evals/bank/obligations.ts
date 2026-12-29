@@ -7,9 +7,13 @@ import { decodeByteString } from "../encoding/byte-string.ts";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { digest } from "../evidence/validate.ts";
-import { load, mergeBase, resolve as resolveCommit } from "../gittree/tree.ts";
+import {
+  gitEnvironment,
+  load,
+  mergeBase,
+  resolve as resolveCommit,
+} from "../gittree/tree.ts";
 import { workspaceBankSource } from "../packet/workspace-bank.ts";
-import { childEnvironment } from "../platform/child-environment.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { withStoredRoot } from "../runs/artifacts.ts";
 import { MaxEvidenceBytes } from "../runs/reader.ts";
@@ -231,7 +235,7 @@ function checkHistory(
       bankPath,
       subjectInputPath(bankPath),
     ],
-    { windowsHide: true, env: childEnvironment(process.env), encoding: "utf8" },
+    { windowsHide: true, env: gitEnvironment(process.env), encoding: "utf8" },
   );
   if (history.status !== 0) throw new Error("cannot read paired bank history");
   const pairs = new Map([[base, frozen]]);
@@ -366,7 +370,7 @@ export async function auditCaseProof(
   const ignored = spawnSync(
     "git",
     ["-C", root, "check-ignore", "-q", "--", file],
-    { windowsHide: true, env: childEnvironment(process.env) },
+    { windowsHide: true, env: gitEnvironment(process.env) },
   );
   if (ignored.status !== 0)
     throw new Error("case proof must be ignored by Git");
