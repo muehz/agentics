@@ -29,13 +29,6 @@
     },
     {
         "tool": "gremlins",
-        "file": "hooks/go/internal/flow/located.go",
-        "mutator": "CONDITIONALS_NEGATION",
-        "source": "if abs, err := filepath.Abs(path); err == nil {",
-        "reason": "For a command inside a Git repository, the folder root is the absolute repository top and flowFolder therefore returns an absolute path; filepath.Abs returns that same path. Outside a repository appendLedger/readLedger have no ledger, so this normalization cannot change a stored consent key."
-    },
-    {
-        "tool": "gremlins",
         "file": "hooks/go/internal/flow/ledger.go",
         "mutator": "CONDITIONALS_NEGATION",
         "source": "if writeErr != nil {",
@@ -61,13 +54,6 @@
         "mutator": "CONDITIONALS_BOUNDARY",
         "source": "if localRows := readRows(filepath.Join(local, \"state.tsv\"), observe); len(localRows) > 0 {",
         "reason": "With zero local rows the mutation sorts the committed rows again. readRows already returns them in timestamp order with stable tie order, so the extra stable sort changes no rows or output."
-    },
-    {
-        "tool": "gremlins",
-        "file": "hooks/go/internal/flow/status.go",
-        "mutator": "CONDITIONALS_BOUNDARY",
-        "source": "if elapsed := statusEpoch(r[0]) - statusEpoch(dispatched); elapsed > 0 {",
-        "reason": "The mutation only adds an elapsed value of zero to the nonnegative accumulated latency. The numeric total and formatted metrics are identical."
     },
     {
         "tool": "gremlins",

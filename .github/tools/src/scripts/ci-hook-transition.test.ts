@@ -7,11 +7,12 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fixtureGitEnv, git } from "../conformance/testing/git-checkout.ts";
 import {
@@ -73,16 +74,40 @@ function commit(root: string, message: string, ...paths: string[]) {
   return git(root, "rev-parse", "HEAD").trim();
 }
 
+function repoFiles(dir: string, predicate: (rel: string) => boolean): string[] {
+  // Inside a Stryker sandbox (.stryker-tmp/sandbox-*), repoRoot has no .git
+  // entry and sits under a gitignored directory, so `git ls-files` returns
+  // nothing; walk the copied tree directly in that case.
+  if (existsSync(join(repoRoot, ".git"))) {
+    return git(repoRoot, "ls-files", "-z", "--", dir)
+      .split("\0")
+      .filter((rel) => rel !== "" && predicate(rel));
+  }
+  const base = join(repoRoot, dir);
+  return readdirSync(base, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      posix.join(
+        dir,
+        relative(base, join(entry.parentPath, entry.name)).replaceAll(
+          "\\",
+          "/",
+        ),
+      ),
+    )
+    .filter(predicate)
+    .sort();
+}
+
 function baseline(root: string) {
   initRepo(root);
-  const sources = git(repoRoot, "ls-files", "-z", "--", "hooks/go/*.go")
-    .split("\0")
-    .filter(
-      (path) =>
-        path &&
-        (!path.endsWith("_test.go") ||
-          path.startsWith("hooks/go/internal/hookbuild/")),
-    );
+  const sources = repoFiles(
+    "hooks/go",
+    (path) =>
+      path.endsWith(".go") &&
+      (!path.endsWith("_test.go") ||
+        path.startsWith("hooks/go/internal/hookbuild/")),
+  );
   for (const path of [
     ...sources,
     "hooks/go/go.mod",
@@ -1216,14 +1241,12 @@ test("first-rollout base without repair tooling cannot grant repair exceptions a
     () => {
       const workspace = realpathSync(scratchDir("agentics-build-tool-ws-"));
       const runnerTemp = realpathSync(scratchDir("agentics-build-tool-tmp-"));
-      const goFiles = git(repoRoot, "ls-files", "-z", "--", "hooks/go")
-        .split("\0")
-        .filter(
-          (file) =>
-            file &&
-            (!file.endsWith("_test.go") ||
-              file.startsWith("hooks/go/internal/hookbuild/")),
-        );
+      const goFiles = repoFiles(
+        "hooks/go",
+        (file) =>
+          !file.endsWith("_test.go") ||
+          file.startsWith("hooks/go/internal/hookbuild/"),
+      );
       for (const dir of ["base", "candidate"]) {
         for (const rel of goFiles) {
           const dest = join(workspace, dir, rel);
