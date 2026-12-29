@@ -2,7 +2,10 @@ import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { put } from "../encoding/record.ts";
 import { terminalLiteral } from "../encoding/text.ts";
-import { classifyLanes } from "../results/classification.ts";
+import {
+  classifyLanes,
+  comparisonEligible,
+} from "../results/classification.ts";
 import {
   EffortMismatch,
   GradingMethodMismatch,
@@ -454,8 +457,12 @@ export function evalRunFrom(assessment: CycleRunAssessment): EvalRun {
     run.ComparisonComplete = true;
     return run;
   }
-  run.ComparisonComplete =
-    classifyLanes(control.Lanes, cardsPerLane).Status !== "incomplete";
+  if (control.Validity) run.Control = control.Lanes;
+  run.ComparisonComplete = comparisonEligible(
+    run.Current,
+    control.Lanes,
+    cardsPerLane,
+  );
   for (const c of comparisons ?? []) {
     if (c.Configuration !== record.control!.configuration) continue;
     run.Comparisons.push(c);

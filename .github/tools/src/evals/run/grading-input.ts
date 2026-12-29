@@ -51,6 +51,8 @@ export interface FrozenGradingInput {
   bank: Buffer;
   /** The bank's declared subject input, or null when the subject's messages are derived from the bank. */
   subjectInput: SubjectInput | null;
+  /** Exact declared input bytes before case slicing or parsing. Absent for workspace smoke. */
+  subjectInputBytes?: Buffer;
   /** Exact declared input file before case slicing or parsing. Absent for workspace smoke. */
   inputDigest?: string;
   rubric: Buffer;
@@ -120,16 +122,26 @@ async function readInputs(dir: string) {
     const bank = await read("_eval/bank.md");
     const rubric = await read("_eval/rubric.md");
     let subjectInput: SubjectInput | null = null;
+    let subjectInputBytes: Buffer | undefined;
     let inputDigest: string | undefined;
     try {
       const declared = await read(subjectInputPacketPath);
+      subjectInputBytes = declared;
       inputDigest = digest(declared);
       subjectInput = parseSubjectInput(decodeByteString(declared));
     } catch (cause) {
       if (!isNotExist(cause)) throw cause;
     }
     const guidance = await readPacketGuidance(root);
-    return { prompt, bank, rubric, subjectInput, inputDigest, guidance };
+    return {
+      prompt,
+      bank,
+      rubric,
+      subjectInput,
+      subjectInputBytes,
+      inputDigest,
+      guidance,
+    };
   } finally {
     await root.close();
   }
@@ -240,6 +252,9 @@ export function prepareChunkGradingInput(
     hasDeclaredInventory: rawChunkEntries !== null,
     workspace: null,
     bank: chunkBank,
+    ...(fullFrozen.subjectInputBytes !== undefined && {
+      subjectInputBytes: fullFrozen.subjectInputBytes,
+    }),
     inputDigest: fullFrozen.inputDigest,
     subjectInput:
       fullFrozen.subjectInput &&

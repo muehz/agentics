@@ -799,8 +799,11 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 ### Read the paired comparison
 
 Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
-evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
-old-skill comparison prints:
+evidence. The manifest supplies the selected scenarios and providers. This historical example shows a complete Codex
+old-skill comparison after the current lanes. Non-Claude lanes (`codex`, `copilot`, `agy`) lack confirmed delivery
+receipts: their `cycle`, `baseline`, and `dispatch` runs still complete when staging, bindings, and digests match
+(recording `UnconfirmedDelivery`), while `evals stamp` passing, `evals decide` keep, and campaign coverage still require
+confirmed delivery receipts.
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -840,8 +843,14 @@ A scenario mismatch reports
 `runs evaluated different content: scenarios <scenarios> in <run>, <scenarios> in <confirm>`. Printed lane labels escape
 control characters so a model label cannot add terminal lines or terminal escape sequences.
 
-For each run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means from the
-paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
+For each snapshot pair, `decide` checks both current and control lanes, including those in `--confirm`. A confirmed
+invalid assertion, missing assertion evidence, or unconfirmed delivery receipts (`UnconfirmedDelivery` on a non-Claude
+lane) makes the affected run incomplete even when the rubric comparison looks complete. The command omits that run's
+rows, prints `verdict: run again` and gives no stamp source. Advisory feedback and historical flags alone leave the
+normal decision rules in force.
+
+For each complete run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means
+from the paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
 - **bar** when the control is at or above the row's bar and current is below it. The bar is 3.00 for every skill
   criterion.
@@ -1000,9 +1009,9 @@ no previous attempts or allocate an attempt number without that inventory.
 | `start` | `entry`, `attempt`, `asset` (the evaluated file's repository path), `line` (the queue file line number)                                                                                                                                                                                                                                                                     |
 | `end`   | `entry`, `attempt`, `asset`, `commit` (`source.commit`) and `digest` from `cycle.json` (`null` when it was never written or records none), `classification` (`null` when the cycle stopped before aggregation), `comparison`, `failures` (a list of `{scenario, configuration, provider, kind}` with optional `message`), `exit` (the cycle's exit code), `retry` (boolean) |
 
-`comparison` is `complete` or `incomplete` for a paired run. It is `incomplete` when a paired cycle stopped before
-aggregation, and `null` for a current-only run or when `cycle.json` was never written, such as after a preflight
-failure.
+`comparison` is `complete` or `incomplete` for a paired run. It is `incomplete` if the cycle stopped before aggregation
+or if either side has confirmed invalid assertions or unresolved evidence gaps. It is `null` for a current-only run or
+when `cycle.json` was never written, such as after a preflight failure.
 
 stdout prints one line per event, then a summary:
 
@@ -1142,18 +1151,36 @@ trigger-query, or holdout contents. Bank feedback belongs to a later bank versio
 
 Native runners and CLI packets accept these optional grading fields. Existing cards remain valid.
 
-For each lane or chunk, `run` and `cycle` give the grader the full grading key and a temporary
-`_eval/subject-turns.json` containing the exact bank text staged on each turn, its SHA-256 digest and the corresponding
-reader receipt. A null receipt proves only that the text was staged. A receipt mismatch stops the lane before grading. A
-shared filename alone cannot tell a grader which text the subject saw.
+Development `run` and `cycle` require
+[declared subject input](../tools/src/evals/docs/ENGINE.md#declared-subject-input). Give each variant a visible request
+and provide its setup before the subject needs it. Both commands refuse unaccounted named reads before provider launch.
+For each lane or chunk the grader receives the grading key and a temporary `_eval/subject-turns.json` with staged
+messages, hashes, file reads and separate delivery receipts. Only a confirmed receipt establishes delivery. An ignored
+request with confirmed delivery and prerequisites is a subject failure.
 
-Give each required variant a visible request and provide its setup before the subject needs it. The renderer shares
-generic setup from the first turn and hides recognized test-purpose prose and conditional delivery hints. Check the
-rendered turns for missing facts and disclosed answers. Graders flag assertions compromised by an answer leak, missing
-prerequisites or a variant that appears only in the answer key. They record the ID, turn and reason in
-`bank_feedback.unverifiable_assertions`. Any entry there causes a non-retryable `scorecard` failure pending bank review.
-The engine withholds that grade and any dependent aggregate. Other completed chunks keep their evidence. Missing a
-visible request remains a subject error.
+Grade every assertion. Report a suspected bank problem separately in `bank_feedback.unverifiable_assertions`. Feedback
+is advisory. On cards with `delivery_version: 1`, the engine checks disclosure quotes against the exact delivered turn
+and required files against the fixture history for that conversation. A rejected or uncheckable claim alone leaves the
+original grade intact. A verified answer disclosure or a confirmed missing or late prerequisite invalidates the affected
+assertion. Missing proof leaves a gap. A pass without the skill is a reason to review the case and cannot establish a
+disclosure on its own.
+
+To review a claim locally, find the configuration (`with_skill`, `old_skill` or `without_skill`) and provider in
+`aggregate` output or lane JSON. Match the scenario and claim number in the assertion feedback to the retained scorecard
+for that configuration and provider. Claim 1 is the first entry in `bank_feedback.unverifiable_assertions`. The engine
+gives its status and reason even when the scenario has no score. Keep the original claim private.
+
+The engine preserves the raw grade and supported siblings. Confirmed invalid assertions and evidence gaps contribute
+neither passes nor failures and are excluded from totals at every tier. A card with assertions but no supported grades
+supplies no rubric score. A gap prevents a complete lane. Even with a passing rubric, confirmed invalidity blocks a
+passing stamp on the current side and a `keep` decision on either side of a snapshot pair. Non-Claude lanes (`codex`,
+`copilot`, `agy`) without confirmed delivery receipts still verify staging, bindings, and digests so `cycle`,
+`baseline`, and `dispatch` can score and complete normally with `UnconfirmedDelivery`, while `evals stamp` passing,
+`evals decide` keep, and campaign coverage or control audits still require confirmed delivery receipts. On historical
+cards outside delivery verification, `invalid` flags remain visible and excluded from counts without establishing
+confirmed invalidity. Older development runs with delivery records or a declared subject packet still require
+verification. A discarded judgment that cannot be verified leaves a gap. See
+[Assertion evidence and bank feedback](../tools/src/evals/docs/ENGINE.md#assertion-evidence-and-bank-feedback).
 
 Graders should cite evidence for each criterion. When the rubric lacks middle anchors, score `output_quality` 3 if the
 result needs a substantive repair before use, or 4 if it needs at most minor polish. Passing every assertion alone does
@@ -1183,9 +1210,8 @@ revision loop. [Changing a pinned bank](#changing-a-pinned-bank) describes how a
 Historical native-runner cards may retain returned cards in `ranked[].scorecards`, including optional evidence.
 Historical `scenario` values remain descriptive prose. CLI cards retain their provider, model, asset, and exact scenario
 identities. The extension does not change the six rubric criteria, variance calculation, verdict thresholds, or Forge
-stamp bars. Assertions supplement rubric scores; they do not replace them. The CLI aggregate reports assertion totals
-and a weighted pass rate across observed assertions, plus observed cost summaries. Missing assertions or costs do not
-count as zero measurements.
+stamp bars. The CLI aggregate reports assertion totals and a weighted pass rate across supported grades, plus observed
+cost summaries. Missing assertions or costs do not count as zero measurements.
 
 Costs are launcher-owned. Evaluators must not estimate or emit `duration_ms` or `tokens`. The timed CLI launcher records
 `duration_ms`. Current provider adapters expose no whole-run token total, so new runs leave `tokens` absent. Historical
@@ -1292,12 +1318,20 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | No `cycle.json`                   | `no cycle.json in <dir>: stamp needs a run from evals cycle`                                      |
 | The run evaluated another asset   | `results evaluated <kind> <name>, not <kind> <name>`                                              |
 | The record has no digest          | `results record no digest; rerun the cycle`                                                       |
+| A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | Controls were skipped             | `results skipped controls (--skip-controls); stamp needs a full cycle`                            |
 | Only a scenario subset ran        | `results evaluated an incomplete scenario subset (<list>); stamp needs a full 4/4 cycle`          |
-| A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
+| No verified grading method        | `results have no verified grading method; rerun the cycle`                                        |
+| Passing with confirmed invalidity | `results contain confirmed invalid assertions; cannot stamp passing`                              |
+| Passing with missing proof        | `results lack required assertion evidence; cannot stamp passing`                                  |
+| Passing with unconfirmed delivery | `results lack confirmed delivery receipts; cannot stamp passing`                                  |
 | The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
 | The record does not parse         | `.github/evals/skills.yaml: <error>`                                                              |
+
+The three passing-only checks inspect current (`with_skill`) lanes. A control-only assertion defect blocks a complete
+comparison and a snapshot `keep`. It does not by itself change the current stamp status. An incomplete current lane
+still prevents any stamp.
 
 It then sets the skill's entry in `.github/evals/skills.yaml`: `last-evaluated` (the UTC date of the run's
 `started_at`), `eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and
@@ -1348,13 +1382,14 @@ content. For a cycle run, [`evals stamp`](#stamp-from-a-cycle-run) makes this co
 Packet/run/cycle continue to gather evidence only.
 
 The digest covers `skills/<name>/SKILL.md`, every file recursively under its `references/`, and the required pinned bank
-`.github/evals/skills/<name>.md`. The engine stages its bundled fixtures, so local `evals/fixtures/` files do not affect
-the digest. The digest hashes sorted, length-delimited repo-relative slash paths and content, normalizing CRLF to LF. It
-excludes no line of any input. The eval results live in `.github/evals/skills.yaml`, which is not an input, so recording
-a run does not invalidate the digest. Body text, metadata, reference additions, deletions, and renames all affect the
-digest. Symlink inputs are rejected. A paired run whose `--baseline` commit predates the move now hashes that commit's
-stamp lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
-baseline, and `decide` refuses to pair the two runs.
+`.github/evals/skills/<name>.md`. It includes `.github/evals/skills/subjects/<name>.md` when present. The engine stages
+its bundled fixtures, so local `evals/fixtures/` files do not affect the digest. The digest hashes sorted,
+length-delimited repo-relative slash paths and content, normalizing CRLF to LF. It excludes no line of any input. The
+eval results live in `.github/evals/skills.yaml`, which is not an input, so recording a run does not invalidate the
+digest. Body text, metadata, reference additions, deletions, and renames all affect the digest. Symlink inputs are
+rejected. A paired run whose `--baseline` commit predates the move now hashes that commit's stamp lines into its control
+digest, so its control digest differs from one recorded before the move or taken on a later baseline, and `decide`
+refuses to pair the two runs.
 
 Both the offline Skills audit and `evals check` enforce `eval-digest`. It rejects a `passing` claim with a missing or
 mismatched digest or a missing input. The `eval-record-valid` rule rejects a malformed digest. `not-run` and
@@ -1502,13 +1537,13 @@ manage credentials, assign lanes, or certify other operating systems.
 
 ### Shared prompt
 
-`evals packet` writes the rendered prompt (`prompt.md`) and canonical grading inputs (`_eval/bank.md` and
-`_eval/rubric.md`). The engine freezes these three files before launch and builds the grader prompt separately from the
-frozen inputs and retained subject evidence (see
+`evals packet` stages the development bank's declared turns in `_eval/subject-input.md` alongside `prompt.md` and the
+grading inputs `_eval/bank.md` and `_eval/rubric.md`. The engine freezes these files before launch and builds the grader
+prompt separately from the frozen inputs and retained subject evidence (see
 [Two-stage grading](../tools/src/evals/docs/ENGINE.md#two-stage-grading) and
 [Build a packet by hand](../tools/src/evals/docs/ENGINE.md#build-a-packet-by-hand)). A packet built by hand must carry
-`prompt.md`, `_eval/bank.md`, and `_eval/rubric.md`, and include the exact `asset must be exactly "…"` and
-`Scenario heading: …` forms:
+`prompt.md`, `_eval/subject-input.md`, `_eval/bank.md` and `_eval/rubric.md`, and include the exact
+`asset must be exactly "…"` and `Scenario heading: …` forms:
 
 ```text
 Target: <PACKET_RELATIVE_TARGET_PATH> - read it in full first

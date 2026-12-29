@@ -9,6 +9,13 @@ import {
 } from "../results/adjudication.ts";
 import { MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard } from "../results/scorecard.ts";
+import type { CardValidity } from "../results/validity.ts";
+import type { SessionAccess } from "../run/subject-session.ts";
+import {
+  assessRetainedValidity,
+  type ValidityEvidence,
+  type ValiditySource,
+} from "./assessment.ts";
 import {
   decodeSemanticReview,
   validateSemanticReviewContents,
@@ -44,6 +51,19 @@ export interface TurnBinding extends DeliveryAttempt {
 export interface TurnDelivery extends TurnBinding {
   receipt: { status: "unconfirmed" } | { status: "confirmed"; digest: string };
   stdoutDigest: string;
+}
+
+/** Retain the opening's runtime parameters and successful file additions
+ * so review can reconstruct each turn without storing user text twice. */
+export interface RecordedTurn extends TurnDelivery {
+  opening?: {
+    access: SessionAccess;
+    reader: boolean;
+    dispatch: boolean;
+    chunk?: string;
+    artifactSources?: { path: string; digest: string }[];
+  };
+  fixtures: { path: string; digest: string }[];
 }
 
 /** Facts a reviewer must pin independently before collecting campaign submissions.
@@ -163,7 +183,13 @@ export async function captureDeliveryOrigin(
     turn.receipt.digest !== item.servedDigest
   )
     return;
-  return { sourceRevision, case: item, receipt: turn.receipt, prerequisite };
+  return {
+    sourceRevision,
+    case: item,
+    gradeDigest: pin.deliveryDigest,
+    receipt: turn.receipt,
+    prerequisite,
+  };
 }
 
 const wrap = (prefix: string, cause: unknown) =>
@@ -252,7 +278,7 @@ export async function captureSemanticReview(
  * message text and the caller keeps its own line format.
  */
 export type CardReviewOutcome =
-  | { accepted: true }
+  | { accepted: true; validity?: CardValidity }
   | {
       accepted: false;
       diagnostic: string;
@@ -260,23 +286,48 @@ export type CardReviewOutcome =
       adjudicationDiagnostic: string;
     };
 
+type ReviewInputs = [
+  hooks: ObservationHooks,
+  root: Root,
+  cardBytes: Uint8Array,
+  card: Scorecard,
+  observation: ObservationCapture,
+];
+type ReviewSource = ValidityEvidence | ValiditySource;
+
 /**
  * Judges one card's review, and when the review excluded it, its adjudication
  * against that same review, from one review capture and the observation
- * capture handed in. A card without an observation binding is accepted
- * without a read. The adjudication file is read only for an excluded card.
+ * capture handed in. For model grades, optional delivery evidence supplies
+ * a separate validity assessment without changing the review decision.
  */
+export function assessCardReview(
+  ...inputs: [...ReviewInputs, source: ReviewSource]
+): Promise<
+  | Extract<CardReviewOutcome, { accepted: false }>
+  | { accepted: true; validity: CardValidity }
+>;
+export function assessCardReview(
+  ...inputs: [...ReviewInputs, source?: ReviewSource]
+): Promise<CardReviewOutcome>;
 export async function assessCardReview(
   hooks: ObservationHooks,
   root: Root,
   cardBytes: Uint8Array,
   card: Scorecard,
   observation: ObservationCapture,
+  source?: ReviewSource,
 ): Promise<CardReviewOutcome> {
-  if (card.observation === null) return { accepted: true };
+  const accepted = async (): Promise<CardReviewOutcome> =>
+    source
+      ? {
+          accepted: true,
+          validity: await assessRetainedValidity(root, cardBytes, card, source),
+        }
+      : { accepted: true };
+  if (card.observation === null) return accepted();
   const review = await captureSemanticReview(root, cardBytes, card);
-  if (review.ok && review.review.decision === "accepted")
-    return { accepted: true };
+  if (review.ok && review.review.decision === "accepted") return accepted();
   const diagnostic = review.ok
     ? `semantic review ${review.review.decision}`
     : message(review.error);

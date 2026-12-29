@@ -242,3 +242,7 @@ The index grants no permission to publish private data, change skill behavior, s
   The live grader instructions treat feedback as advisory. This spec distinguishes the report from its verification.
 - The [evaluation guide](../../../../.github/evals/README.md) and `cycle/config.ts` supply the proposed model
   pair. The actual lane must be verified. No performance or pass-rate target is inferred from the pilot.
+
+## Divergences
+
+- **2026-12-28, execute wave 12, spec.md delivery** — Non-Claude lanes lacking confirmed delivery receipts may complete ordinary cycle, baseline and dispatch scoring when staging, bindings and digests match, per the user-authorized `run rule` divergence. Claude retains strict confirmed delivery receipts, and `evals stamp` passing, `evals decide` keep and campaign coverage continue refusing unconfirmed lanes. Reconciled: 2026-12-28.

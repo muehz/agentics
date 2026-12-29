@@ -7,6 +7,7 @@ import type { AssertionAdjudication } from "../../results/adjudication.ts";
 import {
   formatAssertionsByTier,
   formatTierFailureNote,
+  retainedCardCount,
   usageRows,
   type CostStat,
   type Lane,
@@ -189,7 +190,7 @@ type Model =
   | { kind: "data"; data: Data }
   | { kind: "card"; card: Scorecard }
   | { kind: "lane"; lane: Lane }
-  | { kind: "cost"; stat: CostStat }
+  | { kind: "cost"; stat: CostStat; unscored: number }
   | { kind: "tiered"; stat: TieredAssertionStat }
   | { kind: "comparison"; comparison: ConfigurationComparison }
   | { kind: "adjudication"; adjudication: AssertionAdjudication };
@@ -244,7 +245,7 @@ class Projector {
     };
   }
 
-  private cost(stat: CostStat): View {
+  private cost(stat: CostStat, unscored: number): View {
     return this.tag(
       {
         N: BigInt(stat.N),
@@ -253,7 +254,7 @@ class Projector {
         Max: stat.Max,
         Spread: stat.Spread,
       },
-      { kind: "cost", stat },
+      { kind: "cost", stat, unscored },
     );
   }
 
@@ -274,6 +275,8 @@ class Projector {
   }
 
   private lane(lane: Lane): View {
+    const cards = retainedCardCount(lane);
+    const unscored = lane.Unscored ?? [];
     return this.tag(
       {
         Provider: lane.Provider,
@@ -298,7 +301,12 @@ class Projector {
           ),
         ),
         Missing: lane.Missing,
-        Diagnostics: lane.Diagnostics,
+        Diagnostics: unscored.length
+          ? [
+              ...(lane.Diagnostics ?? []),
+              ...unscored.map((name) => "Unscored scenario " + name),
+            ]
+          : lane.Diagnostics,
         Assertions: {
           Passed: BigInt(lane.Assertions.Passed),
           Total: BigInt(lane.Assertions.Total),
@@ -313,11 +321,11 @@ class Projector {
           Total: BigInt(s.Total),
           ByTier: s.ByTier === undefined ? null : this.tiered(s.ByTier),
         })),
-        DurationMS: this.cost(lane.DurationMS),
-        Tokens: this.cost(lane.Tokens),
+        DurationMS: this.cost(lane.DurationMS, unscored.length),
+        Tokens: this.cost(lane.Tokens, unscored.length),
         Usage: usageRows(lane.Usage).map(({ label, stat }) => ({
           Label: label,
-          Cost: formatCost(stat, lane.N),
+          Cost: formatCost(stat, cards),
         })),
       },
       { kind: "lane", lane },
@@ -489,7 +497,12 @@ function functions(
           throw new Error("cannot marshal a value with no model");
       }
     },
-    cost: (stat, cards) => formatCost(model(stat, "cost").stat, integer(cards)),
+    // The viewer template supplies the scored count. Retained unscored
+    // cards can also carry measurements.
+    cost(value, scored) {
+      const { stat, unscored } = model(value, "cost");
+      return formatCost(stat, integer(scored) + unscored);
+    },
     tierSummary(value) {
       if (value === null || value === undefined) return "";
       const stat = model(value, "tiered").stat;
@@ -565,7 +578,7 @@ function summarize(data: Data): View {
     }
     if (!comparable) continue;
     for (const lane of config.Leaf.Lanes) {
-      observed += lane.N;
+      observed += retainedCardCount(lane);
       if (lane.N === 0) continue;
       qualities.add(lane.Verdict);
       if (!haveScore || lane.Overall < low) low = lane.Overall;

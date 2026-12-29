@@ -272,6 +272,31 @@ test("the prepared report without observed usage renders to the Go golden bytes"
   assert.equal(sha256(renderMarkdown(goldenData())), goldenHash);
 });
 
+test("a retained unscored card remains in the denominator of cost observations", () => {
+  const cards = ["happy", "edge"].map((scenario) =>
+    testScorecard({
+      scenario,
+      durationMs: 10n,
+      observedUsage: { subject: { turns: 1n } },
+    }),
+  );
+  const lane = aggregateLane("codex", cards, AssetKind.Skill, {
+    happy: { gap: "Missing delivery receipt", assertions: [], feedback: [] },
+  });
+  const report = text(
+    zeroData({
+      Configurations: [
+        configuration({
+          Leaf: { Lanes: [lane], Cards: {}, ExcludedCards: {} },
+        }),
+      ],
+    }),
+  );
+  assert.ok(report.includes("mean 10.00, spread 0 (2/2 present)"));
+  assert.ok(report.includes("mean 1.00, spread 0 (2/2 present)"));
+  assert.ok(!report.includes("2/1 present"));
+});
+
 test("observed usage shows lane costs and paired deltas separately from embedded statistics", () => {
   const side = (inputs: (bigint | undefined)[], turns: bigint) =>
     Object.fromEntries(

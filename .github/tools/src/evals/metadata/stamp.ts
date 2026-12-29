@@ -184,6 +184,21 @@ export async function stamp(
   const gradingMethod = run.GradingMethod;
   if (gradingMethod !== "separate-provider-v1")
     return refuse("results have no verified grading method; rerun the cycle");
+  // Scored siblings can preserve a passing rubric despite an unsupported grade.
+  if (status === "passing") {
+    if (run.Current.some((lane) => lane.HasConfirmedInvalidity))
+      return refuse(
+        "results contain confirmed invalid assertions; cannot stamp passing",
+      );
+    if (run.Current.some((lane) => lane.AssertionGaps?.length))
+      return refuse(
+        "results lack required assertion evidence; cannot stamp passing",
+      );
+    if (run.Current.some((lane) => lane.UnconfirmedDelivery))
+      return refuse(
+        "results lack confirmed delivery receipts; cannot stamp passing",
+      );
+  }
   let date: string;
   try {
     date = utcDateOnly(started(run.Record));

@@ -21,6 +21,7 @@ import replyToGrade, {
 } from "../../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
 import { defaultScenarios } from "../../cycle/config.ts";
+import { claudeReplay } from "../../cycle/testing/run.ts";
 import { buildArgv } from "../../provider/argv.ts";
 import { redactFile } from "../../provider/redaction.ts";
 import { readRetainedStdout } from "../../provider/response.ts";
@@ -245,6 +246,12 @@ test(
               });
             }
             assert.ok("file" in spec.stdout);
+            if (
+              exitCode === 0 &&
+              req.lane === "claude" &&
+              req.deliveryId !== undefined
+            )
+              writeSync(spec.stdout.file, claudeReplay(req));
             writeSync(
               spec.stdout.file,
               encodeVendorOutput(req.lane, answer, spec.args),

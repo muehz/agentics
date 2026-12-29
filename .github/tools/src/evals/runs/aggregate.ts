@@ -9,6 +9,8 @@ import { join as slashJoin } from "../packet/slash-path.ts";
 import type { AssertionAdjudication } from "../results/adjudication.ts";
 import {
   aggregateLane,
+  MixedConfigurations,
+  requireSingleConfiguration,
   type AssertionStat,
   type Lane,
 } from "../results/aggregate.ts";
@@ -25,6 +27,8 @@ import {
 } from "../results/comparison.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard } from "../results/scorecard.ts";
+import type { CardValidity } from "../results/validity.ts";
+import { requiresDelivery } from "./assessment.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { validateStoredCycleArtifactsRoot } from "./artifacts.ts";
@@ -46,9 +50,13 @@ export interface ExcludedScorecard {
 
 /** Holds accepted cards, excluded evidence, and lane summaries for one configuration. */
 export interface AggregateLeaf {
+  /** Inferred identity for a standalone selection without a manifest. */
+  Configuration?: string;
   Lanes: Lane[];
   /** Provider, then scenario. */
   Cards: Record<string, Record<string, Scorecard>>;
+  /** Private assessment alongside each retained grade, by provider and scenario. */
+  Validity?: Record<string, Record<string, CardValidity>>;
   ExcludedCards: Record<string, Record<string, ExcludedScorecard>>;
 }
 
@@ -56,7 +64,10 @@ export interface AggregateLeaf {
 export type AggregateHooks = Pick<
   Reader,
   "kindForAsset" | "validAsset" | "extractOutput"
->;
+> & {
+  /** A verified standalone smoke packet uses workspace checks instead of declared subject inputs. */
+  workspaceSmokeScenario?: string;
+};
 
 /**
  * Pairs the partial leaf with the read errors. `errors` keeps each read error
@@ -74,7 +85,14 @@ export interface AggregateLeafEvidence extends AggregateLeafResult {
   summarize(): void;
 }
 
-/** Loads a leaf and checks all accepted methods and effort levels before scoring. */
+// Excluded cards still appear in the report section alongside accepted cards.
+function* retainedCards(leaf: AggregateLeaf) {
+  yield* selectedScorecards(leaf.Cards);
+  for (const lane of Object.values(leaf.ExcludedCards))
+    for (const excluded of Object.values(lane)) yield excluded.Card;
+}
+
+/** Checks configuration identity, grading methods and effort levels before scoring. */
 export async function loadAggregateLeaf(
   reader: AggregateHooks,
   results: string,
@@ -106,11 +124,18 @@ export async function loadAggregateLeaf(
   );
   if (stopOnReadError && error !== null) return { leaf, errors, error };
   try {
+    // Workspace smoke validates each provider against its own pinned packet.
+    if (!configuration && !reader.workspaceSmokeScenario) {
+      const selected = requireSingleConfiguration(retainedCards(leaf));
+      if (selected !== undefined) leaf.Configuration = selected;
+    }
     requireSameGradingMethod(selectedScorecards(leaf.Cards));
     requireSameEffortByProvider(selectedScorecards(leaf.Cards));
   } catch (cause) {
     if (!(
-      cause instanceof GradingMethodMismatch || cause instanceof EffortMismatch
+      cause instanceof MixedConfigurations ||
+      cause instanceof GradingMethodMismatch ||
+      cause instanceof EffortMismatch
     ))
       throw cause;
     return { leaf, errors: [...errors, cause], error: cause };
@@ -271,6 +296,7 @@ export async function collectAggregateLeaf(
         let ownedCardRoot: Root | null = null;
         let cardRoot: Root | null = null;
         let observation: ObservationCapture;
+        let artifactSources: ReadonlyMap<string, string>;
         try {
           card = parseStoredScorecardForAsset(data, p, s, expectedAsset, (a) =>
             reader.kindForAsset(a),
@@ -281,7 +307,10 @@ export async function collectAggregateLeaf(
           } else {
             cardRoot = await getScenarioSubRoot(s);
           }
-          await validateStoredCycleArtifactsRoot(cardRoot, card);
+          artifactSources = await validateStoredCycleArtifactsRoot(
+            cardRoot,
+            card,
+          );
           // The observation set is read once; the review and any adjudication
           // are judged against this same capture.
           observation = await captureStoredObservation(reader, cardRoot, card);
@@ -377,12 +406,23 @@ export async function collectAggregateLeaf(
         // adjudication, so both agree on the review and the observation set.
         let outcome: CardReviewOutcome;
         try {
+          const source = {
+            root: cachedRoot ?? results,
+            prefix: cachedRoot ? rel : ".",
+            artifactSources,
+          };
           outcome = await assessCardReview(
             reader,
             cardRoot,
             data,
             card,
             observation,
+            card.deliveryVersion ||
+              (card.grading &&
+                reader.workspaceSmokeScenario !== s &&
+                (await requiresDelivery(cardRoot, p, source, s)))
+              ? source
+              : undefined,
           );
         } finally {
           if (ownedCardRoot !== null) await closeQuietly(ownedCardRoot);
@@ -405,6 +445,11 @@ export async function collectAggregateLeaf(
             AdjudicationDiagnostic: outcome.adjudicationDiagnostic,
           });
           continue;
+        }
+        if (outcome.validity) {
+          const byProvider = (leaf.Validity ??= {});
+          if (!Object.hasOwn(byProvider, p)) put(byProvider, p, {});
+          put(byProvider[p]!, s, outcome.validity);
         }
         cards.push(card);
         put(accepted, s, card);
@@ -439,7 +484,12 @@ export async function collectAggregateLeaf(
             cards.length > 0
               ? reader.kindForAsset(cards[0]!.asset)
               : AssetKind.Skill;
-          const lane = aggregateLane(provider, cards, kind);
+          const lane = aggregateLane(
+            provider,
+            cards,
+            kind,
+            leaf.Validity?.[provider],
+          );
           lane.AdjudicatedAssertions = adjudicated;
           lane.Missing = missing;
           lane.Diagnostics = diagnostics;

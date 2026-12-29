@@ -10,6 +10,7 @@ import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { cachedReadRoot } from "../packet/batch-write.ts";
 import { join } from "../packet/slash-path.ts";
 import { evidenceText } from "../results/scorecard-parse.ts";
+import { MixedConfigurations } from "../results/aggregate.ts";
 import type { Scorecard } from "../results/scorecard.ts";
 import type { AggregateLeaf, ExcludedScorecard } from "../runs/aggregate.ts";
 import { configurationRoot } from "../runs/assessment.ts";
@@ -296,10 +297,19 @@ async function prepareInto(
   d.Run = loaded.run;
   if (loaded.error !== null) {
     fail(loaded.error);
-    if (!d.Run.CardLoadingStarted) return;
+    if (
+      !d.Run.CardLoadingStarted ||
+      loaded.error instanceof MixedConfigurations
+    )
+      return;
   }
   let records: ConfigurationRecord[] = [
-    { name: "with_skill", root: ".", snapshot: "", packets: null },
+    {
+      name: d.Run.Current.Configuration ?? "with_skill",
+      root: ".",
+      snapshot: "",
+      packets: null,
+    },
   ];
   if (d.Run.Manifest !== null) {
     records = d.Run.Manifest.configurations ?? [];
@@ -320,7 +330,7 @@ async function prepareConfiguration(
 ): Promise<Configuration> {
   const run = d.Run;
   const leaf: AggregateLeaf =
-    record.name === "with_skill"
+    run.Manifest === null || record.name === "with_skill"
       ? run.Current
       : (own(run.Controls, record.name) ?? {
           Lanes: [],

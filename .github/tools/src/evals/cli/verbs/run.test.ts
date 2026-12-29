@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -27,6 +28,8 @@ import { readShimRecords } from "../../compare/shims/records.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
 import { ownerUnavailable } from "../../compare/testing/owner.ts";
 import { encodeConfigurationPacket } from "../../cycle/packets.ts";
+import { claudeReplay } from "../../cycle/testing/run.ts";
+import { digest } from "../../evidence/validate.ts";
 import {
   artifactPrompt,
   buildConfiguration,
@@ -52,6 +55,8 @@ import {
 import { usageText } from "../usage.ts";
 import { withPlainStaging } from "../../testing/plain-stage.ts";
 import { runAggregate } from "./aggregate.ts";
+import { runAudit } from "./audit.ts";
+import { run as runPacket } from "./packet.ts";
 import { runReport } from "./report.ts";
 import { run, runLaunch as launchVerb } from "./run.ts";
 import { runView } from "./view.ts";
@@ -1159,11 +1164,14 @@ async function launchUsageCase(
       const usage = subject
         ? `{${split}"output_tokens":${largeOutput}}`
         : '{"output_tokens":2}';
-      const stdout = measured
+      const result = measured
         ? Buffer.from(
             `${answer.toString().slice(0, -1)},"usage":${usage},"num_turns":1}`,
           )
         : answer;
+      const stdout = subject
+        ? Buffer.concat([Buffer.from(claudeReplay(req)), result])
+        : result;
       streams.set(
         subject ? "claude.stdout" : "claude.grader.stdout.txt",
         stdout,
@@ -1182,6 +1190,39 @@ async function launchUsageCase(
     tree[`${prefix}${scenario}/${file}`] = bytes;
   }
   const bytes = readFileSync(join(ran.output, "claude.scorecard.json"));
+  // Both launches use the current publisher. Only the usage envelope differs,
+  // so retain the exact proof of delivery and publication for each attempt.
+  const bindings = readdirSync(ran.output).filter((file) =>
+    file.endsWith(".delivery-grade.json"),
+  );
+  assert.equal(bindings.length, 1);
+  const bindingFile = bindings[0]!;
+  const deliveryFile = bindingFile.replace(
+    ".delivery-grade.json",
+    ".delivery.json",
+  );
+  const bindingBytes = readFileSync(join(ran.output, bindingFile));
+  const deliveryBytes = readFileSync(join(ran.output, deliveryFile));
+  const binding = JSON.parse(bindingBytes.toString());
+  assert.equal(binding.scorecardDigest, digest(bytes));
+  assert.equal(binding.deliveryDigest, digest(deliveryBytes));
+  assert.deepEqual(binding.assertionIds, [id]);
+  assert.equal(
+    JSON.parse(deliveryBytes.toString()).turns[0].receipt.status,
+    "confirmed",
+  );
+  tree[`${prefix}${scenario}/${bindingFile}`] = bindingBytes;
+  tree[`${prefix}${scenario}/${deliveryFile}`] = deliveryBytes;
+  for (const suffix of [
+    ".delivery-bank.md",
+    ".delivery-subject-input.md",
+    ".delivery-prompt.md",
+  ]) {
+    const retainedFile = bindingFile.replace(".delivery-grade.json", suffix);
+    tree[`${prefix}${scenario}/${retainedFile}`] = readFileSync(
+      join(ran.output, retainedFile),
+    );
+  }
   const { observedUsage, ...card } = parseStoredScorecard(
     bytes,
     "claude",
@@ -1954,4 +1995,561 @@ test("a case with no missing named read reaches the provider without a warning",
   }));
   assert.ok(requests.length > 0, "no provider was called");
   assert.doesNotMatch(got.stderrText, /does not supply/);
+});
+
+/** Builds a real configuration packet via the `packet` verb inside a fresh sandbox. */
+async function standalonePacketFixture(
+  configuration: "with_skill" | "without_skill" | "old_skill",
+  options: {
+    scenario?: string;
+    bankText?: string;
+    subjectInputText?: string;
+  } = {},
+) {
+  const scenario = options.scenario ?? "happy";
+  const box = createSandbox();
+  sandboxes.push(box);
+  box.write(
+    ".claude-plugin/plugin.json",
+    '{"skills":["./skills/explain","./skills/forge"]}\n',
+  );
+  box.write("skills/explain/SKILL.md", "# Explain\n");
+  box.write(RUBRIC_FILE, "# Rubric\n");
+  box.write(SKILL_RUNNER_FILE, "# Runner\n");
+  box.write(".github/evals/skills/explain.md", options.bankText ?? bank);
+  box.write(
+    ".github/evals/skills/subjects/explain.md",
+    options.subjectInputText ??
+      `%% scenario ${scenario}\n%% case\nHappy request.\n`,
+  );
+  const packet = join(box.root, "packet");
+  const packetArgs = [
+    "--repo",
+    box.root,
+    "--skill",
+    "explain",
+    "--scenario",
+    scenario,
+    "--configuration",
+    configuration,
+    "--out",
+    packet,
+  ];
+  if (configuration === "old_skill") {
+    const snapshot = join(box.root, "snapshot");
+    mkdirSync(join(snapshot, "skills/explain"), { recursive: true });
+    writeFileSync(join(snapshot, "skills/explain/SKILL.md"), "# Old Explain\n");
+    packetArgs.push("--snapshot", snapshot);
+  }
+  const packetIo = io(box.root);
+  const packetCode = await runPacket(packetArgs, packetIo);
+  assert.equal(packetCode, 0, packetIo.stderrText);
+  return { box, packet, scenario };
+}
+
+/** Runs `runLaunch` with confirmed Claude delivery replays into a chosen output dir. */
+async function runStandaloneInto(params: {
+  box: Sandbox;
+  packet: string;
+  output: string;
+  selected: readonly string[];
+  configuration: "with_skill" | "without_skill" | "old_skill";
+  scenario?: string;
+  extra?: string[];
+  onSubject?: (req: ProviderRequest) => void;
+  gradeOverride?: (
+    req: ProviderRequest,
+    base: Record<string, unknown>,
+  ) => Record<string, unknown> | string;
+}) {
+  const {
+    box,
+    packet,
+    output,
+    selected,
+    configuration,
+    scenario = "happy",
+    extra = [],
+    onSubject,
+    gradeOverride,
+  } = params;
+  const stubs = join(box.root, "standalone-bin");
+  mkdirSync(stubs, { recursive: true });
+  for (const lane of selected) {
+    const file = join(
+      stubs,
+      process.platform === "win32" ? `${lane}.exe` : lane,
+    );
+    if (!existsSync(file)) writeFileSync(file, "stub", { mode: 0o755 });
+  }
+  const env: NodeJS.ProcessEnv = {
+    PATH: stubs,
+    ...(process.platform === "win32" && { PATHEXT: ".EXE" }),
+  };
+  const got = io(box.root, env);
+  const code = await runLaunch(
+    [
+      "--packet",
+      packet,
+      "--output",
+      output,
+      ...selected.flatMap((lane) => [`--${lane}`, models[lane]!]),
+      ...extra,
+    ],
+    got,
+    {
+      transport: async (req) => {
+        const subject = isSubjectReq(req);
+        const shown = readEveryPage(req);
+        if (shown !== "") writeSync(req.stdout.fd, shown);
+        if (subject) {
+          onSubject?.(req);
+          const reply = vendor(req, subjectOutput);
+          const payload =
+            req.lane === "claude"
+              ? Buffer.concat([Buffer.from(claudeReplay(req)), reply])
+              : reply;
+          writeSync(req.stdout.fd, payload);
+        } else {
+          const base = JSON.parse(evaluatorCard(req.lane)) as Record<
+            string,
+            unknown
+          >;
+          base.asset = "skills/explain/SKILL.md";
+          base.configuration = configuration;
+          base.scenario = scenario;
+          const overridden = gradeOverride ? gradeOverride(req, base) : base;
+          const text =
+            typeof overridden === "string"
+              ? overridden
+              : JSON.stringify(overridden);
+          writeSync(req.stdout.fd, vendor(req, text));
+        }
+        closeSync(req.stdout.fd);
+        closeSync(req.stderr.fd);
+        return {
+          stdoutPath: req.stdout.path,
+          stderrPath: req.stderr.path,
+          exitCode: 0,
+          cancelled: false,
+          durationMs: 4,
+          redactions: [],
+          errors: [],
+        };
+      },
+    },
+  );
+  return { code, got };
+}
+
+for (const withProgress of [false, true] as const) {
+  test(`standalone without_skill run verifies in audit --results without manual packet copy (progress=${withProgress})`, async () => {
+    const { box, packet } = await standalonePacketFixture("without_skill");
+    const output = join(box.root, "results");
+    const progressFile = join(box.root, "progress.jsonl");
+    let mutatedMidRun = false;
+    const ran = await runStandaloneInto({
+      box,
+      packet,
+      output,
+      selected: ["claude"],
+      configuration: "without_skill",
+      extra: withProgress ? ["--progress", progressFile] : [],
+      onSubject: () => {
+        // Mutating the original packet mid-run proves retained proof comes from
+        // the frozen in-memory bytes shared with delivery, not a mutable reread.
+        if (!mutatedMidRun) {
+          mutatedMidRun = true;
+          writeFileSync(join(packet, "prompt.md"), "MUTATED PROMPT\n");
+          writeFileSync(join(packet, "_eval/bank.md"), "MUTATED BANK\n");
+          writeFileSync(
+            join(packet, "_eval/subject-input.md"),
+            "MUTATED INPUT\n",
+          );
+        }
+      },
+    });
+    assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+    assert.equal(ran.got.stderrText, "");
+    assert.equal(ran.got.stdoutText, "claude: ok\n");
+    assert.equal(mutatedMidRun, true);
+    if (withProgress) assert.ok(existsSync(progressFile));
+
+    // Delete the original packet completely before auditing.
+    rmSync(packet, { recursive: true, force: true });
+    assert.equal(existsSync(join(output, "packets")), false);
+
+    const auditIo = io(box.root);
+    const auditCode = await runAudit(["--results", output], auditIo);
+    assert.equal(auditIo.stderrText, "");
+    assert.equal(auditCode, 0, auditIo.stdoutText);
+    assert.match(
+      auditIo.stdoutText,
+      /^1 of 1 assertion passed without the skill loaded \(0 failed, 0 could not be judged\)\.\n/,
+    );
+    assert.match(auditIo.stdoutText, /happy\/D-H01 \(claude\)/);
+  });
+}
+
+for (const configuration of [
+  "with_skill",
+  "without_skill",
+  "old_skill",
+] as const) {
+  test(`standalone ${configuration} run verifies in aggregate --results without manual packet copy`, async () => {
+    const { box, packet } = await standalonePacketFixture(configuration);
+    const resultsRoot = join(box.root, "results");
+    const scenarioDir = join(resultsRoot, "happy");
+    const ran = await runStandaloneInto({
+      box,
+      packet,
+      output: scenarioDir,
+      selected: ["claude", "codex"],
+      configuration,
+    });
+    assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+    assert.equal(ran.got.stderrText, "");
+    assert.equal(ran.got.stdoutText, "claude: ok\ncodex: ok\n");
+
+    rmSync(packet, { recursive: true, force: true });
+    assert.equal(existsSync(join(resultsRoot, "packets")), false);
+
+    const aggIo = io(box.root);
+    const aggCode = await runAggregate(
+      [
+        "--results",
+        resultsRoot,
+        "--scenarios",
+        "happy",
+        "--providers",
+        "claude,codex",
+      ],
+      aggIo,
+      {},
+    );
+    assert.equal(aggIo.stderrText, "");
+    assert.equal(aggCode, 0, aggIo.stdoutText);
+    assert.match(aggIo.stdoutText, /^cards: 2\/2 present\n/);
+    assert.doesNotMatch(aggIo.stdoutText, /unscored|no scored cards/);
+    assert.match(aggIo.stdoutText, /claude assertions: 1\/1 \(100\.00%\)/);
+    assert.match(aggIo.stdoutText, /codex assertions: 1\/1 \(100\.00%\)/);
+
+    if (configuration === "without_skill") {
+      // Nested scenario directory works in audit --results too; claude verifies
+      // while staging-verified codex still reports an unconfirmed-delivery gap.
+      const auditIo = io(box.root);
+      const auditCode = await runAudit(["--results", resultsRoot], auditIo);
+      assert.equal(auditIo.stderrText, "");
+      assert.equal(auditCode, 1, auditIo.stdoutText);
+      assert.match(
+        auditIo.stdoutText,
+        /^1 of 2 assertions passed without the skill loaded \(0 failed, 0 could not be judged, 1 evidence gap\)\.\n/,
+      );
+      assert.match(auditIo.stdoutText, /happy\/D-H01 \(claude\)/);
+      assert.doesNotMatch(auditIo.stdoutText, /\(codex\)/);
+    }
+  });
+}
+
+test("negative: tampered or missing standalone retained proof fails closed without falling back to packets/", async () => {
+  for (const fault of [
+    "bank",
+    "subject-input",
+    "prompt",
+    "missing-bank",
+    "invalid-retained-flag",
+  ] as const) {
+    const { box, packet } = await standalonePacketFixture("without_skill");
+    const resultsRoot = join(box.root, "results");
+    const scenarioDir = join(resultsRoot, "happy");
+    const ran = await runStandaloneInto({
+      box,
+      packet,
+      output: scenarioDir,
+      selected: ["claude"],
+      configuration: "without_skill",
+    });
+    assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+
+    // Place a completely valid copy of the packet at packets/happy to prove
+    // verification refuses to fall back to different evidence when standalone
+    // retained proof is tampered, missing, or malformed.
+    cpSync(packet, join(resultsRoot, "packets/happy"), { recursive: true });
+    const gradeName = readdirSync(scenarioDir).find((name) =>
+      name.endsWith(".delivery-grade.json"),
+    )!;
+    const stem = gradeName.slice(0, -".delivery-grade.json".length);
+
+    if (fault === "bank") {
+      writeFileSync(
+        join(scenarioDir, `${stem}.delivery-bank.md`),
+        "tampered\n",
+      );
+    } else if (fault === "subject-input") {
+      writeFileSync(
+        join(scenarioDir, `${stem}.delivery-subject-input.md`),
+        "tampered\n",
+      );
+    } else if (fault === "prompt") {
+      writeFileSync(
+        join(scenarioDir, `${stem}.delivery-prompt.md`),
+        "tampered\n",
+      );
+    } else if (fault === "missing-bank") {
+      rmSync(join(scenarioDir, `${stem}.delivery-bank.md`));
+    } else {
+      const deliveryPath = join(scenarioDir, `${stem}.delivery.json`);
+      const delivery = JSON.parse(readFileSync(deliveryPath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      delivery.retainedInputs = "../packets/happy";
+      const deliveryBytes = Buffer.from(
+        JSON.stringify(delivery, null, 2) + "\n",
+      );
+      writeFileSync(deliveryPath, deliveryBytes);
+      const gradePath = join(scenarioDir, gradeName);
+      const grade = JSON.parse(readFileSync(gradePath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      grade.deliveryDigest = digest(deliveryBytes);
+      writeFileSync(gradePath, JSON.stringify(grade, null, 2) + "\n");
+    }
+
+    const auditIo = io(box.root);
+    const auditCode = await runAudit(["--results", resultsRoot], auditIo);
+    assert.equal(auditCode, 1, fault);
+    assert.equal(auditIo.stderrText, "", fault);
+    assert.match(
+      auditIo.stdoutText,
+      /0 of 1 assertion passed.*1 evidence gap/,
+      fault,
+    );
+
+    const aggIo = io(box.root);
+    const aggCode = await runAggregate(
+      [
+        "--results",
+        resultsRoot,
+        "--scenarios",
+        "happy",
+        "--providers",
+        "claude",
+      ],
+      aggIo,
+      {},
+    );
+    assert.equal(aggCode, 1, fault);
+    assert.match(
+      aggIo.stdoutText,
+      /unscored happy\/claude\.scorecard\.json/,
+      fault,
+    );
+  }
+});
+
+test("negative: non-standalone delivery record never falls back to stray attempt input files when packets/ is tampered", async () => {
+  const { box, packet } = await standalonePacketFixture("without_skill");
+  const resultsRoot = join(box.root, "results");
+  const scenarioDir = join(resultsRoot, "happy");
+  const ran = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["claude"],
+    configuration: "without_skill",
+  });
+  assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+
+  // Convert the delivery record into a non-standalone (cycle-style) record
+  // while leaving valid attempt-retained files on disk and tampering packets/.
+  cpSync(packet, join(resultsRoot, "packets/happy"), { recursive: true });
+  writeFileSync(join(resultsRoot, "packets/happy/_eval/bank.md"), "tampered\n");
+  const gradeName = readdirSync(scenarioDir).find((name) =>
+    name.endsWith(".delivery-grade.json"),
+  )!;
+  const stem = gradeName.slice(0, -".delivery-grade.json".length);
+  const deliveryPath = join(scenarioDir, `${stem}.delivery.json`);
+  const delivery = JSON.parse(readFileSync(deliveryPath, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  delete delivery.retainedInputs;
+  const deliveryBytes = Buffer.from(JSON.stringify(delivery, null, 2) + "\n");
+  writeFileSync(deliveryPath, deliveryBytes);
+  const gradePath = join(scenarioDir, gradeName);
+  const grade = JSON.parse(readFileSync(gradePath, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  grade.deliveryDigest = digest(deliveryBytes);
+  writeFileSync(gradePath, JSON.stringify(grade, null, 2) + "\n");
+
+  const auditIo = io(box.root);
+  const auditCode = await runAudit(["--results", resultsRoot], auditIo);
+  assert.equal(auditCode, 1);
+  assert.match(auditIo.stdoutText, /0 of 1 assertion passed.*1 evidence gap/);
+});
+
+test("standalone reruns keep per-attempt proofs isolated across added lanes and retried failures", async () => {
+  const { box, packet } = await standalonePacketFixture("without_skill");
+  const resultsRoot = join(box.root, "results");
+  const scenarioDir = join(resultsRoot, "happy");
+
+  // First attempt fails at grading after subject delivery completes, leaving an
+  // ungraded delivery record + retained proof for attempt 1.
+  const failed = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["claude"],
+    configuration: "without_skill",
+    gradeOverride: () => "not a scorecard",
+  });
+  assert.equal(failed.code, 1);
+  assert.ok(existsSync(join(scenarioDir, "claude.failure.json")));
+  const attempt1Delivery = readdirSync(scenarioDir).filter((name) =>
+    name.endsWith(".delivery.json"),
+  );
+  assert.equal(attempt1Delivery.length, 1);
+
+  // Clear only the lane's reserved streams and failure record (keeping attempt
+  // 1's ungraded delivery files) and rerun claude on the packet.
+  for (const name of readdirSync(scenarioDir))
+    if (
+      /^claude\.(stdout|stderr|reader\.jsonl|mcp\.json|failure\.json|grader\..+)$/.test(
+        name,
+      )
+    )
+      rmSync(join(scenarioDir, name));
+
+  const succeeded = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["claude"],
+    configuration: "without_skill",
+  });
+  assert.equal(
+    succeeded.code,
+    0,
+    succeeded.got.stdoutText + succeeded.got.stderrText,
+  );
+
+  // Mutate the original packet, then add a codex lane into the same directory.
+  writeFileSync(
+    join(packet, "_eval/bank.md"),
+    bank.replace("Does the first thing.", "Does the updated thing."),
+  );
+  const addedCodex = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["codex"],
+    configuration: "without_skill",
+    gradeOverride: (_req, base) => ({
+      ...base,
+      assertions: [
+        {
+          id: "D-H01",
+          text: "Does the updated thing.",
+          passed: true,
+          evidence: "fixture",
+        },
+      ],
+    }),
+  });
+  assert.equal(
+    addedCodex.code,
+    0,
+    addedCodex.got.stdoutText + addedCodex.got.stderrText,
+  );
+
+  // Rerunning claude over an existing scorecard is still refused with exit 2.
+  const refused = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["claude"],
+    configuration: "without_skill",
+  });
+  assert.equal(refused.code, 2);
+  assert.match(refused.got.stderrText, /prepare outputs:.*file exists/);
+
+  rmSync(packet, { recursive: true, force: true });
+
+  // Both claude (from attempt 2, original bank) and codex (from added lane,
+  // updated bank) verify independently in aggregate without colliding.
+  const aggIo = io(box.root);
+  const aggCode = await runAggregate(
+    [
+      "--results",
+      resultsRoot,
+      "--scenarios",
+      "happy",
+      "--providers",
+      "claude,codex",
+    ],
+    aggIo,
+    {},
+  );
+  assert.equal(aggIo.stderrText, "");
+  assert.equal(aggCode, 0, aggIo.stdoutText);
+  assert.match(aggIo.stdoutText, /^cards: 2\/2 present\n/);
+  assert.match(aggIo.stdoutText, /claude assertions: 1\/1 \(100\.00%\)/);
+  assert.match(aggIo.stdoutText, /codex assertions: 1\/1 \(100\.00%\)/);
+});
+
+test("chunked standalone without_skill run verifies in audit and aggregate after deleting the original packet", async () => {
+  const { box, packet } = await standalonePacketFixture("without_skill", {
+    bankText: threeCaseBank,
+    subjectInputText:
+      "%% scenario happy\n" +
+      [1, 2, 3]
+        .map((n) => `%% case\n### Case number ${n}\nRequest ${n}.\n`)
+        .join(""),
+  });
+  const resultsRoot = join(box.root, "results");
+  const scenarioDir = join(resultsRoot, "happy");
+  const ran = await runStandaloneInto({
+    box,
+    packet,
+    output: scenarioDir,
+    selected: ["claude"],
+    configuration: "without_skill",
+    gradeOverride: (req, base) => {
+      const staged = readFileSync(
+        join(req.packetDir, "_eval", "bank.md"),
+        "utf8",
+      );
+      const assertions = [...staged.matchAll(/\*\*(D-H\d+):\*\* (.+)/g)].map(
+        ([, id, text]) => ({ id, text, passed: true, evidence: "fixture" }),
+      );
+      return { ...base, assertions };
+    },
+  });
+  assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
+  assert.equal(readdirSync(join(scenarioDir, "chunks")).length, 3);
+
+  rmSync(packet, { recursive: true, force: true });
+
+  const auditIo = io(box.root);
+  const auditCode = await runAudit(["--results", resultsRoot], auditIo);
+  assert.equal(auditIo.stderrText, "");
+  assert.equal(auditCode, 0, auditIo.stdoutText);
+  assert.match(
+    auditIo.stdoutText,
+    /^3 of 3 assertions passed without the skill loaded \(0 failed, 0 could not be judged\)\.\n/,
+  );
+
+  const aggIo = io(box.root);
+  const aggCode = await runAggregate(
+    ["--results", resultsRoot, "--scenarios", "happy", "--providers", "claude"],
+    aggIo,
+    {},
+  );
+  assert.equal(aggIo.stderrText, "");
+  assert.equal(aggCode, 0, aggIo.stdoutText);
+  assert.match(aggIo.stdoutText, /claude assertions: 3\/3 \(100\.00%\)/);
 });

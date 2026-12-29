@@ -33,6 +33,7 @@ import {
   readControlCards,
 } from "../../report/coverage-index.ts";
 import { bankWorkspaceDeclaration } from "../../workspace/schema.ts";
+import { withStoredRoot } from "../../runs/artifacts.ts";
 import type { Io } from "../io.ts";
 
 /** The seam a test may replace; the verb uses the real one. */
@@ -287,9 +288,11 @@ async function reportWithoutSkill(root: string, io: Io): Promise<number> {
     recursive: true,
     withFileTypes: false,
   });
-  const cards = await readControlCards(
-    entries.map((entry) => String(entry).replaceAll("\\", "/")),
-    (path) => readFile(nodeFsPath(join(root, path)), "utf8"),
+  const cards = await withStoredRoot(root, (opened) =>
+    readControlCards(
+      opened,
+      entries.map((entry) => String(entry).replaceAll("\\", "/")),
+    ),
   );
   if (cards.length === 0)
     throw new Error(
@@ -299,21 +302,38 @@ async function reportWithoutSkill(root: string, io: Io): Promise<number> {
   const passed: string[] = [];
   let failed = 0;
   let invalid = 0;
-  for (const card of cards)
-    for (const assertion of card.assertions ?? []) {
-      if (assertion.invalid !== undefined) invalid++;
-      else if (!assertion.passed) failed++;
-      else
-        passed.push(
-          `${oneLine(`${card.scenario}/${assertion.id} (${card.provider})`)}\n  asserts: ${oneLine(assertion.text)}\n  grader:  ${oneLine(typeof assertion.evidence === "string" ? assertion.evidence : JSON.stringify(assertion.evidence))}\n`,
-        );
+  let gaps = 0;
+  let missingGrades = 0;
+  for (const { card, assessment, grades } of cards) {
+    if (assessment) {
+      failed += assessment.failed;
+      invalid += assessment.invalid.length;
+      gaps += assessment.gaps.length;
+      // A conversation can lack proof without owning any assertion.
+      missingGrades += assessment.gaps.filter(
+        (gap) => gap.id !== undefined,
+      ).length;
     }
-  const total = passed.length + failed + invalid;
-  let report = `${passed.length} of ${total} ${total === 1 ? "assertion" : "assertions"} passed without the skill loaded (${failed} failed, ${invalid} could not be judged).\n`;
+    for (const assertion of card.assertions ?? []) {
+      if (grades) {
+        if (grades.get(assertion.id) !== "pass") continue;
+      } else if (assertion.invalid !== undefined || !assertion.passed) {
+        if (assertion.invalid !== undefined) invalid++;
+        else failed++;
+        continue;
+      }
+      passed.push(
+        `${oneLine(`${card.scenario}/${assertion.id} (${card.provider})`)}\n  asserts: ${oneLine(assertion.text)}\n  grader:  ${oneLine(typeof assertion.evidence === "string" ? assertion.evidence : JSON.stringify(assertion.evidence))}\n`,
+      );
+    }
+  }
+  const total = passed.length + failed + invalid + missingGrades;
+  const gapText = gaps ? `, ${gaps} evidence gap${gaps === 1 ? "" : "s"}` : "";
+  let report = `${passed.length} of ${total} ${total === 1 ? "assertion" : "assertions"} passed without the skill loaded (${failed} failed, ${invalid} could not be judged${gapText}).\n`;
   if (passed.length > 0)
     report += `Each one is answered by what the subject was shown, or does not measure the skill.\n\n${passed.join("\n")}`;
   io.stdout.write(encodeByteString(report));
-  return 0;
+  return gaps ? 1 : 0;
 }
 
 const unsafeTerminalChars = /(?:(?!\n|\t)\p{Cc}|[\udc80-\udcff])/gu;

@@ -135,8 +135,10 @@ export async function runLaunch(
   } catch (cause) {
     return fail(message(cause));
   }
-  for (const selection of selections)
+  for (const selection of selections) {
     selection.subScenarioChunkSize = subScenarioChunkSize;
+    selection.retainDeliveryInputs = true;
+  }
   const missing = await unsuppliedReadWarnings(packet.value, "standalone");
   if (missing.length)
     return fail(missing.map((text) => terminalLiteral(text)).join("\nevals: "));

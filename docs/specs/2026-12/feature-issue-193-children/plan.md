@@ -231,6 +231,52 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 9, task-9 files** — `3f83ef1b` adds `.github/tools/src/evals/run/session-ownership.test.ts` to isolate duplicate provider handles across independent conversations, including concurrent chunks.
 
+- **2026-12-28, execute wave 11, task-11 files** — `3ee13c42` also changes `.github/tools/src/evals/run/run.ts` to retain opening parameters and fixture digests, `.github/tools/src/evals/runs/receipts.ts` to verify published cards and `.github/tools/src/evals/runs/aggregate.ts` to expose validity alongside the original grades after workspace cleanup.
+
+- **2026-12-28, execute wave 11, task-11 files** — `1cc5e2f8` uses `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/runs/receipts.ts` and `.github/tools/src/evals/runs/aggregate.ts` for the same retention and reader integration. It also uses `.github/tools/src/evals/bank/unsupplied-reads.ts` to preserve tagged assertion text and identify file paths, and `.github/tools/src/evals/runs/artifacts.ts` to compare verified artifact digests with staged inputs.
+
+- **2026-12-28, execute wave 11, task-11 files** — `1ff5d4e9` retains evidence through `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/runs/receipts.ts`, `.github/tools/src/evals/runs/aggregate.ts` and `.github/tools/src/evals/runs/artifacts.ts`. The bank and served message checks share the assertion continuation rule in `.github/tools/src/evals/bank/unsupplied-reads.ts`.
+
+- **2026-12-28, execute wave 11, task-11 files** — `4cdd77af` keeps the shared assertion parser in `.github/tools/src/evals/bank/unsupplied-reads.ts` and the evidence retention and lookup changes in `.github/tools/src/evals/run/run.ts`, `.github/tools/src/evals/runs/receipts.ts`, `.github/tools/src/evals/runs/aggregate.ts` and `.github/tools/src/evals/runs/artifacts.ts` so assessment can check the complete obligation after workspace cleanup.
+
+- **2026-12-28, execute wave 11, task-11 files** — `61e52aeb` adds `.github/tools/src/evals/results/validity-context.test.ts` to distinguish warnings, counterexamples and affirmative answers without altering the original regression tests.
+
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `fd5ef75f` also changes `results/aggregate.ts` for lane counts, `results/validity.ts` and `runs/assessment.ts` for missing grades and delivery proof, and `runs/aggregate.test.ts` for empty cards. The comparison needs both sides of a pair, so `runs/configuration-reader.ts` selects supported pairs and `runs/assessment-run.ts` and `runs/evalrun.ts` carry control evidence to consumers.
+
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `49896e75` retains the seven additional paths above. The publisher and parser preserve original judgments and mark delivery requirements in `run/run.ts`, `results/output.ts`, `results/provider-output.ts`, `results/scorecard.ts` and `results/scorecard-parse.ts`. Campaign origins retain the grade digest in `runs/receipts.ts`. Standalone workspace checks use `report/workspace-materials.ts`. Regression coverage extends `report/coverage-index.test.ts`, `results/aggregate.test.ts`, `results/scorecard-parse.test.ts` and `run/grading-evidence.test.ts`.
+
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `62b2eeff` retains the additional paths recorded for `49896e75` and `fd5ef75f`. The CLI and its tests in `cli/verbs/aggregate.ts` and `cli/verbs/aggregate.test.ts` distinguish missing and unscored scenarios. Cost totals include retained cards in `report/html/render.ts` and `report/markdown/render.ts`, with coverage in `report/html/render.test.ts` and `report/markdown/render.test.ts`.
+
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `57601893` shares comparison eligibility in `results/classification.ts` between `cycle/run.ts` and `runs/assessment-run.ts`. The ordinary control audit in `cli/verbs/audit.ts` uses the same retained evidence as the campaign index. Regression coverage and replay fixtures use `cli/verbs/audit.test.ts`, `cycle/parallel.test.ts`, `cycle/run-part1.test.ts` and `cycle/testing/run.ts`.
+
+- **2026-12-28, execute wave 12, task-12 files** — `912ef22c` updates `.github/tools/src/evals/cli/verbs/run.test.ts` because the paired usage fixture must retain the publisher's delivery and grade bindings for both usage formats.
+
+- **2026-12-28, execute wave 12, task-12 files** — `072f7f62` checks local rejection diagnostics and campaign privacy in `.github/tools/src/evals/cli/verbs/aggregate.test.ts` and both mixed delivery version orders in `.github/tools/src/evals/results/aggregate.test.ts`.
+
+- **2026-12-28, execute wave 12, task-12 files** — `9743129f` exposes claim numbers and engine reasons in `.github/tools/src/evals/results/aggregate.ts` and `.github/tools/src/evals/cli/verbs/aggregate.ts`. The local review instructions in `.github/evals/REFERENCE.md` and `.github/tools/src/evals/docs/ENGINE.md` explain how to locate original claims privately.
+
+- **2026-12-28, execute wave 11, task-11 files** — `2b472f4f` restores `.github/tools/src/evals/results/validity-context.test.ts` and checks direct questions, generated file lists and contrary context through retained scorecards.
+
+- **2026-12-28, execute wave 12, task-12 files** — `5d193142` restores the local feedback paths recorded for `9743129f` and adds `.github/tools/src/evals/cli/verbs/aggregate-feedback.test.ts` to cover paired control feedback and unscored lanes.
+
+- **2026-12-28, execute wave 11, task-11 files** — `daedc6e4` extends `.github/tools/src/evals/results/validity-context.test.ts` with paired affirmative and contrary questions, both with and without a generated file list.
+
+- **2026-12-28, execute wave 12, task-12 files** — Under `.github/tools/src/evals/`, `0a257306` checks configuration identity in `results/aggregate.ts` and uses it in `report/prepare.ts` so standalone reports and lane diagnostics agree. The regressions in `cli/verbs/aggregate-feedback.test.ts` cover both control types and scenario orders.
+
+- **2026-12-28, execute wave 12, run rule** — Non-Claude lanes lacking confirmed delivery receipts may complete ordinary cycle, baseline and dispatch scoring when staging, bindings and digests match (`spec.md` §From request to grade). User: "Relax cycle/baseline/dispatch scoring for non-Claude lanes (record a rule divergence: keep strict confirmed receipts on Claude and keep stamp/decide/campaign refusals for all lanes, while letting Copilot/Codex cycles complete when staging/digests match)". Reason: keep Copilot/Codex cycle, baseline and dispatch workflows running while preserving strict confirmed delivery receipts on Claude and keeping passing-stamp, keep-decision and campaign-coverage refusals for all unconfirmed lanes. Reconciled: 2026-12-28.
+
+- **2026-12-28, execute wave 12, task-12 files** — `010625aa` updates `.github/tools/src/evals/compare/shims/shim.ts`, `.github/tools/src/evals/compare/progress/delivery.ts`, `.github/tools/src/evals/compare/progress/delivery.test.ts` and `.github/tools/src/evals/cli/verbs/cycle-part3.test.ts`, and adds `.github/tools/src/evals/compare/shims/shim-replay.test.ts` so Claude replay shims and progress comparisons emit and verify confirmed delivery receipts.
+
+- **2026-12-28, execute wave 12, task-12 files** — `953ff4fb` updates `.github/tools/src/evals/results/validity.ts`, `.github/tools/src/evals/results/validity.test.ts`, `.github/tools/src/evals/runs/assessment.ts`, `.github/tools/src/evals/results/aggregate.ts`, `.github/tools/src/evals/results/aggregate.test.ts`, `.github/tools/src/evals/metadata/stamp.ts`, `.github/tools/src/evals/metadata/stamp.test.ts`, `.github/tools/src/evals/cli/verbs/decide.ts`, `.github/tools/src/evals/cli/verbs/decide.test.ts`, `.github/tools/src/evals/report/coverage-index.test.ts`, `.github/tools/src/evals/cli/verbs/audit.test.ts`, `.github/evals/REFERENCE.md` and `.github/tools/src/evals/docs/ENGINE.md` alongside `report/coverage-index.ts` to implement Standing Order 1 atomically across assessment, aggregation, stamp, decide, campaign/control coverage and guides.
+
+- **2026-12-28, execute wave 12, task-12 files** — `70a187fe` retains the 14 Standing Order 1 paths from `953ff4fb`, tightens `report/coverage-index.ts` to refuse any non-gap non-Claude assertion disposition on partial-gap cards, adds sensitive partial-gap tests in `report/coverage-index.test.ts` and `cli/verbs/audit.test.ts`, and routes `metadata/stamp.test.ts` through `assessedRun` and `aggregateLane`.
+
+- **2026-12-28, execute wave 12, task-12 files** — `1173b08e` updates `.github/tools/src/evals/results/validity.test.ts` to restore all original red-commit assertions from `acc1179b`, adds sensitive `session_id` negative tests to `.github/tools/src/evals/compare/progress/delivery.test.ts`, and adds a sensitive malformed modern non-control negative test to `.github/tools/src/evals/cli/verbs/audit.test.ts`.
+
+- **2026-12-28, execute wave 12, task-12 files** — `14c2c154` tests ordinary invalid JSON redaction in `.github/tools/src/evals/cli/verbs/audit.test.ts` and supplies replay acknowledgements for successful simulated Claude subjects in `.github/tools/src/evals/cli/verbs/queue.test.ts` so retries use the same delivery checks as other cycles.
+
+- **2026-12-29, execute wave 12, task-12 files** — Extend the simulated provider harness and its tests in `.github/tools/src/evals/compare/provider/` and `.github/tools/src/evals/compare/shims/`. Windows can reuse a process ID across distinct shim calls before a scenario reads its records. Keep each Windows shim identity reserved through observation and release, bound the wait and close handles on every exit. Preserve the duplicate and survivor checks, delivery rules and non-Windows behavior. Verify the Windows lifecycle, the affected scenarios and the holdout-excluded suites.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
@@ -2637,3 +2683,7 @@ and skill to lose coverage. Restore by using the untouched campaign. Do not stam
 - **Verification stop:** Tasks 1–48 supply release evidence. Task-49 blocks release until positive and negative proofs, combined tests, native checks and all required independent evidence pass. Report exact gaps and stop on missing access, proof or authorization.
 - **Optional confidence work:** none.
 - **User-environment effects:** Local dependencies and ignored run files, Git fixtures and temporary Docker containers. Paid model calls consume quota and require existing authorized credentials. Stop if sign-in is needed. No browser launches, global config or installed-tool changes.
+
+## Standing orders
+
+1. Divergence (run): Non-Claude lanes lacking confirmed delivery receipts may complete ordinary cycle, baseline and dispatch scoring when staging, bindings and digests match (spec.md). User: "Relax cycle/baseline/dispatch scoring for non-Claude lanes (record a rule divergence: keep strict confirmed receipts on Claude and keep stamp/decide/campaign refusals for all lanes, while letting Copilot/Codex cycles complete when staging/digests match)".

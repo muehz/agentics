@@ -29,6 +29,7 @@ import {
   effectiveSubScenarioChunkSize,
 } from "../cycle/config.ts";
 import type { ArtifactDeclaration } from "../evidence/bindings.ts";
+import { maxArtifactBytes } from "../evidence/artifacts.ts";
 import { classifyClaudeStream } from "../evidence/claude-stream.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import { message } from "../platform/error-message.ts";
@@ -126,7 +127,7 @@ import {
 import { digest } from "../evidence/validate.ts";
 import { withStoredRoot } from "../runs/artifacts.ts";
 import { readInputBounded } from "../runs/reader.ts";
-import type { DeliveryAttempt, TurnDelivery } from "../runs/receipts.ts";
+import type { DeliveryAttempt, RecordedTurn } from "../runs/receipts.ts";
 import { FailureKind } from "../runs/failure.ts";
 import {
   workspaceSha256,
@@ -272,6 +273,8 @@ export interface Selection extends OutputSelection {
   hostRepoRoot?: string;
   /** Cycle output root holding sibling configurations' packets and results (denied from workspace reads). */
   cycleOutputDir?: string;
+  /** Retain the frozen bank, subject input, and prompt beside delivery proof for standalone runs. */
+  retainDeliveryInputs?: boolean;
 }
 
 /** One lane. `err` is null on success and warnings accompany a parsed grade. */
@@ -936,6 +939,7 @@ async function attempt(
       frozen,
       sessions,
       selection.workspaceSmoke,
+      selection.retainDeliveryInputs,
     );
     retainPartial = () => delivery.save("partial");
 
@@ -943,9 +947,8 @@ async function attempt(
       try {
         const fitted = fitObservedUsage(card);
         const bytes = marshalNormalizedScorecard(fitted);
-        const assertionIds = fitted.assertions
-          .filter((a) => a.invalid === undefined)
-          .map((a) => a.id);
+        // Bind the entire inventory before judging any advisory objection.
+        const assertionIds = fitted.assertions.map((a) => a.id);
         const receipt = await publishGradedCard(
           selection.scorecard ?? "",
           fitted,
@@ -1645,6 +1648,7 @@ function sharedClaudeTempDenyWrites(
 }
 
 async function runSubjectSessions(params: {
+  chunk?: string;
   claimedSessionIds: Set<string>;
   delivery: ReturnType<typeof deliveryLog>;
   parent: AbortSignal;
@@ -1931,6 +1935,29 @@ async function runSubjectSessions(params: {
           { captureOutputs: hasTurnArtifacts, stageInputs: turnNumber === 1 },
         );
         if (turnRequest.reader) turnRequest.reader.role = "session";
+        // Artifact inputs are staged once before the first process, even
+        // when the case also names an identical file on a later turn.
+        const artifactSources: { path: string; digest: string }[] = [];
+        if (turnNumber === 1 && inputs?.size) {
+          const stage = turnRequest.preExecution;
+          turnRequest.preExecution = async (dir) => {
+            await stage(dir);
+            await withStoredRoot(dir, async (root) => {
+              for (const [path, expected] of inputs) {
+                const bytes = await readInputBounded(
+                  root,
+                  path,
+                  maxArtifactBytes,
+                );
+                if (!bytes.equals(expected))
+                  throw new Error(
+                    "Staged artifact input differs from source: " + path,
+                  );
+                artifactSources.push({ path, digest: digest(bytes) });
+              }
+            });
+          };
+        }
         if (
           captureWorkspace !== undefined &&
           sessionIndex === sessions.length - 1 &&
@@ -1944,18 +1971,16 @@ async function runSubjectSessions(params: {
         }
 
         const supplied = session.files?.[turnNumber - 1];
-        if (supplied?.size)
-          await directoryStage.add(
-            new Map(
-              [...supplied]
-                // A declared artifact source is staged by the lane itself.
-                .filter(([path]) => !inputs?.has(path))
-                .map(([path, content]) => [
-                  path,
-                  Buffer.from(encodeByteString(content)),
-                ]),
+        const additions = new Map(
+          [...(supplied ?? [])]
+            // A declared artifact source is staged by the lane itself.
+            .filter(([path]) => !inputs?.has(path))
+            .map(
+              ([path, content]) =>
+                [path, Buffer.from(encodeByteString(content))] as const,
             ),
-          );
+        );
+        if (supplied?.size) await directoryStage.add(additions);
         const text = session.messages[turnNumber - 1]!;
         const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
         const binding = bindTurn(
@@ -2091,7 +2116,22 @@ async function runSubjectSessions(params: {
                 encodeByteString(terminal.raw),
               );
           }
-          params.delivery.record(delivery);
+          params.delivery.record({
+            ...delivery,
+            ...(turnNumber === 1 && {
+              opening: {
+                access,
+                reader: withReader,
+                dispatch: script !== undefined,
+                chunk: params.chunk,
+                ...(artifactSources.length && { artifactSources }),
+              },
+            }),
+            fixtures: [...additions].map(([path, bytes]) => ({
+              path,
+              digest: digest(bytes),
+            })),
+          });
           turns.push({
             message: sent,
             delivery,
@@ -2161,13 +2201,14 @@ function deliveryLog(
   frozen: FrozenInputs,
   sessions: readonly CaseSession[],
   smoke?: WorkspaceSmoke,
+  retainInputs?: boolean,
 ) {
   const stem = join(directory, identity.lane + "." + identity.attempt);
-  const turns = new Map<string, TurnDelivery>();
+  const turns = new Map<string, RecordedTurn>();
   let deliveryDigest: string | undefined;
   let attempted = false;
 
-  function record(turn: TurnDelivery) {
+  function record(turn: RecordedTurn) {
     const key = turn.caseId + ":" + turn.turn;
     if (
       attempted ||
@@ -2207,6 +2248,8 @@ function deliveryLog(
             servedDigest,
             stdoutDigest,
             receipt,
+            opening: turn.opening,
+            fixtures: turn.fixtures,
             prerequisite: null,
           },
         ];
@@ -2228,13 +2271,21 @@ function deliveryLog(
           : [],
       ),
     );
+    const retain = !partial && Boolean(retainInputs) && !smoke;
+    if (retain && frozen.subjectInputBytes === undefined)
+      throw new Failure(
+        FailureKind.IO,
+        new Error("missing frozen subject input bytes"),
+      );
     const bytes = Buffer.from(
       JSON.stringify(
         {
           ...identity,
           ...frozen.identity,
           kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
+          ...(retain && { retainedInputs: true }),
           bankDigest: digest(frozen.bank),
+          promptDigest: digest(frozen.prompt),
           inputDigest: frozen.inputDigest,
           assertionsByCase,
           turns: ordered,
@@ -2244,6 +2295,23 @@ function deliveryLog(
       ) + "\n",
     );
     try {
+      if (retain) {
+        await publishNoReplace(
+          stem + ".delivery-bank.md",
+          frozen.bank,
+          "turn delivery bank",
+        );
+        await publishNoReplace(
+          stem + ".delivery-subject-input.md",
+          frozen.subjectInputBytes!,
+          "turn delivery subject input",
+        );
+        await publishNoReplace(
+          stem + ".delivery-prompt.md",
+          frozen.prompt,
+          "turn delivery prompt",
+        );
+      }
       await publishNoReplace(stem + ".delivery.json", bytes, "turn delivery");
     } catch (cause) {
       throw new Failure(FailureKind.IO, asError(cause));
@@ -2285,6 +2353,7 @@ async function gradeWithRetries(params: {
   parent: AbortSignal;
   selection: Pick<
     Selection,
+    | "workspaceSmoke"
     | "name"
     | "model"
     | "graderProvider"
@@ -2493,7 +2562,13 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader, graderStdout);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(output, lane, frozen, selection.model);
+      parsed = parseLaneOutput(
+        output,
+        lane,
+        frozen,
+        selection.model,
+        selection.workspaceSmoke ? undefined : 1,
+      );
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -2771,6 +2846,7 @@ async function runChunkedScenario(params: {
           (position) => chunk.subScenarios[position - 1]!.index,
         );
         const chunkSubjectOutcome = await runSubjectSessions({
+          chunk: chunkDirName(chunk),
           claimedSessionIds: params.claimedSessionIds,
           delivery: params.delivery,
           parent: chunkAbort.signal,
@@ -3114,6 +3190,7 @@ function parseLaneOutput(
   lane: string,
   frozen: FrozenInputs,
   subjectModel: string,
+  deliveryVersion: 1 | undefined,
 ): { card: Scorecard; warnings: string[] } {
   try {
     let body: Buffer;
@@ -3130,6 +3207,7 @@ function parseLaneOutput(
       body,
       frozen.inventory,
       frozen.assertionTiers,
+      deliveryVersion,
     );
     // Legacy response parsing can remove formatting characters from identifiers.
     return {

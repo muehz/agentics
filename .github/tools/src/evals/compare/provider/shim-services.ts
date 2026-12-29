@@ -37,6 +37,7 @@ import type {
 } from "../scenario.ts";
 import { cleanEnv } from "../spawn.ts";
 import { installShims, mergeShimEnv, type ShimLane } from "../shims/install.ts";
+import { WINDOWS_PID_REGISTRATION_ENV } from "../shims/windows-pid-registration.ts";
 import {
   readShimRecords,
   shimRecordsArtifact,
@@ -51,6 +52,10 @@ import {
 } from "../shims/survivors.ts";
 import { canonicalTmpdir } from "../testing/tmp.ts";
 import { recordedPidCensus } from "./census.ts";
+import {
+  createWindowsPidRetainer,
+  type WindowsPidRetainer,
+} from "./windows-pid-retainer.ts";
 
 export interface ShimServicesOptions {
   /** The lanes that get a shim. The default comparison set excludes agy. */
@@ -282,11 +287,23 @@ export function shimServices(
         maxRetries: 5,
         retryDelay: 100,
       });
+    let retainer: WindowsPidRetainer | undefined;
+    const closeRetainer = () => {
+      try {
+        retainer?.close();
+      } finally {
+        retainer = undefined;
+      }
+    };
     try {
       const recordDir = join(home, "records");
       // The record directory holds shim files only, so responder state has its own.
       const responderDir = join(home, "responder");
       mkdirSync(responderDir);
+      const selectedLanes =
+        options.lanes ?? (["claude", "codex", "copilot"] as const);
+      if (process.platform === "win32" && selectedLanes.length > 0)
+        retainer = await createWindowsPidRetainer({ lanes: selectedLanes });
       const mode = [
         options.mode ?? "ok",
         ...Object.entries(options.modes ?? {}).map(
@@ -304,6 +321,9 @@ export function shimServices(
           AGENTICS_EVAL_SHIM_RESPONDER: responder,
           AGENTICS_EVAL_SHIM_MODE: mode,
           AGENTICS_EVAL_RESPONDER_DIR: responderDir,
+          ...(retainer !== undefined
+            ? { [WINDOWS_PID_REGISTRATION_ENV]: retainer.envValue }
+            : {}),
         }),
       });
       const scope = `shim-services:${home}`;
@@ -331,6 +351,28 @@ export function shimServices(
         ownershipDeadlineMs,
         observeSurvivors: (deadlineMs) => observe(recordDir, scope, deadlineMs),
         async finish() {
+          const cleanup = (): { failed: boolean; error: unknown } => {
+            let failed = false;
+            let error: unknown;
+            try {
+              closeRetainer();
+            } catch (cause) {
+              failed = true;
+              error = cause;
+            }
+            try {
+              remove();
+            } catch (cause) {
+              if (!failed) {
+                failed = true;
+                error = cause;
+              }
+            }
+            return { failed, error };
+          };
+          let result: {
+            records: { shims: string; "responder.log": string };
+          };
           try {
             await release(
               recordDir,
@@ -348,7 +390,7 @@ export function shimServices(
               .split("\n")
               .filter(Boolean)
               .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-            return {
+            result = {
               records: {
                 shims: mask(
                   shimsRecord(
@@ -377,12 +419,21 @@ export function shimServices(
                 ),
               },
             };
-          } finally {
-            remove();
+          } catch (cause) {
+            cleanup();
+            throw cause;
           }
+          const cleaned = cleanup();
+          if (cleaned.failed) throw cleaned.error;
+          return result;
         },
       };
     } catch (cause) {
+      try {
+        closeRetainer();
+      } catch {
+        // Preserve the original startup failure.
+      }
       remove();
       throw cause;
     }

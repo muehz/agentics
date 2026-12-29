@@ -21,6 +21,7 @@ import {
   usageRows,
   type Lane,
 } from "./aggregate.ts";
+import { aggregateChunkScorecards } from "./chunk-aggregate.ts";
 import { AssetKind } from "./kind.ts";
 import { Criteria, type Scorecard } from "./scorecard.ts";
 import { testScorecard, uniformScores } from "./testing.ts";
@@ -1047,6 +1048,75 @@ test("negative: rubric bar still fails when overall < 3.75 or minScenario < 3.00
   assert.equal(passesRubricBar(4.5, 4.0, {}, []), false);
 });
 
+// Assign versions to the actual chunk indices. The merger sorts its inputs,
+// so reversing the array alone would exercise the same order twice.
+for (const versionedIndex of [1, 2])
+  test(
+    "a versioned chunk at index " +
+      versionedIndex +
+      " cannot merge with a historical sibling",
+    () => {
+      const historical = testScorecard({ configuration: "with_skill" });
+      const versioned: Scorecard = { ...historical, deliveryVersion: 1 };
+      function merge(first: Scorecard, second: Scorecard) {
+        return aggregateChunkScorecards({
+          fullInventory: null,
+          chunks: [first, second].map((card, i) => ({
+            card,
+            chunkIndex: i + 1,
+            chunkCount: 2,
+            subScenarioIndices: [i + 1],
+            includesLeadSlot: i === 0,
+          })),
+        });
+      }
+      assert.equal(merge(historical, historical).deliveryVersion, undefined);
+      assert.equal(merge(versioned, versioned).deliveryVersion, 1);
+      assert.throws(
+        () =>
+          versionedIndex === 1
+            ? merge(versioned, historical)
+            : merge(historical, versioned),
+        { message: "chunk 2 scorecard identity does not match chunk 1" },
+      );
+    },
+  );
+
+test("versioned grades require assessment and count only supported outcomes in each tier", () => {
+  const graded = card("edge", "claude", uniformScores(5), null, null);
+  graded.deliveryVersion = 1;
+  graded.assertions = [
+    { id: "A", tier: "must", text: "Required", passed: true, evidence: "e" },
+    { id: "B", tier: "must", text: "Required", passed: false, evidence: "e" },
+    { id: "C", tier: "should", text: "Preferred", passed: true, evidence: "e" },
+  ];
+  const missing = aggregateLane("claude", [graded], AssetKind.Skill);
+  assert.equal(missing.N, 0);
+  assert.equal(missing.Assertions.Total, 0);
+  assert.deepEqual(
+    missing.AssertionGaps?.map((a) => a.ID),
+    ["A", "B", "C"],
+  );
+  const assessed = aggregateLane("claude", [graded], AssetKind.Skill, {
+    edge: {
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "invalid", reason: "Confirmed disclosure" },
+        { id: "B", disposition: "fail" },
+        { id: "C", disposition: "pass" },
+      ],
+    },
+  });
+  const wire = JSON.parse(laneJSON(assessed));
+  assert.equal(wire.HasConfirmedInvalidity, true);
+  const tiers = {
+    Must: { Passed: 0, Failed: 1, Total: 1 },
+    Should: { Passed: 1, Failed: 0, Total: 1 },
+  };
+  assert.deepEqual(wire.AssertionsByTier, tiers);
+  assert.deepEqual(wire.ScenarioAssertions[0].ByTier, tiers);
+});
+
 test("a historical assertion flagged invalid is left out of counts without overriding the rubric verdict", () => {
   const flagged = card("edge", "codex", uniformScores(5), null, null, true);
   flagged.assertions = [
@@ -1099,5 +1169,60 @@ test("negative: a lane with no flagged assertions carries no bank review fields"
   );
   assert.equal(lane.Verdict, "passing");
   assert.equal("InvalidAssertions" in lane, false);
-  assert.doesNotMatch(laneJSON(lane), /InvalidAssertions/);
+  assert.equal("UnconfirmedDelivery" in lane, false);
+  assert.doesNotMatch(laneJSON(lane), /InvalidAssertions|UnconfirmedDelivery/);
+});
+
+test("staging-verified non-Claude lane scores normally and serializes UnconfirmedDelivery only when set", () => {
+  const happy = card("happy", "codex", uniformScores(5), null, null);
+  happy.deliveryVersion = 1;
+  happy.assertions = [
+    { id: "A", text: "Required", passed: true, evidence: "e" },
+    { id: "B", text: "Required", passed: false, evidence: "e" },
+  ];
+  const unconfirmed = aggregateLane("codex", [happy], AssetKind.Skill, {
+    happy: {
+      unconfirmedDelivery: true,
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "fail" },
+      ],
+    },
+  });
+  assert.equal(unconfirmed.N, 1);
+  assert.equal(unconfirmed.Verdict, "passing");
+  assert.equal(unconfirmed.UnconfirmedDelivery, true);
+  assert.deepEqual(unconfirmed.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+  assert.equal(unconfirmed.AssertionGaps, undefined);
+  assert.equal(unconfirmed.Unscored, undefined);
+  const wire = JSON.parse(laneJSON(unconfirmed));
+  assert.equal(wire.UnconfirmedDelivery, true);
+
+  const confirmed = aggregateLane("claude", [happy], AssetKind.Skill, {
+    happy: {
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "fail" },
+      ],
+    },
+  });
+  assert.equal(confirmed.Verdict, "passing");
+  assert.equal("UnconfirmedDelivery" in confirmed, false);
+  assert.doesNotMatch(laneJSON(confirmed), /UnconfirmedDelivery/);
+
+  const gapped = aggregateLane("codex", [happy], AssetKind.Skill, {
+    happy: {
+      unconfirmedDelivery: true,
+      feedback: [],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "gap", reason: "Digest mismatch" },
+      ],
+    },
+  });
+  assert.equal(gapped.Verdict, "error");
+  assert.equal(gapped.AssertionGaps?.[0]?.ID, "B");
+  assert.equal("UnconfirmedDelivery" in gapped, false);
 });

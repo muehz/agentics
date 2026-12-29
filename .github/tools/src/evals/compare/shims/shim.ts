@@ -30,6 +30,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { fixtureStage, graderIdentity } from "../provider/responders.ts";
 import { maskEnv } from "./mask.ts";
 import { encodeVendorOutput } from "./vendor-output.ts";
+import {
+  consumePidRegistrationEnv,
+  registerWindowsShimPid,
+} from "./windows-pid-registration.ts";
 
 class Failure extends Error {}
 const fail = (message: string): never => {
@@ -1159,7 +1163,41 @@ const outputListeners = [process.stdout, process.stderr].map((stream) => {
   stream.on("error", onError);
   return () => stream.off("error", onError);
 });
+/**
+ * When Claude runs with `--input-format stream-json` and
+ * `--replay-user-messages`, echo the incoming user event with `isReplay: true`
+ * immediately before the vendor result envelope.
+ */
+function claudeReplayLine(
+  lane: string,
+  argv: readonly string[],
+  raw: string,
+): string | undefined {
+  if (lane !== "claude" || !argv.includes("--replay-user-messages"))
+    return undefined;
+  const streamJsonInput = argv.some(
+    (arg, i) => arg === "--input-format" && argv[i + 1] === "stream-json",
+  );
+  if (!streamJsonInput) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (
+    !object(parsed) ||
+    parsed.type !== "user" ||
+    typeof parsed.uuid !== "string"
+  )
+    return undefined;
+  return JSON.stringify({ ...parsed, isReplay: true }) + "\n";
+}
+
 async function main(): Promise<number> {
+  // Strip private Windows service PID-retention parameters before env capture or handoff.
+  const pidRegistration =
+    process.platform === "win32" ? consumePidRegistrationEnv() : undefined;
   const [lane, ...argv] = process.argv.slice(2);
   if (!lane || !["claude", "codex", "copilot", "agy"].includes(lane))
     return fail("unsupported provider");
@@ -1171,6 +1209,13 @@ async function main(): Promise<number> {
   } catch {
     return fail("shim record directory unavailable");
   }
+  if (process.platform === "win32" && pidRegistration !== undefined) {
+    try {
+      await registerWindowsShimPid(pidRegistration, lane);
+    } catch {
+      return fail("shim pid reservation failed");
+    }
+  }
   const cwd = process.cwd(),
     files = cwdFiles(cwd);
   let input: Buffer;
@@ -1180,6 +1225,7 @@ async function main(): Promise<number> {
     return fail("shim stdin failed");
   }
   const raw = promptText(input);
+  const replay = claudeReplayLine(lane, argv, raw);
   const stdin: string = lane === "agy" ? JSON.parse(raw).message.content : raw;
   const paths = files.map((file) => file.path);
   const env = Object.fromEntries(
@@ -1347,7 +1393,9 @@ async function main(): Promise<number> {
     writeFiles(cwd, targets);
     if (answer.stdout !== undefined)
       await writeAnswer(process.stdout, answer.stdout);
-    else if (answer.text !== undefined)
+    else if (answer.text !== undefined) {
+      if (replay !== undefined && answer.exit === undefined)
+        await writeAnswer(process.stdout, replay);
       await writeAnswer(
         process.stdout,
         encodeVendorOutput(
@@ -1357,6 +1405,7 @@ async function main(): Promise<number> {
           stage === "subject" && !argv.includes("--ephemeral") ? callIndex : 0,
         ),
       );
+    }
     if (answer.stderr !== undefined)
       await writeAnswer(process.stderr, answer.stderr);
     return answer.exit ?? 0;
@@ -1414,6 +1463,7 @@ async function main(): Promise<number> {
       ? {}
       : { assertions: answer.assertions }),
   };
+  if (replay !== undefined) await writeAnswer(process.stdout, replay);
   await writeAnswer(
     process.stdout,
     encodeVendorOutput(lane, JSON.stringify(card), argv),

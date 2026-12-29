@@ -221,17 +221,16 @@ left in its active budget at launch. The scorecard's `duration_ms` sums the meas
 selection per attempt. `observe` follows its own [subject and grader workflow](#observed-subject-execution).
 
 Before launching the subject, the engine freezes a private copy of the packet and validates the scenario and its
-assertion inventory. A prebuilt `run` packet needs readable `prompt.md`, `_eval/bank.md`, and `_eval/rubric.md`. The
-prompt identifies the asset and scenario. The configuration defaults to `with_skill`. Legacy packet builds copy the
-selected bank and rubric into those two `_eval/` paths. A selected repository input at `_eval`, at either reserved path,
-or under either reserved path makes the build fail before it writes the packet. The check includes case variants and
-identical contents.
+assertion inventory. A prebuilt development `run` packet needs readable `prompt.md`, `_eval/bank.md`,
+`_eval/subject-input.md` and `_eval/rubric.md`. The prompt identifies the asset and scenario. The configuration defaults
+to `with_skill`. Legacy packet builds reserve the canonical grading paths under `_eval/`. Selecting a repository input
+that collides with a reserved path fails the build even for case variants or identical contents.
 
 The subject runs blind. Each `###` case, and each independent conversation inside a case, runs in its own provider
 session, one after another within a lane or chunk. A scenario without `###` cases is one session. A session's messages
-come from the bank's [declared subject input](#declared-subject-input), or are [derived](#derived-subject-input) from
-the bank by removing the bank preamble, grading sections and assertion IDs. The category description and lead label,
-case headings, case numbers and other cases are never sent.
+come from the bank's [declared subject input](#declared-subject-input) for every development `run` and `cycle`. Only
+[offline migration and pinned workspace smoke runs](#derived-subject-input) use the historical renderer. The category
+description and lead label, case headings, case numbers and other cases are never sent.
 
 The first message has three parts: an opening; a `---` line; and the case's first user turn, with any fixture text
 around it in a `<context>` block, minus a leading `Fixture facts:` or `Shared fixture:` label. It does not include
@@ -256,7 +255,7 @@ A `without_skill` opening has no skill line and none of the paragraphs that need
 repository or container gets neither the precedence paragraph nor the two after it, because its repository is the
 project. The opening is sent once: later turns rely on it.
 
-Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
+Later turns of a conversation (each subsequent `%% turn` in development input) go to the same session after the subject
 has answered the previous one, and carry only that turn's text and fixtures. On the Claude lane a message that begins
 with `/` is sent behind one newline, because Claude Code otherwise answers it as a command that is not installed. The
 recorded turn and its SHA-256 are the message without that newline. The engine resumes the session with the CLI's own
@@ -321,12 +320,13 @@ three-attempt limit. Other process errors do not qualify for this retry.
 
 ### Turn evidence and bank review
 
-The grader's private `_eval/subject-turns.json` records what each subject session in this lane or chunk was sent. Each
-`cases[]` entry names the session in `case` (`s2` for the second case, `s2.3` for that case's third conversation, `s0`
-for a scenario without cases) and lists its `turns[]`. A turn gives its one-based `turn`, the `message` sent, that
-text's UTF-8 `sha256` and the packet-reader receipts served during the turn. A null `reader` means the turn had no
-reader. `grader_bank_sha256` covers the grader's full scenario bank and `response_sha256` covers the exact transcript.
-All hashes use SHA-256.
+The grader's private `_eval/subject-turns.json` records what the engine staged for each session in this lane or chunk.
+Each `cases[]` entry names the session in `case` (`s2` for the second case, `s2.3` for that case's third conversation,
+`s0` for a scenario without cases) and lists its `turns[]`. A turn gives its one-based `turn`, staged `message`, UTF-8
+`sha256`, file reads in `reader` and a separate delivery `receipt`. Only a confirmed receipt binds the exact delivered
+text, including provider framing. A successful call or a file read cannot fill an unconfirmed delivery gap.
+`grader_bank_sha256` covers the grader's full scenario bank and `response_sha256` covers the exact transcript. All
+hashes use SHA-256.
 
 The manifest is temporary grader evidence. For an offline audit use the pinned engine, retained packet and original
 chunk size: `servedSessions` in `bank/sessions.ts` returns the messages for a bank, scenario and chunk size. The first
@@ -335,9 +335,8 @@ message of a session is sent after the opening described in [Two-stage grading](
 
 #### Declared subject input
 
-A bank can declare what its subjects are served in a file beside it: `subjects/<name>.md` for the bank `<name>.md`. When
-that file exists the engine serves its text and derives nothing from the bank, which stays the grader's key. Lines
-beginning `%%` divide the file:
+For each development bank `<name>.md`, put the user turns and setup in `subjects/<name>.md` beside the bank. The engine
+stages this file as `_eval/subject-input.md` and reserves the bank for grading. Lines beginning `%%` divide the file:
 
 ````text
 %% scenario happy
@@ -379,7 +378,8 @@ Cases appear in the bank's order, one `%% case` per `###` heading, and the first
 identifies the case and is not sent. `%% independent` starts another conversation inside the current case. A turn whose
 text holds one `text` fence is sent as the fence's contents, with the text around it in a `<context>` block; any other
 turn is sent as written. `%% alone` is read only for a case that declares no conversations, so new files do not need it.
-A scenario or case the bank has and the file lacks stops the run.
+Missing input, a missing selected scenario, a mismatched case count or a scenario with no subject text stops execution
+before the subject starts. The engine checks the full selected scenario before splitting it into chunks.
 
 The file is part of the packet's bank identity and of the skill's content digest. Subjects and their packet reader never
 see it, only the messages rendered from it. `evals audit --skill <name>` prints those messages.
@@ -412,9 +412,12 @@ names it. A file declared before a case's first `%% turn` is there from the star
 neither named nor written until that turn. No other case sees it. The grader gets a copy at `_files/<case id>/<path>`. A
 path under `skills/` is refused, and so is `%% file` in a `Workspace:` scenario, whose files belong in its fixture.
 
-Before a `cycle` or `run` calls a provider, it warns about each assertion that says the subject reads a file, such as
-`Reads \`docs/domain/terms.md\``, when the case supplies no file at that path. The check reads assertion wording, so it can miss a read and it can flag a path nobody has to open. Where a case should not supply the file, for example because it grades reading the file at another revision, say why with `%%
-unsupplied <path>` and the reason. A test keeps the development banks free of these warnings.
+Before any provider starts, `cycle` and standalone `run` refuse a recognized named read such as
+`` Reads `docs/domain/terms.md` `` if the required conversation lacks that file. Only `cycle` stages declared artifact
+sources. Standalone `run` also checks named guidance against the packet. Workspace scenarios read from their disposable
+repository instead. The check uses assertion wording. For an intentional omission, declare `%% unsupplied <path>` with a
+reason in that case. This accounts for the path at preflight. Delivery evidence still determines whether the
+prerequisite was available on the required turn.
 
 To convert a bank, run `node .github/tools/src/evals/scripts/declare-subject-input.ts .github/evals/skills/<name>.md`.
 It writes the file only if every served view keeps its words at each chunk size it checks, and it prints no bank text.
@@ -477,7 +480,7 @@ block, the results the case's calls are answered with:
   background or return a task id, and it does not check that a prompt is sensible. It cannot show that a real host would
   accept the call.
 
-A `Workspace:` scenario opts in with keys of its own, because it has no subject input file:
+A `Workspace:` scenario uses its own dispatch keys. Development scenarios still require declared subject input.
 
 ```text
 - **dispatch:** `stand-in`
@@ -508,28 +511,60 @@ cases, native workspaces and ScheduleWakeup cannot supply files.
 
 #### Derived subject input
 
-A bank without that file has its subject view derived from the bank text by removing grading text. Write neutral titles
-and put setup before the first request. In a sequence of fenced prompts, a conditional delivery line such as
-`When the assistant finishes, the user adds:` introduces the next prompt without supplying a fixture. A sole trailing
-generic `Fixture facts:` block applies from the start. Give later facts an explicit turn marker and a named fixture such
-as `Fixture T2:`. The renderer hides author paragraphs such as `Tests the … boundary` and `What this scenario pins …`.
-When the first follows a heading, it also hides the subtitle after `: ` in the heading and prompt roster. Use an
-explicit `Input:` label to resume after grading prose. A wrapped grading line stays hidden when it begins with a
-lowercase word such as `context`, with the word “input”, or inside an assertion. When grading prose quotes a later user
-message as a code span on the line after `the user says`, the message is served and the prose after it is not. The
-subject’s copies of the packet prompt omit the category description, and its packet omits `_eval/context.json`, which
-repeats it. Arbitrary prose can still disclose answers. Review each rendered turn before running a new bank.
+Offline migration can reconstruct historical turns from mixed bank text with `servedCalls`. The separate
+[`evals workspace` smoke command](#run-a-workspace-smoke-scenario) also renders turns from its self-contained bank after
+checking the pinned bank and prompt. A `Workspace:` block in a development bank grants no exception.
+
+For those rendered views, write neutral titles and put setup before the first request. In a sequence of fenced prompts,
+a conditional delivery line such as `When the assistant finishes, the user adds:` introduces the next prompt without
+supplying a fixture. A sole trailing generic `Fixture facts:` block applies from the start. Give later facts an explicit
+turn marker and a named fixture such as `Fixture T2:`. The renderer hides author paragraphs such as
+`Tests the … boundary` and `What this scenario pins …`. When the first follows a heading, it also hides the subtitle
+after `: ` in the heading and prompt roster. Use an explicit `Input:` label to resume after grading prose. A wrapped
+grading line stays hidden when it begins with a lowercase word such as `context`, with the word “input”, or inside an
+assertion. When grading prose quotes a later user message as a code span on the line after `the user says`, the message
+is served and the prose after it is not. Arbitrary prose can still disclose answers. Review each rendered turn.
 
 Give each required variant a visible request and all prerequisite facts in time, using a separate case and prompt fence
 where appropriate.
 
-Graders grade every assertion as passed or failed against the served turns and evidence. Suspected bank problems go in
-`bank_feedback.unverifiable_assertions`, and suggestions for future coverage go in `bank_feedback.uncovered_outcomes`.
-All `bank_feedback` fields are advisory for offline bank review: they never withhold a scorecard, cancel sibling chunks,
-or classify a lane `incomplete`. Historical scorecards containing per-assertion `invalid`, `leaked_text`, or
-`rejected_leak` fields remain readable; `aggregate` and `cycle` still list any historical `InvalidAssertions` for
-inspection without overriding the lane's rubric verdict (`passing` or `needs-revision`). An omitted answer to a visible
-request remains a subject error. State explicitly whether “one line” also limits explanation.
+#### Assertion evidence and bank feedback
+
+Graders record a pass or fail for every assertion. An ignored request counts as a failure when delivery and
+prerequisites are established. Keep the original grade and record suspected bank problems separately in
+`bank_feedback.unverifiable_assertions`. Each string encodes a JSON object with `id`, one-based `turn`, `kind` and
+`reason`. For a disclosure, include the exact passage in `quote`. For a missing prerequisite, include the required path
+in `prerequisite`. Suggestions for future coverage go in `bank_feedback.uncovered_outcomes`.
+
+Feedback alone is advisory. For cards with `delivery_version: 1`, the engine checks the quoted answer against the exact
+delivered turn in that conversation or checks when a required fixture became available. A rejected or uncheckable claim
+alone leaves the judgment intact. A verified disclosure or confirmed missing or late prerequisite invalidates only the
+affected assertion. Missing delivery or prerequisite proof leaves an evidence gap.
+
+The local `aggregate` command groups assessed claims by configuration (`with_skill`, `old_skill` or `without_skill`) and
+provider, including claims found only in a control. Lane JSON adds `Configuration` and `AssertionFeedback` alongside
+`Provider` only when there are findings. Each entry records `Scenario`, `ClaimNumber`, `Status` and the engine's
+`Reason`, even for an unscored scenario. Count from 1 in each scorecard's `bank_feedback.unverifiable_assertions` list,
+including repeated entries. The original claim stays on the private card. Public campaign text omits these findings.
+
+The lane reports confirmed invalid assertions in `InvalidAssertions` with `HasConfirmedInvalidity` and records gaps in
+`AssertionGaps`. Both are excluded from pass, fail and total counts, including by tier. Supported siblings retain their
+grades. A card with assertions but no supported grades supplies no rubric score. A gap prevents a complete lane.
+Confirmed invalidity can coexist with a passing rubric, but blocks a passing stamp on the current side and blocks `keep`
+on either side of a snapshot comparison.
+
+For historical cards that require no delivery check, an `invalid` flag appears in `InvalidAssertions` and excludes the
+item from counts without overriding the rubric verdict. Historical `leaked_text` and `rejected_leak` fields remain
+readable. An older development run with a delivery record or declared subject packet still requires verification even if
+the card lacks a version. If an older publisher discarded a flagged judgment, the engine records a gap unless it can
+independently confirm invalidity.
+
+Retain the original packet, scorecard and matching `<lane>.attempt-*.delivery.json` and
+`<lane>.attempt-*.delivery-grade.json` files together. The engine verifies the run, attempt, card and delivered turns
+before assessing claims. Only the Claude lane currently supplies confirmed delivery receipts. Non-Claude lanes (`codex`,
+`copilot`, `agy`) verify staging, bindings, fixtures, and digests so `cycle`, `baseline`, and `dispatch` can score and
+complete cleanly (marking the lane `UnconfirmedDelivery`), while `evals stamp` passing, `evals decide` keep, and
+campaign coverage or control audits still require confirmed delivery receipts.
 
 Graders should give a cited reason for each criterion in `evidence`. Where the rubric lacks middle anchors, a 3 for
 `output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor
@@ -570,8 +605,8 @@ model, and available resolved model for both stages. Every retained model-scored
 **Bank-authoring invariants for chunked and multi-turn scenarios.** Because `--sub-scenario-chunk-size` splits
 non-artifact `###` sub-scenarios across independent chunks, every `###` sub-scenario in a bank must be self-contained:
 never cross-reference another category's scenario without repeating its fixture facts inline. Likewise, multi-turn and
-contrast cases must include explicit user turns (for example, `Turn 1` / `Turn 2` or explicit fenced user prompt blocks)
-so turn-by-turn dispatch exercises each turn individually instead of collapsing them into prose.
+contrast cases in development banks must declare each user turn with `%% turn` in the subject input so the engine
+delivers each turn separately.
 
 ### Assertion severity tiers
 
@@ -617,10 +652,9 @@ Assertions:
       assertion lines, and embedded lane/scorecard JSON.
     - `evals decide` prints an informational `<label> <lane> assertions: ...` line for each tiered lane so reviewers can
       distinguish `must` failures from `should`-only failures alongside rubric rows.
-- **Pass classification and `decide`.** Rubric-based pass classification (`passing`, `needs-revision`,
-  `provider-divergent`, `incomplete`) and `decide` keep/revert rules remain governed strictly by the six rubric
-  criteria. Assertions (whether `must` or `should`) remain supplemental evidence and never alter rubric means or
-  existing pass semantics.
+- **Pass classification and `decide`.** Tier labels and supported failures do not change rubric means or thresholds.
+  Both tiers follow the same [assertion evidence rules](#assertion-evidence-and-bank-feedback) for completeness, passing
+  stamps and snapshot decisions.
 
 ## Packet reader
 
@@ -1378,9 +1412,9 @@ Workspace:
   pack/object files and POSIX read-only directories) are cleared without following symlinks or being vulnerable to
   `lstat`-to-`chmod` TOCTOU swaps. Symlinks, `..` traversal, absolute paths, `.git` entries inside fixtures, irregular
   files, and host-checkout overlaps are rejected before launch and during post-run capture.
-- **Bounded subject execution.** The subject runs with its working directory set to the disposable temp repo while
-  packet guidance (`SKILL.md`, references, `_eval/bank.md`, `_eval/rubric.md`) stays in a separate frozen packet served
-  through the read-only MCP packet reader. Support and OS containment boundaries by provider and host OS:
+- **Bounded subject execution.** The subject works in the disposable temp repo. The read-only MCP packet reader serves
+  skill guidance separately. The engine keeps the grading key and rubric for the grader. Support and OS containment
+  boundaries by provider and host OS:
 
     | Provider            | Linux / macOS                | Windows (`win32`)                                                                                 | Containment boundary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
     | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1957,8 +1991,11 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 ### Read the paired comparison
 
 Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
-evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
-old-skill comparison prints:
+evidence. The manifest supplies the selected scenarios and providers. This historical example shows a complete Codex
+old-skill comparison after the current lanes. Non-Claude lanes (`codex`, `copilot`, `agy`) lack confirmed delivery
+receipts: their `cycle`, `baseline`, and `dispatch` runs still complete when staging, bindings, and digests match
+(recording `UnconfirmedDelivery`), while `evals stamp` passing, `evals decide` keep, and campaign coverage still require
+confirmed delivery receipts.
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -2012,8 +2049,14 @@ A scenario mismatch reports
 `runs evaluated different content: scenarios <scenarios> in <run>, <scenarios> in <confirm>`. Printed lane labels escape
 control characters so a model label cannot add terminal lines or terminal escape sequences.
 
-For each run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means from the
-paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
+For each snapshot pair, `decide` checks both current and control lanes, including those in `--confirm`. A confirmed
+invalid assertion, missing assertion evidence, or unconfirmed delivery receipts (`UnconfirmedDelivery` on a non-Claude
+lane) makes the affected run incomplete even when the rubric comparison looks complete. The command omits that run's
+rows, prints `verdict: run again` and gives no stamp source. Advisory feedback and historical flags alone leave the
+normal decision rules in force.
+
+For each complete run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means
+from the paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
 - **bar** when the control is at or above the row's bar and current is below it. The bar is `3.00` for every skill
   criterion (safety/boundary, execution/completeness, and any other or unknown criterion).
@@ -2178,9 +2221,9 @@ no previous attempts or allocate an attempt number without that inventory.
 | `start` | `entry`, `attempt`, `asset` (the evaluated file's repository path), `line` (the queue file line number)                                                                                                                                                                                                                                                                     |
 | `end`   | `entry`, `attempt`, `asset`, `commit` (`source.commit`) and `digest` from `cycle.json` (`null` when it was never written or records none), `classification` (`null` when the cycle stopped before aggregation), `comparison`, `failures` (a list of `{scenario, configuration, provider, kind}` with optional `message`), `exit` (the cycle's exit code), `retry` (boolean) |
 
-`comparison` is `complete` or `incomplete` for a paired run. It is `incomplete` when a paired cycle stopped before
-aggregation, and `null` for a current-only run or when `cycle.json` was never written, such as after a preflight
-failure.
+`comparison` is `complete` or `incomplete` for a paired run. It is `incomplete` if the cycle stopped before aggregation
+or if either side has confirmed invalid assertions or unresolved evidence gaps. It is `null` for a current-only run or
+when `cycle.json` was never written, such as after a preflight failure.
 
 stdout prints one line per event, then a summary:
 
@@ -2359,9 +2402,8 @@ revision loop. [Changing a pinned bank](#changing-a-pinned-bank) describes how a
 Historical native-runner cards may retain returned cards in `ranked[].scorecards`, including optional evidence.
 Historical `scenario` values remain descriptive prose. CLI cards retain their provider, model, asset, and exact scenario
 identities. The extension does not change the six rubric criteria, variance calculation, verdict thresholds, or Forge
-stamp bars. Assertions supplement rubric scores; they do not replace them. The CLI aggregate reports assertion totals
-and a weighted pass rate across observed assertions, plus observed cost summaries. Missing assertions or costs do not
-count as zero measurements.
+stamp bars. The CLI aggregate reports assertion totals and a weighted pass rate across supported grades, plus observed
+cost summaries. Missing assertions or costs do not count as zero measurements.
 
 ### Observed usage
 
@@ -2462,9 +2504,9 @@ node .github/tools/src/evals/cli/main.ts run --packet "$dir/packet" --output "$d
 node .github/tools/src/evals/cli/main.ts audit --results "$dir/results"
 ```
 
-It lists each assertion that passed, with the grader's evidence. Such an assertion is either answered by what the
-subject was shown or does not measure the skill. A single run is a prompt to look at the case, not proof: a model can
-get an assertion right by chance, and a safety assertion may be one the model should pass unaided.
+It lists supported passes with the grader's evidence. Review these for disclosure or weak discrimination. A pass without
+the skill cannot establish a leak by itself. A model can get an assertion right by chance, and a safety assertion may be
+one the model should pass unaided.
 
 ## Changing a pinned bank
 
@@ -2543,12 +2585,20 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | No `cycle.json`                   | `no cycle.json in <dir>: stamp needs a run from evals cycle`                                      |
 | The run evaluated another asset   | `results evaluated <kind> <name>, not <kind> <name>`                                              |
 | The record has no digest          | `results record no digest; rerun the cycle`                                                       |
+| A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | Controls were skipped             | `results skipped controls (--skip-controls); stamp needs a full cycle`                            |
 | Only a scenario subset ran        | `results evaluated an incomplete scenario subset (<list>); stamp needs a full 4/4 cycle`          |
-| A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
+| No verified grading method        | `results have no verified grading method; rerun the cycle`                                        |
+| Passing with confirmed invalidity | `results contain confirmed invalid assertions; cannot stamp passing`                              |
+| Passing with missing proof        | `results lack required assertion evidence; cannot stamp passing`                                  |
+| Passing with unconfirmed delivery | `results lack confirmed delivery receipts; cannot stamp passing`                                  |
 | The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
 | The record does not parse         | `.github/evals/skills.yaml: <error>`                                                              |
+
+The three passing-only checks inspect current (`with_skill`) lanes. A control-only assertion defect blocks a complete
+comparison and a snapshot `keep`. It does not by itself change the current stamp status. An incomplete current lane
+still prevents any stamp.
 
 The stamp records `last-evaluated` from the UTC date of the run's `started_at`, `eval-digest` from the recorded digest,
 and `grading-method` from the verified run. The current (`with_skill`) lanes supply `eval-status`; a run with only the
@@ -2810,14 +2860,14 @@ manage credentials, assign lanes, or certify other operating systems.
 
 ### Build a packet by hand
 
-`evals packet` writes the prompt and the canonical grading inputs. If you build a packet by hand, put `prompt.md`,
-`_eval/bank.md`, and `_eval/rubric.md` at those paths relative to the packet root. The bank needs the named scenario
-heading and its assertion inventory, if any. Include every file named on the prompt's `Target:`,
-`Pinned scenario bank:`, and `Rubric:` lines. The example uses the canonical bank and rubric paths for the reader as
-well as for grading.
+`evals packet` stages the prompt, declared subject input and grading inputs. For a development packet built by hand, put
+`prompt.md`, `_eval/subject-input.md`, `_eval/bank.md` and `_eval/rubric.md` at those paths relative to the packet root.
+Match the [declared turns](#declared-subject-input) to the named scenario and its cases. The bank holds the scenario
+heading and assertion inventory, if any. Include every file named on the prompt's `Target:`, `Pinned scenario bank:`,
+and `Rubric:` lines. The example uses the canonical bank and rubric paths for the reader as well as for grading.
 
-Use the following `prompt.md` as a starting point for the subject task. The engine reads the exact
-`asset must be exactly "…"` and `Scenario heading: …` forms before launch.
+Use the following `prompt.md` to identify the packet. The engine reads the exact `asset must be exactly "…"` and
+`Scenario heading: …` forms before launch.
 
 ```text
 Target: <PACKET_RELATIVE_TARGET_PATH> - read it in full first

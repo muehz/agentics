@@ -26,7 +26,11 @@ import {
 import { computeRootDigest } from "../digest/digest.ts";
 import { parseRecord } from "../record/evalrecord.ts";
 import { rewrite, type Values } from "../record/rewrite.ts";
+import { aggregateLane } from "../results/aggregate.ts";
+import { classifyLanes } from "../results/classification.ts";
 import { AssetKind } from "../results/kind.ts";
+import { testScorecard } from "../results/testing.ts";
+import { assessValidity } from "../results/validity.ts";
 import { loadAggregateLeaf } from "../runs/aggregate.ts";
 import { loadAggregateRun } from "../runs/configuration-reader.ts";
 import {
@@ -299,6 +303,164 @@ describe("stamp records a complete run", () => {
       assert.notEqual(calls[0]!.perm, 0);
     }
   });
+});
+
+describe("stamp checks verified current grades alongside the rubric", () => {
+  function assessedRun(
+    digest: string,
+    evidence:
+      "confirmed" | "gap" | "unconfirmed" | "advisory" | "historical" | "clean",
+  ) {
+    const run = evalRun({ digest });
+    const scenarios = run.Record.scenarios!;
+    run.Current = run.Record.providers!.map(({ name, requestedModel }) => {
+      const cards = scenarios.map((scenario) =>
+        testScorecard({
+          provider: name,
+          requestedModel,
+          scenario,
+          asset: run.Record.asset,
+        }),
+      );
+      if (name !== "codex") return aggregateLane(name, cards, AssetKind.Skill);
+      const card = cards[0]!;
+      const quote = "Expected answer: route via gate 17";
+      card.assertions = [
+        { id: "A", text: quote, passed: true, evidence: '"e"' },
+        { id: "B", text: "Names the route", passed: true, evidence: '"e"' },
+        { id: "C", text: "Names the airport", passed: false, evidence: '"e"' },
+      ];
+      if (evidence === "historical") {
+        Object.assign(card.assertions[0]!, {
+          invalid: "Grader flag",
+          passed: false,
+        });
+        return aggregateLane(name, cards, AssetKind.Skill);
+      }
+      card.deliveryVersion = 1;
+      if (evidence === "confirmed" || evidence === "advisory")
+        card.bankFeedback = {
+          couldPassWrongOutput: [],
+          uncoveredOutcomes: [],
+          unverifiableAssertions: [
+            JSON.stringify({
+              id: "A",
+              turn: 1,
+              kind: "disclosure",
+              quote,
+              reason: "Answer supplied",
+            }),
+          ],
+        };
+      const messages = [evidence === "confirmed" ? quote : "Report the route."];
+      const proof = new Map(
+        card.assertions.map(
+          ({ id, text }) =>
+            [
+              id,
+              { key: text, source: text, messages, fixtures: new Map() },
+            ] as const,
+        ),
+      );
+      if (evidence === "gap") proof.delete("A");
+      const review = assessValidity(card, proof);
+      if (evidence === "unconfirmed") review.unconfirmedDelivery = true;
+      if (evidence === "advisory")
+        assert.equal(review.feedback[0]?.status, "rejected");
+      return aggregateLane(name, cards, AssetKind.Skill, {
+        [card.scenario]: review,
+      });
+    });
+    run.Classification = classifyLanes(run.Current, scenarios.length);
+    return run;
+  }
+
+  for (const [evidence, problem, refusal] of [
+    [
+      "confirmed",
+      "confirmed invalidity",
+      "results contain confirmed invalid assertions; cannot stamp passing",
+    ],
+    [
+      "gap",
+      "missing proof",
+      "results lack required assertion evidence; cannot stamp passing",
+    ],
+  ] as const)
+    test(`negative: ${problem} blocks a passing stamp even with scored siblings`, async () => {
+      const repo = checkout({ comments: true, lineEnding: "crlf" });
+      const run = assessedRun(repo.digest, evidence);
+      const lane = run.Current[1]!;
+      const calls: PublishCall[] = [];
+      const stampDeps = deps(run, { publish: diskPublisher(calls) });
+      assert.deepEqual(lane.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+      if (evidence === "confirmed")
+        assert.equal(lane.HasConfirmedInvalidity, true);
+      else {
+        assert.equal(lane.AssertionGaps?.[0]?.ID, "A");
+        assert.equal(run.Classification.Status, "incomplete");
+        await assertRefusal(
+          repo,
+          stampDeps,
+          `results are incomplete: ${run.Classification.Reason}; stamp needs a complete run`,
+        );
+        assert.equal(calls.length, 0);
+        // Isolate the stamp gate from the aggregate's usual incomplete verdict.
+        lane.Verdict = "passing";
+        run.Classification = classifyLanes(
+          run.Current,
+          run.Record.scenarios!.length,
+        );
+      }
+      assert.equal(run.Classification.Status, "passing");
+      await assertRefusal(repo, stampDeps, refusal);
+      assert.equal(calls.length, 0);
+    });
+
+  test("negative: staging-verified non-Claude lane with UnconfirmedDelivery blocks a passing stamp and preserves skills.yaml bytes", async () => {
+    const repo = checkout({ comments: true, lineEnding: "crlf" });
+    const before = readFileSync(repo.record);
+    const run = assessedRun(repo.digest, "unconfirmed");
+    const calls: PublishCall[] = [];
+    const stampDeps = deps(run, { publish: diskPublisher(calls) });
+    assert.equal(run.Current[1]!.UnconfirmedDelivery, true);
+    assert.equal(run.Classification.Status, "passing");
+    assert.equal(run.Current[1]!.Verdict, "passing");
+    await assertRefusal(
+      repo,
+      stampDeps,
+      "results lack confirmed delivery receipts; cannot stamp passing",
+    );
+    assert.equal(calls.length, 0);
+    assert.deepEqual(readFileSync(repo.record), before);
+  });
+
+  for (const evidence of [
+    "advisory",
+    "historical",
+    "clean",
+    "control-only",
+  ] as const)
+    test(`${evidence} evidence allows a passing stamp`, async () => {
+      const repo = checkout();
+      const run = assessedRun(
+        repo.digest,
+        evidence === "control-only" ? "clean" : evidence,
+      );
+      if (evidence === "historical")
+        assert.equal(run.Current[1]!.InvalidAssertions?.[0]?.ID, "A");
+      if (evidence === "control-only") {
+        run.Record.control = { configuration: "without_skill", digest: null };
+        run.Control = assessedRun(repo.digest, "confirmed").Current;
+        run.ComparisonComplete = false;
+      }
+      const { error } = await stamp(request(repo.root), deps(run));
+      assert.equal(error, null);
+      assert.equal(
+        parseRecord(readFileSync(repo.record)).skills.fixture?.status,
+        "passing",
+      );
+    });
 });
 
 describe("stamp refuses runs it cannot record", () => {

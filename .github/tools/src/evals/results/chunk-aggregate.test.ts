@@ -1,9 +1,55 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { join } from "node:path";
+import { describe, test, type TestContext } from "node:test";
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
+import { retainedRunReader } from "../cli/retained-reader.ts";
+import { decideRunFrom } from "../cli/verbs/decide.ts";
+import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import { marshal } from "../encoding/json-write.ts";
+import { digest } from "../evidence/validate.ts";
+import { auditCampaign } from "../report/coverage-index.ts";
+import {
+  asset,
+  cardBody,
+  fake,
+  kindOf,
+  lane,
+  largeBank,
+  largePrompt,
+  live,
+  managed,
+  plainPrompt,
+  readerPrompt,
+  realPublisher,
+  runFixture,
+  served,
+  sourcePacket,
+  startRecord,
+  tempDir,
+} from "../run/run-harness.ts";
+import { within } from "../run/run.ts";
+import { loadAggregateLeaf } from "../runs/aggregate.ts";
+import { assessCycleRun, evalRunFrom } from "../runs/assessment-run.ts";
+import { loadAggregateRun } from "../runs/configuration-reader.ts";
+import { encodeConfigurationManifest } from "../runs/manifest.ts";
+import { captureDeliveryOrigin } from "../runs/receipts.ts";
+import type { CycleRecord } from "../runs/schema.ts";
+import { openRoot } from "../storage/root.ts";
+import { formatAssertionStat, laneWire } from "./aggregate.ts";
 import {
   aggregateChunkScorecards,
   type ChunkScorecardInput,
 } from "./chunk-aggregate.ts";
+import { decideVerdict } from "./decide.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "./kind.ts";
 import { parseStoredScorecard } from "./scorecard-parse.ts";
 import {
@@ -852,4 +898,928 @@ describe("aggregateChunkScorecards", () => {
       ],
     );
   });
+});
+
+const disclosureReason = "Delivered quote discloses the bank answer key";
+const keys = {
+  "S1-A": "Verifies sub-scenario 1.",
+  "S1-B": "Reports the result.",
+  "S2-A": "Verifies sub-scenario 2.",
+};
+type GradeID = keyof typeof keys;
+const item = (id: GradeID) => "- **" + id + ":** " + keys[id];
+const disclosure = (id: GradeID, quote = item(id)) =>
+  JSON.stringify({
+    id,
+    turn: 1,
+    kind: "disclosure",
+    reason: "Key visible",
+    quote,
+  });
+const padded = "  " + disclosure("S1-A") + "\t ";
+const advisory = ["Please check the bank", disclosure("S1-A", "Not served")];
+const mixed = [[disclosure("S1-A")], []];
+const clean = [advisory, []];
+const scorecardPath = "happy/claude.scorecard.json";
+const providers = [{ name: "claude", requestedModel: "claude-model" }];
+const scenarios = ["happy"];
+const models = { claude: "claude-model" };
+const graderFlag = "Historical grader flag";
+const caseBank = largeBank(2).replace(
+  item("S1-A"),
+  item("S1-A") + "\n" + item("S1-B"),
+);
+
+// Exercise the real one-case grader, chunk merge, publication and delivery
+// binding. Only the provider transport is simulated.
+async function publishCases(
+  t: TestContext,
+  root: string,
+  configuration: "with_skill" | "without_skill" | "old_skill",
+  feedback: string[][],
+  {
+    unconfirmed = false,
+    flag,
+    chunked = true,
+  }: {
+    unconfirmed?: boolean;
+    flag?: GradeID;
+    chunked?: boolean;
+  } = {},
+) {
+  const dir = join(root, "happy");
+  mkdirSync(dir, { recursive: true });
+  const f = lane(
+    t,
+    "claude",
+    {
+      configuration,
+      subScenarioChunkSize: chunked ? 1 : 0,
+      chunkConcurrency: 1,
+      publishGradedCard: realPublisher,
+    },
+    dir,
+  );
+  const prompt = largePrompt(
+    2,
+    configuration === "without_skill" ? configuration : "with_skill",
+  );
+  const packet = sourcePacket(
+    dir,
+    Buffer.from(prompt.toString().replace("with_skill", configuration)),
+    caseBank,
+    [
+      "%% scenario happy",
+      "%% case",
+      "### Sub 1",
+      "First request.",
+      item("S1-A"),
+      item("S1-B"),
+      "%% case",
+      "### Sub 2",
+      "Second request.",
+      item("S2-A"),
+      "",
+    ].join("\n"),
+  );
+  const transport = managed((req, spec) => {
+    let response = "Done.";
+    if (req.conversation) {
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      if (!unconfirmed || !event.message.content.includes("Second request."))
+        writeSync(
+          req.stdout.fd,
+          '{"type":"system","subtype":"init"}\n' +
+            JSON.stringify({ ...event, isReplay: true }) +
+            "\n",
+        );
+    } else {
+      const servedBank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
+      const ids = (Object.keys(keys) as GradeID[]).filter((id) =>
+        servedBank.includes(item(id)),
+      );
+      response = cardBody("claude", {
+        configuration,
+        bank_feedback: {
+          unverifiable_assertions: chunked
+            ? feedback[ids.includes("S1-A") ? 0 : 1]
+            : feedback.flat(),
+        },
+        assertions: ids.map((id) => ({
+          id,
+          text: keys[id],
+          passed: id !== "S1-B",
+          ...(id === flag && { invalid: graderFlag }),
+          evidence: "Done.",
+        })),
+      });
+    }
+    writeSync(req.stdout.fd, encodeVendorOutput("claude", response, spec.args));
+  });
+  const { err } = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(err, null, err?.message);
+  cpSync(packet, join(root, "packets/happy"), { recursive: true });
+  const grade = readdirSync(dir).find((name) =>
+    name.endsWith(".delivery-grade.json"),
+  );
+  assert.ok(grade);
+  return join(dir, grade);
+}
+
+async function readLeaf(root: string) {
+  const { leaf, error } = await loadAggregateLeaf(
+    retainedRunReader,
+    root,
+    scenarios,
+    ["claude"],
+    asset,
+    "with_skill",
+    models,
+    null,
+    "",
+  );
+  assert.equal(error, null);
+  return leaf;
+}
+
+async function readCases(root: string) {
+  const leaf = await readLeaf(root);
+  const validity = leaf.Validity?.claude?.happy;
+  assert.ok(validity);
+  return { leaf, validity, summary: leaf.Lanes[0]! };
+}
+
+test("retained chunk claims keep whitespace, repetitions, conflicts and issuing case", async (t) => {
+  const root = tempDir(t);
+  const other = disclosure("S2-A");
+  const conflict = disclosure("S1-B", "Different quote");
+  await publishCases(t, root, "with_skill", [
+    [padded, padded, disclosure("S1-B"), conflict, other],
+    [other],
+  ]);
+  const { leaf, validity } = await readCases(root);
+  const expected = [padded, padded, disclosure("S1-B"), conflict, other].map(
+    (raw) => "[chunk-01 s0-s1] " + raw,
+  );
+  expected.push("[chunk-02 s2] " + other);
+  assert.deepEqual(
+    leaf.Cards.claude!.happy!.bankFeedback?.unverifiableAssertions,
+    expected,
+  );
+  assert.deepEqual(
+    validity.feedback.map((f) => f.claim),
+    expected,
+  );
+  assert.deepEqual(
+    validity.feedback.map((f) => f.status),
+    [
+      "verified",
+      "verified",
+      "uncheckable",
+      "uncheckable",
+      "uncheckable",
+      "verified",
+    ],
+  );
+  for (const i of [2, 3])
+    assert.match(validity.feedback[i]!.reason, /Conflicting claims/);
+  assert.match(validity.feedback[4]!.reason, /Different grading chunk/);
+  assert.deepEqual(
+    validity.assertions.map((a) => a.disposition),
+    ["invalid", "fail", "invalid"],
+  );
+});
+
+test("a verified disclosure changes lane and scenario counts without rewriting the raw pass or its siblings", async (t) => {
+  const root = tempDir(t);
+  await publishCases(t, root, "with_skill", mixed);
+  const before = readFileSync(join(root, scorecardPath));
+  const { leaf, validity, summary } = await readCases(root);
+  assert.deepEqual(validity.assertions, [
+    { id: "S1-A", disposition: "invalid", reason: disclosureReason },
+    { id: "S1-B", disposition: "fail" },
+    { id: "S2-A", disposition: "pass" },
+  ]);
+  assert.deepEqual(
+    leaf.Cards.claude!.happy!.assertions.map((a) => [a.passed, a.invalid]),
+    [
+      [true, undefined],
+      [false, undefined],
+      [true, undefined],
+    ],
+  );
+  assert.deepEqual(readFileSync(join(root, scorecardPath)), before);
+  const counts = { Passed: 1, Failed: 1, Total: 2 };
+  const invalid = [{ Scenario: "happy", ID: "S1-A", Reason: disclosureReason }];
+  for (const result of [summary, JSON.parse(marshal(laneWire(summary)))]) {
+    assert.deepEqual(result.Assertions, counts);
+    assert.deepEqual(result.ScenarioAssertions, [
+      { Scenario: "happy", ...counts },
+    ]);
+    assert.deepEqual(result.InvalidAssertions, invalid);
+    assert.equal(result.AssertionGaps?.length ?? 0, 0);
+  }
+});
+
+test("an entirely invalid group contributes neither a score nor a passing rubric", async (t) => {
+  const root = tempDir(t);
+  await publishCases(t, root, "with_skill", [
+    [disclosure("S1-A"), disclosure("S1-B")],
+    [disclosure("S2-A")],
+  ]);
+  const { summary, validity } = await readCases(root);
+  assert.deepEqual(
+    validity.assertions.map((a) => a.disposition),
+    ["invalid", "invalid", "invalid"],
+  );
+  assert.equal(formatAssertionStat(summary.Assertions), "0/0 (n/a)");
+  assert.deepEqual(summary.Assertions, { Passed: 0, Failed: 0, Total: 0 });
+  assert.deepEqual(
+    summary.InvalidAssertions?.map((a) => a.ID),
+    ["S1-A", "S1-B", "S2-A"],
+  );
+  assert.equal(summary.ScenarioAssertions, null);
+  assert.equal(summary.ScenarioOveralls, null);
+  assert.equal(summary.N, 0);
+  assert.notEqual(summary.Verdict, "passing");
+});
+
+function cycle(selected = scenarios): CycleRecord {
+  return {
+    version: 1n,
+    kind: "skill",
+    name: "review",
+    asset,
+    providers,
+    scenarios: selected,
+    digest: "a".repeat(64),
+    source: null,
+    control: null,
+    startedAt: "2026-01-01T00:00:00Z",
+  };
+}
+
+test("stripping both delivery records and declared input cannot turn a modern grade into historical credit", async (t) => {
+  const root = tempDir(t);
+  const binding = await publishCases(t, root, "with_skill", [[], []], {
+    chunked: false,
+  });
+  const before = await readCases(root);
+  assert.deepEqual(
+    before.validity.assertions.map((a) => a.disposition),
+    ["pass", "fail", "pass"],
+  );
+  assert.partialDeepStrictEqual(before.summary.Assertions, {
+    Passed: 2,
+    Total: 3,
+  });
+  const original = readFileSync(join(root, scorecardPath));
+  unlinkSync(binding);
+  unlinkSync(binding.replace(".delivery-grade.json", ".delivery.json"));
+  unlinkSync(join(root, "packets/happy", subjectInputPacketPath));
+  // sourcePacket also creates a staging copy outside the retained packet tree.
+  unlinkSync(join(root, "happy/packet", subjectInputPacketPath));
+
+  const { validity, summary } = await readCases(root);
+  assert.deepEqual(
+    validity.assertions.map((a) => [a.id, a.disposition]),
+    [
+      ["S1-A", "gap"],
+      ["S1-B", "gap"],
+      ["S2-A", "gap"],
+    ],
+  );
+  assert.deepEqual(summary.Assertions, { Passed: 0, Failed: 0, Total: 0 });
+  assert.partialDeepStrictEqual(summary, {
+    AssertionGaps: Object.keys(keys).map((ID) => ({ Scenario: "happy", ID })),
+  });
+  assert.equal(summary.InvalidAssertions?.length ?? 0, 0);
+  assert.notEqual(summary.Verdict, "passing");
+  const run = evalRunFrom(
+    await assessCycleRun(retainedRunReader, root, cycle()),
+  );
+  assert.equal(run.Classification.Status, "incomplete");
+  assert.deepEqual(readFileSync(join(root, scorecardPath)), original);
+});
+
+test("a pre-delivery card stays readable without inventing a judgment for a normalized flag", async (t) => {
+  const root = tempDir(t);
+  mkdirSync(join(root, "happy"));
+  // Older packets also retained the prompt and bank. Neither proves that
+  // the writer supported delivery records.
+  mkdirSync(join(root, "packets/happy/_eval"), { recursive: true });
+  writeFileSync(join(root, "packets/happy/prompt.md"), largePrompt(2));
+  writeFileSync(join(root, "packets/happy/_eval/bank.md"), caseBank);
+  // Historical wire data predates delivery bindings. On this format a
+  // flagged false is a placeholder and the original judgment is unavailable.
+  const stage = { provider: "claude", requested_model: models.claude };
+  const original = cardBody("claude", {
+    model: undefined,
+    configuration: "with_skill",
+    requested_model: models.claude,
+    reported_model: "x-reported",
+    grading: { method: "separate-provider-v1", subject: stage, grader: stage },
+    assertions: [
+      {
+        id: "S1-A",
+        text: keys["S1-A"],
+        passed: false,
+        invalid: graderFlag,
+        evidence: "Unknown.",
+      },
+      { id: "S1-B", text: keys["S1-B"], passed: false, evidence: "Omitted." },
+      { id: "S2-A", text: keys["S2-A"], passed: true, evidence: "Done." },
+    ],
+  });
+  writeFileSync(join(root, scorecardPath), original);
+  const leaf = await readLeaf(root);
+  const card = leaf.Cards.claude!.happy!;
+  assert.equal(card.assertions[0]!.invalid, graderFlag);
+  const summary = leaf.Lanes[0]!;
+  assert.partialDeepStrictEqual(summary.Assertions, { Passed: 1, Total: 2 });
+  assert.partialDeepStrictEqual(summary.ScenarioAssertions, [
+    { Scenario: "happy", Passed: 1, Total: 2 },
+  ]);
+  assert.ok(
+    !("HasConfirmedInvalidity" in summary && summary.HasConfirmedInvalidity),
+  );
+  assert.equal(readFileSync(join(root, scorecardPath), "utf8"), original);
+});
+
+test("a missing bank ID remains a required gap even when the grade binding matches the shortened card", async (t) => {
+  const root = tempDir(t);
+  const binding = await publishCases(t, root, "with_skill", clean);
+  // Rebind only the shortened grade. Leave the bank and receipts intact
+  // so a stale outer digest cannot explain the gap.
+  const file = join(root, scorecardPath);
+  const raw = JSON.parse(readFileSync(file, "utf8"));
+  const grade = JSON.parse(readFileSync(binding, "utf8"));
+  assert.equal(raw.assertions.pop().id, "S2-A");
+  assert.equal(grade.assertionIds.pop(), "S2-A");
+  writeFileSync(file, JSON.stringify(raw));
+  grade.scorecardDigest = digest(readFileSync(file));
+  writeFileSync(binding, JSON.stringify(grade));
+  const run = evalRunFrom(
+    await assessCycleRun(retainedRunReader, root, cycle()),
+  );
+  assert.equal(run.Classification.Status, "incomplete");
+  assert.partialDeepStrictEqual(run.Current[0], {
+    Assertions: { Passed: 1, Failed: 1, Total: 2 },
+    AssertionGaps: [{ Scenario: "happy", ID: "S2-A" }],
+  });
+  assert.equal(run.Current[0]?.InvalidAssertions?.length ?? 0, 0);
+});
+
+test("an unconfirmed turn is a separate gap alongside a verified disclosure and a valid failure", async (t) => {
+  const root = tempDir(t);
+  await publishCases(t, root, "with_skill", mixed, { unconfirmed: true });
+  const { validity, summary } = await readCases(root);
+  assert.deepEqual(
+    validity.assertions.map((a) => a.disposition),
+    ["invalid", "fail", "gap"],
+  );
+  const gap = validity.assertions[2]!;
+  assert.match(gap.reason!, /delivery receipt/);
+  assert.deepEqual(summary.Assertions, { Passed: 0, Failed: 1, Total: 1 });
+  assert.deepEqual(summary.InvalidAssertions, [
+    { Scenario: "happy", ID: "S1-A", Reason: disclosureReason },
+  ]);
+  for (const result of [summary, JSON.parse(marshal(laneWire(summary)))]) {
+    assert.deepEqual(result.AssertionGaps, [
+      { Scenario: "happy", ID: "S2-A", Reason: gap.reason },
+    ]);
+  }
+});
+
+test("a malformed card and a failed required read leave missing cells beside diagnostic grades", async (t) => {
+  const root = tempDir(t);
+  await publishCases(t, root, "with_skill", clean);
+  mkdirSync(join(root, "edge"));
+  writeFileSync(join(root, "edge/claude.scorecard.json"), "{");
+  const dir = join(root, "pressure");
+  mkdirSync(dir);
+  const f = lane(t, "claude", { publishGradedCard: realPublisher }, dir, true);
+  const { transport } = fake(() => ({
+    text: "Done.",
+    log: startRecord + served(asset, 1, 2),
+  }));
+  const { err } = await runFixture(live(), f.selection, dir, readerPrompt, 0n, {
+    transport,
+  });
+  assert.equal(kindOf(err), "incomplete_read", err?.message);
+  assert.match(err!.message, /served pages 1 of 2; missing 2/);
+  const assessed = await assessCycleRun(
+    retainedRunReader,
+    root,
+    cycle(["happy", "edge", "pressure"]),
+  );
+  assert.deepEqual(
+    assessed.cells.map((c) => c.disposition),
+    ["accepted", "missing", "missing"],
+  );
+  const run = evalRunFrom(assessed);
+  assert.equal(run.Classification.Status, "incomplete");
+  const summary = run.Current[0]!;
+  assert.deepEqual(summary.Missing, ["edge", "pressure"]);
+  assert.match(summary.Diagnostics!.join(" "), /invalid JSON/i);
+  assert.equal(summary.InvalidAssertions?.length ?? 0, 0);
+  assert.deepEqual(summary.Assertions, { Passed: 2, Failed: 1, Total: 3 });
+});
+
+async function paired(
+  t: TestContext,
+  problem: "current" | "control" | "none" | "gap" | "S1-A" | "S1-B",
+) {
+  const root = tempDir(t);
+  const old = "controls/old_skill";
+  const record = cycle();
+  record.control = { configuration: "old_skill", digest: "b".repeat(64) };
+  const configurations = [
+    { name: "with_skill", root: ".", snapshot: "", packets: null },
+    { name: "old_skill", root: old, snapshot: "v1", packets: null },
+  ];
+  writeFileSync(
+    join(root, "configurations.json"),
+    encodeConfigurationManifest({
+      version: 1n,
+      kind: "skill",
+      asset: "review",
+      providers,
+      scenarios,
+      configurations,
+    }),
+  );
+  for (const [i, config] of configurations.entries()) {
+    const dir = join(root, config.root);
+    await publishCases(
+      t,
+      dir,
+      i === 0 ? "with_skill" : "old_skill",
+      problem === (i === 0 ? "current" : "control") ? mixed : clean,
+      {
+        unconfirmed: problem === "gap" && i === 1,
+        flag: problem === "S1-A" || problem === "S1-B" ? problem : undefined,
+      },
+    );
+  }
+  const assessed = await assessCycleRun(retainedRunReader, root, record, {
+    loadLeaf: loadAggregateLeaf,
+    loadRun: (
+      reader,
+      dir,
+      selected,
+      roster,
+      explicitScenarios,
+      explicitProviders,
+      _,
+      bound,
+    ) =>
+      loadAggregateRun(
+        reader,
+        dir,
+        selected,
+        roster,
+        explicitScenarios,
+        explicitProviders,
+        {
+          // These synthetic packets omit the unrelated manifest file inventory.
+          checkRoot() {},
+          openRoot,
+          async validateManifest() {},
+        },
+        bound,
+      ),
+  });
+  assert.ok(assessed.binding?.ok);
+  const run = evalRunFrom(assessed);
+  const control = assessed.binding.control;
+  const current = run.Current[0]!;
+  const decision = decideRunFrom(problem, root, run, 0.5);
+  return { run, current, control, decision };
+}
+
+test("advisory and rejected claims alone leave an otherwise complete pair eligible", async (t) => {
+  const cleanPair = await paired(t, "none");
+  assert.deepEqual(
+    cleanPair.control.Validity?.claude?.happy?.feedback.map((f) => f.status),
+    ["uncheckable", "rejected"],
+  );
+  assert.equal(cleanPair.run.Classification.Status, "passing");
+  assert.equal(decideVerdict([cleanPair.decision]).Verdict, "keep");
+  assert.deepEqual(cleanPair.current.Assertions, {
+    Passed: 2,
+    Failed: 1,
+    Total: 3,
+  });
+});
+
+for (const flag of ["S1-A", "S1-B"] as const)
+  test(
+    "a published grader flag on " +
+      flag +
+      " preserves the original judgment and both siblings on reload",
+    async (t) => {
+      const pair = await paired(t, flag);
+      const retained = pair.control.Cards.claude!.happy!;
+      assert.equal(
+        retained.assertions.find((a) => a.id === flag)?.invalid,
+        graderFlag,
+      );
+      assert.deepEqual(pair.control.Validity?.claude?.happy?.assertions, [
+        { id: "S1-A", disposition: "pass" },
+        { id: "S1-B", disposition: "fail" },
+        { id: "S2-A", disposition: "pass" },
+      ]);
+      for (const lane of [pair.current, pair.control.Lanes[0]!]) {
+        assert.deepEqual(lane.Assertions, { Passed: 2, Failed: 1, Total: 3 });
+        assert.equal(lane.InvalidAssertions?.length ?? 0, 0);
+        if ("AssertionGaps" in lane && lane.AssertionGaps)
+          assert.deepEqual(lane.AssertionGaps, []);
+      }
+      assert.equal(pair.run.Classification.Status, "passing");
+      assert.equal(pair.run.ComparisonComplete, true);
+      assert.equal(decideVerdict([pair.decision]).Verdict, "keep");
+    },
+  );
+
+test("a grader flag cannot hide independently confirmed invalidity or discard siblings", async (t) => {
+  const root = tempDir(t);
+  await publishCases(t, root, "with_skill", mixed, { flag: "S1-A" });
+  const { summary, validity } = await readCases(root);
+  assert.deepEqual(validity.assertions, [
+    { id: "S1-A", disposition: "invalid", reason: disclosureReason },
+    { id: "S1-B", disposition: "fail" },
+    { id: "S2-A", disposition: "pass" },
+  ]);
+  assert.deepEqual(summary.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+  assert.deepEqual(summary.InvalidAssertions, [
+    { Scenario: "happy", ID: "S1-A", Reason: disclosureReason },
+  ]);
+});
+
+for (const problem of ["current", "control", "gap"] as const)
+  test(
+    "a paired " + problem + " defect blocks keep in either decision position",
+    async (t) => {
+      const good = await paired(t, "none");
+      const bad = await paired(t, problem);
+      assert.equal(decideVerdict([good.decision]).Verdict, "keep");
+      const affected =
+        problem === "current" ? bad.current : bad.control.Lanes[0]!;
+      if (problem !== "current")
+        assert.equal(bad.run.Classification.Status, "passing");
+      assert.equal(bad.run.Comparisons.length, 1);
+      const decisions = [
+        [bad.decision],
+        [good.decision, bad.decision],
+        [bad.decision, good.decision],
+      ].map(decideVerdict);
+      assert.deepEqual(
+        decisions.map((result) => result.Verdict),
+        ["run again", "run again", "run again"],
+      );
+      for (const result of decisions) assert.equal(result.StampFrom, "");
+      assert.deepEqual(bad.decision.Rows, []);
+      assert.equal(bad.run.ComparisonComplete, false);
+      assert.deepEqual(affected.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+      if (problem === "gap") {
+        assert.equal(affected.InvalidAssertions?.length ?? 0, 0);
+        assert.partialDeepStrictEqual(affected, {
+          AssertionGaps: [{ ID: "S2-A", Scenario: "happy" }],
+        });
+      } else
+        assert.deepEqual(affected.InvalidAssertions, [
+          { Scenario: "happy", ID: "S1-A", Reason: disclosureReason },
+        ]);
+    },
+  );
+
+// Pin the same delivery and scorecard bytes independently of the submitted
+// outcomes. A complete-looking origin alone must not rescue an invalid grade.
+async function campaign(
+  t: TestContext,
+  mode: "mixed" | "unconfirmed" | "chunks" = "mixed",
+) {
+  const unconfirmed = mode !== "mixed";
+  const root = tempDir(t);
+  const dir = join(root, "controls/without_skill");
+  const binding = await publishCases(
+    t,
+    dir,
+    "without_skill",
+    mode === "unconfirmed" ? clean : mixed,
+    { unconfirmed },
+  );
+  const bytes = readFileSync(binding);
+  const { run, attempt, scorecardDigest } = JSON.parse(bytes.toString());
+  const deliveryPath = binding.replace(
+    ".delivery-grade.json",
+    ".delivery.json",
+  );
+  const delivery = JSON.parse(readFileSync(deliveryPath, "utf8"));
+  const sourceRevision = "a".repeat(40);
+  const scorecard = "controls/without_skill/" + scorecardPath;
+  const criterion = "#193/recorded-grade";
+  const inventory = [];
+  const evidence = [];
+  function write(name: string, value: unknown) {
+    const raw = Buffer.from(JSON.stringify(value));
+    writeFileSync(join(root, name), raw);
+    return { path: name, digest: digest(raw) };
+  }
+  for (const id of Object.keys(keys)) {
+    const caseId = id === "S2-A" ? "s2" : "s1";
+    const { servedDigest } = delivery.turns.find(
+      (turn: { caseId: string }) => turn.caseId === caseId,
+    );
+    const item = {
+      bankKind: "canonical" as const,
+      bankPath: ".github/evals/skills/review.md",
+      bankVersion: 1,
+      inputDigest: delivery.inputDigest,
+      skill: "review",
+      scenario: "happy",
+      caseId,
+      turn: 1,
+      assertionId: id,
+      configuration: "without_skill",
+      lane: "claude",
+      run,
+      attempt,
+      servedDigest,
+      prerequisite: "request-visible",
+      scorecard,
+      scorecardDigest,
+    };
+    const origin = await captureDeliveryOrigin(join(dir, "happy"), {
+      sourceRevision,
+      case: item,
+      deliveryDigest: digest(bytes),
+      bankDigest: delivery.bankDigest,
+      prerequisite: { id: item.prerequisite, met: true },
+    });
+    if (unconfirmed && caseId === "s2") {
+      assert.equal(origin, undefined);
+      continue;
+    }
+    assert.ok(origin);
+    const row = {
+      criterion,
+      ref: id,
+      sourceRevision,
+      check: "record-assertion",
+      case: item,
+      origin: write(id + ".origin.json", origin),
+      outcome: id === "S1-B" ? "fail" : "pass",
+      classification: id === "S1-B" ? "skill-failure" : "pass",
+    };
+    inventory.push(row);
+    const { path } = write(id + ".proof.json", {
+      ...row,
+      receipt: origin.receipt,
+      prerequisite: origin.prerequisite,
+    });
+    evidence.push({ criterion, ref: id, path });
+  }
+  const pin = write("inventory.json", inventory);
+  const chunks = ["chunk-01", "chunk-02"].map(
+    (name) =>
+      "controls/without_skill/happy/chunks/" + name + "/claude.scorecard.json",
+  );
+  write("campaign.json", {
+    version: 1,
+    targetRevision: sourceRevision,
+    skills:
+      "challenge decompose deepen diagnose docs execute explain forge gate gh git handoff hillclimb intent ops principles prototype recall review routing scaffold spec tdd threat-model triage zealot".split(
+        " ",
+      ),
+    criteria: [criterion],
+    mappings: [],
+    corrections: [],
+    runs: mode === "chunks" ? [scorecard, ...chunks] : [scorecard],
+    evidence,
+  });
+  async function audit() {
+    const result = await auditCampaign(root, {
+      targetRevision: sourceRevision,
+      digest: pin.digest,
+    });
+    assert.ok(result);
+    assert.doesNotMatch(
+      result.text,
+      /S1-A|S1-B|S2-A|Delivered quote|delivery receipt|claude\.scorecard|chunk-0[12]|attempt-[a-f0-9-]+/i,
+    );
+    return result;
+  }
+  return {
+    result: await audit(),
+    audit,
+    root,
+    scorecard,
+    chunks,
+    binding,
+    deliveryPath,
+  };
+}
+
+test("the evidence index excludes a confirmed disclosure from both live proof and control totals", async (t) => {
+  const { result, scorecard } = await campaign(t);
+  assert.deepEqual(
+    result.coverage[0]!.evidence.map((e) => [e.ref, e.disposition, e.outcome]),
+    [
+      ["S1-A", "missing", undefined],
+      ["S1-B", "verified", "fail"],
+      ["S2-A", "verified", "pass"],
+    ],
+  );
+  assert.match(
+    result.text,
+    /1 retained control, 1 passed, 1 failed, 1 invalid assertions?\b/,
+  );
+  assert.ok("assertionEvidence" in result);
+  assert.deepEqual(result.assertionEvidence, [
+    {
+      scorecard,
+      passed: 1,
+      failed: 1,
+      invalid: [{ id: "S1-A", reason: disclosureReason }],
+      gaps: [],
+    },
+  ]);
+});
+
+test("the evidence index keeps an unconfirmed control separate from invalid and scored assertions", async (t) => {
+  const { result, scorecard } = await campaign(t, "unconfirmed");
+  assert.deepEqual(
+    result.coverage[0]!.evidence.map((e) => [e.ref, e.disposition, e.outcome]),
+    [
+      ["S1-A", "verified", "pass"],
+      ["S1-B", "verified", "fail"],
+    ],
+  );
+  assert.match(
+    result.text,
+    /1 retained control, 1 passed, 1 failed, 0 invalid assertions/,
+  );
+  assert.ok("assertionEvidence" in result);
+  assert.deepEqual(result.assertionEvidence, [
+    {
+      scorecard,
+      passed: 1,
+      failed: 1,
+      invalid: [],
+      gaps: [
+        {
+          id: "S2-A",
+          reason:
+            "Missing or mismatched delivery receipt or served text digest",
+        },
+      ],
+    },
+  ]);
+});
+
+test("the campaign origin pins the exact grade binding even when the parsed fields agree", async (t) => {
+  const { result, audit, binding } = await campaign(t);
+  const proof = (report: typeof result) =>
+    report.coverage[0]!.evidence.find((entry) => entry.ref === "S2-A");
+  assert.equal(proof(result)?.outcome, "pass");
+  const bytes = readFileSync(binding);
+  writeFileSync(binding, Buffer.concat([bytes, Buffer.from("\n")]));
+  const changed = proof(await audit());
+  assert.equal(changed?.disposition, "missing");
+  assert.equal(changed.outcome, undefined);
+  writeFileSync(binding, bytes);
+  assert.equal(proof(await audit())?.outcome, "pass");
+});
+
+test("a locally rebound opening cannot restore a pass against the independently captured campaign origin", async (t) => {
+  const { root, result, audit, binding, deliveryPath, scorecard } =
+    await campaign(t);
+  const origin = join(root, "S1-A.origin.json");
+  const original = readFileSync(origin);
+  const grade = JSON.parse(readFileSync(binding, "utf8"));
+  const record = JSON.parse(readFileSync(deliveryPath, "utf8"));
+  const turn = record.turns.find(
+    (turn: { caseId: string }) => turn.caseId === "s1",
+  );
+  assert.equal(turn.opening.chunk, "chunk-01");
+  assert.equal(grade.deliveryDigest, digest(readFileSync(deliveryPath)));
+  assert.equal(
+    result.coverage[0]!.evidence.find((e) => e.ref === "S2-A")?.outcome,
+    "pass",
+  );
+
+  // Reassigning the opening makes the real disclosure look like a claim
+  // from another chunk. Both local digests still agree with their inputs.
+  turn.opening.chunk = "chunk-02";
+  writeFileSync(deliveryPath, JSON.stringify(record));
+  grade.deliveryDigest = digest(readFileSync(deliveryPath));
+  writeFileSync(binding, JSON.stringify(grade));
+  assert.equal(
+    grade.scorecardDigest,
+    digest(readFileSync(join(root, scorecard))),
+  );
+  const changed = await audit();
+  assert.deepEqual(readFileSync(origin), original);
+  assert.deepEqual(
+    changed.coverage[0]!.evidence.map((e) => [e.ref, e.disposition, e.outcome]),
+    [
+      ["S1-A", "missing", undefined],
+      ["S1-B", "missing", undefined],
+      ["S2-A", "missing", undefined],
+    ],
+  );
+  assert.match(changed.text, /0 passed, 0 failed, 0 invalid assertions/);
+  assert.partialDeepStrictEqual(changed, {
+    assertionEvidence: [
+      {
+        scorecard,
+        passed: 0,
+        failed: 0,
+        invalid: [],
+        gaps: [{ id: "S1-A" }, { id: "S1-B" }, { id: "S2-A" }],
+      },
+    ],
+  });
+});
+
+test("missing campaign aggregate cannot promote invalid or unconfirmed raw chunk passes", async (t) => {
+  const { root, result, audit, scorecard, chunks } = await campaign(
+    t,
+    "chunks",
+  );
+  assert.match(result.text, /1 retained control,/);
+  const rawGrades = chunks.flatMap(
+    (path) => JSON.parse(readFileSync(join(root, path), "utf8")).assertions,
+  );
+  assert.deepEqual(
+    rawGrades.map(({ id, passed }) => [id, passed]),
+    [
+      ["S1-A", true],
+      ["S1-B", false],
+      ["S2-A", true],
+    ],
+  );
+  unlinkSync(join(root, scorecard));
+  const fallback = await audit();
+  const totals = fallback.text
+    .split("\n")
+    .find((line) => line.includes("retained control"));
+  assert.ok(totals);
+  assert.match(totals, /, 0 passed,/);
+  assert.deepEqual(
+    fallback.coverage[0]!.evidence.map((e) => [
+      e.ref,
+      e.disposition,
+      e.outcome,
+    ]),
+    [
+      ["S1-A", "missing", undefined],
+      ["S1-B", "missing", undefined],
+    ],
+  );
+  // A reader can either prove the owning case or report a delivery gap.
+  // Silently dropping unavailable assertions would hide missing evidence.
+  assert.ok(
+    "assertionEvidence" in fallback &&
+      Array.isArray(fallback.assertionEvidence),
+  );
+  const evidence = fallback.assertionEvidence;
+  const gaps = evidence.flatMap((row) => row.gaps);
+  const invalid = evidence.flatMap((row) => row.invalid);
+  assert.equal(
+    evidence.reduce((sum, row) => sum + row.passed, 0),
+    0,
+  );
+  assert.ok(
+    gaps.some(
+      (gap) =>
+        gap.id === "S2-A" && /delivery|receipt|binding/i.test(gap.reason),
+    ),
+  );
+  if (invalid.length) {
+    assert.deepEqual(invalid, [{ id: "S1-A", reason: disclosureReason }]);
+  } else {
+    assert.ok(
+      gaps.some(
+        (gap) => gap.id === "S1-A" && /delivery|binding/i.test(gap.reason),
+      ),
+    );
+  }
+  const failed = evidence.reduce((sum, row) => sum + row.failed, 0);
+  assert.equal(failed + gaps.filter((gap) => gap.id === "S1-B").length, 1);
+  assert.match(
+    totals,
+    new RegExp(
+      `0 passed, ${failed} failed, ${invalid.length} invalid assertions`,
+    ),
+  );
 });

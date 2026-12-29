@@ -8,6 +8,21 @@ export interface CycleClassification {
   RetestRecommended: boolean;
 }
 
+/** A passing rubric alone cannot establish a pair when either side lacks supported grades. */
+export function comparisonEligible(
+  current: readonly Lane[],
+  control: readonly Lane[],
+  cardsPerLane: number,
+): boolean {
+  return [current, control].every(
+    (lanes) =>
+      classifyLanes(lanes, cardsPerLane).Status !== "incomplete" &&
+      !lanes.some(
+        (lane) => lane.HasConfirmedInvalidity || lane.AssertionGaps?.length,
+      ),
+  );
+}
+
 /**
  * Requires complete, unique provider lanes before combining their verdicts.
  * The retest recommendation is computed first, so it is set even when the

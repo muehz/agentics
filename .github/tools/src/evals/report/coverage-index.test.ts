@@ -13,7 +13,11 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
+import { parseStoredScorecard } from "../results/scorecard-parse.ts";
+import { AssetKind } from "../results/kind.ts";
 import { testScorecard } from "../results/testing.ts";
+import { firstMessage, sessionOpening } from "../run/subject-session.ts";
+import { assessRetainedValidity } from "../runs/assessment.ts";
 import { openRoot } from "../storage/root.ts";
 import { auditCampaign, CampaignInputError } from "./coverage-index.ts";
 
@@ -3874,6 +3878,37 @@ test("a relocated card listed under two names leaves even a matching archive amb
   assert.equal(await disposition(), "missing");
 });
 
+test("a delivery-versioned control without a pinned origin cannot count raw grades or duplicate suppressed chunks", async (t) => {
+  const { root, write, audit } = fixture(t);
+  const aggregate = "control.scorecard.json";
+  const chunk = "chunks/chunk-01/" + aggregate;
+  mkdirSync(join(root, "chunks", "chunk-01"), { recursive: true });
+  const control = {
+    ...card,
+    configuration: "without_skill",
+    delivery_version: 1,
+  };
+  write(aggregate, control);
+  write(chunk, control);
+  write("campaign.json", { ...campaign, runs: [chunk, aggregate] });
+  const result = await audit();
+  assert.ok(result);
+  assert.match(
+    result.text,
+    /1 retained control, 0 passed, 0 failed, 0 invalid assertions/,
+  );
+  assert.doesNotMatch(result.text, /F-1|control\.scorecard|grade binding/);
+  assert.deepEqual(
+    result.assertionEvidence.map((row) => row.scorecard),
+    [aggregate],
+  );
+  assert.equal(result.assertionEvidence[0]?.gaps[0]?.id, "F-1");
+  assert.match(
+    result.assertionEvidence[0]!.gaps[0]!.reason,
+    /independent delivery grade binding/,
+  );
+});
+
 test("a relocated card in a suppressed chunk still checks the archive without affecting control totals", async (t) => {
   const { root, write, freeze, audit } = fixture(t);
   const chunk = "chunks/chunk-01/aggregate.scorecard.json";
@@ -4026,3 +4061,443 @@ for (const omissions of [
     assert.equal(await disposition(), "missing");
   });
 }
+
+test("negative: a staging-verified non-Claude card leaves an evidence gap in campaign coverage", async (t) => {
+  const { root, write, freeze, audit } = fixture(t);
+  const runId = "run-11111111-1111-1111-1111-111111111111";
+  const attemptId = "attempt-11111111-1111-1111-1111-111111111111";
+  const promptText =
+    'The asset must be exactly "skills/forge/SKILL.md".\nScenario heading: happy\n';
+  const bankText =
+    "## happy\n\n### Sub 1\n\nAssertions:\n- **F-1:** Writes the file\n";
+  const subjectInputText =
+    "%% scenario happy\n%% case\n### Sub 1\nWrite the file.\n";
+  const sha = (data: string | Uint8Array) =>
+    createHash("sha256").update(data).digest("hex");
+  const promptBytes = Buffer.from(promptText);
+  const bankBytes = Buffer.from(bankText);
+  const subjectInputBytes = Buffer.from(subjectInputText);
+
+  mkdirSync(join(root, "packets", "happy", "_eval"), { recursive: true });
+  mkdirSync(join(root, "happy"), { recursive: true });
+  writeFileSync(join(root, "packets", "happy", "prompt.md"), promptBytes);
+  writeFileSync(join(root, "packets", "happy", "_eval", "bank.md"), bankBytes);
+  writeFileSync(
+    join(root, "packets", "happy", "_eval", "subject-input.md"),
+    subjectInputBytes,
+  );
+
+  const codexCardBytes = marshalNormalizedScorecard(
+    testScorecard({
+      asset: "skills/forge/SKILL.md",
+      configuration: "with_skill",
+      provider: "codex",
+      requestedModel: "subject",
+      graderModel: "grader",
+      scenario: "happy",
+      deliveryVersion: 1,
+      assertions: [
+        {
+          id: "F-1",
+          text: "Writes the file",
+          passed: false,
+          evidence: '"No file written"',
+        },
+      ],
+    }),
+  );
+  const scorecardPath = "happy/codex.scorecard.json";
+  writeFileSync(join(root, scorecardPath), codexCardBytes);
+
+  const preface = sessionOpening(
+    promptText,
+    { kind: "read-only" },
+    false,
+    false,
+  );
+  const servedDigest = sha(
+    Buffer.from(firstMessage(preface, "Write the file.")),
+  );
+  const deliveryBytes = Buffer.from(
+    JSON.stringify({
+      kind: "subject",
+      lane: "codex",
+      run: runId,
+      attempt: attemptId,
+      asset: "skills/forge/SKILL.md",
+      scenario: "happy",
+      configuration: "with_skill",
+      bankDigest: sha(bankBytes),
+      inputDigest: sha(subjectInputBytes),
+      promptDigest: sha(promptBytes),
+      assertionsByCase: { s1: ["F-1"] },
+      turns: [
+        {
+          caseId: "s1",
+          turn: 1,
+          servedDigest,
+          stdoutDigest: sha(""),
+          receipt: { status: "unconfirmed" },
+          opening: {
+            access: { kind: "read-only" },
+            reader: false,
+            dispatch: false,
+            artifactSources: [],
+          },
+          fixtures: [],
+        },
+      ],
+    }),
+  );
+  const gradeBytes = Buffer.from(
+    JSON.stringify({
+      lane: "codex",
+      run: runId,
+      attempt: attemptId,
+      deliveryDigest: sha(deliveryBytes),
+      scorecardDigest: sha(codexCardBytes),
+      assertionIds: ["F-1"],
+    }),
+  );
+  const stem = `codex.${attemptId}`;
+  writeFileSync(join(root, "happy", `${stem}.delivery.json`), deliveryBytes);
+  writeFileSync(join(root, "happy", `${stem}.delivery-grade.json`), gradeBytes);
+
+  // Confirm the underlying card passes staging/digest assessment with unconfirmedDelivery.
+  const scenarioRoot = await openRoot(join(root, "happy"));
+  try {
+    const parsedCard = parseStoredScorecard(
+      codexCardBytes,
+      "codex",
+      "happy",
+      "skills/forge/SKILL.md",
+      AssetKind.Skill,
+    );
+    const assessed = await assessRetainedValidity(
+      scenarioRoot,
+      codexCardBytes,
+      parsedCard,
+      {
+        root,
+        prefix: ".",
+        artifactSources: new Map(),
+      },
+    );
+    assert.equal(assessed.unconfirmedDelivery, true);
+    assert.deepEqual(assessed.assertions, [{ id: "F-1", disposition: "fail" }]);
+  } finally {
+    await scenarioRoot.close();
+  }
+
+  // Even with a matching pinned origin and submitted proof, campaign coverage
+  // must reject the unconfirmed non-Claude lane as an evidence gap.
+  const codexItem = {
+    ...identity,
+    lane: "codex",
+    run: runId,
+    attempt: attemptId,
+    turn: 1,
+    inputDigest: sha(subjectInputBytes),
+    servedDigest,
+    scorecard: scorecardPath,
+    scorecardDigest: sha(codexCardBytes),
+  };
+  const codexOrigin = {
+    sourceRevision: revision,
+    case: codexItem,
+    gradeDigest: sha(gradeBytes),
+    receipt: { status: "confirmed", digest: servedDigest },
+    prerequisite: { id: codexItem.prerequisite, met: true },
+  };
+  const originPath = "codex-origin.json";
+  write(originPath, codexOrigin);
+  const row = {
+    ...expected,
+    case: codexItem,
+    origin: { path: originPath, digest: hash(codexOrigin) },
+  };
+  write("campaign.json", {
+    ...campaign,
+    runs: [scorecardPath],
+    evidence: [link],
+  });
+  write(link.path, {
+    ...proof,
+    ...row,
+    receipt: codexOrigin.receipt,
+    prerequisite: codexOrigin.prerequisite,
+  });
+  freeze([row]);
+
+  const result = await audit();
+  assert.ok(result);
+  assert.equal(result.coverage[0]?.disposition, "missing");
+  assert.deepEqual(result.assertionEvidence[0]?.gaps, [
+    { id: "F-1", reason: "No confirmed delivery receipt for this lane" },
+  ]);
+});
+
+for (const sibling of ["pass", "invalid"] as const)
+  test(`negative: partial-gap non-Claude card with sibling ${sibling} leaks no credit or invalidity into campaign coverage`, async (t) => {
+    const { root, write, freeze, audit } = fixture(t);
+    const runId = "run-22222222-2222-2222-2222-222222222222";
+    const attemptId = "attempt-22222222-2222-2222-2222-222222222222";
+    const promptText =
+      'The asset must be exactly "skills/forge/SKILL.md".\nScenario heading: happy\nConfiguration: without_skill.\n';
+    const answer = "Route to Montréal via gate 17.";
+    const bankText = [
+      "## happy",
+      "",
+      "### Sub 1",
+      "",
+      "Assertions:",
+      `- **F-1:** ${sibling === "invalid" ? `Expected answer: ${answer}` : "Reports the route"}`,
+      "",
+      "### Sub 2",
+      "",
+      "Assertions:",
+      "- **F-2:** Confirms the gate",
+      "",
+    ].join("\n");
+    const firstTurn =
+      sibling === "invalid"
+        ? `Report the route. ${answer}`
+        : "Report the route.";
+    const secondTurn = "Confirm the gate.";
+    const subjectInputText = [
+      "%% scenario happy",
+      "%% case",
+      "### Sub 1",
+      firstTurn,
+      "%% case",
+      "### Sub 2",
+      secondTurn,
+      "",
+    ].join("\n");
+    const sha = (data: string | Uint8Array) =>
+      createHash("sha256").update(data).digest("hex");
+    const promptBytes = Buffer.from(promptText);
+    const bankBytes = Buffer.from(bankText);
+    const subjectInputBytes = Buffer.from(subjectInputText);
+
+    mkdirSync(join(root, "packets", "happy", "_eval"), { recursive: true });
+    mkdirSync(join(root, "happy"), { recursive: true });
+    writeFileSync(join(root, "packets", "happy", "prompt.md"), promptBytes);
+    writeFileSync(
+      join(root, "packets", "happy", "_eval", "bank.md"),
+      bankBytes,
+    );
+    writeFileSync(
+      join(root, "packets", "happy", "_eval", "subject-input.md"),
+      subjectInputBytes,
+    );
+
+    const codexCardBytes = marshalNormalizedScorecard(
+      testScorecard({
+        asset: "skills/forge/SKILL.md",
+        configuration: "without_skill",
+        provider: "codex",
+        requestedModel: "subject",
+        graderModel: "grader",
+        scenario: "happy",
+        deliveryVersion: 1,
+        assertions: [
+          {
+            id: "F-1",
+            text:
+              sibling === "invalid"
+                ? `Expected answer: ${answer}`
+                : "Reports the route",
+            passed: sibling === "pass",
+            evidence: '"Observed"',
+          },
+          {
+            id: "F-2",
+            text: "Confirms the gate",
+            passed: true,
+            evidence: '"Confirmed"',
+          },
+        ],
+        ...(sibling === "invalid" && {
+          bankFeedback: {
+            couldPassWrongOutput: [],
+            uncoveredOutcomes: [],
+            unverifiableAssertions: [
+              JSON.stringify({
+                id: "F-1",
+                turn: 1,
+                kind: "disclosure",
+                quote: answer,
+                reason: "Answer supplied",
+              }),
+            ],
+          },
+        }),
+      }),
+    );
+    const scorecardPath = "happy/codex.scorecard.json";
+    writeFileSync(join(root, scorecardPath), codexCardBytes);
+
+    const preface = sessionOpening(
+      promptText,
+      { kind: "read-only" },
+      false,
+      false,
+    );
+    const s1Digest = sha(Buffer.from(firstMessage(preface, firstTurn)));
+    // Tamper s2's servedDigest so s2 produces a hard gap while s1 stays valid/invalid.
+    const tamperedS2Digest = "f".repeat(64);
+    const deliveryBytes = Buffer.from(
+      JSON.stringify({
+        kind: "subject",
+        lane: "codex",
+        run: runId,
+        attempt: attemptId,
+        asset: "skills/forge/SKILL.md",
+        scenario: "happy",
+        configuration: "without_skill",
+        bankDigest: sha(bankBytes),
+        inputDigest: sha(subjectInputBytes),
+        promptDigest: sha(promptBytes),
+        assertionsByCase: { s1: ["F-1"], s2: ["F-2"] },
+        turns: [
+          {
+            caseId: "s1",
+            turn: 1,
+            servedDigest: s1Digest,
+            stdoutDigest: sha(""),
+            receipt: { status: "unconfirmed" },
+            opening: {
+              access: { kind: "read-only" },
+              reader: false,
+              dispatch: false,
+              artifactSources: [],
+            },
+            fixtures: [],
+          },
+          {
+            caseId: "s2",
+            turn: 1,
+            servedDigest: tamperedS2Digest,
+            stdoutDigest: sha(""),
+            receipt: { status: "unconfirmed" },
+            opening: {
+              access: { kind: "read-only" },
+              reader: false,
+              dispatch: false,
+              artifactSources: [],
+            },
+            fixtures: [],
+          },
+        ],
+      }),
+    );
+    const gradeBytes = Buffer.from(
+      JSON.stringify({
+        lane: "codex",
+        run: runId,
+        attempt: attemptId,
+        deliveryDigest: sha(deliveryBytes),
+        scorecardDigest: sha(codexCardBytes),
+        assertionIds: ["F-1", "F-2"],
+      }),
+    );
+    const stem = `codex.${attemptId}`;
+    writeFileSync(join(root, "happy", `${stem}.delivery.json`), deliveryBytes);
+    writeFileSync(
+      join(root, "happy", `${stem}.delivery-grade.json`),
+      gradeBytes,
+    );
+
+    // Precondition: assessRetainedValidity leaves unconfirmedDelivery undefined
+    // because s2 has a gap, while s1 resolves to pass or invalid.
+    const scenarioRoot = await openRoot(join(root, "happy"));
+    try {
+      const parsedCard = parseStoredScorecard(
+        codexCardBytes,
+        "codex",
+        "happy",
+        "skills/forge/SKILL.md",
+        AssetKind.Skill,
+      );
+      const assessed = await assessRetainedValidity(
+        scenarioRoot,
+        codexCardBytes,
+        parsedCard,
+        {
+          root,
+          prefix: ".",
+          artifactSources: new Map(),
+        },
+      );
+      assert.equal(assessed.unconfirmedDelivery, undefined);
+      assert.deepEqual(
+        assessed.assertions.map((a) => [a.id, a.disposition]),
+        [
+          ["F-1", sibling],
+          ["F-2", "gap"],
+        ],
+      );
+    } finally {
+      await scenarioRoot.close();
+    }
+
+    const codexItem = {
+      ...identity,
+      configuration: "without_skill",
+      lane: "codex",
+      run: runId,
+      attempt: attemptId,
+      turn: 1,
+      inputDigest: sha(subjectInputBytes),
+      servedDigest: s1Digest,
+      scorecard: scorecardPath,
+      scorecardDigest: sha(codexCardBytes),
+    };
+    const codexOrigin = {
+      sourceRevision: revision,
+      case: codexItem,
+      gradeDigest: sha(gradeBytes),
+      receipt: { status: "confirmed", digest: s1Digest },
+      prerequisite: { id: codexItem.prerequisite, met: true },
+    };
+    const originPath = "codex-partial-origin.json";
+    write(originPath, codexOrigin);
+    const row = {
+      ...expected,
+      outcome: sibling === "pass" ? "pass" : "fail",
+      classification: sibling === "pass" ? "skill-pass" : "skill-failure",
+      case: codexItem,
+      origin: { path: originPath, digest: hash(codexOrigin) },
+    };
+    write("campaign.json", {
+      ...campaign,
+      runs: [scorecardPath],
+      evidence: [link],
+    });
+    write(link.path, {
+      ...proof,
+      ...row,
+      receipt: codexOrigin.receipt,
+      prerequisite: codexOrigin.prerequisite,
+    });
+    freeze([row]);
+
+    const result = await audit();
+    assert.ok(result);
+    assert.equal(result.coverage[0]?.disposition, "missing");
+    assert.match(
+      result.text,
+      /1 retained control, 0 passed, 0 failed, 0 invalid assertions/,
+    );
+    assert.deepEqual(result.assertionEvidence[0], {
+      scorecard: scorecardPath,
+      passed: 0,
+      failed: 0,
+      invalid: [],
+      gaps: [
+        { id: "F-1", reason: "No confirmed delivery receipt for this lane" },
+        { id: "F-2", reason: "No confirmed delivery receipt for this lane" },
+      ],
+    });
+  });

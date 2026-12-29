@@ -208,6 +208,31 @@ function observed(decision: string, adjudication = false): Tree {
 }
 
 describe("manifest mode", () => {
+  test("an empty card cannot hide missing delivery proof, while a historical rubric remains readable", async () => {
+    const { leaf, error } = await manifest(
+      {
+        "happy/codex.scorecard.json": card(),
+        "packets/happy/_eval/subject-input.md": bytes(
+          "%% scenario happy\n%% case\nCheck.\n",
+        ),
+        "packets/happy/_eval/bank.md": bytes(
+          "## happy\nAssertions:\n- **H-1:** Required.\n",
+        ),
+        "edge/codex.scorecard.json": card({ scenario: "edge" }),
+      },
+      ["happy", "edge"],
+    );
+    assert.equal(error, null);
+    const lane = leaf.Lanes[0]!;
+    assert.equal(lane.N, 1);
+    assert.equal(lane.Verdict, "error");
+    assert.deepEqual(lane.ScenarioOveralls, [5]);
+    assert.equal(lane.InvalidAssertions, undefined);
+    assert.equal(lane.AssertionGaps?.[0]?.Scenario, "happy");
+    assert.match(lane.AssertionGaps?.[0]?.Reason ?? "", /delivery/);
+    assert.equal(leaf.Validity?.codex?.edge, undefined);
+  });
+
   test("cards omitting grading are rejected at parse time while keeping accepted and excluded evidence", async () => {
     const betaGrading: NonNullable<Scorecard["grading"]> = {
       method: "separate-provider-v1",
