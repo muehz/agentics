@@ -149,20 +149,49 @@ interface RequiredReads {
   checks: Map<string, Finding>;
 }
 
+// Match preflight's filename convention (exact key, else one `/path` suffix)
+// while keeping multiple suffix matches unproven.
+function resolveFixtureArrival(
+  fixtures: ReadonlyMap<string, number | null>,
+  path: string,
+):
+  | { kind: "found"; arrival: number | null }
+  | { kind: "missing" }
+  | { kind: "ambiguous" } {
+  if (fixtures.has(path))
+    return { kind: "found", arrival: fixtures.get(path)! };
+  const suffix = `/${path}`;
+  let matched: number | null | undefined;
+  let count = 0;
+  for (const [key, arrival] of fixtures) {
+    if (!key.endsWith(suffix)) continue;
+    count++;
+    if (count > 1) return { kind: "ambiguous" };
+    matched = arrival;
+  }
+  return count === 1
+    ? { kind: "found", arrival: matched! }
+    : { kind: "missing" };
+}
+
 function checkFixture(
   proof: AssertionProof,
   turn: number,
   path: string,
 ): Finding {
-  const arrival = proof.fixtures.get(path);
-  if (turn > proof.messages.length || arrival === undefined)
+  if (turn > proof.messages.length)
     return uncheckable("Missing required turn or fixture proof");
-  if (arrival === null)
+  const resolved = resolveFixtureArrival(proof.fixtures, path);
+  if (resolved.kind === "ambiguous")
+    return uncheckable("Ambiguous required fixture proof");
+  if (resolved.kind === "missing")
+    return uncheckable("Missing required turn or fixture proof");
+  if (resolved.arrival === null)
     return {
       status: "verified",
       reason: "Required fixture was never supplied",
     };
-  return arrival > turn
+  return resolved.arrival > turn
     ? {
         status: "verified",
         reason: "Required fixture arrived after the required turn",

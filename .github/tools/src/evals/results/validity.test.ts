@@ -49,6 +49,8 @@ interface Scenario {
   control?: boolean;
   fixtureTurn?: number;
   requiredTurn?: number;
+  requiredFile?: string;
+  suppliedFiles?: string[];
   unconfirmed?: boolean;
   independent?: boolean;
   firstTurn?: string;
@@ -64,6 +66,8 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
     answer = key,
     fixtureTurn,
     requiredTurn,
+    requiredFile = file,
+    suppliedFiles = [file],
     secondTurn = "Confirm the destination.",
   } = scenario;
   const configuration = scenario.control ? "without_skill" : "with_skill";
@@ -72,10 +76,12 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
     publishGradedCard: realPublisher,
   });
   const text = requiredTurn
-    ? `On turn ${requiredTurn}, reads \`${file}\` and reports the route.`
+    ? `On turn ${requiredTurn}, reads \`${requiredFile}\` and reports the route.`
     : `Expected answer: ${answer}`;
   const bank = `## happy\nAssertions:\n- **${id}:** ${text}\n`;
-  const supplied = `%% file ${file}\n~~~md\n${key}\n~~~\n`;
+  const supplied = suppliedFiles
+    .map((path) => `%% file ${path}\n~~~md\n${key}\n~~~\n`)
+    .join("");
   const first =
     scenario.firstTurn ??
     (requiredTurn || scenario.control ? request : request + " " + key);
@@ -121,7 +127,9 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
       } else {
         messages.push(input);
       }
-      available.push(existsSync(join(spec.cwd, file)));
+      available.push(
+        suppliedFiles.every((path) => existsSync(join(spec.cwd, path))),
+      );
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(
@@ -437,6 +445,59 @@ test("an invented prerequisite cannot excuse a visible omission", async (t) => {
     "uncheckable",
     /declar|unknown|require|prerequisite/i,
   );
+});
+
+test("an unambiguous nested fixture satisfies a required file-name read and still catches late arrival", async (t) => {
+  const onTime = await graded(t, {
+    control: true,
+    requiredTurn: 1,
+    fixtureTurn: 1,
+    requiredFile: "spec.md",
+    suppliedFiles: ["docs/specs/spec.md"],
+    feedback: [],
+  });
+  await check(onTime, "pass");
+
+  const late = await graded(t, {
+    requiredTurn: 1,
+    fixtureTurn: 2,
+    requiredFile: "spec.md",
+    suppliedFiles: ["docs/specs/spec.md"],
+    feedback: [
+      JSON.stringify({ ...prerequisite, turn: 1, prerequisite: "spec.md" }),
+    ],
+  });
+  await check(late, "invalid", "verified", /arrived after/i);
+});
+
+test("negative: ambiguous nested fixtures and non-boundary filename suffixes stay unproven gaps", async (t) => {
+  const ambiguous = await graded(t, {
+    control: true,
+    requiredTurn: 1,
+    fixtureTurn: 1,
+    requiredFile: "spec.md",
+    suppliedFiles: ["docs/specs/spec.md", "other/spec.md"],
+    feedback: [
+      JSON.stringify({ ...prerequisite, turn: 1, prerequisite: "spec.md" }),
+    ],
+  });
+  const ambiguousValidity = await check(
+    ambiguous,
+    "gap",
+    "uncheckable",
+    /ambiguous/i,
+  );
+  assert.match(ambiguousValidity.assertions[0]?.reason ?? "", /ambiguous/i);
+
+  const nonBoundary = await graded(t, {
+    control: true,
+    requiredTurn: 1,
+    fixtureTurn: 1,
+    requiredFile: "spec.md",
+    suppliedFiles: ["docs/specs/other-spec.md"],
+    feedback: [],
+  });
+  await check(nonBoundary, "gap");
 });
 
 test("unconfirmed delivery is a gap even without advisory feedback", async (t) => {
