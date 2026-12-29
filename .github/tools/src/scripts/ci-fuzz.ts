@@ -1,6 +1,10 @@
-// Discover Go fuzz targets and divide the active-search budget for the validate workflow.
+// Discover, schedule and account for Go fuzz searches in the validate workflow.
 // The Go job has no npm install. Keep discovery independent of the scheduler and runner.
-import { spawnSync } from "node:child_process";
+import {
+  spawnSync,
+  type SpawnSyncOptionsWithStringEncoding,
+  type SpawnSyncReturns,
+} from "node:child_process";
 
 /** A Go fuzz function and its slash-separated directory relative to hooks/go. */
 export interface FuzzTarget {
@@ -159,5 +163,299 @@ export function verifyFuzzSchedule(
       throw new Error("Expected scheduled fuzz target: " + fuzzKey(target));
     if (actual.milliseconds !== target.milliseconds)
       throw new Error("Incorrect fuzz share: " + fuzzKey(target));
+  }
+}
+
+interface FuzzOutcome extends FuzzShare {
+  readonly outcome: "success" | "failure" | "skipped" | "incomplete";
+  readonly exitCode: number | null;
+  /** Withhold publication for the entire run if any process exposed the synthetic marker. */
+  readonly unsafeLog: boolean;
+}
+
+type Launch = (
+  command: string,
+  args: string[],
+  options: SpawnSyncOptionsWithStringEncoding & { cwd: string },
+) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "error">;
+
+/** Process timings in milliseconds. Build includes Go command setup through package start. */
+export interface FuzzResult extends FuzzOutcome {
+  readonly buildMs: number | null;
+  /** Package start to the named target's run event. */
+  readonly startupMs: number | null;
+  readonly elapsedMs: number;
+  /** Go's reported ID is a candidate only. Collection must check the file independently. */
+  readonly corpusId: string | null;
+  /** Existing F.Add or on-disk seed. Never collect this as a new file. */
+  readonly seedId: string | null;
+  /** Replay the reported input, or the target's seeds when no input was identified. */
+  readonly replay: string;
+}
+
+const secretMarker = "AGX_SYNTH_SECRET_MARKER_7F3A9C";
+const progressLine =
+  /^fuzz: elapsed: (?:\d+h)?(?:\d+m)?\d+s, execs: (0|[1-9]\d*) \(\d+\/sec\)(?:, new interesting: \d+ \(total: \d+\))?\r?\n?$/;
+const warmupLine =
+  /^fuzz: elapsed: (?:\d+h)?(?:\d+m)?\d+s, (?:gathering baseline coverage|testing seed corpus): (\d+)\/([1-9]\d*) completed(?:, now fuzzing with [1-9]\d* workers)?\r?\n?$/;
+const crashLine =
+  /^[ \t]*Failing input written to testdata\/fuzz\/([^/]+)\/([a-f0-9]{16})\r?\n?$/;
+const seedLine =
+  /^[ \t]*failure while testing seed corpus entry: ([^/]+)\/(seed#(?:0|[1-9]\d*)|[\w-][\w.-]{0,254})\r?\n?$/;
+
+function existingSeed(
+  { packagePath, name }: FuzzTarget,
+  output: string,
+  files: ReadonlySet<string>,
+): string | null {
+  const match = seedLine.exec(output);
+  if (match?.[1] !== name || output.includes(secretMarker)) return null;
+  const id = match[2]!;
+  if (id.startsWith("seed#"))
+    return Number.isSafeInteger(Number(id.slice(5))) ? id : null;
+  const dir = packagePath === "." ? "" : packagePath + "/";
+  return files.has(dir + "testdata/fuzz/" + name + "/" + id) ? id : null;
+}
+
+// test2json can split a marker across events. Check the entire decoded stream
+// even when an earlier malformed event stops validation of the search.
+function decodeGoOutput(stdout: string) {
+  let output = "";
+  const events = stdout
+    .replace(/\r?\n$/, "")
+    .split(/\r?\n/)
+    .map((line) => {
+      try {
+        const event: Record<string, unknown> = JSON.parse(line);
+        if (typeof event?.Output === "string") output += event.Output;
+        return event;
+      } catch {
+        return null;
+      }
+    });
+  return {
+    events,
+    unsafeLog: stdout.includes(secretMarker) || output.includes(secretMarker),
+  };
+}
+
+// Go counts each warmup input once in execs. An empty corpus skips warmup.
+function recordProgress(
+  progress: { baseline: number; completed: number; executions: number },
+  line: string,
+): boolean {
+  const warmup = warmupLine.exec(line);
+  if (warmup) {
+    const count = Number(warmup[1]);
+    const total = Number(warmup[2]);
+    if (
+      !Number.isSafeInteger(total) ||
+      (progress.baseline !== 0 && progress.baseline !== total) ||
+      count < progress.completed ||
+      count > total ||
+      progress.executions > 0
+    )
+      return false;
+    progress.completed = count;
+    progress.baseline = total;
+    return true;
+  }
+  const stats = progressLine.exec(line);
+  if (!stats)
+    return !/gathering baseline coverage|testing seed corpus|execs:/.test(line);
+  const count = Number(stats[1]);
+  if (
+    !Number.isSafeInteger(count) ||
+    count < progress.executions ||
+    progress.completed !== progress.baseline
+  )
+    return false;
+  progress.executions = count;
+  return true;
+}
+
+// Go exits zero when the selector matched nothing. A run/pass pair alone could
+// also describe a seed-only run, so require the coordinator's execution count.
+function readSearch(
+  target: FuzzShare,
+  stdout: string,
+  started: number,
+  files: ReadonlySet<string>,
+) {
+  const { packagePath, name } = target;
+  const pkg = packagePath === "." ? modulePath : modulePath + "/" + packagePath;
+  let phase: "start" | "run" | "running" | "finished" | "done" = "start";
+  let packageStart: number | null = null;
+  let startupMs: number | null = null;
+  let crash: string | null = null;
+  let seed: string | null = null;
+  const progress = { baseline: 0, completed: 0, executions: 0 };
+  let outcome: FuzzResult["outcome"] = "incomplete";
+  const { events, unsafeLog } = decodeGoOutput(stdout);
+  for (const event of events) {
+    if (event?.Package !== pkg || phase === "done") {
+      phase = "start";
+      break;
+    }
+    const { Action, Test, Time, Output, OutputType } = event;
+    if (Action === "output") {
+      if (
+        phase === "start" ||
+        Test !== (phase === "running" ? name : undefined) ||
+        typeof Output !== "string"
+      )
+        break;
+      if (phase !== "running" || OutputType !== undefined) continue;
+      if (Output.includes("Failing input written to")) {
+        const match = crashLine.exec(Output.replaceAll("\\", "/"));
+        if (seed !== null || crash !== null || match?.[1] !== name) break;
+        crash = match[2]!;
+      } else if (Output.includes("failure while testing seed corpus entry")) {
+        if (seed !== null || crash !== null) break;
+        seed = existingSeed(target, Output, files);
+        if (seed === null) break;
+      } else if (
+        Output.startsWith("fuzz: elapsed: ") &&
+        !recordProgress(progress, Output)
+      )
+        break;
+      continue;
+    }
+    const time = typeof Time === "string" ? Date.parse(Time) : NaN;
+    if (
+      Output !== undefined ||
+      OutputType !== undefined ||
+      !Number.isFinite(time)
+    )
+      break;
+    if (phase === "start" && Action === "start" && Test === undefined) {
+      packageStart = time;
+      phase = "run";
+    } else if (phase === "run" && Action === "run" && Test === name) {
+      startupMs = Math.max(0, time - packageStart!);
+      phase = "running";
+    } else if (phase === "running" && Test === name) {
+      if (
+        Action === "pass" &&
+        progress.executions > progress.baseline &&
+        crash === null &&
+        seed === null
+      )
+        outcome = "success";
+      else if (Action === "skip") outcome = "skipped";
+      else if (Action === "fail") outcome = "failure";
+      else break;
+      phase = "finished";
+    } else if (
+      phase === "finished" &&
+      Test === undefined &&
+      Action === (outcome === "failure" ? "fail" : "pass")
+    ) {
+      phase = "done";
+    } else break;
+  }
+  if (phase !== "done") outcome = "incomplete";
+  return {
+    outcome,
+    buildMs: packageStart === null ? null : Math.max(0, packageStart - started),
+    startupMs,
+    corpusId: outcome === "failure" ? crash : null,
+    seedId: outcome === "failure" ? seed : null,
+    unsafeLog,
+  };
+}
+
+function executeSearch(
+  repoRoot: string,
+  share: FuzzShare,
+  launch: Launch,
+  files: ReadonlySet<string>,
+): FuzzResult {
+  const { packagePath, name, milliseconds } = share;
+  const path = packagePath === "." ? "." : "./" + packagePath;
+  const args = [
+    "test",
+    "-C",
+    "hooks/go",
+    "-json",
+    "-count=1",
+    "-run",
+    "^$",
+    "-fuzz",
+    "^" + name + "$",
+    "-fuzztime=" + milliseconds + "ms",
+    path,
+  ];
+  const started = Date.now();
+  let child: ReturnType<Launch>;
+  try {
+    child = launch("go", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch {
+    child = { status: null, stdout: "", stderr: "" };
+  }
+  const elapsedMs = Math.max(0, Date.now() - started);
+  const observed = readSearch(share, child.stdout ?? "", started, files);
+  const unsafeLog =
+    observed.unsafeLog || (child.stderr ?? "").includes(secretMarker);
+  const input = observed.corpusId ?? observed.seedId;
+  const suffix = input ? "/^" + input.replaceAll(".", "\\.") + "$" : "";
+  const replay =
+    "go test -C hooks/go -count=1 -run '^" + name + "$" + suffix + "' " + path;
+  return {
+    ...share,
+    ...observed,
+    elapsedMs,
+    exitCode: child.status,
+    outcome:
+      child.error || child.status !== 0 || unsafeLog
+        ? "failure"
+        : observed.outcome,
+    unsafeLog,
+    replay,
+  };
+}
+
+/** Run each search serially. Only replay named files from the pre-search module inventory. */
+export function runFuzzTargets(
+  repoRoot: string,
+  discovered: readonly FuzzTarget[],
+  budgetMs: number,
+  launch: Launch = spawnSync,
+  files: ReadonlySet<string> = new Set(),
+) {
+  const started = Date.now();
+  const schedule = allocateFuzzShares(discovered, budgetMs);
+  verifyFuzzSchedule(discovered, schedule, budgetMs);
+  const results = schedule.map((share) =>
+    executeSearch(repoRoot, share, launch, files),
+  );
+  let ok = true;
+  try {
+    verifyFuzzResults(discovered, results, budgetMs);
+  } catch {
+    ok = false;
+  }
+  return { ok, results, elapsedMs: Math.max(0, Date.now() - started) };
+}
+
+/** Reconcile results against discovery, including the exit status of every process. */
+export function verifyFuzzResults(
+  discovered: readonly FuzzTarget[],
+  results: readonly FuzzOutcome[],
+  budgetMs: number,
+): void {
+  verifyFuzzSchedule(discovered, results, budgetMs);
+  for (const result of results) {
+    if (
+      result.outcome !== "success" ||
+      result.exitCode !== 0 ||
+      result.unsafeLog !== false
+    )
+      throw new Error("Unsuccessful fuzz target: " + fuzzKey(result));
   }
 }
