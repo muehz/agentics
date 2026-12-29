@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fakeIo } from "../cli/testing/fake-io.ts";
 import { runAudit } from "../cli/verbs/audit.ts";
 import { digest } from "../evidence/validate.ts";
+import { resolve as resolveCommit } from "../gittree/tree.ts";
 import { createSandbox } from "../testing/fixture.ts";
 
 const bank = ".github/evals/skills/demo.md";
@@ -106,12 +107,12 @@ function pair(original: boolean) {
   return { key, subject };
 }
 
-async function audit(root: string, path: string, fixture = false) {
+async function audit(root: string, path: string, caseProofRevision?: string) {
   const io = fakeIo({ cwd: root, env: {} });
   const code = await runAudit(
     ["--skill", basename(path, ".json"), "--repo", root, "--case-proof", path],
     io,
-    fixture ? { caseProofRevision: "HEAD" } : {},
+    caseProofRevision ? { caseProofRevision } : {},
   );
   return { code, out: io.stdoutText, err: io.stderrText };
 }
@@ -140,6 +141,71 @@ if (selected !== undefined) {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /missing case proof selection/);
   });
+  for (const [conversionVersion, pairedRepair, expected] of [
+    [2, true, /version bump/],
+    [3, false, /unpaired/],
+    [3, true, null],
+  ] as const) {
+    test(`audit checks each change from frozen v1 through ${pairedRepair ? "paired" : "unpaired"} v2 to conversion v${conversionVersion}`, async (t) => {
+      const repo = createSandbox();
+      t.after(() => repo.dispose());
+      repo.initGit();
+      repo.write(".gitignore", "/.github/evals/runs/\n");
+      const frozen = pair(true);
+      repo.write(bank, frozen.key);
+      repo.write(input, frozen.subject);
+      repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+      const base = resolveCommit(repo.root, "HEAD");
+
+      // A separate input repair already consumed the first version bump.
+      const repair = (text: string) => text.replace("How?", "How now?");
+      repo.write(bank, repair(frozen.key).replace("version 1", "version 2"));
+      if (pairedRepair) repo.write(input, repair(frozen.subject));
+      repo.commitAll("Revise the advice question", "2026-01-02T00:00:00Z");
+
+      const conversion = pair(false);
+      repo.write(
+        bank,
+        repair(conversion.key).replace(
+          "version 2",
+          "version " + conversionVersion,
+        ),
+      );
+      repo.write(input, repair(conversion.subject));
+      repo.write(workspace, moved);
+      repo.write(
+        proofPath,
+        JSON.stringify({
+          ...manifest,
+          cases: [
+            ...manifest.cases,
+            {
+              scenario: "happy",
+              case: "Advice",
+              ids: ["happy"],
+              frozenTurns: [["How?"]],
+              turns: [["How now?"]],
+              observations: [],
+            },
+          ],
+        }),
+      );
+      for (const state of ["worktree", "committed"]) {
+        if (state === "committed")
+          repo.commitAll("Move both action cases", "2026-01-03T00:00:00Z");
+        await t.test(state, async () => {
+          const result = await audit(repo.root, proofPath, base);
+          if (expected) {
+            assert.equal(result.code, 1, result.out);
+            assert.match(result.err, expected);
+          } else {
+            assert.equal(result.code, 0, result.err);
+            assert.match(result.out, /7 assertions verified, 2 moved cases/);
+          }
+        });
+      }
+    });
+  }
   test("development audit verifies entire cases against a frozen pair and private selection", async (t) => {
     const repo = createSandbox();
     t.after(() => repo.dispose());
@@ -151,7 +217,7 @@ if (selected !== undefined) {
     repo.write(input, frozen.subject);
     repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
 
-    const check = () => audit(repo.root, proofPath, true);
+    const check = () => audit(repo.root, proofPath, "HEAD");
     const writeProof = (data: unknown) =>
       repo.write(proofPath, JSON.stringify(data));
     function reset() {
