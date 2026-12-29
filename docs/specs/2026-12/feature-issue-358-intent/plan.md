@@ -223,6 +223,28 @@ flowchart LR
 
 ## Divergences
 
+- **2026-12-28, execute SC6 correction, task-2 files** — Added regression tests in
+  `.github/tools/src/evals/cli/verbs/queue-probe.test.ts`, `.github/tools/src/evals/trigger/attempt.test.ts`, and
+  `.github/tools/src/evals/run/run-failures.test.ts` in `ba97afbf`. The existing decoder tests could not distinguish
+  requests for one JSON document from streaming requests. All six caller tests reproduced the gate finding before
+  the fix. Reconciled: 2026-12-28.
+
+- **2026-12-28, execute SC6 correction, task-2 files** — Updated `.github/tools/src/evals/provider/response.ts`,
+  `.github/tools/src/evals/cli/verbs/queue.ts`, `.github/tools/src/evals/trigger/attempt.ts`, and
+  `.github/tools/src/evals/run/run.ts` in `68e2eeff`. Only the callers know when they request one JSON document.
+  They now pass that requirement to the shared decoder. Streaming subjects retain both wrapped and unwrapped
+  support. Reconciled: 2026-12-28.
+
+- **2026-12-28, execute SC6 correction, task-2 files** — Added `.github/tools/src/evals/observation/run.test.ts`
+  coverage in `bdc8fc4d`. The observation grader uses a separate path from the cycle grader, even when the subject
+  runs with Claude task tools. Six negative tests failed before the fix and both valid controls passed.
+  Reconciled: 2026-12-28.
+
+- **2026-12-28, execute SC6 correction, task-2 files** — Changed only the `decodeOutput` call in
+  `.github/tools/src/evals/observation/stage.ts` in `8150d8f9` with explicit user approval. The observation grader
+  and ordinary Claude subjects request one document. Task-tool subjects still accept streams. The original
+  `resolvedModel` behavior is unchanged. Reconciled: 2026-12-28.
+
 ## Documentation impact
 
 none

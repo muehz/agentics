@@ -227,3 +227,10 @@ n/a: no policy skills declared
   - **Scope limits:** Single host (`win32-x64`), single model (`claude-haiku-5-5`), one run per mode, non-tool turns (no `TaskCreate`/`TaskUpdate` or tool-triggered mid-stream `command_lifecycle` events observed).
   - **Throwaway probe file:** `.github/tools/src/evals/provider/prototype-claude-lifecycle.mjs` (untracked on disk; confirm removal when convenient).
 - **Threat-model offer declined (2026-12-28):** User chose to skip `/agentics:threat-model --composed` for this change.
+
+## Divergences
+
+- **2026-12-28, execute SC6 correction, spec.md Scope Decisions** — The user approved a narrow exception to Q5 for
+  the `decodeOutput` call in `observation/stage.ts` and regression tests in `observation/run.test.ts`. The separate
+  observation grader requests JSON even when its subject uses task tools. Commits `bdc8fc4d` and `8150d8f9` enforce
+  the single-document requirement without changing model reporting or task-tool stream support. Reconciled: 2026-12-28.
