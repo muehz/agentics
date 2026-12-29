@@ -1,4 +1,4 @@
-# Workspace smoke banks
+# Workspace banks
 
 Dedicated disposable temp-repo `Workspace:` evaluation banks for tool-heavy Agentics skills (`decompose`, `execute`,
 `gh`, `git`, `scaffold`, `tdd`). Each bank pairs a realistic single-task prompt with either one of the zero-dependency
@@ -21,6 +21,88 @@ closed where no verified OS filesystem/network sandbox is active:
 Keeping `Workspace:` banks under `.github/evals/workspace/` preserves full cross-provider portability for `evals cycle`
 while giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git
 state.
+
+## Moving an action case
+
+Keep independent advice and interview cases in the development bank. When a case requires a real command, edit or
+commit, transfer the whole conversation to one graded `##` heading in `.github/evals/workspace/<skill>.md`. Keep every
+assertion ID and its wording, including any advice that depends on the action. Remove that case from the development
+bank and its matching file under `skills/subjects/` together and increase the development bank version. Compare the
+rendered turns in order. Preserve all supplied files and tool results at the turns that need them.
+
+Stop and record a gap if the move would empty a required scenario. Obtain approval for a meaningful independent
+replacement before proceeding. A graded workspace accepts one session. When a case contains independent conversations,
+record the gap and leave the case intact. Splitting the case or sharing one repository across sessions would change what
+it measures.
+
+Use a `decide` entry for each machine-checked action. The following example uses an original assertion named `RUN`.
+
+```markdown
+Workspace:
+
+- **fixture:** `empty`
+- **decide:** `RUN` command `@subject exit 0 npm test`
+```
+
+The last exact recorded invocation of `npm test` must have exited with code 0. A verifier's own command cannot establish
+that the subject ran it. A complete log with no such invocation fails the assertion. Missing capture leaves a gap. For a
+file change, use `@subject edit result.txt`. For committed bytes, use `@subject commit result.txt`. Both need a second
+`decide` entry with the same ID and path, such as a `file-equals` check. Grade the advice separately.
+
+### Checking a conversion
+
+Keep a private, Git-ignored JSON map in `.github/evals/runs/issue-193/<skill>.json`. A synthetic example for `demo.json`
+follows.
+
+```json
+{
+    "skill": "demo",
+    "revision": "378ac9be",
+    "cases": [
+        {
+            "scenario": "happy",
+            "case": "Mixed",
+            "ids": ["RUN", "WHY"],
+            "turns": [["Run tests.", "Explain results."]],
+            "workspace": "test-run",
+            "observations": [{ "id": "RUN", "kind": "exit", "command": "npm test", "exit": 0 }]
+        }
+    ]
+}
+```
+
+Use the original `###` title (`s0` for a scenario-level case), IDs in bank order and the exact messages grouped by
+conversation. Name the destination heading in `workspace`. List **every** `decide` entry in declaration order in
+`observations`, including all checks that share an assertion ID. Use the subject action and its arguments for an
+`@subject` directive. For every other predicate include its parsed `id`, `kind` and all arguments. For example,
+`@subject edit result.txt` followed by a required exact content check gives the following list.
+
+```json
+[
+    { "id": "EDIT", "kind": "edit", "path": "result.txt" },
+    { "id": "EDIT", "kind": "file-equals", "path": "result.txt", "expected": "new" }
+]
+```
+
+Changing the expected bytes, replacing `file-equals` with `file-exists` or adding an unlisted verifier fails the
+comparison. Each decided ID needs its own subject action. For a conversational selection omit `workspace` and use an
+empty `observations` array. For a reviewed input repair, include the original messages in `frozenTurns` and the required
+corrected messages in `turns`. The conversation and turn counts must still match.
+
+Run the following from the repository root with the selected skill and map. The environment variable applies only to the
+test process.
+
+```bash
+node .github/tools/src/evals/cli/main.ts audit --skill demo --case-proof .github/evals/runs/issue-193/demo.json
+AGENTICS_CASE_PROOF=.github/evals/runs/issue-193/demo.json node --test .github/tools/src/evals/bank/obligations.test.ts
+```
+
+The audit compares all four development scenarios and every mapped heading against the paired files in Git at
+`378ac9be`. It checks unselected conversations too. Each original assertion must appear exactly once. Keep the named
+failure and passing result with the same printed manifest digest. Without the selector the test runs synthetic examples.
+Neither a successful inventory check nor a smoke run proves the skill performed an action. Rerun the canonical cycle
+after conversion and keep the graded companion and its fresh control separate. Earlier scores with a different inventory
+are incomparable. Both sets must pass before claiming success.
 
 ## Banks and bundled fixtures
 

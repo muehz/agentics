@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { auditCaseProof } from "../../bank/obligations.ts";
 import { servedSessions } from "../../bank/sessions.ts";
 import { scanBank } from "../../bank/structure.ts";
 import type { DispatchScript } from "../../standin/script.ts";
@@ -39,11 +40,14 @@ import type { Io } from "../io.ts";
 /** The seam a test may replace; the verb uses the real one. */
 export interface AuditDependencies {
   servedSessions?: typeof servedSessions;
+  /** Synthetic repositories in tests carry their own frozen pair. */
+  caseProofRevision?: string;
 }
 
 /**
  * Checks a bank before it is trusted with a full run. With `--skill` it prints
- * the messages each subject session is sent and calls no provider. With `--results` it
+ * the messages each subject session is sent or verifies a private `--case-proof`
+ * against the original bank. Neither calls a provider. With `--results` it
  * lists the assertions of a retained run that passed without the skill loaded,
  * or reports missing evidence for an explicitly marked campaign.
  * Exits 2 for invalid flags, arguments or campaign markers and 1 for gaps or unreadable inputs.
@@ -85,6 +89,11 @@ export async function runAudit(
     "",
     "list the assertions that passed without the skill in this retained run",
   );
+  const proof = flags.value(
+    "case-proof",
+    repeatRejecting(),
+    "with --skill, verify complete case movement against an ignored JSON manifest",
+  );
   const parsed = parseVerbFlags(flags, argv, io);
   if (parsed.status !== "ok") return parsed.status === "help" ? 0 : 2;
   const fail = (text: string, code = 2) => {
@@ -98,7 +107,12 @@ export async function runAudit(
     return fail("pass exactly one of --skill NAME or --results DIR");
 
   if (results.value !== "") {
-    if (scenario.value !== "" || repo.value !== "" || chunkSizeFlag.wasSet)
+    if (
+      scenario.value !== "" ||
+      repo.value !== "" ||
+      chunkSizeFlag.wasSet ||
+      proof.wasSet
+    )
       return fail("--results takes no other flags");
     try {
       resolveRepoPaths("", [{ name: "results", value: results }], io.cwd);
@@ -116,6 +130,26 @@ export async function runAudit(
 
   if (!/^[a-z0-9][a-z0-9-]*$/.test(skill.value))
     return fail("--skill must be a skill name, such as diagnose");
+  const root = repo.value || repoRoot(io.cwd);
+  if (root === "") return fail("no checkout found; pass --repo");
+  if (proof.wasSet) {
+    if (!proof.value.trim() || scenario.value !== "" || chunkSizeFlag.wasSet)
+      return fail(
+        "--case-proof requires a path and checks all scenarios without chunking",
+      );
+    try {
+      await auditCaseProof(
+        root,
+        skill.value,
+        proof.value,
+        (line) => io.stdout.write(encodeByteString(line + "\n")),
+        deps.caseProofRevision,
+      );
+      return 0;
+    } catch (cause) {
+      return fail(message(cause), 1);
+    }
+  }
   let chunkSize: number;
   try {
     chunkSize = chunkSizeFlag.wasSet
@@ -127,8 +161,6 @@ export async function runAudit(
   } catch (cause) {
     return fail(message(cause));
   }
-  const root = repo.value || repoRoot(io.cwd);
-  if (root === "") return fail("no checkout found; pass --repo");
   const bankPath = `.github/evals/skills/${skill.value}.md`;
   const read = async (path: string) =>
     decodeByteString(await readFile(nodeFsPath(join(root, path))));
