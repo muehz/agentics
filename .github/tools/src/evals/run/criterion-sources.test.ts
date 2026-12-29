@@ -45,12 +45,15 @@ function check(
   prepared: Awaited<ReturnType<typeof prepareGradingEvidence>>,
   observation: CriterionObservation,
   code?: string,
+  source: string | null = observation.source,
 ) {
   const input = declarations(observation);
   const bound = prepared.sources?.bind(input);
   assert.deepEqual(
     bound?.gaps ?? [],
-    code ? [{ criterion: "routing_accuracy", code }] : [],
+    code
+      ? [{ criterion: "routing_accuracy", code, ...(source && { source }) }]
+      : [],
     JSON.stringify(observation),
   );
   assert.deepEqual(bound?.records, code ? {} : input.records);
@@ -123,7 +126,12 @@ test("criterion quotes stay inside the actual case and turn even after stage cle
     "observation_scope",
   );
   check(prepared, { ...before, turn: 3, quote: "Ready." }, "observation_scope");
-  check(prepared, { ...before, source: "../grader.md" }, "observation_source");
+  check(
+    prepared,
+    { ...before, source: "../grader.md" },
+    "observation_source",
+    null,
+  );
   check(
     prepared,
     { ...before, source: "_eval/bank.md", quote: "completed" },

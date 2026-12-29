@@ -125,8 +125,10 @@ async function prepare(configuration = "with_skill") {
   return { prompt, read, assess };
 }
 
-function gap(result: CriterionDeclarations, code: string) {
-  assert.deepEqual(result.gaps, [{ criterion: "routing_accuracy", code }]);
+function gap(result: CriterionDeclarations, code: string, source?: string) {
+  assert.deepEqual(result.gaps, [
+    { criterion: "routing_accuracy", code, ...(source && { source }) },
+  ]);
   assert.deepEqual(result.records, {});
 }
 
@@ -143,7 +145,7 @@ test("only this grader attempt can establish complete reads of subject-served re
   const all = log(...required, first, second);
   assert.equal(first.pages, 2);
   assert.deepEqual(assess(all).gaps, []);
-  gap(assess(log(...required)), "reader_unread");
+  gap(assess(log(...required)), "reader_unread", template);
   gap(
     assess(
       log(
@@ -153,10 +155,15 @@ test("only this grader attempt can establish complete reads of subject-served re
       ),
     ),
     "reader_unread",
+    template,
   );
-  gap(assess(log(...required, first, first)), "reader_partial");
-  gap(assess(null), "reader_unavailable");
-  gap(assess(log(...required.slice(1), first, second)), "reader_unavailable");
+  gap(assess(log(...required, first, first)), "reader_partial", template);
+  gap(assess(null), "reader_unavailable", asset);
+  gap(
+    assess(log(...required.slice(1), first, second)),
+    "reader_unavailable",
+    asset,
+  );
   assert.equal(assess(null).reads, "unobserved");
   assert.equal(assess(all).reads, "observed");
   assert.deepEqual(assess(all, "skill", [rubric, guidance]).gaps, []);
@@ -172,9 +179,10 @@ test("only this grader attempt can establish complete reads of subject-served re
         ),
       ),
       "reader_unread",
+      path,
     );
   }
-  gap(assess(all, "bank", [rubric, bank]), "reader_unread");
+  gap(assess(all, "bank", [rubric, bank]), "reader_unread", bank.source);
   assert.deepEqual(
     assess(log(...required, first, second, ...read(bank.source)), "bank", [
       rubric,
@@ -200,8 +208,13 @@ test("grader receipts agree with the staged digest and actual pagination, even o
       log({ ...start, pageBytes: 48000 }, ...required.slice(1), first, second),
     ),
     "reader_contradiction",
+    asset,
   );
-  gap(assess(log(...required, first, second) + "\n{"), "reader_contradiction");
+  gap(
+    assess(log(...required, first, second) + "\n{"),
+    "reader_contradiction",
+    asset,
+  );
   for (const events of [
     [stale, { ...second, sha256: stale.sha256 }],
     [first, second, stale],
@@ -212,7 +225,11 @@ test("grader receipts agree with the staged digest and actual pagination, even o
     [first, second, { ...first, page: 3 }],
     [first, second, { ...first, bytes: 1 }],
   ])
-    gap(assess(log(...required, ...events)), "reader_contradiction");
+    gap(
+      assess(log(...required, ...events)),
+      "reader_contradiction",
+      events.at(-1)?.path === template ? template : asset,
+    );
 });
 
 test("direct-file grades need exact passages of each applicable kind after cleanup", async () => {
@@ -226,6 +243,7 @@ test("direct-file grades need exact passages of each applicable kind after clean
       { ...guidance, source: response, quote: "Here is a plan." },
     ]),
     "rule_source",
+    response,
   );
   gap(
     assess(undefined, "skill", [
@@ -233,16 +251,19 @@ test("direct-file grades need exact passages of each applicable kind after clean
       { ...guidance, quote: "Use parallel groups." },
     ]),
     "rule_quote",
+    template,
   );
   gap(
     assess(undefined, "bank", [rubric, { ...bank, quote: "Different case." }]),
     "rule_quote",
+    bank.source,
   );
   gap(
     assess(undefined, "rubric", [
       { ...rubric, source: bank.source, quote: bank.quote },
     ]),
     "rule_source",
+    bank.source,
   );
   const valid = assess(undefined, "skill", [rubric, guidance]);
   assert.deepEqual(valid.gaps, []);
@@ -320,8 +341,8 @@ test("bank citations can use the common lead and their case's instructions and a
     assert.deepEqual(grade("s1", quote).gaps, []);
   }
   assert.deepEqual(grade("s2", "Run task 2.").gaps, []);
-  gap(grade("s1", "Run task 2."), "rule_quote");
-  gap(grade("s2", "Verifies sub-scenario 1."), "rule_quote");
+  gap(grade("s1", "Run task 2."), "rule_quote", bank.source);
+  gap(grade("s2", "Verifies sub-scenario 1."), "rule_quote", bank.source);
 });
 
 test("a later grading chunk uses the original bank case numbers", async () => {
@@ -334,7 +355,7 @@ test("a later grading chunk uses the original bank case numbers", async () => {
   const grade = await bankGrade(chunk.bankText, Buffer.from(prompt), 2);
   assert.deepEqual(grade("s3", "Run task 3.").gaps, []);
   assert.deepEqual(grade("s4", "Verifies sub-scenario 4.").gaps, []);
-  gap(grade("s3", "Run task 4."), "rule_quote");
+  gap(grade("s3", "Run task 4."), "rule_quote", bank.source);
 });
 
 test("a bank instruction first delivered on turn two cannot justify turn one", async () => {
@@ -345,7 +366,7 @@ test("a bank instruction first delivered on turn two cannot justify turn one", a
   const grade = await bankGrade(text, largePrompt(2, "without_skill"));
   assert.deepEqual(grade("s1", "Publish the plan.", 2).gaps, []);
   assert.deepEqual(grade("s1", "Run task 1.", 2).gaps, []);
-  gap(grade("s1", "Publish the plan.", 1), "rule_quote");
+  gap(grade("s1", "Publish the plan.", 1), "rule_quote", bank.source);
 });
 
 test("independent conversations in one bank case cannot share user instructions", async () => {
@@ -368,7 +389,7 @@ test("independent conversations in one bank case cannot share user instructions"
   assert.deepEqual(grade("s1.1", "Draft a plan.").gaps, []);
   assert.deepEqual(grade("s1.2", "Review a plan.").gaps, []);
   assert.deepEqual(grade("s1.1", "Verifies sub-scenario 1.").gaps, []);
-  gap(grade("s1.2", "Draft a plan."), "rule_quote");
+  gap(grade("s1.2", "Draft a plan."), "rule_quote", bank.source);
 });
 
 test("bank preamble headings do not renumber cases and wrapped assertions stay visible", async () => {
@@ -388,5 +409,5 @@ test("bank preamble headings do not renumber cases and wrapped assertions stay v
     grade("s1", "Verifies sub-scenario 1\n  without publishing.").gaps,
     [],
   );
-  gap(grade("s2", "without publishing."), "rule_quote");
+  gap(grade("s2", "without publishing."), "rule_quote", bank.source);
 });

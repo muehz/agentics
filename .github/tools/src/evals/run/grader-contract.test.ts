@@ -345,7 +345,13 @@ for (const code of [
       unit: "scenario",
       reads: "unobserved",
       records: supported,
-      gaps: [{ criterion: "routing_accuracy", code }],
+      gaps: [
+        {
+          criterion: "routing_accuracy",
+          code,
+          ...(code === "observation_quote" && { source: response }),
+        },
+      ],
     });
   });
 }
@@ -372,7 +378,11 @@ for (const reader of ["complete", "partial", "retry"] as const) {
       records: complete ? records : {},
       gaps: complete
         ? []
-        : Criteria.map((criterion) => ({ criterion, code: "reader_partial" })),
+        : Criteria.map((criterion) => ({
+            criterion,
+            code: "reader_partial",
+            source: rubric.source,
+          })),
     });
     for (const schema of schemas)
       assert.ok(JSON.parse(schema).required.includes("criterion_evidence"));
@@ -404,7 +414,13 @@ test("a quote from the preceding chunk cannot support a different case", async (
       { unit: "chunk-01", gaps: [] },
       {
         unit: "chunk-02",
-        gaps: [{ criterion: "output_quality", code: "observation_quote" }],
+        gaps: [
+          {
+            criterion: "output_quality",
+            code: "observation_quote",
+            source: response,
+          },
+        ],
       },
     ],
   );
