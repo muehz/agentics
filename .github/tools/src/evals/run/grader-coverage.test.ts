@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { caseSessions } from "../bank/sessions.ts";
+import { sliceBankSubScenarios } from "../bank/structure.ts";
+import { parseScenarioTurns } from "../bank/subject.ts";
 import { digest } from "../evidence/validate.ts";
+import { rewritePromptSubScenarios } from "../packet/prompt.ts";
 import { summarizeReaderReceipts } from "../reader/coverage.ts";
 import { pagesFor } from "../reader/paging.ts";
 import type {
   CriterionDeclarations,
   CriterionEvidence,
 } from "../results/criterion-evidence.ts";
+import { subjectTranscript } from "./criterion-sources.ts";
 import { prepareGradingEvidence } from "./grading-evidence.ts";
+import { largeBank, largePrompt } from "./run-harness.ts";
 
 const asset = "skills/demo/SKILL.md";
 const template = "skills/demo/references/template.md";
@@ -258,4 +264,86 @@ test("an absence control needs no skill reads and cannot rely on skill guidance"
   assert.deepEqual(assess(receipts).gaps, []);
   assert.ok(!prompt.includes(template));
   gap(assess(receipts, "skill", [rubric, guidance]), "rule_source");
+});
+
+async function bankGrade(text: string, prompt: Buffer, offset = 0) {
+  const sessions = caseSessions(
+    parseScenarioTurns(text, "happy")!,
+    (index) => index + offset,
+  );
+  const subjectCases = sessions.map(({ id, messages }) => ({
+    id,
+    turns: messages.map((message) => ({
+      message,
+      final: Buffer.from("Done."),
+    })),
+  }));
+  const prepared = await prepareGradingEvidence({
+    frozen: {
+      identity: { asset, scenario: "happy", configuration: "without_skill" },
+      prompt,
+      bank: Buffer.from(text),
+      rubric: Buffer.from(rubric.quote),
+    },
+    lane: "claude",
+    accessKind: "read-only",
+    stdoutPath: "",
+    subjectCases,
+    subjectResponse: subjectTranscript(subjectCases),
+  });
+  await prepared.release();
+  return (id: string, quote: string, turn = 1) => {
+    const bound = prepared.sources.bind({
+      records: {
+        routing_accuracy: {
+          basis: "bank",
+          reason: "The requested task was acknowledged.",
+          observation: { case: id, turn, source: response, quote: "Done." },
+          rules: [rubric, { ...bank, quote }],
+        },
+      },
+      gaps: [],
+    });
+    assert.deepEqual(bound.gaps, []);
+    return prepared.coverage(bound);
+  };
+}
+
+test("bank citations can use the common lead and their case's instructions and assertions only", async () => {
+  const grade = await bankGrade(largeBank(2), largePrompt(2, "without_skill"));
+  for (const quote of [
+    "Global bank preamble.",
+    "Category lead instructions.",
+    "Run task 1.",
+    "Verifies sub-scenario 1.",
+  ]) {
+    assert.deepEqual(grade("s1", quote).gaps, []);
+  }
+  assert.deepEqual(grade("s2", "Run task 2.").gaps, []);
+  gap(grade("s1", "Run task 2."), "rule_quote");
+  gap(grade("s2", "Verifies sub-scenario 1."), "rule_quote");
+});
+
+test("a later grading chunk uses the original bank case numbers", async () => {
+  const chunk = sliceBankSubScenarios(largeBank(4), "happy", 2)![1]!;
+  const prompt = rewritePromptSubScenarios(
+    largePrompt(4, "without_skill").toString(),
+    chunk.subScenarios,
+    chunk.includesLeadSlot,
+  );
+  const grade = await bankGrade(chunk.bankText, Buffer.from(prompt), 2);
+  assert.deepEqual(grade("s3", "Run task 3.").gaps, []);
+  assert.deepEqual(grade("s4", "Verifies sub-scenario 4.").gaps, []);
+  gap(grade("s3", "Run task 4."), "rule_quote");
+});
+
+test("a bank instruction first delivered on turn two cannot justify turn one", async () => {
+  const text = largeBank(2).replace(
+    "```text\nRun task 1.\n```",
+    "Turn 1:\n```text\nRun task 1.\n```\nTurn 2:\n```text\nPublish the plan.\n```",
+  );
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  assert.deepEqual(grade("s1", "Publish the plan.", 2).gaps, []);
+  assert.deepEqual(grade("s1", "Run task 1.", 2).gaps, []);
+  gap(grade("s1", "Publish the plan.", 1), "rule_quote");
 });
