@@ -563,3 +563,109 @@ func TestScanParamsLinearTime(t *testing.T) {
 		}
 	})
 }
+
+func TestScriptArgsHelperAndParamBoundaries(t *testing.T) {
+	t.Run("scriptPatternArg escaping across POSIX and PowerShell", func(t *testing.T) {
+		if scriptPatternArg(Word{Raw: `a\*`, Text: "a*", Literal: true}, POSIX) {
+			t.Fatal("POSIX backslash-escaped * should not be an active pattern")
+		}
+		if scriptPatternArg(Word{Raw: "a`*", Text: "a*", Literal: true}, PowerShell) {
+			t.Fatal("PowerShell backtick-escaped * should not be an active pattern")
+		}
+		if !scriptPatternArg(Word{Raw: "a`*", Text: "a*", Literal: true}, POSIX) {
+			t.Fatal("backtick does not escape * in POSIX")
+		}
+		if !scriptPatternArg(Word{Raw: `a\*`, Text: `a\*`, Literal: true}, PowerShell) {
+			t.Fatal("backslash does not escape * in PowerShell")
+		}
+	})
+
+	t.Run("atCommandPosition and assignPrefix exact boundaries", func(t *testing.T) {
+		var w *parserWork
+		if !w.atCommandPosition("\tcmd", 1) || !w.atCommandPosition("if cmd", 3) || !w.atCommandPosition("! cmd", 2) {
+			t.Fatal("expected command position after tab/if/!")
+		}
+		if w.atCommandPosition("aif cmd", 4) || w.atCommandPosition("x\rif cmd", 5) || w.atCommandPosition("z cmd", 2) {
+			t.Fatal("non-keyword or CR-preceded keyword must not be command position")
+		}
+		for _, good := range []string{"a=", "z=", "A=", "Z=", "_09=", "aZ09+="} {
+			if !w.assignPrefix(good, 0, len(good)) {
+				t.Fatalf("assignPrefix(%q) = false, want true", good)
+			}
+		}
+		for _, bad := range []string{"", "0=", "[=", "`=", "a+", "a"} {
+			if w.assignPrefix(bad, 0, len(bad)) {
+				t.Fatalf("assignPrefix(%q) = true, want false", bad)
+			}
+		}
+	})
+
+	t.Run("paramAt and loopsOverParams exact boundaries", func(t *testing.T) {
+		for _, tc := range []struct {
+			rest       string
+			use, split bool
+		}{
+			{"", false, false},
+			{"1", true, true},
+			{"9", true, true},
+			{"0", false, false},
+			{"@", true, true},
+			{"*", true, true},
+			{"#", true, false},
+			{"{1}", true, true},
+			{"{9}", true, true},
+			{"{@}", true, true},
+			{"{*}", true, true},
+			{"{!a}", true, false},
+			{"{#}", true, false},
+			{"{#@}", true, false},
+			{"{#*}", true, false},
+			{"{#1}", true, false},
+			{"{#9}", true, false},
+			{"{#0}", false, false},
+			{"{", false, false},
+		} {
+			u, s := paramAt(tc.rest)
+			if u != tc.use || s != tc.split {
+				t.Fatalf("paramAt(%q) = (%v, %v), want (%v, %v)", tc.rest, u, s, tc.use, tc.split)
+			}
+		}
+
+		var w *parserWork
+		for _, good := range []string{"for a09; do", "for _AZaz; do", "select x0; do"} {
+			if !w.loopsOverParams(good) {
+				t.Fatalf("loopsOverParams(%q) = false, want true", good)
+			}
+		}
+		for _, bad := range []string{"for 0a; do", "for [a; do", "for a/b; do"} {
+			if w.loopsOverParams(bad) {
+				t.Fatalf("loopsOverParams(%q) = true, want false", bad)
+			}
+		}
+	})
+
+	t.Run("scanParams arithmetic, heredoc, backtick, and comment edges", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			src      string
+			consumes bool
+			unquoted bool
+		}{
+			{"heredoc multiple $ on one line finds second $1", "cat <<EOF\n$foo $1\nEOF\n", true, false},
+			{"heredoc with line continuation on intro fails closed", "cat <<EOF \\\n\nEOF\n", true, true},
+			{"here-string does not open heredoc", "cat <<< \"ok\"\n", false, false},
+			{"long >64-byte balanced arithmetic memoizes", "echo $(( " + strings.Repeat("1+", 40) + "1 ))\n", false, false},
+			{"for with tab before (( enters arithmetic", "for\t((i=1<<2; i<3; i++)); do :; done\n", false, false},
+			{"nested parens and quotes inside arithmetic", "echo $(( (1+2) + $(echo 'a') + `echo ok` + $'\\n' ))\n", false, false},
+			{"comment at EOF without trailing newline", "echo hi # $1", false, false},
+			{"balanced backticks close cleanly", "echo `echo hi`\n", false, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c, u := scanParams(tc.src)
+				if c != tc.consumes || u != tc.unquoted {
+					t.Fatalf("scanParams(%q) = (%v, %v), want (%v, %v)", tc.src, c, u, tc.consumes, tc.unquoted)
+				}
+			})
+		}
+	})
+}

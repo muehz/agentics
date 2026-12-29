@@ -440,3 +440,49 @@ func TestHeredocWithMultilineArithmeticDoesNotPanic(t *testing.T) {
 		})
 	}
 }
+
+func TestHeredocDelimiterAndEdgeBoundaries(t *testing.T) {
+	for _, good := range []string{"az", "AZ", "09", "a_.-", "'a/b'"} {
+		if !isPlainDelimiter(good) {
+			t.Fatalf("isPlainDelimiter(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{"", "@", "[", "`", "{", ":", "a/b"} {
+		if isPlainDelimiter(bad) {
+			t.Fatalf("isPlainDelimiter(%q) = true, want false", bad)
+		}
+	}
+
+	// Double-quoted delimiter containing escaped quote.
+	cmdEsc := "cat <<\"E\\\"F\"\nhi\nE\"F\n"
+	if scan := ScanHeredocs(cmdEsc); len(scan.Extents) != 1 || !scan.Extents[0].Terminated || scan.Extents[0].Delimiter != `E"F` {
+		t.Fatalf("escaped quote delimiter scan = %+v", scan)
+	}
+
+	// Trailing backslash on heredoc intro line and backtick-wrapped heredoc stay unreliable.
+	for _, cmd := range []string{
+		"cat <<'EOF' \\\nhi\nEOF\n",
+		"`cat <<'EOF'\nhi\nEOF\n`",
+	} {
+		if scan := ScanHeredocs(cmd); scan.Reliable {
+			t.Fatalf("ScanHeredocs(%q) unexpectedly Reliable: %+v", cmd, scan)
+		}
+	}
+
+	// Empty heredoc body and ANSI-C quote before heredoc stay complete and terminated.
+	for _, cmd := range []string{
+		"cat <<'EOF'\nEOF\n",
+		"echo $'a\\'b'; cat <<'EOF'\nhi\nEOF\n",
+	} {
+		scan := ScanHeredocs(cmd)
+		if len(scan.Extents) != 1 || !scan.Extents[0].Terminated || !scan.Complete {
+			t.Fatalf("ScanHeredocs(%q) = %+v", cmd, scan)
+		}
+	}
+
+	// Subshell lookahead spanning quotes and command substitution.
+	subCmd := "(echo 'x'; echo $(date); echo `date`); cat <<'EOF'\nhi\nEOF\n"
+	if scan := ScanHeredocs(subCmd); len(scan.Extents) != 1 || !scan.Extents[0].Terminated {
+		t.Fatalf("subshell before heredoc scan = %+v", scan)
+	}
+}

@@ -1066,3 +1066,190 @@ func TestBindPSProviderOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestPSScriptLexingOperatorsAndStatementsHardening(t *testing.T) {
+	t.Run("line continuations, CR/CRLF comments, strings, here-strings, and exact line numbers", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			src      string
+			wantLine int
+		}{
+			{"LF backtick continuation", "Write-Output `\n'a'\nWrite-Output 'b'", 3},
+			{"CRLF backtick continuation", "Write-Output `\r\n'a'\r\nWrite-Output 'b'", 3},
+			{"CR backtick continuation", "Write-Output `\r'a'\rWrite-Output 'b'", 3},
+			{"CRLF block comment", "<# line1\r\nline2 #>\r\nWrite-Output 'b'", 3},
+			{"CR block comment", "<# line1\rline2 #>\rWrite-Output 'b'", 3},
+			{"multiline single quote CR and CRLF", "Write-Output 'a\r\nb\rc'\nWrite-Output 'b'", 4},
+			{"multiline double quote CR and CRLF with subexpr", "Write-Output \"a\r\nb\rc`\n$(Get-Date)\"\nWrite-Output 'b'", 5},
+			{"single here-string CRLF arg", "Write-Output @'\r\nline1\r\n'@\r\nWrite-Output 'b'", 4},
+			{"double here-string CRLF arg with backtick and subexpr", "Write-Output @\"\r\na`\"b`\n$(Get-Date)\r\n\"@\r\nWrite-Output 'b'", 5},
+			{"double here-string body CR arg", "Write-Output @\"\na\r$(Get-Date)\n\"@\nWrite-Output 'b'", 5},
+			{"raw-only single here-string in assignment CRLF", "$s = @'\r\nline1\r\n'@\r\nWrite-Output 'b'", 4},
+			{"raw-only double here-string in assignment CRLF", "$s = @\"\r\na`\"`\n$(Get-Date)\r\n\"@\r\nWrite-Output 'b'", 5},
+			{"raw-only double here-string body CR", "$s = @\"\na\rb\n\"@\nWrite-Output 'b'", 5},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				res := parsePowerShell(t.Context(), tc.src, psModeScript, &ScriptOrigin{Path: "t.ps1"}, nil)
+				if res.Opaque != psOpaqueNone {
+					t.Fatalf("unexpected opaque %v for %q", res.Opaque, tc.src)
+				}
+				var last *Invocation
+				for i := range res.Invocations {
+					if len(res.Invocations[i].Words) >= 2 && res.Invocations[i].Words[1].Text == "b" {
+						last = &res.Invocations[i]
+					}
+				}
+				if last == nil || last.Script == nil || last.Script.Line != tc.wantLine {
+					t.Fatalf("last invocation = %+v, want line %d (all=%+v)", last, tc.wantLine, res.Invocations)
+				}
+			})
+		}
+
+		// Backtick Unicode escape bounds (`u{1}..`u{10FFFF} vs invalid lengths/codepoints).
+		res := parsePowerShell(t.Context(), "Write-Output \"`u{41}`u{10FFFF}\"", psModeTyped, nil, nil)
+		if len(res.Invocations) != 1 || len(res.Invocations[0].Words) < 2 || res.Invocations[0].Words[1].Text != "A\U0010FFFF" {
+			t.Fatalf("unicode escape decode = %+v", res.Invocations)
+		}
+		for _, bad := range []string{"Write-Output \"`u{}\"", "Write-Output \"`u{1234567}\"", "Write-Output \"`u{110000}\""} {
+			r := parsePowerShell(t.Context(), bad, psModeTyped, nil, nil)
+			if r.Opaque == psOpaqueNone {
+				t.Fatalf("bad unicode escape %q: expected opaque refusal, got %+v", bad, r)
+			}
+		}
+	})
+
+	t.Run("redirections across streams 1..6, *, append, merge, and input", func(t *testing.T) {
+		res := parsePowerShell(t.Context(), "Write-Output a 1> out1.txt 6> out6.txt 2>> err.txt *> all.txt 2>&1 6>&1; Get-Content < in.txt; Write-Output ok <# comment #>", psModeTyped, nil, nil)
+		if res.Opaque != psOpaqueNone || len(res.Invocations) != 3 {
+			t.Fatalf("redirections parse: opaque=%v invs=%+v", res.Opaque, res.Invocations)
+		}
+		gotOut := res.Invocations[0].OutputRedirects
+		wantOut := []struct {
+			fd  int
+			op  string
+			tgt string
+		}{
+			{1, ">", "out1.txt"},
+			{6, ">", "out6.txt"},
+			{2, ">>", "err.txt"},
+			{-1, ">", "all.txt"},
+		}
+		if len(gotOut) != len(wantOut) {
+			t.Fatalf("output redirects = %+v, want %d entries", gotOut, len(wantOut))
+		}
+		for i, w := range wantOut {
+			if gotOut[i].FD != w.fd || gotOut[i].Operator != w.op || gotOut[i].Target.Text != w.tgt {
+				t.Fatalf("redirect[%d] = %+v, want %+v", i, gotOut[i], w)
+			}
+		}
+		if len(res.Invocations[1].InputRedirects) != 1 || res.Invocations[1].InputRedirects[0].Target.Text != "in.txt" {
+			t.Fatalf("expected input redirect in.txt, got %+v", res.Invocations[1].InputRedirects)
+		}
+		if len(res.Invocations[2].InputRedirects) != 0 {
+			t.Fatalf("block comment <# #> parsed as input redirect: %+v", res.Invocations[2].InputRedirects)
+		}
+	})
+
+	t.Run("numbers, operators, ternary, null-coalescing, range, pipelines, and control flow", func(t *testing.T) {
+		src := strings.Join([]string{
+			"using namespace System.IO <# comment #>",
+			"$n = 0x1aF_0UL + 1.25e+3 + 1.25e-3 + .5 + -1",
+			"$r = 1..5",
+			"$x = 1; ++$x; --$x; $x++; $x--",
+			"$v = $a ?? $b",
+			"$t = $a ? $b : $c",
+			"$p = $a?.Prop",
+			":loop_1-a for ($i = 0; $i -lt 1; $i++) { Write-Output 'for' }",
+			":loop2 foreach ($k in $r) { Write-Output 'foreach' }",
+			":loop3 while ($false) { Write-Output 'while' }",
+			":loop4 do { Write-Output 'do' } until ($true)",
+			":loop5 switch -Regex -Wildcard -Exact -CaseSensitive ($a) { 'x' { Write-Output 'sw' } }",
+			"switch -File 'f.txt' { 'x' { Write-Output 'swf' } }",
+			"try { Write-Output 'try' } catch [System.Exception], [System.IO.IOException] { Write-Output 'catch' } finally { Write-Output 'fin' }",
+			"data myData { 'hello' }",
+			"[CmdletBinding()] filter myFilter { Write-Output 'flt' }",
+			"Write-Output 'ok1' && Write-Output 'ok2' || Write-Output 'ok3'",
+			"(([Environment]::SetEnvironmentVariable('EXAMPLE', 'ordinary')))",
+		}, "\n")
+		res := parsePowerShell(t.Context(), src, psModeScript, &ScriptOrigin{Path: "ops.ps1"}, nil)
+		if res.Opaque != psOpaqueNone {
+			t.Fatalf("safe PowerShell constructs marked opaque %v", res.Opaque)
+		}
+		if len(res.Invocations) < 10 {
+			t.Fatalf("expected >=10 invocations from control-flow script, got %d", len(res.Invocations))
+		}
+
+		// trap, foreach -Parallel, and trailing pipeline/chain operators fail closed without panicking.
+		for _, opaqueSrc := range []string{
+			"trap [System.Exception] { Write-Output 'trap' }",
+			"foreach -Parallel ($x in $xs) { Write-Output $x }",
+			"Write-Output a &&",
+			"Write-Output a ||",
+			"Write-Output a |",
+		} {
+			r := parsePowerShell(t.Context(), opaqueSrc, psModeScript, &ScriptOrigin{Path: "op.ps1"}, nil)
+			if r.Opaque == psOpaqueNone && r.Structural == psOpaqueNone {
+				t.Fatalf("%q: expected opaque or structural refusal", opaqueSrc)
+			}
+		}
+	})
+
+	t.Run("quoted and dynamic instance methods, Import-Module, New-Object, nested shells, and provider options", func(t *testing.T) {
+		for _, src := range []string{
+			`$obj.'Delete'()`,
+			`$obj."Delete"()`,
+			`$obj.$method()`,
+			`New-Object -ComObject WScript.Shell`,
+			`New-Object -Strict System.Text.StringBuilder`,
+			`sh -c -`,
+			`sh -c $cmd`,
+			`Write-Output hi | sh`,
+		} {
+			r := parsePowerShell(t.Context(), src, psModeScript, &ScriptOrigin{Path: "sec.ps1"}, nil)
+			hasRefusal := r.Opaque != psOpaqueNone || r.Structural != psOpaqueNone
+			for _, inv := range r.Invocations {
+				if !inv.Inspectable {
+					hasRefusal = true
+				}
+			}
+			if !hasRefusal {
+				t.Fatalf("security-sensitive PowerShell %q unexpectedly passed without refusal: %+v", src, r)
+			}
+		}
+
+		safeSrc := strings.Join([]string{
+			`Import-Module -Name Microsoft.PowerShell.Utility -Force -Global -PassThru -DisableNameChecking -NoClobber -Verbose -WhatIf -Scope Local -Version 1.0 -MinimumVersion 1.0 -MaximumVersion 2.0 -RequiredVersion 1.0 -ErrorAction Stop -EA Stop`,
+			`New-Object -TypeName System.Text.StringBuilder -ArgumentList @('a','b') -Property @{Capacity=10}`,
+			`Write-Output hi | Tee-Object -Variable v -Path out.txt`,
+			`Write-Output hi | Out-File -NoOverwrite -Path out.txt`,
+			`New-Item -Type File -Target target.txt link.txt`,
+			`Move-Item src.txt dst.txt`,
+			`Rename-Item a.txt -NewName b.txt`,
+			`Set-Content a.txt 'v'`,
+			`Add-Content a.txt 'v'`,
+			`sh -c 'echo hi'`,
+			`bash -lc 'echo hi'`,
+			`sh -- script.sh`,
+		}, "\n")
+		r := parsePowerShell(t.Context(), safeSrc, psModeScript, &ScriptOrigin{Path: "safe.ps1"}, nil)
+		if len(r.Invocations) < 10 {
+			t.Fatalf("expected >=10 invocations from safe cmdlet script, got %d", len(r.Invocations))
+		}
+
+		// Direct BindPSProviderOptions coverage for Out-File -NoOverwrite/-Path, Tee-Object -Path, and -LiteralPath.
+		for _, tc := range []struct {
+			cmd, args string
+			wantLP    bool
+		}{
+			{"Out-File", "-NoOverwrite -Path out.txt", false},
+			{"Tee-Object", "-Path out.txt", false},
+			{"Copy-Item", "-LiteralPath src dst", true},
+		} {
+			parsed := parsePowerShell(t.Context(), tc.cmd+" "+tc.args, psModeTyped, nil, nil)
+			b := BindPSProviderOptions(tc.cmd, parsed.Invocations[0].Words[1:])
+			if b.Unknown || b.LiteralPath != tc.wantLP {
+				t.Fatalf("BindPSProviderOptions(%s %s) = %+v", tc.cmd, tc.args, b)
+			}
+		}
+	})
+}

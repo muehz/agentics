@@ -1421,3 +1421,135 @@ func TestHeredocUnificationAndProvability(t *testing.T) {
 		}
 	})
 }
+
+func TestWordsLexerConditionSubstitutionAndCaseBoundaries(t *testing.T) {
+	t.Run("isAssignment and isDoubleQuoteEscapable exact bounds", func(t *testing.T) {
+		var w *parserWork
+		for _, good := range []string{"a=1", "z=1", "A=1", "Z=1", "_09=1", "aZ09=val"} {
+			if !w.isAssignment(good) {
+				t.Fatalf("isAssignment(%q) = false, want true", good)
+			}
+		}
+		for _, bad := range []string{"", "=1", "0=1", "a[=1", "a`=1", "plain"} {
+			if w.isAssignment(bad) {
+				t.Fatalf("isAssignment(%q) = true, want false", bad)
+			}
+		}
+		for _, c := range []byte{'$', '`', '"', '\\', '\n'} {
+			if !isDoubleQuoteEscapable(c) {
+				t.Fatalf("isDoubleQuoteEscapable(%q) = false, want true", c)
+			}
+		}
+		if isDoubleQuoteEscapable('a') {
+			t.Fatal("isDoubleQuoteEscapable('a') = true, want false")
+		}
+	})
+
+	t.Run("plainParameterWordEnd and plainBashConditionEnd", func(t *testing.T) {
+		var w *parserWork
+		if end := w.plainParameterWordEnd("${a_09}", 0); end != 7 {
+			t.Fatalf("plainParameterWordEnd valid = %d, want 7", end)
+		}
+		for _, bad := range []string{"${", "${0}", "${a", "${a$(x)}"} {
+			if end := w.plainParameterWordEnd(bad, 0); end >= 0 {
+				t.Fatalf("plainParameterWordEnd(%q) = %d, want -1", bad, end)
+			}
+		}
+		for _, good := range []string{
+			"[[ a == b ]]",
+			"[[ 'a ]]' == b ]]",
+			`[[ "a ]]" == b ]]`,
+			"[[ a == b && c == d || e == f ]]",
+			"[[ a == b ]] && echo ok",
+		} {
+			if end := w.plainBashConditionEnd(good, 0); end <= 0 {
+				t.Fatalf("plainBashConditionEnd(%q) = %d, want > 0", good, end)
+			}
+		}
+		for _, bad := range []string{
+			"[[ a\\ b ]]",
+			"[[ (a == b) ]]",
+			"[[ a == $(x) ]]",
+			"[[ a == `x` ]]",
+			"[[ a == $'x' ]]",
+			"[[ a & b ]]",
+			"[[ a == [[b]] ]]",
+			"[[ a == b ]]x",
+			"[[ a == b ]",
+		} {
+			if end := w.plainBashConditionEnd(bad, 0); end >= 0 {
+				t.Fatalf("plainBashConditionEnd(%q) = %d, want -1", bad, end)
+			}
+		}
+	})
+
+	t.Run("heredocDollarParenEnd and heredocBacktickEnd edge cases", func(t *testing.T) {
+		var w *parserWork
+		if end := w.heredocBacktickEnd("`echo \\`hi\\``", 0); end != len("`echo \\`hi\\``") {
+			t.Fatalf("heredocBacktickEnd escaped = %d", end)
+		}
+		if end := w.heredocBacktickEnd("`unclosed\\", 0); end >= 0 {
+			t.Fatalf("heredocBacktickEnd unclosed = %d, want -1", end)
+		}
+		for _, expr := range []string{
+			`$(echo "a\"b")`,
+			`$(echo a\)b)`,
+			"$(echo `date`)",
+			"$(echo $(date))",
+			"$(echo $'a)')",
+			"$(echo $((1+2)))",
+			"$(echo a # )\necho b)",
+		} {
+			if end := w.heredocDollarParenEnd(expr, 0); end != len(expr) {
+				t.Fatalf("heredocDollarParenEnd(%q) = %d, want %d", expr, end, len(expr))
+			}
+		}
+		if end := w.heredocDollarParenEnd("$(echo a # )", 0); end >= 0 {
+			t.Fatalf("heredocDollarParenEnd comment to EOF = %d, want -1", end)
+		}
+	})
+
+	t.Run("lexSegmentInto and splitCommandSegments case, brace, arithmetic, and redirect edges", func(t *testing.T) {
+		// Case statements with ;;, ;&, ;;&, | patterns, and unclosed case forms.
+		for _, cmd := range []string{
+			"case $x in a|b) echo 1;; c) echo 2;& d) echo 3;;& esac",
+			"case $x in (a) echo 1;; esac",
+			"case $x in",
+			"case $x",
+			"case",
+			"case $x in a) echo 1",
+			"case $x in a",
+			"echo a \\\r\nb",
+			"echo a \\\nb",
+			"echo 2>&0 2>&9 2>&- &>out",
+			"echo a &",
+			"echo {a,b}",
+			"{ echo a; }",
+			"(echo a) | cat",
+			"(echo a) # comment",
+			"f() { echo hi; }",
+			"((1+2)); echo ok",
+			`echo "${a"`,
+			`echo "a\"b" "a\nb" "a\$b" "a\` + "`" + `b" "a\\b"`,
+			"echo \\",
+			"echo $",
+		} {
+			res := Parse(cmd, POSIX)
+			if len(res.Invocations) == 0 && cmd != "case" && cmd != "case $x" && cmd != "case $x in" {
+				t.Fatalf("Parse(%q) returned no invocations", cmd)
+			}
+		}
+		// Ensure case body commands are extracted.
+		res := Parse("case $x in a|b) echo one;; c) echo two;& d) echo three;;& esac", POSIX)
+		if len(res.Invocations) != 5 || res.Invocations[1].Words[0].Text != "echo" || res.Invocations[2].Words[0].Text != "echo" || res.Invocations[3].Words[0].Text != "echo" {
+			t.Fatalf("case statement failed to extract body commands: %+v", res.Invocations)
+		}
+		// Unclosed ${ parameter inside case subject or pattern at EOF stays uninspectable.
+		for _, cmd := range []string{`case ${a`, `case x in ${a`} {
+			unclosed := Parse(cmd, POSIX)
+			if len(unclosed.Invocations) == 0 || unclosed.Invocations[len(unclosed.Invocations)-1].Inspectable {
+				t.Fatalf("unclosed parameter in %q unexpectedly inspectable: %+v", cmd, unclosed.Invocations)
+			}
+		}
+	})
+}

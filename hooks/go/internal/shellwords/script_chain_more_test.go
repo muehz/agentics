@@ -450,6 +450,88 @@ func checkScriptWriteRule(t *testing.T, line string, res Result, want Rule) {
 	}
 }
 
+func TestScriptChainHelperBoundaries(t *testing.T) {
+	t.Run("isDescriptorDup exact bounds", func(t *testing.T) {
+		for _, tgt := range []string{"-", "0", "9", "12"} {
+			if !isDescriptorDup(Redirection{Operator: ">&", Target: Word{Text: tgt, Literal: true}}) {
+				t.Fatalf("isDescriptorDup(%q) = false, want true", tgt)
+			}
+		}
+		for _, tgt := range []string{"/", ":", "out.txt"} {
+			if isDescriptorDup(Redirection{Operator: ">&", Target: Word{Text: tgt, Literal: true}}) {
+				t.Fatalf("isDescriptorDup(%q) = true, want false", tgt)
+			}
+		}
+	})
+
+	t.Run("defaultForm, assignsStateName, and textAssignsState", func(t *testing.T) {
+		for _, tc := range []struct {
+			in, wantName, wantVal string
+			wantOK                bool
+		}{
+			{"${a:-foo}", "a", "foo", true},
+			{"${a:=foo}", "a", "foo", true},
+			{"${a-foo}", "a", "foo", true},
+			{"${a=foo}", "a", "foo", true},
+			{"${a:}", "", "", false},
+			{"${a}", "", "", false},
+		} {
+			name, val, ok := defaultForm(tc.in)
+			if ok != tc.wantOK || name != tc.wantName || val != tc.wantVal {
+				t.Fatalf("defaultForm(%q) = (%q, %q, %v), want (%q, %q, %v)", tc.in, name, val, ok, tc.wantName, tc.wantVal, tc.wantOK)
+			}
+		}
+
+		// Two default assignments or two arithmetic expressions on one line: second one targets PATH.
+		if !textAssignsState(`echo "${OTHER:=1}" "${PATH:=2}"`) {
+			t.Fatal("textAssignsState missed second ${:=} assignment on line")
+		}
+		if !textAssignsState(`echo $((OTHER=1)) $((PATH=2))`) {
+			t.Fatal("textAssignsState missed second $((...)) assignment on line")
+		}
+
+		// printf -v and declare/export/readonly flag boundaries.
+		invs := Parse("printf -v PATH hi; printf -v; declare -n TARGET; declare -p PATH; declare -f fn; export -n PATH", POSIX).Invocations
+		if !assignsStateName("printf", invs[0].Words[1:]) {
+			t.Fatal("printf -v PATH must assign PATH")
+		}
+		if assignsStateName("printf", invs[1].Words[1:]) {
+			t.Fatal("dangling printf -v must not assign state")
+		}
+		if !declaresState("declare", invs[2].Words[1:]) {
+			t.Fatal("declare -n TARGET must declare state")
+		}
+		if declaresState("declare", invs[3].Words[1:]) {
+			t.Fatal("declare -p PATH is a read, not a state mutation")
+		}
+		if !declaresState("declare", invs[4].Words[1:]) {
+			t.Fatal("declare -f fn must count as state declaration")
+		}
+		if declaresState("export", invs[5].Words[1:]) {
+			t.Fatal("export -n PATH without value is unexport, not a state assignment")
+		}
+	})
+
+	t.Run("git restore and read-ref predecessor checks", func(t *testing.T) {
+		for _, tc := range []struct {
+			line string
+			want Rule
+		}{
+			{"git restore --staged /ws/t.sh", RuleNone},
+			{"git restore -S /ws/t.sh", RuleNone},
+			{"git restore -s HEAD --staged /ws/t.sh", RuleNone},
+			{"git restore -- /ws/t.sh", RuleWritesInspected},
+			{"git tag -l 'v*'", RuleNone},
+			{"git branch -l 'main'", RuleNone},
+			{"git branch --list", RuleNone},
+		} {
+			files := fakeReader{"/ws/t.sh": {ID: "t", Text: tc.line + "\n"}}
+			res := parseScriptOn(pathshape.For("linux"), "bash /ws/t.sh", files)
+			checkScriptWriteRule(t, tc.line, res, tc.want)
+		}
+	})
+}
+
 func TestScriptSharedCurlPredecessor(t *testing.T) {
 	// A separate preceding curl invocation is outside the read-only allowlist
 	// regardless of -J. Pipeline siblings use the narrower write-target proof.
