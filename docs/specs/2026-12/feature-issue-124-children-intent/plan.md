@@ -214,6 +214,8 @@ CI qualification do not authorize a push.
 
 ## Divergences
 
+- **2026-12-28, execute wave 5, task-30 files** — Add `.github/tools/src/scripts/migration.test.ts` to the workflow checks. Reason: Four checks on f811d728 with the new Go step rejected its missing cold-start entry and stale summary import list. Register the command and its imports without relaxing either check. Reconciled: 2026-12-28.
+
 ## Documentation impact
 
 | Doc                          | Affected by      | Change needed                                                                       |
