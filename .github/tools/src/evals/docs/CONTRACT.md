@@ -203,6 +203,9 @@ engine never upgrades old prose or automatically regrades it. A complete current
 unmixed rubric versions and supported scenarios. Legacy pairs remain eligible under their existing rules. An
 incompatible control alone leaves current-only stamp checks unchanged. Observation grading is unchanged.
 
+Historical `baseline --compare` pairs also require matching rubric versions and complete rubric evidence on both sides.
+For a rebanked skill, only the current scores count toward the absolute bar.
+
 The engine records `grading.method` as `separate-provider-v1`. Both `grading.subject` and `grading.grader` include
 `provider` and `requested_model`. Each also includes the provider runtime's `resolved_model` when available. When the
 grader model differs from the subject model, `cycle.json`, `configurations.json`, scorecards, and failure records also

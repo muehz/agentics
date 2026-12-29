@@ -585,6 +585,10 @@ also requires a `guidance` passage from the governing staged skill or reference.
 against the bank and rubric. If the standard is ambiguous or the evidence is unavailable, explain what is missing in the
 `unresolved` reason. This leaves a gap. A file read alone earns no points.
 
+For bank citations, use the shared introduction or the observed case's own text. A sibling case's instructions cannot
+justify this score. In a multi-turn case or a case with several conversations, cite the case's assertions or a request
+the observed conversation received by that turn. A later request cannot justify an earlier decision.
+
 Use exact packet-relative source names and short, nonblank verbatim quotes. The runner freezes the sources before each
 grader call and checks them after cleanup without opening paths from the reply. It checks observations within the
 selected configuration, attempt and chunk using the original conversation boundaries.
@@ -2071,10 +2075,11 @@ a complete pair. An incompatible control alone does not change the current lane'
 
 Scores that `aggregate` or `decide` combines or compares must share a grading method and matching per-lane subject and
 grader effort levels (missing/legacy effort is treated as `unspecified/default` and never matches an explicit effort
-level). `baseline --compare` checks the historical cards it will score against (grading method, grader model, and
-subject/grader effort) before starting new cycles. For incompatible history, capture a new baseline with the current
-engine and matching effort settings. A rebanked skill uses only the current-run absolute bar and still requires a single
-method and consistent effort across its current cards.
+level). Before starting new cycles, `baseline --compare` checks historical cards for grading method, grader model,
+subject and grader effort, and gaps in the rubric evidence. A legacy card can pass this check. If the new card uses a
+different rubric version, comparison stops after the run, before reporting a regression. Check the historical version
+before spending on a comparison. A rebanked skill uses only the current-run absolute bar and still requires supported
+scores, a single method and consistent effort across its current cards.
 
 Assess three separate questions: Is the comparison complete? Does current meet the unchanged rubric and stamp bar? Does
 retained assertion evidence demonstrate improvement? To claim improvement, all targeted assertions must pass current, at
