@@ -3098,6 +3098,7 @@ async function readGrade(
         ...(request.outputSchemaPath !== undefined && {
           outputSchemaPath: request.outputSchemaPath,
         }),
+        claudeSingleDocument: true,
       },
       loaded.raw,
       loaded.parsed,
