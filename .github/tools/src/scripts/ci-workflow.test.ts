@@ -1815,6 +1815,7 @@ function fuzzFixture(
     "cmd/hook/FuzzGroupedPreTool",
     "internal/argv/FuzzReadGit",
     "internal/argv/FuzzScan",
+    "internal/commandguard/FuzzGhStripDoubleQuotes",
     "internal/contract/FuzzJSONCodecParity",
     "internal/flow/FuzzFlowRows",
     "internal/pathshape/FuzzPathShape",

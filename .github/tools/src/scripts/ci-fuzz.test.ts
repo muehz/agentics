@@ -15,6 +15,7 @@ const required = [
   "cmd/hook/FuzzGroupedPreTool",
   "internal/argv/FuzzReadGit",
   "internal/argv/FuzzScan",
+  "internal/commandguard/FuzzGhStripDoubleQuotes",
   "internal/contract/FuzzJSONCodecParity",
   "internal/flow/FuzzFlowRows",
   "internal/pathshape/FuzzPathShape",
@@ -54,6 +55,10 @@ test("Go listing keeps new functions and same-name functions across packages", (
     keys.toSorted(),
   );
   for (const missing of required) {
+    const reduced = required.filter((key) => key !== missing);
+    assert.throws(() => parseFuzzListing(listing(reduced)), {
+      message: "Missing required fuzz target: " + missing,
+    });
     const moved = keys.map((key) =>
       key === missing ? key.replace(/.*\//, "other/") : key,
     );
@@ -89,7 +94,7 @@ test("reject incomplete and malformed Go output without printing untrusted lines
   );
 });
 
-test("the original two searches omit eight targets and both calendar budgets cover all ten", () => {
+test("both budgets cover every required target and reject the original two-search schedule", () => {
   const discovered = parseFuzzListing(listing(required));
   const original = discovered.filter(
     (t) => t.name === "FuzzParse" || t.name === "FuzzNormalize",
@@ -114,7 +119,12 @@ test("the original two searches omit eight targets and both calendar budgets cov
       fuzzBudgetMs(event),
     );
     assert.deepEqual(shares.map(fuzzKey), required);
-    assert.ok(shares.every((t) => t.milliseconds === total / 10));
+    const base = Math.floor(total / required.length);
+    const remainder = total % required.length;
+    assert.deepEqual(
+      shares.map((t) => t.milliseconds),
+      required.map((_, i) => (i < remainder ? base + 1 : base)),
+    );
     verifyFuzzSchedule(discovered, shares, total);
   }
 });

@@ -63,6 +63,7 @@ test("a missing scheduled fuzz result fails the receipt and weekly inventory des
     "cmd/hook/FuzzGroupedPreTool",
     "internal/argv/FuzzReadGit",
     "internal/argv/FuzzScan",
+    "internal/commandguard/FuzzGhStripDoubleQuotes",
     "internal/contract/FuzzJSONCodecParity",
     "internal/flow/FuzzFlowRows",
     "internal/pathshape/FuzzPathShape",
@@ -134,12 +135,14 @@ test("a missing scheduled fuzz result fails the receipt and weekly inventory des
     write(complete.slice(1), "success|success").conclusion,
     "skipped",
   );
-  const reduced = inventory.slice(1);
-  assert.equal(
-    write(passing(reduced), "success", reduced).conclusion,
-    "failure",
-    "a shortened listing cannot redefine the required set",
-  );
+  for (const missing of inventory) {
+    const reduced = inventory.filter((target) => target !== missing);
+    assert.equal(
+      write(passing(reduced), "success", reduced).conclusion,
+      "failure",
+      `a rebalanced schedule cannot omit ${missing.packagePath}/${missing.name}`,
+    );
+  }
   assert.equal(
     write(complete, "success", complete).conclusion,
     "failure",
