@@ -273,6 +273,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `1173b08e` updates `.github/tools/src/evals/results/validity.test.ts` to restore all original red-commit assertions from `acc1179b`, adds sensitive `session_id` negative tests to `.github/tools/src/evals/compare/progress/delivery.test.ts`, and adds a sensitive malformed modern non-control negative test to `.github/tools/src/evals/cli/verbs/audit.test.ts`.
 
+- **2026-12-28, execute wave 12, task-12 files** — `14c2c154` tests ordinary invalid JSON redaction in `.github/tools/src/evals/cli/verbs/audit.test.ts` and supplies replay acknowledgements for successful simulated Claude subjects in `.github/tools/src/evals/cli/verbs/queue.test.ts` so retries use the same delivery checks as other cycles.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
