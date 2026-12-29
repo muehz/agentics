@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { decodeOutput, readOutput } from "./response.ts";
+import { decodeOutput, parseJsonStream, readOutput } from "./response.ts";
+import { acceptedUsage } from "./usage.ts";
 
 const message =
   '{"type":"item.completed","item":{"type":"agent_message","text":"answer","usage":{"input_tokens":77}}}';
@@ -115,6 +116,199 @@ test("observed usage omits Claude input for malformed, duplicate, incomplete or 
   assert.deepEqual(decodeOutput({ lane: "claude" }, partial).usage, {
     input_tokens: 2n,
   });
+});
+
+test("observed usage takes Claude cumulative counts and turns from command_lifecycle-wrapped streams", async (t) => {
+  const result = `${claude},"structured_output":${forged},"num_turns":3,"usage":{"input_tokens":2,"cache_creation_input_tokens":7,"cache_read_input_tokens":11,"output_tokens":4},"modelUsage":{"opaque":{"input_tokens":44}}}`;
+  const queued =
+    '{"type":"command_lifecycle","state":"queued","session_id":"sess-synthetic"}';
+  const started =
+    '{"type":"command_lifecycle","state":"started","session_id":"sess-synthetic"}';
+  const system =
+    '{"type":"system","subtype":"init","session_id":"sess-synthetic"}';
+  const assistant =
+    '{"type":"assistant","message":{"usage":{"input_tokens":88,"output_tokens":99}}}';
+  const midLifecycle =
+    '{"type":"command_lifecycle","state":"running","session_id":"sess-synthetic"}';
+  const completed =
+    '{"type":"command_lifecycle","state":"completed","session_id":"sess-synthetic"}';
+  const expectedUsage = {
+    input_tokens: 20n,
+    output_tokens: 4n,
+    tokens: 24n,
+    turns: 3n,
+  };
+
+  const wrappedStreams: readonly [string, string][] = [
+    [
+      "leading queued/started, mid lifecycle, trailing completed",
+      [
+        queued,
+        started,
+        system,
+        assistant,
+        midLifecycle,
+        result,
+        completed,
+      ].join("\n"),
+    ],
+    [
+      "leading queued/started, mid lifecycle, multiple trailing completed",
+      [
+        queued,
+        started,
+        system,
+        assistant,
+        midLifecycle,
+        result,
+        completed,
+        completed,
+      ].join("\n"),
+    ],
+    [
+      "unwrapped leading system with trailing completed",
+      [system, assistant, result, completed].join("\n"),
+    ],
+  ];
+
+  for (const [label, text] of wrappedStreams) {
+    const raw = Buffer.from(text);
+    for (const jsonSchema of [undefined, "{}"]) {
+      await t.test(
+        `${label} decodeOutput (${jsonSchema ? "structured" : "free"})`,
+        () => {
+          const output = decodeOutput({ lane: "claude", jsonSchema }, raw);
+          assert.deepEqual(output, {
+            final: Buffer.from(jsonSchema ? forged : "answer"),
+            warnings: [],
+            usage: expectedUsage,
+          });
+        },
+      );
+    }
+    await t.test(`${label} acceptedUsage (raw)`, () => {
+      assert.deepEqual(acceptedUsage("claude", raw), expectedUsage);
+    });
+    await t.test(`${label} acceptedUsage (parsed)`, () => {
+      assert.deepEqual(
+        acceptedUsage("claude", raw, parseJsonStream(raw)),
+        expectedUsage,
+      );
+    });
+  }
+});
+
+test("observed usage returns undefined without throwing for malformed or invalidly framed Claude streams", async (t) => {
+  const queued = '{"type":"command_lifecycle","state":"queued"}';
+  const started = '{"type":"command_lifecycle","state":"started"}';
+  const completed = '{"type":"command_lifecycle","state":"completed"}';
+  const system = '{"type":"system","subtype":"init"}';
+  const assistant =
+    '{"type":"assistant","message":{"usage":{"input_tokens":88,"output_tokens":99}}}';
+  const validResult = `${claude},"structured_output":${forged},"num_turns":3,"usage":{"input_tokens":2,"cache_creation_input_tokens":7,"cache_read_input_tokens":11,"output_tokens":4}}`;
+  const usageFields =
+    '"subtype":"success","is_error":false,"result":"answer","num_turns":3,"usage":{"input_tokens":2,"cache_creation_input_tokens":7,"cache_read_input_tokens":11,"output_tokens":4}';
+
+  const rejected: readonly [string, string][] = [
+    ["single result + broken JSON", `${validResult}\n{broken`],
+    ["single result + trailing completed", `${validResult}\n${completed}`],
+    ["single result + second result", `${validResult}\n${validResult}`],
+    ["lifecycle-only queued + started", `${queued}\n${started}`],
+    ["missing system: queued + result", `${queued}\n${validResult}`],
+    [
+      "missing system: queued + started + result + completed",
+      `${queued}\n${started}\n${validResult}\n${completed}`,
+    ],
+    [
+      "missing system: queued + duplicate type system + result + completed",
+      `${queued}\n{"type":"system","type":"system"}\n${validResult}\n${completed}`,
+    ],
+    [
+      "out-of-phase leading completed before system + result",
+      `${completed}\n${system}\n${validResult}`,
+    ],
+    [
+      "wrapped syntax error after result",
+      `${queued}\n${system}\n${validResult}\n{broken`,
+    ],
+    [
+      "wrapped syntax error after trailing completed",
+      `${queued}\n${system}\n${validResult}\n${completed}\n{broken`,
+    ],
+    [
+      "extra non-wrapper after wrapped result",
+      `${queued}\n${system}\n${validResult}\n{"type":"other"}`,
+    ],
+    [
+      "extra non-wrapper after unwrapped result",
+      `${system}\n${validResult}\n{"type":"other"}`,
+    ],
+    [
+      "second result in wrapped stream",
+      `${queued}\n${system}\n${validResult}\n${validResult}`,
+    ],
+    [
+      "second result before trailing completed",
+      `${queued}\n${system}\n${validResult}\n${validResult}\n${completed}`,
+    ],
+    [
+      "trailing cancelled state",
+      `${queued}\n${system}\n${validResult}\n{"type":"command_lifecycle","state":"cancelled"}`,
+    ],
+    [
+      "trailing queued state",
+      `${queued}\n${system}\n${validResult}\n${queued}`,
+    ],
+    [
+      "trailing started state",
+      `${queued}\n${system}\n${validResult}\n${started}`,
+    ],
+    [
+      "trailing missing state",
+      `${queued}\n${system}\n${validResult}\n{"type":"command_lifecycle"}`,
+    ],
+    [
+      "trailing non-string state",
+      `${queued}\n${system}\n${validResult}\n{"type":"command_lifecycle","state":1}`,
+    ],
+    [
+      "trailing duplicate state",
+      `${queued}\n${system}\n${validResult}\n{"type":"command_lifecycle","state":"completed","state":"completed"}`,
+    ],
+    [
+      "trailing duplicate type",
+      `${queued}\n${system}\n${validResult}\n{"type":"command_lifecycle","type":"command_lifecycle","state":"completed"}`,
+    ],
+    [
+      "missing result: system + assistant + completed",
+      `${queued}\n${system}\n${assistant}\n${completed}`,
+    ],
+    [
+      "missing result: duplicate other/result type",
+      `${queued}\n${system}\n{"type":"other","type":"result",${usageFields}}\n${completed}`,
+    ],
+    [
+      "missing result: duplicate result/result type",
+      `${queued}\n${system}\n{"type":"result","type":"result",${usageFields}}\n${completed}`,
+    ],
+    [
+      "missing result: case-folded TYPE",
+      `${queued}\n${system}\n{"type":"bad","TYPE":"result",${usageFields}}\n${completed}`,
+    ],
+  ];
+
+  for (const [label, text] of rejected) {
+    const raw = Buffer.from(text);
+    await t.test(`${label} (raw)`, () => {
+      assert.equal(acceptedUsage("claude", raw), undefined);
+    });
+    await t.test(`${label} (parsed)`, () => {
+      assert.equal(
+        acceptedUsage("claude", raw, parseJsonStream(raw)),
+        undefined,
+      );
+    });
+  }
 });
 
 test("observed usage reads only Antigravity's plain or wrapped result, including a total without a full split", () => {

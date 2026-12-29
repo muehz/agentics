@@ -1095,6 +1095,56 @@ test("negative: a Claude lane with a prepared schema reads the structured output
   assert.equal(f.published[0]?.card.topFix, "Add one line.");
 });
 
+for (const [label, wrapStream] of [
+  [
+    "unwrapped stream",
+    (resultDoc: string) => `{"type":"system","subtype":"init"}\n${resultDoc}\n`,
+  ],
+  [
+    "wrapped stream",
+    (resultDoc: string) =>
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        '{"type":"system","subtype":"init"}',
+        resultDoc,
+        '{"type":"command_lifecycle","state":"completed"}',
+      ].join("\n") + "\n",
+  ],
+] as const) {
+  test(`negative: Claude grader is JSON-only and rejects ${label}`, async (t) => {
+    const f = lane(t, "claude", { executable: "claude" });
+    const card = cardBody("claude");
+    const resultDoc = `{"type":"result","subtype":"success","is_error":false,"result":"Here is the scorecard you asked for.","structured_output":${card}}`;
+    const { transport, requests } = fake((_, index) =>
+      index === 0
+        ? { text: "subject response" }
+        : { raw: wrapStream(resultDoc) },
+    );
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      identityPrompt,
+      0n,
+      { transport },
+    );
+    assert.equal(requests.length, 2);
+    assert.ok(requests[1]?.jsonSchema);
+    assert.equal(kindOf(result.err), FailureKind.Transport);
+    assert.equal(
+      result.err?.message,
+      "grader: invalid claude output: expected one result document",
+    );
+    assert.equal(f.published.length, 0);
+    assert.equal(existsSync(join(f.dir, "claude.scorecard.json")), false);
+    assert.equal(
+      failureRecord(f).diagnostic,
+      "grader: invalid claude output: expected one result document",
+    );
+  });
+}
+
 for (const name of ["codex", "claude"])
   for (const [label, inventory] of [
     [

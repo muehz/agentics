@@ -147,3 +147,149 @@ test("negative: a Claude turn without task results has no list", () => {
   ]);
   assert.deepEqual(todoLists(transcript(raw, "claude"), 1), []);
 });
+
+test("Claude task lists skip leading, mid-stream, and trailing command_lifecycle wrappers", () => {
+  const raw = [
+    '{"type":"command_lifecycle","state":"queued"}',
+    '{"type":"command_lifecycle","state":"started"}',
+    '{"type":"system","subtype":"init"}',
+    JSON.stringify(
+      use("a", "TaskCreate", { subject: "Alpha", description: "x" }),
+    ),
+    JSON.stringify(done("a", "Task #1 created successfully: Alpha")),
+    '{"type":"command_lifecycle","state":"started"}',
+    JSON.stringify(
+      use("b", "TaskUpdate", { taskId: "1", status: "in_progress" }),
+    ),
+    JSON.stringify(done("b", "Updated task #1 status")),
+    JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "ok",
+    }),
+    '{"type":"command_lifecycle","state":"completed"}',
+  ].join("\n");
+  assert.deepEqual(todoLists(transcript(raw, "claude"), 1), [
+    {
+      event: 8,
+      id: "claude-tasks",
+      items: [{ text: "Alpha", completed: false, status: "in_progress" }],
+    },
+  ]);
+});
+
+test("negative: Claude stream with leading command_lifecycle requires an immediate system event", () => {
+  const taskCreateTail = claudeTurn([
+    use("a", "TaskCreate", { subject: "Alpha", description: "x" }),
+    done("a", "Task #1 created successfully: Alpha"),
+  ]);
+  const systemAndTaskTail = [
+    '{"type":"system","subtype":"init"}',
+    taskCreateTail,
+  ].join("\n");
+
+  const cases: Array<[string, string]> = [
+    [
+      "leading lifecycle directly before TaskCreate without system",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        taskCreateTail,
+      ].join("\n"),
+    ],
+    [
+      "leading lifecycle then non-system event before system and TaskCreate",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"other"}',
+        systemAndTaskTail,
+      ].join("\n"),
+    ],
+    [
+      "out-of-phase leading command_lifecycle state completed before system",
+      [
+        '{"type":"command_lifecycle","state":"completed"}',
+        systemAndTaskTail,
+      ].join("\n"),
+    ],
+    [
+      "malformed leading command_lifecycle missing state before system",
+      ['{"type":"command_lifecycle"}', systemAndTaskTail].join("\n"),
+    ],
+    [
+      "malformed leading command_lifecycle with conflicting duplicate state before system",
+      [
+        '{"type":"command_lifecycle","state":"completed","state":"queued"}',
+        systemAndTaskTail,
+      ].join("\n"),
+    ],
+    [
+      "malformed leading command_lifecycle with identical duplicate state before system",
+      [
+        '{"type":"command_lifecycle","state":"queued","state":"queued"}',
+        systemAndTaskTail,
+      ].join("\n"),
+    ],
+    [
+      "opening system with conflicting duplicate type key",
+      ['{"type":"other","type":"system"}', taskCreateTail].join("\n"),
+    ],
+    [
+      "opening system with identical duplicate type key",
+      ['{"type":"system","type":"system"}', taskCreateTail].join("\n"),
+    ],
+    [
+      "leading lifecycle before system with conflicting duplicate type key",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"other","type":"system"}',
+        taskCreateTail,
+      ].join("\n"),
+    ],
+  ];
+
+  for (const [label, raw] of cases) {
+    assert.deepEqual(todoLists(transcript(raw, "claude"), 1), [], label);
+  }
+});
+
+test("negative: leading command_lifecycle followed by EOF, non-object, malformed JSON, or result returns no list", () => {
+  const cases: Array<[string, string]> = [
+    [
+      "leading lifecycle followed by EOF",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+      ].join("\n"),
+    ],
+    [
+      "leading lifecycle followed by non-object",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        "42",
+      ].join("\n"),
+    ],
+    [
+      "leading lifecycle followed by malformed JSON",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        "{broken",
+      ].join("\n"),
+    ],
+    [
+      "leading lifecycle followed directly by result",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        '{"type":"result","subtype":"success","is_error":false,"result":"ok"}',
+      ].join("\n"),
+    ],
+  ];
+
+  for (const [label, raw] of cases) {
+    assert.deepEqual(todoLists(transcript(raw, "claude"), 1), [], label);
+  }
+});

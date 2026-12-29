@@ -440,3 +440,198 @@ test("single-parsed JsonValue stream matches direct parsing across lanes, compac
     detectAgyCompaction(agyCompacted),
   );
 });
+
+test("wrapped Claude stream-json transcripts decode free text and structured output across decodeOutput and decodeRetainedOutput", () => {
+  const structuredBytes = '{ "z":1e+02, "a" : [ true, null ], "n":-0.0 }';
+  const wrapped = Buffer.from(
+    [
+      '{"type":"command_lifecycle","state":"queued","session_id":"synthetic-session"}',
+      '{"type":"command_lifecycle","state":"started","session_id":"synthetic-session"}',
+      '{"type":"system","subtype":"init","session_id":"synthetic-session","tools":["TaskCreate"]}',
+      '{"type":"command_lifecycle","state":"mid_step","session_id":"synthetic-session"}',
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"draft"}]}}',
+      `{"type":"result","subtype":"success","is_error":false,"result":"wrapped answer","structured_output": \n ${structuredBytes}\t}`,
+      '{"type":"command_lifecycle","state":"completed","session_id":"synthetic-session"}',
+    ].join("\n"),
+  );
+  const parsed = parseJsonStream(wrapped);
+
+  for (const [label, result] of [
+    ["decodeOutput(omitted)", decodeOutput({ lane: "claude" }, wrapped)],
+    ["decodeOutput(parsed)", decodeOutput({ lane: "claude" }, wrapped, parsed)],
+    [
+      "decodeRetainedOutput(omitted)",
+      decodeRetainedOutput({ lane: "claude" }, wrapped),
+    ],
+    [
+      "decodeRetainedOutput(parsed)",
+      decodeRetainedOutput({ lane: "claude" }, wrapped, parsed),
+    ],
+  ] as const) {
+    assert.deepEqual(result.final, Buffer.from("wrapped answer"), label);
+    assert.deepEqual(result.warnings, [], label);
+  }
+
+  for (const [label, result] of [
+    [
+      "decodeOutput(schema, omitted)",
+      decodeOutput({ lane: "claude", jsonSchema: "{}" }, wrapped),
+    ],
+    [
+      "decodeOutput(schema, parsed)",
+      decodeOutput({ lane: "claude", jsonSchema: "{}" }, wrapped, parsed),
+    ],
+    [
+      "decodeRetainedOutput(schema, omitted)",
+      decodeRetainedOutput({ lane: "claude", jsonSchema: "{}" }, wrapped),
+    ],
+    [
+      "decodeRetainedOutput(schema, parsed)",
+      decodeRetainedOutput(
+        { lane: "claude", jsonSchema: "{}" },
+        wrapped,
+        parsed,
+      ),
+    ],
+  ] as const) {
+    assert.deepEqual(result.final, Buffer.from(structuredBytes), label);
+    assert.deepEqual(result.warnings, [], label);
+  }
+});
+
+test("negative: wrapped and invalid Claude command_lifecycle streams fail closed in decodeOutput and decodeRetainedOutput", () => {
+  const sys = '{"type":"system","subtype":"init"}';
+  const queued = '{"type":"command_lifecycle","state":"queued"}';
+  const started = '{"type":"command_lifecycle","state":"started"}';
+  const completed = '{"type":"command_lifecycle","state":"completed"}';
+  const okResult =
+    '{"type":"result","subtype":"success","is_error":false,"result":"ok","structured_output":{"ok":true}}';
+
+  const cases: readonly {
+    name: string;
+    raw: string;
+    message: string;
+  }[] = [
+    {
+      name: "single-doc result + completed lifecycle",
+      raw: `${okResult}\n${completed}`,
+      message: "expected one result document",
+    },
+    {
+      name: "single-doc result + broken tail",
+      raw: `${okResult}\n{broken`,
+      message: "expected one result document",
+    },
+    {
+      name: "lifecycle-only",
+      raw: `${queued}\n${started}`,
+      message: "missing successful result",
+    },
+    {
+      name: "missing-result with completed lifecycle",
+      raw: `${sys}\n{"type":"assistant","message":{"content":[{"type":"text","text":"draft"}]}}\n${completed}`,
+      message: "missing successful result",
+    },
+    {
+      name: "missing-result duplicate type key",
+      raw: `${sys}\n{"type":"other","type":"result","subtype":"success","is_error":false,"result":"ok","structured_output":{"ok":true}}`,
+      message: "missing successful result",
+    },
+    {
+      name: "missing-result case-folded type key",
+      raw: `${sys}\n{"type":"bad","TYPE":"result","subtype":"success","is_error":false,"result":"ok","structured_output":{"ok":true}}`,
+      message: "missing successful result",
+    },
+    {
+      name: "missing-system queued + result",
+      raw: `${queued}\n${okResult}`,
+      message: "invalid event sequence",
+    },
+    {
+      name: "missing-system queued + duplicate system key",
+      raw: `${queued}\n{"type":"other","type":"system"}`,
+      message: "invalid event sequence",
+    },
+    {
+      name: "invalid-sequence second result",
+      raw: `${queued}\n${sys}\n${okResult}\n${okResult}`,
+      message: "invalid event sequence",
+    },
+    {
+      name: "invalid-sequence trailing cancelled",
+      raw: `${queued}\n${sys}\n${okResult}\n{"type":"command_lifecycle","state":"cancelled"}`,
+      message: "invalid event sequence",
+    },
+    {
+      name: "out-of-phase leading completed",
+      raw: `${completed}\n${sys}\n${okResult}`,
+      message: "expected one result document",
+    },
+    {
+      name: "standalone duplicate type=system + result",
+      raw: `{"type":"other","type":"system"}\n${okResult}`,
+      message: "expected one result document",
+    },
+    {
+      name: "mid-stream malformed JSON",
+      raw: `${queued}\n${sys}\n{broken`,
+      message:
+        "invalid character 'b' looking for beginning of object key string",
+    },
+    {
+      name: "trailing malformed literal after wrapped stream",
+      raw: `${queued}\n${sys}\n${okResult}\n${completed}\nnulx`,
+      message: "invalid character 'x' in literal null (expecting 'l')",
+    },
+  ];
+
+  for (const item of cases) {
+    const raw = Buffer.from(item.raw);
+    const parsed = parseJsonStream(raw);
+    for (const jsonSchema of [undefined, "{}"]) {
+      const req = jsonSchema
+        ? { lane: "claude", jsonSchema }
+        : { lane: "claude" };
+      assert.throws(
+        () => decodeOutput(req, raw),
+        (error) => {
+          assert.ok(error instanceof ProviderTransportError, item.name);
+          assert.equal(error.message, item.message, item.name);
+          return true;
+        },
+      );
+      assert.throws(
+        () => decodeOutput(req, raw, parsed),
+        (error) => {
+          assert.ok(error instanceof ProviderTransportError, item.name);
+          assert.equal(error.message, item.message, item.name);
+          return true;
+        },
+      );
+      assert.throws(
+        () => decodeRetainedOutput(req, raw),
+        (error) => {
+          assert.ok(error instanceof ProviderTransportError, item.name);
+          assert.equal(
+            error.message,
+            `invalid claude output: ${item.message}`,
+            item.name,
+          );
+          return true;
+        },
+      );
+      assert.throws(
+        () => decodeRetainedOutput(req, raw, parsed),
+        (error) => {
+          assert.ok(error instanceof ProviderTransportError, item.name);
+          assert.equal(
+            error.message,
+            `invalid claude output: ${item.message}`,
+            item.name,
+          );
+          return true;
+        },
+      );
+    }
+  }
+});

@@ -21,29 +21,37 @@ import {
 } from "../evidence/artifacts.ts";
 import type { Artifact } from "../evidence/bindings.ts";
 import { digest } from "../evidence/validate.ts";
+import type { ProgressEvent } from "../progress/events.ts";
 import { maxRawOutputBytes } from "../provider/redaction.ts";
+import { parseJsonStream } from "../provider/response.ts";
 import { stagePacket } from "../provider/stage.ts";
 import {
   ProviderTransportError,
   type ProviderRequest,
 } from "../provider/types.ts";
 import { footer } from "../reader/paging.ts";
-import { prepareGradingEvidence } from "./grading-evidence.ts";
+import {
+  bindTurn,
+  observeTurn,
+  prepareGradingEvidence,
+} from "./grading-evidence.ts";
 import { prepareGradingInput } from "./grading-input.ts";
 import { captureDeliveryOrigin, type TurnDelivery } from "../runs/receipts.ts";
 import { FailureKind } from "../runs/failure.ts";
-import { within } from "./run.ts";
+import { launch, within, type LaneProgress } from "./run.ts";
 import { readFileSync, writeFileSync, writeSync } from "node:fs";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import {
   cardBody,
   completeLog,
+  identityPrompt,
   kindOf,
   lane as fixture,
   largeBank,
   largePrompt,
   live,
   managed,
+  passedClaim,
   plainPrompt,
   readerPrompt,
   realPublisher,
@@ -513,6 +521,250 @@ test("two identical Claude replay acknowledgements stop the lane before grading"
   assert.equal(kindOf(result.err), FailureKind.Transport);
   assert.equal(transport.requests.filter((req) => !req.conversation).length, 0);
   await assert.rejects(readFile(f.selection.scorecard!), { code: "ENOENT" });
+});
+
+type WrappedMode =
+  | "after-system"
+  | "before-system"
+  | "duplicate"
+  | "mismatch"
+  | "leading-completed"
+  | "leading-session-mismatch"
+  | "trailing-session-mismatch";
+
+const wrappedAnswer = "Wrapped subject answer.";
+const wrappedUsage = {
+  input_tokens: 20,
+  output_tokens: 7,
+  tokens: 27,
+  turns: 1,
+};
+
+function wrappedStream(
+  event: Record<string, unknown>,
+  mode: WrappedMode,
+): string {
+  const sid = "synthetic-session";
+  const other = "synthetic-other-session";
+  const lc = (state: string, session_id = sid) => ({
+    type: "command_lifecycle",
+    state,
+    session_id,
+  });
+  const replay = { ...event, isReplay: true, session_id: sid };
+  const leading =
+    mode === "leading-completed"
+      ? [lc("completed")]
+      : [
+          lc("queued", mode === "leading-session-mismatch" ? other : sid),
+          lc("started"),
+        ];
+  const replays =
+    mode === "duplicate"
+      ? [replay, replay]
+      : mode === "mismatch"
+        ? [{ ...replay, message: { role: "user", content: "Tampered." } }]
+        : [replay];
+  const init = { type: "system", subtype: "init", session_id: sid };
+  const body = [
+    {
+      type: "assistant",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: wrappedAnswer }],
+      },
+      session_id: sid,
+    },
+    {
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: wrappedAnswer,
+      session_id: sid,
+      num_turns: 1,
+      usage: {
+        input_tokens: 12,
+        cache_creation_input_tokens: 3,
+        cache_read_input_tokens: 5,
+        output_tokens: 7,
+      },
+      modelUsage: { "receiver-runtime": { outputTokens: 7 } },
+    },
+    lc("completed", mode === "trailing-session-mismatch" ? other : sid),
+  ];
+  const events =
+    mode === "before-system" || mode === "leading-completed"
+      ? [...leading, ...replays, init, ...body]
+      : [...leading, init, ...replays, ...body];
+  return events.map((item) => JSON.stringify(item)).join("\n") + "\n";
+}
+
+function wrappedTransport(mode: WrappedMode) {
+  let sent = "";
+  let receipt: unknown;
+  let extracted = "";
+  const transport = managed((req, spec) => {
+    if (req.conversation) {
+      sent = readFileSync(req.promptFile, "utf8");
+      const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+      writeSync(req.stdout.fd, wrappedStream(event, mode));
+      return;
+    }
+    const staged = (rel: string) => readFileSync(join(spec.cwd, rel), "utf8");
+    receipt = JSON.parse(staged("_eval/subject-turns.json")).cases[0].turns[0]
+      .receipt;
+    extracted = staged("_eval/subject-response.txt");
+    const out = encodeVendorOutput(req.lane, passedClaim(req.lane), spec.args);
+    writeSync(req.stdout.fd, out);
+  });
+  return { transport, observed: () => ({ sent, receipt, extracted }) };
+}
+
+async function assertWrappedSuccess(
+  result: { err: Error | null } | undefined,
+  scorecardPath: string,
+  observed: { sent: string; receipt: unknown; extracted: string },
+  end?: ProgressEvent,
+) {
+  assert.equal(result?.err, null, result?.err?.message);
+  assert.deepEqual(observed.receipt, {
+    status: "confirmed",
+    digest: digest(Buffer.from(observed.sent)),
+  });
+  assert.equal(observed.extracted, wrappedAnswer);
+  const card = JSON.parse(await readFile(scorecardPath, "utf8"));
+  assert.deepEqual(card.observed_usage?.subject, wrappedUsage);
+  if (end !== undefined) {
+    assert.ok(end.event === "lane.end");
+    assert.equal(end.outcome, "ok");
+    assert.equal(end.resolvedModel, "receiver-runtime");
+  }
+  assert.equal(card.grading.subject.resolved_model, "receiver-runtime");
+}
+
+test("observeTurn strips only pre-system replay after valid leading wrappers", async (t) => {
+  for (const [mode, stripped] of [
+    ["after-system", -1],
+    ["before-system", 2],
+    ["leading-completed", -1],
+  ] as const) {
+    await t.test(mode, () => {
+      const text = "Do the task.";
+      const attempt = { run: "run-syn", attempt: "attempt-syn", lane };
+      const binding = bindTurn(attempt, "s0", 1, text, true);
+      const user = {
+        type: "user",
+        message: { role: "user", content: text },
+        parent_tool_use_id: null,
+        uuid: binding.messageId,
+      };
+      const raw = Buffer.from(wrappedStream(user, mode));
+      const stream = parseJsonStream(raw);
+      const { delivery, answer } = observeTurn(binding, stream, raw);
+      assert.deepEqual(delivery.receipt, {
+        status: "confirmed",
+        digest: binding.servedDigest,
+      });
+      assert.deepEqual(
+        answer.values,
+        stream.values.filter((_, i) => i !== stripped),
+      );
+    });
+  }
+});
+
+test("command_lifecycle-wrapped Claude replay streams preserve delivery, answer, usage, resolved_model, and lane.end", async (t) => {
+  const inventory = new Map([["CHECK-1", "First requirement"]]);
+
+  for (const mode of ["after-system", "before-system"] as const) {
+    await t.test(`runFixture (${mode})`, async (sub) => {
+      const f = fixture(sub, lane, {
+        inventory,
+        publishGradedCard: realPublisher,
+      });
+      const { transport, observed } = wrappedTransport(mode);
+      const res = await runFixture(
+        live(),
+        f.selection,
+        f.dir,
+        plainPrompt,
+        0n,
+        transport.deps,
+      );
+      await assertWrappedSuccess(res, f.selection.scorecard!, observed());
+    });
+  }
+
+  await t.test("launch progress lane.end (after-system)", async (sub) => {
+    const f = fixture(sub, lane, {
+      inventory,
+      publishGradedCard: realPublisher,
+    });
+    const { transport, observed } = wrappedTransport("after-system");
+    const cfg = "Configuration: with_skill. Report this exact configuration.\n";
+    const packet = sourcePacket(
+      f.dir,
+      Buffer.concat([identityPrompt, Buffer.from(cfg)]),
+      "## happy\nDo the task.\n\nAssertions:\n- **CHECK-1:** First requirement\n",
+    );
+    const events: ProgressEvent[] = [];
+    const lanes: LaneProgress = {
+      scenario: "happy",
+      emit: (event) => events.push(event),
+    };
+    const [res] = await launch(
+      live(),
+      [f.selection],
+      packet,
+      plainPrompt,
+      0n,
+      transport.deps,
+      lanes,
+    );
+    const end = events.find((e) => e.event === "lane.end" && e.lane === lane);
+    assert.ok(end, "expected lane.end progress event");
+    await assertWrappedSuccess(res, f.selection.scorecard!, observed(), end);
+  });
+});
+
+test("negative: wrapped Claude stream rejects invalid replay, framing, and lifecycle session_id", async (t) => {
+  const cases = [
+    ["duplicate", /subject evidence: turn delivery identity mismatch/],
+    ["mismatch", /subject evidence: turn delivery text mismatch/],
+    [
+      "leading-completed",
+      /subject evidence: invalid claude output: expected one result document/,
+    ],
+    [
+      "leading-session-mismatch",
+      /subject evidence: "claude" session id mismatch/,
+    ],
+    [
+      "trailing-session-mismatch",
+      /subject evidence: "claude" session id mismatch/,
+    ],
+  ] as const;
+
+  for (const [mode, expected] of cases) {
+    await t.test(mode, async (sub) => {
+      const f = fixture(sub, lane, { publishGradedCard: realPublisher });
+      const { transport } = wrappedTransport(mode);
+      const res = await runFixture(
+        live(),
+        f.selection,
+        f.dir,
+        plainPrompt,
+        0n,
+        transport.deps,
+      );
+      assert.match(res.err?.message ?? "", expected);
+      assert.equal(kindOf(res.err), FailureKind.Transport);
+      assert.equal(transport.requests.filter((r) => !r.conversation).length, 0);
+      await assert.rejects(readFile(f.selection.scorecard!), {
+        code: "ENOENT",
+      });
+    });
+  }
 });
 
 const lane = "claude";
