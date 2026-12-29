@@ -5,6 +5,8 @@ import {
   type SpawnSyncOptionsWithStringEncoding,
   type SpawnSyncReturns,
 } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { captureCorpus, collectCrashers } from "./ci-crashers.ts";
 
 /** A Go fuzz function and its slash-separated directory relative to hooks/go. */
 export interface FuzzTarget {
@@ -18,6 +20,7 @@ export interface FuzzShare extends FuzzTarget {
 }
 
 const modulePath = "github.com/muehz/agentics/hooks/go";
+const secretMarker = "AGX_SYNTH_SECRET_MARKER_7F3A9C";
 // This floor detects deleted or moved targets. Newly listed targets also participate.
 const required = [
   "cmd/hook/FuzzGroupedPreTool",
@@ -46,6 +49,9 @@ function ordered(targets: readonly FuzzTarget[]): FuzzTarget[] {
   const seen = new Set<string>();
   for (const target of targets) {
     if (
+      typeof target.packagePath !== "string" ||
+      typeof target.name !== "string" ||
+      fuzzKey(target).includes(secretMarker) ||
       !/^(?:\.|[\w-][\w.-]*(?:\/[\w-][\w.-]*)*)$/.test(target.packagePath) ||
       !/^Fuzz(?!\p{Ll})[\p{L}\p{Nd}_]*$/u.test(target.name)
     )
@@ -99,15 +105,22 @@ export function parseFuzzListing(stdout: string): FuzzTarget[] {
     )
       throw new Error("Incomplete Go fuzz listing");
   }
-  const keys = new Set(inventory.map(fuzzKey));
-  for (const key of required)
-    if (!keys.has(key)) throw new Error("Missing required fuzz target: " + key);
+  checkRequiredTargets(inventory);
   return inventory;
 }
 
+function checkRequiredTargets(inventory: readonly FuzzTarget[]) {
+  const keys = new Set(inventory.map(fuzzKey));
+  for (const key of required)
+    if (!keys.has(key)) throw new Error("Missing required fuzz target: " + key);
+}
+
 /** List all hooks packages without running seed tests or starting active search. */
-export function discoverFuzzTargets(repoRoot: string): FuzzTarget[] {
-  const result = spawnSync(
+export function discoverFuzzTargets(
+  repoRoot: string,
+  launch: Launch = spawnSync,
+): FuzzTarget[] {
+  const result = launch(
     "go",
     ["test", "-C", "hooks/go", "-json", "-count=1", "-list", "^Fuzz", "./..."],
     {
@@ -191,7 +204,6 @@ export interface FuzzResult extends FuzzOutcome {
   readonly replay: string;
 }
 
-const secretMarker = "AGX_SYNTH_SECRET_MARKER_7F3A9C";
 const progressLine =
   /^fuzz: elapsed: (?:\d+h)?(?:\d+m)?\d+s, execs: [1-9]\d* \(\d+\/sec\)(?:, new interesting: \d+ \(total: \d+\))?\r?\n?$/;
 const crashLine =
@@ -371,3 +383,72 @@ export function verifyFuzzResults(
       throw new Error("Unsuccessful fuzz target: " + fuzzKey(result));
   }
 }
+
+/** Recheck the scheduled step's separate Go listing and search outcomes before issuing a weekly receipt. */
+export function weeklyFuzzPassed(inventory: string, results: string): boolean {
+  try {
+    const discovered = JSON.parse(inventory);
+    const completed = JSON.parse(results);
+    if (!Array.isArray(discovered) || !Array.isArray(completed)) return false;
+    // A results stream also contains package and name. It must never serve
+    // as both sides of the comparison if workflow outputs are miswired.
+    if (discovered.some((target) => Object.keys(target).length !== 2))
+      return false;
+    checkRequiredTargets(discovered);
+    verifyFuzzResults(discovered, completed, fuzzBudgetMs("schedule"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Run the selected leg and expose only checked metadata and fresh staging paths to later steps. */
+export function main(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv,
+  launch: Launch = spawnSync,
+  write: (line: string) => void = console.log,
+): number {
+  const {
+    GITHUB_EVENT_NAME: event,
+    GITHUB_OUTPUT: output,
+    RUNNER_TEMP: temp,
+  } = env;
+  if (!event || !output || !temp) {
+    write("ci-fuzz: missing workflow context");
+    return 1;
+  }
+  let status = 1;
+  try {
+    const discovered = discoverFuzzTargets(repoRoot, launch);
+    // Save the listing before scheduling. A missing search cannot shrink
+    // the receipt's independent expectation, even for a newly added target.
+    appendFileSync(output, "inventory=" + JSON.stringify(discovered) + "\n");
+    const before = captureCorpus(repoRoot);
+    const report = runFuzzTargets(
+      repoRoot,
+      discovered,
+      fuzzBudgetMs(event),
+      launch,
+    );
+    status = report.ok
+      ? 0
+      : (report.results.find((result) => result.exitCode)?.exitCode ?? 1);
+    write(JSON.stringify(report));
+    appendFileSync(output, "results=" + JSON.stringify(report.results) + "\n");
+    const collection = collectCrashers(before, report.results, temp);
+    if (!collection.ok) {
+      write("ci-fuzz: " + collection.reason);
+      return status || 1;
+    }
+    if (collection.directory !== null) {
+      appendFileSync(output, "crashers=" + collection.directory + "\n");
+    }
+    return status;
+  } catch {
+    write("ci-fuzz: discovery, corpus snapshot or output failed");
+    return status || 1;
+  }
+}
+
+if (import.meta.main) process.exitCode = main(process.cwd(), process.env);

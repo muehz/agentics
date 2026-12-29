@@ -139,6 +139,10 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-fuzz.ts",
+    sites: [{ file: VALIDATE, job: "go-suite", step: "Fuzz all Go targets" }],
+  },
+  {
     module: "scripts/ci-platforms.ts",
     sites: [
       { file: VALIDATE, job: "go-suite", step: "Write platform receipt" },
@@ -803,6 +807,8 @@ test("every cold-start module's import closure is built-ins and relative files",
     "plugin-manifests.ts",
     "repository-areas.ts",
     "scripts/ci-areas.ts",
+    "scripts/ci-crashers.ts",
+    "scripts/ci-fuzz.ts",
     "scripts/ci-platforms.ts",
     "scripts/ci-summary.ts",
   ]);
