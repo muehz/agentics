@@ -51,6 +51,7 @@ interface Scenario {
   requiredTurn?: number;
   unconfirmed?: boolean;
   independent?: boolean;
+  firstTurn?: string;
   secondTurn?: string;
 }
 
@@ -76,7 +77,8 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
   const bank = `## happy\nAssertions:\n- **${id}:** ${text}\n`;
   const supplied = `%% file ${file}\n~~~md\n${key}\n~~~\n`;
   const first =
-    requiredTurn || scenario.control ? request : request + " " + key;
+    scenario.firstTurn ??
+    (requiredTurn || scenario.control ? request : request + " " + key);
   const declared = [
     "%% scenario happy",
     "%% case",
@@ -172,7 +174,7 @@ async function graded(t: TestContext, scenario: Scenario = {}) {
     messages[0]!.endsWith(first) ||
       (fixtureTurn === 1 && messages[0]!.includes(first)),
   );
-  assert.ok(!messages[1]!.includes(key));
+  if (!secondTurn.includes(key)) assert.ok(!messages[1]!.includes(key));
   assert.deepEqual(available, [fixtureTurn === 1, !!fixtureTurn]);
 
   const cardBytes = readFileSync(f.selection.scorecard!);
@@ -368,6 +370,30 @@ for (const [name, feedback, status, reason] of [
 
 test("a without-skill pass alone is still a pass", async (t) => {
   await check(await graded(t, { control: true, feedback: [] }), "pass");
+});
+
+test("corroborating genuine disclosures across turns invalidate a raw pass instead of conflicting", async (t) => {
+  const bankItem = `- **${id}:** Expected answer: ${key}`;
+  const retained = await graded(t, {
+    control: true,
+    firstTurn: bankItem,
+    secondTurn: bankItem,
+    feedback: [
+      claim({ turn: 1, quote: bankItem }),
+      claim({ turn: 2, quote: bankItem }),
+    ],
+  });
+  await check(retained, "invalid", "verified", /disclos|answer|key/i);
+});
+
+test("negative: a valid turn-1 disclosure and invalid turn-2 disclosure still conflict", async (t) => {
+  const retained = await graded(t, {
+    control: true,
+    firstTurn: request + " " + key,
+    secondTurn: "Confirm the destination.",
+    feedback: [claim({ turn: 1, quote: key }), claim({ turn: 2, quote: key })],
+  });
+  await check(retained, "pass", "uncheckable", /conflict/i);
 });
 
 test("a shared assertion cannot identify one of two independent conversations", async (t) => {

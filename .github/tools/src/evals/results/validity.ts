@@ -401,24 +401,47 @@ export function assessValidity(
     ]);
     return { claim, proof, subject };
   });
+  const evaluated = claims.map((bound) =>
+    typeof bound === "string"
+      ? bound
+      : {
+          ...bound,
+          result: evaluate(
+            bound.claim,
+            bound.proof,
+            requirements.get(bound.claim.id),
+          ),
+        },
+  );
   const first = new Map<string, Claim>();
-  const conflicts = new Set<string>();
-  for (const bound of claims) {
+  const differing = new Set<string>();
+  const allVerifiedDisclosures = new Map<string, boolean>();
+  for (const bound of evaluated) {
     if (typeof bound === "string") continue;
-    const { claim, subject } = bound;
+    const { claim, subject, result } = bound;
     const prior = first.get(subject);
     if (prior && (prior.turn !== claim.turn || prior.value !== claim.value))
-      conflicts.add(subject);
+      differing.add(subject);
     first.set(subject, claim);
+    allVerifiedDisclosures.set(
+      subject,
+      (allVerifiedDisclosures.get(subject) ?? true) &&
+        claim.kind === "disclosure" &&
+        result.status === "verified",
+    );
   }
+  // Multiple valid disclosure occurrences corroborate each other rather than
+  // conflicting; keep competing accounts conflicting when any claim fails.
+  const conflicts = new Set(
+    [...differing].filter((subject) => !allVerifiedDisclosures.get(subject)),
+  );
 
-  const feedback = claims.map((bound, i) => {
+  const feedback = evaluated.map((bound, i) => {
     const resolve = (): Finding => {
       if (typeof bound === "string") return uncheckable(bound);
-      const { claim, proof, subject } = bound;
+      const { claim, subject, result } = bound;
       if (conflicts.has(subject))
         return uncheckable("Conflicting claims for this assertion");
-      const result = evaluate(claim, proof, requirements.get(claim.id));
       if (result.status === "verified" && !invalid.has(claim.id))
         invalid.set(claim.id, result.reason);
       return result;
