@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import type { CriterionEvidence } from "./criterion-evidence.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "./kind.ts";
 import {
   Criteria,
   Recommendations,
   criteriaForAsset,
   fitObservedUsage,
+  indentedScorecard,
   marshalNormalizedScorecard,
   type Scorecard,
 } from "./scorecard.ts";
@@ -129,6 +131,45 @@ test("a card with no optional field matches the Go bytes", () => {
     marshalNormalizedScorecard(base()),
     golden("scorecard-minimal.json"),
   );
+});
+
+test("private rubric records and gaps survive retention without entering report cards", () => {
+  const card = withGrading(providerCard(validCard));
+  const rubricCheck = {
+    version: 1 as const,
+    unit: "scenario",
+    reads: "unobserved" as const,
+    records: Object.fromEntries(
+      Criteria.slice(1).map((criterion) => [
+        criterion,
+        {
+          basis: "rubric",
+          reason: `private reason for ${criterion}`,
+          observation: {
+            case: "s1",
+            turn: 1,
+            source: "_eval/response.txt",
+            quote: "private observation",
+          },
+          rules: [
+            {
+              kind: "rubric",
+              source: "_eval/rubric.md",
+              quote: "private rule",
+            },
+          ],
+        } satisfies CriterionEvidence,
+      ]),
+    ),
+    gaps: [{ criterion: "routing_accuracy", code: "missing_criterion" }],
+  };
+  const checked = { ...card, rubricCheck };
+  const data = marshalNormalizedScorecard(checked);
+  assert.equal(JSON.parse(data.toString()).rubric_check?.version, 1);
+  const parsed = storedCard(data);
+  assert.deepEqual(parsed, checked);
+  assert.deepEqual(marshalNormalizedScorecard(parsed), data);
+  assert.equal(indentedScorecard(parsed), indentedScorecard(card));
 });
 
 test("observed usage round-trips in role and metric order only on retained cards", () => {
