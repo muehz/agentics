@@ -95,7 +95,8 @@ function Test-ReleaseChecksums($path) {
     if ([IO.FileInfo]::new($path).Length -gt 16384) { return $false }
     # Only the installed manifest selects assets. Release names have no bin/ prefix.
     $published = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-    foreach ($line in [IO.File]::ReadLines($path)) {
+    # Close the temporary file before an early return can leave it locked during cleanup.
+    foreach ($line in [IO.File]::ReadAllLines($path)) {
         if ($line -cnotmatch '\A([a-fA-F0-9]{64})  ([A-Za-z0-9._+-]+)\z') { return $false }
         if ($published.ContainsKey($Matches[2])) { return $false }
         $published.Add($Matches[2], $Matches[1])
