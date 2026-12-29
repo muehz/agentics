@@ -20,6 +20,7 @@ func parseWithWork(command string, opts ScriptOptions) (Result, parserWork) {
 	return result, p.work
 }
 
+// TestParserWorkSearches checks that rescans count submitted bytes and actual visits separately.
 func TestParserWorkSearches(t *testing.T) {
 	t.Run("assignment token", func(t *testing.T) {
 		const command = "echo ok"
@@ -159,6 +160,7 @@ func measureParserWork(reference parserWork, parse func() (Result, parserWork)) 
 	return got, allocs, nil
 }
 
+// TestParserWorkEarlierExcess checks that later samples cannot hide an earlier extra search.
 func TestParserWorkEarlierExcess(t *testing.T) {
 	const command = "echo ok"
 	want, reference := parseWithWork(command, ScriptOptions{})
@@ -181,6 +183,7 @@ func TestParserWorkEarlierExcess(t *testing.T) {
 	}
 }
 
+// TestParserWorkFixtures checks for stable work counts without changing results or adding allocations.
 func TestParserWorkFixtures(t *testing.T) {
 	for _, f := range budgetFixtures() {
 		t.Run(fmt.Sprintf("%s/%d", f.family, f.nominal), func(t *testing.T) {
@@ -217,6 +220,11 @@ func TestParserWorkFixtures(t *testing.T) {
 				t.Fatalf("missing child parse: %+v", work)
 			}
 			switch f.family {
+			case "benign":
+				// Each repeated block contains one quoted heredoc.
+				if want := 2 * int64(f.blocks); work.bodies.calls != want {
+					t.Fatalf("heredoc body passes: got %d, want %d", work.bodies.calls, want)
+				}
 			case "heredoc":
 				// Both extent discovery and parameter inspection walk the
 				// body including its terminator. Only the opener reaches splitting.
@@ -228,11 +236,14 @@ func TestParserWorkFixtures(t *testing.T) {
 				if work.nested != 2 || work.tokens != 7 || work.rescans.visits < int64(f.nominal) {
 					t.Fatalf("missing substitution work: %+v", work)
 				}
+			default:
+				t.Fatalf("unknown fixture family %q", f.family)
 			}
 		})
 	}
 }
 
+// TestParserWorkConcurrent checks that concurrent parses keep results and counters independent.
 func TestParserWorkConcurrent(t *testing.T) {
 	for _, f := range budgetFixtures() {
 		opts := parserFixtureOptions(f)
@@ -247,6 +258,7 @@ func TestParserWorkConcurrent(t *testing.T) {
 	}
 }
 
+// TestParserWorkNestedTokens checks that nested commands and repeated lexing charge tokens and bytes.
 func TestParserWorkNestedTokens(t *testing.T) {
 	const inner = "echo a b"
 	const command = "bash -c '" + inner + "'"
@@ -263,6 +275,7 @@ func TestParserWorkNestedTokens(t *testing.T) {
 	}
 }
 
+// TestParserWorkAbandonedFork checks that a timed-out child cannot change its parent's counters.
 func TestParserWorkAbandonedFork(t *testing.T) {
 	waitForNoLeakedForks(t)
 	p := newParser(context.Background(), POSIX, ScriptOptions{})
@@ -291,6 +304,7 @@ func TestParserWorkAbandonedFork(t *testing.T) {
 	}
 }
 
+// TestParserWorkPrescanBoundary checks full prescan accounting at and just above the line limit.
 func TestParserWorkPrescanBoundary(t *testing.T) {
 	for _, extra := range []int{0, 1} {
 		body := strings.Repeat("\n", maxScriptLines+extra)
@@ -311,6 +325,7 @@ func TestParserWorkPrescanBoundary(t *testing.T) {
 	}
 }
 
+// TestParserWorkExtraPrescan checks that an allocation-free second pass doubles recorded visits.
 func TestParserWorkExtraPrescan(t *testing.T) {
 	for _, f := range budgetFixtures() {
 		if f.family != "heredoc" || f.nominal != 64<<10 {

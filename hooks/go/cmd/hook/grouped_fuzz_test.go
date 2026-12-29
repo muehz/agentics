@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -15,6 +16,13 @@ const (
 	groupedMalformed = "agx: malformed or mismatched event payload"
 )
 
+var (
+	errGroupedStdoutMarker  = errors.New("marker in stdout")
+	errGroupedStderrMarker  = errors.New("marker in stderr")
+	errMissingGroupedDenial = errors.New("missing grouped denial")
+	errUnknownSurface       = errors.New("unknown surface")
+)
+
 type groupedReply struct {
 	exit            int
 	out, diagnostic string
@@ -22,12 +30,12 @@ type groupedReply struct {
 
 // Check each stream before interpreting the reply. A leak must never
 // appear in a failure message, even if it also breaks the wire format.
-func (r groupedReply) mismatch(id surface.ID, denyReason, singleError string) string {
+func (r groupedReply) mismatch(id surface.ID, denyReason, singleError string) error {
 	if strings.Contains(r.out, groupedMarker) {
-		return "marker in stdout"
+		return errGroupedStdoutMarker
 	}
 	if strings.Contains(r.diagnostic, groupedMarker) {
-		return "marker in stderr"
+		return errGroupedStderrMarker
 	}
 	if singleError != "" {
 		want := groupedReply{}
@@ -41,52 +49,62 @@ func (r groupedReply) mismatch(id surface.ID, denyReason, singleError string) st
 			want.out = "{}\n"
 		case surface.Antigravity:
 			want.out = "{\"decision\":\"allow\"}\n"
+		default:
+			return errUnknownSurface
 		}
 		want.diagnostic = string(id) + ": malformed " + event + " payload: " + singleError + "\n"
 		if r != want {
-			return "single-check error changed"
+			return errors.New("single-check error changed")
 		}
-		return ""
+		return nil
 	}
 	verdict := hosttest.Read(id, r.exit, []byte(r.out), []byte(r.diagnostic))
 	if denyReason == "" {
 		if !verdict.Silent() {
-			return "expected silent pass"
+			return errors.New("expected silent pass")
 		}
-		return ""
+		return nil
 	}
 	if verdict.Decision != hosttest.Deny {
-		return "missing grouped denial"
+		return errMissingGroupedDenial
 	}
 	if id == surface.ClaudeCode {
 		denyReason += "\n"
 	} else if r.diagnostic != "" {
-		return "unexpected grouped diagnostic"
+		return errors.New("unexpected grouped diagnostic")
 	}
 	if verdict.Reason != denyReason {
-		return "wrong grouped denial reason"
+		return errors.New("wrong grouped denial reason")
 	}
-	return ""
+	return nil
 }
 
+// TestGroupedPreToolControls checks that unknown surfaces, lost denials and marker leaks fail distinctly.
 func TestGroupedPreToolControls(t *testing.T) {
+	t.Run("unknown surface", func(t *testing.T) {
+		reply := groupedReply{diagnostic: "unknown: malformed PreToolUse payload: invalid field\n"}
+		if err := reply.mismatch("unknown", "", "invalid field"); !errors.Is(err, errUnknownSurface) {
+			t.Fatalf("got %v, want %v", err, errUnknownSurface)
+		}
+	})
 	for _, tc := range []struct {
 		name  string
 		reply groupedReply
-		want  string
+		want  error
 	}{
-		{"lost denial", groupedReply{out: "{}\n"}, "missing grouped denial"},
-		{"stdout disclosure", groupedReply{out: groupedMarker}, "marker in stdout"},
-		{"stderr disclosure", groupedReply{diagnostic: groupedMarker}, "marker in stderr"},
+		{"lost denial", groupedReply{out: "{}\n"}, errMissingGroupedDenial},
+		{"stdout disclosure", groupedReply{out: groupedMarker}, errGroupedStdoutMarker},
+		{"stderr disclosure", groupedReply{diagnostic: groupedMarker}, errGroupedStderrMarker},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.reply.mismatch(surface.Codex, groupedMalformed, ""); got != tc.want {
-				t.Fatalf("got %q, want %q", got, tc.want)
+			if err := tc.reply.mismatch(surface.Codex, groupedMalformed, ""); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
 	}
 }
 
+// FuzzGroupedPreTool checks that grouped decisions and single-check errors replay without leaking input markers.
 func FuzzGroupedPreTool(f *testing.F) {
 	hosttest.ScrubGuardEnv(f)
 	hosttest.IsolateHome(f)
@@ -120,8 +138,8 @@ func FuzzGroupedPreTool(f *testing.F) {
 				}
 				exit, out, diagnostic := invokeWithDependencies(t, deps, payload, args...)
 				got := groupedReply{exit, out, diagnostic}
-				if reason := got.mismatch(id, denyReason, singleError); reason != "" {
-					t.Fatalf("%s/%s/%s: %s", id, label, route, reason)
+				if err := got.mismatch(id, denyReason, singleError); err != nil {
+					t.Fatalf("%s/%s/%s: %v", id, label, route, err)
 				}
 				if attempt != 0 && got != first {
 					t.Fatalf("%s/%s/%s: reply changed on replay", id, label, route)

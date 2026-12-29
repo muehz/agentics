@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestScannerWorkParserResubmission checks that the parser counts a duplicate scan by its child.
 func TestScannerWorkParserResubmission(t *testing.T) {
 	const command = "bash /ws/s.sh"
 	const text = "echo ok\n"
@@ -52,6 +53,7 @@ func TestScannerWorkParserResubmission(t *testing.T) {
 	}
 }
 
+// TestScannerWorkParserFixtures checks that each script reaches the scanner once at full length.
 func TestScannerWorkParserFixtures(t *testing.T) {
 	const command = "bash /ws/s.sh"
 	for _, f := range budgetFixtures() {
@@ -80,6 +82,7 @@ func TestScannerWorkParserFixtures(t *testing.T) {
 	}
 }
 
+// TestScannerWorkStaysOnSubmittingFork checks that only the submitting child records its scan.
 func TestScannerWorkStaysOnSubmittingFork(t *testing.T) {
 	p := newParser(context.Background(), POSIX, ScriptOptions{})
 	p.observing = true
@@ -100,6 +103,7 @@ func TestScannerWorkStaysOnSubmittingFork(t *testing.T) {
 	}
 }
 
+// TestScannerWorkPasses checks separate counts for physical and joined lines while preserving hits.
 func TestScannerWorkPasses(t *testing.T) {
 	for _, tc := range []struct {
 		name, text string
@@ -144,6 +148,7 @@ func TestScannerWorkPasses(t *testing.T) {
 	}
 }
 
+// TestScannerWorkInnerSearches distinguishes submitted bytes from visits in overlapping searches.
 func TestScannerWorkInnerSearches(t *testing.T) {
 	var w scannerWork
 	var c hitCollector
@@ -162,6 +167,7 @@ func TestScannerWorkInnerSearches(t *testing.T) {
 	}
 }
 
+// TestScannerWorkStable checks repeatable counters and unchanged scan hits and allocations.
 func TestScannerWorkStable(t *testing.T) {
 	for _, f := range budgetFixtures() {
 		var hits []textHit
@@ -187,6 +193,7 @@ func TestScannerWorkStable(t *testing.T) {
 	}
 }
 
+// TestScannerWorkDetectsResubmission checks that a second allocation-free line scan adds work.
 func TestScannerWorkDetectsResubmission(t *testing.T) {
 	const line = "report(  )"
 	measure := func(repeat bool) (scannerWork, float64) {

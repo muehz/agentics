@@ -2,6 +2,7 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -19,6 +20,12 @@ const (
 	markedPolicy   = `{"version":1,"policy":{"` + settingsMarker + `":false}}`
 )
 
+var (
+	errAmbientDraftPolicy       = errors.New("ambient sentinel changed policy.draft_prs")
+	errSettingsNoteMarker       = errors.New("marker in settings note")
+	errSettingsDiagnosticMarker = errors.New("marker in invalid settings diagnostic")
+)
+
 // Even a mistaken fallback to the process home or working directory
 // must stay inside a synthetic fixture with its own repository boundary.
 func isolatedSettings(t *testing.T) (fixture, fixture) {
@@ -32,16 +39,17 @@ func isolatedSettings(t *testing.T) (fixture, fixture) {
 	return intended, ambient
 }
 
-func settingsDrift(before, after Result) string {
+func settingsDrift(before, after Result) error {
 	if before.Policy.Enabled(DraftPRs) != after.Policy.Enabled(DraftPRs) {
-		return "ambient sentinel changed policy.draft_prs"
+		return errAmbientDraftPolicy
 	}
 	if !reflect.DeepEqual(before, after) {
-		return "isolated settings changed"
+		return errors.New("isolated settings changed")
 	}
-	return ""
+	return nil
 }
 
+// TestSettingsResolutionIsolation checks that only the supplied home and repository affect policy.
 func TestSettingsResolutionIsolation(t *testing.T) {
 	f, ambient := isolatedSettings(t)
 	homePath := write(t, f.home, draftOff)
@@ -53,13 +61,13 @@ func TestSettingsResolutionIsolation(t *testing.T) {
 
 	write(t, ambient.home, draftOn)
 	current := ResolveIn(f.cwd, f.home)
-	if reason := settingsDrift(baseline, current); reason != "" {
-		t.Fatal(reason)
+	if err := settingsDrift(baseline, current); err != nil {
+		t.Fatal(err)
 	}
 	// A substituted home must fail on the decision, even before checking paths.
 	broken := ResolveIn(f.cwd, ambient.home)
-	if reason := settingsDrift(baseline, broken); reason != "ambient sentinel changed policy.draft_prs" {
-		t.Fatal("isolation check missed the conflicting ambient setting")
+	if err := settingsDrift(baseline, broken); !errors.Is(err, errAmbientDraftPolicy) {
+		t.Fatalf("substituted home: got %v, want %v", err, errAmbientDraftPolicy)
 	}
 
 	write(t, f.home, `{"version":1,"policy":{"draft_prs":true,"block_package_publish":false}}`)
@@ -77,6 +85,7 @@ func TestSettingsResolutionIsolation(t *testing.T) {
 	wantOnly(t, overridden, DraftPRs, BlockPackagePublish)
 }
 
+// TestSettingsEmptyHomeIsolation checks that an empty home disables ambient user settings.
 func TestSettingsEmptyHomeIsolation(t *testing.T) {
 	f, _ := isolatedSettings(t)
 	got := ResolveIn(f.cwd, "")
@@ -91,18 +100,19 @@ func TestSettingsEmptyHomeIsolation(t *testing.T) {
 	}
 }
 
-func settingsLeak(res Result, note string) string {
+func settingsLeak(res Result, note string) error {
 	if strings.Contains(note, settingsMarker) {
-		return "marker in settings note"
+		return errSettingsNoteMarker
 	}
 	for _, bad := range res.Invalid {
 		if strings.Contains(bad.Path, settingsMarker) || strings.Contains(bad.Class, settingsMarker) {
-			return "marker in invalid settings diagnostic"
+			return errSettingsDiagnosticMarker
 		}
 	}
-	return ""
+	return nil
 }
 
+// TestSettingsMarkerControlRedactsRawInput checks that invalid keys stay out of notes and diagnostics.
 func TestSettingsMarkerControlRedactsRawInput(t *testing.T) {
 	f, _ := isolatedSettings(t)
 	write(t, f.home, draftOff)
@@ -114,19 +124,20 @@ func TestSettingsMarkerControlRedactsRawInput(t *testing.T) {
 		}
 		wantOnly(t, got)
 		note := Note(got, Keys)
-		if reason := settingsLeak(got, note); reason != "" {
-			t.Fatal(reason)
+		if err := settingsLeak(got, note); err != nil {
+			t.Fatal(err)
 		}
-		if settingsLeak(got, note+settingsMarker) != "marker in settings note" {
-			t.Fatal("marker check missed a tainted note")
+		if err := settingsLeak(got, note+settingsMarker); !errors.Is(err, errSettingsNoteMarker) {
+			t.Fatalf("tainted note: got %v, want %v", err, errSettingsNoteMarker)
 		}
 		got.Invalid = []Invalid{{Path: path, Class: settingsMarker}}
-		if settingsLeak(got, note) != "marker in invalid settings diagnostic" {
-			t.Fatal("marker check missed a tainted diagnostic")
+		if err := settingsLeak(got, note); !errors.Is(err, errSettingsDiagnosticMarker) {
+			t.Fatalf("tainted diagnostic: got %v, want %v", err, errSettingsDiagnosticMarker)
 		}
 	}
 }
 
+// TestSettingsSizeBoundary checks that one byte above the inclusive file limit discards all overrides.
 func TestSettingsSizeBoundary(t *testing.T) {
 	f, _ := isolatedSettings(t)
 	write(t, f.home, publishOff)
@@ -146,6 +157,7 @@ func TestSettingsSizeBoundary(t *testing.T) {
 	wantOnly(t, rejected)
 }
 
+// FuzzSettings checks isolated replay, marker redaction and default policy on invalid input.
 func FuzzSettings(f *testing.F) {
 	valid := `{"version":1}`
 	f.Add("", "")
@@ -179,14 +191,14 @@ func FuzzSettings(f *testing.F) {
 
 		write(t, ambient.home, markedPolicy)
 		second := ResolveIn(fix.cwd, fix.home)
-		if reason := settingsDrift(first, second); reason != "" {
-			t.Fatal(reason)
+		if err := settingsDrift(first, second); err != nil {
+			t.Fatal(err)
 		}
 		if note != Note(second, Keys) {
 			t.Fatal("isolated settings note changed")
 		}
-		if reason := settingsLeak(first, note); reason != "" {
-			t.Fatal(reason)
+		if err := settingsLeak(first, note); err != nil {
+			t.Fatal(err)
 		}
 		if first.UserPath != userPath || first.RepoPath != repoPath {
 			t.Fatal("settings paths escaped the isolated fixture")

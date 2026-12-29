@@ -73,6 +73,7 @@ func (f budgetFixture) check(res Result, hits []textHit) error {
 	return nil
 }
 
+// TestBudgetFixtureRejectsEmptyParse checks that skipping all invocations invalidates a measurement.
 func TestBudgetFixtureRejectsEmptyParse(t *testing.T) {
 	f := budgetFixtures()[0]
 	if err := f.check(Result{}, nil); err == nil || err.Error() != "no invocations" {
@@ -95,6 +96,7 @@ func calibrationRevision(t *testing.T) string {
 	return revision
 }
 
+// TestBudgetCalibration checks fixture decisions before and after any allocation measurements.
 func TestBudgetCalibration(t *testing.T) {
 	raw, collect := os.LookupEnv("AGX_CALIBRATION_RUN")
 	_, requested := os.LookupEnv("AGX_CALIBRATION_REVISION")
@@ -207,6 +209,7 @@ func checkBudgetEvidence(dir, revision string) error {
 	return nil
 }
 
+// TestBudgetEvidence requires complete samples from five processes when calibration logs are supplied.
 func TestBudgetEvidence(t *testing.T) {
 	if dir, ok := os.LookupEnv("AGX_CALIBRATION_DIR"); ok {
 		if err := checkBudgetEvidence(dir, calibrationRevision(t)); err != nil {
@@ -216,6 +219,7 @@ func TestBudgetEvidence(t *testing.T) {
 	}
 }
 
+// TestBudgetEvidenceControls checks rejection of incomplete, duplicate and malformed calibration records.
 func TestBudgetEvidenceControls(t *testing.T) {
 	dir := t.TempDir()
 	revision := strings.Repeat("a", 40)

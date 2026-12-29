@@ -30,7 +30,7 @@ type budgetBaseline struct {
 
 type budgetCounts map[string]int64
 
-// A JSON null or negative value must not become a measured zero.
+// UnmarshalJSON rejects null and negative counts so they cannot become measured zeros.
 func (c *budgetCounts) UnmarshalJSON(data []byte) error {
 	var fields map[string]*int64
 	if err := json.Unmarshal(data, &fields); err != nil {
@@ -243,6 +243,7 @@ func checkRepeatedWork[W comparable](id string, f budgetFixture, allocs float64,
 	return errors.Join(errs...)
 }
 
+// TestWorkBudgets enforces the reviewed work and allocation limits while preserving ordinary decisions.
 func TestWorkBudgets(t *testing.T) {
 	if raceSlowdown != 1 || testing.CoverMode() != "" {
 		t.Skip("allocation budgets require a separate uninstrumented test process")
@@ -475,6 +476,7 @@ func checkScanControls(t *testing.T, f budgetFixture, id string, wantHits []text
 	t.Logf("rescan rejected: %s physicalBytes observed=%d limit=%d allocations=%g", id, rescanWorks[0].physicalBytes, limits["physicalBytes"], repeated)
 }
 
+// TestWorkBudgetControls checks boundary rounding and rejection of invalid baselines and excess work.
 func TestWorkBudgetControls(t *testing.T) {
 	const id = "synthetic/16384/scan"
 	sample := budgetCounts{"actualBytes": 16401, "allocations": 0, "lineScans": 3, "joinedBytes": 0}
