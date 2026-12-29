@@ -335,6 +335,13 @@ export function readEveryPage(req: ProviderRequest): string {
   if (!reader) return "";
   closeSync(reader.mcpConfig.fd);
   closeSync(reader.log.fd);
+  return writeReaderPages(req);
+}
+
+/** Write page receipts when the transport owns the reader handles. */
+export function writeReaderPages(req: ProviderRequest): string {
+  const reader = req.reader;
+  if (!reader) return "";
   let required: string[] = [];
   try {
     const prompt = readFileSync(req.promptFile, "utf8");

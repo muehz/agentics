@@ -17,6 +17,8 @@ import { cycleDependencies } from "../cli/cycle-run.ts";
 import { retainedRunReader } from "../cli/retained-reader.ts";
 import { fakeIo } from "../cli/testing/fake-io.ts";
 import { runCycleVerb } from "../cli/verbs/cycle.ts";
+import { writeReaderPages } from "../cli/verbs/testing/cycle.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { message } from "../platform/error-message.ts";
 import { parseFile } from "../queue/file.ts";
@@ -636,7 +638,9 @@ for (const mode of [
                       }),
                     ]
                   : [];
+            writeReaderPages(req);
             response = cardBody(req.lane, {
+              criterion_evidence: fixtureCriteria(spec.cwd),
               asset: skillAsset,
               configuration,
               bank_feedback: { unverifiable_assertions: claims },
@@ -778,7 +782,9 @@ test(
                   (m) => m[1]!,
                 );
                 const scoreVal = idJson.configuration === "with_skill" ? 5 : 3;
+                writeReaderPages(req);
                 const card = JSON.stringify({
+                  criterion_evidence: fixtureCriteria(req.packetDir),
                   provider: "claude",
                   model,
                   asset: idJson.asset,
@@ -968,7 +974,9 @@ test(
                   const ids = [
                     ...bankText.matchAll(/\*\*([HE]-\d+):\*\*/g),
                   ].map((m) => m[1]!);
+                  writeReaderPages(req);
                   const card = JSON.stringify({
+                    criterion_evidence: fixtureCriteria(req.packetDir),
                     provider: "claude",
                     model,
                     asset: idJson.asset,
