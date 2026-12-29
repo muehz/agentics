@@ -222,7 +222,7 @@ func TestCompatibilityInvokeRejectsUnknownSurface(t *testing.T) {
 		Program: "sh", Args: []string{"-c", "echo started > started"},
 	}
 	if runtime.GOOS == "windows" {
-		field.Program, field.Args = "cmd.exe", []string{"/d", "/c", "echo started > started"}
+		field.Program, field.Args = "cmd.exe", []string{"/d", "/s", "/c", "echo started > started"}
 	}
 	marker := filepath.Join(run.work, "started")
 	if err := run.invoke(field, compatibilityProbe{}); err == nil || err.Error() != `unsupported surface "unknown"` {
