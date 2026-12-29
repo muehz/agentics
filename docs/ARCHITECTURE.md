@@ -66,8 +66,9 @@ All guards are one Go binary per platform, using only the standard library. Each
 | Codex       | `hooks/hooks.codex.json`   |
 | Antigravity | `hooks.json`               |
 
-If the binary is missing, the dispatcher (unless fetching is turned off) downloads it from the release for the installed
-version in `.claude-plugin/plugin.json` and keeps it only if it matches the installed `hooks/SHA256SUMS`. Installed
+If no verified binary is available locally and fetching is enabled, the dispatcher checks the release for the version in
+`.claude-plugin/plugin.json`. Its `SHA256SUMS` must agree with every installed runtime digest before the dispatcher
+downloads the binary. It caches only bytes matching that digest. Verified cache hits need no network. Installed
 launchers (`hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`, and `bin/agx.exe`) trust only `hooks/SHA256SUMS` and
 ignore `hooks/BUILD-SHA256SUMS`, even in a checkout containing both files. `AGX_RELEASE_URL` overrides only download
 transport and cannot supply trust. If there is still no verified binary, the guard commands fail closed. Unpublished

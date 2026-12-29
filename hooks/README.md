@@ -103,13 +103,15 @@ acknowledgment, not a checked approval. `release-guardian` has no warn mode, ski
 
 ## If the binary is missing
 
-The guards run from a binary for your platform. If none is installed or cached, the hook downloads it from the plugin
-version's GitHub Release and checks it against the installed `hooks/SHA256SUMS`. If the download fails, does not match,
-or is disabled with `AGX_NO_FETCH`, the guarded tool calls are **denied**. Overriding the download host with
-`AGX_RELEASE_URL` changes only where bytes are fetched from and never supplies trust or bypasses `hooks/SHA256SUMS`. A
-launcher run directly from a source checkout likewise trusts only `hooks/SHA256SUMS` and ignores
-`hooks/BUILD-SHA256SUMS`. To install offline, follow the [verified setup](../docs/guide/01-setup.md#verify-and-unpack).
-More in [When a binary is missing](REFERENCE.md#when-a-binary-is-missing).
+The guards run from a binary for your platform. If no verified copy is installed or cached, the hook first checks the
+plugin version's GitHub Release `SHA256SUMS` against the runtime checksums in the installed `hooks/SHA256SUMS`. Only
+when they agree does it download the binary, verify its hash and cache it. Later calls verify the cached bytes locally
+and need no network. If either download fails, the checksums disagree or fetching is disabled with `AGX_NO_FETCH` on a
+cache miss, guarded tool calls are **denied**. Overriding the download host with `AGX_RELEASE_URL` changes only where
+bytes are fetched from and never supplies trust or bypasses `hooks/SHA256SUMS`. A launcher run directly from a source
+checkout likewise trusts only `hooks/SHA256SUMS` and ignores `hooks/BUILD-SHA256SUMS`. To install offline, follow the
+[verified setup](../docs/guide/01-setup.md#verify-and-unpack). More in
+[When a binary is missing](REFERENCE.md#when-a-binary-is-missing).
 
 ## Maintainer build
 

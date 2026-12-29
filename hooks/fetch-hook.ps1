@@ -91,6 +91,24 @@ function Get-CacheDirectory([bool]$create) {
     return $dir
 }
 
+function Test-ReleaseChecksums($path) {
+    if ([IO.FileInfo]::new($path).Length -gt 16384) { return $false }
+    # Only the installed manifest selects assets. Release names have no bin/ prefix.
+    $published = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($line in [IO.File]::ReadLines($path)) {
+        if ($line -cnotmatch '\A([a-fA-F0-9]{64})  ([A-Za-z0-9._+-]+)\z') { return $false }
+        if ($published.ContainsKey($Matches[2])) { return $false }
+        $published.Add($Matches[2], $Matches[1])
+    }
+    $found = $false
+    foreach ($line in [IO.File]::ReadLines($manifest)) {
+        if ($line -cnotmatch '\A([a-fA-F0-9]{64})  bin/(agx-[A-Za-z0-9.-]+)\z') { return $false }
+        if ($published[$Matches[2]] -ne $Matches[1]) { return $false }
+        if ($Matches[2] -ceq $Name) { $found = $true }
+    }
+    return $found -and $published[$Name] -eq $want
+}
+
 $part = $null
 try {
     $manifest = [IO.Path]::Combine($PSScriptRoot, 'SHA256SUMS')
@@ -137,13 +155,27 @@ try {
     $candidate = [IO.Path]::Combine($dir, ".$Name.part.$([Guid]::NewGuid())")
     $base = if ($env:AGX_RELEASE_URL) { $env:AGX_RELEASE_URL } else { 'https://github.com/muehz/agentics/releases/download' }
     $url = "$base/v$version/$Name"
-    if ($env:AGX_DEBUG) { [Console]::Error.WriteLine("fetch-hook.ps1 fetching: $url") }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     # Windows PowerShell 5.1 resolves -OutFile as a wildcard path. Reserve the
     # file exclusively and escape the literal filename for that single API.
     [IO.File]::Open($candidate, 'CreateNew', 'Write', 'None').Dispose()
     $part = $candidate
-    Invoke-WebRequest -Uri $url -OutFile ([Management.Automation.WildcardPattern]::Escape($part)) -UseBasicParsing -TimeoutSec 8
+    $outFile = [Management.Automation.WildcardPattern]::Escape($part)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        Invoke-WebRequest -Uri "$base/v$version/SHA256SUMS" -OutFile $outFile -UseBasicParsing -TimeoutSec 8
+    } catch {
+        [Console]::Error.WriteLine("agx: cannot fetch v$version SHA256SUMS")
+        throw
+    }
+    if (!(Test-ReleaseChecksums $part)) {
+        [Console]::Error.WriteLine("agx: v$version SHA256SUMS does not match hooks/SHA256SUMS - check the installed plugin version")
+        throw 'release checksum mismatch'
+    }
+    $remaining = 8 - [Math]::Floor($timer.Elapsed.TotalSeconds)
+    if ($remaining -le 0) { throw 'release download timed out' }
+    if ($env:AGX_DEBUG) { [Console]::Error.WriteLine("fetch-hook.ps1 fetching: $url") }
+    Invoke-WebRequest -Uri $url -OutFile $outFile -UseBasicParsing -TimeoutSec $remaining
     if (!(Test-Digest $part)) {
         [Console]::Error.WriteLine("agx: downloaded $Name does not match hooks/SHA256SUMS - discarded")
         throw 'release checksum mismatch'

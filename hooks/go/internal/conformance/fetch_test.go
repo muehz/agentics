@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,11 +43,12 @@ type fetchFixture struct {
 	cacheEnv []string
 	stdin    string
 	// bash is the interpreter that passed its probe; it is empty on Windows, where the dispatcher runs under cmd.exe.
-	bash     string
-	name     string
-	binary   []byte
-	server   *httptest.Server
-	requests atomic.Int64
+	bash          string
+	name          string
+	binary        []byte
+	server        *httptest.Server
+	requests      atomic.Int64
+	corruptBinary atomic.Bool
 }
 
 // Serve a local build when present, otherwise build a native fixture.
@@ -119,13 +119,22 @@ func fetchFixtureForRuntime(t *testing.T, buildCurrent bool) *fetchFixture {
 	default:
 		f.cacheEnv = []string{"XDG_CACHE_HOME=" + cacheHome, "HOME=" + t.TempDir()}
 	}
+	releaseSums := fmt.Sprintf("%x  %s\n", sha256.Sum256(binary), name)
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.requests.Add(1)
+		if r.URL.Path == "/v"+fetchFixtureVersion+"/SHA256SUMS" {
+			fmt.Fprint(w, releaseSums)
+			return
+		}
 		if r.URL.Path != "/v"+fetchFixtureVersion+"/"+name {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
+		if f.corruptBinary.Load() {
+			w.Write([]byte("wrong runtime bytes"))
+			return
+		}
 		w.Write(binary)
 	}))
 	t.Cleanup(f.server.Close)
@@ -198,17 +207,17 @@ func TestDispatcherProvisionOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(filepath.Dir(installed), 0755) })
-	assert(f.cached(), false, 1)
-	assert(f.cached(), true, 1)
-	assert(f.cached(), false, 1)
+	assert(f.cached(), false, 2)
+	assert(f.cached(), true, 2)
+	assert(f.cached(), false, 2)
 	if b, err := os.ReadFile(installed); err != nil || string(b) != "invalid preseed" {
 		t.Fatalf("installed preseed overwritten: %v", err)
 	}
 	if err := os.WriteFile(f.cached(), []byte("stale"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	assert("", true, 1)
-	assert(f.cached(), false, 2)
+	assert("", true, 2)
+	assert(f.cached(), false, 4)
 }
 
 func TestDispatcherStartupProvision(t *testing.T) {
@@ -254,9 +263,9 @@ func TestDispatcherStartupProvision(t *testing.T) {
 		hint = result["additionalContext"]
 	}
 	run(true, false, 0)
-	run(false, true, 1)
-	run(false, true, 1)
-	run(true, true, 1)
+	run(false, true, 2)
+	run(false, true, 2)
+	run(true, true, 2)
 	// Execute the literal invocation from the model context in an unrelated
 	// directory. Each shell rendering must survive the install name.
 	checkHelp := func(t *testing.T, cmd *exec.Cmd) {
@@ -265,7 +274,7 @@ func TestDispatcherStartupProvision(t *testing.T) {
 		cmd.Env = append(launcherEnv(f.name), f.cacheEnv...)
 		cmd.Env = append(cmd.Env, "AGX_NO_FETCH=1", "AGX_RELEASE_URL="+f.server.URL)
 		got := runLauncher(t, cmd)
-		if got.exit != 0 || !strings.Contains(got.stdout, "agx flow") || f.requests.Load() != 1 {
+		if got.exit != 0 || !strings.Contains(got.stdout, "agx flow") || f.requests.Load() != 2 {
 			t.Fatalf("hint %q failed offline: %+v; requests %d", hint, got, f.requests.Load())
 		}
 	}
@@ -288,16 +297,16 @@ func TestDispatcherStartupProvision(t *testing.T) {
 		})
 	}
 	f.stdin = `{"source":"resume"}`
-	run(true, false, 1)
+	run(true, false, 2)
 	f.stdin = `{"source":"startup"}`
 	if err := os.Remove(launcher); err != nil {
 		t.Fatal(err)
 	}
-	run(true, false, 1)
+	run(true, false, 2)
 	if err := os.Mkdir(launcher, 0755); err != nil {
 		t.Fatal(err)
 	}
-	run(true, false, 1)
+	run(true, false, 2)
 }
 
 func TestDispatcherProvisionPathEncoding(t *testing.T) {
@@ -454,25 +463,6 @@ func (f *fetchFixture) cacheEntries(t *testing.T) []string {
 	return names
 }
 
-func (f *fetchFixture) tamperManifest(t *testing.T) {
-	t.Helper()
-	path := filepath.Join(f.hooksDir, "SHA256SUMS")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(f.binary)
-	want := hex.EncodeToString(sum[:])
-	if !bytes.Contains(data, []byte(want)) {
-		t.Fatalf("fixture manifest does not record the selected %s", f.name)
-	}
-	sum[0] ^= 1
-	tampered := bytes.Replace(data, []byte(want), []byte(hex.EncodeToString(sum[:])), 1)
-	if err := os.WriteFile(path, tampered, 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestDispatcherFetchesMissingBinary(t *testing.T) {
 	assertFetchesMissingBinary(t, newFetchFixture(t))
 }
@@ -547,8 +537,8 @@ func assertFetchesMissingBinary(t *testing.T, f *fetchFixture) {
 	if entries := f.cacheEntries(t); len(entries) != 1 {
 		t.Fatalf("cache should hold only the binary, got %v", entries)
 	}
-	if n := f.requests.Load(); n != 1 {
-		t.Fatalf("expected one download, got %d", n)
+	if n := f.requests.Load(); n != 2 {
+		t.Fatalf("expected checksums and binary, got %d", n)
 	}
 
 	// The second dispatch must use the file in place, not the network.
@@ -556,7 +546,7 @@ func assertFetchesMissingBinary(t *testing.T, f *fetchFixture) {
 	if exit != 1 || strings.Contains(stderr, "fetching") {
 		t.Fatalf("second dispatch should run the cached binary without fetching: exit %d\n%s", exit, stderr)
 	}
-	if n := f.requests.Load(); n != 1 {
+	if n := f.requests.Load(); n != 2 {
 		t.Fatalf("cached binary should not be downloaded again, got %d requests", n)
 	}
 }
@@ -619,8 +609,8 @@ func TestDispatcherAcceptsChecksumCase(t *testing.T) {
 			if !bytes.Equal(installed, f.binary) {
 				t.Fatal("installed bytes differ from the served binary")
 			}
-			if n := f.requests.Load(); n != 1 {
-				t.Fatalf("expected one download, got %d requests", n)
+			if n := f.requests.Load(); n != 2 {
+				t.Fatalf("expected checksums and binary, got %d requests", n)
 			}
 			if entries := f.cacheEntries(t); len(entries) != 1 || entries[0] != f.name {
 				t.Fatalf("cache must contain only the binary, without partial files: %v", entries)
@@ -629,9 +619,55 @@ func TestDispatcherAcceptsChecksumCase(t *testing.T) {
 	}
 }
 
+func TestDispatcherRequiresReleaseChecksumsBeforeDownload(t *testing.T) {
+	f := newFetchFixture(t)
+	host := fmt.Sprintf("%x  %s\n", sha256.Sum256(f.binary), f.name)
+	other := "agx-linux-amd64"
+	if other == f.name {
+		other = "agx-darwin-arm64"
+	}
+	peer := fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("peer")), other)
+	writeRel(t, filepath.Dir(f.hooksDir), "hooks/SHA256SUMS", strings.ReplaceAll(host+peer, "  ", "  bin/"))
+	for _, tc := range []struct {
+		name, sums string
+	}{
+		{"unavailable", ""},
+		{"missing runtime", peer},
+		{"duplicate runtime", host + peer + host},
+		{"malformed", host + peer + "bad line\n"},
+		{"different platform mismatch", host + strings.Repeat("0", 64) + "  " + other + "\n"},
+		{"oversized", host + peer + strings.Repeat(" ", 16384)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var checks, binaries atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v"+fetchFixtureVersion+"/SHA256SUMS" {
+					checks.Add(1)
+					if tc.sums == "" {
+						http.NotFound(w, r)
+					} else {
+						fmt.Fprint(w, tc.sums)
+					}
+					return
+				}
+				binaries.Add(1)
+				w.Write(f.binary)
+			}))
+			defer server.Close()
+			code, out, diag := f.dispatch(t, []string{"AGX_RELEASE_URL=" + server.URL, "AGX_DEBUG="}, "copilot", "pre-tool")
+			if code != 2 || out != "" || !strings.Contains(diag, "v"+fetchFixtureVersion) || !strings.Contains(diag, "SHA256SUMS") || !strings.Contains(diag, "failing closed") {
+				t.Fatalf("expected versioned checksum diagnostic, got %d %q %q", code, out, diag)
+			}
+			if checks.Load() != 1 || binaries.Load() != 0 || len(f.cacheEntries(t)) != 0 {
+				t.Fatalf("checks %d, binaries %d, cache %v", checks.Load(), binaries.Load(), f.cacheEntries(t))
+			}
+		})
+	}
+}
+
 func TestDispatcherDiscardsMismatchedDownload(t *testing.T) {
 	f := newFetchFixture(t)
-	f.tamperManifest(t)
+	f.corruptBinary.Store(true)
 	for _, guard := range []string{"pre-tool", "command-guardian", "release-guardian", "secrets-guardian"} {
 		exit, _, stderr := f.dispatch(t, nil, "claude-code", guard)
 		if exit != 2 || !strings.Contains(stderr, "failing closed") {
@@ -649,7 +685,7 @@ func TestDispatcherDiscardsMismatchedDownload(t *testing.T) {
 	const hook = "unknown-hook"
 	before := f.requests.Load()
 	exit, stdout, stderr := f.dispatch(t, nil, "claude-code", hook)
-	if exit != 0 || stdout != "" || !strings.Contains(stderr, "does not match hooks/SHA256SUMS") || f.requests.Load() != before+1 {
+	if exit != 0 || stdout != "" || !strings.Contains(stderr, "does not match hooks/SHA256SUMS") || f.requests.Load() != before+2 {
 		t.Fatalf("%s must fetch, discard, and fail open: exit %d stdout %q stderr %q", hook, exit, stdout, stderr)
 	}
 	if entries := f.cacheEntries(t); len(entries) != 0 {
@@ -699,8 +735,8 @@ func TestDispatcherIgnoresOldNoFetchVariable(t *testing.T) {
 	if exit != 1 {
 		t.Fatalf("the fetched binary should run and exit 1 on empty stdin, got %d\nstderr: %s", exit, stderr)
 	}
-	if n := f.requests.Load(); n != 1 {
-		t.Fatalf("the fixture's release server should see exactly one request, got %d", n)
+	if n := f.requests.Load(); n != 2 {
+		t.Fatalf("the fixture's release server should see one checksum and one binary request, got %d", n)
 	}
 	if n := oldRequests.Load(); n != 0 {
 		t.Fatalf("the old release URL variable must not be read, its server saw %d requests", n)
@@ -959,7 +995,7 @@ func TestDispatcherAntigravityFailedFetchFailsClosedJSON(t *testing.T) {
 		wantReason = "agx: guard binary missing - failing closed"
 	}
 	f := newFetchFixture(t)
-	f.tamperManifest(t)
+	f.corruptBinary.Store(true)
 	for _, guard := range []string{"pre-tool", "command-guardian", "release-guardian", "secrets-guardian"} {
 		t.Run(guard, func(t *testing.T) {
 			exit, stdout, stderr := f.dispatch(t, nil, "antigravity", guard)
@@ -1255,9 +1291,8 @@ func TestPluginVersionReadAgreesWithConvertFromJSON(t *testing.T) {
 	}
 }
 
-// A manifest line that appears twice must still resolve to one hash. The Unix
-// half reads the manifest with awk, which prints every match unless told to
-// stop, and two hashes joined by a newline can never equal one.
+// A manifest line that appears twice must still resolve to one hash. Both
+// copies must agree with the same unique release entry.
 func TestDispatcherToleratesDuplicateManifestEntry(t *testing.T) {
 	f := newFetchFixture(t)
 	path := filepath.Join(f.hooksDir, "SHA256SUMS")
@@ -1329,6 +1364,10 @@ func TestDispatcherInterruptedFetchRetries(t *testing.T) {
 	f := newFetchFixture(t)
 	var attempts atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v"+fetchFixtureVersion+"/SHA256SUMS" {
+			fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(f.binary), f.name)
+			return
+		}
 		if r.URL.Path != "/v"+fetchFixtureVersion+"/"+f.name {
 			http.NotFound(w, r)
 			return
@@ -1467,7 +1506,7 @@ func TestDispatcherVerifiedGuardReadsStdin(t *testing.T) {
 			t.Fatalf("guard for %s: %d %q %q", tc.file, s, o, d)
 		}
 	}
-	if f.requests.Load() != 1 {
+	if f.requests.Load() != 2 {
 		t.Fatalf("cold then warm guard: %d requests", f.requests.Load())
 	}
 }
@@ -1625,22 +1664,22 @@ func TestDispatcherUsesOpenSSLWithoutSHA256Sum(t *testing.T) {
 
 	// Fetch and verify using openssl when sha256sum is absent.
 	exit, out, diag := f.dispatch(t, env, "--provision-only")
-	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
+	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 2 {
 		t.Fatalf("openssl fetch: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
 	}
 	coldCalls := assertHashToolCalls(t, hashLog, "openssl", 1)
 
 	// Verify warm cached hit offline using openssl.
 	exit, out, diag = f.dispatch(t, append(env, "AGX_NO_FETCH=1"), "--provision-only")
-	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 1 {
+	if exit != 0 || strings.TrimRight(out, "\r\n") != f.cached() || f.requests.Load() != 2 {
 		t.Fatalf("openssl warm cache: exit %d stdout %q stderr %q requests %d", exit, out, diag, f.requests.Load())
 	}
 	assertHashToolCalls(t, hashLog, "openssl", coldCalls+1)
 
-	// Tampered manifest must still discard and fail closed under openssl.
+	// Tampered runtime must still discard and fail closed under openssl.
 	tampered := newFetchFixture(t)
 	instrumentHashTool(t, tampered.hooksDir)
-	tampered.tamperManifest(t)
+	tampered.corruptBinary.Store(true)
 	tamperedLog := filepath.Join(t.TempDir(), "tampered-hash-tool.log")
 	exit, _, diag = tampered.dispatch(t, []string{"PATH=" + bin, "AGX_TEST_HASH_LOG=" + tamperedLog}, "claude-code", "pre-tool")
 	if exit != 2 || !strings.Contains(diag, "does not match hooks/SHA256SUMS") || !strings.Contains(diag, "failing closed") {

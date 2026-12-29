@@ -250,13 +250,46 @@ cache_directory() {
   done
 }
 
+# Releases also list archives and notices. Require one matching bare asset
+# for every installed bin/ entry, including the digest selected for this run.
+release_matches() {
+  LC_ALL=C command -p awk -v host="$name" -v want="$want" '
+    { sub(/\r$/, "") }
+    length($1) != 64 || $1 !~ /^[0-9a-fA-F]+$/ || $0 != $1 "  " $2 { exit 1 }
+    FILENAME == ARGV[1] {
+      if ($2 !~ /^[A-Za-z0-9._+-]+$/ || $2 in published) exit 1
+      published[$2] = tolower($1)
+      next
+    }
+    {
+      if ($2 !~ /^bin\/agx-[A-Za-z0-9.-]+$/) exit 1
+      asset = substr($2, 5)
+      if (("x" published[asset]) != ("x" tolower($1))) exit 1
+      if (asset == host) found = 1
+    }
+    END { if (!found || ("x" published[host]) != ("x" want)) exit 1 }
+  ' "$1" "$SCRIPT_DIR/SHA256SUMS"
+}
+
 download() (
-  local part url
+  local part url base started remaining
   part="$(command -p mktemp "$dir/.$name.part.XXXXXXXX")" || return 1
   trap 'command -p rm -f -- "$part"' EXIT
-  url="${AGX_RELEASE_URL:-https://github.com/muehz/agentics/releases/download}/v$version/$name"
+  base="${AGX_RELEASE_URL:-https://github.com/muehz/agentics/releases/download}/v$version"
+  started=$SECONDS
+  if ! command -p curl -fsL --connect-timeout 3 --max-time 8 --max-filesize 16384 -o "$part" -- "$base/SHA256SUMS" >/dev/null; then
+    echo "agx: cannot fetch v$version SHA256SUMS" >&2
+    return 1
+  fi
+  if ! release_matches "$part"; then
+    echo "agx: v$version SHA256SUMS does not match hooks/SHA256SUMS - check the installed plugin version" >&2
+    return 1
+  fi
+  remaining=$((8 - (SECONDS - started)))
+  [ "$remaining" -gt 0 ] || return 1
+  url="$base/$name"
   [ -z "${AGX_DEBUG:-}" ] || echo "run-hook fetching: $url" >&2
-  command -p curl -fsL --connect-timeout 3 --max-time 8 -o "$part" -- "$url" >/dev/null || return 1
+  command -p curl -fsL --connect-timeout 3 --max-time "$remaining" -o "$part" -- "$url" >/dev/null || return 1
   if ! matches_digest "$part"; then
     echo "agx: downloaded $name does not match hooks/SHA256SUMS - discarded" >&2
     return 1
