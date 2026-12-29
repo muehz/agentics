@@ -3,6 +3,8 @@ package secretsguard
 import (
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
 // TestSharedGrammarSecretControlsThroughRun exercises the migrated kubectl and
@@ -152,5 +154,27 @@ func TestSharedGrammarSecretControlsThroughRun(t *testing.T) {
 				t.Fatal("negative test case must specify a distinctive denial reason")
 			}
 		})
+	}
+}
+
+func BenchmarkSecretsKubectlGet(b *testing.B) {
+	inv := shellwords.Parse(`kubectl --context prod -n web get pods -l app=api -o name`, shellwords.POSIX).Invocations[0]
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if reason, denied := commandSecretReason(inv); denied {
+			b.Fatalf("unexpected deny: %q", reason)
+		}
+	}
+}
+
+func BenchmarkSecretsHelmUpgrade(b *testing.B) {
+	inv := shellwords.Parse(`helm --kube-context prod -n web upgrade app ./chart -f values.yaml --wait --dry-run=client --hide-secret=true`, shellwords.POSIX).Invocations[0]
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if reason, denied := commandSecretReason(inv); denied {
+			b.Fatalf("unexpected deny: %q", reason)
+		}
 	}
 }

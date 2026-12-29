@@ -186,15 +186,31 @@ func (p *program) resolveVerify(target, status, evidence string) error {
 }
 
 func (p *program) log(args []string) int {
+	return p.logWithLedger(args, appendLedger)
+}
+
+func (p *program) logWithLedger(args []string, writeReceipt func(string, ledgerEntry, time.Time) error) int {
 	if code := p.checkStorage(); code != 0 {
 		return code
 	}
 	var values [7]string
 	folder, expect, hasExpect, count := "", "", false, 0
 	entryArg, hasEntry := "", false
+	var expectEntry string
+	const preview = ". Run flow status --orders and confirm the text before passing its hash with --expect-entry"
+	reject := func(err error) int { fmt.Fprintln(p.stderr, err); return 2 }
 	usageError := func() int { fmt.Fprint(p.stderr, usage); return 1 }
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--expect-entry":
+			if expectEntry != "" {
+				return reject(invalidCell("option", args[i], "pass --expect-entry only once"+preview))
+			}
+			if i+1 >= len(args) || len(args[i+1]) != 64 || !isFullHexSHA(args[i+1]) {
+				return reject(invalidCell("option", args[i], "--expect-entry needs 64 lowercase hex digits"+preview))
+			}
+			i++
+			expectEntry = args[i]
 		case "--folder", "--expect-blob", "--entry":
 			if i+1 >= len(args) {
 				return usageError()
@@ -218,17 +234,22 @@ func (p *program) log(args []string) int {
 	if count != len(values) {
 		return usageError()
 	}
+	if expectEntry != "" && stripCell(values[1]) != "order" {
+		return reject(invalidCell("option", "--expect-entry", "--expect-entry applies only to order rows"+preview))
+	}
 	if hasExpect && (stripCell(values[1]) != "approve" || stripCell(values[5]) != "auto") {
 		return usageError()
 	}
 	if hasEntry && stripCell(values[1]) != "diverge" {
 		return usageError()
 	}
-	reject := func(err error) int { fmt.Fprintln(p.stderr, err); return 2 }
 	var err error
 	values, err = validateCells(values)
 	if err != nil {
 		return reject(err)
+	}
+	if values[1] == "order" && expectEntry == "" {
+		return reject(invalidCell("evidence", values[5], "order needs --expect-entry <hash>"+preview))
 	}
 	// auto and auto:<sha> are resolved into the commit form further down, so
 	// only evidence the caller typed is resolved here.
@@ -262,11 +283,15 @@ func (p *program) log(args []string) int {
 			// approval already binds them and no order row is taken.
 			entries, ok := artifactEntries(dir, "plan.md", standingOrdersHeading)
 			if !ok {
-				return reject(invalidCell("target", values[2], "an order row reads plan.md, and "+logical+" has none; a brief's standing orders are inside its approved text"))
+				return reject(invalidCell("target", values[2], "an order row needs a readable "+logical+"/plan.md. A brief's approval covers its standing orders"+preview))
 			}
 			picked, ok := pickEntry(entries, values[2])
 			if !ok {
-				return reject(invalidCell("target", values[2], logical+"/plan.md has no entry "+values[2]+" under "+standingOrdersHeading))
+				return reject(invalidCell("target", values[2], logical+"/plan.md has no entry "+values[2]+" under "+standingOrdersHeading+preview))
+			}
+			// Compare and store the same snapshot, even if the plan changes again.
+			if picked.hash != expectEntry {
+				return reject(invalidCell("evidence", expectEntry, logical+"/plan.md order "+values[2]+" does not match --expect-entry"+preview))
 			}
 			values[5] = "entry=" + picked.hash
 		case "approve":
@@ -356,9 +381,7 @@ func (p *program) log(args []string) int {
 	// and ledgerRecordOf shapes the stored row into its line. Only a hash the
 	// helper computed from the file records consent, so a typed text= approval
 	// stays unrecorded, and an approval or a waiver that is not ok records
-	// nothing. The target is the cell status reads back. A ledger that cannot
-	// be resolved or written leaves the record unconfirmed here, which status
-	// reports, so it does not fail the row already written.
+	// nothing. The target is the cell status reads back.
 	kind, hash, ok := ledgerRecordOf(values[1], values[2], evidenceOf(values[1], values[2], values[5]))
 	switch values[1] {
 	case "approve":
@@ -366,13 +389,24 @@ func (p *program) log(args []string) int {
 	case "waive":
 		ok = ok && values[3] == "ok"
 	}
-	if ok {
-		entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
-		common := p.repo.common()
-		at := now()
-		if appendLedger(common, entry, at) == nil && plan != nil && p.hasPlanSources(loc, plan, hash) {
-			entry.kind = "plan-source"
-			_ = appendLedger(common, entry, at)
+	if !ok {
+		return 0
+	}
+	// State is append-only. Report the failed receipt without undoing the row
+	// or any earlier receipt, even if the guarded plan approval succeeded.
+	entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
+	common := p.repo.common()
+	at := now()
+	partial := func(err error) int {
+		return p.fail(fmt.Sprintf("partial write: appended %s/state.tsv but could not record %s receipt for %s: %v", logical, entry.kind, entry.target, err))
+	}
+	if err := writeReceipt(common, entry, at); err != nil {
+		return partial(err)
+	}
+	if plan != nil && p.hasPlanSources(loc, plan, hash) {
+		entry.kind = "plan-source"
+		if err := writeReceipt(common, entry, at); err != nil {
+			return partial(err)
 		}
 	}
 	return 0

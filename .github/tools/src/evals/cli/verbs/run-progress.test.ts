@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { writeRunPacket } from "../../compare/provider/fixture.ts";
+import { normalizeDelivery } from "../../compare/progress/delivery.ts";
 import { createSandbox, type Sandbox } from "../../compare/fixture.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
 import { canonicalTmpdir } from "../../compare/testing/tmp.ts";
@@ -149,6 +150,10 @@ function setup(): Setup {
   const box = createSandbox();
   sandboxes.push(box);
   box.write(".github/evals/skills/demo.md", bank);
+  box.write(
+    ".github/evals/skills/subjects/demo.md",
+    "%% scenario happy\n%% case\nHappy request.\n",
+  );
   const packet = writeRunPacket(box, {
     skill: "demo",
     scenario: "happy",
@@ -184,6 +189,7 @@ function tree(dir: string, prefix = ""): Map<string, string> {
     } else
       found.set(rel, readFileSync(join(dir, entry.name)).toString("latin1"));
   }
+  if (!prefix) normalizeDelivery(found, "latin1");
   return found;
 }
 

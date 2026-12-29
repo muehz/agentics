@@ -77,7 +77,7 @@ test("separate lane publishes only the grader score", async (t) => {
     assert.equal(req.model, "claude-model");
     assert.ok(spec.args.includes("--no-session-persistence"));
     if (index === 0) {
-      subjectPrompt = prompt;
+      subjectPrompt = JSON.parse(prompt).message.content;
       assert.equal(
         readFileSync(join(spec.cwd, "skills/review/SKILL.md"), "utf8"),
         "private task guidance",
@@ -407,6 +407,11 @@ for (const tamper of ["evaluated file", "retained capture"] as const) {
 }
 
 for (const [label, prepare, diagnostic] of [
+  [
+    "missing development subject input",
+    (packet: string) => rmSync(join(packet, "_eval", "subject-input.md")),
+    /subject input has no scenario happy/,
+  ],
   [
     "unreadable rubric",
     (packet: string) => rmSync(join(packet, "_eval", "rubric.md")),
@@ -1065,13 +1070,13 @@ test("separate grader model reaches grader invocation while subject keeps subjec
   assert.deepEqual(
     chunkTransport.requests.map((r) => r.model),
     [
-      // One subject conversation per case, then the chunk's grader.
+      // All subject conversations finish before either grader.
+      "gpt-6-luna",
+      "gpt-6-luna",
       "gpt-6-luna",
       "gpt-6-luna",
       "gpt-6-luna",
       "gpt-6.1-terra",
-      "gpt-6-luna",
-      "gpt-6-luna",
       "gpt-6.1-terra",
     ],
   );
@@ -1692,7 +1697,7 @@ test("chunked scenarios enforce timeout per chunk after slot acquisition instead
   );
   assert.equal(res.err, null, res.err?.message ?? "");
   // Every chunk's subject started with a full 100ms budget, and its grader saw 70ms remaining.
-  assert.deepEqual(observedTimeouts, [100, 70, 100, 70, 100, 70]);
+  assert.deepEqual(observedTimeouts, [100, 100, 100, 70, 70, 70]);
 
   // Negative: a single chunk that exceeds the 100ms budget still fails with Timeout.
   let negClockMs = 1000;
@@ -1815,7 +1820,7 @@ test("chunked scenario fails with timeout at per-chunk publication handoff when 
   const baseTransport = provider.deps.transport!;
   provider.deps.transport = async (req) => {
     const ran = await baseTransport(req);
-    if (provider.requests.length === 2) {
+    if (!req.conversation) {
       completedGrader = true;
     }
     return ran;

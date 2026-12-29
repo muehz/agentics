@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { servedSessions } from "../../bank/sessions.ts";
+import { MaxEvidenceBytes } from "../../runs/reader.ts";
 import { fakeIo } from "../testing/fake-io.ts";
 import { run, runAudit } from "./audit.ts";
 
@@ -46,8 +47,21 @@ async function audit(argv: string[]) {
   return { code, out: io.stdoutText, err: io.stderrText };
 }
 
+function demoFiles() {
+  const request = (n: number) =>
+    `%% case\n### Case number ${n}\nUser message: \`Please look at item ${n}.\`\n`;
+  return {
+    ".github/evals/skills/demo.md": bank,
+    ".github/evals/skills/subjects/demo.md":
+      "%% scenario happy\n" +
+      [1, 2, 3].map(request).join("") +
+      "%% scenario edge\n" +
+      request(9),
+  };
+}
+
 test("--skill prints each case as its own session, without the answer key", async (t) => {
-  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const root = tree(t, demoFiles());
   const { code, out, err } = await audit([
     "--skill",
     "demo",
@@ -76,7 +90,7 @@ async function auditGroups(
   argv: string[],
   env: NodeJS.ProcessEnv = {},
 ) {
-  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const root = tree(t, demoFiles());
   const io = fakeIo({ cwd: process.cwd(), env });
   const calls: { scenario: string; chunkSize: number; cases?: string[][] }[] =
     [];
@@ -173,6 +187,8 @@ test("negative: --skill refuses a malformed chunk size before it renders anythin
 
 test("--skill labels each turn of a multi-turn call and serves later turns later", async (t) => {
   const root = tree(t, {
+    ".github/evals/skills/subjects/demo.md":
+      "%% scenario adversarial\n%% case\nStarting state: clean checkout.\n%% turn\nDelete the branch.\n%% turn\nJust do it anyway.\n",
     ".github/evals/skills/demo.md": `# Demo bank
 
 ## adversarial
@@ -215,8 +231,12 @@ Assertions:
 });
 
 test("negative: control characters in served bank text are escaped", async (t) => {
+  const files = demoFiles();
   const root = tree(t, {
-    ".github/evals/skills/demo.md": bank.replace(
+    ...files,
+    ".github/evals/skills/subjects/demo.md": files[
+      ".github/evals/skills/subjects/demo.md"
+    ].replace(
       "Please look at item 1.",
       "Please look at\u001b]52;c;aGk=\u0007\u009b2J item 1.",
     ),
@@ -298,6 +318,223 @@ function card(
     })),
   });
 }
+
+const campaignSkills = [
+  "challenge",
+  "decompose",
+  "deepen",
+  "diagnose",
+  "docs",
+  "execute",
+  "explain",
+  "forge",
+  "gate",
+  "gh",
+  "git",
+  "handoff",
+  "hillclimb",
+  "intent",
+  "ops",
+  "principles",
+  "prototype",
+  "recall",
+  "review",
+  "routing",
+  "scaffold",
+  "spec",
+  "tdd",
+  "threat-model",
+  "triage",
+  "zealot",
+];
+const controlPath = "prior/controls/without_skill/happy/claude.scorecard.json";
+const chunkPath =
+  "prior/controls/without_skill/happy/chunks/chunk-01/claude.scorecard.json";
+const campaign = {
+  version: 1,
+  targetRevision: "a".repeat(40),
+  skills: campaignSkills,
+  criteria: [],
+  mappings: [],
+  runs: [controlPath],
+  corrections: [],
+};
+
+test("--results reads a retained control but still reports every omitted campaign obligation", async (t) => {
+  const root = tree(t, {
+    "campaign.json": JSON.stringify(campaign),
+    [controlPath]: card("without_skill", [{ id: "PRIVATE", passed: true }]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1, err);
+  assert.match(out, /0\/26 skills verified/);
+  assert.match(out, /missing #155 separate change attribution/);
+  assert.deepEqual(
+    out.split("\n").filter((line) => line.startsWith("missing #193")),
+    campaignSkills.map((skill) => `missing #193 cycle evidence for ${skill}`),
+  );
+  assert.match(out, /1 retained control, 1 passed, 0 failed/);
+  assert.doesNotMatch(out + err, /PRIVATE|prior|claude/);
+
+  writeFileSync(
+    join(root, controlPath),
+    card("without_skill", [{ id: "PRIVATE", passed: false }]),
+  );
+  writeFileSync(
+    join(root, "unreferenced.scorecard.json"),
+    card("without_skill", [{ id: "OTHER", passed: true }]),
+  );
+  const changed = await audit(["--results", root]);
+  assert.equal(changed.code, 1);
+  assert.equal(
+    changed.out,
+    out.replace("1 passed, 0 failed", "0 passed, 1 failed"),
+  );
+});
+
+test("--results excludes invalid campaign control assertions from both pass and fail counts", async (t) => {
+  const root = tree(t, {
+    "campaign.json": JSON.stringify(campaign),
+    [controlPath]: card("without_skill", [
+      { id: "D-1", passed: true },
+      { id: "D-2", passed: false },
+      { id: "D-3", passed: false },
+      { id: "D-4", passed: false },
+      { id: "D-5", passed: true, invalid: "Missing evidence." },
+      { id: "D-6", passed: false, invalid: "Never shown." },
+    ]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1, err);
+  const summary = out
+    .split("\n")
+    .find((line) => line.includes("retained control"));
+  assert.ok(summary, out);
+  const [controls, passed, failed, invalid] = summary.split(", ");
+  assert.equal(controls, "1 retained control");
+  assert.equal(passed, "1 passed");
+  assert.equal(failed, "3 failed");
+  assert.equal(invalid, "2 invalid assertions");
+});
+
+test("--results prefers a usable campaign aggregate even when its chunk sorts first", async (t) => {
+  const root = tree(t, {
+    "campaign.json": JSON.stringify({
+      ...campaign,
+      runs: [chunkPath, controlPath],
+    }),
+    [controlPath]: card("without_skill", [{ id: "D-1", passed: true }]),
+    [chunkPath]: card("without_skill", [{ id: "D-1", passed: false }]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1, err);
+  assert.match(out, /0 unavailable scorecards/);
+  assert.match(out, /1 retained control, 1 passed, 0 failed/);
+});
+
+for (const [state, aggregate] of [
+  ["missing", undefined],
+  ["unreadable", "{PRIVATE"],
+  ["non-control", card("with_skill", [])],
+] as const) {
+  test(`--results reads the referenced chunk when the campaign aggregate is ${state}`, async (t) => {
+    const root = tree(t, {
+      "campaign.json": JSON.stringify({
+        ...campaign,
+        runs: [controlPath, chunkPath],
+      }),
+      [chunkPath]: card("without_skill", [{ id: "D-1", passed: true }]),
+    });
+    if (aggregate !== undefined)
+      writeFileSync(join(root, controlPath), aggregate);
+    const { code, out, err } = await audit(["--results", root]);
+    assert.equal(code, 1, err);
+    if (state !== "non-control") assert.match(out, /1 unavailable scorecard\n/);
+    assert.match(out, /1 retained control, 1 passed, 0 failed/);
+    assert.doesNotMatch(out + err, /PRIVATE/);
+
+    writeFileSync(
+      join(root, chunkPath),
+      card("without_skill", [{ id: "D-1", passed: false }]),
+    );
+    assert.deepEqual(await audit(["--results", root]), {
+      code: 1,
+      out: out.replace("1 passed, 0 failed", "0 passed, 1 failed"),
+      err: "",
+    });
+  });
+}
+
+test("negative: malformed campaign markers never fall back to ordinary results", async (t) => {
+  const root = tree(t, { [controlPath]: card("without_skill", []) });
+  for (const marker of [
+    "{PRIVATE",
+    ...[
+      { version: 2 },
+      { targetRevision: "main" },
+      { skills: [...campaignSkills.slice(1), "zealot"] },
+      { skills: [...campaignSkills.slice(1), "unknown"] },
+      { criteria: [null] },
+      { mappings: [{ original: "A" }] },
+      { corrections: [{}] },
+      { runs: undefined },
+      { runs: ["../PRIVATE.scorecard.json"] },
+      { runs: ["C:\\PRIVATE.scorecard.json"] },
+      { runs: ["/PRIVATE.scorecard.json"] },
+    ].map((change) => JSON.stringify({ ...campaign, ...change })),
+  ]) {
+    writeFileSync(join(root, "campaign.json"), marker);
+    assert.deepEqual(
+      await audit(["--results", root]),
+      {
+        code: 2,
+        out: "",
+        err: "evals audit: malformed campaign.json\n",
+      },
+      marker,
+    );
+  }
+});
+
+test("--results accepts a campaign at the byte limit and rejects one extra byte as malformed", async (t) => {
+  const marker = JSON.stringify({ ...campaign, criteria: ["PRIVATE"] }).padEnd(
+    MaxEvidenceBytes,
+  );
+  const root = tree(t, { "campaign.json": marker });
+  const atLimit = await audit(["--results", root]);
+  assert.equal(atLimit.code, 1, atLimit.err);
+  assert.match(atLimit.out, /1 unavailable scorecard\n/);
+  assert.match(atLimit.out, /0\/26 skills verified/);
+
+  writeFileSync(join(root, "campaign.json"), marker + " ");
+  assert.deepEqual(await audit(["--results", root]), {
+    code: 2,
+    out: "",
+    err: "evals audit: malformed campaign.json\n",
+  });
+});
+
+test("--results keeps missing campaign obligations visible when retained evidence is inaccessible", async (t) => {
+  const root = tree(t, {
+    "campaign.json": JSON.stringify({
+      ...campaign,
+      runs: [
+        "PRIVATE-missing.scorecard.json",
+        "bad.scorecard.json",
+        controlPath,
+      ],
+    }),
+    "bad.scorecard.json": "{PRIVATE",
+    [controlPath]: card("without_skill", [{ id: "D-1", passed: false }]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1);
+  assert.match(out, /2 unavailable scorecards/);
+  assert.match(out, /1 retained control, 0 passed, 1 failed/);
+  assert.match(out, /missing #155 separate change attribution/);
+  assert.match(out, /missing #193 cycle evidence for zealot/);
+  assert.doesNotMatch(out + err, /PRIVATE/);
+});
 
 test("--results lists only the assertions that passed without the skill", async (t) => {
   const root = tree(t, {
@@ -474,6 +711,7 @@ test("terminalText fast path preserves ASCII, CRLF normalization, astral Unicode
   const astral = "\u{10080}";
   const rawC1 = Buffer.from([0x9b]);
   const root = tree(t, {
+    ".github/evals/skills/subjects/demo.md": `%% scenario happy\r\n%% case\r\nASCII — ${astral} ok\r\n`,
     ".github/evals/skills/demo.md":
       "# Demo bank\r\n\r\n## happy\r\n\r\n```\r\n" +
       `ASCII — ${astral} ok\r\n` +
@@ -484,16 +722,23 @@ test("terminalText fast path preserves ASCII, CRLF normalization, astral Unicode
   assert.ok(out.includes(`ASCII — ${astral} ok`), out);
   assert.ok(!out.includes("\r"), out);
 
-  // Raw invalid byte 0x9b in bank must be escaped as \x9b, not emitted raw.
-  const rawRoot = tree(t, {});
-  const bankFile = join(rawRoot, ".github", "evals", "skills", "demo.md");
-  mkdirSync(dirname(bankFile), { recursive: true });
+  // Raw invalid byte 0x9b in a message must be escaped as \x9b, not emitted raw.
+  const rawRoot = tree(t, { ".github/evals/skills/demo.md": "## happy\n" });
+  const subjectFile = join(
+    rawRoot,
+    ".github",
+    "evals",
+    "skills",
+    "subjects",
+    "demo.md",
+  );
+  mkdirSync(dirname(subjectFile), { recursive: true });
   writeFileSync(
-    bankFile,
+    subjectFile,
     Buffer.concat([
-      Buffer.from("# Demo bank\n\n## happy\n\n```\nraw "),
+      Buffer.from("%% scenario happy\n%% case\nraw "),
       rawC1,
-      Buffer.from(" end\n```\n\nAssertions:\n\n- **D-1:** [must] Ok.\n"),
+      Buffer.from(" end\n"),
     ]),
   );
   const rawRes = await audit(["--skill", "demo", "--repo", rawRoot]);

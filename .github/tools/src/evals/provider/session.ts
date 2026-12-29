@@ -7,7 +7,17 @@
  */
 import { randomUUID } from "node:crypto";
 import { quoteDiagnostic } from "../encoding/text.ts";
-import { ProviderTransportError, type Lane } from "./types.ts";
+import {
+  decodeEventValue,
+  structMembers,
+  type JsonValue,
+} from "./json-stream.ts";
+import {
+  agyEnvelope,
+  parseJsonStream,
+  type ParsedJsonStream,
+} from "./response-core.ts";
+import { ProviderTransportError } from "./types.ts";
 
 /**
  * How one provider process relates to the subject conversation it serves.
@@ -35,41 +45,83 @@ export function openConversation(
 // print are accepted from their output.
 const reportedId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
-const idEvents: Partial<Record<Lane, { type: string; field: string }>> = {
-  codex: { type: "thread.started", field: "thread_id" },
-  agy: { type: "init", field: "conversation_id" },
-};
+function* agyIds(value: JsonValue): Generator<JsonValue> {
+  for (const [key, member] of value.members ?? [])
+    if (key === "conversation_id") yield member;
+}
+
+// Inspect only provider envelopes. A tool payload or the model's answer can
+// contain unrelated session ids, even in an otherwise valid response.
+function* sessionIds(
+  lane: string,
+  stream: ParsedJsonStream,
+): Generator<JsonValue> {
+  for (const value of stream.values) {
+    switch (lane) {
+      case "claude":
+        yield* structMembers(value, "session_id");
+        break;
+      case "copilot": {
+        const { type } = decodeEventValue(value);
+        if (type === "session.start") {
+          for (const data of structMembers(value, "data"))
+            yield* structMembers(data, "sessionId");
+        } else if (type === "result") yield* structMembers(value, "sessionId");
+        break;
+      }
+      case "codex": {
+        const { type } = decodeEventValue(value);
+        // Older captures may identify the start by event alone.
+        if (
+          (type || new Map(value.members).get("event")?.value) ===
+          "thread.started"
+        )
+          yield* structMembers(value, "thread_id");
+        break;
+      }
+      case "agy": {
+        const { event, results } = agyEnvelope(value);
+        if (event === "init" || event === "result") yield* agyIds(value);
+        for (const result of results) yield* agyIds(result);
+        break;
+      }
+    }
+  }
+}
 
 /**
- * Returns the handle that continues `conversation` after a successful turn
- * whose raw stdout is `stdout`. Throws a `ProviderTransportError` when the lane
- * assigns its own id and the output names none.
+ * Validates a successful turn, including the last, and returns its resume
+ * handle. A single turn needs no id, but all reported ids must agree.
+ * For a resumable case without a caller-selected id the first turn must supply one.
+ * Later turns may omit it, but every reported id must match the case's handle.
  */
 export function continueConversation(
   lane: string,
   conversation: Conversation,
-  stdout: Uint8Array,
+  stdout: Uint8Array | ParsedJsonStream,
 ): Conversation {
-  if (conversation.kind === "resume") return conversation;
-  if (conversation.kind === "start" && conversation.id !== undefined)
-    return { kind: "resume", id: conversation.id };
-  const event = idEvents[lane as Lane];
-  if (event !== undefined)
-    for (const line of Buffer.from(stdout).toString("utf8").split("\n")) {
-      let value: unknown;
-      try {
-        value = JSON.parse(line);
-      } catch {
-        continue;
+  let id = conversation.kind === "single" ? undefined : conversation.id;
+  const stream =
+    stdout instanceof Uint8Array ? parseJsonStream(stdout) : stdout;
+  for (const report of sessionIds(lane, stream)) {
+    if (id === undefined) {
+      if (typeof report.value !== "string" || !reportedId.test(report.value)) {
+        if (conversation.kind === "single")
+          throw new ProviderTransportError(
+            `${quoteDiagnostic(lane)} reported an invalid session id`,
+          );
+        break;
       }
-      if (typeof value !== "object" || value === null) continue;
-      const record = value as Record<string, unknown>;
-      if ((record["type"] ?? record["event"]) !== event.type) continue;
-      const id = record[event.field];
-      if (typeof id === "string" && reportedId.test(id))
-        return { kind: "resume", id };
-    }
-  throw new ProviderTransportError(
-    `${quoteDiagnostic(lane)} reported no session id, so the next turn cannot resume its conversation`,
-  );
+      id = report.value;
+    } else if (report.value !== id)
+      throw new ProviderTransportError(
+        `${quoteDiagnostic(lane)} session id mismatch`,
+      );
+  }
+  if (conversation.kind === "single") return conversation;
+  if (id === undefined)
+    throw new ProviderTransportError(
+      `${quoteDiagnostic(lane)} reported no session id, so the next turn cannot resume its conversation`,
+    );
+  return { kind: "resume", id };
 }

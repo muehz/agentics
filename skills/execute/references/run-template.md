@@ -15,20 +15,29 @@ request to race only one task leaves all others unstarted.
 - Git commits of `plan.md` and `state.tsv` are for `committed` [storage](flow-state.md#storage). Under `local`, leave
   them out: nothing in the work folder is ever staged.
 
+Run Bash blocks in a subshell with the required bindings. A failed write stops that block. Report the phase, target and
+helper error and follow [write recovery](flow-commands.md#write-recovery). In PowerShell check `$LASTEXITCODE`
+immediately after each write and stop on failure.
+
 ## Fill in the values
 
-A branch name, a path, a task name, a finding, test output or someone's words can hold shell syntax such as `$(…)` or a
-backtick. In double quotes it runs. So every value you fill in is a single-quoted literal:
+Use the [shared logging rule](flow-commands.md#commands) for branch names and user decisions. Set `$decision` to the
+user’s words for approval and `$reason` to the reason for each waiver or drop, or `none given`. For other slots:
 
 - **`'<slot>'`:** put the exact text between the single quotes shown and keep them, even when the value looks harmless.
   Give each file of a list its own quotes.
 - **An apostrophe** in the text would end the quotes. In Bash write it as `'\''`, so `don't` becomes `'don'\''t'`. In
   PowerShell double it, `'don''t'`, and double the curly quotes `‘`, `’`, `‚` and `‛` too.
-- **`"$variable"`** is set earlier in the same shell call, from a single-quoted literal or from the command that prints
-  the value, such as `sha1=$(git rev-parse HEAD)`. In PowerShell write `$sha1 = …`. When you already have the value,
-  replace the whole argument with a single-quoted literal: `"auto:$sha1"` becomes `'auto:<the SHA>'`. Never type a value
-  into double quotes, not even where prose names a row that way, such as `waive "quality-review <group>"`.
+- **`"$variable"`** comes from a data source such as a file or from the command that prints the value, such as
+  `sha1=$(git rev-parse HEAD)`. In PowerShell write `$sha1 = …`. Keep data variables in place. For fixed values only,
+  `"auto:$sha1"` can become a single-quoted literal. Never type a value into double quotes, not even where prose names a
+  row that way, such as `waive "quality-review <group>"`.
 - **A slot that is itself a command** takes the approved packet's command and no other text.
+
+For each review round, read UTC immediately before submission (`$dispatched`) and as soon as that result is available
+(`$returned`), using `date -u +%Y-%m-%dT%H:%M:%SZ`. Save both with the verdict and seconds actually blocked (`$sec`),
+including failed and parallel reviews. Bind these variables from that review's saved result on each write or retry.
+Never dispatch again to recover a row.
 
 ## Bindings
 
@@ -56,15 +65,29 @@ before approving the plan and recheck readiness before entering the run.
 ```bash
 # Approval, by the cases of Step 0. Recorded already: leave its line out. Stated but not recorded: write it. In a reply-only run a hash you weren't given is 'pending'.
 # A yes given now, or a standalone plan or inline task the user asked to run directly: write it. Otherwise ask first.
+# plan_basis holds the tier and signals, or 'n/a: no spec' without a spec.
 # Only when the same answer also approved a routine spec.md: this line, before the plan's
-agx flow log execute approve spec.md ok '<tier and signals>; <words of the user>' auto 'execute approve plan.md' --folder '<folder>' --expect-blob '<spec.md hash>' || exit $?
-agx flow log execute approve plan.md ok '<tier and signals, or n/a: no spec>; <words of the user>' auto 'execute enter run' --folder '<folder>' --expect-blob '<plan.md hash>' || exit $?
-# mode: auto, pair or arena. With wave pauses in auto the reason cell reads 'auto with wave pauses'
-mode='<mode>'; branch=$(git branch --show-current)
-agx flow log execute enter run ok '<mode> chosen: <reason>' "mode=$mode branch=$branch" 'execute run wave 1' --folder '<folder>'
-agx flow bind --folder '<folder>'
+agx flow log execute approve spec.md ok "$tier_and_signals; $decision" auto 'execute approve plan.md' --folder "$folder" --expect-blob "$spec_hash" || exit $?
+agx flow log execute approve plan.md ok "$plan_basis; $decision" auto 'execute enter run' --folder "$folder" --expect-blob "$plan_hash" || exit $?
+```
+
+Bind `$branch` from `git branch --show-current`, `$mode` to auto, pair or arena and `$mode_reason` to the mode chosen
+and why, or exactly `auto with wave pauses` when applicable. Enter the run once using one of these forms.
+
+```bash
+agx flow log execute enter run ok "$mode_reason" "mode=$mode branch=$branch" 'execute run wave 1' --folder "$folder" || exit $?
+```
+
+```powershell
+$cells = @('flow', 'log', 'execute', 'enter', 'run', 'ok', $mode_reason, "mode=$mode branch=$branch", 'execute run wave 1', '--folder', $folder)
+agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+```bash
+agx flow bind --folder '<folder>' || exit $?
 # auto: one row per group that fails an independence check
-agx flow log execute demote wave-1 ok '<task pair>: <failed check>' none 'execute run wave 1 one task at a time' --folder '<folder>'
+agx flow log execute demote wave-1 ok '<task pair>: <failed check>' none 'execute run wave 1 one task at a time' --folder '<folder>' || exit $?
 # committed storage only
 git add -- '<folder>/plan.md' '<folder>/state.tsv' && git commit --only -m 'chore(flow): record approved plan and enter run' -- '<folder>/plan.md' '<folder>/state.tsv'
 ```
@@ -78,7 +101,7 @@ git add -- '<folder>/plan.md' '<folder>/state.tsv' && git commit --only -m 'chor
 When [Stage 1](stage-1-dispatch-rule.md) ran for the task, one row per return, `failed` for `REVISE`:
 
 ```bash
-agx flow log execute review 'task-1' ok 'packet cleared' "kind=packet dispatched=$ts round=1 blocked=$sec" 'execute run wave 1' --folder '<folder>'
+agx flow log execute review 'task-1' ok 'packet cleared' "kind=packet dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute run wave 1' --folder '<folder>' || exit $?
 ```
 
 ```bash
@@ -113,19 +136,19 @@ For ordinary tasks and completed fix legs:
 ```bash
 git add -- '<task file>' '<task file>' && git commit --only -m '<type>(<scope>): <summary>' -- '<task file>' '<task file>' || exit $?
 sha1=$(git rev-parse HEAD) || exit $?
-agx flow log execute verify 'task-1' pending 'task-1 committed, awaiting verification and review' "auto:$sha1" 'execute verify task-1' --folder '<folder>'
+agx flow log execute verify 'task-1' pending 'task-1 committed, awaiting verification and review' "auto:$sha1" 'execute verify task-1' --folder '<folder>' || exit $?
 <task-1 verification command>
 ```
 
 When that verification fails, or the quality reviewer rejects the commit, write all of this:
 
 ```bash
-agx flow log execute verify 'task-1' failed '<failing check or finding>' "auto:$sha1" 'execute revert and retry task-1' --folder '<folder>'
+agx flow log execute verify 'task-1' failed '<failing check or finding>' "auto:$sha1" 'execute revert and retry task-1' --folder '<folder>' || exit $?
 git revert --no-edit "$sha1"
-agx flow log execute revert 'task-1' ok 'reverted rejected task-1 commit' "auto:$rev_sha" 'execute retry task-1' --folder '<folder>'
+agx flow log execute revert 'task-1' ok 'reverted rejected task-1 commit' "auto:$rev_sha" 'execute retry task-1' --folder '<folder>' || exit $?
 # auto: re-dispatch the implementer with the finding. pair: fix it in this session.
 git add -- '<task file>' '<task file>' && git commit --only -m '<type>(<scope>): <summary>' -- '<task file>' '<task file>'
-agx flow log execute verify 'task-1' pending 'task-1 retry committed, awaiting verification and review' "auto:$fix_sha" 'execute verify task-1' --folder '<folder>'
+agx flow log execute verify 'task-1' pending 'task-1 retry committed, awaiting verification and review' "auto:$fix_sha" 'execute verify task-1' --folder '<folder>' || exit $?
 <task-1 verification command>
 ```
 
@@ -136,7 +159,7 @@ The retry passes that command again before any `ok` row. An [isolated packet](is
 
 ```bash
 <integration command, plus the Outcome proof on the skeleton wave>
-agx flow log execute verify 'wave-1' ok 'wave-1 integration verification passed' "commit=$integrated_sha" 'execute review group wave-1' --folder '<folder>'
+agx flow log execute verify 'wave-1' ok 'wave-1 integration verification passed' "commit=$integrated_sha" 'execute review group wave-1' --folder '<folder>' || exit $?
 ```
 
 ## Group reviews
@@ -145,8 +168,8 @@ One row per reviewer return: `failed` for `FINDINGS`, `ok` for `CLEAR`. After a 
 raise `round`, and give the task's `ok` row the retry's SHA.
 
 ```bash
-agx flow log execute review 'wave-1' ok 'group wave-1 cleared' "kind=quality dispatched=$ts round=1 blocked=$sec" 'execute record task verdicts' --folder '<folder>'
-agx flow log execute verify 'task-1' ok 'task-1 verified and cleared by quality review' "auto:$sha1" 'execute aggregate review wave-1' --folder '<folder>'
+agx flow log execute review 'wave-1' ok 'group wave-1 cleared' "kind=quality dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute record task verdicts' --folder '<folder>' || exit $?
+agx flow log execute verify 'task-1' ok 'task-1 verified and cleared by quality review' "auto:$sha1" 'execute aggregate review wave-1' --folder '<folder>' || exit $?
 ```
 
 Then the aggregate review, or its evidenced skip. Write one, never both. A group with a stopped task or a
@@ -155,11 +178,11 @@ Then the aggregate review, or its evidenced skip. Write one, never both. A group
 
 ```bash
 # Aggregate reviewer returned. A commit that fixes its finding gets its own verify rows for the named task
-agx flow log execute review 'wave-1' ok 'cross-task contracts clear' "kind=integration dispatched=$ts round=1 blocked=$sec" 'execute verify group-wave-1' --folder '<folder>'
+agx flow log execute review 'wave-1' ok 'cross-task contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute verify group-wave-1' --folder '<folder>' || exit $?
 # Or: the diff proves that no material integration change exists
-agx flow log execute waive aggregate-review ok 'wave-1: <what changed and which relationships you checked>' none 'execute verify group-wave-1' --folder '<folder>'
+agx flow log execute waive aggregate-review ok 'wave-1: <what changed and which relationships you checked>' none 'execute verify group-wave-1' --folder '<folder>' || exit $?
 # Either way
-agx flow log execute verify 'group-wave-1' ok 'group wave-1 cleared' "commit=$integrated_sha" 'execute run wave 2' --folder '<folder>'
+agx flow log execute verify 'group-wave-1' ok 'group wave-1 cleared' "commit=$integrated_sha" 'execute run wave 2' --folder '<folder>' || exit $?
 # committed storage only
 git add -- '<folder>/plan.md' '<folder>/state.tsv' && git commit --only -m 'chore(flow): record wave-1 trail' -- '<folder>/plan.md' '<folder>/state.tsv'
 ```
@@ -175,11 +198,11 @@ artifact commit:
 
 ```bash
 # Final reviewer returned
-agx flow log execute review final ok 'cross-group contracts clear' "kind=integration dispatched=$ts round=1 blocked=$sec" 'execute verify final' --folder '<folder>'
+agx flow log execute review final ok 'cross-group contracts clear' "kind=integration dispatched=$dispatched returned=$returned round=1 blocked=$sec" 'execute verify final' --folder '<folder>' || exit $?
 # Or: the whole branch diff proves that no unreviewed relationship between groups changed
-agx flow log execute waive final-review ok '<which relationships between groups you checked>' none 'execute verify final' --folder '<folder>'
+agx flow log execute waive final-review ok '<which relationships between groups you checked>' none 'execute verify final' --folder '<folder>' || exit $?
 # Either way
-agx flow log execute verify final ok '<final review clear, or skipped on that evidence>' "commit=$integrated_sha" 'gate close out the branch' --folder '<folder>'
+agx flow log execute verify final ok '<final review clear, or skipped on that evidence>' "commit=$integrated_sha" 'gate close out the branch' --folder '<folder>' || exit $?
 ```
 
 ## Boundary report
@@ -203,8 +226,8 @@ The last line appears only in `pair` and `auto pause`, and there it ends every w
 Ask nothing. Write one row for the task and one for each dependent, then continue every other task:
 
 ```bash
-agx flow log execute drop 'task-2' cancelled '<reason, or none given>' none 'execute continue wave 1' --folder '<folder>'
-agx flow log execute drop 'task-4' cancelled 'depends on dropped task-2' none 'execute continue wave 1' --folder '<folder>'
+agx flow log execute drop 'task-2' cancelled "$reason" none 'execute continue wave 1' --folder "$folder" || exit $?
+agx flow log execute drop 'task-4' cancelled 'depends on dropped task-2' none 'execute continue wave 1' --folder '<folder>' || exit $?
 ```
 
 A dependent the user has re-planned takes a `pivot` row instead. Commits already made stay unless the user explicitly
@@ -218,17 +241,17 @@ declined. Each listed check that reached its second ask gets its own row in the 
 
 ```bash
 group='wave-1'; tasks='task-1 task-2'; shape='<shape>'
-agx flow log execute waive stage-1 ok 'task-1, task-2: <reason, or none given>' none 'execute dispatch wave 1' --folder '<folder>'
-agx flow log execute waive "quality-review $group" ok '<reason, or none given>' none 'execute aggregate review wave-1' --folder '<folder>'
+agx flow log execute waive stage-1 ok "task-1, task-2: $reason" none 'execute dispatch wave 1' --folder "$folder" || exit $?
+agx flow log execute waive "quality-review $group" ok "$reason" none 'execute aggregate review wave-1' --folder "$folder" || exit $?
 # with it, for each task of the group that passed your own verification
-agx flow log execute verify 'task-1' ok 'task-1 verified by the controller; quality review waived' "auto:$sha1" 'execute aggregate review wave-1' --folder '<folder>'
-agx flow log execute waive "verification $tasks" ok '<reason, or none given>' none 'execute review group wave-1' --folder '<folder>'
-agx flow log execute waive verification-preflight ok 'task-1: <reason, or none given>' none 'execute dispatch wave 1' --folder '<folder>'
-agx flow log execute waive "independence $group" ok '<reason, or none given>' none 'execute dispatch wave 1' --folder '<folder>'
-agx flow log execute waive wave-pauses ok '<reason, or none given>' none 'execute run wave 2' --folder '<folder>'
-agx flow log execute waive "deepen $shape" ok '<reason, or none given>' none 'execute continue wave 1' --folder '<folder>'
-agx flow log execute commit user ok 'controller patch authorized by user' "auto:$patch_sha" 'execute record controller-rule waiver' --folder '<folder>'
-agx flow log execute waive controller-rule ok '<reason, or none given>' none 'execute continue aggregate review' --folder '<folder>'
+agx flow log execute verify 'task-1' ok 'task-1 verified by the controller; quality review waived' "auto:$sha1" 'execute aggregate review wave-1' --folder '<folder>' || exit $?
+agx flow log execute waive "verification $tasks" ok "$reason" none 'execute review group wave-1' --folder "$folder" || exit $?
+agx flow log execute waive verification-preflight ok "task-1: $reason" none 'execute dispatch wave 1' --folder "$folder" || exit $?
+agx flow log execute waive "independence $group" ok "$reason" none 'execute dispatch wave 1' --folder "$folder" || exit $?
+agx flow log execute waive wave-pauses ok "$reason" none 'execute run wave 2' --folder "$folder" || exit $?
+agx flow log execute waive "deepen $shape" ok "$reason" none 'execute continue wave 1' --folder "$folder" || exit $?
+agx flow log execute commit user ok 'controller patch authorized by user' "auto:$patch_sha" 'execute record controller-rule waiver' --folder '<folder>' || exit $?
+agx flow log execute waive controller-rule ok "$reason" none 'execute continue aggregate review' --folder "$folder" || exit $?
 ```
 
 ```text
@@ -239,12 +262,14 @@ Running now: <every task this releases>
 ## Divergences, orders and stops
 
 Append the `## Divergences` entry or `## Standing orders` line before its row. A commit that departs from a rule carries
-that line in [its body](plan-divergence-and-trail.md#user-authorized-divergence).
+that line in [its body](plan-divergence-and-trail.md#user-authorized-divergence). For a rule departure, confirm the
+[order](standing-orders.md) before dependent work. Use only its retained preview number `<n>` and hash `<hash>`. Check
+the live list and local receipts before relying on either row.
 
 ```bash
-agx flow log execute diverge 'task-1 files' ok 'commit touched a file its packet did not name' "auto:$sha1" 'execute stage-1 re-review affected packets' --folder '<folder>' --entry last
-agx flow log execute diverge 'task-1 rule' ok 'user-authorized rule departure' '<folder>/plan.md' 'execute record standing order' --folder '<folder>' --entry last
-agx flow log execute order 1 ok 'record user-authorized rule divergence for task-1' auto 'execute carry divergence to reviewer' --folder '<folder>'
-agx flow log execute block 'task-3' blocked '<gap or fourth failure>' none 'execute ask about task-3' --folder '<folder>'
-agx flow log execute pause run pending '<what is unfinished>' none 'execute resume at <step>' --folder '<folder>'
+agx flow log execute diverge 'task-1 files' ok 'commit touched a file its packet did not name' "auto:$sha1" 'execute stage-1 re-review affected packets' --folder '<folder>' --entry last || exit $?
+agx flow log execute diverge 'task-1 rule' ok 'user-authorized rule departure' '<folder>/plan.md' 'execute record standing order' --folder '<folder>' --entry last || exit $?
+agx flow log execute order '<n>' ok 'record user-authorized rule divergence for task-1' auto 'execute carry divergence to reviewer' --folder '<folder>' --expect-entry '<hash>' || exit $?
+agx flow log execute block 'task-3' blocked '<gap or fourth failure>' none 'execute ask about task-3' --folder '<folder>' || exit $?
+agx flow log execute pause run pending '<what is unfinished>' none 'execute resume at <step>' --folder '<folder>' || exit $?
 ```

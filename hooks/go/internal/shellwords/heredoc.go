@@ -56,20 +56,13 @@ func isPlainDelimiter(s string) bool {
 	return true
 }
 
-// readHeredocOperator reads the heredoc operator that starts at line[i:] (<< or <<- and its delimiter word) and
-// returns it with the offset after the word, or end 0 when it opens no body (a here-string or an empty delimiter).
-// reliable reports well-formed delimiter quoting and escaping; odd reports a delimiter word that fails
-// isPlainDelimiter (which also sets reliable false); cr reports any \r terminating the delimiter word or appearing
-// later on the same raw line after <<.
-func readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
-	return (*parserWork)(nil).readHeredocOperator(line, i)
-}
-
-func (work *parserWork) readHeredocOperator(line string, i int) (doc heredoc, end int, reliable, odd, cr bool) {
-	if n := work.indexByte(line[i:], '\n'); n >= 0 {
-		line = line[:i+n]
-	}
-	return work.readHeredocWord(line, i, work.indexByte(line[i:], '\r') >= 0)
+// readHeredocWord reads the heredoc operator that starts at line[i:] (<< or <<- and its delimiter word) on a single
+// physical line (without its trailing newline) and returns it with the offset after the word, or end 0 when it opens
+// no body (a here-string or an empty delimiter). reliable reports well-formed delimiter quoting and escaping; odd
+// reports a delimiter word that fails isPlainDelimiter (which also sets reliable false); crOut reports cr or any \r
+// terminating the delimiter word.
+func readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {
+	return (*parserWork)(nil).readHeredocWord(line, i, cr)
 }
 
 func (work *parserWork) readHeredocWord(line string, i int, cr bool) (doc heredoc, end int, reliable, odd, crOut bool) {

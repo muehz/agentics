@@ -13,6 +13,7 @@ import {
 } from "../evidence/artifacts.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import {
+  digest,
   bankAssertionTiers,
   scenarioBankAssertionEntries,
 } from "../evidence/validate.ts";
@@ -50,6 +51,8 @@ export interface FrozenGradingInput {
   bank: Buffer;
   /** The bank's declared subject input, or null when the subject's messages are derived from the bank. */
   subjectInput: SubjectInput | null;
+  /** Exact declared input file before case slicing or parsing. Absent for workspace smoke. */
+  inputDigest?: string;
   rubric: Buffer;
   prompt: Buffer;
   /** Evaluated skill and reference files under `skills/`, for the subject and the grader. */
@@ -99,6 +102,15 @@ async function readGuidanceTree(
   }
 }
 
+/** Reads the guidance available to the subject from a packet root. */
+export async function readPacketGuidance(
+  root: Root,
+): Promise<Map<string, Buffer>> {
+  const guidance = new Map<string, Buffer>();
+  await readGuidanceTree(root, "skills", guidance, { total: 0 });
+  return guidance;
+}
+
 async function readInputs(dir: string) {
   const root = await openRoot(dir);
   const read = (name: string) =>
@@ -108,16 +120,16 @@ async function readInputs(dir: string) {
     const bank = await read("_eval/bank.md");
     const rubric = await read("_eval/rubric.md");
     let subjectInput: SubjectInput | null = null;
+    let inputDigest: string | undefined;
     try {
-      subjectInput = parseSubjectInput(
-        decodeByteString(await read(subjectInputPacketPath)),
-      );
+      const declared = await read(subjectInputPacketPath);
+      inputDigest = digest(declared);
+      subjectInput = parseSubjectInput(decodeByteString(declared));
     } catch (cause) {
       if (!isNotExist(cause)) throw cause;
     }
-    const guidance = new Map<string, Buffer>();
-    await readGuidanceTree(root, "skills", guidance, { total: 0 });
-    return { prompt, bank, rubric, subjectInput, guidance };
+    const guidance = await readPacketGuidance(root);
+    return { prompt, bank, rubric, subjectInput, inputDigest, guidance };
   } finally {
     await root.close();
   }
@@ -228,6 +240,7 @@ export function prepareChunkGradingInput(
     hasDeclaredInventory: rawChunkEntries !== null,
     workspace: null,
     bank: chunkBank,
+    inputDigest: fullFrozen.inputDigest,
     subjectInput:
       fullFrozen.subjectInput &&
       sliceSubjectInput(

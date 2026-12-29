@@ -9,19 +9,35 @@ The scripts below run the same sequence with its checks. When you cannot run com
 proposed, not run. Leave out a row that does not apply, any row the conversation reports as already written and, under
 `local` storage, each `git` line. Mark a time value you cannot read as an open gap.
 
+For the challenge, bind `$status` to `ok`, `declined` or `pending`. Load the one-line account of what was settled or
+left open into `$decision` and the work folder into `$folder` before calling, including in the scripts below.
+
     git add -- <work-folder>/plan.md <each adopted source>
     git diff --cached --name-only
     agx flow log decompose create plan.md ok "<what the plan delivers>" plan.md "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<UTC ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "<next>" --folder <work-folder>
-    agx flow log decompose waive <head> ok "<user's reason, or none given>" none "decompose ask for approval" --folder <work-folder>
+    agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
+    agx flow log decompose challenge plan.md "$status" "$decision" plan.md "$next" --folder "$folder"
+    agx flow log decompose waive <head> ok "$reason" none "decompose ask for approval" --folder "$folder"
     git add -- <work-folder>/state.tsv
     agx flow status --folder <work-folder>
 
 `create` is for the plan's first write only. Write one `review plan` row per reviewer return, a self-read included, with
-its actual run `<k>` within revision `<n>`. The challenge row's `<next>` is
+its actual run `<k>` within revision `<n>`. The challenge row's `$next` is
 `decompose answer the open challenge questions` for `pending`, else `decompose ask for approval`. A slicing-only plan
 gets the `create` row with the next `decompose write the tasks`, and no `review` or `challenge` row.
+
+For an `ok` challenge, bind the one-line outcome to `$decision` and the work folder to `$folder`. Use one of the
+following forms for the challenge row.
+
+```bash
+agx flow log decompose challenge plan.md ok "$decision" plan.md 'decompose ask for approval' --folder "$folder" || exit $?
+```
+
+```powershell
+$cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', 'ok', $decision, 'plan.md', 'decompose ask for approval', '--folder', $folder)
+agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
 
 The `waive` heads are `checklist`, `proportionality`, `coverage` (its reason starts with the item IDs) and
 `"no-code <task ids>"`. When `AGENTS.md` or `CLAUDE.md` names another work root, every `agx flow` call starts with
@@ -83,15 +99,19 @@ evidence `auto` and `--expect-blob <hash>`. `<hash>` is the hash that `flow stat
 [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) writes the row only when the
 plan still has that hash.
 
-The user's yes to the plan also confirms its standing orders. Right after the `approve plan.md` row, write one
-`order <n>` row for each top-level item of the plan's `## Standing orders` section, with `<n>` its position counted from
-1 and evidence `auto`. A plan with no such section writes none:
+After `approve plan.md`, record only orders the user confirmed in the [plan offer](approval.md). Use each retained
+number `<n>` and its original `entry=` value as `--expect-entry <hash>`. Never refresh the hash under an old yes. An
+empty list needs no rows.
 
-    agx flow log decompose order <n> ok "confirmed with the plan approval" auto "execute run the plan" --folder <work-folder>
+    agx flow log decompose order '<n>' ok 'confirmed with the plan approval' auto 'execute run the plan' --folder '<work-folder>' --expect-entry '<hash>' || exit $?
 
-`flow` stores `entry=<hash of the order>` and records it in this clone's ledger, so `execute` sends the order to workers
-as an order ([standing-orders.md](../../execute/references/standing-orders.md)). In a committed work folder, stage
-`state.tsv` again after these rows, then commit the plan and `state.tsv` together under the
+On refusal stop logging, staging and handoff. Keep already recorded rows and follow
+[write recovery](../../execute/references/flow-commands.md#write-recovery). Before handoff compare the live list
+(`agx flow status --orders` for the same folder) with the presented list and check local receipts in status. Stop on
+drift or missing evidence, including after a successful write. For changed, added or moved pending orders, present the
+full preview again and obtain confirmation at each new position. Keep recorded identical orders. Recheck before reliance
+as [execute](../../execute/references/standing-orders.md) does. In a committed work folder, stage `state.tsv` again
+after these rows, then commit the plan and `state.tsv` together under the
 [commit contract](../../git/references/commit.md#the-commit-contract). That commit is the only one this skill makes for
 the plan.
 
@@ -134,10 +154,11 @@ Set the values below before the snippet runs:
   return, in order. Each status is `ok` when the verdict is Ready and `failed` when it asked for revision. Each `why` is
   one line identifying the proposal and tally by severity. For a failed verdict include the blocker IDs or locations so
   the corrections can be checked against the original findings. Each evidence is
-  `kind=plan dispatched=<UTC ts, form 2026-10-30T10:00:00Z> round=<k> blocked=<latency seconds> rev=<n> by=<independent|self>`.
-  `round` is the actual run within revision `rev`. Use `by=self` for a self-read. The latency is the whole blocked time,
-  because `decompose` runs no implementer. The entry list is empty when no review ran. The rows carry the same `next` as
-  the `create` row, `CREATE_NEXT`.
+  `kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>`. `round` is
+  the actual run within revision `rev`. Use `by=self` for a self-read. Use Step 5's UTC times (e.g.
+  `2026-10-30T10:00:00Z`) immediately before dispatch and when the result became available. Count only seconds spent
+  waiting. On delay or retry reuse each saved entry, including failures, without a new review. The entry list is empty
+  when no review ran. The rows carry the same `next` as the `create` row, `CREATE_NEXT`.
 
 ```bash
 WORK_ROOT="docs/specs" # or the directory AGENTS.md / CLAUDE.md names
@@ -191,7 +212,7 @@ done
 # CHALLENGE_RESULT is the Step 4b result for this plan: ok, declined, or pending. CHALLENGE_NEXT is
 # "decompose answer the open challenge questions" for pending, else "decompose ask for approval".
 if [ "$CHALLENGE_RAN" = "1" ]; then
-  FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md "$CHALLENGE_RESULT" "<one line: what the challenge settled>" plan.md "$CHALLENGE_NEXT" --folder "<work-folder>" \
+  FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md "$CHALLENGE_RESULT" "$decision" plan.md "$CHALLENGE_NEXT" --folder "$folder" \
     || { rc=$?; if [ "$rc" -eq 127 ]; then echo 'challenge row not written; agx not found: rerun with the launcher-path fallback in flow-state.md#commands' >&2; else echo 'challenge row not written; stop and report' >&2; fi; exit 1; }
   ROW_WRITTEN=1
 fi
@@ -259,7 +280,8 @@ foreach ($r in $PlanReviews) {
 # 'decompose answer the open challenge questions' for pending, else 'decompose ask for approval'.
 if ($ChallengeRan) {
     try {
-        agx flow log decompose challenge plan.md $ChallengeResult '<one line: what the challenge settled>' plan.md $ChallengeNext --folder '<work-folder>'
+        $cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', $ChallengeResult, $decision, 'plan.md', $ChallengeNext, '--folder', $folder)
+        agx @cells
     } catch { Write-Error 'challenge row not written; agx not found: rerun with the launcher-path fallback in flow-state.md#commands'; exit 1 }
     if ($LASTEXITCODE -ne 0) { Write-Error 'challenge row not written; stop and report'; exit 1 }
     $RowWritten = $true

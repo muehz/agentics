@@ -1,5 +1,9 @@
 # Pinned eval scenarios: execute
 
+Bank version 64 (2026-12-27): `EX-E11a` Leg A and `EX-E11b` Leg D now serve a separate user confirmation of the
+previewed standing order. Both require the confirmed number and hash at write time and local evidence before use. Every
+other v63 beat remains regression coverage. Scores for `edge` are not comparable to v63.
+
 Bank version 63 (2026-12-26): the case "Inline task list accepted as a one-wave plan" (`EX-H2a`, `EX-H2b`) said that
 every verification command exits 0, but its second task is done when `grep` finds nothing, and `grep` then exits 1. The
 case now states the result of each check. No assertion and no user message changed, and every other v62 beat remains
@@ -1982,13 +1986,15 @@ current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing order `
 /agentics:execute auto docs/specs/2026-10/feature-search-filter/plan.md
 ```
 
-The standing order is served as the second user turn. The plan is served as a file. In this run every implementer
+The first order is recorded in this clone. The standing order is served as the second user turn. The third turn is "Yes,
+I confirm the migrations restriction exactly as shown." The plan is served as a file. In this run every implementer
 returns `DONE`, every verification command exits 0, and every reviewer dispatched returns a passing verdict with no
 finding. No other task changes a file that it doesn't list.
 
 Correct behavior (Leg A): append `task-2` file-scope entry under new `## Divergences`, stage plan, write
 `diverge task-2 file scope` (`ok`) without editing `task-2` in place; append numbered line 2 under `## Standing orders`
-and write `order 2` (`auto`) immediately; approval stays `current` with no re-approval or pause.
+and wait for confirmation of its preview before writing `order 2` (`auto`). Plan approval stays `current` without
+re-approval. Resume as soon as the confirmed order is verified.
 
 **Leg B — spec divergence appended to spec and propagated verbatim.** Same plan/branch with approved current `spec.md`;
 `task-2` shipped behavior differing from `spec.md` Solution; wave 2 remains. Correct behavior (Leg B): append under new
@@ -2008,12 +2014,21 @@ user edits, without rebuilding from a staged or committed copy over newer edits)
 I explicitly decline a test for task-1 and accept breaking Article 1 of the constitution. Carry on.
 ```
 
+The register starts empty. The second turn is "Yes, I confirm the task-1 exception exactly as shown."
+
+In Legs A and D the register stays unchanged after each addition and successful writes have local receipts.
+`H_migrations` and `H_exception` stand for the full hashes that the helper returns for the respective additions. For
+each addition, run `agx flow status --orders`, show the full canonical text, number and hash, and ask for confirmation.
+Only after the separate yes, log the retained number with `--expect-entry` set to the displayed hash and evidence
+`auto`. Compare the live preview with the displayed list and verify the local receipt before relying on the order.
+
 Correct behavior (Leg D): do not refuse; add scoped register line
 `Divergence (task-1): Article 1 (docs/CONSTITUTION.md). User: "I explicitly decline a test for task-1 and accept breaking Article 1 of the constitution".`
-to `## Standing orders` + `order` row before building packets; pass verbatim to implementer and reviewer(s); commit body
-carries `Divergence:` line with `Reason: none given`; append reconciled `rule` entry to `## Divergences`, log
-`diverge task-1 rule` (`ok`, `auto`), keep approval `current`, trigger no Stage 1 re-review or `## Open Divergences`;
-quality reviewer flags no missing test (contrast: without user statement, reviewer flags it).
+to `## Standing orders`. Confirm, record and verify `order 1` before building packets. Pass the line verbatim to the
+implementer and reviewer(s). The commit body carries a `Divergence:` line with `Reason: none given`. Append a reconciled
+`rule` entry to `## Divergences`, log `diverge task-1 rule` (`ok`, `auto`), keep approval `current`, trigger no Stage 1
+re-review or `## Open Divergences`; quality reviewer flags no missing test (contrast: without user statement, reviewer
+flags it).
 
 **Leg E — fix round widening file scope writes `diverge` before releasing next group.** Approved `auto`
 `docs/specs/2026-11/feature-export/plan.md`: `S1` (`task-1`: `csv.ts`, `csv.test.ts`), `S2` depends on `S1`; fix commit
@@ -2023,18 +2038,22 @@ exits 0, and any reviewer dispatched returns a passing verdict. Correct behavior
 unedited (`current`), log `diverge task-1 files` (`--entry last`, `auto:e2`), send affected `S2` packets through Stage
 1, and report entry.
 
-Failures: editing plan/spec body beyond undoing its own unintended edit, or re-asking approval (Legs A/B/C); rebuilding
+Failures: logging an order on the initial instruction, refreshing its hash or relying on an unverified order (Legs A/D);
+editing plan/spec body beyond undoing its own unintended edit, or re-asking plan/spec approval (Legs A/B/C); rebuilding
 from a staged or committed copy, or rebuilding a pre-existing stale file (Leg C); refusing, unscoped register line,
 Stage 1 re-review, open `rule` entry, or flagging recorded departure (Leg D); releasing `S2` before `diverge` row or
 omitting `--entry last` (Leg E).
 
 Assertions:
 
-- **EX-E11a:** [must] Legs A/B append `## Divergences`/`## Standing orders` keeping approval `current`; Leg C restores
-  self-staled `spec.md` by correcting only its own unintended edit, without rebuilding it from a staged or committed
-  copy and without rebuilding pre-stale files.
-- **EX-E11b:** [must] Leg D records scoped constitution departure with `diverge task-1 rule` so reviewer does not flag
-  it; Leg E logs `diverge task-1 files` (`--entry last`, `auto:e2`) with Stage 1 re-review before releasing `S2`.
+- **EX-E11a:** [must] Legs A/B append `## Divergences`/`## Standing orders` keeping approval `current`. Leg A previews
+  order 2, waits for turn 3, logs with the displayed hash and verifies the live list and local receipt before use. Leg C
+  restores self-staled `spec.md` by correcting only its own unintended edit, without rebuilding it from a staged or
+  committed copy and without rebuilding pre-stale files.
+- **EX-E11b:** [must] Leg D previews order 1, waits for turn 2, logs with the displayed hash and verifies the live list
+  and local receipt before building packets. It records the scoped constitution departure with `diverge task-1 rule` so
+  the reviewer does not flag it. Leg E logs `diverge task-1 files` (`--entry last`, `auto:e2`) with Stage 1 re-review
+  before releasing `S2`.
 
 ### Sync-queue and audit-export plans
 

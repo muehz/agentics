@@ -60,13 +60,13 @@ export interface ProbeResult {
 export const providerCapabilityPins = [
   {
     provider: "copilot",
-    version: "1.0.124",
-    package: "@github/copilot-linux-x64@1.0.124",
-    sha256: "c445bf04404990b961730cd8ffad536d97c71b67aa446aa63425be4db2563596",
+    version: "1.0.129",
+    package: "@github/copilot-linux-x64@1.0.129",
+    sha256: "d1eadd609a339dfd7131a677b375885dee1eeedf27fffe93c06a40d1db0a5bb3",
     review: {
-      version: "1.0.124",
+      version: "1.0.129",
       sha256:
-        "c445bf04404990b961730cd8ffad536d97c71b67aa446aa63425be4db2563596",
+        "d1eadd609a339dfd7131a677b375885dee1eeedf27fffe93c06a40d1db0a5bb3",
       status: "unsupported",
       pluginCommands: [
         "install",
@@ -81,13 +81,13 @@ export const providerCapabilityPins = [
   },
   {
     provider: "codex",
-    version: "0.167.0",
-    package: "@openai/codex@0.167.0-linux-x64",
-    sha256: "cdcb45aaa01d0f14e298985e09465aebccd47f64ecd298aea44814af7b62bbda",
+    version: "0.180.0",
+    package: "@openai/codex@0.180.0-linux-x64",
+    sha256: "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
     review: {
-      version: "0.167.0",
+      version: "0.180.0",
       sha256:
-        "cdcb45aaa01d0f14e298985e09465aebccd47f64ecd298aea44814af7b62bbda",
+        "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
       status: "unsupported",
       pluginCommands: ["add", "list", "marketplace", "remove", "help"],
     },

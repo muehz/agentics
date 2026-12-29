@@ -342,7 +342,10 @@ func leadingCommandScan(words []shellwords.Word, start int, spec argv.Spec) ([]s
 	if start >= len(words) {
 		return nil, ""
 	}
-	scan := spec.Scan(words[start:])
+	return leadingCommandFromScan(words, start, spec.Scan(words[start:]))
+}
+
+func leadingCommandFromScan(words []shellwords.Word, start int, scan argv.Scan) ([]shellwords.Word, string) {
 	for _, arg := range scan.Args {
 		if arg.Role == argv.RoleValue {
 			continue
@@ -764,11 +767,21 @@ var (
 	}, argv.HelmSubcommandSpec)
 )
 
+func allWordsLiteral(words []shellwords.Word) bool {
+	for _, w := range words {
+		if !w.Literal {
+			return false
+		}
+	}
+	return true
+}
+
 func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
-	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, kubectlGlobalGrammar) || kubectlLeadingHelpAllows(invocation) {
+	globalScan := kubectlGlobalGrammar.Scan(invocation.Words[1:])
+	if invocation.Complete && (hasHelpFromScan(globalScan, true) || kubectlLeadingHelpAllowsFromScan(invocation, globalScan)) {
 		return deployShape{}, false, nil
 	}
-	parts, reason := leadingCommandScan(invocation.Words, 1, kubectlGlobalGrammar)
+	parts, reason := leadingCommandFromScan(invocation.Words, 1, globalScan)
 	if reason != "" {
 		return deployShape{}, false, errors.New("kubectl " + reason)
 	}
@@ -804,20 +817,30 @@ func matchKubectl(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if !ok {
 		return deployShape{}, false, fmt.Errorf("kubectl grammar is missing for %s", operation)
 	}
-	if hasHelpScan(args, true, invocation.Complete, specs.exact) {
-		return deployShape{}, false, nil
-	}
-	if operation == "apply" && invocation.Complete && !helpConflictScan(args, true, specs.nonLiteral) && exactValueScan(args, "--dry-run", "client", specs.nonLiteral) {
-		return deployShape{}, false, nil
+	if invocation.Complete {
+		exactScan := specs.exact.Scan(args)
+		if hasHelpFromScan(exactScan, true) {
+			return deployShape{}, false, nil
+		}
+		if operation == "apply" {
+			nonLitScan := exactScan
+			if !allWordsLiteral(args) {
+				nonLitScan = specs.nonLiteral.Scan(args)
+			}
+			if !helpConflictFromScan(nonLitScan, true) && exactValueFromScan(nonLitScan, "--dry-run", "client") {
+				return deployShape{}, false, nil
+			}
+		}
 	}
 	return deployShape{"kubernetes_deploy", "kubectl", deployOperation{operation}}, true, nil
 }
 
 func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
-	if hasHelpScan(invocation.Words[1:], true, invocation.Complete, helmGlobalGrammar) || helmLeadingHelpAllows(invocation) {
+	globalScan := helmGlobalGrammar.Scan(invocation.Words[1:])
+	if invocation.Complete && (hasHelpFromScan(globalScan, true) || helmLeadingHelpAllowsFromScan(invocation, globalScan)) {
 		return deployShape{}, false, nil
 	}
-	parts, reason := leadingCommandScan(invocation.Words, 1, helmGlobalGrammar)
+	parts, reason := leadingCommandFromScan(invocation.Words, 1, globalScan)
 	if reason != "" {
 		return deployShape{}, false, errors.New("helm " + reason)
 	}
@@ -835,11 +858,20 @@ func matchHelm(invocation shellwords.Invocation) (deployShape, bool, error) {
 	if !ok {
 		return deployShape{}, false, fmt.Errorf("helm grammar is missing for %s", verb)
 	}
-	if hasHelpScan(args, true, invocation.Complete, specs.exact) {
-		return deployShape{}, false, nil
-	}
-	if (verb == "install" || verb == "upgrade") && invocation.Complete && !helpConflictScan(args, true, specs.nonLiteral) && exactValueScan(args, "--dry-run", "client", specs.nonLiteral) && exactBoolScan(args, "--hide-secret", true, specs.nonLiteral) {
-		return deployShape{}, false, nil
+	if invocation.Complete {
+		exactScan := specs.exact.Scan(args)
+		if hasHelpFromScan(exactScan, true) {
+			return deployShape{}, false, nil
+		}
+		if verb == "install" || verb == "upgrade" {
+			nonLitScan := exactScan
+			if !allWordsLiteral(args) {
+				nonLitScan = specs.nonLiteral.Scan(args)
+			}
+			if !helpConflictFromScan(nonLitScan, true) && exactValueFromScan(nonLitScan, "--dry-run", "client") && exactBoolFromScan(nonLitScan, "--hide-secret", true) {
+				return deployShape{}, false, nil
+			}
+		}
 	}
 	return deployShape{"helm_deploy", "helm", deployOperation{verb}}, true, nil
 }
@@ -861,17 +893,13 @@ func isStandaloneHelpFlag(word shellwords.Word, short bool) bool {
 	}
 }
 
-// leadingCommandPastHelpScan scans words[start:] with spec, skipping standalone
-// help flags alongside known global options, and returns the slice from the
-// first operand onward plus whether any standalone help flag appeared before
-// that operand. Any non-literal word, unknown option, missing literal option
-// value, or `--` before an operand returns (nil, false).
-func leadingCommandPastHelpScan(words []shellwords.Word, start int, spec argv.Spec) ([]shellwords.Word, bool) {
-	if start >= len(words) {
-		return nil, false
-	}
+// leadingCommandPastHelpFromScan reads a pre-scanned global option pass,
+// skipping standalone help flags alongside known global options, and returns
+// the slice from the first operand onward plus whether any standalone help flag
+// appeared before that operand. Any non-literal word, unknown option, missing
+// literal option value, or `--` before an operand returns (nil, false).
+func leadingCommandPastHelpFromScan(words []shellwords.Word, start int, scan argv.Scan) ([]shellwords.Word, bool) {
 	sawHelp := false
-	scan := spec.Scan(words[start:])
 	for _, arg := range scan.Args {
 		if arg.Role == argv.RoleValue {
 			continue
@@ -899,22 +927,19 @@ func leadingCommandPastHelpScan(words []shellwords.Word, start int, spec argv.Sp
 	return nil, false
 }
 
-// kubectlLeadingHelpAllows reports whether a complete kubectl invocation with a
-// literal standalone help flag before its verb (or nested set/rollout verb) is
-// either a validated help request for a guarded deploy operation or a proven
-// non-deployment subcommand.
-func kubectlLeadingHelpAllows(invocation shellwords.Invocation) bool {
-	if !invocation.Complete {
-		return false
-	}
-	parts, sawHelp := leadingCommandPastHelpScan(invocation.Words, 1, kubectlGlobalGrammar)
+// kubectlLeadingHelpAllowsFromScan reports whether a complete kubectl
+// invocation with a literal standalone help flag before its verb (or nested
+// set/rollout verb) is either a validated help request for a guarded deploy
+// operation or a proven non-deployment subcommand.
+func kubectlLeadingHelpAllowsFromScan(invocation shellwords.Invocation, globalScan argv.Scan) bool {
+	parts, sawHelp := leadingCommandPastHelpFromScan(invocation.Words, 1, globalScan)
 	if len(parts) == 0 {
 		return false
 	}
 	verb := strings.ToLower(parts[0].Text)
 	operation := verb
 	if verb == "set" || verb == "rollout" {
-		nested, nestedSawHelp := leadingCommandPastHelpScan(parts, 1, kubectlGlobalGrammar)
+		nested, nestedSawHelp := leadingCommandPastHelpFromScan(parts, 1, kubectlGlobalGrammar.Scan(parts[1:]))
 		sawHelp = sawHelp || nestedSawHelp
 		if len(nested) == 0 {
 			return false
@@ -925,24 +950,21 @@ func kubectlLeadingHelpAllows(invocation shellwords.Invocation) bool {
 		return false
 	}
 	if specs, ok := kubectlSpecs[operation]; ok {
-		return hasHelpScan(invocation.Words[1:], true, invocation.Complete, specs.exact)
+		return hasHelpFromScan(specs.exact.Scan(invocation.Words[1:]), true)
 	}
 	return true
 }
 
-// helmLeadingHelpAllows reports whether a complete helm invocation with a
-// literal standalone help flag before its verb is either a validated help
+// helmLeadingHelpAllowsFromScan reports whether a complete helm invocation with
+// a literal standalone help flag before its verb is either a validated help
 // request for a guarded deploy verb or a proven non-deployment subcommand.
-func helmLeadingHelpAllows(invocation shellwords.Invocation) bool {
-	if !invocation.Complete {
-		return false
-	}
-	parts, sawHelp := leadingCommandPastHelpScan(invocation.Words, 1, helmGlobalGrammar)
+func helmLeadingHelpAllowsFromScan(invocation shellwords.Invocation, globalScan argv.Scan) bool {
+	parts, sawHelp := leadingCommandPastHelpFromScan(invocation.Words, 1, globalScan)
 	if !sawHelp || len(parts) == 0 {
 		return false
 	}
 	if specs, ok := helmSpecs[strings.ToLower(parts[0].Text)]; ok {
-		return hasHelpScan(invocation.Words[1:], true, invocation.Complete, specs.exact)
+		return hasHelpFromScan(specs.exact.Scan(invocation.Words[1:]), true)
 	}
 	return true
 }
@@ -955,8 +977,11 @@ func hasHelpScan(args []shellwords.Word, short, complete bool, spec argv.Spec) b
 	if !complete {
 		return false
 	}
+	return hasHelpFromScan(spec.Scan(args), short)
+}
+
+func hasHelpFromScan(scan argv.Scan, short bool) bool {
 	seen, enabled := false, true
-	scan := spec.Scan(args)
 	for _, arg := range scan.Args {
 		if arg.Role == argv.RoleValue {
 			continue
@@ -994,11 +1019,11 @@ func hasHelpScan(args []shellwords.Word, short, complete bool, spec argv.Spec) b
 	return seen && enabled
 }
 
-// helpConflictScan reports help asked for both on and off before `--`. nonLiteralSpec must carry argv.ReadNonLiteral
-// so a non-literal option still takes its value. A missing required option value answers false.
-func helpConflictScan(args []shellwords.Word, short bool, nonLiteralSpec argv.Spec) bool {
+// helpConflictFromScan reports help asked for both on and off before `--` in a
+// scan produced with argv.ReadNonLiteral. A missing required option value
+// answers false.
+func helpConflictFromScan(scan argv.Scan, short bool) bool {
 	seenTrue, seenFalse := false, false
-	scan := nonLiteralSpec.Scan(args)
 read:
 	for _, arg := range scan.Args {
 		switch arg.Role {
@@ -1029,13 +1054,12 @@ read:
 	return seenTrue && seenFalse
 }
 
-// exactValueScan reports that flag occurs before `--`, every word before `--` is a known option, value, or operand,
-// and every occurrence of flag is literal with a joined, literal value equal to wanted in exact case. nonLiteralSpec
-// must carry argv.ReadNonLiteral so a non-literal option still takes its value. A missing required option value
-// answers false.
-func exactValueScan(args []shellwords.Word, flag, wanted string, nonLiteralSpec argv.Spec) bool {
+// exactValueFromScan reports that flag occurs before `--`, every word before
+// `--` is a known option, value, or operand, and every occurrence of flag is
+// literal with a joined, literal value equal to wanted in exact case. A missing
+// required option value answers false.
+func exactValueFromScan(scan argv.Scan, flag, wanted string) bool {
 	seen := false
-	scan := nonLiteralSpec.Scan(args)
 read:
 	for _, arg := range scan.Args {
 		switch {
@@ -1057,14 +1081,13 @@ read:
 	return seen
 }
 
-// exactBoolScan reports that flag occurs before `--`, every word before `--` is a known option, value, or operand,
-// and every occurrence of flag is literal and reads wanted, with any joined value parsed as true or false in any case.
-// flag must be an ArityFlag row of nonLiteralSpec, which must carry argv.ReadNonLiteral so a non-literal option still
-// takes its value. Any unknown option (including a --no- negative spelling) or missing required option value answers
-// false.
-func exactBoolScan(args []shellwords.Word, flag string, wanted bool, nonLiteralSpec argv.Spec) bool {
+// exactBoolFromScan reports that flag occurs before `--`, every word before `--`
+// is a known option, value, or operand, and every occurrence of flag is literal
+// and reads wanted, with any joined value parsed as true or false in any case.
+// Any unknown option (including a --no- negative spelling) or missing required
+// option value answers false.
+func exactBoolFromScan(scan argv.Scan, flag string, wanted bool) bool {
 	seen := false
-	scan := nonLiteralSpec.Scan(args)
 read:
 	for _, arg := range scan.Args {
 		switch arg.Role {

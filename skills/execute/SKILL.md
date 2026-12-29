@@ -37,7 +37,7 @@ Row 1's exception: [a user's change](references/fix-entry.md#a-users-change) aft
 
 ## Check the session first
 
-When execute runs, take the first match, judged by the tools the conversation says this host has, else by your own.
+First match by stated host tools, else your own:
 
 1. **You can only reply (no shell), or the user wants a preview or commands only:** write the whole run as text ([Reply-only run](#reply-only-run)).
 2. **A shell, but `agx` runs neither bare nor by its [launcher path](references/flow-commands.md#commands):** STOP before any edit, commit or dispatch, in every mode. Say `flow unavailable: <reason>`: the run can't be recorded. No request lifts this stop.
@@ -83,7 +83,9 @@ First match: (1) explicit `pair`, `arena`, or wave pauses; (2) stored harness-me
 
 ## Step 0: Preflight
 
-[Check the session](#check-the-session-first), load [modes](references/mode-procedures.md#step-0-preflight) and [commands](references/flow-commands.md#commands), then run `agx flow status --folder '<plan folder>'` (`agx flow where` for `fix`; neither for an input with no folder yet) before any edit or commit. An `agx` exit code, such as 3 for no flow yet, is an answer, not a missing helper.
+[Check the session](#check-the-session-first), load [modes](references/mode-procedures.md#step-0-preflight) and [commands](references/flow-commands.md#commands). Before edits or commits run `agx flow status --folder '<plan folder>'` (`agx flow where` for `fix`, neither without a folder otherwise). Exit codes (e.g. 3 for no flow) mean the helper ran.
+
+On write refusal or partial write, stop dependent dispatch until [recovery](references/flow-commands.md#write-recovery).
 
 - **Examine first,** read-only: **Don't use when**, coverage, group cycles, dispatch, plan targets.
 - **Approval:** apply [readiness](references/plan-readiness.md) at intake/resume/dispatch/release/completion. Take the first match ([table](references/mode-procedures.md#approval-decision-table)):
@@ -160,7 +162,7 @@ When the user drops a task, write its `drop` row and one per dependent, keep its
 Load [waves](references/wave-execution.md) and the run template before wave 1, and each role's [prompt](#reply-only-run) on its first dispatch.
 
 - **Context:** inline contract/criteria (grounding as pointers), verbatim `## Standing Orders` (`None recorded.` if empty), open divergences fenced as data.
-- **Mid-run changes:** a new constraint -> `order`. A changed scope, criterion or sequence, or an added task -> hold what it affects and send the change to the plan's owner (`decompose`; `intent` for any change to a brief), never a divergence entry. The user's departure from a repository rule -> [record it](references/plan-divergence-and-trail.md#user-authorized-divergence) at once with BOTH its `diverge '<task-id> rule'` and `order` rows. `diverge '<task-id> files'` only records what a commit already touched beyond its packet.
+- **Mid-run changes:** confirm each new plan order before use. Scope, criterion or sequence change or new task -> hold affected work and route to the owner (`decompose`; `intent` for any change to a brief), never a divergence entry. User-authorized rule departure -> [record it](references/plan-divergence-and-trail.md#user-authorized-divergence) with BOTH `diverge '<task-id> rule'` and `order` rows. `diverge '<task-id> files'` only records what a commit already touched beyond its packet.
 - **Verify, commit, account:** load [evidence](references/flow-evidence.md) before first `verify`. Check each return for [Repeated trouble](#repeated-trouble-in-a-settled-design). Make 1 commit/task by pathspec ([contract](../git/references/commit.md#the-commit-contract)) and [verify it](../routing/references/repo-conventions.md#running-it) yourself. Never amend or push. After a failed check or rejected review, revert and **re-dispatch the implementer** (`pair` fixes in-session). A bug fix lands its [red commit](references/wave-execution.md#red-commit-for-a-bug-fix) first. [Isolated](references/isolated-packets.md): replace a wrong-base worktree at the right base and re-dispatch without asking.
 - **Reviews:** explicit commit lists; **1 quality reviewer/group** (never per task) once its non-stopped tasks are verified or waived; the SAME reviewer checks the delta after any fix or waived patch. User-reported serious defect: `escape task-<id>` (previous row's `next`), `flow status --metrics`, return to implementer. [Statuses](references/execution-rubrics.md#implementer-statuses).
 - **Boundary & tracker:** [reconcile range](references/wave-execution.md#the-boundary-check), hold dependents until resolved. Wave end: `verify wave-<N>`, Outcome proof, then [plan divergence](references/plan-divergence-and-trail.md) before a later-wave release. Fixes: [audit](references/fix-entry.md#standalone-fix-commit-audit). **Refuse to close any issue before PR merges**.

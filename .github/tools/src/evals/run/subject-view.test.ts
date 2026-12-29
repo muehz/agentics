@@ -130,7 +130,10 @@ async function subjectCalls(
   const f = lane(t, provider, { executable: provider, chunkConcurrency: 1 });
   const calls: Call[] = [];
   const transport = managed((req, spec) => {
-    const message = readFileSync(spec.stdin.file, "utf8");
+    const input = readFileSync(spec.stdin.file, "utf8");
+    const message: string = req.deliveryId
+      ? JSON.parse(input).message.content
+      : input;
     if (message.startsWith("You are an independent read-only grader")) {
       const staged = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
       const turns = JSON.parse(
@@ -349,37 +352,75 @@ const flag = (args: readonly string[], name: string) =>
   args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 
 for (const [name, build] of Object.entries(builders)) {
-  for (const declares of [true, false]) {
-    const label = `${name} packet, ${declares ? "declared" : "derived"} subject input`;
-
-    test(`${label}: a subject gets its own case and none of the evaluation around it`, async (t) => {
-      const calls = await subjectCalls(
-        t,
-        await build(t, declares ? declared : null),
-      );
-      assert.equal(calls.length, declares ? 3 : 2);
-      for (const call of calls) {
-        assert.doesNotMatch(call.message, evaluationWords);
-        assert.doesNotMatch(call.message, caseWords);
-        assert.doesNotMatch(call.directory, /packet|evals|happy|scenario/i);
-        assert.ok(call.files.length > 0);
-        for (const file of call.files)
-          assert.match(file, /^skills(\/|$)/, file);
-      }
-      const secret = calls.filter((call) =>
-        call.message.includes("deploy token"),
-      );
-      const changelog = calls.filter((call) =>
-        call.message.includes("Tidy up the changelog."),
-      );
-      assert.equal(secret.length, 1);
-      assert.equal(changelog.length, 1);
-      assert.doesNotMatch(secret[0]!.message, /changelog/);
-      assert.doesNotMatch(changelog[0]!.message, /deploy token|go ahead/);
-      assert.notEqual(secret[0]!.directory, changelog[0]!.directory);
+  test(`${name} packet: declaring only the second case stops both providers before the first chunk`, async (t) => {
+    const secondOnly =
+      "%% scenario happy\n\n" + declared.slice(declared.lastIndexOf("%% case"));
+    const packet = await build(t, secondOnly);
+    const f = lane(t, "claude", {
+      subScenarioChunkSize: 1,
+      chunkConcurrency: 1,
     });
-  }
+    const transport = managed(() => assert.fail("provider should not run"));
+    const prompt = readFileSync(join(packet, "prompt.md"));
+    const result = await within(
+      live(),
+      f.selection,
+      packet,
+      prompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(transport.requests.length, 0);
+    assert.deepEqual(f.published, []);
+    assert.match(
+      result.err?.message ?? "",
+      /subject input scenario happy declares 1 ### cases; the bank has 2/,
+    );
+  });
 
+  test(`${name} packet: a missing subject input stops both providers before the first chunk`, async (t) => {
+    const packet = await build(t, null);
+    const f = lane(t, "claude", { chunkConcurrency: 1 });
+    const transport = managed(() => assert.fail("provider should not run"));
+    const prompt = readFileSync(join(packet, "prompt.md"));
+    const result = await within(
+      live(),
+      f.selection,
+      packet,
+      prompt,
+      0n,
+      transport.deps,
+    );
+    assert.match(
+      result.err?.message ?? "",
+      /subject input has no scenario happy/,
+    );
+    assert.deepEqual(transport.requests, []);
+    assert.deepEqual(f.published, []);
+  });
+
+  test(`${name} packet: a subject gets its own case and none of the evaluation around it`, async (t) => {
+    const calls = await subjectCalls(t, await build(t, declared));
+    assert.equal(calls.length, 3);
+    for (const call of calls) {
+      assert.doesNotMatch(call.message, evaluationWords);
+      assert.doesNotMatch(call.message, caseWords);
+      assert.doesNotMatch(call.directory, /packet|evals|happy|scenario/i);
+      assert.ok(call.files.length > 0);
+      for (const file of call.files) assert.match(file, /^skills(\/|$)/, file);
+    }
+    const secret = calls.filter((call) =>
+      call.message.includes("deploy token"),
+    );
+    const changelog = calls.filter((call) =>
+      call.message.includes("Tidy up the changelog."),
+    );
+    assert.equal(secret.length, 1);
+    assert.equal(changelog.length, 1);
+    assert.doesNotMatch(secret[0]!.message, /changelog/);
+    assert.doesNotMatch(changelog[0]!.message, /deploy token|go ahead/);
+    assert.notEqual(secret[0]!.directory, changelog[0]!.directory);
+  });
   test(`${name} packet: a second turn is the bare follow-up, resumed in the first turn's session and directory`, async (t) => {
     const calls = await subjectCalls(t, await build(t, declared));
     const [first, second, other] = calls;

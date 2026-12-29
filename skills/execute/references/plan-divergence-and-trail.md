@@ -90,15 +90,16 @@ dispatch rule**. The report names each packet it re-reviews.
 ### User-authorized divergence
 
 A [user-authorized divergence](../../routing/references/user-authorized-divergence.md) is an explicit user departure
-from a repository or constitution rule. **It is NOT a process-gate waiver:** do not hold for a second turn and do not
-write a `waive` row — record it and **run at once**. Check the recorded exception against its authorized scope. It
-amends no approved text and `gate` has nothing to reconcile. When the run has a plan, the controller MUST emit **BOTH**:
+from a repository or constitution rule. It needs no process-gate waiver or `waive` row. For a plan, confirm and record
+the order before dependent work. Check the recorded exception against its authorized scope. It amends no approved text
+and `gate` has nothing to reconcile. When the run has a plan, the controller MUST emit **BOTH**:
 
 1. one already-reconciled entry appended to `## Divergences` PLUS its `agx flow log execute diverge '<task-id> rule'`
    row with `--entry last`, **AND**
 2. one `Divergence (<task-id>): <rule> (<document>). User: "<their words>".` line in `## Standing orders` PLUS its
-   `agx flow log execute order <n> ok ... auto ...` row ([standing-orders.md](standing-orders.md)), carrying it verbatim
-   to every implementer and reviewer in scope.
+   `agx flow log execute order '<n>' ok '<why>' auto 'execute carry divergence' --folder '<plan folder>' --expect-entry '<hash>'`
+   row using the retained number and hash ([standing-orders.md](standing-orders.md)), carrying it verbatim to every
+   implementer and reviewer in scope.
 
     - **<date>, execute wave <n>, <task-id> rule** — <rule> (<document>). User: "<their words>". Reason: <reason>.
       Reconciled: <YYYY-MM-DD>.
@@ -210,7 +211,7 @@ is the `event` and the rest is the `target`:
 | work discarded or reverted                                                                                                                                                                                                                                                                                                                            | `revert <task-id>`                                          | `ok`             |
 | a divergence entry, written with `--entry last` right after the entry is appended                                                                                                                                                                                                                                                                     | `diverge <task-id> <field>` or `diverge <artifact> <field>` | `ok`             |
 | a user-authorized divergence, written with `--entry last` right after the entry is appended                                                                                                                                                                                                                                                           | `diverge <task-id> rule` or `diverge run rule`              | `ok`             |
-| a standing order appended to the register (evidence `auto`)                                                                                                                                                                                                                                                                                           | `order <n>`                                                 | `ok`             |
+| a confirmed standing order (`--expect-entry <hash>`) (evidence `auto`)                                                                                                                                                                                                                                                                                | `order <n>`                                                 | `ok`             |
 | a commit on the branch that no task, red, or artifact-only row covers, such as a follow-up the user directed or a closing documentation commit, written when it is made (evidence `auto:<sha>`)                                                                                                                                                       | `commit <fix, triage, user, or housekeeping>`               | `ok`             |
 | a task dropped from the run                                                                                                                                                                                                                                                                                                                           | `drop <task-id>`                                            | `cancelled`      |
 | a fact the workflow used to write into approved text                                                                                                                                                                                                                                                                                                  | `note <slices, slice-S<n>, lane-S<n>, coverage, or policy>` | `ok` or `failed` |
@@ -240,12 +241,13 @@ A `commit` row takes `auto:<sha>`, never a bare `auto`. A `drop` row's evidence 
 row's depends on its target, as the `note` table in [flow-state.md](flow-state.md#events) lists. A `verify wave-<N>` row
 records the controller's wave integration verification and carries no aggregate verdict. A `verify wave-<N>`,
 `verify group-<name>`, or `verify final` row writes `commit=<integrated sha>` by hand, with no `auto` and no patch-id. A
-`review` row writes `kind=<plan|packet|quality|integration> dispatched=<ts> round=<n> blocked=<seconds>`, and an
-`escape` row writes `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<kind>`, both as
-[flow-state.md](flow-evidence.md#evidence-forms) defines them. An isolated packet's `verify` row writes
-`base=<sha> head=<sha> integrated=<sha> patch-id=<id>` itself. Other rows use the pointer
-[flow-state.md](flow-evidence.md#evidence-forms) lists, or `none`. `next` opens with `execute` while tasks remain, and
-with `gate` on the row that closes the last wave. On a fix, `next` opens as follows:
+`review` row writes
+`kind=<plan|packet|quality|integration> dispatched=<start> returned=<end> round=<n> blocked=<seconds>`, and an `escape`
+row writes `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<kind>`, both as
+[flow-state.md](flow-evidence.md#evidence-forms) defines them. Reuse each verdict's saved UTC start, return and blocked
+seconds on retry. An isolated packet's `verify` row writes `base=<sha> head=<sha> integrated=<sha> patch-id=<id>`
+itself. Other rows use the pointer [flow-state.md](flow-evidence.md#evidence-forms) lists, or `none`. `next` opens with
+`execute` while tasks remain, and with `gate` on the row that closes the last wave. On a fix, `next` opens as follows:
 
 - The `skip chain` and `enter run` rows open it with `execute`.
 - A `verify fix` row with status `ok` opens it with `gate`.

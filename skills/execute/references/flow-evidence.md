@@ -23,7 +23,7 @@ each skill writes, and pre-v2 migration notes.
 | `drop <task>`                                                                                            | `none`, or a pointer                                                                                                                                            |
 | `note <target>`                                                                                          | by target, in the `note` table under [Events](flow-state.md#events)                                                                                             |
 | `challenge` with status `ok` and nothing to challenge                                                    | `scan=clear`                                                                                                                                                    |
-| `review`                                                                                                 | `kind=<plan\|packet\|quality\|integration\|spec> dispatched=<ts> round=<n> blocked=<seconds>`, then optional pairs                                              |
+| `review`                                                                                                 | `kind=<plan\|packet\|quality\|integration\|spec> dispatched=<start> returned=<end> round=<n> blocked=<seconds>`, then optional pairs                            |
 | `escape`                                                                                                 | `found-by=<gate\|ci\|copilot\|person> severity=<critical\|important> review=<plan\|packet\|quality\|integration>`, then optional `word=<the finder's own word>` |
 | `enter`                                                                                                  | `mode=<mode> branch=<branch>`                                                                                                                                   |
 | `bind`                                                                                                   | `none`, or `slice=<ids>` when `flow bind --slice <ids>` writes it                                                                                               |
@@ -33,7 +33,7 @@ each skill writes, and pre-v2 migration notes.
 | `release`, `change`                                                                                      | the tag or the change-record path                                                                                                                               |
 
 The optional pairs of a `review` row are `rev=<n>`, the revision of the artifact the run reviewed;
-`by=<independent|self>`; and `commit=<sha>`, the commit the review covered. The four other pairs stay required. A
+`by=<independent|self>`; and `commit=<sha>`, the commit the review covered. The five other pairs stay required. A
 `review` row's `commit=` names what the review covered, so the
 [commit check](flow-approval-and-audit.md#the-commit-check) skips it.
 
@@ -48,7 +48,8 @@ Pass `auto` as the evidence. `flow` computes it as:
 
 - `text=<hash>` on an `approve` row, which requires `--expect-blob`; see
   [the guard](flow-approval-and-audit.md#the-approval-guard)
-- `entry=<hash>` on an `order <n>` row, the hash of entry `<n>` of `## Standing orders` in `plan.md`
+- `entry=<hash>` on an `order <n>` row, the reviewed `plan.md` order hash required as `--expect-entry <hash>`
+  ([preview](standing-orders.md))
 - `commit=<HEAD> patch-id=<id>` on a `verify`, `revert`, or `diverge` row
 
 `<id>` is the first field of `git show <sha> | git patch-id --stable`. `auto:<sha>` names a commit other than `HEAD`. A
@@ -67,11 +68,14 @@ Pass `auto` as the evidence. `flow` computes it as:
 `entry=` is written only by the helper. A typed `entry=` pair is refused with exit 2, so a row cannot record an entry
 the helper did not read.
 
-A `review` row's own `ts` is the return time, so latency is `ts` minus `dispatched`. Its `status` is `ok` when the
-reviewer cleared the unit and `failed` when it reported findings. An `escape` row has status `failed` and copies the
-`next` of the row before it, so it never changes the phase a reader selects. It may be appended after a `branch` row.
-`triage` writes `escape` rows with phase `gate` and no `bind` row. Skills append nothing after a `done` row; a row
-appended anyway reopens the flow ([Closing a flow](flow-commands.md#closing-a-flow)).
+For each review, capture UTC `<start>` immediately before dispatch and `<end>` when its result first becomes available
+(format `2026-10-30T10:00:00Z`, end may equal start). For a self-read use its start and finish. Keep both with each
+result and the seconds actually blocked, even for parallel or failed reviews. On delay or retry reuse the saved values
+without dispatching again. The helper stamps `ts` at write time. A review's `status` is `ok` when the reviewer cleared
+the unit and `failed` when it reported findings. An `escape` row has status `failed` and copies the `next` of the row
+before it, so it never changes the phase a reader selects. It may be appended after a `branch` row. `triage` writes
+`escape` rows with phase `gate` and no `bind` row. Skills append nothing after a `done` row; a row appended anyway
+reopens the flow ([Closing a flow](flow-commands.md#closing-a-flow)).
 
 ### Verify evidence
 
@@ -164,8 +168,8 @@ tested or reviewed. A later wave row can name a commit that still lacks its own 
 | `intent`                         | `create intent.md` and `challenge intent.md`. Record `approve intent.md` on yes or no. On the middle path use `create brief.md` and `approve brief.md`. A yes uses `auto` and leads to `spec` or, for a brief, `execute`. On deferral use `pause intent.md` or `pause brief.md`. Keep `waive "diagnose <branch>"` for a user’s change after a declined diagnose step and `waive chain`, `waive direction-blockers` or `waive brief-questions` for the corresponding process gate.                                                                                                                     |
 | `tdd`                            | none of its own; `waive test-first`, `waive delete-untested`, and `waive refactor` are recorded by the delivery skill                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `spec`                           | `create spec.md` and the applicable `challenge spec.md`, `waive direction-review` or `waive spec-step <step>` rows. Write `review spec.md` with `kind=spec` per return and `approve spec.md` on yes or no. Use `pause spec.md` for a routine handoff, a deferral, an unattended run or a blocked stop. Align writes `revoke spec.md` for changed approved text or `note policy` for a validated version change alone.                                                                                                                                                                                 |
-| `decompose`                      | `create plan.md`, `review plan` per return, `challenge plan.md` when applicable, `waive` for process gates and `note coverage` for rechecks and review corrections. Record `approve spec.md` and `approve plan.md` for the decisions given (one routine-tier answer may cover both). Write `order <n>` for each standing order right after plan approval, `pause plan.md` when ending without it and `revoke plan.md` on withdrawal.                                                                                                                                                                  |
-| `execute`                        | `enter run` (mode); `approve plan.md` when the invocation approves; `order <n>` at intake for an unrecorded standing order the user confirms, and for each order appended mid-run; `diverge`; `commit`; `drop`; `verify`; `revert`; `demote`; `block`; `unblock`; `pivot`; `waive`; `review` (one per packet, group quality, integration, and final reviewer return; a `quality` row for a small fix); `escape`; `pause`; for a small fix `skip chain <branch>`, `verify red-fix`, `verify fix`, `pivot fix <branch>`; `waive "diagnose <branch>"` for a user's change after a declined diagnose step |
+| `decompose`                      | `create plan.md`, `review plan` per return, `challenge plan.md` when applicable, `waive` for process gates and `note coverage` for rechecks and review corrections. Record `approve spec.md` and `approve plan.md` for the decisions given (one routine-tier answer may cover both). Write `order <n>` for each confirmed standing order right after plan approval, `pause plan.md` when ending without it and `revoke plan.md` on withdrawal.                                                                                                                                                        |
+| `execute`                        | `enter run` (mode); `approve plan.md` when the invocation approves; `order <n>` at intake for an unrecorded standing order the user confirms, and for confirmed additions mid-run; `diverge`; `commit`; `drop`; `verify`; `revert`; `demote`; `block`; `unblock`; `pivot`; `waive`; `review` (one per packet, group quality, integration, and final reviewer return; a `quality` row for a small fix); `escape`; `pause`; for a small fix `skip chain <branch>`, `verify red-fix`, `verify fix`, `pivot fix <branch>`; `waive "diagnose <branch>"` for a user's change after a declined diagnose step |
 | delivery owner                   | For an authorized fourth fix of a diagnosed defect record `waive rule attempt-limit` once with status `ok` and evidence `none` in the covering flow or `branch=<branch>` in the current small fix’s `<work-root>/unassigned/state.tsv`. Follow [the waiver rule](../../routing/references/contracts/gates.md#process-gate) on resume.                                                                                                                                                                                                                                                                 |
 | `gate`                           | `branch`, `release`, or `change`; `escape` for a defect it finds that a review passed; `approve` for an artifact it reconciled, only on the user's yes in Step 5 and with `--expect-blob`; `commit housekeeping` for a change it authored; `commit user` for an unaccounted commit the user accepts; `skip` and `na` per checklist item; `done` when its destination ends the work                                                                                                                                                                                                                    |
 | every flow skill except `triage` | `bind` (through `flow bind`) after resolving a flow it did not create                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

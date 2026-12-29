@@ -59,8 +59,9 @@ hooks/hooks.codex.json              # hook config, named by the manifest's `hook
 skills/*/SKILL.md                   # skills
 ```
 
-Codex installs from the repo root. It prefers a root `plugin.json`, but Agentics keeps `.codex-plugin/plugin.json`, a
-supported fallback, because a root manifest would change which one Copilot CLI reads. See the
+Codex installs from the repo root. It prefers a portable root `plugin.json` (with OpenAI-specific metadata under
+`extensions.com.openai`), but Agentics keeps `.codex-plugin/plugin.json`, a supported compatibility fallback, because a
+root manifest would change which one Copilot CLI reads. See the
 [build page](https://developers.openai.com/plugins/build/plugins).
 
 ## What works
@@ -82,25 +83,28 @@ Clean install, removal, and reinstall. Without hook trust, no hook ran and a des
 test calls (including a secret written through `apply_patch`), and blocked when the guard binary was missing. See the
 [qualification matrix](qualification/README.md#codex-windows-x64).
 
+Verified on codex-cli 0.180.0 (2026-12-28), Windows 11 x64: isolated marketplace add, available list, plugin add,
+installed list, remove, and reinstall against the working tree (no live session).
+
 **Not verified:** saving trust in the interactive `/hooks` screen, trust invalidation on upgrade, and live sessions on
 macOS, Linux, or ARM64.
 
 ## Manifest validation
 
-Codex **0.167.0** has no plugin validator, so **Check / Manifests** reports `native validation unsupported`. Run the
+Codex **0.180.0** has no plugin validator, so **Check / Manifests** reports `native validation unsupported`. Run the
 repository's own checks instead:
 
 ```bash
 node .github/tools/src/conformance/cli.ts manifests --repo .
 ```
 
-The capability review ran on 2026-12-15 (Ubuntu 24.04.4 x64, offline): `codex plugin --help` listed `add`, `list`,
+The capability review ran on 2026-12-28 (Ubuntu 24.04 x64, offline): `codex plugin --help` listed `add`, `list`,
 `marketplace`, `remove`, and `help`, and `codex plugin validate --help` exited 2 as unrecognized. To repeat it:
 
 - Use `package/vendor/x86_64-unknown-linux-musl/bin/codex` from the
-  [npm tarball](https://registry.npmjs.org/@openai/codex/-/codex-0.167.0-linux-x64.tgz).
-- Tarball integrity: `sha512-FNc7danfUng9Sp6w+Fh7kofNHHZpA6VMyNKWsWrS3OwHly69gywTWeiuwrUPXpJSho8Df4xqRsHfHRPzj7zYQg==`
-- Executable SHA-256: `cdcb45aaa01d0f14e298985e09465aebccd47f64ecd298aea44814af7b62bbda`
+  [npm tarball](https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-x64.tgz).
+- Tarball integrity: `sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg==`
+- Executable SHA-256: `046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b`
 - Put it on `PATH` as `codex` with the [Copilot CLI executable](copilot-cli.md#no-native-validator), then run
   `node .github/tools/src/scripts/ci-provider-native.ts qualify` offline on Ubuntu 24.04 x64.
 
@@ -122,7 +126,7 @@ Only a live session shows that Codex honors a denial.
 
 ## Hook protocol
 
-How Codex reads a command hook, from [Hooks](https://learn.chatgpt.com/docs/hooks) (read 2026-12-10). What Agentics
+How Codex reads a command hook, from [Hooks](https://learn.chatgpt.com/docs/hooks) (read 2026-12-28). What Agentics
 sends is in the output matrices for the [command](../../hooks/REFERENCE.md#command-guardian-provider-output-matrix),
 [release](../../hooks/REFERENCE.md#release-guardian-provider-output-matrix), and
 [secrets](../../hooks/REFERENCE.md#secrets-guardian-provider-output-matrix) guardians.
@@ -146,8 +150,11 @@ sends is in the output matrices for the [command](../../hooks/REFERENCE.md#comma
   (`command-guardian`, `release-guardian`, `secrets-guardian`) exits 0 with `{}` on stdout and a
   `codex: malformed PreToolUse payload:` diagnostic on stderr. Release-guardian has no skip switch. Antigravity still
   uses deferred `NULOnly` checks for `transcriptPath` and `modelName`.
-- Tool names: `apply_patch` is treated as `Edit` and `exec_command` as `Bash`. Only added and replacement text of a
-  patch is scanned for secrets, and a malformed patch is denied.
+- Tool names: Codex `PreToolUse` covers `Bash` (`exec_command`), `apply_patch` (matchable as `apply_patch`, `Edit`, or
+  `Write`), MCP tools, and other local function tools (`spawn_agent` matches `Agent`); `write_stdin` is transport for an
+  existing unified-exec session and does not re-fire `PreToolUse`. Agentics treats `apply_patch` as `Edit` and
+  `exec_command` as `Bash`. Only added and replacement text of a patch is scanned for secrets, and a malformed patch is
+  denied.
 - On Windows, `pwsh` commands arrive as `Bash`, so some PowerShell forms (`$Args` in command position) are refused as
   `command_parse_limit`.
 

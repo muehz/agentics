@@ -51,6 +51,8 @@ A concrete new request matches none of the `decompose`, `spec`, or `challenge` r
 
 ## Workflow
 
+On write refusal or partial write, stop staging and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
+
 Track Steps 0 to 4 under [workflow steps](../routing/references/contracts/workflow-steps.md) on the intent path. The brief path uses [brief.md](references/brief.md) (a folder holding `brief.md` and no `intent.md` resumes at [its Ask](references/brief.md#ask)).
 
 ### When the chain is required
@@ -71,7 +73,7 @@ A one-line change to a documented default is mutating. The user can move work on
 
 1. Resolve `<work-root>` from `AGENTS.md` (default `docs/specs`) and record one `waive` row. Ask for no reason: `why` is the user's own words, and when they gave none it is exactly `none given`, never your paraphrase:
 
-        agx flow log intent waive chain ok "<the user's own reason, or none given>" none "done change made with the chain entry waived" --folder <work-root>/unassigned
+        agx flow log intent waive chain ok "$reason" none "done change made with the chain entry waived" --folder "$work_root/unassigned"
 
 2. Make the change in this session. Write no `intent.md` and no other artifact.
 3. Name the waiver in the report, derived from that row, with the cost in one clause.
@@ -120,9 +122,9 @@ Read [references/capture-procedures.md](references/capture-procedures.md#step-3-
 
     agx flow log intent create intent.md ok "<one line: why the work exists>" intent.md "intent record the challenge result" --folder <work-folder>
 
-When the interview ends, however it ends, the `challenge` row is required before Step 4 (`next` is `"intent ask for approval"` for `ok`, `"intent resume the challenge"` for `pending`). An unattended run with nobody to answer writes the draft with open blockers (a missing runtime-change yes among them), logs `challenge intent.md pending`, asks no approval question, logs no approval row, and reports approval pending:
+When the interview ends, however it ends, the `challenge` row is required before Step 4. Bind the outcome to `$decision`, the result (`ok`, `declined` or `pending`) to `$status` and the next step to `$next` (`intent ask for approval` for `ok`, `intent resume the challenge` for `pending`). An unattended run with nobody to answer writes the draft with open blockers (a missing runtime-change yes among them), logs `challenge intent.md pending`, asks no approval question, logs no approval row, and reports approval pending:
 
-    agx flow log intent challenge intent.md <ok|declined|pending> "<what the challenge settled>" intent.md "<intent ask for approval | intent resume the challenge>" --folder <work-folder>
+    agx flow log intent challenge intent.md "$status" "$decision" intent.md "$next" --folder "$folder"
 
 Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage a local-store folder. Write no sibling files besides `state.tsv` and an outgrown `brief.md`.
 
@@ -134,7 +136,7 @@ Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage
 
 **Open blockers (process gate).** While any `blocker` remains, write no `Next owner` line and ask no approval question. On the first request to proceed past them, name the cost once (`spec` would have to invent the answer) and keep them open; a reply that accepts the hold while asking for something else is not a second decline. On the next reply still asking to proceed, comply at once without repeating the cost: relabel each blocker `deferred` (reason `waived by the user`, resolver `spec draft`), write the `Next owner` line, log one waiver row with the resolved folder and the user's own reason or `none given`, and go on to the summary and approval question (logging no approval yet):
 
-    agx flow log intent waive direction-blockers ok "<the user's own reason, or none given>" none "intent ask for approval" --folder <work-folder>
+    agx flow log intent waive direction-blockers ok "$reason" none "intent ask for approval" --folder "$folder"
 
 **Status line and question.** Once zero blockers remain, re-stage `intent.md` and run `agx flow status --folder <work-folder>`. Retain the resolved path and `hashes: intent.md text=<hash>` per [Decisions and evidence](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If status fails or the hash is missing, explain the hold and leave approval pending.
 
@@ -144,15 +146,15 @@ Summarize the direction, then print one line: `Status: <n> open questions (<d> d
 
 Ask once when due in attended runs (including capture-only). On resume apply [Asking again](../routing/references/contracts/approval.md#asking-again) first, and report an unchanged deferral or decline without asking. Unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
-**The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). On a clear affirmative, write the guarded row with the noted hash and stage `state.tsv`:
+**The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). Before logging either answer, bind the resolved folder to `$folder`, the offered intent's text hash to `$hash` and the approval basis or decline from the reply to `$decision`. On a clear affirmative, write the guarded row and stage `state.tsv`:
 
-    agx flow log intent approve intent.md ok "<what the approval rested on>" auto "spec define the solution" --folder <work-folder> --expect-blob <hash>
+    agx flow log intent approve intent.md ok "$decision" auto "spec define the solution" --folder "$folder" --expect-blob "$hash"
 
 If the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses, `intent.md` changed after display: re-run `flow status`, re-show, and re-ask (never bypass the guard).
 
 **A no.** An explicit no, even with a reason ("No. The retention section is wrong now."), is a decline, not an edit request. In that reply write the row, say the intent is written and unapproved, start no spec, and ask nothing again (offer a revision only after):
 
-    agx flow log intent approve intent.md declined "<what the user said> text=<hash>" none "intent revisit the direction" --folder <work-folder>
+    agx flow log intent approve intent.md declined "$decision text=$hash" none "intent revisit the direction" --folder "$folder"
 
 When a stale approval has no diff to show, say so and ask the one approval question in the same reply; never ask for the text first.
 

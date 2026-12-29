@@ -3,6 +3,8 @@ package releaseguard
 import (
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
 // TestSharedGrammarEndToEndMessages verifies kubectl and helm exemptions,
@@ -363,4 +365,28 @@ func TestSharedGrammarEndToEndMessages(t *testing.T) {
 			})
 		}
 	})
+}
+
+func BenchmarkMatchKubectlApplyDryRun(b *testing.B) {
+	inv := shellwords.Parse(`kubectl --context prod -n web apply --server-side --wait -f app.yaml --dry-run=client`, shellwords.POSIX).Invocations[0]
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_, matched, err := matchKubectl(inv)
+		if matched || err != nil {
+			b.Fatalf("matched=%v err=%v", matched, err)
+		}
+	}
+}
+
+func BenchmarkMatchHelmUpgradeDryRun(b *testing.B) {
+	inv := shellwords.Parse(`helm --kube-context prod -n web upgrade app ./chart -f values.yaml --wait --dry-run=client --hide-secret=true`, shellwords.POSIX).Invocations[0]
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_, matched, err := matchHelm(inv)
+		if matched || err != nil {
+			b.Fatalf("matched=%v err=%v", matched, err)
+		}
+	}
 }

@@ -128,8 +128,8 @@ func (s writeScan) outcome(diag, advisoryDiag io.Writer, mode guardmode.Mode, mo
 	}
 }
 
-// inspectedTools are the tools whose input can put file content in front of
-// the model.
+// inspectedTools lists local file readers. Shells are matched separately
+// because they may also be exposed through an MCP namespace.
 //
 // This roster is deliberately not command-guardian's. That hook skips
 // Read/Grep/Glob precisely because their payloads carry prose and search
@@ -137,7 +137,7 @@ func (s writeScan) outcome(diag, advisoryDiag io.Writer, mode guardmode.Mode, mo
 // tools, and it looks at a path rather than at command text, so the false
 // positives that forced the other skip do not arise here.
 var inspectedTools = map[string]bool{
-	"Read": true, "Grep": true, "Glob": true, "NotebookRead": true, "Bash": true, "PowerShell": true,
+	"Read": true, "Grep": true, "Glob": true, "NotebookRead": true,
 }
 
 // MCP reads match the final namespace component. GitHub reads preserve their
@@ -196,16 +196,17 @@ var readerCommands = map[string]bool{
 const gitExecutable = "git"
 
 // directions reports which directions of the secrets check apply to a tool.
-// Local tools match by their exact name; MCP tools match by their last
-// namespace component. The two rosters are kept apart so normalizing a name can
-// never pull a local tool into a gate it was not in.
+// Local file tools match by exact name. Shells and MCP tools match by
+// their last namespace component.
 func directions(name string) (read, write bool) {
 	base := toolname.Base(name)
-	return inspectedTools[name] || mcpReadTools[base], toolcall.IsFileWrite(name) || mcpWriteTools[base]
+	read = inspectedTools[name] || toolname.IsShell(name) || mcpReadTools[base]
+	write = toolcall.IsFileWrite(name) || mcpWriteTools[base]
+	return read, write
 }
 
 // Inspects is the one answer to whether the secrets check inspects a tool,
-// in either direction. Local names match exactly and MCP names by their last
+// in either direction. Local file tools match exactly. Shell and MCP tools match by the last
 // namespace component, as Run applies them.
 func Inspects(name string) bool {
 	read, write := directions(name)

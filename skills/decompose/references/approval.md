@@ -50,8 +50,11 @@ still takes every step and its own rows.
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
    revert commits when needed. In committed storage save plan and trail separately from code at wave and run boundaries
-   and before handoff. Local storage never stages them. Identify standing orders covered by the decision. Give full text
-   on request.
+   and before handoff. Local storage never stages them. Give full artifact text on request. **Plan offer.** For a saved
+   work-folder plan, preview every standing order for confirmation with the plan. Run
+   `agx flow status --orders --folder '<work-folder>'`. Show the full canonical text including continuations and retain
+   each displayed number and `entry=<hash>` before asking. Show the number and hash beside the text. On preview failure
+   stop the offer. For a session plan show all orders and confirm them at intake after materialization.
 5. Show each presented plan review finding and coverage warning. For a spec show each `Spec review finding (presented)`
    in **Further Notes** and the **Spec review** counts. A review verdict never grants approval.
 6. On each offer, including on resume, read each artifact's review line and the corresponding review row when present.
@@ -122,8 +125,8 @@ cannot run them, show them filled in and labelled proposed, not run.
 
     agx flow log decompose approve plan.md ok "<tier>: <signals>; <basis>" auto "execute run the plan" --folder <work-folder> --expect-blob <plan-hash>
     agx flow log decompose approve spec.md ok "<tier>: <signals>; <basis>" auto "<next>" --folder <work-folder> --expect-blob <spec-hash>
-    agx flow log decompose approve plan.md declined "plan.md declined text=<plan-hash> <what the user said>" none "decompose revise the plan" --folder <work-folder>
-    agx flow log decompose approve spec.md declined "spec.md declined text=<spec-hash> <what the user said>" none "spec revise the spec" --folder <work-folder>
+    agx flow log decompose approve plan.md declined "plan.md declined text=$plan_hash $decision" none "decompose revise the plan" --folder "$folder"
+    agx flow log decompose approve spec.md declined "spec.md declined text=$spec_hash $decision" none "spec revise the spec" --folder "$folder"
 
 The `<next>` of an `approve spec.md` **ok** row is `execute run the plan` when the plan row follows in the same answer,
 and `decompose ask for approval` when the separate plan question is due. Otherwise use
@@ -147,7 +150,7 @@ Apply [the shared rule](../../routing/references/contracts/approval.md#asking-ag
 spec-only answer. An evidence request keeps the offer open. When the user withdraws an approval in this skill's turn,
 write `revoke <artifact>`:
 
-    agx flow log decompose revoke plan.md ok "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
+    agx flow log decompose revoke plan.md ok "$decision" none "decompose revise the plan" --folder "$folder"
 
 Check [re-entry](step-procedures.md#step-0-preflight-edge-cases) before asking again. When exact reapproval is required,
 follow

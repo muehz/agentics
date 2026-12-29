@@ -1166,7 +1166,7 @@ func ledgerCases() []contractCase {
 			},
 			steps: []contractStep{{argsOf: func(fx *contractFixture) []string {
 				return append(append([]string{"log"}, waiveCells(finding, "ok")...), "--folder", filepath.Join(fx.repo, filepath.FromSlash(contractFolder)))
-			}, check: quiet}},
+			}, code: 1, stderrHas: []string{"partial", "waive", "receipt", "Git"}}},
 			rows:  []string{waiveRow(finding, "ok")},
 			check: ledgerAre(noLedger),
 		},
@@ -1409,10 +1409,11 @@ func ledgerCases() []contractCase {
 				return &contractFixture{repo: repo, folder: contractFolder, values: map[string]string{}}
 			},
 			steps: []contractStep{
-				{args: approve, check: quiet},
+				{args: approve, code: 1, stderrHas: []string{"partial", "approve", "receipt", "Git"}},
 				{args: status, check: planReads("unconfirmed here", contractFolder)},
 			},
-			rows: []string{approvedRow},
+			rows:  []string{approvedRow},
+			check: ledgerAre(noLedger),
 		},
 		{
 			name:   "ledger/without-git-the-approval-is-written-and-no-ledger-line",
@@ -1427,9 +1428,8 @@ func ledgerCases() []contractCase {
 				return fx
 			},
 			steps: []contractStep{
-				{args: approve, check: func(t *testing.T, fx *contractFixture, res result) {
+				{args: approve, code: 1, stderrHas: []string{"partial", "approve", "receipt", "Git"}, check: func(t *testing.T, fx *contractFixture, res result) {
 					t.Helper()
-					quiet(t, fx, res)
 					// Git is back for the read, so only a missing line can make it unconfirmed.
 					if err := os.Setenv("PATH", fx.values["path"]); err != nil {
 						t.Fatal(err)
@@ -1463,8 +1463,17 @@ func entryCases() []contractCase {
 	seededCells := cellsRow("intent", "create", "intent.md", "ok", "capture", "intent.md", "spec go")
 	withPlan := withFiles(map[string]string{"plan.md": plan})
 	const entryPairReason = "entry= is written by --entry only; pass --entry <n|last>"
+	const preview = ". Run flow status --orders and confirm the text before passing its hash with --expect-entry"
 	order := func(target string, extra ...string) []string {
-		return append(contractLog("execute", "order", target, "ok", contractWhy, "auto", contractNext), extra...)
+		hash := order1
+		switch target {
+		case "2":
+			hash = order2
+		case "3":
+			hash = order3
+		}
+		args := contractLog("execute", "order", target, "ok", contractWhy, "auto", contractNext)
+		return append(append(args, "--expect-entry", hash), extra...)
 	}
 	orderRow := func(target, hash string) string {
 		return cellsRow("execute", "order", target, "ok", contractWhy, "entry="+hash, contractNext)
@@ -1535,9 +1544,9 @@ func entryCases() []contractCase {
 			},
 		},
 		refused("order-without-such-entry-writes-nothing", map[string]string{"plan.md": plan}, order("4"), 2,
-			"flow: invalid target: '4' -- "+contractFolder+"/plan.md has no entry 4 under ## Standing orders"),
+			"flow: invalid target: '4' -- "+contractFolder+"/plan.md has no entry 4 under ## Standing orders"+preview),
 		refused("order-without-a-plan-writes-nothing", map[string]string{"brief.md": brief}, order("1"), 2,
-			"flow: invalid target: '1' -- an order row reads plan.md, and "+contractFolder+" has none; a brief's standing orders are inside its approved text"),
+			"flow: invalid target: '1' -- an order row needs a readable "+contractFolder+"/plan.md. A brief's approval covers its standing orders"+preview),
 		refused("order-target-must-be-a-positive-integer", map[string]string{"plan.md": plan}, order("0"), 2,
 			"flow: invalid target: '0' -- an order row names the standing order's position, a positive integer"),
 		refused("order-target-must-be-a-number", map[string]string{"plan.md": plan}, order("task-1"), 2,
@@ -1627,7 +1636,7 @@ func entryCases() []contractCase {
 			steps: []contractStep{{
 				args:      append(contractLog("execute", "verify", "task-2", "ok", contractWhy, "none", contractNext), "--entry", "1"),
 				code:      1,
-				stderrHas: []string{"Usage: flow log ", "[--entry <n|last>]", "\norder ", " order "},
+				stderrHas: []string{"Usage: flow log ", "[--entry <n|last>]", "[--expect-entry <hash>]", "\norder ", " order "},
 			}},
 			rows:  []string{seededCells},
 			check: ledger(),
@@ -1683,8 +1692,8 @@ func entryStatusCases() []contractCase {
 			return fx
 		}
 	}
-	order := func(target string) []string {
-		return contractLog("execute", "order", target, "ok", contractWhy, "auto", contractNext)
+	order := func(target, hash string) []string {
+		return append(contractLog("execute", "order", target, "ok", contractWhy, "auto", contractNext), "--expect-entry", hash)
 	}
 	diverge := func(target, entry string) []string {
 		return append(contractLog("execute", "diverge", target, "ok", contractWhy, "none", contractNext), "--entry", entry)
@@ -1743,8 +1752,8 @@ func entryStatusCases() []contractCase {
 			setup: entryFixture(map[string]string{"plan.md": plan}),
 			steps: []contractStep{
 				{args: status, check: entryLinesAre(lines([]string{"orders: 0 recorded, 3 unrecorded", "divergences: 0 recorded, 1 unrecorded"}, "unrecorded: plan.md divergence 1")...)},
-				{args: order("3")},
-				{args: order("2")},
+				{args: order("3", order3)},
+				{args: order("2", sha256Hex("Old order.\n"))},
 				{args: status, check: entryLinesAre(
 					"orders: 2 recorded, 1 unrecorded",
 					"divergences: 0 recorded, 1 unrecorded",
@@ -1765,7 +1774,7 @@ func entryStatusCases() []contractCase {
 			name:  "entrystatus/order-row-matches-its-entry-by-hash-not-by-number",
 			setup: entryFixture(map[string]string{"plan.md": plan}),
 			steps: []contractStep{
-				{args: order("3"), check: func(t *testing.T, fx *contractFixture, _ result) {
+				{args: order("3", order3), check: func(t *testing.T, fx *contractFixture, _ result) {
 					t.Helper()
 					// An order inserted above renumbers every order, so the recorded one becomes number 4.
 					moved := strings.NewReplacer(
@@ -1782,8 +1791,8 @@ func entryStatusCases() []contractCase {
 			name:  "entrystatus/renumbering-and-a-new-marker-keep-an-order-recorded-and-a-text-change-unrecords-it",
 			setup: entryFixture(map[string]string{"plan.md": fourOrders("1. First order.", "2. Second order.", "3. Third order.", "4. Fourth order.")}),
 			steps: []contractStep{
-				{args: order("3")},
-				{args: order("4"), check: rewritePlan(fourOrders("1. First order.", "2. Third order.", "3. Fourth order."))},
+				{args: order("3", sha256Hex("Third order.\n"))},
+				{args: order("4", sha256Hex("Fourth order.\n")), check: rewritePlan(fourOrders("1. First order.", "2. Third order.", "3. Fourth order."))},
 				{args: status, check: func(t *testing.T, fx *contractFixture, res result) {
 					t.Helper()
 					entryLinesAre("orders: 2 recorded, 1 unrecorded", "divergences: none", "unrecorded: plan.md standing order 1")(t, fx, res)
@@ -1801,7 +1810,7 @@ func entryStatusCases() []contractCase {
 			name:  "entrystatus/one-order-row-records-every-order-with-the-same-text",
 			setup: entryFixture(map[string]string{"plan.md": fourOrders("1. Same order.", "2. Other order.", "3. Same order.")}),
 			steps: []contractStep{
-				{args: order("1")},
+				{args: order("1", sha256Hex("Same order.\n"))},
 				{args: status, check: entryLinesAre("orders: 2 recorded, 1 unrecorded", "divergences: none", "unrecorded: plan.md standing order 2")},
 			},
 		},
@@ -1865,7 +1874,7 @@ func entryStatusCases() []contractCase {
 				return fx
 			},
 			steps: []contractStep{
-				{args: order("1")},
+				{args: order("1", sha256Hex("Change only these paths.\n"))},
 				{args: diverge("task-2 rule", "1")},
 				{args: status, stdoutLines: []string{"orders: 1 recorded, 2 unrecorded", "divergences: 1 recorded, 0 unrecorded"}, check: func(t *testing.T, fx *contractFixture, _ result) {
 					t.Helper()

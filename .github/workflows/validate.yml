@@ -366,7 +366,7 @@ jobs:
       # names exactly this pinned package, so the policy still blocks every
       # other install script. Keep the two versions in step.
       - name: Claude Code strict plugin validation
-        run: npx --yes --allow-scripts=@anthropic-ai/claude-code@2.1.220 @anthropic-ai/claude-code@2.1.220 plugin validate . --strict
+        run: npx --yes --allow-scripts=@anthropic-ai/claude-code@2.1.358 @anthropic-ai/claude-code@2.1.358 plugin validate . --strict
 
   validate-antigravity-native:
     name: Check / Antigravity plugin
@@ -387,9 +387,9 @@ jobs:
       # in a requirements review.
       - name: Install pinned agy
         env:
-          AGY_VERSION: 1.5.13-5999302598852608
-          AGY_URL: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.13-5999302598852608/linux-x64/cli_linux_x64.tar.gz
-          AGY_SHA512: 014b37387703acab1f47cd532c8bb60167a6a3537b0f9891de03f1b1ffa9614307bc83c4b2f7551273b0877d722716b0cd9e26782f6b2a50705db4f05e18c68f
+          AGY_VERSION: 1.6.5-6454823827144704
+          AGY_URL: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6454823827144704/linux-x64/cli_linux_x64.tar.gz
+          AGY_SHA512: 2cbd416ed9518cf6e11fbaa722287b7d6e1a3f8deaf9241dc868126262379963c04e728ed20d54cc23da70c6b98f1a14c28a5beea38e60c9e6e31307c5e17e41
         run: node .github/tools/src/scripts/ci-antigravity-native.ts install
 
       - name: Antigravity plugin validation

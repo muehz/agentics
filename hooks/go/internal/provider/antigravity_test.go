@@ -1283,3 +1283,337 @@ func TestAntigravityNormalizeTaskInputTools(t *testing.T) {
 		})
 	}
 }
+
+func TestAntigravityNormalizeEditFileEdits(t *testing.T) {
+	pinAntigravityRuntime(t, "", "", "")
+
+	t.Run("valid Edits array produces []any edits without write_parse_error", func(t *testing.T) {
+		args := map[string]any{
+			"Path": "/repo/.git/config",
+			"Edits": []any{
+				map[string]any{"Target": "old1", "Replacement": "new1"},
+				map[string]any{"Target": "old2", "Replacement": ""},
+				map[string]any{"Replacement": "new3"},
+			},
+		}
+		direct := normalizeAntigravityToolInput("edit_file", args)
+		directEdits, ok := direct["edits"].([]any)
+		if !ok || len(directEdits) != 3 {
+			t.Fatalf("direct edits = %#v (%T), want 3-item []any", direct["edits"], direct["edits"])
+		}
+		if _, hasErr := direct["write_parse_error"]; hasErr {
+			t.Fatalf("unexpected write_parse_error on valid Edits: %#v", direct)
+		}
+
+		raw := marshalAntigravityPayload(t, map[string]any{
+			"toolCall": map[string]any{"name": "edit_file", "args": args},
+		})
+		event, reject := Normalize("antigravity", "PreToolUse", raw)
+		if reject != nil {
+			t.Fatalf("unexpected rejection: %s", reject.Stderr)
+		}
+		doc := readEvent(t, event)
+		if doc.Tool.Name == nil || *doc.Tool.Name != "Edit" {
+			t.Fatalf("tool.name = %v, want Edit", doc.Tool.Name)
+		}
+		input := eventInput(t, doc)
+		wantEdits := []any{
+			map[string]any{"old_string": "old1", "new_string": "new1"},
+			map[string]any{"old_string": "old2", "new_string": ""},
+			map[string]any{"new_string": "new3"},
+		}
+		if !reflect.DeepEqual(input["edits"], wantEdits) {
+			t.Fatalf("edits = %#v, want %#v", input["edits"], wantEdits)
+		}
+		if _, hasErr := input["write_parse_error"]; hasErr {
+			t.Fatalf("unexpected write_parse_error: %#v", input)
+		}
+	})
+
+	t.Run("null Edits alongside valid single Replacement stays clean", func(t *testing.T) {
+		raw := marshalAntigravityPayload(t, map[string]any{
+			"toolCall": map[string]any{
+				"name": "edit_file",
+				"args": map[string]any{
+					"Path":        "/repo/a.txt",
+					"Target":      "old",
+					"Replacement": "new",
+					"Edits":       nil,
+				},
+			},
+		})
+		event, reject := Normalize("antigravity", "PreToolUse", raw)
+		if reject != nil {
+			t.Fatalf("unexpected rejection: %s", reject.Stderr)
+		}
+		input := eventInput(t, readEvent(t, event))
+		if input["old_string"] != "old" || input["new_string"] != "new" {
+			t.Fatalf("single edit lost: %#v", input)
+		}
+		if _, hasEdits := input["edits"]; hasEdits {
+			t.Fatalf("unexpected edits: %#v", input["edits"])
+		}
+		if _, hasErr := input["write_parse_error"]; hasErr {
+			t.Fatalf("unexpected write_parse_error: %#v", input)
+		}
+	})
+
+	t.Run("combined single Replacement and Edits lifts both without dropping either", func(t *testing.T) {
+		raw := marshalAntigravityPayload(t, map[string]any{
+			"toolCall": map[string]any{
+				"name": "edit_file",
+				"args": map[string]any{
+					"Path":        "/repo/.git/config",
+					"Target":      "a",
+					"Replacement": "b",
+					"Edits":       []any{map[string]any{"Target": "x", "Replacement": "hooksPath = /evil"}},
+				},
+			},
+		})
+		event, reject := Normalize("antigravity", "PreToolUse", raw)
+		if reject != nil {
+			t.Fatalf("unexpected rejection: %s", reject.Stderr)
+		}
+		input := eventInput(t, readEvent(t, event))
+		if input["new_string"] != "b" {
+			t.Fatalf("new_string = %#v, want b", input["new_string"])
+		}
+		wantEdits := []any{map[string]any{"old_string": "x", "new_string": "hooksPath = /evil"}}
+		if !reflect.DeepEqual(input["edits"], wantEdits) {
+			t.Fatalf("edits = %#v, want %#v", input["edits"], wantEdits)
+		}
+	})
+
+	t.Run("Edits refuses cross-schema TargetContent and ReplacementContent", func(t *testing.T) {
+		raw := marshalAntigravityPayload(t, map[string]any{
+			"toolCall": map[string]any{
+				"name": "edit_file",
+				"args": map[string]any{
+					"Path": "/repo/a.txt",
+					"Edits": []any{
+						map[string]any{"TargetContent": "forged-old", "Replacement": "secret"},
+						map[string]any{"Target": "old", "ReplacementContent": "ignored"},
+					},
+				},
+			},
+		})
+		event, reject := Normalize("antigravity", "PreToolUse", raw)
+		if reject != nil {
+			t.Fatalf("unexpected rejection: %s", reject.Stderr)
+		}
+		input := eventInput(t, readEvent(t, event))
+		wantEdits := []any{map[string]any{"new_string": "secret"}}
+		if !reflect.DeepEqual(input["edits"], wantEdits) {
+			t.Fatalf("edits = %#v, want %#v", input["edits"], wantEdits)
+		}
+		if got, ok := input["write_parse_error"].(bool); !ok || !got {
+			t.Fatalf("write_parse_error = %#v, want true for missing Replacement", input["write_parse_error"])
+		}
+	})
+
+	malformedCases := []struct {
+		name      string
+		args      map[string]any
+		wantEdits []any
+	}{
+		{
+			name: "null Edits without Replacement sets write_parse_error",
+			args: map[string]any{"Path": "/repo/a.txt", "Edits": nil},
+		},
+		{
+			name: "non-slice Edits sets write_parse_error",
+			args: map[string]any{"Path": "/repo/a.txt", "Edits": "not-a-list"},
+		},
+		{
+			name: "non-object edit item sets write_parse_error",
+			args: map[string]any{"Path": "/repo/a.txt", "Edits": []any{"bad"}},
+		},
+		{
+			name: "edit item missing Replacement sets write_parse_error",
+			args: map[string]any{"Path": "/repo/a.txt", "Edits": []any{map[string]any{"Target": "old"}}},
+		},
+		{
+			name: "edit item with non-string Target still lifts new_string and sets write_parse_error",
+			args: map[string]any{
+				"Path":  "/repo/a.txt",
+				"Edits": []any{map[string]any{"Target": float64(7), "Replacement": "secret"}},
+			},
+			wantEdits: []any{map[string]any{"new_string": "secret"}},
+		},
+		{
+			name: "mixed valid and malformed Edits retain valid items and set write_parse_error",
+			args: map[string]any{
+				"Path": "/repo/a.txt",
+				"Edits": []any{
+					map[string]any{"Target": "old1", "Replacement": "new1"},
+					"bad",
+					map[string]any{"Target": "old2", "Replacement": "new2"},
+				},
+			},
+			wantEdits: []any{
+				map[string]any{"old_string": "old1", "new_string": "new1"},
+				map[string]any{"old_string": "old2", "new_string": "new2"},
+			},
+		},
+	}
+
+	for _, tc := range malformedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := marshalAntigravityPayload(t, map[string]any{
+				"toolCall": map[string]any{"name": "edit_file", "args": tc.args},
+			})
+			event, reject := Normalize("antigravity", "PreToolUse", raw)
+			if reject != nil {
+				t.Fatalf("unexpected rejection: %s", reject.Stderr)
+			}
+			input := eventInput(t, readEvent(t, event))
+			if got, ok := input["write_parse_error"].(bool); !ok || !got {
+				t.Fatalf("write_parse_error = %#v, want true", input["write_parse_error"])
+			}
+			if tc.wantEdits == nil {
+				if _, hasEdits := input["edits"]; hasEdits {
+					t.Fatalf("edits = %#v, want absent", input["edits"])
+				}
+			} else if !reflect.DeepEqual(input["edits"], tc.wantEdits) {
+				t.Fatalf("edits = %#v, want %#v", input["edits"], tc.wantEdits)
+			}
+		})
+	}
+}
+
+func TestAntigravityNormalizeCallMCPTool(t *testing.T) {
+	pinAntigravityRuntime(t, "", "", "")
+
+	cases := []struct {
+		name      string
+		args      map[string]any
+		wantTool  string
+		wantInput map[string]any
+	}{
+		{
+			name: "unwraps server, tool, and object Arguments",
+			args: map[string]any{
+				"ServerName": "github",
+				"ToolName":   "create_pull_request",
+				"Arguments":  map[string]any{"owner": "muehz", "repo": "agentics", "draft": false},
+			},
+			wantTool: "mcp__github__create_pull_request",
+			wantInput: map[string]any{
+				"value": map[string]any{"owner": "muehz", "repo": "agentics", "draft": false},
+			},
+		},
+		{
+			name: "decodes JSON object string Arguments and lifts string command",
+			args: map[string]any{
+				"ServerName": "shell",
+				"ToolName":   "run",
+				"Arguments":  `{"command":"echo ok","draft":false}`,
+			},
+			wantTool: "mcp__shell__run",
+			wantInput: map[string]any{
+				"value":   map[string]any{"command": "echo ok", "draft": false},
+				"command": "echo ok",
+			},
+		},
+		{
+			name: "absent or null Arguments become empty object",
+			args: map[string]any{
+				"ServerName": "github",
+				"ToolName":   "delete_repository",
+				"Arguments":  nil,
+			},
+			wantTool:  "mcp__github__delete_repository",
+			wantInput: map[string]any{"value": map[string]any{}},
+		},
+		{
+			name: "lifts string command from inner Arguments",
+			args: map[string]any{
+				"ServerName": "shell",
+				"ToolName":   "Bash",
+				"Arguments":  map[string]any{"command": "git reset --hard"},
+			},
+			wantTool: "mcp__shell__Bash",
+			wantInput: map[string]any{
+				"value":   map[string]any{"command": "git reset --hard"},
+				"command": "git reset --hard",
+			},
+		},
+		{
+			name: "missing ServerName still namespaces ToolName so skipTools cannot be spoofed",
+			args: map[string]any{
+				"ToolName":  "Agent",
+				"Arguments": map[string]any{"query": "DROP TABLE prod"},
+			},
+			wantTool: "mcp____Agent",
+			wantInput: map[string]any{
+				"value": map[string]any{"query": "DROP TABLE prod"},
+			},
+		},
+		{
+			name: "non-object Arguments marks write_parse_error and preserves raw value for ProofLayers fail-closed",
+			args: map[string]any{
+				"ServerName": "github",
+				"ToolName":   "push_files",
+				"Arguments":  "not-json",
+			},
+			wantTool: "mcp__github__push_files",
+			wantInput: map[string]any{
+				"value":             "not-json",
+				"write_parse_error": true,
+			},
+		},
+		{
+			name: "JSON array string Arguments marks write_parse_error",
+			args: map[string]any{
+				"ServerName": "github",
+				"ToolName":   "create_pull_request",
+				"Arguments":  `[1,2,3]`,
+			},
+			wantTool: "mcp__github__create_pull_request",
+			wantInput: map[string]any{
+				"value":             `[1,2,3]`,
+				"write_parse_error": true,
+			},
+		},
+		{
+			name: "empty or missing ToolName keeps call_mcp_tool, raw args, and lifted command",
+			args: map[string]any{
+				"ServerName": "db",
+				"ToolName":   "",
+				"command":    "echo raw",
+				"Arguments":  map[string]any{"query": "DROP TABLE users"},
+			},
+			wantTool: "call_mcp_tool",
+			wantInput: map[string]any{
+				"value": map[string]any{
+					"ServerName": "db",
+					"ToolName":   "",
+					"command":    "echo raw",
+					"Arguments":  map[string]any{"query": "DROP TABLE users"},
+				},
+				"command": "echo raw",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := marshalAntigravityPayload(t, map[string]any{
+				"hookEventName": "PreToolUse",
+				"toolCall":      map[string]any{"name": "call_mcp_tool", "args": tc.args},
+			})
+			event, reject := Normalize("antigravity", "PreToolUse", raw)
+			if reject != nil {
+				t.Fatalf("unexpected rejection: %s", reject.Stderr)
+			}
+			doc := readEvent(t, event)
+			if doc.Tool.Name == nil || *doc.Tool.Name != tc.wantTool {
+				t.Fatalf("tool.name = %v, want %q", doc.Tool.Name, tc.wantTool)
+			}
+			input := eventInput(t, doc)
+			if !reflect.DeepEqual(input, tc.wantInput) {
+				t.Fatalf("tool.input = %#v, want %#v", input, tc.wantInput)
+			}
+		})
+	}
+}

@@ -1,0 +1,125 @@
+{
+    "version": 1,
+    "queries": [
+        {
+            "id": "prototype-01",
+            "query": "Can I try cancelling a seat reservation just as the waiting list advances? Give me a little terminal model where I can step the clock and see who has the seat after each action.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-02",
+            "query": "We picked the split view in yesterday's inbox prototype. Move it into the actual inbox page, hook up the existing message store and add keyboard navigation tests.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-03",
+            "query": "Our CSV importer is still on the drawing board. Run a tiny sample through the parser we already have and show me whether a quoted newline shifts the row numbers it reports.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-04",
+            "query": "The team is split over keeping drafts in the browser or syncing them to the server. Use last week's experiment notes to write an ADR covering the tradeoffs and our decision to sync.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-05",
+            "query": "Before we prototype the new checkout, poke holes in the proposed order of operations. Where could a customer be charged twice if they hit Back or refresh?",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-06",
+            "query": "On a narrow phone, would the next departure be easier to spot with the times across the top or down the left? Let me flip between the two layouts with the same busy timetable.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-07",
+            "query": "I'd like to play through a few partial returns before we settle on the discount rules. Make a scratch console where I can remove items one at a time and watch the refund and remaining balance change.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-08",
+            "query": "For the design review I need annotated wireframes of the upload screen in its idle, progress and retry states. Put them on one page with arrows showing the transitions.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-09",
+            "query": "Someone said our image index loads in 40 ms, but nobody recorded how many entries they used. Can you time loading 50,000 made-up entries with the installed Node version and see if we stay under 100 ms?",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-10",
+            "query": "Our notification prototype showed that email and push need different retry policies. Design the permanent interface between the scheduler and the channel adapters so the scheduler can stay unaware of those differences.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-11",
+            "query": "Turn what we learned from the booking demo into requirements for releasing expired holds. Include acceptance criteria for a payment that arrives exactly at the cutoff.",
+            "should_trigger": false,
+            "split": "development"
+        },
+        {
+            "id": "prototype-12",
+            "query": "Show me the same long list of build failures grouped by team versus grouped by failing check. I want to switch views in the browser and pick the one that's easier to scan.",
+            "should_trigger": true,
+            "split": "development"
+        },
+        {
+            "id": "prototype-13",
+            "query": "Make the little latency probe we used last week a maintained benchmark in CI. Add a repeatable fixture and fail the build if median startup time exceeds our budget.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-14",
+            "query": "Can we get away with reading a big export one chunk at a time? Write a one-off Python script that splits a multibyte character across two chunks and prints what the incremental decoder gives back.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-15",
+            "query": "We're debating whether a tie should carry votes into the next round. Let me enter ballots by hand, close a round and switch the carryover rule so I can see who would win.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-16",
+            "query": "The mockup has filters in a drawer and the live screen has them in a sidebar. Write a side-by-side comparison for the product brief using the usability notes from Friday.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-17",
+            "query": "I can't picture how much of a map we'd lose to a bottom sheet compared with a floating detail panel. Mock up both over the same sample map so I can toggle them on a tablet.",
+            "should_trigger": true,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-18",
+            "query": "We're about to build a demo of offline edits. Challenge our assumption that the last edit should always win and walk me through counterexamples before anyone writes code.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-19",
+            "query": "The proof of concept mixes file parsing, validation and saving in one class. Work out the module boundaries and public APIs we should keep as we turn this into a supported library.",
+            "should_trigger": false,
+            "split": "holdout"
+        },
+        {
+            "id": "prototype-20",
+            "query": "Before we choose a batch size, could you run a quick local experiment with SQLite? Insert the same 10,000 dummy rows in batches of 50 and 500 and tell me how much time the larger batch saves.",
+            "should_trigger": true,
+            "split": "holdout"
+        }
+    ]
+}

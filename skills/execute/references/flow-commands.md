@@ -44,24 +44,52 @@ slice: not bound
 
 Load this file before writing **any** `agx flow log` row. Every `agx flow log` call takes **exactly 7 positional
 arguments** (`<phase> <event> <target> <status> <why> <evidence> <next>`) plus optional flags (`--folder`,
-`--expect-blob`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due `agx flow log` command
-in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why` such as
-`auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same commands
-as text and never leaves them to a later session. A value the conversation supplies, such as a hash, SHA, branch, folder
-or time, appears literally in the row. In every command of these references a value is either a single-quoted literal or
-a `"$variable"` set from a file or a command's output. Text typed into double quotes can run as a command
-([how to fill in values](run-template.md#fill-in-the-values)).
+`--expect-blob`, `--expect-entry`, `--entry`). Quote every multi-word `<target>` as one argument. Write every due
+`agx flow log` command in the current turn, with concrete flags (`--expect-blob`, `--entry last`, `auto:<sha>`, `why`
+such as `auto with wave pauses` when wave pauses apply). A [reply-only run](../SKILL.md#reply-only-run) writes the same
+commands as text and never leaves them to a later session.
+
+Keep the command fixed. Before calling, load each value from a data source such as a file or command output. Use the
+work branch for `$branch`, the user’s decision for `$decision`, and their own reason or `none given` for `$reason`. Keep
+each cell, including any required prefix or hash, in one argument. In Bash quote expansions (`"$branch"`,
+`"$decision"`). In PowerShell build a native argument array with one element per argument and call `agx @cells`. Never
+paste the values into shell source, even between quotes, or evaluate them as commands. See
+[how to fill in values](run-template.md#fill-in-the-values).
+
+On Windows, Codex reports PowerShell commands as Bash. The pre-tool hook refuses the PowerShell examples that start with
+`$cells =` as `command_parse_limit`. If refused, stop and report the refusal. Do not override the hook or claim the row
+was logged.
 
 Call the helper as bare `agx`:
 
 ```bash
-agx flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--entry <n|last>]
-agx flow status [--folder <dir>] [--metrics]
+agx flow log <phase> <event> <target> <status> <why> <evidence> <next> [--folder <dir>] [--expect-blob <hash>] [--expect-entry <hash>] [--entry <n|last>]
+agx flow status [--folder <dir>] [--metrics] [--orders]
 agx flow where
 agx flow bind [--folder <dir>] [--slice <ids>]
 agx flow path [--folder <dir>]
 agx flow audit [--folder <dir>] --base <sha>
 ```
+
+### Write recovery
+
+After every `flow log` or `bind`, immediately check the native exit code in Bash `$?` or PowerShell `$LASTEXITCODE`. On
+nonzero exit, report the phase, target and actionable helper error. Except for documented `bind` fallbacks, stop
+dependent work even if approval reads `current`. Do not stage the checkpoint as complete, dispatch dependent tasks or
+hand off.
+
+- A refusal before append leaves no row. Correct the cause.
+- If the state write failed or the outcome is unknown, inspect `state.tsv` and local confirmation before assuming
+  anything persisted or repeating a write.
+- On `partial write`, keep the row. The error names the missing ledger receipt, which may be the separate `plan-source`
+  receipt after successful approval. Restore access to the Git common directory.
+
+Before retry, inspect `state.tsv`, `flow status`, the relevant `flow audit` and
+[local receipts](flow-approval-and-audit.md#the-ledger). Never edit the ledger. Copied or unconfirmed rows grant no
+authority. Obtain fresh confirmation if the reviewed identity or consent is uncertain. Retry only the affected recording
+under its original guard and evidence requirements, including the reviewed `--expect-blob` for approval or
+`--expect-entry` for orders. Keep completed reviews with their original `dispatched` and `returned` times and blocked
+seconds. Never redispatch them to repair a record. Resume only after verifying the row and all required receipts.
 
 ### Worked 7-argument sequence
 
@@ -80,6 +108,10 @@ PowerShell tools. Codex and Copilot CLI do not, so there bare `agx` is routinely
 | `bind`   | appends a `bind` row that names the current branch, once; see [Finding the flow](#finding-the-flow)                                                     |
 | `path`   | prints the absolute directory that holds the work folder's files, and creates nothing; see [Storage](flow-state.md#storage)                             |
 | `audit`  | prints one line per finding for the commits of `<sha>..HEAD`, and writes nothing; see [Auditing a branch](flow-approval-and-audit.md#auditing-a-branch) |
+
+`agx flow status --orders` adds `order: N entry=<hash>` for each plan order in order, followed by its canonical text
+with each line indented two spaces. An empty section adds none. A missing or unreadable plan fails. Use the number and
+`--expect-entry <hash>` from the [confirmed preview](standing-orders.md) only for `order` rows.
 
 `--expect-blob` guards an approval; see [The approval guard](flow-approval-and-audit.md#the-approval-guard). `--entry`
 records a divergence entry, and `--slice` a branch's slice; see [The ledger](flow-approval-and-audit.md#the-ledger) and
@@ -297,8 +329,9 @@ A commit check mismatch reads `mismatch: <event> <target> commit <sha> is not an
 - `plan-to-verdict`: the first `approve plan.md` to the first `branch` row
 - `reviews`: the count of `review` rows by kind, as `reviews: plan=<n> packet=<n> quality=<n> integration=<n> spec=<n>`
   with a zero kind left out, or `reviews: none`
-- `review-time`: `review-time: latency=<S>s blocked=<B>s`, the summed `ts` minus `dispatched` and the summed `blocked`
-  seconds
+- `review-time`: `review-time: latency=<S>s blocked=<B>s`, sums `returned` minus `dispatched` per review, including
+  overlap and failed reviews. Sum reported `blocked` seconds separately. Only historical rows missing `returned` use
+  write time `ts` with a diagnostic. Invalid intervals produce a diagnostic and contribute no latency.
 - `escapes`: the count of `escape` rows
 
 A line reads `n/a` when a row it needs does not exist. `time-to-intent`, `intent-to-spec`, and `plan-to-verdict` print

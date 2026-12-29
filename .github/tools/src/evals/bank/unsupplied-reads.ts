@@ -23,7 +23,7 @@ const extensions =
   "md|mdx|ts|tsx|js|jsx|mjs|cjs|py|go|rs|rb|java|json|yaml|yml|toml|sql|sh|diff|patch|txt|tsv|csv";
 const filePath = new RegExp(`^(?:[\\w.@-]+/)*[\\w.@-]*\\.(?:${extensions})$`);
 // Served from the packet or produced by the run, so no case supplies them.
-const enginePath = /^(?:skills|references|outputs|_eval)\//;
+const enginePath = /^(?:references|outputs|_eval)\//;
 
 const readVerb = /\b(?:reads?|re-reads?|reading|grounded in)\b/gi;
 const negation = /\b(?:not|never|without|no)\b[^,]{0,25}$/i;
@@ -58,7 +58,8 @@ interface BankCase {
   assertions: { id: string; text: string }[];
 }
 
-function bankCases(bankText: string, scenario: string): BankCase[] {
+/** Read the original assertion groups, with the heading lead in slot zero. */
+export function bankCases(bankText: string, scenario: string): BankCase[] {
   const cases: BankCase[] = [];
   let inside = false;
   let listing = false;
@@ -92,30 +93,36 @@ function covers(known: ReadonlySet<string>, path: string): boolean {
   );
 }
 
-/** Paths a declared case supplies or has explained it does not. */
-function accountedFor(unit: SubjectInputCase | undefined): Set<string> {
-  if (unit === undefined) return new Set();
-  return new Set([
-    ...(unit.unsupplied?.keys() ?? []),
-    ...(unit.files ?? []).map((file) => file.path),
-    ...unit.conversations.flatMap((conversation) =>
-      (conversation.turnFiles ?? []).flatMap((files) =>
-        (files ?? []).map((file) => file.path),
-      ),
-    ),
-  ]);
+/** Independent conversations share case files and omissions, but not turn files. */
+function accountedFor(unit: SubjectInputCase | undefined): Set<string>[] {
+  const shared = [
+    ...(unit?.unsupplied?.keys() ?? []),
+    ...(unit?.files ?? []).map((file) => file.path),
+  ];
+  if (!unit?.conversations.length) return [new Set(shared)];
+  return unit.conversations.map(
+    (conversation) =>
+      new Set([
+        ...shared,
+        ...(conversation.turnFiles ?? []).flatMap((files) =>
+          (files ?? []).map((file) => file.path),
+        ),
+      ]),
+  );
 }
 
 /**
  * Returns the reads `scenario` asks for and does not supply. `input` is the
  * bank's declared subject input, or null when it has none, which supplies no
- * files. `staged` holds paths the run stages some other way.
+ * files. `staged` holds paths the run stages some other way. When a packet
+ * guidance inventory is available, also check reads under skills/.
  */
 export function unsuppliedReads(
   bankText: string,
   scenario: string,
   input: SubjectInput | null,
   staged: ReadonlySet<string> = new Set(),
+  guidance?: Pick<ReadonlySet<string>, "has">,
 ): UnsuppliedRead[] {
   const declared = input?.get(scenario.trim())?.cases ?? [];
   const headed = declared.filter((unit) => unit.heading !== null);
@@ -127,10 +134,19 @@ export function unsuppliedReads(
         ? declared.find((item) => item.heading === null)
         : headed[position++];
     const known = accountedFor(unit);
-    for (const assertion of bankCase.assertions)
-      for (const path of pathsRead(assertion.text))
-        if (!covers(known, path) && !staged.has(path))
+    for (const assertion of bankCase.assertions) {
+      // A leading "Leg A", "Leg B", ... scopes the assertion to that
+      // independent conversation. Unqualified reads apply to every session.
+      const leg = /^(?:\[\w+\]\s+)?Leg ([A-Z])\b/.exec(assertion.text)?.[1];
+      const selected = leg && known[leg.charCodeAt(0) - "A".charCodeAt(0)];
+      const required = selected ? [selected] : known;
+      for (const path of pathsRead(assertion.text)) {
+        if (path.startsWith("skills/") && (!guidance || guidance.has(path)))
+          continue;
+        if (!staged.has(path) && required.some((files) => !covers(files, path)))
           found.push({ title: bankCase.title, assertion: assertion.id, path });
+      }
+    }
   }
   return found;
 }
