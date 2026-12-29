@@ -707,6 +707,7 @@ async function nativeFixture(t: TestContext) {
     .join("");
   const checksums = asset(CHECKSUMS_NAME);
   data.pages[checksums] = Buffer.from(sums);
+  data.pages[`/${prior}/${CHECKSUMS_NAME}`] = Buffer.from(sums);
   const options = { ...input, compatibility: { hooktool, fixtures: repoRoot } };
   return { options, fx, data, download, checksums, sums, server };
 }

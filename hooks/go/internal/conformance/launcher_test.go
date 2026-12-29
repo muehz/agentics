@@ -350,7 +350,7 @@ func TestLauncherDirectProvision(t *testing.T) {
 				if state == "provider-warmed" {
 					providerEnv := append(launcherProcessorEnv(f.name), "CLAUDE_PLUGIN_ROOT="+root, "CLAUDE_PLUGIN_DATA="+t.TempDir())
 					code, _, diag := f.dispatch(t, providerEnv, "claude-code", "command-guardian")
-					if code != 1 || f.requests.Load() != 1 {
+					if code != 1 || f.requests.Load() != 2 {
 						t.Fatalf("provider warm-up: exit %d, requests %d, stderr %q", code, f.requests.Load(), diag)
 					}
 				}
@@ -383,7 +383,7 @@ func TestLauncherDirectProvision(t *testing.T) {
 				}
 				want := int64(0)
 				if state == "cold" {
-					want = 1
+					want = 2
 				}
 				if n := f.requests.Load() - before; n != want {
 					t.Fatalf("direct requests = %d, want %d", n, want)
@@ -432,7 +432,7 @@ func TestLauncherTrustsOnlyInstalledChecksums(t *testing.T) {
 					}))
 					t.Cleanup(server.Close)
 					env = append(env, "AGX_RELEASE_URL="+server.URL)
-					want = "does not match hooks/SHA256SUMS - discarded"
+					want = "v" + fetchFixtureVersion + " SHA256SUMS does not match hooks/SHA256SUMS"
 				}
 				help := func() launcherResult {
 					cmd := launchCommand(t, root, surface, "help")
@@ -442,7 +442,11 @@ func TestLauncherTrustsOnlyInstalledChecksums(t *testing.T) {
 				if got := help(); got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, want) {
 					t.Fatalf("expected rejection with %q, got %+v", want, got)
 				}
-				if f.requests.Load() != 0 || sums.Load() != 0 || (source == "release server" && downloads.Load() != 1) {
+				var wantSums int64
+				if source == "release server" {
+					wantSums = 1
+				}
+				if f.requests.Load() != 0 || sums.Load() != wantSums || downloads.Load() != 0 {
 					t.Fatalf("offline requests %d, remote sums %d, downloads %d", f.requests.Load(), sums.Load(), downloads.Load())
 				}
 				if entries := f.cacheEntries(t); len(entries) != 0 {

@@ -877,11 +877,15 @@ test("cold dispatch ignores workspace and user runtimes, then selects the same p
   );
   assert.deepEqual(phases, ["cold", "offline"]);
   assert.equal(server.requests.filter((r) => r.url === runtimePath).length, 1);
+  assert.equal(
+    server.requests.filter((r) => r.url === `/${tag}/SHA256SUMS`).length,
+    1,
+  );
   assert.equal(readFileSync(outer, "utf8"), ASSET_FIXTURES[host]);
   assert.ok(!existsSync(stage));
 });
 
-test("cold dispatch discards wrong runtime bytes despite the server's matching sums before cleanup", async (t) => {
+test("cold dispatch rejects a server offering different checksums before requesting the runtime", async (t) => {
   const { input, server, runtimePath, fixture } = await coldFixture(
     t,
     "other bytes",
@@ -898,7 +902,7 @@ test("cold dispatch discards wrong runtime bytes despite the server's matching s
         assert.equal(result.status, 1);
         assert.match(
           result.stderr.toString(),
-          /does not match hooks\/SHA256SUMS - discarded/,
+          /v1\.2\.3 SHA256SUMS does not match hooks\/SHA256SUMS/,
         );
         assert.deepEqual(readdirSync(dirname(cachePath(env))), []);
         assert.ok(!existsSync(join(root, "hooks/bin", host)));
@@ -907,8 +911,11 @@ test("cold dispatch discards wrong runtime bytes despite the server's matching s
     ),
     /cold.*missing.*cache/i,
   );
-  assert.equal(server.requests.filter((r) => r.url === runtimePath).length, 1);
-  assert.ok(!server.requests.some((r) => r.url === `/${tag}/SHA256SUMS`));
+  assert.equal(server.requests.filter((r) => r.url === runtimePath).length, 0);
+  assert.equal(
+    server.requests.filter((r) => r.url === `/${tag}/SHA256SUMS`).length,
+    1,
+  );
   assert.ok(stage && !existsSync(stage));
 });
 

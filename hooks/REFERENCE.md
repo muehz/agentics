@@ -210,10 +210,16 @@ a new versioned plugin root. `agx help` prints the command list, and `agx flow -
 
 The dispatcher first checks the matching regular, non-symlink `hooks/bin/<runtime-asset>` file, then the shared cache at
 `<cache-root>/agentics/<manifest-version>/<runtime-sha256>/<runtime-asset>`, where `<cache-root>` is `$LOCALAPPDATA` on
-Windows, `$HOME/Library/Caches` on macOS, or `${XDG_CACHE_HOME:-$HOME/.cache}` on Linux. If neither contains verified
-bytes, it downloads the matching platform asset from the GitHub Release tagged `v<version>`, where `version` comes from
-the installed `.claude-plugin/plugin.json`. The download is checked against the installed `hooks/SHA256SUMS` before it
-is published to the cache. A mismatch discards the download. Windows uses `fetch-hook.ps1`; POSIX uses `curl`. See the
+Windows, `$HOME/Library/Caches` on macOS, or `${XDG_CACHE_HOME:-$HOME/.cache}` on Linux. A verified copy works offline.
+
+On a cache miss the dispatcher reads the version from the installed `.claude-plugin/plugin.json` and fetches
+`v<version>/SHA256SUMS` from GitHub Releases. Each installed `bin/<runtime-asset>` must match one bare asset name and
+digest in that release. The release also lists archives and notices. An unavailable, malformed or mismatched checksum
+file stops the download before the dispatcher requests the binary. Check the version in the diagnostic and reinstall the
+matching plugin if necessary.
+
+The dispatcher hashes the downloaded binary against the agreed digest before publishing it to the cache. A missing or
+corrupt cache entry requires both checks again. Windows uses `fetch-hook.ps1`. POSIX uses `curl` and `awk`. See the
 [setup guide](../docs/guide/01-setup.md#verify-and-unpack) for a verified preseed before offline registration.
 
 The installed `hooks/SHA256SUMS` is a release-owned, regular non-executable (`100644`) LF file listing the six contract
@@ -223,17 +229,16 @@ runtimes in order (`<64-hex>  bin/<runtime-asset>`, excluding `bin/agx.exe`). Al
 unpublished local binaries in `hooks/bin/` unless their digest matches `hooks/SHA256SUMS`; there is no source-checkout
 exception or alternate trust file.
 
-The download is bounded to 8 seconds, within the grouped host budget of 25 seconds for PreToolUse. The grouped command
-may fetch. Single-check fetches still fit their former 10-second callback budgets. Two controls exist:
+The two downloads share an 8-second timeout budget, within the grouped host budget of 25 seconds for PreToolUse. The
+grouped command may fetch. Single-check fetches still fit their former 10-second callback budgets. Two controls exist:
 
 | Variable          | Effect                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------- |
 | `AGX_NO_FETCH`    | Any nonempty value disables runtime downloads.                                                |
 | `AGX_RELEASE_URL` | Replace only the download transport base URL (for example, pointing tests at a local server). |
 
-`AGX_RELEASE_URL` cannot supply trust or override `hooks/SHA256SUMS`. Even if the override server serves its own
-checksums, downloaded bytes are still checked against the installed `hooks/SHA256SUMS`; any mismatch is discarded and
-guarded calls fail closed.
+An `AGX_RELEASE_URL` mirror must serve both the release checksum file and the binary under the same version tag. It
+cannot override `hooks/SHA256SUMS`. Any mismatch discards the download and guarded calls fail closed.
 
 `make -C hooks/go build-all` writes the local binaries and rewrites `hooks/BUILD-SHA256SUMS` (never `hooks/SHA256SUMS`),
 and the conformance suite verifies source rebuilds against `hooks/BUILD-SHA256SUMS`. To run unpublished source locally,
