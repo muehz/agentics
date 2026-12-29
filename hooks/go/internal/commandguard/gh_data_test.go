@@ -3,6 +3,8 @@ package commandguard
 import (
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
 // ghGatedSpellings is every gated gh verb in a form that denies when executed.
@@ -177,5 +179,28 @@ func TestGhDataFlagPositionsStillGate(t *testing.T) {
 		`git --config-env core.hooksPath=H commit -m "ok"`,
 	} {
 		t.Run(command, func(t *testing.T) { assertGhOutcome(t, "Bash", command, "deny", "git_hook_bypass") })
+	}
+}
+
+func TestGhDataHelperBoundaries(t *testing.T) {
+	create := "gh pr " + "create"
+	assertGhOutcome(t, "Bash", `printf -vout "`+create+`"`, "deny", "unsafe_publication")
+	assertGhOutcome(t, "PowerShell", `Select-String -- -Pattern "`+create+`" notes.txt`, "pass", "")
+
+	if !printfWritesVariable(literalWordsForTest("printf", "-v", "out")) {
+		t.Fatal("printf -v out should report variable write")
+	}
+	if !printfWritesVariable(literalWordsForTest("printf", "-vout")) {
+		t.Fatal("printf -vout should report variable write")
+	}
+	if printfWritesVariable(literalWordsForTest("printf", "%s", "-v")) {
+		t.Fatal("printf with positional -v after format operand should not report variable write")
+	}
+	if ghDataOutputInert([]shellwords.Invocation{{PipelineOutputEdge: 99}}, 0) {
+		t.Fatal("unmatched pipeline edge must not report inert output")
+	}
+	data, _ := ghDataWords(firstInvocation(t, `git commit -m"msg"`, shellwords.POSIX))
+	if len(data) != 3 || !data[2] {
+		t.Fatalf("joined git commit -m\"msg\" marks = %v, want index 2 marked", data)
 	}
 }

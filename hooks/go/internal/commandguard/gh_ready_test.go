@@ -50,6 +50,8 @@ func TestPrReadyUndoConvertsToDraft(t *testing.T) {
 		{ready + " --undo --undo=false", "deny"},
 		{ready + " --undo=false --undo", "deny"},
 		{ready + " --undo --undo=maybe", "deny"},
+		{ready + " --undo=true --undo=false", "deny"},
+		{ready + " --help=true --help=false", "deny"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.command, func(t *testing.T) {
@@ -148,5 +150,47 @@ func TestHeredocStrippersReturnInputWithoutMarker(t *testing.T) {
 		if got := stripHeredocsFor(text, "", nil, true); got != text {
 			t.Fatalf("stripHeredocsFor(%q, \"\", nil, true) = %q", text, got)
 		}
+	}
+}
+
+func TestGhGlobalFlagAndEffectiveSegmentBoundaries(t *testing.T) {
+	if rec, next := consumesGhGlobalValue("-R"); !rec || !next {
+		t.Fatalf("consumesGhGlobalValue(-R) = (%v, %v), want (true, true)", rec, next)
+	}
+	if rec, next := consumesGhGlobalValue("-Ro/r"); !rec || next {
+		t.Fatalf("consumesGhGlobalValue(-Ro/r) = (%v, %v), want (true, false)", rec, next)
+	}
+	if parsed := parseGhSubcommand(literalWordsForTest("--repo")); parsed.ok {
+		t.Fatalf("trailing --repo unexpectedly resolved %+v", parsed)
+	}
+	if parsed := parseGhSubcommand(literalWordsForTest("pr", "--repo")); parsed.ok {
+		t.Fatalf("trailing pr --repo unexpectedly resolved %+v", parsed)
+	}
+	if got := ghEffectiveSegment(`gh pr ready '--undo' "a\"b" --undo`); got != "gh pr ready   --undo" {
+		t.Fatalf("ghEffectiveSegment quoted flags = %q, want %q", got, "gh pr ready   --undo")
+	}
+	if got := ghEffectiveSegment(`gh pr ready "unclosed\`); got != `gh pr ready "unclosed\` {
+		t.Fatalf("ghEffectiveSegment unclosed trailing backslash = %q", got)
+	}
+	if got := ghEffectiveSegment(`gh '--repo' pr ready`); got != "gh  pr ready" {
+		t.Fatalf("ghEffectiveSegment single-quoted --repo = %q, want %q", got, "gh  pr ready")
+	}
+	ready := "pr " + "ready"
+	outcome, _, _ := runGo(t, tableCase{name: "attached-R-ready", command: "gh -Ro/r " + ready})
+	if outcome.Kind() != "deny" {
+		t.Fatalf("gh -Ro/r pr ready: kind = %q, want deny", outcome.Kind())
+	}
+	outcome, _, _ = runGo(t, tableCase{name: "attached-R-ready-undo", command: "gh -Ro/r " + ready + " --undo"})
+	if outcome.Kind() != "pass" {
+		t.Fatalf("gh -Ro/r pr ready --undo: kind = %q, want pass", outcome.Kind())
+	}
+	if !ghEffectiveHasConflictingUndo("gh pr ready 1 --undo=true --undo=false") {
+		t.Fatal("ghEffectiveHasConflictingUndo missed second conflicting --undo=false")
+	}
+	if !ghEffectiveHasConflictingHelp("gh pr ready 1 --help=true --help=false") {
+		t.Fatal("ghEffectiveHasConflictingHelp missed second conflicting --help=false")
+	}
+	if !ghEffectiveHasConflictingHelp("gh pr ready 1 -h=true -h=false") {
+		t.Fatal("ghEffectiveHasConflictingHelp missed second conflicting -h=false")
 	}
 }

@@ -114,3 +114,42 @@ func TestGrowsFasterThanLinear(t *testing.T) {
 		})
 	}
 }
+
+func TestReadNpmFlagBoundaries(t *testing.T) {
+	cases := []struct {
+		name      string
+		words     []string
+		wantSub   string
+		wantFound bool
+		wantHelp  bool
+	}{
+		{"browser does not consume publish", []string{"npm", "--browser", "publish"}, "publish", true, false},
+		{"browser consumes true before publish", []string{"npm", "--browser", "true", "publish"}, "publish", true, false},
+		{"browser consumes false before publish", []string{"npm", "--browser", "false", "publish"}, "publish", true, false},
+		{"browser consumes always before publish", []string{"npm", "--browser", "always", "publish"}, "publish", true, false},
+		{"browser consumes name before publish", []string{"npm", "--browser", "firefox", "publish"}, "publish", true, false},
+		{"color consumes always before publish", []string{"npm", "--color", "always", "publish"}, "publish", true, false},
+		{"color consumes true before publish", []string{"npm", "--color", "true", "publish"}, "publish", true, false},
+		{"color consumes false before publish", []string{"npm", "--color", "false", "publish"}, "publish", true, false},
+		{"unknown option consumes true before publish", []string{"npm", "--unknown-flag", "true", "publish"}, "publish", true, false},
+		{"no-help canonicalizes to no-usage", []string{"npm", "--no-help", "publish"}, "publish", true, false},
+		{"short cluster with trailing value flag consumes next", []string{"npm", "-fm", "msg", "publish"}, "publish", true, false},
+		{"short cluster with non-value letter does not consume next", []string{"npm", "-fx", "publish"}, "publish", true, false},
+		{"trailing value flags at eof do not panic", []string{"npm", "--browser"}, "", false, false},
+		{"trailing color at eof does not panic", []string{"npm", "--color"}, "", false, false},
+		{"trailing unknown option at eof does not panic", []string{"npm", "--unknown-flag"}, "", false, false},
+		{"double-dash before subcommand disables later help", []string{"npm", "--", "publish", "--help"}, "publish", true, false},
+		{"double-dash after subcommand ends flag reading", []string{"npm", "publish", "--", "--help"}, "publish", true, false},
+		{"value alias with equals does not consume next", []string{"npm", "reg=https://example.test", "publish"}, "publish", true, false},
+		{"boolean alias with equals does not consume next", []string{"npm", "desc=true", "publish"}, "publish", true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := readNpm(literalWordsForTest(tc.words...))
+			if cmd.found != tc.wantFound || cmd.subcommand.Text != tc.wantSub || cmd.help.effectiveTrue() != tc.wantHelp {
+				t.Fatalf("readNpm(%v) = found:%v sub:%q help:%v, want found:%v sub:%q help:%v",
+					tc.words, cmd.found, cmd.subcommand.Text, cmd.help.effectiveTrue(), tc.wantFound, tc.wantSub, tc.wantHelp)
+			}
+		})
+	}
+}

@@ -239,3 +239,22 @@ func TestSettingsEditGitHubMCPFileToolsPass(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsEditRenameAndAmbiguousOptionTargets(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, command string
+	}{
+		{"PowerShell Rename-Item target", "PowerShell", `Rename-Item .agentics/hooks.json old.json`},
+		{"PowerShell ren alias target", "PowerShell", `ren .agentics/hooks.json old.json`},
+		{"PowerShell rni alias destination", "PowerShell", `rni tmp.json -NewName .agentics/hooks.json`},
+		{"ambiguous unknown option with equals", "Bash", `sed --unknown=.agentics/hooks.json`},
+		{"ambiguous unknown option with colon", "PowerShell", `Remove-Item -Unknown:.agentics/hooks.json`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, _ := runGo(t, tableCase{tool: tc.tool, command: tc.command})
+			if got.Kind() != "deny" {
+				t.Fatalf("%s: kind = %s, want deny (payload %q)", tc.command, got.Kind(), got.Payload())
+			}
+		})
+	}
+}

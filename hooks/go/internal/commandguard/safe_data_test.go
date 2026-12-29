@@ -482,3 +482,49 @@ func sortedMarks(marks map[int]bool) []int {
 	sort.Ints(out)
 	return out
 }
+
+func TestInertDataInvocationAndExpansionBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command string
+		want    bool
+	}{
+		{"gh issue create missing body is not inert", `gh issue create --title "rm -rf /"`, false},
+		{"gh issue create missing title is not inert", `gh issue create --body "rm -rf /"`, false},
+		{"gh pr create missing title is not inert", `gh pr create --body "rm -rf /"`, false},
+		{"gh pr review missing body is not inert", `gh pr review 1 --approve`, false},
+		{"gh issue create with title and body is inert", `gh issue create --title "ok" --body "rm -rf /"`, true},
+		{"cat /dev/null is not inert", `cat /dev/null`, false},
+		{"tee /dev/null is not inert", `tee /dev/null`, false},
+		{"cd with more than two args is not inert", `cd a b c`, false},
+		{"cd with two args is inert", `cd -- dir`, true},
+		{"printf -- with format and data is inert", `printf -- '%s' 'rm -rf /'`, true},
+		{"printf -- without format is not inert", `printf --`, false},
+		{"git bare without subcommand is not inert", `git`, false},
+		{"gh short invocation is not inert", `gh pr`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inv := firstInvocation(t, tc.command, shellwords.POSIX)
+			got, _ := inertDataInvocation(inv, true)
+			if got != tc.want {
+				t.Fatalf("inertDataInvocation(%q) = %v, want %v", tc.command, got, tc.want)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{`$'a\'b'`, false},
+		{`${VAR}`, false},
+		{`${VAR`, true},
+		{`$`, false},
+		{`$'x`, false},
+		{`${`, true},
+	} {
+		if got := hasActiveDataExpansion(tc.raw); got != tc.want {
+			t.Fatalf("hasActiveDataExpansion(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}

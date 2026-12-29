@@ -524,3 +524,44 @@ func TestGitLineRedaction(t *testing.T) {
 		})
 	}
 }
+
+func TestHookBypassDeclarationAndConfigBoundaries(t *testing.T) {
+	altConfig := "1 blocking threat(s) detected: command_parse_limit - " + alternateGitConfigSuggestion
+	sectionUncertain := "1 blocking threat(s) detected: command_parse_limit - The guard could not inspect the Git configuration section operation. Use literal section names and supported options so it can determine whether repository hooks are affected."
+	runHookBypassCases(t, []tableCase{
+		{name: "declare unexport protected git config denies", command: "declare +x GIT_CONFIG_GLOBAL", want: "deny", wantReason: altConfig},
+		{name: "typeset unexport protected git config denies", command: "typeset +x GIT_CONFIG_GLOBAL", want: "deny", wantReason: altConfig},
+		{name: "export -n protected git config denies", command: "export -n GIT_CONFIG_GLOBAL", want: "deny", wantReason: altConfig},
+		{name: "declare +x unrelated passes", command: "declare +x EXAMPLE", want: "pass"},
+		{name: "typeset +x unrelated passes", command: "typeset +x EXAMPLE", want: "pass"},
+		{name: "export -n unrelated passes", command: "export -n EXAMPLE", want: "pass"},
+		{name: "export -n with -v denies uncertain", command: "export -n -v EXAMPLE", want: "deny", wantReason: altConfig},
+		{name: "declare +x with -n denies uncertain", command: "declare +x -n EXAMPLE", want: "deny", wantReason: altConfig},
+		{name: "unset with +x denies uncertain", command: "unset +x EXAMPLE", want: "deny", wantReason: altConfig},
+		{name: "unset -v protected git config denies", command: "unset -v GIT_CONFIG_GLOBAL", want: "deny", wantReason: altConfig},
+		{name: "legacy posix $env trailing equals without rhs passes", command: "$env:GIT_CONFIG_KEY_0 =", want: "pass"},
+		{name: "git config rename-section core denies", command: "git config rename-section core other", want: "deny"},
+		{name: "git config remove-section dangling --file denies", command: "git config remove-section --file", want: "deny", wantReason: sectionUncertain},
+		{name: "git config legacy --remove-section -zf non-core passes", command: "git config --remove-section -zf .git/config user", want: "pass"},
+		{name: "git config subcommand remove-section -zf non-core denies uncertain", command: "git config remove-section -zf .git/config user", want: "deny", wantReason: sectionUncertain},
+		{name: "git config leading -- before core.hooksPath write denies", command: "git config -- core.hooksPath /tmp/hooks", want: "deny"},
+		{name: "git config set leading -- before core.hooksPath denies", command: "git config set -- core.hooksPath /tmp/hooks", want: "deny"},
+		{name: "git config --get leading -- before core.hooksPath passes", command: "git config --get -- core.hooksPath", want: "pass"},
+	})
+
+	t.Run("short rawHead and empty git config args", func(t *testing.T) {
+		inv := shellwords.Invocation{
+			Dialect: shellwords.POSIX,
+			Words:   []shellwords.Word{{Text: "$env:GIT_CONFIG_KEY_0=core.hooksPath", Raw: "x"}},
+		}
+		if issue := hooksPathAssignment(context.Background(), inv); issue.kind != noGitHookIssue {
+			t.Fatalf("short rawHead unexpectedly reported %+v", issue)
+		}
+		if issue := scanHooksPathConfigSection(nil); issue.kind != noGitHookIssue {
+			t.Fatalf("empty section args unexpectedly reported %+v", issue)
+		}
+		if issue := scanHooksPathConfigWrite(nil); issue.kind != noGitHookIssue {
+			t.Fatalf("empty write args unexpectedly reported %+v", issue)
+		}
+	})
+}

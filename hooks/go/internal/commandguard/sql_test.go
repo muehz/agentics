@@ -327,3 +327,123 @@ func TestSQLReadersAreLinear(t *testing.T) {
 		})
 	}
 }
+
+func TestSQLClientArgumentsAndDialectBoundaries(t *testing.T) {
+	t.Run("argument scanners", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			command string
+			want    []string
+		}{
+			{"psql leading -- ignores following -c", `psql -- -c "DELETE FROM users"`, nil},
+			{"psql -c before and after --", `psql -c "SELECT 1" -- -c "DELETE FROM users"`, []string{"SELECT 1"}},
+			{"sqlcmd leading -- ignores following -Q", `sqlcmd -- -Q "DELETE FROM users"`, nil},
+			{"sqlcmd -Q before and after --", `sqlcmd -Q "SELECT 1" -- -Q "DELETE FROM users"`, []string{"SELECT 1"}},
+			{"sqlcmd /S consumes flag-shaped server", `sqlcmd /S -Q -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd /D and /U consume values", `sqlcmd /D mydb /U myuser -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd /S at end of line", `sqlcmd /S`, nil},
+			{"sqlcmd unrecognized slash word does not swallow -Q", `sqlcmd /X -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd -N at end of line", `sqlcmd -N`, nil},
+			{"sqlcmd -N with optional value", `sqlcmd -N true -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd -r with optional value", `sqlcmd -r 1 -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd -v at end of line", `sqlcmd -v`, nil},
+			{"sqlcmd -v multiple assignments", `sqlcmd -v a=1 b=2 -Q "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlcmd -v stops at dash assignment", `sqlcmd -v -Q=bad -Q "DELETE FROM users"`, []string{"=bad", "DELETE FROM users"}},
+			{"sqlite3 -cmd literal", `sqlite3 -cmd "DELETE FROM users" app.db`, []string{"DELETE FROM users"}},
+			{"sqlite3 -cmd at end of line", `sqlite3 -cmd`, nil},
+			{"sqlite3 -cmd non-literal skipped", `sqlite3 -cmd "$SQL" app.db "DELETE FROM users"`, []string{"app.db", "DELETE FROM users"}},
+			{"sqlite3 -lookaside at end of line", `sqlite3 -lookaside`, nil},
+			{"sqlite3 -pagecache consumes two values", `sqlite3 -pagecache 10 20 app.db "DELETE FROM users"`, []string{"DELETE FROM users"}},
+			{"sqlite3 single positional has no SQL", `sqlite3 app.db`, nil},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				inv := shellwords.Parse(tc.command, shellwords.POSIX).Invocations[0]
+				got := sqlArguments(inv)
+				if !slices.Equal(got, tc.want) {
+					t.Fatalf("sqlArguments(%q) = %#v, want %#v", tc.command, got, tc.want)
+				}
+			})
+		}
+
+		// Non-literal "--" turns all remaining words into positionals (db name + SQL).
+		got := sqliteScanArguments([]shellwords.Word{
+			{Text: "--", Literal: false},
+			{Text: "app.db", Literal: true},
+			{Text: "DELETE FROM users", Literal: true},
+		})
+		if !slices.Equal(got, []string{"DELETE FROM users"}) {
+			t.Fatalf("sqliteScanArguments(non-literal --) = %#v", got)
+		}
+	})
+
+	t.Run("dialect lexing boundaries", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			dialect    sqlDialect
+			sql        string
+			wantReport bool
+		}{
+			{"mariadb hash comment hides delete", sqlMariaDB, "SELECT 1 # ; DELETE FROM users", false},
+			{"mariadb conditional comment executes delete", sqlMariaDB, "SELECT 1; /*M! DELETE FROM users */", true},
+			{"mysql lowercase \\g terminator", sqlMySQL, `SELECT 1\g DELETE FROM users`, true},
+			{"mysql uppercase \\G terminator", sqlMySQL, `SELECT 1\G DELETE FROM users`, true},
+			{"mysql trailing backslash", sqlMySQL, `SELECT 1\`, false},
+			{"mysql unknown backslash command stays in statement", sqlMySQL, `SELECT 1\x DELETE FROM users`, false},
+			{"mysql trailing single dash", sqlMySQL, "SELECT 1-", false},
+			{"mysql trailing double dash at eof", sqlMySQL, "SELECT 1 --", false},
+			{"mysql double dash without space is not comment", sqlMySQL, "SELECT 1 --; DELETE FROM users", true},
+			{"mysql double dash with space is comment", sqlMySQL, "SELECT 1 -- ; DELETE FROM users", false},
+			{"mysql double dash with exclamation is not comment", sqlMySQL, "SELECT 1 --!; DELETE FROM users", true},
+			{"postgres double dash without space is comment", sqlPostgres, "SELECT 1 --; DELETE FROM users", false},
+			{"mysql versioned conditional 0 and 9 bounds", sqlMySQL, "/*!00000 DELETE FROM users */", true},
+			{"mysql versioned conditional 99999", sqlMySQL, "/*!99999 DELETE FROM users */", true},
+			{"mysql versioned conditional digits to eof", sqlMySQL, "/*!12345", false},
+			{"sqlserver nested block comment hides delete", sqlServer, "/* outer /* inner */ DELETE FROM users */", false},
+			{"sqlserver nested block comment exposes trailing delete", sqlServer, "/* outer /* inner */ still */ DELETE FROM users", true},
+			{"mysql non-nested block comment exposes delete", sqlMySQL, "/* outer /* inner */ DELETE FROM users */", true},
+			{"postgres block comment trailing slash", sqlPostgres, "/* /", false},
+			{"postgres block comment trailing star", sqlPostgres, "/* *", false},
+			{"postgres lowercase e escape string", sqlPostgres, `SELECT e'quoted\'; DELETE FROM users'`, false},
+			{"postgres trailing e at eof", sqlPostgres, "SELECT e", false},
+			{"postgres trailing E at eof", sqlPostgres, "SELECT E", false},
+			{"postgres closed dollar quote before delete", sqlPostgres, "SELECT $tag$body$tag$; DELETE FROM users", true},
+			{"postgres empty dollar quote before delete", sqlPostgres, "SELECT $$body$$; DELETE FROM users", true},
+			{"postgres dollar tag start bounds a", sqlPostgres, "SELECT $a$body; DELETE FROM users$a$", false},
+			{"postgres dollar tag start bounds z", sqlPostgres, "SELECT $z$body; DELETE FROM users$z$", false},
+			{"postgres dollar tag start bounds A", sqlPostgres, "SELECT $A$body; DELETE FROM users$A$", false},
+			{"postgres dollar tag start bounds Z", sqlPostgres, "SELECT $Z$body; DELETE FROM users$Z$", false},
+			{"postgres dollar tag start bounds underscore", sqlPostgres, "SELECT $_$body; DELETE FROM users$_$", false},
+			{"postgres dollar tag body digit bounds 0 and 9", sqlPostgres, "SELECT $a09$body; DELETE FROM users$a09$", false},
+			{"postgres dollar tag body invalid slash", sqlPostgres, "SELECT $a/$; DELETE FROM users", true},
+			{"postgres dollar tag body invalid colon", sqlPostgres, "SELECT $a:$; DELETE FROM users", true},
+			{"postgres dollar tag body invalid hyphen", sqlPostgres, "SELECT $a-b$; DELETE FROM users", true},
+			{"postgres lone dollar no closing", sqlPostgres, "SELECT $; DELETE FROM users", true},
+			{"sqlserver bracket identifier hides delete", sqlServer, "SELECT [a; DELETE FROM users]", false},
+			{"sqlserver doubled closing bracket stays inside identifier", sqlServer, "SELECT [a]]; DELETE FROM users]", false},
+			{"sqlserver closed bracket before delete", sqlServer, "SELECT [a]; DELETE FROM users", true},
+			{"unmatched closing paren does not hide following delete", sqlPostgres, "SELECT ); DELETE FROM users", true},
+			{"matched parens restore depth zero before semicolon", sqlPostgres, "SELECT (1); DELETE FROM users", true},
+			{"postgres plain single quote does not escape with backslash", sqlPostgres, `SELECT 'a\'; DELETE FROM users`, true},
+			{"postgres doubled single quote stays in string", sqlPostgres, "SELECT 'a''; DELETE FROM users'", false},
+			{"mysql single quote backslash escape hides delete", sqlMySQL, `SELECT 'a\'; DELETE FROM users'`, false},
+			{"mysql single quote trailing backslash at eof", sqlMySQL, `SELECT 'a\`, false},
+			{"truncate table without target is not destructive", sqlPostgres, "TRUNCATE TABLE", false},
+			{"truncate only without target is not destructive", sqlPostgres, "TRUNCATE ONLY", false},
+			{"truncate quoted identifier target is destructive", sqlPostgres, `TRUNCATE "users"`, true},
+			{"truncate punctuation target is not destructive", sqlPostgres, "TRUNCATE (users)", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				reported := false
+				for _, stmt := range tokenizeSQLDialect(tc.sql, tc.dialect) {
+					if sqlStatementIsDestructive(stmt) {
+						reported = true
+						break
+					}
+				}
+				if reported != tc.wantReport {
+					t.Fatalf("dialect=%q sql=%q destructive=%v, want %v", tc.dialect, tc.sql, reported, tc.wantReport)
+				}
+			})
+		}
+	})
+}

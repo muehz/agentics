@@ -244,3 +244,34 @@ func TestFallbackLinesReachTheGhRules(t *testing.T) {
 		t.Errorf("outcome = %s, want an unsafe_publication threat", raw)
 	}
 }
+
+func TestSegmentShellLineBoundaries(t *testing.T) {
+	ready := "gh pr " + "ready"
+	cases := []struct {
+		name string
+		line string
+		want []string
+	}{
+		{"comment at start of line", "# " + ready, []string{""}},
+		{"comment after tab", "echo hi\t# " + ready, []string{"echo hi\t"}},
+		{"mid-word hash is not a comment", "echo foo#bar; " + ready, []string{"echo foo#bar", " " + ready}},
+		{"double-quoted escaped quote keeps segment intact", `echo "a\"b;c"; ` + ready, []string{`echo "a\"b;c"`, " " + ready}},
+		{"double-quoted trailing backslash does not panic", `echo "unclosed\`, []string{`echo "unclosed\`}},
+		{"combined redirect &> consumes operand", "echo hi &>out; " + ready, []string{"echo hi  ", " " + ready}},
+		{"trailing & at eof flushes empty segment", "echo hi &", []string{"echo hi ", ""}},
+		{"input redirect < consumes operand", "cat <in; " + ready, []string{"cat  ", " " + ready}},
+		{"fd dup 2>&0 keeps following words", "echo hi 2>&0 " + ready, []string{"echo hi 2  " + ready}},
+		{"fd dup 2>&9 keeps following words", "echo hi 2>&9 " + ready, []string{"echo hi 2  " + ready}},
+		{"fd close >&- keeps following words", "echo hi >&- " + ready, []string{"echo hi   " + ready}},
+		{"tab before redirect operand is skipped", "echo hi >\tout; " + ready, []string{"echo hi  ", " " + ready}},
+		{"nested parens inside process substitution stay together", "diff <(echo (a); " + ready + ") b", []string{" echo  a ; " + ready + " ", "diff   b"}},
+		{"unmatched closing paren in redirect operand", "echo >foo)bar; " + ready, []string{"echo  ", " " + ready}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := segmentShellLine(tc.line, false); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("segmentShellLine(%q, false) = %#v, want %#v", tc.line, got, tc.want)
+			}
+		})
+	}
+}
