@@ -5,7 +5,7 @@
  * The native eval-engine receipt is a second contract: its type and validator
  * live here, and its roster, writer and engine-only checks live in
  * `ci-evals-native.ts`, which passes them to the shared inventory and download
- * checks. This module imports only Node built-ins because it runs before
+ * checks. This module and its local dependencies run without npm packages before
  * `npm ci`.
  */
 
@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { weeklyFuzzPassed } from "./ci-fuzz.ts";
 
 /** Decimal strings preserve GitHub run identities without numeric conversion. */
 export interface PlatformRun {
@@ -347,25 +348,33 @@ const SUITE_RUNNER_OS: Readonly<Record<string, string>> = {
 
 function suiteConclusion(
   identity: PlatformIdentity,
-  runnerOs: string,
-  outcomes: string,
+  env: NodeJS.ProcessEnv,
 ): string {
+  const runnerOs = env.RUNNER_OS ?? "";
   if (SUITE_RUNNER_OS[identity.os] !== runnerOs) return "failure";
   const linux = runnerOs === "Linux";
   const goCounts: Readonly<Record<string, number>> = {
     tests: linux ? 3 : 2,
     race: 1,
-    fuzz: 2,
+    fuzz: 1,
   };
   const required =
     identity.suite === "ts" ? (linux ? 3 : 1) : goCounts[identity.check];
-  const steps = outcomes.split("|");
+  const steps = (env.AGX_PLATFORM_OUTCOMES ?? "").split("|");
   if (steps.includes("failure")) return "failure";
   if (steps.includes("cancelled")) return "cancelled";
-  return steps.length === required &&
-    steps.every((outcome) => outcome === "success")
-    ? "success"
-    : "skipped";
+  if (
+    steps.length !== required ||
+    steps.some((outcome) => outcome !== "success")
+  )
+    return "skipped";
+  if (
+    identity.suite === "go" &&
+    identity.check === "fuzz" &&
+    !weeklyFuzzPassed(env.AGX_FUZZ_INVENTORY ?? "", env.AGX_FUZZ_RESULTS ?? "")
+  )
+    return "failure";
+  return "success";
 }
 
 function writeReceipt(env: NodeJS.ProcessEnv): void {
@@ -380,11 +389,7 @@ function writeReceipt(env: NodeJS.ProcessEnv): void {
     run: env.GITHUB_RUN_ID ?? "",
     attempt: env.GITHUB_RUN_ATTEMPT ?? "",
     ...identity,
-    conclusion: suiteConclusion(
-      identity,
-      env.RUNNER_OS ?? "",
-      env.AGX_PLATFORM_OUTCOMES ?? "",
-    ),
+    conclusion: suiteConclusion(identity, env),
   };
   if (!isPlatformReceipt(receipt) || !env.RUNNER_TEMP || !env.GITHUB_OUTPUT) {
     throw new Error("Invalid platform receipt or missing runner output paths");
