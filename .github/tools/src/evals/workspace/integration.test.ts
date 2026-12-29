@@ -968,8 +968,7 @@ test("unchecked workspace exercises isolate cases and grade the combined convers
         if (req.workingDirectory) {
           roots.push(path.dirname(req.workingDirectory));
           const marker = path.join(req.workingDirectory, "case.txt");
-          await assert.rejects(stat(marker), { code: "ENOENT" });
-          await writeFile(marker, "case-local");
+          await writeFile(marker, "case-local", { flag: "wx" });
         } else {
           await assert.rejects(
             stat(path.join(req.packetDir, "_eval", "workspace.json")),
