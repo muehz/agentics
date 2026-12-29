@@ -1,4 +1,5 @@
 import { trimSpace } from "../encoding/text.ts";
+import { classifyClaudeStream } from "../evidence/claude-stream.ts";
 import type { UsageCounts } from "../results/usage.ts";
 import { decodeStream, type JsonValue } from "./json-stream.ts";
 import type { ParsedJsonStream } from "./response-core.ts";
@@ -234,6 +235,27 @@ function terminalResult(lane: string, last: JsonValue): Member {
   return undefined;
 }
 
+function claudeCandidate(
+  raw: Uint8Array,
+  parsed?: ParsedJsonStream,
+): JsonValue | undefined {
+  let values: readonly JsonValue[];
+  if (parsed !== undefined) {
+    if (parsed.error !== undefined) return undefined;
+    values = parsed.values;
+  } else {
+    try {
+      values = [...decodeStream(raw)];
+    } catch {
+      return undefined;
+    }
+  }
+  const frame = classifyClaudeStream(values);
+  if (frame.kind === "single" && !frame.extra) return frame.value;
+  if (frame.kind === "stream") return frame.result;
+  return undefined;
+}
+
 /** Read optional metadata only after the response selector accepts these bytes. */
 export function acceptedUsage(
   lane: string,
@@ -243,7 +265,9 @@ export function acceptedUsage(
   if (lane === "copilot") return copilotUsage(raw, parsed);
   if (lane !== "codex" && lane !== "claude" && lane !== "agy") return undefined;
   let last: JsonValue | undefined;
-  if (parsed !== undefined) {
+  if (lane === "claude") {
+    last = claudeCandidate(raw, parsed);
+  } else if (parsed !== undefined) {
     last = parsed.values.at(-1);
   } else {
     for (const event of decodeStream(raw)) last = event;
