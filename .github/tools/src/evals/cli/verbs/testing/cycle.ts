@@ -26,6 +26,7 @@ import { sliceBankSubScenarios } from "../../../bank/structure.ts";
 import { defaultSubScenarioChunkSize } from "../../../cycle/config.ts";
 import type { ProviderRequest } from "../../../provider/types.ts";
 import { requiredSet } from "../../../reader/coverage.ts";
+import { fixtureGraderPaths } from "../../../compare/provider/responders.ts";
 import { pagesFor, renderPage } from "../../../reader/paging.ts";
 import { fakeIo, type FakeIo } from "../../testing/fake-io.ts";
 import { run } from "../cycle.ts";
@@ -337,7 +338,9 @@ export function readEveryPage(req: ProviderRequest): string {
   let required: string[] = [];
   try {
     const prompt = readFileSync(req.promptFile, "utf8");
-    if (reader.role === "session") {
+    if (reader.role === "grader") {
+      required = fixtureGraderPaths(prompt);
+    } else if (reader.role === "session") {
       // Only a conversation's first message names the skill to read; later
       // turns leave a log with only its start.
       const target = /read `([^`]+)` in full/.exec(prompt)?.[1];

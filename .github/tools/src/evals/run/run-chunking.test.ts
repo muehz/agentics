@@ -13,6 +13,7 @@ import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { subjectInputPacketPath } from "../bank/subject-input.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { artifactCapture } from "../cycle/artifacts.ts";
 import { digest } from "../evidence/validate.ts";
@@ -185,9 +186,14 @@ test("observed usage fits the final UTF-8 card before publication and preserves 
       },
     });
     const topFix = "✅" + "x".repeat(padding);
-    const { transport } = fake((_req, index) => ({
+    const { transport } = fake((req, index) => ({
       raw: codexResponse(
-        index === 0 ? "answer" : cardBody("codex", { top_fix: topFix }),
+        index === 0
+          ? "answer"
+          : cardBody("codex", {
+              top_fix: topFix,
+              criterion_evidence: fixtureCriteria(req.packetDir),
+            }),
         1,
         2,
       ),
@@ -212,6 +218,7 @@ test("observed usage fits the final UTF-8 card before publication and preserves 
     const bytes = readFileSync(path);
     const card = JSON.parse(bytes.toString());
     assert.equal(card.top_fix, topFix);
+    assert.deepEqual(card.rubric_check.gaps, []);
     assert.equal(card.duration_ms, 0);
     return { bytes, card };
   }
@@ -224,19 +231,11 @@ test("observed usage fits the final UTF-8 card before publication and preserves 
   assert.equal(enriched?.bytes.length, MaxNormalizedScorecardBytes);
   assert.deepEqual(enriched?.card.observed_usage, seed.card.observed_usage);
   assert.equal(enriched?.card.tokens, 6);
-  const {
-    observed_usage: _observed_usage,
-    tokens: _tokens,
-    ...base
-  } = seed.card;
-  const padding =
-    MaxNormalizedScorecardBytes -
-    Buffer.byteLength(JSON.stringify(base, null, 2) + "\n");
-  const fitted = await publish(padding);
-  assert.equal(fitted?.bytes.length, MaxNormalizedScorecardBytes);
-  assert.equal(fitted?.card.observed_usage, undefined);
-  assert.equal(fitted?.card.tokens, undefined);
-  assert.equal(await publish(padding + 1), undefined);
+  // Live grades cannot discard usage to squeeze past the retained limit.
+  const oversized = await publish(
+    MaxNormalizedScorecardBytes - seed.bytes.length + 1,
+  );
+  assert.equal(oversized?.bytes.length, undefined);
 });
 
 test("observed usage counts two turns per chunk and a grader retry once in reverse completion order", async (t) => {
@@ -395,8 +394,10 @@ for (const boundary of ["chunk", "canonical"]) {
       // Summary truncation isolates the chunk limit. For the canonical limit,
       // spread evidence across both chunks so each still fits with usage.
       const padded = "✅" + "x".repeat(padding);
-      const { transport } = fake((_req, i) => {
+      const { transport } = fake((req, i) => {
+        if (i < 2) return { raw: codexResponse("answer", 1, 2), durationMs: 5 };
         const grade = cardBody("codex", {
+          criterion_evidence: fixtureCriteria(req.packetDir),
           ...(i === 2 && boundary === "chunk" && { top_fix: padded }),
           assertions: [
             {
@@ -408,12 +409,12 @@ for (const boundary of ["chunk", "canonical"]) {
                   ? "ok"
                   : i === 2
                     ? padded
-                    : "z".repeat(2048),
+                    : "z".repeat(8192),
             },
           ],
         });
         return {
-          raw: codexResponse(i < 2 ? "answer" : grade, 1, 2),
+          raw: codexResponse(grade, 1, 2),
           durationMs: 5,
         };
       });
@@ -468,38 +469,32 @@ for (const boundary of ["chunk", "canonical"]) {
         ),
       );
       assert.equal(other.tokens, 6);
+      assert.deepEqual(other.rubric_check.gaps, []);
       assert.ok(other.observed_usage);
       const bytes = readFileSync(path);
       const card = JSON.parse(bytes.toString());
       assert.equal(card.duration_ms, boundary === "chunk" ? 10 : 20);
       assert.equal(canonical.duration_ms, 20);
-      assert.equal(canonical.tokens, card.observed_usage ? 12 : undefined);
-      assert.equal(!!canonical.observed_usage, !!card.observed_usage);
+      assert.equal(canonical.tokens, 12);
+      assert.ok(canonical.observed_usage);
+      assert.ok(card.observed_usage);
       return { bytes, card };
     }
     const seed = await publish(0);
     assert.ok(seed);
     assert.ok(seed.card.observed_usage);
     assert.equal(seed.card.tokens, boundary === "chunk" ? 6 : 12);
-    const {
-      observed_usage: _observed_usage,
-      tokens: _tokens,
-      ...base
-    } = seed.card;
-    for (const expected of [seed.card, base]) {
-      const serialized = JSON.stringify(expected, null, 2) + "\n";
-      const padding =
-        MaxNormalizedScorecardBytes - Buffer.byteLength(serialized);
-      const retained = await publish(padding);
-      assert.ok(retained);
-      assert.equal(retained.bytes.length, MaxNormalizedScorecardBytes);
-      assert.ok(
-        retained.bytes.equals(
-          Buffer.from(serialized.replace("✅", "✅" + "x".repeat(padding))),
-        ),
-      );
-      if (expected === base) await publish(padding + 1, true);
-    }
+    const serialized = JSON.stringify(seed.card, null, 2) + "\n";
+    const padding = MaxNormalizedScorecardBytes - Buffer.byteLength(serialized);
+    const retained = await publish(padding);
+    assert.ok(retained);
+    assert.equal(retained.bytes.length, MaxNormalizedScorecardBytes);
+    assert.ok(
+      retained.bytes.equals(
+        Buffer.from(serialized.replace("✅", "✅" + "x".repeat(padding))),
+      ),
+    );
+    await publish(padding + 1, true);
   });
 }
 

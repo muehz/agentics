@@ -107,6 +107,10 @@ import {
   aggregateChunkScorecards,
   type ChunkScorecardInput,
 } from "../results/chunk-aggregate.ts";
+import {
+  parseCriterionEvidence,
+  type CriterionDeclarations,
+} from "../results/criterion-evidence.ts";
 import { children, nodeAt } from "../results/json-nodes.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { OutputError, parseOutput } from "../results/output.ts";
@@ -429,6 +433,7 @@ function prepareIdentitySchema<T extends SchemaRequest>(
       identity.configuration,
       assetKind(identity.asset),
       inventory,
+      true,
     ),
     process.platform,
     schemaStem,
@@ -1237,6 +1242,7 @@ async function attempt(
         capture = lifecycle.snapshotCapture(declarations ?? []);
 
         graded = await gradeWithRetries({
+          unit: "scenario",
           parent,
           selection,
           subject,
@@ -1499,6 +1505,8 @@ function gradeBody(
   const values = new Map(
     fields.map(({ key, value }) => [simpleFoldKey(key), value]),
   );
+  if (values.has(simpleFoldKey("rubric_check")))
+    throw new Error("rubric_check is reserved for the engine");
   for (const field of ["asset", "scenario", "configuration"] as const) {
     const value = values.get(simpleFoldKey(field));
     const actual = value
@@ -2336,6 +2344,7 @@ function deliveryLog(
 }
 
 async function gradeWithRetries(params: {
+  unit: string;
   parent: AbortSignal;
   selection: Pick<
     Selection,
@@ -2526,17 +2535,21 @@ async function gradeWithRetries(params: {
     budget.remainingMs();
     const graderStdout = createTurnStdoutCache(grader.stdout.path);
     await checkAgyCompaction(grader.lane, graderStdout);
-    if (cross) {
-      await checkOutputBudget(lane, graderStdout);
-      if (grader.reader && (lane === "agy" || lane === "copilot")) {
+    if (cross) await checkOutputBudget(lane, graderStdout);
+    let log: string | null = null;
+    if (grader.reader) {
+      const verifyDelivery = cross && (lane === "agy" || lane === "copilot");
+      try {
+        log = await readFile(nodeFsPath(grader.reader.log.path), "utf8");
+      } catch (cause) {
+        // Keep delivery failures distinct from missing rubric receipts.
+        if (verifyDelivery) throw cause;
+      }
+      if (verifyDelivery && log !== null) {
         try {
           const loaded = await graderStdout.loadRaw();
           if (!loaded.ok) throw loaded.error;
-          checkDelivery(
-            lane,
-            await readFile(nodeFsPath(grader.reader.log.path), "utf8"),
-            loaded.raw.toString("utf8"),
-          );
+          checkDelivery(lane, log, loaded.raw.toString("utf8"));
         } catch (error) {
           if (error instanceof CoverageError)
             throw new Failure(error.kind, error);
@@ -2548,13 +2561,26 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader, graderStdout);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(
+      const grade = parseLaneOutput(
         output,
         lane,
         frozen,
         selection.model,
         selection.workspaceSmoke ? undefined : 1,
       );
+      // The provider has released this stage. Only the frozen packet and
+      // the current attempt's own receipts can support the returned grade.
+      grade.card.rubricCheck = {
+        version: 1,
+        unit: params.unit,
+        ...evidence.coverage(
+          evidence.sources.bind(grade.declarations),
+          grader.reader
+            ? { log, pageBytes: grader.reader.pageBytes }
+            : undefined,
+        ),
+      };
+      parsed = grade;
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -2873,6 +2899,7 @@ async function runChunkedScenario(params: {
 
       const chunkSubjectOutcome = prior.subject;
       const graded = await gradeWithRetries({
+        unit: chunkDirName(chunk),
         parent: chunkAbort.signal,
         selection: chunkSelection,
         subject: chunkSubject,
@@ -3177,7 +3204,11 @@ function parseLaneOutput(
   frozen: FrozenInputs,
   subjectModel: string,
   deliveryVersion: 1 | undefined,
-): { card: Scorecard; warnings: string[] } {
+): {
+  card: Scorecard;
+  warnings: string[];
+  declarations: CriterionDeclarations;
+} {
   try {
     let body: Buffer;
     try {
@@ -3199,6 +3230,7 @@ function parseLaneOutput(
     return {
       card: { ...card, ...frozen.identity },
       warnings: [...output.warnings],
+      declarations: parseCriterionEvidence(body),
     };
   } catch (error) {
     const inventory = error instanceof OutputError && error.inventory;

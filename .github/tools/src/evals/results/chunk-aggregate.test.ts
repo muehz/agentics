@@ -13,6 +13,7 @@ import { describe, test, type TestContext } from "node:test";
 import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { retainedRunReader } from "../cli/retained-reader.ts";
 import { decideRunFrom } from "../cli/verbs/decide.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { digest } from "../evidence/validate.ts";
@@ -1126,6 +1127,7 @@ async function publishCases(
       );
       response = cardBody("claude", {
         configuration,
+        criterion_evidence: fixtureCriteria(spec.cwd),
         bank_feedback: {
           unverifiable_assertions: chunked
             ? feedback[ids.includes("S1-A") ? 0 : 1]

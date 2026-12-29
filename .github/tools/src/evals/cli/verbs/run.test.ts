@@ -16,7 +16,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { writeRunPacket } from "../../compare/provider/fixture.ts";
-import { separateGradingEnv } from "../../compare/provider/responders.ts";
+import {
+  fixtureCriteria,
+  separateGradingEnv,
+} from "../../compare/provider/responders.ts";
 import { recordedPidCensus } from "../../compare/provider/census.ts";
 import {
   shimServices,
@@ -616,10 +619,11 @@ const models: Record<string, string> = {
   copilot: "copilot-test",
 };
 
-function evaluatorCard(lane: string): string {
+function evaluatorCard(lane: string, grader?: ProviderRequest): string {
   return JSON.stringify({
     provider: lane,
     model: `${lane}-model`,
+    ...(grader && { criterion_evidence: fixtureCriteria(grader.packetDir) }),
     tokens: 999,
     asset: "skills/demo/SKILL.md",
     scenario: "happy",
@@ -693,8 +697,11 @@ async function launchInProcess(
         requests.push(req);
         const given = await answer(req);
         const shown = readEveryPage(req);
-        if (req.reader && req.reader.role !== "grader")
-          delivered.set(req.lane, shown);
+        if (req.reader)
+          delivered.set(
+            req.reader.role === "grader" ? req.lane + ".grader" : req.lane,
+            shown,
+          );
         if (shown !== "") writeSync(req.stdout.fd, shown);
         if (given.stdout !== undefined)
           writeSync(req.stdout.fd, Buffer.from(given.stdout));
@@ -736,7 +743,7 @@ const isSubjectReq = (req: ProviderRequest) =>
   req.reader !== undefined && req.reader.role !== "grader";
 const subjectOutput = "Completed the fixture task.";
 const inProcessAnswer = (req: ProviderRequest) =>
-  vendor(req, isSubjectReq(req) ? subjectOutput : evaluatorCard(req.lane));
+  vendor(req, isSubjectReq(req) ? subjectOutput : evaluatorCard(req.lane, req));
 
 async function prebuiltArtifactPacket() {
   const box = createSandbox();
@@ -767,7 +774,7 @@ test("direct split grading does not capture a prebuilt packet's declared artifac
     async (req) => {
       if (isSubjectReq(req))
         return { stdout: vendor(req, evaluatorCard(req.lane)) };
-      const grade = JSON.parse(evaluatorCard(req.lane));
+      const grade = JSON.parse(evaluatorCard(req.lane, req));
       grade.scores.routing_accuracy = 2;
       grade.assertions = [
         {
@@ -865,6 +872,7 @@ test("three providers launch together and each publishes its own measured card",
     assert.equal(card.provider, lane);
     assert.equal(card.requested_model, models[lane]);
     assert.equal(card.reported_model, `${lane}-model`);
+    assert.deepEqual((card.rubric_check as { gaps: unknown[] }).gaps, []);
     assert.equal(
       (card.scores as Record<string, number>).workflow_completeness,
       4,
@@ -1035,7 +1043,7 @@ test("every subject and grader has its own separate reader files beside its stdo
 
 function measuredAnswer(req: ProviderRequest, usage: unknown) {
   const grade = {
-    ...JSON.parse(evaluatorCard(req.lane)),
+    ...JSON.parse(evaluatorCard(req.lane, isSubjectReq(req) ? undefined : req)),
     ObSeRvEd_UsAgE: { subject: { turns: 999 } },
   };
   const raw = vendor(
@@ -1109,7 +1117,10 @@ test("observed usage takes only supported envelope fields and preserves raw stre
       const graderPath = join(ran.output, `${lane}.grader.stdout.txt`);
       assert.deepEqual(
         readFileSync(graderPath),
-        written.get(graderPath),
+        Buffer.concat([
+          Buffer.from(ran.delivered.get(lane + ".grader")!),
+          written.get(graderPath)!,
+        ]),
         `${lane} ${usage}: grader output changed`,
       );
       assert.equal(ran.delivered.get(lane) !== "", lane === "copilot", lane);
@@ -1157,7 +1168,12 @@ async function launchUsageCase(
       const subject = isSubjectReq(req);
       const answer = vendor(
         req,
-        subject ? subjectOutput : JSON.stringify(grade),
+        subject
+          ? subjectOutput
+          : JSON.stringify({
+              ...grade,
+              criterion_evidence: fixtureCriteria(req.packetDir),
+            }),
       );
       // Insert the output count directly so it never passes through a JS number.
       const split = input === undefined ? "" : `"input_tokens":${input},`;
@@ -1549,7 +1565,7 @@ for (const { label, argv, env, graded } of [
           stdout: vendor(
             req,
             JSON.stringify({
-              ...JSON.parse(evaluatorCard(req.lane)),
+              ...JSON.parse(evaluatorCard(req.lane, req)),
               assertions,
             }),
           ),
@@ -2111,7 +2127,7 @@ async function runStandaloneInto(params: {
               : reply;
           writeSync(req.stdout.fd, payload);
         } else {
-          const base = JSON.parse(evaluatorCard(req.lane)) as Record<
+          const base = JSON.parse(evaluatorCard(req.lane, req)) as Record<
             string,
             unknown
           >;

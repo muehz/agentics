@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { buildConfiguration } from "../packet/configuration.ts";
 import { minimal, put } from "../packet/testing/configuration.ts";
 import { readWorkspaceBank } from "../packet/workspace-bank.ts";
@@ -110,6 +111,7 @@ test("matching smoke inputs give the subject a blind turn and the grader the ful
       text: passedClaim("codex", {
         asset: "skills/docs/SKILL.md",
         scenario: "smoke",
+        criterion_evidence: fixtureCriteria(request.packetDir),
       }),
     };
   });
@@ -130,6 +132,9 @@ test("matching smoke inputs give the subject a blind turn and the grader the ful
   );
   assert.match(views[1]!, /Assertions:\n- \*\*CHECK-1:\*\* First requirement/);
   assert.equal(existsSync(selection.scorecard!), true);
+  const card = JSON.parse(readFileSync(selection.scorecard!, "utf8"));
+  assert.deepEqual(card.rubric_check.gaps, []);
+  assert.equal(card.delivery_version, undefined);
 });
 
 for (const [name, file, from, to, matchHash] of [
