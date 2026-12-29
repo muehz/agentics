@@ -2,6 +2,7 @@ import { decodeByteString } from "../encoding/byte-string.ts";
 import { indentJson } from "../encoding/json-indent.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { sortBytes, trimSpace } from "../encoding/text.ts";
+import { CriterionBases, RuleKinds } from "./criterion-evidence.ts";
 import type { AssetKind } from "./kind.ts";
 import { Recommendations, criteriaForAsset } from "./scorecard.ts";
 
@@ -105,8 +106,45 @@ export function marshalSchema(schema: SchemaNode): Buffer {
   return Buffer.from(indentJson(marshal(schema)), "utf8");
 }
 
+function criterionEvidenceSchema(
+  criteria: readonly string[],
+  nonblank: SchemaNode,
+): SchemaNode {
+  const observation = objectSchema(
+    {
+      case: nonblank,
+      turn: { type: "integer", minimum: 1 },
+      source: nonblank,
+      quote: nonblank,
+    },
+    ["case", "turn", "source", "quote"],
+  );
+  const rule = objectSchema(
+    {
+      kind: { type: "string", enum: RuleKinds },
+      source: nonblank,
+      quote: nonblank,
+    },
+    ["kind", "source", "quote"],
+  );
+  const entry = objectSchema(
+    {
+      basis: { type: "string", enum: CriterionBases },
+      reason: nonblank,
+      observation,
+      rules: { type: "array", minItems: 1, items: rule },
+    },
+    ["basis", "reason", "observation", "rules"],
+  );
+  return objectSchema(
+    Object.fromEntries(criteria.map((name) => [name, entry])),
+    criteria,
+  );
+}
+
 /**
- * Constrains scorecard structure and pinned identity values. A null inventory
+ * Constrains scorecard structure and pinned identity values. Only callers
+ * requesting criterion evidence require the new live reply field. A null inventory
  * leaves assertions open; a map pins each id to its text, and an empty map
  * admits no assertions. A text that strict structured output cannot hold as a
  * literal is left a free nonblank string, so bank wording never decides whether
@@ -120,6 +158,7 @@ export function runScorecardSchema(
   configuration: string,
   kind: AssetKind,
   inventory: ReadonlyMap<string, string> | null,
+  requireCriterionEvidence = false,
 ): Buffer {
   const nonblank: SchemaNode = { type: "string", minLength: 1, pattern: "\\S" };
   const strs: SchemaNode = { type: "array", items: nonblank };
@@ -189,6 +228,8 @@ export function runScorecardSchema(
       ],
     ),
   };
+  if (requireCriterionEvidence)
+    properties.criterion_evidence = criterionEvidenceSchema(criteria, nonblank);
   return marshalSchema(
     objectSchema(properties, sortBytes(Object.keys(properties))),
   );
