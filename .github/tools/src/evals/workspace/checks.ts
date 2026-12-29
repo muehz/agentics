@@ -726,7 +726,7 @@ export async function evaluateWorkspaceChecks(
     await root.close();
   }
   if (!actions.size) return results;
-  const ordered = new Array<WorkspaceCheckResult>(results.length);
+  const ordered: WorkspaceCheckResult[] = [];
   for (const [position, { index }] of order.entries())
     ordered[index] = results[position]!;
   return ordered;
