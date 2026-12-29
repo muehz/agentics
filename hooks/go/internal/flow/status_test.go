@@ -1,7 +1,10 @@
 package flow
 
 import (
+	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -1078,19 +1081,44 @@ func TestStalePointerSearchChangesNothingCommand(t *testing.T) {
 // repository and the approved commit.
 func boundRepo(t *testing.T, approveAt int) (string, string) {
 	t.Helper()
+	if approveAt < 1 || approveAt > 21 {
+		t.Fatalf("approval revision %d outside 1..21", approveAt)
+	}
 	repo := newRepo(t)
-	sha := ""
-	for i := 1; i <= 21; i++ {
-		writeFile(t, repo, folderX+"/spec.md", "v"+strconv.Itoa(i)+"\n")
+	const spec = folderX + "/spec.md"
+	for i := 1; i <= approveAt; i++ {
+		version := "v" + strconv.Itoa(i)
+		writeFile(t, repo, spec, version+"\n")
 		if i == approveAt {
 			approveAuto(t, repo, folderX, "spec.md")
 		}
-		commitAll(t, repo, "v"+strconv.Itoa(i))
-		if i == approveAt {
-			sha = gitOut(t, repo, "rev-parse", "HEAD")
-		}
+		commitAll(t, repo, version)
 	}
-	writeFile(t, repo, folderX+"/spec.md", "v22\n")
+	sha := gitOut(t, repo, "rev-parse", "HEAD")
+
+	// Only spec.md changes after approval. Import those revisions together
+	// so each one inherits the approved state without an add/commit pair.
+	var stream strings.Builder
+	for i := approveAt + 1; i <= 21; i++ {
+		body := fmt.Sprintf("v%d\n", i)
+		fmt.Fprintf(&stream, "commit refs/heads/main\ncommitter t <t@example.com> now\ndata %d\n%s", len(body), body)
+		if i == approveAt+1 {
+			fmt.Fprintf(&stream, "from %s\n", sha)
+		}
+		fmt.Fprintf(&stream, "M 100644 inline %s\ndata %d\n%s\n", spec, len(body), body)
+	}
+	if stream.Len() > 0 {
+		ctx, cancel := context.WithTimeout(t.Context(), runTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "git", "fast-import", "--quiet", "--date-format=now")
+		cmd.Dir, cmd.Env, cmd.Stdin = repo, baseEnv(), strings.NewReader(stream.String())
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("import spec history: %v\n%s", err, out)
+		}
+		// fast-import advances the branch but leaves the index at approval.
+		git(t, repo, "read-tree", "HEAD")
+	}
+	writeFile(t, repo, spec, "v22\n")
 	return repo, sha
 }
 
