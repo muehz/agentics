@@ -492,7 +492,8 @@ export async function collectAggregateLeaf(
           );
           lane.AdjudicatedAssertions = adjudicated;
           lane.Missing = missing;
-          lane.Diagnostics = diagnostics;
+          if (diagnostics)
+            lane.Diagnostics = diagnostics.concat(lane.Diagnostics ?? []);
           return lane;
         },
       );
