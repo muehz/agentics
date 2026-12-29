@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { allocateFuzzShares } from "./ci-fuzz.ts";
 
 import {
   checkPlatformInventory,
@@ -49,6 +54,115 @@ const withoutWindowsShard = receipts.filter(
 
 test("accepts the complete weekly inventory in any receipt order", () => {
   assert.deepEqual(checkPlatformInventory(run, [...receipts].reverse()), []);
+});
+
+test("a missing scheduled fuzz result fails the receipt and weekly inventory despite successful steps", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ci-fuzz-receipt-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const inventory = [
+    "cmd/hook/FuzzGroupedPreTool",
+    "internal/argv/FuzzReadGit",
+    "internal/argv/FuzzScan",
+    "internal/commandguard/FuzzGhStripDoubleQuotes",
+    "internal/contract/FuzzJSONCodecParity",
+    "internal/flow/FuzzFlowRows",
+    "internal/pathshape/FuzzPathShape",
+    "internal/provider/FuzzNormalize",
+    "internal/settings/FuzzSettings",
+    "internal/shellwords/FuzzParse",
+    "internal/toolcall/FuzzCall",
+  ].map((key) => ({
+    packagePath: key.slice(0, key.lastIndexOf("/")),
+    name: key.slice(key.lastIndexOf("/") + 1),
+  }));
+  const passing = (targets: typeof inventory) =>
+    allocateFuzzShares(targets, 600_000).map((target) => ({
+      ...target,
+      outcome: "success",
+      exitCode: 0,
+      unsafeLog: false,
+    }));
+  const complete = passing(inventory);
+  function write(
+    results: unknown,
+    outcomes = "success",
+    discovered = inventory,
+  ) {
+    const result = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "ci-platforms.ts"), "write"],
+      {
+        encoding: "utf8",
+        env: {
+          GITHUB_RUN_ID: run.run,
+          GITHUB_RUN_ATTEMPT: run.attempt,
+          RUNNER_TEMP: root,
+          RUNNER_OS: "Linux",
+          GITHUB_OUTPUT: path.join(root, "outputs"),
+          AGX_PLATFORM_SUITE: "go",
+          AGX_PLATFORM_OS: "ubuntu-latest",
+          AGX_PLATFORM_CHECK: "fuzz",
+          AGX_PLATFORM_OUTCOMES: outcomes,
+          AGX_FUZZ_INVENTORY: JSON.stringify(discovered),
+          AGX_FUZZ_RESULTS: JSON.stringify(results),
+        },
+      },
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(
+      fs.readFileSync(
+        path.join(root, "ci-platform", PLATFORM_RECEIPT_FILE),
+        "utf8",
+      ),
+    );
+  }
+  assert.equal(write(complete).conclusion, "success");
+  const partial = write(complete.slice(1));
+  assert.equal(
+    partial.conclusion,
+    "failure",
+    "missing FuzzGroupedPreTool result",
+  );
+  assert.deepEqual(
+    checkPlatformInventory(
+      run,
+      receipts.map((r) => (r.check === "fuzz" ? partial : r)),
+    ).map((issue) => issue.message),
+    ["go/ubuntu-latest/fuzz concluded failure"],
+  );
+  assert.equal(
+    write(complete.slice(1), "success|success").conclusion,
+    "skipped",
+  );
+  for (const missing of inventory) {
+    const reduced = inventory.filter((target) => target !== missing);
+    assert.equal(
+      write(passing(reduced), "success", reduced).conclusion,
+      "failure",
+      `a rebalanced schedule cannot omit ${missing.packagePath}/${missing.name}`,
+    );
+  }
+  assert.equal(
+    write(complete, "success", complete).conclusion,
+    "failure",
+    "the result stream is not an independent inventory",
+  );
+  const first = complete[0]!;
+  for (const results of [
+    [...complete, first],
+    complete.with(1, first),
+    ...[
+      { outcome: "skipped" },
+      { outcome: "cancelled" },
+      { outcome: "failure" },
+      { exitCode: 7 },
+      { unsafeLog: true },
+      { milliseconds: 6000 },
+    ].map((change) => complete.with(0, { ...first, ...change })),
+    null,
+  ])
+    assert.equal(write(results).conclusion, "failure");
 });
 
 test("names the missing Windows shard", () => {

@@ -91,7 +91,7 @@ type HeredocView struct {
 // Nested substitutions and continued introductions have ambiguous ownership in
 // this bounded view and therefore cannot authorize data exemptions.
 func QuotedHeredocView(command string) HeredocView {
-	h := readHeredocExtentsMode(command, false)
+	h := (*parserWork)(nil).readHeredocExtentsMode(command, false)
 	result := HeredocView{Text: command, Complete: h.complete(), Reliable: h.reliable()}
 	if result.Complete && result.Reliable {
 		result.Text = h.blankQuoted(command)

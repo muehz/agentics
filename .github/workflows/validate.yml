@@ -546,8 +546,7 @@ jobs:
 
       # The Ubuntu leg records a statement-coverage profile with every package
       # in the denominator, for the floor below and the Go coverage report.
-      # macOS and Windows legs run uninstrumented. CGO stays off, as in the
-      # hook audit that used to run these tests.
+      # Each OS measures work budgets separately without coverage or race.
       - name: Test the hooks module
         if: matrix.check == 'tests'
         env:
@@ -577,26 +576,21 @@ jobs:
         run: go test -C hooks/go -count=1 -race ./...
         id: go-race
 
-      - name: Fuzz shell parsing
-        id: go-fuzz-shell
+      - name: Fuzz all Go targets
+        id: go-fuzz
         if: matrix.check == 'fuzz'
-        run: go test -C hooks/go -count=1 ./internal/shellwords -run '^$' -fuzz '^FuzzParse$' -fuzztime=30s
+        run: node .github/tools/src/scripts/ci-fuzz.ts
 
-      - name: Fuzz provider normalization
-        if: matrix.check == 'fuzz'
-        run: go test -C hooks/go -count=1 ./internal/provider -run '^$' -fuzz '^FuzzNormalize$' -fuzztime=30s
-        id: go-fuzz-provider
-
-      # A failing fuzz target writes its crashing input under the package's
-      # testdata/fuzz directory, which dies with the runner. Exporting it is the
-      # only way the failure stays reproducible off a red run.
+      # Only the collector can publish a staging path. Keep the search failure
+      # authoritative even if exporting its replay inputs fails.
       - name: Upload fuzz crashers
-        if: failure() && matrix.check == 'fuzz'
+        if: failure() && matrix.check == 'fuzz' && steps['go-fuzz'].outputs.crashers != ''
+        continue-on-error: true
         uses: actions/upload-artifact@v7.0.2
         with:
           name: fuzz-crashers
-          path: hooks/go/**/testdata/fuzz/**
-          if-no-files-found: ignore
+          path: ${{ steps['go-fuzz'].outputs.crashers }}
+          if-no-files-found: error
           retention-days: 14
 
       - name: Write platform receipt
@@ -606,12 +600,14 @@ jobs:
           AGX_PLATFORM_SUITE: go
           AGX_PLATFORM_OS: ${{ matrix.os }}
           AGX_PLATFORM_CHECK: ${{ matrix.check }}
+          AGX_FUZZ_INVENTORY: ${{ steps['go-fuzz'].outputs.inventory }}
+          AGX_FUZZ_RESULTS: ${{ steps['go-fuzz'].outputs.results }}
           AGX_PLATFORM_OUTCOMES: >-
             ${{ matrix.check == 'tests' && (matrix.os == 'ubuntu-latest'
                 && format('{0}|{1}|{2}', steps['go-build'].outcome, steps['go-test'].outcome, steps['go-floor'].outcome)
                 || format('{0}|{1}', steps['go-build'].outcome, steps['go-test'].outcome))
                 || matrix.check == 'race' && steps['go-race'].outcome
-                || matrix.check == 'fuzz' && format('{0}|{1}', steps['go-fuzz-shell'].outcome, steps['go-fuzz-provider'].outcome)
+                || matrix.check == 'fuzz' && steps['go-fuzz'].outcome
                 || '' }}
         run: node .github/tools/src/scripts/ci-platforms.ts write
 

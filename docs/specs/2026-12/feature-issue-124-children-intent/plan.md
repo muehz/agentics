@@ -208,7 +208,15 @@ CI qualification do not authorize a push.
 | Overlapping instrumentation counts a different path | High   | Compare ordinary decisions, seeded controls and counts on the combined revision. Investigate drift before freezing.       |
 | Hosted evidence is missing or expensive             | Medium | Retain failed runs, repeat matched pairs only with authorization and block qualification until the evidence is complete.  |
 
+## Standing orders
+
+1. Use a local integration branch only, with no push or PR, and proceed after local verification.
+
 ## Divergences
+
+- **2026-12-28, execute wave 5, task-30 files** — Add `.github/tools/src/scripts/migration.test.ts` to the workflow checks. Reason: Four checks on f811d728 with the new Go step rejected its missing cold-start entry and stale summary import list. Register the command and its imports without relaxing either check. Reconciled: 2026-12-28.
+
+- **2026-12-28, gate branch, task-22 files** — The combined rebuild updates `hooks/BUILD-SHA256SUMS`. Reason: Main separated the six source-build checksums from the release-owned dispatcher manifest in #364. The build still checks all six binaries and leaves release checksums untouched. Reconciled: 2026-12-28.
 
 ## Documentation impact
 

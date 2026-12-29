@@ -127,9 +127,15 @@ var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 
 // atCommandPosition reports whether the word at text[i:] starts a command: it follows a separator, the start of the
 // text, or a keyword that introduces a command.
-func atCommandPosition(text string, i int) bool {
+func (work *parserWork) atCommandPosition(text string, i int) bool {
+	if work != nil {
+		work.rescans.submit(i)
+	}
 	j := i
 	for j > 0 && (text[j-1] == ' ' || text[j-1] == '\t') {
+		if work != nil {
+			work.rescans.visits++
+		}
 		j--
 	}
 	if j == 0 || byteClass[text[j-1]]&bcCmdSep != 0 {
@@ -137,6 +143,9 @@ func atCommandPosition(text string, i int) bool {
 	}
 	k := j
 	for k > 0 && (text[k-1] >= 'a' && text[k-1] <= 'z' || text[k-1] == '!') {
+		if work != nil {
+			work.rescans.visits++
+		}
 		k--
 	}
 	switch text[k:j] {
@@ -152,6 +161,7 @@ func atCommandPosition(text string, i int) bool {
 // keeps what it learned about the words of the command, so each byte is read once. It must be asked about the $
 // of the text, in increasing order.
 type assignScan struct {
+	work *parserWork
 	text string
 	// wordPos has read text[:wordPos] to find the start of the word that ends at the next $: one past the last byte
 	// that ends a word.
@@ -176,12 +186,18 @@ func newAssignScan(text string) *assignScan {
 }
 
 // assignPrefix reports whether text[from:end] begins like NAME= or NAME+=, as assignmentWord does.
-func assignPrefix(text string, from, end int) bool {
+func (work *parserWork) assignPrefix(text string, from, end int) bool {
+	if work != nil {
+		work.rescans.submit(end - from)
+	}
 	j := from
 	if j >= end || !(text[j] == '_' || text[j] >= 'a' && text[j] <= 'z' || text[j] >= 'A' && text[j] <= 'Z') {
 		return false
 	}
 	for j < end && (text[j] == '_' || text[j] >= 'a' && text[j] <= 'z' || text[j] >= 'A' && text[j] <= 'Z' || text[j] >= '0' && text[j] <= '9') {
+		if work != nil {
+			work.rescans.visits++
+		}
 		j++
 	}
 	if j < end && text[j] == '+' {
@@ -199,14 +215,20 @@ func (s *assignScan) wordOK(from, end int, bad bool) (ok, declared, options bool
 		return true, s.declared, true
 	}
 	if s.wordAt != from {
-		s.wordAt, s.wordHead = from, assignPrefix(s.text, from, end)
+		s.wordAt, s.wordHead = from, s.work.assignPrefix(s.text, from, end)
 	}
 	return s.wordHead && !bad, s.declared, false
 }
 
 // advance reads text[fieldPos:to], which ends at a byte that is not part of a rune.
 func (s *assignScan) advance(to int) {
+	if s.work != nil {
+		s.work.rescans.submit(to - s.fieldPos)
+	}
 	for s.fieldPos < to {
+		if s.work != nil {
+			s.work.rescans.visits++
+		}
 		c := s.text[s.fieldPos]
 		size := 1
 		space := false
@@ -246,14 +268,20 @@ func (s *assignScan) advance(to int) {
 // same command must all be assignments, or a declaration builtin and its options; anything else, including a quote
 // that may hide a separator, reads as a splitting position.
 func (s *assignScan) splitFreeAt(i int) bool {
+	if s.work != nil {
+		s.work.rescans.submit(i - s.wordPos)
+	}
 	for ; s.wordPos < i; s.wordPos++ {
+		if s.work != nil {
+			s.work.rescans.visits++
+		}
 		if byteClass[s.text[s.wordPos]]&bcAssignBreak != 0 {
 			s.wordStart = s.wordPos + 1
 		}
 	}
 	ws := s.wordStart
 	if s.tokenAt != ws {
-		s.tokenAt, s.tokenOK = ws, assignPrefix(s.text, ws, i)
+		s.tokenAt, s.tokenOK = ws, s.work.assignPrefix(s.text, ws, i)
 	}
 	if !s.tokenOK {
 		return false
@@ -284,6 +312,7 @@ const (
 // cumulative lookahead exceeds the fast budget, matchEnd memoizes every '('
 // matched from quote == 0 (0 = unvisited, -1 = unclosed to EOF, >0 = closeIdx+1).
 type arithCloseCache struct {
+	work      *parserWork
 	text      string
 	matchEnd  []int32
 	stack     []int
@@ -291,12 +320,18 @@ type arithCloseCache struct {
 }
 
 func (a *arithCloseCache) closesWithDoubleParen(open int) bool {
-	text := a.text
+	text, work := a.text, a.work
 	if a.matchEnd == nil && a.fastSteps <= len(text) {
 		limit := min(open+64, len(text))
 		depth := 0
 		var quote byte
+		if work != nil {
+			work.rescans.submit(limit - open)
+		}
 		for j := open; j < limit; j++ {
+			if work != nil {
+				work.rescans.visits++
+			}
 			c := text[j]
 			if quote == '\'' {
 				if c == '\'' {
@@ -338,9 +373,15 @@ func (a *arithCloseCache) closesWithDoubleParen(open int) bool {
 	if m := a.matchEnd[open]; m != 0 {
 		return m > 0 && int(m)-1 > open && text[int(m)-2] == ')'
 	}
+	if work != nil {
+		work.rescans.submit(len(text) - open)
+	}
 	stack := a.stack[:0]
 	var quote byte
 	for j := open; j < len(text); j++ {
+		if work != nil {
+			work.rescans.visits++
+		}
 		c := text[j]
 		if quote == '\'' {
 			if c == '\'' {
@@ -399,15 +440,25 @@ func (a *arithCloseCache) closesWithDoubleParen(open int) bool {
 // unquoted body is expanded without word splitting. Arithmetic contexts ($((...)), standalone ((...)), and C-style
 // for ((...))) keep << from opening a heredoc while still scanning parameters and nested command substitutions.
 func scanParams(text string) (consumes, unquoted bool) {
+	return (*parserWork)(nil).scanParams(text)
+}
+
+func (work *parserWork) scanParams(text string) (consumes, unquoted bool) {
+	if work != nil {
+		work.parameters.submit(len(text))
+	}
 	var stackBuf [8]argFrame
 	stack := append(stackBuf[:0], argFrame{kind: argCommand})
 	wordStart := true
 	var pendingBuf [4]heredoc
 	pending := pendingBuf[:0]
-	assign := assignScan{text: text, allowed: true, tokenAt: -1, wordAt: -1}
-	arithClose := arithCloseCache{text: text}
+	assign := assignScan{work: work, text: text, allowed: true, tokenAt: -1, wordAt: -1}
+	arithClose := arithCloseCache{work: work, text: text}
 	lineEnd, lastCR := -1, -1
 	for i := 0; i < len(text); i++ {
+		if work != nil {
+			work.parameters.visits++
+		}
 		c := text[i]
 		top := &stack[len(stack)-1]
 		if len(pending) > 0 && top.kind == argCommand {
@@ -415,7 +466,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 				return true, true
 			}
 			if c == '\n' {
-				next, used, ok := heredocBodiesUse(text, i+1, pending)
+				next, used, ok := work.heredocBodiesUse(text, i+1, pending)
 				if !ok {
 					return true, true
 				}
@@ -433,18 +484,18 @@ func scanParams(text string) (consumes, unquoted bool) {
 				continue
 			}
 			if i >= lineEnd {
-				if n := strings.IndexByte(text[i:], '\n'); n >= 0 {
+				if n := work.indexByte(text[i:], '\n'); n >= 0 {
 					lineEnd = i + n
 				} else {
 					lineEnd = len(text)
 				}
-				if r := strings.LastIndexByte(text[i:lineEnd], '\r'); r >= 0 {
+				if r := work.lastIndexByte(text[i:lineEnd], '\r'); r >= 0 {
 					lastCR = i + r
 				} else {
 					lastCR = -1
 				}
 			}
-			doc, end, reliable, odd, cr := readHeredocWord(text[:lineEnd], i, lastCR >= i)
+			doc, end, reliable, odd, cr := work.readHeredocWord(text[:lineEnd], i, lastCR >= i)
 			if !reliable || odd || cr || end == 0 {
 				return true, true
 			}
@@ -518,7 +569,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 		if wordStart && top.kind == argCommand {
 			switch c {
 			case '[':
-				if hasWordAt(text[i:], "[[") && atCommandPosition(text, i) {
+				if hasWordAt(text[i:], "[[") && work.atCommandPosition(text, i) {
 					top.dbl = true
 				}
 			case ']':
@@ -526,7 +577,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 					top.dbl = false
 				}
 			case 'c':
-				if hasWordAt(text[i:], "case") && atCommandPosition(text, i) {
+				if hasWordAt(text[i:], "case") && work.atCommandPosition(text, i) {
 					top.subj = true
 				}
 			case 'i':
@@ -534,9 +585,12 @@ func scanParams(text string) (consumes, unquoted bool) {
 					top.subj = false
 				}
 			case 'f':
-				if strings.HasPrefix(text[i:], "for") && atCommandPosition(text, i) {
+				if strings.HasPrefix(text[i:], "for") && work.atCommandPosition(text, i) {
 					k := i + 3
 					for k < len(text) && (text[k] == ' ' || text[k] == '\t') {
+						if work != nil {
+							work.parameters.visits++
+						}
 						k++
 					}
 					if k+1 < len(text) && text[k] == '(' && text[k+1] == '(' {
@@ -589,11 +643,14 @@ func scanParams(text string) (consumes, unquoted bool) {
 			}
 		case !quoted && c == '#' && wordStart:
 			for i < len(text) && text[i] != '\n' {
+				if work != nil {
+					work.parameters.visits++
+				}
 				i++
 			}
 			wordStart = true
 			continue
-		case !quoted && top.kind == argCommand && c == '(' && next == '(' && atCommandPosition(text, i):
+		case !quoted && top.kind == argCommand && c == '(' && next == '(' && work.atCommandPosition(text, i):
 			stack = append(stack, argFrame{kind: argArith, cmd: true})
 			i++
 			wordStart = true
@@ -609,7 +666,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 		case wordStart && !quoted && !consumes:
 			switch c {
 			case 's':
-				if hasWordAt(text[i:], "shift") || loopsOverParams(text[i:]) {
+				if hasWordAt(text[i:], "shift") || work.loopsOverParams(text[i:]) {
 					consumes = true
 				}
 			case 'g':
@@ -617,7 +674,7 @@ func scanParams(text string) (consumes, unquoted bool) {
 					consumes = true
 				}
 			case 'f':
-				if loopsOverParams(text[i:]) {
+				if work.loopsOverParams(text[i:]) {
 					consumes = true
 				}
 			}
@@ -633,15 +690,15 @@ func scanParams(text string) (consumes, unquoted bool) {
 // heredocBodiesUse steps over the bodies of docs, which start at from, as the parameter scan reads them, and returns
 // the offset after the last body. used reports a positional parameter on a body line of an unquoted doc; a closing line
 // is not a body line. ok is false when a body has no closing line, and the scan then gives its strict answer.
-func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
+func (work *parserWork) heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok bool) {
 	next, ok = from, true
 	for _, doc := range docs {
-		end, _, closed, _ := walkHeredocBody(text, next, doc)
+		end, _, closed, _ := work.walkHeredocBody(text, next, doc)
 		if !doc.quoted && !used {
 			e := heredocExtent{bodyStart: next, bodyEnd: end, terminated: closed}
-			content := e.contentEnd(text)
+			content := e.contentEnd(text, work)
 			for pos := e.bodyStart; pos < content; {
-				nl := strings.IndexByte(text[pos:content], '\n')
+				nl := work.indexByte(text[pos:content], '\n')
 				var line string
 				if nl < 0 {
 					line = text[pos:content]
@@ -650,7 +707,7 @@ func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok
 					line = text[pos : pos+nl]
 					pos += nl + 1
 				}
-				if lineUsesParam(line) {
+				if work.lineUsesParam(line) {
 					used = true
 					break
 				}
@@ -663,12 +720,18 @@ func heredocBodiesUse(text string, from int, docs []heredoc) (next int, used, ok
 }
 
 // lineUsesParam reports a positional parameter or the count after any $ in line.
-func lineUsesParam(line string) bool {
-	for k := strings.IndexByte(line, '$'); k >= 0; {
+func (work *parserWork) lineUsesParam(line string) bool {
+	if work != nil {
+		work.rescans.submit(len(line))
+	}
+	for k := work.indexByte(line, '$'); k >= 0; {
+		if work != nil {
+			work.rescans.visits++
+		}
 		if use, _ := paramAt(line[k+1:]); use {
 			return true
 		}
-		n := strings.IndexByte(line[k+1:], '$')
+		n := work.indexByte(line[k+1:], '$')
 		if n < 0 {
 			break
 		}
@@ -761,7 +824,7 @@ func (p *parser) markCallerArguments(own []int) {
 
 // loopsOverParams reports a `for NAME` or `select NAME` loop with no `in` list at the start of text: it runs over the
 // positional parameters without writing a $.
-func loopsOverParams(text string) bool {
+func (work *parserWork) loopsOverParams(text string) bool {
 	rest := ""
 	switch {
 	case hasWordAt(text, "for"):
@@ -771,9 +834,15 @@ func loopsOverParams(text string) bool {
 	default:
 		return false
 	}
+	if work != nil {
+		work.rescans.submit(len(text))
+	}
 	rest = strings.TrimLeft(rest, " \t")
 	n := 0
 	for n < len(rest) && (rest[n] == '_' || rest[n] >= 'a' && rest[n] <= 'z' || rest[n] >= 'A' && rest[n] <= 'Z' || n > 0 && rest[n] >= '0' && rest[n] <= '9') {
+		if work != nil {
+			work.rescans.visits++
+		}
 		n++
 	}
 	if n == 0 {

@@ -2,7 +2,7 @@
 // Runs the hooks module's Go tests and enforces its statement-coverage floor, for the validate workflow's go-suite job.
 //   node .github/tools/src/scripts/ci-hooks-test.ts test    (COVERAGE=1 records the profile under RUNNER_TEMP)
 //   node .github/tools/src/scripts/ci-hooks-test.ts floor   (reads that profile)
-// The macOS and Windows legs run `test` uninstrumented. The go-suite job runs no `npm ci`, so this module imports Node
+// Every tests leg measures work budgets separately without instrumentation. The job runs no `npm ci`, so we import Node
 // built-ins and the dependency-free plugin/common.ts only.
 
 import { spawnSync } from "node:child_process";
@@ -30,6 +30,11 @@ export type Env = Readonly<Record<string, string | undefined>>;
 export type Report = (message: string) => void;
 
 const FLOOR = 90;
+const BUDGET_TEST = "TestWorkBudgets";
+const BUDGET_PATTERN = `^${BUDGET_TEST}$`;
+const BUDGET_PACKAGE = "github.com/muehz/agentics/hooks/go/internal/shellwords";
+const BUDGET_COUNT =
+  /^(?:[ \t]*budget_limits_test\.go:[1-9]\d*: )?Checked 18 work budgets(?:\r?\n)?$/;
 const USAGE = "usage: ci-hooks-test.ts test|floor";
 
 // Resolves go through the shared PATH lookup and starts it without a shell, so a Windows shim is never spawned directly.
@@ -39,6 +44,7 @@ const nativeRun: CommandRun = (command, args, options) => {
   const file = findCommand(command, env, platform) ?? command;
   const plan = spawnPlan(file, args, platform, env);
   const result = spawnSync(plan.file, plan.args, {
+    env,
     encoding: "utf8",
     stdio: ["inherit", options.capture ? "pipe" : "inherit", "inherit"],
     maxBuffer: 64 * 1024 * 1024,
@@ -76,6 +82,68 @@ function failure(result: CommandResult, report: Report): number {
 const succeeded = (result: CommandResult): boolean =>
   !result.error && !result.signal && result.status === 0;
 
+// A package can pass when -run matched nothing or the only test skipped.
+// Keep test output inside its run and require the package to finish last.
+function checkedWorkBudgets(stdout: string): boolean {
+  let next: "start" | "run" | "count" | "test pass" | "package pass" | "end" =
+    "start";
+  for (const line of stdout.replace(/\r?\n$/, "").split(/\r?\n/)) {
+    let event: Record<string, unknown>;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return false;
+    }
+    if (event?.Package !== BUDGET_PACKAGE) return false;
+    const { Action, Test, Output, OutputType } = event;
+    if (Action === "output") {
+      if (typeof Output !== "string" || next === "start" || next === "end")
+        return false;
+      if (OutputType !== undefined && typeof OutputType !== "string")
+        return false;
+      const running = next === "count" || next === "test pass";
+      if (Test !== (running ? BUDGET_TEST : undefined)) return false;
+      if (Output.includes("Checked")) {
+        if (
+          next !== "count" ||
+          OutputType !== undefined ||
+          !BUDGET_COUNT.test(Output)
+        )
+          return false;
+        next = "test pass";
+      }
+      continue;
+    }
+    if (Output !== undefined || OutputType !== undefined) return false;
+    if (next === "start" && Action === "start" && Test === undefined)
+      next = "run";
+    else if (next === "run" && Action === "run" && Test === BUDGET_TEST)
+      next = "count";
+    else if (next === "test pass" && Action === "pass" && Test === BUDGET_TEST)
+      next = "package pass";
+    else if (next === "package pass" && Action === "pass" && Test === undefined)
+      next = "end";
+    else return false;
+  }
+  return next === "end";
+}
+
+function budgetStatus(
+  result: CommandResult,
+  write: Report,
+  report: Report,
+): number {
+  if (succeeded(result) && checkedWorkBudgets(result.stdout)) {
+    write("TestWorkBudgets: Checked 18 work budgets");
+    return 0;
+  }
+  // Go puts fixture names, observed values and limits on captured stdout.
+  if (result.stdout) write(result.stdout);
+  if (!succeeded(result)) return failure(result, report);
+  report("ci-hooks-test: incomplete or invalid TestWorkBudgets result");
+  return 1;
+}
+
 // Returns the exit status of the step.
 export function main(argv: string[], options: Options = {}): number {
   const env = options.env ?? process.env;
@@ -98,13 +166,24 @@ export function main(argv: string[], options: Options = {}): number {
   const profile = path.join(temp, "coverage", "hooks.out");
 
   if (mode === "test") {
-    const args = ["test", "-C", "hooks/go", "-count=1", "./..."];
+    const test = ["test", "-C", "hooks/go", "-count=1"];
+    const args = [...test, "-skip", BUDGET_PATTERN, "./..."];
     if (coverage) {
       mkdirSync(path.join(temp, "coverage"), { recursive: true });
       args.push("-coverpkg=./...", `-coverprofile=${profile}`);
     }
     const result = run("go", args, runOptions);
-    return succeeded(result) ? 0 : failure(result, report);
+    const budget = run(
+      "go",
+      [...test, "-json", "-run", BUDGET_PATTERN, "./internal/shellwords"],
+      {
+        ...runOptions,
+        capture: true,
+        env: { ...env, CGO_ENABLED: "0", GOFLAGS: "" },
+      },
+    );
+    const status = budgetStatus(budget, write, report);
+    return succeeded(result) ? status : failure(result, report);
   }
 
   const listing = run(
