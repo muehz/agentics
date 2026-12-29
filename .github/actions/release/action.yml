@@ -7,8 +7,9 @@ description: >
 #
 # | Job            | command      | repo                     | Other inputs                                    |
 # | -------------- | ------------ | ------------------------ | ----------------------------------------------- |
+# | release        | check-commit | none                     | sha, tag, parent, author                        |
 # | prepare        | check-commit | none                     | sha, tag, parent, author                        |
-# | prepare, stage | bundle       | target checkout          | sha, tag, out                                   |
+# | prepare, stage | bundle       | target checkout          | sha, tag, out, optional mismatch-path           |
 # | stage          | context      | ${{ github.repository }} | sha, tag, baseline, out: release-context, token |
 # | stage          | verify       | none                     | assets, tag                                     |
 # | stage          | stage        | ${{ github.repository }} | sha, tag, assets, notes, token, prerelease      |
@@ -56,7 +57,7 @@ inputs:
     required: false
     default: refs/remotes/origin/main
   published:
-    description: File listing the published release tags, one per line, for resume-check
+    description: Complete JSON listing of published release tags from github.ts for resume-check
     required: false
     default: ""
   assets:
@@ -89,13 +90,23 @@ inputs:
     description: Output directory for bundle and context
     required: false
     default: ""
+  mismatch-path:
+    description: Fresh absolute path for a verified bundle runtime mismatch
+    required: false
+    default: ""
 outputs:
   mode:
-    description: analyze, resume, or released, as resume-check decided
+    description: analyze, resume, released, or repair. A repair needs verified evidence before analysis.
     value: ${{ steps.run.outputs.mode }}
   resume_tag:
-    description: The tag of the head when the head is a release commit, as resume-check read it; empty otherwise
+    description: The unpublished tag for resume or repair, empty otherwise
     value: ${{ steps.run.outputs.resume_tag }}
+  resume_sha:
+    description: The first-parent release commit for resume or repair, empty otherwise
+    value: ${{ steps.run.outputs.resume_sha }}
+  resume_parent:
+    description: The reviewed parent of the release commit for resume or repair, empty otherwise
+    value: ${{ steps.run.outputs.resume_parent }}
   release_id:
     description: The numeric release id stage pinned
     value: ${{ steps.run.outputs.release_id }}
@@ -165,6 +176,7 @@ runs:
         NOTES: ${{ inputs.notes }}
         BASELINE: ${{ inputs.baseline }}
         OUT: ${{ inputs.out }}
+        AGX_MISMATCH_PATH: ${{ inputs.mismatch-path }}
         PUBLISHED: ${{ inputs.published }}
         PARENT: ${{ inputs.parent }}
         AUTHOR: ${{ inputs.author }}

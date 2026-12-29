@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { promisify } from "node:util";
 import { parse } from "yaml";
 import {
   findInterpreter,
@@ -30,18 +31,114 @@ import {
   contractCase,
 } from "./testing/mutation-support.ts";
 import { readRepoText, repoRoot } from "./testing/repo.ts";
-import { scratchDir } from "./testing/support.ts";
+import { scratchDir, startServer } from "./testing/support.ts";
 import {
   detectionBootstrapViolations,
   jobKeySection,
   releaseWorkflowContractViolations,
   replaceFirst,
+  resumeBindingViolations,
+  splitSteps,
 } from "./testing/workflow.ts";
 
 const sources = {
   md: readRepoText(".github/workflows/release.md"),
   lock: readRepoText(".github/workflows/release.lock.yml"),
 };
+
+// Exercise the compiled producer with no ambient GitHub credentials. A failed
+// later page must leave nothing the matching decision could read as complete.
+for (const job of ["level", "release"]) {
+  test(
+    `${job} passes every non-draft page to resume-check and fails closed on a partial listing`,
+    { skip: requireInterpreter("bash") },
+    async (t) => {
+      const { steps } = parse(jobKeySection(sources.lock, job));
+      const decision = steps.find(
+        (s: { with?: { command?: string } }) =>
+          s.with?.command === "resume-check",
+      );
+      const producer = steps.find(
+        (s: { run?: string }) =>
+          s.run?.includes("github.ts") || s.run?.includes("gh release list"),
+      );
+      assert.match(
+        producer?.run ?? "",
+        /^node \.github\/tools\/src\/release\/github\.ts > /,
+        `${job} must redirect the complete paginated release listing`,
+      );
+      const root = scratchDir("release-pages-");
+      for (const file of ["github.ts", "files.ts"]) {
+        const path = join(".github/tools/src/release", file);
+        cpSync(join(repoRoot, path), join(root, path));
+      }
+      const published = decision.with.published.replace(
+        "${{ runner.temp }}",
+        root,
+      );
+      assert.ok(published.startsWith(root + "/"));
+      let partial = false;
+      const server = await startServer((request, _body, response) => {
+        const first = request.url?.endsWith("page=1");
+        if (first)
+          response.setHeader("Link", '<?per_page=100&page=2>; rel="next"');
+        response.end(
+          JSON.stringify(
+            first
+              ? [
+                  {
+                    id: 1,
+                    tag_name: "v1.2.3",
+                    draft: false,
+                    prerelease: false,
+                  },
+                  { id: 2, tag_name: "v1.3.0", draft: true, prerelease: false },
+                ]
+              : [
+                  {
+                    id: 3,
+                    tag_name: "v1.4.0",
+                    draft: false,
+                    prerelease: partial ? null : true,
+                  },
+                ],
+          ),
+        );
+      });
+      t.after(() => server.close());
+      const produce = () =>
+        promisify(execFile)("bash", ["-eo", "pipefail", "-c", producer.run], {
+          cwd: root,
+          env: {
+            PATH: process.env.PATH,
+            RUNNER_TEMP: root,
+            GITHUB_API_URL: server.url,
+            GITHUB_REPOSITORY: "example/repo",
+            GH_TOKEN:
+              producer.env.GH_TOKEN === "${{ github.token }}"
+                ? "fixture-read"
+                : "",
+          },
+        });
+      await produce();
+      assert.deepEqual(
+        server.requests.map((r) => [r.method, r.url, r.headers.authorization]),
+        [1, 2].map((page) => [
+          "GET",
+          `/repos/example/repo/releases?per_page=100&page=${page}`,
+          "Bearer fixture-read",
+        ]),
+      );
+      assert.deepEqual(JSON.parse(readFileSync(published, "utf8")), {
+        complete: true,
+        publishedTags: ["v1.2.3", "v1.4.0"],
+      });
+      partial = true;
+      await assert.rejects(produce(), /invalid release prerelease status/);
+      assert.equal(readFileSync(published, "utf8"), "");
+    },
+  );
+}
 
 // Only the hosted artifact service and target checkout are fakes. Run the
 // compiled steps against files in separate handoff and writer workspaces.
@@ -519,4 +616,106 @@ test("the table keeps at least its original 68 cases", () => {
     mutationCases.length >= MIN_CASE_COUNT,
     `${mutationCases.length} cases, the table needs at least ${MIN_CASE_COUNT}`,
   );
+});
+
+for (const job of ["level", "release"]) {
+  test(
+    job + " compiled decision confines the job credential to trusted readers",
+    () => {
+      const { steps, permissions, env } = parse(
+        jobKeySection(sources.lock, job),
+      );
+      assert.deepEqual(permissions, { contents: "read", actions: "read" });
+      assert.doesNotMatch(JSON.stringify(env ?? {}), /github\.token/);
+      const authorized = [
+        "List published release tags",
+        "Discover failed release evidence",
+        "Download failed release evidence",
+        "Verify failed release evidence",
+      ];
+      if (job === "release")
+        authorized.push(
+          "Select the reviewed resume verifier",
+          "Resolve the App identity",
+        );
+      assert.deepEqual(
+        steps
+          .filter((step: unknown) =>
+            JSON.stringify(step).includes("github.token"),
+          )
+          .map((step: { name: string }) => step.name),
+        authorized,
+      );
+    },
+  );
+}
+
+for (const job of ["level", "release"]) {
+  test(job + " candidate process never inherits a lookup credential", () => {
+    const { steps, env } = parse(jobKeySection(sources.lock, job));
+    const candidate = steps.find((s: { run?: string }) =>
+      s.run?.includes("semantic-release.js"),
+    );
+    assert.ok(candidate);
+    const sentinel = "fixture-lookup-credential";
+    function execute(step: Record<string, string>) {
+      const resolved = Object.fromEntries(
+        Object.entries({ ...env, ...step }).map(([key, value]) => [
+          key,
+          String(value).replaceAll("${{ github.token }}", sentinel),
+        ]),
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          "-e",
+          'if (Object.values(process.env).includes("fixture-lookup-credential")) process.exit(23)',
+        ],
+        { env: resolved },
+      );
+      assert.ifError(result.error);
+      return result.status;
+    }
+    assert.equal(execute(candidate.env), 0);
+    assert.equal(
+      execute({ ...candidate.env, LOOKUP: "${{ github.token }}" }),
+      23,
+    );
+  });
+}
+
+test("level compiled analysis setup steps guard on the bound decision mode", () => {
+  const level = jobKeySection(sources.lock, "level");
+  const release = jobKeySection(sources.lock, "release");
+  const prepare = jobKeySection(sources.lock, "prepare");
+  const stage = jobKeySection(sources.lock, "stage");
+  assert.deepEqual(resumeBindingViolations(level, release, prepare, stage), []);
+  for (const name of [
+    "Install npm 12",
+    "Install release tooling",
+    "Put the head on a local main branch",
+  ]) {
+    const want = `level setup step ${JSON.stringify(name)} must guard on steps.decision.outputs.mode == 'analyze'`;
+    const marker = `      - name: ${name}\n        if: steps.decision.outputs.mode == 'analyze'\n`;
+    const reverted = replaceFirst(
+      level,
+      marker,
+      `      - name: ${name}\n        if: steps.resume.outputs.mode == 'analyze'\n`,
+    );
+    assert.notEqual(reverted, level, name);
+    assert.ok(
+      resumeBindingViolations(reverted, release, prepare, stage).includes(want),
+      name,
+    );
+    const stepBlock = splitSteps(level)?.find((step) =>
+      step.startsWith(`      - name: ${name}\n`),
+    );
+    assert.ok(stepBlock, name);
+    const missing = replaceFirst(level, stepBlock, "");
+    assert.notEqual(missing, level, `missing ${name}`);
+    assert.ok(
+      resumeBindingViolations(missing, release, prepare, stage).includes(want),
+      `missing ${name}`,
+    );
+  }
 });

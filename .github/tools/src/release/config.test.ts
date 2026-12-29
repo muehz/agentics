@@ -50,6 +50,7 @@ const VERSION_MANIFESTS = [
   ".github/plugin/plugin.json",
   ".antigravity-plugin/plugin.json",
 ];
+const RELEASE_ASSETS = [...VERSION_MANIFESTS, "hooks/SHA256SUMS"];
 
 const nameOf = (entry: PluginEntry): string =>
   Array.isArray(entry) ? entry[0] : entry;
@@ -80,9 +81,11 @@ function pluginViolations(config: ReleaseConfig): string[] {
   );
   if (
     !Array.isArray(git) ||
-    JSON.stringify(git[1].assets) !== JSON.stringify(VERSION_MANIFESTS)
+    JSON.stringify(git[1].assets) !== JSON.stringify(RELEASE_ASSETS)
   ) {
-    violations.push("@semantic-release/git assets are not the five manifests");
+    violations.push(
+      "@semantic-release/git assets must be the five manifests and hooks/SHA256SUMS",
+    );
   }
   // The subject is what resume-check and the loop guard recognize, and
   // [skip ci] is what keeps the release commit from re-triggering the workflow.
@@ -192,11 +195,16 @@ test("the message test dies when [skip ci] is dropped", () => {
   assert.notDeepEqual(pluginViolations(config), []);
 });
 
-test("the assets test dies when a manifest leaves the git plugin's assets", () => {
-  const config = read<ReleaseConfig>(".releaserc.json");
-  entryNamed(config, "@semantic-release/git")[1].assets =
-    VERSION_MANIFESTS.slice(1);
-  assert.match(String(pluginViolations(config)), /assets are not the five/);
+test("the assets check catches a missing release path or an added build record", () => {
+  for (const assets of [
+    RELEASE_ASSETS.slice(1),
+    VERSION_MANIFESTS,
+    [...RELEASE_ASSETS, "hooks/BUILD-SHA256SUMS"],
+  ]) {
+    const config = read<ReleaseConfig>(".releaserc.json");
+    entryNamed(config, "@semantic-release/git")[1].assets = assets;
+    assert.match(String(pluginViolations(config)), /assets must be the five/);
+  }
 });
 
 test("the pin test dies when a range hides in another dependency field", () => {

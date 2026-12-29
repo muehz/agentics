@@ -173,17 +173,19 @@ func TestFreshnessPristineTinyRepoKeepsSixManifestEntries(t *testing.T) {
 	root := cloneTinyRepo(t)
 	failures, err := RunFreshness(root)
 	assertGreen(t, failures, err)
-	data, err := os.ReadFile(filepath.Join(root, "hooks", "SHA256SUMS"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	if len(lines) != len(hookbuild.ContractBinaries) {
-		t.Fatalf("the manifest lists exactly the six contract binaries: %q", data)
-	}
-	for _, line := range lines {
-		if strings.HasSuffix(line, " bin/agx.exe") {
-			t.Fatalf("the manifest must not list the launcher: %q", line)
+	for _, rel := range []string{buildManifestRel, shippedManifestRel} {
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		if len(lines) != len(hookbuild.ContractBinaries) {
+			t.Fatalf("%s must list exactly the six contract binaries: %q", rel, data)
+		}
+		for _, line := range lines {
+			if strings.HasSuffix(line, " bin/agx.exe") {
+				t.Fatalf("%s must not list the launcher: %q", rel, line)
+			}
 		}
 	}
 }

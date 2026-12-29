@@ -6,7 +6,7 @@
 // It needs the pinned semantic-release from the root install: run
 // `npm ci --ignore-scripts`.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   copyFileSync,
@@ -21,9 +21,20 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { after, test } from "node:test";
+import { promisify } from "node:util";
+import { parse } from "yaml";
+import { failureArtifactName, failureProducers } from "./failure-record.ts";
+import { HOOK_BINARIES } from "./assets.ts";
 import { pathToFileURL } from "node:url";
 import { fixtureGitEnv } from "../conformance/testing/git-checkout.ts";
-import { initRepo, prerequisite, scratchDir } from "./testing/support.ts";
+import {
+  initRepo,
+  prerequisite,
+  runtimeSums,
+  readOutputs,
+  startServer,
+  scratchDir,
+} from "./testing/support.ts";
 
 const repoRoot = join(import.meta.dirname, "../../../..");
 const releaseDir = join(repoRoot, ".github/release");
@@ -51,6 +62,8 @@ const VERSION_MANIFESTS = [
   ".antigravity-plugin/plugin.json",
 ];
 const PLUGIN_PATH = "./.github/tools/src/release/plugin.ts";
+const BUILD = "hooks/BUILD-SHA256SUMS";
+const SHIPPED = "hooks/SHA256SUMS";
 const EXPECTED_PLUGINS = [
   "@semantic-release/commit-analyzer",
   "@semantic-release/release-notes-generator",
@@ -66,6 +79,8 @@ const EXPECTED_PLUGINS = [
 // repository. Everything else, including PATH and HOME, stays.
 const DROPPED_KEYS = new Set([
   "AGX_MAJOR_APPROVED",
+  "AGX_APPROVED_LEVEL",
+  "AGX_SUPERSEDED_TAG",
   "GH_TOKEN",
   "GITHUB_TOKEN",
 ]);
@@ -328,9 +343,23 @@ function copyTools(work: string): void {
   });
 }
 
+function writeRecords(work: string): void {
+  mkdirSync(join(work, "hooks"), { recursive: true });
+  for (const path of [BUILD, SHIPPED])
+    writeFileSync(join(work, path), runtimeSums("a"));
+}
+
+function changeRuntime(work: string): string {
+  writeFileSync(join(work, BUILD), runtimeSums("b"));
+  git(work, "add", BUILD);
+  return "fix(hooks): stop a false deny (#8)";
+}
+
 test("the copied release CLI writes exactly the versioned manifests without an install", (t) => {
   const work = scratchDir("agentics-release-cold-");
   t.after(() => rmSync(work, { recursive: true, force: true }));
+  initRepo(work);
+  writeRecords(work);
   copyTools(work);
   const selectorOnly = ".agents/plugins/marketplace.json";
   const preserved = manifest("1.2.3", true);
@@ -342,6 +371,8 @@ test("the copied release CLI writes exactly the versioned manifests without an i
       manifest("1.2.3", basename(rel) === "marketplace.json"),
     );
   }
+  git(work, "add", "-A");
+  git(work, "commit", "--quiet", "-m", "reviewed parent");
   const result = spawnSync(
     process.execPath,
     [
@@ -352,7 +383,7 @@ test("the copied release CLI writes exactly the versioned manifests without an i
       "--version",
       "1.3.0",
     ],
-    { cwd: work, encoding: "utf8" },
+    { cwd: work, encoding: "utf8", env: isolatedEnv(process.env) },
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0, output(result));
@@ -365,6 +396,10 @@ test("the copied release CLI writes exactly the versioned manifests without an i
     assert.match(readFileSync(join(work, rel), "utf8"), /"version": "1\.3\.0"/);
   }
   assert.equal(readFileSync(join(work, selectorOnly), "utf8"), preserved);
+  assert.deepEqual(
+    git(work, "diff", "--name-only").split("\n").sort(),
+    [...VERSION_MANIFESTS].sort(),
+  );
 });
 
 interface FixtureOptions {
@@ -399,6 +434,7 @@ function fixture(
   // A URL rather than a bare path: the notes generator parses the repository
   // URL, and a POSIX path is no URL (a Windows one only passes as scheme c:).
   git(work, "remote", "add", "origin", pathToFileURL(bare).href);
+  writeRecords(work);
   for (const rel of VERSION_MANIFESTS) {
     const file = join(work, rel);
     mkdirSync(dirname(file), { recursive: true });
@@ -486,7 +522,7 @@ function assertNothingReleased(fx: Fixture, head: string): void {
   assert.equal(existsSync(join(fx.out, "plan.json")), false);
 }
 
-function assertMinorRelease(fx: Fixture): void {
+function assertMinorRelease(fx: Fixture, promoted = false): void {
   assert.equal(
     git(fx.work, "log", "-1", "--format=%s"),
     "chore(release): v1.3.0 [skip ci]",
@@ -494,7 +530,10 @@ function assertMinorRelease(fx: Fixture): void {
   const changed = git(fx.work, "show", "--name-only", "--format=", "HEAD")
     .split("\n")
     .sort();
-  assert.deepEqual(changed, [...VERSION_MANIFESTS].sort());
+  assert.deepEqual(
+    changed,
+    [...VERSION_MANIFESTS, ...(promoted ? [SHIPPED] : [])].sort(),
+  );
   const head = git(fx.work, "rev-parse", "HEAD");
   assert.equal(git(fx.work, "cat-file", "-t", "v1.3.0"), "commit");
   assert.equal(git(fx.work, "rev-parse", "v1.3.0"), head);
@@ -519,16 +558,52 @@ function assertMinorRelease(fx: Fixture): void {
   }
 }
 
-test(
-  "a feat subject yields a minor release commit, a lightweight tag, and notes",
-  { skip },
-  () => {
-    const fx = fixture(["feat(skills): add peer mode (#5)"]);
-    const result = runCommand(fx, releaseArgs());
-    assert.equal(result.status, 0, output(result));
-    assertMinorRelease(fx);
-  },
-);
+for (const changed of [false, true]) {
+  test(
+    `semantic-release pushes a verified minor release, lightweight tag and notes with ${changed ? "changed" : "unchanged"} runtimes`,
+    { skip },
+    () => {
+      const fx = fixture([
+        ...(changed ? [changeRuntime] : []),
+        "feat(skills): add peer mode (#5)",
+      ]);
+      const parent = git(fx.bare, "rev-parse", "main");
+      const build = git(fx.bare, "rev-parse", `${parent}:${BUILD}`);
+      assert.equal(
+        git(fx.bare, "rev-parse", `${parent}:${SHIPPED}`) !== build,
+        changed,
+      );
+      const result = runCommand(fx, releaseArgs());
+      assert.equal(result.status, 0, output(result));
+      assertMinorRelease(fx, changed);
+      const target = git(fx.bare, "rev-parse", "main");
+      for (const path of [BUILD, SHIPPED]) {
+        assert.equal(
+          git(fx.bare, "ls-tree", target, "--", path),
+          `100644 blob ${build}\t${path}`,
+        );
+      }
+
+      // Run the reviewed parent's verifier against the pushed objects.
+      git(fx.work, "checkout", "--quiet", "--detach", parent);
+      const checked = runCommand(fx, [
+        ".github/tools/src/release/cli.ts",
+        "check-commit",
+        "--checkout",
+        fx.bare,
+        "--sha",
+        target,
+        "--parent",
+        parent,
+        "--tag",
+        "v1.3.0",
+        "--author",
+        "agentics-release[bot]",
+      ]);
+      assert.equal(checked.status, 0, output(checked));
+    },
+  );
+}
 
 test(
   "docs, refactor, and subject-only revert subjects release nothing",
@@ -681,7 +756,7 @@ test(
 );
 
 test("the level command plans and pushes nothing", { skip }, () => {
-  const fx = fixture(["fix(hooks): stop a false deny (#8)"]);
+  const fx = fixture([changeRuntime]);
   const head = git(fx.work, "rev-parse", "HEAD");
   const args = levelArgs(fx);
   assert.ok(args.includes("--dry-run"));
@@ -691,6 +766,10 @@ test("the level command plans and pushes nothing", { skip }, () => {
   );
   const result = runCommand(fx, args);
   assert.equal(result.status, 0, output(result));
+  assert.equal(
+    git(fx.work, "diff", "HEAD", "--", ...VERSION_MANIFESTS, BUILD, SHIPPED),
+    "",
+  );
   assert.deepEqual(readPlan(fx), {
     version: "1.2.4",
     tag: "v1.2.4",
@@ -757,9 +836,13 @@ test(
 
     // The scrubbed environment has no GITHUB_OUTPUT, so the command prints
     // key=value lines to standard output.
-    function mode(published: string): string {
-      const listFile = join(fx.root, "published.txt");
-      writeFileSync(listFile, published);
+    const parent = git(fx.work, "rev-parse", "HEAD^1");
+    function decide(publishedTags: string[]): string {
+      const listFile = join(fx.root, "published.json");
+      writeFileSync(
+        listFile,
+        JSON.stringify({ complete: true, publishedTags }),
+      );
       const result = spawnSync(
         process.execPath,
         [
@@ -768,21 +851,27 @@ test(
           "--checkout",
           fx.work,
           "--sha",
-          head,
+          git(fx.work, "rev-parse", "HEAD"),
           "--published",
           listFile,
         ],
         { encoding: "utf8", env: isolatedEnv(process.env) },
       );
       assert.equal(result.status, 0, output(result));
-      assert.match(result.stdout, /resume_tag=v1\.3\.0/u);
-      const found = /mode=(\w+)/u.exec(result.stdout)?.[1];
-      assert.ok(found, result.stdout);
-      return found;
+      return result.stdout;
     }
 
-    assert.equal(mode("v1.2.3\n"), "resume");
-    assert.equal(mode("v1.2.3\nv1.3.0\n"), "released");
+    const resume = `mode=resume\nresume_parent=${parent}\nresume_sha=${head}\nresume_tag=v1.3.0\n`;
+    const empty = "resume_parent=\nresume_sha=\nresume_tag=\n";
+    assert.equal(decide(["v1.2.3"]), resume);
+    assert.equal(decide(["v1.2.3", "v1.3.0"]), "mode=released\n" + empty);
+
+    writeFileSync(join(fx.work, "next.txt"), "feature for a later release");
+    git(fx.work, "add", "next.txt");
+    git(fx.work, "commit", "-qm", "feat: next feature");
+    assert.equal(decide(["v1.2.3"]), resume);
+    assert.equal(decide(["v1.2.3", "v1.3.0"]), "mode=analyze\n" + empty);
+    assert.equal(git(fx.bare, "rev-parse", "main"), head);
   },
 );
 
@@ -967,3 +1056,359 @@ test("an unexpanded shell word is refused", () => {
   );
   assert.deepEqual(resolveWords(["'$literal'", '"a b"']), ["$literal", "a b"]);
 });
+
+test("a patch approval cannot authorize an actual minor push", { skip }, () => {
+  const fx = fixture(["feat: increase the planned level"]);
+  const head = git(fx.bare, "rev-parse", "main");
+  const result = runCommand(fx, releaseArgs(), { AGX_APPROVED_LEVEL: "patch" });
+  assert.notEqual(result.status, 0);
+  assert.match(output(result), /approved patch, computed minor/);
+  assertNothingReleased(fx, head);
+});
+
+test("a computed tag must exceed the failed tag before push", { skip }, () => {
+  const fx = fixture(["fix: a patch"]);
+  const head = git(fx.bare, "rev-parse", "main");
+  for (const tag of ["v1.2.4", "v1.2.10"]) {
+    const result = runCommand(fx, releaseArgs(), {
+      AGX_APPROVED_LEVEL: "patch",
+      AGX_SUPERSEDED_TAG: tag,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(output(result), /v1\.2\.4 must exceed/);
+    assertNothingReleased(fx, head);
+  }
+});
+
+// Only the Actions service and ZIP extraction are simulated. Both jobs run
+// the compiled read steps against the same local bare-origin release.
+for (const producer of [failureProducers[0], failureProducers[3]]) {
+  test(
+    "supersede a verified " + producer.kind + " failure without moving its tag",
+    { skip },
+    async (t) => {
+      const fx = fixture([
+        (work) => {
+          for (const path of [
+            "hooks.json",
+            "hooks/hooks.claude.json",
+            "hooks/hooks.copilot.json",
+            "hooks/hooks.codex.json",
+            "hooks/fetch-hook.ps1",
+            "hooks/run-hook.cmd",
+            "bin/agx",
+          ]) {
+            mkdirSync(dirname(join(work, path)), { recursive: true });
+            writeFileSync(join(work, path), "reviewed\n");
+            git(work, "add", path);
+          }
+          git(
+            work,
+            "update-index",
+            "--chmod=+x",
+            "bin/agx",
+            "hooks/run-hook.cmd",
+          );
+          git(work, "config", "core.filemode", "false");
+          return changeRuntime(work);
+        },
+      ]);
+      const author = "agx-release[bot]";
+      const identity = { GIT_AUTHOR_NAME: author, GIT_COMMITTER_NAME: author };
+      const first = runCommand(fx, releaseArgs(), identity);
+      assert.equal(first.status, 0, output(first));
+      const tag = "v1.2.4";
+      const targetSha = git(fx.bare, "rev-parse", tag);
+      commit(fx.work, (work) => {
+        writeFileSync(join(work, BUILD), runtimeSums("c"));
+        git(work, "add", BUILD);
+        return "fix(release): recover v1.2.4 rebuild runtime (#9)";
+      });
+      git(fx.work, "push", "--quiet", "origin", "main");
+      const dispatch = git(fx.bare, "rev-parse", "main");
+      const repository = "muehz/agentics";
+      const workflow = ".github/workflows/release.lock.yml";
+      const repo = { id: 42, full_name: repository };
+      const run = {
+        id: 321,
+        run_attempt: 2,
+        run_number: 8,
+        workflow_id: 29,
+        path: workflow,
+        event: "workflow_dispatch",
+        head_branch: "main",
+        head_sha: targetSha,
+        status: "completed",
+        conclusion: "failure",
+        repository: repo,
+        head_repository: repo,
+      };
+      const self = {
+        ...run,
+        id: 322,
+        run_attempt: 1,
+        run_number: 9,
+        head_sha: dispatch,
+        status: "in_progress",
+        conclusion: null,
+      };
+      const { job, step, kind, name } = producer;
+      const report = {
+        repository,
+        workflow,
+        runId: "321",
+        attempt: "2",
+        targetSha,
+        tag,
+        job,
+        step,
+        kind,
+        // The asset is valid for both producers, so a read-error report
+        // must fail on its kind even if the comparison ran in stage.
+        asset: HOOK_BINARIES[0],
+        expected: runtimeSums("b").slice(0, 64),
+        observed: "a".repeat(64),
+      };
+      const rules = {
+        id: 14,
+        target: "tag",
+        enforcement: "active",
+        conditions: { ref_name: { include: ["refs/tags/v*"], exclude: [] } },
+        rules: ["creation", "update", "deletion"].map((type) => ({ type })),
+      };
+      const pages: Record<string, unknown> = {
+        "actions/workflows/release.lock.yml": { id: 29, path: workflow },
+        "actions/workflows/release.lock.yml/runs": {
+          total_count: 2,
+          workflow_runs: [self, run],
+        },
+        "actions/runs/321": run,
+        "actions/runs/321/attempts/2/jobs": {
+          total_count: 1,
+          jobs: [
+            {
+              id: 55,
+              run_id: 321,
+              run_attempt: 2,
+              head_sha: targetSha,
+              name: job,
+              status: "completed",
+              conclusion: "failure",
+              steps: [
+                name,
+                "Record " + step + " mismatch",
+                "Upload " + step + " mismatch",
+              ].map((name, i) => ({
+                name,
+                status: "completed",
+                conclusion: i ? "success" : "failure",
+              })),
+            },
+          ],
+        },
+        "actions/runs/321/artifacts": {
+          total_count: 1,
+          artifacts: [
+            {
+              id: 99,
+              name: failureArtifactName(report),
+              digest: "sha256:" + "c".repeat(64),
+              expired: false,
+              expires_at: "2099-01-01T00:00:00Z",
+              workflow_run: {
+                id: 321,
+                repository_id: 42,
+                head_repository_id: 42,
+                head_branch: "main",
+                head_sha: targetSha,
+              },
+            },
+          ],
+        },
+        ["git/ref/tags/" + tag]: {
+          ref: "refs/tags/" + tag,
+          object: { type: "commit", sha: targetSha },
+        },
+        rulesets: [rules],
+        "rulesets/14": rules,
+        releases: [],
+      };
+      const server = await startServer((req, _, res) => {
+        assert.equal(req.method, "GET");
+        assert.equal(req.headers.authorization, "Bearer fixture-read");
+        const path = new URL(req.url!, "http://localhost").pathname.slice(
+          ("/repos/" + repository + "/").length,
+        );
+        if (pages[path] === undefined) res.statusCode = 403;
+        res.end(JSON.stringify(pages[path] ?? { message: "denied" }));
+      });
+      t.after(server.close);
+      const jobs = parse(
+        readFileSync(
+          join(repoRoot, ".github/workflows/release.lock.yml"),
+          "utf8",
+        ),
+      ).jobs;
+      const published = join(fx.root, "published.json");
+      writeFileSync(
+        published,
+        JSON.stringify({ complete: true, publishedTags: ["v1.2.3"] }),
+      );
+      async function decide(jobName: string, id: string) {
+        const file = join(fx.root, "outputs");
+        writeFileSync(file, "");
+        const local = runCommand(
+          fx,
+          [
+            ".github/tools/src/release/cli.ts",
+            "resume-check",
+            "--checkout",
+            fx.work,
+            "--sha",
+            dispatch,
+            "--published",
+            published,
+          ],
+          { GITHUB_OUTPUT: file },
+        );
+        assert.equal(local.status, 0, output(local));
+        const candidate = readOutputs(file);
+        assert.equal(candidate.mode, "repair");
+        const values: Record<string, string> = {
+          "github.token": "fixture-read",
+          "github.sha": dispatch,
+          "steps.download.outcome": "success",
+        };
+        function provide(step: string, fields: Record<string, string>) {
+          for (const [key, value] of Object.entries(fields))
+            values["steps." + step + ".outputs." + key] = value;
+        }
+        provide(id, candidate);
+        const resolve = (env: Record<string, string>) =>
+          Object.fromEntries(
+            Object.entries(env).map(([k, v]) => [
+              k,
+              String(v).replace(
+                /\$\{\{ ([\w.-]+) \}\}/g,
+                (_, path) => values[path] ?? "",
+              ),
+            ]),
+          );
+        const find = (id: string) =>
+          jobs[jobName].steps.find((s: { id: string }) => s.id === id);
+        async function evidence(id: string) {
+          const action = find(id);
+          writeFileSync(file, "");
+          await promisify(execFile)(
+            process.execPath,
+            action.run.trim().split(" ").slice(1),
+            {
+              cwd: fx.work,
+              env: {
+                ...isolatedEnv(process.env),
+                GITHUB_REPOSITORY: repository,
+                GITHUB_WORKFLOW_REF:
+                  repository + "/" + workflow + "@refs/heads/main",
+                GITHUB_REF: "refs/heads/main",
+                GITHUB_EVENT_NAME: "workflow_dispatch",
+                GITHUB_RUN_ID: "322",
+                GITHUB_RUN_ATTEMPT: "1",
+                GITHUB_API_URL: server.url,
+                GITHUB_OUTPUT: file,
+                RUNNER_TEMP: fx.root,
+                ...resolve(action.env),
+              },
+            },
+          );
+          const fields = readOutputs(file);
+          provide(id, fields);
+          return fields;
+        }
+        const discovery = await evidence("discovery");
+        const download = resolve(find("download").with);
+        assert.equal(download["artifact-ids"], "99");
+        assert.equal(download["run-id"], "321");
+        assert.equal(download["github-token"], "fixture-read");
+        assert.equal(download.path, discovery.path);
+        const path = join(discovery.path!, "failure.json");
+        if (jobName === "release") {
+          for (const [edit, reason] of [
+            [{ attempt: "1" }, /wrong failure report identity/],
+            [{ kind: "read-error" }, /invalid release mismatch/],
+          ] as const) {
+            writeFileSync(path, JSON.stringify({ ...report, ...edit }));
+            await assert.rejects(evidence("verified"), reason);
+          }
+        }
+        writeFileSync(path, JSON.stringify(report));
+        if (jobName === "release") {
+          pages.releases = [
+            { id: 1, tag_name: tag, draft: false, prerelease: true },
+          ];
+          await assert.rejects(
+            evidence("verified"),
+            /v1\.2\.4 is already published/,
+          );
+          pages.releases = [];
+          const key = "actions/runs/321/artifacts";
+          const original = pages[key];
+          delete pages[key];
+          await assert.rejects(evidence("verified"), /403/);
+          pages[key] = original;
+          assert.equal(git(fx.bare, "rev-parse", "main"), dispatch);
+          assert.equal(git(fx.bare, "rev-parse", tag), targetSha);
+        }
+        const verified = await evidence("verified");
+        assert.equal(verified.kind, kind);
+        assert.equal(verified.targetSha, targetSha);
+        return [
+          verified.runId,
+          verified.attempt,
+          discovery.artifactId,
+          verified.targetSha,
+        ];
+      }
+      const before = await decide("level", "resume");
+      const plan = { ...fx, out: join(fx.root, "plan") };
+      const dry = runCommand(plan, levelArgs(plan), {
+        AGX_SUPERSEDED_TAG: tag,
+      });
+      assert.equal(dry.status, 0, output(dry));
+      assert.deepEqual(readPlan(plan), {
+        type: "patch",
+        version: "1.2.5",
+        tag: "v1.2.5",
+      });
+      assert.deepEqual(await decide("release", "confirm"), before);
+      const replaced = runCommand(fx, releaseArgs(), {
+        ...identity,
+        AGX_APPROVED_LEVEL: "patch",
+        AGX_SUPERSEDED_TAG: tag,
+      });
+      assert.equal(replaced.status, 0, output(replaced));
+      assert.equal(git(fx.bare, "rev-parse", tag), targetSha);
+      assert.deepEqual(tags(fx.bare), ["v1.2.3", tag, "v1.2.5"]);
+      assert.equal(
+        git(fx.bare, "rev-parse", "v1.2.5"),
+        git(fx.bare, "rev-parse", "main"),
+      );
+      git(fx.work, "checkout", "--quiet", "--detach", dispatch);
+      const check = runCommand(fx, [
+        ".github/tools/src/release/cli.ts",
+        "check-commit",
+        "--checkout",
+        fx.bare,
+        "--sha",
+        git(fx.bare, "rev-parse", "main"),
+        "--parent",
+        dispatch,
+        "--tag",
+        "v1.2.5",
+        "--author",
+        author,
+      ]);
+      assert.equal(check.status, 0, output(check));
+      assert.ok(server.requests.every((request) => request.method === "GET"));
+    },
+  );
+}

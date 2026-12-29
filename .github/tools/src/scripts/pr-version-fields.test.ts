@@ -111,6 +111,8 @@ function initRepo(
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-vf-"));
   roots.push(root);
   git(root, "init", "--quiet", "-b", "main");
+  const shipped = "hooks/SHA256SUMS";
+  fs.cpSync(path.join(ROOT, shipped), path.join(root, shipped));
   for (const rel of manifests) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeJson(root, rel, manifest(rel));
@@ -582,7 +584,8 @@ test("a directory that is not a git repository fails with the git error", () => 
 
 test("an unreadable base tree fails instead of reading as no manifests", () => {
   const fx = repo(() => {});
-  dropObject(fx.root, `${fx.base}^{tree}`);
+  // Corrupt just the manifest subtree so the independent checksum lookup still succeeds.
+  dropObject(fx.root, `${fx.base}:.codex-plugin`);
   assertRejects(run(fx), "git ls-tree failed:");
   const mutated = mutate(script, ...SWALLOW_GIT_ERRORS);
   const result = run(fx, { source: mutated });

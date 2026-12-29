@@ -187,6 +187,31 @@ describe("the argument builder", () => {
     }
   });
 
+  test("only bundle receives a requested mismatch path and no child inherits it", () => {
+    const path = "/rt/runtime mismatch.json";
+    for (const command of [
+      "bundle",
+      "verify",
+      "context",
+      "stage",
+      "resume-check",
+      "check-commit",
+      "asset-roster",
+    ]) {
+      for (const value of [undefined, "", path]) {
+        const call = releaseCall(
+          stepEnv({ COMMAND: command, AGX_MISMATCH_PATH: value }),
+        );
+        assert.equal("AGX_MISMATCH_PATH" in call.env, false, command);
+        const enabled = command === "bundle" && value === path;
+        assert.equal(call.args.includes("--mismatch-path"), enabled, command);
+        assert.equal(call.args.includes(path), enabled, command);
+        if (enabled)
+          assert.deepEqual(call.args.slice(-2), ["--mismatch-path", path]);
+      }
+    }
+  });
+
   test("bundle runs the verifier the action built, and every other command keeps the caller's", () => {
     const caller = { AGX_HOOK_VERIFIER: "/candidate/hooktool" };
     assert.equal(

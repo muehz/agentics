@@ -16,7 +16,10 @@ import { dirname, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
+import { initCheckout } from "../conformance/testing/git-checkout.ts";
 import { runValidate, type Runner } from "../plugin/validate.ts";
+import { HOOK_BINARIES } from "../release/assets.ts";
+import { runtimeSums } from "../release/testing/support.ts";
 import {
   disposeSuite,
   getSuite,
@@ -136,12 +139,15 @@ test("conformance action cache contract", () => {
     "allow-stale-review",
     "cache",
     "skip-module-tests",
+    "mismatch-path",
   ]);
   assert.equal(action.inputs.repo.default, "${{ github.workspace }}");
   assert.equal(action.inputs.auditor.default, "${{ github.workspace }}");
   assert.equal(action.inputs.cache.default, "true");
   assert.equal(action.inputs["allow-stale-review"].default, "false");
   assert.equal(action.inputs["skip-module-tests"].default, "false");
+  assert.equal(action.inputs["mismatch-path"].required, false);
+  assert.equal(action.inputs["mismatch-path"].default, "");
   assert.equal(
     action.outputs["stale-review"].value,
     "${{ steps.conformance.outputs.stale-review }}",
@@ -300,6 +306,7 @@ test("conformance action literal inputs", () => {
     AGX_CONFORMANCE_AUDITOR: "${{ inputs.auditor }}",
     AGX_ALLOW_STALE_REVIEW: "${{ inputs.allow-stale-review }}",
     AGX_SKIP_MODULE_TESTS: "${{ inputs.skip-module-tests }}",
+    AGX_MISMATCH_PATH: "${{ inputs.mismatch-path }}",
   });
   // The module loads from the trusted auditor, never from the audited workspace.
   assert.equal(install.run!.trim(), `node ${auditorModule} install`);
@@ -408,6 +415,131 @@ writeFileSync(process.env.MODULE_MARKER, process.argv.slice(2).join(" "));
       assert.equal(r.exit, 0, r.output);
       assert.equal(r.output, "");
     });
+  },
+);
+
+test(
+  "conformance action records the first pinned mismatch before failing without a bundle",
+  shellOptions(stepNames.slice(4)),
+  (t) => {
+    const auditor = getSuite().repoRoot;
+    const repo = temporary(t);
+    const runner = temporary(t);
+    const evidence = join(runner, "source mismatch.json");
+    for (const file of [
+      ".claude-plugin/plugin.json",
+      "bin/agx",
+      "hooks.json",
+      "hooks/hooks.claude.json",
+      "hooks/hooks.codex.json",
+      "hooks/hooks.copilot.json",
+      "hooks/go/go.mod",
+    ])
+      write(join(repo, file), readFileSync(join(auditor, file), "utf8"), 0o644);
+    write(join(repo, "hooks/run-hook.cmd"), "non-ASCII é\n");
+    write(join(repo, "hooks/BUILD-SHA256SUMS"), runtimeSums("a"), 0o644);
+    write(join(repo, "hooks/SHA256SUMS"), runtimeSums("b"), 0o644);
+    for (const cmd of ["hook", "launcher"])
+      write(
+        join(repo, "hooks/go/cmd", cmd, "main.go"),
+        'package main\n\nvar sourceDigest = "dev"\nvar stamp = []byte(sourceDigest)\n\nfunc main() {}\n',
+        0o644,
+      );
+    write(
+      join(repo, "hooks/go/cmd/launcher/main_test.go"),
+      `package main
+
+import (
+	"os"
+	"testing"
+)
+
+func TestPrivateOutput(t *testing.T) {
+	if os.Getenv("AGX_MISMATCH_PATH") != "" {
+		t.Fatal("private path reached the audited module")
+	}
+}
+`,
+      0o644,
+    );
+    initCheckout(repo, ["."]);
+    const inputs: Record<string, string> = {
+      "${{ inputs.auditor }}": auditor,
+      "${{ inputs.repo }}": repo,
+      "${{ inputs.domain }}": "hooks",
+      "${{ inputs.allow-stale-review }}": "false",
+      "${{ inputs.skip-module-tests }}": "false",
+      "${{ inputs.mismatch-path }}": evidence,
+    };
+    for (const name of stepNames.slice(4)) {
+      const checked = stepNamed(name);
+      const env = hostEnv({
+        RUNNER_TEMP: runner,
+        GITHUB_OUTPUT: join(runner, "output"),
+        AGX_MISMATCH_PATH: undefined,
+      });
+      for (const [key, expr] of Object.entries(checked.step.env ?? {})) {
+        assert.ok(Object.hasOwn(inputs, expr), expr);
+        env[key] = inputs[expr];
+      }
+      const runStep = () => {
+        const result = runWorkflowStep(checked, {
+          cwd: repo,
+          env,
+          timeout: 180_000,
+        });
+        const output = result.stdout + result.stderr;
+        assert.equal(result.status, name === "Run conformance" ? 1 : 0, output);
+        return output;
+      };
+      const output = runStep();
+      if (name !== "Run conformance") {
+        assert.ok(absent(evidence));
+        continue;
+      }
+      assert.doesNotMatch(output, /\[module-test\]|ERROR hooks/);
+      function assertMismatches(output: string) {
+        assert.match(output, /FAIL hooks \[run-hook-ascii\]/);
+        const builds = [
+          ...output.matchAll(
+            /\[module-rebuild-manifest\] hooks\/BUILD-SHA256SUMS: this source builds (\S+) as sha256 ([0-9a-f]{64})/g,
+          ),
+        ];
+        assert.deepEqual(
+          builds.map((m) => m[1]),
+          HOOK_BINARIES,
+          output,
+        );
+        assert.ok(
+          !absent(evidence),
+          "missing private source mismatch from action",
+        );
+        assert.deepEqual(JSON.parse(readFileSync(evidence, "utf8")), {
+          kind: "source-digest",
+          asset: HOOK_BINARIES[0],
+          expected: runtimeSums("a").slice(0, 64),
+          observed: builds[0]![2],
+        });
+      }
+      assertMismatches(output);
+      // A broken test file stops gofmt but leaves all six runtime builds intact.
+      // Run the same action step against a fresh output after that independent error.
+      rmSync(evidence);
+      write(
+        join(repo, "hooks/go/internal/conformance/invalid_fixture_test.go"),
+        "package conformance\nfunc broken(\n",
+        0o644,
+      );
+      const failed = runStep();
+      assert.match(
+        failed,
+        /ERROR hooks: audit could not run: hook audit exited with code 1/,
+      );
+      assert.match(failed, /module: hooks module gates: gofmt -l failed/);
+      assert.match(failed, /invalid_fixture_test\.go/);
+      assert.match(failed, /freshness: not-run: prior operational error/);
+      assertMismatches(failed);
+    }
   },
 );
 

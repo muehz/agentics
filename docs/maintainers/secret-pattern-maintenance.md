@@ -28,14 +28,33 @@ Rebuild and verify the six runtime outputs with the pinned toolchain:
 ```bash
 make -C hooks/go build-all
 make -C hooks/go verify
-go test -C hooks/go ./cmd/hook -run '^$' -bench BenchmarkPackagedHook -benchtime=3x -count=3
 ```
 
-Commit the updated `hooks/SHA256SUMS`. Generated executables stay in the local checkout.
+Commit the updated `hooks/BUILD-SHA256SUMS`. Leave `hooks/SHA256SUMS` untouched: only the release workflow promotes the
+build record into `hooks/SHA256SUMS`. Generated executables stay in the local checkout.
 
-Use the Go version declared by `hooks/go/go.mod` and a writable Go cache. Compare matching benchmark-case medians,
-investigating any increase above twice the retained baseline. The benchmark measures the local native build. Require all
-six verification results to be `IDENTICAL`.
+Because `BenchmarkPackagedHook` runs both `native/command-guardian` and `dispatcher/command-guardian` with
+`AGX_NO_FETCH=1`, and checkout `hooks/run-hook.cmd` trusts only `hooks/SHA256SUMS`, running `BenchmarkPackagedHook`
+directly against `<checkout>/hooks` after an unpublished Go source edit fails `dispatcher/command-guardian`'s resolution
+check. To benchmark both native and dispatcher launches against the unpublished build, stage offline with
+`npm run plugin:setup`, read `<stage-path>` from `npm run plugin:status`, and point `AGX_BENCH_HOOKS_DIR` at the stage:
+
+```bash
+npm run plugin:setup
+AGX_BENCH_HOOKS_DIR=<stage-path>/hooks go test -C hooks/go ./cmd/hook -run '^$' -bench BenchmarkPackagedHook -benchtime=3x -count=3
+```
+
+To measure only the local native build directly in the checkout without staging, narrow `-bench`:
+
+```bash
+go test -C hooks/go ./cmd/hook -run '^$' -bench '^BenchmarkPackagedHook/native$' -benchtime=3x -count=3
+```
+
+Use the Go version declared by `hooks/go/go.mod` and a writable Go cache. `make -C hooks/go verify` is read-only and
+compares pinned scratch rebuilds against `hooks/BUILD-SHA256SUMS` and any local binaries. Compare matching
+benchmark-case medians, investigating any increase above twice the retained baseline. `BenchmarkPackagedHook` measures
+both the native binary and wrapper dispatch against the selected `AGX_BENCH_HOOKS_DIR` (or only the local native build
+when narrowed to `^BenchmarkPackagedHook/native$`). Require all six verification results to be `IDENTICAL`.
 
 Review the hook inventory when a provider adds an execution or read tool, changes an MCP schema, changes its adapter
 normalization, or introduces a deployment CLI usage shape. Add or update the exact roster and policy coverage only after

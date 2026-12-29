@@ -35,36 +35,74 @@ jobs:
           cache: ${{ inputs.cache != 'cold' }}
           cache-dependency-path: hooks/go/go.mod
 
-      # #525: the cmd assertions below run a binary this job built, not one
-      # from git, and the build must reproduce hooks/SHA256SUMS. make comes
-      # from the runner image; its absence fails here, not as a later
-      # missing-binary posture. -B forces all six builds; see go-suite.
+      # Regenerating the build record must not silently repair a stale checkout.
+      # Verify the outputs before copying only this runner's executable.
       - name: Build the hook binaries from source
         id: build
         shell: bash
         run: |
+          # The post-build diff alone ignores a newly generated untracked record.
+          record=hooks/BUILD-SHA256SUMS
+          if [ ! -f "$record" ] || [ -L "$record" ] ||
+             ! git ls-tree HEAD -- "$record" | grep -q '^100644 blob ' ||
+             ! git diff --cached --quiet HEAD -- "$record" ||
+             ! git diff --quiet -- "$record"; then
+            echo "Expected a clean, committed regular $record before build-all" >&2
+            exit 1
+          fi
           make --version
-          rm -f hooks/bin/agx-windows-amd64.exe
           make -B -C hooks/go build-all
           git diff --exit-code -- hooks/ bin/
+          name=agx-windows-amd64.exe
+          for file in hooks/BUILD-SHA256SUMS "hooks/bin/$name" hooks/run-hook.cmd hooks/fetch-hook.ps1 bin/agx .claude-plugin/plugin.json; do
+            if [ ! -f "$file" ] || [ -L "$file" ]; then echo "Expected a regular file: $file" >&2; exit 1; fi
+          done
+          (
+            cd hooks || exit 1
+            grep -Eq '^[0-9a-f]{64}  bin/agx-windows-amd64\.exe$' BUILD-SHA256SUMS
+            if command -v sha256sum >/dev/null; then
+              sha256sum -c BUILD-SHA256SUMS
+            else
+              shasum -a 256 -c BUILD-SHA256SUMS
+            fi
+          )
 
-      # cmd.exe runs hooks/run-hook.cmd, whose fast path execs the
-      # agx-windows-amd64.exe this job built, without Bash. This is
-      # the only tracked coverage of the cmd half and of the Windows binary.
-      # The assertions below cover the current Claude provider contract: a
-      # PreToolUse denial exits 2 with an empty stdout and its reason on
-      # stderr; benign input exits 0 silently.
+          umask 077
+          temp=$(cd -P -- "${RUNNER_TEMP:?}" && pwd -P)
+          case "$temp/" in "$(pwd -P)/"*) echo "RUNNER_TEMP must be outside the checkout" >&2; exit 1 ;; esac
+          root="$temp/agentics-native"
+          mkdir "$root"
+          plugin="$root/plugin"
+          mkdir -p "$plugin/hooks/bin" "$plugin/bin" "$plugin/.claude-plugin"
+          cp hooks/run-hook.cmd hooks/fetch-hook.ps1 "$plugin/hooks/"
+          cp .claude-plugin/plugin.json "$plugin/.claude-plugin/"
+          cp bin/agx "$plugin/bin/"
+          cp hooks/BUILD-SHA256SUMS "$plugin/hooks/SHA256SUMS"
+          cp "hooks/bin/$name" "$plugin/hooks/bin/"
+
+      # Only these dispatch steps use the private cache and disable downloads.
       - name: cmd dispatches the built binary and denies
         id: deny
-        env:
-          CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
-          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\guardian-block
+        env: &windows-offline
+          CLAUDE_PLUGIN_ROOT: ${{ runner.temp }}\agentics-native\plugin
+          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\agentics-native\data
+          HOME: ${{ runner.temp }}\agentics-native\home
+          USERPROFILE: ${{ runner.temp }}\agentics-native\home
+          LOCALAPPDATA: ${{ runner.temp }}\agentics-native\cache
+          AGX_NO_FETCH: "1"
         run: |
-          $fixture = "hooks\go\surfaces\claude-code\payloads\pre-tool-use-dangerous.json"
-          $stdout = cmd /c "`"hooks\run-hook.cmd`" claude-code command-guardian --mode block < `"$fixture`"" 2>"$env:RUNNER_TEMP\deny.err"
+          $expected = "$env:CLAUDE_PLUGIN_ROOT\hooks\bin\agx-windows-amd64.exe"
+          $selected = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" --provision-only'
+          if ($LASTEXITCODE -ne 0 -or "$selected" -cne $expected) { throw "Expected runtime path $expected, got $selected" }
+          $hash = (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content -LiteralPath "$env:GITHUB_WORKSPACE\hooks\BUILD-SHA256SUMS") -cnotcontains "$hash  bin/agx-windows-amd64.exe") {
+            throw "Selected runtime hash differs from hooks/BUILD-SHA256SUMS"
+          }
+          $errFile = "$env:CLAUDE_PLUGIN_ROOT\deny.err"
+          $stdout = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" claude-code command-guardian --mode block < "%GITHUB_WORKSPACE%\hooks\go\surfaces\claude-code\payloads\pre-tool-use-dangerous.json"' 2>$errFile
           $code = $LASTEXITCODE
-          $stderr = Get-Content -Raw "$env:RUNNER_TEMP\deny.err" -ErrorAction SilentlyContinue
-          if ($code -ne 2) { Write-Host "$stdout`n$stderr"; throw "Claude PreToolUse deny should exit 2, got $code" }
+          $stderr = Get-Content -Raw -LiteralPath $errFile
+          if ($code -ne 2) { Write-Host $stderr; throw "Claude PreToolUse deny should exit 2, got $code" }
           if ("$stdout".Trim() -ne "") { throw "deny wrote to stdout: $stdout" }
           foreach ($needle in 'destructive_file_ops', 'Remove only specific, verified paths instead of the filesystem root.') {
             if ($stderr -notlike "*$needle*") { Write-Host $stderr; throw "missing '$needle' in deny stderr" }
@@ -74,40 +112,28 @@ jobs:
 
       - name: benign payload passes silently through the binary
         id: allow
-        env:
-          CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
-          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\guardian-pass
+        env: *windows-offline
         run: |
-          $fixture = "hooks\go\surfaces\claude-code\payloads\pre-tool-use.json"
-          $out = cmd /c "`"hooks\run-hook.cmd`" claude-code command-guardian --mode block < `"$fixture`"" 2>&1 | Out-String
+          $out = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" claude-code command-guardian --mode block < "%GITHUB_WORKSPACE%\hooks\go\surfaces\claude-code\payloads\pre-tool-use.json"' 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0) { Write-Host $out; throw "benign pass should exit 0, got $LASTEXITCODE" }
           if ($out.Trim() -ne "") { Write-Host $out; throw "benign pass should be silent" }
           Write-Host "PASS: benign payload exits 0, silent"
 
-      # With the executable hidden, this verifies the missing-binary posture,
-      # which the cmd half applies directly - no bash is involved on Windows:
-      # command-guardian fails closed (exit 2 plus a diagnostic).
-      # AGX_NO_FETCH keeps the dispatcher off the network: with a
-      # published release for this version, the fetch path would restore the
-      # hidden binary and the posture under test would never apply.
       - name: missing binary fails closed for the guard
         id: missing
-        env:
-          CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
-          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\posture
-          AGX_NO_FETCH: "1"
+        env: *windows-offline
         run: |
-          Rename-Item "hooks\bin\agx-windows-amd64.exe" "agx-windows-amd64.exe.hidden"
-          try {
-            $fixture = "hooks\go\surfaces\claude-code\payloads\pre-tool-use.json"
-            $out = cmd /c "`"hooks\run-hook.cmd`" claude-code command-guardian --mode block < `"$fixture`"" 2>&1 | Out-String
-            if ($LASTEXITCODE -ne 2) { Write-Host $out; throw "guard should fail closed at exit 2, got $LASTEXITCODE" }
-            if ($out -notlike "*failing closed*") { Write-Host $out; throw "missing the fail-closed diagnostic" }
-            Write-Host "PASS: guard fails closed"
-          } finally {
-            Rename-Item "hooks\bin\agx-windows-amd64.exe.hidden" "agx-windows-amd64.exe"
-          }
+          Remove-Item -LiteralPath "$env:CLAUDE_PLUGIN_ROOT\hooks\bin\agx-windows-amd64.exe"
+          $out = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" claude-code command-guardian --mode block < "%GITHUB_WORKSPACE%\hooks\go\surfaces\claude-code\payloads\pre-tool-use.json"' 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 2) { Write-Host $out; throw "guard should fail closed at exit 2, got $LASTEXITCODE" }
+          if ($out -notlike "*guard binary missing - failing closed*") { Write-Host $out; throw "missing the fail-closed diagnostic" }
+          Write-Host "PASS: guard fails closed"
           exit 0
+
+      - name: Discard the native plugin and private cache
+        if: always()
+        shell: bash
+        run: cd -- "${RUNNER_TEMP:?}" && rm -rf -- ./agentics-native
 
       # The fetch path's only Windows coverage: the dispatcher tests stage a
       # plugin with no binary and run cmd.exe -> run-hook.cmd -> Windows
@@ -214,17 +240,16 @@ jobs:
         shell: pwsh
         run: node .github/tools/src/scripts/ci-native-smoke.ts arch windows
 
-      # AGX_SOURCE_DIGEST=1 makes the binary print its embedded source
-      # digest and exit 0 instead of running as a hook - the smallest proof
-      # that this exact native binary executes on this host at all.
+      # AGX_SOURCE_DIGEST=1 proves that the staged native binary starts on this host.
       - name: Run the native binary directly (macOS)
         id: mac_binary
         if: runner.os == 'macOS'
         shell: bash
         env:
           AGX_SOURCE_DIGEST: "1"
+          CLAUDE_PLUGIN_ROOT: ${{ runner.temp }}/agentics-native/plugin
         run: |
-          hooks/bin/agx-darwin-amd64
+          "$CLAUDE_PLUGIN_ROOT/hooks/bin/agx-darwin-amd64"
           echo "PASS: native darwin-amd64 binary ran and reported its source digest"
 
       - name: Run the native binary directly (Windows)
@@ -233,78 +258,87 @@ jobs:
         shell: pwsh
         env:
           AGX_SOURCE_DIGEST: "1"
+          CLAUDE_PLUGIN_ROOT: ${{ runner.temp }}\agentics-native\plugin
         run: |
-          & "hooks\bin\agx-windows-arm64.exe"
+          & "$env:CLAUDE_PLUGIN_ROOT\hooks\bin\agx-windows-arm64.exe"
           if ($LASTEXITCODE -ne 0) { throw "native windows-arm64 binary should exit 0, got $LASTEXITCODE" }
           Write-Host "PASS: native windows-arm64 binary ran and reported its source digest"
 
-      # Dispatcher smoke: the same command-guardian deny/benign contract
-      # validate-windows-dispatch covers, proving run-hook.cmd's polyglot path
-      # (bash here, cmd on Windows) reaches a native binary end to end on each
-      # new platform, not just that the binary builds and runs standalone. The
-      # other architecture's binary is removed and fetching is off, so a
-      # dispatcher that picked the wrong binary fails closed on the benign
-      # payload instead of passing on an emulated one.
+      # The launcher resolves an absolute path. A cache hit, a different CPU,
+      # or a missing-runtime denial must not pass as a successful native run.
       - name: command-guardian dispatch smoke (macOS)
         id: mac_dispatch
         if: runner.os == 'macOS'
         shell: bash
         env:
-          CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
-          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}/native-hook-smoke
+          CLAUDE_PLUGIN_ROOT: ${{ runner.temp }}/agentics-native/plugin
+          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}/agentics-native/data
+          HOME: ${{ runner.temp }}/agentics-native/home
           AGX_NO_FETCH: "1"
         run: |
-          rm -f hooks/bin/agx-darwin-arm64
-          DENY='{"hook_event_name":"PreToolUse","session_id":"smoke","cwd":".","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
-          BENIGN='{"hook_event_name":"PreToolUse","session_id":"smoke","cwd":".","tool_name":"Bash","tool_input":{"command":"git status"}}'
-
-          if printf '%s' "$DENY" | bash hooks/run-hook.cmd claude-code command-guardian --mode block; then
-            code=0
-          else
-            code=$?
+          dispatcher="$CLAUDE_PLUGIN_ROOT/hooks/run-hook.cmd"
+          expected="$(cd -P -- "$CLAUDE_PLUGIN_ROOT/hooks" && pwd -P)/bin/agx-darwin-amd64"
+          selected=$(bash "$dispatcher" --provision-only)
+          if [ "$selected" != "$expected" ]; then
+            echo "::error::expected runtime path $expected, got $selected"
+            exit 1
           fi
-          if [ "$code" -ne 2 ]; then
-            echo "::error::deny payload should exit 2, got $code"
+          hash=$(shasum -a 256 < "$selected")
+          if ! grep -Fqx "${hash%% *}  bin/agx-darwin-amd64" "$GITHUB_WORKSPACE/hooks/BUILD-SHA256SUMS"; then
+            echo "::error::selected runtime hash differs from hooks/BUILD-SHA256SUMS"
             exit 1
           fi
 
-          if printf '%s' "$BENIGN" | bash hooks/run-hook.cmd claude-code command-guardian --mode block; then
-            code=0
-          else
-            code=$?
-          fi
-          if [ "$code" -ne 0 ]; then
-            echo "::error::benign payload should exit 0, got $code"
+          payloads="$GITHUB_WORKSPACE/hooks/go/surfaces/claude-code/payloads"
+          stdout="$CLAUDE_PLUGIN_ROOT/out"
+          stderr="$CLAUDE_PLUGIN_ROOT/err"
+          code=0
+          bash "$dispatcher" claude-code command-guardian --mode block < "$payloads/pre-tool-use-dangerous.json" > "$stdout" 2> "$stderr" || code=$?
+          if [ "$code" -ne 2 ] || [ -s "$stdout" ] ||
+             ! grep -Fq 'destructive_file_ops' "$stderr" ||
+             ! grep -Fq 'Remove only specific, verified paths instead of the filesystem root.' "$stderr"; then
+            echo "::error::expected deny with destructive_file_ops on stderr and exit 2, got $code"
+            cat "$stdout" "$stderr"
             exit 1
           fi
-          echo "PASS: dispatcher denies the destructive command and allows the benign one"
+
+          if ! bash "$dispatcher" claude-code command-guardian --mode block < "$payloads/pre-tool-use.json" > "$stdout" 2>&1 || [ -s "$stdout" ]; then
+            echo "::error::benign payload should exit 0 silently"
+            cat "$stdout"
+            exit 1
+          fi
 
       - name: command-guardian dispatch smoke (Windows)
         id: win_dispatch
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
-          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\native-hook-smoke
-          AGX_NO_FETCH: "1"
+        env: *windows-offline
         run: |
-          if (Test-Path -LiteralPath "hooks\bin\agx-windows-amd64.exe") {
-            Remove-Item -Force -LiteralPath "hooks\bin\agx-windows-amd64.exe"
+          $expected = "$env:CLAUDE_PLUGIN_ROOT\hooks\bin\agx-windows-arm64.exe"
+          $selected = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" --provision-only'
+          if ($LASTEXITCODE -ne 0 -or "$selected" -cne $expected) { throw "Expected runtime path $expected, got $selected" }
+          $hash = (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content -LiteralPath "$env:GITHUB_WORKSPACE\hooks\BUILD-SHA256SUMS") -cnotcontains "$hash  bin/agx-windows-arm64.exe") {
+            throw "Selected runtime hash differs from hooks/BUILD-SHA256SUMS"
           }
-          $deny ='{"hook_event_name":"PreToolUse","session_id":"smoke","cwd":".","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
-          $benign = '{"hook_event_name":"PreToolUse","session_id":"smoke","cwd":".","tool_name":"Bash","tool_input":{"command":"git status"}}'
-          $denyFile = Join-Path $env:RUNNER_TEMP 'native-hook-smoke-deny.json'
-          $benignFile = Join-Path $env:RUNNER_TEMP 'native-hook-smoke-benign.json'
-          Set-Content -NoNewline -Path $denyFile -Value $deny
-          Set-Content -NoNewline -Path $benignFile -Value $benign
+          $errFile = "$env:CLAUDE_PLUGIN_ROOT\deny.err"
+          $stdout = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" claude-code command-guardian --mode block < "%GITHUB_WORKSPACE%\hooks\go\surfaces\claude-code\payloads\pre-tool-use-dangerous.json"' 2>$errFile
+          $code = $LASTEXITCODE
+          $stderr = Get-Content -Raw -LiteralPath $errFile
+          if ($code -ne 2) { Write-Host $stderr; throw "Claude PreToolUse deny should exit 2, got $code" }
+          if ("$stdout".Trim() -ne "") { throw "deny wrote to stdout: $stdout" }
+          foreach ($needle in 'destructive_file_ops', 'Remove only specific, verified paths instead of the filesystem root.') {
+            if ($stderr -notlike "*$needle*") { Write-Host $stderr; throw "missing '$needle' in deny stderr" }
+          }
 
-          $out = cmd /c "`"hooks\run-hook.cmd`" claude-code command-guardian --mode block < `"$denyFile`"" 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 2) { Write-Host $out; throw "deny payload should exit 2, got $LASTEXITCODE" }
+          $out = cmd.exe /d /v:off /s /c '"%CLAUDE_PLUGIN_ROOT%\hooks\run-hook.cmd" claude-code command-guardian --mode block < "%GITHUB_WORKSPACE%\hooks\go\surfaces\claude-code\payloads\pre-tool-use.json"' 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { Write-Host $out; throw "benign pass should exit 0, got $LASTEXITCODE" }
+          if ($out.Trim() -ne "") { Write-Host $out; throw "benign pass should be silent" }
 
-          $out = cmd /c "`"hooks\run-hook.cmd`" claude-code command-guardian --mode block < `"$benignFile`"" 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0) { Write-Host $out; throw "benign payload should exit 0, got $LASTEXITCODE" }
-
-          Write-Host "PASS: dispatcher denies the destructive command and allows the benign one"
+      - name: Discard the native plugin and private cache
+        if: always()
+        shell: bash
+        run: cd -- "${RUNNER_TEMP:?}" && rm -rf -- ./agentics-native
 
       - name: Write platform receipt
         id: receipt

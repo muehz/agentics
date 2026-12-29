@@ -9,11 +9,16 @@ import {
   TS_SHARD_INPUTS,
   RACE_INPUTS,
   areaOf,
+  assessJobs,
   expectedJobResult,
   fullSelection,
+  JOB_ORDER,
   planFor,
   selectPaths,
   SUMMARY_JOBS,
+  type DispatchContext,
+  type Job,
+  type JobId,
 } from "./ci-areas.ts";
 
 test("analysis follows each selected suite and requires both on uncertainty", () => {
@@ -189,4 +194,145 @@ test("no area is left out of every shard, so a change always runs something", ()
       planFor([area]).shards.length + planFor([area]).tsShards.length > 0,
       area,
     );
+});
+
+test("published hook compatibility jobs are required on PRs, pushes and tagged dispatches independent of area selection", () => {
+  const hookJobs: readonly JobId[] = [
+    "published-hooks-select",
+    "published-hooks-linux",
+    "published-hooks-windows",
+  ];
+  for (const id of hookJobs) {
+    assert.ok(Object.hasOwn(SUMMARY_JOBS, id), id);
+    assert.ok(JOB_ORDER.includes(id), id);
+  }
+  const identity = {
+    base: "a".repeat(40),
+    head: "b".repeat(40),
+    merge: "c".repeat(40),
+  };
+  const selections = [
+    selectPaths(identity, ["docs/README.md"]),
+    selectPaths(identity, [".github/tools/src/plugin/args.ts"]),
+    selectPaths(identity, ["skills/diagnose/references/find-polluter.sh"]),
+    fullSelection("event-full"),
+    null,
+  ];
+  const hosts: readonly JobId[] = [
+    "published-hooks-linux",
+    "published-hooks-windows",
+  ];
+  const taggedContext: DispatchContext = {
+    ref: "refs/heads/main",
+    expectedTag: "v1.2.3",
+  };
+  const untaggedContext: DispatchContext = {
+    ref: "refs/heads/main",
+    expectedTag: "",
+  };
+  for (const selection of selections) {
+    for (const host of hosts) {
+      assert.equal(
+        expectedJobResult(host, "pull_request", selection),
+        "success",
+        `${host} pull_request ${selection?.mode ?? "null"}`,
+      );
+      assert.equal(
+        expectedJobResult(host, "push", selection),
+        "success",
+        `${host} push ${selection?.mode ?? "null"}`,
+      );
+      assert.equal(
+        expectedJobResult(host, "workflow_dispatch", selection, taggedContext),
+        "success",
+        `${host} tagged dispatch ${selection?.mode ?? "null"}`,
+      );
+      assert.equal(
+        expectedJobResult(
+          host,
+          "workflow_dispatch",
+          selection,
+          untaggedContext,
+        ),
+        "skipped",
+        `${host} untagged dispatch`,
+      );
+      assert.equal(
+        expectedJobResult(host, "schedule", selection),
+        "skipped",
+        `${host} schedule`,
+      );
+    }
+    assert.equal(
+      expectedJobResult("published-hooks-select", "pull_request", selection),
+      "success",
+    );
+    for (const event of ["push", "schedule", "workflow_dispatch"]) {
+      assert.equal(
+        expectedJobResult(
+          "published-hooks-select",
+          event,
+          selection,
+          event === "workflow_dispatch" ? taggedContext : untaggedContext,
+        ),
+        "skipped",
+        `select ${event}`,
+      );
+    }
+  }
+});
+
+test("assessJobs rejects skipped or failed published-hooks hosts on PR, push and tagged dispatch", () => {
+  const fullOutputs = {
+    mode: "full",
+    complete: "false",
+    base: "",
+    head: "",
+    merge: "",
+    reason: "event-full",
+    areas: "",
+    shards: '["hooks"]',
+    ts_shards: '["ts-tools"]',
+    race: "true",
+    effective_selection:
+      'full|false||||event-full||["hooks"]|["ts-tools"]|true',
+  };
+  const makeNeeds = (event: string, expectedTag = ""): Record<JobId, Job> => {
+    const needs = {} as Record<JobId, Job>;
+    for (const id of JOB_ORDER) {
+      needs[id] = {
+        result: expectedJobResult(id, event, fullSelection("event-full"), {
+          expectedTag,
+        }),
+        ...(id === "scope" ? { outputs: fullOutputs } : {}),
+      };
+    }
+    return needs;
+  };
+  const hosts: readonly JobId[] = [
+    "published-hooks-linux",
+    "published-hooks-windows",
+  ];
+  for (const host of hosts) {
+    const tagged = makeNeeds("workflow_dispatch", "v1.2.3");
+    tagged[host] = { result: "skipped" };
+    const assessed = assessJobs(tagged, "workflow_dispatch", {
+      ref: "refs/heads/main",
+      expectedTag: "v1.2.3",
+    });
+    assert.ok(
+      assessed.errors.includes(`published-hooks-job:${host}`),
+      assessed.errors.join(","),
+    );
+    const untagged = makeNeeds("workflow_dispatch", "");
+    untagged[host] = { result: "success" };
+    const untaggedAssessed = assessJobs(untagged, "workflow_dispatch", {
+      ref: "refs/heads/main",
+      expectedTag: "",
+    });
+    assert.ok(
+      untaggedAssessed.errors.includes(`published-hooks-job:${host}`),
+      untaggedAssessed.errors.join(","),
+    );
+  }
 });

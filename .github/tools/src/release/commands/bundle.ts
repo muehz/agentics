@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import {
   CHECKSUMS_NAME,
@@ -21,7 +21,10 @@ import {
 } from "../assets.ts";
 import { parseArgs } from "../args.ts";
 import { describeExit, git, gitBuffer, runGit, succeeded } from "../github.ts";
-import { buildCommittedHooksWithDigests } from "../hooks-build.ts";
+import {
+  buildCommittedHooksWithDigests,
+  RuntimeMismatch,
+} from "../hooks-build.ts";
 import {
   EXIT_FAILURE,
   EXIT_OK,
@@ -33,7 +36,14 @@ import {
 import { isLocalTarPath, tarEntries } from "../tar.ts";
 import { MANIFESTS, readSnapshotAt } from "../version.ts";
 
-const FLAGS = ["repo", "sha", "main-ref", "tag", "out"] as const;
+const FLAGS = [
+  "repo",
+  "sha",
+  "main-ref",
+  "tag",
+  "out",
+  "mismatch-path",
+] as const;
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -295,13 +305,14 @@ async function writePluginArchive(
   }
 }
 
-// Write SHA256SUMS only after every asset has been built.
+/** Write checksums only for a complete bundle. Record only a primary runtime mismatch. */
 export async function writeBundle(
   repo: string,
   sha: string,
   tag: string,
   out: string,
   env: Env,
+  mismatchPath?: string,
 ): Promise<void> {
   const archiveName = tarballName(tag);
   // Overlap the independent source archive, hook build/plugin archive, and notices copy,
@@ -325,6 +336,7 @@ export async function writeBundle(
         sha,
         out,
         env,
+        Boolean(mismatchPath),
       );
       const pluginDigest = await writePluginArchive(
         repo,
@@ -339,7 +351,25 @@ export async function writeBundle(
     writeCommittedFile(repo, sha, NOTICES_NAME, join(out, NOTICES_NAME), env),
   ]);
   if (archiveResult.status === "rejected") throw archiveResult.reason;
-  if (hooksResult.status === "rejected") throw hooksResult.reason;
+  if (hooksResult.status === "rejected") {
+    const error = hooksResult.reason;
+    if (mismatchPath && error instanceof RuntimeMismatch) {
+      try {
+        if (!isAbsolute(mismatchPath))
+          throw new Error("mismatch path must be absolute");
+        writeFileSync(mismatchPath, JSON.stringify(error.record) + "\n", {
+          flag: "wx",
+          mode: 0o600,
+        });
+      } catch (cause) {
+        throw new Error(
+          `${error.message}\nwriting runtime mismatch: ${describe(cause)}`,
+          { cause: error },
+        );
+      }
+    }
+    throw error;
+  }
   if (noticesResult.status === "rejected") throw noticesResult.reason;
   const { digests, pluginDigest } = hooksResult.value;
   const noticesDigest = noticesResult.value;
@@ -423,7 +453,7 @@ export const run: Run = async (argv, io, env) => {
   }
 
   try {
-    await writeBundle(repo, sha, tag, out, env);
+    await writeBundle(repo, sha, tag, out, env, values["mismatch-path"]);
   } catch (error) {
     return report(io, prefix, describe(error), EXIT_FAILURE);
   }

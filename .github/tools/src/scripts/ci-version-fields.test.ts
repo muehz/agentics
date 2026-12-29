@@ -90,7 +90,12 @@ const MANIFESTS = [
   ".antigravity-plugin/plugin.json",
 ];
 
-// A repository whose one commit holds the four manifests at version 1.2.3.
+const SHIPPED = "hooks/SHA256SUMS";
+const BUILD = "hooks/BUILD-SHA256SUMS";
+const sums = fs.readFileSync(path.join(ROOT, SHIPPED), "utf8");
+const changedSums = (sums.startsWith("0") ? "1" : "0") + sums.slice(1);
+
+// The base holds all five manifests at version 1.2.3 and both checksum records.
 function fixture(t: test.TestContext, name = "agentics") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-vf-unit-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -111,6 +116,9 @@ function fixture(t: test.TestContext, name = "agentics") {
       : { name, version: "1.2.3" };
     fs.writeFileSync(path.join(root, rel), JSON.stringify(doc));
   }
+  fs.mkdirSync(path.join(root, "hooks"));
+  for (const file of [SHIPPED, BUILD])
+    fs.writeFileSync(path.join(root, file), sums);
   git("add", "-A");
   git("commit", "--quiet", "-m", "base");
   return { root, git, base: git("rev-parse", "HEAD") };
@@ -289,4 +297,124 @@ test("on a merge commit the baseline is the first parent, not BASE_SHA", (t) => 
     status: 0,
     lines: ["Version fields: unchanged."],
   });
+});
+
+function runGuard({ root, base }: ReturnType<typeof fixture>) {
+  const module = path.join(import.meta.dirname, "ci-version-fields.ts");
+  const result = spawnSync(process.execPath, [module], {
+    cwd: root,
+    env: { ...fixtureGitEnv(), BASE_SHA: base },
+    encoding: "utf8",
+  });
+  assert.ifError(result.error);
+  assert.equal(result.stderr, "");
+  return result;
+}
+
+function assertShippedRejection(
+  fx: ReturnType<typeof fixture>,
+  reason: RegExp,
+) {
+  const { status, stdout } = runGuard(fx);
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, /^::error::.*hooks\/SHA256SUMS\b/);
+  assert.match(stdout, reason);
+}
+
+function mergeEdit(
+  fx: ReturnType<typeof fixture>,
+  file: string,
+  contents: string,
+) {
+  const { root, git } = fx;
+  git("checkout", "--quiet", "-b", "pr");
+  fs.writeFileSync(path.join(root, file), contents);
+  git("commit", "--quiet", "-am", "pull request");
+  git("checkout", "--quiet", "main");
+  git("merge", "--quiet", "--no-ff", "-m", "merge", "pr");
+}
+
+const changedBlob =
+  /\b(changes?|changed|differs?|mismatch|modified|does not match)\b/i;
+
+test("a merge changing only the build checksums passes", (t) => {
+  const fx = fixture(t);
+  mergeEdit(fx, BUILD, changedSums);
+  const { status, stdout } = runGuard(fx);
+  assert.equal(status, 0, stdout);
+});
+
+test("a merge changing one shipped digit fails even with a restored worktree", (t) => {
+  const fx = fixture(t);
+  mergeEdit(fx, SHIPPED, changedSums);
+  fs.writeFileSync(path.join(fx.root, SHIPPED), sums);
+  assertShippedRejection(fx, changedBlob);
+});
+
+test("a merge matching stale BASE_SHA fails when its first parent has different checksums", (t) => {
+  const fx = fixture(t);
+  const { root, git, base } = fx;
+  fs.writeFileSync(path.join(root, SHIPPED), changedSums);
+  git("commit", "--quiet", "-am", "main moves on");
+  mergeEdit(fx, SHIPPED, sums);
+  const blob = (rev: string) => git("rev-parse", `${rev}:${SHIPPED}`);
+  assert.equal(blob("HEAD"), blob(base));
+  assert.notEqual(blob("HEAD"), blob("HEAD^1"));
+  assertShippedRejection(fx, changedBlob);
+});
+
+test("a non-merge compares shipped checksums to BASE_SHA across follow-up commits", (t) => {
+  const fx = fixture(t);
+  fs.writeFileSync(path.join(fx.root, SHIPPED), changedSums);
+  fx.git("commit", "--quiet", "-am", "change shipped digest");
+  fx.git("commit", "--quiet", "--allow-empty", "-m", "follow-up");
+  assertShippedRejection(fx, changedBlob);
+});
+
+test("deleting the shipped checksums fails", (t) => {
+  const fx = fixture(t);
+  fx.git("rm", "--cached", SHIPPED);
+  fx.git("commit", "--quiet", "-m", "delete shipped checksums");
+  assertShippedRejection(fx, /deleted|missing|absent|not found/i);
+});
+
+for (const [mode, reason] of [
+  ["120000", /120000|symlink|symbolic link/i],
+  ["100755", /100755|executable/i],
+] as const) {
+  for (const side of ["HEAD", "base", "both"]) {
+    test(`shipped mode ${mode} at ${side} fails with identical blob bytes`, (t) => {
+      const fx = fixture(t);
+      const { git } = fx;
+      const blob = git("rev-parse", `HEAD:${SHIPPED}`);
+      // Set the Git mode directly so even the symlink keeps the original blob.
+      git("update-index", "--cacheinfo", `${mode},${blob},${SHIPPED}`);
+      git("commit", "--quiet", "-m", "change shipped mode");
+      const base = side === "HEAD" ? fx.base : git("rev-parse", "HEAD");
+      if (side === "base") {
+        git("update-index", "--cacheinfo", `100644,${blob},${SHIPPED}`);
+        git("commit", "--quiet", "-m", "restore regular file");
+      }
+      assertShippedRejection({ ...fx, base }, reason);
+    });
+  }
+}
+
+test("an unreadable shipped base blob fails even with a readable HEAD", (t) => {
+  const fx = fixture(t);
+  const { root, git } = fx;
+  // Give the base its own loose blob so its removal leaves both HEAD records intact.
+  fs.writeFileSync(path.join(root, SHIPPED), changedSums);
+  git("commit", "--quiet", "-am", "distinct base digest");
+  const base = git("rev-parse", "HEAD");
+  const id = git("rev-parse", `${base}:${SHIPPED}`);
+  fs.writeFileSync(path.join(root, SHIPPED), sums);
+  git("commit", "--quiet", "-am", "restore shipped checksums");
+  const file = path.join(root, ".git", "objects", id.slice(0, 2), id.slice(2));
+  fs.chmodSync(file, 0o666);
+  fs.rmSync(file);
+  assertShippedRejection(
+    { ...fx, base },
+    /base.*read|read.*base|missing.*base|base.*missing/i,
+  );
 });

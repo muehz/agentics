@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -26,6 +27,37 @@ func skipIfShort(t *testing.T) {
 	}
 }
 
+func TestRebuildManifestReadErrorHasNoMismatch(t *testing.T) {
+	name := hookbuild.ContractBinaries[0]
+	want := strings.Repeat("0", 64)
+	manifest := hookprovenance.ParseManifest([]byte(want + "  bin/" + name + "\n"))
+	built := hookbuild.Target{Name: name, Path: filepath.Join(t.TempDir(), name)}
+	compare := func() Failure {
+		t.Helper()
+		found := checkRebuiltRuntime(built, manifest, "", want, true, true)
+		for _, f := range found {
+			if f.Rule == "module-rebuild-manifest" && f.Path == buildManifestRel {
+				return f
+			}
+		}
+		t.Fatalf("missing build record finding: %+v", found)
+		return Failure{}
+	}
+	unreadable := compare()
+	if !strings.Contains(unreadable.Message, "hashing the fresh build of "+name) || unreadable.mismatch != nil {
+		t.Fatalf("read error must report the rule without a comparison: %+v", unreadable)
+	}
+	// Both reads yield zero bytes. Only the second completed successfully.
+	if err := os.WriteFile(built.Path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	compared := compare()
+	if compared.Rule != unreadable.Rule || compared.Path != unreadable.Path ||
+		compared.mismatch == nil || compared.mismatch.Observed != fmt.Sprintf("%x", sha256.Sum256(nil)) {
+		t.Fatalf("missing successful comparison: %+v", compared)
+	}
+}
+
 func TestModuleGatesPassOnPristineTinyRepo(t *testing.T) {
 	skipIfShort(t)
 	root := cloneTinyRepo(t)
@@ -46,7 +78,7 @@ func TestSourceOnlyGeneratedLauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 	removeRel(t, root, "bin/agx.exe")
-	found, built, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), filepath.Join(root, manifestRel), "go", true)
+	found, built, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), tinyBuildManifest(t, root), "go", true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +91,7 @@ func TestSourceOnlyGeneratedLauncher(t *testing.T) {
 	// Losing the stamp symbol still produces a valid PE from the pinned
 	// compiler. The build contract itself must catch that regression.
 	writeRel(t, root, "hooks/go/cmd/launcher/main.go", "package main\n\nfunc main() {}\n")
-	found, unstamped, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), filepath.Join(root, manifestRel), "go", true)
+	found, unstamped, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), tinyBuildManifest(t, root), "go", true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +114,7 @@ func TestSourceOnlyGeneratedRuntimeStamps(t *testing.T) {
 	}
 	removeRel(t, root, "hooks/bin")
 	removeRel(t, root, "bin/agx.exe")
-	found, built, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), filepath.Join(root, manifestRel), "go", true)
+	found, built, err := checkBuildContract(mod, filepath.Join(root, "hooks/bin"), tinyBuildManifest(t, root), "go", true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +291,7 @@ func TestModuleGatesBiteBuildContract(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, engineRel, "cmd", "hook", name), []byte(broken), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), filepath.Join(root, "hooks", "SHA256SUMS"), "go", false)
+	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), tinyBuildManifest(t, root), "go", false, nil)
 	defer os.RemoveAll(buildDir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -277,7 +309,7 @@ func TestModuleGatesBiteLauncherBuild(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, engineRel, "cmd", "launcher", "winbreak.go"), []byte(broken), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), filepath.Join(root, "hooks", "SHA256SUMS"), "go", false)
+	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), tinyBuildManifest(t, root), "go", false, nil)
 	defer os.RemoveAll(buildDir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -321,7 +353,7 @@ func TestModuleGatesBiteRebuildMismatch(t *testing.T) {
 	failures, err := RunFreshness(root)
 	assertGreen(t, failures, err)
 
-	failures, buildDir, err := checkBuildContract(hooksDir, binDir, filepath.Join(root, "hooks", "SHA256SUMS"), "go", false)
+	failures, buildDir, err := checkBuildContract(hooksDir, binDir, tinyBuildManifest(t, root), "go", false, nil)
 	defer os.RemoveAll(buildDir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -351,7 +383,7 @@ func TestModuleGatesBiteRebuildToolchainDrift(t *testing.T) {
 	skipIfShort(t)
 	root := cloneTinyRepo(t)
 	mutateTinyFile(t, root, "hooks/go/go.mod", tinyGoDirective(t), "go 1.24")
-	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), filepath.Join(root, "hooks", "SHA256SUMS"), "go", false)
+	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), tinyBuildManifest(t, root), "go", false, nil)
 	defer os.RemoveAll(buildDir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -360,7 +392,7 @@ func TestModuleGatesBiteRebuildToolchainDrift(t *testing.T) {
 	for _, f := range failures {
 		// go.mod moved the source digest too, so a manifest comparison run
 		// under drift would fire; it must be skipped like the byte compare.
-		if f.Rule == "module-rebuild-mismatch" || f.Rule == "module-rebuild-manifest" {
+		if f.mismatch != nil || f.Rule == "module-rebuild-mismatch" || f.Rule == "module-rebuild-manifest" {
 			t.Fatalf("a toolchain mismatch must be reported as such, not as a byte difference: %v", f)
 		}
 	}
@@ -377,7 +409,7 @@ func TestCheckBuildContractIgnoresHostArchTuning(t *testing.T) {
 	root := cloneTinyRepo(t)
 	t.Setenv("GOAMD64", "v3")
 	t.Setenv("GOARM64", "v9.0")
-	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), filepath.Join(root, "hooks", "SHA256SUMS"), "go", false)
+	failures, buildDir, err := checkBuildContract(filepath.Join(root, engineRel), filepath.Join(root, "hooks", "bin"), tinyBuildManifest(t, root), "go", false, nil)
 	defer os.RemoveAll(buildDir)
 	assertGreen(t, failures, err)
 }
@@ -394,15 +426,12 @@ func TestModuleGatesBiteBinaryFormat(t *testing.T) {
 	assertRuleFired(t, failures, "module-binary-format")
 }
 
-// TestModuleGatesPassWithoutCommittedBinaries is the transitional scenario:
-// hooks/bin/* binaries will stop being committed, leaving hooks/SHA256SUMS
-// as the only thing tying a fetched binary to the source. With no committed
-// binaries at all, RunModuleGates must find nothing to report — the rebuild
-// comparison has nothing to compare against, and the manifest still agrees
-// with the fresh build.
+// Without local runtimes the independent rebuild still has a build record
+// to compare against, even when a released target differs.
 func TestModuleGatesPassWithoutCommittedBinaries(t *testing.T) {
 	skipIfShort(t)
 	root := cloneTinyRepo(t)
+	corruptManifestEntry(t, root, "hooks/SHA256SUMS", "agx-windows-arm64.exe")
 	if err := os.RemoveAll(filepath.Join(root, "hooks", "bin")); err != nil {
 		t.Fatal(err)
 	}
@@ -410,11 +439,8 @@ func TestModuleGatesPassWithoutCommittedBinaries(t *testing.T) {
 	assertGreen(t, failures, err)
 }
 
-// TestModuleGatesBiteManifestMismatch is the other #607-shaped gap once
-// hooks/bin holds no committed binaries: with nothing to rebuild-compare
-// against, hooks/SHA256SUMS is the only thing left tying a fetched binary
-// to this source, so a source change that the manifest was never
-// regenerated for must still be caught. It also proves the ordering: the
+// TestModuleGatesBiteManifestMismatch catches a source change with no local
+// runtimes and a stale build record. It also proves the ordering: the
 // smoke would fire module-argv-contract if run against this fresh build
 // (the same mutation TestModuleGatesBiteArgvContract uses), so its absence
 // here proves the manifest disagreement gated it off before it could run.
@@ -436,6 +462,36 @@ func TestModuleGatesBiteManifestMismatch(t *testing.T) {
 			t.Fatalf("module-argv-contract fired (%v): the smoke ran despite the source/manifest disagreement", f)
 		}
 	}
+}
+
+func TestRunModuleGatesSkipsArgvSmokeOnMalformedBuildRecord(t *testing.T) {
+	skipIfShort(t)
+	requireHostTarget(t)
+	root := cloneTinyRepo(t)
+	// Reject one valid pair exercised by the smoke but absent from the tiny
+	// module's own tests. Rebuild everything so the only failure is dispatch.
+	mutateTinyFile(t, root, "hooks/go/cmd/hook/main.go", `!hooks[args[1]]`,
+		`!hooks[args[1]] || args[0] == "codex" && args[1] == "command-guardian"`)
+	digest, err := hookprovenance.SourceDigest(filepath.Join(root, engineRel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stampTinyBinariesRaw(root, "agentics-src-"+digest); err != nil {
+		t.Fatal(err)
+	}
+	failures, err := RunModuleGates(root)
+	if err != nil || len(failures) != 1 || failures[0].Rule != "module-argv-contract" ||
+		!strings.Contains(failures[0].Message, "codex command-guardian exited 1") {
+		t.Fatalf("valid build record must expose only the broken dispatch, got %v, %v", failures, err)
+	}
+
+	// The same six hashes still match. Only the spacing can block the smoke.
+	mutateTinyFile(t, root, buildManifestRel, "  bin/", " bin/")
+	failures, err = RunModuleGates(root)
+	if err != nil || len(failures) != 1 || !strings.Contains(failures[0].Message, "two spaces") {
+		t.Fatalf("malformed build record must block dispatch, got %v, %v", failures, err)
+	}
+	assertFindingAt(t, failures, "freshness-manifest", "hooks/BUILD-SHA256SUMS")
 }
 
 func TestModuleGatesBiteStrayBinary(t *testing.T) {
@@ -493,7 +549,7 @@ func TestModuleGatesBiteArgvContract(t *testing.T) {
 // its absence from the failures proves the smoke was skipped, not merely
 // that it passed. The source/manifest-disagreement half of the ordering
 // (the smoke must also be skipped when a fresh build disagrees with
-// hooks/SHA256SUMS) is covered by TestModuleGatesBiteManifestMismatch.
+// hooks/BUILD-SHA256SUMS) is covered by TestModuleGatesBiteManifestMismatch.
 func TestRunModuleGatesSkipsArgvSmokeOnRebuildMismatch(t *testing.T) {
 	skipIfShort(t)
 	root := cloneTinyRepo(t)

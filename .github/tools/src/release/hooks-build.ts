@@ -27,6 +27,7 @@ import { extractTar } from "./tar.ts";
 import { readBlobsBatch, type BatchBlobResult } from "./version.ts";
 
 interface Completed {
+  status: number | null;
   // stdout and stderr in arrival order.
   output: string;
   // The failure sentence, or undefined when the command exited 0.
@@ -46,6 +47,7 @@ async function runCombined(
     name: basename(command),
   });
   return {
+    status: result.status,
     output: result.output.toString("utf8"),
     failure: succeeded(result) ? undefined : describeExit(result),
   };
@@ -108,6 +110,54 @@ export interface BuiltCommittedHooks {
   readonly digests: ReadonlyMap<string, string>;
 }
 
+interface RuntimeRecord {
+  kind: "runtime-digest";
+  asset: string;
+  expected: string;
+  observed: string;
+}
+
+/** A verified comparison that can be recorded if it is the primary bundle failure. */
+export class RuntimeMismatch extends Error {
+  readonly record: RuntimeRecord;
+
+  constructor(message: string, record: RuntimeRecord) {
+    super(message);
+    this.record = record;
+  }
+}
+
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+// A failed process may have no report at all. Keep its original diagnostic
+// unless the private report identifies a comparison against the selected blob.
+function verifierMismatch(
+  buildOut: string,
+  manifest: Buffer,
+): RuntimeRecord | undefined {
+  try {
+    const data = readBuiltFile(buildOut, "mismatch.json");
+    const record = JSON.parse(data.toString("utf8"));
+    const { kind, asset, expected, observed } = record;
+    if (
+      Object.keys(record).length === 4 &&
+      kind === "runtime-digest" &&
+      HOOK_BINARIES.includes(asset) &&
+      isDigest(expected) &&
+      isDigest(observed) &&
+      expected !== observed &&
+      parseHookManifest(manifest.toString("utf8")).get(`bin/${asset}`) ===
+        expected
+    )
+      return { kind, asset, expected, observed };
+  } catch {
+    // Missing, unreadable and malformed reports never qualify.
+  }
+  return undefined;
+}
+
 // Writes the six verified runtimes to out and returns the launcher and runtime SHA-256 digests.
 // Tracked executables, when present at sha, must match the independently built bytes.
 export async function buildCommittedHooksWithDigests(
@@ -115,10 +165,11 @@ export async function buildCommittedHooksWithDigests(
   sha: string,
   out: string,
   env: Env,
+  collectMismatch = false,
 ): Promise<BuiltCommittedHooks> {
   const src = mkdtempSync(join(tmpdir(), "agentics-release-hooks."));
   try {
-    return await buildInto(src, repo, sha, out, env);
+    return await buildInto(src, repo, sha, out, env, collectMismatch);
   } finally {
     rmSync(src, { recursive: true, force: true });
   }
@@ -160,10 +211,16 @@ export async function verifyBuiltRuntimes(
       throw new Error(`hooks/SHA256SUMS has no entry for bin/${name}`);
     const bytes = readBuiltFile(buildOut, name);
     const got = createHash("sha256").update(bytes).digest("hex");
-    if (got !== want)
-      throw new Error(
-        `${name} built as sha256 ${got}, but hooks/SHA256SUMS records ${want}`,
-      );
+    if (got !== want) {
+      const message = `${name} built as sha256 ${got}, but hooks/SHA256SUMS records ${want}`;
+      if (!isDigest(want)) throw new Error(message);
+      throw new RuntimeMismatch(message, {
+        kind: "runtime-digest",
+        asset: name,
+        expected: want,
+        observed: got,
+      });
+    }
     const path = `hooks/bin/${name}`;
     const oid = blobs.get(path);
     if (oid !== undefined) {
@@ -217,6 +274,7 @@ async function buildInto(
   sha: string,
   out: string,
   env: Env,
+  collectMismatch: boolean,
 ): Promise<BuiltCommittedHooks> {
   const blobs = await selectedBlobs(repo, sha, env);
   const manifestOid = blobs.get(MANIFEST_PATH);
@@ -277,17 +335,27 @@ async function buildInto(
       buildOut,
       ...launcherArgs,
     ],
-    env,
+    {
+      ...env,
+      AGX_MISMATCH_PATH: collectMismatch
+        ? join(buildOut, "mismatch.json")
+        : undefined,
+    },
   );
   if (built.failure !== undefined) {
     const diagnostic = built.output.replaceAll(
       "but go.mod pins ",
       "but hooks/go/go.mod pins ",
     );
-    throw new Error(`trusted hook verifier: ${built.failure}: ${diagnostic}`);
+    const message = `trusted hook verifier: ${built.failure}: ${diagnostic}`;
+    if (collectMismatch && built.status === 1) {
+      const record = verifierMismatch(buildOut, manifestBytes!);
+      if (record) throw new RuntimeMismatch(message, record);
+    }
+    throw new Error(message);
   }
 
-  const manifest = readHookManifest(manifestPath);
+  const manifest = parseHookManifest(manifestBytes!.toString("utf8"));
   const { runtimes, digests } = await verifyBuiltRuntimes(
     buildOut,
     manifest,
@@ -385,6 +453,10 @@ export function readHookManifest(path: string): Map<string, string> {
       `reading the checksum manifest: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  return parseHookManifest(data);
+}
+
+function parseHookManifest(data: string): Map<string, string> {
   const entries = new Map<string, string>();
   const lines = data.split("\n");
   for (const [index, line] of lines.entries()) {

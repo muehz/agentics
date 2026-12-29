@@ -1,11 +1,12 @@
 import {
   contractCase,
+  editDecisionStep,
   replaceIn,
   type MutationCase,
 } from "./mutation-support.ts";
 import { replaceFirst } from "./workflow.ts";
 
-// Mutation cases 1 to 21 of the table: where the App token reaches, the job gates and conditions, secrets,
+// Where the App token reaches, the job gates and conditions, secrets,
 // environments, and the main-only and major-only guards.
 export const gateCases: readonly MutationCase[] = [
   contractCase(
@@ -76,8 +77,8 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn(
       "level",
       "release",
-      "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n",
-      "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
+      "              if: steps.decision.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n",
+      "              if: steps.decision.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
     ),
     "level: the npm install step must exist and run with no token in its environment",
   ),
@@ -91,26 +92,124 @@ export const gateCases: readonly MutationCase[] = [
     ),
     "release: the npm install step must exist and run with no token in its environment",
   ),
-  contractCase(
-    "listing drafts as published releases in the level job skips a stranded stage",
-    replaceIn(
-      "level",
-      "release",
-      "--limit 1000 --exclude-drafts",
-      "--limit 1000",
+  ...(
+    [
+      ["level", "release", "resume"],
+      ["release", "prepare", "confirm"],
+    ] as const
+  ).flatMap(([job, next, id]) => [
+    contractCase(
+      job + " needs read access to failure artifacts",
+      replaceIn(job, next, "            actions: read\n", ""),
+      job + " requires only contents: read and actions: read",
     ),
-    'level missing "--limit 1000 --exclude-drafts"',
-  ),
-  contractCase(
-    "listing drafts as published releases in the release job reports a draft as released",
-    replaceIn(
-      "release",
-      "prepare",
-      "--limit 1000 --exclude-drafts",
-      "--limit 1000",
+    ...(
+      [
+        [
+          "Discover failed release evidence",
+          "GH_TOKEN: ${{ github.token }}",
+          "GH_TOKEN: ''",
+        ],
+        [
+          "Verify failed release evidence",
+          "GH_TOKEN: ${{ github.token }}",
+          "GH_TOKEN: ''",
+        ],
+        [
+          "Download failed release evidence",
+          "github-token: ${{ github.token }}",
+          "github-token: ''",
+        ],
+        [
+          "Download failed release evidence",
+          "artifact-ids: ${{ steps.discovery.outputs.artifactId }}",
+          "artifact-ids: 123",
+        ],
+        [
+          "Download failed release evidence",
+          "run-id: ${{ steps.discovery.outputs.runId }}",
+          "run-id: 123",
+        ],
+        [
+          "Download failed release evidence",
+          "digest-mismatch: error",
+          "digest-mismatch: warn",
+        ],
+        [
+          "Verify failed release evidence",
+          "DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}",
+          "DOWNLOAD_OUTCOME: success",
+        ],
+        [
+          "Bind the release decision",
+          "ATTEMPT: ${{ steps.verified.outputs.attempt }}",
+          "ATTEMPT: '1'",
+        ],
+      ] as const
+    ).map(([name, old, replacement]) =>
+      contractCase(
+        job + " rejects " + name + " with " + replacement,
+        editDecisionStep(job, name, old, replacement),
+        job + " must bind the canonical failed attempt before analysis",
+      ),
     ),
-    'release missing "--limit 1000 --exclude-drafts"',
-  ),
+    contractCase(
+      job + " cannot expose the lookup token during analysis",
+      editDecisionStep(
+        job,
+        job === "level" ? "Compute the level" : "Run semantic-release",
+        "              env:\n",
+        "              env:\n                  LOOKUP: ${{ github.token }}\n",
+      ),
+      job + " leaks lookup credentials",
+    ),
+    ...["gh release list --exclude-drafts --limit 1000", "gh release list"].map(
+      (command) =>
+        contractCase(
+          `${job} rejects ${command.includes("--limit") ? "truncated" : "draft-inclusive"} publication evidence`,
+          replaceIn(
+            job,
+            next,
+            "node .github/tools/src/release/github.ts",
+            command,
+          ),
+          `${job} must supply complete authenticated pagination to ${id}`,
+        ),
+    ),
+    contractCase(
+      `${job} cannot list releases without the read token`,
+      replaceIn(job, next, "GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ''"),
+      `${job} must supply complete authenticated pagination to ${id}`,
+    ),
+    ...[
+      "mode",
+      "evidence",
+      "resume_tag",
+      "resume_sha",
+      "resume_parent",
+    ].flatMap((key, index, keys) =>
+      ["", keys[(index + 1) % keys.length]!].map((other) =>
+        contractCase(
+          `${job} rejects ${other ? "swapped" : "missing"} ${id} output ${key}`,
+          editDecisionStep(
+            job,
+            job === "level"
+              ? "Show the level"
+              : "Require the approved release decision",
+            "${{ steps." +
+              (key === "mode" || key === "evidence" ? "decision" : id) +
+              ".outputs." +
+              key +
+              " }}",
+            other ? "${{ steps." + id + ".outputs." + other + " }}" : "''",
+          ),
+          job === "level"
+            ? `level must present and pass ${key} for approval`
+            : `release must compare confirmed ${key} before minting the token`,
+        ),
+      ),
+    ),
+  ]),
   contractCase(
     "contents: write on the release job lets the job token push",
     replaceIn(
@@ -136,6 +235,29 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn("agent", "", "if: ${{ !cancelled() && ", "if: ${{ "),
     "agent must test its direct upstream",
   ),
+  ...["AGX_APPROVED_LEVEL", "AGX_SUPERSEDED_TAG"].map((key) =>
+    contractCase(
+      "release must not drop " + key,
+      editDecisionStep("release", "Run semantic-release", key, "UNBOUND"),
+      "release must guard the computed level and superseded tag before push",
+    ),
+  ),
+  ...[
+    "Install npm 12",
+    "Install release tooling",
+    "Put the head on a local main branch",
+  ].map((step) =>
+    contractCase(
+      `level setup step ${step} cannot guard on raw resume mode`,
+      editDecisionStep(
+        "level",
+        step,
+        "if: steps.decision.outputs.mode == 'analyze'",
+        "if: steps.resume.outputs.mode == 'analyze'",
+      ),
+      `level setup step ${JSON.stringify(step)} must guard on steps.decision.outputs.mode == 'analyze'`,
+    ),
+  ),
   contractCase(
     "an unconditional major approval releases a major the approver was not shown",
     replaceIn(
@@ -151,10 +273,10 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn(
       "release",
       "prepare",
-      "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})",
+      "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }}${{ needs.level.outputs.evidence && format(' superseding {0}', needs.level.outputs.tag) || '' }})",
       "name: release",
     ),
-    'release missing "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})"',
+    "release missing \"name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }}${{ needs.level.outputs.evidence && format(' superseding {0}', needs.level.outputs.tag) || '' }})\"",
   ),
   contractCase(
     "no run summary leaves the level unstated before approval",

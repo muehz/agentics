@@ -39,6 +39,10 @@ inputs:
       sets it.
     required: false
     default: "false"
+  mismatch-path:
+    description: Fresh absolute runner path for a verified source digest mismatch
+    required: false
+    default: ""
 outputs:
   stale-review:
     description: Whether docs failed exclusively because reviews are stale
@@ -132,4 +136,5 @@ runs:
         AGX_CONFORMANCE_AUDITOR: ${{ inputs.auditor }}
         AGX_ALLOW_STALE_REVIEW: ${{ inputs.allow-stale-review }}
         AGX_SKIP_MODULE_TESTS: ${{ inputs.skip-module-tests }}
+        AGX_MISMATCH_PATH: ${{ inputs.mismatch-path }}
       run: node "$AGX_CONFORMANCE_AUDITOR/.github/tools/src/scripts/ci-conformance.ts" run

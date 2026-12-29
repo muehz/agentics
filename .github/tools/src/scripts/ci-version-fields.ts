@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Rejects a pull request that changes the plugin version in any of the five plugin manifests, for the validate
-// workflow's pr-version-fields job.
+// The validate workflow's pr-version-fields job rejects pull requests that change the shipped hook checksums
+// or the plugin version in any of the five plugin manifests.
 //   BASE_SHA=<sha> node .github/tools/src/scripts/ci-version-fields.ts
 // BASE_SHA comes from the event payload and is validated before it reaches git; it is the baseline only when HEAD is
 // not a merge commit. A manifest that is deleted or unparsable fails closed: skipping it would let a version edit hide
@@ -32,6 +32,7 @@ const show = (version: unknown): string =>
   version === null ? "absent" : JSON.stringify(version);
 
 const BATCH_HEADER = /^[0-9a-f]{40,64} (blob|tree|commit|tag) (0|[1-9]\d*)$/;
+const SHIPPED = "hooks/SHA256SUMS";
 
 // Prefetches blobs in one git cat-file --batch call; any unreadable, non-blob,
 // or failed read is omitted so callers fall back to git("show", ...) with exact diagnostics.
@@ -249,6 +250,38 @@ function verify(env: Env, cwd: string): void {
         `${file} changes the plugin version from ${show(before.version)} to ${show(after.version)}; only the release commit changes the plugin version. Revert that field.`,
       );
     }
+  }
+
+  const shippedBlob = (rev: string, where: string): string => {
+    let entry: string;
+    try {
+      entry = git("ls-tree", "-z", rev, "--", SHIPPED);
+    } catch (error) {
+      if (!(error instanceof Rejection)) throw error;
+      return fail(`Cannot read ${SHIPPED} ${where}: ${error.message}`);
+    }
+    if (!entry) return fail(`${SHIPPED} is missing ${where}.`);
+    const [mode, type, id] = entry.split(/[ \t]/);
+    if (mode !== "100644" || type !== "blob" || !id) {
+      return fail(
+        `${SHIPPED} ${where} has mode ${mode} and type ${type}; expected a regular 100644 blob.`,
+      );
+    }
+    // ls-tree reports the recorded ID even when the blob itself is unavailable.
+    if (
+      spawnSync("git", ["cat-file", "blob", id], { cwd, stdio: "ignore" })
+        .status !== 0
+    ) {
+      return fail(`Cannot read ${SHIPPED} ${where} (blob ${id}).`);
+    }
+    return id;
+  };
+  const baseBlob = shippedBlob(baseRev, `at the base commit (${baseRev})`);
+  const headBlob = shippedBlob("HEAD", "at HEAD");
+  if (headBlob !== baseBlob) {
+    fail(
+      `${SHIPPED} at HEAD differs from the base commit (${baseRev}); only the release commit may change the shipped checksums.`,
+    );
   }
 }
 

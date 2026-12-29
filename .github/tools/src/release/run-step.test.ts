@@ -30,6 +30,7 @@ const RUN_ENV = [
   "        NOTES: ${{ inputs.notes }}",
   "        BASELINE: ${{ inputs.baseline }}",
   "        OUT: ${{ inputs.out }}",
+  "        AGX_MISMATCH_PATH: ${{ inputs.mismatch-path }}",
   "        PUBLISHED: ${{ inputs.published }}",
   "        PARENT: ${{ inputs.parent }}",
   "        AUTHOR: ${{ inputs.author }}",
@@ -129,6 +130,12 @@ test("the Run step checker reports each way the step can change", () => {
     [
       "the Run step's env loses an input",
       "        PARENT: ${{ inputs.parent }}\n",
+      "",
+      /Run step's env block changed/,
+    ],
+    [
+      "the Run step drops the mismatch evidence path",
+      "        AGX_MISMATCH_PATH: ${{ inputs.mismatch-path }}\n",
       "",
       /Run step's env block changed/,
     ],

@@ -10,7 +10,7 @@ supported coding tool. It ships no MCP server configuration: which MCP servers t
 ```text
 .
 ├── skills/                 # Shipped skills, one directory each
-├── hooks/                  # Shipped hook configs, dispatcher and checksums
+├── hooks/                  # Shipped hook configs, dispatcher, release SHA256SUMS and source BUILD-SHA256SUMS
 │   ├── go/                 # Go source for the hook and flow binary
 │   └── bin/                # Built binaries, not committed
 ├── hooks.json              # Antigravity hook config
@@ -67,9 +67,14 @@ All guards are one Go binary per platform, using only the standard library. Each
 | Antigravity | `hooks.json`               |
 
 If the binary is missing, the dispatcher (unless fetching is turned off) downloads it from the release for the installed
-version and keeps it only if it matches `hooks/SHA256SUMS`. If there is still no binary, the guard commands fail closed.
-See [When a binary is missing](../hooks/REFERENCE.md#when-a-binary-is-missing). Optional `.agentics/hooks.json` files
-tune workflow rules, not safety rules; see [settings](../hooks/REFERENCE.md#settings). Each guard is documented in the
+version in `.claude-plugin/plugin.json` and keeps it only if it matches the installed `hooks/SHA256SUMS`. Installed
+launchers (`hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`, and `bin/agx.exe`) trust only `hooks/SHA256SUMS` and
+ignore `hooks/BUILD-SHA256SUMS`, even in a checkout containing both files. `AGX_RELEASE_URL` overrides only download
+transport and cannot supply trust. If there is still no verified binary, the guard commands fail closed. Unpublished
+source is exercised offline through isolated staging (`npm run plugin:setup` via `hooktool stage-dev`, or temporary
+native staging in `validate-manual.yml`), never by relaxing checkout launchers. See
+[When a binary is missing](../hooks/REFERENCE.md#when-a-binary-is-missing). Optional `.agentics/hooks.json` files tune
+workflow rules, not safety rules; see [settings](../hooks/REFERENCE.md#settings). Each guard is documented in the
 [hooks reference](../hooks/REFERENCE.md).
 
 ### Flow state
@@ -130,15 +135,42 @@ The two Go rules run in the conformance `repo` domain; `npm run test:boundaries`
 `npm run plugin:validate` runs the conformance rules, typecheck, tool tests and area check; the rules include the hook
 checks. [Contributing](../CONTRIBUTING.md#validate-before-opening-a-pr) covers what else to run.
 
+Build verification and published-install compatibility stay separate:
+
+- **Build boundary (`hooks/BUILD-SHA256SUMS`).** `make -C hooks/go build-all` writes `hooks/BUILD-SHA256SUMS` and never
+  touches `hooks/SHA256SUMS`. Read-only `make -C hooks/go verify`, Go conformance, and native staging in
+  `validate-manual.yml` (`ci-native-smoke.ts`) check pinned source builds against `hooks/BUILD-SHA256SUMS`.
+  `PR / Version fields` (`ci-version-fields.ts`) rejects any pull request edit to the five plugin version fields or
+  `hooks/SHA256SUMS` (blob or mode `100644`).
+- **Compatibility boundary (`hooks/SHA256SUMS`).** `validate.yml` runs read-only `Check / Published hooks (Linux x64)`
+  and `Check / Published hooks (Windows x64)` (plus `Check / Published hook baseline` on pull requests) on pull requests
+  to `main`, pushes to `main`, and recovery dispatches setting `expected-release-tag`, independent of area selection.
+  They compare all six entries of `hooks/SHA256SUMS` against the exact published GitHub release `v<V>` (including
+  published prereleases, never mutable `latest`, drafts, or bare tags), then stage a clean source-only copy with private
+  cache and data roots and run cold download followed by offline cache replay across all 12 registered hook command
+  fields (8 on Linux x64, 4 on Windows x64, extracting only `bin/agx.exe` from the verified plugin archive on Windows
+  for startup hints while keeping the runtime absent for cold fetch).
+- **Publication before registration.** There is no exception list for compatibility checks. Ship runtime support for a
+  new hook invocation or capability in a release first, then enable its config registration in a later pull request.
+- **Matching-base rollout.** Ordinary compatibility checks require `main`'s five plugin versions and `hooks/SHA256SUMS`
+  to match a published release. If the base drifted beforehand, the maintainer must restore agreement through a release
+  before ordinary PR checks can pass.
+
 CI picks test suites from the areas a change touches, using `.github/tools/src/scripts/ci-areas.ts`. Uncertain or
 unrecognized changes run everything. Skills count toward the hook tests, which read real skill files. The eval engine
 has its own `test-evals.yml` and `test-evals-native.yml` workflows. CI never runs paid model evaluations.
 
 ## Releases
 
-A maintainer dispatches `.github/workflows/release.md` on `main`. It computes the version from squash commit subjects,
-waits for a reviewer, commits the five manifest versions, tags, rebuilds and verifies the assets, attests them and
-publishes. See [releasing](../CONTRIBUTING.md#releasing), the [runbook](maintainers/release-runbook.md),
+Only the maintainer-dispatched `.github/workflows/release.md` workflow advances the five manifest versions and
+`hooks/SHA256SUMS` together. It computes the version from squash commit subjects (or resumes an unpublished release
+ancestor), waits for `release-commit` approval, copies the reviewed parent's canonical `hooks/BUILD-SHA256SUMS` blob
+verbatim into `hooks/SHA256SUMS` during `set-version` (with no compilation in the token-holding `release` job and no
+writes during dry runs; unchanged runtimes produce a valid five-file diff), commits and tags, checks the single-parent
+diff with `check-commit`, rebuilds and independently compares all assets, attests them, and publishes. Only
+`hooks/SHA256SUMS` (never `hooks/BUILD-SHA256SUMS`) is packaged in `agentics-plugin-v<V>.tar.gz`. See
+[releasing](../CONTRIBUTING.md#releasing), the [runbook](maintainers/release-runbook.md) for approval, resume, repair,
+supersession, and post-publication recovery validation,
 [ADR 0007](adr/0007-release-version-is-computed-from-subjects.md) and
 [ADR 0010](adr/0010-releases-are-dispatched-and-published-as-real-releases.md).
 

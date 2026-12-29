@@ -22,7 +22,8 @@
                     ".claude-plugin/plugin.json",
                     ".codex-plugin/plugin.json",
                     ".github/plugin/plugin.json",
-                    ".antigravity-plugin/plugin.json"
+                    ".antigravity-plugin/plugin.json",
+                    "hooks/SHA256SUMS"
                 ],
                 "message": "chore(release): v${nextRelease.version} [skip ci]"
             }

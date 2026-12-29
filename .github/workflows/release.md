@@ -156,9 +156,13 @@ jobs:
         runs-on: ubuntu-latest
         permissions:
             contents: read
+            actions: read
         outputs:
-            mode: ${{ steps.resume.outputs.mode }}
+            mode: ${{ steps.decision.outputs.mode }}
+            evidence: ${{ steps.decision.outputs.evidence }}
             tag: ${{ steps.resume.outputs.resume_tag }}
+            resume_sha: ${{ steps.resume.outputs.resume_sha }}
+            resume_parent: ${{ steps.resume.outputs.resume_parent }}
             level: ${{ steps.plan.outputs.level }}
         steps:
             - name: Checkout the pushed head
@@ -167,33 +171,84 @@ jobs:
                   ref: ${{ github.sha }}
                   fetch-depth: 0
                   persist-credentials: false
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 26.13.1
             - name: List published release tags
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/published-tags.txt"
-            # The release action installs the pinned Node before it runs
-            # resume-check, so this job needs no Go: nothing here builds one.
+                  node .github/tools/src/release/github.ts > "$RUNNER_TEMP/published-tags.json"
             - name: Decide resume or analyze
               id: resume
               uses: ./.github/actions/release
               with:
                   command: resume-check
                   sha: ${{ github.sha }}
-                  published: ${{ runner.temp }}/published-tags.txt
-            - name: Set up Node
-              if: steps.resume.outputs.mode == 'analyze'
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+                  published: ${{ runner.temp }}/published-tags.json
+            - name: Discover failed release evidence
+              id: discovery
+              if: steps.resume.outputs.mode == 'repair'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BASE_SHA: ${{ github.sha }}
+                  TARGET_SHA: ${{ steps.resume.outputs.resume_sha }}
+                  TAG: ${{ steps.resume.outputs.resume_tag }}
+                  RELEASE_AUTHOR: agx-release[bot]
+              run: node .github/tools/src/release/recovery-evidence.ts discover
+            - name: Download failed release evidence
+              id: download
+              if: steps.resume.outputs.mode == 'repair'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
-                  node-version: 26.13.1
+                  github-token: ${{ github.token }}
+                  repository: ${{ steps.discovery.outputs.repository }}
+                  run-id: ${{ steps.discovery.outputs.runId }}
+                  artifact-ids: ${{ steps.discovery.outputs.artifactId }}
+                  path: ${{ steps.discovery.outputs.path }}
+                  merge-multiple: true
+                  digest-mismatch: error
+            - name: Verify failed release evidence
+              id: verified
+              if: steps.resume.outputs.mode == 'repair'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BASE_SHA: ${{ github.sha }}
+                  TARGET_SHA: ${{ steps.resume.outputs.resume_sha }}
+                  TAG: ${{ steps.resume.outputs.resume_tag }}
+                  RELEASE_AUTHOR: agx-release[bot]
+                  RECOVERY_PATH: ${{ steps.discovery.outputs.path }}
+                  DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+              run: node .github/tools/src/release/recovery-evidence.ts verify
+            - name: Bind the release decision
+              id: decision
+              env:
+                  SELECTION: ${{ steps.resume.outputs.mode }}
+                  ORIGINAL_TAG: ${{ steps.resume.outputs.resume_tag }}
+                  ORIGINAL_SHA: ${{ steps.resume.outputs.resume_sha }}
+                  VERIFIED_TAG: ${{ steps.verified.outputs.tag }}
+                  VERIFIED_SHA: ${{ steps.verified.outputs.targetSha }}
+                  RUN_ID: ${{ steps.verified.outputs.runId }}
+                  ATTEMPT: ${{ steps.verified.outputs.attempt }}
+                  ARTIFACT: ${{ steps.discovery.outputs.artifactId }}
+              run: |
+                  if [ "$SELECTION" = repair ]; then
+                    [[ "$VERIFIED_TAG" = "$ORIGINAL_TAG" && "$VERIFIED_SHA" = "$ORIGINAL_SHA" &&
+                       "$RUN_ID" =~ ^[1-9][0-9]*$ && "$ATTEMPT" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ ]] ||
+                      { echo "release: unverified repair" >&2; exit 1; }
+                    printf 'mode=analyze\nevidence=%s/%s/%s\n' "$RUN_ID" "$ATTEMPT" "$ARTIFACT" >> "$GITHUB_OUTPUT"
+                  else
+                    printf 'mode=%s\n' "$SELECTION" >> "$GITHUB_OUTPUT"
+                  fi
             - name: Install npm 12
-              if: steps.resume.outputs.mode == 'analyze'
+              if: steps.decision.outputs.mode == 'analyze'
               run: npm install --global --ignore-scripts npm@12.2.2
             - name: Install release tooling
-              if: steps.resume.outputs.mode == 'analyze'
+              if: steps.decision.outputs.mode == 'analyze'
               run: npm ci --ignore-scripts
             - name: Put the head on a local main branch
-              if: steps.resume.outputs.mode == 'analyze'
+              if: steps.decision.outputs.mode == 'analyze'
               run: git checkout -B main
             # semantic-release checks push access even in a dry run, and this
             # job holds a read-only token. Pointing it at the checkout itself
@@ -201,8 +256,9 @@ jobs:
             # credential, and it analyzes the same commits and tags.
             - name: Compute the level
               id: plan
-              if: steps.resume.outputs.mode == 'analyze'
+              if: steps.decision.outputs.mode == 'analyze'
               env:
+                  AGX_SUPERSEDED_TAG: ${{ steps.resume.outputs.resume_tag }}
                   AGX_RELEASE_OUT: ${{ runner.temp }}/release-plan
               run: |
                   node node_modules/semantic-release/bin/semantic-release.js --dry-run --no-ci -e ./.github/release/.releaserc.json --repository-url "file://$GITHUB_WORKSPACE"
@@ -213,26 +269,54 @@ jobs:
             # the run page before that prompt.
             - name: Show the level
               env:
-                  MODE: ${{ steps.resume.outputs.mode }}
+                  MODE: ${{ steps.decision.outputs.mode }}
+                  EVIDENCE: ${{ steps.decision.outputs.evidence }}
                   LEVEL: ${{ steps.plan.outputs.level }}
+                  RESUME_TAG: ${{ steps.resume.outputs.resume_tag }}
+                  RESUME_SHA: ${{ steps.resume.outputs.resume_sha }}
+                  RESUME_PARENT: ${{ steps.resume.outputs.resume_parent }}
               run: |
-                  printf 'Release mode: %s. Level: %s.\n' "$MODE" "${LEVEL:-not computed}" >> "$GITHUB_STEP_SUMMARY"
+                  case "$MODE" in
+                    resume|analyze)
+                      if [[ "$MODE" = analyze && -z "$EVIDENCE" ]]; then
+                        test -z "$RESUME_TAG$RESUME_SHA$RESUME_PARENT"
+                      else
+                        [[ "$RESUME_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RESUME_SHA" =~ ^[0-9a-f]{40}$ && "$RESUME_PARENT" =~ ^[0-9a-f]{40}$ ]] ||
+                          { echo "release: incomplete resume decision" >&2; exit 1; }
+                      fi
+                      ;;
+                    released) test -z "$RESUME_TAG$RESUME_SHA$RESUME_PARENT" ;;
+                    *) echo "release: invalid release mode" >&2; exit 1 ;;
+                  esac
+                  {
+                    printf 'Release mode: %s. Level: %s.\n' "$MODE" "${LEVEL:-not computed}"
+                    if [ -n "$EVIDENCE" ]; then
+                      printf '\nSupersede %s at %s (run/attempt/artifact %s).\n' "$RESUME_TAG" "$RESUME_SHA" "$EVIDENCE"
+                    elif [ "$MODE" = resume ]; then
+                      printf '\nResume %s at %s from reviewed parent %s.\n' "$RESUME_TAG" "$RESUME_SHA" "$RESUME_PARENT"
+                    fi
+                  } >> "$GITHUB_STEP_SUMMARY"
 
     release:
-        name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})
+        name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }}${{ needs.level.outputs.evidence && format(' superseding {0}', needs.level.outputs.tag) || '' }})
         needs: [level]
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.level.result == 'success' && (needs.level.outputs.mode == 'resume' || (needs.level.outputs.mode == 'analyze' && needs.level.outputs.level != 'none')) }}
         runs-on: ubuntu-latest
         environment: release-commit
         permissions:
             contents: read
+            actions: read
         outputs:
             target_sha: ${{ steps.result.outputs.target_sha }}
+            target_parent: ${{ steps.result.outputs.target_parent }}
             tag: ${{ steps.result.outputs.tag }}
             author: ${{ steps.identity.outputs.name }}
         env:
             MODE: ${{ needs.level.outputs.mode }}
+            EVIDENCE: ${{ needs.level.outputs.evidence }}
             RESUME_TAG: ${{ needs.level.outputs.tag }}
+            RESUME_SHA: ${{ needs.level.outputs.resume_sha }}
+            RESUME_PARENT: ${{ needs.level.outputs.resume_parent }}
         steps:
             - name: Checkout the pushed head
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -242,33 +326,118 @@ jobs:
                   persist-credentials: false
             - name: Put the head on a local main branch
               run: git checkout -B main
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 26.13.1
             - name: List published release tags
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/published-tags.txt"
-            # Re-derive the mode from the head. The level job decided it
-            # earlier, and a release made in between must stop this run.
+                  node .github/tools/src/release/github.ts > "$RUNNER_TEMP/published-tags.json"
+            # Publication or a different target after approval invalidates the decision.
             - name: Confirm the mode
               id: confirm
               uses: ./.github/actions/release
               with:
                   command: resume-check
                   sha: ${{ github.sha }}
-                  published: ${{ runner.temp }}/published-tags.txt
-            - name: Fail when the mode changed
+                  published: ${{ runner.temp }}/published-tags.json
+            - name: Discover failed release evidence
+              id: discovery
+              if: steps.confirm.outputs.mode == 'repair'
               env:
-                  CONFIRMED: ${{ steps.confirm.outputs.mode }}
+                  GH_TOKEN: ${{ github.token }}
+                  BASE_SHA: ${{ github.sha }}
+                  TARGET_SHA: ${{ steps.confirm.outputs.resume_sha }}
+                  TAG: ${{ steps.confirm.outputs.resume_tag }}
+                  RELEASE_AUTHOR: agx-release[bot]
+              run: node .github/tools/src/release/recovery-evidence.ts discover
+            - name: Download failed release evidence
+              id: download
+              if: steps.confirm.outputs.mode == 'repair'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  github-token: ${{ github.token }}
+                  repository: ${{ steps.discovery.outputs.repository }}
+                  run-id: ${{ steps.discovery.outputs.runId }}
+                  artifact-ids: ${{ steps.discovery.outputs.artifactId }}
+                  path: ${{ steps.discovery.outputs.path }}
+                  merge-multiple: true
+                  digest-mismatch: error
+            - name: Verify failed release evidence
+              id: verified
+              if: steps.confirm.outputs.mode == 'repair'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BASE_SHA: ${{ github.sha }}
+                  TARGET_SHA: ${{ steps.confirm.outputs.resume_sha }}
+                  TAG: ${{ steps.confirm.outputs.resume_tag }}
+                  RELEASE_AUTHOR: agx-release[bot]
+                  RECOVERY_PATH: ${{ steps.discovery.outputs.path }}
+                  DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+              run: node .github/tools/src/release/recovery-evidence.ts verify
+            - name: Bind the release decision
+              id: decision
+              env:
+                  SELECTION: ${{ steps.confirm.outputs.mode }}
+                  ORIGINAL_TAG: ${{ steps.confirm.outputs.resume_tag }}
+                  ORIGINAL_SHA: ${{ steps.confirm.outputs.resume_sha }}
+                  VERIFIED_TAG: ${{ steps.verified.outputs.tag }}
+                  VERIFIED_SHA: ${{ steps.verified.outputs.targetSha }}
+                  RUN_ID: ${{ steps.verified.outputs.runId }}
+                  ATTEMPT: ${{ steps.verified.outputs.attempt }}
+                  ARTIFACT: ${{ steps.discovery.outputs.artifactId }}
               run: |
-                  if [ "$CONFIRMED" != "$MODE" ]; then
-                    echo "release: mode changed from $MODE to $CONFIRMED since the level job" >&2
+                  if [ "$SELECTION" = repair ]; then
+                    [[ "$VERIFIED_TAG" = "$ORIGINAL_TAG" && "$VERIFIED_SHA" = "$ORIGINAL_SHA" &&
+                       "$RUN_ID" =~ ^[1-9][0-9]*$ && "$ATTEMPT" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ ]] ||
+                      { echo "release: unverified repair" >&2; exit 1; }
+                    printf 'mode=analyze\nevidence=%s/%s/%s\n' "$RUN_ID" "$ATTEMPT" "$ARTIFACT" >> "$GITHUB_OUTPUT"
+                  else
+                    printf 'mode=%s\n' "$SELECTION" >> "$GITHUB_OUTPUT"
+                  fi
+            - name: Require the approved release decision
+              env:
+                  CONFIRMED: ${{ steps.decision.outputs.mode }}
+                  CONFIRMED_EVIDENCE: ${{ steps.decision.outputs.evidence }}
+                  CONFIRMED_TAG: ${{ steps.confirm.outputs.resume_tag }}
+                  CONFIRMED_SHA: ${{ steps.confirm.outputs.resume_sha }}
+                  CONFIRMED_PARENT: ${{ steps.confirm.outputs.resume_parent }}
+              run: |
+                  if [[ "$CONFIRMED" != "$MODE" || "$CONFIRMED_EVIDENCE" != "$EVIDENCE" ||
+                        "$CONFIRMED_TAG" != "$RESUME_TAG" ||
+                        "$CONFIRMED_SHA" != "$RESUME_SHA" || "$CONFIRMED_PARENT" != "$RESUME_PARENT" ]]; then
+                    echo "release: decision changed since the level job" >&2
                     exit 1
                   fi
-            - name: Set up Node
-              if: env.MODE == 'analyze'
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version: 26.13.1
+                  case "$MODE" in
+                    resume|analyze)
+                      if [[ "$MODE" = analyze && -z "$EVIDENCE" ]]; then
+                        test -z "$RESUME_TAG$RESUME_SHA$RESUME_PARENT"
+                      else
+                        [[ "$RESUME_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RESUME_SHA" =~ ^[0-9a-f]{40}$ && "$RESUME_PARENT" =~ ^[0-9a-f]{40}$ ]] ||
+                          { echo "release: incomplete resume decision" >&2; exit 1; }
+                      fi
+                      ;;
+                    *) echo "release: invalid release mode" >&2; exit 1 ;;
+                  esac
+            # Check the graph with Git before loading any verifier from the selected parent.
+            - name: Select the reviewed resume verifier
+              if: env.MODE == 'resume'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  set -o pipefail
+                  git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$RESUME_SHA" >/dev/null ||
+                    { echo "release: target is not a first-parent ancestor of the dispatch" >&2; exit 1; }
+                  test "$(git rev-list --parents -n 1 "$RESUME_SHA")" = "$RESUME_SHA $RESUME_PARENT" ||
+                    { echo "release: target parent mismatch" >&2; exit 1; }
+                  # shellcheck disable=SC2016 # Only the credential helper expands the token.
+                  git -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+                    fetch --tags origin +refs/heads/main:refs/remotes/origin/main
+                  git merge-base --is-ancestor "$RESUME_SHA" refs/remotes/origin/main
+                  git checkout --detach "$RESUME_PARENT"
             - name: Install npm 12
               if: env.MODE == 'analyze'
               run: npm install --global --ignore-scripts npm@12.2.2
@@ -293,6 +462,15 @@ jobs:
               run: |
                   id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
                   printf 'name=%s[bot]\nemail=%s+%s[bot]@users.noreply.github.com\n' "$APP_SLUG" "$id" "$APP_SLUG" >> "$GITHUB_OUTPUT"
+            - name: Verify the interrupted release before tagging
+              if: env.MODE == 'resume'
+              uses: ./.github/actions/release
+              with:
+                  command: check-commit
+                  sha: ${{ steps.confirm.outputs.resume_sha }}
+                  tag: ${{ steps.confirm.outputs.resume_tag }}
+                  parent: ${{ steps.confirm.outputs.resume_parent }}
+                  author: ${{ steps.identity.outputs.name }}
             - name: Run semantic-release
               if: env.MODE == 'analyze'
               env:
@@ -302,6 +480,8 @@ jobs:
                   GIT_COMMITTER_NAME: ${{ steps.identity.outputs.name }}
                   GIT_COMMITTER_EMAIL: ${{ steps.identity.outputs.email }}
                   AGX_RELEASE_OUT: ${{ runner.temp }}/release-plan
+                  AGX_SUPERSEDED_TAG: ${{ needs.level.outputs.tag }}
+                  AGX_APPROVED_LEVEL: ${{ needs.level.outputs.level }}
                   AGX_MAJOR_APPROVED: ${{ needs.level.outputs.level == 'major' }}
               run: |
                   node node_modules/semantic-release/bin/semantic-release.js --no-ci -e ./.github/release/.releaserc.json
@@ -316,23 +496,31 @@ jobs:
                   PLAN: ${{ runner.temp }}/release-plan/plan.json
               run: |
                   if [ "$MODE" = resume ]; then
-                    tag="$RESUME_TAG"; sha="$GITHUB_SHA"
+                    tag="$RESUME_TAG"; sha="$RESUME_SHA"; parent="$RESUME_PARENT"
+                    # shellcheck disable=SC2016 # Only the credential helper expands the token.
                     auth='credential.helper=!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f'
                     found=0
-                    git -c "$auth" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || found=$?
+                    ref="refs/tags/$tag"
+                    remote=$(git -c "$auth" ls-remote --exit-code --refs origin "$ref") || found=$?
                     if [ "$found" = 2 ]; then
-                      git -c "$auth" push origin "$sha:refs/tags/$tag"
+                      git -c "$auth" push --no-follow-tags origin "$sha:$ref"
                     elif [ "$found" != 0 ]; then
                       echo "release: could not read the remote tags" >&2
                       exit 1
+                    else
+                      # Compare the exact remote object with the tag check-commit
+                      # peeled locally. An annotated tag has its own object ID.
+                      object=$(git rev-parse --verify "$ref")
+                      test "$remote" = "$(printf '%s\t%s' "$object" "$ref")" ||
+                        { echo "release: remote tag $tag mismatch after verification" >&2; exit 1; }
                     fi
                     : > "$RUNNER_TEMP/baseline.md"
                   else
                     test -f "$PLAN" || { echo "release: semantic-release produced no plan; the head moved or nothing is releasable" >&2; exit 1; }
-                    tag="$(jq -r .tag "$PLAN")"; sha="$(git rev-parse HEAD)"
+                    tag="$(jq -r .tag "$PLAN")"; sha="$(git rev-parse HEAD)"; parent="$GITHUB_SHA"
                     cp "$RUNNER_TEMP/release-plan/baseline.md" "$RUNNER_TEMP/baseline.md"
                   fi
-                  printf 'target_sha=%s\ntag=%s\n' "$sha" "$tag" >> "$GITHUB_OUTPUT"
+                  printf 'target_sha=%s\ntarget_parent=%s\ntag=%s\n' "$sha" "$parent" "$tag" >> "$GITHUB_OUTPUT"
             - name: Upload the baseline notes
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
@@ -347,9 +535,12 @@ jobs:
             contents: read
         outputs:
             target_sha: ${{ steps.target.outputs.sha }}
+            target_parent: ${{ steps.target.outputs.parent }}
             tag: ${{ needs.release.outputs.tag }}
         env:
             TARGET_SHA: ${{ needs.release.outputs.target_sha }}
+            TARGET_PARENT: ${{ needs.release.outputs.target_parent }}
+            TAG: ${{ needs.release.outputs.tag }}
         steps:
             # Shape-check the release job's output before any action consumes
             # it. This step owns no workspace, so nothing from the target
@@ -361,15 +552,12 @@ jobs:
                     echo "target_sha must be exactly 40 lowercase hexadecimal characters" >&2
                     exit 1
                   fi
+                  [[ "$TARGET_PARENT" =~ ^[0-9a-f]{40}$ ]] ||
+                    { echo "release: invalid target_parent" >&2; exit 1; }
                   printf 'sha=%s\n' "$TARGET_SHA" >> "$GITHUB_OUTPUT"
 
-            # The release commit check runs its verifier from this
-            # workspace, so the workspace must be a commit that went through
-            # review, never the release commit it verifies: a release job
-            # that edits .github/tools/src/release or the local action would otherwise pass
-            # its own check. The pushed head reached main through the
-            # ruleset, so the verifier code comes from this reviewed commit,
-            # not from the release commit.
+            # Start from the immutable dispatch history. Resume selects a
+            # reviewed ancestor before the first workspace action runs.
             - name: Checkout the verifier
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -377,14 +565,22 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            # Bind a resumed release to the dispatch SHA before selecting its parent.
             - name: Move the verifier off a resumed release commit
               if: needs.level.outputs.mode != 'analyze'
               env:
                   MODE: ${{ needs.level.outputs.mode }}
+                  RESUME_TAG: ${{ needs.level.outputs.tag }}
+                  RESUME_SHA: ${{ needs.level.outputs.resume_sha }}
+                  RESUME_PARENT: ${{ needs.level.outputs.resume_parent }}
               run: |
-                  test "$MODE" = resume && test "$TARGET_SHA" = "$GITHUB_SHA" || exit 1
-                  git checkout --detach "$GITHUB_SHA^1"
+                  set -o pipefail
+                  [[ "$MODE" = resume && "$TARGET_SHA" = "$RESUME_SHA" && "$TAG" = "$RESUME_TAG" ]] ||
+                    { echo "release: approved target mismatch" >&2; exit 1; }
+                  git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$TARGET_SHA" >/dev/null ||
+                    { echo "release: target is not a first-parent ancestor of the dispatch" >&2; exit 1; }
+                  [[ "$TARGET_PARENT" = "$RESUME_PARENT" && "$(git rev-list --parents -n 1 "$TARGET_SHA")" = "$TARGET_SHA $TARGET_PARENT" ]] ||
+                    { echo "release: target parent mismatch" >&2; exit 1; }
+                  git checkout --detach "$TARGET_PARENT"
 
             # The checkout above drops its credentials on purpose, and the
             # repository is private, so this fetch must bring its own. The
@@ -394,6 +590,7 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  # shellcheck disable=SC2016 # Only the credential helper expands the token.
                   git -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
                     fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
@@ -403,6 +600,8 @@ jobs:
                   git cat-file -e "$TARGET_SHA^{commit}"
                   git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main
                   parent=$(git rev-parse HEAD)
+                  test "$parent" = "$TARGET_PARENT" ||
+                    { echo "release: verifier parent mismatch" >&2; exit 1; }
                   printf 'sha=%s\nparent=%s\n' "$TARGET_SHA" "$parent" >> "$GITHUB_OUTPUT"
 
             - name: Verify the release commit
@@ -423,24 +622,72 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
+            - name: Reserve private conformance mismatch path
+              id: start_conformance
+              run: node .github/tools/src/release/failure-record.ts start conformance
+
             - name: Validate Agentics
+              id: conformance
               uses: ./.github/actions/conformance
               with:
                   domain: all
                   repo: ${{ github.workspace }}/release-target
+                  mismatch-path: ${{ steps.start_conformance.outputs.path }}
+
+            - name: Record conformance mismatch
+              id: record_conformance
+              if: failure() && !cancelled() && steps.conformance.outcome == 'failure'
+              env:
+                  OUTCOME: ${{ steps.conformance.outcome }}
+                  MISMATCH_PATH: ${{ steps.start_conformance.outputs.path }}
+                  TARGET_SHA: ${{ steps.target.outputs.sha }}
+                  TAG: ${{ needs.release.outputs.tag }}
+              run: node .github/tools/src/release/failure-record.ts record conformance
+
+            - name: Upload conformance mismatch
+              if: failure() && !cancelled() && steps.conformance.outcome == 'failure' && steps.record_conformance.outcome == 'success' && steps.record_conformance.outputs.path != ''
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ steps.record_conformance.outputs.name }}
+                  path: ${{ steps.record_conformance.outputs.path }}
+                  if-no-files-found: error
 
             # bundle requires an existing empty directory.
             - name: Prepare bundle directory
               run: mkdir -p release-assets
 
+            - name: Reserve private bundle mismatch path
+              id: start_bundle
+              run: node .github/tools/src/release/failure-record.ts start bundle
+
             - name: Build exact release bundle
+              id: bundle
               uses: ./.github/actions/release
               with:
                   command: bundle
                   repo: ${{ github.workspace }}/release-target
+                  mismatch-path: ${{ steps.start_bundle.outputs.path }}
                   sha: ${{ steps.target.outputs.sha }}
                   tag: ${{ needs.release.outputs.tag }}
                   out: ${{ github.workspace }}/release-assets
+
+            - name: Record bundle mismatch
+              id: record_bundle
+              if: failure() && !cancelled() && steps.bundle.outcome == 'failure'
+              env:
+                  OUTCOME: ${{ steps.bundle.outcome }}
+                  MISMATCH_PATH: ${{ steps.start_bundle.outputs.path }}
+                  TARGET_SHA: ${{ steps.target.outputs.sha }}
+                  TAG: ${{ needs.release.outputs.tag }}
+              run: node .github/tools/src/release/failure-record.ts record bundle
+
+            - name: Upload bundle mismatch
+              if: failure() && !cancelled() && steps.bundle.outcome == 'failure' && steps.record_bundle.outcome == 'success' && steps.record_bundle.outputs.path != ''
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ steps.record_bundle.outputs.name }}
+                  path: ${{ steps.record_bundle.outputs.path }}
+                  if-no-files-found: error
 
             - name: Upload release candidate
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -466,6 +713,7 @@ jobs:
             state_sha256: ${{ steps.record_state.outputs.sha256 }}
         env:
             TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+            TARGET_PARENT: ${{ needs.prepare.outputs.target_parent }}
             TAG: ${{ needs.prepare.outputs.tag }}
         steps:
             - name: Checkout the verifier
@@ -475,23 +723,42 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            # Check the only parent against the independently selected verifier.
+            # Derive the sole parent independently before checking out its tools.
             - name: Bind stage to the reviewed parent
               env:
                   MODE: ${{ needs.level.outputs.mode }}
+                  RESUME_TAG: ${{ needs.level.outputs.tag }}
+                  RESUME_SHA: ${{ needs.level.outputs.resume_sha }}
+                  RESUME_PARENT: ${{ needs.level.outputs.resume_parent }}
               run: |
-                  [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  set -o pipefail
+                  [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+                    { echo "release: invalid target_sha" >&2; exit 1; }
+                  [[ "$TARGET_PARENT" =~ ^[0-9a-f]{40}$ ]] ||
+                    { echo "release: invalid target_parent" >&2; exit 1; }
                   case "$MODE" in
-                    analyze) test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+                    analyze) test "$TARGET_PARENT" = "$GITHUB_SHA" ;;
                     resume)
-                      test "$TARGET_SHA" = "$GITHUB_SHA"
-                      git checkout --detach "$GITHUB_SHA^1"
+                      [[ "$TARGET_SHA" = "$RESUME_SHA" && "$TAG" = "$RESUME_TAG" ]] ||
+                        { echo "release: approved target mismatch" >&2; exit 1; }
+                      git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$TARGET_SHA" >/dev/null ||
+                        { echo "release: target is not a first-parent ancestor of the dispatch" >&2; exit 1; }
+                      [[ "$TARGET_PARENT" = "$RESUME_PARENT" && "$(git show -s --format='%H %P' "$TARGET_SHA")" = "$TARGET_SHA $TARGET_PARENT" ]] ||
+                        { echo "release: target parent mismatch" >&2; exit 1; }
+                      git checkout --detach "$TARGET_PARENT"
                       ;;
-                    *) exit 1 ;;
+                    *) echo "release: invalid release mode" >&2; exit 1 ;;
                   esac
                   parent=$(git rev-parse HEAD)
+                  test "$parent" = "$TARGET_PARENT"
                   test "$(git rev-list --parents -n 1 "$TARGET_SHA")" = "$TARGET_SHA $parent"
                   git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main
+
+            - name: Require the prepared tag at the immutable target
+              run: |
+                  [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+                    test "$(git rev-parse --verify "refs/tags/$TAG^{commit}")" = "$TARGET_SHA" ||
+                    { echo "release: prepared tag mismatch" >&2; exit 1; }
 
             - name: Checkout immutable target
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -527,18 +794,73 @@ jobs:
                   GO_MOD: ${{ github.workspace }}/hooks/go/go.mod
               run: printf 'AGX_GO_CACHE_RESTORED=%s\n' "$GO_MOD" >> "$GITHUB_ENV"
 
+            - name: Reserve private bundle mismatch path
+              id: start_bundle
+              run: node .github/tools/src/release/failure-record.ts start bundle
+
             - name: Independently rebuild the release bundle
+              id: bundle
               uses: ./.github/actions/release
               with:
                   command: bundle
                   repo: ${{ github.workspace }}/release-target
+                  mismatch-path: ${{ steps.start_bundle.outputs.path }}
                   sha: ${{ needs.prepare.outputs.target_sha }}
                   tag: ${{ needs.prepare.outputs.tag }}
                   out: ${{ github.workspace }}/rebuilt
 
+            - name: Record bundle mismatch
+              id: record_bundle
+              if: failure() && !cancelled() && steps.bundle.outcome == 'failure'
+              env:
+                  OUTCOME: ${{ steps.bundle.outcome }}
+                  MISMATCH_PATH: ${{ steps.start_bundle.outputs.path }}
+                  TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+                  TAG: ${{ needs.prepare.outputs.tag }}
+              run: node .github/tools/src/release/failure-record.ts record bundle
+
+            - name: Upload bundle mismatch
+              if: failure() && !cancelled() && steps.bundle.outcome == 'failure' && steps.record_bundle.outcome == 'success' && steps.record_bundle.outputs.path != ''
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ steps.record_bundle.outputs.name }}
+                  path: ${{ steps.record_bundle.outputs.path }}
+                  if-no-files-found: error
+
             # Compare every entry, including SHA256SUMS itself, before attesting.
+            - name: Reserve private compare mismatch path
+              id: start_compare
+              run: node .github/tools/src/release/failure-record.ts start compare
+
             - name: Compare release candidate with the independent bundle
-              run: diff --brief --recursive --no-dereference rebuilt release-assets
+              id: compare
+              env:
+                  MISMATCH_PATH: ${{ steps.start_compare.outputs.path }}
+              run: |
+                  status=0
+                  diff --brief --recursive --no-dereference rebuilt release-assets || status=$?
+                  if [ "$status" = 1 ] && [ -n "${MISMATCH_PATH:-}" ]; then
+                    node .github/tools/src/release/failure-record.ts compare
+                  fi
+                  exit "$status"
+
+            - name: Record compare mismatch
+              id: record_compare
+              if: failure() && !cancelled() && steps.compare.outcome == 'failure'
+              env:
+                  OUTCOME: ${{ steps.compare.outcome }}
+                  MISMATCH_PATH: ${{ steps.start_compare.outputs.path }}
+                  TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+                  TAG: ${{ needs.prepare.outputs.tag }}
+              run: node .github/tools/src/release/failure-record.ts record compare
+
+            - name: Upload compare mismatch
+              if: failure() && !cancelled() && steps.compare.outcome == 'failure' && steps.record_compare.outcome == 'success' && steps.record_compare.outputs.path != ''
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ steps.record_compare.outputs.name }}
+                  path: ${{ steps.record_compare.outputs.path }}
+                  if-no-files-found: error
 
             - name: Compare assets in the release roster
               shell: bash

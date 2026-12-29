@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import {
   existsSync,
   readFileSync,
@@ -24,6 +25,7 @@ import {
   commitFiles,
   initRepo,
   scratchDir,
+  startServer,
 } from "./testing/support.ts";
 
 function repo(): string {
@@ -266,3 +268,310 @@ test("writeOutputs throws a GITHUB_OUTPUT error for an unwritable path", () => {
     },
   );
 });
+
+// A workflow redirects the producer's stdout to the file consumed by --published.
+// A late error must leave it empty even after valid pages have been read.
+async function produceListing(apiUrl: string) {
+  return new Promise<{
+    code: number | string | null | undefined;
+    stdout: string;
+    stderr: string;
+  }>((resolve, reject) => {
+    execFile(
+      NODE,
+      [join(import.meta.dirname, "github.ts")],
+      {
+        encoding: "utf8",
+        timeout: 10000,
+        env: {
+          GITHUB_REPOSITORY: "o/r",
+          GITHUB_API_URL: apiUrl,
+          GH_TOKEN: "fixture",
+        },
+      },
+      (error, stdout, stderr) => {
+        if (error && (error.killed || typeof error.code !== "number"))
+          return reject(error);
+        resolve({ code: error ? error.code : 0, stdout, stderr });
+      },
+    );
+  });
+}
+
+function releaseRow(id: number) {
+  return { id, tag_name: `v1.0.${id}`, draft: false, prerelease: false };
+}
+
+function nextLink(url: string, page: string | number) {
+  return `<${url}/repos/o/r/releases?per_page=100&page=${page}>; rel="next"`;
+}
+
+test("the published listing exhausts more than 1000 releases, including published prereleases and excluding drafts", async () => {
+  const rows = Array.from({ length: 1001 }, (_, i) => releaseRow(i + 1));
+  rows[0]!.draft = true;
+  rows[1000]!.prerelease = true;
+  const server = await startServer((req, _body, res) => {
+    const page = Number(
+      new URL(req.url!, server.url).searchParams.get("page") ?? 1,
+    );
+    if (page !== server.requests.length || page > 11)
+      throw new Error("unexpected page");
+    if (page < 11) res.setHeader("Link", nextLink(server.url, page + 1));
+    res.end(JSON.stringify(rows.slice((page - 1) * 100, page * 100)));
+  });
+  try {
+    const result = await produceListing(server.url);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(server.requests.length, 11, "read every page");
+    for (const request of server.requests) {
+      assert.equal(request.method, "GET");
+      assert.equal(
+        new URL(request.url, server.url).pathname,
+        "/repos/o/r/releases",
+      );
+      assert.equal(request.headers.authorization, "Bearer fixture");
+    }
+    const listing = JSON.parse(result.stdout);
+    assert.deepEqual(Object.keys(listing).sort(), [
+      "complete",
+      "publishedTags",
+    ]);
+    assert.equal(listing.complete, true);
+    assert.deepEqual(
+      listing.publishedTags.sort(),
+      rows
+        .slice(1)
+        .map((row) => row.tag_name)
+        .sort(),
+    );
+  } finally {
+    await server.close();
+  }
+});
+
+const lastPage = releaseRow(101);
+
+// A full response without rel=next could be the exact end or a lost Link
+// header. The next page can confirm the former or contradict the latter.
+for (const count of [100, 200]) {
+  test(`an exact multiple of ${count} releases needs an empty terminal probe without rel=last`, async () => {
+    const rows = Array.from({ length: count }, (_, i) => releaseRow(i + 1));
+    const server = await startServer((req, _body, res) => {
+      const page = Number(
+        new URL(req.url!, server.url).searchParams.get("page") ?? 1,
+      );
+      if (page * 100 < count)
+        res.setHeader("Link", nextLink(server.url, page + 1));
+      res.end(JSON.stringify(rows.slice((page - 1) * 100, page * 100)));
+    });
+    try {
+      const result = await produceListing(server.url);
+      assert.equal(result.code, 0, result.stderr);
+      assert.deepEqual(
+        server.requests.map((r) =>
+          Number(new URL(r.url, server.url).searchParams.get("page") ?? 1),
+        ),
+        count === 100 ? [1, 2] : [1, 2, 3],
+      );
+      assert.deepEqual(JSON.parse(result.stdout), {
+        complete: true,
+        publishedTags: rows.map((row) => row.tag_name),
+      });
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+for (const [name, status, body, reason, link] of [
+  [
+    "lost next link hiding another release",
+    200,
+    JSON.stringify([lastPage]),
+    /truncated|missing next|contradict/i,
+  ],
+  ["failed terminal probe", 503, '{"message":"unavailable"}', /503/],
+  ["malformed terminal probe", 200, "[", /unreadable|JSON/i],
+  [
+    "terminal probe advertising more rows",
+    200,
+    "[]",
+    /truncated|contradict/i,
+    "next",
+  ],
+  [
+    "terminal probe contradicting the last page",
+    200,
+    "[]",
+    /truncated|contradict/i,
+    "last",
+  ],
+] as const) {
+  test("the published listing refuses a " + name, async () => {
+    const server = await startServer((_req, _body, res) => {
+      if (server.requests.length === 1) {
+        res.end(
+          JSON.stringify(
+            Array.from({ length: 100 }, (_, i) => releaseRow(i + 1)),
+          ),
+        );
+        return;
+      }
+      res.statusCode = status;
+      if (link)
+        res.setHeader(
+          "Link",
+          nextLink(server.url, 3).replace('rel="next"', `rel="${link}"`),
+        );
+      res.end(body);
+    });
+    try {
+      const result = await produceListing(server.url);
+      assert.equal(result.code, 1, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.equal(server.requests.length, 2);
+      assert.equal(
+        new URL(server.requests[1]!.url, server.url).searchParams.get("page"),
+        "2",
+      );
+      assert.match(result.stderr, reason);
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+test("an advertised last page proves completion at exactly 200 releases", async () => {
+  const server = await startServer((_req, _body, res) => {
+    const page = server.requests.length;
+    if (page > 2) throw new Error("unexpected probe past advertised end");
+    if (page === 1) {
+      const next = nextLink(server.url, 2);
+      res.setHeader(
+        "Link",
+        next + ", " + next.replace('rel="next"', 'rel="last"'),
+      );
+    }
+    res.end(
+      JSON.stringify(
+        Array.from({ length: 100 }, (_, i) =>
+          releaseRow((page - 1) * 100 + i + 1),
+        ),
+      ),
+    );
+  });
+  try {
+    const result = await produceListing(server.url);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(server.requests.length, 2);
+    assert.equal(JSON.parse(result.stdout).publishedTags.length, 200);
+  } finally {
+    await server.close();
+  }
+});
+
+test("a changing last page cannot certify a full response", async () => {
+  const server = await startServer((_req, _body, res) => {
+    const page = server.requests.length;
+    if (page > 2) throw new Error("unexpected page");
+    const next = nextLink(server.url, page + 1);
+    res.setHeader(
+      "Link",
+      next + ", " + next.replace('rel="next"', 'rel="last"'),
+    );
+    res.end(
+      JSON.stringify(
+        Array.from({ length: 100 }, (_, i) =>
+          releaseRow((page - 1) * 100 + i + 1),
+        ),
+      ),
+    );
+  });
+  try {
+    const result = await produceListing(server.url);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /pagination changed/i);
+    assert.equal(server.requests.length, 2);
+  } finally {
+    await server.close();
+  }
+});
+
+const failures: [
+  string,
+  { status?: number; body?: unknown; next?: string; truncated?: boolean },
+  RegExp,
+][] = [
+  [
+    "failed page",
+    { status: 503, body: { message: "service unavailable" } },
+    /503/,
+  ],
+  ["partial content", { status: 206 }, /206|partial/i],
+  ["truncated JSON", { truncated: true }, /unreadable|JSON/i],
+  ["non-array page", { body: { items: [lastPage] } }, /shape|array/i],
+  ["empty advertised page", { body: [] }, /page size|empty page/i],
+  [
+    "missing draft status",
+    { body: [{ id: 101, tag_name: lastPage.tag_name, prerelease: false }] },
+    /draft/i,
+  ],
+  [
+    "mistyped draft status",
+    { body: [{ ...lastPage, draft: "false" }] },
+    /draft/i,
+  ],
+  [
+    "noncanonical published tag",
+    { body: [{ ...lastPage, tag_name: "v1.0.0101" }] },
+    /tag/i,
+  ],
+  [
+    "duplicate across pages",
+    { body: [{ ...lastPage, tag_name: releaseRow(1).tag_name }] },
+    /duplicate/i,
+  ],
+  ["malformed next link", { next: "bad" }, /page|pagination|link/i],
+  ["repeated next page", { next: "2" }, /page|pagination|link/i],
+  ["skipped next page", { next: "4" }, /page|pagination|link/i],
+];
+for (const [name, failure, reason] of failures) {
+  test(
+    "the published listing emits nothing on a second-page failure: " + name,
+    async () => {
+      const server = await startServer((_req, _body, res) => {
+        if (server.requests.length === 1) {
+          res.setHeader("Link", nextLink(server.url, 2));
+          res.end(
+            JSON.stringify(
+              Array.from({ length: 100 }, (_, i) => releaseRow(i + 1)),
+            ),
+          );
+          return;
+        }
+        if (server.requests.length > 2)
+          throw new Error("followed invalid pagination");
+        res.statusCode = failure.status ?? 200;
+        if (failure.next)
+          res.setHeader("Link", nextLink(server.url, failure.next));
+        res.end(
+          failure.truncated ? "[" : JSON.stringify(failure.body ?? [lastPage]),
+        );
+      });
+      try {
+        const result = await produceListing(server.url);
+        assert.equal(result.code, 1, result.stderr);
+        assert.equal(server.requests.length, 2);
+        assert.equal(
+          new URL(server.requests[1]!.url, server.url).searchParams.get("page"),
+          "2",
+        );
+        assert.match(result.stderr, reason);
+        assert.equal(result.stdout, "");
+      } finally {
+        await server.close();
+      }
+    },
+  );
+}

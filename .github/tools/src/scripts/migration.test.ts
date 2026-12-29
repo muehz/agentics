@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import type { ParserOptions } from "prettier";
+import { parsers } from "prettier/plugins/typescript";
 import YAML from "yaml";
 import {
   ACTION_JOB,
@@ -344,6 +346,81 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-hook-repair.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "published-hooks-select",
+        step: "Probe trusted base repair eligibility",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-select",
+        step: "Select repair baseline",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-linux",
+        step: "Discover failed release evidence",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-linux",
+        step: "Verify hook repair and offline rehearsal",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-windows",
+        step: "Discover failed release evidence",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-windows",
+        step: "Verify repair compatibility matrix",
+      },
+      {
+        file: VALIDATE,
+        job: "validation-summary",
+        step: "Verify live repair approval",
+      },
+    ],
+  },
+  {
+    module: "scripts/ci-published-hooks.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "published-hooks-linux",
+        step: "Build trusted hook verifier",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-linux",
+        step: "Run published hook compatibility",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-linux",
+        step: "Run first-rollout hook compatibility",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-windows",
+        step: "Build trusted hook verifier",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-windows",
+        step: "Run published hook compatibility",
+      },
+      {
+        file: VALIDATE,
+        job: "published-hooks-windows",
+        step: "Run first-rollout hook compatibility",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-summary.ts",
     sites: [
       {
@@ -377,11 +454,29 @@ const COLD_ENTRIES: ColdEntry[] = [
 ];
 
 const SRC = ".github/tools/src";
-// Static `import … from`, `export … from`, bare `import "…"`, dynamic
-// `import("…")`, and `require("…")` or `createRequire(…)("…")` with a literal.
-// Type-only imports count too, so the rule needs no parser.
-const SPECIFIER =
-  /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|^\s*import\s*["']([^"']+)["']|\brequire\s*\(\s*["']([^"']+)["']\s*\)|\bcreateRequire\s*\([^()]*\)\s*\(\s*["']([^"']+)["']\s*\)/gm;
+
+// Only the test loads Prettier. Parsing declarations keeps type-only and
+// commented imports visible without counting prose that contains 'from "…"'.
+function* specifiers(text: string): Generator<string> {
+  const program = parsers.typescript.parse(text, {
+    parser: "typescript",
+  } as ParserOptions);
+  for (const statement of program.body) {
+    if (
+      statement.type === "ImportDeclaration" ||
+      statement.type === "ExportAllDeclaration" ||
+      statement.type === "ExportNamedDeclaration"
+    ) {
+      if (statement.source) yield statement.source.value;
+    }
+  }
+
+  // Literal calls may occur inside functions as well as at module scope.
+  const calls =
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)|\bcreateRequire\s*\([^()]*\)\s*\(\s*["']([^"']+)["']\s*\)/g;
+  for (const match of text.matchAll(calls))
+    yield match.slice(1).find((group) => group !== undefined)!;
+}
 
 interface Closure {
   files: string[];
@@ -398,8 +493,7 @@ function importClosure(entry: string, read: (file: string) => string): Closure {
     const file = pending.pop()!;
     if (files.includes(file)) continue;
     files.push(file);
-    for (const match of read(file).matchAll(SPECIFIER)) {
-      const specifier = match.slice(1).find((group) => group !== undefined)!;
+    for (const specifier of specifiers(read(file))) {
       if (specifier.startsWith("node:")) continue;
       if (specifier.startsWith("./") || specifier.startsWith("../")) {
         pending.push(
@@ -884,6 +978,11 @@ test("negative: a package import in a shared file is rejected naming each entry 
     ["dynamic import", 'const later = await import("yaml");\n'],
     ["require", 'const later = require("yaml");\n'],
     ["createRequire", 'createRequire(import.meta.url)("yaml");\n'],
+    ["export from", 'export { parse } from "yaml";\n'],
+    ["compact import", 'import{parse}from"yaml";\n'],
+    ["compact export", 'export{parse}from"yaml";\n'],
+    ["type namespace export", 'export type * as Types from "yaml";\n'],
+    ["commented import", 'import { parse } /* comment */ from "yaml";\n'],
   ] as const)
     assert.deepEqual(
       importClosure(
@@ -895,6 +994,18 @@ test("negative: a package import in a shared file is rejected naming each entry 
       ],
       `a ${form} call counts`,
     );
+  // Prose template literals containing `from "..."` are not ESM imports.
+  assert.deepEqual(
+    importClosure(
+      converter,
+      (file) =>
+        (file === converter
+          ? 'const msg = `refusing redirect from "${origin}" to "${target}"`;\n'
+          : "") + readSource(file),
+    ).violations,
+    [],
+    "template-string prose with from is ignored",
+  );
 });
 
 test("early CI helpers and the test launcher load without installed dependencies", (t) => {

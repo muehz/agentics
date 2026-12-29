@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { HOOK_BINARIES, parseChecksumLine } from "../../../release/assets.ts";
 import {
   type AuditResult,
   errorMessage,
@@ -132,7 +134,7 @@ function optionalType(value: unknown, type: "string" | "array"): void {
     throw new Error(`document: expected ${type}`);
 }
 
-function parse(source: string): { failures: Failure[]; areaErrors: string[] } {
+function parse(source: string) {
   const { value, versionLiteral } = document(source);
   const doc = object(value);
   const version = member(doc, "version");
@@ -191,7 +193,51 @@ function parse(source: string): { failures: Failure[]; areaErrors: string[] } {
       failures.push({ rule, path: file, message });
     }
   }
-  return { failures, areaErrors };
+  return { failures, areaErrors, mismatch: member(doc, "mismatch") };
+}
+
+// Only the trusted verifier reports a comparison. The checkout can corroborate
+// the expected digest, but cannot supply the observation or the output path.
+function recordMismatch(
+  repoRoot: string,
+  output: string,
+  value: unknown,
+): void {
+  if (!absolute(output)) throw new Error("mismatch path must be absolute");
+  const proof = object(value);
+  if (Object.keys(proof).length !== 3)
+    throw new Error("unexpected source mismatch fields");
+  const asset = member(proof, "asset");
+  const expected = member(proof, "expected");
+  const observed = member(proof, "observed");
+  if (typeof asset !== "string" || !HOOK_BINARIES.includes(asset))
+    throw new Error("unknown source runtime");
+  if (
+    typeof observed !== "string" ||
+    !/^[0-9a-f]{64}$/.test(observed) ||
+    observed === expected
+  )
+    throw new Error("expected distinct lowercase SHA-256 digests");
+
+  const file = path.join(repoRoot, "hooks/BUILD-SHA256SUMS");
+  if (!lstatSync(file).isFile())
+    throw new Error("expected a regular hooks/BUILD-SHA256SUMS");
+  const lines = readFileSync(file, "utf8").split("\n");
+  const end = lines.pop();
+  const entries = lines.map(parseChecksumLine);
+  if (
+    end !== "" ||
+    entries.length !== HOOK_BINARIES.length ||
+    HOOK_BINARIES.some((name, i) => entries[i]?.name !== `bin/${name}`)
+  )
+    throw new Error("invalid hooks/BUILD-SHA256SUMS roster");
+  if (entries[HOOK_BINARIES.indexOf(asset)]!.digest !== expected)
+    throw new Error("expected digest does not match hooks/BUILD-SHA256SUMS");
+  writeFileSync(
+    output,
+    JSON.stringify({ kind: "source-digest", asset, expected, observed }),
+    { flag: "wx", mode: 0o600 },
+  );
 }
 
 /** The name the audit errors give the verifier child process. */
@@ -266,7 +312,9 @@ export async function run(
       failures: [],
       error: "verifier and repository paths must be absolute",
     };
-  const result = await audit(verifier, repoRoot, options.fast, options.env);
+  // The verifier starts the audited module's own tests and binaries.
+  const { AGX_MISMATCH_PATH: output, ...env } = options.env;
+  const result = await audit(verifier, repoRoot, options.fast, env);
   if (result.startError !== undefined)
     return {
       failures: [],
@@ -280,8 +328,11 @@ export async function run(
       diagnosticError = `write hook audit diagnostics: ${errorMessage(error)}`;
     }
   }
+  let evidenceError: string | undefined;
   const combine = (error?: string) =>
-    [error, diagnosticError].filter((part) => part !== undefined).join("\n");
+    [error, diagnosticError, evidenceError]
+      .filter((part) => part !== undefined)
+      .join("\n");
   let parsed: ReturnType<typeof parse>;
   try {
     parsed = parse(result.stdout);
@@ -295,11 +346,20 @@ export async function run(
           : `${invalid}; ${result.runError}; ${result.stderr.trim()}`,
     };
   }
-  const { failures, areaErrors } = parsed;
+  const { failures, areaErrors, mismatch } = parsed;
+  if (output && mismatch !== undefined && failures.length > 0) {
+    try {
+      recordMismatch(repoRoot, output, mismatch);
+    } catch (error) {
+      evidenceError = `record source mismatch: ${errorMessage(error)}`;
+    }
+  }
   if (result.runError !== undefined)
     return {
       failures,
-      error: `${result.runError}; ${areaErrors.join("; ")}; ${result.stderr.trim()}`,
+      error: combine(
+        `${result.runError}; ${areaErrors.join("; ")}; ${result.stderr.trim()}`,
+      ),
     };
   if (areaErrors.length > 0)
     return {
@@ -308,7 +368,6 @@ export async function run(
         `hook audit returned errors with exit 0: ${areaErrors.join("; ")}`,
       ),
     };
-  return diagnosticError === undefined
-    ? { failures }
-    : { failures, error: diagnosticError };
+  const error = combine();
+  return error ? { failures, error } : { failures };
 }
