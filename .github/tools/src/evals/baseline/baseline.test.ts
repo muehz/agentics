@@ -573,6 +573,78 @@ test(
   },
 );
 
+test(
+  "compare preserves the current run when a legacy baseline cannot support a rubric comparison",
+  { timeout },
+  async () => {
+    const base = storedBaseline();
+    const fake = fakeCycle({
+      raw: (skill, scenario) =>
+        skill === "intent"
+          ? JSON.stringify({
+              grading,
+              scenario,
+              scores: Object.fromEntries(Criteria.map((name) => [name, 3])),
+              rubric_check: {
+                version: 1,
+                chunk_count: 1,
+                chunks: [
+                  {
+                    unit: "chunk-01",
+                    reads: "observed",
+                    supported: Criteria,
+                    gaps: [],
+                  },
+                ],
+              },
+            })
+          : undefined,
+    });
+    const got = await compareIn(base, fake);
+    assert.equal(got.error?.kind, "compare-run");
+    assert.equal(
+      got.error?.message,
+      "incompatible rubric evidence contracts for intent/happy",
+    );
+    assert.equal(got.error?.preserveRoot, got.result.root);
+    assert.equal(got.cardKept, true);
+    assert.equal(got.result.failed, true);
+    assert.deepEqual(got.result.findings, []);
+    const absolute = await compareIn(base, fake, ["intent"]);
+    assert.equal(absolute.error, null);
+    assert.equal(absolute.result.failed, false);
+  },
+);
+
+test(
+  "preflight refuses a stored rubric gap before starting cycles unless the old scores are unused",
+  { timeout },
+  async () => {
+    const base = storedBaseline();
+    const path = card(base, "intent", "happy");
+    const stored = JSON.parse(readFileSync(path, "utf8"));
+    stored.rubric_check = {
+      version: 1,
+      unit: "scenario",
+      reads: "unobserved",
+      records: {},
+      gaps: Criteria.map((criterion) => ({
+        criterion,
+        code: "missing_criterion",
+      })),
+    };
+    writeFileSync(path, JSON.stringify(stored));
+    const { error } = await refused(base);
+    assert.equal(
+      error.message,
+      "baseline preflight: incomplete rubric evidence for intent/happy",
+    );
+    const absolute = await compareIn(base, fakeCycle(), ["intent"]);
+    assert.equal(absolute.error, null);
+    assert.equal(absolute.result.failed, false);
+  },
+);
+
 // oracle: TestBaselineReportsCriterionRegression
 test(
   "compare reports a score that falls below the bar",

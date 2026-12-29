@@ -135,6 +135,29 @@ for (const [before, after, reason] of [
   });
 }
 
+test("baseline comparison rejects a malformed or repeated rubric check without exposing its contents", (t) => {
+  const { base, now } = trees(t);
+  const valid = rubricCard("checked", 5);
+  writeAll(base, "intent", valid);
+  writeAll(now, "intent", valid);
+  for (const root of [base, now]) {
+    for (const invalid of [
+      valid.replace('"version":1', '"version":2'),
+      valid.replace(
+        '"version":1',
+        '"private reason":1,"private reason":2,"version":1',
+      ),
+      valid.replace('"rubric_check":', '"RUBRIC_CHECK":null,"rubric_check":'),
+    ]) {
+      writeCard(root, "intent", "happy", invalid);
+      assert.throws(() => compareSkill(none, "intent", base, now), {
+        message: "invalid rubric evidence for intent/happy",
+      });
+    }
+    writeCard(root, "intent", "happy", valid);
+  }
+});
+
 test("negative: score text is printed verbatim", (t) => {
   const { base, now } = trees(t);
   writeAll(base, "intent", scoresJson({ accuracy: "4" }));

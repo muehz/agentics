@@ -911,8 +911,9 @@ function decodeRubricUnit(
   return { unit, reads, gaps: decoded } as const;
 }
 
-function decodeRubricCheck(input: SpannedNode): RubricCheck {
-  const value = rubricObject(parseStrict(input.bytes), [
+/** Decode the engine-owned assessment independently of the surrounding card format. */
+export function decodeRubricCheck(bytes: Uint8Array): RubricCheck {
+  const value = rubricObject(parseStrict(bytes), [
     "version",
     "unit",
     "reads",
@@ -1092,7 +1093,7 @@ export function parseStoredScorecardForAsset(
   return {
     ...card,
     ...(observedUsage !== undefined && { observedUsage }),
-    ...(check !== undefined && { rubricCheck: decodeRubricCheck(check) }),
+    ...(check !== undefined && { rubricCheck: decodeRubricCheck(check.bytes) }),
     ...(graderModel !== "" && { graderModel }),
     ...(validatedGrading !== undefined && { grading: validatedGrading }),
   };

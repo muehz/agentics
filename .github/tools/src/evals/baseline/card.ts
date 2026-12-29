@@ -12,7 +12,8 @@ import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
 import { openPacketFile } from "../packet/root.ts";
 import type { PacketTarget } from "../packet/target.ts";
 import type { GradingMethod } from "../results/comparison.ts";
-import { validateScorecardGrading } from "../results/scorecard.ts";
+import { decodeRubricCheck } from "../results/scorecard-parse.ts";
+import { rubricUnits, validateScorecardGrading } from "../results/scorecard.ts";
 import { readOpenedFileBounded } from "../storage/read.ts";
 import type { Root } from "../storage/root.ts";
 
@@ -25,17 +26,26 @@ export interface BaselineScore {
   value: number;
 }
 
-/** The method, optional grader model, effort levels, and scores from one read of a card. */
+/** Grading provenance, evidence eligibility and scores from one read of a card. */
 export interface BaselineCard {
   readonly method: GradingMethod;
   readonly graderProvider?: string;
   readonly graderModel?: string;
   readonly subjectEffort?: string;
   readonly graderEffort?: string;
+  readonly rubricVersion?: 1;
+  readonly rubricGap?: true;
   readonly scores: Map<string, BaselineScore>;
 }
 
 const historicalLimit = 1 << 20;
+
+/** A malformed assessment cannot be treated as a missing historical card. */
+export class InvalidRubricEvidence extends Error {
+  constructor() {
+    super("invalid rubric evidence");
+  }
+}
 
 // The type labels used in card diagnostics. A top-level value other than an
 // object or null produces a diagnostic that names the whole type.
@@ -51,8 +61,9 @@ const cardFields = [
   "scenario",
   "scores",
   "grading",
+  "rubric_check",
 ] as const;
-const scoresFields = ["scores", "grading"] as const;
+const scoresFields = ["scores", "grading", "rubric_check"] as const;
 
 // The JSON number grammar json.Number accepts for a quoted score.
 const numberGrammar = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
@@ -139,6 +150,8 @@ function decodeCard(
       fields.find((name) => simpleFoldKey(name) === simpleFoldKey(key));
     if (field === undefined) continue;
     if (field !== "scores") {
+      if (field === "rubric_check" && card.fields.has(field))
+        throw new InvalidRubricEvidence();
       if (field === "grading" && card.fields.has(field))
         card.duplicateGrading ??= key;
       card.fields.set(field, child);
@@ -179,13 +192,7 @@ function nonEmpty(scores: Map<string, string> | null): Map<string, string> {
   return scores;
 }
 
-function gradingInfo(card: Decoded): {
-  method: GradingMethod;
-  graderProvider?: string;
-  graderModel?: string;
-  subjectEffort?: string;
-  graderEffort?: string;
-} {
+function gradingInfo(card: Decoded): Omit<BaselineCard, "scores"> {
   if (card.duplicateGrading !== undefined)
     throw new Error(
       `invalid JSON: duplicate JSON property ${quoteDiagnostic(card.duplicateGrading)}`,
@@ -198,8 +205,23 @@ function gradingInfo(card: Decoded): {
   const parsed = validateScorecardGrading(
     parseStrict(encodeByteString(grading.raw)),
   );
+  const rubric = card.fields.get("rubric_check");
+  let check;
+  if (rubric) {
+    try {
+      check = decodeRubricCheck(encodeByteString(rubric.raw));
+    } catch {
+      // A strict decoder error may include private fields from the card.
+      throw new InvalidRubricEvidence();
+    }
+  }
   return {
     method: parsed.method,
+    ...(check && { rubricVersion: check.version }),
+    ...(check &&
+      rubricUnits(check).some((unit) => unit.gaps.length) && {
+        rubricGap: true,
+      }),
     graderProvider: parsed.grader.provider,
     graderModel: parsed.grader.requested_model,
     ...(parsed.subject.effort !== undefined && {
@@ -278,13 +300,7 @@ export function validateCardGrading(
   config: { readonly model: string },
   target: Pick<PacketTarget, "asset">,
   scenario: string,
-): {
-  method: GradingMethod;
-  graderProvider?: string;
-  graderModel?: string;
-  subjectEffort?: string;
-  graderEffort?: string;
-} {
+): Omit<BaselineCard, "scores"> {
   const card = decodeCard(parseDocument(data), cardFields, cardStruct);
   for (const [name, text] of nonEmpty(card.scores)) {
     const value = scoreValue(name, text);
