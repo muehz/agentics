@@ -636,7 +636,7 @@ func TestDispatcherRequiresReleaseChecksumsBeforeDownload(t *testing.T) {
 		{"duplicate runtime", host + peer + host},
 		{"malformed", host + peer + "bad line\n"},
 		{"different platform mismatch", host + strings.Repeat("0", 64) + "  " + other + "\n"},
-		{"oversized", host + peer + strings.Repeat(" ", 16384)},
+		{"oversized", host + peer + strings.Repeat("a", 64) + "  " + strings.Repeat("b", 16384) + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var checks, binaries atomic.Int64
@@ -646,6 +646,7 @@ func TestDispatcherRequiresReleaseChecksumsBeforeDownload(t *testing.T) {
 					if tc.sums == "" {
 						http.NotFound(w, r)
 					} else {
+						w.Header().Set("Content-Length", strconv.Itoa(len(tc.sums)))
 						fmt.Fprint(w, tc.sums)
 					}
 					return
