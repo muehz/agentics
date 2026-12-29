@@ -69,3 +69,10 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-29T22:27:25Z	-	gate	escape	task-5	failed	Red-commit history: 7b7b5bbc added malformed baseline checks after 5f6c0d93. Assertions intact.	found-by=gate severity=important review=quality word=Important	gate verify branch
 2026-12-29T22:27:25Z	-	gate	branch	fix/grader-evidence	pending	Tests passed at e2f238dc. Clean audit. Two review findings and six red-commit history findings await decisions. Limited defensive review only.	none	gate resolve branch findings
 2026-12-29T22:27:25Z	-	gate	pause	fix/grader-evidence	pending	Keep locally pending decisions on private gap identity, empty inventory tests and six subsequent test changes. No publication or merge.	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:923b8943b8af6a2b3190323f32395cbf076fe450	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:4a6150a536c6a4e1860c8abc24eace99e1758679	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:935fa7ed61725f3b6ca1fa0b401ef9508737c4c6	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:4cb5d81a2474fae29c76f64d009ec8069cb3ca2b	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:a136dde17a9a58d514799174c005ad327b8336b8	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:08Z	-	gate	waive	finding red-commit commit:7b7b5bbc6a68b59bc1d9fb1fae79d5d6edfa949e	ok	none given	none	gate resume after finding decisions
+2026-12-29T22:56:35Z	-	execute	enter	run	ok	User approved two gate corrections and another branch gate. Scope limited to empty-inventory proof and private gap identities.	mode=auto branch=fix/grader-evidence	execute review task-2 and task-4 corrections
