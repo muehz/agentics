@@ -194,7 +194,11 @@ func pristineTinyRepo(t *testing.T) string {
 			tinyRepoErr = err
 			return
 		}
-		tinyRepoErr = stampTinyBinariesRaw(dir, "agentics-src-"+digest)
+		if tinyRepoErr = stampTinyBinariesRaw(dir, "agentics-src-"+digest); tinyRepoErr != nil {
+			return
+		}
+		// Seed a release once. Later rebuilds only update the build record.
+		tinyRepoErr = copyFile(filepath.Join(dir, buildManifestRel), filepath.Join(dir, shippedManifestRel), 0o644)
 	})
 	if tinyRepoErr != nil {
 		t.Fatalf("tiny repo template: %v", tinyRepoErr)
@@ -248,8 +252,7 @@ func stampTinyBinariesRaw(root, stamp string) error {
 	return writeTinyManifest(root)
 }
 
-// writeTinyManifest records the tiny binaries in hooks/SHA256SUMS the way
-// hooks/go/Makefile does, so a pristine clone passes the manifest verdict.
+// writeTinyManifest records the six local runtime hashes in contract order.
 func writeTinyManifest(root string) error {
 	var lines []string
 	for _, name := range hookbuild.ContractBinaries {
@@ -260,7 +263,16 @@ func writeTinyManifest(root string) error {
 		sum := sha256.Sum256(data)
 		lines = append(lines, hex.EncodeToString(sum[:])+"  bin/"+name)
 	}
-	return os.WriteFile(filepath.Join(root, "hooks", "SHA256SUMS"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	data := []byte(strings.Join(lines, "\n") + "\n")
+	return os.WriteFile(filepath.Join(root, buildManifestRel), data, 0o644)
+}
+
+// tinyBuildManifest loads the source checksums for a direct build contract check.
+func tinyBuildManifest(t *testing.T, root string) hookprovenance.Manifest {
+	t.Helper()
+	failures, manifest := manifestFindings(root, buildManifestRel)
+	assertGreen(t, failures, nil)
+	return manifest
 }
 
 // cloneTinyRepo copies the pristine template into a fresh temp dir the test

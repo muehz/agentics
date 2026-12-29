@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -7,6 +14,8 @@ import type { RunOptions } from "../../check.ts";
 import { main } from "../../run.ts";
 import { closeError, run } from "./index.ts";
 import { removeTree } from "../../testing/host.ts";
+import { HOOK_BINARIES } from "../../../release/assets.ts";
+import { runtimeSums } from "../../../release/testing/support.ts";
 
 const clean =
   '{"version":1,"areas":[{"name":"ascii","failures":[],"error":null},{"name":"schema","failures":[],"error":null},{"name":"module","failures":[],"error":null},{"name":"freshness","failures":[],"error":null}]}';
@@ -41,6 +50,120 @@ function fixture(t: TestContext, output = clean, exit = "", notice = "") {
   };
   return { root, options, diagnostics: () => diagnostics };
 }
+
+const buildRecord = runtimeSums("a");
+const mismatch = {
+  asset: HOOK_BINARIES[0]!,
+  expected: buildRecord.slice(0, 64),
+  observed: "b".repeat(64),
+};
+const rebuild = {
+  rule: "module-rebuild-manifest",
+  path: "hooks/BUILD-SHA256SUMS",
+  message: "comparison diagnostic",
+};
+
+function sourceAudit(
+  t: TestContext,
+  proof: unknown,
+  failures = [rebuild],
+  area = 2,
+) {
+  const doc = JSON.parse(clean);
+  doc.areas[area].failures = failures;
+  doc.mismatch = proof;
+  const f = fixture(t, JSON.stringify(doc));
+  const repo = path.join(f.root, "candidate");
+  mkdirSync(path.join(repo, "hooks"), { recursive: true });
+  const record = path.join(repo, rebuild.path);
+  writeFileSync(record, buildRecord);
+  const output = path.join(f.root, "mismatch.json");
+  f.options.env.AGX_MISMATCH_PATH = output;
+  return { ...f, repo, record, output };
+}
+
+test("source proof needs the trusted comparison, never a rule, diagnostic or candidate file", async (t) => {
+  const failures = [
+    { ...rebuild, message: "hashing the fresh build: permission denied" },
+    { ...rebuild, message: JSON.stringify(mismatch) },
+    { ...finding, rule: "module-build-contract" },
+    { ...finding, rule: "module-rebuild-toolchain" },
+    finding,
+  ];
+  const f = sourceAudit(t, undefined, failures);
+  writeFileSync(path.join(f.repo, "mismatch.json"), JSON.stringify(mismatch));
+  assert.deepEqual(await run(f.repo, f.options), { failures });
+  assert.equal(existsSync(f.output), false);
+  const empty = sourceAudit(t, mismatch, []);
+  assert.deepEqual(await run(empty.repo, empty.options), { failures: [] });
+  assert.equal(existsSync(empty.output), false);
+});
+
+test("source proof survives deduplication and a failing verifier exit", async (t) => {
+  const failures = HOOK_BINARIES.map((asset) => ({
+    ...finding,
+    rule: "freshness-stale-digest",
+    path: `hooks/bin/${asset}`,
+  }));
+  const f = sourceAudit(t, mismatch, failures, 3);
+  f.options.env.HOOK_TEST_EXIT = "1";
+  const result = await run(f.repo, f.options);
+  assert.deepEqual(result.failures, failures);
+  assert.match(
+    result.error!,
+    /hook audit exited with code 1.*fixture diagnostic/,
+  );
+  assert.deepEqual(JSON.parse(readFileSync(f.output, "utf8")), {
+    kind: "source-digest",
+    ...mismatch,
+  });
+});
+
+test("source proof is bound to a distinct canonical digest pair and audited runtime", async (t) => {
+  for (const [name, patch, error] of [
+    ["unknown runtime", { asset: "bin/" + mismatch.asset }, /runtime/],
+    ["different runtime", { asset: HOOK_BINARIES[1] }, /does not match/],
+    ["equal", { observed: mismatch.expected }, /distinct/],
+    ["uppercase", { observed: "A".repeat(64) }, /digest/],
+    ["short", { observed: "1" }, /digest/],
+    ["extra key", { kind: "runtime-digest" }, /fields/],
+  ] as const) {
+    await t.test(name, async (t) => {
+      const f = sourceAudit(t, { ...mismatch, ...patch });
+      const result = await run(f.repo, f.options);
+      assert.deepEqual(result.failures, [rebuild]);
+      assert.match(result.error!, error);
+      assert.equal(existsSync(f.output), false);
+    });
+  }
+  const f = sourceAudit(t, mismatch);
+  writeFileSync(f.record, buildRecord + buildRecord);
+  assert.match((await run(f.repo, f.options)).error!, /roster/);
+  assert.equal(existsSync(f.output), false);
+  unlinkSync(f.record);
+  mkdirSync(f.record);
+  assert.match((await run(f.repo, f.options)).error!, /regular/);
+  assert.equal(existsSync(f.output), false);
+});
+
+test("source proof needs an opted-in fresh absolute path", async (t) => {
+  const f = sourceAudit(t, mismatch);
+  delete f.options.env.AGX_MISMATCH_PATH;
+  assert.deepEqual(await run(f.repo, f.options), { failures: [rebuild] });
+  assert.equal(existsSync(f.output), false);
+  f.options.env.AGX_MISMATCH_PATH = path.relative(process.cwd(), f.output);
+  assert.match((await run(f.repo, f.options)).error!, /absolute/);
+  assert.equal(existsSync(f.output), false);
+});
+
+test("source proof preserves an existing output file", async (t) => {
+  const f = sourceAudit(t, mismatch);
+  writeFileSync(f.output, "existing", { flag: "wx" });
+  const result = await run(f.repo, f.options);
+  assert.deepEqual(result.failures, [rebuild]);
+  assert.match(result.error!, /EEXIST/);
+  assert.equal(readFileSync(f.output, "utf8"), "existing");
+});
 
 test("the verifier runs as audit --repo <root> and a clean document has no failures", async (t) => {
   const f = fixture(t);

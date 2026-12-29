@@ -216,6 +216,15 @@ export const SUMMARY_JOBS = {
   format: ["Check / Format", "required"],
   shellcheck: ["Check / Shellcheck", "required"],
   "gh-aw-lock-drift": ["Check / gh-aw lock drift", "required"],
+  "published-hooks-select": ["Check / Published hook baseline", "pr-only"],
+  "published-hooks-linux": [
+    "Check / Published hooks (Linux x64)",
+    "published-hooks",
+  ],
+  "published-hooks-windows": [
+    "Check / Published hooks (Windows x64)",
+    "published-hooks",
+  ],
   manual: ["Manual", "post-merge"],
 } as const;
 export type JobId = keyof typeof SUMMARY_JOBS;
@@ -224,15 +233,27 @@ export interface Job {
   result: string;
   outputs?: unknown;
 }
+/** Manual dispatch inputs used to decide which published-hook checks must run. */
+export interface DispatchContext {
+  ref?: string;
+  expectedTag?: string;
+}
 
 export function expectedJobResult(
   id: JobId,
   event: string,
   selection: Selection | null,
+  context: DispatchContext = {},
 ): "success" | "skipped" {
   switch (SUMMARY_JOBS[id][1]) {
     case "pr-only":
       return event === "pull_request" ? "success" : "skipped";
+    case "published-hooks":
+      return event === "pull_request" ||
+        event === "push" ||
+        (event === "workflow_dispatch" && Boolean(context.expectedTag))
+        ? "success"
+        : "skipped";
     case "post-merge":
       return event === "schedule" || event === "workflow_dispatch"
         ? "success"
@@ -386,7 +407,11 @@ function matchesSchedule(rawOutputs: unknown, selection: Selection): boolean {
 
 // The scope diagnostic comes first, then job violations in the summary CLI's
 // established order. An invalid selector requires both suites and analyses.
-export function assessJobs(needs: Record<JobId, Job>, event: string) {
+export function assessJobs(
+  needs: Record<JobId, Job>,
+  event: string,
+  context: DispatchContext = {},
+) {
   const errors = [];
   if (needs.scope.result !== "success") errors.push("selector-failed");
   let selection: Selection | null = null;
@@ -403,13 +428,14 @@ export function assessJobs(needs: Record<JobId, Job>, event: string) {
     "required",
     "native",
     "analysis",
+    "published-hooks",
     "post-merge",
     "pr-only",
   ]) {
     for (const id of JOB_ORDER) {
       if (
         SUMMARY_JOBS[id][1] === group &&
-        needs[id].result !== expectedJobResult(id, event, selection)
+        needs[id].result !== expectedJobResult(id, event, selection, context)
       )
         errors.push(`${group}-job:${id}`);
     }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -559,36 +560,41 @@ func TestGhStripDoubleQuotesLinearTime(t *testing.T) {
 			},
 		},
 	}
+	check := func(name string, prepare func(int) func()) {
+		t.Helper()
+		short, long := prepare(1000), prepare(16000)
+		// Pair adjacent batches so both sizes see similar runner load. The
+		// median keeps a scheduling pause in either half from deciding the test.
+		var ratios [5]float64
+		for i := range ratios {
+			small := batchTime(short)
+			large := batchTime(long)
+			ratios[i] = float64(large) / float64(small)
+		}
+		slices.Sort(ratios[:])
+		t.Logf("%s: n=16000 / n=1000 ratios %.1f", name, ratios)
+		if median := ratios[len(ratios)/2]; median > 64 {
+			t.Errorf("%s: median ratio %.1fx, want <= 64x", name, median)
+		}
+	}
 	for _, tc := range cases {
-		cost := func(n int) time.Duration {
+		check(tc.name, func(n int) func() {
 			in, want := tc.make(n)
-			return fastest(func() {
+			return func() {
 				if got := ghStripDoubleQuotes(in); got != want {
 					t.Fatalf("%s (n=%d): unexpected result len=%d want=%d", tc.name, n, len(got), len(want))
 				}
-			})
-		}
-		short, long := cost(1000), cost(16000)
-		ratio := float64(long) / float64(short)
-		t.Logf("%s: n=1000=%v n=16000=%v ratio=%.1fx", tc.name, short, long, ratio)
-		if long > 64*short {
-			t.Errorf("%s: n=1000 took %v and n=16000 took %v (ratio %.1fx, want <= 64x)", tc.name, short, long, ratio)
-		}
-	}
-	effCost := func(n int) time.Duration {
-		seg := "gh pr create --body '" + strings.Repeat(`\"`, n) + "' --draft"
-		return fastest(func() {
-			if got := ghEffectiveSegment(seg); got != "gh pr create --body  --draft" {
-				t.Fatalf("ghEffectiveSegment (n=%d) = %q, want %q", n, got, "gh pr create --body  --draft")
 			}
 		})
 	}
-	short, long := effCost(1000), effCost(16000)
-	ratio := float64(long) / float64(short)
-	t.Logf("ghEffectiveSegment repeated \\\": n=1000=%v n=16000=%v ratio=%.1fx", short, long, ratio)
-	if long > 64*short {
-		t.Errorf("ghEffectiveSegment repeated \\\": n=1000 took %v and n=16000 took %v (ratio %.1fx, want <= 64x)", short, long, ratio)
-	}
+	check("ghEffectiveSegment repeated escaped double quotes", func(n int) func() {
+		seg := "gh pr create --body '" + strings.Repeat(`\"`, n) + "' --draft"
+		return func() {
+			if got := ghEffectiveSegment(seg); got != "gh pr create --body  --draft" {
+				t.Fatalf("ghEffectiveSegment (n=%d) = %q, want %q", n, got, "gh pr create --body  --draft")
+			}
+		}
+	})
 }
 
 func TestStripHeredocsCacheAndNonHeredocGate(t *testing.T) {

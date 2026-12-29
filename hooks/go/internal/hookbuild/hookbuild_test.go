@@ -2,6 +2,7 @@ package hookbuild_test
 
 import (
 	"debug/buildinfo"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,10 +40,37 @@ func TestContractBinariesNamesTheSixAgxTargets(t *testing.T) {
 	}
 }
 
-// TestBuildHostMatchesManifest proves a fresh build of the host's own
-// contract binary reproduces the bytes hooks/SHA256SUMS commits, which is
-// the whole point of hookbuild: a binary that does not come from git must
-// be indistinguishable from one that does.
+func TestVerifyRuntimeMismatch(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := hookbuild.FileSHA256(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result hookbuild.Result
+	var lines []string
+	for _, name := range hookbuild.ContractBinaries {
+		result.Targets = append(result.Targets, hookbuild.Target{Name: name, Path: exe})
+		lines = append(lines, strings.Repeat("a", 64)+"  bin/"+name+"\n")
+	}
+	manifest := hookprovenance.ParseManifest([]byte(strings.Join(lines, "")))
+	err = result.Verify(runtime.Version(), manifest)
+	mismatch, ok := errors.AsType[*hookbuild.RuntimeMismatch](err)
+	if !ok || mismatch.Asset != hookbuild.ContractBinaries[0] || mismatch.Expected != strings.Repeat("a", 64) || mismatch.Observed != observed {
+		t.Fatalf("want first contract mismatch with both digests, got %#v", err)
+	}
+	// A later compilation failure wins even if its diagnostic looks like a mismatch.
+	failure := errors.New(err.Error())
+	result.Targets[5].Err = failure
+	if got := result.Verify(runtime.Version(), manifest); got != failure {
+		t.Fatalf("want original compiler error, got %#v", got)
+	}
+}
+
+// TestBuildHostMatchesManifest checks the host rebuild against the source
+// record in hooks/BUILD-SHA256SUMS. The shipped release can differ.
 func TestBuildHostMatchesManifest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping a real go build in -short mode")
@@ -57,7 +85,7 @@ func TestBuildHostMatchesManifest(t *testing.T) {
 
 	res := rebuild(t, hookbuild.Request{SourceDir: hooksDir, GoBin: "go", OutDir: outDir, Names: []string{name}})
 
-	manifest, err := hookprovenance.LoadManifest(filepath.Join(root, "hooks", "SHA256SUMS"))
+	manifest, err := hookprovenance.LoadManifest(filepath.Join(root, "hooks", "BUILD-SHA256SUMS"))
 	if err != nil {
 		t.Fatalf("LoadManifest: %v", err)
 	}
@@ -67,7 +95,59 @@ func TestBuildHostMatchesManifest(t *testing.T) {
 	}
 
 	if err := res.Verify(pin, manifest); err != nil {
-		t.Errorf("a fresh build must reproduce the committed manifest: %v", err)
+		t.Errorf("a fresh build must reproduce hooks/BUILD-SHA256SUMS: %s", strings.ReplaceAll(err.Error(), "hooks/SHA256SUMS", "hooks/BUILD-SHA256SUMS"))
+	}
+}
+
+// Run the real host comparison in a private checkout. Only the host entry
+// differs, so selecting the wrong record reverses both verdicts.
+func TestHostComparisonUsesBuildRecord(t *testing.T) {
+	name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
+	if testing.Short() || name == "" {
+		t.Skip("requires a real host build")
+	}
+	src := filepath.Join(hosttest.Checkout(t), "hooks")
+	root := t.TempDir()
+	if err := os.CopyFS(filepath.Join(root, "hooks", "go"), os.DirFS(filepath.Join(src, "go"))); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(src, "BUILD-SHA256SUMS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := string(data)
+	entry := "  bin/" + name + "\n"
+	end := strings.Index(fresh, entry)
+	if end < 64 {
+		t.Fatalf("missing host entry for %s", name)
+	}
+	wrong := strings.Repeat("0", 64)
+	stale := fresh[:end-64] + wrong + fresh[end:]
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, build, shipped string }{
+		{"fresh build", fresh, stale},
+		{"stale build", stale, fresh},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for file, body := range map[string]string{"BUILD-SHA256SUMS": tc.build, "SHA256SUMS": tc.shipped} {
+				if err := os.WriteFile(filepath.Join(root, "hooks", file), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command(exe, "-test.run=^TestBuildHostMatchesManifest$")
+			cmd.Env = append(os.Environ(), "AGX_REPO_ROOT="+root)
+			out, err := cmd.CombinedOutput()
+			if tc.build == fresh {
+				if err != nil {
+					t.Fatalf("fresh build rejected: %v\n%s", err, out)
+				}
+			} else if err == nil || !strings.Contains(string(out), name+" built as sha256 "+fresh[end-64:end]) || !strings.Contains(string(out), wrong) {
+				t.Fatalf("want host build digest mismatch, got %v\n%s", err, out)
+			}
+		})
 	}
 }
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -10,6 +11,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { fixtureGitEnv } from "../conformance/testing/git-checkout.ts";
+import { loadReleaseAction } from "./testing/action.ts";
+import { installReleaseRun } from "./testing/action-run.ts";
 import {
   checksumAssetNames,
   expectedAssetNames,
@@ -20,6 +24,9 @@ import {
 import {
   commitFiles,
   initRepo,
+  manifestFiles,
+  readOutputs,
+  runtimeSums,
   posix,
   scratchDir,
   sh,
@@ -137,11 +144,6 @@ for (const [file, prepare, stage] of [
         "stage must upload the hashed identity file and fail on upload errors",
       ],
       [
-        "if-no-files-found: error",
-        "if-no-files-found: warn",
-        "stage must upload the hashed identity file and fail on upload errors",
-      ],
-      [
         'test -n "$ARTIFACT_ID"',
         "true",
         "stage must require the identity upload's artifact ID",
@@ -152,6 +154,22 @@ for (const [file, prepare, stage] of [
         [want],
       );
     }
+    const upload = stage.slice(stage.indexOf("id: upload_state"));
+    assert.deepEqual(
+      stageIdentityViolations(
+        prepare,
+        replaceOnce(
+          stage,
+          upload,
+          replaceOnce(
+            upload,
+            "if-no-files-found: error",
+            "if-no-files-found: warn",
+          ),
+        ),
+      ),
+      ["stage must upload the hashed identity file and fail on upload errors"],
+    );
     assert.deepEqual(
       stageIdentityViolations(
         replaceOnce(
@@ -232,6 +250,153 @@ describe("the release workflow contract", () => {
     assert.deepEqual(compiledReleaseLockViolations(lock), []);
   });
 });
+
+// The prepare job checks the commit again, but that cannot undo a tag push.
+// Mutate only the earlier verifier in the release job of each representation.
+for (const [file, source, check, indent] of [
+  ["release.md", md, releaseWorkflowContractViolations, "            "],
+  ["release.lock.yml", lock, compiledReleaseLockViolations, "      "],
+] as const) {
+  describe(`${file} pre-tag verification`, () => {
+    const marker = (name: string) => indent + "- name: " + name + "\n";
+    const step = (name: string) => {
+      const start = source.indexOf(marker(name));
+      const end = source.indexOf(
+        indent + "- name: ",
+        start + marker(name).length,
+      );
+      assert.ok(start >= 0 && end > start, name);
+      return source.slice(start, end);
+    };
+    const verifier = step("Verify the interrupted release before tagging");
+    const selection = step("Select the reviewed resume verifier");
+    const move = (block: string, before: string) =>
+      replaceOnce(
+        replaceOnce(source, block, ""),
+        marker(before),
+        block + marker(before),
+      );
+    const edit = (from: string, to: string) =>
+      replaceOnce(source, verifier, replaceOnce(verifier, from, to));
+    const condition = "if: env.MODE == 'resume'";
+    const inputIndent = verifier.match(/^ +(?=command: check-commit)/m)![0];
+    const order =
+      "release must check the commit after parent selection and App identity and before the result";
+    const cases = [
+      [
+        "duplicated check",
+        replaceOnce(source, verifier, verifier + verifier),
+        "release must run exactly one check-commit",
+      ],
+      [
+        "missing check",
+        replaceOnce(source, verifier, ""),
+        "release must run exactly one check-commit",
+      ],
+      [
+        "wrong command",
+        edit("command: check-commit", "command: version"),
+        "release must run exactly one check-commit",
+      ],
+      [
+        "wrong action",
+        edit(
+          "uses: ./.github/actions/release",
+          "uses: ./.github/actions/conformance",
+        ),
+        "pre-tag check must use the reviewed release action",
+      ],
+      [
+        "overridden checkout",
+        edit("with:", "with:\n" + inputIndent + "checkout: release-target"),
+        "pre-tag check must use the reviewed release action",
+      ],
+      [
+        "skipped parent selection",
+        replaceOnce(
+          source,
+          selection,
+          replaceOnce(selection, condition, "if: false"),
+        ),
+        order,
+      ],
+      [
+        "skipped check",
+        edit(condition, "if: false"),
+        "pre-tag check must run exactly on resume",
+      ],
+      [
+        "unconditional check",
+        edit(condition, ""),
+        "pre-tag check must run exactly on resume",
+      ],
+      [
+        "nonfatal failure",
+        edit(
+          condition,
+          condition + "\n" + indent + "  continue-on-error: true",
+        ),
+        "pre-tag check failure must be fatal",
+      ],
+      [
+        "omitted parent",
+        edit("parent: ${{ steps.confirm.outputs.resume_parent }}", ""),
+        "pre-tag check must bind parent",
+      ],
+      [
+        "substituted SHA",
+        edit("steps.confirm.outputs.resume_sha", "github.sha"),
+        "pre-tag check must bind sha",
+      ],
+      [
+        "substituted parent",
+        edit(
+          "steps.confirm.outputs.resume_parent",
+          "steps.confirm.outputs.resume_sha",
+        ),
+        "pre-tag check must bind parent",
+      ],
+      [
+        "substituted tag",
+        edit("steps.confirm.outputs.resume_tag", "needs.level.outputs.tag"),
+        "pre-tag check must bind tag",
+      ],
+      [
+        "substituted author",
+        edit("steps.identity.outputs.name", "github.actor"),
+        "pre-tag check must bind author",
+      ],
+      [
+        "check before parent selection",
+        move(selection, "Run semantic-release"),
+        order,
+      ],
+      [
+        "check before identity",
+        move(verifier, "Resolve the App identity"),
+        order,
+      ],
+      [
+        "check after result",
+        move(verifier, "Upload the baseline notes"),
+        order,
+      ],
+    ] as const;
+    for (const [name, mutated, want] of cases) {
+      test(name, () => {
+        assert.ok(
+          !check(source).includes(want),
+          "baseline already fails " + want,
+        );
+        const violations = check(mutated);
+        assert.ok(
+          violations.includes(want),
+          `expected ${want}, got ${JSON.stringify(violations)}`,
+        );
+      });
+    }
+  });
+}
 
 // Each case pins one compiled check: removing the check lets its mutation through and fails the case.
 test("a compiled lock change that breaks the contract is reported", () => {
@@ -619,12 +784,23 @@ test(
     const candidate = join(root, "release-assets");
     writeSyntheticBundle(rebuilt, STAGE_TAG);
     cpSync(rebuilt, candidate, { recursive: true });
+    const toolDir = ".github/tools/src/release";
+    for (const file of [
+      "failure-record.ts",
+      "github.ts",
+      "assets.ts",
+      "files.ts",
+    ]) {
+      const path = join(toolDir, file);
+      cpSync(join(repoRoot, path), join(root, path));
+    }
+    const raw = join(root, "mismatch.json");
     const compare = () =>
       runReleaseStep(
         "stage",
         "Compare release candidate with the independent bundle",
         root,
-        {},
+        { TAG: STAGE_TAG, MISMATCH_PATH: raw },
       );
     assert.equal(compare().status, 0);
     const archive = pluginTarballName(STAGE_TAG);
@@ -637,7 +813,30 @@ test(
         .join(""),
     );
     verifyChecksums(candidate, STAGE_TAG);
+    const disabled = runReleaseStep(
+      "stage",
+      "Compare release candidate with the independent bundle",
+      root,
+      { MISMATCH_PATH: "", TAG: STAGE_TAG },
+    );
+    assert.equal(disabled.status, 1);
+    assert.equal(
+      disabled.stderr,
+      "",
+      "without an evidence path only diff should run",
+    );
     assert.equal(compare().status, 1);
+    assert.ok(
+      existsSync(raw),
+      "the first recursive comparison must retain its failure",
+    );
+    assert.deepEqual(JSON.parse(readFileSync(raw, "utf8")), {
+      kind: "bundle-bytes",
+      asset: "SHA256SUMS",
+      expected: fileDigest(join(rebuilt, "SHA256SUMS")),
+      observed: fileDigest(sums),
+    });
+    rmSync(raw);
     cpSync(rebuilt, candidate, { recursive: true });
     writeFileSync(sums, readFileSync(sums).subarray(0, -1));
     verifyChecksums(candidate, STAGE_TAG);
@@ -651,8 +850,657 @@ test(
   },
 );
 
+type Fields = Record<string, string>;
+interface ReleaseStep {
+  id?: string;
+  name: string;
+  run?: string;
+  if?: string | boolean;
+  "continue-on-error"?: string | boolean;
+  uses?: string;
+  with?: Fields;
+  env?: Fields;
+}
+
+const tag = "v1.3.0";
+const bot = "agentics-release[bot]";
+const actionRun = loadReleaseAction().action.steps.find(
+  (step) => step.id === "run",
+)!;
+const compiled = (
+  job: string,
+): { steps: ReleaseStep[]; env: Fields; outputs: Fields } =>
+  parse(jobKeySection(lock, job));
+
+// The verifier and release data start in one history. A later feature changes
+// the build record, so verifying against the dispatch tree cannot pass by luck.
+function history(
+  options: {
+    author?: string;
+    edits?: Fields;
+    tip?: boolean;
+    existing?: boolean;
+  } = {},
+) {
+  const root = scratchDir("agentics-resume-");
+  const repo = join(root, "source");
+  const origin = join(root, "origin.git");
+  initRepo(repo);
+  installReleaseRun(repo);
+  const src = ".github/tools/src/";
+  for (const path of [
+    "plugin-manifests.ts",
+    "release/cli.ts",
+    "release/io.ts",
+    "release/args.ts",
+    "release/github.ts",
+    "release/assets.ts",
+    "release/failure-record.ts",
+    "release/files.ts",
+    "release/version.ts",
+    "release/runtime-record.ts",
+    "release/commands/check-commit.ts",
+    "release/commands/resume-check.ts",
+  ]) {
+    cpSync(join(repoRoot, src, path), join(repo, src, path));
+  }
+  const parent = commitFiles(
+    repo,
+    {
+      ...manifestFiles("1.2.3"),
+      "hooks/BUILD-SHA256SUMS": runtimeSums("b"),
+      "hooks/SHA256SUMS": runtimeSums("a"),
+    },
+    "feat: reviewed",
+  );
+  sh(repo, "git", "tag", "v1.2.3");
+  commitFiles(
+    repo,
+    {
+      ...manifestFiles("1.3.0"),
+      "hooks/SHA256SUMS": runtimeSums("b"),
+      ...options.edits,
+    },
+    "chore(release): v1.3.0 [skip ci]",
+  );
+  sh(
+    repo,
+    "git",
+    "-c",
+    "author.name=" + (options.author ?? bot),
+    "-c",
+    "committer.name=" + bot,
+    "commit",
+    "--amend",
+    "--reset-author",
+    "--no-edit",
+  );
+  const target = sh(repo, "git", "rev-parse", "HEAD").trim();
+  if (options.existing) sh(repo, "git", "tag", "-a", tag, "-m", tag);
+  const later = options.tip
+    ? target
+    : commitFiles(
+        repo,
+        {
+          "hooks/BUILD-SHA256SUMS": runtimeSums("c"),
+          "later.txt": "later feature",
+          // A verifier added after the release cannot authorize its tag.
+          ".github/tools/src/release/commands/check-commit.ts":
+            'throw new Error("used later verifier");\n',
+        },
+        "feat: wait for next dispatch",
+      );
+  const dispatch = options.tip ? target : commitFiles(repo, {}, "docs: retry");
+  sh(repo, "git", "clone", "--bare", ".", origin);
+  sh(repo, "git", "remote", "add", "origin", origin);
+  sh(repo, "git", "fetch", "origin");
+  const refs = () => sh(origin, "git", "show-ref").trim().split("\n");
+  return { root, repo, origin, parent, target, dispatch, later, refs };
+}
+type History = ReturnType<typeof history>;
+
+// Resolve the actual step inputs and job outputs. Missing Actions outputs
+// expand to empty strings, including on the ordinary analysis path.
+function replayJob(
+  name: string,
+  h: History,
+  needs: Record<string, Fields> = {},
+) {
+  const job = compiled(name);
+  const { root, repo, dispatch } = h;
+  const output = join(root, "output");
+  const summary = join(root, "summary");
+  const values: Fields = {
+    "github.workspace": repo,
+    "github.sha": dispatch,
+    "runner.temp": root,
+    "github.token": "fixture-read",
+    "steps.app-token.outputs.token": "fixture-app",
+    "steps.identity.outputs.name": bot,
+  };
+  function provide(prefix: string, fields: Fields) {
+    for (const [key, value] of Object.entries(fields))
+      values[prefix + "." + key] = value;
+  }
+  for (const [id, fields] of Object.entries(needs))
+    provide("needs." + id + ".outputs", fields);
+  function resolve(fields: Fields = {}) {
+    return Object.fromEntries(
+      Object.entries(fields).map(([k, v]) => [
+        k,
+        String(v).replace(
+          /\${{ ([\w.-]+) }}/g,
+          (_, path) => values[path] ?? "",
+        ),
+      ]),
+    );
+  }
+  const env = resolve(job.env);
+  function run(step: ReleaseStep) {
+    // The replay runs only fatal steps. An unknown condition must not turn
+    // into an unconditional invocation of the verifier.
+    assert.equal(
+      step["continue-on-error"],
+      undefined,
+      "nonfatal replay step: " + step.name,
+    );
+    let condition: string | undefined;
+    if (
+      name === "release" &&
+      (step.with?.command === "check-commit" ||
+        step.name === "Select the reviewed resume verifier")
+    )
+      condition = "env.MODE == 'resume'";
+    if (
+      name === "prepare" &&
+      step.name === "Move the verifier off a resumed release commit"
+    )
+      condition = "needs.level.outputs.mode != 'analyze'";
+    assert.equal(
+      step.if,
+      condition,
+      "unexpected replay condition: " + step.name,
+    );
+    const action = step.uses === "./.github/actions/release";
+    const input = resolve(step.with);
+    if (action) {
+      assert.ok(["resume-check", "check-commit"].includes(input.command!));
+      for (const key of Object.keys(values))
+        if (key.startsWith("inputs.")) delete values[key];
+      provide("inputs", { checkout: repo, ...input });
+    }
+    const body = action ? actionRun.run : step.run;
+    assert.ok(body, step.name);
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", body], {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        ...fixtureGitEnv({ PATH: process.env.PATH }),
+        GIT_ALLOW_PROTOCOL: "file",
+        GITHUB_SHA: dispatch,
+        GITHUB_REPOSITORY: "muehz/agentics",
+        GITHUB_WORKFLOW_REF:
+          "muehz/agentics/.github/workflows/release.lock.yml@refs/heads/main",
+        GITHUB_EVENT_NAME: "workflow_dispatch",
+        GITHUB_REF: "refs/heads/main",
+        GITHUB_JOB: name,
+        GITHUB_RUN_ID: "321",
+        GITHUB_RUN_ATTEMPT: "1",
+        GITHUB_WORKSPACE: repo,
+        GITHUB_OUTPUT: output,
+        GITHUB_ENV: join(root, "env"),
+        RUNNER_TEMP: root,
+        GITHUB_STEP_SUMMARY: summary,
+        ...env,
+        ...resolve(action ? actionRun.env : step.env),
+      },
+    });
+    if (result.status !== 0)
+      throw new Error(
+        step.name + ": " + (result.stderr || result.error?.message || "failed"),
+      );
+    const fields =
+      action || step.id?.startsWith("start_")
+        ? readOutputs(output)
+        : Object.fromEntries(
+            readFileSync(output, "utf8")
+              .trim()
+              .split("\n")
+              .filter(Boolean)
+              .map((line) => line.split("=")),
+          );
+    if (step.id) provide("steps." + step.id + ".outputs", fields);
+    return fields;
+  }
+  function decide(publishedTags: string[]) {
+    const decision = job.steps.find((s) => s.with?.command === "resume-check")!;
+    const path = resolve(decision.with).published!;
+    assert.ok(path.startsWith(root + "/"));
+    writeFileSync(path, JSON.stringify({ complete: true, publishedTags }));
+    return run(decision);
+  }
+  return {
+    ...job,
+    env,
+    run,
+    decide,
+    resolve,
+    provide,
+    summary,
+    result: () => resolve(job.outputs),
+  };
+}
+
+function approval(h: History, published = ["v1.2.3"]) {
+  const level = replayJob("level", h);
+  level.decide(published);
+  level.run(level.steps.find((step) => step.id === "decision")!);
+  level.run(
+    level.steps.find((step) => step.run?.includes("GITHUB_STEP_SUMMARY"))!,
+  );
+  return {
+    level: level.result(),
+    summary: readFileSync(level.summary, "utf8"),
+  };
+}
+
+// Simulate only the hosted App lookup and ordinary semantic-release output.
+// Run confirmation, pre-tag verification and the remote operations in order.
+function record(
+  h: History,
+  level: Fields,
+  published = ["v1.2.3"],
+  change: Fields = {},
+) {
+  const job = replayJob("release", h, { level });
+  const decision = job.decide(published);
+  job.provide("steps.confirm.outputs", { ...decision, ...change });
+  const start = job.steps.findIndex((step) => step.id === "confirm");
+  assert.ok(start >= 0, "release must confirm the decision");
+  for (const step of job.steps.slice(start + 1)) {
+    if (
+      step.if === "steps.confirm.outputs.mode == 'repair'" &&
+      decision.mode !== "repair"
+    )
+      continue;
+    if (
+      step.id === "identity" ||
+      step.id === "app-token" ||
+      step.uses?.startsWith("actions/setup-node@")
+    )
+      continue;
+    if (
+      step.if === "env.MODE == 'analyze'" &&
+      /^(npm |node node_modules\/semantic-release\/)/.test(step.run ?? "")
+    ) {
+      if (
+        level.mode === "analyze" &&
+        step.run?.includes("semantic-release.js")
+      ) {
+        const plan = join(h.root, "release-plan");
+        mkdirSync(plan);
+        writeFileSync(join(plan, "plan.json"), JSON.stringify({ tag }));
+        writeFileSync(join(plan, "baseline.md"), "release notes");
+        sh(h.repo, "git", "checkout", "--detach", h.target);
+      }
+      continue;
+    }
+    if (step.if === "env.MODE == 'resume'" && level.mode !== "resume") continue;
+    assert.doesNotMatch(
+      step.run ?? "",
+      /npm (ci|install)|semantic-release\.js|gh api/,
+    );
+    job.run(step);
+    if (step.id === "result") return job.result();
+  }
+  assert.fail("release must record a result");
+}
+
+function reviewed(h: History) {
+  return { mode: "resume", tag, resume_sha: h.target, resume_parent: h.parent };
+}
+function selected(h: History) {
+  return { target_sha: h.target, target_parent: h.parent, author: bot, tag };
+}
+
+describe("compiled approval and local tag recovery", { skip: !posix }, () => {
+  for (const [name, mutation, reason] of [
+    ["unexpected conditions", { if: false }, /unexpected replay condition/],
+    ["nonfatal checks", { "continue-on-error": true }, /nonfatal replay step/],
+  ] as const) {
+    test(`pre-tag replay refuses ${name}`, () => {
+      const h = history({ tip: true });
+      const job = replayJob("release", h, { level: reviewed(h) });
+      const check = job.steps.find(
+        (step) => step.with?.command === "check-commit",
+      )!;
+      job.provide("steps.confirm.outputs", {
+        resume_tag: tag,
+        resume_sha: h.target,
+        resume_parent: h.parent,
+      });
+      sh(h.repo, "git", "checkout", "--detach", h.parent);
+      job.run(check);
+      assert.throws(() => job.run({ ...check, ...mutation }), reason);
+    });
+  }
+  test("the approval summary identifies the exact release and reviewed parent", () => {
+    const h = history();
+    const { level, summary } = approval(h);
+    for (const value of [tag, h.target, h.parent])
+      assert.ok(summary.includes(value), summary);
+    assert.deepEqual(level, { ...reviewed(h), level: "", evidence: "" });
+  });
+  for (const existing of [false, true]) {
+    test(
+      existing
+        ? "a matching annotated tag stays untouched"
+        : "only the absent tag is pushed at the original release, never the later feature",
+      () => {
+        const h = history({ existing });
+        const before = h.refs();
+        const { level } = approval(h);
+        const result = record(h, level);
+        assert.deepEqual(
+          h.refs(),
+          existing ? before : [...before, h.target + " refs/tags/" + tag],
+        );
+        assert.deepEqual(result, selected(h));
+        const prepared = verifyWorkspace("prepare", h, level, result);
+        verifyWorkspace("stage", h, level, prepared);
+      },
+    );
+  }
+  test("a newly published version stops confirmation before the missing tag is written", () => {
+    const h = history();
+    const before = h.refs();
+    assert.throws(
+      () => record(h, approval(h).level, ["v1.2.3", tag]),
+      /mode changed|decision changed/,
+    );
+    assert.deepEqual(h.refs(), before);
+  });
+  test("a conflicting remote tag that arrived after checkout cannot be accepted or moved", () => {
+    const h = history();
+    const { level } = approval(h);
+    sh(h.origin, "git", "tag", tag, h.dispatch);
+    const before = h.refs();
+    assert.throws(
+      () => record(h, level),
+      /tag .*does not point|tag .*already points|conflicting .*tag|tag .*mismatch/i,
+    );
+    assert.deepEqual(h.refs(), before);
+  });
+  test("even matching decisions cannot tag a release outside the dispatch history", () => {
+    const h = history({ tip: true });
+    h.dispatch = h.parent;
+    sh(h.repo, "git", "checkout", "--detach", h.parent);
+    const before = h.refs();
+    assert.throws(
+      () =>
+        record(h, reviewed(h), ["v1.2.3"], {
+          mode: "resume",
+          resume_tag: tag,
+          resume_sha: h.target,
+          resume_parent: h.parent,
+        }),
+      /first-parent|not .*ancestor|ancestry/i,
+    );
+    assert.deepEqual(h.refs(), before);
+  });
+  for (const side of ["approved", "confirmed"]) {
+    for (const key of ["tag", "sha", "parent"]) {
+      test(`${side} ${key} substitution cannot redirect the push`, () => {
+        const h = history();
+        const before = h.refs();
+        const value =
+          key === "tag" ? "v1.4.0" : key === "sha" ? h.dispatch : h.later;
+        const level = reviewed(h);
+        const approved =
+          side === "approved"
+            ? { ...level, [key === "tag" ? key : "resume_" + key]: value }
+            : level;
+        const confirmed =
+          side === "confirmed" ? { ["resume_" + key]: value } : {};
+        assert.throws(
+          () => record(h, approved, ["v1.2.3"], confirmed),
+          /decision changed|identity changed|resume .*changed/i,
+        );
+        assert.deepEqual(h.refs(), before);
+      });
+    }
+  }
+  for (const [problem, options, reason] of [
+    [
+      "wrong author",
+      { author: "Someone else" },
+      /release commit author is "Someone else"/,
+    ],
+    [
+      "extra path",
+      { edits: { "extra.txt": "invalid" } },
+      /release commit adds "extra.txt"/,
+    ],
+    [
+      "tagged extra path",
+      { existing: true, edits: { "extra.txt": "invalid" } },
+      /release commit adds "extra.txt"/,
+    ],
+    [
+      "non-version manifest edit",
+      {
+        edits: {
+          ".claude-plugin/plugin.json":
+            manifestFiles("1.3.0")[".claude-plugin/plugin.json"]! + " ",
+        },
+      },
+      /plugin.json changes more than the version field/,
+    ],
+    [
+      "wrong promotion",
+      { edits: { "hooks/SHA256SUMS": runtimeSums("c") } },
+      /hooks\/SHA256SUMS.*parent.*hooks\/BUILD-SHA256SUMS/,
+    ],
+    ["higher tag", {}, /not greater than existing tag v1.9.0/],
+  ] as const) {
+    test(`recheck ${problem} before accepting or creating a tag`, () => {
+      const h = history(options);
+      if (problem === "higher tag") {
+        sh(h.repo, "git", "tag", "v1.9.0", h.parent);
+        sh(h.repo, "git", "push", "origin", "refs/tags/v1.9.0");
+      }
+      const before = h.refs();
+      const { level } = approval(h);
+      // Prove that each malformed history trips its own release check from
+      // the reviewed checkout, independently of where the workflow stops.
+      sh(h.repo, "git", "checkout", "--detach", h.parent);
+      const check = compiled("prepare").steps.find(
+        (s) => s.with?.command === "check-commit",
+      )!;
+      const verifier = replayJob("prepare", h, { level, release: selected(h) });
+      verifier.provide("steps.target.outputs", {
+        sha: h.target,
+        parent: h.parent,
+      });
+      assert.throws(() => verifier.run(check), reason);
+      sh(h.repo, "git", "checkout", "main");
+      assert.throws(() => record(h, level), reason);
+      assert.deepEqual(h.refs(), before);
+    });
+  }
+});
+
+// Reproduce the two separate hosted checkouts. Stop at the build boundary:
+// both conformance and bundle must see the selected tree, while their local
+// actions and tools must still come from its independently selected parent.
+function verifyWorkspace(
+  name: "prepare" | "stage",
+  h: History,
+  level: Fields,
+  upstream: Fields,
+) {
+  const repo = join(h.root, name);
+  sh(h.root, "git", "clone", h.origin, repo);
+  const job = replayJob(
+    name,
+    { ...h, repo },
+    { level, [name === "prepare" ? "release" : "prepare"]: upstream },
+  );
+  const target = join(repo, "release-target");
+  for (const step of job.steps) {
+    if (step.id === "ghes-host-config") continue;
+    // This replay reaches each build on success. Failure capture is exercised separately.
+    if (typeof step.if === "string" && step.if.startsWith("failure()"))
+      continue;
+    if (
+      step.if === "needs.level.outputs.mode != 'analyze'" &&
+      level.mode === "analyze"
+    )
+      continue;
+    const input = job.resolve(step.with);
+    if (step.uses?.startsWith("actions/checkout@")) {
+      if (!input.path) sh(repo, "git", "checkout", "--detach", input.ref!);
+      else {
+        assert.equal(input.path, "release-target");
+        sh(repo, "git", "worktree", "add", "--detach", target, input.ref!);
+      }
+    } else if (
+      step.uses === "./.github/actions/conformance" ||
+      input.command === "bundle"
+    ) {
+      assert.equal(
+        sh(repo, "git", "rev-parse", "HEAD").trim(),
+        h.parent,
+        name + " verifier",
+      );
+      assert.equal(input.repo, target);
+      assert.ok(
+        input["mismatch-path"]?.startsWith(
+          join(h.root, "release-failure-" + h.target),
+        ),
+      );
+      assert.equal(
+        sh(target, "git", "rev-parse", "HEAD").trim(),
+        h.target,
+        name + " data",
+      );
+      assert.equal(
+        readFileSync(join(target, "hooks/BUILD-SHA256SUMS"), "utf8"),
+        runtimeSums("b"),
+      );
+      if (input.command === "bundle") {
+        assert.equal(input.sha, h.target);
+        assert.equal(input.tag, tag);
+        return job.result();
+      }
+    } else if (step.run || input.command === "check-commit") {
+      job.run(step);
+    }
+  }
+  assert.fail(name + " did not reach bundle");
+}
+
+describe(
+  "reviewed verifier and independent target checkouts",
+  { skip: !posix },
+  () => {
+    for (const job of ["prepare", "stage"] as const) {
+      for (const tip of [true, false]) {
+        test(`${job} verifies the ${tip ? "tip" : "ancestor"} from its own reviewed parent`, () => {
+          const h = history({ tip, existing: true });
+          const result = verifyWorkspace(job, h, reviewed(h), selected(h));
+          if (job === "prepare") {
+            assert.equal(result.target_sha, h.target);
+            assert.equal(result.target_parent, h.parent);
+            assert.equal(result.tag, tag);
+          }
+        });
+      }
+      for (const field of ["target_sha", "target_parent"]) {
+        test(`${job} rejects a missing ${field} before checkout or build`, () => {
+          const h = history({ tip: true, existing: true });
+          assert.throws(
+            () =>
+              verifyWorkspace(job, h, reviewed(h), {
+                ...selected(h),
+                [field]: "",
+              }),
+            field === "target_sha"
+              ? /target_sha must|invalid .*target|missing .*target/i
+              : /target_parent|invalid .*parent|missing .*parent/i,
+          );
+        });
+      }
+      test(`${job} rejects a target that is newer than the dispatch even on main`, () => {
+        const h = history({ existing: true });
+        h.dispatch = h.parent;
+        assert.throws(
+          () => verifyWorkspace(job, h, reviewed(h), selected(h)),
+          /first-parent|not .*ancestor|ancestry/i,
+        );
+      });
+      test(`${job} rejects a release reachable only through the second parent`, () => {
+        const h = history({ existing: true });
+        h.dispatch = sh(
+          h.repo,
+          "git",
+          "commit-tree",
+          h.dispatch + "^{tree}",
+          "-p",
+          h.parent,
+          "-p",
+          h.dispatch,
+          "-m",
+          "merge",
+        ).trim();
+        sh(h.repo, "git", "push", "origin", h.dispatch + ":refs/heads/main");
+        assert.throws(
+          () => verifyWorkspace(job, h, reviewed(h), selected(h)),
+          /first-parent|not .*ancestor|ancestry/i,
+        );
+      });
+      test(`${job} rejects a substituted dispatch parent`, () => {
+        const h = history({ existing: true });
+        assert.throws(
+          () =>
+            verifyWorkspace(job, h, reviewed(h), {
+              ...selected(h),
+              target_parent: h.later,
+            }),
+          /parent (?:is|mismatch|changed)|invalid .*parent|identity mismatch/i,
+        );
+      });
+      test(`${job} rejects a later target even when it is on main`, () => {
+        const h = history({ existing: true });
+        assert.throws(
+          () =>
+            verifyWorkspace(job, h, reviewed(h), {
+              ...selected(h),
+              target_sha: h.dispatch,
+              target_parent: h.later,
+            }),
+          /target (?:is|mismatch|changed)|invalid .*target|identity mismatch/i,
+        );
+      });
+    }
+
+    test("an ordinary new version uses the dispatch commit as parent through both jobs", () => {
+      const h = history({ tip: true, existing: true });
+      h.dispatch = h.parent;
+      sh(h.repo, "git", "checkout", "--detach", h.parent);
+      const { level } = approval(h);
+      assert.equal(level.mode, "analyze");
+      const result = record(h, level);
+      assert.deepEqual(result, selected(h));
+      const prepared = verifyWorkspace("prepare", h, level, result);
+      verifyWorkspace("stage", h, level, prepared);
+    });
+  },
+);
+
 test(
-  "prepare and stage bind a resumed target to the dispatch commit before choosing its parent",
+  "stage checks the ordinary dispatch parent, main ancestry and single-parent shape",
   { skip: !posix },
   () => {
     const root = scratchDir("agentics-release-parent-");
@@ -661,26 +1509,12 @@ test(
     const release = commitFiles(root, {}, "release");
     const other = commitFiles(root, {}, "other");
     sh(root, "git", "update-ref", "refs/remotes/origin/main", other);
-    for (const [job, step] of [
-      ["prepare", "Move the verifier off a resumed release commit"],
-      ["stage", "Bind stage to the reviewed parent"],
-    ] as const) {
-      sh(root, "git", "checkout", "--detach", release);
-      const resume = (target: string) =>
-        runReleaseStep(job, step, root, {
-          MODE: "resume",
-          GITHUB_SHA: release,
-          TARGET_SHA: target,
-        });
-      assert.equal(resume(other).status, 1);
-      assert.equal(sh(root, "git", "rev-parse", "HEAD").trim(), release);
-      assert.equal(resume(release).status, 0);
-      assert.equal(sh(root, "git", "rev-parse", "HEAD").trim(), parent);
-    }
+    sh(root, "git", "checkout", "--detach", parent);
     const analyze = (target: string) =>
       runReleaseStep("stage", "Bind stage to the reviewed parent", root, {
         MODE: "analyze",
         GITHUB_SHA: parent,
+        TARGET_PARENT: parent,
         TARGET_SHA: target,
       });
     assert.equal(analyze(release).status, 0);
@@ -835,5 +1669,70 @@ test(
         );
       });
     }
+  },
+);
+
+test(
+  "compiled approval binds the superseded tag and failed attempt before writing",
+  { skip: !posix },
+  () => {
+    const h = history({ existing: true });
+    const original = h.refs();
+    function decision(
+      job: ReturnType<typeof replayJob>,
+      id: string,
+      change: Fields = {},
+    ) {
+      job.provide("steps." + id + ".outputs", {
+        mode: "repair",
+        resume_tag: tag,
+        resume_sha: h.target,
+        resume_parent: h.parent,
+      });
+      job.provide("steps.verified.outputs", {
+        tag,
+        targetSha: h.target,
+        runId: "321",
+        attempt: "2",
+        ...change,
+      });
+      job.provide("steps.discovery.outputs", {
+        artifactId: change.artifactId ?? "99",
+      });
+      job.run(job.steps.find((step) => step.id === "decision")!);
+    }
+    const plan = replayJob("level", h);
+    decision(plan, "resume");
+    plan.provide("steps.plan.outputs", { level: "patch" });
+    plan.run(
+      plan.steps.find((step) => step.run?.includes("GITHUB_STEP_SUMMARY"))!,
+    );
+    const level = plan.result();
+    assert.equal(level.mode, "analyze");
+    const summary = readFileSync(plan.summary, "utf8");
+    assert.match(summary, /Supersede v1\.3\.0/);
+    assert.match(summary, /Level: patch/);
+    function confirm(change: Fields) {
+      const job = replayJob("release", h, { level });
+      decision(job, "confirm", change);
+      job.run(job.steps.find((step) => step.env?.CONFIRMED)!);
+    }
+    confirm({});
+    const changes: Fields[] = [
+      { runId: "333" },
+      { attempt: "3" },
+      { artifactId: "100" },
+      { targetSha: h.parent },
+      { tag: "v1.3.1" },
+    ];
+    for (const change of changes)
+      assert.throws(
+        () => confirm(change),
+        /decision changed|unverified repair/,
+      );
+    for (const key of ["runId", "attempt", "artifactId"]) {
+      assert.throws(() => confirm({ [key]: "" }), /unverified repair/);
+    }
+    assert.deepEqual(h.refs(), original);
   },
 );

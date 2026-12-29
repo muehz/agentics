@@ -65,12 +65,17 @@ func TestSourceOnlyFreshnessRequiresSixManifestEntries(t *testing.T) {
 	assertGreen(t, failures, err)
 	failures, err = runFreshness(root, true)
 	assertGreen(t, failures, err)
-	writeRel(t, root, manifestRel, strings.Repeat("0", 64)+"  bin/"+hookbuild.ContractBinaries[0]+"\n")
+	first, _, _ := strings.Cut(string(buildRecordRead(t, root, buildManifestRel)), "\n")
+	writeRel(t, root, buildManifestRel, first+"\n")
 	failures, err = runFreshness(root, true)
 	if err != nil || len(failures) != len(hookbuild.ContractBinaries)-1 {
 		t.Fatalf("missing manifest entries: %v, %v", failures, err)
 	}
-	assertFindingAt(t, failures, "freshness-manifest", manifestRel)
+	assertFindingAt(t, failures, "freshness-manifest", buildManifestRel)
+	standalone, err := runModuleGates(root, AuditOptions{SkipTests: true, SourceOnly: true})
+	if err != nil || !slices.Equal(standalone, failures) {
+		t.Fatalf("standalone module gates must report the same missing build entries: %v, %v", standalone, err)
+	}
 }
 
 func TestFreshnessBitesStaleDigest(t *testing.T) {
@@ -240,30 +245,109 @@ func TestFreshnessBitesIncompleteManifest(t *testing.T) {
 	}
 }
 
-// The manifest is what run-hook.cmd checks a download against, so a stale
-// entry makes the dispatcher discard the bytes the release ships. The digest
-// and toolchain verdicts cannot see that: the binaries here are pristine.
 func TestFreshnessBitesStaleManifest(t *testing.T) {
 	skipFreshnessScenario(t)
-	root := cloneTinyRepo(t)
-	data, err := os.ReadFile(filepath.Join(root, "hooks", "SHA256SUMS"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Corrupt the first entry's hash; the path and the binary stay intact.
-	mutated := "0000" + string(data)[4:]
-	if err := os.WriteFile(filepath.Join(root, "hooks", "SHA256SUMS"), []byte(mutated), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	failures, err := RunFreshness(root)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	assertRuleFired(t, failures, "freshness-manifest")
-	for _, f := range failures {
-		if f.Rule != "freshness-manifest" {
-			t.Fatalf("only the manifest verdict may fire on pristine binaries: %v", f)
+	const name = "agx-linux-arm64"
+	t.Run("stale build", func(t *testing.T) {
+		root := cloneTinyRepo(t)
+		corruptManifestEntry(t, root, "hooks/BUILD-SHA256SUMS", name)
+		failures, err := RunFreshness(root)
+		if err != nil || len(failures) != 1 || !strings.Contains(failures[0].Message, name) ||
+			!strings.Contains(failures[0].Message, "make -C hooks/go build-all") {
+			t.Fatalf("want only the stale build entry for %s and rebuild advice, got %v, %v", name, failures, err)
 		}
+		assertFindingAt(t, failures, "freshness-manifest", "hooks/BUILD-SHA256SUMS")
+	})
+	t.Run("different release", func(t *testing.T) {
+		root := cloneTinyRepo(t)
+		corruptManifestEntry(t, root, "hooks/SHA256SUMS", name)
+		failures, err := RunFreshness(root)
+		assertGreen(t, failures, err)
+	})
+	t.Run("incorrect stamp despite matching build hash", func(t *testing.T) {
+		root := cloneTinyRepo(t)
+		fakeStaleStamp(t, filepath.Join(root, "hooks", "bin", name))
+		if err := writeTinyManifest(root); err != nil {
+			t.Fatal(err)
+		}
+		corruptManifestEntry(t, root, "hooks/SHA256SUMS", name)
+		failures, err := RunFreshness(root)
+		if err != nil || len(failures) != 1 {
+			t.Fatalf("want only the incorrect stamp, got %v, %v", failures, err)
+		}
+		assertFindingAt(t, failures, "freshness-stale-digest", "hooks/bin/"+name)
+	})
+}
+
+func TestSourceOnlyFreshnessChecksBothRecords(t *testing.T) {
+	var lines []string
+	for _, name := range hookbuild.ContractBinaries {
+		lines = append(lines, strings.Repeat("a", 64)+"  bin/"+name+"\n")
+	}
+	valid := strings.Join(lines, "")
+	script := string(committedLauncherScript(t))
+	for _, rel := range []string{"hooks/BUILD-SHA256SUMS", "hooks/SHA256SUMS"} {
+		t.Run(filepath.Base(rel), func(t *testing.T) {
+			for _, tc := range []struct{ name, body string }{
+				{"missing entry", strings.Join(lines[1:], "")},
+				{"launcher", valid + strings.Repeat("b", 64) + "  bin/agx.exe\n"},
+				{"duplicate", valid + lines[0]},
+				{"order", lines[1] + lines[0] + strings.Join(lines[2:], "")},
+				{"uppercase", "A" + valid[1:]},
+				{"nonhex", "g" + valid[1:]},
+				{"short hash", valid[1:]},
+				{"single space", strings.Replace(valid, "  ", " ", 1)},
+				{"tab", strings.Replace(valid, "  ", "\t", 1)},
+				{"trailing space", strings.Replace(valid, "\n", " \n", 1)},
+				{"BOM", "\ufeff" + valid},
+				{"CRLF", strings.Replace(valid, "\n", "\r\n", 1)},
+				{"missing final LF", strings.TrimSuffix(valid, "\n")},
+				{"blank line", valid + "\n"},
+				{"absent", valid},
+				{"executable", valid},
+				{"symlink", valid},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					root := writeLauncherTree(t, map[string]string{
+						"bin/agx": script, "hooks/BUILD-SHA256SUMS": valid, "hooks/SHA256SUMS": valid,
+					})
+					path := filepath.Join(root, rel)
+					switch tc.name {
+					case "absent":
+						removeRel(t, root, rel)
+					case "executable":
+						if runtime.GOOS == "windows" {
+							t.Skip("Windows has no Unix executable bit")
+						}
+						if err := os.Chmod(path, 0o755); err != nil {
+							t.Fatal(err)
+						}
+					case "symlink":
+						if err := os.Rename(path, path+".target"); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Symlink(path+".target", path); err != nil {
+							if runtime.GOOS == "windows" {
+								t.Skipf("symlinks unavailable: %v", err)
+							}
+							t.Fatal(err)
+						}
+					default:
+						writeRel(t, root, rel, tc.body)
+					}
+					failures, err := runFreshness(root, true)
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertFindingAt(t, failures, "freshness-manifest", rel)
+					for _, f := range failures {
+						if f.Path != rel || f.Message == "" {
+							t.Fatalf("only %s is invalid: %+v", rel, f)
+						}
+					}
+				})
+			}
+		})
 	}
 }
 
@@ -354,13 +438,13 @@ func TestFreshnessBitesDuplicateOrMalformedLine(t *testing.T) {
 	}
 }
 
-// A manifest the dispatcher cannot read vouches for no binary, so the one
+// An unusable build record vouches for no binary, so the one
 // unusable-manifest finding stands alone: the stale hash beside it must not
 // also be reported against a committed binary.
 func TestFreshnessManifestUnusableSkipsEntryChecks(t *testing.T) {
 	skipFreshnessScenario(t)
 	root := cloneTinyRepo(t)
-	path := filepath.Join(root, "hooks", "SHA256SUMS")
+	path := filepath.Join(root, buildManifestRel)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -386,9 +470,8 @@ func TestFreshnessManifestUnusableSkipsEntryChecks(t *testing.T) {
 // rather than passing because two readings were changed together.
 func TestManifestFindingsMessages(t *testing.T) {
 	const suffix = " (make -C hooks/go build-all)"
-	const unusable = " — run-hook.cmd cannot verify a downloaded binary without it" + suffix
 	fail := func(message string) []Failure {
-		return []Failure{{Rule: "freshness-manifest", Path: "hooks/SHA256SUMS", Message: message}}
+		return []Failure{{Rule: "freshness-manifest", Path: "hooks/BUILD-SHA256SUMS", Message: message}}
 	}
 	lines := func(edit func(l []string) []string) string {
 		l := []string{
@@ -410,16 +493,16 @@ func TestManifestFindingsMessages(t *testing.T) {
 		want []Failure
 	}{
 		{"clean manifest", lines(nil), nil},
-		{"empty manifest", "", fail("the checksum manifest has no entries" + unusable)},
+		{"empty manifest", "", fail("the checksum manifest has no entries" + suffix)},
 		{
 			"carriage return",
 			lines(func(l []string) []string { l[2] += "\r"; return l }),
-			fail("the checksum manifest line 3 carries a carriage return" + unusable),
+			fail("the checksum manifest line 3 carries a carriage return" + suffix),
 		},
 		{
 			"missing entry",
 			lines(func(l []string) []string { return l[1:] }),
-			fail("no entry for bin/agx-darwin-amd64 — run-hook.cmd cannot verify a downloaded agx-darwin-amd64" + suffix),
+			fail("no entry for bin/agx-darwin-amd64" + suffix),
 		},
 		{
 			"unexpected entry",
@@ -444,15 +527,13 @@ func TestManifestFindingsMessages(t *testing.T) {
 		{
 			"duplicate entry",
 			lines(func(l []string) []string { return append(l, strings.Repeat("7", 64)+"  bin/agx-darwin-amd64") }),
-			fail("duplicate entry bin/agx-darwin-amd64 — run-hook.cmd reads only the first" + suffix),
+			fail("duplicate entry bin/agx-darwin-amd64" + suffix),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "SHA256SUMS")
-			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			got, _ := manifestFindings(path)
+			root := t.TempDir()
+			writeRel(t, root, buildManifestRel, tc.body)
+			got, _ := manifestFindings(root, buildManifestRel)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("findings\n got: %#v\nwant: %#v", got, tc.want)
 			}

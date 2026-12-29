@@ -2,6 +2,7 @@ import {
   baselineDownloadStep,
   contractCase,
   detectionCase,
+  displaceRecorder,
   replaceIn,
   type MutationCase,
 } from "./mutation-support.ts";
@@ -111,9 +112,27 @@ function makeCandidateDownloadContinueOnError(source: string): string {
   );
 }
 
-// Mutation cases 51 to 68 of the table: the baseline hop, stale prose, action pinning, candidate retention and
-// download, credentials, the detection job, and the verify and stage ordering.
+// Keep the recorder beside the original failure even if all later work skips.
+const captureCases = [
+  ["prepare", "conformance", "Prepare bundle directory"],
+  ["prepare", "bundle", "Upload release candidate"],
+  ["stage", "bundle", "Compare release candidate with the independent bundle"],
+  ["stage", "compare", "Compare assets in the release roster"],
+] as const;
+
 export const artifactCases: readonly MutationCase[] = [
+  ...captureCases.flatMap(([job, step, downstream]) => {
+    const producer = job + "." + step;
+    return [undefined, downstream].map((after) =>
+      contractCase(
+        (after ? "delaying " : "dropping ") +
+          producer +
+          " evidence loses the first failed comparison",
+        displaceRecorder(job, step, after),
+        producer + " must record and upload its own failure immediately",
+      ),
+    );
+  }),
   contractCase(
     "dropping the baseline input builds the notes from the squash subjects alone",
     replaceIn(

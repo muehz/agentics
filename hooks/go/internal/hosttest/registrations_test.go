@@ -340,3 +340,13 @@ func TestHostCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationsRejectDuplicateField(t *testing.T) {
+	const file = "hooks.copilot.json"
+	body := strings.Replace(validConfigs[file], `"bash":`, `"bash":"unexpected","bash":`, 1)
+	dir := writeConfigs(t, map[string]string{file: body})
+	all, err := hosttest.Registrations(dir)
+	if err == nil || !strings.Contains(err.Error(), "duplicate") || !strings.Contains(err.Error(), "preToolUse") || !strings.Contains(err.Error(), "bash") {
+		t.Fatalf("duplicate bash field: got %d registrations, error %v", len(all), err)
+	}
+}

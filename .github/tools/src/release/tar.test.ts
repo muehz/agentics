@@ -382,3 +382,117 @@ test("extractTar extracts what git archive writes: pax paths, nested directories
   });
   assert.equal(existsSync(join(dest, "pax_global_header")), false);
 });
+
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { windowsLauncher } from "../scripts/ci-hook-stage.ts";
+
+const tag = "v1.2.3";
+const prefix = `agentics-plugin-${tag}/`;
+const launcher = {
+  name: prefix + "bin/agx.exe",
+  body: Buffer.from([77, 90, 0, 255]),
+};
+const plugin = gzipSync(
+  tar([
+    { name: prefix, type: "5" },
+    { name: prefix + "hooks/bin/agx-windows-amd64.exe", body: "runtime" },
+    launcher,
+  ]),
+);
+function digestOf(bytes: Buffer) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+test("Windows selects only the launcher from the matching gzipped plugin", () => {
+  assert.deepEqual(
+    windowsLauncher(tag, plugin, digestOf(plugin)),
+    launcher.body,
+  );
+});
+
+// Keep every other field valid so only header verification can reject it.
+const badHeader = tar([launcher, { name: prefix + "bin/agx" }]);
+badHeader.write("000000", entryBytes(launcher).length + 148);
+
+for (const [label, bytes, reason] of [
+  ["uncompressed tar", tar([launcher]), /invalid gzip/],
+  ["truncated gzip", plugin.subarray(0, -5), /invalid gzip/],
+  [
+    "malformed header after launcher",
+    gzipSync(badHeader),
+    /invalid tar header/,
+  ],
+  [
+    "truncated body",
+    gzipSync(tar([launcher], false).subarray(0, 513)),
+    /unexpected EOF/,
+  ],
+  [
+    "missing launcher",
+    gzipSync(tar([{ name: prefix + "bin/agx" }])),
+    /missing.*bin\/agx.exe/,
+  ],
+  [
+    "duplicate launcher",
+    gzipSync(tar([launcher, launcher])),
+    /duplicate.*bin\/agx.exe/,
+  ],
+  [
+    "wrong prefix",
+    gzipSync(
+      tar([{ ...launcher, name: "agentics-plugin-v1.2.4/bin/agx.exe" }]),
+    ),
+    /prefix/,
+  ],
+  [
+    "parent traversal",
+    gzipSync(tar([launcher, { name: prefix + "../bin/agx.exe" }])),
+    /invalid.*path/,
+  ],
+  [
+    "symlink",
+    gzipSync(tar([{ name: launcher.name, type: "2", linkname: "agx" }])),
+    /regular/,
+  ],
+  [
+    "hard link",
+    gzipSync(tar([{ name: launcher.name, type: "1", linkname: "agx" }])),
+    /regular/,
+  ],
+  ["directory", gzipSync(tar([{ name: launcher.name, type: "5" }])), /regular/],
+  [
+    "empty launcher",
+    gzipSync(tar([{ name: launcher.name }])),
+    /empty.*bin\/agx.exe/,
+  ],
+] as const) {
+  test(`Windows rejects a verified plugin with ${label}`, () => {
+    assert.throws(() => windowsLauncher(tag, bytes, digestOf(bytes)), reason);
+  });
+}
+
+test("Windows checks the compressed digest before attempting gzip", () => {
+  for (const bytes of [plugin, Buffer.from("invalid gzip")])
+    assert.throws(
+      () => windowsLauncher(tag, bytes, "0".repeat(64)),
+      /plugin archive digest mismatch/,
+    );
+});
+
+for (const [label, archive] of [
+  ["missing end marker", tar([launcher], false)],
+  ["partial final block", tar([launcher]).subarray(0, -1)],
+  [
+    "second archive after the end marker",
+    Buffer.concat([tar([launcher]), tar([launcher])]),
+  ],
+] as const) {
+  test(`Windows rejects a plugin with ${label}`, () => {
+    const bytes = gzipSync(archive);
+    assert.throws(
+      () => windowsLauncher(tag, bytes, digestOf(bytes)),
+      /invalid plugin tar ending/,
+    );
+  });
+}

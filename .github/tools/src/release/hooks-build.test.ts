@@ -889,6 +889,159 @@ test(
   },
 );
 
+test("verifyBuiltRuntimes keeps both digests for the first of six differences", async () => {
+  const dir = scratchDir("agentics-runtime-digests-");
+  const manifest = new Map<string, string>();
+  for (const name of HOOK_BINARIES.toReversed()) {
+    writeFileSync(join(dir, name), binaryContent(name));
+    manifest.set("bin/" + name, sha256("expected " + name));
+  }
+  const asset = HOOK_BINARIES[0]!;
+  await assert.rejects(
+    verifyBuiltRuntimes(
+      dir,
+      manifest,
+      new Map(),
+      async () => undefined,
+      async () => assert.fail(),
+    ),
+    {
+      record: {
+        kind: "runtime-digest",
+        asset,
+        expected: sha256("expected " + asset),
+        observed: sha256(binaryContent(asset)),
+      },
+    },
+  );
+});
+
+test(
+  "a malformed manifest digest is a diagnostic only, even after verifier success",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const sha = commitManifest(
+      fixture,
+      (text) => "invalid" + text.slice(64),
+      "invalid digest",
+    );
+    await assert.rejects(
+      buildCommittedHooksWithDigests(
+        fixture.repo,
+        sha,
+        emptyOut(fixture),
+        hookEnv(fixture),
+        true,
+      ),
+      (error: Error) => {
+        assert.match(
+          error.message,
+          /agx-darwin-amd64 built as sha256 .* records invalid$/,
+        );
+        assert.equal("record" in error, false);
+        return true;
+      },
+    );
+  },
+);
+
+test(
+  "only a private, valid hooktool comparison on exit 1 survives a failed build",
+  { skip: needsPosix },
+  async (t) => {
+    const fixture = createHookFixture();
+    const asset = HOOK_BINARIES[0]!;
+    const record = {
+      kind: "runtime-digest",
+      asset,
+      expected: sha256(binaryContent(asset)),
+      observed: sha256("other bytes"),
+    };
+    // Isolate the roster and digest checks from the manifest equality check.
+    const extra = commitManifest(
+      fixture,
+      (text) => text + `${record.expected}  bin/bin/${asset}\n`,
+      "matching non-runtime entry",
+    );
+    const invalid = commitManifest(
+      fixture,
+      (text) => "invalid" + text.slice(64),
+      "unusable digest",
+    );
+    const out = emptyOut(fixture);
+    writeFileSync(
+      fixture.verifier,
+      `#!/bin/sh
+printf %s "$AGX_MISMATCH_PATH" > "$RECORD"
+if [ -n "$RESULT" ]; then printf %s "$RESULT" > "$AGX_MISMATCH_PATH"; fi
+echo "$DIAGNOSTIC" >&2
+exit "$STATUS"
+`,
+    );
+    const diagnostic = `hookbuild: ${asset} built as sha256 ${record.observed}, but hooks/SHA256SUMS records ${record.expected}`;
+    for (const [label, data] of Object.entries({
+      disabled: null,
+      valid: record,
+      diagnostic: null,
+      malformed: "{",
+      extra: { ...record, other: 1 },
+      kind: { ...record, kind: "source-digest" },
+      asset: { ...record, asset: "bin/" + asset },
+      expected: { ...record, expected: sha256("wrong manifest") },
+      invalid: { ...record, expected: "invalid" },
+      observed: { ...record, observed: "A".repeat(64) },
+      equal: { ...record, observed: record.expected },
+      status: record,
+    })) {
+      await t.test(label, async () => {
+        const status = label === "status" ? "2" : "1";
+        const env = hookEnv(fixture, {
+          RESULT:
+            data === null
+              ? ""
+              : typeof data === "string"
+                ? data
+                : JSON.stringify(data),
+          STATUS: status,
+          DIAGNOSTIC: diagnostic,
+        });
+        await assert.rejects(
+          buildCommittedHooksWithDigests(
+            fixture.repo,
+            label === "asset"
+              ? extra
+              : label === "invalid"
+                ? invalid
+                : fixture.sha,
+            out,
+            env,
+            label !== "disabled",
+          ),
+          (error: Error & { record?: unknown }) => {
+            assert.equal(
+              error.message,
+              `trusted hook verifier: verifier exited with code ${status}: ${diagnostic}\n`,
+            );
+            assert.deepEqual(
+              error.record,
+              label === "valid" ? record : undefined,
+            );
+            return true;
+          },
+        );
+        const privatePath = readFileSync(fixture.record, "utf8");
+        if (label === "disabled") assert.equal(privatePath, "");
+        else {
+          assert.ok(isAbsolute(privatePath));
+          assert.equal(existsSync(dirname(privatePath)), false);
+        }
+        assert.deepEqual(readdirSync(out), []);
+      });
+    }
+  },
+);
+
 test("verifyBuiltRuntimes keeps batched reads while preserving per-runtime diagnostic precedence", async () => {
   const buildOut = scratchDir("agentics-verify-runtimes-");
   const fullManifest = new Map<string, string>();

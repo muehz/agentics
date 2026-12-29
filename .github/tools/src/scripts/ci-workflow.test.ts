@@ -908,27 +908,15 @@ function assertNativeSmoke(source: string): void {
   for (const line of [
     "Run the native binary directly (macOS)",
     "AGX_SOURCE_DIGEST",
-    "hooks/bin/agx-darwin-amd64",
+    "agx-darwin-amd64",
     "Run the native binary directly (Windows)",
-    "hooks\\bin\\agx-windows-arm64.exe",
+    "agx-windows-arm64.exe",
     "command-guardian dispatch smoke (macOS)",
-    "hooks/bin/agx-darwin-arm64",
     "command-guardian dispatch smoke (Windows)",
-    "hooks\\bin\\agx-windows-amd64.exe",
     "AGX_NO_FETCH",
   ]) {
     assert.ok(job.includes(line), `native smoke proof is missing: ${line}`);
   }
-  const windowsDispatch = stepBlock(
-    job,
-    "command-guardian dispatch smoke (Windows)",
-  );
-  assert.ok(
-    windowsDispatch?.includes(
-      'if (Test-Path -LiteralPath "hooks\\bin\\agx-windows-amd64.exe") {',
-    ),
-    "the Windows ARM64 smoke must allow the other architecture's binary to be absent",
-  );
 }
 
 function assertWindowsDispatchBuild(source: string): void {
@@ -942,7 +930,6 @@ function assertWindowsDispatchBuild(source: string): void {
   for (const line of [
     "runs-on: windows-latest",
     "shell: bash",
-    "rm -f hooks/bin/agx-windows-amd64.exe",
     "make -B -C hooks/go build-all",
     "git diff --exit-code -- hooks/ bin/",
   ]) {
@@ -952,6 +939,149 @@ function assertWindowsDispatchBuild(source: string): void {
     );
   }
   assertGhAwDrift(source);
+}
+
+// Keep both fail-closed comparisons covered on hosts without PowerShell.
+function assertWindowsSelection(body: string, binary: string) {
+  const before = body.slice(0, body.indexOf("claude-code command-guardian"));
+  const provision = before.indexOf("--provision-only");
+  const pathCheck = before.indexOf(
+    'if ($LASTEXITCODE -ne 0 -or "$selected" -cne $expected) { throw ',
+  );
+  assert.ok(
+    before
+      .slice(0, provision)
+      .includes(
+        `$expected = "$env:CLAUDE_PLUGIN_ROOT\\hooks\\bin\\${binary}"`,
+      ) &&
+      /\$selected = cmd\.exe .*--provision-only/.test(before) &&
+      pathCheck > provision,
+    `${binary} must reject a different selected path before dispatch`,
+  );
+  const hash = before.indexOf(
+    "$hash = (Get-FileHash -LiteralPath $expected -Algorithm SHA256)",
+  );
+  assert.ok(
+    hash > pathCheck &&
+      before
+        .slice(hash)
+        .includes(
+          `if ((Get-Content -LiteralPath "$env:GITHUB_WORKSPACE\\hooks\\BUILD-SHA256SUMS") -cnotcontains "$hash  bin/${binary}") {\n  throw `,
+        ),
+    `${binary} must reject a different selected digest before dispatch`,
+  );
+}
+
+for (const [id, os, binary, dispatchIds] of [
+  [
+    "validate-windows-dispatch",
+    "Windows",
+    "agx-windows-amd64.exe",
+    ["deny", "allow", "missing"],
+  ],
+  ["native-hook-smoke", "macOS", "agx-darwin-amd64", ["mac_dispatch"]],
+  ["native-hook-smoke", "Windows", "agx-windows-arm64.exe", ["win_dispatch"]],
+] as const) {
+  test(`${binary} dispatch uses a verified private plugin, private data and offline cache`, () => {
+    const job = parseWorkflow(readFile(CALLED_WORKFLOWS.manual)).jobs[id]!;
+    const step = (key: string) => job.steps.find((s) => s.id === key)!;
+    const first = step(dispatchIds[0]);
+    const root = first.env.CLAUDE_PLUGIN_ROOT!;
+    const privateRoot = /^\$\{\{ runner\.temp \}\}[/\\][^$]+$/;
+    assert.match(
+      root,
+      privateRoot,
+      "dispatch must not use the checkout plugin",
+    );
+    for (const key of dispatchIds) {
+      const { env, run } = step(key);
+      assert.equal(env.CLAUDE_PLUGIN_ROOT, root, key);
+      assert.equal(env.AGX_NO_FETCH, "1", key);
+      for (const name of [
+        "CLAUDE_PLUGIN_DATA",
+        os === "Windows" ? "LOCALAPPDATA" : "HOME",
+      ]) {
+        assert.match(env[name] ?? "", privateRoot, `${key}: private ${name}`);
+      }
+      assert.match(
+        run,
+        /CLAUDE_PLUGIN_ROOT.*[/\\]hooks[/\\]run-hook\.cmd/,
+        key,
+      );
+      assert.match(
+        run,
+        /GITHUB_WORKSPACE.*[/\\]hooks[/\\]go[/\\]surfaces[/\\]claude-code[/\\]payloads/,
+        key,
+      );
+      assert.match(run, /claude-code command-guardian --mode block/, key);
+    }
+    const body = first.run;
+    const provision = body.indexOf("--provision-only");
+    assert.ok(
+      provision >= 0 &&
+        provision < body.indexOf("claude-code command-guardian"),
+      "verify selection before dispatch",
+    );
+    assert.ok(body.includes(binary), "check the selected architecture");
+    assert.match(body, /BUILD-SHA256SUMS|hooks[/\\]SHA256SUMS/);
+    assert.match(
+      body,
+      os === "Windows" ? /Get-FileHash/i : /shasum|openssl|sha256sum/,
+    );
+    assert.match(body, /pre-tool-use-dangerous\.json/);
+    assert.match(body, /destructive_file_ops/);
+    assert.match(
+      body,
+      /Remove only specific, verified paths instead of the filesystem root\./,
+    );
+    const allow = id === "native-hook-smoke" ? body : step("allow").run;
+    assert.match(allow, /pre-tool-use\.json/);
+    if (os === "Windows") {
+      assertWindowsSelection(body, binary);
+      assert.throws(
+        () =>
+          assertWindowsSelection(
+            body.replace(' -or "$selected" -cne $expected', ""),
+            binary,
+          ),
+        /must reject a different selected path before dispatch/,
+      );
+      assert.throws(
+        () =>
+          assertWindowsSelection(
+            body.replace("if ((Get-Content", "if ($false -and (Get-Content"),
+            binary,
+          ),
+        /must reject a different selected digest before dispatch/,
+      );
+      assert.match(body, /\$(?:code|LASTEXITCODE) -ne 2/i);
+      assert.match(allow, /\$(?:code|LASTEXITCODE) -ne 0/i);
+      assert.match(allow, /\.Trim\(\) -ne ""/);
+    }
+    if (id === "native-hook-smoke") {
+      const direct = step(os === "Windows" ? "win_binary" : "mac_binary");
+      assert.equal(direct.env.AGX_SOURCE_DIGEST, "1");
+      assert.equal(direct.env.CLAUDE_PLUGIN_ROOT, root);
+      assert.ok(direct.run.includes(binary));
+      assert.match(direct.run, /CLAUDE_PLUGIN_ROOT.*[/\\]hooks[/\\]bin/);
+    } else {
+      const missing = step("missing");
+      assert.match(
+        missing.run,
+        /CLAUDE_PLUGIN_ROOT.*[/\\]hooks[/\\]bin[/\\]agx-windows-amd64\.exe/,
+      );
+      assert.doesNotMatch(
+        missing.run,
+        /Rename-Item|Remove-Item.*["']hooks[/\\]bin/i,
+      );
+      const fetch = step("fetch");
+      assert.match(
+        fetch.run,
+        /go test -C hooks\/go \.\/internal\/conformance -run '\^TestDispatcher' -count=1/,
+      );
+      assert.equal(fetch.env?.AGX_NO_FETCH ?? job.env?.AGX_NO_FETCH, undefined);
+    }
+  });
 }
 
 const GH_AW_INSTALL_RUN =
@@ -2562,20 +2692,70 @@ function runSummary(
 ) {
   const summary = jobs[SUMMARY_JOB]!;
   const report = summary.steps.at(-1)!;
-  const needs = Object.fromEntries(
-    summary.needs.map((id) => {
-      if (id === "scope") return [id, scope];
-      const job = jobs[id]!;
-      const selected =
-        !job.if ||
-        actionsExpression<boolean>(
-          job.if,
-          ["github", "needs", "cancelled", "format"],
-          [{ event_name: event }, { scope }, () => false, formatExpression],
-        );
-      return [id, { result: selected ? "success" : "skipped" }];
-    }),
-  );
+  const ref =
+    event === "pull_request" ? "refs/pull/17/merge" : "refs/heads/main";
+  const sha =
+    event === "pull_request"
+      ? String(scope.outputs.merge || SCOPE_IDS.merge)
+      : String(scope.outputs.head || SCOPE_IDS.head);
+  const inputs = { "expected-release-tag": "" };
+  const needs: Record<
+    string,
+    { result: string; outputs?: Record<string, unknown> }
+  > = {};
+  for (const id of summary.needs) {
+    if (id === "scope") {
+      needs[id] = scope;
+      continue;
+    }
+    const job = jobs[id]!;
+    const selected =
+      !job.if ||
+      actionsExpression<boolean>(
+        job.if,
+        ["github", "needs", "inputs", "cancelled", "format"],
+        [{ event_name: event }, needs, inputs, () => false, formatExpression],
+      );
+    if (!selected) {
+      needs[id] = { result: "skipped" };
+    } else if (id === "published-hooks-select") {
+      needs[id] = {
+        result: "success",
+        outputs: { mode: "ordinary", tooling: "base" },
+      };
+    } else if (
+      id === "published-hooks-linux" ||
+      id === "published-hooks-windows"
+    ) {
+      const platform = id === "published-hooks-linux" ? "linux" : "windows";
+      needs[id] = {
+        result: "success",
+        outputs: {
+          mode: "ordinary",
+          platform,
+          event,
+          ref,
+          run: weeklyRun.run,
+          attempt: weeklyRun.attempt,
+          dispatch_sha: sha,
+          expected_tag: "",
+          tag: "v1.2.3",
+          release_sha: "",
+          created_at: "",
+          published_at: "2026-05-10T10:00:00Z",
+          fields: platform === "linux" ? "8" : "4",
+          digests: "6",
+          rehearsed: "false",
+          repair_tag: "",
+          baseline_tag: "",
+          baseline_sha: "",
+          result: "published",
+        },
+      };
+    } else {
+      needs[id] = { result: "success" };
+    }
+  }
   const [node, script, ...args] = report.run.split(" ");
   assert.equal(node, "node");
   assert.equal(script, ".github/tools/src/scripts/ci-summary.ts");
@@ -2585,9 +2765,14 @@ function runSummary(
     env: {
       ...process.env,
       GITHUB_EVENT_NAME: event,
+      GITHUB_REF: ref,
+      GITHUB_SHA: sha,
       GITHUB_STEP_SUMMARY: path.join(root, "summary.md"),
       GITHUB_RUN_ID: weeklyRun.run,
       GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+      AGX_EXPECTED_RELEASE_TAG: "",
+      AGX_REPAIR_APPROVAL_OUTCOME: "skipped",
+      AGX_REPAIR_APPROVAL_JSON: "{}",
       AGX_PLATFORM_DOWNLOAD: "success",
       AGX_PLATFORM_DIR: report.env.AGX_PLATFORM_DIR!.replace(
         "${{ runner.temp }}",
@@ -4265,6 +4450,10 @@ function assertPlatformSummary(job: WorkflowJob) {
       AGX_CI_NEEDS_JSON: "${{ toJSON(needs) }}",
       AGX_PLATFORM_DIR: download.with.path,
       AGX_PLATFORM_DOWNLOAD: "${{ steps['platform-download'].outcome }}",
+      AGX_EXPECTED_RELEASE_TAG: "${{ inputs['expected-release-tag'] }}",
+      AGX_REPAIR_APPROVAL_OUTCOME: "${{ steps['repair-approval'].outcome }}",
+      AGX_REPAIR_APPROVAL_JSON:
+        "${{ toJSON(steps['repair-approval'].outputs) }}",
     },
     "Summary must inspect this download and its outcome",
   );
@@ -6614,23 +6803,45 @@ test("missing-binary proof succeeds under the Actions PowerShell exit wrapper", 
     assert.equal(path.dirname(fs.realpathSync(cwd)), parent);
     fs.rmSync(cwd, { recursive: true });
   });
-  fs.mkdirSync(path.join(cwd, "hooks/bin"), { recursive: true });
-  for (const file of ["run-hook.cmd", "fetch-hook.ps1"])
-    fs.copyFileSync(
-      path.join(ROOT, "hooks", file),
-      path.join(cwd, "hooks", file),
-    );
-  const binary = path.join(cwd, "hooks/bin/agx-windows-amd64.exe");
-  fs.writeFileSync(binary, "placeholder hidden before dispatch");
+  const stage = path.join(cwd, "private plugin");
+  const workspace = path.join(cwd, "checkout");
+  const name = "agx-windows-amd64.exe";
+  const binary = path.join(stage, "hooks/bin", name);
+  const original = path.join(workspace, "hooks/bin", name);
+  for (const root of [stage, workspace]) {
+    fs.mkdirSync(path.join(root, "hooks/bin"), { recursive: true });
+    for (const file of [
+      "hooks/run-hook.cmd",
+      "hooks/fetch-hook.ps1",
+      ".claude-plugin/plugin.json",
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, file), path.join(root, file));
+    }
+  }
+  fs.writeFileSync(original, "checkout must remain intact");
+  const shipped = fs.readFileSync(path.join(ROOT, "hooks/SHA256SUMS"), "utf8");
+  fs.writeFileSync(path.join(workspace, "hooks/SHA256SUMS"), shipped);
+  const stagedBytes = "staged fixture";
+  const sha = createHash("sha256").update(stagedBytes).digest("hex");
+  const record = shipped.replace(
+    /^[a-f0-9]{64}(?=  bin\/agx-windows-amd64\.exe$)/m,
+    sha,
+  );
+  assert.notEqual(record, shipped);
+  fs.writeFileSync(path.join(stage, "hooks/SHA256SUMS"), record);
   const fixture = "hooks/go/surfaces/claude-code/payloads/pre-tool-use.json";
-  fs.mkdirSync(path.dirname(path.join(cwd, fixture)), { recursive: true });
-  fs.writeFileSync(path.join(cwd, fixture), "{}\n");
+  fs.mkdirSync(path.dirname(path.join(workspace, fixture)), {
+    recursive: true,
+  });
+  fs.copyFileSync(path.join(ROOT, fixture), path.join(workspace, fixture));
   const run = parseWorkflow(readFile(CALLED_WORKFLOWS.manual)).jobs[
     "validate-windows-dispatch"
   ]!.steps.find(
     (step) => step.name === "missing binary fails closed for the guard",
   )!.run;
   const invoke = (body: string) => {
+    fs.writeFileSync(binary, stagedBytes);
     const script = path.join(cwd, "step.ps1");
     fs.writeFileSync(
       script,
@@ -6638,15 +6849,17 @@ test("missing-binary proof succeeds under the Actions PowerShell exit wrapper", 
         body +
         "\nif (Test-Path -LiteralPath variable:\\LASTEXITCODE) { exit $LASTEXITCODE }\n",
     );
-    return spawnSync(
+    const result = spawnSync(
       "pwsh",
       ["-NoProfile", "-NonInteractive", "-File", script],
       {
-        cwd,
+        cwd: workspace,
         env: {
           ...process.env,
           RUNNER_TEMP: cwd,
-          CLAUDE_PLUGIN_ROOT: cwd,
+          GITHUB_WORKSPACE: workspace,
+          LOCALAPPDATA: path.join(cwd, "cache"),
+          CLAUDE_PLUGIN_ROOT: stage,
           CLAUDE_PLUGIN_DATA: path.join(cwd, "data"),
           AGX_NO_FETCH: "1",
         },
@@ -6654,11 +6867,28 @@ test("missing-binary proof succeeds under the Actions PowerShell exit wrapper", 
         timeout: 60000,
       },
     );
+    assert.equal(
+      fs.readFileSync(original, "utf8"),
+      "checkout must remain intact",
+    );
+    assert.equal(
+      fs.readFileSync(path.join(workspace, "hooks/SHA256SUMS"), "utf8"),
+      shipped,
+    );
+    assert.equal(
+      fs.readFileSync(path.join(stage, "hooks/SHA256SUMS"), "utf8"),
+      record,
+    );
+    assert.deepEqual(
+      fs.readdirSync(path.dirname(binary)),
+      [],
+      "remove only the staged executable",
+    );
+    return result;
   };
   const result = invoke(run);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /PASS: guard fails closed/);
-  assert.ok(fs.existsSync(binary), "finally must restore the executable");
   const wrongExpectation = run.replace(
     "$LASTEXITCODE -ne 2",
     "$LASTEXITCODE -ne 0",
@@ -6671,10 +6901,6 @@ test("missing-binary proof succeeds under the Actions PowerShell exit wrapper", 
     "an incorrect guard status must still fail CI",
   );
   assert.match(rejected.stderr, /guard should fail closed/);
-  assert.ok(
-    fs.existsSync(binary),
-    "finally must restore after an assertion failure",
-  );
 });
 
 function withoutComments(text: string): string {
@@ -8078,4 +8304,633 @@ test("negative: a repeated step name within a job is rejected naming it", () => 
       ),
     /\.github\/actions\/release\/action\.yml job runs step "Run"/,
   );
+});
+
+const PUBLISHED_HOOK_HOSTS = [
+  [
+    "published-hooks-linux",
+    "ubuntu-latest",
+    "Check / Published hooks (Linux x64)",
+    "verify",
+  ],
+  [
+    "published-hooks-windows",
+    "windows-latest",
+    "Check / Published hooks (Windows x64)",
+    "matrix",
+  ],
+] as const;
+
+function assertPublishedHooksWorkflow(source: string): void {
+  const workflow = YAML.parse(source) as WorkflowDocument & {
+    on: {
+      workflow_dispatch?: {
+        inputs?: Record<string, { type?: string; default?: unknown }>;
+      };
+    };
+  };
+  const tagInput =
+    workflow.on.workflow_dispatch?.inputs?.["expected-release-tag"];
+  assert.ok(tagInput, "expected-release-tag dispatch input is missing");
+  assert.equal(
+    tagInput.type,
+    "string",
+    "expected-release-tag must be a string input",
+  );
+  assert.equal(
+    tagInput.default,
+    "",
+    "expected-release-tag must default to empty for ordinary manual validation",
+  );
+
+  const select = workflow.jobs["published-hooks-select"];
+  assert.ok(select, "published-hooks-select job is missing");
+  assert.equal(select.name, "Check / Published hook baseline");
+  assert.equal(select["runs-on"], "ubuntu-slim");
+  assert.equal(
+    select.if,
+    "github.event_name == 'pull_request'",
+    "published-hooks-select must run only on pull requests",
+  );
+  assert.deepEqual(
+    select.permissions,
+    { contents: "read", actions: "read", "pull-requests": "read" },
+    "published-hooks-select must hold exact read-only contents, actions and pull-requests permissions",
+  );
+  assert.equal(
+    select.needs,
+    undefined,
+    "published-hooks-select must not depend on scope",
+  );
+  for (const step of select.steps) {
+    if (step.uses?.startsWith("actions/checkout@")) {
+      assert.equal(
+        step.with?.["persist-credentials"],
+        false,
+        "published-hooks-select checkouts must disable persisted credentials",
+      );
+    }
+    if (step.run) {
+      assert.doesNotMatch(
+        step.run,
+        /node\s+.*candidate\//,
+        "published-hooks-select must never execute candidate code",
+      );
+    }
+  }
+  const selectProbe = select.steps.find((s) => s.id === "probe");
+  assert.ok(selectProbe, "published-hooks-select probe step is missing");
+  assert.equal(
+    selectProbe.env?.GH_TOKEN,
+    "${{ github.token }}",
+    "published-hooks-select probe must pass explicit github.token",
+  );
+  assert.match(
+    selectProbe.run,
+    /ci-hook-repair\.ts/,
+    "published-hooks-select probe must check trusted base repair tooling",
+  );
+  assert.match(
+    selectProbe.run,
+    /first-rollout/,
+    "published-hooks-select probe must fall back safely on first rollout",
+  );
+  const selectDownload = select.steps.find((s) => s.id === "download");
+  assert.ok(selectDownload, "published-hooks-select download step is missing");
+  assert.equal(selectDownload.uses, "actions/download-artifact@v8.0.2");
+  assert.equal(selectDownload.with?.["github-token"], "${{ github.token }}");
+  assert.equal(selectDownload.with?.["digest-mismatch"], "error");
+  assert.equal(selectDownload.with?.["merge-multiple"], true);
+  const selectStep = select.steps.find((s) => s.id === "select");
+  assert.ok(selectStep, "published-hooks-select select step is missing");
+  for (const step of [selectDownload, selectStep]) {
+    assert.ok(step.if, `published-hooks-select ${step.id} must gate on repair`);
+    for (const [mode, expected] of [
+      ["repair", true],
+      ["ordinary", false],
+      ["", false],
+    ] as const) {
+      assert.equal(
+        actionsExpression(
+          step.if,
+          ["steps"],
+          [{ probe: { outputs: { mode } } }],
+        ),
+        expected,
+        `published-hooks-select ${step.id} mode=${mode}`,
+      );
+    }
+  }
+
+  for (const [id, runner, displayName, repairCmd] of PUBLISHED_HOOK_HOSTS) {
+    const job = workflow.jobs[id];
+    assert.ok(job, `${id} job is missing`);
+    assert.equal(job.name, displayName, `${id} display name mismatch`);
+    assert.equal(job["runs-on"], runner, `${id} runner mismatch`);
+    assert.deepEqual(
+      job.needs,
+      ["published-hooks-select"],
+      `${id} must depend only on published-hooks-select, independent of scope`,
+    );
+    assert.deepEqual(
+      job.permissions,
+      { contents: "read", actions: "read", "pull-requests": "read" },
+      `${id} must hold exact read-only contents, actions and pull-requests permissions`,
+    );
+    for (const [label, event_name, selectResult, tag, cancelled, expected] of [
+      ["PR with select success", "pull_request", "success", "", false, true],
+      ["PR with select failure", "pull_request", "failure", "", false, false],
+      ["PR with select skipped", "pull_request", "skipped", "", false, false],
+      ["push to main", "push", "skipped", "", false, true],
+      [
+        "tagged dispatch",
+        "workflow_dispatch",
+        "skipped",
+        "v1.2.3",
+        false,
+        true,
+      ],
+      [
+        "ordinary manual dispatch",
+        "workflow_dispatch",
+        "skipped",
+        "",
+        false,
+        false,
+      ],
+      ["scheduled run", "schedule", "skipped", "", false, false],
+      [
+        "cancelled tagged dispatch",
+        "workflow_dispatch",
+        "skipped",
+        "v1.2.3",
+        true,
+        false,
+      ],
+    ] as const) {
+      assert.equal(
+        actionsExpression(
+          job.if,
+          ["github", "needs", "inputs", "cancelled"],
+          [
+            { event_name },
+            { "published-hooks-select": { result: selectResult } },
+            { "expected-release-tag": tag },
+            () => cancelled,
+          ],
+        ),
+        expected,
+        `${id}: ${label}`,
+      );
+    }
+
+    for (const step of job.steps) {
+      if (step.uses?.startsWith("actions/checkout@")) {
+        assert.equal(
+          step.with?.["persist-credentials"],
+          false,
+          `${id} checkouts must disable persisted credentials`,
+        );
+      }
+    }
+    const buildStep = job.steps.find((s) => s.id === "tooling");
+    assert.ok(buildStep, `${id} must build trusted hooktool`);
+    assert.equal(
+      buildStep.env?.GH_TOKEN,
+      undefined,
+      `${id} hooktool build must not receive GH_TOKEN`,
+    );
+    assert.equal(
+      buildStep.env?.GITHUB_TOKEN,
+      undefined,
+      `${id} hooktool build must not receive GITHUB_TOKEN`,
+    );
+    const rolloutStep = job.steps.find((s) => s.id === "rollout");
+    assert.ok(
+      rolloutStep,
+      `${id} must support credential-free first-rollout compatibility`,
+    );
+    assert.equal(
+      rolloutStep.env?.GH_TOKEN,
+      undefined,
+      `${id} candidate first-rollout step must not receive GH_TOKEN`,
+    );
+    assert.equal(
+      rolloutStep.env?.GITHUB_TOKEN,
+      undefined,
+      `${id} candidate first-rollout step must not receive GITHUB_TOKEN`,
+    );
+    const compatStep = job.steps.find((s) => s.id === "compat");
+    assert.ok(compatStep, `${id} trusted compatibility step is missing`);
+    assert.equal(compatStep.env?.GH_TOKEN, "${{ github.token }}");
+    assert.equal(
+      compatStep.env?.EXPECTED_RELEASE_TAG,
+      "${{ inputs['expected-release-tag'] }}",
+      `${id} must pass expected-release-tag to published hooks verifier`,
+    );
+    const repairDiscover = job.steps.find((s) => s.id === "repair-discover");
+    assert.ok(repairDiscover, `${id} repair discover step is missing`);
+    const repairDownload = job.steps.find((s) => s.id === "repair-download");
+    assert.ok(repairDownload, `${id} repair download step is missing`);
+    assert.equal(repairDownload.uses, "actions/download-artifact@v8.0.2");
+    assert.equal(repairDownload.with?.["github-token"], "${{ github.token }}");
+    assert.equal(repairDownload.with?.["digest-mismatch"], "error");
+    assert.equal(repairDownload.with?.["merge-multiple"], true);
+    const repairStep = job.steps.find((s) => s.id === "repair");
+    assert.ok(repairStep, `${id} repair step is missing`);
+    assert.match(
+      repairStep.run,
+      new RegExp(`ci-hook-repair\\.ts"? ${repairCmd}$`),
+      `${id} repair step must run ${repairCmd}`,
+    );
+    assert.equal(repairStep.env?.GH_TOKEN, "${{ github.token }}");
+
+    // Step-level predicates: repair steps run only on repair PRs, and repair/compat/rollout are mutually exclusive.
+    for (const event_name of ["pull_request", "push", "workflow_dispatch"]) {
+      for (const mode of ["repair", "ordinary", ""]) {
+        for (const source of ["base", "first-rollout"]) {
+          const evalStep = (step: WorkflowStep) => {
+            assert.ok(step.if, `${id} ${step.id} must have an if: guard`);
+            return Boolean(
+              actionsExpression<unknown>(
+                step.if,
+                ["github", "needs", "steps"],
+                [
+                  { event_name },
+                  { "published-hooks-select": { outputs: { mode } } },
+                  { tooling: { outputs: { source } } },
+                ],
+              ),
+            );
+          };
+          const isRepair = event_name === "pull_request" && mode === "repair";
+          assert.equal(
+            evalStep(repairDiscover),
+            isRepair,
+            `${id} repair-discover (${event_name}/${mode}/${source})`,
+          );
+          assert.equal(
+            evalStep(repairDownload),
+            isRepair,
+            `${id} repair-download (${event_name}/${mode}/${source})`,
+          );
+          const repairRuns = evalStep(repairStep);
+          const compatRuns = evalStep(compatStep);
+          const rolloutRuns = evalStep(rolloutStep);
+          assert.equal(
+            repairRuns,
+            isRepair,
+            `${id} repair (${event_name}/${mode}/${source})`,
+          );
+          assert.equal(
+            compatRuns,
+            !isRepair && source === "base",
+            `${id} compat (${event_name}/${mode}/${source})`,
+          );
+          assert.equal(
+            rolloutRuns,
+            event_name === "pull_request" &&
+              mode !== "repair" &&
+              source === "first-rollout",
+            `${id} rollout (${event_name}/${mode}/${source})`,
+          );
+          assert.ok(
+            Number(repairRuns) + Number(compatRuns) + Number(rolloutRuns) <= 1,
+            `${id} repair/compat/rollout must be mutually exclusive (${event_name}/${mode}/${source})`,
+          );
+        }
+      }
+    }
+  }
+
+  const summary = workflow.jobs[SUMMARY_JOB]!;
+  assert.deepEqual(
+    summary.permissions,
+    { contents: "read", "pull-requests": "read" },
+    "validation-summary must hold exact read-only contents and pull-requests permissions",
+  );
+  for (const id of [
+    "published-hooks-select",
+    "published-hooks-linux",
+    "published-hooks-windows",
+  ]) {
+    assert.ok(
+      summary.needs.includes(id),
+      `validation-summary must depend on ${id}`,
+    );
+  }
+  const approvalCheckout = summary.steps.find(
+    (s) => s.name === "Checkout trusted base for repair approval",
+  );
+  assert.ok(
+    approvalCheckout,
+    "validation-summary must checkout trusted base for repair approval",
+  );
+  assert.equal(
+    approvalCheckout.with?.ref,
+    "${{ github.event.pull_request.base.sha }}",
+  );
+  assert.equal(approvalCheckout.with?.["persist-credentials"], false);
+  const approvalStep = summary.steps.find((s) => s.id === "repair-approval");
+  assert.ok(
+    approvalStep,
+    "validation-summary must recheck live repair approval",
+  );
+  assert.equal(approvalStep.env?.GH_TOKEN, "${{ github.token }}");
+  assert.match(approvalStep.run, /ci-hook-repair\.ts"? check-approval$/);
+  for (const step of [approvalCheckout, approvalStep]) {
+    assert.ok(
+      step.if,
+      `validation-summary ${step.name} must gate on repair PR selection`,
+    );
+    for (const [label, event_name, selectResult, mode, cancelled, expected] of [
+      ["eligible repair PR", "pull_request", "success", "repair", false, true],
+      ["ordinary PR", "pull_request", "success", "ordinary", false, false],
+      [
+        "failed select on PR",
+        "pull_request",
+        "failure",
+        "repair",
+        false,
+        false,
+      ],
+      ["cancelled repair PR", "pull_request", "success", "repair", true, false],
+      ["push", "push", "skipped", "repair", false, false],
+      [
+        "workflow_dispatch",
+        "workflow_dispatch",
+        "skipped",
+        "repair",
+        false,
+        false,
+      ],
+    ] as const) {
+      assert.equal(
+        Boolean(
+          actionsExpression<unknown>(
+            step.if,
+            ["github", "needs", "cancelled"],
+            [
+              { event_name },
+              {
+                "published-hooks-select": {
+                  result: selectResult,
+                  outputs: { mode },
+                },
+              },
+              () => cancelled,
+            ],
+          ),
+        ),
+        expected,
+        `validation-summary ${step.name}: ${label}`,
+      );
+    }
+  }
+  const reportStep = summary.steps.find(
+    (s) => s.name === "Report expected and actual jobs",
+  )!;
+  assert.equal(
+    reportStep.env?.GH_TOKEN,
+    undefined,
+    "validation-summary candidate report step must not receive GH_TOKEN",
+  );
+  assert.equal(
+    reportStep.env?.AGX_EXPECTED_RELEASE_TAG,
+    "${{ inputs['expected-release-tag'] }}",
+  );
+  assert.equal(
+    reportStep.env?.AGX_REPAIR_APPROVAL_OUTCOME,
+    "${{ steps['repair-approval'].outcome }}",
+  );
+  assert.equal(
+    reportStep.env?.AGX_REPAIR_APPROVAL_JSON,
+    "${{ toJSON(steps['repair-approval'].outputs) }}",
+  );
+}
+
+test("validate.yml wires published-hooks Linux and Windows jobs, trusted repair selection and live Summary approval", () => {
+  const source = readFile("validate.yml");
+  assertPublishedHooksWorkflow(source);
+
+  const mutations: [string, (doc: Record<string, unknown>) => void, RegExp][] =
+    [
+      [
+        "dropped expected-release-tag input",
+        (doc) => {
+          const inputs = (
+            doc.on as { workflow_dispatch: { inputs: Record<string, unknown> } }
+          ).workflow_dispatch.inputs;
+          delete inputs["expected-release-tag"];
+        },
+        /expected-release-tag dispatch input is missing/,
+      ],
+      [
+        "non-empty expected-release-tag default",
+        (doc) => {
+          const inputs = (
+            doc.on as {
+              workflow_dispatch: {
+                inputs: Record<string, { default: string }>;
+              };
+            }
+          ).workflow_dispatch.inputs;
+          inputs["expected-release-tag"]!.default = "v1.0.0";
+        },
+        /must default to empty/,
+      ],
+      ...(["contents", "actions", "pull-requests"] as const).flatMap((scope) =>
+        (
+          [
+            "published-hooks-select",
+            "published-hooks-linux",
+            "published-hooks-windows",
+          ] as const
+        ).map(
+          (jobId): [string, (doc: Record<string, unknown>) => void, RegExp] => [
+            `removed ${scope} scope from ${jobId}`,
+            (doc) => {
+              const perms = (
+                doc.jobs as Record<
+                  string,
+                  { permissions: Record<string, string> }
+                >
+              )[jobId]!.permissions;
+              delete perms[scope];
+            },
+            new RegExp(`${jobId} must hold exact read-only`),
+          ],
+        ),
+      ),
+      ...(["contents", "pull-requests"] as const).map(
+        (scope): [string, (doc: Record<string, unknown>) => void, RegExp] => [
+          `removed ${scope} scope from validation-summary`,
+          (doc) => {
+            const perms = (
+              doc.jobs as Record<
+                string,
+                { permissions: Record<string, string> }
+              >
+            )[SUMMARY_JOB]!.permissions;
+            delete perms[scope];
+          },
+          /validation-summary must hold exact read-only/,
+        ],
+      ),
+      [
+        "leaked GH_TOKEN to hooktool build",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-linux"
+          ]!;
+          job.steps.find((s) => s.id === "tooling")!.env.GH_TOKEN =
+            "${{ github.token }}";
+        },
+        /hooktool build must not receive GH_TOKEN/,
+      ],
+      [
+        "leaked GH_TOKEN to first-rollout candidate step",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-windows"
+          ]!;
+          job.steps.find((s) => s.id === "rollout")!.env.GH_TOKEN =
+            "${{ github.token }}";
+        },
+        /candidate first-rollout step must not receive GH_TOKEN/,
+      ],
+      [
+        "leaked GH_TOKEN to Summary report step",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[SUMMARY_JOB]!;
+          job.steps.find(
+            (s) => s.name === "Report expected and actual jobs",
+          )!.env.GH_TOKEN = "${{ github.token }}";
+        },
+        /candidate report step must not receive GH_TOKEN/,
+      ],
+      [
+        "removed digest-mismatch error on repair download",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-select"
+          ]!;
+          delete job.steps.find((s) => s.id === "download")!.with[
+            "digest-mismatch"
+          ];
+        },
+        /error/,
+      ],
+      [
+        "dropped Linux host from Summary needs",
+        (doc) => {
+          const summary = (doc.jobs as Record<string, WorkflowJob>)[
+            SUMMARY_JOB
+          ]!;
+          summary.needs = summary.needs.filter(
+            (need) => need !== "published-hooks-linux",
+          );
+        },
+        /validation-summary must depend on published-hooks-linux/,
+      ],
+      [
+        "dropped Windows host from Summary needs",
+        (doc) => {
+          const summary = (doc.jobs as Record<string, WorkflowJob>)[
+            SUMMARY_JOB
+          ]!;
+          summary.needs = summary.needs.filter(
+            (need) => need !== "published-hooks-windows",
+          );
+        },
+        /validation-summary must depend on published-hooks-windows/,
+      ],
+      [
+        "dropped live repair approval step from Summary",
+        (doc) => {
+          const summary = (doc.jobs as Record<string, WorkflowJob>)[
+            SUMMARY_JOB
+          ]!;
+          summary.steps = summary.steps.filter(
+            (s) => s.id !== "repair-approval",
+          );
+        },
+        /must recheck live repair approval/,
+      ],
+      [
+        "dropped persist-credentials false on checkout",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-linux"
+          ]!;
+          delete job.steps[0]!.with["persist-credentials"];
+        },
+        /checkouts must disable persisted credentials/,
+      ],
+      [
+        "write permission added to repair selection job",
+        (doc) => {
+          const perms = (
+            doc.jobs as Record<string, { permissions: Record<string, string> }>
+          )["published-hooks-select"]!.permissions;
+          perms.contents = "write";
+        },
+        /published-hooks-select must hold exact read-only/,
+      ],
+      [
+        "coupled Linux compatibility job to scope selection",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-linux"
+          ]!;
+          job.needs = ["scope", "published-hooks-select"];
+        },
+        /must depend only on published-hooks-select, independent of scope/,
+      ],
+      [
+        "dropped offline rehearsal on Linux repair step",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-linux"
+          ]!;
+          const step = job.steps.find((s) => s.id === "repair")!;
+          step.run = step.run.replace(" verify", " matrix");
+        },
+        /repair step must run verify/,
+      ],
+      [
+        "allowed first-rollout step to run on repair PR",
+        (doc) => {
+          const job = (doc.jobs as Record<string, WorkflowJob>)[
+            "published-hooks-linux"
+          ]!;
+          const step = job.steps.find((s) => s.id === "rollout")!;
+          step.if =
+            "${{ github.event_name == 'pull_request' && steps.tooling.outputs.source == 'first-rollout' }}";
+        },
+        /published-hooks-linux rollout \(pull_request\/repair\/first-rollout\)/,
+      ],
+      [
+        "allowed Summary repair-approval step without select success",
+        (doc) => {
+          const summary = (doc.jobs as Record<string, WorkflowJob>)[
+            SUMMARY_JOB
+          ]!;
+          const step = summary.steps.find((s) => s.id === "repair-approval")!;
+          step.if =
+            "${{ !cancelled() && github.event_name == 'pull_request' && needs['published-hooks-select'].outputs.mode == 'repair' }}";
+        },
+        /validation-summary Verify live repair approval: failed select on PR/,
+      ],
+    ];
+
+  for (const [label, mutate, expected] of mutations) {
+    const doc = YAML.parse(source) as Record<string, unknown>;
+    mutate(doc);
+    assert.throws(
+      () => assertPublishedHooksWorkflow(YAML.stringify(doc)),
+      expected,
+      label,
+    );
+  }
 });
