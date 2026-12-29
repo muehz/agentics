@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
+	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
 
 func TestMCPReadShapeAssignments(t *testing.T) {
@@ -317,12 +318,12 @@ func TestMCPToolsAreNotCrossWired(t *testing.T) {
 		if mcpWriteTools[name] {
 			t.Fatalf("%q is in both directions; the write branch would shadow the read", name)
 		}
-		if inspectedTools[name] || toolcall.IsFileWrite(name) {
+		if inspectedTools[name] || toolname.IsShell(name) || toolcall.IsFileWrite(name) {
 			t.Fatalf("%q duplicates a local tool name", name)
 		}
 	}
 	for name := range mcpWriteTools {
-		if inspectedTools[name] || toolcall.IsFileWrite(name) {
+		if inspectedTools[name] || toolname.IsShell(name) || toolcall.IsFileWrite(name) {
 			t.Fatalf("%q duplicates a local tool name", name)
 		}
 	}

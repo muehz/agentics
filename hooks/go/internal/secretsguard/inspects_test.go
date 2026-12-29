@@ -7,9 +7,8 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
-// TestInspectsEveryRosterName requires Inspects to answer true for every name
-// in the four rosters, for an MCP name under any namespace prefix, and false for
-// names that only resemble a roster name.
+// TestInspectsEveryRosterName checks local file tools by exact name and
+// shell and MCP tools with and without namespace prefixes.
 func TestInspectsEveryRosterName(t *testing.T) {
 	var local []string
 	for name := range inspectedTools {
@@ -38,7 +37,7 @@ func TestInspectsEveryRosterName(t *testing.T) {
 			t.Errorf("Inspects(%q) = false for a local roster name", name)
 		}
 	}
-	for _, name := range remote {
+	for _, name := range append(remote, "Bash", "PowerShell") {
 		for _, spelled := range []string{name, "mcp__server__" + name, "host." + name} {
 			if !Inspects(spelled) {
 				t.Errorf("Inspects(%q) = false for an MCP roster name", spelled)
@@ -46,7 +45,7 @@ func TestInspectsEveryRosterName(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"host.Bash", "bash", "write", "mcp__x__create_pull_request"} {
+	for _, name := range []string{"host.BashScript", "host.Read", "bash", "write", "mcp__x__create_pull_request"} {
 		if Inspects(name) {
 			t.Errorf("Inspects(%q) = true, want false", name)
 		}

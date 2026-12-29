@@ -2119,28 +2119,28 @@ test("Manifests reports native results for fork and docs-only changes even if re
     );
     assert.match(
       result.summary,
-      /copilot 1\.0\.124 native validation unsupported/,
+      /copilot 1\.0\.129 native validation unsupported/,
     );
     assert.match(
       result.summary,
-      /codex 0\.167\.0 native validation unsupported/,
+      /codex 0\.180\.0 native validation unsupported/,
     );
   }
   // In each copy enable one reviewed pin while leaving its executable off PATH.
   for (const [provider, version, packageName, peer, peerVersion] of [
     [
       "copilot",
-      "1.0.124",
-      "@github/copilot-linux-x64@1.0.124",
+      "1.0.129",
+      "@github/copilot-linux-x64@1.0.129",
       "codex",
-      "0.167.0",
+      "0.180.0",
     ],
     [
       "codex",
-      "0.167.0",
-      "@openai/codex@0.167.0-linux-x64",
+      "0.180.0",
+      "@openai/codex@0.180.0-linux-x64",
       "copilot",
-      "1.0.124",
+      "1.0.129",
     ],
   ] as const) {
     const review = new RegExp(
@@ -6588,9 +6588,9 @@ test("each called workflow runs only when validate.yml calls it, with a read-onl
 });
 
 const AGY_TARBALL_URL =
-  "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.13-5999302598852608/linux-x64/cli_linux_x64.tar.gz";
+  "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6454823827144704/linux-x64/cli_linux_x64.tar.gz";
 const AGY_TARBALL_SHA512 =
-  "014b37387703acab1f47cd532c8bb60167a6a3537b0f9891de03f1b1ffa9614307bc83c4b2f7551273b0877d722716b0cd9e26782f6b2a50705db4f05e18c68f";
+  "2cbd416ed9518cf6e11fbaa722287b7d6e1a3f8deaf9241dc868126262379963c04e728ed20d54cc23da70c6b98f1a14c28a5beea38e60c9e6e31307c5e17e41";
 const AGY_INSTALL_RUN =
   "node .github/tools/src/scripts/ci-antigravity-native.ts install";
 const AGY_CHECK_RUN =
@@ -6651,12 +6651,12 @@ function assertAntigravityNativeJob(source: string): void {
   assert.equal(
     installStep.env?.AGY_URL,
     AGY_TARBALL_URL,
-    "validate-antigravity-native must pin the agy 1.5.13 tarball URL",
+    "validate-antigravity-native must pin the agy 1.6.5 tarball URL",
   );
   assert.equal(
     installStep.env?.AGY_SHA512,
     AGY_TARBALL_SHA512,
-    "validate-antigravity-native must pin the agy 1.5.13 SHA-512 checksum",
+    "validate-antigravity-native must pin the agy 1.6.5 SHA-512 checksum",
   );
   assert.equal(
     installStep.run.trim(),
@@ -6685,14 +6685,14 @@ test("negative: validate-antigravity-native guard rejects checksum, URL, curl-pi
       "validate-antigravity-native",
       AGY_TARBALL_SHA512,
       "0".repeat(128),
-      /pin the agy 1\.5\.13 SHA-512 checksum/,
+      /pin the agy 1\.6\.5 SHA-512 checksum/,
     ],
     [
       "altered tarball URL",
       "validate-antigravity-native",
       AGY_TARBALL_URL,
       "https://example.invalid/agy.tar.gz",
-      /pin the agy 1\.5\.13 tarball URL/,
+      /pin the agy 1\.6\.5 tarball URL/,
     ],
     [
       "curl piped to bash",
