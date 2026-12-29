@@ -43,6 +43,10 @@ import { readOpenedFileBounded } from "../storage/read.ts";
 import { openRoot } from "../storage/root.ts";
 import { workspaceSummaryObject } from "../workspace/capture.ts";
 import type { WorkspaceEvidence } from "../workspace/types.ts";
+import {
+  freezeCriterionSources,
+  type CriterionSources,
+} from "./criterion-sources.ts";
 import type { prepareGradingInput } from "./grading-input.ts";
 import type { SessionAccess } from "./subject-session.ts";
 
@@ -172,6 +176,8 @@ export interface SubjectCaseEvidence {
   turns: readonly {
     /** Staged message before any provider framing. */
     message: string;
+    /** Exact reply before the runner adds case and turn headings. */
+    final?: Buffer;
     /** Files that appeared in the conversation's working directory with this turn, as byte strings by path. */
     files?: ReadonlyMap<string, string>;
     receipts?: ReaderReceiptSummary;
@@ -227,6 +233,8 @@ interface GradingEvidenceInput {
 }
 
 interface GradingEvidence {
+  /** Attempt-local passages and packet bytes survive release of the temporary stage. */
+  sources: CriterionSources;
   /** Launcher-only metadata from the single-turn read, never staged for the grader. */
   subjectUsage?: UsageCounts;
   grader: Required<
@@ -344,9 +352,13 @@ const workspaceCommandsNote =
 
 // The retained log is JSON lines, which a grader reads badly once outputs hold
 // newlines.
-function commandTranscript(log: string): Buffer {
+function commandTranscript(log: string, records: string[]): Buffer {
   const lines = log.split("\n").filter((line) => line !== "");
-  if (lines.length === 0) return Buffer.from("The subject ran no commands.\n");
+  if (lines.length === 0) {
+    const empty = "The subject ran no commands.\n";
+    records.push(empty);
+    return Buffer.from(empty);
+  }
   return Buffer.from(
     lines
       .map((line, index) => {
@@ -356,7 +368,10 @@ function commandTranscript(log: string): Buffer {
           output: string;
         };
         const output = entry.output.replace(/\n+$/, "");
-        return `=== COMMAND ${index + 1} (exit ${entry.exit ?? "unknown"}) ===\n$ ${entry.command}\n${output}\n`;
+        const command = `=== COMMAND ${index + 1} (exit ${entry.exit ?? "unknown"}) ===\n$ ${entry.command}`;
+        // Command output can itself contain a shell prompt or a forged header.
+        records.push(command);
+        return `${command}\n${output}\n`;
       })
       .join("\n"),
   );
@@ -615,6 +630,7 @@ export async function prepareGradingEvidence({
     ? await copyCapturedArtifacts(lane, capture, files)
     : [];
   files.set("work/_eval/artifacts.json", jsonBytes(records));
+  const commands: string[] = [];
   if (workspace !== undefined) {
     files.set(
       "work/_eval/workspace.json",
@@ -648,7 +664,7 @@ export async function prepareGradingEvidence({
     if (workspace.commands !== undefined)
       files.set(
         "work/_eval/workspace-commands.txt",
-        commandTranscript(workspace.commands),
+        commandTranscript(workspace.commands, commands),
       );
     for (const snap of workspace.snapshots) {
       if (snap.present && snap.content !== null) {
@@ -661,7 +677,9 @@ export async function prepareGradingEvidence({
       files.set(`work/${untracked.evidence_path}`, untracked.content);
     }
   }
+  const sources = freezeCriterionSources(files, subjectCases, cases, commands);
   return {
+    sources,
     ...(await stageEvidence(files, openParent)),
     warnings,
     ...(subjectUsage && { subjectUsage }),

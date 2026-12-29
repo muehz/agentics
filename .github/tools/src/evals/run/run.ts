@@ -139,6 +139,7 @@ import {
   publishNoReplaceWithReceipt,
   type PublicationReceipt,
 } from "../storage/publication.ts";
+import { subjectTranscript } from "./criterion-sources.ts";
 import {
   bindTurn,
   observeTurn,
@@ -1806,7 +1807,6 @@ async function runSubjectSessions(params: {
   const conversationReceipts: ReaderReceiptSummary[] = [];
   const subjectWarnings: string[] = [];
   const subjectCalls: (UsageCounts | undefined)[] = [];
-  const transcript: string[] = [];
   let resolvedModel: string | undefined;
   // The hook stage and attempt accept only consecutive turns, so the number
   // keeps counting across sessions while `turnNumber` restarts for each one.
@@ -1877,7 +1877,6 @@ async function runSubjectSessions(params: {
       const totalTurns = session.messages.length;
       const turns: SubjectCaseEvidence["turns"][number][] = [];
       const logPaths: string[] = [];
-      const replies: string[] = [];
       let conversation = openConversation(selection.name, totalTurns);
       let receipts: ReaderReceiptSummary | undefined;
 
@@ -2134,6 +2133,7 @@ async function runSubjectSessions(params: {
           });
           turns.push({
             message: sent,
+            final: output.final,
             delivery,
             ...(supplied?.size && { files: supplied }),
             ...(turnReceipts !== undefined && { receipts: turnReceipts }),
@@ -2144,7 +2144,6 @@ async function runSubjectSessions(params: {
           throw new ProviderTransportError(message(cause), { cause });
         }
         subjectCalls.push(output.usage);
-        replies.push(decodeByteString(output.final));
         for (const warning of output.warnings) {
           subjectWarnings.push(
             sessions.length === 1 && totalTurns === 1
@@ -2156,19 +2155,6 @@ async function runSubjectSessions(params: {
 
       if (receipts !== undefined) conversationReceipts.push(receipts);
       subjectCases.push({ id: session.id, turns });
-      const body =
-        replies.length === 1
-          ? replies[0]!
-          : replies
-              .map((reply, i) => `=== TURN ${i + 1} ===\n${reply}`)
-              .join("\n\n");
-      // A scenario without cases has one unnamed conversation, so its
-      // transcript is that conversation and nothing else.
-      transcript.push(
-        session.id === "s0" && sessions.length === 1
-          ? body
-          : `=== CASE ${session.id} ===\n${body}`,
-      );
     } catch (cause) {
       // The case's own failure is the one to report, so a cleanup failure
       // behind it is dropped.
@@ -2185,7 +2171,7 @@ async function runSubjectSessions(params: {
       ? mergeReaderReceipts(conversationReceipts)
       : undefined,
     ...(dispatchOptedIn && { dispatchCalls }),
-    subjectResponse: Buffer.from(encodeByteString(transcript.join("\n\n"))),
+    subjectResponse: subjectTranscript(subjectCases),
     subjectCalls,
     subjectWarnings,
     subjectCases,
