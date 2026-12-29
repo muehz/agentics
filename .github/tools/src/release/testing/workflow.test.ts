@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { readRepoText } from "./repo.ts";
 import {
   assertEveryActionIsSHAPinnedViolations,
+  compiledReleaseLockViolations,
   countOf,
   detectionBootstrapViolations,
   jobKeySection,
   releaseTriggerViolations,
   releaseWorkflowContractViolations,
+  resumeBindingViolations,
   replaceEvery,
   replaceFirst,
   replaceOnce,
@@ -252,6 +254,18 @@ test("a detection job without its guarantees is reported", () => {
   );
 });
 
+test("the compiled workflow preserves the complete approved resume identity", () => {
+  assert.deepEqual(
+    resumeBindingViolations(
+      jobKeySection(lock, "level"),
+      jobKeySection(lock, "release"),
+      jobKeySection(lock, "prepare"),
+      jobKeySection(lock, "stage"),
+    ),
+    [],
+  );
+});
+
 test("the real release.md holds the whole contract", () => {
   assert.deepEqual(releaseWorkflowContractViolations(md), []);
 });
@@ -327,3 +341,49 @@ test("a text without the workflow's jobs throws instead of passing", () => {
     /workflow is missing section/,
   );
 });
+
+for (const [file, source, check] of [
+  ["release.md", md, releaseWorkflowContractViolations],
+  ["release.lock.yml", lock, compiledReleaseLockViolations],
+] as const) {
+  test(file + " rejects misplaced or unbound failure evidence", () => {
+    for (const [from, to, producer] of [
+      [
+        "mismatch-path: ${{ steps.start_conformance.outputs.path }}",
+        "mismatch-path: release-target/mismatch.json",
+        "prepare.conformance",
+      ],
+      [
+        "steps.conformance.outcome == 'failure'",
+        "steps.conformance.outcome == 'success'",
+        "prepare.conformance",
+      ],
+      ["record conformance", "record bundle", "prepare.conformance"],
+      [
+        "path: ${{ steps.record_conformance.outputs.path }}",
+        "path: release-assets/",
+        "prepare.conformance",
+      ],
+      [
+        "name: ${{ steps.record_compare.outputs.name }}",
+        "name: release-candidate",
+        "stage.compare",
+      ],
+      [
+        "failure-record.ts compare",
+        "failure-record.ts start compare",
+        "stage.compare",
+      ],
+      ['exit "$status"', "exit 0", "stage.compare"],
+    ] as const) {
+      const mutated = replaceFirst(source, from, to);
+      assert.notEqual(mutated, source, from);
+      assert.ok(
+        check(mutated).includes(
+          producer + " must record and upload its own failure immediately",
+        ),
+        from,
+      );
+    }
+  });
+}

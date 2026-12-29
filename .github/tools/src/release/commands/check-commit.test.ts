@@ -6,6 +6,7 @@ import {
   captureIo,
   commitFiles,
   initRepo,
+  runtimeSums,
   scratchDir,
   sh,
   writeManifests,
@@ -18,22 +19,30 @@ const BOT = "agentics-release[bot]";
 const REQUIRED =
   "release: check-commit: --checkout, --sha, --tag, and --author are required\n";
 
-// A repository, the parent SHA, and the SHA of a release commit that raises the
-// four manifests to version, made with the given author and committer names.
+// A bot release raises the five manifests. Allow the proposed edits to be
+// independent of the reviewed build so the command sees invalid commits too.
 function releaseCommitAs(
   version: string,
   authorName: string,
   committerName: string,
+  build = runtimeSums("a"),
+  edits: Readonly<Record<string, string>> = {},
 ): { root: string; parent: string; commit: string } {
   const root = scratchDir("agentics-check-commit-");
   initRepo(root);
   writeManifests(root, "1.2.3");
   const parent = commitFiles(
     root,
-    { "THIRD_PARTY_NOTICES.md": "notices\n" },
+    {
+      "THIRD_PARTY_NOTICES.md": "notices\n",
+      "hooks/BUILD-SHA256SUMS": build,
+      "hooks/SHA256SUMS": runtimeSums("a"),
+    },
     "initial",
   );
   setVersion(root, version);
+  for (const [path, contents] of Object.entries(edits))
+    writeFileSync(join(root, path), contents);
   sh(root, "git", "add", "-A");
   sh(
     root,
@@ -97,6 +106,40 @@ test("check-commit accepts a release commit with and without --parent", async ()
       stderr: "",
     });
   }
+});
+
+test("a tagged ancestor is verified against its own reviewed build after main moves", async () => {
+  const { root, parent, commit } = releaseCommitAs(
+    "1.3.0",
+    BOT,
+    BOT,
+    runtimeSums("b"),
+    { "hooks/SHA256SUMS": runtimeSums("b") },
+  );
+  sh(root, "git", "tag", "v1.3.0", commit);
+  const later = commitFiles(
+    root,
+    { "hooks/BUILD-SHA256SUMS": runtimeSums("c") },
+    "feat: later",
+  );
+  commitFiles(root, {}, "docs: retry");
+  const verify = (expected: string) =>
+    checkCommit(
+      root,
+      "--sha",
+      commit,
+      "--parent",
+      expected,
+      "--tag",
+      "v1.3.0",
+      "--author",
+      BOT,
+    );
+  assert.deepEqual(await verify(parent), { code: 0, stdout: "", stderr: "" });
+  assert.deepEqual(
+    await verify(later),
+    failure(`release commit parent is ${parent}, want ${later}`),
+  );
 });
 
 test("check-commit accepts a tag of the release name that already points at the commit", async () => {
@@ -379,27 +422,90 @@ test("check-commit rejects the release tag when it points at another commit", as
   );
 });
 
-// The release commit's own diff is the one verifyReleaseCommit checks, so the
-// command must reach it.
-test("check-commit rejects a release commit that touches another path", async () => {
-  const root = scratchDir("agentics-check-commit-");
-  initRepo(root);
-  writeManifests(root, "1.2.3");
-  const parent = commitFiles(root, {}, "initial");
-  setVersion(root, "1.3.0");
-  writeFileSync(join(root, "extra.txt"), "x\n");
-  sh(root, "git", "add", "-A");
-  sh(
+test("check-commit checks the actual parent's build even without --parent", async () => {
+  const { root, commit } = releaseCommitAs("1.3.0", BOT, BOT, runtimeSums("b"));
+  const result = await checkCommit(
     root,
-    "git",
-    "-c",
-    `user.name=${BOT}`,
-    "commit",
-    "--quiet",
-    "-m",
-    "chore(release): v1.3.0 [skip ci]",
+    "--sha",
+    commit,
+    "--tag",
+    "v1.3.0",
+    "--author",
+    BOT,
   );
-  const commit = sh(root, "git", "rev-parse", "HEAD").trim();
+  assert.equal(result.code, 1);
+  assert.match(
+    result.stderr,
+    /^release: check-commit: .*hooks\/SHA256SUMS.*parent.*hooks\/BUILD-SHA256SUMS/u,
+  );
+});
+
+test("check-commit refuses a matching pair substituted in the release commit", async () => {
+  const { root, parent, commit } = releaseCommitAs(
+    "1.3.0",
+    BOT,
+    BOT,
+    runtimeSums("b"),
+    {
+      "hooks/BUILD-SHA256SUMS": runtimeSums("c"),
+      "hooks/SHA256SUMS": runtimeSums("c"),
+    },
+  );
+  const result = await checkCommit(
+    root,
+    "--sha",
+    commit,
+    "--parent",
+    parent,
+    "--tag",
+    "v1.3.0",
+    "--author",
+    BOT,
+  );
+  assert.equal(result.code, 1);
+  assert.match(
+    result.stderr,
+    /^release: check-commit: release commit changes "hooks\/BUILD-SHA256SUMS"/u,
+  );
+});
+
+test("check-commit checks tag order after a valid promotion", async () => {
+  const { root, parent, commit } = releaseCommitAs(
+    "1.3.0",
+    BOT,
+    BOT,
+    runtimeSums("b"),
+    {
+      "hooks/SHA256SUMS": runtimeSums("b"),
+    },
+  );
+  sh(root, "git", "tag", "v1.9.0", parent);
+  assert.deepEqual(
+    await checkCommit(
+      root,
+      "--sha",
+      commit,
+      "--parent",
+      parent,
+      "--tag",
+      "v1.3.0",
+      "--author",
+      BOT,
+    ),
+    failure("tag v1.3.0 is not greater than existing tag v1.9.0"),
+  );
+});
+
+test("check-commit rejects a release commit that touches another path", async () => {
+  const { root, parent, commit } = releaseCommitAs(
+    "1.3.0",
+    BOT,
+    BOT,
+    runtimeSums("a"),
+    {
+      "extra.txt": "x\n",
+    },
+  );
   assert.deepEqual(
     await checkCommit(
       root,

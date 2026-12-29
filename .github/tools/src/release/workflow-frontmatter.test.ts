@@ -15,6 +15,46 @@ for (const [name, doc] of [
   ["source", parse(workflow.split("\n---\n")[0]!)],
   ["lock", parse(readRepoText(".github/workflows/release.lock.yml"))],
 ] as const) {
+  for (const [job, id] of [
+    ["level", "resume"],
+    ["release", "confirm"],
+  ] as const) {
+    test(`${name} ${job} prepares Node before the authenticated complete release listing`, () => {
+      const { steps, permissions } = doc.jobs[job];
+      assert.deepEqual(permissions, { contents: "read", actions: "read" });
+      const decision = steps.findIndex(
+        (step: { id: string }) => step.id === id,
+      );
+      const list = steps.findIndex((step: { run?: string }) =>
+        step.run?.includes("node .github/tools/src/release/github.ts"),
+      );
+      assert.ok(
+        list >= 0 && list < decision,
+        `${job} must produce complete publication evidence before ${id}`,
+      );
+      const setup = steps
+        .slice(0, list)
+        .find((step: { uses?: string }) =>
+          step.uses?.startsWith("actions/setup-node@"),
+        );
+      assert.ok(setup, `${job} needs Node before listing releases`);
+      assert.equal(setup.with["node-version"], "26.13.1");
+      for (const step of [setup, steps[list], steps[decision]]) {
+        assert.equal(step.if, undefined);
+        assert.equal(step["continue-on-error"], undefined);
+      }
+      assert.deepEqual(steps[list].env, { GH_TOKEN: "${{ github.token }}" });
+      assert.equal(steps[decision].uses, "./.github/actions/release");
+      assert.equal(steps[decision].with.command, "resume-check");
+      assert.equal(steps[decision].with.sha, "${{ github.sha }}");
+      assert.doesNotMatch(JSON.stringify(steps), /gh release list|--limit /);
+      assert.doesNotMatch(
+        JSON.stringify(steps),
+        /go build|command":"bundle"|actions\/setup-go|actions\/conformance/,
+      );
+    });
+  }
+
   test(`${name} gives the notes writer stage authority and only the approved content`, () => {
     const handoff =
       name === "source"

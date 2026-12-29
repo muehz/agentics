@@ -60,7 +60,7 @@ type LineFault struct {
 	Path string
 }
 
-// Manifest is hooks/SHA256SUMS read once, line by line: the path-to-hash
+// Manifest is a checksum record read once, line by line: the path-to-hash
 // entries the dispatchers would resolve, and every line's fault. Callers
 // choose their own posture for the faults; the zero Manifest has no entries.
 //
@@ -94,6 +94,12 @@ func LoadManifest(path string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, fmt.Errorf("reading the checksum manifest: %w", err)
 	}
+	return ParseManifest(data), nil
+}
+
+// ParseManifest applies the same field and fault rules as LoadManifest to
+// bytes already read by a caller that also needs to check the exact layout.
+func ParseManifest(data []byte) Manifest {
 	pieces := strings.Split(string(data), "\n")
 	if pieces[len(pieces)-1] == "" {
 		pieces = pieces[:len(pieces)-1]
@@ -120,7 +126,7 @@ func LoadManifest(path string) (Manifest, error) {
 		}
 		m.faults = append(m.faults, LineFault{Line: n + 1, Kind: kind, Path: entry})
 	}
-	return m, nil
+	return m
 }
 
 // lineFault returns the one fault of line, or 0 when it has none. recorded

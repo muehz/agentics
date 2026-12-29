@@ -301,7 +301,87 @@ test("teardown removes stage", (t) => {
 
 const zeroHash = "0".repeat(64);
 
-test("npm setup installs unpublished source for offline agx help and preserves a good stage on build failure", (t) => {
+function checkOfflineDispatch(
+  installed: string,
+  stage: string,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+) {
+  const hooks = join(installed, "hooks");
+  const script = join(hooks, "run-hook.cmd");
+  const dispatch = (args: string[], input = "") => {
+    const plan =
+      process.platform === "win32"
+        ? spawnPlan(script, args, process.platform, env)
+        : spawnPlan("bash", [script, ...args], process.platform, env);
+    const result = spawnSync(plan.file, plan.args, {
+      cwd,
+      env: { ...env, COPILOT_PLUGIN_ROOT: installed },
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
+      input,
+      encoding: "utf8",
+      timeout: 25_000,
+    });
+    assert.ifError(result.error);
+    return result;
+  };
+  const cache = join(
+    process.platform === "win32"
+      ? env.LOCALAPPDATA!
+      : process.platform === "darwin"
+        ? join(env.HOME!, "Library/Caches")
+        : env.XDG_CACHE_HOME!,
+    "agentics",
+  );
+  assertAbsent(cache);
+  const resolved = dispatch(["--provision-only"]);
+  assert.equal(resolved.status, 0, resolved.stderr);
+  const selected = resolved.stdout.trimEnd();
+  const name = relative(join(hooks, "bin"), selected);
+  assert.match(name, /^agx-[\w.-]+$/);
+  assert.equal(selected, realpathSync.native(join(hooks, "bin", name)));
+  const hash = (path: string) =>
+    createHash("sha256").update(readFileSync(path)).digest("hex");
+  const built = hash(join(stage, "hooks/bin", name));
+  assert.equal(hash(selected), built);
+  assert.ok(
+    readFileSync(join(hooks, "SHA256SUMS"), "utf8").includes(
+      `${built}  bin/${name}\n`,
+    ),
+  );
+
+  const payload = (file: string) =>
+    readFileSync(
+      join(getSuite().repoRoot, "hooks/go/surfaces/copilot/payloads", file),
+      "utf8",
+    );
+  const args = ["copilot", "pre-tool"];
+  const benign = payload("pre-tool-use.json");
+  const allow = dispatch(args, benign);
+  assert.equal(allow.status, 0, allow.stderr);
+  assert.equal(allow.stdout, "");
+  assert.equal(allow.stderr, "");
+  const deny = dispatch(args, payload("pre-tool-use-dangerous.json"));
+  assert.equal(deny.status, 0, deny.stderr);
+  assert.equal(deny.stderr, "");
+  const decision = JSON.parse(deny.stdout);
+  assert.equal(decision.permissionDecision, "deny");
+  assert.match(decision.permissionDecisionReason, /destructive_file_ops/);
+  assertAbsent(cache);
+
+  rmSync(selected);
+  const missing = dispatch(args, benign);
+  assert.equal(missing.status, 2, missing.stderr);
+  assert.equal(missing.stdout, "");
+  assert.match(
+    missing.stderr,
+    /agx: guard (runtime unavailable|binary missing) - failing closed/,
+  );
+  assertAbsent(selected);
+  assertAbsent(cache);
+}
+
+test("npm setup installs unpublished source for offline help and guard dispatch and preserves a good stage on build failure", (t) => {
   const f = createStageFixture(t);
   const p = createProfile(t);
   const source = getSuite().repoRoot;
@@ -316,10 +396,16 @@ test("npm setup installs unpublished source for offline agx help and preserves a
     "bin/agx",
     "hooks/run-hook.cmd",
     "hooks/fetch-hook.ps1",
+    "hooks/hooks.copilot.json",
     ".claude-plugin/plugin.json",
     "hooks/SHA256SUMS",
+    "hooks/BUILD-SHA256SUMS",
   ])
-    f.write(rel, readFileSync(join(source, rel)), 0o755);
+    f.write(
+      rel,
+      readFileSync(join(source, rel)),
+      statSync(join(source, rel)).mode & 0o777,
+    );
   commitAll(f);
   const trackedManifest = readFileSync(f.path("hooks/SHA256SUMS"));
   const main = "hooks/go/cmd/hook/main.go";
@@ -366,6 +452,7 @@ if (group === "plugin" && action === "install") cpSync(stage, process.env.INSTAL
     XDG_CACHE_HOME: cache,
     INSTALL_DIR: installed,
     AGX_NO_FETCH: "offline",
+    AGX_RELEASE_URL: "http://127.0.0.1:1",
     npm_config_offline: "true",
     npm_config_update_notifier: "false",
     npm_config_cache: p.path("npm-cache"),
@@ -442,12 +529,24 @@ if (group === "plugin" && action === "install") cpSync(stage, process.env.INSTAL
       `copied decoy subtree into ${root}`,
     );
   }
+  checkOfflineDispatch(installed, stage, env, p.dir);
+  const checkRecords = () =>
+    f.git(
+      "diff",
+      "--exit-code",
+      "HEAD",
+      "--",
+      "hooks/SHA256SUMS",
+      "hooks/BUILD-SHA256SUMS",
+    );
+  checkRecords();
   writeFileSync(join(stage, "sentinel"), "keep");
   f.write(main, "package main\ninvalid_go_source\n");
   const failed = setup();
   assert.ifError(failed.error);
   assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
   assert.match(failed.stderr, /invalid_go_source|syntax error/);
+  checkRecords();
   assert.equal(readFileSync(join(stage, "sentinel"), "utf8"), "keep");
   assert.equal(readFileSync(join(stage, "hooks/SHA256SUMS"), "utf8"), manifest);
   assert.deepEqual(readdirSync(cache), [stageName]);
@@ -467,6 +566,7 @@ console.log("go1.27.5");
     wrongVersion.stderr,
     /source-only setup requires local go1\.27\.4, found go1\.27\.5/,
   );
+  checkRecords();
   assert.equal(readFileSync(join(stage, "sentinel"), "utf8"), "keep");
   assert.deepEqual(readdirSync(cache), [stageName]);
 });

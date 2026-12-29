@@ -11,7 +11,8 @@ import {
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { posix, scratchDir } from "./testing/support.ts";
+import { prepare, verifyRelease } from "./plugin.ts";
+import { posix, promotionRepo, scratchDir, sh } from "./testing/support.ts";
 
 const source = readFileSync(new URL("./plugin.ts", import.meta.url), "utf8");
 
@@ -424,6 +425,22 @@ test("verifyRelease lets an approved major through", async () => {
 test("verifyRelease lets a dry-run major through", () =>
   dryRunMajorPasses(source));
 
+test("dry-run preparation keeps the plan and leaves all five versions and both records untouched", async () => {
+  const { ctx, out } = harness({
+    cwd: promotionRepo(),
+    options: { dryRun: true },
+  });
+  ctx.env.PATH = process.env.PATH ?? "";
+  await verifyRelease({}, ctx);
+  await prepare({}, ctx);
+  assert.equal(
+    readFileSync(join(out, "plan.json"), "utf8"),
+    '{"version":"1.3.0","tag":"v1.3.0","type":"minor"}\n',
+  );
+  assert.equal(sh(ctx.cwd, "git", "status", "--porcelain"), "");
+  assert.ok(!existsSync(join(out, "baseline.md")));
+});
+
 test("verifyRelease refuses a version that is not MAJOR.MINOR.PATCH", () =>
   verifyRefusesPrerelease(source));
 
@@ -453,8 +470,8 @@ test("prepare writes an empty baseline when there are no notes", async () => {
 test("prepare refuses a version that is not MAJOR.MINOR.PATCH", () =>
   prepareRefusesPrerelease(source));
 
-test("prepare refuses a relative AGX_RELEASE_OUT", async () => {
-  const { out, ctx, load } = harness();
+test("prepare refuses a relative AGX_RELEASE_OUT before running the writer", async () => {
+  const { out, ctx, calls, load } = harness();
   ctx.env.AGX_RELEASE_OUT = "relative-out";
   const plugin = await load(source);
   await assert.rejects(
@@ -463,6 +480,11 @@ test("prepare refuses a relative AGX_RELEASE_OUT", async () => {
   );
   assert.ok(!existsSync(join(out, "baseline.md")));
   assert.ok(!existsSync(resolve("relative-out")));
+  assert.equal(
+    calls().length,
+    0,
+    "set-version ran with invalid output settings",
+  );
 });
 
 test("prepare stops, and writes no baseline, when set-version fails", () =>

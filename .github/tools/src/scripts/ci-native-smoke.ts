@@ -3,15 +3,24 @@
 //   RUNNER_OS=<os> RUNNER_ARCH=<arch> node .github/tools/src/scripts/ci-native-smoke.ts build
 //   node .github/tools/src/scripts/ci-native-smoke.ts arch macos
 //   node .github/tools/src/scripts/ci-native-smoke.ts arch windows
-// `build` compiles only the hook binary for the runner it runs on, checks it against hooks/SHA256SUMS and requires the
-// rebuild to leave the tracked files unchanged. The job runs no `npm ci`, so this module imports Node built-ins and
-// the dependency-free plugin/common.ts only.
+// `build` verifies one host against the source build record. In Actions it leaves
+// a private installation under RUNNER_TEMP for the remaining steps of this job.
+// The job runs before npm ci, so its entire import closure must be dependency-free.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { findCommand, spawnPlan } from "../plugin/common.ts";
+import { HOOK_BINARIES, parseChecksumLine } from "../release/assets.ts";
 
 export interface CommandResult {
   status: number | null;
@@ -104,6 +113,54 @@ function failure(name: string, result: CommandResult, report: Report): number {
   return result.status && result.status !== 0 ? result.status : 1;
 }
 
+const BUILD_RECORD = "hooks/BUILD-SHA256SUMS";
+const REBUILD = "Run make -C hooks/go build-all.";
+
+// Write the exact bytes we verified. Copying the checkout's bin directory could
+// give an emulated shell another architecture or a stale developer executable.
+function stageHost(
+  cwd: string,
+  temp: string,
+  name: string,
+  contents: Buffer,
+  sums: string,
+) {
+  const checkout = realpathSync(cwd);
+  const root = path.join(realpathSync(temp), "agentics-native");
+  const relative = path.relative(checkout, root);
+  if (
+    !path.isAbsolute(temp) ||
+    !(path.isAbsolute(relative) || relative.startsWith(".." + path.sep))
+  ) {
+    throw new Error("RUNNER_TEMP must be outside the checkout");
+  }
+  mkdirSync(root, { mode: 0o700 });
+  try {
+    const plugin = path.join(root, "plugin");
+    for (const dir of ["hooks/bin", "bin", ".claude-plugin"]) {
+      mkdirSync(path.join(plugin, dir), { recursive: true });
+    }
+    for (const file of [
+      "hooks/run-hook.cmd",
+      "hooks/fetch-hook.ps1",
+      "bin/agx",
+      ".claude-plugin/plugin.json",
+    ]) {
+      const source = path.join(checkout, file);
+      if (!lstatSync(source).isFile())
+        throw new Error(`expected regular file: ${file}`);
+      copyFileSync(source, path.join(plugin, file));
+    }
+    writeFileSync(path.join(plugin, "hooks/SHA256SUMS"), sums);
+    writeFileSync(path.join(plugin, "hooks/bin", name), contents, {
+      mode: 0o700,
+    });
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 function build(
   env: Env,
   cwd: string,
@@ -125,39 +182,71 @@ function build(
   const made = run("make", makeArgs(name), runOptions);
   if (!succeeded(made)) return failure("make", made, report);
 
-  const manifest = path.join(cwd, "hooks", "SHA256SUMS");
+  const manifest = path.join(cwd, BUILD_RECORD);
   const binary = path.join(cwd, "hooks", "bin", name);
   let sums: string;
   let contents: Buffer;
   try {
+    for (const file of [manifest, binary]) {
+      if (!lstatSync(file).isFile())
+        throw new Error(`expected regular file: ${file}`);
+    }
     sums = readFileSync(manifest, "utf8");
     contents = readFileSync(binary);
   } catch (error) {
-    report(`ci-native-smoke: cannot read ${(error as Error).message}`);
+    report(
+      `ci-native-smoke: cannot read ${(error as Error).message}. ${REBUILD}`,
+    );
     return 1;
   }
-  const want = sums
-    .split(/\r?\n/)
-    .map((line) => line.trim().split(/\s+/))
-    .find((fields) => fields[1] === `bin/${name}`)?.[0];
-  if (want === undefined || want === "") {
-    report(`ci-native-smoke: hooks/SHA256SUMS has no entry for bin/${name}`);
+  const lines = sums.split("\n");
+  const final = lines.pop();
+  const entries = lines.map(parseChecksumLine);
+  if (
+    final !== "" ||
+    entries.length !== HOOK_BINARIES.length ||
+    HOOK_BINARIES.some(
+      (asset, index) => entries[index]?.name !== `bin/${asset}`,
+    )
+  ) {
+    report(
+      `ci-native-smoke: invalid ${BUILD_RECORD} roster for bin/${name}. ${REBUILD}`,
+    );
     return 1;
   }
+  const want = entries[HOOK_BINARIES.indexOf(name)]!.digest;
   const have = createHash("sha256").update(contents).digest("hex");
   if (have !== want) {
     report(
-      `ci-native-smoke: hash of hooks/bin/${name} is ${have}, but hooks/SHA256SUMS records ${want}`,
+      `ci-native-smoke: hash of hooks/bin/${name} is ${have}, but ${BUILD_RECORD} records ${want}. ${REBUILD}`,
     );
     return 1;
   }
 
   const diff = run(
     "git",
-    ["diff", "--exit-code", "--", "hooks/SHA256SUMS", `hooks/bin/${name}`],
+    [
+      "diff",
+      "--exit-code",
+      "--",
+      BUILD_RECORD,
+      "hooks/SHA256SUMS",
+      `hooks/bin/${name}`,
+    ],
     runOptions,
   );
-  return succeeded(diff) ? 0 : failure("git", diff, report);
+  if (!succeeded(diff)) return failure("git", diff, report);
+  if (env.RUNNER_TEMP) {
+    try {
+      stageHost(cwd, env.RUNNER_TEMP, name, contents, sums);
+    } catch (error) {
+      report(
+        `ci-native-smoke: cannot stage ${name}: ${(error as Error).message}`,
+      );
+      return 1;
+    }
+  }
+  return 0;
 }
 
 function archMacos(

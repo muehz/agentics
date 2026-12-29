@@ -51,8 +51,7 @@ type fetchFixture struct {
 	requests atomic.Int64
 }
 
-// Serve the tracked binary against its tracked manifest when present. A source-only
-// checkout uses a native fixture and records its digest in the installed copy.
+// Serve a local build when present, otherwise build a native fixture.
 func newFetchFixture(t *testing.T) *fetchFixture {
 	t.Helper()
 	return fetchFixtureForRuntime(t, false)
@@ -66,8 +65,7 @@ func fetchFixtureForRuntime(t *testing.T, buildCurrent bool) *fetchFixture {
 		t.Skipf("no packaged hook binary for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 	binary, err := os.ReadFile(filepath.Join(repoRoot, "hooks", "bin", name))
-	sourceOnly := errors.Is(err, os.ErrNotExist)
-	if sourceOnly || buildCurrent {
+	if errors.Is(err, os.ErrNotExist) || buildCurrent {
 		binary, err = sourceRuntime(repoRoot, t.TempDir())
 	}
 	if err != nil {
@@ -96,7 +94,7 @@ func fetchFixtureForRuntime(t *testing.T, buildCurrent bool) *fetchFixture {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(hooksDir), ".claude-plugin", "plugin.json"), []byte(plugin), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"run-hook.cmd", "fetch-hook.ps1", "SHA256SUMS"} {
+	for _, file := range []string{"run-hook.cmd", "fetch-hook.ps1"} {
 		data, err := os.ReadFile(filepath.Join(repoRoot, "hooks", file))
 		if err != nil {
 			t.Fatal(err)
@@ -107,9 +105,9 @@ func fetchFixtureForRuntime(t *testing.T, buildCurrent bool) *fetchFixture {
 	}
 
 	f := &fetchFixture{hooksDir: hooksDir, bash: bash, name: name, binary: binary}
-	if sourceOnly || buildCurrent {
-		recordManifest(t, hooksDir, name, binary)
-	}
+	// Either build can differ from the release. Pin the bytes the fixture
+	// will serve before individual tests introduce corruption.
+	recordManifest(t, hooksDir, name, binary)
 	cacheHome := filepath.Join(t.TempDir(), "runtime cache & [é]!%")
 	f.cacheDir = cacheHome
 	switch runtime.GOOS {
@@ -466,16 +464,70 @@ func (f *fetchFixture) tamperManifest(t *testing.T) {
 	sum := sha256.Sum256(f.binary)
 	want := hex.EncodeToString(sum[:])
 	if !bytes.Contains(data, []byte(want)) {
-		t.Fatalf("hooks/SHA256SUMS does not record the committed %s; the checkout is inconsistent", f.name)
+		t.Fatalf("fixture manifest does not record the selected %s", f.name)
 	}
-	tampered := bytes.Replace(data, []byte(want), []byte("0000"+want[4:]), 1)
+	sum[0] ^= 1
+	tampered := bytes.Replace(data, []byte(want), []byte(hex.EncodeToString(sum[:])), 1)
 	if err := os.WriteFile(path, tampered, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestDispatcherFetchesMissingBinary(t *testing.T) {
-	f := newFetchFixture(t)
+	assertFetchesMissingBinary(t, newFetchFixture(t))
+}
+
+func TestDispatcherFetchFixtureRuntime(t *testing.T) {
+	name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
+	if name == "" {
+		t.Skipf("no packaged hook binary for %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	checkout := hosttest.Checkout(t)
+	shipped := buildRecordRead(t, checkout, "hooks/SHA256SUMS")
+	for _, state := range []string{"absent", "unpublished prebuild"} {
+		t.Run(state, func(t *testing.T) {
+			root := t.TempDir()
+			module := filepath.Join(root, engineRel)
+			if err := copyTree(filepath.Join(checkout, engineRel), module); err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range []string{"hooks/run-hook.cmd", "hooks/fetch-hook.ps1", "hooks/SHA256SUMS"} {
+				writeRel(t, root, rel, string(buildRecordRead(t, checkout, rel)))
+			}
+			t.Setenv("AGX_REPO_ROOT", root)
+			t.Cleanup(func() {
+				if !bytes.Equal(buildRecordRead(t, root, "hooks/SHA256SUMS"), shipped) {
+					t.Error("fetch fixture changed the checkout's shipped checksums")
+				}
+			})
+			var prebuilt []byte
+			if state == "unpublished prebuild" {
+				mutateTinyFile(t, root, "hooks/go/cmd/hook/main.go", "package main", "package main\n\n// Unpublished build.")
+				result, err := hookbuild.Rebuild(hookbuild.Request{
+					SourceDir: module, GoBin: "go", OutDir: filepath.Join(root, "hooks", "bin"), Names: []string{name},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := result.Targets[0].Err; err != nil {
+					t.Fatal(err)
+				}
+				prebuilt = buildRecordRead(t, root, "hooks/bin/"+name)
+				if bytes.Contains(shipped, fmt.Appendf(nil, "%x  bin/%s", sha256.Sum256(prebuilt), name)) {
+					t.Fatal("prebuilt fixture must differ from the release")
+				}
+			}
+			f := newFetchFixture(t)
+			if prebuilt != nil && !bytes.Equal(f.binary, prebuilt) {
+				t.Fatal("fetch fixture ignored the existing local build")
+			}
+			assertFetchesMissingBinary(t, f)
+		})
+	}
+}
+
+func assertFetchesMissingBinary(t *testing.T, f *fetchFixture) {
+	t.Helper()
 	// Empty stdin on claude-code is the argv/dispatch truth table's fail-closed
 	// exit 1: proof the fetched binary ran, not the dispatcher's posture.
 	exit, _, stderr := f.dispatch(t, nil, "claude-code", "command-guardian")
@@ -490,7 +542,7 @@ func TestDispatcherFetchesMissingBinary(t *testing.T) {
 		t.Fatalf("fetched binary missing: %v", err)
 	}
 	if !bytes.Equal(got, f.binary) {
-		t.Fatal("fetched binary differs from the committed one")
+		t.Fatal("fetched binary differs from the selected fixture runtime")
 	}
 	if entries := f.cacheEntries(t); len(entries) != 1 {
 		t.Fatalf("cache should hold only the binary, got %v", entries)

@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import fs, {
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
   FileError,
   fileErrorOf,
   readDirectory,
+  readEvidenceText,
   readFile,
   writeFile,
 } from "./files.ts";
@@ -29,6 +38,50 @@ test("readFile returns the bytes of a regular file", () => {
   const path = join(dir, "a.txt");
   writeFileSync(path, "hello\n");
   assert.equal(readFile(path).toString("utf8"), "hello\n");
+});
+
+test(
+  "evidence reads stay on the inspected file when its name changes",
+  { skip: !posix },
+  (t) => {
+    const dir = scratchDir("agentics-evidence-");
+    const path = join(dir, "report");
+    writeFileSync(path, "original");
+    const stat = fs.lstatSync;
+    const inspect = t.mock.method(
+      fs,
+      "lstatSync",
+      (...args: Parameters<typeof stat>) => {
+        const info = stat(...args);
+        if (args[0] === path) {
+          renameSync(path, join(dir, "inspected"));
+          writeFileSync(path, "new");
+        }
+        return info;
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      assert.equal(readEvidenceText(path, "invalid report", 8), "original");
+      assert.equal(readFileSync(path, "utf8"), "new");
+    } finally {
+      inspect.mock.restore();
+      syncBuiltinESMExports();
+    }
+  },
+);
+
+test("private evidence reports require a single link and respect their byte limit", () => {
+  const dir = scratchDir("agentics-evidence-");
+  const path = join(dir, "report");
+  const read = () => readEvidenceText(path, "invalid report", 2);
+  writeFileSync(path, "abc");
+  assert.throws(read, { message: "invalid report" });
+  writeFileSync(path, "ab");
+  assert.equal(read(), "ab");
+  linkSync(path, join(dir, "other"));
+  assert.throws(read, { message: "invalid report" });
+  assert.equal(readEvidenceText(path, "invalid manifest"), "ab");
 });
 
 test("readFile says a missing file does not exist", () => {

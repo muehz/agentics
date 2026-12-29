@@ -104,22 +104,34 @@ acknowledgment, not a checked approval. `release-guardian` has no warn mode, ski
 ## If the binary is missing
 
 The guards run from a binary for your platform. If none is installed or cached, the hook downloads it from the plugin
-version's GitHub Release and checks it against `hooks/SHA256SUMS`. If the download fails, does not match, or is disabled
-with `AGX_NO_FETCH`, the guarded tool calls are **denied**. To install offline, follow the
-[verified setup](../docs/guide/01-setup.md#verify-and-unpack). More in
-[When a binary is missing](REFERENCE.md#when-a-binary-is-missing).
+version's GitHub Release and checks it against the installed `hooks/SHA256SUMS`. If the download fails, does not match,
+or is disabled with `AGX_NO_FETCH`, the guarded tool calls are **denied**. Overriding the download host with
+`AGX_RELEASE_URL` changes only where bytes are fetched from and never supplies trust or bypasses `hooks/SHA256SUMS`. A
+launcher run directly from a source checkout likewise trusts only `hooks/SHA256SUMS` and ignores
+`hooks/BUILD-SHA256SUMS`. To install offline, follow the [verified setup](../docs/guide/01-setup.md#verify-and-unpack).
+More in [When a binary is missing](REFERENCE.md#when-a-binary-is-missing).
 
 ## Maintainer build
 
 Run from the repository root, with the Go version in [`go/go.mod`](go/go.mod).
 
 ```bash
-make -C hooks/go build-all    # build the binaries and rewrite hooks/SHA256SUMS
-make -C hooks/go verify       # compare a rebuild with the manifest
+make -C hooks/go build-all    # build the binaries and rewrite hooks/BUILD-SHA256SUMS
+make -C hooks/go verify       # read-only rebuild check against hooks/BUILD-SHA256SUMS
 go test -C hooks/go ./...     # run the tests
 ```
 
-Commit `hooks/SHA256SUMS` when a build changes it. Tests read headings and tables in [REFERENCE.md](REFERENCE.md), so
-change them together with the code.
+Commit `hooks/BUILD-SHA256SUMS` when a build changes it. Leave `hooks/SHA256SUMS` to the release workflow: `build-all`
+never writes it, and `verify` never modifies local files. Tests read headings and tables in
+[REFERENCE.md](REFERENCE.md), so change them together with the code.
+
+Running `hooks/run-hook.cmd` or `bin/agx` directly from the checkout selects only release-verified bytes matching
+`hooks/SHA256SUMS`, even when `hooks/bin/` holds a newer local build matching `hooks/BUILD-SHA256SUMS`. To build and
+select the staged executable for unpublished source, run offline `npm run plugin:setup` — it invokes `stage-dev` to
+build a private overlay (all six runtimes, `bin/agx.exe`, and a matching staged `hooks/SHA256SUMS`) under
+`${XDG_CACHE_HOME:-$HOME/.cache}/agentics-local-marketplace` without changing the checkout's `hooks/SHA256SUMS`. Run
+`npm run plugin:status` to see the stage path, then invoke the staged plugin or launchers (for example
+`claude --plugin-dir <stage-path>`, `<stage-path>/bin/agx`, or
+`AGX_NO_FETCH=1 <stage-path>/hooks/run-hook.cmd --provision-only` to confirm the exact staged binary path).
 
 The same binary runs [`agx`](REFERENCE.md#flow-cli), the helper that skills use to record workflow state.

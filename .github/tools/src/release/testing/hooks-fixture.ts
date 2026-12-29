@@ -115,7 +115,8 @@ export interface HookFixture {
   record: string;
 }
 
-export function createHookFixture(): HookFixture {
+/** A reviewed build with optional checksums from an earlier shipped version. */
+export function createHookFixture(shipped?: string): HookFixture {
   const root = scratchDir("agx-fixture-");
   const repo = join(root, "repo");
   const fixtures = join(root, "fixtures");
@@ -156,7 +157,8 @@ export function createHookFixture(): HookFixture {
       "hooks/go/go.mod": `module example.com/tinyhook\n\ngo ${PINNED_GO}\n`,
       "hooks/go/cmd/hook/main.go": MAIN_GO,
       "hooks/go/cmd/launcher/main.go": LAUNCHER,
-      "hooks/SHA256SUMS": lines.join(""),
+      "hooks/BUILD-SHA256SUMS": lines.join(""),
+      "hooks/SHA256SUMS": shipped ?? lines.join(""),
       "bin/agx.exe": LAUNCHER,
     },
     "initial",

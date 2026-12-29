@@ -4,6 +4,12 @@ import { VERSIONED_PLUGIN_MANIFESTS } from "../plugin-manifests.ts";
 import { FileError, fileErrorOf, writeFile } from "./files.ts";
 import { describeExit, runGit, succeeded } from "./github.ts";
 import type { Env } from "./io.ts";
+import {
+  BUILD_RECORD,
+  releaseFilesAt,
+  reviewedInputs,
+  SHIPPED_RECORD,
+} from "./runtime-record.ts";
 
 export type Version = {
   readonly major: bigint;
@@ -480,38 +486,37 @@ export function rewriteVersion(
   );
 }
 
-// Every rewrite is computed before any file is written, so a refusal on the
-// last manifest leaves the first four as they were.
-function writeAll(root: string, current: Snapshot, next: Version): void {
-  const rewritten = MANIFESTS.map(({ path }) => {
-    try {
-      const data = readManifest(root, path);
-      return {
-        path,
-        data: rewriteVersion(path, data, current.raw, formatVersion(next)),
-      };
-    } catch (error) {
-      throw new Error(`refusing to set version: ${(error as Error).message}`);
-    }
-  });
-  for (const { path, data } of rewritten) {
-    try {
-      writeFile(join(root, path), data);
-    } catch (error) {
-      throw new Error(
-        `${(error as Error).message}; ${path} and the manifests before it may already be rewritten to ${formatVersion(next)}, so restore them from git`,
-      );
-    }
-  }
-}
-
-// Writes target into the five manifests beneath root and returns the version
-// before and after. It refuses, writing nothing, when target is not a
-// canonical version strictly greater than the current one, when the five
-// disagree, or when any one of them cannot be rewritten.
+/** Rewrite just the five version fields in a local manifest set. */
 export function setVersion(
   root: string,
   target: string,
+): { from: Version; to: Version } {
+  return writeVersion(root, target, (path) => readManifest(root, path));
+}
+
+/** Prepare the release from a clean reviewed parent, including its runtime digests. */
+export async function setReleaseVersion(root: string, target: string) {
+  const inputs = await reviewedInputs(
+    root,
+    MANIFESTS.map(({ path }) => path),
+  );
+  const build = inputs.get(BUILD_RECORD)!;
+  const shipped = inputs.get(SHIPPED_RECORD)!;
+  return writeVersion(
+    root,
+    target,
+    (path) => inputs.get(path)!,
+    build.equals(shipped) ? undefined : build,
+  );
+}
+
+// Compute every rewrite from the same bytes used to read the common version.
+// A refusal on the last manifest must leave all the others untouched.
+function writeVersion(
+  root: string,
+  target: string,
+  read: (path: string) => Buffer,
+  promotion?: Buffer,
 ): { from: Version; to: Version } {
   let next: Version;
   try {
@@ -522,17 +527,30 @@ export function setVersion(
     );
   }
   let current: Snapshot;
+  let writes: { path: string; data: Buffer }[];
   try {
-    current = readSnapshot(root);
+    const files = MANIFESTS.map(({ path }) => ({ path, data: read(path) }));
+    current = snapshotOf(evaluate(files));
+    if (!lessThan(current.version, next)) {
+      throw new Error(
+        `${formatVersion(next)} is not greater than ${formatVersion(current.version)}`,
+      );
+    }
+    writes = files.map(({ path, data }) => ({
+      path,
+      data: rewriteVersion(path, data, current.raw, target),
+    }));
+    if (promotion) writes.push({ path: SHIPPED_RECORD, data: promotion });
   } catch (error) {
     throw new Error(`refusing to set version: ${(error as Error).message}`);
   }
-  if (!lessThan(current.version, next)) {
+  try {
+    for (const { path, data } of writes) writeFile(join(root, path), data);
+  } catch (error) {
     throw new Error(
-      `refusing to set version: ${formatVersion(next)} is not greater than ${formatVersion(current.version)}`,
+      `${(error as Error).message}; release files may be partially written, discard this checkout and retry from a clean checkout`,
     );
   }
-  writeAll(root, current, next);
   return { from: current.version, to: next };
 }
 
@@ -557,10 +575,9 @@ async function blobAt(
   return result.stdout;
 }
 
-// Requires every entry that differs between parent and commit to be one of the
-// five manifests, modified in place as a regular non-executable file. It reads
-// the plumbing diff-tree with NUL-delimited records, so no pager, porcelain
-// configuration, path quoting or white space in a path name can hide an entry.
+// Only the five manifests and shipped checksums may change, in place as
+// regular non-executable files. NUL-delimited diff-tree records keep quoting
+// and whitespace in a path name from hiding an entry.
 async function checkChangedEntries(
   root: string,
   parent: string,
@@ -571,6 +588,7 @@ async function checkChangedEntries(
     "-r",
     "-z",
     "--no-renames",
+    "--ignore-submodules=none",
     "--raw",
     parent,
     commit,
@@ -621,7 +639,7 @@ async function checkChangedEntries(
         `release commit changes ${JSON.stringify(path)} from mode ${srcMode} to ${dstMode}, want ${MODE_REGULAR} on both sides`,
       );
     }
-    if (!manifests.has(path)) {
+    if (path !== SHIPPED_RECORD && !manifests.has(path)) {
       throw new Error(
         `release commit changes ${JSON.stringify(path)}, which is not one of the five manifests`,
       );
@@ -629,12 +647,10 @@ async function checkChangedEntries(
   }
 }
 
-// Checks that commit raises the Agentics version above parent's and differs from
-// parent in exactly the five manifest paths, each a regular non-executable file
-// on both sides that changes only in the Agentics version value, and returns the
-// version at commit. The release job pushes the commit with a token that
-// bypasses review, so this check is what makes "only the five version fields
-// changed" true rather than conventional.
+/**
+ * Return the raised version after verifying that the release only rewrites
+ * the five version fields and promotes the reviewed parent's runtime checksums.
+ */
 export async function verifyReleaseCommit(
   root: string,
   parent: string,
@@ -705,6 +721,19 @@ export async function verifyReleaseCommit(
     if (!expected.equals(commitBytes)) {
       throw new Error(`${path} changes more than the version field`);
     }
+  }
+
+  // A five-path diff is valid only when the shipped bytes already matched
+  // the reviewed build. Validate the records even when Git reports no change.
+  const [build] = await releaseFilesAt(root, parent, [
+    BUILD_RECORD,
+    SHIPPED_RECORD,
+  ]);
+  const [shipped] = await releaseFilesAt(root, commit, [SHIPPED_RECORD]);
+  if (!shipped!.data.equals(build!.data)) {
+    throw new Error(
+      `release commit ${SHIPPED_RECORD} does not match parent ${BUILD_RECORD}`,
+    );
   }
   return after.version;
 }

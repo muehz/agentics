@@ -1,16 +1,21 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
-	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
-	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
-	"github.com/muehz/agentics/hooks/go/internal/hookutil/hookutiltest"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
+	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
+	"github.com/muehz/agentics/hooks/go/internal/hookutil/hookutiltest"
+	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
 
 func TestHookTool(t *testing.T) {
@@ -76,6 +81,8 @@ func TestHookTool(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(binary, "build", "--source", source, "--manifest", manifest, "--out", filepath.Join(root, "out-"+tc.name))
+			report := filepath.Join(t.TempDir(), "mismatch.json")
+			cmd.Env = append(os.Environ(), "AGX_MISMATCH_PATH="+report)
 			out, err := cmd.CombinedOutput()
 			if tc.want == "" {
 				if err != nil {
@@ -89,8 +96,52 @@ func TestHookTool(t *testing.T) {
 			} else if err == nil || !strings.Contains(string(out), tc.want) {
 				t.Fatalf("want rejection %q, err=%v output=%s", tc.want, err, out)
 			}
+			data, readErr := os.ReadFile(report)
+			if tc.want != "built as sha256" {
+				if !os.IsNotExist(readErr) {
+					t.Fatalf("unexpected mismatch record %s, %v", data, readErr)
+				}
+				return
+			}
+			assertNoOutputs(t, filepath.Join(root, "out-"+tc.name))
+			want := map[string]string{"kind": "runtime-digest", "asset": hookbuild.ContractBinaries[0], "expected": strings.Repeat("0", 64), "observed": lines[0][:64]}
+			var got map[string]string
+			if cmd.ProcessState.ExitCode() != 1 || readErr != nil || json.Unmarshal(data, &got) != nil || !maps.Equal(got, want) {
+				t.Fatalf("mismatch: exit %d, record %q, %v, want %v", cmd.ProcessState.ExitCode(), data, readErr, want)
+			}
 		})
 	}
+	t.Run("private report", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(source, "go.mod"), []byte("module example.com/fixture\n\ngo 1.27.4\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(manifest, []byte(strings.Repeat("0", 64)+strings.Join(lines, "")[64:]), 0644); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		existing := filepath.Join(dir, "existing")
+		if err := os.WriteFile(existing, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"", "relative", existing} {
+			cmd := exec.Command(binary, "build", "--source", source, "--manifest", manifest, "--out", filepath.Join(dir, "out"))
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "AGX_MISMATCH_PATH="+path)
+			out, err := cmd.CombinedOutput()
+			if err == nil || cmd.ProcessState.ExitCode() != 1 || !strings.Contains(string(out), "built as sha256") {
+				t.Fatalf("lost original mismatch for %q: %v, %s", path, err, out)
+			}
+			if strings.Contains(string(out), "writing runtime mismatch:") != (path != "") {
+				t.Fatalf("unexpected recording diagnostic for %q: %s", path, out)
+			}
+		}
+		if got, err := os.ReadFile(existing); err != nil || string(got) != "keep" {
+			t.Fatalf("existing record changed: %s, %v", got, err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "relative")); !os.IsNotExist(err) {
+			t.Fatalf("relative report created: %v", err)
+		}
+	})
 	for _, collision := range []bool{false, true} {
 		name := "populated-output"
 		if collision {
@@ -567,5 +618,80 @@ func TestHookToolWithoutLauncherIgnoresIt(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(dest, "bin")); !os.IsNotExist(err) {
 		t.Errorf("a build without --launcher created %s: %v", filepath.Join(dest, "bin"), err)
+	}
+}
+
+func TestCompatibilityCommand(t *testing.T) {
+	root := hosttest.Checkout(t)
+	for _, goos := range []string{"linux", "windows"} {
+		if err := run([]string{"compatibility", "--repo", root, "--os", goos}); err != nil {
+			t.Errorf("%s inventory: %v", goos, err)
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--repo", ".", "--os", "linux"}, "repo must be an absolute path"},
+		{[]string{"--repo", root, "--os", "windows", "extra"}, "unexpected arguments"},
+		{[]string{"--repo", root, "--os", "darwin"}, "unsupported compatibility OS"},
+		{[]string{"--repo", t.TempDir(), "--os", "linux"}, "hooks.claude.json"},
+	} {
+		if err := run(append([]string{"compatibility"}, tc.args...)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("compatibility %v: got %v, want %q", tc.args, err, tc.want)
+		}
+	}
+}
+
+func TestCompatibilityPhaseCommand(t *testing.T) {
+	root := hosttest.Checkout(t)
+	stage := t.TempDir()
+	for _, file := range []string{"hooks.json", "hooks/hooks.claude.json", "hooks/hooks.copilot.json", "hooks/hooks.codex.json"} {
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, stage, map[string]string{file: string(data)})
+	}
+	goos, provider := "linux", "claude-code PreToolUse"
+	if runtime.GOOS == "windows" {
+		goos, provider = "windows", "copilot preToolUse"
+	}
+	fixtures := t.TempDir()
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{[]string{"--phase=", "--fixtures="}, "fixtures must be an absolute path"},
+		{[]string{"--phase", "cold"}, "fixtures must be an absolute path"},
+		{[]string{"--phase", "cold", "--fixtures", "."}, "fixtures must be an absolute path"},
+		{[]string{"--fixtures", fixtures}, "phase must be cold or offline"},
+		{[]string{"--fixtures", fixtures, "--phase", "warm"}, "phase must be cold or offline"},
+		{[]string{"--fixtures", fixtures, "--phase", "cold"}, provider},
+		{[]string{"--fixtures", fixtures, "--phase", "offline"}, provider},
+	} {
+		args := append([]string{"compatibility", "--repo", stage, "--os", goos}, tc.flags...)
+		err := run(args)
+		if err == nil || !strings.Contains(err.Error(), tc.want) ||
+			(tc.want == provider && !strings.Contains(err.Error(), filepath.Join(fixtures, "hooks", "go", "surfaces"))) {
+			t.Errorf("compatibility %v: got %v, want %q", tc.flags, err, tc.want)
+		}
+	}
+}
+
+func TestHooktoolRegistrationDependencies(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v: %s", err, out)
+	}
+	const internal = "github.com/muehz/agentics/hooks/go/internal/"
+	deps := strings.Fields(string(out))
+	if !slices.Contains(deps, internal+"conformance/registration") {
+		t.Error("hooktool must use the shared registration reader")
+	}
+	for _, dep := range []string{"testing", internal + "hosttest"} {
+		if slices.Contains(deps, dep) {
+			t.Errorf("hooktool depends on test-only %s", dep)
+		}
 	}
 }

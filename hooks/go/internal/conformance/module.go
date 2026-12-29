@@ -57,7 +57,7 @@ func coverageTotal(hooksDir, goBin, profile string) (float64, error) {
 // Gates: no third-party dependencies, gofmt, go vet, go test, the build
 // contract (all six GOOS/GOARCH targets build, into a temp dir — never
 // overwriting the checkout's hooks/bin — and each one matches both the
-// committed hooks/bin binary, when present, and its hooks/SHA256SUMS entry
+// committed hooks/bin binary, when present, and its hooks/BUILD-SHA256SUMS entry
 // byte for byte), the machine format of each COMMITTED hooks/bin binary,
 // and the argv/dispatch smoke against the freshly rebuilt host binary. A
 // missing toolchain is an error (could not audit), never a pass. The smoke
@@ -111,7 +111,7 @@ func runModuleGates(repoRoot string, options AuditOptions) ([]Failure, error) {
 func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options AuditOptions, shared *auditShared) ([]Failure, error) {
 	// The committed binaries are NOT in the module: they ship with the plugin.
 	binDir := filepath.Join(repoRoot, "hooks", "bin")
-	manifestPath := filepath.Join(repoRoot, "hooks", "SHA256SUMS")
+	manifestFailures, manifest := buildManifest(repoRoot, shared)
 
 	var (
 		noThirdPartyFailures, gofmtFailures, vetFailures, hostTestFailures []Failure
@@ -143,7 +143,7 @@ func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options 
 	}()
 	go func() {
 		defer wg.Done()
-		buildContractFailures, buildDir, buildContractErr = checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin, options.SourceOnly, shared)
+		buildContractFailures, buildDir, buildContractErr = checkBuildContract(hooksDir, binDir, manifest, goBin, options.SourceOnly, shared)
 	}()
 	go func() {
 		defer wg.Done()
@@ -162,14 +162,32 @@ func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options 
 	}
 	wg.Wait()
 
-	// Assemble findings and operational errors in exact deterministic gate order.
+	// The parser retains usable lines for diagnostics even in a malformed
+	// record. Only a canonical record can establish the expected digest.
+	if len(manifestFailures) != 0 {
+		for i := range buildContractFailures {
+			buildContractFailures[i].mismatch = nil
+		}
+	}
+
+	// Keep gate priority and the first operational error. Pinned comparisons
+	// completed independently, so retain them even when an earlier gate stops
+	// the audit before the rest of the build diagnostics would be reported.
 	var failures []Failure
+	stop := func(err error) ([]Failure, error) {
+		for _, f := range buildContractFailures {
+			if f.mismatch != nil {
+				failures = append(failures, f)
+			}
+		}
+		return failures, err
+	}
 	if noThirdPartyErr != nil {
-		return failures, noThirdPartyErr
+		return stop(noThirdPartyErr)
 	}
 	failures = append(failures, noThirdPartyFailures...)
 	if gofmtErr != nil {
-		return failures, gofmtErr
+		return stop(gofmtErr)
 	}
 	failures = append(failures, gofmtFailures...)
 	failures = append(failures, vetFailures...)
@@ -177,12 +195,17 @@ func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options 
 		fmt.Fprintln(os.Stderr, skipTestsLine)
 	} else {
 		if hostTestErr != nil {
-			return failures, hostTestErr
+			return stop(hostTestErr)
 		}
 		failures = append(failures, hostTestFailures...)
 	}
 	if buildContractErr != nil {
 		return failures, buildContractErr
+	}
+	// In a composed audit freshness reports these once, alongside any
+	// shipped record findings. Standalone module gates have no such area.
+	if shared == nil {
+		failures = append(failures, manifestFailures...)
 	}
 	failures = append(failures, buildContractFailures...)
 	failures = append(failures, committedBinaryFailures...)
@@ -202,7 +225,7 @@ func runModuleGatesResolved(repoRoot, hooksDir, goBin, gofmtBin string, options 
 	// committed artifact that failed the machine-format/roster check, would
 	// otherwise still get code execution here before conformance reports the
 	// failure.
-	if len(buildContractFailures) == 0 && len(committedBinaryFailures) == 0 {
+	if len(manifestFailures) == 0 && len(buildContractFailures) == 0 && len(committedBinaryFailures) == 0 {
 		hostName := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
 		if hostName == "" {
 			// No contract target for this host — the module gate cannot
@@ -356,24 +379,18 @@ func checkTestsAndCoverage(hooksDir, goBin string) ([]Failure, error) {
 // checkBuildContract cross-compiles every supported hook artifact into a
 // temporary directory with the Makefile's exact flag set, verifies its
 // machine format, and then compares it byte for byte with the committed
-// hooks/bin binary, when one is present, and with its hooks/SHA256SUMS
+// hooks/bin binary, when one is present, and with its hooks/BUILD-SHA256SUMS
 // entry; a missing committed binary is skipped. It also rebuilds the agx
 // launcher and compares it with the committed bin/agx.exe, reporting a
-// difference as module-rebuild-mismatch with Path bin/agx.exe. The source stamp, the
-// toolchain build info, and the manifest entry that RunFreshness checks are
-// all data the artifact carries; only a rebuild proves the committed bytes
-// — or a bytes-to-be-fetched manifest entry — came from this source. A
+// difference as module-rebuild-mismatch with Path bin/agx.exe. Only a
+// rebuild proves the local bytes and build record came from this source. A
 // toolchain that does not satisfy the go.mod pin builds different bytes
 // from identical source, so it is reported once as its own rule and the
 // comparison is skipped for that run. The caller owns buildDir's cleanup:
 // the argv/dispatch smoke runs the fresh host build out of it after this
 // function returns, so it must not be removed here. buildDir is "" when err
 // is non-nil.
-func checkBuildContract(hooksDir, binDir, manifestPath, goBin string, sourceOnly bool) ([]Failure, string, error) {
-	return checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin, sourceOnly, nil)
-}
-
-func checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin string, sourceOnly bool, shared *auditShared) ([]Failure, string, error) {
+func checkBuildContract(hooksDir, binDir string, manifest hookprovenance.Manifest, goBin string, sourceOnly bool, shared *auditShared) ([]Failure, string, error) {
 	var digest, pin string
 	var err error
 	if shared != nil {
@@ -395,20 +412,6 @@ func checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin string, 
 	buildDir, err := os.MkdirTemp("", "agentics-module-gates.")
 	if err != nil {
 		return nil, "", fmt.Errorf("hooks module gates: %w", err)
-	}
-
-	// An unreadable manifest, or one that vouches for nothing, is
-	// freshness-manifest's finding (RunFreshness), not repeated here; the
-	// rebuild-manifest comparison below simply does not run.
-	var manifest hookprovenance.Manifest
-	var manifestErr error
-	if shared != nil {
-		manifest, manifestErr = shared.loadManifest()
-	} else {
-		manifest, manifestErr = hookprovenance.LoadManifest(manifestPath)
-	}
-	if manifestErr == nil {
-		manifestErr = manifest.Unusable()
 	}
 
 	result, err := hookbuild.Rebuild(hookbuild.Request{
@@ -466,45 +469,9 @@ func checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin string, 
 		wg.Add(1)
 		go func(i int, built hookbuild.Target) {
 			defer wg.Done()
-			name, fresh := built.Name, built.Path
-			var found []Failure
-			needBytes := sourceOnly || compare
-			var freshData []byte
-			var readErr error
-			if needBytes {
-				freshData, readErr = os.ReadFile(fresh)
-			}
-			if sourceOnly {
-				found = append(found, checkGeneratedStampData(freshData, readErr, "hooks/bin/"+name, digest)...)
-			}
+			found := checkRebuiltRuntime(built, manifest, binDir, digest, sourceOnly, compare)
 			if i == firstGood && toolchainFailure != nil {
 				found = append(found, *toolchainFailure)
-			}
-			if compare {
-				var freshSum [32]byte
-				haveFreshSum := false
-				if manifestErr == nil {
-					if want, ok := manifest.Hash("bin/" + name); ok {
-						if readErr != nil {
-							found = append(found, Failure{
-								Rule: "module-rebuild-manifest", Path: manifestRel,
-								Message: fmt.Sprintf("hashing the fresh build of %s: hookbuild: %v", name, readErr),
-							})
-						} else {
-							freshSum = sha256.Sum256(freshData)
-							haveFreshSum = true
-							if have := hex.EncodeToString(freshSum[:]); have != want {
-								found = append(found, Failure{
-									Rule: "module-rebuild-manifest", Path: manifestRel,
-									Message: fmt.Sprintf("this source builds %s as sha256 %s, but hooks/SHA256SUMS records %s — a fetched binary would be discarded; rebuild with the pinned toolchain (make -C hooks/go build-all) and commit the manifest", name, have, want),
-								})
-							}
-						}
-					}
-				}
-				if !sourceOnly {
-					found = append(found, checkRebuildMatchesData("hooks/bin/"+name, freshData, readErr, freshSum, haveFreshSum, filepath.Join(binDir, name))...)
-				}
 			}
 			targetFailures[i] = found
 		}(i, built)
@@ -539,6 +506,56 @@ func checkBuildContractWithShared(hooksDir, binDir, manifestPath, goBin string, 
 	}
 	failures = append(failures, launcherFailures...)
 	return failures, buildDir, nil
+}
+
+// checkRebuiltRuntime reads one artifact once for the stamp, manifest and
+// local byte checks. A toolchain failure disables both comparisons.
+func checkRebuiltRuntime(built hookbuild.Target, manifest hookprovenance.Manifest, binDir, digest string, sourceOnly, compare bool) []Failure {
+	if !sourceOnly && !compare {
+		return nil
+	}
+	data, readErr := os.ReadFile(built.Path)
+	rel := "hooks/bin/" + built.Name
+	var found []Failure
+	if sourceOnly {
+		found = checkGeneratedStampData(data, readErr, rel, digest)
+	}
+	if !compare {
+		return found
+	}
+	var sum [32]byte
+	want, recorded := manifest.Hash("bin/" + built.Name)
+	if recorded {
+		var failure *Failure
+		sum, failure = checkRebuildManifest(built.Name, want, data, readErr)
+		if failure != nil {
+			found = append(found, *failure)
+		}
+	}
+	if !sourceOnly {
+		found = append(found, checkRebuildMatchesData(rel, data, readErr, sum, recorded && readErr == nil, filepath.Join(binDir, built.Name))...)
+	}
+	return found
+}
+
+// checkRebuildManifest shares the fresh hash with the local byte comparison.
+func checkRebuildManifest(name, want string, data []byte, readErr error) ([32]byte, *Failure) {
+	if readErr != nil {
+		return [32]byte{}, &Failure{
+			Rule: "module-rebuild-manifest", Path: buildManifestRel,
+			Message: fmt.Sprintf("hashing the fresh build of %s: hookbuild: %v", name, readErr),
+		}
+	}
+	sum := sha256.Sum256(data)
+	have := hex.EncodeToString(sum[:])
+	if have == want {
+		return sum, nil
+	}
+	return sum, &Failure{
+		Rule: "module-rebuild-manifest", Path: buildManifestRel,
+		Message:  fmt.Sprintf("this source builds %s as sha256 %s, but hooks/BUILD-SHA256SUMS records %s — rebuild with the pinned toolchain (make -C hooks/go build-all) and commit the updated build record", name, have, want),
+		mismatch: &SourceMismatch{Asset: name, Expected: want, Observed: have},
+	}
 }
 
 func checkGeneratedLauncher(path, pin, digest string) []Failure {
@@ -639,7 +656,7 @@ func compareRebuildBytes(rel string, freshData []byte, freshSum [32]byte, haveFr
 	}
 	return []Failure{{
 		Rule: "module-rebuild-mismatch", Path: rel,
-		Message: fmt.Sprintf("the committed binary (sha256 %s) is not what this source builds with hooks/go/Makefile's flags (sha256 %s) — the source stamp, the toolchain, and the manifest are data the artifact carries, and a binary nobody built from this checkout can satisfy all three; rebuild with the pinned toolchain and commit the rebuilt binaries and manifest (make -C hooks/go build-all), and if a rebuild still differs do not run these hooks", hex.EncodeToString(committedSum[:]), hex.EncodeToString(freshSum[:])),
+		Message: fmt.Sprintf("the local binary (sha256 %s) differs from the pinned source build (sha256 %s) — rebuild with the pinned toolchain (make -C hooks/go build-all) and check hooks/BUILD-SHA256SUMS before running these hooks", hex.EncodeToString(committedSum[:]), hex.EncodeToString(freshSum[:])),
 	}}
 }
 

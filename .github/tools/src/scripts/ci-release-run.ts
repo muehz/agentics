@@ -45,6 +45,8 @@ export function releaseCall(env: Env = process.env): ReleaseCall {
     VALUE_FLAGS.map(([name]) => [name, value(name)]),
   );
   const childEnv: Record<string, string | undefined> = { ...env };
+  // Keep the runner's destination out of subprocess environments, including Git and Go.
+  delete childEnv.AGX_MISMATCH_PATH;
   if (command === "bundle") {
     // bundle runs the hook verifier the action built from the trusted checkout, never one the caller names.
     childEnv["AGX_HOOK_VERIFIER"] = `${value("RUNNER_TEMP")}/hooktool`;
@@ -61,6 +63,8 @@ export function releaseCall(env: Env = process.env): ReleaseCall {
     const given = values[name] ?? "";
     if (given !== "") args.push(flag, given);
   }
+  if (command === "bundle" && value("AGX_MISMATCH_PATH"))
+    args.push("--mismatch-path", value("AGX_MISMATCH_PATH"));
   // Only stage declares this flag. Pass even an empty value so stage rejects it instead of silently choosing the default
   // publication state.
   if (command === "stage") args.push("--prerelease", value("PRERELEASE"));

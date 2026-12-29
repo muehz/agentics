@@ -10,12 +10,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import { fixtureGitEnv } from "../../conformance/testing/git-checkout.ts";
+import { verifyRepairBundles } from "../../scripts/ci-hook-repair.ts";
 import {
   HOOK_BINARIES,
+  pluginTarballName,
   tarballName,
   verifyChecksums,
   verifyLocalAssets,
@@ -31,14 +34,18 @@ import {
   TAG,
   type HookFixture,
 } from "../testing/hooks-fixture.ts";
+import { readRepoText } from "../testing/repo.ts";
 import {
   captureIo,
   commitFiles,
   platformSkip,
   posix,
+  runtimeSums,
   sh,
   tempGitRepo,
 } from "../testing/support.ts";
+import { jobKeySection } from "../testing/workflow.ts";
+import { setReleaseVersion } from "../version.ts";
 import { writeBundle } from "./bundle.ts";
 
 const needsPosix = platformSkip(
@@ -219,6 +226,145 @@ test(
         `agentics-plugin-${TAG}/${reference}`,
       ),
       "portable reference\n",
+    );
+  },
+);
+
+test(
+  "repair rehearsal verifies each local roster and checksum before comparing bytes",
+  { skip: needsPosix },
+  async (t) => {
+    const fixture = createHookFixture();
+    const candidate = emptyOut(fixture);
+    const rebuilt = join(fixture.root, "rebuilt");
+    mkdirSync(rebuilt);
+    for (const dir of [candidate, rebuilt])
+      await writeBundle(fixture.repo, fixture.sha, TAG, dir, hookEnv(fixture));
+    const verify = () => verifyRepairBundles(TAG, candidate, rebuilt);
+    verify();
+    await t.test("compares the checksum asset itself", (t) => {
+      const sums = join(candidate, "SHA256SUMS");
+      const original = readFileSync(sums, "utf8");
+      t.after(() => writeFileSync(sums, original));
+      writeFileSync(sums, original.trimEnd());
+      verifyChecksums(candidate, TAG);
+      assert.throws(verify, {
+        message: "repair rehearsal: independent bundle differs at SHA256SUMS",
+      });
+    });
+    await t.test("rejects stale independent archive checksums", (t) => {
+      const archive = join(rebuilt, pluginTarballName(TAG));
+      const original = readFileSync(archive);
+      t.after(() => writeFileSync(archive, original));
+      writeFileSync(archive, "damaged");
+      assert.throws(verify, {
+        message: "SHA256SUMS digest mismatch for " + pluginTarballName(TAG),
+      });
+    });
+    await t.test("rejects an extra candidate asset", () => {
+      writeFileSync(join(candidate, "unexpected"), "extra");
+      assert.throws(verify, {
+        message:
+          "assets must contain exactly the ten expected names for " + TAG,
+      });
+    });
+  },
+);
+
+test(
+  "bundle ships only the promoted record and refuses wrong bytes on an independent rebuild",
+  { skip: needsPosix },
+  async (t) => {
+    const fixture = createHookFixture(runtimeSums("a"));
+    const { repo, root } = fixture;
+    const reviewed = sh(
+      repo,
+      "git",
+      "show",
+      `${fixture.sha}:hooks/BUILD-SHA256SUMS`,
+    );
+    assert.notEqual(
+      reviewed,
+      sh(repo, "git", "show", `${fixture.sha}:hooks/SHA256SUMS`),
+    );
+    const tag = "v1.2.4";
+    await setReleaseVersion(repo, "1.2.4");
+    fixture.sha = commitFiles(repo, {}, `chore(release): ${tag} [skip ci]`);
+    const candidate = join(root, "release-assets");
+    const clone = join(root, "clone");
+    sh(root, "git", "clone", "--no-local", repo, clone);
+    function bundle(checkout: string, out: string, mode = "correct") {
+      mkdirSync(out);
+      return runBundleChild(
+        "main",
+        ["bundle", ...bundleArgv(fixture, out, { repo: checkout, tag })],
+        hookEnv(fixture, { MODE: mode }),
+      );
+    }
+    const result = bundle(repo, candidate);
+    assert.equal(result.code, 0, result.stderr);
+    verifyChecksums(candidate, tag);
+    const archive = join(candidate, pluginTarballName(tag));
+    const shipped = `agentics-plugin-${tag}/hooks/SHA256SUMS`;
+    assert.deepEqual(
+      sh(root, "tar", "-tzf", archive)
+        .split("\n")
+        .filter((path) => path.endsWith("SHA256SUMS")),
+      [shipped],
+    );
+    assert.equal(sh(root, "tar", "-xzOf", archive, shipped), reviewed);
+
+    const name = HOOK_BINARIES[0]!;
+    await t.test(
+      "a bad rebuild stops before the plugin and checksum assets",
+      () => {
+        const out = join(root, "bad-rebuild");
+        const rejected = bundle(clone, out, "wrong");
+        assert.equal(rejected.code, 1);
+        assert.equal(
+          rejected.stderr,
+          `release: bundle: ${name} built as sha256 ${sha256("wrong")}, but hooks/SHA256SUMS records ${sha256(binaryContent(name))}\n`,
+        );
+        assert.equal(existsSync(join(out, pluginTarballName(tag))), false);
+        assert.equal(existsSync(join(out, "SHA256SUMS")), false);
+      },
+    );
+
+    await t.test(
+      "stage catches a substituted runtime even with matching candidate checksums",
+      () => {
+        const rebuilt = bundle(clone, join(root, "rebuilt"));
+        assert.equal(rebuilt.code, 0, rebuilt.stderr);
+        const lock = readRepoText(".github/workflows/release.lock.yml");
+        const stage = parse(jobKeySection(lock, "stage"));
+        const step = stage.steps.find(
+          (item: { name: string }) =>
+            item.name ===
+            "Compare release candidate with the independent bundle",
+        );
+        assert.equal(typeof step?.run, "string");
+        const compare = () =>
+          spawnSync("bash", ["-eo", "pipefail", "-c", step.run], {
+            cwd: root,
+            encoding: "utf8",
+            env: { ...fixtureGitEnv(), LC_ALL: "C" },
+          });
+        const matching = compare();
+        assert.equal(matching.status, 0, matching.stderr || matching.stdout);
+        writeFileSync(join(candidate, name), "wrong");
+        const sums = join(candidate, "SHA256SUMS");
+        writeFileSync(
+          sums,
+          readFileSync(sums, "utf8").replace(
+            sha256(binaryContent(name)),
+            sha256("wrong"),
+          ),
+        );
+        verifyChecksums(candidate, tag);
+        const mismatch = compare();
+        assert.equal(mismatch.status, 1, mismatch.stderr);
+        assert.ok(mismatch.stdout.includes(name), mismatch.stdout);
+      },
     );
   },
 );
@@ -982,6 +1128,73 @@ test(
 );
 
 test(
+  "an archive failure outranks a concurrent digest mismatch and suppresses its record",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const out = emptyOut(fixture);
+    const report = join(fixture.root, "mismatch.json");
+    const env = hookEnv(fixture, { MODE: "wrong" });
+    sh(
+      fixture.repo,
+      "git",
+      "config",
+      "tar.tar.gz.command",
+      "cat >/dev/null && echo archive-fixture-failed >&2 && exit 1",
+    );
+    const { io, stderr } = captureIo();
+    const code = await run(
+      bundleArgv(fixture, out, { "mismatch-path": report }),
+      io,
+      env,
+    );
+    assert.equal(code, 1, stderr());
+    assert.match(
+      stderr(),
+      /^release: bundle: git archive --format=tar\.gz .*git exited with code .*archive-fixture-failed/s,
+    );
+    assert.ok(existsSync(fixture.record), "the verifier also ran");
+    assert.equal(existsSync(report), false);
+    assert.equal(existsSync(join(out, "SHA256SUMS")), false);
+  },
+);
+
+test(
+  "bundle preserves the mismatch diagnostic when the report destination is unsafe",
+  { skip: needsPosix },
+  async () => {
+    const fixture = createHookFixture();
+    const existing = join(fixture.root, "existing.json");
+    writeFileSync(existing, "keep");
+    for (const path of [
+      existing,
+      relative(process.cwd(), join(fixture.root, "relative.json")),
+    ]) {
+      const out = join(
+        fixture.root,
+        path === existing ? "existing" : "relative",
+      );
+      mkdirSync(out);
+      const { io, stderr } = captureIo();
+      const code = await run(
+        bundleArgv(fixture, out, { "mismatch-path": path }),
+        io,
+        hookEnv(fixture, { MODE: "wrong" }),
+      );
+      assert.equal(code, 1, stderr());
+      assert.match(stderr(), /agx-darwin-amd64 built as sha256/);
+      assert.match(
+        stderr(),
+        path === existing ? /EEXIST/ : /mismatch path must be absolute/,
+      );
+      assert.equal(existsSync(join(out, "SHA256SUMS")), false);
+    }
+    assert.equal(readFileSync(existing, "utf8"), "keep");
+    assert.equal(existsSync(join(fixture.root, "relative.json")), false);
+  },
+);
+
+test(
   "bundle refuses a stale committed manifest, names the binary, and writes no SHA256SUMS",
   { skip: needsPosix },
   async () => {
@@ -1084,7 +1297,22 @@ for (const verifierMode of [
             ? verifierMode
             : "correct",
       });
-      const code = await run(bundleArgv(fixture, out, { sha }), io, env);
+      const report = join(fixture.root, "mismatch.json");
+      const code = await run(
+        bundleArgv(fixture, out, { sha, "mismatch-path": report }),
+        io,
+        env,
+      );
+      if (verifierMode === "wrong" || verifierMode === "first-bad") {
+        const asset = HOOK_BINARIES[0]!;
+        const good = sha256(binaryContent(asset));
+        assert.deepEqual(JSON.parse(readFileSync(report, "utf8")), {
+          kind: "runtime-digest",
+          asset,
+          expected: verifierMode === "wrong" ? good : "0".repeat(64),
+          observed: verifierMode === "wrong" ? sha256("wrong") : good,
+        });
+      } else assert.equal(existsSync(report), false);
       const wantSuccess =
         verifierMode === "correct" || verifierMode === "first-good";
       assert.equal(code === 0, wantSuccess, `code=${code} stderr=${stderr()}`);

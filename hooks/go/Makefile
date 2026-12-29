@@ -14,7 +14,7 @@
 #   windows/arm64   ../bin/agx-windows-arm64.exe
 #
 # It also builds the agx launcher, which is not a hook binary: it lands at the
-# repository root and is outside SHA256SUMS (verify compares a local copy with
+# repository root and is outside both manifests (verify compares a local copy with
 # a fresh build when one exists).
 #
 #   windows/amd64   ../../bin/agx.exe (cmd/launcher)
@@ -28,7 +28,7 @@
 GO       ?= go
 HOOKS_DIR := ..
 BIN_DIR   := $(HOOKS_DIR)/bin
-MANIFEST  := $(HOOKS_DIR)/SHA256SUMS
+override BUILD_RECORD := BUILD-SHA256SUMS
 CMD       := ./cmd/hook
 
 # Static binaries: cgo off so a linux build runs against any libc and no host
@@ -106,17 +106,24 @@ BINARIES := \
 # the six hook binaries run-hook.cmd selects.
 LAUNCHER := ../../bin/agx.exe
 
-# The checksum manifest hooks/run-hook.cmd checks a downloaded binary against
-# before it runs one. It lives beside the dispatcher, not in bin/, so a
-# checkout that ships no binaries still carries it. The entries are relative
-# to hooks/ so `sha256sum -c SHA256SUMS` works from that directory.
+# Source builds own BUILD-SHA256SUMS. Only a release updates the dispatcher's
+# SHA256SUMS. Both use paths relative to hooks/ in the order above.
+RUNTIME_PATHS := $(patsubst $(HOOKS_DIR)/%,%,$(BINARIES))
+
+# Git Bash can emit a binary marker even with --text. Normalize it and check
+# every path and digest before publishing. A zero exit from the hasher alone
+# cannot distinguish a complete roster from a truncated one.
+NORMALIZE_RECORD = LC_ALL=C awk -v paths='$(RUNTIME_PATHS)' ' \
+	BEGIN { count = split(paths, expected, " ") } \
+	{ sub(/  *\*bin\//, "  bin/"); \
+	  if (length($$1) != 64 || $$1 !~ /^[0-9a-f]+$$/ || $$0 != $$1 "  " expected[NR]) exit 1; \
+	  print } \
+	END { if (NR != count) exit 1 }'
 
 # The rebuild prerequisites are the files the digest hashes, read from
 # hookprovenance.SourceFiles through `cmd/sourcedigest --list` rather than
-# restated here. A second copy of the file set drifts from the digest's: a file
-# the stamp covers but make does not watch leaves a stale binary behind
-# "nothing to be done". Empty means the command failed, as for SOURCE_DIGEST
-# above.
+# restated here. Keep the prerequisites in sync with the stamp and reject an
+# empty list as a failed command, as for SOURCE_DIGEST above.
 ifneq ($(if $(MAKECMDGOALS),$(filter-out $(NO_SOURCES_GOALS),$(MAKECMDGOALS)),all),)
 SOURCES := $(or $(shell GOOS= GOARCH= $(GO) run ./cmd/sourcedigest --list),$(error cmd/sourcedigest --list printed no files; run `go run ./cmd/sourcedigest --list` in hooks/go to see why))
 endif
@@ -125,34 +132,32 @@ endif
 
 all: build-all
 
-## build-all: cross-compile every contract target into bin/, build the launcher, and rewrite the manifest
+## build-all: cross-compile every runtime and the launcher, and update BUILD-SHA256SUMS
 build-all: $(BINARIES) $(LAUNCHER) manifest
 
-# Always rewritten, never mtime-gated: a stale manifest that is newer than the
-# binaries must still be replaced, because the conformance failure text sends
-# the maintainer here. GNU coreutils on Linux, perl shasum on macOS; both print
-# "<hex>  <path>". --text matters on Git Bash: MSYS sha256sum defaults to
-# binary mode and writes "<hex> *<path>", which the manifest reader rejects.
-# MSYS sha256sum has been seen writing `*bin/` even with --text; the sed folds
-# it back so a Windows rebuild diffs clean.
-#
-# The hasher writes to a temp file first, then sed reads that file into
-# SHA256SUMS. `set -o pipefail` is not portable to the /bin/sh make invokes,
-# so a `hasher | sed > SHA256SUMS` pipeline would let a hasher failure exit 0
-# (sed still succeeds on empty input) and silently truncate the manifest.
-# Routing through a temp file makes the hasher's own exit status the recipe's
-# exit status, via `set -e` below.
+# Make can see a source edit and the previous outputs in the same timestamp
+# tick. Always pass the current stamp to Go and let its build cache reuse work.
+.PHONY: FORCE
+$(BINARIES) $(LAUNCHER): FORCE
+
+# A stale record can be newer than the binaries. Always rehash, keeping the
+# hasher out of a pipeline so /bin/sh propagates its exit status. Stage the
+# validated bytes beside the destination for a single atomic rename.
 manifest: $(BINARIES)
-	set -e; \
+	@set -e; \
 	cd $(HOOKS_DIR); \
-	tmp="$$(mktemp)"; \
-	trap 'rm -f "$$tmp"' EXIT; \
+	raw="$$(mktemp)"; tmp=''; \
+	trap 'rm -f "$$raw" "$$tmp"' EXIT; \
 	if command -v sha256sum >/dev/null 2>&1; then \
-		sha256sum --text bin/agx-darwin-amd64 bin/agx-darwin-arm64 bin/agx-linux-amd64 bin/agx-linux-arm64 bin/agx-windows-amd64.exe bin/agx-windows-arm64.exe > "$$tmp"; \
+		sha256sum --text $(RUNTIME_PATHS); \
 	else \
-		shasum -a 256 bin/agx-darwin-amd64 bin/agx-darwin-arm64 bin/agx-linux-amd64 bin/agx-linux-arm64 bin/agx-windows-amd64.exe bin/agx-windows-arm64.exe > "$$tmp"; \
-	fi; \
-	sed 's#  *\*bin/#  bin/#' "$$tmp" > SHA256SUMS
+		shasum -a 256 $(RUNTIME_PATHS); \
+	fi > "$$raw"; \
+	tmp="$$(mktemp ./.$(BUILD_RECORD).XXXXXX)"; \
+	$(NORMALIZE_RECORD) "$$raw" > "$$tmp" || { echo "manifest: invalid runtime checksums" >&2; exit 1; }; \
+	chmod 644 "$$tmp"; \
+	test ! -d "$(BUILD_RECORD)"; \
+	mv -f "$$tmp" "$(BUILD_RECORD)"
 
 $(BIN_DIR)/agx-darwin-amd64: $(SOURCES)
 	@mkdir -p $(BIN_DIR)
@@ -184,7 +189,7 @@ $(LAUNCHER): $(SOURCES)
 
 ## verify: rebuild every runtime and launcher, check the manifest and compare local copies
 #
-# The six hook builds must match hooks/SHA256SUMS. When a local hook binary or
+# The six hook builds must match hooks/BUILD-SHA256SUMS. When a local hook binary or
 # launcher exists, its bytes must also match the corresponding build.
 #
 # The launcher is rebuilt even in a source-only checkout. Its release digest
@@ -218,6 +223,11 @@ verify:
 	fi; \
 	out="$$(mktemp -d)"; \
 	trap 'rm -rf "$$out"' EXIT; \
+	record="$(HOOKS_DIR)/$(BUILD_RECORD)"; \
+	if ! $(NORMALIZE_RECORD) "$$record" > "$$out/record" || ! cmp -s "$$record" "$$out/record"; then \
+		echo "verify: invalid hooks/$(BUILD_RECORD). Run make -C hooks/go build-all." >&2; \
+		exit 1; \
+	fi; \
 	echo "source digest: $(SOURCE_DIGEST)"; \
 	echo "toolchain:     $$have"; \
 	echo; \
@@ -228,7 +238,7 @@ verify:
 		name="agx-$$os-$$arch$$ext"; \
 		( \
 			GOOS="$$os" GOARCH="$$arch" $(GO) build $(BUILDOPTS) -o "$$out/$$name" $(CMD) || exit 1; \
-			want="$$(awk -v k="bin/$$name" '$$2 == k { print tolower($$1); exit }' $(MANIFEST))"; \
+			want="$$(awk -v k="bin/$$name" '$$2 == k { print $$1; exit }' "$$out/record")"; \
 			have="$$( (sha256sum "$$out/$$name" 2>/dev/null || shasum -a 256 "$$out/$$name") | awk '{print $$1}')"; \
 			if [ -z "$$want" ] || [ "$$have" != "$$want" ]; then \
 				printf 'DIFFERS    %s (manifest)\n' "$$name" > "$$out/$$name.line"; \
@@ -271,10 +281,10 @@ verify:
 	done; \
 	echo; \
 	if [ "$$status" -eq 0 ]; then \
-		echo "Runtime builds match hooks/SHA256SUMS, and local copies match the builds."; \
+		echo "Runtime builds match hooks/$(BUILD_RECORD), and local copies match the builds."; \
 	else \
-		echo "At least one build does not match hooks/SHA256SUMS or a local copy." >&2; \
-		echo "Do not run these hooks. Report it at https://github.com/muehz/agentics/issues" >&2; \
+		echo "At least one build does not match hooks/$(BUILD_RECORD) or a local copy." >&2; \
+		echo "Check the source changes before rebuilding with make -C hooks/go build-all." >&2; \
 	fi; \
 	exit $$status
 
