@@ -182,6 +182,10 @@ CLI changes released together inside it.
   `hooks/go/internal/flow/status_test.go` in place of `hooks/go/internal/flow/harness_test.go`. Profiling found
   43 Git launches per boundary history in `boundRepo`. Batching the revisions after approval keeps the shared
   fixture and other tests unchanged. The remapped packet passed review before implementation.
+- **2026-12-29, execute wave 14, task-15 files** — Commit `5c79fb0c` also updates
+  `hooks/go/internal/flow/flow_handoff_test.go` and uses `hooks/go/internal/flow/harness_test.go` for the
+  requested task-11 review correction. The handoff test now controls the clock during order recording so a
+  second boundary cannot cause a spurious receipt mismatch. Reconciled: 2026-12-29.
 
 ## Documentation impact
 
