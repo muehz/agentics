@@ -60,8 +60,24 @@ function replayLine(
   messageId: string,
   content: string,
   sessionId?: string,
+  leadingSystem = false,
 ): string {
+  const prefix = leadingSystem
+    ? JSON.stringify({
+        type: "system",
+        subtype: "init",
+        ...(sessionId !== undefined && { session_id: sessionId }),
+      }) + "\n"
+    : "";
+  const result = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    ...(leadingSystem && sessionId !== undefined && { session_id: sessionId }),
+    result: "ok",
+  });
   return (
+    prefix +
     JSON.stringify({
       type: "user",
       uuid: messageId,
@@ -70,7 +86,8 @@ function replayLine(
       parent_tool_use_id: null,
       isReplay: true,
     }) +
-    '\n{"type":"result","subtype":"success","is_error":false,"result":"ok"}'
+    "\n" +
+    result
   );
 }
 
@@ -78,6 +95,7 @@ function replayFixture(
   options: {
     chunked?: boolean;
     includeReplay?: boolean;
+    leadingSystem?: boolean;
     tamperTurn2Session?: boolean;
     s1Session?: string;
     s2Session?: string;
@@ -93,23 +111,25 @@ function replayFixture(
   const grade = stem + ".delivery-grade.json";
   const card = "out/claude.scorecard.json";
   const includeReplay = options.includeReplay ?? true;
+  const leadingSystem = options.leadingSystem ?? false;
   const s1Session = options.s1Session ?? randomUUID();
   const s1Turn1Id = randomUUID();
   const s1Turn2Id = randomUUID();
   const s2Turn1Id = randomUUID();
 
   const s1Turn1Out = includeReplay
-    ? replayLine(s1Turn1Id, "turn 1", s1Session)
+    ? replayLine(s1Turn1Id, "turn 1", s1Session, leadingSystem)
     : '{"type":"result","subtype":"success","is_error":false,"result":"ok"}';
   const s1Turn2Out = includeReplay
     ? replayLine(
         s1Turn2Id,
         "turn 2",
         options.tamperTurn2Session ? randomUUID() : s1Session,
+        leadingSystem,
       )
     : '{"type":"result","subtype":"success","is_error":false,"result":"ok"}';
   const s2Turn1Out = includeReplay
-    ? replayLine(s2Turn1Id, "case 2", options.s2Session)
+    ? replayLine(s2Turn1Id, "case 2", options.s2Session, leadingSystem)
     : '{"type":"result","subtype":"success","is_error":false,"result":"ok"}';
 
   const s1Turn1Path = options.chunked
@@ -173,6 +193,7 @@ function replayFixture(
   return {
     files,
     name,
+    s1Session,
     s1Turn1Path,
     s1Turn2Path,
     s2Turn1Path,
@@ -275,4 +296,141 @@ test("negative: reused session_id across distinct conversations throws", () => {
   const shared = randomUUID();
   const sample = replayFixture({ s1Session: shared, s2Session: shared });
   assert.throws(() => normalizeDelivery(sample.files), /reused session ID/);
+});
+
+test("normalizes Claude replay and enforces session_id checks when system-init precedes the replay", () => {
+  const first = replayFixture({ leadingSystem: true });
+  const second = replayFixture({ leadingSystem: true });
+  normalizeDelivery(first.files);
+  normalizeDelivery(second.files);
+  assert.deepEqual(first.files, second.files);
+  assert.ok(!first.files.get(first.s1Turn1Path)!.includes(first.s1Session));
+  assert.ok(!first.files.get(first.s1Turn2Path)!.includes(first.s1Session));
+
+  const mismatched = replayFixture({
+    leadingSystem: true,
+    tamperTurn2Session: true,
+  });
+  assert.throws(
+    () => normalizeDelivery(mismatched.files),
+    /session ID mismatch/,
+  );
+
+  const badUuid = replayFixture({
+    leadingSystem: true,
+    s1Session: "not-a-uuid",
+  });
+  assert.throws(() => normalizeDelivery(badUuid.files), {
+    name: "AssertionError",
+    message: /not-a-uuid/,
+  });
+
+  const shared = randomUUID();
+  const reused = replayFixture({
+    leadingSystem: true,
+    s1Session: shared,
+    s2Session: shared,
+  });
+  assert.throws(() => normalizeDelivery(reused.files), /reused session ID/);
+});
+
+function singleTurnStdoutFixture(stdout: string, messageId: string) {
+  const identity = {
+    run: "run-" + randomUUID(),
+    attempt: "attempt-" + randomUUID(),
+    lane: "claude",
+  };
+  const stem = "out/claude." + identity.attempt;
+  const name = stem + ".delivery.json";
+  const grade = stem + ".delivery-grade.json";
+  const card = "out/claude.scorecard.json";
+  const stdoutPath = "out/claude.stdout";
+  const text =
+    JSON.stringify(
+      {
+        ...identity,
+        turns: [
+          {
+            caseId: "s1",
+            turn: 1,
+            messageId,
+            stdoutDigest: hash(stdout),
+            receipt: { status: "confirmed", digest: hash("turn 1") },
+          },
+        ],
+      },
+      null,
+      2,
+    ) + "\n";
+  return {
+    files: new Map([
+      [name, text],
+      [card, "{}"],
+      [
+        grade,
+        JSON.stringify({
+          ...identity,
+          deliveryDigest: hash(text),
+          scorecardDigest: hash("{}"),
+          assertionIds: ["H1"],
+        }),
+      ],
+      [stdoutPath, stdout],
+    ]),
+    stdoutPath,
+  };
+}
+
+test("negative: malformed, duplicate, nested, or non-top-level replay events do not mask session_id", () => {
+  const messageId = randomUUID();
+  const sessionId = randomUUID();
+  const validReplay = JSON.stringify({
+    type: "user",
+    uuid: messageId,
+    session_id: sessionId,
+    message: { role: "user", content: "turn 1" },
+    parent_tool_use_id: null,
+    isReplay: true,
+  });
+  const cases = [
+    ["leading malformed JSON", `{broken\n${validReplay}\n`],
+    ["trailing malformed JSON", `${validReplay}\n{broken`],
+    [
+      "duplicate keys on replay",
+      `{"type":"user","uuid":"${messageId}","session_id":"${sessionId}","session_id":"${sessionId}","parent_tool_use_id":null,"isReplay":true}\n`,
+    ],
+    ["duplicate replay events", `${validReplay}\n${validReplay}\n`],
+    [
+      "nested replay object",
+      JSON.stringify({
+        type: "assistant",
+        nested: JSON.parse(validReplay),
+      }) + "\n",
+    ],
+    [
+      "non-null parent_tool_use_id",
+      JSON.stringify({
+        type: "user",
+        uuid: messageId,
+        session_id: sessionId,
+        message: { role: "user", content: "turn 1" },
+        parent_tool_use_id: "toolu_1",
+        isReplay: true,
+      }) + "\n",
+    ],
+  ] as const;
+
+  for (const [label, stdout] of cases) {
+    const sample = singleTurnStdoutFixture(stdout, messageId);
+    normalizeDelivery(sample.files);
+    const out = sample.files.get(sample.stdoutPath)!;
+    assert.ok(
+      out.includes(sessionId),
+      `${label}: expected session_id to remain unmasked`,
+    );
+    assert.ok(
+      !out.includes('"<SESSION>"'),
+      `${label}: unexpected <SESSION> mask`,
+    );
+  }
 });

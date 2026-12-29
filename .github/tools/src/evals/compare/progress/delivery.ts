@@ -1,6 +1,7 @@
 /** Compare progress runs with fresh delivery identities but the same retained evidence. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { decodeValues, type JsonValue } from "../../evidence/json-stream.ts";
 import type { DeliveryAttempt, TurnDelivery } from "../../runs/receipts.ts";
 import type { SnapshotEntry } from "../snapshot-contract.ts";
 
@@ -26,6 +27,38 @@ function turnStdoutPath(
     (conversation > 1 ? `.case-${padded(conversation)}` : "") +
     `.turn-${padded(turnNumber)}`;
   return `${prefix}${lane}${tag}.stdout`;
+}
+
+// Locate the sole top-level user replay event for `messageId` across a valid
+// JSON stream, rejecting malformed streams, duplicate keys, nested replays,
+// and multiple replay events.
+function replaySessionId(
+  rawStdout: string,
+  messageId: string,
+): string | undefined {
+  let matched: Map<string, JsonValue> | undefined;
+  for (const event of decodeValues(rawStdout)) {
+    if (event.kind !== "object" || event.members === undefined) continue;
+    const hasReplay = event.members.some(
+      ([key, value]) => key === "isReplay" && value.value === true,
+    );
+    const fields = new Map(event.members);
+    if (!hasReplay || fields.get("type")?.value !== "user") continue;
+    if (
+      fields.size !== event.members.length ||
+      fields.get("isReplay")?.value !== true ||
+      (fields.has("parent_tool_use_id") &&
+        fields.get("parent_tool_use_id")?.value !== null) ||
+      fields.get("uuid")?.value !== messageId ||
+      matched !== undefined
+    )
+      return undefined;
+    matched = fields;
+  }
+  const session = matched?.get("session_id");
+  return session?.kind === "string" && typeof session.value === "string"
+    ? session.value
+    : undefined;
 }
 
 /**
@@ -147,19 +180,9 @@ export function normalizeDelivery(
       const quotedId = JSON.stringify(messageId);
       if (!rawStdout.includes(quotedId)) continue;
       let maskedStdout = rawStdout.replace(quotedId, '"<MESSAGE>"');
-      const firstLine = rawStdout.split("\n", 1)[0] ?? "";
       try {
-        const replay = JSON.parse(firstLine) as Record<string, unknown>;
-        if (
-          replay !== null &&
-          typeof replay === "object" &&
-          !Array.isArray(replay) &&
-          replay.type === "user" &&
-          replay.isReplay === true &&
-          replay.uuid === messageId &&
-          typeof replay.session_id === "string"
-        ) {
-          const sessionId = replay.session_id;
+        const sessionId = replaySessionId(rawStdout, messageId);
+        if (sessionId !== undefined) {
           assert.match(sessionId, uuid);
           const caseKey = `${scope}\0${caseId}`;
           const prior = caseSessions.get(caseKey);
@@ -170,7 +193,7 @@ export function normalizeDelivery(
             seenSessions.add(sessionId);
             caseSessions.set(caseKey, sessionId);
           }
-          maskedStdout = maskedStdout.replace(
+          maskedStdout = maskedStdout.replaceAll(
             JSON.stringify(sessionId),
             '"<SESSION>"',
           );
