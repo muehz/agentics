@@ -1235,3 +1235,114 @@ func BenchmarkScanBuiltins(b *testing.B) {
 		}
 	}
 }
+
+func TestScanTraitLookupOptionalAndFlagBoundaries(t *testing.T) {
+	t.Run("undeclared trait at exact traitCount panics", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("With(traitCount) did not panic")
+			}
+		}()
+		NewSpec().With(traitCount)
+	})
+
+	t.Run("FoldNames 64-byte stack limit and ASCII letter bounds", func(t *testing.T) {
+		opt64 := "--" + strings.Repeat("a", 62)
+		spec := NewSpec(
+			Option{Name: opt64, Arity: ArityFlag},
+			Option{Name: "--az", Arity: ArityFlag},
+			Option{Name: "--@[", Arity: ArityFlag},
+			Option{Name: "--a\x80", Arity: ArityFlag},
+		).With(FoldNames)
+		probe64 := "--" + strings.Repeat("A", 62)
+		if opt, exact, ok := spec.lookup(probe64); !ok || exact || opt.Name != opt64 {
+			t.Fatalf("64-byte folded lookup failed: opt=%+v exact=%v ok=%v", opt, exact, ok)
+		}
+		if n := testing.AllocsPerRun(100, func() { _, _, _ = spec.lookup(probe64) }); n != 0 {
+			t.Fatalf("exact 64-byte ASCII lookup allocated %v times, want 0", n)
+		}
+		if opt, _, ok := spec.lookup("--AZ"); !ok || opt.Name != "--az" {
+			t.Fatalf("A/Z boundary lookup failed: opt=%+v ok=%v", opt, ok)
+		}
+		if opt, _, ok := spec.lookup("--@["); !ok || opt.Name != "--@[" {
+			t.Fatalf("non-letter @/[ lookup failed: opt=%+v ok=%v", opt, ok)
+		}
+		if opt, _, ok := spec.lookup("--A\x80"); !ok || opt.Name != "--a\x80" {
+			t.Fatalf("high-byte 0x80 lookup failed: opt=%+v ok=%v", opt, ok)
+		}
+		if spec.prefixes("--az", "--az") {
+			t.Fatal("exact equal string must not be a strict prefix")
+		}
+		if NewSpec(Option{Name: "--az", Arity: ArityFlag}).prefixes("--az", "--az") {
+			t.Fatal("exact equal string must not be a strict prefix without FoldNames")
+		}
+	})
+
+	t.Run("ArityOptional, Flag negatives, cluster letters, lone dash, and Command problem boundary", func(t *testing.T) {
+		spec := NewSpec(
+			Option{Name: "--dry-run", Arity: ArityOptional, Spellings: []string{"client", "server"}},
+			Option{Name: "--no-dry-run", Arity: ArityFlag},
+			Option{Name: "-d", Arity: ArityFlag},
+			Option{Name: "-D", Arity: ArityFlag},
+			Option{Name: "-v", Arity: ArityFlag},
+			Option{Name: "-o", Arity: ArityValue},
+		).With(Clusters)
+
+		// ArityOptional consumes spelled values, stops at non-spelled/EOF.
+		s := spec.Scan(words("--dry-run", "client"))
+		if s.Flag("--dry-run", "--no-dry-run") != FlagTrue {
+			t.Fatalf("spelled optional flag = %v, want FlagTrue", s.Flag("--dry-run", "--no-dry-run"))
+		}
+		if got := spec.Scan(words("--dry-run")).Flag("--dry-run", "--no-dry-run"); got != FlagTrue {
+			t.Fatalf("bare optional flag at EOF = %v, want FlagTrue", got)
+		}
+		if got := spec.Scan(words("--dry-run", "other")).Flag("--dry-run", "--no-dry-run"); got != FlagUnknown {
+			t.Fatalf("optional flag followed by non-spelled word = %v, want FlagUnknown", got)
+		}
+		if got := spec.Scan(words("--dry-run=false")).Flag("--dry-run", "--no-dry-run"); got != FlagFalse {
+			t.Fatalf("--dry-run=false = %v, want FlagFalse", got)
+		}
+		if got := spec.Scan(words("--dry-run=bad")).Flag("--dry-run", "--no-dry-run"); got != FlagUnknown {
+			t.Fatalf("--dry-run=bad = %v, want FlagUnknown", got)
+		}
+		if got := spec.Scan(words("--no-dry-run")).Flag("--dry-run", "--no-dry-run"); got != FlagFalse {
+			t.Fatalf("--no-dry-run = %v, want FlagFalse", got)
+		}
+		if got := spec.Scan(words("--no-dry-run=true")).Flag("--dry-run", "--no-dry-run"); got != FlagUnknown {
+			t.Fatalf("--no-dry-run=true = %v, want FlagUnknown", got)
+		}
+		if got := spec.Scan(words("--no-dry-run", "--dry-run")).Flag("--dry-run", "--no-dry-run"); got != FlagConflict {
+			t.Fatalf("conflicting flags = %v, want FlagConflict", got)
+		}
+		if got := spec.Scan(words("--dry-run")).Flag("--dry-run", ""); got != FlagTrue {
+			t.Fatalf("empty negative = %v, want FlagTrue", got)
+		}
+		// Cluster letters before final letter contribute to positive/negative Flag state.
+		if got := spec.Scan(words("-dv")).Flag("-d", "-D"); got != FlagTrue {
+			t.Fatalf("cluster positive -dv = %v, want FlagTrue", got)
+		}
+		if got := spec.Scan(words("-Dv")).Flag("-d", "-D"); got != FlagFalse {
+			t.Fatalf("cluster negative -Dv = %v, want FlagFalse", got)
+		}
+		if got := spec.Scan(words("-dDv")).Flag("-d", "-D"); got != FlagConflict {
+			t.Fatalf("cluster conflict -dDv = %v, want FlagConflict", got)
+		}
+		// Lone "-" under Clusters is unknown and never panics.
+		if got := spec.Scan(words("-")).Args[0].Role; got != RoleUnknown {
+			t.Fatalf("lone dash role = %v, want RoleUnknown", got)
+		}
+		// AttachedShort handles exact 2-byte unknown vs attached value.
+		attachedSpec := NewSpec(Option{Name: "-o", Arity: ArityValue}).With(AttachedShort)
+		if got := attachedSpec.Scan(words("-x")).Args[0].Role; got != RoleUnknown {
+			t.Fatalf("AttachedShort -x role = %v, want RoleUnknown", got)
+		}
+		if got := attachedSpec.Scan(words("-oval")).Values("-o"); len(got) != 1 || got[0].Text != "val" {
+			t.Fatalf("AttachedShort -oval values = %+v", got)
+		}
+		// Command() ignores a problem at the operand's own index (not before it).
+		cmdWords, prob := spec.Scan([]Word{expanded("cmd")}).Command()
+		if len(cmdWords) != 1 || prob != nil {
+			t.Fatalf("Command on non-literal first operand = (%+v, %+v), want 1 word and nil problem", cmdWords, prob)
+		}
+	})
+}
