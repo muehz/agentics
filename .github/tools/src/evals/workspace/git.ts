@@ -498,6 +498,8 @@ export async function createCaptureGitContext(params: {
     gitEnv["GIT_DIR"] = dotGitDir;
     gitEnv["GIT_COMMON_DIR"] = dotGitDir;
     gitEnv["GIT_WORK_TREE"] = repoDir;
+    // Grade the objects named by the commit even when the snapshot contains local replacements.
+    gitEnv["GIT_NO_REPLACE_OBJECTS"] = "1";
     return {
       captureRootDir,
       repoDir,
