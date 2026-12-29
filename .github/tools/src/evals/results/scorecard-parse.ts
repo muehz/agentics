@@ -2,7 +2,13 @@ import type { AssertionTier } from "../bank/structure.ts";
 import type { Artifact, Binding } from "../evidence/bindings.ts";
 import { strictJSON } from "../evidence/validate.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
-import { parseStrictSpanned, type StrictNode } from "../encoding/json-read.ts";
+import {
+  isJSONNumber,
+  parseStrict,
+  parseStrictSpanned,
+  type JSONValue,
+  type StrictNode,
+} from "../encoding/json-read.ts";
 import {
   quoteDiagnostic,
   simpleFoldKey,
@@ -10,11 +16,15 @@ import {
   trimSpace,
 } from "../encoding/text.ts";
 import type { AssetKind } from "./kind.ts";
+import { validateCriterionEvidence } from "./criterion-evidence.ts";
 import {
+  Criteria,
   Recommendations,
   criteriaForAsset,
+  rubricChunkName,
   validateObservedUsage,
   validateScorecardGrading,
+  type RubricCheck,
   type Scorecard,
   type ScorecardAssertion,
   type ScorecardBankFeedback,
@@ -774,6 +784,7 @@ const storedScorecardCompiled = compileFields({
   reported_model: "string",
   grading: "raw",
   delivery_version: "raw",
+  rubric_check: "raw",
 });
 
 function decodeScorecardFromSpanned(
@@ -823,6 +834,134 @@ export function decodeRawScorecardSpanned(
     path,
     rawScorecardCompiled,
   ).raw;
+}
+
+// Only engine reason codes may enter a diagnostic. Never echo unknown keys
+// or a malformed retained value, which may contain private grader text.
+const rubricGapCodes = new Set([
+  "missing_criterion",
+  "invalid_criterion",
+  "invalid_basis",
+  "invalid_reason",
+  "invalid_observation",
+  "invalid_rules",
+  "unresolved",
+  "observation_source",
+  "observation_scope",
+  "observation_quote",
+  "missing_rubric",
+  "missing_bank",
+  "missing_guidance",
+  "rule_source",
+  "rule_quote",
+  "reader_unavailable",
+  "reader_contradiction",
+  "reader_unread",
+  "reader_partial",
+]);
+
+function requireRubric(condition: unknown): asserts condition {
+  if (!condition) throw new Error("invalid rubric_check");
+}
+
+function rubricObject(
+  value: JSONValue | undefined,
+  allowed: readonly string[],
+) {
+  requireRubric(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      !isJSONNumber(value) &&
+      Object.keys(value).every((key) => allowed.includes(key)),
+  );
+  return value;
+}
+
+function decodeRubricUnit(
+  value: Record<string, JSONValue>,
+  supported: string[],
+) {
+  const { unit, reads, gaps } = value;
+  requireRubric(
+    typeof unit === "string" &&
+      (unit === "scenario" || /^chunk-(?!0+$)\d{2,16}$/.test(unit)),
+  );
+  requireRubric(reads === "observed" || reads === "unobserved");
+  requireRubric(Array.isArray(gaps));
+  const covered = new Set(supported);
+  const seen = new Set<string>();
+  const decoded = gaps.map((gap) => {
+    const { criterion, code } = rubricObject(gap, ["criterion", "code"]);
+    requireRubric(typeof code === "string");
+    if (criterion === null) requireRubric(code === "unknown_criterion");
+    else {
+      requireRubric(
+        typeof criterion === "string" && Criteria.includes(criterion),
+      );
+      requireRubric(!supported.includes(criterion) && rubricGapCodes.has(code));
+      covered.add(criterion);
+    }
+    const key = `${criterion}:${code}`;
+    requireRubric(!seen.has(key));
+    seen.add(key);
+    return { criterion, code };
+  });
+  requireRubric(covered.size === Criteria.length);
+  return { unit, reads, gaps: decoded } as const;
+}
+
+function decodeRubricCheck(input: SpannedNode): RubricCheck {
+  const value = rubricObject(parseStrict(input.bytes), [
+    "version",
+    "unit",
+    "reads",
+    "records",
+    "gaps",
+    "chunks",
+    "chunk_count",
+  ]);
+  if (!isJSONNumber(value.version) || value.version.text !== "1")
+    throw new Error("unsupported rubric_check version");
+  if ("chunks" in value) {
+    const { chunks, chunk_count } = rubricObject(value, [
+      "version",
+      "chunks",
+      "chunk_count",
+    ]);
+    requireRubric(
+      Array.isArray(chunks) &&
+        chunks.length > 0 &&
+        isJSONNumber(chunk_count) &&
+        chunk_count.text === String(chunks.length),
+    );
+    const summaries = chunks.map((chunk, index) => {
+      const summary = rubricObject(chunk, [
+        "unit",
+        "reads",
+        "gaps",
+        "supported",
+      ]);
+      requireRubric(summary.unit === rubricChunkName(index + 1, chunks.length));
+      requireRubric(Array.isArray(summary.supported));
+      const supported = summary.supported.filter(
+        (name): name is string =>
+          typeof name === "string" && Criteria.includes(name),
+      );
+      requireRubric(new Set(supported).size === summary.supported.length);
+      return { ...decodeRubricUnit(summary, supported), supported };
+    });
+    return { version: 1, chunk_count: chunks.length, chunks: summaries };
+  }
+  requireRubric(!("chunk_count" in value));
+  const raw = rubricObject(value.records, Criteria);
+  const { records, gaps } = validateCriterionEvidence(raw);
+  requireRubric(gaps.every((gap) => gap.code === "missing_criterion"));
+  return {
+    version: 1,
+    ...decodeRubricUnit(value, Object.keys(records)),
+    records,
+  };
 }
 
 function decodeUsage(input: SpannedNode): unknown {
@@ -915,6 +1054,7 @@ export function parseStoredScorecardForAsset(
       `asset ${quoteDiagnostic(card.asset)} does not match expected asset ${quoteDiagnostic(asset)}`,
     );
   const usage = decoded.retained("observed_usage");
+  const check = decoded.retained("rubric_check");
   const observedUsage =
     usage === undefined
       ? undefined
@@ -952,6 +1092,7 @@ export function parseStoredScorecardForAsset(
   return {
     ...card,
     ...(observedUsage !== undefined && { observedUsage }),
+    ...(check !== undefined && { rubricCheck: decodeRubricCheck(check) }),
     ...(graderModel !== "" && { graderModel }),
     ...(validatedGrading !== undefined && { grading: validatedGrading }),
   };

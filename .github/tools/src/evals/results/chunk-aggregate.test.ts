@@ -53,6 +53,8 @@ import { decideVerdict } from "./decide.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "./kind.ts";
 import { parseStoredScorecard } from "./scorecard-parse.ts";
 import {
+  Criteria,
+  rubricUnits,
   fitObservedUsage,
   marshalNormalizedScorecard,
   type Scorecard,
@@ -160,7 +162,131 @@ function fortyChunks() {
   return { chunks, fullInventory };
 }
 
+function assessedChunk(chunkIndex: number): ChunkScorecardInput {
+  const gap = chunkIndex === 2;
+  const records = Object.fromEntries(
+    Criteria.slice(gap ? 1 : 0).map((criterion) => [
+      criterion,
+      {
+        basis: "rubric" as const,
+        reason: "private explanation",
+        observation: {
+          case: `s${chunkIndex}`,
+          turn: 1,
+          source: "_eval/subject-response.txt",
+          quote: "private observation",
+        },
+        rules: [
+          {
+            kind: "rubric" as const,
+            source: "_eval/rubric.md",
+            quote: "private rule",
+          },
+        ],
+      },
+    ]),
+  );
+  return {
+    chunkIndex,
+    chunkCount: 2,
+    subScenarioIndices: [chunkIndex],
+    card: makeCard({
+      evidence: JSON.stringify(gap ? "later narrative" : "x".repeat(65536)),
+      rubricCheck: {
+        version: 1,
+        unit: `chunk-0${chunkIndex}`,
+        reads: "observed",
+        records,
+        gaps: gap
+          ? [{ criterion: "routing_accuracy", code: "observation_quote" }]
+          : [],
+      },
+    }),
+  };
+}
+
 describe("aggregateChunkScorecards", () => {
+  test("rubric summaries retain a late gap after narrative truncation in either chunk order", () => {
+    const first = assessedChunk(1);
+    const second = assessedChunk(2);
+    const merge = (chunks: ChunkScorecardInput[]) =>
+      aggregateChunkScorecards({ chunks, fullInventory: null });
+    const merged = merge([second, first]);
+    assert.match(merged.evidence, /\[truncated\]/);
+    assert.doesNotMatch(merged.evidence, /later narrative/);
+    assert.deepEqual(merged.rubricCheck, {
+      version: 1,
+      chunk_count: 2,
+      chunks: [
+        { unit: "chunk-01", reads: "observed", supported: Criteria, gaps: [] },
+        {
+          unit: "chunk-02",
+          reads: "observed",
+          supported: Criteria.slice(1),
+          gaps: [{ criterion: "routing_accuracy", code: "observation_quote" }],
+        },
+      ],
+    });
+    const bytes = marshalNormalizedScorecard(merged);
+    assert.deepEqual(
+      rubricUnits(merged.rubricCheck!).flatMap((unit) => unit.gaps),
+      rubricUnits(second.card.rubricCheck!)[0]!.gaps,
+    );
+    assert.deepEqual(bytes, marshalNormalizedScorecard(merge([first, second])));
+    assert.doesNotMatch(bytes.toString(), /private/);
+    for (const card of [first.card, second.card, merged]) {
+      const retained = marshalNormalizedScorecard(card);
+      const parsed = parseStoredScorecard(
+        retained,
+        card.provider,
+        card.scenario,
+        card.asset,
+        AssetKind.Skill,
+      );
+      assert.deepEqual(parsed.rubricCheck, card.rubricCheck);
+      assert.deepEqual(marshalNormalizedScorecard(parsed), retained);
+    }
+  });
+
+  test("rubric merges reject mixed, incomplete and misidentified chunk sets", () => {
+    const first = assessedChunk(1);
+    const second = assessedChunk(2);
+    const merge = (...chunks: ChunkScorecardInput[]) =>
+      aggregateChunkScorecards({ chunks, fullInventory: null });
+    const legacy = { ...first, card: makeCard() };
+    assert.throws(() => merge(legacy, second), /missing chunk rubric_check/);
+    assert.throws(() => merge(first), /incomplete rubric_check chunk set/);
+    assert.throws(
+      () => merge(first, first),
+      /incomplete rubric_check chunk set/,
+    );
+    assert.throws(
+      () => merge(first, { ...second, chunkCount: 3 }),
+      /incomplete rubric_check chunk set/,
+    );
+    assert.throws(
+      () => merge(first, { ...second, card: first.card }),
+      /rubric_check unit mismatch/,
+    );
+    const merged = merge(first, second);
+    assert.throws(
+      () => merge(first, { ...second, card: merged }),
+      /missing chunk rubric_check/,
+    );
+    const incompatible = assessedChunk(2);
+    Object.assign(incompatible.card.rubricCheck!, { version: 2 });
+    assert.throws(
+      () => merge(first, incompatible),
+      /unsupported rubric_check version/,
+    );
+    const partial = assessedChunk(2);
+    Object.assign(partial.card.rubricCheck!, { gaps: [] });
+    assert.throws(
+      () => merge(first, partial),
+      /incomplete rubric_check dispositions/,
+    );
+  });
+
   test("observed usage requires every expected chunk for each role and metric", () => {
     const first = makeCard({
       observedUsage: {

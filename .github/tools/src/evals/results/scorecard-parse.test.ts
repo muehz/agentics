@@ -116,6 +116,102 @@ test("a card written by the normalized writer parses back to the same model", ()
   assert.equal(parsed.grading?.method, "separate-provider-v1");
 });
 
+test("retained rubric checks reject incompatible versions and malformed dispositions", () => {
+  const gaps = Criteria.map((criterion) => ({
+    criterion,
+    code: "missing_criterion",
+  }));
+  const valid = {
+    version: 1,
+    unit: "scenario",
+    reads: "observed",
+    records: {},
+    gaps,
+  };
+  const stored = (check: unknown) =>
+    card({ rubric_check: JSON.stringify(check) });
+  assert.deepEqual(parse(stored(valid)).rubricCheck, valid);
+  const unresolved = {
+    ...valid,
+    gaps: [
+      { criterion: null, code: "unknown_criterion" },
+      { criterion: "routing_accuracy", code: "unresolved" },
+      ...gaps,
+    ],
+  };
+  assert.deepEqual(parse(stored(unresolved)).rubricCheck, unresolved);
+  for (const version of [0, 2, "1", null, undefined])
+    assert.equal(
+      failure(stored({ ...valid, version })),
+      "unsupported rubric_check version",
+    );
+  for (const check of [
+    null,
+    { ...valid, unit: "" },
+    { ...valid, unit: "chunk-00" },
+    { ...valid, reads: true },
+    { ...valid, gaps: null },
+    { ...valid, chunk_count: 2 },
+    {
+      ...valid,
+      gaps: [
+        ...gaps.slice(1),
+        { criterion: "unknown_key", code: "unresolved" },
+      ],
+    },
+    { ...valid, gaps: [...gaps, { criterion: null, code: "unresolved" }] },
+    { ...valid, gaps: gaps.slice(1) },
+    { ...valid, gaps: [...gaps, gaps[0]] },
+    {
+      ...valid,
+      gaps: [
+        { criterion: "routing_accuracy", code: "private text" },
+        ...gaps.slice(1),
+      ],
+    },
+    { ...valid, records: { routing_accuracy: {} } },
+    { ...valid, extra: "private text" },
+  ])
+    assert.equal(failure(stored(check)), "invalid rubric_check");
+});
+
+test("retained rubric parents require complete distinct summaries without private records", () => {
+  const first = {
+    unit: "chunk-01",
+    reads: "observed",
+    supported: Criteria,
+    gaps: [],
+  };
+  const second = { ...first, unit: "chunk-02" };
+  const parent = { version: 1, chunk_count: 2, chunks: [first, second] };
+  const stored = (check: unknown) =>
+    card({ rubric_check: JSON.stringify(check) });
+  assert.deepEqual(parse(stored(parent)).rubricCheck, parent);
+  for (const check of [
+    { ...parent, chunks: [first] },
+    { ...parent, chunks: [first, first] },
+    { ...parent, chunks: [], chunk_count: 0 },
+    { ...parent, records: {} },
+    { ...parent, chunks: [first, { ...second, records: {} }] },
+    {
+      ...parent,
+      chunks: [first, { ...second, supported: [...Criteria, Criteria[0]] }],
+    },
+    { ...parent, chunks: [first, { ...second, supported: Criteria.slice(1) }] },
+    {
+      ...parent,
+      chunks: [
+        first,
+        {
+          ...second,
+          gaps: [{ criterion: "routing_accuracy", code: "reader_partial" }],
+        },
+      ],
+    },
+  ])
+    assert.equal(failure(stored(check)), "invalid rubric_check");
+});
+
 test("observed usage requires nonempty retained groups with unique, known keys and exact counts", () => {
   for (const observed_usage of [
     "{}",

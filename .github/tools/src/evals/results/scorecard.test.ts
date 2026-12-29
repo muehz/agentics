@@ -134,7 +134,9 @@ test("a card with no optional field matches the Go bytes", () => {
 });
 
 test("private rubric records and gaps survive retention without entering report cards", () => {
-  const card = withGrading(providerCard(validCard));
+  const card = storedCard(
+    marshalNormalizedScorecard(withGrading(providerCard(validCard))),
+  );
   const rubricCheck = {
     version: 1 as const,
     unit: "scenario",
@@ -262,6 +264,32 @@ test("observed usage fits at the exact UTF-8 limit including the final newline",
   const over = { ...card, topFix: card.topFix + "x" };
   assert.match(failure(over), /1048577 bytes exceeds/);
   assert.equal(fitObservedUsage(over).observedUsage, undefined);
+});
+
+test("a retained rubric check never displaces usage at the byte limit", () => {
+  const card = limitCard({
+    ...measured,
+    rubricCheck: {
+      version: 1,
+      unit: "scenario",
+      reads: "observed",
+      records: {},
+      gaps: Criteria.map((criterion) => ({
+        criterion,
+        code: "invalid_reason",
+      })),
+    },
+  });
+  assert.equal(
+    marshalNormalizedScorecard(fitObservedUsage(card)).length,
+    MaxNormalizedScorecardBytes,
+  );
+  const over = { ...card, topFix: card.topFix + "x" };
+  assert.throws(
+    () => fitObservedUsage(over),
+    /serialize scorecard: 1048577 bytes exceeds/,
+  );
+  assert.match(failure(over), /serialize scorecard: 1048577 bytes exceeds/);
 });
 
 test("observed usage and its total yield to a base card at the exact byte limit", () => {
