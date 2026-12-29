@@ -7,7 +7,7 @@ import { decodeByteString } from "../encoding/byte-string.ts";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { digest } from "../evidence/validate.ts";
-import { load, resolve as resolveCommit } from "../gittree/tree.ts";
+import { load, mergeBase, resolve as resolveCommit } from "../gittree/tree.ts";
 import { workspaceBankSource } from "../packet/workspace-bank.ts";
 import { childEnvironment } from "../platform/child-environment.ts";
 import { isNotExist } from "../platform/fs-error.ts";
@@ -174,6 +174,85 @@ function version(bank: string) {
   throw new Error("missing bank version");
 }
 
+interface Pair {
+  bank: string;
+  input: string;
+}
+
+function committedPair(root: string, commit: string, bankPath: string): Pair {
+  const inputPath = subjectInputPath(bankPath);
+  const tree = load(root, commit, bankPath, inputPath);
+  return {
+    bank: decodeByteString(tree.readFile(bankPath)),
+    input: decodeByteString(tree.readFile(inputPath)),
+  };
+}
+
+function checkChange(parents: Pair[], next: Pair, where: string) {
+  // A merge that takes one parent's pair intact introduces no new edit.
+  // Its incoming edits are checked on their own branches.
+  if (parents.some((p) => p.bank === next.bank && p.input === next.input))
+    return;
+  for (const parent of parents) {
+    if (parent.bank === next.bank || parent.input === next.input)
+      throw new Error("unpaired bank or subject input change at " + where);
+    if (version(next.bank) <= version(parent.bank))
+      throw new Error("missing bank version bump at " + where);
+  }
+}
+
+function checkHistory(
+  root: string,
+  bankPath: string,
+  base: string,
+  frozen: Pair,
+  working: Pair,
+) {
+  const head = resolveCommit(root, "HEAD");
+  if (head === base) {
+    checkChange([frozen], working, "worktree");
+    return;
+  }
+  if (mergeBase(root, base, head) !== base)
+    throw new Error("frozen pair is not an ancestor of HEAD");
+  // Full history keeps side-branch changes even when the final merge has
+  // the same pair as its first parent. %P gives actual parent identities.
+  const history = spawnSync(
+    "git",
+    [
+      "-C",
+      root,
+      "log",
+      "--full-history",
+      "--no-patch",
+      "--format=%H %P",
+      base + ".." + head,
+      "--",
+      bankPath,
+      subjectInputPath(bankPath),
+    ],
+    { windowsHide: true, env: childEnvironment(process.env), encoding: "utf8" },
+  );
+  if (history.status !== 0) throw new Error("cannot read paired bank history");
+  const pairs = new Map([[base, frozen]]);
+  const pair = (commit: string) => {
+    let value = pairs.get(commit);
+    if (!value) {
+      value = committedPair(root, commit, bankPath);
+      pairs.set(commit, value);
+    }
+    return value;
+  };
+  for (const line of history.stdout.split("\n")) {
+    if (!line.trim()) continue;
+    const [commit, ...parents] = line.trim().split(" ");
+    if (!commit || !parents.length)
+      throw new Error("incomplete paired bank history");
+    checkChange(parents.map(pair), pair(commit), commit);
+  }
+  checkChange([pair(head)], working, "worktree");
+}
+
 function companions(
   bytes: Buffer,
   skill: string,
@@ -303,11 +382,10 @@ export async function auditCaseProof(
     const selected = selection(manifest, skill);
     const bankPath = ".github/evals/skills/" + skill + ".md";
     const inputPath = subjectInputPath(bankPath);
-    const tree = load(root, resolveCommit(root, revision), bankPath, inputPath);
-    const originalBank = decodeByteString(tree.readFile(bankPath));
-    const originalInput = decodeByteString(tree.readFile(inputPath));
+    const base = resolveCommit(root, revision);
+    const frozen = committedPair(root, base, bankPath);
     const original = new Set<string>();
-    const before = inventory(originalBank, originalInput, original);
+    const before = inventory(frozen.bank, frozen.input, original);
     for (const [id, row] of selected.cases) {
       const entry = before.get(id);
       if (!entry) throw new Error("unknown case selection");
@@ -352,12 +430,8 @@ export async function auditCaseProof(
       }
     }
     if (current.size) throw new Error("unexpected canonical case");
-    if ((bank !== originalBank) !== (input !== originalInput))
-      throw new Error("unpaired bank or subject input change");
-    const currentVersion = version(bank);
-    const frozenVersion = version(originalBank);
-    if (bank !== originalBank && currentVersion <= frozenVersion)
-      throw new Error("missing bank version bump");
+    version(frozen.bank);
+    checkHistory(root, bankPath, base, frozen, { bank, input });
     report(
       original.size + " assertions verified, " + moved.size + " moved cases",
     );

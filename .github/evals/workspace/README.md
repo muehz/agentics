@@ -97,8 +97,14 @@ node .github/tools/src/evals/cli/main.ts audit --skill demo --case-proof .github
 AGENTICS_CASE_PROOF=.github/evals/runs/issue-193/demo.json node --test .github/tools/src/evals/bank/obligations.test.ts
 ```
 
-The audit compares all four development scenarios and every mapped heading against the paired files in Git at
-`378ac9be`. It checks unselected conversations too. Each original assertion must appear exactly once. Keep the named
+Use a local checkout containing `378ac9be` and the history from that commit to `HEAD`, including merged branches. The
+audit refuses unverifiable ancestry or missing pairs. Each change to the development bank or its subject file must
+update both together and increase the version over the previous pair. An earlier repair cannot supply a later
+conversion's version bump. The audit checks incoming branch edits, accepts a merge that takes one parent's pair
+unchanged and compares local files with `HEAD` before you commit.
+
+Separately, the audit compares all four development scenarios and every mapped heading against the paired files in Git
+at `378ac9be`. It checks unselected conversations too. Each original assertion must appear exactly once. Keep the named
 failure and passing result with the same printed manifest digest. Without the selector the test runs synthetic examples.
 Neither a successful inventory check nor a smoke run proves the skill performed an action. Rerun the canonical cycle
 after conversion and keep the graded companion and its fresh control separate. Earlier scores with a different inventory
