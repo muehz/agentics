@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,84 @@ import (
 	"testing"
 	"time"
 )
+
+func TestMeasuredFlowCost(t *testing.T) {
+	// Exclude the once-per-suite setup even when this test runs alone.
+	if _, err := templateRepo(); err != nil {
+		t.Fatal(err)
+	}
+	for _, approveAt := range []int{2, 1} {
+		t.Run(fmt.Sprintf("approve-v%d", approveAt), func(t *testing.T) {
+			// Fixture commands rebuild their environment from suite.gitConfig,
+			// while Git invoked by flow inherits the process environment.
+			// Keep this serial and trace both paths for just this fixture.
+			dir := t.TempDir()
+			trace := filepath.Join(dir, "events.json")
+			config := filepath.Join(dir, "gitconfig")
+			git(t, dir, "config", "--file", config, "trace2.eventTarget", filepath.ToSlash(trace))
+			original := suite.gitConfig
+			t.Cleanup(func() { suite.gitConfig = original })
+			suite.gitConfig = config
+			t.Setenv("GIT_TRACE2_EVENT", filepath.ToSlash(trace))
+
+			repo, approved := boundRepo(t, approveAt)
+			starts := 0
+			for _, line := range readLines(t, trace) {
+				var event struct {
+					Event string `json:"event"`
+					SID   string `json:"sid"`
+				}
+				if err := json.Unmarshal([]byte(line), &event); err != nil {
+					t.Fatal(err)
+				}
+				if event.Event == "start" && !strings.Contains(event.SID, "/") {
+					starts++
+				}
+			}
+			// Allow ordinary commits through approval, a batch for the tail,
+			// and Git lookups, but no per-revision add/commit loop.
+			if starts == 0 || starts > 12 {
+				t.Errorf("boundRepo started %d top-level Git processes, want 1..12 for 21 revisions", starts)
+			}
+
+			const spec = folderX + "/spec.md"
+			const state = folderX + "/state.tsv"
+			history := strings.Fields(gitOut(t, repo, "rev-list", "--reverse", "HEAD"))
+			if len(history) != 22 || history[approveAt] != approved {
+				t.Fatalf("want init and 21 revisions with %s at v%d, got %v", approved, approveAt, history)
+			}
+			if got := gitOut(t, repo, "rev-list", "HEAD", "--", state); got != approved {
+				t.Fatalf("state history = %q, want only approved commit %s", got, approved)
+			}
+			var requests, want strings.Builder
+			for i, sha := range history[1:] {
+				fmt.Fprintf(&requests, "%s:%s\n", sha, spec)
+				body := fmt.Sprintf("v%d\n", i+1)
+				fmt.Fprintf(&want, "blob %d\n%s\n", len(body), body)
+			}
+			got, err := gitBytes(repo, []byte(requests.String()), "cat-file", "--batch=%(objecttype) %(objectsize)")
+			if err != nil || string(got) != want.String() {
+				t.Fatalf("want spec revisions v1 through v21, got %q (%v)", got, err)
+			}
+			hash := sha256Hex(fmt.Sprintf("v%d\n", approveAt))
+			rows := stateRowsIn(t, filepath.Join(repo, state))
+			if len(rows) != 1 || rows[0][3] != "approve" || rows[0][4] != "spec.md" ||
+				rows[0][5] != "ok" || rows[0][7] != "text="+hash {
+				t.Fatalf("want one approval for v%d, got %q", approveAt, rows)
+			}
+			receipt := rows[0][0] + "\tapprove\t" + folderX + "\tspec.md\t" + hash
+			if lines := readLines(t, ledgerPathOf(repo)); !slices.Equal(lines, []string{receipt}) {
+				t.Fatalf("approval receipts = %q, want %q", lines, receipt)
+			}
+			if status := gitOut(t, repo, "status", "--porcelain", "--untracked-files=all"); status != " M "+spec {
+				t.Fatalf("want only an unstaged spec edit, got %q", status)
+			}
+			if body, err := os.ReadFile(filepath.Join(repo, spec)); err != nil || string(body) != "v22\n" {
+				t.Fatalf("working spec = %q (%v), want v22", body, err)
+			}
+		})
+	}
+}
 
 func TestBatchAncestryEdgeCases(t *testing.T) {
 	t.Run("all-ancestors-fast-path-and-tag-peeling", func(t *testing.T) {
