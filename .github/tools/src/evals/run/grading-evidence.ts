@@ -47,7 +47,11 @@ import {
   freezeCriterionSources,
   type CriterionSources,
 } from "./criterion-sources.ts";
-import { graderCoverage, requiredGuidance } from "./grader-coverage.ts";
+import {
+  bankRuleScope,
+  graderCoverage,
+  requiredGuidance,
+} from "./grader-coverage.ts";
 import type { prepareGradingInput } from "./grading-input.ts";
 import type { SessionAccess } from "./subject-session.ts";
 
@@ -703,6 +707,7 @@ export async function prepareGradingEvidence({
       sources,
       required,
       new Set(target ? guidanceFiles : []),
+      bankRuleScope(bank, ids, subjectCases),
     ),
     ...(await stageEvidence(files, openParent)),
     warnings,

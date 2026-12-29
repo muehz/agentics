@@ -1,4 +1,5 @@
 /** Check the grader's governing passages and its own packet-reader receipts. */
+import { parseAssertionItem, scanBank } from "../bank/structure.ts";
 import {
   isJSONNumber,
   parseStrict,
@@ -15,6 +16,7 @@ import type {
   CriterionEvidence,
 } from "../results/criterion-evidence.ts";
 import type { CriterionSources } from "./criterion-sources.ts";
+import type { SubjectCaseEvidence } from "./grading-evidence.ts";
 
 /** The subject determines which additional references are relevant, never whether the grader read them. */
 export function requiredGuidance(
@@ -109,10 +111,88 @@ function graderReads(reader: Reader, sources: CriterionSources) {
   return { started: started && !invalid, check };
 }
 
+/** Scope grading-key passages to the original case numbers, including sliced banks. */
+export function bankRuleScope(
+  bank: string,
+  ids: readonly string[],
+  cases: readonly SubjectCaseEvidence[],
+) {
+  const messages = new Map(
+    cases.map(({ id, turns }) => [id, turns.map((turn) => turn.message)]),
+  );
+  const numbered = ids.filter((id) => id !== "s0");
+  const lines = bank.split("\n");
+  const scanned = scanBank(bank, { carriageReturns: "all-trailing" });
+  const section = scanned.findIndex((line) => line.kind === "section");
+  const starts = scanned
+    .slice(section)
+    .filter((line) => line.kind === "sub")
+    .map((line) => line.index);
+  const leadEnd = starts[0] ?? lines.length;
+  const leadCase = cases.some(({ id }) => id === "s0" || id.startsWith("s0."));
+  const sharedEnd =
+    scanned
+      .slice(section, leadEnd)
+      .find(
+        (line) =>
+          line.kind === "label" || (leadCase && line.kind === "section"),
+      )?.index ?? leadEnd;
+  const common = lines.slice(0, sharedEnd).join("\n");
+  const units = new Map<string, { text: string; assertions: string[] }>();
+  for (const [index, start] of [section, ...starts].entries()) {
+    const end = starts[index] ?? lines.length;
+    const id =
+      index === 0 ? "s0" : numbered.length ? numbered[index - 1] : `s${index}`;
+    if (!id) continue;
+    const assertions: string[] = [];
+    let inAssertions = false;
+    let continuation = false;
+    for (const line of scanned.slice(start, end)) {
+      if (line.kind === "label") inAssertions = line.label === "Assertions";
+      if (!inAssertions || line.kind !== "text" || line.fenced) {
+        continuation = false;
+        continue;
+      }
+      // Match the bank inventory's indented continuations but keep the exact bytes.
+      if (parseAssertionItem(line.trimmed)) {
+        assertions.push(lines[line.index]!);
+        continuation = true;
+      } else if (
+        continuation &&
+        line.trimmed &&
+        /^[ \t]/.test(line.raw) &&
+        !line.trimmed.startsWith("- ")
+      ) {
+        assertions[assertions.length - 1] += "\n" + lines[line.index]!;
+      } else continuation = false;
+    }
+    units.set(id, { text: lines.slice(start, end).join("\n"), assertions });
+  }
+
+  return (
+    { case: id, turn }: CriterionEvidence["observation"],
+    quote: string,
+  ) => {
+    if (common.includes(quote)) return true;
+    const base = id.split(".")[0]!;
+    const unit = units.get(base);
+    if (!unit?.text.includes(quote)) return false;
+    const turns = messages.get(id);
+    // Assertions govern the whole case. A request inside a shared block must
+    // also have reached this particular conversation by the observed turn.
+    return (
+      (base === id && turns?.length === 1) ||
+      unit.assertions.some((item) => item.includes(quote)) ||
+      turns?.slice(0, turn).some((message) => message.includes(quote))
+    );
+  };
+}
+
 function ruleGap(
   entry: CriterionEvidence,
   sources: CriterionSources,
   guidance: ReadonlySet<string>,
+  bankRule: ReturnType<typeof bankRuleScope>,
 ) {
   const kinds = new Set(entry.rules.map((rule) => rule.kind));
   if (!kinds.has("rubric")) return "missing_rubric";
@@ -127,6 +207,8 @@ function ruleGap(
     )
       return "rule_source";
     if (!sources.read(source)?.includes(quote)) return "rule_quote";
+    if (kind === "bank" && !bankRule(entry.observation, quote))
+      return "rule_quote";
   }
 }
 
@@ -135,6 +217,7 @@ export function graderCoverage(
   sources: CriterionSources,
   required: readonly string[],
   guidance: ReadonlySet<string>,
+  bankRule: ReturnType<typeof bankRuleScope>,
 ) {
   return (bound: CriterionDeclarations, reader?: Reader): Coverage => {
     const receipts = reader && graderReads(reader, sources);
@@ -146,7 +229,7 @@ export function graderCoverage(
     const checked = new Map<string, string | undefined>();
     for (const [criterion, entry] of Object.entries(bound.records)) {
       if (entry.basis === "unresolved") continue;
-      let code = ruleGap(entry, sources, guidance);
+      let code = ruleGap(entry, sources, guidance, bankRule);
       if (!code && receipts) {
         for (const path of [
           ...required,

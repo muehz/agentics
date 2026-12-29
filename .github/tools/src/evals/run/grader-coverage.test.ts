@@ -347,3 +347,46 @@ test("a bank instruction first delivered on turn two cannot justify turn one", a
   assert.deepEqual(grade("s1", "Run task 1.", 2).gaps, []);
   gap(grade("s1", "Publish the plan.", 1), "rule_quote");
 });
+
+test("independent conversations in one bank case cannot share user instructions", async () => {
+  const text = largeBank(2).replace(
+    "```text\nRun task 1.\n```",
+    [
+      "Two independent cases:",
+      "**Case A — draft:**",
+      "```text",
+      "Draft a plan.",
+      "### A fenced heading",
+      "```",
+      "**Case B — review:**",
+      "```text",
+      "Review a plan.",
+      "```",
+    ].join("\n"),
+  );
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  assert.deepEqual(grade("s1.1", "Draft a plan.").gaps, []);
+  assert.deepEqual(grade("s1.2", "Review a plan.").gaps, []);
+  assert.deepEqual(grade("s1.1", "Verifies sub-scenario 1.").gaps, []);
+  gap(grade("s1.2", "Draft a plan."), "rule_quote");
+});
+
+test("bank preamble headings do not renumber cases and wrapped assertions stay visible", async () => {
+  const text = largeBank(2)
+    .replace("Global bank preamble.", "### Scope\nGlobal bank preamble.")
+    .replace(
+      "```text\nRun task 1.\n```",
+      "Turn 1:\n```text\nRun task 1.\n```\nTurn 2:\n```text\nStop.\n```",
+    )
+    .replace(
+      "Verifies sub-scenario 1.",
+      "Verifies sub-scenario 1\n  without publishing.",
+    );
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  assert.deepEqual(grade("s2", "Run task 2.").gaps, []);
+  assert.deepEqual(
+    grade("s1", "Verifies sub-scenario 1\n  without publishing.").gaps,
+    [],
+  );
+  gap(grade("s2", "without publishing."), "rule_quote");
+});
