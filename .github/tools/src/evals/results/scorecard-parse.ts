@@ -16,7 +16,10 @@ import {
   trimSpace,
 } from "../encoding/text.ts";
 import type { AssetKind } from "./kind.ts";
-import { validateCriterionEvidence } from "./criterion-evidence.ts";
+import {
+  isGapSource,
+  validateCriterionEvidence,
+} from "./criterion-evidence.ts";
 import {
   Criteria,
   Recommendations,
@@ -892,8 +895,16 @@ function decodeRubricUnit(
   const covered = new Set(supported);
   const seen = new Set<string>();
   const decoded = gaps.map((gap) => {
-    const { criterion, code } = rubricObject(gap, ["criterion", "code"]);
+    const { criterion, code, source } = rubricObject(gap, [
+      "criterion",
+      "code",
+      "source",
+    ]);
     requireRubric(typeof code === "string");
+    requireRubric(
+      source === undefined ||
+        (/^(?:observation|rule|reader)_/.test(code) && isGapSource(source)),
+    );
     if (criterion === null) requireRubric(code === "unknown_criterion");
     else {
       requireRubric(
@@ -905,7 +916,9 @@ function decodeRubricUnit(
     const key = `${criterion}:${code}`;
     requireRubric(!seen.has(key));
     seen.add(key);
-    return { criterion, code };
+    return source === undefined
+      ? { criterion, code }
+      : { criterion, code, source };
   });
   requireRubric(covered.size === Criteria.length);
   return { unit, reads, gaps: decoded } as const;

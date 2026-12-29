@@ -608,9 +608,12 @@ still quote matching excerpts. Their page reads are `unobserved`. Even a complet
 that the grader chose the right rule or interpreted it correctly. Review that judgment separately.
 
 Only the runner writes `rubric_check` version 1 to the private scorecard before binding its digest. It keeps supported
-records, read status and gap codes per unit. A chunked parent summarizes each chunk's supported criteria, read status
-and gaps. Full citations stay on the chunk cards. The report's embedded scorecard omits this private field. Keep raw
-grader streams and capture reports private because they can contain the same excerpts.
+records, read status and gap codes per unit. A gap can include `source`, the exact packet-relative path of the first
+failed observation, rule or reader check. This includes required files the grader never cited. The runner omits the path
+if it cannot match a staged file or if the path exceeds 4096 UTF-8 bytes. Older gaps without `source` remain valid. A
+chunked parent summarizes each chunk's supported criteria, read status and gaps, including these paths. Full citations
+stay on the chunk cards. Public diagnostics omit the paths and the report's embedded scorecard omits `rubric_check`.
+Keep raw grader streams and capture reports private because they can contain the same excerpts.
 
 On an otherwise valid card, missing or unsupported criterion evidence leaves the raw reply, six scores, supported
 assertions and usage available. One gap anywhere in a scenario excludes the entire scenario from rubric means. The lane

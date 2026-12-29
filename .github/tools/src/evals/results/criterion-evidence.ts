@@ -43,7 +43,20 @@ export interface CriterionEvidence {
 /** Only known criterion names leave the parser. An unknown key affects the whole set. */
 export interface CriterionDeclarations {
   records: Record<string, CriterionEvidence>;
-  gaps: { criterion: string | null; code: string }[];
+  gaps: { criterion: string | null; code: string; source?: string }[];
+}
+
+/** Check the private path format. Only the frozen packet can establish membership. */
+export function isGapSource(source: unknown): source is string {
+  return (
+    typeof source === "string" &&
+    Buffer.byteLength(source) <= 4096 &&
+    /^(?:_eval|_files|skills)\//.test(source) &&
+    !/[\\\p{Cc}]/u.test(source) &&
+    source
+      .split("/")
+      .every((part) => part !== "" && part !== "." && part !== "..")
+  );
 }
 
 function object(

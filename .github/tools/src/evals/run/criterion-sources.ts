@@ -1,8 +1,9 @@
 /** Bind observations to the runner's original turn boundaries and staged packet. */
 import { encodeByteString } from "../encoding/byte-string.ts";
-import type {
-  CriterionDeclarations,
-  CriterionObservation,
+import {
+  isGapSource,
+  type CriterionDeclarations,
+  type CriterionObservation,
 } from "../results/criterion-evidence.ts";
 import { dispatchTranscript } from "../standin/script.ts";
 import type { SubjectCaseEvidence } from "./grading-evidence.ts";
@@ -11,6 +12,8 @@ import type { SubjectCaseEvidence } from "./grading-evidence.ts";
 export interface CriterionSources {
   /** Return a copy of exactly the bytes staged under this packet-relative name. */
   read(source: string): Buffer | undefined;
+  /** Attach the exact staged path to a failed check only when the packet knows it. */
+  failure(code: string, source: string): { code: string; source?: string };
   /** Keep supported observations and record the reason each other observation failed. */
   bind(input: CriterionDeclarations): CriterionDeclarations;
 }
@@ -142,7 +145,14 @@ export function freezeCriterionSources(
       return "observation_quote";
   }
 
+  function failure(code: string, source: string) {
+    return packet.has(source) && isGapSource(source)
+      ? { code, source }
+      : { code };
+  }
+
   return {
+    failure,
     read(source) {
       const bytes = packet.get(source);
       return bytes && Buffer.from(bytes);
@@ -154,7 +164,11 @@ export function freezeCriterionSources(
       };
       for (const [criterion, entry] of Object.entries(input.records)) {
         const code = gap(entry.observation);
-        if (code) result.gaps.push({ criterion, code });
+        if (code)
+          result.gaps.push({
+            criterion,
+            ...failure(code, entry.observation.source),
+          });
         else result.records[criterion] = entry;
       }
       return result;

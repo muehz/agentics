@@ -193,10 +193,13 @@ complete page coverage of cited files, the target when present and target-owned 
 access leaves page reads unobserved. These checks establish provenance. Interpretation still needs human review.
 
 Only the runner writes `rubric_check` version 1 on private cards. This is separate from `delivery_version` and assertion
-validity. Missing, invalid or unresolved criterion evidence on an otherwise valid grade preserves scores, supported
-assertions and usage but leaves the scenario unscored, the lane in error and classification incomplete. The diagnostic
-names the scenario, criterion or inventory and gap code without quoting private text. A gap adds no retry and blocks a
-passing stamp on the current arm. Existing malformed grade and provider failures still apply.
+validity. A private gap may identify a staged file by its packet-relative `source`. Unknown sources are omitted, older
+gaps without this field remain valid and public diagnostics exclude the path.
+
+Missing, invalid or unresolved criterion evidence on an otherwise valid grade preserves scores, supported assertions and
+usage but leaves the scenario unscored, the lane in error and classification incomplete. The diagnostic names the
+scenario, criterion or inventory and gap code without quoting private text. A gap adds no retry and blocks a passing
+stamp on the current arm. Existing malformed grade and provider failures still apply.
 
 Cards without `rubric_check` retain their [historical interpretation](ENGINE.md#audit-a-historical-grade-offline). The
 engine never upgrades old prose or automatically regrades it. A complete current/control comparison requires matching,

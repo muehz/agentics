@@ -195,20 +195,23 @@ function ruleGap(
   bankRule: ReturnType<typeof bankRuleScope>,
 ) {
   const kinds = new Set(entry.rules.map((rule) => rule.kind));
-  if (!kinds.has("rubric")) return "missing_rubric";
-  if (entry.basis === "bank" && !kinds.has("bank")) return "missing_bank";
+  if (!kinds.has("rubric")) return { code: "missing_rubric" };
+  if (entry.basis === "bank" && !kinds.has("bank"))
+    return { code: "missing_bank" };
   if (entry.basis === "skill" && !kinds.has("guidance"))
-    return "missing_guidance";
+    return { code: "missing_guidance" };
   for (const { kind, source, quote } of entry.rules) {
     if (
       kind === "guidance"
         ? !guidance.has(source)
         : source !== `_eval/${kind}.md`
     )
-      return "rule_source";
-    if (!sources.read(source)?.includes(quote)) return "rule_quote";
-    if (kind === "bank" && !bankRule(entry.observation, quote))
-      return "rule_quote";
+      return sources.failure("rule_source", source);
+    if (
+      !sources.read(source)?.includes(quote) ||
+      (kind === "bank" && !bankRule(entry.observation, quote))
+    )
+      return sources.failure("rule_quote", source);
   }
 }
 
@@ -229,19 +232,22 @@ export function graderCoverage(
     const checked = new Map<string, string | undefined>();
     for (const [criterion, entry] of Object.entries(bound.records)) {
       if (entry.basis === "unresolved") continue;
-      let code = ruleGap(entry, sources, guidance, bankRule);
-      if (!code && receipts) {
+      let gap = ruleGap(entry, sources, guidance, bankRule);
+      if (!gap && receipts) {
         for (const path of [
           ...required,
           entry.observation.source,
           ...entry.rules.map((rule) => rule.source),
         ]) {
           if (!checked.has(path)) checked.set(path, receipts.check(path));
-          code = checked.get(path);
-          if (code) break;
+          const code = checked.get(path);
+          if (code) {
+            gap = sources.failure(code, path);
+            break;
+          }
         }
       }
-      if (code) result.gaps.push({ criterion, code });
+      if (gap) result.gaps.push({ criterion, ...gap });
       else result.records[criterion] = entry;
     }
     return result;
