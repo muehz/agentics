@@ -141,6 +141,8 @@ None.
 
 - **2026-12-29, execute wave 6, task-6 files** — Updated only the remaining live fixture builders in `.github/tools/src/evals/cli/verbs/aggregate-feedback.test.ts`, `.github/tools/src/evals/cli/verbs/aggregate.test.ts`, `.github/tools/src/evals/cycle/parallel.test.ts`, `.github/tools/src/evals/cli/verbs/testing/cycle.ts` in commit cdee585b. Reason: The full engine suite exposed 20 missing-evidence failures across three test doubles. All 96 cases passed after migration. Reconciled: 2026-12-29.
 
+- **2026-12-29, execute wave 5, task-5 files** — Aligned the historical comparator in `.github/tools/src/evals/baseline/baseline.ts`, `.github/tools/src/evals/baseline/baseline.test.ts`, `.github/tools/src/evals/baseline/card.ts`, `.github/tools/src/evals/baseline/compare.ts`, `.github/tools/src/evals/baseline/compare.test.ts`, `.github/tools/src/evals/results/scorecard-parse.ts` in commit 7b7b5bbc. Reason: Quality review identified a separate baseline card reader. Four mixed and gap cases reproduced unsupported comparisons before correction. Reconciled: 2026-12-29.
+
 ## Documentation impact
 
 Update `.github/tools/src/evals/docs/ENGINE.md` and `.github/tools/src/evals/docs/CONTRACT.md` for the live response requirements, evidence gaps, legacy compatibility and the limits of automated checks.
