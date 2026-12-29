@@ -1039,6 +1039,8 @@ async function attempt(
       let graded!: Awaited<ReturnType<typeof gradeWithRetries>>;
       let capture: ArtifactStage | undefined;
       let workspaceEvidence: WorkspaceEvidence | undefined;
+      let observation:
+        Awaited<ReturnType<typeof persistWorkspaceEvidence>> | undefined;
       let stagedWorkspace: StagedWorkspace | undefined;
       let container: WorkspaceContainer | undefined;
       let hooks: SubjectHooks | undefined;
@@ -1063,10 +1065,19 @@ async function attempt(
             },
           );
         }
+        // Hook preflight admits only the offline simulator, never a live
+        // subject. Its journal and the pinned smoke runs are diagnostics.
+        const observationKind = selection.workspaceHookFactory
+          ? "offline-hooks"
+          : selection.workspaceSmoke
+            ? "smoke"
+            : "graded";
         if (sessions.length > 1) {
-          // A Workspace: scenario's cases run in order in one repository.
-          // An artifact capture belongs to a turn number, which is ambiguous
-          // across sessions.
+          // A workspace observation describes one repository, so independent
+          // graded cases must use separate headings and attempts. Legacy smoke
+          // banks may still exercise a sequence, without proving action grades.
+          if (workspaceFixture && observationKind === "graded")
+            throw new Error("require one case per graded workspace");
           if ((declarations?.length ?? 0) > 0)
             throw new Error(
               `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} declares Artifacts:, which needs a single case, and has ${sessions.length}`,
@@ -1078,24 +1089,46 @@ async function attempt(
         let captureWorkspace: (() => Promise<void>) | undefined;
         if (workspaceFixture !== null) {
           const hostPlatform = deps.platform ?? process.platform;
+          const image = selection.workspaceImage;
           const supportErr = workspaceSupportError(
             selection.name,
             hostPlatform,
             {
               env: selection.env ?? process.env,
               executable: selection.executable,
-              image: selection.workspaceImage,
+              image,
               workspaceHooks: selection.workspaceHookFactory?.probe,
             },
           );
           if (supportErr !== null) {
             throw new Error(supportErr);
           }
-          assertRemoteHasContainer(
-            workspaceFixture.spec,
-            selection.workspaceImage,
-          );
+          // Windows host-read opt-in is insufficient for grading. An injected
+          // transport can exercise a keyless protocol probe, but cannot turn
+          // that probe into an authoritative capture.
+          const requireIsolation = () => {
+            if (
+              observationKind === "graded" &&
+              hostPlatform === "win32" &&
+              image === undefined
+            )
+              throw new Error(
+                "cannot isolate workspace grading materials on this host",
+              );
+          };
+          if (
+            !deps.transport ||
+            workspaceFixture.spec.checks.length ||
+            frozen.hasDeclaredInventory
+          )
+            requireIsolation();
+          assertRemoteHasContainer(workspaceFixture.spec, image);
           stagedWorkspace = await stageWorkspaceRepo(workspaceFixture, {
+            privateRoots: [
+              packet,
+              directory,
+              ...(selection.cycleOutputDir ? [selection.cycleOutputDir] : []),
+            ],
             ...(deps.staging?.tempDir !== undefined && {
               tempDir: deps.staging.tempDir,
             }),
@@ -1123,7 +1156,6 @@ async function attempt(
             };
           }
           const loadedFixture = workspaceFixture;
-          const image = selection.workspaceImage;
           let agx: string | undefined;
           if (image !== undefined) {
             if (wantsAgx(loadedFixture.spec))
@@ -1143,6 +1175,9 @@ async function attempt(
           }
           const running = container;
           captureWorkspace = async () => {
+            requireIsolation();
+            if (workspaceEvidence)
+              throw new Error("duplicate runner workspace observation");
             // Nothing the subject left running may change the repository
             // while it is captured.
             await running?.remove();
@@ -1161,10 +1196,17 @@ async function attempt(
                 commandLog: await readCommandLog(liveWorkspace),
               }),
             });
-            await persistWorkspaceEvidence(
+            observation = await persistWorkspaceEvidence(
               directory,
               selection.name,
               workspaceEvidence,
+              {
+                ...attemptId,
+                ...frozen.identity,
+                kind: observationKind,
+                bankDigest: digest(frozen.bank),
+                ...(sessions.length === 1 && { caseId: sessions[0]!.id }),
+              },
             );
           };
         }
@@ -1232,7 +1274,16 @@ async function attempt(
         }
         resolvedModel = subjectOutcome.resolvedModel;
 
-        await delivery.save("complete");
+        if (
+          workspaceFixture &&
+          observationKind !== "offline-hooks" &&
+          !observation
+        )
+          throw new Error("missing runner workspace observation");
+        await delivery.save(
+          "complete",
+          observationKind === "graded" ? observation?.digest : undefined,
+        );
         capture = lifecycle.snapshotCapture(declarations ?? []);
 
         graded = await gradeWithRetries({
@@ -1245,6 +1296,7 @@ async function attempt(
           subjectOutcome,
           ...(capture && { capture }),
           ...(workspaceEvidence && { workspace: workspaceEvidence }),
+          ...(observation && { verifyWorkspace: observation.verify }),
           budget,
           deps,
           handles,
@@ -1276,6 +1328,7 @@ async function attempt(
       const graderEffort = effectiveGraderEffort(selection);
       if (capture) lifecycle.bindCard(card, capture);
       if (workspaceEvidence) {
+        await observation!.verify();
         warnings.push(
           ...applyDecidedAssertions(card, workspaceEvidence.checks),
         );
@@ -2221,7 +2274,7 @@ function deliveryLog(
     turns.set(key, turn);
   }
 
-  async function save(mode: "partial" | "complete") {
+  async function save(mode: "partial" | "complete", workspaceDigest?: string) {
     const partial = mode === "partial";
     if (attempted || (partial && !turns.size)) return;
     attempted = true;
@@ -2285,6 +2338,7 @@ function deliveryLog(
           kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
           ...(retain && { retainedInputs: true }),
           bankDigest: digest(frozen.bank),
+          ...(workspaceDigest && { workspaceDigest }),
           promptDigest: digest(frozen.prompt),
           inputDigest: frozen.inputDigest,
           assertionsByCase,
@@ -2374,6 +2428,7 @@ async function gradeWithRetries(params: {
   subjectOutcome: SubjectOutcome;
   capture?: ArtifactStage;
   workspace?: WorkspaceEvidence;
+  verifyWorkspace?: () => Promise<void>;
   budget: ReturnType<typeof startLaneBudget>;
   deps: Dependencies;
   handles: Set<OutputHandle | undefined>;
@@ -2436,6 +2491,7 @@ async function gradeWithRetries(params: {
   ) {
     onPhase("subject evidence");
     budget.remainingMs();
+    await params.verifyWorkspace?.();
     const evidence = await prepareGradingEvidence({
       frozen,
       lane: selection.name,
