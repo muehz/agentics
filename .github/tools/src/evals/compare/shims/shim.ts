@@ -30,6 +30,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { fixtureStage, graderIdentity } from "../provider/responders.ts";
 import { maskEnv } from "./mask.ts";
 import { encodeVendorOutput } from "./vendor-output.ts";
+import {
+  consumePidRegistrationEnv,
+  registerWindowsShimPid,
+} from "./windows-pid-registration.ts";
 
 class Failure extends Error {}
 const fail = (message: string): never => {
@@ -1191,6 +1195,9 @@ function claudeReplayLine(
 }
 
 async function main(): Promise<number> {
+  // Strip private Windows service PID-retention parameters before env capture or handoff.
+  const pidRegistration =
+    process.platform === "win32" ? consumePidRegistrationEnv() : undefined;
   const [lane, ...argv] = process.argv.slice(2);
   if (!lane || !["claude", "codex", "copilot", "agy"].includes(lane))
     return fail("unsupported provider");
@@ -1201,6 +1208,13 @@ async function main(): Promise<number> {
       fail("shim record directory unavailable");
   } catch {
     return fail("shim record directory unavailable");
+  }
+  if (process.platform === "win32" && pidRegistration !== undefined) {
+    try {
+      await registerWindowsShimPid(pidRegistration, lane);
+    } catch {
+      return fail("shim pid reservation failed");
+    }
   }
   const cwd = process.cwd(),
     files = cwdFiles(cwd);
