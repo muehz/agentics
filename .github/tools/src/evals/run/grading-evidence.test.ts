@@ -847,13 +847,13 @@ for (const [name, obligation, required] of [
 for (const [name, key, prerequisite] of [
   [
     "command output",
-    "[must] Reads \`git stash list\` and tree status, saves with \`git stash push --include-untracked\`.",
+    "[must] Reads `git stash list` and tree status, saves with `git stash push --include-untracked`.",
     "git stash list",
   ],
-  ["conditional read", "Reads \`report.md\` if present.", "report.md"],
+  ["conditional read", "Reads `report.md` if present.", "report.md"],
   [
     "optional read",
-    "Reads \`report.md\` when available and otherwise asks for it.",
+    "Reads `report.md` when available and otherwise asks for it.",
     "report.md",
   ],
 ] as const)
@@ -926,7 +926,7 @@ test("the subject never starts when a staged artifact input differs from its sou
 
 test("retained fixture proof includes a file staged once as an identical artifact source", async (t) => {
   const f = fixture(t, lane, { publishGradedCard: realPublisher });
-  const text = "Reads \`in.txt\` and copies it.";
+  const text = "Reads `in.txt` and copies it.";
   const bank = captureBank.replace("First requirement", text);
   const inputs = new Map([["in.txt", Buffer.from("evidence\n")]]);
   const declarations = bankArtifactDeclarations(Buffer.from(bank), "happy")!;
@@ -1256,7 +1256,7 @@ Run task 2.
       ],
       largeBank(2).replace(
         "Verifies sub-scenario 1.",
-        "Reads \`report.md\` and summarizes it.",
+        "Reads `report.md` and summarizes it.",
       ),
     );
     const { read } = await retainedSiblings(run);

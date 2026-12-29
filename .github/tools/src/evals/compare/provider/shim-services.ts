@@ -351,7 +351,28 @@ export function shimServices(
         ownershipDeadlineMs,
         observeSurvivors: (deadlineMs) => observe(recordDir, scope, deadlineMs),
         async finish() {
-          let hasPrimaryError = false;
+          const cleanup = (): { failed: boolean; error: unknown } => {
+            let failed = false;
+            let error: unknown;
+            try {
+              closeRetainer();
+            } catch (cause) {
+              failed = true;
+              error = cause;
+            }
+            try {
+              remove();
+            } catch (cause) {
+              if (!failed) {
+                failed = true;
+                error = cause;
+              }
+            }
+            return { failed, error };
+          };
+          let result: {
+            records: { shims: string; "responder.log": string };
+          };
           try {
             await release(
               recordDir,
@@ -369,7 +390,7 @@ export function shimServices(
               .split("\n")
               .filter(Boolean)
               .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-            return {
+            result = {
               records: {
                 shims: mask(
                   shimsRecord(
@@ -399,23 +420,12 @@ export function shimServices(
               },
             };
           } catch (cause) {
-            hasPrimaryError = true;
+            cleanup();
             throw cause;
-          } finally {
-            let cleanupError: unknown;
-            try {
-              closeRetainer();
-            } catch (cause) {
-              cleanupError = cause;
-            }
-            try {
-              remove();
-            } catch (cause) {
-              cleanupError ??= cause;
-            }
-            if (!hasPrimaryError && cleanupError !== undefined)
-              throw cleanupError;
           }
+          const cleaned = cleanup();
+          if (cleaned.failed) throw cleaned.error;
+          return result;
         },
       };
     } catch (cause) {
