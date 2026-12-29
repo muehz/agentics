@@ -137,6 +137,10 @@ None.
 
 - **2026-12-29, execute wave 6, task-6 files** — Recorded the six approved fixture appendix paths changed by `f78f2143`: `.github/tools/src/evals/cli/verbs/run-progress.test.ts`, `.github/tools/src/evals/cli/verbs/run.test.ts`, `.github/tools/src/evals/cli/verbs/testing/cycle.ts`, `.github/tools/src/evals/cli/verbs/testing/workspace.ts`, `.github/tools/src/evals/compare/provider/responders.ts`, `.github/tools/src/evals/compare/shims/shim.ts`. Reason: the scope audit reads the task file list separately from the fixture appendix. Reconciled: 2026-12-29.
 
+- **2026-12-29, execute wave 5, task-5 files** — Guarded `.github/tools/src/evals/report/previous.ts` and added regressions in `.github/tools/src/evals/report/previous.test.ts` in commit b77a30c5. Reason: The previous-run view computes raw deltas separately. Four cases reproduced unsupported comparisons. All 49 tests passed after correction. Reconciled: 2026-12-29.
+
+- **2026-12-29, execute wave 6, task-6 files** — Updated only the remaining live fixture builders in `.github/tools/src/evals/cli/verbs/aggregate-feedback.test.ts`, `.github/tools/src/evals/cli/verbs/aggregate.test.ts`, `.github/tools/src/evals/cycle/parallel.test.ts`, `.github/tools/src/evals/cli/verbs/testing/cycle.ts` in commit cdee585b. Reason: The full engine suite exposed 20 missing-evidence failures across three test doubles. All 96 cases passed after migration. Reconciled: 2026-12-29.
+
 ## Documentation impact
 
 Update `.github/tools/src/evals/docs/ENGINE.md` and `.github/tools/src/evals/docs/CONTRACT.md` for the live response requirements, evidence gaps, legacy compatibility and the limits of automated checks.
