@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 )
 
 // TestAuditFailureJSON pins the keys of the audit result the TypeScript
@@ -118,12 +120,73 @@ func TestAuditDedupesRebuildFindingsBehindStaleDigest(t *testing.T) {
 	// a real behavior change, only the drift only provenance can see.
 	mutateTinyFile(t, root, "hooks/go/internal/provider/provider.go", "package provider", "package provider\n\n// a comment the binaries were not built from")
 
-	failures := auditFailures(t, root)
+	result, err := Audit(root, AuditOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures := collectAreaFailures(result.Areas)
 	assertRuleFired(t, failures, "freshness-stale-digest")
 	for _, f := range failures {
 		if f.Rule == "module-rebuild-mismatch" || f.Rule == "module-rebuild-manifest" {
 			t.Fatalf("a stale source digest already explains every rebuild finding; Audit must not also report %v", f)
 		}
+	}
+	name := hookbuild.ContractBinaries[0]
+	want, _ := tinyBuildManifest(t, root).Hash("bin/" + name)
+	if m := result.Mismatch; m == nil || m.Asset != name || m.Expected != want || !isLowerHex64([]byte(m.Observed)) || m.Observed == want {
+		t.Fatalf("lost first pinned mismatch after deduplication: %+v", m)
+	}
+}
+
+func TestAuditPreservesPinnedComparisonOnGofmtError(t *testing.T) {
+	skipIfShort(t)
+	root := cloneTinyRepo(t)
+	writeRel(t, root, "hooks/go/internal/provider/invalid_fixture_test.go", "package provider\nfunc broken(\n")
+	audit := func() AuditResult {
+		t.Helper()
+		result, err := Audit(root, AuditOptions{SkipTests: true})
+		if err == nil || !strings.Contains(err.Error(), "gofmt -l failed") || !strings.Contains(err.Error(), "invalid_fixture_test.go") ||
+			result.Areas[2].Error == nil || *result.Areas[2].Error != err.Error() ||
+			result.Areas[3].Error == nil || *result.Areas[3].Error != notRunPriorError {
+			t.Fatalf("expected gofmt error with freshness skipped, got %+v, %v", result, err)
+		}
+		return result
+	}
+	if result := audit(); result.Mismatch != nil || len(result.Areas[2].Failures) != 0 {
+		t.Fatalf("gofmt error alone yielded findings: %+v", result)
+	}
+	name := hookbuild.ContractBinaries[1]
+	// A local byte mismatch belongs to the later gates that the original
+	// gofmt error short-circuits. Only the pinned comparison survives.
+	writeRel(t, root, "hooks/bin/"+name, "unrelated local bytes")
+	corruptManifestEntry(t, root, buildManifestRel, name)
+	result := audit()
+	assertFindingAt(t, result.Areas[2].Failures, "module-rebuild-manifest", buildManifestRel)
+	if len(result.Areas[2].Failures) != 1 {
+		t.Fatalf("unexpected later diagnostics after gofmt error: %+v", result.Areas[2].Failures)
+	}
+	if result.Mismatch == nil || result.Mismatch.Asset != name {
+		t.Fatalf("lost comparison on gofmt error: %+v", result)
+	}
+	mutateTinyFile(t, root, buildManifestRel, "  bin/", " bin/")
+	if result := audit(); result.Mismatch != nil {
+		t.Fatalf("malformed record qualified after gofmt error: %+v", result.Mismatch)
+	}
+}
+
+func TestAuditMalformedBuildRecordCannotProveMismatch(t *testing.T) {
+	skipIfShort(t)
+	root := cloneTinyRepo(t)
+	corruptManifestEntry(t, root, buildManifestRel, hookbuild.ContractBinaries[0])
+	mutateTinyFile(t, root, buildManifestRel, "  bin/", " bin/")
+	result, err := Audit(root, AuditOptions{SkipTests: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRuleFired(t, result.Areas[2].Failures, "module-rebuild-manifest")
+	assertFindingAt(t, result.Areas[3].Failures, "freshness-manifest", buildManifestRel)
+	if result.Mismatch != nil {
+		t.Fatalf("malformed build record supplied a comparison: %+v", result.Mismatch)
 	}
 }
 
@@ -190,7 +253,7 @@ func TestAuditKeepsOtherBinariesRebuildFindingsWhenOnlyOneIsStale(t *testing.T) 
 	if err := os.WriteFile(victim, append(data, 0x00), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	corruptManifestEntry(t, root, tamperedBinary)
+	corruptManifestEntry(t, root, "hooks/BUILD-SHA256SUMS", tamperedBinary)
 
 	failures := auditFailures(t, root)
 
@@ -238,12 +301,12 @@ func fakeStaleStamp(t *testing.T, path string) {
 }
 
 // corruptManifestEntry rewrites name's recorded hash in the cloned repo's
-// hooks/SHA256SUMS to a value that matches neither the committed binary nor
+// chosen record to a value that matches neither the local binary nor
 // a fresh rebuild, independent of any byte tamper on the committed binary
 // itself.
-func corruptManifestEntry(t *testing.T, root, name string) {
+func corruptManifestEntry(t *testing.T, root, rel, name string) {
 	t.Helper()
-	path := filepath.Join(root, "hooks", "SHA256SUMS")
+	path := filepath.Join(root, filepath.FromSlash(rel))
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +320,7 @@ func corruptManifestEntry(t *testing.T, root, name string) {
 		}
 	}
 	if !found {
-		t.Fatalf("hooks/SHA256SUMS has no entry for bin/%s", name)
+		t.Fatalf("%s has no entry for bin/%s", rel, name)
 	}
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -278,11 +341,11 @@ func TestDedupeStaleRebuildFiltersOnlyExplainedFindings(t *testing.T) {
 			name: "no stale digest keeps every rebuild finding",
 			in: []Failure{
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/a"},
-				{Rule: "module-rebuild-manifest", Path: "hooks/SHA256SUMS"},
+				{Rule: "module-rebuild-manifest", Path: "hooks/BUILD-SHA256SUMS"},
 			},
 			want: []Failure{
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/a"},
-				{Rule: "module-rebuild-manifest", Path: "hooks/SHA256SUMS"},
+				{Rule: "module-rebuild-manifest", Path: "hooks/BUILD-SHA256SUMS"},
 			},
 		},
 		{
@@ -291,12 +354,12 @@ func TestDedupeStaleRebuildFiltersOnlyExplainedFindings(t *testing.T) {
 				{Rule: "freshness-stale-digest", Path: "hooks/bin/a"},
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/a"},
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/b"},
-				{Rule: "module-rebuild-manifest", Path: "hooks/SHA256SUMS"},
+				{Rule: "module-rebuild-manifest", Path: "hooks/BUILD-SHA256SUMS"},
 			},
 			want: []Failure{
 				{Rule: "freshness-stale-digest", Path: "hooks/bin/a"},
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/b"},
-				{Rule: "module-rebuild-manifest", Path: "hooks/SHA256SUMS"},
+				{Rule: "module-rebuild-manifest", Path: "hooks/BUILD-SHA256SUMS"},
 			},
 		},
 		{
@@ -306,7 +369,7 @@ func TestDedupeStaleRebuildFiltersOnlyExplainedFindings(t *testing.T) {
 				{Rule: "freshness-stale-digest", Path: "hooks/bin/b"},
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/a"},
 				{Rule: "module-rebuild-mismatch", Path: "hooks/bin/b"},
-				{Rule: "module-rebuild-manifest", Path: "hooks/SHA256SUMS"},
+				{Rule: "module-rebuild-manifest", Path: "hooks/BUILD-SHA256SUMS"},
 			},
 			want: []Failure{
 				{Rule: "freshness-stale-digest", Path: "hooks/bin/a"},

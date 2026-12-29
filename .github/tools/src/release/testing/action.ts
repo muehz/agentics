@@ -29,6 +29,8 @@ export const outputWriters: Readonly<Record<string, OutputWriter>> = {
   published: "command",
   mode: "command",
   resume_tag: "command",
+  resume_sha: "command",
+  resume_parent: "command",
 };
 
 export interface ActionStep {

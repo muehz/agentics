@@ -2,7 +2,7 @@ import {
   contractCase,
   editCommitCheck,
   commitCheckStep,
-  firstParentStep,
+  dropParentStep,
   moveCommitCheck,
   replaceIn,
   targetCheckoutStep,
@@ -14,9 +14,54 @@ const parentLine = "parent: ${{ steps.target.outputs.parent }}";
 const firstParentWant =
   "prepare must move the verifier to the release commit's first parent on a resumed run, before the release commit check";
 
-// Mutation cases 22 to 50 of the table: the dispatch triggers and input, the publication-mode record, and the
+// The dispatch triggers and input, the publication-mode record, and the
 // prepare job's release commit check and checkouts.
 export const prepareCases: readonly MutationCase[] = [
+  ...(
+    [
+      ["prepare", "stage", "release"],
+      ["stage", "agent", "prepare"],
+    ] as const
+  ).flatMap(([job, next, upstream]) => [
+    contractCase(
+      `${job} cannot use the dispatch parent on resume`,
+      replaceIn(
+        job,
+        next,
+        'git checkout --detach "$TARGET_PARENT"',
+        'git checkout --detach "$GITHUB_SHA^1"',
+      ),
+      `${job} must bind the selected first-parent ancestor and reviewed parent`,
+    ),
+    contractCase(
+      `${job} cannot accept a target reachable only through a merge side`,
+      replaceIn(job, next, "--first-parent", "--full-history"),
+      `${job} must bind the selected first-parent ancestor and reviewed parent`,
+    ),
+    ...["target_sha", "target_parent"].flatMap((key) =>
+      ["", key === "target_sha" ? "target_parent" : "target_sha"].map((other) =>
+        contractCase(
+          `${job} rejects ${other ? "swapped" : "missing"} ${key}`,
+          replaceIn(
+            job,
+            next,
+            key.toUpperCase() +
+              ": ${{ needs." +
+              upstream +
+              ".outputs." +
+              key +
+              " }}",
+            key.toUpperCase() +
+              ": " +
+              (other
+                ? "${{ needs." + upstream + ".outputs." + other + " }}"
+                : "''"),
+          ),
+          `${job} must consume ${upstream}'s verified ${key}`,
+        ),
+      ),
+    ),
+  ]),
   contractCase(
     "a push trigger lets every merge release",
     (s) =>
@@ -245,7 +290,7 @@ export const prepareCases: readonly MutationCase[] = [
   ),
   contractCase(
     "dropping the first-parent step runs a resumed run's verifier from the release commit",
-    replaceIn("prepare", "stage", firstParentStep, ""),
+    dropParentStep,
     firstParentWant,
   ),
   contractCase(

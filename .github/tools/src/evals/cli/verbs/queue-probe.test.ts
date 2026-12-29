@@ -36,7 +36,11 @@ import {
   leftInPrivateTmpdir,
 } from "../../compare/testing/tmp.ts";
 import { lookPath } from "../../process/resolve.ts";
-import type { ProviderRequest, ProviderResult } from "../../provider/types.ts";
+import {
+  ProviderTransportError,
+  type ProviderRequest,
+  type ProviderResult,
+} from "../../provider/types.ts";
 import { probeAnswerOk, probePrompt } from "../../queue/probe.ts";
 import { probeQueueProvider, type ProbeDependencies } from "./queue.ts";
 
@@ -566,6 +570,33 @@ describe("probeQueueProvider with an injected launcher", () => {
     assert.match(outcome.error!.message, /^invalid claude output: /);
     assert.equal(outcome.tail, "  not a provider envelope");
   });
+
+  for (const [label, stdout] of [
+    [
+      "unwrapped stream",
+      `{"type":"system","subtype":"init"}\n${envelope("ok")}\n`,
+    ],
+    [
+      "wrapped stream",
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        '{"type":"system","subtype":"init"}',
+        envelope("ok"),
+        '{"type":"command_lifecycle","state":"completed"}',
+      ].join("\n") + "\n",
+    ],
+  ] as const) {
+    test(`negative: Claude probe is JSON-only and rejects ${label}`, async () => {
+      const outcome = await probeWith({ stdout });
+      assert.equal(outcome.answer, "");
+      assert.ok(outcome.error instanceof ProviderTransportError);
+      assert.equal(
+        outcome.error.message,
+        "invalid claude output: expected one result document",
+      );
+    });
+  }
 });
 
 describe("probeQueueProvider private state and inputs", () => {

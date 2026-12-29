@@ -1,0 +1,334 @@
+package conformance
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/muehz/agentics/hooks/go/internal/conformance/registration"
+	"github.com/muehz/agentics/hooks/go/internal/surface"
+)
+
+// CompatibilityInvocation identifies one provider command and its native shell invocation.
+type CompatibilityInvocation struct {
+	Surface surface.ID
+	Event   string
+	Field   string
+	Hook    string
+	Timeout time.Duration
+	Program string
+	Args    []string
+}
+
+// CompatibilityInventory checks all provider configs before selecting native invocations for goos.
+func CompatibilityInventory(repoRoot, goos string) ([]CompatibilityInvocation, error) {
+	if goos != "linux" && goos != "windows" {
+		return nil, fmt.Errorf("unsupported compatibility OS %q", goos)
+	}
+	all, err := registration.Read(filepath.Join(repoRoot, "hooks"))
+	if err != nil {
+		return nil, err
+	}
+	expected := compatibilityRoutes()
+	if err := checkCompatibilityRoutes(all, expected); err != nil {
+		return nil, err
+	}
+	// The matrix checks command fields. The schema also checks the surrounding
+	// document, including handler types, version and fields unknown to the reader.
+	failures, err := RunSchema(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	if len(failures) != 0 {
+		f := failures[0]
+		return nil, fmt.Errorf("%s: %s: %s: %s", registration.ProviderForConfig(f.Path), f.Path, f.Rule, f.Message)
+	}
+
+	// Only the approved wrappers below can supply shell input. No string from
+	// the config reader or a payload becomes an argument to the shell.
+	var inventory []CompatibilityInvocation
+	for _, route := range expected {
+		if route.goos != goos {
+			continue
+		}
+		program, args, err := route.HostCommand(goos)
+		if err != nil {
+			return nil, fmt.Errorf("%s %s %s: %w", route.Surface, route.Event, route.Field, err)
+		}
+		inventory = append(inventory, CompatibilityInvocation{
+			Surface: route.Surface, Event: route.Event, Field: route.Field,
+			Hook: route.Hook, Timeout: route.Timeout, Program: program, Args: args,
+		})
+	}
+	return inventory, nil
+}
+
+type compatibilityRoute struct {
+	registration.Registration
+	goos string
+}
+
+// This roster is independent of the checked-out configs. Enabling a new field
+// requires an explicit native invocation and fixtures for a released runtime.
+func compatibilityRoutes() []compatibilityRoute {
+	const claudeTools = `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`
+	var routes []compatibilityRoute
+	for _, v := range []struct {
+		id                                             surface.ID
+		goos, field, wrapper, preMatcher, startMatcher string
+	}{
+		{surface.ClaudeCode, "linux", "command", `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd"`, claudeTools, "startup"},
+		{surface.Copilot, "linux", "bash", `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd"`, ".*", ""},
+		{surface.Copilot, "windows", "powershell", `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd"`, ".*", ""},
+		{surface.Codex, "linux", "command", `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`, "*", "startup"},
+		{surface.Codex, "windows", "commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`, "*", "startup"},
+		{surface.Antigravity, "linux", "command", `"./hooks/run-hook.cmd"`, "*", ""},
+	} {
+		start := "SessionStart"
+		if v.id == surface.Copilot {
+			start = "sessionStart"
+		}
+		for _, e := range []struct{ event, hook, matcher string }{
+			{v.id.PreToolEvent(), "pre-tool", v.preMatcher},
+			{start, "startup", v.startMatcher},
+		} {
+			routes = append(routes, compatibilityRoute{registration.Registration{
+				Surface: v.id, Event: e.event, Field: v.field, Hook: e.hook,
+				Matcher: e.matcher, HasMatcher: e.matcher != "", Timeout: 25 * time.Second,
+				Command: eventCommand(v.wrapper, string(v.id), e.hook),
+			}, v.goos})
+		}
+	}
+	return routes
+}
+
+func checkCompatibilityRoutes(all []registration.Registration, expected []compatibilityRoute) error {
+	seen := make([]bool, len(expected))
+	for _, r := range all {
+		i := slices.IndexFunc(expected, func(w compatibilityRoute) bool {
+			return w.Surface == r.Surface && w.Event == r.Event && w.Field == r.Field
+		})
+		if i < 0 {
+			return fmt.Errorf("%s %s: unexpected %s", r.Surface, r.Event, r.Field)
+		}
+		if seen[i] {
+			return fmt.Errorf("%s %s: duplicate %s", r.Surface, r.Event, r.Field)
+		}
+		seen[i] = true
+		want := expected[i]
+		label := fmt.Sprintf("%s %s %s", r.Surface, r.Event, r.Field)
+		switch {
+		case r.Matcher != want.Matcher || r.HasMatcher != want.HasMatcher:
+			return fmt.Errorf("%s: matcher mismatch", label)
+		case r.Timeout != want.Timeout:
+			return fmt.Errorf("%s: timeout must be %s", label, want.Timeout)
+		case r.Hook != want.Hook:
+			return fmt.Errorf("%s: unsupported hook %q", label, r.Hook)
+		case len(r.Args) != 0:
+			return fmt.Errorf("%s: unsupported arguments", label)
+		case r.Command != want.Command:
+			return fmt.Errorf("%s: wrapper mismatch", label)
+		}
+	}
+	for i, w := range expected {
+		if !seen[i] {
+			return fmt.Errorf("%s %s: missing %s", w.Surface, w.Event, w.Field)
+		}
+	}
+	return nil
+}
+
+// RunCompatibility exercises one phase of the native registration matrix.
+func RunCompatibility(root, fixtures, goos, phase string) (int, error) {
+	if !filepath.IsAbs(fixtures) {
+		return 0, errors.New("fixtures must be an absolute path")
+	}
+	if phase != "cold" && phase != "offline" {
+		return 0, errors.New("phase must be cold or offline")
+	}
+	inventory, err := CompatibilityInventory(root, goos)
+	if err != nil {
+		return 0, err
+	}
+	work, err := os.MkdirTemp("", "agx-compatibility-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(work)
+	run := compatibilityRun{root: root, fixtures: fixtures, goos: goos, phase: phase, work: work}
+	return run.exercise(inventory)
+}
+
+type compatibilityRun struct {
+	root, fixtures, goos, phase, work string
+}
+
+func (run compatibilityRun) exercise(inventory []CompatibilityInvocation) (int, error) {
+	exercised := make(map[string]bool)
+	for _, field := range inventory {
+		label := fmt.Sprintf("%s %s %s", field.Surface, field.Event, field.Field)
+		probes := compatibilityProbes(field, run.root, run.goos)
+		if len(probes) == 0 {
+			return 0, fmt.Errorf("%s %s: no compatibility fixtures", run.phase, label)
+		}
+		for _, probe := range probes {
+			if err := run.invoke(field, probe); err != nil {
+				return 0, fmt.Errorf("%s %s %s: %w", run.phase, label, probe.name, err)
+			}
+		}
+		exercised[label] = true
+	}
+	for _, route := range compatibilityRoutes() {
+		label := fmt.Sprintf("%s %s %s", route.Surface, route.Event, route.Field)
+		if route.goos == run.goos && !exercised[label] {
+			return 0, fmt.Errorf("%s %s: unexercised field", run.phase, label)
+		}
+	}
+	return len(exercised), nil
+}
+
+type compatibilityProbe struct {
+	name, file string
+	status     int
+	stdout     any
+	stderr     string
+}
+
+func compatibilityProbes(field CompatibilityInvocation, root, goos string) []compatibilityProbe {
+	if field.Hook == "startup" {
+		launcher := filepath.Join(root, "bin", "agx")
+		if goos == "windows" {
+			launcher += ".exe"
+		}
+		quote := strings.NewReplacer("'", "''", "‘", "'‘", "’", "'’", "‚", "'‚", "‛", "'‛")
+		hint := "For agx commands, run PowerShell: & '" + quote.Replace(launcher) +
+			"' help or Bash: '" + strings.ReplaceAll(filepath.ToSlash(launcher), "'", "'\\''") + "' help."
+		start := compatibilityProbe{name: "startup hint"}
+		switch field.Surface {
+		case surface.ClaudeCode, surface.Codex:
+			start.stdout = map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "SessionStart", "additionalContext": hint}}
+		case surface.Copilot:
+			start.stdout = map[string]any{"additionalContext": hint}
+		case surface.Antigravity:
+			start.stdout = map[string]any{"injectSteps": []any{map[string]any{"systemMessage": map[string]any{"systemMessage": hint}}}}
+		default:
+			return nil
+		}
+		return []compatibilityProbe{start}
+	}
+
+	if field.Hook != "pre-tool" {
+		return nil
+	}
+	const reason = "[commands] 1 blocking threat(s) detected: destructive_file_ops - Remove only specific, verified paths instead of the filesystem root. " +
+		"If the user still wants to delete the root, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal."
+	allow := compatibilityProbe{name: "allow", file: "pre-tool-use.json"}
+	deny := compatibilityProbe{name: "destructive_file_ops denial", file: "pre-tool-use-dangerous.json"}
+	switch field.Surface {
+	case surface.ClaudeCode:
+		deny.status, deny.stderr = 2, reason+"\n"
+	case surface.Copilot:
+		deny.stdout = map[string]any{"permissionDecision": "deny", "permissionDecisionReason": reason}
+	case surface.Codex:
+		allow.stdout = map[string]any{}
+		deny.stdout = map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+		}}
+	case surface.Antigravity:
+		allow.stdout = map[string]any{"decision": "allow"}
+		deny.stdout = map[string]any{"decision": "deny", "reason": reason}
+	default:
+		return nil
+	}
+	return []compatibilityProbe{allow, deny}
+}
+
+// Only the trusted inventory supplies shell syntax. Payloads travel on stdin,
+// even when the fixture describes a destructive shell command.
+func (run compatibilityRun) invoke(field CompatibilityInvocation, probe compatibilityProbe) error {
+	input := []byte(`{"source":"startup","initialPrompt":"NEVER_INCLUDE_THIS"}`)
+	if probe.file != "" {
+		path := filepath.Join(run.fixtures, "hooks", "go", "surfaces", string(field.Surface), "payloads", probe.file)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		input = data
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), field.Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, field.Program, field.Args...)
+	configureCompatibilityProcess(cmd)
+	cmd.WaitDelay = time.Second
+	cmd.Dir = run.work
+	cmd.Env = compatibilityEnv(run.phase)
+	switch field.Surface {
+	case surface.ClaudeCode:
+		cmd.Env = append(cmd.Env, "CLAUDE_PLUGIN_ROOT="+run.root)
+	case surface.Copilot:
+		cmd.Env = append(cmd.Env, "COPILOT_PLUGIN_ROOT="+run.root)
+	case surface.Codex:
+		cmd.Env = append(cmd.Env, "PLUGIN_ROOT="+run.root)
+	case surface.Antigravity:
+		cmd.Dir = run.root
+	default:
+		return fmt.Errorf("unsupported surface %q", field.Surface)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return fmt.Errorf("timed out after %s", field.Timeout)
+	}
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return err
+	}
+	if status := cmd.ProcessState.ExitCode(); status != probe.status {
+		return fmt.Errorf("exit %d, want %d", status, probe.status)
+	}
+	if stderr.String() != probe.stderr {
+		return errors.New("unexpected stderr")
+	}
+	if probe.stdout == nil {
+		if stdout.Len() != 0 {
+			return errors.New("expected empty stdout")
+		}
+	} else {
+		var got any
+		if json.Unmarshal(stdout.Bytes(), &got) != nil || !reflect.DeepEqual(got, probe.stdout) {
+			return errors.New("unexpected stdout document")
+		}
+	}
+	return nil
+}
+
+// Keep the stage's private cache, data directories and transport settings.
+// Shell initialization, guard overrides and credentials must not reach hooks.
+func compatibilityEnv(phase string) []string {
+	var env []string
+	for _, key := range []string{
+		"PATH", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TMP", "TEMP", "TMPDIR",
+		"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "PROCESSOR_IDENTIFIER",
+		"XDG_CACHE_HOME", "XDG_DATA_HOME", "PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "COPILOT_PLUGIN_DATA",
+		"AGX_RELEASE_URL", "AGX_NO_FETCH",
+	} {
+		if value, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+value)
+		}
+	}
+	if phase == "offline" {
+		env = append(env, "AGX_NO_FETCH=1")
+	}
+	return env
+}

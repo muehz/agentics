@@ -7,11 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
@@ -347,7 +350,7 @@ func TestLauncherDirectProvision(t *testing.T) {
 				if state == "provider-warmed" {
 					providerEnv := append(launcherProcessorEnv(f.name), "CLAUDE_PLUGIN_ROOT="+root, "CLAUDE_PLUGIN_DATA="+t.TempDir())
 					code, _, diag := f.dispatch(t, providerEnv, "claude-code", "command-guardian")
-					if code != 1 || f.requests.Load() != 1 {
+					if code != 1 || f.requests.Load() != 2 {
 						t.Fatalf("provider warm-up: exit %d, requests %d, stderr %q", code, f.requests.Load(), diag)
 					}
 				}
@@ -380,10 +383,82 @@ func TestLauncherDirectProvision(t *testing.T) {
 				}
 				want := int64(0)
 				if state == "cold" {
-					want = 1
+					want = 2
 				}
 				if n := f.requests.Load() - before; n != want {
 					t.Fatalf("direct requests = %d, want %d", n, want)
+				}
+			})
+		}
+	}
+}
+
+func TestLauncherTrustsOnlyInstalledChecksums(t *testing.T) {
+	shipped := string(buildRecordRead(t, hosttest.Checkout(t), "hooks/SHA256SUMS"))
+	for _, surface := range launcherSurfaces() {
+		for _, source := range []string{"build record", "release server"} {
+			t.Run(surface+"/"+source, func(t *testing.T) {
+				f := fetchFixtureForRuntime(t, true)
+				root := filepath.Dir(f.hooksDir)
+				installLauncherEntry(t, root, surface)
+				writeRel(t, root, "hooks/SHA256SUMS", shipped)
+				digest := fmt.Sprintf("%x", sha256.Sum256(f.binary))
+				end := strings.Index(shipped, "  bin/"+f.name+"\n")
+				if end < len(digest) || shipped[end-len(digest):end] == digest {
+					t.Fatalf("need a shipped digest distinct from the local %s", f.name)
+				}
+				local := shipped[:end-len(digest)] + digest + shipped[end:]
+				env := append(launcherEnv(f.name), f.cacheEnv...)
+				want := "cannot provision runtime"
+				var downloads, sums atomic.Int64
+				if source == "build record" {
+					writeRel(t, root, "hooks/BUILD-SHA256SUMS", local)
+					if err := os.WriteFile(filepath.Join(f.hooksDir, "bin", f.name), f.binary, 0755); err != nil {
+						t.Fatal(err)
+					}
+					env = append(env, "AGX_NO_FETCH=1", "AGX_RELEASE_URL="+f.server.URL)
+				} else {
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						switch r.URL.Path {
+						case "/v" + fetchFixtureVersion + "/" + f.name:
+							downloads.Add(1)
+							w.Write(f.binary)
+						case "/v" + fetchFixtureVersion + "/SHA256SUMS":
+							sums.Add(1)
+							fmt.Fprint(w, strings.ReplaceAll(local, "  bin/", "  "))
+						default:
+							http.NotFound(w, r)
+						}
+					}))
+					t.Cleanup(server.Close)
+					env = append(env, "AGX_RELEASE_URL="+server.URL)
+					want = "v" + fetchFixtureVersion + " SHA256SUMS does not match hooks/SHA256SUMS"
+				}
+				help := func() launcherResult {
+					cmd := launchCommand(t, root, surface, "help")
+					cmd.Dir, cmd.Env = t.TempDir(), env
+					return runLauncher(t, cmd)
+				}
+				if got := help(); got.exit != 126 || got.stdout != "" || !strings.Contains(got.stderr, want) {
+					t.Fatalf("expected rejection with %q, got %+v", want, got)
+				}
+				var wantSums int64
+				if source == "release server" {
+					wantSums = 1
+				}
+				if f.requests.Load() != 0 || sums.Load() != wantSums || downloads.Load() != 0 {
+					t.Fatalf("offline requests %d, remote sums %d, downloads %d", f.requests.Load(), sums.Load(), downloads.Load())
+				}
+				if entries := f.cacheEntries(t); len(entries) != 0 {
+					t.Fatalf("rejected runtime left cache entries %v", entries)
+				}
+				if string(buildRecordRead(t, root, "hooks/SHA256SUMS")) != shipped {
+					t.Fatal("launcher changed the installed checksums")
+				}
+				// Change only the installed trust record to prove the same bytes run.
+				writeRel(t, root, "hooks/SHA256SUMS", local)
+				if got := help(); got.exit != 0 || !strings.Contains(got.stdout, "agx flow") {
+					t.Fatalf("verified runtime did not run: %+v", got)
 				}
 			})
 		}

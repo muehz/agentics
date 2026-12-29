@@ -8,8 +8,10 @@ VS Code picks up plugins installed by Copilot CLI, so you install Agentics there
 2. Reload VS Code.
 3. In Copilot Chat, run a skill as `/agentics:<skill>`, for example `/agentics:routing`.
 
-You need no `settings.json` entry. A separate `chat.pluginLocations` route is not supported. Organization policy can
-disable plugins (`chat.plugins.enabled`) or restrict sources, so installing does not prove VS Code loaded anything.
+You need no `settings.json` entry. A separate `chat.pluginLocations` route is not supported (VS Code also documents
+workspace enablement overrides in `.github/copilot/settings.json` and `vscode://chat-plugin/install` deep links, while
+Agentics keeps the Copilot CLI install flow). Organization policy can disable plugins (`chat.plugins.enabled`) or
+restrict sources, so installing does not prove VS Code loaded anything.
 
 To update, disable, or remove, [use Copilot CLI](copilot-cli.md#enable-disable-and-refresh) and reload VS Code.
 
@@ -23,6 +25,9 @@ was allowed, all three guards blocked their test calls, and no MCP server was ad
 
 Verified on VS Code 1.150.0 (2026-12-10): a clean command-line profile check only, not the plugin.
 
+Verified on VS Code 1.151.0 (2026-12-28), Windows 11 x64: a clean isolated command-line profile check only, not the
+plugin.
+
 **Not verified:**
 
 - What happens when the guard binary is missing, inside VS Code.
@@ -30,7 +35,7 @@ Verified on VS Code 1.150.0 (2026-12-10): a clean command-line profile check onl
 - The Local harness (other than a maintainer report that startup worked), Claude and Codex harnesses, and subagent
   dispatch.
 
-Everything else on this page comes from VS Code's docs and release notes through 1.150 (read 2026-12-10), not from
+Everything else on this page comes from VS Code's docs and release notes through 1.151 (read 2026-12-28), not from
 testing. Do not assume VS Code behaves like the CLI tools.
 
 ## Harnesses
@@ -45,7 +50,10 @@ deprecated and due for removal in February 2027.**
 | Subagents       | `task` tool; see [Copilot CLI](copilot-cli.md) | `agent/runSubagent` (below)     |
 | Hooks           | Configuration and payloads depend on harness   | SDK policy hooks are not loaded |
 
-Agentics writes no VS Code hook settings and has no VS Code hook adapter; hooks come with the Copilot CLI plugin.
+Agentics writes no VS Code hook settings and has no VS Code hook adapter; hooks come with the Copilot CLI plugin. VS
+Code 1.151 adds preview programmatic tool calling (`chat.copilot.programmaticToolCalling.enabled`, off by default),
+whose inner tool calls still follow normal permissions, hooks, and sandbox settings, and experimental custom agent
+handoffs (`chat.agentHost.handoffs.enabled`).
 
 ## Live check
 

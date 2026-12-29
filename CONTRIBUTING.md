@@ -60,11 +60,15 @@ npm run plugin:setup    # builds the plugin and installs it into your coding too
 `npm ci --ignore-scripts` installs the same packages without the hook. Without the hook, your commits go out unformatted
 and CI's format check fails.
 
-`plugin:setup` installs a copy of your working tree, including uncommitted edits, from
-`${XDG_CACHE_HOME:-$HOME/.cache}/agentics-local-marketplace`. Run it again after each change. VS Code picks up the
-Copilot CLI install. For a single Claude Code session, run `claude --plugin-dir <stage-path>`, using the path from
-`plugin:status`. On Codex, restart and run `/hooks` to review and trust the hooks. Users who only want to install
-Agentics should follow the [setup guide](docs/guide/01-setup.md).
+`plugin:setup` runs offline with the pinned Go toolchain in `hooks/go/go.mod`. It invokes `hooktool stage-dev` to build
+a private overlay (all six runtimes, `bin/agx.exe`, and a matching staged `hooks/SHA256SUMS`), combines it with a copy
+of your working tree (including uncommitted edits) in `${XDG_CACHE_HOME:-$HOME/.cache}/agentics-local-marketplace`,
+verifies every staged binary against the staged manifest, and leaves the checkout's `hooks/SHA256SUMS` untouched. Run it
+again after each change. Direct checkout launchers (`hooks/run-hook.cmd`, `bin/agx`) trust only release-verified bytes
+matching the checkout's `hooks/SHA256SUMS`, so use the staged plugin or staged launchers to test unpublished hook
+source. VS Code picks up the Copilot CLI install. For a single Claude Code session, run
+`claude --plugin-dir <stage-path>`, using the path from `plugin:status`. On Codex, restart and run `/hooks` to review
+and trust the hooks. Users who only want to install Agentics should follow the [setup guide](docs/guide/01-setup.md).
 
 **Other setups.**
 
@@ -133,9 +137,26 @@ make -C hooks/go build-all
 make -C hooks/go verify
 ```
 
-Commit the updated `hooks/SHA256SUMS`. Don't commit the native executables. Edits to `_test.go` files or to directories
-listed in `hooks/go/digest-exclude` need no rebuild; `go run -C hooks/go ./cmd/sourcedigest --list` shows what counts.
-Build with the Go version in `hooks/go/go.mod`, or verification fails. If you rebase afterwards, rebuild.
+`make -C hooks/go build-all` builds the six runtimes and `bin/agx.exe` and atomically updates `hooks/BUILD-SHA256SUMS`
+(never `hooks/SHA256SUMS`). `make -C hooks/go verify` is read-only: it rebuilds every target in scratch with the Go
+version in `hooks/go/go.mod` and compares the runtimes against `hooks/BUILD-SHA256SUMS` and any local binaries
+(including `bin/agx.exe`).
+
+Commit the updated `hooks/BUILD-SHA256SUMS`. Don't commit the native executables (`hooks/bin/`, `bin/agx.exe`), and
+never edit `hooks/SHA256SUMS` in a pull request: `PR / Version fields` rejects any non-release change to
+`hooks/SHA256SUMS` or the five plugin version fields, because only the release workflow advances them together. Edits to
+`_test.go` files or to directories listed in `hooks/go/digest-exclude` need no rebuild;
+`go run -C hooks/go ./cmd/sourcedigest --list` shows what counts. Build with the Go version in `hooks/go/go.mod`, or
+verification fails. If you rebase afterwards, rebuild.
+
+Running `hooks/run-hook.cmd` or `bin/agx` directly from the checkout selects only release-verified bytes matching
+`hooks/SHA256SUMS` and ignores `hooks/BUILD-SHA256SUMS`. To exercise unpublished hook source locally, run offline
+`npm run plugin:setup` and invoke the staged plugin or launchers (see [Local Setup](#local-setup) and
+[Maintainer build](hooks/README.md#maintainer-build)).
+
+Validate tests all 12 registered hook command fields against the published release on Linux x64 and Windows x64 with no
+exception list. When adding a new hook command or capability, ship runtime support in a release first and enable the new
+hook config registration in a later pull request.
 
 The hooks module needs 90% statement coverage. To measure it:
 
@@ -264,8 +285,9 @@ before that rule existed still conflicts once: keep both sides' rows. Never edit
 
 ## Versioning and the change record
 
-Nobody picks the version. Never edit a plugin version field in the five manifests; CI rejects it. The release computes
-it from the squash commit subjects, which are your pull request titles:
+Nobody picks the version. Never edit a plugin version field in the five manifests or `hooks/SHA256SUMS`;
+`PR / Version fields` rejects it. The release workflow computes the version from the squash commit subjects (your pull
+request titles) and promotes `hooks/BUILD-SHA256SUMS` into `hooks/SHA256SUMS` alongside the five manifest versions:
 
 | Title                                                                 | Release |
 | --------------------------------------------------------------------- | ------- |
@@ -319,7 +341,9 @@ docs: correct the registered skill count in the copilot-cli probe block
 ## CI
 
 [`validate.yml`](.github/workflows/validate.yml) runs on pull requests, pushes to `main`, weekly and on demand. Pull
-requests run on Ubuntu, and only the test suites your changes need. Editing a title or description runs it again.
+requests run on Ubuntu for scoped test suites, plus read-only `Check / Published hooks (Linux x64)` and
+`Check / Published hooks (Windows x64)` (independent of area selection, and also required on pushes to `main` and
+recovery dispatches setting `expected-release-tag`). Editing a title or description runs it again.
 
 - **A fuzz failure:** download the `fuzz-crashers` artifact (the only copy of the input), restore the file at the same
   path, replay it with, for example, `go test -C hooks/go ./internal/shellwords -run 'FuzzParse/<hash>'`, and commit it
@@ -328,15 +352,22 @@ requests run on Ubuntu, and only the test suites your changes need. Editing a ti
 
 ### Releasing
 
-A maintainer dispatches **Agentics Release** on `main` (Actions, Run workflow). Merges don't release by themselves.
+The maintainer is the release owner and dispatches **Agentics Release** on `main` (Actions, Run workflow). Merges don't
+release by themselves.
 
-- Every release waits for a `release-commit` reviewer. Read the level in the job name before approving.
+- Every release waits for a `release-commit` reviewer. Read the level (or `resume` / `superseding v<V>`) in the job name
+  and the target details in the `level` step summary before approving.
 - It publishes as latest unless you set `prerelease` to `true`; then check it and promote it on the Releases page.
 - Published assets and tags cannot be changed, so fix a bad release with the next patch. Keep release immutability on.
 - AI-written highlights are published before anyone reads them. Edit the notes if they are wrong.
-- If a run fails, dispatch it again. If it fails on an `untagged-*` tag, run `git push origin :refs/tags/<tag>`.
+- If a run fails after creating the release commit, re-dispatching resumes that exact unpublished release (even after
+  later ordinary commits). If an immutable target fails source conformance or bundle verification, use the repair PR
+  (`fix(release): recover v<V> ...`) and higher-release supersession workflow, then confirm recovery with a fresh
+  **Validate** dispatch on `main` setting `expected-release-tag`. If it fails on an `untagged-*` tag, run
+  `git push origin :refs/tags/<tag>`.
 
-Settings and recovery are in the [release runbook](docs/maintainers/release-runbook.md). The daily
+Settings, matching-base rollout, and both recovery procedures are in the
+[release runbook](docs/maintainers/release-runbook.md). The daily
 [backlog grooming](.github/workflows/backlog-grooming.md) agent's manual run defaults to `mode: plan`.
 
 ### Recompile gh-aw workflow locks

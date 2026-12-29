@@ -70,6 +70,10 @@ live sessions, the hooks delivered the startup hint, allowed safe calls, blocked
 blocked when the guard binary was missing and could not be fetched. See the
 [qualification matrix](qualification/README.md#claude-code-windows-x64).
 
+Verified on Claude Code 2.1.358 (2026-12-28), Windows 11 x64: `claude plugin validate .` and
+`claude plugin validate . --strict` both exit `0`, and isolated marketplace add, install (26 skills, 2 hooks, 0 MCP
+servers), disable, enable, and uninstall pass (no live session).
+
 **Not verified:** Windows without Git Bash, and live sessions on macOS, Linux, or ARM64.
 
 ## Validation
@@ -78,8 +82,9 @@ blocked when the guard binary was missing and could not be fetched. See the
 claude plugin validate . --strict
 ```
 
-On 2.1.341 this fails: plain `validate` exits `0` with a warning about files in `bin/`, and `--strict` turns it into an
-error. CI stays pinned to `@anthropic-ai/claude-code@2.1.220`, which passes.
+Both `claude plugin validate .` and `claude plugin validate . --strict` exit `0` on 2.1.358: since 2.1.346, files in
+`bin/` are reported as a note rather than a warning (`claude.ai` and Cowork still refuse plugins that ship `bin/`). CI
+pins `@anthropic-ai/claude-code@2.1.358`.
 
 ## Live check
 
@@ -97,7 +102,7 @@ Record the version and the result.
 ## Hook protocol
 
 How Claude Code reads a command hook, from the [Hooks reference](https://code.claude.com/docs/en/hooks) (read
-2026-12-10). What Agentics sends is in the output matrices for the
+2026-12-28). What Agentics sends is in the output matrices for the
 [command](../../hooks/REFERENCE.md#command-guardian-provider-output-matrix),
 [release](../../hooks/REFERENCE.md#release-guardian-provider-output-matrix), and
 [secrets](../../hooks/REFERENCE.md#secrets-guardian-provider-output-matrix) guardians.
@@ -129,14 +134,15 @@ Agentics skill files are capped well below that ([ADR 0025](../adr/0025-skill-fi
 ## Orchestration
 
 How subagents behave on this tool ([Subagents](https://code.claude.com/docs/en/sub-agents),
-[Agent teams](https://code.claude.com/docs/en/agent-teams), read 2026-12-10):
+[Agent teams](https://code.claude.com/docs/en/agent-teams), read 2026-12-28):
 
 - **Context:** a subagent starts fresh, so its prompt must be self-contained. A fork (`subagent_type: "fork"`) inherits
   the conversation. A skill with `context: fork` does not.
 - **Continuation:** `SendMessage` resumes a finished subagent with its history. The built-in Explore and Plan agents
   cannot be resumed. Agent teams are a separate experimental feature.
-- **Concurrency and nesting:** batch several `Agent` calls in one message. By default, 20 run at once and nesting goes
-  three layers deep.
+- **Concurrency and nesting:** batch several `Agent` calls in one message. Since 2.1.349, the default concurrency limit
+  is 64 subagents on machines with more than 4 GB of RAM and 32 with 4 GB or less (overridable via
+  `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`; previously 20), and nesting goes three layers deep.
 - **Agent types:** Agentics adds none; it uses built-in and user-defined ones.
 - **Permissions:** host and user settings decide. Agentics still needs your authorization to run multiple agents, for
   example by typing `/agentics:execute`. `claude agents` and `claude --bg` are for you to run.

@@ -253,6 +253,17 @@ func Rebuild(req Request) (Result, error) {
 	return res, nil
 }
 
+// RuntimeMismatch identifies a rebuilt runtime whose bytes disagree with
+// its manifest entry after compilation and toolchain verification succeeded.
+type RuntimeMismatch struct {
+	Asset, Expected, Observed string
+}
+
+// Error reports the asset and both digests so a maintainer can compare the rebuild with the manifest.
+func (m *RuntimeMismatch) Error() string {
+	return fmt.Sprintf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", m.Asset, m.Observed, m.Expected)
+}
+
 // Verify reads a Result fail-fast and returns the first of: the first failed
 // contract target's Err; the launcher's Err; "hookbuild: nothing was
 // rebuilt" when there are no targets; the buildinfo.ReadFile error for the
@@ -260,8 +271,8 @@ func Rebuild(req Request) (Result, error) {
 // pins <pin>; build with that toolchain" when that target's Go version does
 // not satisfy pin (see hookprovenance.ToolchainSatisfiesPin); then, per target
 // in order, "hookbuild: hooks/SHA256SUMS has no entry for bin/<name>", a
-// FileSHA256 error, or "hookbuild: <name> built as sha256 <h>, but
-// hooks/SHA256SUMS records <want>". Every target came from one go command, so
+// FileSHA256 error, or a *RuntimeMismatch ("hookbuild: <name> built as sha256 <h>, but
+// hooks/SHA256SUMS records <want>"). Every target came from one go command, so
 // the first target's toolchain stands for all of them and the launcher. Verify
 // does not judge the manifest's own faults; the caller applies its posture for
 // them first.
@@ -294,7 +305,7 @@ func (r Result) Verify(pin string, m hookprovenance.Manifest) error {
 			return err
 		}
 		if have != want {
-			return fmt.Errorf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", target.Name, have, want)
+			return &RuntimeMismatch{Asset: target.Name, Expected: want, Observed: have}
 		}
 		return nil
 	}

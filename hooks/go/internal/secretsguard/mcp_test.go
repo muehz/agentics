@@ -1,11 +1,87 @@
 package secretsguard
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
+	"github.com/muehz/agentics/hooks/go/internal/toolname"
 )
+
+func TestMCPReadShapeAssignments(t *testing.T) {
+	// Use an anonymous pair so a missing field on the owner cannot satisfy the test.
+	dir := t.TempDir()
+	file := filepath.Join(dir, "read_shape.go")
+	overlay := filepath.Join(dir, "overlay.json")
+	data, err := json.Marshal(map[string]map[string]string{"Replace": {"read_shape.go": file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(shape string) (string, error) {
+		t.Helper()
+		source := "package secretsguard\nvar _, _ = typedMCPReadPaths(nil, " + shape + ")\n"
+		if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlay, ".").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := build(`filesystemMCPReads["read_multiple_files"]`); err != nil {
+		t.Fatalf("valid list shape: %v\n%s", err, out)
+	}
+	out, err := build(`struct{field string; multiple bool}{"path", true}`)
+	if err == nil {
+		t.Fatal("singular path with list cardinality compiled")
+	}
+	if !strings.Contains(out, "read_shape.go:2:") || !strings.Contains(out, "cannot use") ||
+		!strings.Contains(out, "as mcpReadShape value in argument to typedMCPReadPaths") {
+		t.Fatalf("expected mixed read shape rejection at the argument: %s", out)
+	}
+}
+
+func TestMCPReadShapeBoundary(t *testing.T) {
+	const wantError = "secrets-guardian could not inspect a recognized filesystem MCP read because its required path field is missing or has the wrong type"
+	for _, tc := range []struct {
+		name, tool string
+		input      map[string]any
+		want       string
+	}{
+		{"single", "read_file", map[string]any{"path": "README.md"}, "pass"},
+		{"nested list", "read_multiple_files", map[string]any{"value": map[string]any{"paths": []any{"a", "b"}}}, "pass"},
+		{"outer wins", "read_media_file", map[string]any{"path": "README.md", "value": map[string]any{"path": ".env"}}, "pass"},
+		{"list under path", "read_text_file", map[string]any{"path": []any{"private-marker"}, "value": map[string]any{"path": "a"}}, "deny"},
+		{"scalar under paths", "read_multiple_files", map[string]any{"paths": "private-marker", "value": map[string]any{"paths": []any{"a"}}}, "deny"},
+		{"null outer path", "read_file", map[string]any{"path": nil, "value": map[string]any{"path": "a"}}, "deny"},
+		{"empty list", "read_multiple_files", map[string]any{"paths": []any{}}, "deny"},
+		{"mixed list", "read_multiple_files", map[string]any{"paths": []any{"private-marker", false}}, "deny"},
+		{"missing", "read_file", map[string]any{"paths": []any{"a"}}, "deny"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, message := run(t, buildEvent(t, "mcp__filesystem__"+tc.tool, tc.input), nil)
+			if kind != tc.want || (kind == "deny" && message != wantError) || (kind == "pass" && message != "") {
+				t.Fatalf("want %s with unchanged payload, got %s %q", tc.want, kind, message)
+			}
+		})
+	}
+
+	original := filesystemMCPReads["read_file"]
+	t.Cleanup(func() { filesystemMCPReads["read_file"] = original })
+	for _, shape := range []mcpReadShape{0, 255} {
+		filesystemMCPReads["read_file"] = shape
+		input := map[string]any{"path": "private-marker", "paths": []any{"a"}, "": "a"}
+		kind, message := run(t, buildEvent(t, "mcp__filesystem__read_file", input), nil)
+		if kind != "deny" || message != wantError {
+			t.Errorf("shape %d: want fixed denial, got %s %q", shape, kind, message)
+		}
+	}
+}
 
 // TestMCPReadDirection pins the remote half of the read direction.
 //
@@ -19,6 +95,10 @@ func TestMCPReadDirection(t *testing.T) {
 		input map[string]any
 		want  string
 	}{
+		{"filesystem single read is inspected", "mcp__filesystem__read_file",
+			map[string]any{"path": ".env"}, "deny"},
+		{"filesystem list inspects later entries", "mcp__filesystem__read_multiple_files",
+			map[string]any{"paths": []any{"README.md", ".env"}}, "deny"},
 		{"remote dotenv read is blocked", "mcp__github__get_file_contents",
 			map[string]any{"owner": "o", "repo": "r", "path": ".env"}, "deny"},
 		{"remote ssh key read is blocked", "mcp__github__get_file_contents",
@@ -238,12 +318,12 @@ func TestMCPToolsAreNotCrossWired(t *testing.T) {
 		if mcpWriteTools[name] {
 			t.Fatalf("%q is in both directions; the write branch would shadow the read", name)
 		}
-		if inspectedTools[name] || toolcall.IsFileWrite(name) {
+		if inspectedTools[name] || toolname.IsShell(name) || toolcall.IsFileWrite(name) {
 			t.Fatalf("%q duplicates a local tool name", name)
 		}
 	}
 	for name := range mcpWriteTools {
-		if inspectedTools[name] || toolcall.IsFileWrite(name) {
+		if inspectedTools[name] || toolname.IsShell(name) || toolcall.IsFileWrite(name) {
 			t.Fatalf("%q duplicates a local tool name", name)
 		}
 	}

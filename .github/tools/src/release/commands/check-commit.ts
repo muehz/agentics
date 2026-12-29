@@ -11,9 +11,11 @@ import {
 const PREFIX = "release: check-commit";
 const REQUIRED = "--checkout, --sha, --tag, and --author are required";
 
-// Verifies the release commit before anything is built from it. The release job
-// pushes with a token that bypasses the main ruleset, so the commit's shape is
-// checked here, in a job that holds no token.
+/**
+ * Verify the release commit before building from it. The release job pushes
+ * with a token that bypasses the main ruleset, so a separate job checks the
+ * commit against its reviewed parent without that token.
+ */
 export const run: Run = async (argv, io) => {
   const values = parseFlags(
     argv,
@@ -55,11 +57,10 @@ export const run: Run = async (argv, io) => {
 
 // Requires sha to name a commit, not an object that peels to one, with exactly
 // one parent (parent itself when that is non-empty), author and committer names
-// equal to author, and a diff from that parent that only raises the four
-// version fields. It then requires tag to name v<version-at-commit>, any
-// existing tag of that name to point at sha, and every other stable v* tag to
-// be lower than tag. The first failure wins, so the order below is the
-// contract.
+// equal to author, and a diff limited to raising the five version fields and
+// promoting that parent's build record. The tag must name v<version-at-commit>
+// and point at sha if it exists. Every other stable v* tag must be lower.
+// The first failure wins, so the order below is the contract.
 //
 // The name comparison is a sanity check on the name the release job
 // configures, not authentication: anyone who can make a commit can set any

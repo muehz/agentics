@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
@@ -89,13 +88,10 @@ func isLowerHex64(b []byte) bool {
 //     drift the digest cannot see: identical source built by a different
 //     toolchain digests identically, and could still behave differently.
 //
-//   - manifest — hooks/SHA256SUMS must record the binary's SHA-256.
-//     run-hook.cmd checks a downloaded binary against that file before it
-//     runs one, so a stale entry makes the dispatcher discard the very
-//     bytes the release ships.
+//   - manifest — hooks/BUILD-SHA256SUMS must record the binary's SHA-256.
 //
-// A binary that is not committed is not a finding; the manifest is checked
-// either way.
+// Both checksum records must have the six contract entries even without
+// local binaries. The shipped record can describe a different release.
 func RunFreshness(repoRoot string) ([]Failure, error) {
 	return runFreshness(repoRoot, false)
 }
@@ -114,10 +110,10 @@ func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShare
 	hooksDir := filepath.Join(repoRoot, engineRel)
 	binDir := filepath.Join(repoRoot, "hooks", "bin")
 
-	// The manifest is the anchor whether or not binaries are committed:
-	// run-hook.cmd verifies every download against it.
-	manifestFailures, manifest := manifestFindingsWithShared(filepath.Join(repoRoot, "hooks", "SHA256SUMS"), shared)
-	failures = append(failures, manifestFailures...)
+	buildFailures, manifest := buildManifest(repoRoot, shared)
+	shippedFailures, _ := manifestFindings(repoRoot, shippedManifestRel)
+	failures = append(failures, buildFailures...)
+	failures = append(failures, shippedFailures...)
 
 	if sourceOnly {
 		return failures, nil
@@ -185,8 +181,6 @@ func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShare
 	for i, name := range hookbuild.ContractBinaries {
 		f := files[i]
 		if os.IsNotExist(f.err) {
-			// Not committed: the dispatcher fetches it and checks it against
-			// the manifest above.
 			continue
 		}
 		if f.err != nil {
@@ -201,9 +195,8 @@ func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShare
 		}
 		readable = append(readable, i)
 	}
-	// The launcher gets the source and toolchain verdicts but no manifest
-	// verdict: nothing downloads it, so hooks/SHA256SUMS does not list it. A
-	// missing or unreadable launcher is bin-launchers' finding.
+	// Neither checksum record lists the launcher. Only the source and
+	// toolchain verdicts apply here. bin-launchers reports a missing file.
 	launcherReadable := files[nBin].err == nil
 	if launcherReadable {
 		if err := provenance(); err != nil {
@@ -225,10 +218,7 @@ func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShare
 			var found []Failure
 			found = append(found, checkSourceStamp(rel, data, digest)...)
 			found = append(found, checkToolchainStamp(rel, data, pin)...)
-			// A missing entry is checkManifestRoster's finding; report it once.
-			if _, ok := manifest.Hash("bin/" + name); ok {
-				found = append(found, checkManifestEntry(name, data, manifest)...)
-			}
+			found = append(found, checkManifestEntry(name, data, manifest)...)
 			perSlot[i] = found
 		}(i)
 	}
@@ -251,105 +241,89 @@ func runFreshnessWithShared(repoRoot string, sourceOnly bool, shared *auditShare
 	return failures, nil
 }
 
-// manifestFindings reads the manifest once and returns its findings with the
-// Manifest the per-binary hash checks use. A manifest that cannot be read, or
-// that vouches for nothing, yields the single failure and the zero Manifest,
-// so no binary is checked against hashes the dispatcher would not trust.
-// Otherwise the roster findings come first, then one per faulted line in line
-// order, as the legacy reading reports them.
-func manifestFindings(path string) ([]Failure, hookprovenance.Manifest) {
-	return manifestFindingsWithShared(path, nil)
-}
+// buildManifestRel records the pinned build of the checked-out source.
+const buildManifestRel = "hooks/BUILD-SHA256SUMS"
 
-func manifestFindingsWithShared(path string, shared *auditShared) ([]Failure, hookprovenance.Manifest) {
-	var manifest hookprovenance.Manifest
-	var err error
-	if shared != nil {
-		manifest, err = shared.loadManifest()
-	} else {
-		manifest, err = hookprovenance.LoadManifest(path)
+// shippedManifestRel records the binaries trusted by the installed launchers.
+const shippedManifestRel = "hooks/SHA256SUMS"
+
+// manifestFindings validates one checkout record. The release verifier has
+// its own rules for the manifest supplied by its caller.
+func manifestFindings(repoRoot, rel string) ([]Failure, hookprovenance.Manifest) {
+	var failures []Failure
+	report := func(message string) {
+		if rel == buildManifestRel {
+			message += " (make -C hooks/go build-all)"
+		}
+		failures = append(failures, Failure{Rule: "freshness-manifest", Path: rel, Message: message})
 	}
-	if err == nil {
-		err = manifest.Unusable()
-	}
+	path := filepath.Join(repoRoot, rel)
+	info, err := os.Lstat(path)
 	if err != nil {
-		return []Failure{{Rule: "freshness-manifest", Path: manifestRel,
-			Message: fmt.Sprintf("%v — run-hook.cmd cannot verify a downloaded binary without it (make -C hooks/go build-all)", err)}}, hookprovenance.Manifest{}
+		report(fmt.Sprintf("checking the checksum manifest: %v", err))
+		return failures, hookprovenance.Manifest{}
 	}
-	entries := make(map[string]string, len(manifest.Paths()))
-	for _, p := range manifest.Paths() {
-		entries[p], _ = manifest.Hash(p)
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 != 0 {
+		report("the checksum manifest must be a regular, non-executable file")
+		return failures, hookprovenance.Manifest{}
 	}
-	failures := checkManifestRoster(entries)
-	for _, fault := range manifest.Faults() {
-		var message string
+	data, err := os.ReadFile(path)
+	if err != nil {
+		report(fmt.Sprintf("reading the checksum manifest: %v", err))
+		return failures, hookprovenance.Manifest{}
+	}
+	manifest := hookprovenance.ParseManifest(data)
+	if err := manifest.Unusable(); err != nil {
+		report(err.Error())
+		return failures, hookprovenance.Manifest{}
+	}
+
+	missing, extra := hookbuild.ManifestRoster(manifest)
+	for _, key := range missing {
+		report("no entry for " + key)
+	}
+	for _, key := range extra {
+		report("unexpected entry " + key + " — the manifest lists only the six contract binaries")
+	}
+	faults := manifest.Faults()
+	for _, fault := range faults {
 		switch fault.Kind {
 		case hookprovenance.FaultBlank, hookprovenance.FaultFieldCount:
-			message = fmt.Sprintf("malformed line %d — each line is \"<sha256>  bin/<name>\" (make -C hooks/go build-all)", fault.Line)
+			report(fmt.Sprintf("malformed line %d — each line is \"<sha256>  bin/<name>\"", fault.Line))
 		case hookprovenance.FaultHashNotHex, hookprovenance.FaultHashNotLower:
-			message = fmt.Sprintf("bad hash on line %d — each hash is 64 lowercase hex characters (make -C hooks/go build-all)", fault.Line)
+			report(fmt.Sprintf("bad hash on line %d — each hash is 64 lowercase hex characters", fault.Line))
 		case hookprovenance.FaultDuplicate:
-			message = fmt.Sprintf("duplicate entry %s — run-hook.cmd reads only the first (make -C hooks/go build-all)", fault.Path)
-		default:
-			continue
+			report("duplicate entry " + fault.Path)
 		}
-		failures = append(failures, Failure{Rule: "freshness-manifest", Path: manifestRel, Message: message})
+	}
+	// Only a complete, fault-free roster can be re-encoded to check the
+	// exact spacing, target order and final LF.
+	if len(missing) == 0 && len(extra) == 0 && len(faults) == 0 {
+		var canonical bytes.Buffer
+		for _, name := range hookbuild.ContractBinaries {
+			hash, _ := manifest.Hash("bin/" + name)
+			fmt.Fprintf(&canonical, "%s  bin/%s\n", hash, name)
+		}
+		if !bytes.Equal(data, canonical.Bytes()) {
+			report("expected contract order, two spaces between fields and LF after each entry")
+		}
 	}
 	return failures, manifest
 }
 
-// checkManifestRoster requires exactly the six contract entries: a missing
-// one leaves run-hook.cmd unable to verify that platform's download, and an
-// extra one is a hand edit build-all never writes.
-func checkManifestRoster(manifest map[string]string) []Failure {
-	var failures []Failure
-	contract := make(map[string]struct{}, len(hookbuild.ContractBinaries))
-	for _, name := range hookbuild.ContractBinaries {
-		contract["bin/"+name] = struct{}{}
-		if _, ok := manifest["bin/"+name]; !ok {
-			failures = append(failures, Failure{
-				Rule: "freshness-manifest", Path: manifestRel,
-				Message: fmt.Sprintf("no entry for bin/%s — run-hook.cmd cannot verify a downloaded %s (make -C hooks/go build-all)", name, name),
-			})
-		}
-	}
-	var extra []string
-	for key := range manifest {
-		if _, ok := contract[key]; !ok {
-			extra = append(extra, key)
-		}
-	}
-	sort.Strings(extra)
-	for _, key := range extra {
-		failures = append(failures, Failure{
-			Rule: "freshness-manifest", Path: manifestRel,
-			Message: fmt.Sprintf("unexpected entry %s — the manifest lists only the six contract binaries (make -C hooks/go build-all)", key),
-		})
-	}
-	return failures
-}
-
-// manifestRel is the repo-relative checksum manifest run-hook.cmd reads. It
-// sits beside the dispatcher rather than in bin/ so a checkout that ships no
-// binaries still carries it.
-const manifestRel = "hooks/SHA256SUMS"
-
-// checkManifestEntry compares a committed binary's SHA-256 with the manifest
-// entry the dispatcher would check a download against.
+// checkManifestEntry compares a local binary with its source build record.
 func checkManifestEntry(name string, data []byte, manifest hookprovenance.Manifest) []Failure {
 	key := "bin/" + name
 	want, ok := manifest.Hash(key)
 	if !ok {
-		return []Failure{{
-			Rule: "freshness-manifest", Path: manifestRel,
-			Message: fmt.Sprintf("no entry for %s — run-hook.cmd would refuse to download it (make -C hooks/go build-all)", key),
-		}}
+		// The roster check already reported the missing entry.
+		return nil
 	}
 	sum := sha256.Sum256(data)
 	if got := hex.EncodeToString(sum[:]); got != want {
 		return []Failure{{
-			Rule: "freshness-manifest", Path: manifestRel,
-			Message: fmt.Sprintf("STALE: records %s for %s, but the committed binary hashes to %s — run-hook.cmd would discard the release's copy (make -C hooks/go build-all)", want, key, got),
+			Rule: "freshness-manifest", Path: buildManifestRel,
+			Message: fmt.Sprintf("STALE: records %s for %s, but the local binary hashes to %s — rebuild with the pinned toolchain (make -C hooks/go build-all)", want, key, got),
 		}}
 	}
 	return nil
@@ -364,14 +338,14 @@ func checkSourceStamp(rel string, data []byte, digest string) []Failure {
 	if !ok {
 		return []Failure{{
 			Rule: "freshness-no-digest", Path: rel,
-			Message: "embeds no source digest — it predates digest stamping; rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)",
+			Message: "embeds no source digest — it predates digest stamping; rebuild and update hooks/BUILD-SHA256SUMS (make -C hooks/go build-all)",
 		}}
 	}
 	hexPart := data[start+len(digestStampPrefix) : end]
 	if len(hexPart) != len(digest) || string(hexPart) != digest {
 		return []Failure{{
 			Rule: "freshness-stale-digest", Path: rel,
-			Message: fmt.Sprintf("STALE: embedded source digest %s does not match the checkout's %s — rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)", string(hexPart), digest),
+			Message: fmt.Sprintf("STALE: embedded source digest %s does not match the checkout's %s — rebuild and update hooks/BUILD-SHA256SUMS (make -C hooks/go build-all)", string(hexPart), digest),
 		}}
 	}
 	return nil
@@ -386,7 +360,7 @@ func checkToolchainStamp(rel string, data []byte, pin string) []Failure {
 	if err != nil {
 		return []Failure{{
 			Rule: "freshness-no-toolchain", Path: rel,
-			Message: fmt.Sprintf("carries no Go build information (%v) — `go build` writes it into every artifact, so this file did not come from one; rebuild and commit the rebuilt binaries and manifest (make -C hooks/go build-all)", err),
+			Message: fmt.Sprintf("carries no Go build information (%v) — `go build` writes it into every artifact, so this file did not come from one; rebuild and update hooks/BUILD-SHA256SUMS (make -C hooks/go build-all)", err),
 		}}
 	}
 	if hookprovenance.ToolchainSatisfiesPin(info.GoVersion, pin) {
@@ -394,7 +368,7 @@ func checkToolchainStamp(rel string, data []byte, pin string) []Failure {
 	}
 	return []Failure{{
 		Rule: "freshness-toolchain-drift", Path: rel,
-		Message: fmt.Sprintf("built by %s, but hooks/go/go.mod pins %s — identical source built by a different toolchain carries the SAME source digest, so this is the only signal of that drift; rebuild with the pinned toolchain and commit the rebuilt binaries and manifest (make -C hooks/go clean build-all)", info.GoVersion, pin),
+		Message: fmt.Sprintf("built by %s, but hooks/go/go.mod pins %s — identical source built by a different toolchain carries the SAME source digest, so this is the only signal of that drift; rebuild with the pinned toolchain and update hooks/BUILD-SHA256SUMS (make -C hooks/go clean build-all)", info.GoVersion, pin),
 	}}
 }
 

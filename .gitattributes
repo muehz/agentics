@@ -25,6 +25,7 @@ docs/specs/**/state.tsv merge=union
 # run-hook.cmd's fetch path matches manifest entries with awk field splitting,
 # and a CR on the path field would defeat every match on a CRLF checkout.
 hooks/SHA256SUMS text eol=lf
+hooks/BUILD-SHA256SUMS text eol=lf
 
 # polyglot bash/cmd dispatcher — must stay LF so bash heredoc works on macOS/Linux
 hooks/run-hook.cmd text eol=lf

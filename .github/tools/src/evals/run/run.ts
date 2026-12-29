@@ -30,6 +30,7 @@ import {
 } from "../cycle/config.ts";
 import type { ArtifactDeclaration } from "../evidence/bindings.ts";
 import { maxArtifactBytes } from "../evidence/artifacts.ts";
+import { classifyClaudeStream } from "../evidence/claude-stream.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import { message } from "../platform/error-message.ts";
 import { fromNodeError, isNotExist } from "../platform/fs-error.ts";
@@ -2090,13 +2091,28 @@ async function runSubjectSessions(params: {
               );
             params.claimedSessionIds.add(conversation.id);
           }
-          // The replay stream ends with the result document used for model reporting.
-          const terminal = loaded.parsed.values.at(-1);
-          if (binding.messageId && !resolvedModel && terminal)
-            resolvedModel = reportedModel(
-              selection.name,
-              encodeByteString(terminal.raw),
-            );
+          // Replay streams can end with trailing command_lifecycle wrappers;
+          // classify the framed answer stream to find the result document for
+          // model reporting.
+          if (
+            selection.name === "claude" &&
+            binding.messageId &&
+            !resolvedModel &&
+            answer.error === undefined
+          ) {
+            const frame = classifyClaudeStream(answer.values);
+            const terminal =
+              frame.kind === "stream"
+                ? frame.result
+                : frame.kind === "single" && !frame.extra
+                  ? frame.value
+                  : undefined;
+            if (terminal)
+              resolvedModel = reportedModel(
+                selection.name,
+                encodeByteString(terminal.raw),
+              );
+          }
           params.delivery.record({
             ...delivery,
             ...(turnNumber === 1 && {
@@ -3130,6 +3146,7 @@ async function readGrade(
         ...(request.outputSchemaPath !== undefined && {
           outputSchemaPath: request.outputSchemaPath,
         }),
+        claudeSingleDocument: true,
       },
       loaded.raw,
       loaded.parsed,

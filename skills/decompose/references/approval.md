@@ -125,8 +125,8 @@ cannot run them, show them filled in and labelled proposed, not run.
 
     agx flow log decompose approve plan.md ok "<tier>: <signals>; <basis>" auto "execute run the plan" --folder <work-folder> --expect-blob <plan-hash>
     agx flow log decompose approve spec.md ok "<tier>: <signals>; <basis>" auto "<next>" --folder <work-folder> --expect-blob <spec-hash>
-    agx flow log decompose approve plan.md declined "plan.md declined text=<plan-hash> <what the user said>" none "decompose revise the plan" --folder <work-folder>
-    agx flow log decompose approve spec.md declined "spec.md declined text=<spec-hash> <what the user said>" none "spec revise the spec" --folder <work-folder>
+    agx flow log decompose approve plan.md declined "plan.md declined text=$plan_hash $decision" none "decompose revise the plan" --folder "$folder"
+    agx flow log decompose approve spec.md declined "spec.md declined text=$spec_hash $decision" none "spec revise the spec" --folder "$folder"
 
 The `<next>` of an `approve spec.md` **ok** row is `execute run the plan` when the plan row follows in the same answer,
 and `decompose ask for approval` when the separate plan question is due. Otherwise use
@@ -150,7 +150,7 @@ Apply [the shared rule](../../routing/references/contracts/approval.md#asking-ag
 spec-only answer. An evidence request keeps the offer open. When the user withdraws an approval in this skill's turn,
 write `revoke <artifact>`:
 
-    agx flow log decompose revoke plan.md ok "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
+    agx flow log decompose revoke plan.md ok "$decision" none "decompose revise the plan" --folder "$folder"
 
 Check [re-entry](step-procedures.md#step-0-preflight-edge-cases) before asking again. When exact reapproval is required,
 follow

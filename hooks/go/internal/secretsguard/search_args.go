@@ -15,10 +15,18 @@ type searchArguments struct {
 	reason      shellwords.GuardReason
 }
 
+// Joined suffixes have different wildcard and exemption rules from whole words.
+type searchPathRole uint8
+
+const (
+	searchLiteralPath searchPathRole = iota + 1
+	searchFilePath
+	searchFilterData
+)
+
 type searchPath struct {
 	text string
-	file bool
-	data bool
+	role searchPathRole
 }
 
 // searchReadArguments exempts proven patterns and PowerShell filter data. Unknown arity
@@ -62,18 +70,24 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 		if verb == "grep" && len(operands) > 0 {
 			valid = false
 		}
-		consume := func(kind byte, name, value string, joined bool) {
+		consume := func(role searchOptionRole, name, value string, joined bool) {
+			if !searchTakesValue(role) {
+				valid = false
+				return
+			}
 			file := searchOptionReadsFile(verb, name)
-			if kind == 'e' || kind == 'f' {
+			if role == searchPattern || role == searchFile {
 				explicit = true
 			}
 			if joined {
-				if kind == 'f' || kind == 'p' {
-					result.joinedPaths = append(result.joinedPaths, searchPath{
-						text: value,
-						file: kind == 'f' || dialect == shellwords.PowerShell && file,
-						data: dialect == shellwords.PowerShell && kind == 'p' && !file,
-					})
+				if role == searchFile || role == searchFilter {
+					pathRole := searchLiteralPath
+					if role == searchFile || dialect == shellwords.PowerShell && file {
+						pathRole = searchFilePath
+					} else if dialect == shellwords.PowerShell {
+						pathRole = searchFilterData
+					}
+					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole})
 				}
 				return
 			}
@@ -88,7 +102,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			if !searchLiteralArgument(ctx, words[i], dialect) {
 				valid = false
 			}
-			if kind == 'e' || dialect == shellwords.PowerShell && kind == 'p' && !file {
+			if role == searchPattern || dialect == shellwords.PowerShell && role == searchFilter && !file {
 				result.patterns[i] = true
 			}
 		}
@@ -106,18 +120,18 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			// A preprocessor executes code. Retain its joined executable as
 			// a read candidate without granting the command any data proof.
 			if verb == "rg" && name == "--pre" && joined {
-				result.joinedPaths = append(result.joinedPaths, searchPath{text: value, file: true})
+				result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath})
 			}
-			kind := searchLongOption(verb, name)
+			role := searchLongOption(verb, name)
 			if verb == "rg" && name == "--no-config" && !joined {
 				noConfig = true
 			}
-			if kind == 0 || kind == 'b' && joined {
-				valid = false
-				continue
-			}
-			if kind != 'b' {
-				consume(kind, name, value, joined)
+			if role == searchBoolean {
+				if joined {
+					valid = false
+				}
+			} else {
+				consume(role, name, value, joined)
 			}
 			continue
 		}
@@ -125,15 +139,11 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			if j%1024 == 0 && ctx.Err() != nil {
 				return result
 			}
-			kind := searchShortOption(verb, word.Text[j])
-			if kind == 0 {
-				valid = false
-				break
-			}
-			if kind == 'b' {
+			role := searchShortOption(verb, word.Text[j])
+			if role == searchBoolean {
 				continue
 			}
-			consume(kind, "-"+string(word.Text[j]), word.Text[j+1:], j+1 < len(word.Text))
+			consume(role, "-"+string(word.Text[j]), word.Text[j+1:], j+1 < len(word.Text))
 			break
 		}
 	}
@@ -250,65 +260,91 @@ func searchBraceExpansion(raw string) bool {
 	return false
 }
 
-// Option kinds distinguish pattern data, file reads, path filters, other
-// values, and booleans. The tools intentionally have separate arity tables.
-func searchShortOption(verb string, option byte) byte {
-	if option == 'e' || option == 'f' {
-		return option
+type searchOptionRole byte
+
+const (
+	searchUnknown searchOptionRole = 0
+	searchBoolean searchOptionRole = 'b'
+	searchPattern searchOptionRole = 'e'
+	searchFile    searchOptionRole = 'f'
+	searchFilter  searchOptionRole = 'p'
+	searchValue   searchOptionRole = 'v'
+)
+
+// An unrecognized role cannot consume a word and shift the implicit pattern.
+func searchTakesValue(role searchOptionRole) bool {
+	switch role {
+	case searchUnknown, searchBoolean:
+		return false
+	case searchPattern, searchFile, searchFilter, searchValue:
+		return true
+	default:
+		// The consumer must discard all exemptions for an invalid role.
+		return false
+	}
+}
+
+// The tools intentionally have separate arity tables.
+func searchShortOption(verb string, option byte) searchOptionRole {
+	switch option {
+	case 'e':
+		return searchPattern
+	case 'f':
+		return searchFile
 	}
 	if verb == "grep" {
 		if strings.ContainsRune("EFGPivwxzcLlnHhsoqrsRIaUbZV", rune(option)) {
-			return 'b'
+			return searchBoolean
 		}
 		if strings.ContainsRune("ABCm", rune(option)) {
-			return 'v'
+			return searchValue
 		}
 		if option == 'd' || option == 'D' {
-			return 'v'
+			return searchValue
 		}
 	} else {
 		if strings.ContainsRune("FPUivwxzcLlnoqsaHhNIuS0", rune(option)) {
-			return 'b'
+			return searchBoolean
 		}
 		if strings.ContainsRune("ABCEjmrM", rune(option)) {
-			return 'v'
+			return searchValue
 		}
 		if strings.ContainsRune("gtT", rune(option)) {
-			return 'p'
+			return searchFilter
 		}
 	}
-	return 0
+	return searchUnknown
 }
 
-func searchLongOption(verb, option string) byte {
+func searchLongOption(verb, option string) searchOptionRole {
 	switch option {
 	case "--regexp":
-		return 'e'
+		return searchPattern
 	case "--file":
-		return 'f'
+		return searchFile
 	case "--after-context", "--before-context", "--context", "--max-count":
-		return 'v'
+		return searchValue
 	case "--fixed-strings", "--ignore-case", "--invert-match", "--word-regexp", "--line-regexp", "--count", "--files-with-matches", "--files-without-match", "--line-number", "--with-filename", "--no-filename", "--only-matching", "--quiet", "--text", "--null":
-		return 'b'
+		return searchBoolean
 	}
 	if verb == "grep" {
 		switch option {
 		case "--extended-regexp", "--basic-regexp", "--perl-regexp", "--recursive", "--dereference-recursive", "--no-messages", "--line-buffered", "--null-data", "--initial-tab", "--byte-offset", "--unix-byte-offsets", "--binary":
-			return 'b'
+			return searchBoolean
 		case "--include", "--exclude", "--exclude-dir", "--exclude-from":
-			return 'p'
+			return searchFilter
 		case "--binary-files", "--devices", "--directories", "--label", "--group-separator":
-			return 'v'
+			return searchValue
 		}
 	} else {
 		switch option {
 		case "--hidden", "--no-ignore", "--no-ignore-vcs", "--no-config", "--smart-case", "--case-sensitive", "--pcre2", "--multiline", "--multiline-dotall", "--no-messages", "--stats", "--trim", "--heading", "--no-heading", "--line-buffered", "--block-buffered", "--search-zip", "--follow":
-			return 'b'
+			return searchBoolean
 		case "--glob", "--iglob", "--type", "--type-not", "--ignore-file":
-			return 'p'
+			return searchFilter
 		case "--encoding", "--replace", "--threads", "--max-columns", "--max-depth", "--max-filesize", "--color", "--colors", "--sort", "--sortr", "--path-separator", "--context-separator":
-			return 'v'
+			return searchValue
 		}
 	}
-	return 0
+	return searchUnknown
 }

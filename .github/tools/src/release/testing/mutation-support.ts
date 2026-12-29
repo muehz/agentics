@@ -4,6 +4,8 @@ import {
   releaseWorkflowContractViolations,
   replaceFirst,
   workflowJobSection,
+  workflowStepContaining,
+  workflowStepBody,
 } from "./workflow.ts";
 
 // One entry of the mutation table. The mutation edits the workflow text in memory, and the checker must report at least
@@ -54,6 +56,12 @@ export function assertMutationCaught(
 ): void {
   const base = sources[tc.base];
   const mutated = tc.mutate(base);
+  const want = tc.want;
+  if (want !== undefined)
+    assert.ok(
+      !tc.check(base).some((v) => v.includes(want)),
+      `unmodified workflow already violates the targeted check: ${tc.want}`,
+    );
   assert.notEqual(
     mutated,
     base,
@@ -64,8 +72,7 @@ export function assertMutationCaught(
     violations.length > 0,
     "mutated text should have produced at least one contract violation",
   );
-  if (tc.want === undefined) return;
-  const want = tc.want;
+  if (want === undefined) return;
   assert.ok(
     violations.some((violation) => violation.includes(want)),
     `violations ${JSON.stringify(violations)} lack the targeted one ${JSON.stringify(want)}`,
@@ -111,14 +118,12 @@ export const targetCheckoutStep =
   "                  fetch-depth: 0\n" +
   "                  persist-credentials: false\n";
 
-export const firstParentStep =
-  "            - name: Move the verifier off a resumed release commit\n" +
-  "              if: needs.level.outputs.mode != 'analyze'\n" +
-  "              env:\n" +
-  "                  MODE: ${{ needs.level.outputs.mode }}\n" +
-  "              run: |\n" +
-  '                  test "$MODE" = resume && test "$TARGET_SHA" = "$GITHUB_SHA" || exit 1\n' +
-  '                  git checkout --detach "$GITHUB_SHA^1"\n';
+/** Remove the whole conditional verifier step, including its ancestry checks. */
+export function dropParentStep(source: string): string {
+  const job = workflowJobSection(source, "prepare", "stage");
+  const step = workflowStepContaining(job, "git checkout --detach");
+  return replaceIn("prepare", "stage", step, "")(source);
+}
 
 export const baselineDownloadStep =
   "            - name: Download the baseline notes\n" +
@@ -160,5 +165,53 @@ export function moveCommitCheck(
     return after
       ? replaceFirst(removed, anchor, anchor + commitCheckStep)
       : replaceFirst(removed, anchor, commitCheckStep + anchor);
+  };
+}
+
+/** Delete or relocate one recorder past the producer's next dependent step. */
+export function displaceRecorder(
+  job: "prepare" | "stage",
+  step: string,
+  after?: string,
+) {
+  return (source: string): string => {
+    const next = job === "prepare" ? "stage" : "agent";
+    const section = workflowJobSection(source, job, next);
+    const record = workflowStepContaining(section, "id: record_" + step + "\n");
+    if (!record) return source;
+    if (!after)
+      return replaceFirst(source, section, replaceFirst(section, record, ""));
+    // Keep the upload beside the recorder. Only their placement should be wrong.
+    const upload = workflowStepBody(section, "Upload " + step + " mismatch");
+    const pair = record + "\n" + upload;
+    if (!upload || !section.includes(pair)) return source;
+    const removed = replaceFirst(section, pair, "");
+    const downstream = workflowStepBody(removed, after);
+    if (!downstream) return source;
+    return replaceFirst(
+      source,
+      section,
+      replaceFirst(removed, downstream, downstream + "\n" + pair),
+    );
+  };
+}
+
+/** Change a single named decision step, even when both jobs use the same token. */
+export function editDecisionStep(
+  job: "level" | "release",
+  name: string,
+  old: string,
+  replacement: string,
+) {
+  return (source: string) => {
+    const next = job === "level" ? "release" : "prepare";
+    const step = workflowStepBody(workflowJobSection(source, job, next), name);
+    if (!step) return source;
+    return replaceIn(
+      job,
+      next,
+      step,
+      replaceFirst(step, old, replacement),
+    )(source);
   };
 }

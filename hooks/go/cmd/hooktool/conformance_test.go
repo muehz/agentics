@@ -313,7 +313,7 @@ func TestSourceOnlyAudit(t *testing.T) {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
-	write := func(rel string, data []byte) {
+	write := func(t *testing.T, rel string, data []byte) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(root, rel), data, 0644); err != nil {
 			t.Fatal(err)
@@ -373,6 +373,77 @@ func TestSourceOnlyAudit(t *testing.T) {
 	if !missing {
 		t.Fatalf("compatibility audit must require its launcher: %+v", legacy)
 	}
+	t.Run("release build still verifies the supplied shipped record", func(t *testing.T) {
+		out, err := exec.Command(binary, "build", "--source", filepath.Join(root, "hooks/go"),
+			"--manifest", filepath.Join(root, "hooks/SHA256SUMS"), "--out", t.TempDir()).CombinedOutput()
+		want := hookbuild.ContractBinaries[0] + " built as sha256 "
+		if err == nil || !bytes.Contains(out, []byte(want)) || !bytes.Contains(out, []byte("hooks/SHA256SUMS records "+strings.Repeat("0", 64))) {
+			t.Fatalf("want shipped digest mismatch for the first runtime, got %v: %s", err, out)
+		}
+	})
+	t.Run("stale build record without binaries", func(t *testing.T) {
+		const build, shipped = "hooks/BUILD-SHA256SUMS", "hooks/SHA256SUMS"
+		fresh, err := os.ReadFile(filepath.Join(root, build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stale, err := os.ReadFile(filepath.Join(root, shipped))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, build, stale)
+		write(t, shipped, fresh)
+		t.Cleanup(func() {
+			write(t, build, fresh)
+			write(t, shipped, stale)
+		})
+		result := audit(t, root, false)
+		got := result.Areas[2].Failures
+		if len(got) != 1 || got[0].Rule != "module-rebuild-manifest" || got[0].Path != build ||
+			!strings.Contains(got[0].Message, hookbuild.ContractBinaries[0]) ||
+			!strings.Contains(got[0].Message, "make -C hooks/go build-all") {
+			t.Fatalf("want a rebuild diagnostic at %s for the stale target, got %+v", build, got)
+		}
+		want := conformance.SourceMismatch{Asset: hookbuild.ContractBinaries[0], Expected: string(stale[:64]), Observed: string(fresh[:64])}
+		if result.Mismatch == nil || *result.Mismatch != want {
+			t.Fatalf("source comparison = %+v, want %+v", result.Mismatch, want)
+		}
+	})
+	t.Run("compiler failures cannot prove a digest difference", func(t *testing.T) {
+		const rel = "hooks/go/cmd/hook/main.go"
+		original, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, rel, append(original, "\nvar _ = missingRuntime\n"...))
+		t.Cleanup(func() { write(t, rel, original) })
+		result := audit(t, root, false)
+		if result.Mismatch != nil || !slices.ContainsFunc(result.Areas[2].Failures, func(f conformance.Failure) bool {
+			return f.Rule == "module-build-contract" && strings.Contains(f.Message, "undefined: missingRuntime")
+		}) {
+			t.Fatalf("want compiler failure without comparison, got %+v", result)
+		}
+	})
+	t.Run("source changed without binaries", func(t *testing.T) {
+		const provider = "hooks/go/internal/provider/provider.go"
+		original, err := os.ReadFile(filepath.Join(root, provider))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A comment changes the source stamp without breaking the fixture.
+		write(t, provider, append(original, "\n// changed source\n"...))
+		t.Cleanup(func() { write(t, provider, original) })
+		got := audit(t, root, false).Areas[2].Failures
+		if len(got) != len(hookbuild.ContractBinaries) {
+			t.Fatalf("want a stale build entry for each runtime, got %+v", got)
+		}
+		for i, f := range got {
+			if f.Rule != "module-rebuild-manifest" || f.Path != "hooks/BUILD-SHA256SUMS" ||
+				!strings.Contains(f.Message, hookbuild.ContractBinaries[i]) {
+				t.Fatalf("unexpected finding for %s: %+v", hookbuild.ContractBinaries[i], f)
+			}
+		}
+	})
 	assertClean := func(r conformance.AuditResult) {
 		t.Helper()
 		for _, a := range r.Areas {
@@ -382,18 +453,18 @@ func TestSourceOnlyAudit(t *testing.T) {
 		}
 	}
 	assertClean(audit(t, root, false))
-	write("bin/agx.exe", []byte("local output"))
-	write("hooks/bin/agx-linux-amd64", []byte("local runtime"))
-	write("local-output", images["agx-darwin-arm64"])
-	write("staged-text", []byte("MZ documentation"))
+	write(t, "bin/agx.exe", []byte("local output"))
+	write(t, "hooks/bin/agx-linux-amd64", []byte("local runtime"))
+	write(t, "local-output", images["agx-darwin-arm64"])
+	write(t, "staged-text", []byte("MZ documentation"))
 	git("add", "staged-text")
-	write("staged-text", images["agx-linux-arm64"])
+	write(t, "staged-text", images["agx-linux-arm64"])
 	assertClean(audit(t, root, false))
 	want := map[string]string{"one": "agx-windows-arm64.exe", "two": "agx-linux-amd64", "three": "agx-darwin-amd64"}
 	for rel, name := range want {
-		write(rel, images[name])
+		write(t, rel, images[name])
 		git("-c", "core.autocrlf=false", "add", rel)
-		write(rel, []byte("worktree replacement"))
+		write(t, rel, []byte("worktree replacement"))
 	}
 	// An invalid module would error if any audited command ran past the scan.
 	if err := os.Rename(filepath.Join(root, "hooks/go"), filepath.Join(root, "module-aside")); err != nil {
@@ -427,7 +498,7 @@ func TestSourceOnlyAudit(t *testing.T) {
 		git("worktree", "add", "--quiet", "--detach", checkout, "HEAD")
 		assertRejected(t, checkout)
 	})
-	write(".git/index", []byte("corrupt index"))
+	write(t, ".git/index", []byte("corrupt index"))
 	failed := audit(t, root, true)
 	if !strings.Contains(*failed.Areas[2].Error, "ls-files") || *failed.Areas[3].Error != "not-run: prior operational error" {
 		t.Fatalf("index error: %+v", failed)
@@ -494,6 +565,8 @@ func auditFixture(t *testing.T) string {
 		}
 		fmt.Fprintf(&manifest, "%s  bin/%s\n", sum, name)
 	}
-	put("hooks/SHA256SUMS", manifest.String())
+	// The last release differs from the checkout on the first target only.
+	put("hooks/BUILD-SHA256SUMS", manifest.String())
+	put("hooks/SHA256SUMS", strings.Repeat("0", 64)+manifest.String()[64:])
 	return root
 }

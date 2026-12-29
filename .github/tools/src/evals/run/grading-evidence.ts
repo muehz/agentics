@@ -8,6 +8,7 @@ import {
   maxArtifacts,
   maxArtifactTotalBytes,
 } from "../evidence/artifacts.ts";
+import { isClaudeCommandLifecycle } from "../evidence/claude-stream.ts";
 import { digest } from "../evidence/validate.ts";
 import { message } from "../platform/error-message.ts";
 import type { ArtifactStage } from "../observation/artifacts.ts";
@@ -81,7 +82,7 @@ export function observeTurn(
   let answer = stream;
   if (binding.lane !== "claude" || !binding.messageId)
     return { delivery: result, answer };
-  for (const event of stream.values) {
+  for (const [index, event] of stream.values.entries()) {
     if (
       !event.members?.some(
         ([key, value]) => key === "isReplay" && value.value === true,
@@ -120,10 +121,20 @@ export function observeTurn(
     )
       throw new ProviderTransportError("turn delivery text mismatch");
     result.receipt = { status: "confirmed", digest: binding.servedDigest };
-    // A replay can precede system initialization. Exclude only this checked
-    // acknowledgement from answer decoding. Session checks use the full stream.
-    if (event === stream.values[0])
-      answer = { ...stream, values: stream.values.slice(1) };
+    // A replay can precede system initialization, either first or after leading
+    // command_lifecycle wrappers. Exclude only this checked acknowledgement
+    // from answer decoding. Session checks use the full stream.
+    if (
+      stream.values
+        .slice(0, index)
+        .every((prior) => isClaudeCommandLifecycle(prior, "leading"))
+    )
+      answer = {
+        ...stream,
+        values: stream.values
+          .slice(0, index)
+          .concat(stream.values.slice(index + 1)),
+      };
   }
   return { delivery: result, answer };
 }

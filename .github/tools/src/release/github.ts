@@ -106,7 +106,16 @@ export function runGit(
   args: readonly string[],
   options: GitOptions = {},
 ): Promise<CommandResult> {
-  return runCommand("git", ["-C", repoRoot, ...args], options);
+  // Release history and manifest reads must use the actual local objects,
+  // even when the checkout has replacement refs or a partial clone filter.
+  return runCommand("git", ["-C", repoRoot, ...args], {
+    ...options,
+    env: options.env ?? {
+      ...process.env,
+      GIT_NO_REPLACE_OBJECTS: "1",
+      GIT_NO_LAZY_FETCH: "1",
+    },
+  });
 }
 
 // How a failed run reads: `<command> exited with code <n>`, `<command> was
@@ -183,7 +192,7 @@ export function writeOutputs(
 
 // ---------------------------------------------------------------------------
 // GitHub REST client for the calls the release commands make. Plain fetch, no
-// retry, no auto-pagination: a caller that wants the next page asks for it.
+// retry. Ordinary list calls return one page. Publication evidence needs all pages.
 // ---------------------------------------------------------------------------
 
 /** Bounds one API call, body included. The release runs unattended, so a stalled connection has to fail. */
@@ -336,6 +345,80 @@ export function parseNextPage(link: string | null | undefined): number {
   return 0;
 }
 
+/** Validate one published version tag at both ends of the --published handoff. */
+export function addPublishedTag(tags: Set<string>, tag: unknown): void {
+  if (
+    typeof tag !== "string" ||
+    !/^v(?:0|[1-9]\d{0,19})(?:\.(?:0|[1-9]\d{0,19})){2}$/u.test(tag) ||
+    tag
+      .slice(1)
+      .split(".")
+      .some((part) => BigInt(part) > (1n << 64n) - 1n)
+  )
+    throw new Error("expected a canonical published tag (vMAJOR.MINOR.PATCH)");
+  if (tags.has(tag)) throw new Error(`duplicate published tag ${tag}`);
+  tags.add(tag);
+}
+
+// GitHub canonicalizes some pagination links to numeric IDs. We only use
+// the page number and always retain the original repository and filters.
+function sameListing(path: string, endpoint: string) {
+  const canonical = (name: string) =>
+    name
+      .replace(/\/repos\/[^/]+\/[^/]+\//u, "/repositories/ID/")
+      .replace(/\/repositories\/\d+\//u, "/repositories/ID/")
+      .replace(
+        /\/workflows\/(?:release\.lock\.yml|\d+)\/runs$/u,
+        "/workflows/ID/runs",
+      );
+  return (
+    path === endpoint ||
+    (/\/repositories\/\d+\//u.test(path) &&
+      canonical(path) === canonical(endpoint))
+  );
+}
+
+// A broken next link must never look like the end of the listing. Extract
+// only page numbers and rebuild requests from the configured API endpoint.
+function listingPages(header: string | null, endpoint: URL, page: number) {
+  const links = new Map<string, number>();
+  if (header !== null) {
+    for (const part of header.split(",")) {
+      const match = /^<([^<>]+)>;\s*rel="(next|prev|first|last)"$/u.exec(
+        part.trim(),
+      );
+      if (!match || links.has(match[2]!))
+        throw new Error("invalid release pagination Link header");
+      const target = new URL(match[1]!, endpoint);
+      const values = target.searchParams.getAll("page");
+      const number = Number(values[0]);
+      // GitHub may substitute the numeric repository route for its slug.
+      const sizes = target.searchParams.getAll("per_page");
+      if (
+        target.origin !== endpoint.origin ||
+        !sameListing(target.pathname, endpoint.pathname) ||
+        sizes.length > 1 ||
+        (sizes.length === 1 && sizes[0] !== "100") ||
+        values.length !== 1 ||
+        !Number.isSafeInteger(number) ||
+        number < 1 ||
+        String(number) !== values[0]
+      )
+        throw new Error("invalid release pagination link");
+      links.set(match[2]!, number);
+    }
+  }
+  const next = links.get("next");
+  if (next !== undefined && next !== page + 1)
+    throw new Error("nonconsecutive next release page");
+  if (
+    (links.has("prev") && links.get("prev") !== page - 1) ||
+    (links.has("first") && links.get("first") !== 1)
+  )
+    throw new Error("inconsistent release pagination links");
+  return { next, last: links.get("last") };
+}
+
 export interface GithubClientOptions {
   token: string;
   /** The value of GITHUB_API_URL. Empty, absent or production keeps the default API and upload hosts. */
@@ -460,6 +543,166 @@ export class GithubClient {
     );
     const items = asArray(this.decode(answer)).map(toRelease);
     return { items, nextPage: parseNextPage(answer.headers.get("link")) };
+  }
+
+  // Evidence reads must neither follow a redirect nor accept a partial body.
+  private async evidencePage(path: string, page?: number) {
+    const url = this.api(`repos/${path}`);
+    if (page !== undefined) {
+      url.searchParams.set("per_page", "100");
+      url.searchParams.set("page", String(page));
+    }
+    const answer = await this.send("GET", url, { manual: true });
+    if (answer.status !== 200 || answer.headers.has("content-range"))
+      throw new Error(`partial or redirected evidence: ${path}`);
+    return { url, body: this.decode(answer), link: answer.headers.get("link") };
+  }
+
+  /** Read one GitHub evidence object, relative to /repos/. */
+  async readEvidence(path: string) {
+    const { body, link } = await this.evidencePage(path);
+    if (link !== null) throw new Error("unexpected evidence pagination");
+    return asRecord(body);
+  }
+
+  /** Exhaust an Actions listing or a repository ruleset list (a bare array). */
+  async listEvidence(
+    path: string,
+    field: "workflow_runs" | "jobs" | "artifacts" | "rulesets",
+  ) {
+    const items: Record<string, unknown>[] = [];
+    const ids = new Set<number>();
+    let total: number | undefined;
+    let lastPage: number | undefined;
+    for (let page = 1; ; page++) {
+      const { body, link, url } = await this.evidencePage(path, page);
+      const { next, last } = listingPages(link, url, page);
+      if (last !== undefined && lastPage !== undefined && last !== lastPage)
+        throw new Error("evidence pagination changed");
+      lastPage ??= last;
+      const listing = field === "rulesets" ? undefined : asRecord(body);
+      if (listing) {
+        const count = listing.total_count;
+        if (
+          typeof count !== "number" ||
+          !Number.isSafeInteger(count) ||
+          count < 0 ||
+          (total !== undefined && total !== count)
+        )
+          throw new Error("invalid evidence pagination count");
+        total = count;
+      }
+      const rows = asArray(listing ? listing[field] : body);
+      if (
+        rows.length > 100 ||
+        (rows.length === 0 && (page > 1 || next !== undefined))
+      )
+        throw new Error("invalid evidence pagination size");
+      for (const value of rows) {
+        const row = asRecord(value);
+        const id = row.id;
+        if (
+          typeof id !== "number" ||
+          !Number.isSafeInteger(id) ||
+          id < 1 ||
+          ids.has(id)
+        )
+          throw new Error("invalid or duplicate evidence id");
+        ids.add(id);
+        items.push(row);
+      }
+      if (
+        (lastPage !== undefined &&
+          (next === undefined ? lastPage !== page : lastPage <= page)) ||
+        (total !== undefined &&
+          (next === undefined
+            ? items.length !== total
+            : items.length >= total)) ||
+        (field === "rulesets" &&
+          rows.length === 100 &&
+          next === undefined &&
+          lastPage === undefined)
+      )
+        throw new Error("incomplete evidence pagination");
+      if (next === undefined) return items;
+    }
+  }
+
+  /** Read complete publication evidence without the defaults used for optional release metadata. */
+  async publishedTags(repository: string): Promise<string[]> {
+    if (
+      !/^[\w-]+\/[\w.-]+$/u.test(repository) ||
+      /\/\.{1,2}$/u.test(repository)
+    )
+      throw new Error("expected GITHUB_REPOSITORY in owner/repo form");
+    const endpoint = this.api(`repos/${repository}/releases`);
+    const tags = new Set<string>();
+    const ids = new Set<number>();
+    let lastPage: number | undefined;
+    let probe = false;
+    for (let page = 1; ; page++) {
+      const url = new URL(endpoint);
+      url.searchParams.set("per_page", "100");
+      url.searchParams.set("page", String(page));
+      const answer = await this.send("GET", url, { manual: true });
+      if (answer.status !== 200 || answer.headers.has("content-range"))
+        throw new Error(
+          `partial or redirected release listing (status ${answer.status})`,
+        );
+      const rows = asArray(this.decode(answer));
+      const { next, last } = listingPages(
+        answer.headers.get("link"),
+        endpoint,
+        page,
+      );
+      if (probe) {
+        if (
+          rows.length !== 0 ||
+          next !== undefined ||
+          (last !== undefined && last !== page - 1)
+        )
+          throw new Error("truncated release listing: missing next link");
+        return [...tags];
+      }
+      for (const item of rows) {
+        const row = asRecord(item);
+        if (typeof row.draft !== "boolean")
+          throw new Error("invalid release draft status");
+        if (typeof row.prerelease !== "boolean")
+          throw new Error("invalid release prerelease status");
+        if (
+          typeof row.id !== "number" ||
+          !Number.isSafeInteger(row.id) ||
+          row.id < 1
+        )
+          throw new Error("invalid release id");
+        if (ids.has(row.id)) throw new Error("duplicate release id in listing");
+        ids.add(row.id);
+        if (typeof row.tag_name !== "string")
+          throw new Error("missing release tag name");
+        if (!row.draft) addPublishedTag(tags, row.tag_name);
+      }
+      if (last !== undefined && lastPage !== undefined && last !== lastPage)
+        throw new Error("release pagination changed during listing");
+      const advertisedEnd = lastPage === page;
+      lastPage ??= last;
+      if (
+        lastPage !== undefined &&
+        (next === undefined ? lastPage !== page : lastPage <= page)
+      )
+        throw new Error("incomplete release pagination");
+      if (
+        rows.length > 100 ||
+        (rows.length === 0 && (page > 1 || next !== undefined))
+      )
+        throw new Error("unexpected release page size");
+      if (next === undefined) {
+        // Without an earlier last-page link, a full page and a dropped Link
+        // header are indistinguishable until the following page proves empty.
+        if (rows.length < 100 || advertisedEnd) return [...tags];
+        probe = true;
+      }
+    }
   }
 
   async getRelease(owner: string, repo: string, id: number): Promise<Release> {
@@ -787,3 +1030,23 @@ function toRelease(value: unknown): Release {
     }),
   };
 }
+
+// The workflow redirects stdout to --published. Do not emit partial evidence.
+async function writePublishedTags() {
+  try {
+    const client = GithubClient.fromEnv(process.env);
+    const publishedTags = await client.publishedTags(
+      process.env.GITHUB_REPOSITORY ?? "",
+    );
+    process.stdout.write(
+      JSON.stringify({ complete: true, publishedTags }) + "\n",
+    );
+  } catch (error) {
+    process.stderr.write(
+      `release: list published tags: ${(error as Error).message}\n`,
+    );
+    process.exitCode = 1;
+  }
+}
+
+if (import.meta.main) void writePublishedTags();

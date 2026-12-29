@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { run as setVersionCommand } from "./commands/set-version.ts";
 import {
   formatVersion,
   MANIFESTS,
@@ -10,7 +11,14 @@ import {
   rewriteVersion,
   setVersion,
 } from "./version.ts";
-import { repoRoot, scratchDir } from "./testing/support.ts";
+import {
+  captureIo,
+  commitFiles,
+  promotionRepo,
+  repoRoot,
+  scratchDir,
+  sh,
+} from "./testing/support.ts";
 
 const PATHS = MANIFESTS.map((manifest) => manifest.path);
 const MARKETPLACE = ".claude-plugin/marketplace.json";
@@ -128,18 +136,32 @@ test("setVersion refuses with a message naming the reason and writes nothing", (
   }
 });
 
-test("setVersion refuses before writing when one manifest cannot be rewritten", () => {
-  const root = scratchDir("agentics-set-");
-  writeManifestsForSet(root, "1.2.3");
+test("an unrewritable version prevents all five edits and checksum promotion", async () => {
+  const root = promotionRepo();
   // The JSON value is 1.2.3 but the text holds an escape, so no
   // `"version": "1.2.3"` token exists to splice.
-  put(root, GITHUB, '{"name": "agentics", "version": "1\\u002e2.3"}\n');
+  commitFiles(
+    root,
+    { [GITHUB]: '{"name": "agentics", "version": "1\\u002e2.3"}\n' },
+    "escaped version",
+  );
   const before = readAll(root);
+  const reason = `refusing to set version: ${GITHUB}: no "version": "1.2.3" field reads as the Agentics version`;
   assert.equal(
     messageOf(() => setVersion(root, "1.3.0")),
-    `refusing to set version: ${GITHUB}: no "version": "1.2.3" field reads as the Agentics version`,
+    reason,
   );
   assert.deepEqual(readAll(root), before);
+
+  const captured = captureIo();
+  const code = await setVersionCommand(
+    ["--repo", root, "--version", "1.3.0"],
+    captured.io,
+    {},
+  );
+  assert.equal(code, 1);
+  assert.equal(captured.stderr(), `release: set-version: ${reason}\n`);
+  assert.equal(sh(root, "git", "status", "--porcelain"), "");
 });
 
 test("setVersion reports a manifest it cannot read as a refusal", () => {

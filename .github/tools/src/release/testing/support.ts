@@ -18,6 +18,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fixtureGitEnv } from "../../conformance/testing/git-checkout.ts";
 import { VERSIONED_PLUGIN_MANIFESTS } from "../../plugin-manifests.ts";
+import { HOOK_BINARIES } from "../assets.ts";
 import type { Io } from "../io.ts";
 
 export const posix = process.platform !== "win32";
@@ -190,6 +191,29 @@ export function writeManifests(dir: string, version: string): void {
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, contents);
   }
+}
+
+/** Canonical fixture records with a distinct digest for every runtime. */
+export function runtimeSums(digit: string): string {
+  return HOOK_BINARIES.map(
+    (name, index) => `${digit.repeat(63)}${index}  bin/${name}\n`,
+  ).join("");
+}
+
+/** A reviewed release parent with five versions and two independent records. */
+export function promotionRepo(shipped = runtimeSums("a")): string {
+  const root = scratchDir("agentics-promotion-");
+  initRepo(root);
+  commitFiles(
+    root,
+    {
+      ...manifestFiles("1.2.3"),
+      "hooks/BUILD-SHA256SUMS": runtimeSums("b"),
+      "hooks/SHA256SUMS": shipped,
+    },
+    "reviewed parent",
+  );
+  return root;
 }
 
 // A repository whose one commit carries the five manifests at 1.2.3 and a

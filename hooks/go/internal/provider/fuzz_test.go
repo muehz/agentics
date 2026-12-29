@@ -34,6 +34,8 @@ var fuzzProviderRegressionSeeds = []struct {
 	{mapping: 3, payload: `{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"app.txt","Target":"forged","ReplacementContent":"secret"}}}`},
 	{mapping: 3, payload: `{"toolCall":{"name":"view_file","args":{"AbsolutePath":"/tmp/safe.txt","Path":"/tmp/.env"}}}`},
 	{mapping: 3, payload: `{"toolCall":{"name":"write_to_file","args":{"TargetFile":".husky/pre-commit","CodeContent":""}}}`},
+	{mapping: 3, payload: `{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":".git/config","Edits":[{"Target":"a","Replacement":"hooksPath = /evil"},"bad"]}}}`},
+	{mapping: 3, payload: `{"hookEventName":"PreToolUse","toolCall":{"name":"call_mcp_tool","args":{"ServerName":"github","ToolName":"create_pull_request","Arguments":{"draft":false}}}}`},
 }
 
 func FuzzNormalize(f *testing.F) {

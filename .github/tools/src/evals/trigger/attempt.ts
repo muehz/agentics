@@ -242,6 +242,7 @@ export async function runAttempt(
     lane: request.provider.name,
     stdoutPath,
     ...(jsonSchema !== undefined && { jsonSchema }),
+    claudeSingleDocument: true,
   });
   return {
     selection: parseSelection(

@@ -20,7 +20,15 @@ import {
   type CheckedWorkflowStep,
 } from "../../scripts/testing/workflow-steps.ts";
 import { repoRoot } from "./repo.ts";
-import { commitFiles, initRepo, manifestFiles, scratchDir } from "./support.ts";
+import {
+  commitFiles,
+  initRepo,
+  manifestFiles,
+  readOutputs,
+  runtimeSums,
+  scratchDir,
+  sh,
+} from "./support.ts";
 
 function runActionStep(
   checked: CheckedWorkflowStep,
@@ -144,6 +152,73 @@ export function runArgv(
   return argumentsSeen;
 }
 
+function installReleaseTools(trusted: string, module = releaseRunSource) {
+  cpSync(
+    join(repoRoot, ".github", "tools", "src", "release"),
+    join(trusted, ".github", "tools", "src", "release"),
+    { recursive: true },
+  );
+  cpSync(
+    join(repoRoot, ".github/tools/src/plugin-manifests.ts"),
+    join(trusted, ".github/tools/src/plugin-manifests.ts"),
+  );
+  installReleaseRun(trusted, module);
+}
+
+/** Execute the real Run step and CLI with a release tip or a later feature at dispatch. */
+export function runResumeScenario(
+  run: CheckedWorkflowStep,
+  moved: boolean,
+  published: boolean,
+) {
+  const root = scratchDir("agentics-action-resume-");
+  const checkout = join(root, "source checkout");
+  initRepo(checkout);
+  installReleaseTools(checkout);
+  const parent = commitFiles(
+    checkout,
+    {
+      ...manifestFiles("1.2.3"),
+      "hooks/SHA256SUMS": runtimeSums("a"),
+      "hooks/BUILD-SHA256SUMS": runtimeSums("b"),
+    },
+    "feat: reviewed",
+  );
+  const sha = commitFiles(
+    checkout,
+    { ...manifestFiles("1.3.0"), "hooks/SHA256SUMS": runtimeSums("b") },
+    "chore(release): v1.3.0 [skip ci]",
+  );
+  sh(checkout, "git", "tag", "v1.3.0");
+  const dispatch = moved
+    ? commitFiles(checkout, { "next.txt": "later" }, "feat: next release")
+    : sha;
+  const file = join(root, "published tags.json");
+  const output = join(root, "output");
+  writeFileSync(output, "");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      complete: true,
+      publishedTags: published ? ["v1.2.3", "v1.3.0"] : ["v1.2.3"],
+    }),
+  );
+  const inputs: Record<string, string> = {
+    command: "resume-check",
+    checkout,
+    sha: dispatch,
+    published: file,
+  };
+  const env = { ...fixtureGitEnv(), GITHUB_OUTPUT: output, RUNNER_TEMP: root };
+  for (const [key, expression] of Object.entries(run.step.env ?? {})) {
+    const match = /^\$\{\{ inputs\.([\w-]+) \}\}$/u.exec(expression);
+    if (!match) throw new Error("unrecognized input expression: " + expression);
+    Object.assign(env, { [key]: inputs[match[1]!] ?? "" });
+  }
+  const result = runActionStep(run, env, root);
+  return { ...result, outputs: readOutputs(output), sha, parent };
+}
+
 export interface TrustedOutcome {
   readonly status: number | null;
   readonly output: string;
@@ -190,16 +265,7 @@ export function runTrustedVerifierScenario(
   );
   chmodSync(join(candidate, "hooktool"), 0o755);
 
-  cpSync(
-    join(repoRoot, ".github", "tools", "src", "release"),
-    join(trusted, ".github", "tools", "src", "release"),
-    { recursive: true },
-  );
-  cpSync(
-    join(repoRoot, ".github/tools/src/plugin-manifests.ts"),
-    join(trusted, ".github/tools/src/plugin-manifests.ts"),
-  );
-  installReleaseRun(trusted, module);
+  installReleaseTools(trusted, module);
   writeExecutable(
     join(bin, "go"),
     `#!/bin/bash

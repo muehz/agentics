@@ -1,4 +1,4 @@
-// Command hooktool builds and verifies hook binaries from an explicit source tree.
+// Command hooktool builds and verifies hook binaries and audits provider configs.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/muehz/agentics/hooks/go/internal/conformance"
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
@@ -16,13 +17,77 @@ import (
 )
 
 func main() {
+	// The private report belongs to the build verifier alone. Never pass
+	// its destination down to the compiler.
+	var report string
+	if len(os.Args) > 1 && os.Args[1] == "build" {
+		report = os.Getenv("AGX_MISMATCH_PATH")
+		os.Unsetenv("AGX_MISMATCH_PATH")
+	}
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if mismatch, ok := err.(*hookbuild.RuntimeMismatch); ok && report != "" {
+			if err := writeMismatch(report, mismatch); err != nil {
+				fmt.Fprintln(os.Stderr, "writing runtime mismatch:", err)
+			}
+		}
 		os.Exit(1)
 	}
 }
 
+func writeMismatch(path string, mismatch *hookbuild.RuntimeMismatch) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("mismatch path must be absolute")
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	err = json.NewEncoder(file).Encode(map[string]string{
+		"kind": "runtime-digest", "asset": mismatch.Asset,
+		"expected": mismatch.Expected, "observed": mismatch.Observed,
+	})
+	return errors.Join(err, file.Close())
+}
+
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "compatibility" {
+		flags := flag.NewFlagSet("compatibility", flag.ContinueOnError)
+		repo := flags.String("repo", "", "absolute repository root")
+		goos := flags.String("os", runtime.GOOS, "compatibility host (linux or windows)")
+		fixtures := flags.String("fixtures", "", "absolute trusted fixture repository root")
+		phase := flags.String("phase", "", "exercise callbacks in the cold or offline phase")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 {
+			return errors.New("unexpected arguments to compatibility")
+		}
+		if !filepath.IsAbs(*repo) {
+			return errors.New("repo must be an absolute path")
+		}
+		// Explicit empty values must not fall back to inventory-only mode.
+		exercise := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "phase" || f.Name == "fixtures" {
+				exercise = true
+			}
+		})
+		if exercise {
+			count, err := conformance.RunCompatibility(*repo, *fixtures, *goos, *phase)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("exercised %d %s compatibility fields (%s)\n", count, *goos, *phase)
+			return nil
+		}
+		inventory, err := conformance.CompatibilityInventory(*repo, *goos)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("validated %d %s compatibility fields\n", len(inventory), *goos)
+		return nil
+	}
 	if len(args) > 0 && args[0] == "stage-dev" {
 		return stageDev(args[1:])
 	}

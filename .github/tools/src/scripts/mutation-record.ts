@@ -84,7 +84,11 @@ function settings(
       ignorePatterns: [],
       ignoreStatic: false,
       ignorers: [],
-      mutator: { plugins: null, excludedMutations: [] },
+      mutator: {
+        plugins: null,
+        excludedMutations: [],
+        legacyDecorators: true,
+      },
       testFiles: [],
       testRunnerNodeArgs: [],
       disableBail: false,

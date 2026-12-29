@@ -68,7 +68,8 @@ and `NotebookEdit`, where the command rules check only a hook settings-file writ
 [Git hook file edits](#command-guardian-git-hook-file-edits-c11)). The selection also accepts namespaced shell spellings
 such as `host.PowerShell`, but the shipped Claude matcher delivers none outside `mcp__`. On Codex, Copilot CLI, and
 Antigravity it receives every delivered Pre-tool event. The release rules inside it select shell tools only.
-Secrets-guardian selects its documented read, write, shell, and MCP tools.
+Secrets-guardian selects its documented read, write, shell, and MCP tools. Its credential read checks also apply to
+namespaced `Bash` and `PowerShell` calls, including calls through Antigravity's `call_mcp_tool` wrapper.
 
 The command rules' `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`, and `COMMAND_GUARD_MODE=warn` apply to the command
 rules alone. They never lift the deploy gate, which stays in block mode.
@@ -207,23 +208,43 @@ a new versioned plugin root. `agx help` prints the command list, and `agx flow -
 
 ## When a binary is missing
 
-The dispatcher first checks the matching `hooks/bin/<runtime-asset>` file, then the shared cache at
-`<cache-root>/agentics/<manifest-version>/<runtime-sha256>/<runtime-asset>`. If neither contains verified bytes, it
-downloads the matching platform asset from the GitHub Release tagged `v<version>`, where `version` comes from the
-installed `.claude-plugin/plugin.json`. The download is checked against the installed `hooks/SHA256SUMS` before it is
-published to the cache. A mismatch discards the download. Windows uses `fetch-hook.ps1`; POSIX uses `curl`. See the
+The dispatcher first checks the matching regular, non-symlink `hooks/bin/<runtime-asset>` file, then the shared cache at
+`<cache-root>/agentics/<manifest-version>/<runtime-sha256>/<runtime-asset>`, where `<cache-root>` is `$LOCALAPPDATA` on
+Windows, `$HOME/Library/Caches` on macOS, or `${XDG_CACHE_HOME:-$HOME/.cache}` on Linux. A verified copy works offline.
+
+On a cache miss the dispatcher reads the version from the installed `.claude-plugin/plugin.json` and fetches
+`v<version>/SHA256SUMS` from GitHub Releases. Each installed `bin/<runtime-asset>` must match one bare asset name and
+digest in that release. The release also lists archives and notices. An unavailable, malformed or mismatched checksum
+file stops the download before the dispatcher requests the binary. Check the version in the diagnostic and reinstall the
+matching plugin if necessary.
+
+The dispatcher hashes the downloaded binary against the agreed digest before publishing it to the cache. A missing or
+corrupt cache entry requires both checks again. Windows uses `fetch-hook.ps1`. POSIX uses `curl` and `awk`. See the
 [setup guide](../docs/guide/01-setup.md#verify-and-unpack) for a verified preseed before offline registration.
 
-The download is bounded to 8 seconds, within the grouped host budget of 25 seconds for PreToolUse. The grouped command
-may fetch. Single-check fetches still fit their former 10-second callback budgets. Two controls exist:
+The installed `hooks/SHA256SUMS` is a release-owned, regular non-executable (`100644`) LF file listing the six contract
+runtimes in order (`<64-hex>  bin/<runtime-asset>`, excluding `bin/agx.exe`). All four runtime entry points (`bin/agx`,
+`bin/agx.exe`, `hooks/run-hook.cmd`, and `hooks/fetch-hook.ps1`) trust only the installed `hooks/SHA256SUMS` and ignore
+`hooks/BUILD-SHA256SUMS`, even in a checkout containing both files. Running a checkout launcher directly rejects
+unpublished local binaries in `hooks/bin/` unless their digest matches `hooks/SHA256SUMS`; there is no source-checkout
+exception or alternate trust file.
 
-| Variable          | Effect                                                          |
-| ----------------- | --------------------------------------------------------------- |
-| `AGX_NO_FETCH`    | Any nonempty value disables runtime downloads.                  |
-| `AGX_RELEASE_URL` | Replace the release base URL. Tests point it at a local server. |
+The two downloads share an 8-second timeout budget, within the grouped host budget of 25 seconds for PreToolUse. The
+grouped command may fetch. Single-check fetches still fit their former 10-second callback budgets. Two controls exist:
 
-`make -C hooks/go build-all` writes the binaries and rewrites the manifest. The conformance suite rebuilds from source
-and fails when the result disagrees with the tracked manifest.
+| Variable          | Effect                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `AGX_NO_FETCH`    | Any nonempty value disables runtime downloads.                                                |
+| `AGX_RELEASE_URL` | Replace only the download transport base URL (for example, pointing tests at a local server). |
+
+An `AGX_RELEASE_URL` mirror must serve both the release checksum file and the binary under the same version tag. It
+cannot override `hooks/SHA256SUMS`. Any mismatch discards the download and guarded calls fail closed.
+
+`make -C hooks/go build-all` writes the local binaries and rewrites `hooks/BUILD-SHA256SUMS` (never `hooks/SHA256SUMS`),
+and the conformance suite verifies source rebuilds against `hooks/BUILD-SHA256SUMS`. To run unpublished source locally,
+use offline `npm run plugin:setup` (which runs `hooktool stage-dev` to build a private overlay of binaries,
+`bin/agx.exe`, and a matching staged `hooks/SHA256SUMS` under the local marketplace cache without touching the
+checkout's `hooks/SHA256SUMS`) and invoke the staged launchers.
 
 If fetching fails or is disabled, missing runtime fails closed for `pre-tool` and for the three single-check commands,
 and exits 0 for every other name. For `claude-code`, `copilot`, and `codex`, missing runtime exits 2, and on Windows
@@ -252,6 +273,13 @@ command alternatives, and 1 Antigravity command (in repository-root `hooks.json`
 
 The `commands` check runs the rules of `command-guardian` and then those of `release-guardian`. The two keep separate
 sections in this reference, and each remains available alone as a single-check command.
+
+Validate's read-only `Check / Published hooks (Linux x64)` (8 fields: Claude Code, Copilot Bash, Codex, Antigravity) and
+`Check / Published hooks (Windows x64)` (4 fields: Copilot PowerShell, Codex `commandWindows` via `cmd`) exercise all 12
+registered command fields against the exact published release `v<V>`, running cold fetch followed by offline cache
+replay (extracting only `bin/agx.exe` from the verified plugin archive on Windows for startup hints while keeping the
+runtime absent for cold fetch). Because there is no exception list, ship runtime support in a release before enabling a
+new hook registration in config.
 
 ## Command-guardian overview
 
@@ -2118,47 +2146,74 @@ the settings-file rule as they relax every other `command-guardian` rule.
 
 ## Verify the binaries
 
-From a source checkout, rebuild the native artifacts in scratch and compare the runtimes against the manifest:
+From a source checkout, rebuild the native artifacts in scratch and compare the runtimes against the build record:
 
 ```bash
 make -C hooks/go verify
 ```
 
-The command compares rebuilt runtimes with `hooks/SHA256SUMS` and any local runtime copies. It also rebuilds the Windows
-launcher and compares it with `bin/agx.exe` when a local copy exists. A clean source checkout reports `BUILT` for the
-launcher. A local mismatch fails verification. Use the [setup guide](../docs/guide/01-setup.md) to verify an installable
-archive before extracting it.
+The command is strictly read-only: it writes only to a temporary directory and never modifies `hooks/bin/`,
+`hooks/BUILD-SHA256SUMS`, or `hooks/SHA256SUMS`. It compares rebuilt runtimes with `hooks/BUILD-SHA256SUMS` and any
+local runtime copies in `hooks/bin/`, and rebuilds the Windows launcher to compare with `bin/agx.exe` when a local copy
+exists. A clean source checkout reports `BUILT` for the launcher. A local mismatch fails verification. Release-owned
+`hooks/SHA256SUMS` is checked against the published release by Validate and release bundling, not by
+`make -C hooks/go verify`. Use the [setup guide](../docs/guide/01-setup.md) to verify an installable archive before
+extracting it.
 
 The Go module pins the toolchain, and the Makefile pins the build flags. The verification command uses both and explains
 when a local toolchain setting prevents an honest comparison.
 
 ## Maintainer build
 
-When build inputs change, regenerate the native outputs and runtime manifest:
+When build inputs change, regenerate the native outputs and build record:
 
 ```bash
 make -C hooks/go build-all
 ```
 
-Commit the updated `hooks/SHA256SUMS`. `hooks/bin/` and `bin/agx.exe` are ignored build outputs. The default conformance
-audit rejects tracked native executables, verifies the tracked text launcher, and rebuilds the runtime and launcher with
-the Makefile's flags and pinned toolchain. The runtime build must match the manifest. The generated archive includes the
-Windows launcher, and the release's archive checksum covers it.
+`build-all` builds all six runtimes and `bin/agx.exe` and atomically replaces `hooks/BUILD-SHA256SUMS` only after all
+six outputs hash and pass roster validation; it never writes `hooks/SHA256SUMS`, and rebuilding twice on identical
+source leaves the tree clean. Commit the updated `hooks/BUILD-SHA256SUMS`. Never edit `hooks/SHA256SUMS` manually: only
+the release workflow copies `hooks/BUILD-SHA256SUMS` into `hooks/SHA256SUMS`. `hooks/bin/` and `bin/agx.exe` are ignored
+build outputs, and `hooks/BUILD-SHA256SUMS` is excluded from the published plugin archive. The default conformance audit
+rejects tracked native executables, verifies the tracked text launcher, rebuilds the runtime and launcher with the
+Makefile's flags and pinned toolchain against `hooks/BUILD-SHA256SUMS`, and checks `hooks/BUILD-SHA256SUMS` and
+`hooks/SHA256SUMS` independently without requiring equality on an ordinary checkout. The generated plugin archive
+includes `hooks/SHA256SUMS` and the Windows launcher, and the release's archive checksum covers them.
 
 The source digest covers the source the binaries are built from, not all of `hooks/go`. It hashes `go.mod`, the list
 [`go/digest-exclude`](go/digest-exclude), and every non-test `.go` file outside `bin/` and outside the directories that
-list names. The listed directories, such as `cmd/hooktool` and `internal/conformance`, hold code that ships in no hook
-binary. `hookprovenance.ExcludeList` owns the list's rules: one clean module-relative directory per line, `#` comments
-and blank lines ignored; a malformed line or a directory that does not exist is an error, and a missing file excludes
-nothing. `TestDigestExcludeMatchesClosure` proves the list equals, in both directions, the module's packages outside the
-import closure of `cmd/hook` and `cmd/launcher` over every contract target.
-`go run -C hooks/go ./cmd/sourcedigest --list` prints the hashed file set, and the Makefile uses it as the hook
-binaries' prerequisites. An edit only under a listed directory, or only to `_test.go` files, needs no rebuild; an edit
-to any other non-test `.go` file, to `go.mod`, or to the list does.
+list names (neither `hooks/BUILD-SHA256SUMS` nor `hooks/SHA256SUMS` is part of the source digest). The listed
+directories, such as `cmd/hooktool` and `internal/conformance`, hold code that ships in no hook binary.
+`hookprovenance.ExcludeList` owns the list's rules: one clean module-relative directory per line, `#` comments and blank
+lines ignored; a malformed line or a directory that does not exist is an error, and a missing file excludes nothing.
+`TestDigestExcludeMatchesClosure` proves the list equals, in both directions, the module's packages outside the import
+closure of `cmd/hook` and `cmd/launcher` over every contract target. `go run -C hooks/go ./cmd/sourcedigest --list`
+prints the hashed file set, and the Makefile uses it as the hook binaries' prerequisites. An edit only under a listed
+directory, or only to `_test.go` files, needs no rebuild; an edit to any other non-test `.go` file, to `go.mod`, or to
+the list does.
 
 `hooktool audit --repo <absolute path> --skip-tests` skips the `module-test` and `module-coverage-floor` gates and
 prints one `SKIP` line on stderr. The rebuild and freshness gates still run. `npm run plugin:validate:fast` uses it for
 the edit loop; the full `npm run plugin:validate` runs every gate and is what a pull request needs.
+
+### Native dispatch and transport tests
+
+- **Native staging (`.github/workflows/validate-manual.yml`).** `Windows hook dispatch` (`validate-windows-dispatch`)
+  and `Native hook smoke` (`native-hook-smoke` on `macos-15-intel` and `windows-11-arm`, via
+  `.github/tools/src/scripts/ci-native-smoke.ts`) require a clean, committed `hooks/BUILD-SHA256SUMS`, build from
+  source, check the host binary's SHA-256 against `hooks/BUILD-SHA256SUMS` and a clean `git diff`, and stage a private
+  temporary plugin root outside the checkout at `${RUNNER_TEMP}/agentics-native/plugin`. That stage receives only the
+  checked `hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`, `.claude-plugin/plugin.json`, the host's verified
+  runtime under `hooks/bin/`, and `hooks/BUILD-SHA256SUMS` copied as `hooks/SHA256SUMS`. Dispatch steps point provider
+  roots at the stage with `AGX_NO_FETCH=1` and private cache, home, and data directories, verify `--provision-only`
+  resolves the exact staged path and digest before running payloads anchored in the checkout, remove only the staged
+  runtime for the Windows missing-binary fail-closed check, and discard the temporary stage on exit.
+- **Fetch transport tests (`hooks/go/internal/conformance/fetch_test.go`).** The `TestDispatcher*` suite (via
+  `newFetchFixture` and `fetchFixtureForRuntime`) stages a private plugin and always writes the digest of its selected
+  bytes into its private `hooks/SHA256SUMS` — including when reusing a local prebuilt binary that differs from the
+  published release — before testing loopback transport and deliberate corruption rejections. Published compatibility
+  checks in Validate never derive expectations from downloaded bytes.
 
 ## Shared guard regressions
 
@@ -2341,24 +2396,30 @@ text outside fenced blocks must be one of the keys under [Settings](#settings).
 Run the packaged binary and dispatcher benchmarks from the repository root:
 
 ```bash
-go test -C hooks/go ./cmd/hook -run '^$' -bench BenchmarkPackagedHook -benchtime=3x -count=3
+AGX_BENCH_HOOKS_DIR=<stage-path>/hooks go test -C hooks/go ./cmd/hook -run '^$' -bench BenchmarkPackagedHook -benchtime=3x -count=3
 ```
 
-These opt-in benchmarks include process startup and wrapper dispatch. Build local artifacts with
-`make -C hooks/go build-all` before measuring the checkout. To measure a separate build, set `AGX_BENCH_HOOKS_DIR` to an
-absolute scratch directory containing the candidate `run-hook.cmd`, all three `hooks.<provider>.json` configs (with
-Antigravity's root `hooks.json` in its parent directory), and `bin/agx-<os>-<arch>` (with `.exe` on Windows). Build that
-binary from the candidate source with the pinned toolchain and the Makefile's production flags: `CGO_ENABLED=0`,
-`-trimpath`, `-buildvcs=false`, and `-ldflags '-s -w -X main.sourceDigest=agentics-src-<source-digest>'`. Run
-`go run -C hooks/go ./cmd/sourcedigest` from the repository root to obtain the digest, with `GOAMD64=v1` and
-`GOARM64=v8.0` as applicable to the build. A copied old manifest does not certify the scratch source binary. The
-test-support package `internal/hookcost` owns the target, the hermetic environment, the routes, and the statistics, so
-`make -C hooks/go bench-e2e`, `BenchmarkPackagedHook`, and `BenchmarkHookCostInProcess` all read `AGX_BENCH_HOOKS_DIR`
-the same way: it must name an existing directory by an absolute path and is cleaned (`make -C hooks/go bench` runs
-in-process and never reads it). `BenchmarkPackagedHook` runs under the capture's environment. The timed in-process loops
-now run through the shared route's `Invoke`, which compares and copies each result, and the measured stdin no longer
-carries the host-only session and turn ids, so baselines recorded before these changes cannot be compared with later
-ones.
+These opt-in benchmarks include process startup and wrapper dispatch (`native/command-guardian` and
+`dispatcher/command-guardian`, both with `AGX_NO_FETCH=1`). `AGX_BENCH_HOOKS_DIR` defaults to `<checkout>/hooks`, where
+`hooks/run-hook.cmd` trusts only `hooks/SHA256SUMS`. After an unpublished Go source edit, `make -C hooks/go build-all`
+updates only `hooks/BUILD-SHA256SUMS`, so wrapper-dispatch measurements (`BenchmarkPackagedHook/dispatcher`,
+`make -C hooks/go bench-e2e`) cannot run directly against `<checkout>/hooks` after `build-all` alone. To measure an
+unpublished build through the dispatcher, stage offline with `npm run plugin:setup`, read `<stage-path>` from
+`npm run plugin:status`, and set `AGX_BENCH_HOOKS_DIR=<stage-path>/hooks` (or point `AGX_BENCH_HOOKS_DIR` at an absolute
+scratch directory containing the candidate `run-hook.cmd`, all three `hooks.<provider>.json` configs, a matching
+`SHA256SUMS`, `bin/agx-<os>-<arch>` with `.exe` on Windows, and in its parent directory Antigravity's root `hooks.json`
+and `.claude-plugin/plugin.json`). To measure only the local native binary directly in the checkout after
+`make -C hooks/go build-all`, run `-bench '^BenchmarkPackagedHook/native$'`. Build a scratch binary from the candidate
+source with the pinned toolchain and the Makefile's production flags: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`,
+and `-ldflags '-s -w -X main.sourceDigest=agentics-src-<source-digest>'`. Run `go run -C hooks/go ./cmd/sourcedigest`
+from the repository root to obtain the digest, with `GOAMD64=v1` and `GOARM64=v8.0` as applicable to the build. A copied
+old manifest does not certify the scratch source binary. The test-support package `internal/hookcost` owns the target,
+the hermetic environment, the routes, and the statistics, so `make -C hooks/go bench-e2e`, `BenchmarkPackagedHook`, and
+`BenchmarkHookCostInProcess` all read `AGX_BENCH_HOOKS_DIR` the same way: it must name an existing directory by an
+absolute path and is cleaned (`make -C hooks/go bench` runs in-process and never reads it). `BenchmarkPackagedHook` runs
+under the capture's environment. The timed in-process loops now run through the shared route's `Invoke`, which compares
+and copies each result, and the measured stdin no longer carries the host-only session and turn ids, so baselines
+recorded before these changes cannot be compared with later ones.
 
 The override affects benchmarks only. Keep generated binaries local. Record the source revision, dirty diff, toolchain,
 and scratch binary hash alongside comparison results. The existing advisory latency baseline calls Go handlers inside

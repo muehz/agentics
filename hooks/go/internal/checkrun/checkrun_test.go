@@ -520,9 +520,9 @@ func TestCellOutcomeShowsOnlyWhatItDeclares(t *testing.T) {
 		c    cell
 		want hookspec.Outcome
 	}{
-		{"fixed", cell{kind: contract.KindDeny, message: "fixed"}, contract.Deny("fixed")},
-		{"subject", cell{kind: contract.KindError, message: "%[1]s panicked", formatted: true}, contract.Error("rules panicked")},
-		{"value", cell{kind: contract.KindError, message: "in %[1]s: %[2]v\n%[3]s", formatted: true, showsValue: true}, contract.Error("in rules: boom\nstack")},
+		{"fixed", cell{kind: faultDeny, message: "fixed"}, contract.Deny("fixed")},
+		{"subject", cell{kind: faultError, message: "%[1]s panicked", formatted: true}, contract.Error("rules panicked")},
+		{"value", cell{kind: faultError, message: "in %[1]s: %[2]v\n%[3]s", formatted: true, showsValue: true}, contract.Error("in rules: boom\nstack")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.c.outcome("rules", "boom", []byte("stack")); got != tc.want {

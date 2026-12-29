@@ -47,7 +47,7 @@ export type Env = Readonly<Record<string, string | undefined>>;
 export type Report = (message: string) => void;
 
 export const PINNED_AGY_URL =
-  "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.13-5999302598852608/linux-x64/cli_linux_x64.tar.gz";
+  "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6454823827144704/linux-x64/cli_linux_x64.tar.gz";
 export const AGY_ARCHIVE_MEMBER = "antigravity";
 
 const ARCHIVE_FILE = "agy.tar.gz";

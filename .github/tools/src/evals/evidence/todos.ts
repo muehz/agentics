@@ -1,5 +1,9 @@
 import { trimSpace } from "../encoding/text.ts";
 import type { Transcript } from "./bindings.ts";
+import {
+  isClaudeCommandLifecycle,
+  isClaudeSystemEvent,
+} from "./claude-stream.ts";
 import { decodeStruct, decodeValues, StreamError } from "./json-stream.ts";
 
 /** One entry of a transport-recorded todo list. */
@@ -127,15 +131,16 @@ function claudeTasks(raw: string): TodoList[] {
 }
 
 /**
- * Reports whether the first JSON value of a Claude turn is the system event,
- * whatever its member order or spacing. Output that does not open with a JSON
- * object is not a stream.
+ * Reports whether a Claude turn is a stream-json transcript whose first
+ * non-leading-lifecycle JSON value is the system event. Leading
+ * `command_lifecycle` (`queued` or `started`) wrappers are skipped; output
+ * that is empty, malformed, non-object, or opens otherwise is not a stream.
  */
 function opensWithSystemEvent(raw: string): boolean {
   try {
     for (const value of decodeValues(raw)) {
-      if (value.kind !== "object") return false;
-      return (JSON.parse(value.raw) as { type?: unknown }).type === "system";
+      if (isClaudeCommandLifecycle(value, "leading")) continue;
+      return isClaudeSystemEvent(value);
     }
   } catch {
     return false;
@@ -157,8 +162,9 @@ export function todoLists(transcript: Transcript, turn: number): TodoList[] {
     throw new Error("observation todo lists turn out of range");
   if (transcript.provider === "claude") {
     const raw = transcript.turns![turn - 1]!.raw_output;
-    // Only stream-json output, which opens with the system event, records
-    // task calls; Claude's single json result document never does.
+    // Only stream-json output, which opens with zero or more leading
+    // command_lifecycle wrappers followed by the system event, records task
+    // calls; Claude's single json result document never does.
     return opensWithSystemEvent(raw) ? claudeTasks(raw) : [];
   }
   if (transcript.provider !== "codex") return [];

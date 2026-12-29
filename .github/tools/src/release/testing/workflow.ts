@@ -2,7 +2,9 @@
 // on them. A checker returns its violations instead of failing, so a mutation test can run the same checker on a broken
 // copy and require a violation.
 
+import { isDeepStrictEqual } from "node:util";
 import { parse, YAMLError } from "yaml";
+import { failureProducers } from "../failure-record.ts";
 
 type Mapping = Readonly<Record<string, unknown>>;
 
@@ -148,6 +150,123 @@ export function workflowJobCondition(section: string): string {
   return match === null ? "" : (match[1] ?? "");
 }
 
+const recorder = "node .github/tools/src/release/failure-record.ts";
+const comparison = [
+  "status=0",
+  "diff --brief --recursive --no-dereference rebuilt release-assets || status=$?",
+  'if [ "$status" = 1 ] && [ -n "${MISMATCH_PATH:-}" ]; then',
+  "  " + recorder + " compare",
+  "fi",
+  'exit "$status"',
+].join("\n");
+
+// A dependent step is skipped on failure. Reserve, compare, record and
+// upload must be consecutive, with only the last two allowed to run on red.
+function failureCaptureViolations(
+  job: "prepare" | "stage",
+  steps: Mapping[],
+): string[] {
+  const violations: string[] = [];
+  const sha =
+    job === "prepare"
+      ? "${{ steps.target.outputs.sha }}"
+      : "${{ needs.prepare.outputs.target_sha }}";
+  const tag =
+    job === "prepare"
+      ? "${{ needs.release.outputs.tag }}"
+      : "${{ needs.prepare.outputs.tag }}";
+  const pin = steps.find(
+    (s) =>
+      s.name ===
+      (job === "prepare"
+        ? "Upload release candidate"
+        : "Upload prepared release identity"),
+  )?.uses;
+  for (const { job: owner, step, name } of failureProducers) {
+    if (owner !== job) continue;
+    const index = steps.findIndex((s) => s.name === name);
+    const start = steps[index - 1];
+    const producer = steps[index];
+    const record = steps[index + 1];
+    const upload = steps[index + 2];
+    const path = "${{ steps.start_" + step + ".outputs.path }}";
+    const failure =
+      "failure() && !cancelled() && steps." + step + ".outcome == 'failure'";
+    const action = step === "conformance" ? "conformance" : "release";
+    const validProducer =
+      step === "compare"
+        ? scalarText(producer?.run).trim() === comparison &&
+          lookup(producer, "env", "MISMATCH_PATH") === path
+        : producer?.uses === "./.github/actions/" + action &&
+          lookup(producer, "with", "mismatch-path") === path &&
+          lookup(producer, "with", "repo") ===
+            "${{ github.workspace }}/release-target" &&
+          (step === "conformance"
+            ? lookup(producer, "with", "domain") === "all" &&
+              lookup(producer, "with", "auditor") === undefined
+            : lookup(producer, "with", "command") === "bundle" &&
+              lookup(producer, "with", "checkout") === undefined &&
+              lookup(producer, "with", "sha") === sha &&
+              lookup(producer, "with", "tag") === tag);
+    if (
+      start?.id !== "start_" + step ||
+      start.run !== recorder + " start " + step ||
+      start.if !== undefined ||
+      producer?.id !== step ||
+      producer.if !== undefined ||
+      !validProducer ||
+      [start, producer, record, upload].some(
+        (s) => s?.["continue-on-error"] !== undefined,
+      ) ||
+      record?.id !== "record_" + step ||
+      record.if !== failure ||
+      record.run !== recorder + " record " + step ||
+      !isDeepStrictEqual(record.env, {
+        OUTCOME: "${{ steps." + step + ".outcome }}",
+        MISMATCH_PATH: path,
+        TARGET_SHA: sha,
+        TAG: tag,
+      }) ||
+      upload?.if !==
+        failure +
+          " && steps.record_" +
+          step +
+          ".outcome == 'success' && steps.record_" +
+          step +
+          ".outputs.path != ''" ||
+      upload.uses !== pin ||
+      !/^actions\/upload-artifact@[0-9a-f]{40}$/.test(scalarText(pin)) ||
+      lookup(upload, "with", "name") !==
+        "${{ steps.record_" + step + ".outputs.name }}" ||
+      lookup(upload, "with", "path") !==
+        "${{ steps.record_" + step + ".outputs.path }}" ||
+      lookup(upload, "with", "if-no-files-found") !== "error" ||
+      lookup(upload, "with", "overwrite") !== undefined
+    )
+      violations.push(
+        job +
+          "." +
+          step +
+          " must record and upload its own failure immediately",
+      );
+  }
+  return violations;
+}
+
+// Some text mutations deliberately break YAML. Keep checking unrelated rules.
+function comparisonViolations(prepare: string, stage: string): string[] {
+  try {
+    return [
+      ...failureCaptureViolations("prepare", parse(prepare).steps),
+      ...failureCaptureViolations("stage", parse(stage).steps),
+      ...stageDerivationViolations(stage),
+    ];
+  } catch (error) {
+    if (error instanceof YAMLError) return ["invalid YAML in comparison jobs"];
+    throw error;
+  }
+}
+
 // The reviewed scripts rebuild the immutable target before the candidate can be attested.
 export function stageDerivationViolations(stage: string): string[] {
   const job = parse(stage);
@@ -164,6 +283,7 @@ export function stageDerivationViolations(stage: string): string[] {
   const compare = steps.findIndex(
     (step) => step.name === "Compare assets in the release roster",
   );
+  const recursive = steps.findIndex((s) => s.id === "compare");
   const verify = steps[compare + 1];
   const violations: string[] = [];
   if (
@@ -191,8 +311,9 @@ export function stageDerivationViolations(stage: string): string[] {
       "${{ needs.prepare.outputs.target_sha }}" ||
     lookup(steps[rebuild], "with", "repo") !==
       "${{ github.workspace }}/release-target" ||
-    steps[rebuild + 1]?.run !==
-      "diff --brief --recursive --no-dereference rebuilt release-assets" ||
+    recursive !== rebuild + 4 ||
+    compare !== recursive + 3 ||
+    scalarText(steps[recursive]?.run).trim() !== comparison ||
     steps[compare]?.shell !== "bash" ||
     verify?.uses !== "./.github/actions/release" ||
     lookup(verify, "with", "command") !== "verify" ||
@@ -203,7 +324,7 @@ export function stageDerivationViolations(stage: string): string[] {
       steps[checkout],
       steps[node],
       steps[rebuild],
-      steps[rebuild + 1],
+      steps[recursive],
       steps[compare],
       verify,
     ].some(
@@ -477,6 +598,348 @@ export function detectionBootstrapViolations(lockSource: string): string[] {
 
 const quote = (text: string): string => JSON.stringify(text);
 
+// A later check in prepare cannot protect the tag write in release. Inspect
+// the actual action inputs, independently of the comparison step's env.
+function preTagViolations(steps: Mapping[]): string[] {
+  const checks = steps.filter(
+    (step) => lookup(step, "with", "command") === "check-commit",
+  );
+  if (checks.length !== 1) return ["release must run exactly one check-commit"];
+  const check = checks[0]!;
+  const violations: string[] = [];
+  const resume = "env.MODE == 'resume'";
+  if (check.if !== resume)
+    violations.push("pre-tag check must run exactly on resume");
+  if (check["continue-on-error"] !== undefined)
+    violations.push("pre-tag check failure must be fatal");
+  if (
+    check.uses !== "./.github/actions/release" ||
+    lookup(check, "with", "checkout") !== undefined
+  )
+    violations.push("pre-tag check must use the reviewed release action");
+  for (const [key, value] of [
+    ["sha", "${{ steps.confirm.outputs.resume_sha }}"],
+    ["parent", "${{ steps.confirm.outputs.resume_parent }}"],
+    ["tag", "${{ steps.confirm.outputs.resume_tag }}"],
+    ["author", "${{ steps.identity.outputs.name }}"],
+  ] as const) {
+    if (lookup(check, "with", key) !== value)
+      violations.push(`pre-tag check must bind ${key}`);
+  }
+
+  const at = steps.indexOf(check);
+  const selection = steps.findIndex((step) =>
+    /^\s*git checkout --detach "\$RESUME_PARENT"\s*$/m.test(
+      scalarText(step.run),
+    ),
+  );
+  const identity = steps.findIndex((step) => step.id === "identity");
+  const result = steps.findIndex((step) => step.id === "result");
+  if (
+    selection < 0 ||
+    selection >= at ||
+    steps[selection]?.if !== resume ||
+    steps[selection]?.["continue-on-error"] !== undefined ||
+    identity < 0 ||
+    identity >= at ||
+    at >= result
+  )
+    violations.push(
+      "release must check the commit after parent selection and App identity and before the result",
+    );
+  return violations;
+}
+
+function recoveryViolations(
+  job: string,
+  parsed: Mapping,
+  id: string,
+  decision: number,
+) {
+  const violations: string[] = [];
+  const steps = parsed.steps as Mapping[];
+  if (
+    !isDeepStrictEqual(parsed.permissions, {
+      contents: "read",
+      actions: "read",
+    })
+  )
+    violations.push(job + " requires only contents: read and actions: read");
+  const [discover, download, verify, bind] = steps.slice(
+    decision + 1,
+    decision + 5,
+  );
+  const output = (step: string, key: string) =>
+    "${{ steps." + step + ".outputs." + key + " }}";
+  const reader = {
+    GH_TOKEN: "${{ github.token }}",
+    BASE_SHA: "${{ github.sha }}",
+    TARGET_SHA: output(id, "resume_sha"),
+    TAG: output(id, "resume_tag"),
+    RELEASE_AUTHOR: "agx-release[bot]",
+  };
+  const command = "node .github/tools/src/release/recovery-evidence.ts ";
+  if (
+    [discover, download, verify].some(
+      (step) =>
+        step?.if !== "steps." + id + ".outputs.mode == 'repair'" ||
+        step?.["continue-on-error"] !== undefined,
+    ) ||
+    discover?.id !== "discovery" ||
+    discover.run !== command + "discover" ||
+    !isDeepStrictEqual(discover.env, reader) ||
+    download?.id !== "download" ||
+    download.uses !==
+      "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" ||
+    !isDeepStrictEqual(download.with, {
+      "github-token": "${{ github.token }}",
+      repository: output("discovery", "repository"),
+      "run-id": output("discovery", "runId"),
+      "artifact-ids": output("discovery", "artifactId"),
+      path: output("discovery", "path"),
+      "merge-multiple": true,
+      "digest-mismatch": "error",
+    }) ||
+    verify?.id !== "verified" ||
+    verify.run !== command + "verify" ||
+    !isDeepStrictEqual(verify.env, {
+      ...reader,
+      RECOVERY_PATH: output("discovery", "path"),
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+    }) ||
+    bind?.id !== "decision" ||
+    bind.if !== undefined ||
+    bind["continue-on-error"] !== undefined ||
+    !isDeepStrictEqual(bind.env, {
+      SELECTION: output(id, "mode"),
+      ORIGINAL_TAG: reader.TAG,
+      ORIGINAL_SHA: reader.TARGET_SHA,
+      VERIFIED_TAG: output("verified", "tag"),
+      VERIFIED_SHA: output("verified", "targetSha"),
+      RUN_ID: output("verified", "runId"),
+      ATTEMPT: output("verified", "attempt"),
+      ARTIFACT: output("discovery", "artifactId"),
+    }) ||
+    !scalarText(bind.run).includes('"$RUN_ID" "$ATTEMPT" "$ARTIFACT"') ||
+    steps
+      .slice(0, decision + 5)
+      .some(
+        (step) =>
+          /npm |semantic-release\.js/.test(scalarText(step.run)) ||
+          step.id === "app-token",
+      )
+  )
+    violations.push(
+      job + " must bind the canonical failed attempt before analysis",
+    );
+
+  const readers = [discover, download, verify, steps[decision - 1]];
+  if (job === "release")
+    readers.push(
+      ...steps.filter(
+        (s) =>
+          s.id === "identity" ||
+          s.name === "Select the reviewed resume verifier",
+      ),
+    );
+  const credential = /github\s*\.\s*token|secrets\s*\.\s*GITHUB_TOKEN/i;
+  if (
+    credential.test(JSON.stringify(parsed.env ?? {})) ||
+    steps.some(
+      (step) =>
+        !readers.includes(step) && credential.test(JSON.stringify(step)),
+    ) ||
+    steps.some(
+      (step) =>
+        scalarText(step.uses).startsWith("actions/checkout@") &&
+        lookup(step, "with", "persist-credentials") !== false,
+    )
+  )
+    violations.push(job + " leaks lookup credentials");
+  const analyze = steps.find((step) =>
+    scalarText(step.run).includes("semantic-release.js"),
+  );
+  if (job === "level") {
+    for (const name of [
+      "Install npm 12",
+      "Install release tooling",
+      "Put the head on a local main branch",
+    ]) {
+      const matches = steps.filter((step) => step.name === name);
+      if (
+        matches.length !== 1 ||
+        matches[0]?.if !== "steps.decision.outputs.mode == 'analyze'"
+      )
+        violations.push(
+          `level setup step ${quote(name)} must guard on steps.decision.outputs.mode == 'analyze'`,
+        );
+    }
+    if (
+      lookup(analyze, "env", "AGX_SUPERSEDED_TAG") !== reader.TAG ||
+      analyze?.if !== "steps.decision.outputs.mode == 'analyze'" ||
+      lookup(parsed, "outputs", "level") !== output("plan", "level")
+    )
+      violations.push("level must bind analysis to the failed tag");
+  } else if (
+    lookup(analyze, "env", "AGX_SUPERSEDED_TAG") !==
+      "${{ needs.level.outputs.tag }}" ||
+    lookup(analyze, "env", "AGX_APPROVED_LEVEL") !==
+      "${{ needs.level.outputs.level }}" ||
+    analyze?.if !== "env.MODE == 'analyze'"
+  )
+    violations.push(
+      "release must guard the computed level and superseded tag before push",
+    );
+  return violations;
+}
+
+/** Check each decision and its consumers in either workflow representation. */
+export function resumeBindingViolations(
+  level: string,
+  release: string,
+  prepare: string,
+  stage: string,
+): string[] {
+  const violations: string[] = [];
+  // Some text mutations deliberately break YAML. Keep reporting the independent rules below.
+  let jobs;
+  try {
+    jobs = [level, release, prepare, stage].map((section) => parse(section));
+  } catch (error) {
+    if (error instanceof YAMLError) return ["invalid YAML in resume jobs"];
+    throw error;
+  }
+  const [plan, approved, prepared, staged] = jobs;
+  violations.push(...preTagViolations(approved.steps));
+  for (const [job, parsed, id] of [
+    ["level", plan, "resume"],
+    ["release", approved, "confirm"],
+  ] as const) {
+    const steps: Mapping[] = parsed.steps;
+    const decision = steps.findIndex((step) => step.id === id);
+    violations.push(...recoveryViolations(job, parsed, id, decision));
+    const producer = steps.findIndex((step) =>
+      scalarText(step.run).startsWith(
+        "node .github/tools/src/release/github.ts > ",
+      ),
+    );
+    const list = steps[producer];
+    const file = scalarText(lookup(steps[decision], "with", "published"));
+    if (
+      producer < 0 ||
+      producer >= decision ||
+      !steps
+        .slice(0, producer)
+        .some(
+          (step) =>
+            scalarText(step.uses).startsWith("actions/setup-node@") &&
+            lookup(step, "with", "node-version") === "26.13.1" &&
+            step.if === undefined &&
+            step["continue-on-error"] === undefined,
+        ) ||
+      lookup(list, "env", "GH_TOKEN") !== "${{ github.token }}" ||
+      !/^\$\{\{ runner\.temp \}\}\/[\w.-]+$/u.test(file) ||
+      scalarText(list?.run).trim() !==
+        'node .github/tools/src/release/github.ts > "' +
+          file.replace("${{ runner.temp }}", "$RUNNER_TEMP") +
+          '"' ||
+      steps[decision]?.uses !== "./.github/actions/release" ||
+      lookup(steps[decision], "with", "command") !== "resume-check" ||
+      lookup(steps[decision], "with", "sha") !== "${{ github.sha }}" ||
+      [list, steps[decision]].some(
+        (step) =>
+          step?.if !== undefined || step?.["continue-on-error"] !== undefined,
+      )
+    )
+      violations.push(
+        `${job} must supply complete authenticated pagination to ${id}`,
+      );
+  }
+
+  const summary = plan.steps.find((s: Mapping) =>
+    scalarText(s.run).includes("$GITHUB_STEP_SUMMARY"),
+  );
+  const compare = approved.steps.find(
+    (s: Mapping) => lookup(s, "env", "CONFIRMED") !== undefined,
+  );
+  for (const [output, key, env, confirmed] of [
+    ["mode", "mode", "MODE", "CONFIRMED"],
+    ["evidence", "evidence", "EVIDENCE", "CONFIRMED_EVIDENCE"],
+    ["resume_tag", "tag", "RESUME_TAG", "CONFIRMED_TAG"],
+    ["resume_sha", "resume_sha", "RESUME_SHA", "CONFIRMED_SHA"],
+    ["resume_parent", "resume_parent", "RESUME_PARENT", "CONFIRMED_PARENT"],
+  ] as const) {
+    const step =
+      output === "mode" || output === "evidence" ? "decision" : "resume";
+    const value = "${{ steps." + step + ".outputs." + output + " }}";
+    if (
+      plan.outputs?.[key] !== value ||
+      lookup(summary, "env", env) !== value ||
+      !scalarText(summary?.run).includes("$" + env) ||
+      lookup(approved, "env", env) !== "${{ needs.level.outputs." + key + " }}"
+    )
+      violations.push(`level must present and pass ${output} for approval`);
+    if (
+      lookup(compare, "env", confirmed) !==
+        "${{ steps." +
+          (step === "decision" ? "decision" : "confirm") +
+          ".outputs." +
+          output +
+          " }}" ||
+      !scalarText(compare?.run).includes("$" + confirmed) ||
+      !scalarText(compare?.run).includes("$" + env) ||
+      compare?.if !== undefined ||
+      compare?.["continue-on-error"] !== undefined ||
+      approved.steps.indexOf(compare) >=
+        approved.steps.findIndex((s: Mapping) => s.id === "app-token")
+    )
+      violations.push(
+        `release must compare confirmed ${output} before minting the token`,
+      );
+  }
+  for (const [job, upstream, section, consumer, source, sha, parent] of [
+    [
+      "prepare",
+      "release",
+      prepare,
+      prepared,
+      approved,
+      "result.outputs.target_sha",
+      "result.outputs.target_parent",
+    ],
+    [
+      "stage",
+      "prepare",
+      stage,
+      staged,
+      prepared,
+      "target.outputs.sha",
+      "target.outputs.parent",
+    ],
+  ] as const) {
+    for (const [key, step] of [
+      ["target_sha", sha],
+      ["target_parent", parent],
+    ] as const) {
+      if (
+        lookup(source, "outputs", key) !== "${{ steps." + step + " }}" ||
+        lookup(consumer, "env", key.toUpperCase()) !==
+          "${{ needs." + upstream + ".outputs." + key + " }}"
+      )
+        violations.push(`${job} must consume ${upstream}'s verified ${key}`);
+    }
+    if (
+      !section.includes("--first-parent") ||
+      !section.includes('git checkout --detach "$TARGET_PARENT"') ||
+      section.includes('git checkout --detach "$GITHUB_SHA^1"')
+    )
+      violations.push(
+        `${job} must bind the selected first-parent ancestor and reviewed parent`,
+      );
+  }
+  return violations;
+}
+
 // Checks the security and wiring invariants of release.md's source and returns every violation, instead of stopping at
 // the first. The real file must return none; a mutated copy must return at least one, so a relaxed rewrite of this
 // table cannot pass silently. Prose and generated step names stay out of the tables below: they break on a harmless
@@ -499,7 +962,8 @@ export function releaseWorkflowContractViolations(source: string): string[] {
     "\n            - name: Prepare independent bundle directory\n",
   );
 
-  const violations: string[] = [];
+  const violations = resumeBindingViolations(level, releaseJob, prepare, stage);
+  violations.push(...comparisonViolations(prepare, stage));
   const tables: [string, string, string[]][] = [
     [
       "level",
@@ -509,8 +973,6 @@ export function releaseWorkflowContractViolations(source: string): string[] {
         "command: resume-check",
         "npm ci --ignore-scripts",
         "semantic-release.js --dry-run --no-ci -e ./.github/release/.releaserc.json",
-        // A draft that a failed stage left behind is not a published release.
-        "--limit 1000 --exclude-drafts",
         // The level is on the run page before the release approval.
         '>> "$GITHUB_STEP_SUMMARY"',
       ],
@@ -520,14 +982,13 @@ export function releaseWorkflowContractViolations(source: string): string[] {
       releaseJob,
       [
         "environment: release-commit",
-        "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})",
+        "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }}${{ needs.level.outputs.evidence && format(' superseding {0}', needs.level.outputs.tag) || '' }})",
         "github.ref == 'refs/heads/main'",
         "npm ci --ignore-scripts",
         "actions/create-github-app-token@",
         "AGX_MAJOR_APPROVED",
         "persist-credentials: false",
         "semantic-release.js --no-ci -e ./.github/release/.releaserc.json",
-        "--limit 1000 --exclude-drafts",
       ],
     ],
     [
@@ -727,11 +1188,11 @@ export function releaseWorkflowContractViolations(source: string): string[] {
   }
 
   // The check runs its verifier from the workspace, so the workspace must be a reviewed commit when the check runs:
-  // the pushed head, or its first parent when a resumed run's head is the release commit. A release job that edits
+  // the dispatched head for analysis, or the selected release commit's parent for resume. A release job that edits
   // .github/tools/src/release or the local action would otherwise pass its own check. The target gets its own checkout after the check.
   const verifierRef = "ref: ${{ github.sha }}\n";
   const targetRef = "ref: ${{ steps.shape.outputs.sha }}\n";
-  const firstParent = 'git checkout --detach "$GITHUB_SHA^1"';
+  const firstParent = 'git checkout --detach "$TARGET_PARENT"';
   for (const [label, ref] of [
     ["verifier", verifierRef],
     ["target", targetRef],
@@ -1065,9 +1526,12 @@ export function orgBillingViolations(compiled: string): string[] {
 
 // Checks the compiled release.lock.yml.
 export function compiledReleaseLockViolations(compiled: string): string[] {
-  const violations: string[] = [];
+  const violations = preTagViolations(
+    parse(jobKeySection(compiled, "release")).steps,
+  );
   const prepare = jobKeySection(compiled, "prepare");
   const stage = jobKeySection(compiled, "stage");
+  violations.push(...comparisonViolations(prepare, stage));
   const upload = compiledStepToEnd(prepare, "Upload release candidate");
   const download = compiledStepSection(
     stage,

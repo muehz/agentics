@@ -9,10 +9,20 @@ import {
   setVersion,
   verifyReleaseCommit,
 } from "./version.ts";
-import { commitFiles, initRepo, scratchDir, sh } from "./testing/support.ts";
+import {
+  commitFiles,
+  initRepo,
+  promotionRepo,
+  runtimeSums,
+  scratchDir,
+  sh,
+} from "./testing/support.ts";
 
 const PATHS = MANIFESTS.map((manifest) => manifest.path);
 const RELEASE_SUBJECT = "chore(release): v1.3.0 [skip ci]";
+const BUILD = "hooks/BUILD-SHA256SUMS";
+const SHIPPED = "hooks/SHA256SUMS";
+const MISMATCH = /hooks\/SHA256SUMS.*parent.*hooks\/BUILD-SHA256SUMS/u;
 
 function put(root: string, path: string, contents: string): void {
   const full = join(root, path);
@@ -28,13 +38,20 @@ function writeManifestsForSet(root: string, version: string): void {
   }
 }
 
-// A repository whose one commit carries the five manifests at 1.2.3 and a
-// notes.txt outside them, and that commit's SHA.
+// The unchanged-runtime case has equal records and a path outside the release.
 function releaseRepo(): { root: string; parent: string } {
   const root = scratchDir("agentics-verify-");
   initRepo(root);
   writeManifestsForSet(root, "1.2.3");
-  const parent = commitFiles(root, { "notes.txt": "notes\n" }, "base");
+  const parent = commitFiles(
+    root,
+    {
+      "notes.txt": "notes\n",
+      [BUILD]: runtimeSums("a"),
+      [SHIPPED]: runtimeSums("a"),
+    },
+    "base",
+  );
   return { root, parent };
 }
 
@@ -80,6 +97,190 @@ function replaceInFile(
   assert.ok(text.includes(old), `${path} does not contain ${old}`);
   writeFileSync(join(root, path), text.replace(old, replacement));
 }
+
+// Author the proposed tree separately from the release writer so invalid
+// transitions reach the verifier, even when preparation would reject them.
+function pendingPromotion() {
+  const root = promotionRepo();
+  const parent = sh(root, "git", "rev-parse", "HEAD").trim();
+  setVersion(root, "1.3.0");
+  return { root, parent };
+}
+
+test("verifyReleaseCommit rejects a five-manifest release that omits a required promotion", async () => {
+  const { root, parent } = pendingPromotion();
+  const commit = commitAll(root);
+  put(root, SHIPPED, runtimeSums("b"));
+  await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+    message: MISMATCH,
+  });
+});
+
+test("verifyReleaseCommit accepts the reviewed build as the sixth change independently of HEAD", async () => {
+  const { root, parent } = pendingPromotion();
+  const commit = commitFiles(
+    root,
+    { [SHIPPED]: runtimeSums("b") },
+    RELEASE_SUBJECT,
+  );
+  commitFiles(root, { [BUILD]: runtimeSums("c") }, "later build");
+  assert.equal(
+    formatVersion(await verifyReleaseCommit(root, parent, commit)),
+    "1.3.0",
+  );
+});
+
+test("verifyReleaseCommit rejects a different canonical shipped roster", async () => {
+  const { root, parent } = pendingPromotion();
+  // Keep the first five digests intact.
+  const rows = runtimeSums("b").trimEnd().split("\n");
+  const wrong =
+    rows.with(-1, rows.at(-1)!.replace(/^b/u, "c")).join("\n") + "\n";
+  assert.notEqual(wrong, runtimeSums("b"));
+  const commit = commitFiles(root, { [SHIPPED]: wrong }, RELEASE_SUBJECT);
+  // A matching later build must not authorize this release.
+  commitFiles(root, { [BUILD]: wrong }, "later build");
+  await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+    message: MISMATCH,
+  });
+});
+
+test("verifyReleaseCommit rejects a malformed parent shipped record even when promotion replaces it", async () => {
+  const root = promotionRepo(runtimeSums("a").trimEnd());
+  const parent = sh(root, "git", "rev-parse", "HEAD").trim();
+  setVersion(root, "1.3.0");
+  const commit = commitFiles(
+    root,
+    { [SHIPPED]: runtimeSums("b") },
+    RELEASE_SUBJECT,
+  );
+  await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+    message: `${SHIPPED}: expected the canonical runtime checksum roster`,
+  });
+});
+
+test("verifyReleaseCommit rejects equal but noncanonical records outside the diff", async () => {
+  const [first, ...rest] = runtimeSums("b").split("\n");
+  const malformed = first + "\r\n" + rest.join("\n");
+  const root = promotionRepo(malformed);
+  const parent = commitFiles(root, { [BUILD]: malformed }, "malformed build");
+  setVersion(root, "1.3.0");
+  await assert.rejects(verifyReleaseCommit(root, parent, commitAll(root)), {
+    message: /expected the canonical runtime checksum roster/u,
+  });
+});
+
+for (const path of [BUILD, SHIPPED]) {
+  test(`verifyReleaseCommit requires ${path} even outside the diff`, async () => {
+    const root = promotionRepo(runtimeSums("b"));
+    sh(root, "git", "rm", "--", path);
+    const parent = commitIndex(root);
+    setVersion(root, "1.3.0");
+    await assert.rejects(verifyReleaseCommit(root, parent, commitAll(root)), {
+      message: new RegExp(`${path}: missing from`, "u"),
+    });
+  });
+
+  for (const mode of ["100755", "120000"]) {
+    test(`verifyReleaseCommit rejects unchanged mode ${mode} on ${path}`, async () => {
+      const root = promotionRepo(runtimeSums("b"));
+      const blob = sh(root, "git", "rev-parse", `HEAD:${path}`).trim();
+      sh(root, "git", "update-index", "--cacheinfo", `${mode},${blob},${path}`);
+      const parent = commitIndex(root);
+      setVersion(root, "1.3.0");
+      sh(root, "git", "add", "--", ...PATHS);
+      const commit = commitIndex(root);
+      await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+        message: new RegExp(`${path}: expected regular mode 100644`, "u"),
+      });
+    });
+  }
+}
+
+for (const [mode, message] of [
+  [
+    "100755",
+    'release commit changes "hooks/SHA256SUMS" from mode 100644 to 100755, want 100644 on both sides',
+  ],
+  ["120000", 'release commit has a symlink at "hooks/SHA256SUMS"'],
+] as const) {
+  test(`verifyReleaseCommit rejects a correct promotion with target mode ${mode}`, async () => {
+    const { root, parent } = pendingPromotion();
+    const blob = sh(root, "git", "rev-parse", `${parent}:${BUILD}`).trim();
+    sh(root, "git", "add", "--", ...PATHS);
+    sh(
+      root,
+      "git",
+      "update-index",
+      "--cacheinfo",
+      `${mode},${blob},${SHIPPED}`,
+    );
+    await assert.rejects(verifyReleaseCommit(root, parent, commitIndex(root)), {
+      message,
+    });
+  });
+}
+
+test("verifyReleaseCommit rejects a promotion that repairs the parent's executable shipped record", async () => {
+  const root = promotionRepo();
+  sh(root, "git", "update-index", "--chmod=+x", SHIPPED);
+  const parent = commitIndex(root);
+  setVersion(root, "1.3.0");
+  put(root, SHIPPED, runtimeSums("b"));
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "update-index", "--chmod=-x", SHIPPED);
+  await assert.rejects(verifyReleaseCommit(root, parent, commitIndex(root)), {
+    message:
+      'release commit changes "hooks/SHA256SUMS" from mode 100755 to 100644, want 100644 on both sides',
+  });
+});
+
+test("verifyReleaseCommit rejects deletion of the shipped record", async () => {
+  const { root, parent } = pendingPromotion();
+  rmSync(join(root, SHIPPED));
+  await assert.rejects(verifyReleaseCommit(root, parent, commitAll(root)), {
+    message: 'release commit deletes "hooks/SHA256SUMS"',
+  });
+});
+
+test("verifyReleaseCommit rejects an edit to the build record alongside a correct promotion", async () => {
+  const { root, parent } = pendingPromotion();
+  const commit = commitFiles(
+    root,
+    {
+      [SHIPPED]: runtimeSums("b"),
+      [BUILD]: runtimeSums("c"),
+    },
+    RELEASE_SUBJECT,
+  );
+  await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+    message: /release commit changes "hooks\/BUILD-SHA256SUMS"/u,
+  });
+});
+
+test("verifyReleaseCommit rejects a seventh path after a correct promotion", async () => {
+  const { root, parent } = pendingPromotion();
+  const commit = commitFiles(
+    root,
+    {
+      [SHIPPED]: runtimeSums("b"),
+      "notes.txt": "unreviewed\n",
+    },
+    RELEASE_SUBJECT,
+  );
+  await assert.rejects(verifyReleaseCommit(root, parent, commit), {
+    message: 'release commit adds "notes.txt"',
+  });
+});
+
+test("verifyReleaseCommit requires byte-exact version rewrites alongside a promotion", async () => {
+  const { root, parent } = pendingPromotion();
+  put(root, SHIPPED, runtimeSums("b"));
+  replaceInFile(root, ".claude-plugin/plugin.json", '"name": ', '"name":  ');
+  await assert.rejects(verifyReleaseCommit(root, parent, commitAll(root)), {
+    message: ".claude-plugin/plugin.json changes more than the version field",
+  });
+});
 
 test("verifyReleaseCommit accepts a commit that changes only the version fields", async () => {
   const { root, parent } = releaseRepo();

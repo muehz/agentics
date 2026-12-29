@@ -238,7 +238,7 @@ test("weekly Go lines resolve against the tested commit and retain verified rece
   assert.equal(record.runNumber, 115);
   assert.equal(record.run, "417");
   assert.equal(record.attempt, "2");
-  assert.deepEqual(record.tools, { gremlins: "v0.6.0", stryker: "10.1.1" });
+  assert.deepEqual(record.tools, { gremlins: "v0.6.0", stryker: "10.2.0" });
   assert.equal(record.counts.nonviable, 1);
   assert.deepEqual(record.survivors, [
     {
@@ -281,7 +281,7 @@ const pinnedDefaultRecord = {
   sha: "dddddddddddddddddddddddddddddddddddddddd",
   tools: {
     gremlins: "v0.6.0",
-    stryker: "10.1.1",
+    stryker: "10.2.0",
   },
   targets: [
     {
@@ -361,8 +361,8 @@ const pinnedDefaultRecord = {
       "/",
       "<package>",
     ],
-    typescript: "7.0.2",
-    tapRunner: "10.1.1",
+    typescript: "7.1.2",
+    tapRunner: "10.2.0",
     stryker: {
       checkers: [],
       checkerNodeArgs: [],
@@ -375,6 +375,7 @@ const pinnedDefaultRecord = {
       mutator: {
         plugins: null,
         excludedMutations: [],
+        legacyDecorators: true,
       },
       testFiles: [],
       testRunnerNodeArgs: [],
@@ -501,7 +502,7 @@ const pinnedDefaultRecord = {
       target: ".github/tools/src/conformance",
       success: true,
       sha256:
-        "cb72ecfac85f208de50c52e912d94d8cd035487cecb8eb1cb1ad3bfb046db65a",
+        "ba919eed42f75d0745f54d626857c22877ed5325e21c105d5efe3049685a7f8b",
     },
     {
       run: "417",
@@ -510,7 +511,7 @@ const pinnedDefaultRecord = {
       target: ".github/tools/src/release/commands",
       success: true,
       sha256:
-        "3ba0e7428f134399d166c07d45d1add4b5aa45b85a975430bdbd26b84244a329",
+        "3d1fa2160b1abb9b3da40caf1a8c8b4d76ea9eb20f0e3c48176b4e9c75252432",
     },
     {
       run: "417",
@@ -519,7 +520,7 @@ const pinnedDefaultRecord = {
       target: "release-rest",
       success: true,
       sha256:
-        "bddb192084f8b19d53c142d526a1320f34caa9ff0cd51ab3cc593be196d3e854",
+        "fbd0fe2bb28083a6253240e5b5a143cdef44db7f7686f945a3258df7a3fa68d8",
     },
     {
       run: "417",
@@ -528,7 +529,7 @@ const pinnedDefaultRecord = {
       target: "tools-rest",
       success: true,
       sha256:
-        "cb4e687bb5ebef6a2376bd734b8f50d788b3fd9735ecb2d4c511df718c192281",
+        "c07e99b4bbae67a1a889cd45a29df2c77b9f5c59df856eccb8b3bffb2669d91c",
     },
   ],
   survivors: [
@@ -803,7 +804,20 @@ test("weekly records reject changed or missing Stryker measurement settings with
     { coverageAnalysis: "all" },
     { ignoreStatic: true },
     { ignoreStatic: undefined },
-    { mutator: { plugins: null, excludedMutations: ["UpdateOperator"] } },
+    {
+      mutator: {
+        plugins: null,
+        excludedMutations: ["UpdateOperator"],
+        legacyDecorators: true,
+      },
+    },
+    {
+      mutator: {
+        plugins: null,
+        excludedMutations: [],
+        legacyDecorators: false,
+      },
+    },
     { ignorePatterns: ["*.ts"] },
     { testRunner: "jest" },
     { dryRunOnly: true },
@@ -838,8 +852,8 @@ test("weekly records reject changed or missing Stryker measurement settings with
   });
   const fresh = createWeeklyRecord(dir, env, goList, git);
   assert.deepEqual(fresh.issues, []);
-  assert.equal(fresh.settings.typescript, "7.0.2");
-  assert.equal(fresh.settings.tapRunner, "10.1.1");
+  assert.equal(fresh.settings.typescript, "7.1.2");
+  assert.equal(fresh.settings.tapRunner, "10.2.0");
 });
 
 test("weekly TAP evidence requires permitted tests and the configured runner while allowing related tests to change", (t) => {
@@ -931,7 +945,7 @@ test("an engine record carries only the Stryker toolchain and binds no Go source
   const record = createWeeklyRecord(dir, env, undefined, noGit, evals);
   assert.deepEqual(record.issues, []);
   assert.equal(record.complete, true);
-  assert.deepEqual(record.tools, { stryker: "10.1.1" });
+  assert.deepEqual(record.tools, { stryker: "10.2.0" });
   assert.equal("gremlins" in record.settings, false);
   assert.deepEqual(record.targets, evalsRoster.targets);
   assert.equal(record.counts.survived, 4);
@@ -947,7 +961,7 @@ test("an engine record carries only the Stryker toolchain and binds no Go source
   );
   const { tools: _tools, ...rest } = record;
   for (const tools of [
-    { gremlins: "v0.6.0", stryker: "10.1.1" },
+    { gremlins: "v0.6.0", stryker: "10.2.0" },
     { stryker: "unknown" },
   ])
     assert.throws(

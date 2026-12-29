@@ -137,22 +137,25 @@ func TestDispatchFlagsMatchUncachedChecks(t *testing.T) {
 	}
 }
 
-// fastest returns the time of one run of f, taken from the shortest of five
-// batches, so one descheduled run does not decide a scaling check. A batch lasts
-// at least 2ms because the Windows clock can stand still for half a millisecond.
+// batchTime measures one call over a batch of at least 2ms because the
+// Windows clock can stand still for half a millisecond.
+func batchTime(f func()) time.Duration {
+	for runs := 1; ; runs *= 2 {
+		start := time.Now()
+		for range runs {
+			f()
+		}
+		if took := time.Since(start); took >= 2*time.Millisecond {
+			return took / time.Duration(runs)
+		}
+	}
+}
+
+// fastest takes the shortest of five batches so one descheduled run does not decide a scaling check.
 func fastest(f func()) time.Duration {
 	best := time.Duration(math.MaxInt64)
 	for range 5 {
-		for runs := 1; ; runs *= 2 {
-			start := time.Now()
-			for range runs {
-				f()
-			}
-			if took := time.Since(start); took >= 2*time.Millisecond {
-				best = min(best, took/time.Duration(runs))
-				break
-			}
-		}
+		best = min(best, batchTime(f))
 	}
 	return best
 }

@@ -9,19 +9,35 @@ The scripts below run the same sequence with its checks. When you cannot run com
 proposed, not run. Leave out a row that does not apply, any row the conversation reports as already written and, under
 `local` storage, each `git` line. Mark a time value you cannot read as an open gap.
 
+For the challenge, bind `$status` to `ok`, `declined` or `pending`. Load the one-line account of what was settled or
+left open into `$decision` and the work folder into `$folder` before calling, including in the scripts below.
+
     git add -- <work-folder>/plan.md <each adopted source>
     git diff --cached --name-only
     agx flow log decompose create plan.md ok "<what the plan delivers>" plan.md "decompose challenge the plan" --folder <work-folder>
     agx flow log decompose review plan <ok|failed> "<proposal>: <tally>" "kind=plan dispatched=<start> returned=<end> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "decompose challenge the plan" --folder <work-folder>
-    agx flow log decompose challenge plan.md <ok|declined|pending> "<what it settled or left open>" plan.md "<next>" --folder <work-folder>
-    agx flow log decompose waive <head> ok "<user's reason, or none given>" none "decompose ask for approval" --folder <work-folder>
+    agx flow log decompose challenge plan.md "$status" "$decision" plan.md "$next" --folder "$folder"
+    agx flow log decompose waive <head> ok "$reason" none "decompose ask for approval" --folder "$folder"
     git add -- <work-folder>/state.tsv
     agx flow status --folder <work-folder>
 
 `create` is for the plan's first write only. Write one `review plan` row per reviewer return, a self-read included, with
-its actual run `<k>` within revision `<n>`. The challenge row's `<next>` is
+its actual run `<k>` within revision `<n>`. The challenge row's `$next` is
 `decompose answer the open challenge questions` for `pending`, else `decompose ask for approval`. A slicing-only plan
 gets the `create` row with the next `decompose write the tasks`, and no `review` or `challenge` row.
+
+For an `ok` challenge, bind the one-line outcome to `$decision` and the work folder to `$folder`. Use one of the
+following forms for the challenge row.
+
+```bash
+agx flow log decompose challenge plan.md ok "$decision" plan.md 'decompose ask for approval' --folder "$folder" || exit $?
+```
+
+```powershell
+$cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', 'ok', $decision, 'plan.md', 'decompose ask for approval', '--folder', $folder)
+agx @cells
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
 
 The `waive` heads are `checklist`, `proportionality`, `coverage` (its reason starts with the item IDs) and
 `"no-code <task ids>"`. When `AGENTS.md` or `CLAUDE.md` names another work root, every `agx flow` call starts with
@@ -196,7 +212,7 @@ done
 # CHALLENGE_RESULT is the Step 4b result for this plan: ok, declined, or pending. CHALLENGE_NEXT is
 # "decompose answer the open challenge questions" for pending, else "decompose ask for approval".
 if [ "$CHALLENGE_RAN" = "1" ]; then
-  FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md "$CHALLENGE_RESULT" "<one line: what the challenge settled>" plan.md "$CHALLENGE_NEXT" --folder "<work-folder>" \
+  FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md "$CHALLENGE_RESULT" "$decision" plan.md "$CHALLENGE_NEXT" --folder "$folder" \
     || { rc=$?; if [ "$rc" -eq 127 ]; then echo 'challenge row not written; agx not found: rerun with the launcher-path fallback in flow-state.md#commands' >&2; else echo 'challenge row not written; stop and report' >&2; fi; exit 1; }
   ROW_WRITTEN=1
 fi
@@ -264,7 +280,8 @@ foreach ($r in $PlanReviews) {
 # 'decompose answer the open challenge questions' for pending, else 'decompose ask for approval'.
 if ($ChallengeRan) {
     try {
-        agx flow log decompose challenge plan.md $ChallengeResult '<one line: what the challenge settled>' plan.md $ChallengeNext --folder '<work-folder>'
+        $cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', $ChallengeResult, $decision, 'plan.md', $ChallengeNext, '--folder', $folder)
+        agx @cells
     } catch { Write-Error 'challenge row not written; agx not found: rerun with the launcher-path fallback in flow-state.md#commands'; exit 1 }
     if ($LASTEXITCODE -ne 0) { Write-Error 'challenge row not written; stop and report'; exit 1 }
     $RowWritten = $true

@@ -638,14 +638,47 @@ test("relocated maintainer scripts retain full selection and summary expectation
     "format",
     "shellcheck",
     "gh-aw-lock-drift",
+    "published-hooks-select",
+    "published-hooks-linux",
+    "published-hooks-windows",
     "manual",
   ];
+  const hostOutputs = (platform: "linux" | "windows") => ({
+    mode: "ordinary",
+    platform,
+    event: "pull_request",
+    ref: "refs/pull/1/merge",
+    run: "1",
+    attempt: "1",
+    dispatch_sha: fixture.merge,
+    expected_tag: "",
+    tag: "v1.0.0",
+    release_sha: "",
+    created_at: "",
+    published_at: "2026-05-10T10:00:00Z",
+    fields: platform === "linux" ? "8" : "4",
+    digests: "6",
+    rehearsed: "false",
+    repair_tag: "",
+    baseline_tag: "",
+    baseline_sha: "",
+    result: "published",
+  });
   const needs = Object.fromEntries(
     jobs.map((id) => [
       id,
       {
         result: id === "manual" ? "skipped" : "success",
         ...(id === "scope" ? { outputs } : {}),
+        ...(id === "published-hooks-select"
+          ? { outputs: { mode: "ordinary", tooling: "base" } }
+          : {}),
+        ...(id === "published-hooks-linux"
+          ? { outputs: hostOutputs("linux") }
+          : {}),
+        ...(id === "published-hooks-windows"
+          ? { outputs: hostOutputs("windows") }
+          : {}),
       },
     ]),
   );
@@ -665,6 +698,10 @@ test("relocated maintainer scripts retain full selection and summary expectation
       env: {
         AGX_CI_NEEDS_JSON: JSON.stringify(needs),
         GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_REF: "refs/pull/1/merge",
+        GITHUB_SHA: fixture.merge,
+        GITHUB_RUN_ID: "1",
+        GITHUB_RUN_ATTEMPT: "1",
         GITHUB_STEP_SUMMARY: summaryFile,
       },
     },

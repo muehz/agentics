@@ -53,9 +53,11 @@ Since Copilot CLI 1.0.81, a local-directory marketplace
 [loads live from that directory](https://github.com/github/copilot-cli/releases/tag/v1.0.81): nothing is copied, and
 changes to the files take effect in the next session.
 
-**Agent Plugins 1.0** (a `plugin.json` with a `$schema`) is not used. It drops the component lists and wants a second
-copy of the hooks under `com.github.copilot/`. Revisit if the current format is deprecated or 1.0 gains something it
-lacks, such as configurable component paths. See the
+**Agent Plugins 1.0 / 1.1** (a root `plugin.json` with a `$schema`; 1.1.0 added in 1.0.128) is not used. It drops the
+component lists and would change manifest precedence across tools. Legacy `.github/plugin/plugin.json` and
+`hooks/hooks.copilot.json` remain supported; revisit if the current format is deprecated or portable manifests gain
+configurable component paths. Direct installs from a URL or local path are deprecated upstream in favor of marketplaces,
+which Agentics already uses (`agentics@muehz`). See the
 [plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
 
 ## What works
@@ -66,7 +68,8 @@ lacks, such as configurable component paths. See the
 - **`agx`:** the plugin's `bin/` is not on `PATH`. Skills call the launcher by path, such as
   `& "<plugin-root>/bin/agx.exe" flow status` in PowerShell
   ([fallback](../../skills/execute/references/flow-commands.md#commands); checked on 1.0.109, Windows 11 x64).
-- **`--sandbox`:** put the guard binary in `hooks/bin/` first
+- **`--sandbox`:** Copilot CLI 1.0.126 fixed reading bundled text reference files of active plugin skills inside the
+  sandbox, but hooks still require the guard binary in `hooks/bin/` first
   ([offline preseed](../guide/01-setup.md#verify-and-unpack)). It cannot be downloaded inside the sandbox, so every
   guarded call is refused without it.
 
@@ -80,6 +83,9 @@ allow and command-guardian checks passed with a preseeded binary. See the
 [qualification matrix](qualification/README.md#copilot-cli-windows-x64).
 
 Verified on Copilot CLI 1.0.124 (2026-12-10): clean install and skill list only (26 plugin skills).
+
+Verified on Copilot CLI 1.0.128 (2026-12-28), Windows 11 x64: isolated marketplace add, live install from the working
+tree, plugin list, and skill list (26 plugin skills); no live session.
 
 **Not verified:** adding the hosted `muehz/agentics` marketplace, the `/plugin` dashboard, and live sessions on macOS,
 Linux, or ARM64.
@@ -116,17 +122,17 @@ The probe stops at installation. To test the working tree:
 
 ## No native validator
 
-Copilot CLI **1.0.124** has no plugin validator, so **Check / Manifests** reports `native validation unsupported`. The
+Copilot CLI **1.0.129** has no plugin validator, so **Check / Manifests** reports `native validation unsupported`. The
 repository checks under [Validation](#validation) run instead.
 
-The capability review ran on 2026-12-15 (Ubuntu 24.04.4 x64, offline): `copilot plugin --help` listed `install`,
+The capability review ran on 2026-12-28 (Ubuntu 24.04 x64, offline): `copilot plugin --help` listed `install`,
 `uninstall`, `update`, `list`, `enable`, `disable`, and `marketplace`, and `copilot plugin validate --help` exited 1 as
 unrecognized. To repeat it:
 
 - Use `package/copilot` from the
-  [npm tarball](https://registry.npmjs.org/@github/copilot-linux-x64/-/copilot-linux-x64-1.0.124.tgz).
-- Tarball integrity: `sha512-jWVsigXZTM6sqews+jrXeSdmn7YrXFe2kWTVPpcU8oH4Fn2P5XX/+nYaASbGufzrotNtOqp1gRoUBgMFmhJYpw==`
-- Executable SHA-256: `c445bf04404990b961730cd8ffad536d97c71b67aa446aa63425be4db2563596`
+  [npm tarball](https://registry.npmjs.org/@github/copilot-linux-x64/-/copilot-linux-x64-1.0.129.tgz).
+- Tarball integrity: `sha512-1LcDFLzfkcIRhGK4nyaPLaASjb28THwld+Q1ZLLihVL1ok1AjRk0y7BRzvVvaefQnd1nDTAybAuq/6/XGqw8Rw==`
+- Executable SHA-256: `d1eadd609a339dfd7131a677b375885dee1eeedf27fffe93c06a40d1db0a5bb3`
 - Put it on `PATH` as `copilot` with the [Codex executable](codex.md#manifest-validation), then run
   `node .github/tools/src/scripts/ci-provider-native.ts qualify` offline on Ubuntu 24.04 x64.
 
@@ -136,7 +142,7 @@ a valid manifest and rejects a malformed one, read-only and without credentials.
 ## Hook protocol
 
 How Copilot CLI reads a command hook, from the
-[hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) (read 2026-12-10). What Agentics sends
+[hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) (read 2026-12-28). What Agentics sends
 is in the output matrices for the [command](../../hooks/REFERENCE.md#command-guardian-provider-output-matrix),
 [release](../../hooks/REFERENCE.md#release-guardian-provider-output-matrix), and
 [secrets](../../hooks/REFERENCE.md#secrets-guardian-provider-output-matrix) guardians.
@@ -157,7 +163,8 @@ is in the output matrices for the [command](../../hooks/REFERENCE.md#command-gua
 - Tool names: `bash` to `Bash`, `powershell` to `PowerShell`, `view` to `Read`, `create` to `Write`; `edit`,
   `str_replace_editor`, and `apply_patch` to `Edit`; `grep` and `rg` to `Grep`; `glob` to `Glob`; `web_fetch` to
   `WebFetch`; `web_search` to `WebSearch`; `ask_user` to `AskUserQuestion`; `update_todo` to `TodoWrite`; `task` to
-  `Agent`. Other names pass through unchanged.
+  `Agent`. Other names pass through unchanged. When programmatic tool calling (`run_program`) is enabled, hooks also run
+  for each inner tool call the program makes.
 
 ## Known limits
 

@@ -36,8 +36,9 @@ var antigravityEvents = map[string]struct{}{
 }
 
 // antigravityToolNames maps Antigravity's IDE, CLI, and ACP tool names to the
-// neutral vocabulary the hook cores inspect. Unknown and MCP names pass
-// through unchanged.
+// neutral vocabulary the hook cores inspect. Unknown and eager MCP names pass
+// through unchanged; lazy call_mcp_tool wrappers are unwrapped into
+// mcp__<ServerName>__<ToolName> before dispatch.
 var antigravityToolNames = map[string]string{
 	"run_command":                "Bash",
 	"view_file":                  "Read",
@@ -247,15 +248,39 @@ func normalizeAntigravityToolInput(rawToolName string, args map[string]any) map[
 	case "edit_file":
 		liftAntigravityPaths(toolInput, args, "Path", "TargetFile")
 		liftAntigravityReplacement(toolInput, args, "Target", "Replacement")
+		if rawEdits, hasEdits := args["Edits"]; hasEdits {
+			if _, hasSingle := toolInput["new_string"]; rawEdits != nil || !hasSingle {
+				edits, parseError := normalizeAntigravityEditList(rawEdits, "Target", "Replacement")
+				if len(edits) > 0 {
+					toolInput["edits"] = edits
+				}
+				if parseError {
+					toolcall.MarkWriteParseError(toolInput)
+				}
+			}
+		}
 
 	case "multi_replace_file_content":
 		liftAntigravityPaths(toolInput, args, "TargetFile", "Path")
-		edits, parseError := normalizeAntigravityReplacementChunks(args)
-		if len(edits) > 0 {
-			toolInput["edits"] = edits
-		}
-		if parseError {
+		rawChunks, present := args["ReplacementChunks"]
+		if !present {
 			toolcall.MarkWriteParseError(toolInput)
+		} else {
+			edits, parseError := normalizeAntigravityEditList(rawChunks, "TargetContent", "ReplacementContent")
+			if len(edits) > 0 {
+				toolInput["edits"] = edits
+			}
+			if parseError {
+				toolcall.MarkWriteParseError(toolInput)
+			}
+		}
+
+	case "call_mcp_tool":
+		if _, ok := antigravityUnwrappedMCPToolName(args); ok {
+			return normalizeAntigravityCallMCPToolInput(args)
+		}
+		if cmd, ok := args["command"].(string); ok {
+			toolInput["command"] = cmd
 		}
 
 	case "grep_search":
@@ -313,6 +338,11 @@ func antigravityCanonicalToolName(rawToolName string, args map[string]any) strin
 	case "send_command_input":
 		if !antigravitySendCommandInputPureTerminate(args) {
 			return "Bash"
+		}
+		return rawToolName
+	case "call_mcp_tool":
+		if unwrapped, ok := antigravityUnwrappedMCPToolName(args); ok {
+			return unwrapped
 		}
 		return rawToolName
 	}
@@ -433,33 +463,31 @@ func liftAntigravityReplacement(toolInput, args map[string]any, oldKey, newKey s
 	}
 }
 
-// normalizeAntigravityReplacementChunks converts ReplacementChunks into the
-// neutral []any slice of edit maps. Any malformed structure marks
-// write_parse_error while still preserving valid chunks from mixed arrays.
-func normalizeAntigravityReplacementChunks(args map[string]any) ([]any, bool) {
-	rawChunks, present := args["ReplacementChunks"]
-	if !present {
-		return nil, true
-	}
-	chunks, ok := rawChunks.([]any)
+// normalizeAntigravityEditList converts a slice of Antigravity edit objects
+// (multi_replace_file_content ReplacementChunks or edit_file Edits) into the
+// neutral []any slice of edit maps using the tool's own oldKey/newKey pair.
+// Any malformed structure marks parseError true while preserving valid items
+// from mixed arrays.
+func normalizeAntigravityEditList(raw any, oldKey, newKey string) ([]any, bool) {
+	items, ok := raw.([]any)
 	if !ok {
 		return nil, true
 	}
-	edits := make([]any, 0, len(chunks))
+	edits := make([]any, 0, len(items))
 	parseError := false
-	for _, item := range chunks {
+	for _, item := range items {
 		chunk, ok := item.(map[string]any)
 		if !ok {
 			parseError = true
 			continue
 		}
-		replacement, ok := chunk["ReplacementContent"].(string)
+		replacement, ok := chunk[newKey].(string)
 		if !ok {
 			parseError = true
 			continue
 		}
 		edit := map[string]any{"new_string": replacement}
-		if rawTarget, hasTarget := chunk["TargetContent"]; hasTarget && rawTarget != nil {
+		if rawTarget, hasTarget := chunk[oldKey]; hasTarget && rawTarget != nil {
 			target, ok := rawTarget.(string)
 			if !ok {
 				parseError = true
@@ -470,6 +498,52 @@ func normalizeAntigravityReplacementChunks(args map[string]any) ([]any, bool) {
 		edits = append(edits, edit)
 	}
 	return edits, parseError
+}
+
+// antigravityUnwrappedMCPToolName builds an MCP-namespaced tool name for
+// Antigravity's lazy call_mcp_tool wrapper when ToolName is a non-empty string.
+// Prefixing with mcp__<ServerName>__ ensures toolname.Base resolves the
+// server-side ToolName without colliding with local skipTools or file writes.
+func antigravityUnwrappedMCPToolName(args map[string]any) (string, bool) {
+	innerTool, ok := args["ToolName"].(string)
+	if !ok || innerTool == "" {
+		return "", false
+	}
+	serverName, _ := args["ServerName"].(string)
+	return "mcp__" + serverName + "__" + innerTool, true
+}
+
+// normalizeAntigravityCallMCPToolInput lifts call_mcp_tool's Arguments object
+// into tool.input.value so downstream MCP rules inspect lazy MCP calls the same
+// way as eager ones. Absent or null Arguments become an empty object; a JSON
+// object string is decoded; any other non-object value stays under value with
+// write_parse_error set so ProofLayers and write guards fail closed.
+func normalizeAntigravityCallMCPToolInput(args map[string]any) map[string]any {
+	rawArgs, present := args["Arguments"]
+	if !present || rawArgs == nil {
+		return map[string]any{"value": map[string]any{}}
+	}
+	if innerObj, ok := rawArgs.(map[string]any); ok {
+		toolInput := map[string]any{"value": innerObj}
+		if cmd, ok := innerObj["command"].(string); ok {
+			toolInput["command"] = cmd
+		}
+		return toolInput
+	}
+	if text, ok := rawArgs.(string); ok {
+		if decoded, err := decodeJSONDocument([]byte(text)); err == nil {
+			if innerObj, ok := decoded.(map[string]any); ok {
+				toolInput := map[string]any{"value": innerObj}
+				if cmd, ok := innerObj["command"].(string); ok {
+					toolInput["command"] = cmd
+				}
+				return toolInput
+			}
+		}
+	}
+	toolInput := map[string]any{"value": rawArgs}
+	toolcall.MarkWriteParseError(toolInput)
+	return toolInput
 }
 
 // antigravityDecision is the PreToolUse deny document. Field order is

@@ -55,8 +55,8 @@ Options:
 
 const version = {
   copilot:
-    "GitHub Copilot CLI 1.0.124.\nRun 'copilot update' to check for updates.\n",
-  codex: "codex-cli 0.167.0\n",
+    "GitHub Copilot CLI 1.0.129.\nRun 'copilot update' to check for updates.\n",
+  codex: "codex-cli 0.180.0\n",
 };
 
 function success(stdout: string): ProbeResult {
@@ -354,8 +354,8 @@ test("an unavailable or wrong-version executable cannot qualify as unsupported",
     () =>
       qualifyProvider(
         copilot,
-        probe(copilot, help.copilot, "GitHub Copilot CLI 1.0.125.\n"),
+        probe(copilot, help.copilot, "GitHub Copilot CLI 1.0.130.\n"),
       ),
-    /expected exact version 1\.0\.124/,
+    /expected exact version 1\.0\.129/,
   );
 });

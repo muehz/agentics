@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { describe, test } from "node:test";
+import { fixtureGitEnv } from "../conformance/testing/git-checkout.ts";
 import { releaseCall } from "../scripts/ci-release-run.ts";
 import {
   withRunBody,
@@ -41,11 +44,20 @@ import {
   runArgv,
   runNonBundleScenario,
   runRealBuildScenario,
+  runResumeScenario,
   runTrustedVerifierScenario,
   trustedVerifierViolations,
 } from "./testing/action-run.ts";
-import { readRepoText } from "./testing/repo.ts";
-import { platformSkip, posix, sh, tempGitRepo } from "./testing/support.ts";
+import { HOOK_BINARIES } from "./assets.ts";
+import { createHookFixture, TAG } from "./testing/hooks-fixture.ts";
+import { repoRoot, readRepoText } from "./testing/repo.ts";
+import {
+  commitFiles,
+  platformSkip,
+  posix,
+  sh,
+  tempGitRepo,
+} from "./testing/support.ts";
 import {
   replaceEvery,
   replaceOnce,
@@ -281,7 +293,7 @@ test("the TypeScript output reader finds keys in a literal and in a variable", (
   );
 });
 
-test("the command sources write the four outputs the action declares", () => {
+test("the command sources write the six outputs the action declares", () => {
   const written = outputsWrittenByCommands();
   assert.deepEqual(
     [...written.keys()].sort(),
@@ -296,12 +308,32 @@ test("every action output records its writer", () => {
   );
 });
 
+for (const [name, wrong] of [
+  ["resume_sha", "resume_parent"],
+  ["resume_parent", "resume_sha"],
+] as const) {
+  test(`the action exposes ${name} from resume-check and detects a crossed wire`, () => {
+    const written = outputsWrittenByCommands();
+    const expected = "${{ steps.run.outputs." + name + " }}";
+    const crossed = "${{ steps.run.outputs." + wrong + " }}";
+    assert.equal(action.outputs[name], expected);
+    assert.deepEqual(written.get(name), ["resume-check.ts"]);
+    assert.equal(outputWriters[name], "command");
+    const broken = parseReleaseAction(replaceOnce(source, expected, crossed));
+    assert.deepEqual(actionOutputViolations(broken, written), [
+      `action output "${name}" reads "${crossed}", want "${expected}"`,
+    ]);
+  });
+}
+
 test("a change that breaks the output rules is reported", () => {
   const written = new Map([
     ["release_id", ["stage"]],
     ["published", ["stage"]],
     ["mode", ["resume-check"]],
     ["resume_tag", ["resume-check"]],
+    ["resume_sha", ["resume-check"]],
+    ["resume_parent", ["resume-check"]],
   ]);
   assert.deepEqual(actionOutputViolations(action, written), []);
   const without = (name: string): Record<string, OutputWriter> =>
@@ -605,6 +637,35 @@ const shell = { skip: bashReason };
 const run = checkedReleaseStep(source, "Run");
 const build = checkedReleaseStep(source, "Build the hook verifier");
 
+for (const moved of [false, true]) {
+  for (const published of [false, true]) {
+    const mode = published ? (moved ? "analyze" : "released") : "resume";
+    test(
+      `the action returns ${mode} through GITHUB_OUTPUT ${moved ? "after a feature" : "at the release tip"}`,
+      shell,
+      () => {
+        const result = runResumeScenario(run, moved, published);
+        assert.equal(result.status, 0, result.output);
+        const expected: Record<string, string> = {
+          mode,
+          resume_tag: published ? "" : "v1.3.0",
+          resume_sha: published ? "" : result.sha,
+          resume_parent: published ? "" : result.parent,
+        };
+        assert.deepEqual(result.outputs, expected);
+        for (const [key, value] of Object.entries(expected)) {
+          const expression = action.outputs[key] ?? "";
+          const match = /^\$\{\{ steps\.run\.outputs\.(\w+) \}\}$/u.exec(
+            expression,
+          );
+          assert.ok(match, `missing output expression for ${key}`);
+          assert.equal(result.outputs[match[1]!], value, key);
+        }
+      },
+    );
+  }
+}
+
 test(
   "the checked release step delivers the original argv bytes through the selected shell",
   { skip: workflowShellSkip(run) },
@@ -688,6 +749,147 @@ test(
       runArgv(run, "stage", "yes", fixed),
       expectedArgv("stage", "yes"),
     );
+  },
+);
+
+test("only the release Run step takes the optional mismatch path", () => {
+  const input = (run.workflow.inputs as Record<string, unknown>)[
+    "mismatch-path"
+  ];
+  assert.partialDeepStrictEqual(input, { required: false, default: "" });
+  assert.equal(run.step.env?.AGX_MISMATCH_PATH, "${{ inputs.mismatch-path }}");
+  for (const step of action.steps) {
+    if (step.id !== "run")
+      assert.equal(stepReadsInput(step.env, step.run, "mismatch-path"), false);
+  }
+});
+
+test(
+  "bundle runs the trusted hooktool through the composite and records only a real comparison",
+  shell,
+  () => {
+    const fixture = createHookFixture();
+    const { root, repo } = fixture;
+    const runner = join(root, "runner");
+    mkdirSync(runner);
+    const inputs: Record<string, string> = {
+      command: "bundle",
+      checkout: repoRoot,
+      repo,
+      tag: TAG,
+      "main-ref": "HEAD",
+    };
+    // A real build must keep both the runner and private paths out of the compiler.
+    writeFileSync(
+      join(fixture.binDir, "go"),
+      `#!/bin/sh
+if [ -n "$AGX_MISMATCH_PATH" ]; then echo "compiler received report path" >&2; exit 42; fi
+PATH="$COMPILER_PATH" exec go "$@"
+`,
+    );
+    function execute(step: typeof run) {
+      const env = {
+        ...fixtureGitEnv(),
+        PATH: fixture.binDir + delimiter + process.env.PATH,
+        COMPILER_PATH: process.env.PATH,
+        RUNNER_TEMP: runner,
+        AGX_HOOK_VERIFIER: fixture.verifier,
+        GH_TOKEN: "",
+      };
+      for (const [key, expression] of Object.entries(step.step.env ?? {})) {
+        const match = /^\$\{\{ inputs\.([\w-]+) \}\}$/u.exec(expression);
+        assert.ok(match, expression);
+        Object.assign(env, { [key]: inputs[match[1]!] ?? "" });
+      }
+      return runWorkflowStep(step, { cwd: root, env });
+    }
+    const built = execute(build);
+    assert.equal(built.status, 0, built.stderr);
+    const sums = HOOK_BINARIES.map(
+      (name, i) => String(i + 1).repeat(64) + "  bin/" + name + "\n",
+    ).join("");
+    inputs.sha = commitFiles(
+      repo,
+      {
+        "hooks/go/go.mod": readRepoText("hooks/go/go.mod"),
+        "hooks/SHA256SUMS": sums,
+        // Only its origin disqualifies this report if compilation fails.
+        "hooks/go/mismatch.json": JSON.stringify({
+          kind: "runtime-digest",
+          asset: HOOK_BINARIES[0],
+          expected: sums.slice(0, 64),
+          observed: "a".repeat(64),
+        }),
+      },
+      "change all six checksums",
+    );
+    const report = join(runner, "runtime mismatch.json");
+    for (const mode of ["disabled", "archive", "mismatch", "compiler"]) {
+      if (mode === "archive")
+        sh(
+          repo,
+          "git",
+          "config",
+          "tar.tar.gz.command",
+          "cat >/dev/null && exit 1",
+        );
+      if (mode === "compiler") {
+        inputs.sha = commitFiles(
+          repo,
+          {
+            "hooks/go/cmd/hook/main.go":
+              "package main\nfunc main() { undefinedSymbol() }\n",
+          },
+          "compiler error",
+        );
+      }
+      inputs.out = join(root, mode);
+      mkdirSync(inputs.out);
+      inputs["mismatch-path"] = mode === "disabled" ? "" : report;
+      const result = execute(run);
+      assert.equal(result.status, 1, result.stderr);
+      if (mode === "archive") {
+        assert.match(
+          result.stderr,
+          /^release: bundle: git archive --format=tar\.gz /,
+        );
+        assert.deepEqual(readdirSync(runner), ["hooktool"]);
+        sh(repo, "git", "config", "--unset", "tar.tar.gz.command");
+        continue;
+      }
+      assert.match(
+        result.stderr,
+        /trusted hook verifier: hooktool exited with code 1/,
+      );
+      assert.equal(existsSync(join(inputs.out, "SHA256SUMS")), false);
+      for (const name of HOOK_BINARIES)
+        assert.equal(existsSync(join(inputs.out, name)), false);
+      if (mode === "compiler") {
+        assert.match(
+          result.stderr,
+          /hookbuild: go build darwin\/amd64:[\s\S]*undefinedSymbol/,
+        );
+        assert.deepEqual(readdirSync(runner), ["hooktool"]);
+        continue;
+      }
+      const diagnostic =
+        /hookbuild: agx-darwin-amd64 built as sha256 ([a-f0-9]{64}), but hooks\/SHA256SUMS records (1{64})/.exec(
+          result.stderr,
+        );
+      assert.ok(diagnostic, result.stderr);
+      assert.notEqual(diagnostic[1], diagnostic[2]);
+      if (mode === "disabled") {
+        assert.deepEqual(readdirSync(runner), ["hooktool"]);
+        continue;
+      }
+      assert.deepEqual(JSON.parse(readFileSync(report, "utf8")), {
+        kind: "runtime-digest",
+        asset: "agx-darwin-amd64",
+        expected: "1".repeat(64),
+        observed: diagnostic[1],
+      });
+      rmSync(report);
+    }
   },
 );
 
