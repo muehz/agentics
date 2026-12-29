@@ -133,6 +133,10 @@ task-1 → task-2 → task-3 → task-4 → task-5 → task-6 → task-7. No dep
 
 None.
 
+- **2026-12-29, execute wave 6, task-6 files** — Migrated the two live grader doubles in `.github/tools/src/evals/cycle/run-part1.test.ts` and `.github/tools/src/evals/results/chunk-aggregate.test.ts` with commit `f78f2143`. Reason: `npm run test:evals` showed incomplete results in both callers because they independently construct responses. Both focused suites passed after the fixture change. Retained controls and production scope are unchanged. Reconciled: 2026-12-29.
+
+- **2026-12-29, execute wave 6, task-6 files** — Recorded the six approved fixture appendix paths changed by `f78f2143`: `.github/tools/src/evals/cli/verbs/run-progress.test.ts`, `.github/tools/src/evals/cli/verbs/run.test.ts`, `.github/tools/src/evals/cli/verbs/testing/cycle.ts`, `.github/tools/src/evals/cli/verbs/testing/workspace.ts`, `.github/tools/src/evals/compare/provider/responders.ts`, `.github/tools/src/evals/compare/shims/shim.ts`. Reason: the scope audit reads the task file list separately from the fixture appendix. Reconciled: 2026-12-29.
+
 ## Documentation impact
 
 Update `.github/tools/src/evals/docs/ENGINE.md` and `.github/tools/src/evals/docs/CONTRACT.md` for the live response requirements, evidence gaps, legacy compatibility and the limits of automated checks.
