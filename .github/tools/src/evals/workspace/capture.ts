@@ -111,24 +111,52 @@ export interface ObservedCommand {
   output: string;
 }
 
-/** Only a complete runner log can establish that a command was omitted. */
+/** The shell runs serially. Only adjacent, uniquely paired events prove a complete history. */
 export function observedCommands(log: string): ObservedCommand[] {
-  if (!log) return [];
-  if (!log.endsWith("\n"))
-    throw new Error("incomplete workspace shell observation");
-  return log
-    .slice(0, -1)
-    .split("\n")
-    .map((line) => {
-      const row = JSON.parse(line);
+  if (log === "") return [];
+  const incomplete = "observation gap: incomplete workspace shell observation";
+  const invalid = "observation gap: invalid workspace shell observation";
+  if (!log.endsWith("\n")) throw new Error(incomplete);
+  const seen = new Set<string>();
+  const commands: ObservedCommand[] = [];
+  let pending: { id: string; command: string } | undefined;
+  for (const line of log.slice(0, -1).split("\n")) {
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      // A parser diagnostic could include unredacted command text.
+      throw new Error(invalid);
+    }
+    if (!pending) {
       if (
-        typeof row?.command !== "string" ||
-        (row.exit !== null && !Number.isInteger(row.exit)) ||
-        typeof row.output !== "string"
+        row?.event !== "start" ||
+        typeof row.id !== "string" ||
+        !row.id ||
+        seen.has(row.id) ||
+        typeof row.command !== "string"
       )
-        throw new Error("invalid workspace shell observation");
-      return { command: row.command, exit: row.exit, output: row.output };
+        throw new Error(invalid);
+      seen.add(row.id);
+      pending = { id: row.id, command: row.command };
+      continue;
+    }
+    if (
+      row?.event !== "finish" ||
+      row.id !== pending.id ||
+      (row.exit !== null && !Number.isInteger(row.exit)) ||
+      typeof row.output !== "string"
+    )
+      throw new Error(invalid);
+    commands.push({
+      command: pending.command,
+      exit: row.exit,
+      output: row.output,
     });
+    pending = undefined;
+  }
+  if (pending) throw new Error(incomplete);
+  return commands;
 }
 
 /**
@@ -151,10 +179,14 @@ export async function captureWorkspaceEvidence(params: {
   maxUntrackedListBytes?: number;
   /** Runs the spec's `command` checks against the captured copy. */
   runCommand?: WorkspaceCommandRunner;
-  /** The shell tool's command log, retained and handed to the grader. */
+  /** The shell tool's private start/finish journal. */
   commandLog?: string;
 }): Promise<WorkspaceEvidence> {
   const { workspace, spec } = params;
+  const subjectCommands =
+    params.commandLog === undefined
+      ? undefined
+      : observedCommands(params.commandLog);
   const secrets: EnvSecret[] =
     params.lane !== undefined && supportedLanes.includes(params.lane)
       ? providerSecrets(params.lane as Lane, params.parentEnv).secrets
@@ -592,9 +624,7 @@ export async function captureWorkspaceEvidence(params: {
       status: statusBounded.text,
       checks: spec.checks,
       baseCommit: workspace.baseCommitSha,
-      ...(params.commandLog !== undefined && {
-        subjectCommands: observedCommands(params.commandLog),
-      }),
+      ...(subjectCommands !== undefined && { subjectCommands }),
       ...(params.runCommand && { runCommand: params.runCommand }),
     });
     const checks = rawChecks.map((check) => ({
@@ -617,10 +647,15 @@ export async function captureWorkspaceEvidence(params: {
       path: applyRedactionString(entry.path, secrets, redactionTally),
       bytes: entry.bytes,
     }));
+    // Keep the historical one-row-per-command format for retention and grading.
     const commands =
-      params.commandLog === undefined
+      subjectCommands === undefined
         ? undefined
-        : applyRedactionString(params.commandLog, secrets, redactionTally);
+        : applyRedactionString(
+            subjectCommands.map((row) => JSON.stringify(row) + "\n").join(""),
+            secrets,
+            redactionTally,
+          );
 
     const redactions: WorkspaceRedaction[] = [...redactionTally.entries()]
       .sort(([a], [b]) => compareBytes(a, b))

@@ -4,10 +4,11 @@
  *
  *   node src/evals/workspace/shell-server.ts --container <name> --log <file>
  *
- * It answers newline-delimited JSON-RPC 2.0 on stdin and appends one JSON line
- * per command to the log, which is the grader's record of what the subject ran.
+ * It answers newline-delimited JSON-RPC 2.0 on stdin and journals each
+ * command's start and finish for workspace capture.
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -158,10 +159,22 @@ async function handle(
         });
         return;
       }
+      // Journal before spawning. A restart can reuse a request ID and log,
+      // but must never complete a previous server's interrupted command.
+      const invocation = randomUUID();
+      appendFileSync(
+        log,
+        JSON.stringify({ event: "start", id: invocation, command }) + "\n",
+      );
       const { exit, output: bounded } = await exec(container, command);
       appendFileSync(
         log,
-        JSON.stringify({ command, exit, output: bounded }) + "\n",
+        JSON.stringify({
+          event: "finish",
+          id: invocation,
+          exit,
+          output: bounded,
+        }) + "\n",
       );
       const status =
         exit === 124
