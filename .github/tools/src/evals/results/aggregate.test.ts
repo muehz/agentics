@@ -1082,6 +1082,89 @@ for (const versionedIndex of [1, 2])
     },
   );
 
+test("a rubric gap excludes only its scenario scores and preserves assessed assertions and costs", () => {
+  const record = {
+    basis: "rubric" as const,
+    reason: "private reason",
+    observation: {
+      case: "s1",
+      turn: 1,
+      source: "_eval/subject-response.txt",
+      quote: "private response",
+    },
+    rules: [
+      {
+        kind: "rubric" as const,
+        source: "_eval/rubric.md",
+        quote: "private rule",
+      },
+    ],
+  };
+  const check = {
+    version: 1 as const,
+    unit: "scenario",
+    reads: "observed" as const,
+    records: Object.fromEntries(Criteria.map((name) => [name, record])),
+    gaps: [],
+  };
+  const supported = testScorecard({
+    rubricCheck: check,
+    scores: uniformScores(4),
+  });
+  const gap = testScorecard({
+    scenario: "edge",
+    deliveryVersion: 1,
+    rubricCheck: {
+      ...check,
+      records: Object.fromEntries(
+        Criteria.slice(1).map((name) => [name, record]),
+      ),
+      gaps: [{ criterion: "routing_accuracy", code: "invalid_reason" }],
+    },
+    assertions: ["A", "B", "C"].map((id) => ({
+      id,
+      text: id,
+      passed: id !== "B",
+      evidence: '"private evidence"',
+    })),
+    topFix: "private fix",
+    durationMs: 8n,
+    tokens: 13n,
+    observedUsage: { subject: { tokens: 10n }, grader: { tokens: 3n } },
+  });
+  const lane = aggregateLane("codex", [supported, gap], AssetKind.Skill, {
+    edge: {
+      feedback: [
+        { claim: "private claim", status: "rejected", reason: "No match" },
+      ],
+      assertions: [
+        { id: "A", disposition: "pass" },
+        { id: "B", disposition: "fail" },
+        { id: "C", disposition: "invalid", reason: "Confirmed disclosure" },
+      ],
+    },
+  });
+  assert.equal(lane.Verdict, "error");
+  assert.deepEqual(lane.Unscored, ["edge"]);
+  assert.equal(lane.N, 1);
+  assert.equal(lane.Overall, 4);
+  assert.deepEqual(lane.ScenarioOveralls, [4]);
+  for (const name of Criteria)
+    assert.deepEqual(lane.ByCriterion[name]?.Values, [4]);
+  assert.deepEqual(lane.Assertions, { Passed: 1, Failed: 1, Total: 2 });
+  assert.equal(lane.InvalidAssertions?.[0]?.ID, "C");
+  assert.equal(lane.AssertionFeedback?.[0]?.Status, "rejected");
+  assert.equal(lane.AssertionGaps, undefined);
+  assert.equal(lane.DurationMS.Mean, 8);
+  assert.equal(lane.Tokens.Mean, 13);
+  assert.equal(lane.Usage?.Grader.Tokens.Mean, 3);
+  assert.match(
+    lane.Diagnostics?.join(" ") ?? "",
+    /edge.*rubric.*routing_accuracy.*invalid_reason/,
+  );
+  assert.doesNotMatch(laneJSON(lane), /private/);
+});
+
 test("versioned grades require assessment and count only supported outcomes in each tier", () => {
   const graded = card("edge", "claude", uniformScores(5), null, null);
   graded.deliveryVersion = 1;
