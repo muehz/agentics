@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import type { Scorecard } from "../results/scorecard.ts";
 import { buildArgv, readerMcpConfig } from "../provider/argv.ts";
 import { workspaceSupportError } from "../provider/argv.ts";
 import type { ProviderRequest } from "../provider/types.ts";
+import { observedCommands } from "./capture.ts";
 import {
   applyDecidedAssertions,
   evaluateWorkspaceChecks,
@@ -228,9 +229,61 @@ test("the shell server offers one tool and creates its log at startup", () => {
       ["run"],
     );
     assert.equal(replies[1]!.result.isError, true);
-    assert.ok(existsSync(log));
+    assert.equal(readFileSync(log, "utf8"), "");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an interrupted shell invocation invalidates even a previously successful command log", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-server-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Stop the server exactly at the Docker launch boundary, without timing a kill.
+  const preload = `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawn;
+    child.spawn = () => {
+      if (process.env.INTERRUPT === "yes") process.exit(42);
+      return spawn(process.execPath, ["-e", "process.stdout.write('OK')"]);
+    };
+    syncBuiltinESMExports();
+  `;
+  const invoke = (log: string, interrupt: boolean) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "data:text/javascript," + encodeURIComponent(preload),
+        shellServerScript,
+        "--container",
+        "unused",
+        "--log",
+        log,
+      ],
+      {
+        env: { ...process.env, INTERRUPT: interrupt ? "yes" : "no" },
+        encoding: "utf8",
+        input:
+          '{"id":1,"method":"tools/call","params":{"name":"run","arguments":{"command":"npm test"}}}\n',
+      },
+    );
+    assert.equal(result.status, interrupt ? 42 : 0, result.stderr);
+  };
+  for (const previous of [false, true]) {
+    const log = join(dir, previous ? "retry.jsonl" : "first.jsonl");
+    const read = () => observedCommands(readFileSync(log, "utf8"));
+    if (previous) {
+      invoke(log, false);
+      assert.deepEqual(read(), [
+        { command: "npm test", exit: 0, output: "OK" },
+      ]);
+    }
+    invoke(log, true);
+    assert.throws(
+      read,
+      /observation gap: incomplete workspace shell observation/,
+    );
   }
 });
 

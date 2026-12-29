@@ -384,21 +384,57 @@ function claimedSuccess() {
   };
 }
 
+function commandStart(id: string, command = "npm test") {
+  return JSON.stringify({ event: "start", id, command }) + "\n";
+}
+
+function completedCommand(
+  id: string,
+  exit: number | null,
+  command = "npm test",
+) {
+  return (
+    commandStart(id, command) +
+    JSON.stringify({ event: "finish", id, exit, output: "OK" }) +
+    "\n"
+  );
+}
+
+test("capture refuses interrupted commands before running any verifier", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` command `npm test`",
+    "- **decide:** `RUN` command `@subject exit 0 npm test`",
+  ]);
+  for (const prefix of ["", completedCommand("first", 0)]) {
+    const verifier: string[] = [];
+    await assert.rejects(
+      captureWorkspaceEvidence({
+        ...fixture,
+        commandLog: prefix + commandStart("interrupted"),
+        runCommand: async ({ command }) => {
+          verifier.push(command);
+          return { passed: true, detail: "ok" };
+        },
+      }),
+      /observation gap: incomplete workspace shell observation/,
+    );
+    assert.deepEqual(verifier, []);
+  }
+});
+
 test("a verifier success cannot prove that the subject ran a command", async (t) => {
   const fixture = await actionWorkspace(t, [
     "- **decide:** `RUN` command `npm test`",
     "- **decide:** `RUN` command `@subject exit 0 npm test`",
   ]);
-  const row = (exit: number | null, command = "npm test") =>
-    JSON.stringify({ command, exit, output: "OK" }) + "\n";
   for (const [commandLog, expected, reason] of [
     ["", false, /not observed/],
-    [row(0, "echo npm test"), false, /not observed/],
-    [row(0) + row(1), false, /exit 1/],
-    [row(1) + row(0), true, /exit 0/],
+    [completedCommand("a", 0, "echo npm test"), false, /not observed/],
+    [completedCommand("a", 0) + completedCommand("b", 1), false, /exit 1/],
+    [completedCommand("a", 1) + completedCommand("b", 0), true, /exit 0/],
   ] as const) {
     const verifier: string[] = [];
-    const { checks } = await captureWorkspaceEvidence({
+    const { checks, commands } = await captureWorkspaceEvidence({
       ...fixture,
       commandLog,
       runCommand: async ({ command }) => {
@@ -406,6 +442,13 @@ test("a verifier success cannot prove that the subject ran a command", async (t)
         return { passed: true, detail: "verifier succeeded" };
       },
     });
+    if (commandLog === "") assert.equal(commands, "");
+    if (expected)
+      assert.equal(
+        commands,
+        '{"command":"npm test","exit":1,"output":"OK"}\n' +
+          '{"command":"npm test","exit":0,"output":"OK"}\n',
+      );
     const card = claimedSuccess();
     card.assertions[0]!.passed = !expected;
     card.assertions[3]!.passed = false;
@@ -420,7 +463,7 @@ test("a verifier success cannot prove that the subject ran a command", async (t)
       evidence: '"done"',
     });
   }
-  for (const commandLog of [undefined, row(null)]) {
+  for (const commandLog of [undefined, completedCommand("a", null)]) {
     await assert.rejects(
       captureWorkspaceEvidence({
         ...fixture,
@@ -2140,8 +2183,7 @@ test("git-ignored checks on both sides of a subject observation include both pat
   );
   const { checks } = await captureWorkspaceEvidence({
     ...fixture,
-    commandLog:
-      JSON.stringify({ command: "npm test", exit: 0, output: "" }) + "\n",
+    commandLog: completedCommand("a", 0),
   });
   assert.deepEqual(
     checks.map(({ passed }) => passed),

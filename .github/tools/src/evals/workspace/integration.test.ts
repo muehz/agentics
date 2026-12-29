@@ -882,16 +882,34 @@ test("launch detects a dropped hook declaration while waiting for a slot, before
 test("only complete shell logs establish the commands the subject ran", () => {
   assert.deepEqual(observedCommands(""), []);
   const row = { command: "npm test", exit: 1, output: "failed" };
-  const log = JSON.stringify(row);
-  assert.deepEqual(observedCommands(log + "\n"), [row]);
-  assert.throws(
-    () => observedCommands(log),
-    /incomplete workspace shell observation/,
-  );
-  assert.throws(
-    () => observedCommands('{"command":"npm test"}\n'),
-    /invalid workspace shell observation/,
-  );
+  const start = '{"event":"start","id":"a","command":"npm test"}\n';
+  const finish = '{"event":"finish","id":"a","exit":1,"output":"failed"}\n';
+  const log = start + finish;
+  assert.deepEqual(observedCommands(log), [row]);
+  for (const incomplete of [
+    start,
+    log.slice(0, -1),
+    log + start.replace('"a"', '"b"'),
+  ])
+    assert.throws(
+      () => observedCommands(incomplete),
+      /observation gap: incomplete workspace shell observation/,
+    );
+  for (const invalid of [
+    JSON.stringify(row) + "\n", // Retained transcripts are not live journals.
+    finish,
+    start + finish.replace('"a"', '"b"'),
+    start + start.replace('"a"', '"b"') + finish,
+    log + finish,
+    log + log,
+    start + finish.replace("1", "false"),
+    start + finish.replace('"failed"', "null"),
+    start + "{\n",
+  ])
+    assert.throws(
+      () => observedCommands(invalid),
+      /observation gap: invalid workspace shell observation/,
+    );
 });
 
 test("unchecked workspace exercises isolate cases and grade the combined conversation without action evidence", async (t) => {
