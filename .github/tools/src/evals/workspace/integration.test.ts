@@ -23,6 +23,7 @@ import {
   offlineHookExecutable,
 } from "../provider/hook-policy.ts";
 import {
+  cardBody,
   fake,
   identityPrompt,
   lane,
@@ -891,6 +892,96 @@ test("only complete shell logs establish the commands the subject ran", () => {
     () => observedCommands('{"command":"npm test"}\n'),
     /invalid workspace shell observation/,
   );
+});
+
+test("unchecked workspace exercises isolate cases and grade the combined conversation without action evidence", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-exercise-");
+  const cases = ["first", "second"];
+  const packet = sourcePacket(
+    scratch,
+    identityPrompt,
+    [
+      "## happy",
+      "Workspace:",
+      "- **fixture:** `empty`",
+      ...cases.flatMap((id) => [
+        "### " + id,
+        "Explain the repository.",
+        "Assertions:",
+        "- **" + id + ":** Explains the repository.",
+      ]),
+    ].join("\n"),
+    "%% scenario happy\n" +
+      cases
+        .map(
+          (id) => "%% case\n### " + id + "\n%% turn\nExplain the repository.\n",
+        )
+        .join(""),
+  );
+  const { dir, selection, published } = lane(t, "codex", {
+    env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+  });
+  const roots: string[] = [];
+  const provider = fake((_, index) => ({
+    text:
+      index < 2
+        ? "No project files."
+        : cardBody("codex", {
+            assertions: cases.map((id) => ({
+              id,
+              text: "Explains the repository.",
+              passed: true,
+              evidence: "No project files.",
+            })),
+          }),
+  }));
+  const [result] = await launch(
+    live(),
+    [selection],
+    packet,
+    identityPrompt,
+    0n,
+    {
+      platform: "win32",
+      staging: plainStaging,
+      async transport(req) {
+        for (const root of roots)
+          await assert.rejects(stat(root), { code: "ENOENT" });
+        if (req.workingDirectory) {
+          roots.push(path.dirname(req.workingDirectory));
+          const marker = path.join(req.workingDirectory, "case.txt");
+          await assert.rejects(stat(marker), { code: "ENOENT" });
+          await writeFile(marker, "case-local");
+        } else {
+          await assert.rejects(
+            stat(path.join(req.packetDir, "_eval", "workspace.json")),
+            { code: "ENOENT" },
+          );
+        }
+        const response = await provider.transport(req);
+        await req.postExecution?.(req.packetDir);
+        return response;
+      },
+    },
+  );
+  assert.ifError(result?.err);
+  assert.equal(new Set(roots).size, 2);
+  assert.equal(provider.requests.length, 3);
+  assert.equal(published.length, 1);
+  const files = await readdir(dir);
+  assert.ok(!files.includes("codex.workspace.json"));
+  const delivery = JSON.parse(
+    await readFile(
+      path.join(
+        dir,
+        files.find((name) => name.endsWith(".delivery.json"))!,
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(delivery.kind, "workspace-exercise");
+  assert.equal(delivery.workspaceDigest, undefined);
+  assert.equal(delivery.turns.length, 2);
 });
 
 for (const fault of [
