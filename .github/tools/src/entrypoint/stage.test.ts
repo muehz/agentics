@@ -309,7 +309,11 @@ function checkOfflineDispatch(
 ) {
   const hooks = join(installed, "hooks");
   const script = join(hooks, "run-hook.cmd");
-  const dispatch = (args: string[], input = "") => {
+  const dispatch = (
+    args: string[],
+    input = "",
+    { allowEarlyExit = false } = {},
+  ) => {
     const plan =
       process.platform === "win32"
         ? spawnPlan(script, args, process.platform, env)
@@ -322,7 +326,12 @@ function checkOfflineDispatch(
       encoding: "utf8",
       timeout: 25_000,
     });
-    assert.ifError(result.error);
+    // When the launcher fails closed before invoking the Go binary, it exits
+    // without reading stdin, which can race with spawnSync's stdin write and
+    // raise EPIPE even though the process exited cleanly with status 2.
+    const error = result.error as NodeJS.ErrnoException | undefined;
+    if (!(allowEarlyExit && error?.code === "EPIPE" && result.status !== null))
+      assert.ifError(result.error);
     return result;
   };
   const cache = join(
@@ -370,7 +379,7 @@ function checkOfflineDispatch(
   assertAbsent(cache);
 
   rmSync(selected);
-  const missing = dispatch(args, benign);
+  const missing = dispatch(args, benign, { allowEarlyExit: true });
   assert.equal(missing.status, 2, missing.stderr);
   assert.equal(missing.stdout, "");
   assert.match(
