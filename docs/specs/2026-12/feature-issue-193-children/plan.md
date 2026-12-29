@@ -275,6 +275,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-28, execute wave 12, task-12 files** — `14c2c154` tests ordinary invalid JSON redaction in `.github/tools/src/evals/cli/verbs/audit.test.ts` and supplies replay acknowledgements for successful simulated Claude subjects in `.github/tools/src/evals/cli/verbs/queue.test.ts` so retries use the same delivery checks as other cycles.
 
+- **2026-12-29, execute wave 12, task-12 files** — Extend the simulated provider harness and its tests in `.github/tools/src/evals/compare/provider/` and `.github/tools/src/evals/compare/shims/`. Windows can reuse a process ID across distinct shim calls before a scenario reads its records. Keep each Windows shim identity reserved through observation and release, bound the wait and close handles on every exit. Preserve the duplicate and survivor checks, delivery rules and non-Windows behavior. Verify the Windows lifecycle, the affected scenarios and the holdout-excluded suites.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
