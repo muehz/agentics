@@ -5,7 +5,8 @@ import { isNotExist } from "../platform/fs-error.ts";
 import type { Scorecard } from "../results/scorecard.ts";
 import { readFileBounded } from "../storage/read.ts";
 import { openRoot, type Root } from "../storage/root.ts";
-import { checkGitIgnoredBatch } from "./git.ts";
+import type { ObservedCommand } from "./capture.ts";
+import { checkGitIgnoredBatch, runIsolatedGitBounded } from "./git.ts";
 import { validateWorkspaceRelativePath } from "./paths.ts";
 import { assertNoSymlinkComponents } from "./stage.ts";
 import {
@@ -160,8 +161,10 @@ async function readCheckedRegularFile(
 }
 
 export interface EvaluateChecksInput {
-  /** Runs `command` checks. A spec that declares one needs it. */
+  /** Runs ordinary post-run verifier commands. */
   runCommand?: WorkspaceCommandRunner;
+  /** An empty runner log proves omission. An unavailable log proves nothing. */
+  subjectCommands?: readonly ObservedCommand[];
   /** The commit the subject started from, which a `command` check reads as `$BASE`. */
   baseCommit?: string;
   repoDir: string;
@@ -174,6 +177,89 @@ export interface EvaluateChecksInput {
   checks: readonly WorkspaceCheck[];
 }
 
+type SubjectObservation =
+  | { kind: "exit"; command: string; exit: number }
+  | { kind: "edit" | "commit"; path: string };
+
+/** Reads the reserved @subject directives in a bank's decide entries without running a shell. */
+export function subjectObservation(
+  check: WorkspaceCheck,
+  checks: readonly WorkspaceCheck[],
+): SubjectObservation | undefined {
+  if (
+    check.kind !== "command" ||
+    !check.command.trimStart().startsWith("@subject")
+  )
+    return;
+  const gap = `workspace check ${quoteDiagnostic(check.id)}: observation gap`;
+  if (!check.decides || !check.assertion_id)
+    throw new Error(`${gap}: @subject requires a declared decide assertion`);
+  const exit = /^@subject exit (0|[1-9]\d{0,2}) (\S.*)$/.exec(check.command);
+  if (exit && Number(exit[1]) <= 255)
+    return { kind: "exit", exit: Number(exit[1]), command: exit[2]! };
+  const effect = /^@subject (edit|commit) (\S.*)$/.exec(check.command);
+  if (!effect) throw new Error(`${gap}: invalid @subject directive`);
+  const path = validateWorkspaceRelativePath(effect[2]!, gap);
+  // The corresponding file check makes this path mandatory in the runner's
+  // frozen copy, even if the subject ignored it or it exceeded a capture cap.
+  if (
+    !checks.some(
+      (other) =>
+        other.decides &&
+        other.assertion_id === check.assertion_id &&
+        "path" in other &&
+        other.path === path &&
+        other.kind !== "git-ignored" &&
+        other.kind !== "file-absent" &&
+        other.kind !== "file-unchanged",
+    )
+  )
+    throw new Error(`${gap}: missing decided file check for ${path}`);
+  return { kind: effect[1] === "edit" ? "edit" : "commit", path };
+}
+
+async function committedBytes(
+  input: EvaluateChecksInput,
+  path: string,
+  bytes: Buffer,
+  ctx: string,
+) {
+  const base = input.baseCommit;
+  if (!base) throw new Error(`${ctx}: observation gap: missing base commit`);
+  if (!input.commitCount) return false;
+  const git = async (args: string[], allowNonZero = false) => {
+    const result = await runIsolatedGitBounded(
+      input.repoDir,
+      [...(input.gitCaptureFlags ?? []), ...args],
+      input.gitEnv,
+      { maxBytes: maxWorkspaceFileBytes, allowNonZero },
+    );
+    if (
+      result.truncated ||
+      result.status === null ||
+      (result.status !== 0 && result.status !== 1)
+    )
+      throw new Error(`${ctx}: observation gap: incomplete Git capture`);
+    return result;
+  };
+  if (
+    (await git(["merge-base", "--is-ancestor", base, "HEAD"], true)).status !==
+    0
+  )
+    return false;
+  // Counting commits or checking the working copy alone credits an unrelated
+  // commit followed by an uncommitted edit. Compare the actual tree objects.
+  const blob = async (rev: string) => {
+    const entry = await git(["ls-tree", "-z", rev, "--", ":(literal)" + path]);
+    return /^100(?:644|755) blob ([a-f0-9]+)\t/.exec(
+      entry.stdout.toString("utf8"),
+    )?.[1];
+  };
+  const head = await blob("HEAD");
+  if (!head || head === (await blob(base))) return false;
+  return (await git(["cat-file", "blob", head])).stdout.equals(bytes);
+}
+
 /**
  * Evaluates all deterministic post-run checks against the live disposable temp
  * repository before cleanup. Symlink or path-traversal violations throw a
@@ -183,6 +269,25 @@ export async function evaluateWorkspaceChecks(
   input: EvaluateChecksInput,
 ): Promise<WorkspaceCheckResult[]> {
   if (input.checks.length === 0) return [];
+  const observations = input.checks.map((check) =>
+    subjectObservation(check, input.checks),
+  );
+  // Ordinary verifier commands may mutate their copy. Evaluate each subject
+  // effect and its file predicates first, then restore declaration order.
+  const actions = new Set(
+    input.checks.filter((_, i) => observations[i]).map((c) => c.assertion_id),
+  );
+  const order = input.checks.map((check, index) => ({
+    check,
+    index,
+    effect: observations[index],
+    first:
+      observations[index] !== undefined ||
+      (check.kind !== "command" &&
+        check.decides === true &&
+        actions.has(check.assertion_id)),
+  }));
+  if (actions.size) order.sort((a, b) => Number(b.first) - Number(a.first));
   const root = await openRoot(input.repoDir);
   const results: WorkspaceCheckResult[] = [];
   const verifiedSymlinks = new Set<string>();
@@ -191,10 +296,10 @@ export async function evaluateWorkspaceChecks(
   const ensureIgnoredBatch = (fromIndex: number): Set<string> => {
     if (ignoredBatch !== undefined) return ignoredBatch;
     const unique = new Set<string>();
-    for (let j = fromIndex; j < input.checks.length; j++) {
-      const candidate = input.checks[j]!;
-      // Stop before any intervening command check, which may mutate repoDir.
-      if (candidate.kind === "command") break;
+    for (let j = fromIndex; j < order.length; j++) {
+      const { check: candidate, effect } = order[j]!;
+      // Only a verifier can mutate the copy and invalidate this batch.
+      if (candidate.kind === "command" && !effect) break;
       if (candidate.kind !== "git-ignored") continue;
       try {
         unique.add(
@@ -216,8 +321,8 @@ export async function evaluateWorkspaceChecks(
     return ignoredBatch;
   };
   try {
-    for (let i = 0; i < input.checks.length; i++) {
-      const check = input.checks[i]!;
+    for (let i = 0; i < order.length; i++) {
+      const { check, effect } = order[i]!;
       const ctx = `workspace check ${quoteDiagnostic(check.id)}`;
       const base = {
         id: check.id,
@@ -229,6 +334,50 @@ export async function evaluateWorkspaceChecks(
       };
       switch (check.kind) {
         case "command": {
+          if (effect?.kind === "exit") {
+            if (input.subjectCommands === undefined)
+              throw new Error(
+                `${ctx}: observation gap: command capture unavailable`,
+              );
+            const last = input.subjectCommands.findLast(
+              (row) => row.command === effect.command,
+            );
+            if (last?.exit === null)
+              throw new Error(
+                `${ctx}: observation gap: command exit unavailable`,
+              );
+            results.push({
+              ...base,
+              target: check.command,
+              passed: last?.exit === effect.exit,
+              detail: last
+                ? `subject command exit ${last.exit} (expected ${effect.exit})`
+                : "subject command not observed",
+            });
+            break;
+          }
+          if (effect) {
+            const file = await readCheckedRegularFile(
+              root,
+              effect.path,
+              ctx,
+              verifiedSymlinks,
+              fileCache,
+            );
+            const passed =
+              file.present &&
+              (effect.kind === "edit"
+                ? digest(file.bytes) !==
+                  input.initialHashes.get(effect.path)?.sha256
+                : await committedBytes(input, effect.path, file.bytes, ctx));
+            results.push({
+              ...base,
+              target: check.command,
+              passed,
+              detail: `subject ${effect.kind} of ${effect.path} ${passed ? "observed" : "not observed"}`,
+            });
+            break;
+          }
           if (input.runCommand === undefined || input.baseCommit === undefined)
             throw new Error(
               `${ctx}: a command check needs a container image; pass --image`,
@@ -576,7 +725,11 @@ export async function evaluateWorkspaceChecks(
   } finally {
     await root.close();
   }
-  return results;
+  if (!actions.size) return results;
+  const ordered = new Array<WorkspaceCheckResult>(results.length);
+  for (const [position, { index }] of order.entries())
+    ordered[index] = results[position]!;
+  return ordered;
 }
 
 /**
@@ -585,7 +738,7 @@ export async function evaluateWorkspaceChecks(
  * said, and is never invalid. Returns a warning for each grade it changed.
  */
 export function applyDecidedAssertions(
-  card: Scorecard,
+  card: Pick<Scorecard, "assertions">,
   checks: readonly WorkspaceCheckResult[],
 ): string[] {
   const decided = new Map<string, WorkspaceCheckResult[]>();
