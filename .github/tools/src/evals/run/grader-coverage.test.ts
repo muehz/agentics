@@ -49,7 +49,7 @@ function pages(path: string, bytes: Buffer) {
 
 async function prepare(configuration = "with_skill") {
   const absent = configuration === "without_skill";
-  const text = Buffer.from("Use serial groups.\n" + "a".repeat(pageBytes));
+  const text = Buffer.from("Use serial groups. " + "a".repeat(pageBytes));
   const receipts = summarizeReaderReceipts(
     log(start, ...pages(template, text)),
     [asset],
@@ -114,7 +114,7 @@ async function prepare(configuration = "with_skill") {
     assert.deepEqual(bound.gaps, []);
     const reader =
       readerLog === undefined ? undefined : { log: readerLog, pageBytes };
-    return prepared.coverage?.(bound, reader) ?? bound;
+    return prepared.coverage(bound, reader);
   }
   return { prompt, read, assess };
 }
@@ -135,6 +135,7 @@ test("only this grader attempt can establish complete reads of subject-served re
   const [first, second] = read(template);
   assert.ok(first && second);
   const all = log(...required, first, second);
+  assert.equal(first.pages, 2);
   assert.deepEqual(assess(all).gaps, []);
   gap(assess(log(...required)), "reader_unread");
   gap(
@@ -188,12 +189,22 @@ test("grader receipts agree with the staged digest and actual pagination, even o
     ...read(rubric.source),
   ];
   const stale = { ...first, sha256: "0".repeat(64) };
+  gap(
+    assess(
+      log({ ...start, pageBytes: 48000 }, ...required.slice(1), first, second),
+    ),
+    "reader_contradiction",
+  );
+  gap(assess(log(...required, first, second) + "\n{"), "reader_contradiction");
   for (const events of [
     [stale, { ...second, sha256: stale.sha256 }],
     [first, second, stale],
+    [first, second, null],
+    [first, second, { ...first, path: null }],
     [{ ...first, pages: 1 }],
     [first, second, { ...first, pages: 1 }],
     [first, second, { ...first, page: 3 }],
+    [first, second, { ...first, bytes: 1 }],
   ])
     gap(assess(log(...required, ...events)), "reader_contradiction");
 });

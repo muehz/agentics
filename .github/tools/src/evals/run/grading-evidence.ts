@@ -47,6 +47,7 @@ import {
   freezeCriterionSources,
   type CriterionSources,
 } from "./criterion-sources.ts";
+import { graderCoverage, requiredGuidance } from "./grader-coverage.ts";
 import type { prepareGradingInput } from "./grading-input.ts";
 import type { SessionAccess } from "./subject-session.ts";
 
@@ -235,6 +236,8 @@ interface GradingEvidenceInput {
 interface GradingEvidence {
   /** Attempt-local passages and packet bytes survive release of the temporary stage. */
   sources: CriterionSources;
+  /** Verify bound declarations against this invocation's grader reads after cleanup. */
+  coverage: ReturnType<typeof graderCoverage>;
   /** Launcher-only metadata from the single-turn read, never staged for the grader. */
   subjectUsage?: UsageCounts;
   grader: Required<
@@ -590,11 +593,23 @@ export async function prepareGradingEvidence({
   if (supplied.size > 0)
     prompt +=
       "\nSupplied files: a case can put fixture files in its conversation's working directory. Your copies are under _files/<case id>/, so _files/s2/docs/terms.md is what case s2 saw at docs/terms.md. _eval/subject-turns.json lists each one on the turn it arrived with. Read them to check what the subject says they contain.\n";
-  if (retryNote !== undefined && retryNote.trim() !== "")
-    prompt += `\n${retryNote.trimEnd()}\n`;
   const guidance = frozen.guidance ?? new Map<string, Buffer>();
   const guidanceFiles = [...guidance.keys()].sort();
   const receipts = readerReceipts ?? { available: false, files: [] };
+  const target =
+    frozen.identity.configuration === "without_skill"
+      ? undefined
+      : frozen.identity.asset;
+  const required = requiredGuidance(target, [
+    receipts,
+    ...subjectCases.flatMap(({ turns }) => turns.map((turn) => turn.receipts)),
+  ]);
+  prompt +=
+    "\nRead every page of each source you cite. Distinguish advice from requirements. The subject's receipts cannot establish your own reads.\n";
+  if (required.length)
+    prompt += `Read these guidance files in full before grading: ${JSON.stringify(required)}\n`;
+  if (retryNote !== undefined && retryNote.trim() !== "")
+    prompt += `\n${retryNote.trimEnd()}\n`;
   const graderBank = Buffer.from(encodeByteString(bank));
   const files = new Map<string, Buffer>([
     ["grader.md", Buffer.from(prompt)],
@@ -680,6 +695,11 @@ export async function prepareGradingEvidence({
   const sources = freezeCriterionSources(files, subjectCases, cases, commands);
   return {
     sources,
+    coverage: graderCoverage(
+      sources,
+      required,
+      new Set(target ? guidanceFiles : []),
+    ),
     ...(await stageEvidence(files, openParent)),
     warnings,
     ...(subjectUsage && { subjectUsage }),
