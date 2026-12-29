@@ -60,6 +60,11 @@ func baseEnv(extra ...string) []string {
 
 func runFlow(t *testing.T, dir string, extraEnv []string, args ...string) result {
 	t.Helper()
+	return runFlowWithClock(t, dir, extraEnv, time.Now, args...)
+}
+
+func runFlowWithClock(t *testing.T, dir string, extraEnv []string, now func() time.Time, args ...string) result {
+	t.Helper()
 	env := make(map[string]string)
 	for _, setting := range baseEnv(extraEnv...) {
 		key, value, _ := strings.Cut(setting, "=")
@@ -74,7 +79,7 @@ func runFlow(t *testing.T, dir string, extraEnv []string, args ...string) result
 			return os.Getenv(key)
 		}
 		return ""
-	}, time.Now, &stdout, &stderr)
+	}, now, &stdout, &stderr)
 	return result{code, stdout.String(), stderr.String()}
 }
 

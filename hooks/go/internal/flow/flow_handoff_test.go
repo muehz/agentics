@@ -40,7 +40,8 @@ func TestFlowHandoff(t *testing.T) {
 		return digest
 	}
 	record := func(dir, digest string) result {
-		return runFlow(t, dir, nil, "log", "execute", "order", "1", "ok", "confirmed", "auto", "execute go", "--folder", folderX, "--expect-entry", digest)
+		// Order state and ledger writes sample the clock separately.
+		return runFlowWithClock(t, dir, nil, fixedStateClock, "log", "execute", "order", "1", "ok", "confirmed", "auto", "execute go", "--folder", folderX, "--expect-entry", digest)
 	}
 	read := func(path string) []byte {
 		t.Helper()
