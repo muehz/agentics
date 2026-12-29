@@ -557,3 +557,58 @@ test("negative: different nested payloads stay distinguishable even when echoing
   normalizeDelivery(sameB.files);
   assert.deepEqual(sameA.files, sameB.files);
 });
+
+test("retained standalone delivery inputs are verified by digest and normalized across attempts", () => {
+  const hash = (data: Buffer) =>
+    createHash("sha256").update(data).digest("hex");
+  const bank = Buffer.from("## happy\nAssertions:\n- **D-1:** Checks.\n");
+  const subjectInput = Buffer.from("%% scenario happy\n%% case\nRequest.\n");
+  const prompt = Buffer.from("Prompt text.\n");
+  const make = () => {
+    const run = "run-" + randomUUID();
+    const attempt = "attempt-" + randomUUID();
+    const stem = `out/claude.${attempt}`;
+    const delivery = Buffer.from(
+      JSON.stringify({
+        run,
+        attempt,
+        lane: "claude",
+        retainedInputs: true,
+        bankDigest: hash(bank),
+        inputDigest: hash(subjectInput),
+        promptDigest: hash(prompt),
+        turns: [],
+      }) + "\n",
+    );
+    const files = new Map<string, string>([
+      [stem + ".delivery.json", delivery.toString("latin1")],
+      [stem + ".delivery-bank.md", bank.toString("latin1")],
+      [stem + ".delivery-subject-input.md", subjectInput.toString("latin1")],
+      [stem + ".delivery-prompt.md", prompt.toString("latin1")],
+    ]);
+    return { stem, files };
+  };
+
+  const first = make();
+  const second = make();
+  normalizeDelivery(first.files, "latin1");
+  normalizeDelivery(second.files, "latin1");
+  assert.deepEqual(first.files, second.files);
+  assert.equal(
+    first.files.get("out/claude.<ATTEMPT>.delivery-bank.md"),
+    bank.toString("latin1"),
+  );
+
+  for (const [suffix, pattern] of [
+    [".delivery-bank.md", /bank digest/],
+    [".delivery-subject-input.md", /subject input digest/],
+    [".delivery-prompt.md", /prompt digest/],
+  ] as const) {
+    const tampered = make();
+    tampered.files.set(tampered.stem + suffix, "wrong");
+    assert.throws(() => normalizeDelivery(tampered.files, "latin1"), pattern);
+    const missing = make();
+    missing.files.delete(missing.stem + suffix);
+    assert.throws(() => normalizeDelivery(missing.files, "latin1"));
+  }
+});

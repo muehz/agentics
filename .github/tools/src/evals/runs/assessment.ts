@@ -466,6 +466,16 @@ async function packetInputs(source: ValiditySource, scenario: string) {
   });
 }
 
+async function attemptPacketInputs(root: Root, stem: string) {
+  const read = (suffix: string) =>
+    readInputBounded(root, stem + suffix, MaxEvidenceBytes);
+  return {
+    bank: await read(".delivery-bank.md"),
+    subjectInput: await read(".delivery-subject-input.md"),
+    prompt: await read(".delivery-prompt.md"),
+  };
+}
+
 const attemptName = /^attempt-[a-f0-9-]{36}$/;
 
 /** Recognizes the identity format used by the delivery recorder. */
@@ -490,7 +500,10 @@ export async function requiresDelivery(
         ({ name }) =>
           name.startsWith(lane + ".attempt-") &&
           (name.endsWith(".delivery.json") ||
-            name.endsWith(".delivery-grade.json")),
+            name.endsWith(".delivery-grade.json") ||
+            name.endsWith(".delivery-bank.md") ||
+            name.endsWith(".delivery-subject-input.md") ||
+            name.endsWith(".delivery-prompt.md")),
       )
     )
       return true;
@@ -763,6 +776,7 @@ export async function assessRetainedValidity(
         source.expected &&
         record.inputDigest !== source.expected.inputDigest) ||
       record.kind !== "subject" ||
+      (record.retainedInputs !== undefined && record.retainedInputs !== true) ||
       record.lane !== lane ||
       record.attempt !== attempt ||
       record.run !== grade.run ||
@@ -772,7 +786,11 @@ export async function assessRetainedValidity(
       !Array.isArray(record.turns)
     )
       return gap("Delivery binding or attempt mismatch");
-    const inputs = pinned ? source : await packetInputs(source, card.scenario);
+    const inputs = pinned
+      ? source
+      : record.retainedInputs === true
+        ? await attemptPacketInputs(root, stem)
+        : await packetInputs(source, card.scenario);
     if (
       digest(inputs.bank) !== record.bankDigest ||
       digest(inputs.subjectInput) !== record.inputDigest ||

@@ -243,12 +243,39 @@ export function normalizeDelivery(
       });
   }
 
+  function rename(name: string, key: string) {
+    if (key === name) return;
+    assert.ok(!files.has(key), key);
+    const entry = files.get(name)!;
+    files.delete(name);
+    if (typeof entry === "string")
+      (files as Map<string, string>).set(key, entry);
+    else (files as Map<string, SnapshotEntry>).set(key, entry);
+  }
+
   for (const name of [...files.keys()].sort()) {
     if (!name.endsWith(".delivery.json")) continue;
     const text = bytes(name).toString();
-    const { run, attempt, lane, turns } = JSON.parse(
-      text,
-    ) as DeliveryAttempt & { turns: DeliveryTurn[] };
+    const {
+      run,
+      attempt,
+      lane,
+      turns,
+      retainedInputs,
+      bankDigest,
+      inputDigest,
+      promptDigest,
+    } = JSON.parse(text) as DeliveryAttempt & {
+      turns: DeliveryTurn[];
+      retainedInputs?: unknown;
+      bankDigest?: string;
+      inputDigest?: string;
+      promptDigest?: string;
+    };
+    assert.ok(
+      retainedInputs === undefined || retainedInputs === true,
+      "retained inputs flag",
+    );
     assert.match(run, /^run-/);
     assert.match(run.slice(4), uuid);
     assert.match(attempt, /^attempt-/);
@@ -285,6 +312,17 @@ export function normalizeDelivery(
           .replace(binding.deliveryDigest, "<DELIVERY>")
           .replace(binding.scorecardDigest, "<SCORECARD>"),
       );
+    }
+    if (retainedInputs === true) {
+      for (const [suffix, expected, label] of [
+        [".delivery-bank.md", bankDigest, "bank digest"],
+        [".delivery-subject-input.md", inputDigest, "subject input digest"],
+        [".delivery-prompt.md", promptDigest, "prompt digest"],
+      ] as const) {
+        const retained = stem + suffix;
+        assert.equal(hash(retained), expected, label);
+        rename(retained, base + "<ATTEMPT>" + suffix);
+      }
     }
     let normalized = mask(text);
     const caseChunk = new Map<string, string>();

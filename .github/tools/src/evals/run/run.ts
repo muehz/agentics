@@ -273,6 +273,8 @@ export interface Selection extends OutputSelection {
   hostRepoRoot?: string;
   /** Cycle output root holding sibling configurations' packets and results (denied from workspace reads). */
   cycleOutputDir?: string;
+  /** Retain the frozen bank, subject input, and prompt beside delivery proof for standalone runs. */
+  retainDeliveryInputs?: boolean;
 }
 
 /** One lane. `err` is null on success and warnings accompany a parsed grade. */
@@ -937,6 +939,7 @@ async function attempt(
       frozen,
       sessions,
       selection.workspaceSmoke,
+      selection.retainDeliveryInputs,
     );
     retainPartial = () => delivery.save("partial");
 
@@ -2198,6 +2201,7 @@ function deliveryLog(
   frozen: FrozenInputs,
   sessions: readonly CaseSession[],
   smoke?: WorkspaceSmoke,
+  retainInputs?: boolean,
 ) {
   const stem = join(directory, identity.lane + "." + identity.attempt);
   const turns = new Map<string, RecordedTurn>();
@@ -2267,12 +2271,19 @@ function deliveryLog(
           : [],
       ),
     );
+    const retain = !partial && Boolean(retainInputs) && !smoke;
+    if (retain && frozen.subjectInputBytes === undefined)
+      throw new Failure(
+        FailureKind.IO,
+        new Error("missing frozen subject input bytes"),
+      );
     const bytes = Buffer.from(
       JSON.stringify(
         {
           ...identity,
           ...frozen.identity,
           kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
+          ...(retain && { retainedInputs: true }),
           bankDigest: digest(frozen.bank),
           promptDigest: digest(frozen.prompt),
           inputDigest: frozen.inputDigest,
@@ -2284,6 +2295,23 @@ function deliveryLog(
       ) + "\n",
     );
     try {
+      if (retain) {
+        await publishNoReplace(
+          stem + ".delivery-bank.md",
+          frozen.bank,
+          "turn delivery bank",
+        );
+        await publishNoReplace(
+          stem + ".delivery-subject-input.md",
+          frozen.subjectInputBytes!,
+          "turn delivery subject input",
+        );
+        await publishNoReplace(
+          stem + ".delivery-prompt.md",
+          frozen.prompt,
+          "turn delivery prompt",
+        );
+      }
       await publishNoReplace(stem + ".delivery.json", bytes, "turn delivery");
     } catch (cause) {
       throw new Failure(FailureKind.IO, asError(cause));
