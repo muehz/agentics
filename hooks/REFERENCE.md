@@ -68,7 +68,8 @@ and `NotebookEdit`, where the command rules check only a hook settings-file writ
 [Git hook file edits](#command-guardian-git-hook-file-edits-c11)). The selection also accepts namespaced shell spellings
 such as `host.PowerShell`, but the shipped Claude matcher delivers none outside `mcp__`. On Codex, Copilot CLI, and
 Antigravity it receives every delivered Pre-tool event. The release rules inside it select shell tools only.
-Secrets-guardian selects its documented read, write, shell, and MCP tools.
+Secrets-guardian selects its documented read, write, shell, and MCP tools. Its credential read checks also apply to
+namespaced `Bash` and `PowerShell` calls, including calls through Antigravity's `call_mcp_tool` wrapper.
 
 The command rules' `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`, and `COMMAND_GUARD_MODE=warn` apply to the command
 rules alone. They never lift the deploy gate, which stays in block mode.

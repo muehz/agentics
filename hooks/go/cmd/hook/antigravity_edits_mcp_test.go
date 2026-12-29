@@ -80,6 +80,49 @@ func TestAntigravityEditFileEditsEndToEnd(t *testing.T) {
 	})
 }
 
+func TestAntigravityMCPShellReads(t *testing.T) {
+	hosttest.ScrubGuardEnv(t)
+	t.Setenv("AGX_RELEASE_RECORD", "")
+
+	for _, tc := range []struct {
+		shell, reader string
+	}{
+		{"Bash", "cat"},
+		{"PowerShell", "Get-Content"},
+	} {
+		for _, form := range []string{"lazy", "eager"} {
+			t.Run(form+"/"+tc.shell, func(t *testing.T) {
+				cwd := t.TempDir()
+				t.Setenv("COMMAND_GUARD_LOG_DIR", filepath.Join(cwd, "cmd-logs"))
+				payload := func(path string) string {
+					args := map[string]any{"command": tc.reader + " " + path}
+					if form == "lazy" {
+						return marshalAntigravityPreTool(t, cwd, "call_mcp_tool", map[string]any{
+							"ServerName": "shell",
+							"ToolName":   tc.shell,
+							"Arguments":  args,
+						})
+					}
+					return marshalAntigravityPreTool(t, cwd, "mcp__shell__"+tc.shell, args)
+				}
+				t.Run("deny", func(t *testing.T) {
+					code, stdout, stderr := invoke(t, payload(".env"), "antigravity", "pre-tool")
+					reason := requireDeny(t, surface.Antigravity, code, stdout, stderr)
+					if !strings.Contains(reason, "credential file read(s) blocked") || !strings.Contains(reason, ".env") {
+						t.Errorf("reason = %q, want credential read denial for .env", reason)
+					}
+				})
+				t.Run("allow", func(t *testing.T) {
+					code, stdout, stderr := invoke(t, payload("README.md"), "antigravity", "pre-tool")
+					if code != 0 || stdout != "{\"decision\":\"allow\"}\n" || stderr != "" {
+						t.Fatalf("got exit=%d stdout=%q stderr=%q, want allow", code, stdout, stderr)
+					}
+				})
+			})
+		}
+	}
+}
+
 func TestAntigravityCallMCPToolEndToEnd(t *testing.T) {
 	hosttest.ScrubGuardEnv(t)
 	t.Setenv("AGX_RELEASE_RECORD", "")

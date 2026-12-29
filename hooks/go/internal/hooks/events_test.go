@@ -37,10 +37,9 @@ func TestEventSelection(t *testing.T) {
 		cases := []selectionCase{
 			{"Bash", []string{"commands", "secrets-guardian"}},
 			{"PowerShell", []string{"commands", "secrets-guardian"}},
-			// A namespaced shell spelling reaches the release rules on every
-			// surface, including claude-code, whose own registration omits it.
-			{"host.PowerShell", []string{"commands"}},
-			{"host.Bash", []string{"commands"}},
+			// Namespaced shells reach the same checks as local shells on every surface.
+			{"host.PowerShell", []string{"commands", "secrets-guardian"}},
+			{"host.Bash", []string{"commands", "secrets-guardian"}},
 		}
 		for _, tool := range []string{"Read", "Grep", "Glob", "NotebookRead"} {
 			want := []string{"secrets-guardian"}
