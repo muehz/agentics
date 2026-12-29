@@ -21,7 +21,11 @@ import {
   type Case,
 } from "../evidence/bindings.ts";
 import { digest } from "../evidence/validate.ts";
-import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
+import {
+  ProviderTransportError,
+  type ProviderRequest,
+  type ProviderResult,
+} from "../provider/types.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import {
@@ -31,7 +35,12 @@ import {
 import { uniformScores } from "../results/testing.ts";
 import type { SelectionRequest } from "../run/run.ts";
 import type { ArtifactStage, InputReader } from "./artifacts.ts";
-import { regradable, run, setAsideRefusedGrade } from "./run.ts";
+import {
+  readObservationFailure,
+  regradable,
+  run,
+  setAsideRefusedGrade,
+} from "./run.ts";
 import type { Selection } from "./stage.ts";
 
 const win32 = process.platform === "win32";
@@ -134,6 +143,12 @@ interface Scenario {
   timeout?: bigint;
   /** The text the provider answers with, by call. */
   reply?: (call: Call, index: number) => string;
+  /** Optional raw stdout override around the default vendor-encoded output, by call. */
+  raw?: (
+    call: Call,
+    index: number,
+    encoded: Buffer,
+  ) => Buffer | string | undefined;
   /** Optional outer Claude result fields, by call. */
   measurements?: readonly (
     | {
@@ -276,16 +291,22 @@ async function observe(scenario: Scenario = {}): Promise<Outcome> {
               [],
             );
             const measurements = scenario.measurements?.[index];
+            const payload = measurements
+              ? bytes(
+                  JSON.stringify({
+                    ...JSON.parse(raw.toString()),
+                    ...measurements,
+                  }),
+                )
+              : raw;
+            const override = scenario.raw?.(call, index, payload);
             writeSync(
               request.stdout.fd,
-              measurements
-                ? bytes(
-                    JSON.stringify({
-                      ...JSON.parse(raw.toString()),
-                      ...measurements,
-                    }),
-                  )
-                : raw,
+              override === undefined
+                ? payload
+                : typeof override === "string"
+                  ? bytes(override)
+                  : override,
             );
             scenario.during?.(call, index);
           } finally {
@@ -1378,4 +1399,119 @@ test("negative: a case with no turns publishes a transcript whose turns are null
   );
   const transcript = retained(outcome, "claude.transcript.json");
   assert.ok(transcript.endsWith('",\n  "turns": null\n}'), transcript);
+});
+
+const claudeStreamVariants = [
+  [
+    "unwrapped stream",
+    (resultDoc: Buffer) =>
+      `{"type":"system","subtype":"init"}\n${resultDoc.toString("utf8")}\n`,
+  ],
+  [
+    "wrapped stream",
+    (resultDoc: Buffer) =>
+      [
+        '{"type":"command_lifecycle","state":"queued"}',
+        '{"type":"command_lifecycle","state":"started"}',
+        '{"type":"system","subtype":"init"}',
+        resultDoc.toString("utf8"),
+        '{"type":"command_lifecycle","state":"completed"}',
+      ].join("\n") + "\n",
+  ],
+] as const;
+
+for (const [modeLabel, claudeTaskTools] of [
+  ["ordinary", false],
+  ["task-tool", true],
+] as const) {
+  for (const [streamLabel, wrapStream] of claudeStreamVariants) {
+    test(`negative: ${modeLabel} Claude observation grader is JSON-only and rejects ${streamLabel}`, async () => {
+      const signal = new AbortController().signal;
+      const outcome = await observe({
+        signal,
+        c: oneTurn(),
+        selection: claudeTaskTools ? { claudeTaskTools: true } : {},
+        raw: (call, _index, encoded) =>
+          call.grader
+            ? wrapStream(encoded)
+            : claudeTaskTools
+              ? claudeStreamVariants[1][1](encoded)
+              : undefined,
+      });
+      assert.equal(outcome.calls.length, 2);
+      assert.equal(
+        Boolean(outcome.calls[0]?.request.claudeTaskTools),
+        claudeTaskTools,
+      );
+      assert.equal(outcome.calls[1]?.request.claudeTaskTools, undefined);
+      assert.equal(
+        outcome.error?.message,
+        "grader: expected one result document",
+      );
+      assert.ok(outcome.error?.cause instanceof ProviderTransportError);
+      assert.equal(outcome.published, undefined);
+      assert.deepEqual(outcome.callbacks, []);
+      assert.equal(
+        readObservationFailure(outcome.error, signal).stage,
+        "grader",
+      );
+      assert.equal(
+        existsSync(path.join(outcome.output, "claude.scorecard.json")),
+        false,
+      );
+    });
+  }
+}
+
+for (const [streamLabel, wrapStream] of claudeStreamVariants) {
+  test(`negative: ordinary Claude observation subject is JSON-only and rejects ${streamLabel}`, async () => {
+    const signal = new AbortController().signal;
+    const outcome = await observe({
+      signal,
+      c: oneTurn(),
+      raw: (call, _index, encoded) =>
+        call.grader ? undefined : wrapStream(encoded),
+    });
+    assert.equal(
+      outcome.error?.message,
+      "subject turn 1: expected one result document",
+    );
+    assert.ok(outcome.error?.cause instanceof ProviderTransportError);
+    assert.equal(outcome.calls.length, 1);
+    assert.equal(outcome.calls[0]?.request.claudeTaskTools, undefined);
+    assert.equal(outcome.published, undefined);
+    assert.equal(
+      readObservationFailure(outcome.error, signal).stage,
+      "subject",
+    );
+    assert.equal(
+      existsSync(path.join(outcome.output, "claude.transcript.json")),
+      false,
+    );
+  });
+}
+
+test("Claude observation task-tool subject accepts wrapped stream while JSON-only grader accepts single result", async () => {
+  const outcome = await observe({
+    c: oneTurn(),
+    selection: { claudeTaskTools: true },
+    raw: (call, _index, encoded) =>
+      call.grader ? undefined : claudeStreamVariants[1][1](encoded),
+  });
+  succeeded(outcome);
+  assert.equal(outcome.calls.length, 2);
+  assert.equal(outcome.calls[0]?.request.claudeTaskTools, true);
+  assert.equal(outcome.calls[1]?.request.claudeTaskTools, undefined);
+  assert.ok(outcome.published);
+  assert.equal(outcome.published.card.asset, asset);
+});
+
+test("ordinary Claude observation succeeds with JSON-only single result on subject and grader", async () => {
+  const outcome = await observe({ c: oneTurn() });
+  succeeded(outcome);
+  assert.equal(outcome.calls.length, 2);
+  assert.equal(outcome.calls[0]?.request.claudeTaskTools, undefined);
+  assert.equal(outcome.calls[1]?.request.claudeTaskTools, undefined);
+  assert.ok(outcome.published);
+  assert.equal(outcome.published.card.asset, asset);
 });
