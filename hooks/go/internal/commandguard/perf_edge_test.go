@@ -183,7 +183,7 @@ func TestProtectedNamesOnOneLineScanInLinearTime(t *testing.T) {
 	for _, name := range []string{"a/.env.x ", "a/.git/x "} {
 		cost := func(n int) time.Duration {
 			text := strings.Repeat(name, n)
-			return fastest(func() {
+			return fastest(t, func() {
 				if mask := prefilterBankText(text, bankAllMask); mask != 0 {
 					t.Fatalf("prefilter mask for %q = %b, want 0", name, mask)
 				}
@@ -567,8 +567,8 @@ func TestGhStripDoubleQuotesLinearTime(t *testing.T) {
 		// median keeps a scheduling pause in either half from deciding the test.
 		var ratios [5]float64
 		for i := range ratios {
-			small := batchTime(short)
-			large := batchTime(long)
+			small := batchTime(t, short)
+			large := batchTime(t, long)
 			ratios[i] = float64(large) / float64(small)
 		}
 		slices.Sort(ratios[:])
