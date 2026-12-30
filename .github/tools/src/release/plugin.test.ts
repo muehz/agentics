@@ -15,6 +15,15 @@ import { prepare, verifyRelease } from "./plugin.ts";
 import { posix, promotionRepo, scratchDir, sh } from "./testing/support.ts";
 
 const source = readFileSync(new URL("./plugin.ts", import.meta.url), "utf8");
+// Stryker instruments plugin.ts before running tests, rewriting the expressions
+// that mutate() edits by literal substring. Skip only the self-mutation checks
+// under instrumentation so Stryker runs every behavioral test on its own mutants.
+const instrumented = /\bstryMutAct_|\bstryNS_/u.test(source);
+const skipIfInstrumented = {
+  skip: instrumented
+    ? "Stryker instrumentation rewrites plugin.ts source text"
+    : false,
+};
 
 interface Release {
   version: string;
@@ -345,10 +354,12 @@ async function childGetsMinimalEnv(text: string): Promise<void> {
   };
   Object.assign(ctx.env, kept, withheld);
   ctx.env.__CF_USER_TEXT_ENCODING = "context-only-sentinel";
+  (ctx.env as Record<string, string | undefined>).TMP = undefined;
   const plugin = await load(text);
   await plugin.prepare({}, ctx);
   const requested = requestedEnvs();
   assert.equal(requested.length, 1);
+  assert.equal(Object.hasOwn(requested[0] ?? {}, "TMP"), false);
   const recorded = calls();
   assert.equal(recorded.length, 1);
   const call = recorded[0];
@@ -362,7 +373,12 @@ async function childGetsMinimalEnv(text: string): Promise<void> {
     "--version",
     "1.3.0",
   ]);
-  assertChildEnv(call.env, kept, [...Object.keys(withheld), "AGX_RELEASE_OUT"]);
+  const { TMP: _droppedTmp, ...expectedKept } = kept;
+  assertChildEnv(call.env, expectedKept, [
+    ...Object.keys(withheld),
+    "AGX_RELEASE_OUT",
+    "TMP",
+  ]);
   assert.equal(
     requested[0]?.__CF_USER_TEXT_ENCODING,
     undefined,
@@ -505,140 +521,319 @@ test("prepare no longer reads AGX_RELEASE_BIN", async () => {
   assert.equal(calls().length, 1);
 });
 
+test("verifyRelease logs the planned tag and type", async () => {
+  const logged: string[] = [];
+  const { ctx, load } = harness({
+    logger: { log: (message) => logged.push(message) },
+  });
+  const plugin = await load(source);
+  await plugin.verifyRelease({}, ctx);
+  assert.deepEqual(logged, ["agentics-release: planned v1.3.0 (minor)"]);
+});
+
+test("verifyRelease refuses missing or empty AGX_RELEASE_OUT", async () => {
+  for (const value of [undefined, ""]) {
+    const { ctx, load } = harness();
+    if (value === undefined) delete ctx.env.AGX_RELEASE_OUT;
+    else ctx.env.AGX_RELEASE_OUT = value;
+    const plugin = await load(source);
+    await assert.rejects(
+      plugin.verifyRelease({}, ctx),
+      /AGX_RELEASE_OUT must be an absolute path/,
+    );
+  }
+});
+
+test("verifyRelease enforces AGX_APPROVED_LEVEL on non-dry runs and skips it on dry runs", async () => {
+  const ok = harness();
+  ok.ctx.env.AGX_APPROVED_LEVEL = "minor";
+  await (await ok.load(source)).verifyRelease({}, ok.ctx);
+  assert.ok(existsSync(join(ok.out, "plan.json")));
+
+  for (const env of [
+    { AGX_APPROVED_LEVEL: "patch" },
+    { AGX_APPROVED_LEVEL: "" },
+    { AGX_SUPERSEDED_TAG: "v1.2.4" },
+  ]) {
+    const mismatch = harness();
+    Object.assign(mismatch.ctx.env, env);
+    await assert.rejects(
+      (await mismatch.load(source)).verifyRelease({}, mismatch.ctx),
+      /approved .*, computed minor/,
+    );
+    assert.ok(!existsSync(join(mismatch.out, "plan.json")));
+  }
+
+  const dry = harness({ options: { dryRun: true } });
+  dry.ctx.env.AGX_APPROVED_LEVEL = "patch";
+  await (await dry.load(source)).verifyRelease({}, dry.ctx);
+  assert.ok(existsSync(join(dry.out, "plan.json")));
+});
+
+test("verifyRelease validates AGX_SUPERSEDED_TAG format, ordering, and gitTag", async () => {
+  for (const bad of ["1.2.4", "v1.2", "v1.2.4-rc.1", "v1.2.x"]) {
+    const fx = harness({ options: { dryRun: true } });
+    fx.ctx.env.AGX_SUPERSEDED_TAG = bad;
+    await assert.rejects(
+      (await fx.load(source)).verifyRelease({}, fx.ctx),
+      /invalid superseded tag/,
+    );
+  }
+
+  for (const superseded of ["v1.3.0", "v1.3.1", "v1.4.0", "v2.0.0"]) {
+    const fx = harness({ options: { dryRun: true } });
+    fx.ctx.env.AGX_SUPERSEDED_TAG = superseded;
+    await assert.rejects(
+      (await fx.load(source)).verifyRelease({}, fx.ctx),
+      /v1\.3\.0 must exceed/,
+    );
+  }
+
+  const wrongTag = harness({ options: { dryRun: true } });
+  wrongTag.ctx.nextRelease = {
+    version: "1.3.0",
+    gitTag: "1.3.0",
+    type: "minor",
+  };
+  wrongTag.ctx.env.AGX_SUPERSEDED_TAG = "v1.2.0";
+  await assert.rejects(
+    (await wrongTag.load(source)).verifyRelease({}, wrongTag.ctx),
+    /1\.3\.0 must exceed v1\.2\.0/,
+  );
+
+  for (const [version, superseded] of [
+    ["1.2.10", "v1.2.9"],
+    ["1.10.0", "v1.9.9"],
+    ["10.0.0", "v9.9.9"],
+  ] as const) {
+    const fx = harness({ options: { dryRun: true } });
+    fx.ctx.nextRelease = { version, gitTag: `v${version}`, type: "minor" };
+    fx.ctx.env.AGX_SUPERSEDED_TAG = superseded;
+    await (await fx.load(source)).verifyRelease({}, fx.ctx);
+    assert.ok(existsSync(join(fx.out, "plan.json")));
+  }
+
+  const prefixed = harness({ options: { dryRun: true } });
+  prefixed.ctx.nextRelease = {
+    version: "v1.3.0",
+    gitTag: "v1.3.0",
+    type: "minor",
+  };
+  await assert.rejects(
+    (await prefixed.load(source)).verifyRelease({}, prefixed.ctx),
+    /unexpected version v1\.3\.0/,
+  );
+});
+
+test("prepare reports an actionable error with cause when baseline.md cannot be written", async () => {
+  const { out, ctx, load } = harness();
+  mkdirSync(join(out, "baseline.md"), { recursive: true });
+  const plugin = await load(source);
+  await assert.rejects(
+    plugin.prepare({}, ctx),
+    (err: unknown) =>
+      err instanceof Error &&
+      /failed to save baseline\.md after preparing release files, retry from a clean checkout/.test(
+        err.message,
+      ) &&
+      err.cause instanceof Error,
+  );
+});
+
 test("the plugin exports the two steps semantic-release calls and nothing else", async () => {
   const { load } = harness();
   const plugin = await load(source);
   assert.deepEqual(Object.keys(plugin).sort(), ["prepare", "verifyRelease"]);
 });
 
-test("the mutate helper reports a needle that is not in the function", () => {
-  assert.throws(
-    () => mutate("prepare", "no such text", "x"),
-    /no such text not found in prepare/,
-  );
-  assert.throws(
-    () => mutate("verifyRelease", "const { version } = nextRelease;", "x"),
-    /not found in verifyRelease/,
-  );
-});
+test(
+  "the mutate helper reports a needle that is not in the function",
+  skipIfInstrumented,
+  () => {
+    assert.throws(
+      () => mutate("prepare", "no such text", "x"),
+      /no such text not found in prepare/,
+    );
+    assert.throws(
+      () => mutate("verifyRelease", "const { version } = nextRelease;", "x"),
+      /not found in verifyRelease/,
+    );
+  },
+);
 
-test("the major guard test dies when the guard is removed", async () => {
-  const mutated = mutate(
-    "verifyRelease",
-    'nextRelease.type === "major" &&',
-    "false &&",
-  );
-  await assert.rejects(majorNeedsApproval(mutated), missingRejection);
-});
+test(
+  "the major guard test dies when the guard is removed",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      "verifyRelease",
+      'nextRelease.type === "major" &&',
+      "false &&",
+    );
+    await assert.rejects(majorNeedsApproval(mutated), missingRejection);
+  },
+);
 
-test("the major test dies when plan.json is written before the guard", async () => {
-  const mutated = mutate(
-    "verifyRelease",
-    "const { nextRelease, options, env, logger } = context;",
-    'const { nextRelease, options, env, logger } = context;\n  writeFileSync(join(outDir(env), "plan.json"), "{}");',
-  );
-  await assert.rejects(majorNeedsApproval(mutated), {
-    name: "AssertionError",
-    message: /plan\.json was written before the refusal/,
-  });
-});
+test(
+  "the major test dies when plan.json is written before the guard",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      "verifyRelease",
+      "const { nextRelease, options, env, logger } = context;",
+      'const { nextRelease, options, env, logger } = context;\n  writeFileSync(join(outDir(env), "plan.json"), "{}");',
+    );
+    await assert.rejects(majorNeedsApproval(mutated), {
+      name: "AssertionError",
+      message: /plan\.json was written before the refusal/,
+    });
+  },
+);
 
-test("the repo test dies when set-version is pointed at the output directory", async () => {
-  const mutated = mutate(
-    "prepare",
-    '"--repo", cwd,',
-    '"--repo", env.AGX_RELEASE_OUT,',
-  );
-  await assert.rejects(childGetsMinimalEnv(mutated), {
-    name: "AssertionError",
-  });
-});
+test(
+  "the repo test dies when set-version is pointed at the output directory",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      "prepare",
+      '"--repo", cwd,',
+      '"--repo", env.AGX_RELEASE_OUT,',
+    );
+    await assert.rejects(childGetsMinimalEnv(mutated), {
+      name: "AssertionError",
+    });
+  },
+);
 
-test("the Path test dies when the allowlist compares keys case-sensitively", async () => {
-  const mutated = mutate("childEnv", "key.toUpperCase()", "key");
-  await assert.rejects(childKeepsTheWindowsPathSpelling(mutated), {
-    name: "AssertionError",
-  });
-});
+test(
+  "the Path test dies when the allowlist compares keys case-sensitively",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("childEnv", "key.toUpperCase()", "key");
+    await assert.rejects(childKeepsTheWindowsPathSpelling(mutated), {
+      name: "AssertionError",
+    });
+  },
+);
 
-test("the dry-run test dies when the dry-run exemption is removed", async () => {
-  const mutated = mutate("verifyRelease", "!options.dryRun &&", "");
-  await assert.rejects(dryRunMajorPasses(mutated), /needs approval/);
-});
+test(
+  "the dry-run test dies when the dry-run exemption is removed",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("verifyRelease", "!options.dryRun &&", "");
+    await assert.rejects(dryRunMajorPasses(mutated), /needs approval/);
+  },
+);
 
-test("the verifyRelease version test dies when its check is removed", async () => {
-  const mutated = mutate(
-    "verifyRelease",
-    "!SEMVER.test(nextRelease.version)",
-    "false",
-  );
-  await assert.rejects(verifyRefusesPrerelease(mutated), missingRejection);
-});
+test(
+  "the verifyRelease version test dies when its check is removed",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      "verifyRelease",
+      "!SEMVER.test(nextRelease.version)",
+      "false",
+    );
+    await assert.rejects(verifyRefusesPrerelease(mutated), missingRejection);
+  },
+);
 
-test("the prepare version test dies when its check is removed", async () => {
-  const mutated = mutate(
-    "prepare",
-    "!SEMVER.test(nextRelease.version)",
-    "false",
-  );
-  await assert.rejects(prepareRefusesPrerelease(mutated), missingRejection);
-});
+test(
+  "the prepare version test dies when its check is removed",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      "prepare",
+      "!SEMVER.test(nextRelease.version)",
+      "false",
+    );
+    await assert.rejects(prepareRefusesPrerelease(mutated), missingRejection);
+  },
+);
 
-test("the AGX_RELEASE_OUT test dies when the absolute-path check is removed", async () => {
-  const mutated = mutate("outDir", "!dir || !isAbsolute(dir)", "!dir");
-  await assert.rejects(relativeOutRefused(mutated), missingRejection);
-});
+test(
+  "the AGX_RELEASE_OUT test dies when the absolute-path check is removed",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("outDir", "!dir || !isAbsolute(dir)", "!dir");
+    await assert.rejects(relativeOutRefused(mutated), missingRejection);
+  },
+);
 
-test("the environment test dies when prepare passes the whole environment", async () => {
-  const mutated = mutate("prepare", "env: childEnv(env)", "env");
-  await assert.rejects(childGetsMinimalEnv(mutated), {
-    name: "AssertionError",
-    message: /GITHUB_TOKEN/,
-  });
-});
+test(
+  "the environment test dies when prepare passes the whole environment",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("prepare", "env: childEnv(env)", "env");
+    await assert.rejects(childGetsMinimalEnv(mutated), {
+      name: "AssertionError",
+      message: /GITHUB_TOKEN/,
+    });
+  },
+);
 
-test("the environment test dies when the allowlist admits the token", async () => {
-  const mutated = mutate(
-    undefined,
-    '"USERPROFILE",',
-    '"USERPROFILE",\n  "GITHUB_TOKEN",',
-  );
-  await assert.rejects(childGetsMinimalEnv(mutated), {
-    name: "AssertionError",
-    message: /GITHUB_TOKEN/,
-  });
-});
+test(
+  "the environment test dies when the allowlist admits the token",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      undefined,
+      '"USERPROFILE",',
+      '"USERPROFILE",\n  "GITHUB_TOKEN",',
+    );
+    await assert.rejects(childGetsMinimalEnv(mutated), {
+      name: "AssertionError",
+      message: /GITHUB_TOKEN/,
+    });
+  },
+);
 
-test("the environment test dies when the allowlist admits a context encoding value", async () => {
-  const mutated = mutate(
-    undefined,
-    '"USERPROFILE",',
-    '"USERPROFILE",\n  "__CF_USER_TEXT_ENCODING",',
-  );
-  await assert.rejects(childGetsMinimalEnv(mutated), {
-    name: "AssertionError",
-    message: /__CF_USER_TEXT_ENCODING/,
-  });
-});
+test(
+  "the environment test dies when the allowlist admits a context encoding value",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      undefined,
+      '"USERPROFILE",',
+      '"USERPROFILE",\n  "__CF_USER_TEXT_ENCODING",',
+    );
+    await assert.rejects(childGetsMinimalEnv(mutated), {
+      name: "AssertionError",
+      message: /__CF_USER_TEXT_ENCODING/,
+    });
+  },
+);
 
-test("the interpreter test dies when the child is started by name, not by process.execPath", async () => {
-  const mutated = mutate("prepare", "process.execPath,", '"node",');
-  await assert.rejects(childGetsMinimalEnv(mutated));
-});
+test(
+  "the interpreter test dies when the child is started by name, not by process.execPath",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("prepare", "process.execPath,", '"node",');
+    await assert.rejects(childGetsMinimalEnv(mutated));
+  },
+);
 
-test("the script test dies when set-version runs a script that is not the sibling cli.ts", async () => {
-  const mutated = mutate(
-    undefined,
-    'new URL("./cli.ts", import.meta.url)',
-    'new URL("./other.ts", import.meta.url)',
-  );
-  await assert.rejects(childGetsMinimalEnv(mutated));
-});
+test(
+  "the script test dies when set-version runs a script that is not the sibling cli.ts",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate(
+      undefined,
+      'new URL("./cli.ts", import.meta.url)',
+      'new URL("./other.ts", import.meta.url)',
+    );
+    await assert.rejects(childGetsMinimalEnv(mutated));
+  },
+);
 
-test("the failure test dies when prepare ignores a failing set-version", async () => {
-  const mutated = mutate("prepare", "execFileSync(", "(() => {})(");
-  await assert.rejects(
-    prepareStopsWhenSetVersionFails(mutated),
-    missingRejection,
-  );
-});
+test(
+  "the failure test dies when prepare ignores a failing set-version",
+  skipIfInstrumented,
+  async () => {
+    const mutated = mutate("prepare", "execFileSync(", "(() => {})(");
+    await assert.rejects(
+      prepareStopsWhenSetVersionFails(mutated),
+      missingRejection,
+    );
+  },
+);

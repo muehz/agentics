@@ -407,11 +407,7 @@ const pinnedDefaultRecord = {
     },
   },
   exclusions: [
-    ".github/tools/src/conformance/domains/tools/exec.test.ts",
     ".github/tools/src/release/action.test.ts",
-    ".github/tools/src/release/level-parity.test.ts",
-    ".github/tools/src/release/plugin.e2e.test.ts",
-    ".github/tools/src/release/plugin.test.ts",
     ".github/tools/src/release/zero-deps.test.ts",
   ],
   issues: [],

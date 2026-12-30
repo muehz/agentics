@@ -49,6 +49,16 @@ const skip = prerequisite(
   existsSync(join(repoRoot, "node_modules/semantic-release")),
   "run: npm ci --ignore-scripts",
 );
+// Stryker instruments plugin.ts before running tests, rewriting the expressions
+// that mutatedPlugin() edits by literal substring. Skip only those two
+// source-replacement checks under instrumentation.
+const skipPluginSourceMutation =
+  skip ||
+  (/\bstryMutAct_|\bstryNS_/u.test(
+    readFileSync(join(toolsRelease, "plugin.ts"), "utf8"),
+  )
+    ? "Stryker instrumentation rewrites plugin.ts source text"
+    : false);
 
 const SEMANTIC_RELEASE =
   "node node_modules/semantic-release/bin/semantic-release.js";
@@ -799,7 +809,7 @@ test("the level command plans a major without approval", { skip }, () => {
 
 test(
   "the major level scenario dies when the dry-run exemption is removed",
-  { skip },
+  { skip: skipPluginSourceMutation },
   () => {
     const { fx, head, result } = levelOnMajor({
       plugin: mutatedPlugin("!options.dryRun &&", ""),
@@ -886,7 +896,7 @@ function mutatedPlugin(from: string, to: string): string {
 
 test(
   "the unapproved-major scenario dies when the plugin guard is removed",
-  { skip },
+  { skip: skipPluginSourceMutation },
   () => {
     const mutated = mutatedPlugin(
       'nextRelease.type === "major" &&',
