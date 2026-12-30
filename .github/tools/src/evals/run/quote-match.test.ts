@@ -1179,6 +1179,30 @@ for (const [name, source, quote, expected] of [
     "X=date",
     true,
   ],
+  [
+    "a quote can keep the break after a block's final backslash",
+    "Ask **first**\\\n- Stop.",
+    "Ask first\\\n- Stop.",
+    true,
+  ],
+  [
+    "a quote can keep a blank line after a final backslash",
+    "Ask **first**\\\n\nStop.",
+    "Ask first\\\n\nStop.",
+    true,
+  ],
+  [
+    "a quote can keep spaces at the end of a paragraph",
+    "Ask **first**  \n\nStop.",
+    "Ask first  \n\nStop.",
+    true,
+  ],
+  [
+    "a quote can drop spaces at the end of a paragraph",
+    "Ask **first**  \n\nStop.",
+    "Ask first\n\nStop.",
+    true,
+  ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {
     assert.equal(quotesMarkdown(source, quote), expected);

@@ -147,9 +147,7 @@ function read(markdown: string): Passage {
   };
   const flush = () => {
     if (!block.length) return;
-    const parts = block.map((line, index) =>
-      index < block.length - 1 ? line.trimStart() : line.trim(),
-    );
+    const parts = block.map((line) => line.trimStart());
     const text = parts.join(" ");
     const leads = block.map((line) => /^\s*/.exec(line)![0]);
     if (text.length > maxBlock) {
@@ -163,7 +161,9 @@ function read(markdown: string): Passage {
     for (const [index, line] of parts.entries()) {
       if (index) passage.wraps.set(at, "\n" + leads[index]!);
       passage.indents.set(at + 1, leads[index]!);
-      if (/(?: {2}|\\)$/.test(line)) passage.hard.add(at + 1 + line.length);
+      // The last line's break is not joined, so it needs no protection.
+      if (index < parts.length - 1 && /(?: {2}|\\)$/.test(line))
+        passage.hard.add(at + 1 + line.length);
       const kept = line.trimEnd().length;
       if (kept < line.length)
         passage.markers.set(at + 1 + kept, line.length - kept);
