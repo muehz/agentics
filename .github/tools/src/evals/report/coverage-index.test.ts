@@ -5276,6 +5276,48 @@ function editLane(
     save(lane.grade, files.grade);
   };
 }
+/** Adds the evidence of one output that a lane captured from a given source. */
+function withArtifact(cell: string, assertion: string) {
+  const source = { path: "in.txt", digest: sha("x") };
+  const file = "claude.artifact-001.bin";
+  const place = { path: "outputs/out.txt", assertion_id: assertion };
+  const declaration = { turn: 1, source: source.path, ...place };
+  const captured = { file, present: true, bytes: 1, sha256: sha("x") };
+  const texts = {
+    [`${cell}/${file}`]: "x",
+    [`${cell}/claude.artifact-inputs.json`]: JSON.stringify({
+      declarations: [declaration],
+      inputs: { [source.path]: Buffer.from("x").toString("base64") },
+      proofs: [
+        {
+          declaration,
+          source_sha256: source.digest,
+          raw_output_sha256: source.digest,
+          ...captured,
+        },
+      ],
+    }),
+  };
+  const change: Change = {
+    files: (dir) => {
+      for (const [path, text] of Object.entries(texts))
+        writeFileSync(join(dir, path), text);
+      editLane(cell, ({ card, delivery }) => {
+        card.artifacts = [
+          { ...captured, ...place, source: source.path, matches: true },
+        ];
+        for (const { opening } of delivery.turns)
+          if (opening) opening.artifactSources = [source];
+      })(dir);
+    },
+    record: ({ inventory }) => {
+      for (const [path, text] of Object.entries(texts))
+        inventory.files.push({ path, digest: sha(text) });
+      inventory.files.sort((a, b) => (a.path < b.path ? -1 : 1));
+    },
+  };
+  return { change, source, texts };
+}
 const unconfirm = ({ delivery }: { delivery: Json }) => {
   delivery.turns[0].receipt = { status: "unconfirmed" };
 };
@@ -5676,6 +5718,17 @@ describe(
             },
           ],
           [
+            "unnamed grades beside an allowed internal model",
+            "conflict",
+            {
+              record: ({ metadata }) => {
+                const { grader } = metadata.providers[0]!;
+                grader.unreportedResults = 9;
+                grader.resolvedModels = [internalName];
+              },
+            },
+          ],
+          [
             "a missing dispatch session",
             "conflict",
             {
@@ -5751,6 +5804,62 @@ describe(
           f.entries([...listed]),
         );
         assert.deepEqual([selected(), codes(), count], [["c"], [], 1]);
+      },
+    );
+
+    check(
+      "negative: a missing session is judged by the side it belongs to",
+      async (f) => {
+        const reduce = (
+          side: string,
+          record: Pick<TerminalRecord, "lanes">,
+        ) => {
+          for (const lane of record.lanes)
+            if (
+              lane.configuration === side &&
+              lane.scenario === "routing_boundary" &&
+              typeof lane.sessions !== "string"
+            )
+              lane.sessions = lane.sessions.filter(
+                ({ dispatch }) => dispatch === (side === both[1]),
+              );
+        };
+        const runs = [
+          f.place("a", made.git, 1, { record: (r) => reduce(both[0], r) }),
+          f.place("b", failedCycle, 2, {
+            record: (r) => both.forEach((side) => reduce(side, r)),
+          }),
+        ];
+        const entries = f.entries(runs);
+        const target = readJson(join(f.root, entries[0]!.target.path));
+        reduce(both[0], target.runs.cycle);
+        entries[0]!.target = f.put(entries[0]!.target.path, target);
+        const { codes, count, selected } = await f.audit(runs, entries);
+        assert.deepEqual(
+          [selected(), codes(), count],
+          [["b"], ["conflict"], 0],
+        );
+      },
+    );
+
+    check(
+      "negative: a heading without any assertion proves nothing",
+      async (f) => {
+        const cycle = f.place("a", made.git, 1, {
+          files: (dir) => {
+            const path = join(dir, "packets/edge/_eval/bank.md");
+            const bank = readFileSync(path, "utf8").replace(/^- .*E1.*\n/m, "");
+            writeFileSync(path, bank);
+            editLane("edge", ({ card, delivery, grade }) => {
+              delivery.bankDigest = sha(bank);
+              delivery.assertionsByCase = {};
+              card.assertions = [];
+              grade.assertionIds = [];
+            })(dir);
+          },
+        });
+        const { codes, count } = await f.audit([cycle], f.entries([cycle]));
+        assert.deepEqual([codes(), count], [["delivery-gap"], 0]);
       },
     );
 
@@ -6033,6 +6142,7 @@ describe(
         });
         assert.ok(settled.lines.some((line) => line.includes("| set-aside |")));
         // Anything less than the full, matching form clears nothing.
+        const tied = f.place("tied", made.git, 2);
         const { replacement: _gone, ...bare } = aside;
         for (const [name, wrong, codes] of [
           ["no replacement", bare, ["inventory-added", "unit-malformed"]],
@@ -6061,11 +6171,17 @@ describe(
             { ...aside, replacement: early.record.attempt },
             ["replacement-ineligible"],
           ],
+          [
+            "a run that finished at the same time",
+            { ...aside, replacement: tied.record.attempt },
+            ["replacement-ineligible"],
+          ],
         ] as const) {
           const result = await settle([wrong]);
           assert.deepEqual(result.codes(), codes, name);
           assert.deepEqual([result.selected(), result.count], [[], 0], name);
         }
+        rmSync(join(f.root, "tied"), { recursive: true });
         // Removing the rerun, or the record itself, never restores the pass.
         rmSync(join(f.root, "c"), { recursive: true });
         const gone = ["replacement-ineligible", "terminal-lost"];
@@ -6216,6 +6332,64 @@ describe(
       },
     );
 
+    check(
+      "negative: a companion replaced while it is judged earns no credit",
+      async (f, inner) => {
+        const opened = await openRoot(f.root);
+        const prototype = Object.getPrototypeOf(opened) as typeof opened;
+        await opened.close();
+        const { open } = prototype;
+        let swap: (() => void) | undefined;
+        inner.mock.method(
+          prototype,
+          "open",
+          function (this: typeof opened, ...args: Parameters<typeof open>) {
+            // The records are classified before the comparison reads this file.
+            if (/^swapped.*\.delivery\.json$/.test(args[0])) {
+              swap?.();
+              swap = undefined;
+            }
+            return open.apply(this, args);
+          },
+        );
+        for (const name of ["swapped/current", "swapped/control"]) {
+          const runs = [
+            f.copy("git", made.git),
+            f.copy("swapped/current", made.current),
+            f.copy("swapped/control", made.control),
+          ];
+          swap = () =>
+            void resealTerminal(join(f.root, name), (record) => {
+              record.completedAt = at(59);
+            });
+          const { codes, count } = await f.audit(runs, f.entries(runs));
+          assert.equal(swap, undefined);
+          assert.deepEqual(
+            [codes("draft"), count],
+            [["pin-mismatch"], 0],
+            name,
+          );
+          rmSync(join(f.root, "swapped"), { recursive: true });
+        }
+      },
+    );
+
+    check(
+      "negative: a companion with captured artifacts stays a gap",
+      async (f) => {
+        const { change, source } = withArtifact("draft", "A1");
+        const [, control] = f.pair() as [Placed, Placed];
+        const late = f.place("late", made.current, 50, change);
+        const runs = [f.copy("git", made.git), control, late];
+        const entries = f.entries(runs);
+        const target = readJson(join(f.root, entries[1]!.target.path));
+        target.runs.with_skill.lanes[0].artifactSources = [source];
+        entries[1]!.target = f.put(entries[1]!.target.path, target);
+        const { codes, count } = await f.audit(runs, entries);
+        assert.deepEqual([codes("draft"), count], [["assertion-gap"], 0]);
+      },
+    );
+
     check("negative: each gap of a companion is listed once", async (f) => {
       const [, control] = f.pair() as [Placed, Placed];
       const late = f.place("late", made.current, 50, {
@@ -6246,6 +6420,11 @@ describe(
           [blocked.codes(), blocked.codes("draft"), blocked.count],
           [[], ["inventory-changed"], 0],
         );
+        // Damage in a heading that no skill needs still concerns the campaign.
+        const spare = [{ ...own, companions: [] }, draft];
+        assert.deepEqual((await f.audit(runs, spare)).campaign, [
+          "inventory-changed",
+        ]);
         const aside = {
           path: "late/terminal.json",
           digest: late.digest,
@@ -6750,44 +6929,8 @@ describe(
     check(
       "negative: an expired card with captured artifacts needs their evidence",
       async (f) => {
-        const source = { path: "in.txt", digest: sha("x") };
-        const file = "claude.artifact-001.bin";
-        const place = { path: "outputs/out.txt", assertion_id: "H1" };
-        const declaration = { turn: 1, source: source.path, ...place };
-        const captured = { file, present: true, bytes: 1, sha256: sha("x") };
-        const texts = {
-          [`happy/${file}`]: "x",
-          "happy/claude.artifact-inputs.json": JSON.stringify({
-            declarations: [declaration],
-            inputs: { [source.path]: Buffer.from("x").toString("base64") },
-            proofs: [
-              {
-                declaration,
-                source_sha256: source.digest,
-                raw_output_sha256: source.digest,
-                ...captured,
-              },
-            ],
-          }),
-        };
-        const old = f.place("old", made.git, 1, {
-          files: (dir) => {
-            for (const [path, text] of Object.entries(texts))
-              writeFileSync(join(dir, path), text);
-            editLane("happy", ({ card, delivery }) => {
-              card.artifacts = [
-                { ...captured, ...place, source: source.path, matches: true },
-              ];
-              for (const { opening } of delivery.turns)
-                if (opening) opening.artifactSources = [source];
-            })(dir);
-          },
-          record: ({ inventory }) => {
-            for (const [path, text] of Object.entries(texts))
-              inventory.files.push({ path, digest: sha(text) });
-            inventory.files.sort((a, b) => (a.path < b.path ? -1 : 1));
-          },
-        });
+        const { change, source, texts } = withArtifact("happy", "H1");
+        const old = f.place("old", made.git, 1, change);
         const kept = Object.keys(texts);
         const { proof, rows, links } = archive(f, old, kept);
         const [cycle] = f.entries([]) as [Json];
@@ -6851,6 +6994,32 @@ describe(
           lines.filter((line) => line.includes("whole cycle for git:")),
           [
             "rerun whole cycle for git: conflict, protocol-different (platform, subScenarioChunkSize)",
+          ],
+        );
+        // Two sides of a companion can differ in other fields.
+        const sides = [
+          f.place("current", made.current, 1, {
+            record: ({ metadata }) => (metadata.imageDigest = "0".repeat(64)),
+          }),
+          f.place("control", made.control, 2, {
+            record: ({ metadata }) => (metadata.scenarios = ["other"]),
+          }),
+        ];
+        const [own, draft] = f.entries(sides) as [Json, Json];
+        const proofs = sides.map((side) => archive(f, side));
+        const paired = await f.audit(
+          [],
+          [
+            own,
+            { ...draft, expired: proofs.map((side) => side.proof) },
+            ...proofs.flatMap((side) => side.rows),
+          ],
+          proofs.flatMap((side) => side.links),
+        );
+        assert.deepEqual(
+          paired.lines.filter((line) => line.includes("workspace heading")),
+          [
+            "rerun workspace heading withheld with its control for git: conflict, protocol-different (imageDigest, scenarios)",
           ],
         );
       },
@@ -7588,11 +7757,28 @@ describe(
           [["terminal-misplaced"], 1],
         );
         rmSync(join(f.root, "terminal.json"));
-        mkdirSync(join(f.root, "sealed"));
+        mkdirSync(join(f.root, "outer/denied"), { recursive: true });
         const opened = await openRoot(f.root);
         const prototype = Object.getPrototypeOf(opened) as typeof opened;
         await opened.close();
-        const { readDir } = prototype;
+        const { lstat, readDir } = prototype;
+        const denied = join("outer", "denied");
+        inner.mock.method(
+          prototype,
+          "lstat",
+          function (this: typeof opened, ...args: Parameters<typeof lstat>) {
+            if (args[0] === denied) throw new Error("PRIVATE denied");
+            return lstat.apply(this, args);
+          },
+        );
+        const nested = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [nested.campaign, nested.count],
+          [["directory-unreadable"], 1],
+        );
+        assert.ok(!nested.result.text.includes("PRIVATE"));
+        rmSync(join(f.root, "outer"), { recursive: true });
+        mkdirSync(join(f.root, "sealed"));
         inner.mock.method(
           prototype,
           "readDir",

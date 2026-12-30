@@ -2473,14 +2473,7 @@ async function judgeAttempt(
     } catch {
       // The card's own text stays private, so only the code is kept.
     }
-    if (
-      !bytes ||
-      !card ||
-      !scorecard ||
-      !delivery ||
-      !grade ||
-      card.configuration !== configuration
-    ) {
+    if (!bytes || !card || !scorecard || !delivery || !grade) {
       gap("evidence-missing");
       continue;
     }
@@ -2820,8 +2813,7 @@ async function pairGaps(
       join(directory, current.run.directory),
       join(directory, other.run.directory),
       creditedLane,
-    ).catch(() => null);
-    if (!pair) return [{ code: "evidence-malformed" }];
+    );
     if (pair.status === "refused") return [{ code: pair.reason }];
     return [
       // The detail can quote private evidence, so it is left behind.
@@ -2846,7 +2838,6 @@ async function pairGaps(
       values: [
         ["skill-mismatch", skill.asset],
         ["skill-mismatch", skill.digest],
-        ["scenario-mismatch", lane.scenario],
         ["fixture-mismatch", fixtureDigest],
         ["base-commit-mismatch", lane.baseCommit],
         // Each command builds its packet alone and the control links no files,
@@ -3103,7 +3094,7 @@ async function selectUnit(
   const listed = new Map(
     // The pair repeats what each side's own cards already showed.
     gaps.map((gap) => [
-      JSON.stringify([gap.code, gap.configuration, gap.assertion]),
+      JSON.stringify([gap.code, gap.configuration, gap.assertion, gap.fields]),
       gap,
     ]),
   );

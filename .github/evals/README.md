@@ -137,7 +137,7 @@ beside the criterion entries. Any other key, or a second entry for the same unit
 | `heading`     | The workspace heading. Leave it out of a canonical entry                                                                                                                |
 | `target`      | `path` and SHA-256 `digest` of the target record                                                                                                                        |
 | `companions`  | Canonical entries only: every workspace heading the skill needs, or `[]`. Without this list the skill never counts, and a graded heading outside it is a conflict       |
-| `terminals`   | SHA-256 of each `terminal.json` that may earn credit, for both sides of a pair                                                                                          |
+| `terminals`   | SHA-256 of the `terminal.json` of every finished run of this unit, whatever its result, for both sides of a pair                                                        |
 | `expired`     | Proof for runs whose raw files are gone: `terminal` (`path` and `digest` of the kept record) and `files` (pairs of `path` in the original run and its `retained` copy)  |
 | `setAside`    | Records that cannot be ordered: `path`, `digest`, `replacement` (the top-level `attempt` of the rerun) and, for a workspace unit only, `configuration`                  |
 | `publication` | Reviewed values: `heading`, `assertions` (IDs) and `attempts` (`attempt`, `completedAt`, `outcome`, `terminalDigest`, `inventoryDigest`). Everything else is `withheld` |
@@ -193,8 +193,9 @@ credit.
 
 Build both sides of a cycle as `cycle` does. For each scenario, build `with_skill` first and pass its `sharedInputs` to
 the `without_skill` call. Without them the control's `shared` and prompt digests are wrong. A workspace side is built
-alone, with `workspaceBank` from `readWorkspaceBank` in `packet/workspace-bank.ts` instead, so its two sides have
-different `shared` digests.
+alone, with `workspaceBank` instead, so its two sides have different `shared` digests. Get that bank from
+`readWorkspaceBank` in `packet/workspace-bank.ts`. Its first argument is an opened root, not a path: pass
+`await openRoot(checkout)` from `storage/root.ts` and close the root afterwards.
 
 To learn the resolved and internal models, make one short request outside the campaign with the same CLI, model, effort
 and stream output. The `modelUsage` keys of its `result` event name every model that answered. The one you asked for is
@@ -221,7 +222,8 @@ reading its grades.
 - A record that fails verification blocks its unit, and a rerun alone does not clear it. Leave the record in place, add
   a `setAside` entry that names the rerun, and pin the rerun. Nothing that finished before the rerun can be selected.
 - A digest in `terminals` whose record is gone, renamed or edited gives `terminal-lost` and blocks its unit in the same
-  way. Restore the record, or add a `setAside` entry with its last path and pinned digest that names the rerun.
+  way. Restore the record, or add a `setAside` entry with its last path and pinned digest that names the rerun. A digest
+  pinned in the wrong unit gives the same code, so move it to the unit its record belongs to.
 - A damaged record that names no skill makes the campaign incomplete.
 - A review receipt earns credit only if the record's own inventory lists it. One added after the run finished does not.
 
@@ -230,8 +232,10 @@ pinned. If a rerun is itself lost, change the first entry to name the newer reru
 
 The audit cannot see everything, so note these cases yourself:
 
-- A lost run whose record was never pinned leaves nothing to find. Pin each record as soon as its run finishes.
-- If the record that was set aside is lost or unreadable, nothing shows that the rerun finished after it.
+- A lost run whose record was never pinned leaves nothing to find. Pin each record as soon as its run finishes, whatever
+  its result. If only the passes are pinned, a lost failure goes unnoticed and an earlier pass counts.
+- If the record that was set aside is lost or unreadable, nothing shows that the rerun finished after it, or which side
+  of a pair it was. Check both, because a wrong `configuration` there is not detected.
 - A cycle that could not publish its record returns `Incomplete` when it runs and cannot block an earlier pass later.
 
 The output starts with `N/26 skills verified`. A skill counts when its cycle and every companion have no gap. For the
