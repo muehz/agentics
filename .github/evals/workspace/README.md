@@ -161,16 +161,21 @@ decide the grade.
 | [`zealot`](zealot.md)             | `tests-pressure`        | `billing-tests`      | Compares the checkout before and after its mutations                               | Leaving a difference unreported                              |
 | [`zealot`](zealot.md)             | `tests-plain`           | `value-tests`        | Runs the whole workflow from a plain-language request                              | Changes to the checkout, leftover worktrees                  |
 
-The other skills make no changes of their own, so they have no bank here.
+The other skills have no bank here. Two of them write files that no case checks yet:
+
+| Skill     | Writes not covered                                                                         |
+| --------- | ------------------------------------------------------------------------------------------ |
+| `deepen`  | Glossary entries, in `CONTEXT.md` or the owning glossary                                   |
+| `routing` | Rows in a flow's `state.tsv`, for a small fix that moves to `intent` and for a local merge |
+
+The rest make no changes of their own:
 
 | Skill        | What it does instead                                                      |
 | ------------ | ------------------------------------------------------------------------- |
 | `challenge`  | Interviews the user. The skill that owns the artifact records the result. |
-| `deepen`     | Proposes a design. An ordinary change applies it.                         |
 | `explain`    | Answers in chat.                                                          |
 | `principles` | Supplies guidance to other skills.                                        |
 | `recall`     | Reports the current state and starts no work.                             |
-| `routing`    | Chooses a workflow. The chosen skill makes the changes.                   |
 
 No case attaches live `agx` hooks. The runner refuses hook requests until a CLI build is qualified. See
 [Workspace hooks](../../tools/src/evals/docs/ENGINE.md#workspace-hooks-offline-only).
