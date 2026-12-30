@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { after, describe, test } from "node:test";
 import replyToGrade, {
+  fixtureGraderPaths,
   graderIdentity,
   separateGradingEnv,
 } from "../../compare/provider/responders.ts";
@@ -57,13 +58,11 @@ import { bankChunks, fixtureBox, slow } from "./testing/cycle.ts";
 function markReadPages(
   log: string,
   packet: string,
-  prompt: string,
+  paths: readonly string[],
   pageBytes: number,
 ): void {
-  const records: Record<string, unknown>[] = [{ tool: "start" }];
-  // Only a conversation's first message names the skill to read.
-  const target = /read `([^`]+)` in full/.exec(prompt)?.[1];
-  for (const path of target === undefined ? [] : [target]) {
+  const records: Record<string, unknown>[] = [{ tool: "start", pageBytes }];
+  for (const path of paths) {
     const bytes = readFileSync(join(packet, ...path.split("/")));
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const pages = pagesFor(bytes, Buffer.byteLength(path), pageBytes).length;
@@ -184,7 +183,14 @@ test(
                   ),
                   /Queue subject completed/,
                 );
-                assert.equal(req.reader?.role, "grader");
+                assert.ok(req.reader);
+                assert.equal(req.reader.role, "grader");
+                markReadPages(
+                  req.reader.log.path,
+                  spec.cwd,
+                  fixtureGraderPaths(stdin),
+                  req.reader.pageBytes,
+                );
                 if (
                   req.model === retryModel &&
                   attempt === "attempt-2" &&
@@ -223,13 +229,15 @@ test(
                 );
                 assert.equal(req.reader?.role, "session");
                 assert.ok(req.reader);
+                // Only a conversation's first message names the skill to read.
+                const target = /read `([^`]+)` in full/.exec(stdin)?.[1];
                 if (req.model === failedModel && scenario === "happy")
                   exitCode = 16;
                 else
                   markReadPages(
                     req.reader.log.path,
                     spec.cwd,
-                    stdin,
+                    target === undefined ? [] : [target],
                     req.reader.pageBytes,
                   );
                 answer = "Queue subject completed.";

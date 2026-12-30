@@ -249,8 +249,14 @@ export function assertStageStreams(out: string, lane: string): void {
   const subject = readFileSync(join(out, `${lane}.stdout`), "utf8");
   const grader = readFileSync(join(out, `${lane}.grader.stdout.txt`), "utf8");
   assert.match(subject, /Completed the fixture scenario\./);
-  assert.match(grader, /routing_accuracy/);
-  assert.doesNotMatch(grader, /Completed the fixture scenario\./);
+  // The grader reads the reply as evidence, so Copilot's stream shows it in
+  // reader results. It must never be the grader's own output.
+  const own = grader
+    .split("\n")
+    .filter((line) => !line.startsWith('{"type":"tool.execution_complete",'))
+    .join("\n");
+  assert.match(own, /routing_accuracy/);
+  assert.doesNotMatch(own, /Completed the fixture scenario\./);
 }
 
 /** Every regular file below `dir`, as the shim lists its working directory. */
