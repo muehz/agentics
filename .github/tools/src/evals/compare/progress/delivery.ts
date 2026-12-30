@@ -1,15 +1,12 @@
 /** Compare progress runs with fresh delivery identities but the same retained evidence. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { indentJson } from "../../encoding/json-indent.ts";
-import { marshal } from "../../encoding/json-write.ts";
 import {
   isClaudeCommandLifecycle,
   isClaudeSystemEvent,
 } from "../../evidence/claude-stream.ts";
 import { decodeValues, type JsonValue } from "../../evidence/json-stream.ts";
 import type { DeliveryAttempt, TurnDelivery } from "../../runs/receipts.ts";
-import type { TerminalRecord } from "../../runs/terminal.ts";
 import type { SnapshotEntry } from "../snapshot-contract.ts";
 
 const uuid =
@@ -209,104 +206,10 @@ function applyReplacements(
   return out + text.slice(cursor);
 }
 
-const terminalName = /(?:^|[\\/])terminal\.json$/;
-const laterReceipt = /\.(?:review|adjudication)\.json$/;
-
-/**
- * Check a terminal record's own digest, its inventory and every bound file
- * against the original bytes. The digests are recomputed here rather than by
- * the module that writes them, so one defect cannot hide itself. Only a record
- * that passed may have its hashes masked.
- */
-function verifyTerminal(
-  files: ReadonlyMap<string, unknown>,
-  name: string,
-  text: string,
-  hash: (name: string) => string,
-): TerminalRecord {
-  const sha256 = (value: unknown) =>
-    createHash("sha256").update(marshal(value)).digest("hex");
-  const record = JSON.parse(text) as TerminalRecord;
-  const { recordDigest, ...body } = record;
-  assert.equal(recordDigest, sha256(body), "terminal record digest");
-  const { digest, files: entries } = record.inventory;
-  assert.equal(digest, sha256(entries), "terminal inventory digest");
-  assert.match(record.attempt, /^cycle-/);
-  assert.match(record.attempt.slice("cycle-".length), uuid);
-  assert.equal(
-    new Date(record.completedAt).toISOString(),
-    record.completedAt,
-    "terminal completion time",
-  );
-
-  const root = name.slice(0, -"terminal.json".length);
-  const portable = (key: string) => key.replaceAll("\\", "/");
-  const names = new Map<string, string>();
-  for (const key of files.keys())
-    // Some callers list directories, with a trailing slash.
-    if (key !== name && key.startsWith(root) && !/[\\/]$/.test(key))
-      names.set(portable(key.slice(root.length)), key);
-  const listed = new Set(entries.map(({ path }) => path));
-  assert.deepEqual(
-    [...names.keys()]
-      .filter((path) => listed.has(path) || !laterReceipt.test(path))
-      .sort(),
-    [...listed].sort(),
-    "terminal file list",
-  );
-  const digests = new Map(entries.map((entry) => [entry.path, entry.digest]));
-  for (const [path, expected] of digests)
-    assert.equal(hash(names.get(path)!), expected, "terminal file digest");
-  for (const lane of record.lanes)
-    for (const bound of [lane.delivery, lane.scorecard, lane.grade])
-      if (bound)
-        assert.equal(
-          bound.digest,
-          digests.get(bound.path),
-          "terminal lane digest",
-        );
-  return record;
-}
-
-/**
- * Mask what a fresh run always changes. Every hash was already checked against
- * the original bytes, and the files behind them stay in the comparison, so a
- * content difference still shows there.
- */
-function maskTerminal(
-  record: TerminalRecord,
-  runs: ReadonlyMap<string, number>,
-): string {
-  const path = (value: string) =>
-    value.replace(/\.attempt-[0-9a-f-]{36}\./, ".<ATTEMPT>.");
-  const bound = <T extends { path: string; digest: string }>(entry: T | null) =>
-    entry && { ...entry, path: path(entry.path), digest: "<SHA256>" };
-  const masked = {
-    ...record,
-    attempt: "<CYCLE>",
-    completedAt: "<COMPLETED>",
-    lanes: record.lanes.map((lane) => ({
-      ...lane,
-      run: lane.run && "<RUN-" + runs.get(lane.run) + ">",
-      attempt: lane.attempt && "<ATTEMPT>",
-      delivery: bound(lane.delivery),
-      scorecard: bound(lane.scorecard),
-      grade: bound(lane.grade),
-    })),
-    inventory: {
-      digest: "<SHA256>",
-      files: record.inventory.files.map((entry) => bound(entry)),
-    },
-    recordDigest: "<SHA256>",
-  };
-  return indentJson(marshal(masked)) + "\n";
-}
-
 /**
  * Check the links against the original bytes before masking timestamps or IDs.
  * Both linked files remain in the comparison, including the independent hashes
- * of staged messages and provider output. A terminal record binds all of them,
- * so it is checked before the first file changes and masked after the last.
+ * of staged messages and provider output.
  */
 export function normalizeDelivery(
   files: Map<string, string> | Map<string, SnapshotEntry>,
@@ -349,13 +252,6 @@ export function normalizeDelivery(
       (files as Map<string, string>).set(key, entry);
     else (files as Map<string, SnapshotEntry>).set(key, entry);
   }
-
-  const terminals = [...files.keys()]
-    .filter((name) => terminalName.test(name))
-    .map((name) => ({
-      name,
-      record: verifyTerminal(files, name, bytes(name).toString(), hash),
-    }));
 
   for (const name of [...files.keys()].sort()) {
     if (!name.endsWith(".delivery.json")) continue;
@@ -501,6 +397,4 @@ export function normalizeDelivery(
     }
     replace(name, base + "<ATTEMPT>.delivery.json", normalized);
   }
-  for (const { name, record } of terminals)
-    replace(name, name, maskTerminal(record, runs));
 }
