@@ -13,8 +13,8 @@ const launcher = path.join(import.meta.dirname, "ci-test-shard.ts");
 
 test("each CI plan assigns every non-evals workspace test file once", () => {
   for (const [workspace, plan, count] of [
-    [".github/tools", "windows-tools", 3],
-    [".github/tools", "coverage-tools", 1],
+    [".github/tools", "tools", 3],
+    [".github/tools", "coverage-tools", 4],
   ] as const) {
     const allFiles = fs
       .globSync("src/**/*.test.ts", { cwd: path.join(repo, workspace) })
@@ -40,37 +40,30 @@ test("each CI plan assigns every non-evals workspace test file once", () => {
   }
 });
 
-test("the Windows tools plan splits scripts, conformance and boundaries, and the rest while excluding src/evals/", () => {
-  const shards = partitionTests("windows-tools", [
-    "src/release/plugin.test.ts",
+test("a plan deals the long tails to different shards while excluding src/evals/", () => {
+  const shards = partitionTests("tools", [
     "src/boundaries/rules.test.ts",
-    "src/scripts/ci-test-shard.test.ts",
-    "src/conformance/registry.test.ts",
+    "src/release/plugin.test.ts",
+    "src\\scripts\\setup-worktree.test.ts",
+    "src/entrypoint/stage.test.ts",
+    "src/scripts/scaffold-protection.test.ts",
     "src/evals/process/windows.test.ts",
     "src\\evals\\cli\\verbs\\run.test.ts",
   ]);
   assert.deepEqual(shards, [
-    ["src/scripts/ci-test-shard.test.ts"],
-    ["src/boundaries/rules.test.ts", "src/conformance/registry.test.ts"],
-    ["src/release/plugin.test.ts"],
+    ["src/entrypoint/stage.test.ts", "src/boundaries/rules.test.ts"],
+    ["src/scripts/setup-worktree.test.ts", "src/release/plugin.test.ts"],
+    ["src/scripts/scaffold-protection.test.ts"],
   ]);
-  assert.deepEqual(
-    partitionTests("coverage-tools", [
-      "src/release/plugin.test.ts",
-      "src/evals/process/windows.test.ts",
-      "src\\evals\\scripts\\check-tracked-javascript.test.ts",
-    ]),
-    [["src/release/plugin.test.ts"]],
-  );
 });
 
 test("the shard launcher rejects invalid selections, excludes src/evals/, and reports file starts and exits", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-ci-shard-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [area, body] of [
-    ["scripts", "throw new Error('selected fixture failed');"],
     ["conformance", "throw new Error('wrong shard');"],
     ["release", ""],
+    ["scripts", "throw new Error('selected fixture failed');"],
     ["evals", "throw new Error('evals must be excluded');"],
   ] as const) {
     const dir = path.join(root, ".github", "tools", "src", area);
@@ -89,7 +82,7 @@ test("the shard launcher rejects invalid selections, excludes src/evals/, and re
       encoding: "utf8",
       timeout: 10_000,
     });
-  const invalid = run("windows-tools", "4", "2");
+  const invalid = run("tools", "4", "2");
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /invalid CI test shard/);
   // Evals run in their own workflows, so no tools shard plan runs the evals suite.
@@ -98,12 +91,12 @@ test("the shard launcher rejects invalid selections, excludes src/evals/, and re
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /unknown CI test plan/);
   }
-  const shard3 = run("windows-tools", "3", "2");
-  assert.ifError(shard3.error);
-  assert.equal(shard3.status, 0, shard3.stdout + shard3.stderr);
-  assert.match(shard3.stdout, /release fixture/);
-  assert.doesNotMatch(shard3.stdout, /evals must be excluded/);
-  const result = run("windows-tools", "1", "2");
+  const passing = run("tools", "2", "2");
+  assert.ifError(passing.error);
+  assert.equal(passing.status, 0, passing.stdout + passing.stderr);
+  assert.match(passing.stdout, /release fixture/);
+  assert.doesNotMatch(passing.stdout, /evals must be excluded/);
+  const result = run("tools", "3", "2");
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /selected fixture failed/);
@@ -178,6 +171,11 @@ test("the instrumented shard writes LCOV for the files it exercises and skips sr
     path.join(src, "evals", "excluded.test.ts"),
     "import test from 'node:test'; test('excluded', () => { throw new Error('evals must be excluded'); });\n",
   );
+  for (const name of ["g", "h", "i"])
+    fs.writeFileSync(
+      path.join(src, `${name}.test.ts`),
+      "import test from 'node:test'; test('filler', () => {});\n",
+    );
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(
@@ -206,7 +204,14 @@ test("the shard launcher schedules long-tail files first while keeping partition
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scriptsDir = path.join(root, ".github", "tools", "src", "scripts");
   fs.mkdirSync(scriptsDir, { recursive: true });
-  for (const name of ["aaa.test.ts", "setup-worktree.test.ts"]) {
+  // Shard 1 of 4 takes the first and fifth files in long-tail order: setup-worktree, then ddd.
+  for (const name of [
+    "aaa.test.ts",
+    "bbb.test.ts",
+    "ccc.test.ts",
+    "ddd.test.ts",
+    "setup-worktree.test.ts",
+  ]) {
     fs.writeFileSync(
       path.join(scriptsDir, name),
       `import test from 'node:test'; test(${JSON.stringify(name)}, () => {});\n`,
@@ -230,7 +235,7 @@ test("the shard launcher schedules long-tail files first while keeping partition
   const longTail = JSON.stringify(
     path.join("src", "scripts", "setup-worktree.test.ts"),
   );
-  const alpha = JSON.stringify(path.join("src", "scripts", "aaa.test.ts"));
+  const alpha = JSON.stringify(path.join("src", "scripts", "ddd.test.ts"));
   const longTailAt = result.stderr.indexOf(`START ${longTail}`);
   const alphaAt = result.stderr.indexOf(`START ${alpha}`);
   assert.ok(longTailAt >= 0 && alphaAt >= 0, result.stderr);

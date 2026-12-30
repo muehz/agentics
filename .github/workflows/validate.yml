@@ -621,9 +621,10 @@ jobs:
 
   # The only job that runs the tools node:test suite, the typecheck of every npm workspace and the area boundaries,
   # scoped by the areas a change touches (ci-areas.ts). PRs and pushes run on Ubuntu. The ts-coverage job
-  # handles instrumentation separately. Weekly and manual runs add macOS and sharded Windows tests.
+  # handles instrumentation separately. Every OS splits the test files across three shards; weekly and manual runs add
+  # macOS and Windows.
   ts-suite:
-    name: Test / TypeScript
+    name: Test / TypeScript (${{ matrix.os }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.os }}
     needs: [scope]
     if: >-
@@ -640,7 +641,6 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
         os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
         workspace: >-
@@ -652,15 +652,7 @@ jobs:
           needs.scope.outputs.areas || '', needs.scope.outputs.shards,
           needs.scope.outputs.ts_shards, needs.scope.outputs.race)
           && needs.scope.outputs.ts_shards || '["ts-tools"]') }}
-        shard: [1, 2, 3, 4]
-        exclude:
-          - { os: ubuntu-latest, shard: 2 }
-          - { os: ubuntu-latest, shard: 3 }
-          - { os: ubuntu-latest, shard: 4 }
-          - { os: xcode-27, shard: 2 }
-          - { os: xcode-27, shard: 3 }
-          - { os: xcode-27, shard: 4 }
-          - { workspace: ts-tools, shard: 4 }
+        shard: [1, 2, 3]
     env:
       WORKSPACE: ${{ matrix.workspace == 'ts-tools' && 'tools' || '' }}
       # A test whose interpreter is listed fails instead of skipping when it is missing. The macOS image has no pwsh.
@@ -684,7 +676,7 @@ jobs:
       - name: Install the pinned TypeScript toolchain
         run: npm ci --ignore-scripts
 
-      # The migrated tools script tests build Go fixtures.
+      # The tools script tests build Go fixtures.
       - name: Set up the TypeScript fixture toolchain
         uses: actions/setup-go@v7.1.0
         with:
@@ -693,21 +685,20 @@ jobs:
           cache-dependency-path: hooks/go/go.mod
 
       - name: Typecheck every npm workspace
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.shard == 1
         run: npm run test:typecheck
         id: ts-typecheck
 
       # A rule the CLI cannot evaluate prints a SKIP line; with the pinned toolchain installed above, none should.
       - name: Check the area boundaries
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.shard == 1
         run: npm run test:boundaries
         id: ts-boundaries
 
       - name: Test the TypeScript workspace
         env:
-          RUNNER_LABEL: ${{ matrix.os }}
           TEST_SHARD: ${{ matrix.shard }}
-          TEST_CONCURRENCY: ${{ inputs.windows-test-concurrency || '2' }}
+          TEST_CONCURRENCY: ${{ matrix.os == 'windows-latest' && (inputs.windows-test-concurrency || '2') || '4' }}
         run: node .github/tools/src/scripts/ci-ts-test.ts
         id: ts-test
 
@@ -720,7 +711,7 @@ jobs:
           AGX_PLATFORM_WORKSPACE: ${{ matrix.workspace }}
           AGX_PLATFORM_SHARD: ${{ matrix.shard }}
           AGX_PLATFORM_OUTCOMES: >-
-            ${{ runner.os == 'Linux' && format('{0}|{1}|{2}', steps['ts-test'].outcome,
+            ${{ runner.os == 'Linux' && matrix.shard == 1 && format('{0}|{1}|{2}', steps['ts-test'].outcome,
                 steps['ts-typecheck'].outcome, steps['ts-boundaries'].outcome)
                 || steps['ts-test'].outcome }}
         run: node .github/tools/src/scripts/ci-platforms.ts write

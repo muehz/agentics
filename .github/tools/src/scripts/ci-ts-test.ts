@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Runs the TypeScript workspace tests for one leg of the validate workflow's ts-suite job.
-//   WORKSPACE=<name> RUNNER_LABEL=<os> TEST_SHARD=<n> TEST_CONCURRENCY=<n> node .github/tools/src/scripts/ci-ts-test.ts
-// The Windows runner splits the workspace's test files into shards (ci-test-shard.ts); every other runner runs the
-// workspace's own `npm test`. The exit status of that child is the step's. It imports Node built-ins and the
+//   WORKSPACE=tools TEST_SHARD=<n> TEST_CONCURRENCY=<n> node .github/tools/src/scripts/ci-ts-test.ts
+// Every runner splits the workspace's test files into shards (ci-test-shard.ts). The exit status of that child is the
+// step's. It imports Node built-ins and the
 // dependency-free plugin/common.ts only, like the other CI modules.
 
 import { spawnSync } from "node:child_process";
@@ -58,26 +58,22 @@ export function tsTest(options: Options = {}): number {
     report("unknown TypeScript workspace");
     return 1;
   }
-  const [command, args] =
-    env["RUNNER_LABEL"] === "windows-latest"
-      ? ([
-          process.execPath,
-          [
-            ".github/tools/src/scripts/ci-test-shard.ts",
-            `windows-${workspace}`,
-            env["TEST_SHARD"] ?? "",
-            env["TEST_CONCURRENCY"] ?? "",
-          ],
-        ] as const)
-      : (["npm", ["--prefix", `.github/${workspace}`, "test"]] as const);
-  const name = command === process.execPath ? "node" : command;
-  const result = run(command, [...args], { env, platform });
+  const result = run(
+    process.execPath,
+    [
+      ".github/tools/src/scripts/ci-test-shard.ts",
+      workspace,
+      env["TEST_SHARD"] ?? "",
+      env["TEST_CONCURRENCY"] ?? "",
+    ],
+    { env, platform },
+  );
   if (result.error) {
-    report(`ci-ts-test: cannot start ${name}: ${result.error.message}`);
+    report(`ci-ts-test: cannot start node: ${result.error.message}`);
     return 1;
   }
   if (result.signal) {
-    report(`ci-ts-test: ${name} was killed by ${result.signal}`);
+    report(`ci-ts-test: node was killed by ${result.signal}`);
     return 1;
   }
   return result.status ?? 1;

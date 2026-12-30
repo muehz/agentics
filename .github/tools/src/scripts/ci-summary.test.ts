@@ -345,7 +345,11 @@ const weeklyReceipts: PlatformReceipt[] = [
   ["go", "xcode-27", "tests"],
   ["go", "windows-latest", "tests"],
   ["ts", "ubuntu-latest", "", "ts-tools", "1"],
+  ["ts", "ubuntu-latest", "", "ts-tools", "2"],
+  ["ts", "ubuntu-latest", "", "ts-tools", "3"],
   ["ts", "xcode-27", "", "ts-tools", "1"],
+  ["ts", "xcode-27", "", "ts-tools", "2"],
+  ["ts", "xcode-27", "", "ts-tools", "3"],
   ["ts", "windows-latest", "", "ts-tools", "1"],
   ["ts", "windows-latest", "", "ts-tools", "2"],
   ["ts", "windows-latest", "", "ts-tools", "3"],
@@ -455,7 +459,9 @@ test("weekly Summary names each missing receipt despite successful aggregate job
 });
 
 test("weekly Summary validates the artifact name, directory and receipt contents", () => {
-  const shard = weeklyReceipts.find((receipt) => receipt.shard === "3")!;
+  const shard = weeklyReceipts.find(
+    (receipt) => receipt.os === "windows-latest" && receipt.shard === "3",
+  )!;
   const artifact = platformArtifactName(shard);
   const cases: [string, (dir: string, file: string) => void, RegExp][] = [
     [
@@ -557,7 +563,7 @@ test("weekly Summary rejects incomplete downloads and still names missing legs a
     assert.match(result.summary, /platform-download/);
     assert.equal(
       result.summary.match(/Missing weekly platform receipt for/g)?.length,
-      13,
+      weeklyReceipts.length,
     );
     assert.match(result.summary, /smoke\/windows-11-arm/);
     if (directory === "unexpected")
@@ -1691,9 +1697,10 @@ test("every summary label names the job's display name in validate.yml", () => {
     assert.ok(job, `${id} job is missing`);
     // A job with one leg per label lists every leg's name.
     const legs = job.strategy?.matrix?.include?.map((leg) => leg.label);
+    // A sharded suite's legs differ only in the OS and shard suffix, which the summary leaves off.
     const name = job.name.includes("${{ matrix.label }}")
       ? job.name.replace("${{ matrix.label }}", legs!.join(", "))
-      : job.name;
+      : job.name.replace(" (${{ matrix.os }}, ${{ matrix.shard }}/3)", "");
     assert.equal(SUMMARY_JOBS[id][0], name, id);
   }
 });
