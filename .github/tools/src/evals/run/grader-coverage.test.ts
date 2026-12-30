@@ -19,6 +19,7 @@ import { largeBank, largePrompt } from "./run-harness.ts";
 const asset = "skills/demo/SKILL.md";
 const template = "skills/demo/references/template.md";
 const optional = "skills/demo/references/other.md";
+const patterns = "skills/demo/assets/patterns.gitignore";
 const response = "_eval/subject-response.txt";
 const rubric = {
   kind: "rubric",
@@ -77,6 +78,7 @@ async function prepare(
               [asset, Buffer.from("See references/template.md.")],
               [template, text],
               [optional, Buffer.from("Other advice.")],
+              [patterns, Buffer.from("!/plans/keep.md\n/plans/*\n")],
             ],
       ),
     },
@@ -298,6 +300,15 @@ test("direct-file grades need exact passages of each applicable kind after clean
   assert.deepEqual(valid.gaps, []);
   assert.deepEqual(valid.records.routing_accuracy?.rules, [rubric, guidance]);
   assert.equal(valid.reads, "unobserved");
+});
+
+test("a rule from a file that is not Markdown needs an exact quote", async () => {
+  const { assess } = await prepare();
+  const rule = { ...guidance, source: patterns };
+  const cite = (quote: string) =>
+    assess(undefined, "skill", [rubric, { ...rule, quote }]);
+  assert.deepEqual(cite("!/plans/keep.md\n/plans/*").gaps, []);
+  gap(cite("!/plans/keep.md /plans/*"), "rule_quote", patterns);
 });
 
 test("a rule quoted on one line matches its wrapped source without changing the record", async () => {

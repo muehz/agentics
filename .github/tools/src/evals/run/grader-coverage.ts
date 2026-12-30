@@ -215,7 +215,9 @@ function ruleGap(
     const bytes = sources.read(source);
     if (
       !bytes ||
-      !quotesMarkdown(bytes, quote) ||
+      !(source.endsWith(".md")
+        ? quotesMarkdown(bytes, quote)
+        : bytes.includes(quote)) ||
       (kind === "bank" && !bankRule(entry.observation, quote))
     )
       return sources.failure("rule_quote", source);

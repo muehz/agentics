@@ -10,7 +10,6 @@ for (const [name, quote] of [
   ["a wrapped line quoted on one line", "to execute the workflow?"],
   ["one source line quoted across two", "Never\npublish."],
   ["dropped bold and code markers", "Ask first, then run npm test."],
-  ["added bold markers", "**Never** publish."],
   ["half of a bold pair", "first**, then run npm test."],
   ["half of a code span", "first, then run `npm"],
   ["an exact marker", "`"],
@@ -31,6 +30,7 @@ for (const [name, quote] of [
   ["a dropped list marker", "npm test. Keep snake_case"],
   ["a dropped underscore", "Keep snakecase"],
   ["a dropped glob", "and .md files"],
+  ["added markers", "to **execute** the workflow?"],
   ["only markers", "****"],
   ["only whitespace the source lacks", "\n\n\n"],
 ] as const)
@@ -74,6 +74,128 @@ for (const [quote, expected] of [
 ] as const)
   test(`backticks inside code ${expected ? "allow" : "reject"} ${quote}`, () => {
     assert.equal(quotesMarkdown(substitution, quote), expected);
+  });
+
+for (const [name, source, quote, expected] of [
+  [
+    "a tilde fence keeps asterisks",
+    "~~~python\nf(**options)\n~~~",
+    "f(options)",
+    false,
+  ],
+  ["a tilde fence keeps backticks", "~~~sh\nX=`date`\n~~~", "X=date", false],
+  [
+    "a longer fence holds a shorter one",
+    "````md\n```\na `b`\n```\nc `d`\n````",
+    "a b",
+    false,
+  ],
+  [
+    "prose resumes after a fence",
+    "~~~\na\n~~~\nThen `stop`\nnow.",
+    "Then stop now.",
+    true,
+  ],
+  ["a fence in a list item", "- ```sh\n  X=`date`\n  ```", "X=date", false],
+  [
+    "fenced commands stay on their lines",
+    "```sh\ncd a\nrm b\n```",
+    "cd a rm b",
+    false,
+  ],
+  [
+    "a fenced prompt can be unwrapped",
+    "```text\nPlan it\nfirst.\n```",
+    "Plan it first.",
+    true,
+  ],
+  [
+    "a fenced prompt keeps its markers",
+    "```text\nRun `date`\nnow.\n```",
+    "Run date now.",
+    false,
+  ],
+  [
+    "unformatted code keeps its asterisks",
+    "Call `f(**options)`\nnow.",
+    "Call f(**options) now.",
+    true,
+  ],
+  [
+    "unformatted code can touch bold text",
+    "Run **`f(**a)`**\nnow.",
+    "Run f(**a) now.",
+    true,
+  ],
+  [
+    "an unpaired backtick is literal",
+    "Type a ` key\nnow.",
+    "Type a key now.",
+    false,
+  ],
+  [
+    "list items do not pair",
+    "- Type `\n- Press ` twice",
+    "Type  - Press  twice",
+    false,
+  ],
+  [
+    "an escaped backtick is literal",
+    "Type \\`x\\`\nnow.",
+    "Type \\x\\ now.",
+    false,
+  ],
+  [
+    "a fence line with a language does not close",
+    "```md\n```js\na `b`\n```",
+    "a b",
+    false,
+  ],
+  [
+    "prose resumes after a prompt",
+    "```text\na\n```\nThen `stop`\nnow.",
+    "Then stop now.",
+    true,
+  ],
+  [
+    "triple backticks can be inline code",
+    "```a``` uses `b`\nnow.",
+    "uses b now.",
+    true,
+  ],
+  [
+    "asterisks before a letter do not close bold",
+    "x = **b**c\nnow.",
+    "x = bc now.",
+    false,
+  ],
+  [
+    "asterisks after a slash do not open bold",
+    "src/**a and b**\nnow.",
+    "src/a and b now.",
+    false,
+  ],
+  [
+    "asterisks before a space do not open bold",
+    "x ** y** z\nnow.",
+    "x  y z now.",
+    false,
+  ],
+  [
+    "asterisks after a space do not close bold",
+    "f(**a, b **)\nnow.",
+    "f(a, b ) now.",
+    false,
+  ],
+  [
+    "a quote ending inside bold",
+    "Always **ask first**\nthen go.",
+    "Always ask",
+    true,
+  ],
+] as const)
+  test(`Markdown structure: ${name}`, () => {
+    assert.equal(quotesMarkdown(source, quote), expected);
   });
 
 test("a stray backtick does not turn later paragraphs into code", () => {
