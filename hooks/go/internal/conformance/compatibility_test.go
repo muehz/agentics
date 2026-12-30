@@ -255,9 +255,10 @@ wait
 `
 	delay := time.Second
 	if runtime.GOOS == "windows" {
-		goos, timeout, delay = "windows", 3*time.Second, 4*time.Second
+		// A loaded runner can need several seconds to start PowerShell. The child must still be asleep at the limit.
+		goos, timeout, delay = "windows", 10*time.Second, 11*time.Second
 		script = `@echo off
-powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started; Start-Sleep -Seconds 4; Set-Content late late" <nul >nul 2>&1
+powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started; Start-Sleep -Seconds 11; Set-Content late late" <nul >nul 2>&1
 `
 	}
 	if err := os.WriteFile(filepath.Join(root, "hooks", "run-hook.cmd"), []byte(script), 0755); err != nil {
