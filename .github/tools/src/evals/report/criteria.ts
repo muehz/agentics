@@ -36,12 +36,12 @@ const disputes = new Map<string, DecisionSource | null>([
   ["#203/HC-A4b", null],
 ]);
 
-/** Settled only by the selected evidence of all fixed skills together. */
-export const cycleEvidence = "#193/cycle-evidence";
-
 // These conclusions require the complete cycle and attribution joins. A
 // standalone observation of either claim cannot discharge it.
-const pending = new Set([cycleEvidence, "#155/separate-change-attribution"]);
+const pending = new Set([
+  "#193/cycle-evidence",
+  "#155/separate-change-attribution",
+]);
 
 /**
  * Fixed independently of campaign.json, inventory.json and registry stamps.

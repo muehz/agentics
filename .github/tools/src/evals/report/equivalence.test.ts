@@ -1193,18 +1193,7 @@ function campaign(t: TestContext) {
     assert.equal(found.length, 1, `${skill} ${heading}`);
     return found[0]!;
   };
-  /** The part of the output that only criterion rows can change. */
-  const criteriaText = ({ text }: Audited) =>
-    text
-      .split("### Issue criteria")[1]!
-      .split("### Finished attempts")[0]!
-      .trim();
-  /** Pins the skill of a card, which can name a record that names nothing. */
-  const caseRow = (scorecard: string, skill = "forge") => ({
-    ...criterionRow,
-    case: { skill, scorecard },
-  });
-  return { root, put, run, entry, audit, unitOf, criteriaText, caseRow };
+  return { root, put, run, entry, audit, unitOf };
 }
 
 test("the campaign index attaches one matching and one mismatching unit", async (t) => {
@@ -1253,17 +1242,13 @@ test("the campaign index attaches one matching and one mismatching unit", async 
   });
 });
 
-test("unit entries change no criterion row, count or exit code", async (t) => {
-  const { run, entry, audit, criteriaText } = campaign(t);
+test("unit entries change no criterion row, count, text or exit code", async (t) => {
+  const { run, entry, audit } = campaign(t);
   const runs = await run("runs/forge");
-  const visible = (result: Awaited<ReturnType<typeof audit>>) => {
-    const { equivalence: _private, selection: _units, text, ...rest } = result;
-    return {
-      ...rest,
-      criteria: criteriaText(result),
-      head: text.split("\n").slice(0, 3),
-    };
-  };
+  const visible = ({
+    equivalence: _private,
+    ...rest
+  }: Awaited<ReturnType<typeof audit>>) => rest;
   for (const rows of [[], [criterionRow]])
     assert.deepEqual(
       visible(
@@ -1282,14 +1267,14 @@ test("unit entries change no criterion row, count or exit code", async (t) => {
 });
 
 test("an entry with both a unit and a criterion stays a criterion row and leaves the unit a gap", async (t) => {
-  const { run, entry, audit, unitOf, criteriaText } = campaign(t);
+  const { run, entry, audit, unitOf } = campaign(t);
   const runs = await run("runs/forge");
   const mixed = { ...entry("forge"), ...criterionRow };
   const result = await audit([mixed], runs);
   const plain = await audit([criterionRow], runs);
   assert.deepEqual(result.coverage, plain.coverage);
   assert.equal(result.coverage.length, 1);
-  assert.equal(criteriaText(result), criteriaText(plain));
+  assert.equal(result.text, plain.text);
   const unit = unitOf(result);
   assert.deepEqual(unit.gaps, [{ code: "unit-malformed" }]);
   assert.deepEqual(reasons(unit.records[0]!.equivalence), [
@@ -1433,9 +1418,9 @@ test("each workspace configuration is compared with its own values", async (t) =
       reasons(equivalence),
     ]),
     [
-      ["swapped", [["conflict", "lanes.baseCommit"]]],
       ["with", []],
       ["without", []],
+      ["swapped", [["conflict", "lanes.baseCommit"]]],
     ],
   );
   // A graded companion is never a canonical unit's record.
@@ -1476,22 +1461,16 @@ test("a unit entry that names no usable unit stays visible as malformed", async 
 });
 
 test("a record that exists but cannot be read never counts as absent", async (t) => {
-  const { root, run, entry, audit, unitOf, caseRow } = campaign(t);
+  const { root, run, entry, audit, unitOf } = campaign(t);
   const rows = [entry("forge")];
   const unreadable = [{ code: "record-unreadable" }];
   const replaced = await run("runs/replaced");
   rmSync(join(root, "runs/replaced/terminal.json"));
   mkdirSync(join(root, "runs/replaced/terminal.json"));
-  const named = await audit([...rows, caseRow(replaced[0]!)], replaced);
-  assert.deepEqual(unitOf(named).records[0]?.equivalence.gaps, unreadable);
-  assert.deepEqual(named.selection.gaps, []);
-  // Without pinned rows nothing can say which skill the record is about.
-  const unnamed = await audit(rows, replaced);
-  assert.deepEqual(unitOf(unnamed).records, []);
-  assert.deepEqual(unnamed.selection.gaps, [
-    { code: "record-unreadable", directory: "runs/replaced" },
-  ]);
-  rmSync(join(root, "runs/replaced"), { recursive: true });
+  assert.deepEqual(
+    unitOf(await audit(rows, replaced)).records[0]?.equivalence.gaps,
+    unreadable,
+  );
 
   const denied = await run("runs/denied");
   const opened = await openRoot(root);
@@ -1505,36 +1484,26 @@ test("a record that exists but cannot be read never counts as absent", async (t)
     return lstat.call(this, name);
   });
   assert.deepEqual(
-    unitOf(await audit([...rows, caseRow(denied[0]!)], denied)).records[0]
-      ?.equivalence.gaps,
+    unitOf(await audit(rows, denied)).records[0]?.equivalence.gaps,
     unreadable,
   );
 });
 
 test("a record that fails verification gives only its code and never throws", async (t) => {
-  const { root, put, run, entry, audit, unitOf, caseRow } = campaign(t);
+  const { put, run, entry, audit, unitOf } = campaign(t);
   for (const [code, edit] of [
     ["inventory-added", (at: string) => put(`${at}/private-name.txt`, "x")],
     [
       "inventory-changed",
       (at: string) => put(`${at}/happy/claude.scorecard.json`, "{}"),
     ],
-    // These records name no unit, so a pinned case row has to.
+    // These records name no unit, so the listed card has to.
     ["record-malformed", (at: string) => put(`${at}/terminal.json`, "{")],
     ["record-schema", (at: string) => put(`${at}/terminal.json`, "{}")],
   ] as const) {
     const runs = await run(code);
     edit(code);
-    const claims = code.startsWith("inventory");
-    if (!claims) {
-      const { equivalence, selection } = await audit([entry("forge")], runs);
-      assert.ok(equivalence.every(({ records }) => records.length === 0));
-      assert.deepEqual(selection.gaps, [{ code, directory: code }]);
-    }
-    const result = await audit(
-      [entry("forge"), ...(claims ? [] : [caseRow(runs[0]!)])],
-      runs,
-    );
+    const result = await audit([entry("forge")], runs);
     const [found, ...rest] = unitOf(result).records;
     assert.deepEqual(rest, []);
     assert.deepEqual(found?.equivalence, {
@@ -1543,40 +1512,47 @@ test("a record that fails verification gives only its code and never throws", as
       basis: null,
     });
     assert.equal(found?.terminal, undefined);
-    assert.equal(found?.unverified !== undefined, claims, code);
+    assert.equal(
+      found?.unverified !== undefined,
+      code.startsWith("inventory"),
+      code,
+    );
     assert.ok(!result.text.includes("private-name"));
-    assert.ok(result.text.includes(code));
+    assert.ok(!result.text.includes(code));
     assert.deepEqual(unitOf(result, "docs").records, []);
-    rmSync(join(root, code), { recursive: true });
   }
 });
 
-test("a finished run is found whatever cards the campaign lists", async (t) => {
-  const { root, run, entry, audit, unitOf } = campaign(t);
+test("negative: a record counts only beside its own listed, unchanged card", async (t) => {
+  const { root, put, run, entry, audit, unitOf } = campaign(t);
   const runs = await run("runs/forge");
   const rows = [entry("forge"), entry("docs")];
   const missing = [{ code: "terminal-missing" }];
   const listed = await audit(rows, runs);
   assert.deepEqual(unitOf(listed, "docs").gaps, missing);
-  for (const cards of [runs, runs.slice(0, 1), []]) {
-    const { records } = unitOf(await audit(rows, cards));
-    assert.deepEqual(
-      records.map(({ directory, equivalence }) => [
-        directory,
-        equivalence.status,
-      ]),
-      [["runs/forge", "match"]],
-    );
-  }
+  assert.deepEqual(unitOf(await audit(rows, [])).gaps, missing);
+  // One listed card is enough, and several still give one result.
+  assert.equal(unitOf(await audit(rows, runs.slice(0, 1))).records.length, 1);
+  assert.equal(unitOf(listed).records.length, 1);
+
+  // The audit cannot read a card this large, so it cannot confirm its digest.
+  const large = await run("runs/large", { card: { pad: "x".repeat(1 << 20) } });
+  assert.deepEqual(unitOf(await audit(rows, large)).gaps, missing);
+
+  const chunk = put("runs/chunk/happy/chunks/chunk-01/claude.scorecard.json", {
+    asset: "skills/forge/SKILL.md",
+    scenario: "happy",
+  }).path;
+  const [own] = await run("runs/chunk");
+  assert.deepEqual(unitOf(await audit(rows, [chunk])).gaps, missing);
+  assert.equal(unitOf(await audit(rows, [own!, chunk])).records.length, 1);
 
   // The campaign root is never a run, even when it holds a record.
   cpSync(join(root, "runs/forge"), root, { recursive: true });
-  rmSync(join(root, "runs"), { recursive: true });
-  const rooted = await audit(rows, ["happy/claude.scorecard.json"]);
-  assert.deepEqual(unitOf(rooted).gaps, missing);
-  assert.deepEqual(rooted.selection.gaps, [
-    { code: "terminal-misplaced", directory: "." },
-  ]);
+  assert.deepEqual(
+    unitOf(await audit(rows, ["happy/claude.scorecard.json"])).gaps,
+    missing,
+  );
 });
 
 test("a packets directory beside a finished run does not hide it", async (t) => {
@@ -1626,28 +1602,20 @@ test("negative: a record inside a packet or fixture is never a unit's record", a
     ]),
     [["runs/outer", [["conflict", "controlsSkipped"]]]],
   );
-  assert.deepEqual(unitOf(await audit(rows, inner)).records, both.records);
+  assert.deepEqual(unitOf(await audit(rows, inner)).records, []);
   // The planted run itself is sound, so only its place excludes it.
   cpSync(join(root, planted), join(root, "runs/moved"), { recursive: true });
-  const moved = unitOf(await audit(rows, []));
-  assert.deepEqual(
-    moved.records.map(({ directory, equivalence }) => [
-      directory,
-      equivalence.status,
-    ]),
-    [
-      ["runs/moved", "match"],
-      ["runs/outer", "gap"],
-    ],
+  assert.equal(
+    unitOf(await audit(rows, ["runs/moved/happy/claude.scorecard.json"]))
+      .records[0]?.equivalence.status,
+    "match",
   );
-  // A damaged outer record still keeps the planted one out.
+  // A path into packets still leads to an outer run, so its damage is reported.
   put("runs/outer/terminal.json", "{");
-  const damaged = await audit(rows, inner);
-  assert.deepEqual(damaged.selection.gaps, [
-    { code: "record-malformed", directory: "runs/outer" },
-  ]);
   assert.deepEqual(
-    unitOf(damaged).records.map(({ directory }) => directory),
-    ["runs/moved"],
+    unitOf(await audit(rows, inner)).records.map(
+      ({ directory, equivalence }) => [directory, equivalence.gaps],
+    ),
+    [["runs/outer", [{ code: "record-malformed" }]]],
   );
 });

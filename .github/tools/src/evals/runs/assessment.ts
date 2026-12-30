@@ -440,18 +440,10 @@ export interface ValiditySource {
   expected?: {
     run: string;
     attempt: string;
-    /** `noSubjectInput` for a graded workspace companion. */
     inputDigest: string;
     gradeDigest: string;
   };
 }
-
-/**
- * Pins a delivery that has no subject input because its bank holds the turns.
- * Only a proven companion passes, because every other packet needs a subject
- * input that matches the delivery.
- */
-export const noSubjectInput = "none";
 
 async function readBinding(root: Root, path: string) {
   const bytes = await readInputBounded(root, path, MaxEvidenceBytes);
@@ -467,11 +459,11 @@ async function readBinding(root: Root, path: string) {
  * the pinned bank makes the heading a companion. A delivery that merely lost
  * its subject input, or a smoke run relabeled as graded, stays a gap.
  */
-export async function companionInputs(
+async function companionInputs(
   root: Root,
   delivery: Record<string, unknown>,
-  source: Pick<ValiditySource, "root" | "prefix">,
-  card: Pick<Scorecard, "provider" | "scenario" | "asset">,
+  source: ValiditySource,
+  card: Scorecard,
 ) {
   if (
     delivery.inputDigest !== undefined ||
@@ -503,7 +495,7 @@ export async function companionInputs(
 }
 
 async function packetInputs(
-  source: Pick<ValiditySource, "root" | "prefix">,
+  source: ValiditySource,
   scenario: string,
   declared = true,
 ): Promise<PacketInputs> {
@@ -841,8 +833,7 @@ export async function assessRetainedValidity(
       digest(raw) !== grade.deliveryDigest ||
       (!pinned &&
         source.expected &&
-        (record.inputDigest ?? noSubjectInput) !==
-          source.expected.inputDigest) ||
+        record.inputDigest !== source.expected.inputDigest) ||
       record.kind !== "subject" ||
       (record.retainedInputs !== undefined && record.retainedInputs !== true) ||
       record.lane !== lane ||
