@@ -29,7 +29,7 @@ interface Passage {
   wraps: Map<number, string>;
   /** Start of each prose line, and the indentation removed from it. */
   indents: Map<number, string>;
-  /** Start of each optional marker, and its length. */
+  /** Start of each optional marker or run of trailing spaces, and its length. */
   markers: Map<number, number>;
 }
 
@@ -78,26 +78,30 @@ function read(markdown: string): Passage {
   };
   const flush = () => {
     if (!block.length) return;
-    const lines = block.map((line) => line.trim());
+    const lines = block.map((line, index) =>
+      index < block.length - 1 ? line.trimStart() : line.trim(),
+    );
     const text = lines.join(" ");
     const leads = block.map((line) => /^\s*/.exec(line)![0]);
     const start = append(text, "prose", leads[0]);
     let at = start - 1;
     for (const [index, line] of lines.entries()) {
-      if (index) {
-        const trail = /\s*$/.exec(block[index - 1]!)![0];
-        passage.wraps.set(at, trail + "\n" + leads[index]!);
-      }
+      if (index) passage.wraps.set(at, "\n" + leads[index]!);
       passage.indents.set(at + 1, leads[index]!);
+      const kept = line.trimEnd().length;
+      if (kept < line.length)
+        passage.markers.set(at + 1 + kept, line.length - kept);
       at += line.length + 1;
     }
     block = [];
-    // Code is literal, so its asterisks are hidden before looking for bold pairs.
+    // Code is literal, so its trailing spaces are required and its asterisks are
+    // hidden before looking for bold pairs.
     const prose = text.replace(
       codeSpan,
       (span: string, ticks: string, _, at) => {
         const first = start + (at as number);
         const last = first + span.length - ticks.length;
+        for (let i = first; i < last; i++) passage.markers.delete(i);
         if (!prompt)
           passage.markers.set(first, ticks.length).set(last, ticks.length);
         return "\0".repeat(span.length);

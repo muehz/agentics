@@ -571,6 +571,42 @@ for (const [name, source, quote, expected] of [
     "a\n  - b",
     true,
   ],
+  [
+    "a quote cannot drop spaces before a wrap in inline code",
+    'Run `printf "a  \nb"` now.',
+    'Run printf "a b" now.',
+    false,
+  ],
+  [
+    "a quote cannot drop spaces before a wrap in a prompt's code",
+    '~~~text\nRun `printf "a  \nb"` now.\n~~~',
+    'Run `printf "a b"` now.',
+    false,
+  ],
+  [
+    "a quote can unwrap inline code that has spaces before the wrap",
+    'Run `printf "a  \nb"` now.',
+    'Run printf "a   b" now.',
+    true,
+  ],
+  [
+    "a quote can keep a wrap after spaces in inline code",
+    'Run `printf "a  \nb"` now.',
+    'Run printf "a  \nb" now.',
+    true,
+  ],
+  [
+    "a quote can drop spaces before a wrap in prose",
+    "Ask **first**  \nnow.",
+    "Ask first now.",
+    true,
+  ],
+  [
+    "a quote can drop spaces before a wrap in a prompt",
+    "~~~text\nAsk first  \nnow.\n~~~",
+    "Ask first now.",
+    true,
+  ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {
     assert.equal(quotesMarkdown(source, quote), expected);
