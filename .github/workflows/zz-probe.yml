@@ -10,15 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         variant:
-          - full
-          - compat
-          - compat-dotnet
-          - compat-dotnet-pure
-          - compat-psmodulepath
-          - compat-windows
-          - chain-full
-          - chain-compat
-          - chain-compat-job
+          - compat-cachepath
+          - full-nocachepath-full
+          - chain-compat-pure-job
+          - real-test
     runs-on: windows-latest
     steps:
       - shell: bash
@@ -28,4 +23,8 @@ jobs:
           git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
           cd src/hooks/go
           go test -c -o probe.test.exe ./internal/conformance/
-          ./probe.test.exe -test.run '^TestProbeWindowsStartup$' -test.v
+          if [ "$PROBE_VARIANT" = real-test ]; then
+            AGX_REPO_ROOT="$PWD/../.." go test ./internal/conformance/ -run '^TestCompatibility' -count=3 -v
+          else
+            ./probe.test.exe -test.run '^TestProbeWindowsStartup$' -test.v
+          fi

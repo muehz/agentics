@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,16 @@ func TestProbeWindowsStartup(t *testing.T) {
 			}
 		}
 	}
+	t.Logf("PROBE %s cachepath-set=%v", variant, os.Getenv("PSModuleAnalysisCachePath") != "")
+	if variant == "full-nocachepath-full" {
+		env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+			name, _, _ := strings.Cut(entry, "=")
+			return strings.EqualFold(name, "PSModuleAnalysisCachePath")
+		})
+	}
 	switch variant {
+	case "compat-cachepath":
+		add("PSModuleAnalysisCachePath")
 	case "compat-psmodulepath":
 		add("PSModulePath")
 	case "compat-windows":
@@ -41,7 +51,7 @@ func TestProbeWindowsStartup(t *testing.T) {
 	if variant == "compat-dotnet" {
 		write = "[IO.File]::WriteAllText((Join-Path $PWD.ProviderPath 'started'),'x')"
 	}
-	if variant == "compat-dotnet-pure" {
+	if variant == "compat-dotnet-pure" || strings.HasSuffix(variant, "pure-job") {
 		write = "[IO.File]::WriteAllText([IO.Path]::Combine([Environment]::CurrentDirectory,'started'),'x')"
 	}
 	for i := range 3 {

@@ -256,9 +256,11 @@ wait
 	delay := time.Second
 	if runtime.GOOS == "windows" {
 		// A loaded runner can need several seconds to start PowerShell. The child must still be asleep at the limit.
+		// Use no cmdlet: hooks get no module analysis cache path, and looking one up on a hosted runner takes longer
+		// than the limit.
 		goos, timeout, delay = "windows", 10*time.Second, 11*time.Second
 		script = `@echo off
-powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started; Start-Sleep -Seconds 11; Set-Content late late" <nul >nul 2>&1
+powershell.exe -NoProfile -NonInteractive -Command "[IO.File]::WriteAllText('started', ''); [Threading.Thread]::Sleep(11000); [IO.File]::WriteAllText('late', '')" <nul >nul 2>&1
 `
 	}
 	if err := os.WriteFile(filepath.Join(root, "hooks", "run-hook.cmd"), []byte(script), 0755); err != nil {
