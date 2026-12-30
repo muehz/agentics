@@ -1,7 +1,6 @@
 /**
  * The runner-owned terminal record of one finished evaluation attempt: what
- * ran, how it ended, when, and the exact files it left behind. It also pairs
- * the records of a workspace companion's with-skill and without-skill runs.
+ * ran, how it ended, when, and the exact files it left behind.
  *
  * It is written once, after every other retained file. A missing record means
  * the attempt never finished. The record says nothing about whether the skill
@@ -20,20 +19,15 @@ import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
 import { load, resolve } from "../gittree/tree.ts";
 import type { ConfigurationIdentity } from "../packet/identity.ts";
-import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { vendorReport } from "../provider/resolved-model.ts";
-import { AssetKind } from "../results/kind.ts";
-import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import {
   publishNoReplaceWithReceipt,
   type NoReplacePublicationDeps,
 } from "../storage/publication.ts";
-import { openRoot, type Root } from "../storage/root.ts";
-import type { WorkspaceCheckResult } from "../workspace/types.ts";
+import type { Root } from "../storage/root.ts";
 import { withStoredRoot } from "./artifacts.ts";
-import { assessRetainedValidity } from "./assessment.ts";
 import { MaxEvidenceBytes, readInputBounded } from "./reader.ts";
 
 /** Names the terminal record at an attempt's output root. */
@@ -51,119 +45,13 @@ export const None = "none";
 const outcomes = ["complete", "incomplete", "interrupted"] as const;
 type TerminalOutcome = (typeof outcomes)[number];
 
-/** Graded and smoke records each cover one workspace command. */
-const kinds = ["cycle", "graded", "smoke"] as const;
-type TerminalKind = (typeof kinds)[number];
-
-const observationKinds = ["graded", "smoke", "offline-hooks"] as const;
-
-/**
- * Every reason a record or a pair can be refused, with text that is safe to
- * publish. Neither the reason nor its text may hold a path or a retained value.
- */
-export const TerminalReasons = {
-  "record-unreadable": "The terminal record cannot be read",
-  "record-too-large": "The terminal record is larger than a reader accepts",
-  "record-malformed": "The terminal record is not one valid JSON object",
-  "record-schema": "The terminal record has an unexpected shape or version",
-  "record-not-canonical": "The terminal record is not in canonical form",
-  "record-digest-mismatch": "The terminal record differs from its own digest",
-  "pin-mismatch": "The terminal record differs from its pinned digest",
-  "kind-mismatch": "The record's kind disagrees with its lanes or metadata",
-  "lane-identity": "A lane's identity disagrees with its evidence",
-  "lane-unbound": "A lane binds a file the inventory does not list",
-  "inventory-digest-mismatch": "The file list differs from its digest",
-  "inventory-order": "The file list is not sorted and unique",
-  "inventory-added": "A file was added after completion",
-  "inventory-changed": "A file changed after completion",
-  "inventory-removed": "A file was removed after completion",
-  "inventory-link": "The retained files include a link",
-  "inventory-irregular": "The retained files include an unsupported entry",
-  "inventory-unstable": "A file changed while it was read",
-  "inventory-unreadable": "The retained files cannot be read",
-  "evidence-malformed": "A retained evidence file is not valid",
-  "delivery-ambiguous": "A lane retained more than one delivery",
-  "attempt-mismatch": "A lane's evidence names another attempt",
-  "lane-mismatch": "A lane's evidence differs from its record",
-  "grade-delivery-mismatch": "The grade is bound to another delivery",
-  "grade-card-mismatch": "The grade is bound to another scorecard",
-  "observation-mismatch": "The observation belongs to other work",
-  "with-skill-missing": "The with-skill run has no terminal record",
-  "control-missing": "The without-skill run has no terminal record",
-  "lane-missing": "A run does not include the selected lane",
-  "not-workspace": "A record does not come from a workspace run",
-  "smoke-evidence": "A smoke run grades no action",
-  "offline-evidence": "Offline hook evidence grades no action",
-  "attempt-interrupted": "A lane attempt was interrupted",
-  "attempt-incomplete": "A lane attempt did not finish",
-  "evidence-missing": "A finished lane retained incomplete evidence",
-  "same-configuration": "Both runs used the same configuration",
-  "swapped-configuration": "The runs do not use the expected configurations",
-  "same-attempt": "Both sides name the same attempt",
-  "skill-mismatch": "The runs evaluated different skill content",
-  "scenario-mismatch": "The runs used different scenarios",
-  "bank-mismatch": "The runs used different banks",
-  "fixture-mismatch": "The runs used different fixtures",
-  "base-commit-mismatch": "The runs started from different commits",
-} as const;
-export type TerminalReason = keyof typeof TerminalReasons;
-
-/**
- * A record that fails verification. The message can name retained files, so
- * publish `publicMessage` or `code` instead.
- */
-export class TerminalError extends Error {
-  readonly code: TerminalReason;
-  /** The decoded record, when its own digest is valid. */
-  readonly record: TerminalRecord | undefined;
-
-  constructor(
-    code: TerminalReason,
-    message: string,
-    options: { record?: TerminalRecord | undefined; cause?: unknown } = {},
-  ) {
-    super(message, "cause" in options ? { cause: options.cause } : undefined);
-    this.name = "TerminalError";
-    this.code = code;
-    this.record = options.record;
-  }
-
-  get publicMessage(): string {
-    return TerminalReasons[this.code];
-  }
-}
-
-/**
- * Runs one verification step. An unclassified failure gets `code`, and a
- * record that already proved its own digest travels with every failure.
- */
-async function classify<T>(
-  code: TerminalReason,
-  record: TerminalRecord | undefined,
-  step: () => T | Promise<T>,
-): Promise<T> {
-  try {
-    return await step();
-  } catch (cause) {
-    const known = cause instanceof TerminalError;
-    if (known && (cause.record || !record)) throw cause;
-    throw new TerminalError(known ? cause.code : code, message(cause), {
-      record,
-      cause,
-    });
-  }
-}
-
 /** One retained file, by slash path relative to the output root. */
 interface TerminalFileEntry {
   path: string;
   digest: string;
 }
 
-/**
- * One lane's retained evidence. A missing identity is never filled in from
- * files, though the runner can still name the attempt it made.
- */
+/** One lane's retained evidence. A missing identity is never filled in. */
 interface TerminalLane {
   scenario: string;
   configuration: string;
@@ -178,12 +66,6 @@ interface TerminalLane {
   /** The distinct session settings recorded when the lane's sessions opened. */
   sessions:
     { access: string; reader: boolean; dispatch: boolean }[] | typeof Unknown;
-  /** How this lane of a workspace run ended. The record's covers a cycle. */
-  outcome: TerminalOutcome | typeof None;
-  observation:
-    (TerminalFileEntry & { kind: (typeof observationKinds)[number] }) | null;
-  /** The commit a workspace lane's subject started from. */
-  baseCommit: string;
 }
 
 /** The models the vendor's own output named for one stage of a lane. */
@@ -225,12 +107,6 @@ export interface TerminalMetadata {
     promptDigest: string;
   }[];
   subScenarioChunkSize: number | typeof None;
-  /** Identifies the container image a workspace subject ran in. */
-  imageDigest: string;
-  /** The `agx` binary mounted into that container. */
-  agxDigest: string;
-  /** Every file, commit and setting of a workspace fixture. */
-  fixtureDigest: string;
   platform: string;
   architecture: string;
   nodeVersion: string;
@@ -240,7 +116,7 @@ export interface TerminalMetadata {
 
 export interface TerminalRecord {
   protocol: typeof TerminalProtocol;
-  kind: TerminalKind;
+  kind: string;
   /** Unique to this attempt, and distinct from every lane's delivery attempt. */
   attempt: string;
   outcome: TerminalOutcome;
@@ -263,10 +139,6 @@ export interface TerminalLaneRequest {
   grader: string;
   /** The lane's result directory as a slash path relative to the output root. */
   directory: string;
-  /** The IDs the runner gave the lane, which any retained delivery must name. */
-  identity?: { run: string; attempt: string };
-  /** How the lane ended. Only a workspace lane has an outcome of its own. */
-  outcome?: TerminalOutcome;
 }
 
 /** What the retained files say, handed to the caller composing metadata. */
@@ -279,7 +151,7 @@ export interface TerminalEvidence {
 }
 
 export interface TerminalInput {
-  kind: TerminalKind;
+  kind: string;
   attempt: string;
   lanes: readonly TerminalLaneRequest[];
   metadata(
@@ -329,26 +201,17 @@ async function inventory(
     });
     const below = await bounded(listed.flat(), async (path) => {
       if (path === TerminalFile) return [];
-      const refuse = (reason: string, code: TerminalReason) =>
-        new TerminalError(
-          code,
-          `terminal inventory: ${quoteDiagnostic(path)} ${reason}`,
-        );
-      if (!readable(path))
-        throw refuse(
-          "has a name the record cannot hold",
-          "inventory-irregular",
-        );
+      const refuse = (reason: string) =>
+        new Error(`terminal inventory: ${quoteDiagnostic(path)} ${reason}`);
+      if (!readable(path)) throw refuse("has a name the record cannot hold");
       const info = await root.lstat(native(path));
       if (info.isSymbolicLink() || info.isIrregular())
-        throw refuse("is a link", "inventory-link");
+        throw refuse("is a link");
       if (info.isDirectory()) return [path];
-      if (!info.isFile())
-        throw refuse("is not a regular file", "inventory-irregular");
+      if (!info.isFile()) throw refuse("is not a regular file");
       const wanted = kept(path);
       const { sha256, bytes, steady } = await hashFile(root, path, wanted);
-      if (!steady)
-        throw refuse("changed while it was read", "inventory-unstable");
+      if (!steady) throw refuse("changed while it was read");
       if (wanted) keep?.(path, bytes);
       files.push({ path, digest: sha256 });
       return [];
@@ -439,34 +302,19 @@ function laneFiles(lane: string) {
     delivery: new RegExp(`^${name}\\.(attempt-${uuid})\\.delivery\\.json$`),
     scorecard: `${lane}.scorecard.json`,
     grade: (attempt: string) => `${lane}.${attempt}.delivery-grade.json`,
-    observation: `${lane}.workspace.json`,
-    /** The other files one observation is made of, by their key in it. */
-    observed: (key: string) => `${lane}.workspace.${key}`,
   };
 }
-
-/** The evidence whose contents a lane binding reads, besides its digest. */
-const boundFile =
-  /\.(?:delivery|delivery-grade|scorecard|workspace|workspace\.checks)\.json$/;
-
-const evidenceError = (code: TerminalReason, path: string, reason: string) =>
-  new TerminalError(code, `terminal evidence ${path}: ${reason}`);
 
 function jsonObject(
   bytes: Buffer | null | undefined,
   path: string,
 ): Record<string, unknown> {
   const invalid = (reason: string) =>
-    evidenceError("evidence-malformed", path, reason);
+    new Error(`terminal evidence ${path}: ${reason}`);
   if (!bytes) throw invalid("is too large");
   const duplicate = rejectDuplicateProperties(bytes);
   if (duplicate !== null) throw invalid(duplicate);
-  let value: unknown;
-  try {
-    value = JSON.parse(decodeByteString(bytes));
-  } catch (cause) {
-    throw invalid(message(cause));
-  }
+  const value: unknown = JSON.parse(decodeByteString(bytes));
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw invalid("is not an object");
   return value as Record<string, unknown>;
@@ -481,7 +329,7 @@ function bindLane(
   digests: ReadonlyMap<string, string>,
   bytes: ReadonlyMap<string, Buffer | null>,
 ): TerminalLane {
-  const { scenario, configuration, lane, directory, outcome } = request;
+  const { scenario, configuration, lane, directory } = request;
   const names = laneFiles(lane);
   const at = (name: string) => `${directory}/${name}`;
   const refer = (path: string): TerminalFileEntry | null => {
@@ -502,53 +350,21 @@ function bindLane(
     return match ? [{ path, attempt: match[1]! }] : [];
   });
   const lost = { scenario, configuration, lane };
-  const observed = refer(at(names.observation));
-  const observe = (
-    ids: { run: string; attempt: string } | undefined,
-    delivery?: Record<string, unknown>,
-  ): Pick<TerminalLane, "outcome" | "observation" | "baseCommit"> => {
-    if (
-      delivery?.["workspaceDigest"] !== undefined &&
-      delivery["workspaceDigest"] !== observed?.digest
-    )
-      throw evidenceError(
-        "observation-mismatch",
-        at(names.observation),
-        "is not the observation the delivery names",
-      );
-    const seen =
-      observed &&
-      bindObservation(
-        { ...lost, ...ids },
-        observed.path,
-        bytes,
-        delivery,
-        (key) => digests.get(at(names.observed(key))),
-      );
-    return {
-      outcome: outcome ?? None,
-      observation: seen && { ...observed!, kind: seen.kind },
-      baseCommit: outcome ? (seen?.baseCommit ?? Unknown) : None,
-    };
-  };
   if (deliveries.length === 0)
     return {
       ...lost,
       identity: "missing",
-      run: request.identity?.run ?? null,
-      attempt: request.identity?.attempt ?? null,
+      run: null,
+      attempt: null,
       delivery: null,
       scorecard,
       grade: null,
       gradingMethod,
       sessions: Unknown,
-      ...observe(request.identity),
     };
   if (deliveries.length > 1)
-    throw evidenceError(
-      "delivery-ambiguous",
-      directory,
-      `more than one delivery for ${lane}`,
+    throw new Error(
+      `terminal evidence ${directory}: more than one delivery for ${lane}`,
     );
   const [{ path, attempt }] = deliveries as [(typeof deliveries)[number]];
   const delivery = jsonObject(bytes.get(path), path);
@@ -562,16 +378,7 @@ function bindLane(
     delivery["configuration"] !== configuration ||
     typeof delivery["kind"] !== "string"
   )
-    throw evidenceError("lane-mismatch", path, "names another lane");
-  if (
-    request.identity &&
-    (request.identity.run !== run || request.identity.attempt !== attempt)
-  )
-    throw evidenceError(
-      "attempt-mismatch",
-      path,
-      "names another attempt than the runner",
-    );
+    throw new Error(`terminal evidence ${path}: names another lane`);
   const grade = refer(at(names.grade(attempt)));
   if (grade) {
     const binding = jsonObject(bytes.get(grade.path), grade.path);
@@ -580,18 +387,14 @@ function bindLane(
       binding["attempt"] !== attempt ||
       binding["lane"] !== lane
     )
-      throw evidenceError("lane-mismatch", grade.path, "names another lane");
+      throw new Error(`terminal evidence ${grade.path}: names another lane`);
     if (binding["deliveryDigest"] !== digests.get(path))
-      throw evidenceError(
-        "grade-delivery-mismatch",
-        grade.path,
-        "delivery digest mismatch",
+      throw new Error(
+        `terminal evidence ${grade.path}: delivery digest mismatch`,
       );
     if (binding["scorecardDigest"] !== scorecard?.digest)
-      throw evidenceError(
-        "grade-card-mismatch",
-        grade.path,
-        "scorecard digest mismatch",
+      throw new Error(
+        `terminal evidence ${grade.path}: scorecard digest mismatch`,
       );
   }
   return {
@@ -608,35 +411,6 @@ function bindLane(
     grade,
     gradingMethod,
     sessions: laneSessions(delivery["turns"]),
-    ...observe({ run, attempt }, delivery),
-  };
-}
-
-/** Reads one observation after checking that it describes exactly this lane. */
-function bindObservation(
-  owner: Record<string, string>,
-  path: string,
-  bytes: ReadonlyMap<string, Buffer | null>,
-  delivery: Record<string, unknown> | undefined,
-  digestOf: (key: string) => string | undefined,
-) {
-  const summary = jsonObject(bytes.get(path), path);
-  const observation = (summary["observation"] ?? {}) as Record<string, unknown>;
-  const kind = observationKinds.find((name) => name === observation["kind"]);
-  const { files } = observation;
-  if (
-    kind === undefined ||
-    Object.entries(owner).some(([key, value]) => observation[key] !== value) ||
-    (delivery && observation["bankDigest"] !== delivery["bankDigest"]) ||
-    typeof files !== "object" ||
-    files === null ||
-    Object.entries(files).some(([key, sha256]) => digestOf(key) !== sha256)
-  )
-    throw evidenceError("observation-mismatch", path, "describes other work");
-  const base = summary["base_commit"];
-  return {
-    kind,
-    baseCommit: typeof base === "string" && base !== "" ? base : Unknown,
   };
 }
 
@@ -773,7 +547,9 @@ export async function writeTerminal(
         if (raw) facts.add(raw.lane, raw.stage, raw.provider, data);
         else bytes.set(path, data);
       },
-      (path) => boundFile.test(path) || rawOutput(path, lanes) !== null,
+      (path) =>
+        /\.(?:delivery|delivery-grade|scorecard)\.json$/.test(path) ||
+        rawOutput(path, lanes) !== null,
     ),
   );
   const digests = new Map(files.map((file) => [file.path, file.digest]));
@@ -794,10 +570,7 @@ export async function writeTerminal(
   const encoded = encode(record);
   // The reader stops at this size, so a larger record could never be verified.
   if (encoded.length > MaxEvidenceBytes)
-    throw new TerminalError(
-      "record-too-large",
-      `terminal record is larger than ${MaxEvidenceBytes} bytes`,
-    );
+    throw new Error(`terminal record is larger than ${MaxEvidenceBytes} bytes`);
   // What a reader would refuse must fail here, while the cause is known.
   const stored = decode(encoded);
   const path = join(outputDir, TerminalFile);
@@ -828,66 +601,29 @@ export async function writeTerminal(
  * Reads and verifies the record at an output root, or returns null when the
  * attempt left none. The stored digest detects damage and partial edits. Only
  * `expectedDigest`, the SHA-256 of the exact record bytes kept elsewhere,
- * detects a record rewritten together with its own digest. Every failure is a
- * `TerminalError`.
+ * detects a record rewritten together with its own digest.
  */
 export async function readTerminal(
   root: Root | string,
   options: { expectedDigest?: string } = {},
 ): Promise<StoredTerminal | null> {
-  return classify("record-unreadable", undefined, () =>
-    withStoredRoot(root, (opened) => verify(opened, options.expectedDigest)),
-  );
-}
-
-async function verify(
-  root: Root,
-  expectedDigest?: string,
-  keep?: (path: string, bytes: Buffer | null) => void,
-): Promise<StoredTerminal | null> {
-  let bytes: Buffer;
-  try {
-    bytes = await readInputBounded(root, TerminalFile, MaxEvidenceBytes);
-  } catch (cause) {
-    if (isNotExist(cause)) return null;
-    throw cause;
-  }
-  const stored = pinned(bytes, expectedDigest);
-  await classify("inventory-unreadable", stored.record, async () =>
-    checkInventory(
-      stored.record.inventory.files,
-      await inventory(root, keep, (path) => !!keep && boundFile.test(path)),
-    ),
-  );
-  return stored;
-}
-
-/**
- * Verifies a record from its bytes alone, for an attempt whose files are gone.
- * It proves the record is the pinned one and well formed. It proves nothing
- * about the files the record lists.
- */
-export function verifyPinnedTerminal(
-  bytes: Uint8Array,
-  expectedDigest: string,
-): StoredTerminal {
-  return pinned(Buffer.from(bytes), expectedDigest);
-}
-
-function pinned(bytes: Buffer, expectedDigest?: string): StoredTerminal {
-  if (expectedDigest === undefined || digest(bytes) === expectedDigest)
-    return decode(bytes);
-  let record: TerminalRecord | undefined;
-  try {
-    ({ record } = decode(bytes));
-  } catch (cause) {
-    if (cause instanceof TerminalError) ({ record } = cause);
-  }
-  throw new TerminalError(
-    "pin-mismatch",
-    "terminal record differs from the expected digest",
-    { record },
-  );
+  return withStoredRoot(root, async (opened) => {
+    let bytes: Buffer;
+    try {
+      bytes = await readInputBounded(opened, TerminalFile, MaxEvidenceBytes);
+    } catch (cause) {
+      if (isNotExist(cause)) return null;
+      throw cause;
+    }
+    if (
+      options.expectedDigest !== undefined &&
+      digest(bytes) !== options.expectedDigest
+    )
+      throw new Error("terminal record differs from the expected digest");
+    const stored = decode(bytes);
+    checkInventory(stored.record.inventory.files, await inventory(opened));
+    return stored;
+  });
 }
 
 function checkInventory(
@@ -895,11 +631,8 @@ function checkInventory(
   present: readonly TerminalFileEntry[],
 ): void {
   const expected = new Map(recorded.map((file) => [file.path, file.digest]));
-  const fail = (change: "added" | "changed" | "removed", path: string) =>
-    new TerminalError(
-      `inventory-${change}`,
-      `terminal inventory: ${change} ${path}`,
-    );
+  const fail = (change: string, path: string) =>
+    new Error(`terminal inventory: ${change} ${path}`);
   for (const file of present) {
     const want = expected.get(file.path);
     if (want === undefined) {
@@ -914,106 +647,44 @@ function checkInventory(
 
 /** Checks everything a record's own bytes can prove. */
 function decode(bytes: Buffer): StoredTerminal {
-  const malformed = (reason: string) =>
-    new TerminalError("record-malformed", `terminal record: ${reason}`);
   const duplicate = rejectDuplicateProperties(bytes);
-  if (duplicate !== null) throw malformed(duplicate);
-  let value: unknown;
-  try {
-    value = JSON.parse(decodeByteString(bytes));
-  } catch (cause) {
-    throw malformed(message(cause));
-  }
+  if (duplicate !== null) throw new Error(`terminal record: ${duplicate}`);
+  const value: unknown = JSON.parse(decodeByteString(bytes));
   recordShape(value, "");
   const record = value as TerminalRecord;
   if (!encode(record).equals(bytes))
-    throw new TerminalError(
-      "record-not-canonical",
-      "terminal record: not in canonical form",
-    );
+    throw new Error("terminal record: not in canonical form");
   if (recordDigest(record) !== record.recordDigest)
-    throw new TerminalError(
-      "record-digest-mismatch",
-      "terminal record digest mismatch",
-    );
-  // From here the record is what its writer stored, so failures carry it.
-  const fail = (code: TerminalReason, reason: string) =>
-    new TerminalError(code, reason, { record });
+    throw new Error("terminal record digest mismatch");
   const { files } = record.inventory;
   if (inventoryDigest(files) !== record.inventory.digest)
-    throw fail(
-      "inventory-digest-mismatch",
-      "terminal inventory digest mismatch",
-    );
+    throw new Error("terminal inventory digest mismatch");
   for (let i = 1; i < files.length; i++)
     if (compareBytes(files[i - 1]!.path, files[i]!.path) >= 0)
-      throw fail(
-        "inventory-order",
-        "terminal inventory: paths are not sorted and unique",
-      );
+      throw new Error("terminal inventory: paths are not sorted and unique");
   const digests = new Map(files.map((file) => [file.path, file.digest]));
   for (const lane of record.lanes) {
     const bound = lane.identity === "retained";
-    const named = lane.run !== null;
-    // Only the runner can name a lane without a delivery, and it knows both IDs.
     if (
-      named !== (lane.attempt !== null) ||
-      (bound && !named) ||
+      bound !== (lane.run !== null) ||
+      bound !== (lane.attempt !== null) ||
       bound !== (lane.delivery !== null) ||
       (!bound && lane.grade !== null)
     )
-      throw fail(
-        "lane-identity",
-        "terminal lane: identity disagrees with its evidence",
-      );
-    for (const file of [
-      lane.delivery,
-      lane.scorecard,
-      lane.grade,
-      lane.observation,
-    ])
+      throw new Error("terminal lane: identity disagrees with its evidence");
+    for (const file of [lane.delivery, lane.scorecard, lane.grade])
       if (file && digests.get(file.path) !== file.digest)
-        throw fail(
-          "lane-unbound",
+        throw new Error(
           `terminal lane: ${file.path} names no inventoried file`,
         );
   }
-  if (!consistentKind(record))
-    throw fail(
-      "kind-mismatch",
-      "terminal record: kind disagrees with its lanes",
-    );
   return { record, digest: digest(bytes) };
-}
-
-/** Whether workspace fields hold values exactly on workspace records. */
-function consistentKind({ kind, lanes, metadata }: TerminalRecord): boolean {
-  if (kind === "cycle")
-    return [
-      metadata.imageDigest,
-      metadata.agxDigest,
-      metadata.fixtureDigest,
-      ...lanes.flatMap((lane) => [lane.outcome, lane.baseCommit]),
-    ].every((value) => value === None);
-  return (
-    metadata.fixtureDigest !== None &&
-    lanes.every(
-      (lane) =>
-        lane.outcome !== None &&
-        lane.baseCommit !== None &&
-        lane.run !== null &&
-        (lane.observation === null ||
-          (lane.observation.kind === "graded") === (kind === "graded")),
-    )
-  );
 }
 
 type Shape = (value: unknown, at: string) => void;
 
-const schemaError = (reason: string) =>
-  new TerminalError("record-schema", `terminal record: ${reason}`);
 const refused = (at: string, want: string) =>
-  schemaError(`${at} must be ${want}`);
+  new Error(`terminal record: ${at} must be ${want}`);
 const text: Shape = (value, at) => {
   if (typeof value !== "string" || value === "")
     throw refused(at, "a nonempty string");
@@ -1062,10 +733,10 @@ const object =
     const prefix = at === "" ? "" : `${at}.`;
     for (const key of Object.keys(entries))
       if (!Object.hasOwn(fields, key))
-        throw schemaError(`unexpected field ${prefix}${key}`);
+        throw new Error(`terminal record: unexpected field ${prefix}${key}`);
     for (const [key, shape] of Object.entries(fields)) {
       if (!Object.hasOwn(entries, key))
-        throw schemaError(`missing field ${prefix}${key}`);
+        throw new Error(`terminal record: missing field ${prefix}${key}`);
       shape(entries[key], prefix + key);
     }
   };
@@ -1122,9 +793,6 @@ const metadataShape = object({
     }),
   ),
   subScenarioChunkSize: marked(count, None),
-  imageDigest: fileDigest,
-  agxDigest: fileDigest,
-  fixtureDigest: fileDigest,
   platform: text,
   architecture: text,
   nodeVersion: text,
@@ -1136,7 +804,7 @@ const metadataShape = object({
 
 const recordShape = object({
   protocol: literal(TerminalProtocol),
-  kind: literal(...kinds),
+  kind: text,
   attempt: text,
   outcome: literal(...outcomes),
   completedAt: (value, at) => {
@@ -1164,319 +832,11 @@ const recordShape = object({
         list(object({ access: text, reader: flag, dispatch: flag })),
         Unknown,
       ),
-      outcome: literal(...outcomes, None),
-      observation: marked(
-        object({ ...file, kind: literal(...observationKinds) }),
-        null,
-      ),
-      baseCommit: text,
     }),
   ),
   inventory: object({ digest: sha256, files: list(object(file)) }),
   recordDigest: sha256,
 });
-
-/** One pass and fail tally. Invalid and unproven assertions count in neither. */
-interface PairScore {
-  passed: number;
-  failed: number;
-}
-
-/** One finished lane attempt of a pair, with everything needed to pin it. */
-export interface PairSide {
-  /** The workspace command's own ID. */
-  attempt: string;
-  run: string;
-  laneAttempt: string;
-  completedAt: string;
-  terminalDigest: string;
-  inventoryDigest: string;
-  /** Assertions the runner decided from the subject's own actions. */
-  action: PairScore;
-  other: PairScore;
-}
-
-/** Why a finalized pair earns no credit. `detail` may hold bank wording. */
-export interface PairGap {
-  configuration: "with_skill" | "without_skill";
-  kind:
-    | "assertion-invalid"
-    | "assertion-gap"
-    | "delivery-gap"
-    | "delivery-unconfirmed";
-  assertion: string | null;
-  detail: string;
-}
-
-export type WorkspacePair =
-  | { status: "refused"; reason: TerminalReason }
-  | {
-      status: "finalized";
-      /** No gap on either side, so the pair can count, even as a failure. */
-      qualified: boolean;
-      /** Judges the with-skill side. A failure outranks a gap elsewhere. */
-      result: "passed" | "failed" | "gap";
-      /** The later side's terminal time. */
-      completedAt: string;
-      withSkill: PairSide;
-      withoutSkill: PairSide;
-      gaps: PairGap[];
-    };
-
-const control = "without_skill";
-const target = "with_skill";
-
-/** A verified workspace record and the lane rebound from its hashed files. */
-interface PairedRun extends StoredTerminal {
-  lane: TerminalLane;
-  bytes: ReadonlyMap<string, Buffer | null>;
-  bankDigest: unknown;
-}
-
-/**
- * Pairs one lane of a with-skill and a without-skill workspace run. A record
- * that is missing, fails verification, did not finish, grades no action or
- * does not match the other side gives only a reason. Two finished and matching
- * attempts always give both identities, with any gap in their evidence listed.
- */
-export async function pairWorkspace(
-  withSkillRoot: string,
-  withoutSkillRoot: string,
-  lane: string,
-): Promise<WorkspacePair> {
-  try {
-    const current = await pairedRun(withSkillRoot, lane, "with-skill-missing");
-    const other = await pairedRun(withoutSkillRoot, lane, "control-missing");
-    checkMatch(current, other);
-    const [withSkill, withoutSkill] = [
-      await pairSide(withSkillRoot, current, target),
-      await pairSide(withoutSkillRoot, other, control),
-    ];
-    const gaps = [...withSkill.gaps, ...withoutSkill.gaps];
-    const failed =
-      withSkill.side.action.failed + withSkill.side.other.failed > 0;
-    return {
-      status: "finalized",
-      qualified: gaps.length === 0,
-      result: failed ? "failed" : gaps.length > 0 ? "gap" : "passed",
-      // Fixed-width UTC times sort as text.
-      completedAt: [current, other]
-        .map(({ record }) => record.completedAt)
-        .sort()
-        .at(-1)!,
-      withSkill: withSkill.side,
-      withoutSkill: withoutSkill.side,
-      gaps,
-    };
-  } catch (cause) {
-    if (cause instanceof TerminalError)
-      return { status: "refused", reason: cause.code };
-    throw cause;
-  }
-}
-
-/** A passing canonical result never hides a failed, open or refused pair. */
-export function passesWithPairs(
-  canonicalPassed: boolean,
-  pairs: readonly WorkspacePair[],
-): boolean {
-  return (
-    canonicalPassed &&
-    pairs.every(
-      (pair) => pair.status === "finalized" && pair.result === "passed",
-    )
-  );
-}
-
-const refusePair = (code: TerminalReason) =>
-  new TerminalError(code, TerminalReasons[code]);
-
-async function pairedRun(
-  path: string,
-  name: string,
-  missing: TerminalReason,
-): Promise<PairedRun> {
-  const bytes = new Map<string, Buffer | null>();
-  const stored = await classify("record-unreadable", undefined, async () => {
-    try {
-      return await withStoredRoot(path, (root) =>
-        verify(root, undefined, (file, data) => bytes.set(file, data)),
-      );
-    } catch (cause) {
-      if (!(cause instanceof TerminalError) && isNotExist(cause)) return null;
-      throw cause;
-    }
-  });
-  if (!stored) throw refusePair(missing);
-  const { record } = stored;
-  if (record.kind === "cycle") throw refusePair("not-workspace");
-  const lanes = record.lanes.filter((lane) => lane.lane === name);
-  if (lanes.length !== 1) throw refusePair("lane-missing");
-  const lane = lanes[0]!;
-  // The files still match the inventory, so binding them again shows whether
-  // the lane says what its card, delivery, grade and observation say.
-  const digests = new Map(
-    record.inventory.files.map((file) => [file.path, file.digest]),
-  );
-  const rebound = bindLane(
-    {
-      scenario: lane.scenario,
-      configuration: lane.configuration,
-      lane: name,
-      grader: name,
-      directory: lane.scenario,
-      ...(lane.run !== null &&
-        lane.attempt !== null && {
-          identity: { run: lane.run, attempt: lane.attempt },
-        }),
-      ...(lane.outcome !== None && { outcome: lane.outcome }),
-    },
-    digests,
-    bytes,
-  );
-  if (marshal(rebound) !== marshal(lane)) throw refusePair("lane-mismatch");
-  if (lane.observation?.kind === "offline-hooks")
-    throw refusePair("offline-evidence");
-  if (record.kind === "smoke") throw refusePair("smoke-evidence");
-  if (lane.outcome === "interrupted") throw refusePair("attempt-interrupted");
-  if (lane.outcome !== "complete") throw refusePair("attempt-incomplete");
-  if (!lane.delivery || !lane.scorecard || !lane.observation)
-    throw refusePair("evidence-missing");
-  const { path: delivery } = lane.delivery;
-  return {
-    ...stored,
-    lane,
-    bytes,
-    bankDigest: jsonObject(bytes.get(delivery), delivery)["bankDigest"],
-  };
-}
-
-/** Refuses two runs whose results cannot be compared. */
-function checkMatch(current: PairedRun, other: PairedRun): void {
-  const [a, b] = [current.lane, other.lane];
-  if (a.configuration === b.configuration)
-    throw refusePair("same-configuration");
-  if (a.configuration !== target || b.configuration !== control)
-    throw refusePair("swapped-configuration");
-  if (
-    current.record.attempt === other.record.attempt ||
-    a.attempt === b.attempt
-  )
-    throw refusePair("same-attempt");
-  const facts = ({ record: { metadata }, lane, bankDigest }: PairedRun) => {
-    const { asset, digest: skill } = metadata.skill;
-    return [
-      ["skill-mismatch", asset],
-      ["skill-mismatch", skill],
-      ["scenario-mismatch", lane.scenario],
-      ["bank-mismatch", bankDigest],
-      ["fixture-mismatch", metadata.fixtureDigest],
-      ["base-commit-mismatch", lane.baseCommit],
-    ] as const;
-  };
-  const theirs = facts(other);
-  for (const [index, [reason, value]] of facts(current).entries())
-    if (
-      typeof value !== "string" ||
-      value === Unknown ||
-      value !== theirs[index]![1]
-    )
-      throw refusePair(reason);
-}
-
-/** Scores one side from its verified card and lists what stays unproven. */
-async function pairSide(
-  path: string,
-  { record, digest: terminalDigest, lane, bytes }: PairedRun,
-  configuration: PairGap["configuration"],
-): Promise<{ side: PairSide; gaps: PairGap[] }> {
-  const cardBytes = bytes.get(lane.scorecard!.path);
-  if (!cardBytes) throw refusePair("evidence-malformed");
-  const { card, validity, decided } = await classify(
-    "evidence-malformed",
-    record,
-    async () => {
-      const parsed = parseStoredScorecardForAsset(
-        cardBytes,
-        lane.lane,
-        lane.scenario,
-        record.metadata.skill.asset,
-        () => AssetKind.Skill,
-      );
-      const root = await openRoot(join(path, lane.scenario));
-      try {
-        return {
-          card: parsed,
-          decided: decidedResults(lane, bytes),
-          validity: await assessRetainedValidity(root, cardBytes, parsed, {
-            root: path,
-            prefix: ".",
-            artifactSources: new Map(),
-          }),
-        };
-      } finally {
-        await root.close();
-      }
-    },
-  );
-  // The runner overwrote these grades with its own checks.
-  if (
-    [...decided].some(
-      ([id, passed]) =>
-        card.assertions.find((item) => item.id === id)?.passed !== passed,
-    )
-  )
-    throw refusePair("observation-mismatch");
-  const action: PairScore = { passed: 0, failed: 0 };
-  const other: PairScore = { passed: 0, failed: 0 };
-  const gaps: PairGap[] = [];
-  const gap = (kind: PairGap["kind"], detail: string, assertion?: string) =>
-    gaps.push({ configuration, kind, assertion: assertion ?? null, detail });
-  for (const { id, disposition, reason } of validity.assertions) {
-    const score = decided.has(id) ? action : other;
-    if (disposition === "pass") score.passed++;
-    else if (disposition === "fail") score.failed++;
-    else
-      gap(
-        disposition === "invalid" ? "assertion-invalid" : "assertion-gap",
-        reason ?? "",
-        id,
-      );
-  }
-  if (validity.gap !== undefined) gap("delivery-gap", validity.gap);
-  if (validity.unconfirmedDelivery)
-    gap("delivery-unconfirmed", "The provider confirms no message delivery");
-  return {
-    side: {
-      attempt: record.attempt,
-      run: lane.run!,
-      laneAttempt: lane.attempt!,
-      completedAt: record.completedAt,
-      terminalDigest,
-      inventoryDigest: record.inventory.digest,
-      action,
-      other,
-    },
-    gaps,
-  };
-}
-
-/** The verdict of each assertion the runner decided, from its retained checks. */
-function decidedResults(
-  lane: TerminalLane,
-  bytes: PairedRun["bytes"],
-): Map<string, boolean> {
-  const path = `${lane.scenario}/${laneFiles(lane.lane).observed("checks.json")}`;
-  const checks: unknown = JSON.parse(decodeByteString(bytes.get(path)!));
-  const results = new Map<string, boolean>();
-  for (const check of checks as WorkspaceCheckResult[])
-    if (check.decides && check.assertion_id !== undefined)
-      results.set(
-        check.assertion_id,
-        check.passed && (results.get(check.assertion_id) ?? true),
-      );
-  return results;
-}
 
 /** The commit and the exact runtime files of the engine that ran. */
 export interface EngineIdentity {

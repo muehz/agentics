@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { gradedCompanion } from "../bank/obligations.ts";
 import { buildConfiguration } from "../packet/configuration.ts";
 import { minimal, put } from "../packet/testing/configuration.ts";
 import { readWorkspaceBank } from "../packet/workspace-bank.ts";
@@ -38,20 +37,11 @@ const bank = [
   declaration,
 ].join("\n");
 
-const decided = [
-  "- **decide:** `CHECK-1` command `@subject edit plan.md`",
-  "- **decide:** `CHECK-1` file-exists `plan.md`",
-];
-
-/** The same single case with these workspace entries. */
-const withEntries = (...entries: string[]) =>
-  bank.replace(declaration, [declaration, ...entries].join("\n"));
-
-async function prepare(t: TestContext, text = bank) {
+async function prepare(t: TestContext) {
   const { repo, options, scratch } = minimal(t);
   const skill = options.skill;
   const scenario = "smoke";
-  put(repo, ".github/evals/workspace/docs.md", text);
+  put(repo, ".github/evals/workspace/docs.md", bank);
   const root = await openRoot(repo);
   const workspaceBank = await readWorkspaceBank(root, skill, scenario).finally(
     () => root.close(),
@@ -220,107 +210,3 @@ for (const [name, file, from, to, matchHash] of [
     for (const stage of stages) assert.equal(existsSync(stage), false, stage);
   });
 }
-
-for (const [name, text, graded] of [
-  ["a decided subject action", withEntries(...decided), true],
-  ["a decided file alone", withEntries(decided[1]!), false],
-  [
-    "a check alone",
-    withEntries("- **check:** `CHECK-1` file-exists `plan.md`"),
-    false,
-  ],
-  [
-    "one of two decided assertions without a subject action",
-    withEntries(
-      ...decided,
-      "- **decide:** `CHECK-2` file-exists `plan.md`",
-    ).replace(
-      "First requirement",
-      "First requirement\n- **CHECK-2:** Second requirement",
-    ),
-    false,
-  ],
-  [
-    "two cases",
-    withEntries(...decided).replace(
-      "```text",
-      "### One\n```text\nDescribe it.\n```\n### Two\n```text",
-    ),
-    false,
-  ],
-] as const)
-  test(`${graded ? "a graded companion" : "negative: a smoke run"} follows from ${name}`, async (t) => {
-    const { selection, dir, prompt } = await prepare(t, text);
-    const provider = fake((request) => {
-      if (!request.workingDirectory)
-        return {
-          text: passedClaim("codex", {
-            asset: "skills/docs/SKILL.md",
-            scenario: "smoke",
-            assertions: [...text.matchAll(/\*\*(CHECK-\d):\*\* (.*)/g)].map(
-              (match) => ({
-                id: match[1],
-                text: match[2],
-                passed: true,
-                evidence: "quote",
-              }),
-            ),
-          }),
-        };
-      put(request.workingDirectory, "plan.md", "Plan\n");
-      return { text: "I wrote plan.md." };
-    });
-    const result = await within(live(), selection, dir, prompt, 0n, {
-      platform: "linux",
-      staging: plainStaging,
-      async transport(request) {
-        const response = await provider.transport(request);
-        await request.postExecution?.(request.packetDir);
-        return response;
-      },
-    });
-    assert.ifError(result.err);
-    const directory = dirname(selection.scorecard!);
-    const read = (file: string) =>
-      JSON.parse(readFileSync(join(directory, file), "utf8"));
-    const delivery = read(`codex.${result.attempt}.delivery.json`);
-    const { observation } = read("codex.workspace.json");
-    assert.equal(delivery.run, result.run);
-    assert.equal(observation.attempt, result.attempt);
-    assert.equal(observation.kind, graded ? "graded" : "smoke");
-    assert.equal(delivery.kind, graded ? "subject" : "workspace-smoke");
-    assert.equal(delivery.workspaceDigest !== undefined, graded);
-    assert.equal(
-      read("codex.scorecard.json").delivery_version,
-      graded ? 1 : undefined,
-    );
-  });
-
-test("negative: a heading that needs the offline hook simulator is never graded", () => {
-  const classify = (...entries: string[]) =>
-    gradedCompanion(
-      Buffer.from(withEntries(...entries, ...decided)),
-      "smoke",
-      "docs",
-    );
-  assert.equal(classify(), true);
-  assert.equal(classify("- **hooks:** `agentics-pre-tool`"), false);
-});
-
-test("negative: a graded companion is refused where its materials cannot be isolated", async (t) => {
-  const { selection, dir, prompt } = await prepare(t, withEntries(...decided));
-  const provider = failing();
-  const result = await within(live(), selection, dir, prompt, 0n, {
-    platform: "win32",
-    transport: provider.transport,
-    staging: plainStaging,
-  });
-  assert.match(
-    result.err?.message ?? "",
-    /cannot isolate workspace grading materials on this host/,
-  );
-  assert.deepEqual(provider.requests, []);
-  assert.match(result.run!, /^run-/);
-  assert.match(result.attempt!, /^attempt-/);
-  assert.equal(existsSync(selection.scorecard!), false);
-});

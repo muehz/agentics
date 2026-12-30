@@ -1,12 +1,10 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { gradedCompanion } from "../bank/obligations.ts";
 import { bundledFixtureRoot } from "../cycle/bundled-fixtures.ts";
 import { encodeByteString } from "../encoding/byte-string.ts";
 import { FlagSet, repeatRejecting } from "../flags/flagset.ts";
 import { parseVerbFlags } from "../flags/usage.ts";
 import { buildConfiguration, artifactPrompt } from "../packet/index.ts";
-import type { ConfigurationIdentity } from "../packet/identity.ts";
 import { readWorkspaceBank } from "../packet/workspace-bank.ts";
 import { message } from "../platform/error-message.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
@@ -48,10 +46,6 @@ export interface PreparedWorkspace {
   laneDir: string;
   packetDir: string;
   smoke: WorkspaceSmoke;
-  /** Whether the heading is a graded companion. The run derives this again from the frozen packet. */
-  graded: boolean;
-  /** The packet's digests by role. Its `fixture` covers context files, not the workspace. */
-  identity: ConfigurationIdentity;
   timeout: bigint;
   progress: string;
 }
@@ -197,7 +191,7 @@ export async function prepareWorkspace(
     await mkdirAll(dirname(outputRoot), 0o755);
     // Only the winner of this non-recursive mkdir can publish to the root.
     await mkdir(nodeFsPath(outputRoot), { mode: 0o755 });
-    const { identity, smokeHashes } = await buildConfiguration({
+    const { smokeHashes } = await buildConfiguration({
       repoRoot: hostRepoRoot,
       snapshotRoot: "",
       skill,
@@ -231,8 +225,6 @@ export async function prepareWorkspace(
       laneDir,
       packetDir,
       smoke,
-      graded: gradedCompanion(workspaceBank.bytes, scenario, skill),
-      identity,
       timeout,
       progress,
     };

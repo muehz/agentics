@@ -1,5 +1,4 @@
 import { caseSessions, type CaseSession } from "../bank/sessions.ts";
-import { parseScenarioTurns } from "../bank/subject.ts";
 import {
   declaredScenarioTurns,
   parseSubjectInput,
@@ -450,45 +449,7 @@ async function readBinding(root: Root, path: string) {
   return { bytes, data: JSON.parse(bytes.toString("utf8")) };
 }
 
-/**
- * Loads the packet of a workspace companion, whose turns come from its
- * self-contained bank instead of a subject input file. Returns null unless the
- * runner's own graded observation of this exact attempt backs the delivery, so
- * a delivery that merely lost its subject input stays a gap.
- */
-async function companionInputs(
-  root: Root,
-  delivery: Record<string, unknown>,
-  source: ValiditySource,
-  card: Scorecard,
-) {
-  if (
-    delivery.inputDigest !== undefined ||
-    typeof delivery.workspaceDigest !== "string"
-  )
-    return null;
-  const { bytes, data } = await readBinding(
-    root,
-    card.provider + ".workspace.json",
-  );
-  const observed = data.observation;
-  if (
-    digest(bytes) !== delivery.workspaceDigest ||
-    observed?.kind !== "graded" ||
-    observed.run !== delivery.run ||
-    observed.attempt !== delivery.attempt ||
-    observed.lane !== delivery.lane ||
-    observed.bankDigest !== delivery.bankDigest
-  )
-    return null;
-  return packetInputs(source, card.scenario, false);
-}
-
-async function packetInputs(
-  source: ValiditySource,
-  scenario: string,
-  declared = true,
-): Promise<PacketInputs> {
+async function packetInputs(source: ValiditySource, scenario: string) {
   const prefix = source.prefix === "." ? "" : source.prefix + "/";
   return withStoredRoot(source.root, async (root) => {
     const read = (file: string) =>
@@ -499,16 +460,11 @@ async function packetInputs(
       );
     return {
       bank: await read("_eval/bank.md"),
-      subjectInput: declared ? await read(subjectInputPacketPath) : null,
+      subjectInput: await read(subjectInputPacketPath),
       prompt: await read("prompt.md"),
     };
   });
 }
-
-/** A null subject input means the bank itself holds the turns. */
-type PacketInputs = Pick<ValidityEvidence, "bank" | "prompt"> & {
-  subjectInput: Uint8Array | null;
-};
 
 async function attemptPacketInputs(root: Root, stem: string) {
   const read = (suffix: string) =>
@@ -675,19 +631,14 @@ function verifyConversation(
 
 function boundAssertions(
   card: Scorecard,
-  inputs: PacketInputs,
+  inputs: Pick<ValidityEvidence, "bank" | "subjectInput" | "prompt">,
   turns: LoggedTurn[],
   assertionsByCase: Record<string, string[]>,
   artifactSources: ReadonlyMap<string, string>,
 ) {
   const bank = decodeByteString(inputs.bank);
-  const declared =
-    inputs.subjectInput === null
-      ? null
-      : parseSubjectInput(decodeByteString(inputs.subjectInput));
-  const parsed = declared
-    ? declaredScenarioTurns(bank, card.scenario, declared)
-    : parseScenarioTurns(bank, card.scenario);
+  const declared = parseSubjectInput(decodeByteString(inputs.subjectInput));
+  const parsed = declaredScenarioTurns(bank, card.scenario, declared);
   if (!parsed) throw new Error("Missing bank scenario");
   const sessions = caseSessions(parsed);
   const byCase = new Map<string, LoggedTurn[]>();
@@ -705,7 +656,7 @@ function boundAssertions(
   const prompt = Buffer.from(inputs.prompt).toString("utf8");
   const omissions = new Map<string, ReadonlyMap<string, string> | undefined>();
   let position = 0;
-  for (const unit of declared?.get(card.scenario)!.cases ?? [])
+  for (const unit of declared.get(card.scenario)!.cases)
     omissions.set(
       "s" + (unit.heading === null ? 0 : ++position),
       unit.unsupplied,
@@ -839,12 +790,10 @@ export async function assessRetainedValidity(
       ? source
       : record.retainedInputs === true
         ? await attemptPacketInputs(root, stem)
-        : ((await companionInputs(root, record, source, card)) ??
-          (await packetInputs(source, card.scenario)));
+        : await packetInputs(source, card.scenario);
     if (
       digest(inputs.bank) !== record.bankDigest ||
-      (inputs.subjectInput !== null &&
-        digest(inputs.subjectInput) !== record.inputDigest) ||
+      digest(inputs.subjectInput) !== record.inputDigest ||
       digest(inputs.prompt) !== record.promptDigest
     )
       return gap("Bank, subject input or prompt digest mismatch");
