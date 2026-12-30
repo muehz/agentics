@@ -31,10 +31,10 @@ const emptyItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])\s*$/;
 // Markers are literal inside a tag, a link address or a URL. A simple one has
 // none to confuse, so only the others make the rest of their block literal.
 const simpleLink =
-  /<\/?[a-z][^\s<>"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s<[\]`*\\\0]*\](?![([:])|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
+  /(?<!\\)<\/?[a-z][^\s<>()[\]"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s<[\]`*\\\0]*\](?![([:])|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
 const literalLink = /<[a-z!/?]|\][([:]|:\/\/|www\./i;
 // Links and other emphasis take precedence over bold text that crosses them.
-const wholeLink = /\[[^[\]<>\\]*\](?:\([^\s()]*\)|\[[^[\]]*\])?/g;
+const wholeLink = /\[([^[\]<>\\]*)\](?:\([^\s()]*\)|\[[^[\]]*\])?/g;
 const crossing = /[~[\]]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/u;
 const tableRule = /^[\s>|:-]+$/;
 
@@ -206,7 +206,7 @@ function read(markdown: string): Passage {
       if (
         start + close >= literalFrom ||
         (table && prose.slice(open, close).includes("|")) ||
-        crossing.test(prose.slice(open + 2, close).replace(wholeLink, ""))
+        crossing.test(prose.slice(open + 2, close).replace(wholeLink, "$1"))
       )
         break;
       passage.markers.set(start + open, 2).set(start + close, 2);

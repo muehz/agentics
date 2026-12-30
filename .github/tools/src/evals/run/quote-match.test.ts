@@ -1203,6 +1203,19 @@ for (const [name, source, quote, expected] of [
     "Ask first\n\nStop.",
     true,
   ],
+  [
+    "a link inside an apparent tag is not simple",
+    "See <ab[t](->b`c`d).",
+    "bcd",
+    false,
+  ],
+  ["an escaped tag is not simple", "See \\<ab> then `c`.", "then c.", false],
+  [
+    "bold cannot cross struck text that ends in a label",
+    "~~**[a~~][e]** b",
+    "a~~][e] b",
+    false,
+  ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {
     assert.equal(quotesMarkdown(source, quote), expected);
