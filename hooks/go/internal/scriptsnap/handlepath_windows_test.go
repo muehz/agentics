@@ -32,7 +32,10 @@ func TestFinalPathByHandleWindows(t *testing.T) {
 		t.Fatal("finalPathByHandle(InvalidHandle) succeeded, want error")
 	}
 
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(dir, "plain.sh")
 	if err := os.WriteFile(file, []byte("echo ok\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -89,7 +92,10 @@ func TestFinalPathByHandleWindows(t *testing.T) {
 }
 
 func TestResolveExistingWindowsFastPathAndJunctions(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Exact on-disk mixed-case filename: the Windows kernel handle fast path
 	// returns canonical on-disk case, whereas resolveByHand preserves caller case.
 	realFile := filepath.Join(dir, "MixedCase.sh")

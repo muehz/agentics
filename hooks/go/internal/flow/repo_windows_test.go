@@ -58,7 +58,10 @@ func TestPathOwnedByCurrentUser(t *testing.T) {
 }
 
 func TestPhysicalDirWindows(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, plain := physicalDir(dir)
 	if !plain || !strings.EqualFold(got, dir) {
 		t.Fatalf("physicalDir(real) = (%q, %v), want (%q, true)", got, plain, dir)
