@@ -172,7 +172,9 @@ const FULL_OS = ["ubuntu-latest", "xcode-27", "windows-latest"];
 function osList(list: readonly string[]): string {
   return `'[${list.map((os) => `"${os}"`).join(", ")}]'`;
 }
-const GO_SUITE_OS_LINE = `        os: \${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
+const GO_SUITE_OS_LINE = `        os: \${{ fromJSON(github.event_name == 'push' && ${osList(["ubuntu-latest"])} || ${osList(FULL_OS)}) }}`;
+// The TypeScript suite, unlike the Go suite, leaves macOS and Windows to the weekly and manual runs.
+const TS_SUITE_OS = `\${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
 const CHEAP_FAMILIES = [
   "validate-claude-native",
   "validate-antigravity-native",
@@ -859,7 +861,7 @@ function assertHookBuild(source: string): void {
   );
   assert.ok(
     job.includes(`${GO_SUITE_OS_LINE}\n`),
-    "hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise",
+    "hooks must retain every supported OS on all events but push, which runs Ubuntu only",
   );
   assert.match(
     build,
@@ -1362,8 +1364,8 @@ function assertTypeScriptSuite(source: string): void {
   assert.equal(job.strategy["fail-fast"], false);
   assert.equal(
     job.strategy.matrix.os,
-    jobs["go-suite"]!.strategy.matrix.os,
-    "ts-suite must cover the go-suite operating systems",
+    TS_SUITE_OS,
+    "ts-suite must run every OS on schedule and dispatch and only Ubuntu otherwise",
   );
   assert.equal(
     job.strategy.matrix.workspace,
@@ -1448,7 +1450,7 @@ function actionsExpression<T = unknown>(
   return new Function(...parameters, `return (${text});`)(...values);
 }
 
-test("only schedule and dispatch widen both suites and run the reusable platform jobs", () => {
+test("each event runs its operating systems and only schedule and dispatch run the platform jobs", () => {
   const source = readFile("validate.yml");
   const { jobs } = parseWorkflow(source);
   for (const [event_name, full] of [
@@ -1465,7 +1467,10 @@ test("only schedule and dispatch widen both suites and run the reusable platform
           ["github", "fromJSON"],
           [{ event_name }, JSON.parse],
         ),
-        full ? FULL_OS : ["ubuntu-latest"],
+        // The Go suite covers every OS on a pull request too.
+        full || (id === "go-suite" && event_name === "pull_request")
+          ? FULL_OS
+          : ["ubuntu-latest"],
         id + " " + event_name,
       );
     }
@@ -4924,18 +4929,19 @@ test("push guards reject the pull-request-only selector, a push that does not ca
   }
 });
 
-test("go-suite rejects non-Ubuntu legs on pull requests and pushes", () => {
+test("go-suite rejects Ubuntu-only pull requests and every OS on a push", () => {
   const source = readWorkflow();
-  const widened = replaceInJob(
-    source,
-    "go-suite",
-    osList(["ubuntu-latest"]),
-    osList(FULL_OS),
-  );
-  assert.throws(
-    () => assertWorkflow(widened),
-    /hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise/,
-  );
+  for (const [from, to] of [
+    [osList(FULL_OS), osList(["ubuntu-latest"])],
+    ["github.event_name == 'push' &&", "github.event_name == 'never' &&"],
+  ] as const) {
+    const mutated = replaceInJob(source, "go-suite", from, to);
+    assert.notEqual(mutated, source, `${from}: the mutation changed nothing`);
+    assert.throws(
+      () => assertWorkflow(mutated),
+      /hooks must retain every supported OS on all events but push/,
+    );
+  }
 });
 
 // go-suite is the only job that runs the Go tests, so it must run on pull requests too.

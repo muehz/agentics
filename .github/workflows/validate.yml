@@ -475,7 +475,8 @@ jobs:
   # Every Go test: the hooks module tests (internal/flow, the agx launcher and the hook binary included) with the 90%
   # statement-coverage floor, the same tests under -race, and the native fuzz targets. It runs whenever a change reaches
   # the hooks module (ci-areas.ts: hooks or skills). Hook changes and full runs select race and fuzz on Ubuntu.
-  # Weekly and manual runs add macOS and Windows tests. The Ubuntu test leg records the profile for Go coverage.
+  # Every event but a push to main also runs the tests on macOS and Windows, which hold code and tests Ubuntu cannot
+  # build. The Ubuntu test leg records the profile for Go coverage.
   go-suite:
     name: Test / Go
     runs-on: ${{ matrix.os }}
@@ -494,7 +495,7 @@ jobs:
       fail-fast: false
       matrix:
         # xcode-27 is GitHub's public-preview macOS 27 arm64 image. If the label changes, this leg stops queuing.
-        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "xcode-27", "windows-latest"]') }}
         # Run every check unless the complete validated selection disables race.
         check: >-
           ${{ fromJSON(needs.scope.result == 'success'
