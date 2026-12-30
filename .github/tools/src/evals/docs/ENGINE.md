@@ -1295,25 +1295,27 @@ them; a run made before 0.2.0 can instead be stamped before you adopt 0.2.0.
 
 A cycle that reaches its end writes `terminal.json` last, after every other retained file. A preflight refusal writes
 none, and a crash before publication leaves none, so a missing record means the cycle never finished. The write is
-atomic and never replaces an existing record. If it fails, the cycle adds a diagnostic and exits as incomplete. The
-record holds:
+atomic and never replaces an existing record. If it fails, the cycle adds a diagnostic and exits as incomplete. A cycle
+whose record is not `complete` never reports a complete status, even when the abort arrived while the record was being
+written. The [`workspace` command](#graded-companions-and-smoke-runs) writes the same record. The record holds:
 
-| Field              | Content                                                                                                                                                                                                    |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `protocol`, `kind` | The record version, `1`, and `cycle`                                                                                                                                                                       |
-| `attempt`          | A unique ID for this whole cycle, distinct from each lane's delivery `attempt`                                                                                                                             |
-| `outcome`          | `complete`, `incomplete` or `interrupted`. `complete` needs every scenario and configuration finished, no abort and enough accepted evidence. It does not depend on whether the skill passed               |
-| `completedAt`      | UTC with milliseconds, read when the record is written                                                                                                                                                     |
-| `metadata`         | Skill digest and source, control, scenarios, requested and vendor-reported models for the subject and the grader, packet identities, chunk size, host, Node and provider CLI versions, and engine identity |
-| `lanes`            | Each scenario, configuration and provider with its delivery `run` and `attempt`, and the delivery, scorecard and grade digests. A lane without retained delivery has `identity: missing`                   |
-| `inventory`        | The path and SHA-256 of every other file under the output root, and a digest of that list                                                                                                                  |
-| `recordDigest`     | SHA-256 of the canonical record without this field                                                                                                                                                         |
+| Field              | Content                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocol`, `kind` | The record version, `1`, and `cycle`, `graded` or `smoke`                                                                                                                                                                                                                                                                               |
+| `attempt`          | A unique ID for this whole cycle or workspace command, distinct from each lane's delivery `attempt`                                                                                                                                                                                                                                     |
+| `outcome`          | `complete`, `incomplete` or `interrupted`. `complete` needs every scenario and configuration finished, no abort and enough accepted evidence. It does not depend on whether the skill passed                                                                                                                                            |
+| `completedAt`      | UTC with milliseconds, read when the record is written                                                                                                                                                                                                                                                                                  |
+| `metadata`         | Skill digest and source, control, scenarios, requested and vendor-reported models for the subject and the grader, packet identities, chunk size, container image, `agx` and fixture digests, host, Node and provider CLI versions, and engine identity                                                                                  |
+| `lanes`            | Each scenario, configuration and provider with its delivery `run` and `attempt`, and the delivery, scorecard and grade digests. A lane without retained delivery has `identity: missing`. Each lane also holds its own `outcome`, its workspace `observation` with path, digest and kind, and the `baseCommit` its subject started from |
+| `inventory`        | The path and SHA-256 of every other file under the output root, and a digest of that list                                                                                                                                                                                                                                               |
+| `recordDigest`     | SHA-256 of the canonical record without this field                                                                                                                                                                                                                                                                                      |
 
-A value that applies but could not be read is `unknown`, and one that does not apply is `none`. Vendor-reported models
-never come from the requested model or the grader's card. When turns, chunks or retries report different models, all are
-listed. The CLI version comes from the retained output when it names one: Claude subject streams and Copilot session
-events do. Codex and agy output does not, and neither does the plain JSON answer of a Claude grader. A cycle runs
-`--version` once for each provider whose output named no version.
+A value that applies but could not be read is `unknown`, and one that does not apply is `none`. A cycle records `none`
+for the three workspace digests and for each lane's `outcome` and `baseCommit`. Vendor-reported models never come from
+the requested model or the grader's card. When turns, chunks or retries report different models, all are listed. The CLI
+version comes from the retained output when it names one: Claude subject streams and Copilot session events do. Codex
+and agy output does not, and neither does the plain JSON answer of a Claude grader. A cycle runs `--version` once for
+each provider whose output named no version.
 
 `engine.contentDigest` covers the TypeScript sources, PowerShell launchers and JSON tables the engine loads on any
 platform. It leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the
@@ -1322,7 +1324,9 @@ platform. It leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/ve
 After completion, only `*.review.json` and `*.adjudication.json` files may be added under the output root. Any other
 added, removed or changed file, or any link, fails verification, so write reports elsewhere. The stored digests detect
 damage and partial edits. Someone who rewrites the record can recompute them, so keep the SHA-256 of `terminal.json`
-separately to pin it. A complete record does not claim that delivery was confirmed or that `stamp` will accept the run.
+separately to pin it. `verifyPinnedTerminal` checks a pinned record by itself after its files expired. Every failed
+check throws a `TerminalError` whose `code` and `publicMessage` never contain a path, so either can be published. A
+complete record does not claim that delivery was confirmed or that `stamp` will accept the run.
 
 ## Run a full cycle
 
@@ -1525,10 +1529,11 @@ an empty one, is refused. Guidance link depth defaults to 2 and `--depth` must b
   Grader eligibility is separate.
 
 Exit 0 means every lane completed, regardless of rubric verdict. Exit 2 signals an argument or provider selection error.
-Exit 1 signals a bank, fixture, output, execution or grading failure. Keep partial results for diagnosis. The engine
-preserves successful siblings and lists all intended providers in `DIR/workspace-smoke.json`, alongside the skill,
-heading, source and SHA-256 hashes of the full bank and prompt. `DIR/packets/KEY/` holds `prompt.md` and
-`_eval/bank.md`. `DIR/KEY/` holds lane streams, scorecards and the workspace summary, checks and three diffs.
+Exit 1 signals a bank, fixture, output, execution or grading failure, or a terminal record that could not be written.
+Keep partial results for diagnosis. The engine preserves successful siblings and lists all intended providers in
+`DIR/workspace-smoke.json`, alongside the skill, heading, source and SHA-256 hashes of the full bank and prompt.
+`DIR/packets/KEY/` holds `prompt.md` and `_eval/bank.md`. `DIR/KEY/` holds lane streams, scorecards and the workspace
+summary, checks and three diffs.
 
 Inspect the printed results root directly. Use an absolute `DIR` when running from another directory and choose a new
 HTML file.
@@ -1543,6 +1548,42 @@ narrow the recorded selection. Unknown selections exit 2. Missing, inconsistent 
 the report incomplete and exits 1. A failed check recorded in the evidence is a valid result. Smoke runs cannot supply a
 validated paired comparison. They write neither `cycle.json` nor `configurations.json`. `stamp` requires a cycle and
 refuses a smoke root without changing `.github/evals/skills.yaml`.
+
+#### Graded companions and smoke runs
+
+The selected heading decides what a run can prove. No flag changes it. A heading is a **graded companion** when it holds
+exactly one conversation and at least one `decide` entry, and every assertion it decides also has an `@subject`
+observation. Every other heading is a **smoke** run, including one with only `check` entries or with `decide` entries
+that no `@subject` directive supports. A heading that declares `hooks` runs only in the offline simulator and is never
+graded.
+
+- A graded run prints `Workspace companion` instead of `Workspace smoke`. It retains a `graded` observation, a `subject`
+  delivery bound to that observation through `workspaceDigest`, and a scorecard with `delivery_version` 1. Its turns
+  come from the pinned workspace bank, so there is no subject input file and `subjectInputDigest` is `none`.
+- A smoke run keeps a `smoke` observation and a `workspace-smoke` delivery. It is a diagnostic and proves no action.
+- Both write `workspace-smoke.json`, which pins the packet for `report` and `view` and grants no credit.
+
+Both also write a [terminal record](#terminal-record) at `DIR/terminal.json`, even when a lane fails before its first
+turn. `kind` is `graded` or `smoke`. Each lane has its own `outcome`, so a failed lane does not spoil a finished one,
+and the record's `outcome` is `complete` only when every lane is. `imageDigest` identifies the image the subject's
+container ran and `agxDigest` is the SHA-256 of the mounted binary. Both are `none` without `--image`. `fixtureDigest`
+covers every fixture file, including those left untracked, plus executable bits, later commits and settings. The command
+runs no `--version` probe, so a CLI version the output does not name stays `unknown`. Do not save anything else under
+`DIR`, because an added file fails verification.
+
+Run a graded companion twice, once with `--without-skill` and into a different `DIR`, to compare the two.
+`pairWorkspace` in [`runs/terminal.ts`](../runs/terminal.ts) checks the two roots for one lane:
+
+- It returns only a reason when a record is missing or fails verification, a lane attempt did not finish, either side is
+  smoke or offline evidence, both sides name the same attempt or configuration, or the skill, scenario, bank, fixture or
+  base commit differs. An `unknown` value never matches.
+- Otherwise it returns both identities, the later completion time, and separate pass and fail counts for the actions the
+  runner decided and for the other assertions. An invalid or unproven assertion, or a provider that confirms no
+  delivery, is listed as a gap. A pair with a gap is final but not `qualified`.
+- A failed action in the with-skill run is a qualified failure. `passesWithPairs` then reports overall failure even when
+  the canonical result passes. A failed action in the control run does not disqualify the pair.
+
+Nothing awards coverage from a pair yet.
 
 #### Run a workspace scenario in a container
 

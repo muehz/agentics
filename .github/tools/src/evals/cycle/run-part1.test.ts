@@ -512,6 +512,14 @@ test("terminal metadata names the skill, control, packets, stages and runtime", 
   assert.equal(metadata.scenarioSubset, true);
   assert.equal(metadata.controlsSkipped, false);
   assert.equal(metadata.subScenarioChunkSize, 3);
+  for (const key of ["imageDigest", "agxDigest", "fixtureDigest"] as const)
+    assert.equal(metadata[key], "none", key);
+  for (const lane of lanes) {
+    assert.equal(lane.outcome, "none");
+    assert.equal(lane.baseCommit, "none");
+    assert.equal(lane.observation, null);
+    assert.equal(lane.run, null);
+  }
   assert.deepEqual(metadata.providers, [
     {
       lane: "codex",
@@ -715,6 +723,7 @@ test("negative: an abort while metadata is collected still interrupts the record
   );
   assert.equal(outcome.classification.Status, "passing");
   assert.equal((await terminalAt(cycle)).outcome, "interrupted");
+  assert.equal(outcome.status, Status.Incomplete);
 });
 
 test("negative: a leftover temporary file withdraws the record with the cycle's completion", async () => {
