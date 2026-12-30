@@ -892,6 +892,28 @@ test("a merge decision cannot prove a regression and individual checks cannot pr
   );
 });
 
+test("a contradicted cycle criterion stays contradicted, and an unreviewed one stays private", async (t) => {
+  const { submit, audit } = issueFixture(t);
+  const id = "#193/cycle-evidence";
+  const contrary = { ...regressionRow(id), expectedOutcome: "fail" };
+  submit([contrary]);
+  const result = await audit();
+  assert.ok(result);
+  assert.equal(result.coverage[0]?.disposition, "contradicted");
+  issueStatus(result.text, id, "contradicted");
+  assert.deepEqual(
+    result.criteria.filter(({ disposition }) => disposition !== "missing"),
+    [{ criterion: id, disposition: "contradicted" }],
+  );
+  assert.match(result.text, /^0\/135 criteria verified$/m);
+  assert.equal(result.code, 1);
+  submit([{ ...contrary, unreviewed: true }]);
+  const hidden = await audit();
+  assert.equal(hidden?.coverage[0]?.disposition, "contradicted");
+  issueStatus(hidden.text, id, "missing");
+  assert.doesNotMatch(hidden.text, /contradicted/);
+});
+
 test("recorded decisions reject substituted outcomes even when the entire submitted record agrees", async (t) => {
   const { submit, audit } = issueFixture(t);
   for (const [id, value] of [
@@ -4615,6 +4637,8 @@ function cycleInput() {
   return formatSubjectInput(input);
 }
 const modelName = "claude-test-1";
+/** The model every target asks for, which the workspace harness also uses. */
+const requestedName = "claude-test";
 /** A model the vendor may use beside the requested one. */
 const internalName = "claude-internal-1";
 type Json = Record<string, any>;
@@ -4768,7 +4792,9 @@ function producer(t: Pick<TestContext, "after">, cycled = ["git", "docs"]) {
       env: noEnv,
       preflight: (config) => ({
         config,
-        runners: [{ name: "claude", model: modelName, executable: "claude" }],
+        runners: [
+          { name: "claude", model: requestedName, executable: "claude" },
+        ],
       }),
       launch: (signal, selections, packet, prompt, timeout) =>
         launchWithPlainStaging(signal, selections, packet, prompt, timeout, {
@@ -4784,7 +4810,7 @@ function producer(t: Pick<TestContext, "after">, cycled = ["git", "docs"]) {
       {
         repoRoot: repo,
         skill,
-        providers: [{ name: "claude", model: modelName }],
+        providers: [{ name: "claude", model: requestedName }],
         outputDir,
         timeout: 60_000_000_000n,
         baseline: "none",
@@ -4899,7 +4925,7 @@ async function documentedTargets(repo: string, scratch: string) {
   const cycle = {
     ...settings,
     kind: "cycle",
-    provider: asking(modelName),
+    provider: asking(requestedName),
     control: { configuration: both[1], digest: "none" },
     scenarios: [...DEFAULT_SCENARIOS],
     scenarioSubset: false,
@@ -4933,7 +4959,7 @@ async function documentedTargets(repo: string, scratch: string) {
     companion[configuration] = {
       ...settings,
       kind: "graded",
-      provider: asking("claude-test"),
+      provider: asking(requestedName),
       control: "none",
       scenarios: ["draft"],
       scenarioSubset: "none",
@@ -5171,7 +5197,11 @@ function selection(t: TestContext, made: Made) {
     return {
       result,
       lines,
-      count: Number(/^(\d+)\/26 skills verified$/.exec(lines[0]!)?.[1]),
+      count: Number(
+        /^(\d+)\/26 skills verified(?:, \d+ skills? with failed assertions)?$/.exec(
+          lines[0]!,
+        )?.[1],
+      ),
       codes: (heading?: string, skill?: string) =>
         [...new Set(unit(heading, skill).gaps.map(({ code }) => code))].sort(),
       selected: (heading?: string) =>
@@ -5417,6 +5447,14 @@ describe(
         run(selection(t as TestContext, made), t as TestContext),
       );
 
+    /** The columns that say how each attempt was compared, in sorted order. */
+    const basisCells = (lines: string[]) =>
+      lines
+        .slice(lines.indexOf("### Finished attempts"))
+        .filter((line) => /^\| (?!skill|---)/.test(line))
+        .map((line) => line.split(" | ").slice(-5, -1).join(" | "))
+        .sort();
+
     check("records of the production writers count unedited", async (f) => {
       const runs = [
         f.copy("saved/2026/git", whole.git),
@@ -5487,8 +5525,12 @@ describe(
         assert.equal(count, 1);
         assert.ok(
           lines.includes(
-            "failed with-skill assertions for git: 1 (1 withheld)",
+            "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)",
           ),
+        );
+        assert.equal(
+          lines[0],
+          "1/26 skills verified, 1 skill with failed assertions",
         );
         // The order of completion decides, never the grade.
         const again = f.place("c", made.git, 3);
@@ -5497,7 +5539,7 @@ describe(
         assert.deepEqual(passing.selected(), ["c"]);
         assert.equal(passing.count, 1);
         assert.ok(
-          !passing.lines.some((line) => line.startsWith("failed with")),
+          !passing.lines.some((line) => /failed (?:with|asser)/.test(line)),
         );
       },
     );
@@ -5947,14 +5989,98 @@ describe(
         entries[0]!.target = f.put(entries[0]!.target.path, target);
         const proven = await f.audit(runs, entries);
         assert.deepEqual([proven.selected(), proven.count], [["b"], 1]);
+        // The listed environment is named as such, and never its evidence.
+        assert.deepEqual(basisCells(proven.lines), [
+          "- | - | - | -",
+          "equivalent | withheld | withheld | withheld",
+        ]);
+        for (const value of [evidence.path, evidence.digest, "plan9", "mips"])
+          assert.ok(!proven.result.text.includes(value), value);
+        const [basis] = proven.result.selection.units
+          .flatMap(({ attempts }) => attempts)
+          .flatMap((attempt) =>
+            attempt.state === "selected" ? [attempt.basis] : [],
+          );
+        assert.deepEqual(basis?.environments.evidence, evidence);
+        assert.equal(basis.environments.record.platform, "plan9");
+        assert.equal(basis.environments.target.platform, process.platform);
         rmSync(join(f.root, evidence.path));
         const { count, codes, selected, lines } = await f.audit(runs, entries);
         assert.deepEqual(selected(), ["b"]);
         assert.ok(codes().includes("evidence-unverified"));
         assert.ok(
+          basisCells(lines).includes(
+            "unproven | withheld | withheld | withheld",
+          ),
+        );
+        assert.ok(
           lines.includes("unresolved whole cycle for git: evidence-unverified"),
         );
         assert.equal(count, 0);
+      },
+    );
+
+    check(
+      "only reviewed revisions of a comparison are published",
+      async (f) => {
+        const early = f.place("early", earlier.git, 1);
+        const engine = "e".repeat(40);
+        const late = f.place("late", made.git, 2, {
+          record: ({ metadata }) => (metadata.engine.revision = engine),
+        });
+        const runs = [early, late];
+        const [own] = f.entries(runs) as [Json];
+        const { commit } = late.record.metadata.skill.source;
+        assert.match(commit, /^[0-9a-f]{40}$/);
+        const cells = async (publication: Json) => {
+          const { lines, count } = await f.audit(runs, [
+            { ...own, publication },
+          ]);
+          assert.equal(count, 1);
+          return basisCells(lines);
+        };
+        const row = (...values: string[]) => [
+          "- | - | - | -",
+          ["same", ...values].join(" | "),
+        ];
+        const hidden = row("withheld", "withheld", "withheld");
+        assert.deepEqual(await cells({}), hidden);
+        assert.deepEqual(
+          await cells({ revisions: [revision, commit, engine] }),
+          row(revision, commit, engine),
+        );
+        assert.deepEqual(
+          await cells({ revisions: [commit] }),
+          row("withheld", commit, "withheld"),
+        );
+        // A review that is malformed or names something else shows nothing.
+        for (const odd of [
+          ["0".repeat(40)],
+          [`${revision}|`],
+          revision,
+          { [revision]: true },
+          null,
+          7,
+          [{ revision }],
+        ])
+          assert.deepEqual(
+            await cells({ revisions: odd }),
+            hidden,
+            JSON.stringify(odd),
+          );
+        // Only a commit ID can be shown, even if the review repeats the text.
+        const named = f.place("named", made.git, 3, {
+          record: ({ metadata }) => (metadata.skill.source.commit = "a|b"),
+        });
+        const all = [...runs, named];
+        const [entry] = f.entries(all) as [Json];
+        const { lines, result } = await f.audit(all, [
+          { ...entry, publication: { revisions: ["a|b"] } },
+        ]);
+        assert.ok(!result.text.includes("a|b"));
+        assert.ok(
+          basisCells(lines).includes("same | withheld | withheld | withheld"),
+        );
       },
     );
 
@@ -6076,18 +6202,274 @@ describe(
       },
     );
 
+    const failingCompanion = editLane("draft", ({ card }) => {
+      card.assertions[1].passed = false;
+    });
+    const failuresOf = (lines: string[]) =>
+      lines.filter((line) => line.startsWith("failed with-skill"));
+
+    check(
+      "failures of the cycle and of its companion are reported apart",
+      async (f) => {
+        const cycle = f.place("a", failedCycle, 1);
+        const [, control] = f.pair() as [Placed, Placed];
+        const late = f.place("late", made.current, 50, {
+          files: failingCompanion,
+        });
+        const runs = [cycle, control, late];
+        const [own, draft] = f.entries(runs) as [Json, Json];
+        const hidden = await f.audit(runs, [own, draft]);
+        assert.deepEqual(failuresOf(hidden.lines), [
+          "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)",
+          "failed with-skill assertions in workspace heading withheld for git: 1 (1 withheld)",
+        ]);
+        const reviewed = (publication: Json, other: Json) =>
+          f.audit(runs, [
+            { ...own, publication },
+            { ...draft, publication: other },
+          ]);
+        const shown = await reviewed(
+          { assertions: ["H1"] },
+          { heading: "draft", assertions: ["A2"] },
+        );
+        assert.deepEqual(failuresOf(shown.lines), [
+          "failed with-skill assertions in the whole cycle for git: 1 (H1)",
+          "failed with-skill assertions in workspace heading draft for git: 1 (A2)",
+        ]);
+        // One skill failed, however many of its units did.
+        assert.equal(
+          shown.lines[0],
+          "1/26 skills verified, 1 skill with failed assertions",
+        );
+        // A review covers only its own unit.
+        const swapped = await reviewed(
+          { assertions: ["A2"] },
+          { heading: "draft", assertions: ["H1"] },
+        );
+        assert.deepEqual(failuresOf(swapped.lines), [
+          "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)",
+          "failed with-skill assertions in workspace heading draft for git: 1 (1 withheld)",
+        ]);
+        // A canonical pass does not cover for the companion.
+        const all = [...runs, f.place("b", made.git, 2)];
+        const alone = await f.audit(all, f.entries(all));
+        assert.equal(alone.count, 1);
+        assert.deepEqual(failuresOf(alone.lines), [
+          "failed with-skill assertions in workspace heading withheld for git: 1 (1 withheld)",
+        ]);
+        assert.equal(
+          alone.lines[0],
+          "1/26 skills verified, 1 skill with failed assertions",
+        );
+      },
+    );
+
+    check(
+      "a proven failure stays visible beside a gap of another unit",
+      async (f) => {
+        const canonical =
+          "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)";
+        const companion =
+          "failed with-skill assertions in workspace heading withheld for git: 1 (1 withheld)";
+        const cycle = () => f.place("a", failedCycle, 1);
+        const failing = () =>
+          f.place("late", made.current, 50, { files: failingCompanion });
+        const control = () => f.copy("control", made.control);
+        for (const [name, place, change, failures] of [
+          // Without its control the companion proves nothing.
+          ["a missing control", [cycle, failing], {}, [canonical]],
+          // The list of companions says nothing about the cycle itself.
+          ["no list", [cycle], { companions: undefined }, [canonical]],
+          ["a missing cycle", [failing, control], {}, [companion]],
+          // The heading failed even if the skill's own entry leaves it out.
+          [
+            "an unlisted heading",
+            [failing, control],
+            { companions: [] },
+            [companion],
+          ],
+        ] as const) {
+          const runs = place.map((make) => make());
+          const [own, ...rest] = f.entries(runs) as [Json, ...Json[]];
+          const { lines, count } = await f.audit(runs, [
+            { ...own, ...change },
+            ...rest,
+          ]);
+          assert.deepEqual(
+            [failuresOf(lines), count, lines[0]],
+            [
+              failures,
+              0,
+              "0/26 skills verified, 1 skill with failed assertions",
+            ],
+            name,
+          );
+          for (const { directory } of runs)
+            rmSync(join(f.root, directory), { recursive: true });
+        }
+      },
+    );
+
+    check(
+      "negative: a failure is not published as proven while its own unit has a gap",
+      async (f) => {
+        const early = f.place("early", earlier.git, 1);
+        const cycle = f.place("a", failedCycle, 2, {
+          files: editLane("edge", unproven("output_quality")),
+        });
+        const [, control] = f.pair() as [Placed, Placed];
+        const late = f.place("late", made.current, 50, {
+          files: (dir) => {
+            failingCompanion(dir);
+            editLane("draft", unproven("output_quality"))(dir);
+          },
+        });
+        const runs = [early, cycle, control, late];
+        const { count, lines, codes } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [codes(), codes("draft"), count],
+          [["rubric-gap"], ["rubric-gap"], 0],
+        );
+        assert.deepEqual(failuresOf(lines), []);
+        assert.equal(lines[0], "0/26 skills verified");
+      },
+    );
+
+    check(
+      "negative: targets that ask for different models earn no credit in any order",
+      async (f) => {
+        const effort = "unusual-effort";
+        const cycle = f.copy("git", made.git);
+        const other = f.place("docs", made.docs, 1, {
+          record: ({ metadata }) => {
+            metadata.providers[0]!.grader.requestedEffort = effort;
+          },
+        });
+        const runs = [cycle, other, ...f.pair()];
+        const retarget = (entry: Json, change: (runs: Json) => void) => {
+          const target = readJson(join(f.root, entry.target.path));
+          change(target.runs);
+          return { ...entry, target: f.put(entry.target.path, target) };
+        };
+        const [own, draft] = f.entries(runs) as [Json, Json];
+        // Each run follows its own target, so nothing else can explain a gap.
+        const docs = retarget(
+          f.entries(runs, "docs")[0]!,
+          ({ cycle: run }) => (run.provider.grader.requestedEffort = effort),
+        );
+        const inventory = [own, draft, docs];
+        const audited = await f.audit(runs, inventory);
+        const { count, codes, lines, selected } = audited;
+        assert.equal(count, 0);
+        for (const found of [codes(), codes("draft"), codes("none", "docs")])
+          assert.deepEqual(found, ["target-models-differ"]);
+        // Every attempt keeps its place, because no rerun can fix a target.
+        assert.deepEqual(selected(), ["git"]);
+        assert.deepEqual(
+          lines
+            .filter((line) =>
+              /^(?:rerun|unresolved).* (?:git|docs):/.test(line),
+            )
+            .sort(),
+          [
+            "unresolved whole cycle for docs: target-models-differ",
+            "unresolved whole cycle for git: target-models-differ",
+            "unresolved workspace heading withheld with its control for git: target-models-differ",
+          ],
+        );
+        assert.ok(!audited.result.text.includes(effort));
+        const reversed = await f.audit(runs, [...inventory].reverse());
+        assert.equal(reversed.count, 0);
+        assert.deepEqual([...reversed.lines].sort(), [...lines].sort());
+        // A skill without a target has no models to compare.
+        assert.ok(!codes("none", "gh").includes("target-models-differ"));
+
+        // Every part of the pair counts, on each side of a companion too.
+        for (const side of both)
+          for (const stage of ["subject", "grader"])
+            for (const key of [
+              "provider",
+              "requestedModel",
+              "requestedEffort",
+              "resolvedModel",
+            ]) {
+              const entry = f.entries(runs)[1]!;
+              const changed = retarget(entry, ({ [side]: run }) => {
+                run.provider[stage][key] = "other";
+                const { cliVersions } = run.environment;
+                if (key === "provider")
+                  cliVersions.push({ ...cliVersions[0], provider: "other" });
+              });
+              const mixed = await f.audit(runs, [own, changed]);
+              for (const found of [mixed.codes(), mixed.codes("draft")])
+                assert.ok(
+                  found.includes("target-models-differ"),
+                  `${side} ${stage} ${key}`,
+                );
+            }
+
+        // A heading that no skill lists decides nothing about the others.
+        const [again, unlisted] = f.entries(runs) as [Json, Json];
+        const spare = await f.audit(runs, [
+          { ...again, companions: [] },
+          retarget(
+            unlisted,
+            ({ with_skill: run }) =>
+              (run.provider.subject.requestedEffort = effort),
+          ),
+        ]);
+        assert.ok(!spare.codes().includes("target-models-differ"));
+      },
+    );
+
+    for (const stage of ["subject", "grader"] as const)
+      check(
+        `negative: a ${stage} alias that resolves differently between targets earns no credit`,
+        async (f) => {
+          const moved = "claude-other-2";
+          const cycle = f.copy("git", made.git);
+          const place = (name: string, model: string) =>
+            f.place(name, made.docs, 1, {
+              record: ({ metadata }) => {
+                metadata.providers[0]![stage].resolvedModels = [model];
+              },
+            });
+          const audit = async (docs: Placed, change: (stage: Json) => void) => {
+            const runs = [cycle, docs, ...f.pair()];
+            const entry = f.entries(runs, "docs")[0]!;
+            const target = readJson(join(f.root, entry.target.path));
+            change(target.runs.cycle.provider[stage]);
+            return f.audit(runs, [
+              ...f.entries(runs),
+              { ...entry, target: f.put(entry.target.path, target) },
+            ]);
+          };
+          const { count, codes, result } = await audit(
+            place("moved", moved),
+            (model) => (model.resolvedModel = moved),
+          );
+          assert.equal(count, 0);
+          for (const found of [codes(), codes("draft"), codes("none", "docs")])
+            assert.deepEqual(found, ["target-models-differ"]);
+          assert.ok(!result.text.includes(moved));
+
+          // Models that a tool uses on its own are no part of the pair.
+          const internal = await audit(place("internal", modelName), (model) =>
+            model.internalModels.push(moved),
+          );
+          assert.equal(internal.count, 2);
+        },
+      );
+
     check(
       "each side of a companion takes its own latest attempt",
       async (f) => {
         const cycle = f.copy("git", made.git);
-        const failing = editLane("draft", ({ card }) => {
-          card.assertions[1].passed = false;
-        });
         const runs = [
           cycle,
           f.place("w1", made.current, 1),
           f.place("c1", made.control, 2),
-          f.place("w2", made.current, 3, { files: failing }),
+          f.place("w2", made.current, 3, { files: failingCompanion }),
           f.place("c2", made.control, 4),
         ];
         const { count, codes, selected, lines } = await f.audit(
@@ -6099,7 +6481,7 @@ describe(
         assert.equal(count, 1);
         assert.ok(
           lines.includes(
-            "failed with-skill assertions for git: 1 (1 withheld)",
+            "failed with-skill assertions in workspace heading withheld for git: 1 (1 withheld)",
           ),
         );
         // A tie counts only within one configuration.
@@ -6654,7 +7036,7 @@ describe(
         assert.deepEqual([latest.codes(), latest.count], [[], 1]);
         assert.ok(
           latest.lines.includes(
-            "failed with-skill assertions for git: 1 (1 withheld)",
+            "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)",
           ),
         );
       },
@@ -8072,12 +8454,14 @@ describe(
         assert.equal(shown.count, 1);
         assert.ok(shown.lines.includes("3 finished attempts, 2 withheld"));
         assert.ok(
-          shown.lines.includes("failed with-skill assertions for git: 1 (H1)"),
+          shown.lines.includes(
+            "failed with-skill assertions in the whole cycle for git: 1 (H1)",
+          ),
         );
         const { attempt: id, ...values } = attempt;
         assert.ok(
           shown.lines.includes(
-            `| git | canonical | - | - | ${[id, ...Object.values(values)].join(" | ")} | selected | - |`,
+            `| git | canonical | - | - | ${[id, ...Object.values(values)].join(" | ")} | selected | same | withheld | withheld | withheld | - |`,
           ),
           shown.result.text,
         );
@@ -8312,6 +8696,42 @@ describe(
           ["missing #155 separate change attribution"],
         );
         assert.equal(settled.result.code, 1);
+        assert.ok(settled.lines.includes("1/135 criteria verified"));
+
+        // Submitted evidence can contradict the result and do nothing else.
+        const { fields, observation } = regressionRow("#193/cycle-evidence");
+        const proven = { ...fields, observation };
+        const link = {
+          criterion: fields.criterion,
+          ref: fields.ref,
+          path: f.put("submitted.json", proven).path,
+        };
+        const submitted = {
+          ...fields,
+          publication: fields,
+          retainedDigest: sha(JSON.stringify(proven)),
+        };
+        const contrary = { ...submitted, outcome: "fail" };
+        for (const [row, path, status, total] of [
+          [submitted, link.path, "verified", 1],
+          [submitted, "gone.json", "verified", 1],
+          [contrary, link.path, "contradicted", 0],
+          // An unreviewed contradiction stays private and still blocks credit.
+          [{ ...contrary, publication: undefined }, link.path, "missing", 0],
+        ] as const) {
+          const { count, lines, result } = await f.audit(
+            runs,
+            [...inventory, row],
+            [{ ...link, path }],
+          );
+          assert.equal(count, 26);
+          assert.equal(
+            criterionRow(lines),
+            `| #193/cycle-evidence | ${status} |`,
+          );
+          assert.ok(lines.includes(`${total}/135 criteria verified`));
+          assert.equal(result.code, 1);
+        }
 
         // An unreadable record names no skill, yet it can hide a later result.
         f.put("stray/terminal.json", "{");

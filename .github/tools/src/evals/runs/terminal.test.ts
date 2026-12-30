@@ -154,6 +154,17 @@ const input = (overrides: Partial<TerminalInput> = {}): TerminalInput => ({
   ...overrides,
 });
 
+/** An open root with some of its operations replaced. Its owner closes it. */
+const alteredRoot = (real: Root, changes: Partial<Root>): Root => ({
+  lstat: (rel) => real.lstat(rel),
+  stat: (rel) => real.stat(rel),
+  readDir: (rel, options) => real.readDir(rel, options),
+  readlink: (rel) => real.readlink(rel),
+  open: (rel, flags) => real.open(rel, flags),
+  close: async () => {},
+  ...changes,
+});
+
 const encode = (record: unknown) => `${indentJson(marshal(record))}\n`;
 const recordAt = (root: string): TerminalRecord =>
   JSON.parse(readFileSync(path.join(root, TerminalFile), "utf8"));
@@ -469,12 +480,7 @@ test("negative: a file that changes while it is hashed is refused", async (t) =>
     t.after(() => real.close());
     // The change lands after the last byte was read, so the hash still matches
     // the record and only the check on the open file can notice it.
-    const root: Root = {
-      lstat: (rel) => real.lstat(rel),
-      stat: (rel) => real.stat(rel),
-      readDir: (rel, options) => real.readDir(rel, options),
-      readlink: (rel) => real.readlink(rel),
-      close: async () => {},
+    const root = alteredRoot(real, {
       open: async (rel, flags) => {
         const file = await real.open(rel, flags);
         if (rel !== "cycle.json") return file;
@@ -490,12 +496,82 @@ test("negative: a file that changes while it is hashed is refused", async (t) =>
           },
         };
       },
-    };
+    });
     await assert.rejects(
       readTerminal(root),
       /"cycle\.json" changed while it was read/,
       name,
     );
+  }
+});
+
+test("negative: an entry that is neither a file nor a directory is refused", async (t) => {
+  const dir = temp(t);
+  put(dir, "cycle.json", "{}\n");
+  await writeTerminal(dir, input({ lanes: [] }));
+  const real = await openRoot(dir);
+  t.after(() => real.close());
+  assert.ok(await readTerminal(alteredRoot(real, {})));
+  // The entry can still be opened and read here, as a device could be, so only
+  // its type can refuse it.
+  const root = alteredRoot(real, {
+    lstat: async (rel) => {
+      const info = await real.lstat(rel);
+      return rel !== "cycle.json"
+        ? info
+        : new Proxy(info, {
+            get(target, key) {
+              if (key === "isFile") return () => false;
+              const value = Reflect.get(target, key, target);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          });
+    },
+  });
+  await assert.rejects(readTerminal(root), {
+    code: "inventory-irregular",
+    message: /"cycle\.json" is not a regular file/,
+  });
+});
+
+test("negative: a file whose name the record cannot hold is refused", async (t) => {
+  const dir = temp(t);
+  put(dir, "cycle.json", "{}\n");
+  await writeTerminal(dir, input({ lanes: [] }));
+  const real = await openRoot(dir);
+  t.after(() => real.close());
+  // Another host could read a separator in the first name. The second is not
+  // valid Unicode, so the record would spell another name.
+  for (const odd of ["happy\\card.json", "card-\ud800.json"]) {
+    const root = alteredRoot(real, {
+      readDir: async (rel, options) => [
+        ...(await real.readDir(rel, options)),
+        { name: odd, isDirectory: false },
+      ],
+      lstat: (rel) => real.lstat(rel === odd ? "cycle.json" : rel),
+      open: (rel, flags) => real.open(rel === odd ? "cycle.json" : rel, flags),
+    });
+    await assert.rejects(readTerminal(root), {
+      code: "inventory-irregular",
+      message: /has a name the record cannot hold/,
+    });
+  }
+});
+
+test("negative: lane evidence larger than the reader's limit is refused", async (t) => {
+  for (const name of ["scorecard", "delivery", "delivery-grade"]) {
+    const root = temp(t);
+    const { stem } = runTree(root);
+    const file = name === "scorecard" ? "happy/claude" : stem;
+    const target = path.join(root, `${file}.${name}.json`);
+    // The padding is valid JSON, so only the size can be at fault.
+    const text = readFileSync(target, "utf8");
+    writeFileSync(target, text + " ".repeat(MaxEvidenceBytes));
+    await assert.rejects(writeTerminal(root, input()), {
+      code: "evidence-malformed",
+      message: /\.json: is too large/,
+    });
+    assert.equal(existsSync(path.join(root, TerminalFile)), false);
   }
 });
 

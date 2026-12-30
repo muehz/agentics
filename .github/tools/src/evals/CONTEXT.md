@@ -30,6 +30,12 @@ did.
 
 **Cycle**: The full eval flow for one skill: preflight, source, packets, inventory and digest.
 
+**Terminal record**: The `terminal.json` a cycle or workspace command writes last. It holds the outcome, the completion
+time and a digest of every retained file. It is not a verdict on the skill.
+
+**Graded companion**: A workspace heading that grades what a subject did, not only what it said. It is run with and
+without the skill, and the two runs are compared as a pair.
+
 **Scorecard**: The graded result of one lane, with its scores and its grading method.
 
 **Grading method**: How a model-scored scorecard was graded. `separate-provider-v1` (subject and grader as separate
@@ -61,6 +67,8 @@ is a breaking change.
 - A **Scenario bank** holds many **Scenarios**, and a **Skill** has exactly one bank.
 - A **Cycle** builds one **Packet** per **Scenario** and **Configuration**, and runs each on every **Lane**.
 - A **Scorecard** belongs to one **Lane**, and a **Stamp** is written from the scorecards of one **Cycle**.
+- A finished **Cycle** or workspace command writes one **Terminal record**. A **Graded companion** needs two, one for
+  each **Configuration**.
 - A `passing` **Stamp** requires a matching V3 **Digest**. Prior V1/V2 passes need a new evaluation.
 - A change to a **Bundled fixture** changes the inputs of every **Scenario** that stages it, so it is judged against the
   **Contract**.

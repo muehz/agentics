@@ -1696,6 +1696,8 @@ interface UnitEntry extends RecordData {
     heading?: string;
     attempts?: AttemptIdentity[];
     assertions?: string[];
+    /** Commit IDs. Anything else in here is ignored, so it stays withheld. */
+    revisions?: unknown;
   };
 }
 
@@ -1725,9 +1727,16 @@ type SelectionCode =
   | "review-missing"
   | "rubric-gap"
   | "scenario-subset"
+  | "target-models-differ"
   | "target-uncreditable"
   | "terminal-lost"
   | "terminal-unpinned";
+
+/**
+ * Gaps in what a unit's evidence is measured with or counted beside. They keep
+ * the unit from credit and say nothing against its own cards.
+ */
+const outsideCodes = /^(?:companions-|target-models-differ$)/;
 
 /** Gaps the auditor's own files leave open, which no rerun can close. */
 const auditorCodes =
@@ -1795,6 +1804,13 @@ interface Attempt extends Pick<FinishedRun, "directory" | "digest"> {
   reasons: SelectionCode[];
   /** The compared fields that show another protocol. */
   differences: readonly string[];
+  /** What the comparison with the target rests on, if one was possible. */
+  basis?: ComparisonBasis;
+}
+
+interface ComparisonBasis extends NonNullable<Equivalence["basis"]> {
+  /** Whether the target's own or a listed equivalent environment matched. */
+  environment: "same" | "equivalent" | "unproven";
 }
 
 interface Candidate extends Attempt {
@@ -1879,6 +1895,7 @@ const evidenceFields: Record<string, Check> = {
       ),
     ),
     "assertions?": listOf(reference),
+    "revisions?": () => true,
   }),
 };
 const canonicalEntry = fieldsOf({
@@ -2208,6 +2225,47 @@ async function compareRun(
   return compareProtocol(run.terminal.record, target, { deliveries, evidence });
 }
 
+const environmentField =
+  /^(?:platform|architecture|nodeVersion|cliVersions\..+)$/;
+
+function comparisonBasis({
+  basis,
+  gaps,
+}: Equivalence): ComparisonBasis | undefined {
+  if (!basis) return;
+  return {
+    ...basis,
+    environment: gaps.some(({ field = "" }) => environmentField.test(field))
+      ? "unproven"
+      : basis.environments.evidence
+        ? "equivalent"
+        : "same",
+  };
+}
+
+/**
+ * Whether the targets of the required units name more than one subject and
+ * grader. One requested alias can resolve to two models, so both names count.
+ * Nothing shows which pair was meant, so none of them is preferred.
+ */
+function modelsDiffer(units: Iterable<AuditUnit>): boolean {
+  const pairs = new Set<string>();
+  for (const { required, target } of units)
+    if (required && typeof target !== "string")
+      for (const { provider } of Object.values(target.runs))
+        pairs.add(
+          JSON.stringify(
+            [provider.subject, provider.grader].map((stage) => [
+              stage.provider,
+              stage.requestedModel,
+              stage.requestedEffort,
+              stage.resolvedModel,
+            ]),
+          ),
+        );
+  return pairs.size > 1;
+}
+
 /** Whether every item of `items` occurs in `all` at least as often. */
 function containedIn(items: readonly unknown[], all: readonly unknown[]) {
   const rest = [...all];
@@ -2238,8 +2296,7 @@ function provenDifferences(
       target.heading === None ? "cycle" : (lanes[0]?.configuration ?? None)
     ];
   const unproven = (field: string, at: EquivalenceGap["at"]): boolean => {
-    if (/^(?:platform|architecture|nodeVersion|cliVersions\..+)$/.test(field))
-      return unverified;
+    if (environmentField.test(field)) return unverified;
     const [, stage, value] =
       /^providers\.(subject|grader)\.(resolvedModels|unreportedResults)$/.exec(
         field,
@@ -2341,6 +2398,7 @@ function classify(
   const differences = terminal
     ? provenDifferences(terminal.record, unit.target, equivalence)
     : [];
+  const basis = comparisonBasis(equivalence);
   const attempt = (
     state: AttemptState,
     reasons: readonly SelectionCode[],
@@ -2358,6 +2416,7 @@ function classify(
       state,
       reasons: [...new Set(reasons)].sort(),
       differences,
+      ...(basis && { basis }),
     };
   };
   if (!expired && matchingSetAside(unit, run, units))
@@ -2971,6 +3030,7 @@ async function selectEvidence(
     gaps: [{ code }],
     basis: null,
   });
+  const mixed = modelsDiffer(units.values());
   const equivalence: UnitEvidence[] = [];
   const selected: UnitSelection[] = [];
   for (const unit of units.values()) {
@@ -2998,12 +3058,13 @@ async function selectEvidence(
     equivalence.push({ ...unit.unit, gaps: reasons, records });
     if (target === "unit-malformed" && !unit.required)
       gaps.push({ code: target, directory: "." });
-    selected.push(
-      await selectUnit(source, unit, units, attempts, [
-        ...(unproven.has(key) ? (["expired-unproven"] as const) : []),
-        ...(mismatched.has(key) ? (["expired-mismatch"] as const) : []),
-      ]),
-    );
+    const evidence = await selectUnit(source, unit, units, attempts, [
+      ...(unproven.has(key) ? (["expired-unproven"] as const) : []),
+      ...(mismatched.has(key) ? (["expired-mismatch"] as const) : []),
+    ]);
+    if (mixed && unit.required && typeof target !== "string")
+      evidence.gaps.push({ code: "target-models-differ" });
+    selected.push(evidence);
   }
   const open = new Set(
     selected.flatMap(({ skill, required, gaps: found }) =>
@@ -3159,6 +3220,12 @@ function reviewedNames(names: readonly string[], reviewed: readonly string[]) {
 const worded = (code: SelectionCode, fields: readonly string[]) =>
   code === "protocol-different" ? `${code} (${fields.join(", ")})` : code;
 
+const revisionColumns = [
+  "targetRevision",
+  "skillRevision",
+  "engineRevision",
+] as const;
+
 const attemptColumns = [
   "skill",
   "unit",
@@ -3166,15 +3233,33 @@ const attemptColumns = [
   "configuration",
   ...attemptIdentity,
   "state",
+  "environment",
+  ...revisionColumns,
   "reasons",
 ] as const;
+
+/** Shows each compared commit ID that the pinned entry reviewed. */
+function comparedRevisions(
+  basis: ComparisonBasis | undefined,
+  reviewed: unknown,
+): string[] {
+  const { target, skill, engine } = basis?.revisions ?? {};
+  return [target, skill?.commit, engine].map((revision) =>
+    revision !== undefined &&
+    /^[0-9a-f]{40}$/.test(revision) &&
+    Array.isArray(reviewed) &&
+    reviewed.includes(revision)
+      ? revision
+      : "withheld",
+  );
+}
 
 /**
  * Words the selection for publication. Fixed skill names and reason codes are
  * public. Every other value needs a review in the pinned entry of its unit.
  */
 function describeSelection(
-  { verified, units, unassigned, gaps }: CampaignSelection,
+  { units, unassigned, gaps }: CampaignSelection,
   entries: readonly RecordData[],
 ) {
   const reviews = new Map<string, UnitEntry["publication"]>();
@@ -3196,18 +3281,26 @@ function describeSelection(
         ? unit.heading
         : "withheld";
 
-  const failures = verified.flatMap((skill) => {
-    const own = units.filter((unit) => unit.required && unit.skill === skill);
-    const failed = own.flatMap((unit) => unit.failed);
-    const reviewed = own.flatMap(
-      (unit) => reviews.get(unitKey(unit))?.assertions ?? [],
-    );
-    return failed.length
-      ? [
-          `failed with-skill assertions for ${skill}: ${failed.length} (${reviewedNames(failed, reviewed)})`,
-        ]
-      : [];
-  });
+  const partOf = (unit: TargetUnit) =>
+    unit.unit === "canonical"
+      ? "whole cycle"
+      : `workspace heading ${headingOf(unit)}`;
+  // A failure is as proven as its own unit. A gap there could be the reason
+  // for it, and a gap of another unit or of the pinned lists could not.
+  const failing = units.filter(
+    ({ failed, gaps: found }) =>
+      failed.length && found.every(({ code }) => outsideCodes.test(code)),
+  );
+  const failures = failing
+    .map((unit) => {
+      const { skill, failed } = unit;
+      const reviewed = reviews.get(unitKey(unit))?.assertions ?? [];
+      const where =
+        unit.unit === "canonical" ? `the ${partOf(unit)}` : partOf(unit);
+      return `failed with-skill assertions in ${where} for ${skill}: ${failed.length} (${reviewedNames(failed, reviewed)})`;
+    })
+    .sort();
+  const failedSkills = new Set(failing.map(({ skill }) => skill)).size;
 
   const reruns = units.flatMap((unit) => {
     if (!unit.required || !unit.gaps.length) return [];
@@ -3233,9 +3326,7 @@ function describeSelection(
         .sort()
         .join(", ");
     const what =
-      unit.unit === "canonical"
-        ? "whole cycle"
-        : `workspace heading ${headingOf(unit)} with its control`;
+      partOf(unit) + (unit.unit === "canonical" ? "" : " with its control");
     return [
       ["unresolved", reasons(true)],
       ["rerun", reasons(false)],
@@ -3272,6 +3363,13 @@ function describeSelection(
         .get(unitKey(unit))
         ?.attempts?.some((item) => isDeepStrictEqual({ ...item }, identity));
     if (!reviewed) hidden.add(run);
+    const revisions =
+      attempt.state === "selected"
+        ? comparedRevisions(
+            attempt.basis,
+            unit && reviews.get(unitKey(unit))?.revisions,
+          )
+        : revisionColumns.map(() => "-");
     const cells: Record<(typeof attemptColumns)[number], string> = {
       skill: unit?.skill ?? "withheld",
       unit: unit?.unit ?? "withheld",
@@ -3287,6 +3385,13 @@ function describeSelection(
             attemptIdentity.map((key) => [key, "withheld"]),
           ) as AttemptIdentity)),
       state: attempt.state,
+      environment:
+        attempt.state === "selected"
+          ? (attempt.basis?.environment ?? "unproven")
+          : "-",
+      ...(Object.fromEntries(
+        revisionColumns.map((column, index) => [column, revisions[index]!]),
+      ) as Record<(typeof revisionColumns)[number], string>),
       reasons:
         attempt.reasons
           .map((code) => worded(code, attempt.differences))
@@ -3316,6 +3421,7 @@ function describeSelection(
         .sort(),
     ],
     failures,
+    failedSkills,
     attempts: rows.length
       ? [
           "",
@@ -3425,14 +3531,22 @@ export async function auditCampaign(
       rows: allRows ?? [],
       cases: expiredCases(coverage, allRows ?? []),
     });
-    // No submitted row can settle this one.
+    // Only the selected evidence can settle this one. A submitted row can still
+    // contradict it. If nobody reviewed that row, only the credit is withheld.
+    const contradicted = coverage.some(
+      (row) =>
+        row.criterion === cycleEvidence && row.disposition === "contradicted",
+    );
     const cycles: Disposition =
+      !contradicted &&
       selection.verified.length === pinnedSkills.length &&
       selection.gaps.length === 0
         ? "verified"
         : "missing";
     const criteria = submitted.map((row) =>
-      row.criterion === cycleEvidence ? { ...row, disposition: cycles } : row,
+      row.criterion === cycleEvidence && row.disposition !== "contradicted"
+        ? { ...row, disposition: cycles }
+        : row,
     );
     const missing = [
       "missing #155 separate change attribution",
@@ -3444,8 +3558,14 @@ export async function auditCampaign(
     const verified = criteria.filter(
       (row) => row.disposition === "verified",
     ).length;
+    const { failedSkills } = described;
     const text = [
-      `${selection.verified.length}/${pinnedSkills.length} skills verified`,
+      // The failures share this line, so nobody can quote the count without them.
+      `${selection.verified.length}/${pinnedSkills.length} skills verified${
+        failedSkills
+          ? `, ${failedSkills} skill${failedSkills === 1 ? "" : "s"} with failed assertions`
+          : ""
+      }`,
       `${unavailable} unavailable scorecard${unavailable === 1 ? "" : "s"}`,
       `${controls.length} retained control${controls.length === 1 ? "" : "s"}, ${passed} passed, ${failed} failed, ${invalid} invalid assertions`,
       ...described.failures,

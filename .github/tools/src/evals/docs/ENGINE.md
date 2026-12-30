@@ -1661,7 +1661,8 @@ Run a graded companion twice, once with `--without-skill` and into a different `
   the canonical result passes. A failed action in the control run does not disqualify the pair.
 
 Only the [campaign audit](../../../../evals/README.md#count-finished-cycles) awards coverage from a pair. It selects the
-two attempts itself and refuses a pair with a gap. The auditor pins both records, and the audit checks those pins.
+two attempts itself, refuses a pair with a gap and reports a failed action apart from the canonical result. The auditor
+pins both records, and the audit checks those pins.
 
 #### Run a workspace scenario in a container
 

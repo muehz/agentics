@@ -130,17 +130,17 @@ These fields of the [terminal record](../tools/src/evals/docs/ENGINE.md#terminal
 A unit is one skill's whole cycle or one workspace heading with its control. Add one entry for each to `inventory.json`,
 beside the criterion entries. Any other key, or a second entry for the same unit, makes it malformed.
 
-| Key           | Content                                                                                                                                                                 |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`        | `canonical` or `workspace`                                                                                                                                              |
-| `skill`       | One of the 26 skill names                                                                                                                                               |
-| `heading`     | The workspace heading. Leave it out of a canonical entry                                                                                                                |
-| `target`      | `path` and SHA-256 `digest` of the target record                                                                                                                        |
-| `companions`  | Canonical entries only: every workspace heading the skill needs, or `[]`. Without this list the skill never counts, and a graded heading outside it is a conflict       |
-| `terminals`   | SHA-256 of the `terminal.json` of every finished run of this unit, whatever its result, for both sides of a pair                                                        |
-| `expired`     | Proof for runs whose raw files are gone: `terminal` (`path` and `digest` of the kept record) and `files` (pairs of `path` in the original run and its `retained` copy)  |
-| `setAside`    | Records that cannot be ordered: `path`, `digest`, `replacement` (the top-level `attempt` of the rerun) and, for a workspace unit only, `configuration`                  |
-| `publication` | Reviewed values: `heading`, `assertions` (IDs) and `attempts` (`attempt`, `completedAt`, `outcome`, `terminalDigest`, `inventoryDigest`). Everything else is `withheld` |
+| Key           | Content                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unit`        | `canonical` or `workspace`                                                                                                                                                                             |
+| `skill`       | One of the 26 skill names                                                                                                                                                                              |
+| `heading`     | The workspace heading. Leave it out of a canonical entry                                                                                                                                               |
+| `target`      | `path` and SHA-256 `digest` of the target record                                                                                                                                                       |
+| `companions`  | Canonical entries only: every workspace heading the skill needs, or `[]`. Without this list the skill never counts, and a graded heading outside it is a conflict                                      |
+| `terminals`   | SHA-256 of the `terminal.json` of every finished run of this unit, whatever its result, for both sides of a pair                                                                                       |
+| `expired`     | Proof for runs whose raw files are gone: `terminal` (`path` and `digest` of the kept record) and `files` (pairs of `path` in the original run and its `retained` copy)                                 |
+| `setAside`    | Records that cannot be ordered: `path`, `digest`, `replacement` (the top-level `attempt` of the rerun) and, for a workspace unit only, `configuration`                                                 |
+| `publication` | Reviewed values: `heading`, `assertions` (IDs), `attempts` (`attempt`, `completedAt`, `outcome`, `terminalDigest`, `inventoryDigest`) and `revisions` (full commit IDs). Everything else is `withheld` |
 
 An expired run needs these files of every Claude lane. Each must match its digest in the kept record, and the audit
 judges them by the rules for a live run. For the control of a cycle, all paths start with `controls/without_skill/`.
@@ -204,6 +204,13 @@ and stream output. The `modelUsage` keys of its `result` event name every model 
 `resolvedModel`, and the others belong in `internalModels`. Take the Claude version from `claude_code_version` in the
 `init` event or from `claude --version`. `vendorReport` in `provider/resolved-model.ts` reads both from saved output.
 
+Use one pair of models for the whole campaign: Claude Haiku 5.5 as the subject and Claude Sonnet 5.6 as the grader. The
+audit does not check which models they are. It requires every skill's cycle target and every target of a heading listed
+in `companions` to name the same provider, requested model, effort and `resolvedModel` for the subject, and the same for
+the grader. An alias that resolves to another model therefore counts as another pair. `internalModels` may differ. If
+any of the others differs, each of these units gets `target-models-differ` and no skill counts, because nothing shows
+which pair was meant. Only corrected targets clear it, and a run that followed the other pair then needs a rerun.
+
 If a run does not match, `protocol-different` names the fields that differ, such as `packets.promptDigest` or
 `lanes.sessions`. Compute that value again from the target revision. If the target is right, the run used other content
 or settings and needs a rerun. If the target is wrong, correct it from the checkout, pin its new digest and note why.
@@ -245,10 +252,25 @@ The audit cannot see everything, so note these cases yourself:
   of a pair it was. Check both, because a wrong `configuration` there is not detected.
 - A cycle that could not publish its record returns `Incomplete` when it runs and cannot block an earlier pass later.
 
-The output starts with `N/26 skills verified`. A skill counts when its cycle and every companion have no gap. For the
-rest, `rerun` lines name the whole cycle, or the heading with its control, and give the reason codes a rerun can clear.
-`unresolved` lines give the codes that need a change to the pinned files, the retained proof or the listed runs instead.
-One unit can have both. **Finished attempts** lists every attempt with its state.
+The output starts with `N/26 skills verified`. A skill counts when its cycle and every companion have no gap, even if
+assertions failed. The same line then adds how many skills have failed assertions, including skills that don't count.
+Quote the whole line.
+
+A `failed with-skill assertions` line names each cycle and each workspace heading with failures, so a companion's
+failure stays visible beside a passing cycle. A gap of another unit doesn't hide a failure. If the unit itself has a
+gap, its failures are not published, because the gap could explain them. The exceptions are `companions-missing`,
+`companions-conflict` and `target-models-differ`, which say nothing about the unit's own evidence. For the skills that
+don't count, `rerun` lines name the whole cycle, or the heading with its control, and give the reason codes a rerun can
+clear. `unresolved` lines give the codes that need a change to the pinned files, the retained proof or the listed runs
+instead. One unit can have both.
+
+**Finished attempts** lists every attempt with its state. For a selected one it also shows what the comparison rests on:
+
+- `environment` is `same` for the target's own environment, `equivalent` for one listed in `equivalentEnvironments` with
+  verified evidence, and `unproven` otherwise. The values and the evidence stay private.
+- `targetRevision`, `skillRevision` and `engineRevision` are the commits of the target, of the skill that ran and of the
+  engine that ran it. Each shows only if `revisions` in the unit's `publication` lists it. A malformed list shows
+  nothing and doesn't affect credit.
 
 ### Review the PR table
 
@@ -278,8 +300,9 @@ be published. Keep all gaps and the cycle and attribution summary. Never paste p
 output or diagnostics.
 
 Exit 1 means gaps or unavailable evidence. Exit 2 indicates malformed campaign input. Exit 0 requires complete coverage.
-Individual checks never settle the 26 cycle obligations. A single assertion from step 3 can be verified while its skill
-does not count, for example because of a `rubric-gap`. `#193/cycle-evidence` stays open until all 26 skills count and no
+Individual checks never settle the 26 cycle obligations, but a contradicted check of `#193/cycle-evidence` keeps that
+criterion from being verified until it is resolved. A single assertion from step 3 can be verified while its skill does
+not count, for example because of a `rubric-gap`. `#193/cycle-evidence` stays open until all 26 skills count and no
 record leaves the campaign incomplete. Separate attribution always stays open, so a campaign currently exits 1. This
 report cannot authorize a new stamp, a correction or reuse based only on a digest.
 

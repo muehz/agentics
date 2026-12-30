@@ -62,7 +62,8 @@ verbs with a fake.
 
 - **record** reads and writes the Agentics eval record, `.github/evals/skills.yaml`. **digest** computes skill digests.
 - **packet** builds eval packets from a skill and its bank. **evidence** defines the evidence schema and stream.
-- **results** grades scorecards and aggregates them. **runs** reads run manifests and retained packets.
+- **results** grades scorecards and aggregates them. **runs** reads run manifests and retained packets, publishes the
+  terminal record of a finished run and pairs the two workspace runs of a graded companion.
 - **rules** holds the `check` conformance rules. **metadata** backs `stamp`, `stamps` and `proof`.
 - **quality** reads explicit offline suites independently of checkout discovery, providers and scorecards.
   `quality/input.ts` bounds and hashes exact file bytes. `quality/suite.ts` validates the joins and discards private
