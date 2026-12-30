@@ -37,6 +37,35 @@ func TestHostTestsWindowsPropagatesRemainingPackageFailure(t *testing.T) {
 	}
 }
 
+func TestHostTestsWindowsKeepsBuriedFailure(t *testing.T) {
+	root := hostTestsFixture(t, `t.Fatal("buried-diagnostic")`)
+	const later = `package value
+import "testing"
+func TestLater(t *testing.T) {
+	for i := 0; i < 47; i++ {
+		println("later output", i)
+	}
+}
+`
+	if err := os.WriteFile(filepath.Join(root, "internal", "value", "zz_later_test.go"), []byte(later), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	failures, err := checkHostTests(root, "go", "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failures) != 1 || failures[0].Rule != "module-test" {
+		t.Fatalf("want one module-test failure, got %v", failures)
+	}
+	_, summary, _ := strings.Cut(failures[0].Message, "\n")
+	if !strings.Contains(summary, "--- FAIL: TestValue") || !strings.Contains(summary, "buried-diagnostic") {
+		t.Fatalf("Windows summary lost the failing test or its diagnostic:\n%s", failures[0].Message)
+	}
+	if lines := strings.Count(strings.TrimRight(summary, "\n"), "\n") + 1; lines > 40 {
+		t.Fatalf("Windows summary has %d lines, want at most 40", lines)
+	}
+}
+
 func hostTestsFixture(t *testing.T, testBody string) string {
 	t.Helper()
 	root := t.TempDir()
