@@ -26,7 +26,7 @@ export interface CriterionObservation {
 }
 
 /** A passage from a named standard, separate from the observed subject output. */
-export interface RuleCitation {
+interface RuleCitation {
   kind: (typeof RuleKinds)[number];
   source: string;
   quote: string;
