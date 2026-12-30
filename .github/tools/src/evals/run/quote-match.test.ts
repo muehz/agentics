@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { quotesMarkdown } from "./quote-match.ts";
 
 const wrapped =
-  "Do the references contain enough detail to execute the\r\n  workflow? Never publish.\n\nAsk **first**, then run `npm test`.\n- Keep `snake_case` and *.md files.\n- Stop.";
+  "Do the references contain enough detail to execute the\r\nworkflow? Never publish.\n\nAsk **first**, then run `npm test`.\n- Keep `snake_case` and *.md files.\n- Stop.";
 
 for (const [name, quote] of [
-  ["exact text across a wrap", "execute the\r\n  workflow?"],
+  ["exact text across a wrap", "execute the\r\nworkflow?"],
   ["a wrapped line quoted on one line", "to execute the workflow?"],
   ["one source line quoted across two", "Never\npublish."],
   ["dropped bold and code markers", "Ask first, then run npm test."],
@@ -186,6 +186,80 @@ for (const [name, source, quote, expected] of [
     "f(**a, b **)\nnow.",
     "f(a, b ) now.",
     false,
+  ],
+  [
+    "unpaired asterisks in a call are literal",
+    "Call f(**options)\nnow.",
+    "Call f(options) now.",
+    false,
+  ],
+  [
+    "unpaired asterisks in a type are literal",
+    "Use char **argv\nnow.",
+    "Use char argv now.",
+    false,
+  ],
+  [
+    "unpaired asterisks in a glob are literal",
+    "Skip **.pem and **.key\nfiles.",
+    "Skip .pem and .key files.",
+    false,
+  ],
+  [
+    "indented lines under prose keep their indentation",
+    "if (admin):\n    grant_access()",
+    "if (admin):\ngrant_access()",
+    false,
+  ],
+  ["nested keys keep their indentation", "a:\n  b: 1", "a: b: 1", false],
+  [
+    "an indented block keeps its lines",
+    "Run:\n\n    cd a\n    rm b",
+    "cd a rm b",
+    false,
+  ],
+  [
+    "an indented block keeps its markers",
+    "Run:\n\n    X=`date`",
+    "X=date",
+    false,
+  ],
+  ["a tab indents a block", "Run:\n\n\tX=`date`", "X=date", false],
+  [
+    "a prompt keeps its indentation",
+    "```text\na:\n  b: 1\n```",
+    "a: b: 1",
+    false,
+  ],
+  [
+    "a wrapped list item can be unwrapped",
+    "1. Stop `now`\n   and wait.\n    - Then **go**\n      home.",
+    "Stop now and wait. - Then go home.",
+    true,
+  ],
+  [
+    "a list item's second paragraph can be unwrapped",
+    "10. Stop.\n\n    Then `wait`\n    here.",
+    "Then wait here.",
+    true,
+  ],
+  [
+    "prose after a list ends its indentation",
+    "10. Stop.\n\nRun:\n\n    X=`date`",
+    "X=date",
+    false,
+  ],
+  [
+    "an indented prompt can be unwrapped",
+    "- Send:\n\n  ```text\n  Plan it\n  first.\n  ```",
+    "Plan it first.",
+    true,
+  ],
+  [
+    "a paragraph can sit deeper than its list item",
+    "1. Stop.\n\n    Then `wait`\n    here.",
+    "Then wait here.",
+    true,
   ],
   [
     "a quote ending inside bold",

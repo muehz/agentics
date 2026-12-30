@@ -7,12 +7,18 @@ const codeSpan = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
 const bold =
   /(?<![\p{L}\p{N}_/*\\])\*\*(?![\s*/])(?:.*?[^\s*/\\])??\*\*(?![\p{L}\p{N}_/*])/gu;
 const fence = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(`{3,}|~{3,})(.*)$/;
+const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|>|\|)/;
 
 interface Passage {
   text: string;
   /** Start of each optional marker, and its length. */
   markers: Map<number, number>;
+}
+
+/** The column where a line starts, or where its text starts after a list marker. */
+function column(line: string, marker = /^\s*/): number {
+  return (marker.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length;
 }
 
 function unwrap(lines: readonly string[]): string {
@@ -25,12 +31,15 @@ function unwrap(lines: readonly string[]): string {
 /**
  * Joins wrapped prose and finds its paired markers. Fenced content stays exact,
  * except that a `text` fence holds a prompt, whose lines can also be wrapped.
+ * Extra indentation can be code or nesting, so that line stays exact too.
  */
 function read(markdown: string): Passage {
   const passage: Passage = { text: "", markers: new Map() };
   let block: string[] = [];
   let open: string | undefined;
   let prompt = false;
+  // Where the text of the current block starts.
+  let margin = 0;
   let previous: "prose" | "blank" | "exact" = "blank";
   const append = (text: string, kind: typeof previous) => {
     if (passage.text !== "" || kind === "blank")
@@ -83,7 +92,19 @@ function read(markdown: string): Passage {
       flush();
       append("", "blank");
     } else {
-      if (blockStart.test(line.trim())) flush();
+      const indent = column(line);
+      const starts = blockStart.test(line.trim());
+      const indented = block.length
+        ? !starts && indent > margin
+        : indent >= margin + 4;
+      if (indented) {
+        flush();
+        append(line, "exact");
+        continue;
+      }
+      if (starts) flush();
+      if (listItem.test(line)) margin = column(line, listItem);
+      else if (!block.length) margin = indent;
       block.push(line);
     }
   }
