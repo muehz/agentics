@@ -51,20 +51,28 @@ function read(markdown: string): Passage {
   };
   const flush = () => {
     if (!block.length) return;
-    const text = block.map((line) => line.trim()).join(" ");
+    const lines = block.map((line) => line.trim());
+    const text = lines.join(" ");
     const start = append(text, "prose");
     block = [];
-    if (prompt) return;
-    // Hide code, whose asterisks are literal, before looking for bold pairs.
+    const wraps = new Set<number>();
+    let end = start - 1;
+    for (const line of lines) wraps.add((end += line.length + 1));
+    // Code is literal. Its whitespace can differ only where the source wraps,
+    // and its asterisks are hidden before looking for bold pairs.
     const prose = text.replace(
       codeSpan,
       (span: string, ticks: string, _, at) => {
-        const offset = start + (at as number);
-        passage.markers.set(offset, ticks.length);
-        passage.markers.set(offset + span.length - ticks.length, ticks.length);
+        const first = start + (at as number);
+        const last = first + span.length - ticks.length;
+        for (let i = first + ticks.length; i < last; i++)
+          passage.prose[i] = wraps.has(i);
+        if (!prompt)
+          passage.markers.set(first, ticks.length).set(last, ticks.length);
         return "\0".repeat(span.length);
       },
     );
+    if (prompt) return;
     for (const { 0: pair, index } of prose.matchAll(bold)) {
       passage.markers.set(start + index, 2);
       passage.markers.set(start + index + pair.length - 2, 2);

@@ -317,6 +317,42 @@ for (const [name, source, quote, expected] of [
   ],
   ["a quote can end with a line break", "Ask **first**.", "Ask first.\n", true],
   [
+    "a quote cannot split inline code",
+    "Run `echo hello exit 1`.",
+    "echo hello\nexit 1",
+    false,
+  ],
+  [
+    "a quote cannot split inline code in a prompt",
+    "~~~text\nRun `echo hello exit 1`.\n~~~",
+    "echo hello\nexit 1",
+    false,
+  ],
+  [
+    "a quote can keep a wrap inside inline code",
+    "**Run** `npm\ntest` now.",
+    "Run npm\ntest now.",
+    true,
+  ],
+  [
+    "a quote can unwrap inline code",
+    "**Run** it, then `npm\ntest` now.",
+    "Run it, then npm test now.",
+    true,
+  ],
+  [
+    "a quote can wrap beside inline code",
+    "Then `npm test` now.",
+    "Then\nnpm test\nnow.",
+    true,
+  ],
+  [
+    "a fenced prompt keeps its bold markers",
+    "~~~text\nAsk **first**\nnow.\n~~~",
+    "Ask first now.",
+    false,
+  ],
+  [
     "a quote ending inside bold",
     "Always **ask first**\nthen go.",
     "Always ask",
