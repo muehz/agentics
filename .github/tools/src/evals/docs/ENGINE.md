@@ -1580,7 +1580,8 @@ evals workspace --repo ROOT --skill diagnose --scenario session-expiry --image n
 
 - The Claude CLI stays on the host with no built-in tools. It gets the packet reader and one MCP tool, `run`, which runs
   a bash command with `docker exec` in the disposable repository, mounted at `/work`. That is the subject's only way to
-  read, edit, test or commit.
+  read, edit, test or commit. The tool's description says that commands run in a Linux container, because the CLI
+  reports the host's operating system to the subject.
 - The container has no network, no capabilities, `no-new-privileges`, 1 GiB of memory and no mount but the repository,
   plus two the engine stages itself: the `agx` binary, read-only, and the bank's `origin` when it declares a remote (see
   [Repository shape and `agx` in a container](#repository-shape-and-agx-in-a-container)). It is removed before the
