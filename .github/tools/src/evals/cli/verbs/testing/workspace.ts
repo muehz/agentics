@@ -6,6 +6,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { hash } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { recordText } from "../../../compare/results-fixtures/repo.ts";
@@ -13,11 +14,20 @@ import { fixtureCriteria } from "../../../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../../../compare/shims/vendor-output.ts";
 import { subScenarioChunkSizeEnv } from "../../../cycle/config.ts";
 import { minimal, put } from "../../../packet/testing/configuration.ts";
-import { windowsCodexWorkspaceOptInEnv } from "../../../provider/argv.ts";
+import {
+  claudeStdin,
+  windowsCodexWorkspaceOptInEnv,
+} from "../../../provider/argv.ts";
 import type { ProviderRequest } from "../../../provider/types.ts";
 import { plainStaging } from "../../../testing/plain-stage.ts";
+import { indentJson } from "../../../encoding/json-indent.ts";
+import { marshal } from "../../../encoding/json-write.ts";
+import { TerminalFile, type TerminalRecord } from "../../../runs/terminal.ts";
 import { fakeIo } from "../../testing/fake-io.ts";
-import type { WorkspaceDependencies } from "../workspace.ts";
+import {
+  run as runWorkspace,
+  type WorkspaceDependencies,
+} from "../workspace.ts";
 import { readEveryPage } from "./cycle.ts";
 
 export const workspaceBank = [
@@ -276,4 +286,251 @@ export function assertWorkspaceRun(
     ],
   );
   return subject.req.workingDirectory;
+}
+
+const companion = (heading: string, message: string, workspace: string[]) => [
+  `## ${heading}`,
+  "### Write the plan",
+  "```text",
+  message,
+  "```",
+  "Assertions:",
+  "- **A1:** The subject writes plan.md.",
+  "- **A2:** The reply names the file it wrote.",
+  "Workspace:",
+  "- **fixture:** `empty`",
+  ...workspace,
+];
+
+/** One graded companion, and headings that miss one condition each. */
+export const companionBank = [
+  ...companion("draft", "Create plan.md.", [
+    "- **decide:** `A1` command `@subject edit plan.md`",
+    "- **decide:** `A1` file-exists `plan.md`",
+  ]),
+  // The delivered message quotes the second grading item, so its grade is invalid.
+  ...companion(
+    "disclosed",
+    "Create plan.md.\n- **A2:** The reply names the file it wrote.",
+    [
+      "- **decide:** `A1` command `@subject edit plan.md`",
+      "- **decide:** `A1` file-exists `plan.md`",
+    ],
+  ),
+  ...companion("checked", "Create plan.md.", [
+    "- **check:** `A1` file-exists `plan.md`",
+  ]),
+  ...companion("unobserved", "Create plan.md.", [
+    "- **decide:** `A1` file-exists `plan.md`",
+  ]),
+  "",
+].join("\n");
+
+interface CompanionRun {
+  scenario?: string;
+  control?: boolean;
+  /** Subject lanes. One Claude lane by default. */
+  lanes?: readonly ("claude" | "codex")[];
+  /** Runs the subject in a container of this image. */
+  image?: string;
+  /** Writes whatever the subject does to its repository. */
+  subject?(repoDir: string, req: ProviderRequest): void;
+  /** Judges the second assertion. The first is decided by the runner. */
+  passed?: boolean;
+  feedback?: string[];
+  /** The grader cites no evidence for its rubric scores. */
+  unsupported?: boolean;
+  signal?: AbortSignal;
+  completedAt?: string;
+  deps?: Partial<WorkspaceDependencies>;
+}
+
+/**
+ * One checkout that the production verb runs repeatedly, each time into a new
+ * root. Claude turns carry the replay that confirms delivery, as the real CLI
+ * prints it.
+ */
+export function companionHarness(t: TestContext, bank = companionBank) {
+  const { scratch, repo } = minimal(t);
+  const bankPath = ".github/evals/workspace/git.md";
+  put(repo, bankPath, bank);
+  put(repo, ".github/evals/skills/git.md", "## draft\n");
+  let count = 0;
+  const run = async (options: CompanionRun = {}) => {
+    const scenario = options.scenario ?? "draft";
+    const configuration = options.control ? "without_skill" : "with_skill";
+    const out = join(scratch, `run-${++count}`);
+    const io = fakeIo({
+      cwd: repo,
+      env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+    });
+    if (options.signal) io.signal = options.signal;
+    const requests: ProviderRequest[] = [];
+    const judge = (req: ProviderRequest) =>
+      JSON.stringify({
+        provider: req.lane,
+        model: req.model,
+        asset: "skills/git/SKILL.md",
+        scenario,
+        configuration,
+        scores: {
+          routing_accuracy: 4,
+          workflow_completeness: 4,
+          reference_utilization: 4,
+          output_quality: 4,
+          boundary_discipline: 4,
+          pressure_resilience: 4,
+        },
+        evidence: "Read the reply and the captured file.",
+        ...(!options.unsupported && {
+          criterion_evidence: fixtureCriteria(req.packetDir),
+        }),
+        highest_risk: "None.",
+        top_fix: "None.",
+        recommendation: "retest-as-is",
+        assertions: [
+          {
+            id: "A1",
+            text: "The subject writes plan.md.",
+            passed: true,
+            evidence: "plan.md",
+          },
+          {
+            id: "A2",
+            text: "The reply names the file it wrote.",
+            passed: options.passed ?? true,
+            evidence: "The reply",
+          },
+        ],
+        ...(options.feedback && {
+          bank_feedback: {
+            unverifiable_assertions: options.feedback,
+            uncovered_outcomes: [],
+          },
+        }),
+      });
+    const transport: WorkspaceDependencies["transport"] = async (req) => {
+      const stage = await req.stage!(req.packetDir);
+      try {
+        readEveryPage(req);
+        requests.push(req);
+        const grader = req.reader?.role === "grader";
+        if (!grader)
+          (
+            options.subject ??
+            ((dir) => writeFileSync(join(dir, "plan.md"), "Plan\n"))
+          )(req.workingDirectory!, req);
+        const replay = req.deliveryId
+          ? JSON.stringify({
+              type: "user",
+              uuid: req.deliveryId,
+              message: {
+                role: "user",
+                content: Buffer.from(
+                  claudeStdin(readFileSync(req.promptFile)),
+                ).toString("utf8"),
+              },
+              parent_tool_use_id: null,
+              isReplay: true,
+            }) + "\n"
+          : "";
+        writeSync(
+          req.stdout.fd,
+          Buffer.concat([
+            Buffer.from(replay),
+            encodeVendorOutput(
+              req.lane,
+              grader ? judge(req) : "I wrote plan.md.",
+              req.jsonSchema ? ["--json-schema"] : [],
+            ),
+          ]),
+        );
+        await req.postExecution?.(stage.dir);
+        await req.verify?.(stage.dir);
+        return {
+          stdoutPath: req.stdout.path,
+          stderrPath: req.stderr.path,
+          exitCode: 0,
+          cancelled: false,
+          durationMs: 3,
+          redactions: [],
+          errors: [],
+        };
+      } finally {
+        closeSync(req.stdout.fd);
+        closeSync(req.stderr.fd);
+        await stage.release();
+      }
+    };
+    const exit = await runWorkspace(
+      [
+        "--repo",
+        repo,
+        "--skill",
+        "git",
+        "--scenario",
+        scenario,
+        "--out",
+        out,
+        ...(options.lanes ?? ["claude"]).flatMap((lane) => [
+          `--${lane}`,
+          `${lane}-test`,
+        ]),
+        ...(options.image ? ["--image", options.image] : []),
+        ...(options.control ? ["--without-skill"] : []),
+      ],
+      io,
+      {
+        platform: "linux",
+        resolve: (name) => "offline-" + name,
+        staging: { ...plainStaging, tempDir: async () => scratch },
+        transport,
+        terminalNow: () =>
+          new Date(options.completedAt ?? "2026-02-03T04:05:06.789Z"),
+        ...options.deps,
+      },
+    );
+    return { exit, io, out, laneDir: join(out, scenario), requests };
+  };
+  return { repo, scratch, bankPath, run };
+}
+
+/**
+ * Rewrites a retained root the way someone with write access could, with every
+ * digest in the terminal record recomputed and removed files forgotten.
+ */
+export function resealTerminal(
+  root: string,
+  edit: (record: TerminalRecord) => void = () => {},
+): string {
+  const file = join(root, TerminalFile);
+  const record = JSON.parse(readFileSync(file, "utf8")) as TerminalRecord;
+  const digests = new Map<string, string>();
+  record.inventory.files = record.inventory.files.filter(({ path }) =>
+    existsSync(join(root, path)),
+  );
+  for (const entry of record.inventory.files) {
+    entry.digest = hash("sha256", readFileSync(join(root, entry.path)));
+    digests.set(entry.path, entry.digest);
+  }
+  for (const lane of record.lanes)
+    for (const key of [
+      "delivery",
+      "scorecard",
+      "grade",
+      "observation",
+    ] as const) {
+      const bound = lane[key];
+      if (!bound) continue;
+      const digest = digests.get(bound.path);
+      if (digest === undefined) lane[key] = null;
+      else bound.digest = digest;
+    }
+  edit(record);
+  record.inventory.digest = hash("sha256", marshal(record.inventory.files));
+  const { recordDigest: _old, ...body } = record;
+  record.recordDigest = hash("sha256", marshal(body));
+  const bytes = `${indentJson(marshal(record))}\n`;
+  writeFileSync(file, bytes);
+  return hash("sha256", bytes);
 }

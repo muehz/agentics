@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
-import { resolvedModel } from "./resolved-model.ts";
+import { resolvedModel, vendorReport } from "./resolved-model.ts";
 
 // SYNTHETIC DOCUMENTATION-DERIVED fixture, not a captured model response.
 // Source supplied and verified by Root on 2026-11-09:
@@ -204,3 +204,84 @@ for (const lane of ["claude", "codex", "copilot", "unknown"]) {
     }
   });
 }
+
+const vendor = (lane: string, ...events: unknown[]) =>
+  vendorReport(
+    lane,
+    Buffer.from(events.map((event) => JSON.stringify(event)).join("\n")),
+  );
+
+test("a vendor report keeps every model key and version while the display value stays the first", () => {
+  const result = {
+    type: "result",
+    modelUsage: { [otherModel]: {}, [model]: {} },
+  };
+  assert.deepEqual(vendor("claude", result), {
+    models: [otherModel, model],
+    versions: [],
+  });
+  assert.equal(
+    resolvedModel("claude", Buffer.from(JSON.stringify(result))),
+    otherModel,
+  );
+  assert.deepEqual(
+    vendor(
+      "claude",
+      { type: "system", subtype: "init", claude_code_version: "2.1.0" },
+      { type: "assistant", modelUsage: { decoy: {} } },
+      result,
+      { type: "result", modelUsage: { third: {}, [model]: {} } },
+    ),
+    { models: [otherModel, model, "third"], versions: ["2.1.0"] },
+  );
+  assert.deepEqual(
+    vendor(
+      "agy",
+      { event: "init", init: { model: "first" } },
+      { event: "init", init: { model: "second" } },
+    ),
+    { models: ["first", "second"], versions: [] },
+  );
+  assert.deepEqual(
+    vendor("copilot", {
+      type: "session.start",
+      data: { copilotVersion: "1.0.4", selectedModel: "requested" },
+    }),
+    { models: [], versions: ["1.0.4"] },
+  );
+  assert.deepEqual(
+    vendor(
+      "copilot",
+      { type: "tool.execution_start", data: { model: "caller" } },
+      { type: "tool.execution_complete", data: { model: "caller" } },
+      { type: "assistant.message", data: { model: "author", content: "x" } },
+      { type: "assistant.message", data: { model: " ", content: "x" } },
+      { type: "session.model_change", data: { newModel: "requested" } },
+      { type: "session.other", data: { model: "planned" } },
+    ),
+    { models: ["caller", "author"], versions: [] },
+  );
+});
+
+test("negative: a vendor report infers nothing from requests, answers or malformed output", () => {
+  const nothing = { models: [], versions: [] };
+  for (const lane of ["claude", "codex", "copilot", "agy", "unknown"]) {
+    assert.deepEqual(vendor(lane), nothing);
+    assert.deepEqual(
+      vendor(lane, { type: "result", model, result: sample }),
+      nothing,
+    );
+    assert.deepEqual(vendorReport(lane, Buffer.from("not json")), nothing);
+    assert.deepEqual(vendorReport(lane, Buffer.from([0xff, 0x00])), nothing);
+  }
+  assert.deepEqual(
+    vendor(
+      "claude",
+      { type: "system", subtype: "init", claude_code_version: "two words" },
+      { type: "system", subtype: "init", claude_code_version: 2 },
+      { type: "assistant", claude_code_version: "2.1.0" },
+      { type: "result", modelUsage: { [model]: null } },
+    ),
+    nothing,
+  );
+});

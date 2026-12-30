@@ -146,17 +146,35 @@ test("negative: no process survives a timed-out lane", slow, async () => {
         done = true;
         await watch;
       }
+      const recorded = readShimRecords(recordDir).map(({ value }) => value);
+      const versionPids = new Set(
+        recorded.flatMap((value) =>
+          value.role === "shim" && value.argv.includes("--version")
+            ? [value.pid]
+            : [],
+        ),
+      );
+      const descendants = recorded.filter(
+        (value) => value.role === "descendant",
+      );
+      const described = descendants.map((value) => String(value.pid));
+      for (const pid of heartbeats) assert.ok(described.includes(pid), pid);
+      // The cycle's version call hangs in this mode too. Its descendant is not
+      // a lane's, so it cannot stand in for one that never started.
+      const versionDescendants = descendants
+        .filter((value) => versionPids.has(value.parentPid))
+        .map((value) => String(value.pid));
+      assert.equal(versionPids.size, 1, "version calls");
+      assert.equal(versionDescendants.length, 1, "version call descendants");
+      const lanesStarted = [...heartbeats].filter(
+        (pid) => !versionDescendants.includes(pid),
+      ).length;
       // A chunk's timeout may cancel its siblings before they spawn a
       // descendant, so only one lane per scenario is certain to.
-      if (heartbeats.size < scenarios.length || heartbeats.size > laneCount)
+      if (lanesStarted < scenarios.length || lanesStarted > laneCount)
         assert.fail(
-          `descendant never started: ${heartbeats.size} of ${scenarios.length}..${laneCount} lanes`,
+          `descendant never started: ${lanesStarted} of ${scenarios.length}..${laneCount} lanes`,
         );
-      const described = readShimRecords(recordDir)
-        .map(({ value }) => value)
-        .filter((value) => value.role === "descendant")
-        .map((value) => String(value.pid));
-      for (const pid of heartbeats) assert.ok(described.includes(pid), pid);
       assert.ok(
         observation,
         "expected survivor observation after all lanes failed",

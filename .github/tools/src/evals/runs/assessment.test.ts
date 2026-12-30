@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
+import { companionHarness } from "../cli/verbs/testing/workspace.ts";
 import { cycleRecordText } from "../compare/results-fixtures/runs.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
 import { AssetKind } from "../results/kind.ts";
+import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
 import { openRoot } from "../storage/root.ts";
 import {
+  assessRetainedValidity,
   configurationRoot,
   validateConfigurationManifest,
   validateConfigurationManifestWithRoot,
@@ -1043,3 +1048,193 @@ test("bounded concurrent packet reads preserve deterministic first-missing and u
     await shared.close();
   }
 });
+
+const sha = (bytes: string | Uint8Array) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/** One graded companion the production verb ran on a confirmed Claude lane. */
+async function gradedWorkspace(t: TestContext, scenario = "draft") {
+  const { exit, out, laneDir, io } = await companionHarness(t).run({
+    scenario,
+  });
+  assert.equal(exit, 0, io.stderrText + io.stdoutText);
+  const names = await fs.readdir(laneDir);
+  const file = (suffix: string) =>
+    path.join(
+      laneDir,
+      names.find((name) => name.endsWith(suffix))!,
+    );
+  const paths = {
+    delivery: file(".delivery.json"),
+    grade: file(".delivery-grade.json"),
+    card: file("claude.scorecard.json"),
+    observation: file("claude.workspace.json"),
+  };
+  type Json = Record<string, unknown>;
+  const edit = async (name: string, change: (value: Json) => void) => {
+    const value = JSON.parse(await fs.readFile(name, "utf8")) as Json;
+    change(value);
+    const after = JSON.stringify(value);
+    await fs.writeFile(name, after);
+    return sha(after);
+  };
+  return {
+    out,
+    paths,
+    /** Keeps the grade chain intact, so only the edited fact can matter. */
+    delivery: async (change: (value: Json) => void) => {
+      const deliveryDigest = await edit(paths.delivery, change);
+      await edit(paths.grade, (grade) =>
+        Object.assign(grade, { deliveryDigest }),
+      );
+    },
+    observation: (change: (value: Json) => void) =>
+      edit(paths.observation, change),
+    card: async (change: (value: Json) => void) => {
+      const scorecardDigest = await edit(paths.card, change);
+      await edit(paths.grade, (grade) =>
+        Object.assign(grade, { scorecardDigest }),
+      );
+    },
+    assess: async (expected?: { inputDigest: string }) => {
+      const cardBytes = await fs.readFile(paths.card);
+      const card = parseStoredScorecardForAsset(
+        cardBytes,
+        "claude",
+        scenario,
+        "skills/git/SKILL.md",
+        () => AssetKind.Skill,
+      );
+      const grade = await fs.readFile(paths.grade);
+      const { run, attempt } = JSON.parse(grade.toString()) as Record<
+        "run" | "attempt",
+        string
+      >;
+      const root = await openRoot(laneDir);
+      try {
+        return await assessRetainedValidity(root, cardBytes, card, {
+          root: out,
+          prefix: ".",
+          artifactSources: new Map(),
+          ...(expected && {
+            expected: { ...expected, run, attempt, gradeDigest: sha(grade) },
+          }),
+        });
+      } finally {
+        await root.close();
+      }
+    },
+  };
+}
+
+rootTest(
+  "a graded workspace card is assessed from its pinned bank",
+  async (t) => {
+    const run = await gradedWorkspace(t);
+    const validity = await run.assess();
+    assert.equal(validity.gap, undefined);
+    assert.equal(validity.unconfirmedDelivery, undefined);
+    assert.deepEqual(validity.assertions, [
+      { id: "A1", disposition: "pass" },
+      { id: "A2", disposition: "pass" },
+    ]);
+  },
+);
+
+rootTest(
+  "negative: a delivery that names a subject input still needs those exact bytes",
+  async (t) => {
+    const run = await gradedWorkspace(t);
+    const input =
+      "%% scenario draft\n%% case\n### Write the plan\n%% turn\nCreate plan.md.\n";
+    await fs.writeFile(
+      path.join(run.out, "packets", "draft", subjectInputPacketPath),
+      input,
+    );
+    for (const [bytes, disposition] of [
+      [input, "pass"],
+      ["other", "gap"],
+    ] as const) {
+      await run.delivery((value) => (value.inputDigest = sha(bytes)));
+      const { assertions } = await run.assess();
+      assert.deepEqual(
+        assertions.map((assertion) => assertion.disposition),
+        [disposition, disposition],
+      );
+    }
+  },
+);
+
+rootTest(
+  "negative: a graded workspace card stays a gap when any one binding fails",
+  async (t) => {
+    type Run = Awaited<ReturnType<typeof gradedWorkspace>>;
+    /** Edits the observation and rebinds it, so only the edited fact differs. */
+    const observed =
+      (fields: Record<string, unknown>) =>
+      async ({ observation, delivery }: Run) => {
+        const workspaceDigest = await observation((value) =>
+          Object.assign(value.observation as object, fields),
+        );
+        await delivery((value) => Object.assign(value, { workspaceDigest }));
+      };
+    const cases: Record<string, (run: Run) => unknown> = {
+      "no workspace digest": (run) =>
+        run.delivery((value) => delete value.workspaceDigest),
+      "a subject input digest": (run) =>
+        run.delivery((value) => (value.inputDigest = sha("input"))),
+      "another delivery kind": (run) =>
+        run.delivery((value) => (value.kind = "workspace-smoke")),
+      "a changed observation": (run) =>
+        run.observation((value) => (value.commit_count = 9)),
+      "a missing observation": (run) => fs.rm(run.paths.observation),
+      "a smoke observation": observed({ kind: "smoke" }),
+      "an offline observation": observed({ kind: "offline-hooks" }),
+      "another run": observed({ run: "run-other" }),
+      "another attempt": observed({ attempt: "attempt-other" }),
+      "another lane": observed({ lane: "codex" }),
+      "another bank digest": observed({ bankDigest: sha("bank") }),
+      "a changed bank": (run) =>
+        fs.appendFile(
+          path.join(run.out, "packets", "draft", "_eval", "bank.md"),
+          "\nnote\n",
+        ),
+      "a changed prompt": (run) =>
+        fs.appendFile(path.join(run.out, "packets", "draft", "prompt.md"), "x"),
+      "an unconfirmed Claude turn": (run) =>
+        run.delivery((value) => {
+          const [turn] = value.turns as Record<string, unknown>[];
+          turn!.receipt = { status: "unconfirmed" };
+        }),
+      "a grade of other bytes": (run) =>
+        fs.appendFile(run.paths.delivery, "\n"),
+    };
+    for (const [name, spoil] of Object.entries(cases)) {
+      const run = await gradedWorkspace(t);
+      await spoil(run);
+      const { assertions } = await run.assess();
+      assert.deepEqual(
+        assertions.map(({ id, disposition }) => [id, disposition]),
+        [
+          ["A1", "gap"],
+          ["A2", "gap"],
+        ],
+        name,
+      );
+    }
+    // A smoke run relabeled as graded still has a bank that decides no action.
+    const smoke = await gradedWorkspace(t, "checked");
+    await smoke.card((value) => (value.delivery_version = 1));
+    await smoke.delivery((value) => (value.kind = "subject"));
+    await observed({ kind: "graded" })(smoke);
+    const relabeled = await smoke.assess();
+    assert.deepEqual(
+      relabeled.assertions.map(({ disposition }) => disposition),
+      ["gap", "gap"],
+    );
+    // A campaign pins the subject input it submitted, which this lane has none of.
+    const run = await gradedWorkspace(t);
+    const pinned = await run.assess({ inputDigest: sha("input") });
+    assert.ok(pinned.assertions.every((a) => a.disposition === "gap"));
+  },
+);

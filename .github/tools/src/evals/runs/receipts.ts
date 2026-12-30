@@ -1,5 +1,6 @@
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { digest } from "../evidence/validate.ts";
+import { workspaceBankSource } from "../packet/workspace-bank.ts";
 import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
@@ -13,6 +14,8 @@ import type { CardValidity } from "../results/validity.ts";
 import type { SessionAccess } from "../run/subject-session.ts";
 import {
   assessRetainedValidity,
+  companionInputs,
+  noSubjectInput,
   type ValidityEvidence,
   type ValiditySource,
 } from "./assessment.ts";
@@ -77,6 +80,7 @@ export interface DeliveryPin {
     bankKind: "canonical" | "workspace";
     bankPath: string;
     bankVersion: number;
+    /** `none` for a workspace bank, whose subject reads the bank itself. */
     inputDigest: string;
     skill: string;
     scenario: string;
@@ -92,21 +96,42 @@ export interface DeliveryPin {
   prerequisite?: { id: string; met: boolean };
 }
 
+/** Whether a case names its own kind of bank and that kind's subject input. */
+function knownBank({
+  bankKind,
+  bankPath,
+  inputDigest,
+  skill,
+}: DeliveryPin["case"]): boolean {
+  if (bankKind === "canonical")
+    return (
+      bankPath === EVALS_SKILLS_DIR + "/" + skill + ".md" &&
+      inputDigest !== noSubjectInput
+    );
+  return (
+    bankKind === "workspace" &&
+    /^[a-z][a-z-]*$/.test(skill) &&
+    bankPath === workspaceBankSource(skill)
+  );
+}
+
 /** Build a private campaign origin from a pinned lane record. Without a
  * matching receipt and independent prerequisite proof, leave the check open.
  * The root is the original lane directory. The campaign auditor also checks
- * the grade at its campaign-relative scorecard path against the same digest. */
+ * the grade at its campaign-relative scorecard path against the same digest.
+ * A workspace delivery also needs `packets`, the output root that holds its
+ * packet, because only the pinned bank shows that the run was graded. */
 export async function captureDeliveryOrigin(
   root: Root | string,
   pin: DeliveryPin,
+  packets?: Pick<ValiditySource, "root" | "prefix">,
 ) {
   const { case: item, prerequisite, sourceRevision } = pin;
   if (
     !prerequisite ||
     prerequisite.met !== true ||
     prerequisite.id !== item.prerequisite ||
-    item.bankKind !== "canonical" ||
-    item.bankPath !== EVALS_SKILLS_DIR + "/" + item.skill + ".md" ||
+    !knownBank(item) ||
     !/^[a-z]+$/.test(item.lane) ||
     !/^attempt-[a-f0-9-]{36}$/.test(item.attempt) ||
     !Number.isSafeInteger(item.turn) ||
@@ -114,6 +139,7 @@ export async function captureDeliveryOrigin(
   )
     return;
   const stem = item.lane + "." + item.attempt;
+  const asset = "skills/" + item.skill + "/SKILL.md";
   const raw = await withStoredRoot(root, async (r) => {
     const bytes = await readInputBounded(
       r,
@@ -151,6 +177,17 @@ export async function captureDeliveryOrigin(
       MaxNormalizedScorecardBytes,
     );
     if (digest(card) !== item.scorecardDigest) return;
+    if (item.bankKind === "workspace") {
+      const inputs =
+        packets &&
+        (await companionInputs(
+          r,
+          JSON.parse(record.toString("utf8")),
+          packets,
+          { provider: item.lane, scenario: item.scenario, asset },
+        ));
+      if (!inputs || digest(inputs.bank) !== pin.bankDigest) return;
+    }
     return record;
   }).catch(() => undefined);
   if (!raw) return;
@@ -159,8 +196,8 @@ export async function captureDeliveryOrigin(
   if (
     record?.kind !== "subject" ||
     record.bankDigest !== pin.bankDigest ||
-    record.inputDigest !== item.inputDigest ||
-    record.asset !== "skills/" + item.skill + "/SKILL.md" ||
+    (record.inputDigest ?? noSubjectInput) !== item.inputDigest ||
+    record.asset !== asset ||
     record.scenario !== item.scenario ||
     record.configuration !== item.configuration ||
     record.lane !== item.lane ||
