@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { indentJson } from "../../encoding/json-indent.ts";
+import { marshal } from "../../encoding/json-write.ts";
 import { normalizeDelivery } from "./delivery.ts";
 
 function fixture(receipt = "unconfirmed") {
@@ -611,4 +613,124 @@ test("retained standalone delivery inputs are verified by digest and normalized 
     missing.files.delete(missing.stem + suffix);
     assert.throws(() => normalizeDelivery(missing.files, "latin1"));
   }
+});
+
+/** One retained lane and the terminal record that binds it, with fresh identities. */
+function terminalFixture(
+  options: { separator?: string; outcome?: string } = {},
+) {
+  const sample = replayFixture({ chunked: true });
+  const attempt = "cycle-" + randomUUID();
+  const files = new Map<string, string>();
+  for (const [name, text] of sample.files)
+    files.set(name.replace(/^out\//, "out/happy/"), text);
+  files.set("out/cycle.json", `{"started_at":"${randomUUID()}"}\n`);
+  const inventory = [...files]
+    .map(([name, text]) => ({
+      path: name.slice("out/".length),
+      digest: hash(text),
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+  const reference = (suffix: string) => {
+    const { path, digest } = inventory.find((file) =>
+      file.path.endsWith(suffix),
+    )!;
+    return { path, digest };
+  };
+  const delivery = reference(".delivery.json");
+  const identity = JSON.parse(files.get("out/" + delivery.path)!) as {
+    run: string;
+    attempt: string;
+  };
+  const body = {
+    protocol: 1,
+    kind: "cycle",
+    attempt,
+    outcome: options.outcome ?? "complete",
+    completedAt: new Date(Date.now() + Math.random() * 1e6).toISOString(),
+    metadata: { nodeVersion: "v1.0.0" },
+    lanes: [
+      {
+        scenario: "happy",
+        run: identity.run,
+        attempt: identity.attempt,
+        delivery: { ...delivery, kind: "subject" },
+        scorecard: reference("claude.scorecard.json"),
+        grade: reference(".delivery-grade.json"),
+      },
+    ],
+    inventory: { digest: hash(marshal(inventory)), files: inventory },
+  };
+  const seal = (value: typeof body) =>
+    indentJson(marshal({ ...value, recordDigest: hash(marshal(value)) })) +
+    "\n";
+  files.set("out/terminal.json", seal(body));
+  const { separator } = options;
+  return {
+    body,
+    seal,
+    files:
+      separator === undefined
+        ? files
+        : new Map(
+            [...files].map(([name, text]) => [
+              name.replaceAll("/", separator),
+              text,
+            ]),
+          ),
+  };
+}
+
+test("terminal records that differ only in generated identities compare equal", () => {
+  for (const separator of ["/", "\\"]) {
+    const [first, second] = [
+      terminalFixture({ separator }),
+      terminalFixture({ separator }),
+    ];
+    // The harness masks this file itself, so only its bound digest is at issue.
+    const cycle = ["out", "cycle.json"].join(separator);
+    for (const { files } of [first, second]) {
+      normalizeDelivery(files);
+      files.delete(cycle);
+    }
+    assert.deepEqual(first.files, second.files);
+    const other = terminalFixture({ separator, outcome: "incomplete" });
+    normalizeDelivery(other.files);
+    other.files.delete(cycle);
+    assert.notDeepEqual(first.files, other.files);
+  }
+});
+
+test("negative: a terminal record is checked against the original bytes before masking", () => {
+  const name = "out/terminal.json";
+  const refuse = (
+    edit: (sample: ReturnType<typeof terminalFixture>) => void,
+    pattern: RegExp,
+  ) => {
+    const sample = terminalFixture();
+    edit(sample);
+    assert.throws(() => normalizeDelivery(sample.files), pattern);
+  };
+  refuse(({ files, body, seal }) => {
+    body.inventory.digest = hash("wrong");
+    files.set(name, seal(body));
+  }, /terminal inventory digest/);
+  refuse(({ files, body, seal }) => {
+    body.inventory.files[0]!.digest = hash("wrong");
+    body.inventory.digest = hash(marshal(body.inventory.files));
+    files.set(name, seal(body));
+  }, /terminal file digest/);
+  refuse(({ files, body, seal }) => {
+    files.set(name, seal(body).replace('"complete"', '"incomplete"'));
+  }, /terminal record digest/);
+  refuse(({ files, body, seal }) => {
+    body.lanes[0]!.scorecard.digest = hash("wrong");
+    files.set(name, seal(body));
+  }, /terminal lane digest/);
+  refuse(({ files }) => {
+    files.set("out/happy/extra.txt", "x");
+  }, /terminal file list/);
+  refuse(({ files }) => {
+    files.set("out/cycle.json", "{}\n");
+  }, /terminal file digest/);
 });

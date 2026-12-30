@@ -1,13 +1,33 @@
+import { randomUUID } from "node:crypto";
 import { join, sep } from "node:path";
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { message } from "../platform/error-message.ts";
-import { trimSpace } from "../encoding/text.ts";
+import { sortBytes, trimSpace } from "../encoding/text.ts";
+import { maxRawOutputBytes } from "../provider/redaction.ts";
+import {
+  identifyConfiguration,
+  type ConfigurationIdentity,
+  type ConfigurationInput,
+} from "../packet/identity.ts";
 import type { CostStat, Lane } from "../results/aggregate.ts";
 import {
   classifyLanes,
   comparisonEligible,
 } from "../results/classification.ts";
 import { loadAggregateLeaf } from "../runs/aggregate.ts";
+import { readInputBounded } from "../runs/reader.ts";
 import type { CycleRecord } from "../runs/schema.ts";
+import {
+  engineIdentity,
+  None,
+  TerminalFile,
+  Unknown,
+  writeTerminal,
+  type EngineIdentity,
+  type TerminalEvidence,
+  type TerminalLaneRequest,
+  type TerminalMetadata,
+} from "../runs/terminal.ts";
 import { mkdirAll } from "../storage/directories.ts";
 import {
   openRoot,
@@ -90,6 +110,173 @@ function unreadLane(provider: string): Lane {
   };
 }
 
+/**
+ * Identifies a packet built without controlled roles. The paths take the
+ * controlled packet's names, so equal content gets the same identity in both.
+ * The roster and category exist only inside the rendered prompt, so there is no
+ * fixture to identify and the prompt digest binds them.
+ */
+async function legacyIdentity(
+  packet: string,
+  files: readonly string[] | undefined,
+  target: ReturnType<typeof subject>,
+  scenario: string,
+): Promise<ConfigurationIdentity | typeof Unknown> {
+  if (files === undefined || files.length === 0) return Unknown;
+  let root: Root | undefined;
+  try {
+    root = await openRoot(packet);
+    const data = new Map<string, Uint8Array>();
+    const inputs: ConfigurationInput[] = [];
+    for (const file of files) {
+      // The grader's aliases under `_eval/` hold the same bytes.
+      if (file === target.bank || file === target.rubric) continue;
+      const path = file === target.runner ? "_eval/runner.md" : file;
+      const role =
+        path === "_eval/bank.md" || path === subjectInputPacketPath
+          ? "bank"
+          : path === "_eval/rubric.md"
+            ? "rubric"
+            : path === "_eval/runner.md"
+              ? "harness"
+              : target.owns(path)
+                ? "skill"
+                : "shared";
+      data.set(path, await readInputBounded(root, file, maxRawOutputBytes));
+      inputs.push({ path, role });
+    }
+    return {
+      ...identifyConfiguration(data, inputs, scenario),
+      fixture: None,
+    };
+  } catch {
+    return Unknown;
+  } finally {
+    await root?.close();
+  }
+}
+
+/** Composes what the terminal record says about the cycle beside its files. */
+function terminalMetadata(
+  cycle: Config,
+  record: CycleRecord,
+  configurations: readonly ConfigurationRecord[],
+  identities: ReadonlyMap<string, ConfigurationIdentity | typeof Unknown>,
+  chunkSize: number,
+  engine: EngineIdentity,
+  evidence: TerminalEvidence,
+  versions: TerminalMetadata["cliVersions"],
+): TerminalMetadata {
+  const scenarios = cycleScenarios(cycle);
+  const source = record.source ?? {};
+  const known = (value: unknown): string =>
+    typeof value === "string" && value !== "" ? value : Unknown;
+  const digests = new Map(
+    evidence.files.map((file) => [file.path, file.digest]),
+  );
+  return {
+    skill: {
+      name: record.name,
+      asset: record.asset,
+      digest: known(record.digest),
+      source: {
+        kind: known(source["kind"]),
+        ref: source["kind"] === "ref" ? known(source["ref"]) : None,
+        commit: known(source["commit"]),
+        // A ref is exported from its commit, so nothing uncommitted reaches it.
+        dirty:
+          source["kind"] === "ref"
+            ? false
+            : typeof source["dirty"] === "boolean"
+              ? source["dirty"]
+              : Unknown,
+      },
+    },
+    control:
+      record.control === null
+        ? None
+        : {
+            configuration: record.control.configuration,
+            digest:
+              record.control.configuration === "without_skill"
+                ? None
+                : known(record.control.digest),
+          },
+    scenarios: [...scenarios],
+    scenarioSubset: record.scenarioSubset === true,
+    controlsSkipped: record.controlsSkipped === true,
+    providers: cycle.providers.map((p) => {
+      const { subject, grader } = evidence.stages[p.name]!;
+      return {
+        lane: p.name,
+        subject: {
+          provider: p.name,
+          requestedModel: p.model || Unknown,
+          requestedEffort: p.effort ?? None,
+          ...subject,
+        },
+        grader: {
+          provider: p.graderProvider ?? p.name,
+          requestedModel: effectiveGraderModel(p) || Unknown,
+          requestedEffort: effectiveGraderEffort(p) ?? None,
+          ...grader,
+        },
+      };
+    }),
+    packets: scenarios.flatMap((scenario) =>
+      configurations.map((configuration) => {
+        const packet = rootPath(configuration, `packets/${scenario}`);
+        const promptDigest = digests.get(`${packet}/prompt.md`);
+        return {
+          configuration: configuration.name,
+          scenario,
+          identity: identities.get(packet) ?? Unknown,
+          // An absent file in a present packet means the bank declares none.
+          subjectInputDigest:
+            digests.get(`${packet}/${subjectInputPacketPath}`) ??
+            (promptDigest === undefined ? Unknown : None),
+          promptDigest: promptDigest ?? Unknown,
+        };
+      }),
+    ),
+    subScenarioChunkSize: chunkSize,
+    platform: process.platform,
+    architecture: process.arch,
+    nodeVersion: process.version,
+    cliVersions: versions,
+    engine,
+  };
+}
+
+/** A path inside a configuration, relative to the cycle's output root. */
+const rootPath = (configuration: ConfigurationRecord, path: string) =>
+  configuration.root === "." ? path : `${configuration.root}/${path}`;
+
+/** Asks each provider without a retained version once, and never fails. */
+async function providerVersions(
+  cycle: Config,
+  retained: TerminalEvidence["cliVersions"],
+  probe: Dependencies["providerVersion"],
+  signal: AbortSignal,
+): Promise<TerminalMetadata["cliVersions"]> {
+  const used = new Set(
+    cycle.providers.flatMap((p) => [p.name, p.graderProvider ?? p.name]),
+  );
+  return Promise.all(
+    sortBytes([...used]).map(async (provider) => {
+      if (retained[provider] !== undefined)
+        return { provider, versions: retained[provider] };
+      let version: string | undefined;
+      try {
+        if (!signal.aborted) version = await probe?.(provider, signal);
+      } catch {
+        // The version stays unknown.
+      }
+      return { provider, versions: version ? [version] : Unknown };
+    }),
+  );
+}
+
 /** Use the same role bindings for fresh current and control leaves. */
 export function loadCycleLeaf(
   reader: Dependencies["reader"],
@@ -163,9 +350,10 @@ export async function run(
   };
 
   let scenarioConcurrency: number;
+  let chunkSize: number;
   try {
     scenarioConcurrency = effectiveScenarioConcurrency(config, env);
-    effectiveSubScenarioChunkSize(config, env);
+    chunkSize = effectiveSubScenarioChunkSize(config, env);
   } catch (cause) {
     return fail(Status.ArgumentRejected, asError(cause));
   }
@@ -206,6 +394,9 @@ export async function run(
       return fail(Status.PreflightRejected, asError(cause));
     }
 
+    // Read before any work, so an engine edited during a long cycle is not
+    // recorded as the one that ran.
+    const engine = engineIdentity();
     const scenarios = cycleScenarios(cycle);
     const paired = cyclePaired(cycle);
     const cycleSubject = subject(cycle);
@@ -497,6 +688,23 @@ export async function run(
       packets: scenarios.length * configurations.length,
       durationMs: Math.max(0, Math.round(performance.now() - stageStart)),
     });
+    // A lane can alter its packet, so identities come from the verified bytes.
+    const identities = new Map<
+      string,
+      ConfigurationIdentity | typeof Unknown
+    >();
+    for (const configuration of configurations)
+      for (const scenario of scenarios)
+        identities.set(
+          rootPath(configuration, `packets/${scenario}`),
+          configuration.packets?.get(scenario)?.identity ??
+            (await legacyIdentity(
+              packetDir(join(cycle.outputDir, configuration.root), scenario),
+              configuration.legacyInputs?.get(scenario),
+              cycleSubject,
+              scenario,
+            )),
+        );
     const failures: Failure[] = [];
     let warnings: Warning[] | null = null;
     const outputOf = (configuration: ConfigurationRecord) =>
@@ -724,11 +932,62 @@ export async function run(
         comparisonIncomplete = true;
     }
 
-    const incomplete =
+    let incomplete =
       engineErrors.length !== 0 ||
       comparisonIncomplete ||
       classification.Status === "incomplete" ||
       failures.length !== 0;
+    // Everything the cycle retains is final here. The record must stay the last
+    // write, because any later file would fail its inventory.
+    const evidenceIncomplete = incomplete;
+    const lanesOf = (scenario: string, configuration: ConfigurationRecord) =>
+      cycle.providers.map((p): TerminalLaneRequest => ({
+        scenario,
+        configuration: configuration.name,
+        lane: p.name,
+        grader: p.graderProvider ?? p.name,
+        directory: rootPath(configuration, scenario),
+      }));
+    try {
+      await writeTerminal(cycle.outputDir, {
+        kind: "cycle",
+        attempt: `cycle-${randomUUID()}`,
+        lanes: units.flatMap((unit) =>
+          lanesOf(unit.scenario, unit.configuration),
+        ),
+        metadata: async (evidence) =>
+          terminalMetadata(
+            cycle,
+            published,
+            configurations,
+            identities,
+            chunkSize,
+            engine,
+            evidence,
+            await providerVersions(
+              cycle,
+              evidence.cliVersions,
+              deps.providerVersion,
+              signal,
+            ),
+          ),
+        // The loader can report passing lanes for a cycle that was cut short,
+        // so the abort and the unit count decide before its classification.
+        outcome: () =>
+          signal.aborted || completedUnits < units.length
+            ? "interrupted"
+            : evidenceIncomplete
+              ? "incomplete"
+              : "complete",
+        now: deps.now,
+        publication: deps.terminalPublication,
+      });
+    } catch (cause) {
+      const error = wrap(`publish ${TerminalFile}`, cause);
+      outcome.err ??= error;
+      diagnose([error]);
+      incomplete = true;
+    }
     outcome.classification = classification;
     outcome.failures = failures;
     outcome.record = published;
