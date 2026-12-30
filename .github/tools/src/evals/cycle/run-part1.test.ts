@@ -13,6 +13,7 @@ import { cycleDependencies } from "../cli/cycle-run.ts";
 import { readEveryPage } from "../cli/verbs/testing/cycle.ts";
 import { installShims } from "../compare/shims/install.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import { digest } from "../evidence/validate.ts";
 import {
   artifactPrompt,
   buildConfiguration,
@@ -38,6 +39,7 @@ import {
   Status,
   type Config,
   type Dependencies,
+  type LaneRequest,
 } from "./config.ts";
 import { run } from "./run.ts";
 import {
@@ -490,6 +492,100 @@ test("completion counts retained cards, not whether they can be compared", async
     assert.equal(judged.classification.Status, "incomplete", name);
     assert.equal(judged.status, Status.Incomplete, name);
   }
+});
+
+/** Writes one lane's delivery beside its card and, on request, its grade. */
+function deliver(request: LaneRequest, lane: string, graded: boolean) {
+  const ids = { run: `run-${lane}`, attempt: `attempt-${lane}`, lane };
+  const stem = `${lane}.${ids.attempt}`;
+  const delivery = JSON.stringify({
+    ...ids,
+    scenario: request.scenario,
+    configuration: request.configuration,
+    kind: "subject",
+    turns: [],
+  });
+  write(request.resultsDir, `${stem}.delivery.json`, delivery);
+  if (!graded) return;
+  const card = readFileSync(
+    path.join(request.resultsDir, `${lane}.scorecard.json`),
+  );
+  write(
+    request.resultsDir,
+    `${stem}.delivery-grade.json`,
+    JSON.stringify({
+      ...ids,
+      deliveryDigest: digest(Buffer.from(delivery)),
+      scorecardDigest: digest(card),
+    }),
+  );
+}
+
+test("negative: a delivered card without its own grade is never complete", async () => {
+  const cells = <T>(cell: T) =>
+    Object.fromEntries(defaultScenarios.map((scenario) => [scenario, cell]));
+  const versioned = cells({ deliveryVersion: 1 });
+  const none = { Lanes: [], Cards: {}, ExcludedCards: {} };
+  for (const { name, lanes, leaf } of [
+    {
+      // Two lanes share each directory, so one's grade must not count for both.
+      name: "two lanes",
+      lanes: ["claude", "codex"],
+      leaf: { ...none, Cards: { claude: versioned, codex: versioned } },
+    },
+    {
+      name: "a card that awaits review",
+      lanes: ["claude"],
+      leaf: {
+        ...none,
+        ExcludedCards: { claude: cells({ Card: { deliveryVersion: 1 } }) },
+      },
+    },
+    {
+      name: "an assessed card without a delivery version",
+      lanes: ["claude"],
+      leaf: {
+        ...none,
+        Cards: { claude: cells({}) },
+        Validity: { claude: cells({ assertions: [], feedback: [] }) },
+      },
+    },
+  ])
+    // Without an ungraded lane the same evidence is complete.
+    for (const ungraded of ["", ...lanes]) {
+      const cycle = config(checkout(), {
+        providers: lanes.map((lane) => ({ name: lane, model })),
+      });
+      await run(
+        live(),
+        cycle,
+        standIn(
+          recorder({
+            // Runs after the cards are written.
+            attempts: (request) =>
+              lanes.map((lane) => {
+                deliver(request, lane, lane !== ungraded);
+                return { provider: lane, kind: "", err: null, warnings: null };
+              }),
+          }),
+          {
+            aggregateLoader: async () => ({
+              leaf: structuredClone(
+                leaf,
+              ) as unknown as AggregateLeafResult["leaf"],
+              errors: [],
+              error: null,
+            }),
+          },
+        ),
+        noEnv,
+      );
+      assert.equal(
+        (await terminalAt(cycle)).outcome,
+        ungraded === "" ? "complete" : "incomplete",
+        `${name}: ungraded ${ungraded || "none"}`,
+      );
+    }
 });
 
 test("negative: a failed terminal write leaves no record and is not complete", async () => {

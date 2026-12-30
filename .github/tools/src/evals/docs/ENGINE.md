@@ -1305,9 +1305,11 @@ The record's `outcome` and the cycle's own status answer different questions:
   can be unfit for comparison. A confirmed invalid assertion, a delivery or fixture evidence gap, a card that awaits
   review and cards that cannot be scored together do not change it.
 - The cycle's status, its `comparison` result and its exit code also need evidence that can be scored and, for a paired
-  cycle, compared. A finished cycle with one of those defects therefore records `complete` and still exits as
-  incomplete. A cycle whose record is not `complete` never reports a complete status, even when the abort arrived while
-  the record was being written.
+  cycle, compared. A finished paired cycle with one of those defects on either side therefore records `complete` and
+  still exits as incomplete. An unpaired cycle has no comparison, so a confirmed invalid assertion alone does not change
+  its status, unless it leaves a scenario with no assertion to score. `evals stamp` still refuses to stamp it as
+  passing. The other defects make an unpaired cycle exit as incomplete too. A cycle whose record is not `complete` never
+  reports a complete status, even when the abort arrived while the record was being written.
 
 A finished cycle with unfit evidence is still the newest result, so do not fall back to an older passing one. The record
 holds:

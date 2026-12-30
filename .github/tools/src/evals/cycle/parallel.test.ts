@@ -19,6 +19,7 @@ import { retainedRunReader } from "../cli/retained-reader.ts";
 import { fakeIo } from "../cli/testing/fake-io.ts";
 import { runCycleVerb } from "../cli/verbs/cycle.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import { digest } from "../evidence/validate.ts";
 import { message } from "../platform/error-message.ts";
 import { parseFile } from "../queue/file.ts";
 import { laneEnd, laneStart } from "../progress/events.ts";
@@ -750,6 +751,25 @@ const defects: Record<
     apply: (attempts, directory) => {
       removeEvidence(directory, ".delivery-grade.json");
       writeFileSync(path.join(directory, "claude.scorecard.json"), "{}\n");
+      return attempts;
+    },
+    outcome: "incomplete",
+  },
+  // The grade still binds to the damaged bytes, so only the card shows the loss.
+  "an unreadable card with a bound grade": {
+    apply: (attempts, directory) => {
+      const card = Buffer.from("{}\n");
+      writeFileSync(path.join(directory, "claude.scorecard.json"), card);
+      const [grade, ...rest] = readdirSync(directory).filter((name) =>
+        name.endsWith(".delivery-grade.json"),
+      );
+      assert.ok(grade && rest.length === 0);
+      const file = path.join(directory, grade);
+      const binding = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(
+        file,
+        JSON.stringify({ ...binding, scorecardDigest: digest(card) }),
+      );
       return attempts;
     },
     outcome: "incomplete",
