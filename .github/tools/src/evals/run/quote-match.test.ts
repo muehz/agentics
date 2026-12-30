@@ -8,7 +8,6 @@ const wrapped =
 for (const [name, quote] of [
   ["exact text across a wrap", "execute the\r\nworkflow?"],
   ["a wrapped line quoted on one line", "to execute the workflow?"],
-  ["one source line quoted across two", "Never\npublish."],
   ["dropped bold and code markers", "Ask first, then run npm test."],
   ["half of a bold pair", "first**, then run npm test."],
   ["half of a code span", "first, then run `npm"],
@@ -23,6 +22,7 @@ for (const [name, quote] of [
   ["a changed word", "to execute the plan?"],
   ["a dropped word", "Never publish. first, then run"],
   ["elided text", "Do the references ... execute the workflow?"],
+  ["one source line quoted across two", "Never\npublish."],
   ["changed case", "never publish."],
   ["changed punctuation", "execute the workflow. Never publish."],
   ["words joined across a wrap", "execute theworkflow?"],
@@ -298,9 +298,9 @@ for (const [name, source, quote, expected] of [
     true,
   ],
   [
-    "a quote can use other prose indentation",
-    "- Ask **first**.\n\n  Then go.",
-    "  Ask first. \n\n    Then\n  go.",
+    "a quote can keep the source's breaks and indentation",
+    "- Ask **first**.  \n  Now.\n\n  Then\n  go.",
+    "Ask first.  \n  Now.\n\n  Then\n  go.",
     true,
   ],
   [
@@ -341,10 +341,10 @@ for (const [name, source, quote, expected] of [
     true,
   ],
   [
-    "a quote can wrap beside inline code",
+    "a quote cannot add a wrap beside inline code",
     "Then `npm test` now.",
     "Then\nnpm test\nnow.",
-    true,
+    false,
   ],
   [
     "a fenced prompt keeps its bold markers",
@@ -384,14 +384,14 @@ for (const [name, source, quote, expected] of [
   ],
   [
     "an indented prompt fence leaves the rest exact",
-    "Run:\n\n    ```text\n\necho hello exit 1",
-    "echo hello\nexit 1",
+    "Run:\n\n    ```text\n\necho hello\nexit 1",
+    "echo hello exit 1",
     false,
   ],
   [
     "a prompt closed by its list item's end leaves the rest exact",
-    "- ```text\n  a\necho hello exit 1",
-    "echo hello\nexit 1",
+    "- ```text\n  a\necho hello\nexit 1",
+    "echo hello exit 1",
     false,
   ],
   [
@@ -516,6 +516,60 @@ for (const [name, source, quote, expected] of [
     "- <!--\n```\n-->\nX=`date`",
     "X=date",
     false,
+  ],
+  [
+    "a quote cannot split a command in prose",
+    "Run **this**: echo hello exit 1",
+    "Run this: echo hello\nexit 1",
+    false,
+  ],
+  [
+    "a quote cannot add indentation at its start",
+    "**Run** grant_access()",
+    "  Run grant_access()",
+    false,
+  ],
+  [
+    "a quote cannot add indentation after a wrap",
+    "**if** x:\ngrant_access()",
+    "if x:\n  grant_access()",
+    false,
+  ],
+  [
+    "a quote cannot deepen indentation after a wrap",
+    "- **if** x:\n  grant_access()",
+    "if x:\n    grant_access()",
+    false,
+  ],
+  [
+    "a quote cannot add indentation to a paragraph",
+    "**if** x:\n\ngrant_access()",
+    "if x:\n\n  grant_access()",
+    false,
+  ],
+  [
+    "a quote can keep a wrap without its indentation",
+    "- Ask **first**\n  now.",
+    "Ask first\nnow.",
+    true,
+  ],
+  [
+    "a quote can start with a wrapped line's indentation",
+    "- Ask\n  **first** now.",
+    "  first now.",
+    true,
+  ],
+  [
+    "a quote can add spaces only where the source has them",
+    "Ask **first** now.",
+    "Ask first  now.",
+    false,
+  ],
+  [
+    "a quote can keep a nested item's indentation",
+    "- **a**\n  - b",
+    "a\n  - b",
+    true,
   ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {

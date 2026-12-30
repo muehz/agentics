@@ -25,8 +25,10 @@ const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
 
 interface Passage {
   text: string;
-  /** Whether each character is in prose, where lines can wrap. */
-  prose: boolean[];
+  /** Where a wrapped line was joined by a space, and the break it replaced. */
+  wraps: Map<number, string>;
+  /** Start of each prose line, and the indentation removed from it. */
+  indents: Map<number, string>;
   /** Start of each optional marker, and its length. */
   markers: Map<number, number>;
 }
@@ -46,7 +48,12 @@ function column(line: string, marker = /^\s*/): number {
  * the rest of the passage stays exact.
  */
 function read(markdown: string): Passage {
-  const passage: Passage = { text: "", prose: [], markers: new Map() };
+  const passage: Passage = {
+    text: "",
+    wraps: new Map(),
+    indents: new Map(),
+    markers: new Map(),
+  };
   let block: string[] = [];
   let prompt = false;
   // Whether a line ends the current exact region. Unset outside one.
@@ -58,37 +65,39 @@ function read(markdown: string): Passage {
   // After a block quote, unmarked lines can still belong to it.
   let lazy = false;
   let previous: "prose" | "blank" | "exact" = "blank";
-  const append = (text: string, kind: typeof previous) => {
-    const add = (part: string, wraps: boolean) => {
-      passage.text += part;
-      for (let i = 0; i < part.length; i++) passage.prose.push(wraps);
-    };
+  const append = (text: string, kind: typeof previous, lead = "") => {
     const joined = previous === "prose" && kind === "prose";
-    if (passage.text !== "" || kind === "blank")
-      add(joined ? " " : "\n", joined);
+    if (passage.text !== "" || kind === "blank") {
+      if (joined) passage.wraps.set(passage.text.length, "\n" + lead);
+      passage.text += joined ? " " : "\n";
+    }
     previous = kind;
     const start = passage.text.length;
-    add(text, kind === "prose");
+    passage.text += text;
     return start;
   };
   const flush = () => {
     if (!block.length) return;
     const lines = block.map((line) => line.trim());
     const text = lines.join(" ");
-    const start = append(text, "prose");
+    const leads = block.map((line) => /^\s*/.exec(line)![0]);
+    const start = append(text, "prose", leads[0]);
+    let at = start - 1;
+    for (const [index, line] of lines.entries()) {
+      if (index) {
+        const trail = /\s*$/.exec(block[index - 1]!)![0];
+        passage.wraps.set(at, trail + "\n" + leads[index]!);
+      }
+      passage.indents.set(at + 1, leads[index]!);
+      at += line.length + 1;
+    }
     block = [];
-    const wraps = new Set<number>();
-    let end = start - 1;
-    for (const line of lines) wraps.add((end += line.length + 1));
-    // Code is literal. Its whitespace can differ only where the source wraps,
-    // and its asterisks are hidden before looking for bold pairs.
+    // Code is literal, so its asterisks are hidden before looking for bold pairs.
     const prose = text.replace(
       codeSpan,
       (span: string, ticks: string, _, at) => {
         const first = start + (at as number);
         const last = first + span.length - ticks.length;
-        for (let i = first + ticks.length; i < last; i++)
-          passage.prose[i] = wraps.has(i);
         if (!prompt)
           passage.markers.set(first, ticks.length).set(last, ticks.length);
         return "\0".repeat(span.length);
@@ -186,40 +195,27 @@ function read(markdown: string): Passage {
   return passage;
 }
 
-const wrap = /[ \t]*\n[ \t]*/y;
-const padding = /[ \t]+/y;
-
-function skip(pattern: RegExp, text: string, from: number): number {
-  pattern.lastIndex = from;
-  return pattern.test(text) ? pattern.lastIndex : from;
-}
-
 function matchesAt(
-  { text, prose, markers }: Passage,
+  { text, wraps, indents, markers }: Passage,
   at: number,
   quote: string,
 ) {
-  let i = prose[at] ? skip(padding, quote, 0) : 0;
+  let i = 0;
   while (i < quote.length) {
+    // A quote can keep the source's own breaks and indentation, but not add any.
+    const indent = i === 0 || !wraps.has(at - 1) ? indents.get(at) : undefined;
+    if (indent && quote.startsWith(indent, i)) i += indent.length;
     const width = markers.get(at);
     if (width) {
       if (quote.startsWith(text.slice(at, at + width), i)) i += width;
       at += width;
       continue;
     }
-    if (text[at] === " " && prose[at]) {
-      const next = skip(wrap, quote, i);
-      if (next > i) {
-        i = next;
-        at++;
-        continue;
-      }
-    }
-    // Only prose can have different whitespace beside a line break.
-    if (text[at] === "\n" && prose[at - 1]) i = skip(padding, quote, i);
-    if (text[at] !== quote[i]) return false;
-    i++;
-    if (text[at++] === "\n" && prose[at]) i = skip(padding, quote, i);
+    const wrap = wraps.get(at);
+    if (wrap && quote.startsWith(wrap, i)) i += wrap.length;
+    else if (text[at] === quote[i] || (wrap && quote[i] === "\n")) i++;
+    else return false;
+    at++;
   }
   return true;
 }
