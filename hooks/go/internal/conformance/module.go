@@ -331,24 +331,10 @@ func checkHostTests(hooksDir, goBin, goos string) ([]Failure, error) {
 	if testErr != nil {
 		return []Failure{{
 			Rule: "module-test", Path: "hooks",
-			Message: fmt.Sprintf("native Windows hook package tests failed:\n%s", windowsTestSummary(out)),
+			Message: fmt.Sprintf("native Windows hook package tests failed:\n%s", tail(out, 40)),
 		}}, nil
 	}
 	return nil, nil
-}
-
-// Later packages can push the first test failure out of the tail. Keep its
-// diagnostics alongside the final package status within the same line budget.
-func windowsTestSummary(out string) string {
-	const limit, footer = 40, 9
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	start := max(0, len(lines)-limit)
-	for i, line := range lines[:start] {
-		if strings.HasPrefix(strings.TrimSpace(line), "--- FAIL: ") {
-			return strings.Join(lines[i:i+limit-footer-1], "\n") + "\n...\n" + strings.Join(lines[len(lines)-footer:], "\n")
-		}
-	}
-	return strings.Join(lines[start:], "\n")
 }
 
 // moduleTestArgs is the go test command line for the module gate. An audit

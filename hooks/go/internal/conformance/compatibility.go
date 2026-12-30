@@ -268,6 +268,7 @@ func (run compatibilityRun) invoke(field CompatibilityInvocation, probe compatib
 	ctx, cancel := context.WithTimeout(context.Background(), field.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, field.Program, field.Args...)
+	configureCompatibilityProcess(cmd)
 	cmd.WaitDelay = time.Second
 	cmd.Dir = run.work
 	cmd.Env = compatibilityEnv(run.phase)
@@ -285,7 +286,7 @@ func (run compatibilityRun) invoke(field CompatibilityInvocation, probe compatib
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &stdout, &stderr
-	err := runCompatibilityProcess(ctx, cmd)
+	err := cmd.Run()
 	if ctx.Err() != nil {
 		return fmt.Errorf("timed out after %s", field.Timeout)
 	}
