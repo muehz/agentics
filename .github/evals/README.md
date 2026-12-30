@@ -232,7 +232,7 @@ reading its grades.
   cards have. Choose a target revision whose engine checks the evidence.
 - An unfinished or partial attempt, or one that provably followed another protocol, is listed and skipped. If the
   difference cannot be proven, the attempt keeps its place and leaves a gap. An unnamed model and a session that was
-  never recorded prove nothing.
+  never recorded prove nothing. The same holds for an expired run, where the kept record pinned for its unit is enough.
 - Two attempts that finished at the same time, or one attempt ID with two records, conflict.
 - A record that fails verification blocks its unit, and a rerun alone does not clear it. Leave the record in place, add
   a `setAside` entry that names the rerun, and pin the rerun. Nothing that finished before the rerun can be selected.

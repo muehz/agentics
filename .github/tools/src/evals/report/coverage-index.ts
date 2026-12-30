@@ -2427,7 +2427,10 @@ function classify(
   const lanes = creditedLanes(terminal.record);
   if (!lanes.length) return attempt("ignored", []);
   const skipped = skipReasons(terminal.record, differences);
-  if (skipped.length && !expired) return attempt("skipped", skipped);
+  // A proof pinned for another unit is a mistake to correct, not a reason that
+  // this unit may pass the attempt over.
+  if (skipped.length && (!expired || expired.owner === unit.key))
+    return attempt("skipped", skipped);
   return {
     ...attempt("not-selected", [
       ...skipped,

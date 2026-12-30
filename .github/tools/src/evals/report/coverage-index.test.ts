@@ -7655,28 +7655,154 @@ describe(
     );
 
     check(
-      "negative: an expired run of another protocol names the fields that differ",
+      "an expired attempt that did not finish or followed another protocol is skipped like a live one",
       async (f) => {
-        const old = f.place("old", made.git, 1, {
+        const early = f.place("early", earlier.git, 1);
+        const cases: [string, Change["record"]][] = [
+          ["interrupted", (record) => (record.outcome = "interrupted")],
+          ["incomplete", (record) => (record.outcome = "incomplete")],
+          ["no controls", ({ metadata }) => (metadata.controlsSkipped = true)],
+          ["a subset", ({ metadata }) => (metadata.scenarioSubset = true)],
+          [
+            "another chunk size",
+            ({ metadata }) => (metadata.subScenarioChunkSize = 7),
+          ],
+        ];
+        for (const [name, record] of cases) {
+          const late = f.place("late", failedCycle, 2, { record });
+          const { live, archived } = await eitherWay(f, late, [early]);
+          assert.deepEqual(
+            live,
+            { codes: [], selected: ["early"], count: 1 },
+            name,
+          );
+          assert.deepEqual(archived, live, name);
+        }
+        // Each side of a companion is judged by itself.
+        const cycle = f.copy("git", made.git);
+        const late = f.place("late", made.control, 50, {
+          record: ({ metadata }) => (metadata.imageDigest = "0".repeat(64)),
+        });
+        const sides = await eitherWay(f, late, [cycle, ...f.pair()], "draft");
+        assert.deepEqual(sides.live, {
+          codes: [],
+          selected: ["draft/control", "draft/current"],
+          count: 1,
+        });
+        assert.deepEqual(sides.archived, sides.live);
+      },
+    );
+
+    check(
+      "a skipped expired attempt keeps its record, its reasons and its identity",
+      async (f) => {
+        const early = f.place("early", made.git, 1);
+        const old = f.place("old", failedCycle, 2, {
           record: ({ metadata }) => {
             metadata.platform = "plan9";
             metadata.subScenarioChunkSize = 7;
           },
         });
-        const { proof, rows, links } = archive(f, old);
-        const [cycle] = f.entries([]) as [Json];
-        const { count, lines } = await f.audit(
+        const { proof, rows, links, store } = archive(f, old);
+        const [cycle] = f.entries([early]) as [Json];
+        const entry = { ...cycle, expired: [proof] };
+        const beside = await f.audit([early], [entry, ...rows], links);
+        assert.deepEqual(
+          [beside.codes(), beside.count, beside.states()],
+          [[], 1, { early: "selected", [store]: "skipped" }],
+        );
+        assert.ok(
+          beside.lines.some((line) =>
+            line.includes(
+              "protocol-different (platform, subScenarioChunkSize)",
+            ),
+          ),
+        );
+        // Without another attempt nothing is left to select.
+        // The pinned record alone shows the difference.
+        const bare = await f.audit(
+          [early],
+          [{ ...cycle, expired: [{ ...proof, files: [] }] }],
+        );
+        assert.deepEqual([bare.states(), bare.count], [beside.states(), 1]);
+        rmSync(join(f.root, "early"), { recursive: true });
+        const none = await f.audit(
           [],
+          [{ ...entry, terminals: [] }, ...rows],
+          links,
+        );
+        assert.deepEqual([none.codes(), none.count], [["terminal-missing"], 0]);
+        // The same attempt cannot also have finished another way.
+        const again = f.place("again", made.git, 3, {
+          record: (record) => (record.attempt = old.record.attempt),
+        });
+        const conflicting = await f.audit(
+          [again],
+          [{ ...entry, terminals: [again.digest] }, ...rows],
+          links,
+        );
+        assert.deepEqual(
+          [conflicting.codes(), conflicting.count],
+          [["attempt-conflict"], 0],
+        );
+      },
+    );
+
+    check(
+      "negative: an expired attempt whose difference is not proven leaves a gap",
+      async (f) => {
+        const early = f.place("early", earlier.git, 1);
+        const cases: [string, string, Change["record"]][] = [
+          [
+            "unknown",
+            "an unknown value",
+            ({ metadata }) => (metadata.engine.contentDigest = "unknown"),
+          ],
+          [
+            "conflict",
+            "an unreported model",
+            ({ metadata }) =>
+              (metadata.providers[0]!.subject.unreportedResults = 1),
+          ],
+        ];
+        for (const [code, name, record] of cases) {
+          const late = f.place("late", failedCycle, 2, { record });
+          const { live, archived } = await eitherWay(f, late, [early]);
+          assert.deepEqual(
+            live,
+            { codes: [code], selected: ["late"], count: 0 },
+            name,
+          );
+          assert.deepEqual(archived, live, name);
+        }
+        // Withheld evidence proves no difference and hides no later failure.
+        const late = f.place("late", failedCycle, 2);
+        const { proof, rows, links, store } = archive(f, late);
+        const [cycle] = f.entries([early]) as [Json];
+        const bare = await f.audit(
+          [early],
+          [{ ...cycle, expired: [{ ...proof, files: [] }] }, ...rows],
+          links,
+        );
+        assert.deepEqual([bare.selected(), bare.count], [[store], 0]);
+        assert.ok(bare.codes().includes("evidence-missing"));
+        // Neither does a record that differs from its pin.
+        writeFileSync(join(f.root, proof.terminal.path), "{}");
+        const lost = await f.audit(
+          [early],
           [{ ...cycle, expired: [proof] }, ...rows],
           links,
         );
-        assert.equal(count, 0);
         assert.deepEqual(
-          lines.filter((line) => line.includes("whole cycle for git:")),
-          [
-            "rerun whole cycle for git: conflict, protocol-different (platform, subScenarioChunkSize)",
-          ],
+          [lost.codes(), lost.selected(), lost.count],
+          [["expired-unproven"], [], 0],
         );
+      },
+    );
+
+    check(
+      "negative: an expired proof pinned for another unit skips nothing and names every differing field",
+      async (f) => {
         // Two sides of a companion can differ in other fields.
         const sides = [
           f.place("current", made.current, 1, {
@@ -7691,15 +7817,18 @@ describe(
         const paired = await f.audit(
           [],
           [
-            own,
-            { ...draft, expired: proofs.map((side) => side.proof) },
+            { ...own, expired: proofs.map((side) => side.proof) },
+            { ...draft, terminals: [] },
             ...proofs.flatMap((side) => side.rows),
           ],
           proofs.flatMap((side) => side.links),
         );
+        assert.equal(paired.count, 0);
+        assert.ok(paired.codes().includes("expired-mismatch"));
         assert.deepEqual(
           paired.lines.filter((line) => line.includes("workspace heading")),
           [
+            "unresolved workspace heading withheld with its control for git: expired-unproven, terminal-unpinned",
             "rerun workspace heading withheld with its control for git: conflict, protocol-different (imageDigest, scenarios)",
           ],
         );
