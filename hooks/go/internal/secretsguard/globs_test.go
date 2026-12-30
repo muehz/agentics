@@ -644,3 +644,82 @@ func TestGuardGlobToolOptions(t *testing.T) {
 		t.Fatalf("tool cleared host uncertainty: kind=%s message=%s", kind, message)
 	}
 }
+
+func TestGlobContextAndBudgetBoundaries(t *testing.T) {
+	root := globFixture(t, "sub/safe.txt", "sub/other.txt", "regular.txt")
+	sub := filepath.Join(root, "sub")
+
+	// POSIX builtins readonly, declare, typeset setting GLOBIGNORE must withhold glob proof.
+	for _, builtin := range []string{"readonly", "declare", "typeset"} {
+		cmd := builtin + ` GLOBIGNORE='*' && cat *.txt`
+		kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": cmd}, sub), map[string]string{"BASHOPTS": "", "GLOBIGNORE": ""})
+		if kind != "deny" || !strings.Contains(message, "explicit glob option changes are unsupported") {
+			t.Fatalf("%s: kind=%s message=%s, want deny", cmd, kind, message)
+		}
+	}
+
+	// chdir and `cd -- <dir>` prove working directory for AND successors; `cd -- -- <dir>` does not.
+	for _, cmd := range []string{
+		`chdir sub && cat *.txt`,
+		`cd -- sub && cat *.txt`,
+	} {
+		kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": cmd}, root), map[string]string{"CDPATH": "", "BASHOPTS": "", "GLOBIGNORE": ""})
+		if kind != "pass" {
+			t.Fatalf("%s: kind=%s message=%s, want pass", cmd, kind, message)
+		}
+	}
+	kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": `cd -- -- sub && cat *.txt`}, root), map[string]string{"CDPATH": "", "BASHOPTS": "", "GLOBIGNORE": ""})
+	if kind != "deny" || !strings.Contains(message, "no known absolute working directory") {
+		t.Fatalf("cd -- -- sub: kind=%s message=%s, want deny", kind, message)
+	}
+
+	// Nested invocation with Parent == 0 must invalidate cwd so relative globs cannot rely on an outer cwd.
+	kind, message = run(t, buildEventAt(t, "Bash", map[string]any{"command": `sh -c 'cd sub && cat *.txt'`}, root), map[string]string{"CDPATH": "", "BASHOPTS": "", "GLOBIGNORE": ""})
+	if kind != "deny" || !strings.Contains(message, "could not inspect glob") {
+		t.Fatalf("sh -c relative glob: kind=%s message=%s, want deny", kind, message)
+	}
+
+	// candidateContext wrapper dialect override for zsh and dash inside a PowerShell host.
+	ctx := &shellGlobContext{cwd: root}
+	for _, sh := range []string{"zsh", "dash"} {
+		inv := shellwords.Invocation{
+			Parent:   -1,
+			Wrappers: []shellwords.Word{{Text: sh, Literal: true}},
+		}
+		_, gotDialect := ctx.candidateContext(inv, shellwords.PowerShell)
+		if gotDialect != shellwords.POSIX {
+			t.Errorf("candidateContext(wrapper=%s) dialect = %v, want POSIX", sh, gotDialect)
+		}
+	}
+
+	// shellGlobPattern POSIX backslash escape before [! and trailing backslash.
+	if got, err := shellGlobPattern(`foo\[!a]`, shellwords.POSIX); err != nil || got != `foo\[!a]` {
+		t.Errorf("shellGlobPattern(escaped [!) = (%q, %v), want (%q, nil)", got, err, `foo\[!a]`)
+	}
+	if got, err := shellGlobPattern(`foo\`, shellwords.POSIX); err != nil || got != `foo\` {
+		t.Errorf("shellGlobPattern(trailing backslash) = (%q, %v), want (%q, nil)", got, err, `foo\`)
+	}
+
+	// Component limit exact boundary: globComponentLimit passes, +1 fails.
+	exactParts := strings.Repeat("./", globComponentLimit-1) + "*.txt"
+	budget := globBudget{}
+	if _, err := budget.resolveShellGlob(shellPath{Text: exactParts, Cwd: sub, Dialect: shellwords.POSIX}); err != nil {
+		t.Errorf("resolveShellGlob(exact %d components) failed: %v", globComponentLimit, err)
+	}
+	overParts := strings.Repeat("./", globComponentLimit) + "*.txt"
+	if _, err := (&globBudget{}).resolveShellGlob(shellPath{Text: overParts, Cwd: sub, Dialect: shellwords.POSIX}); err == nil || !strings.Contains(err.Error(), "component limit") {
+		t.Errorf("resolveShellGlob(%d components) = %v, want component limit error", globComponentLimit+1, err)
+	}
+
+	// Match limit increments b.matches per match.
+	nearLimit := globBudget{matches: globMatchLimit - 1}
+	if _, err := nearLimit.resolveShellGlob(shellPath{Text: "*.txt", Cwd: sub, Dialect: shellwords.POSIX}); err == nil || !strings.Contains(err.Error(), "match limit") {
+		t.Errorf("resolveShellGlob(near match limit) = %v, want match limit error", err)
+	}
+
+	// Non-directory literal path component before a trailing wildcard returns no matches cleanly instead of ENOTDIR.
+	matches, err := (&globBudget{}).resolveShellGlob(shellPath{Text: "regular.txt/*.env", Cwd: root, Dialect: shellwords.POSIX})
+	if err != nil || len(matches) != 0 {
+		t.Errorf("resolveShellGlob(regular.txt/*.env) = (%v, %v), want (nil, nil)", matches, err)
+	}
+}

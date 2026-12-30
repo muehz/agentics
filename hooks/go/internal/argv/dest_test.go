@@ -1108,3 +1108,97 @@ func TestReadUnzipDest(t *testing.T) {
 		})
 	}
 }
+
+func TestDestAndCurlBoundaryEdges(t *testing.T) {
+	t.Run("curl leading --, unknown cluster letters, basename, absolute paths, and unique dirs", func(t *testing.T) {
+		got := ReadCurlWrites(words("--", "-o", "out.txt", "https://example.com/a"))
+		if len(got.Files) != 0 || got.Unknown {
+			t.Fatalf("curl leading -- unexpectedly parsed -o: %+v", got)
+		}
+		got = ReadCurlWrites(words("-O?", "https://example.com/a.sh"))
+		if !got.Unknown || len(got.Files) != 1 || got.Files[0].Text != "a.sh" {
+			t.Fatalf("curl unknown cluster -O? lost O output: %+v", got)
+		}
+		got = ReadCurlWrites(words("-K", "a.cfg", "-K", "b.cfg"))
+		if len(got.Dirs) != 1 || got.Dirs[0].Text != "." {
+			t.Fatalf("curl repeated -K did not deduplicate Dirs: %+v", got.Dirs)
+		}
+		if _, ok := curlURLBasename(lit("?q=1")); ok {
+			t.Fatal("curlURLBasename(?q=1) should return false")
+		}
+		for _, abs := range []string{"A:/x", "Z:/x", "a:/x", "z:/x", `C:\x`, "C:/"} {
+			if !isCurlAbsolutePath(abs) {
+				t.Fatalf("isCurlAbsolutePath(%q) = false, want true", abs)
+			}
+		}
+		for _, rel := range []string{"C:", "@:/x", "[:/x", "`:/x", "{:/x", "C;/x", "C:x", "out.txt"} {
+			if isCurlAbsolutePath(rel) {
+				t.Fatalf("isCurlAbsolutePath(%q) = true, want false", rel)
+			}
+		}
+		got = ReadCurlWrites(words("--output-dir", "/ws", "-o", "A:/out.txt", "https://example.com/a"))
+		if len(got.Files) != 1 || got.Files[0].Text != "A:/out.txt" {
+			t.Fatalf("curl Windows absolute path joined with --output-dir: %+v", got.Files)
+		}
+	})
+
+	t.Run("sed long and short script options and EOF bounds", func(t *testing.T) {
+		if got := ReadSedDest(words("--expression", "s/a/b/", "file.txt")); !got.HasScriptOpt || got.Unknown || !reflect.DeepEqual(got.Files, words("file.txt")) {
+			t.Fatalf("sed --expression = %+v", got)
+		}
+		if got := ReadSedDest(words("--expression")); !got.Unknown {
+			t.Fatalf("sed dangling --expression = %+v, want Unknown", got)
+		}
+		if got := ReadSedDest(words("--file", "s.sed", "file.txt")); !got.HasScriptOpt || got.Unknown || !reflect.DeepEqual(got.Files, words("file.txt")) {
+			t.Fatalf("sed --file = %+v", got)
+		}
+		if got := ReadSedDest(words("--line-length", "80", "s/a/b/", "file.txt")); got.HasScriptOpt || got.Unknown || !reflect.DeepEqual(got.Files, words("file.txt")) {
+			t.Fatalf("sed --line-length = %+v", got)
+		}
+		if got := ReadSedDest(words("--line-length")); !got.Unknown {
+			t.Fatalf("sed dangling --line-length = %+v, want Unknown", got)
+		}
+		if got := ReadSedDest(words("-l", "80", "s/a/b/", "file.txt")); got.HasScriptOpt || got.Unknown || !reflect.DeepEqual(got.Files, words("file.txt")) {
+			t.Fatalf("sed -l = %+v", got)
+		}
+		if got := ReadSedDest(words("-f", "s.sed", "file.txt")); !got.HasScriptOpt || got.Unknown || !reflect.DeepEqual(got.Files, words("file.txt")) {
+			t.Fatalf("sed -f = %+v", got)
+		}
+		if got := ReadSedDest(words("-e")); !got.Unknown {
+			t.Fatalf("sed dangling -e = %+v, want Unknown", got)
+		}
+	})
+
+	t.Run("tee, rm, shred, tar, and unzip boundary flags", func(t *testing.T) {
+		if got := ReadTeeDest(words("--append", "out.txt")); !got.Append || got.Unknown {
+			t.Fatalf("tee --append = %+v", got)
+		}
+		if got := ReadTeeDest(words("-ia", "out.txt")); !got.Append || got.Unknown {
+			t.Fatalf("tee -ia = %+v", got)
+		}
+		if got := ReadRMDest("rm", words("--recursive", "--force", "dir")); !got.Recursive || !got.Force || got.Unknown {
+			t.Fatalf("rm --recursive --force = %+v", got)
+		}
+		if got := ReadRMDest("rm", words("-Rf", "dir")); !got.Recursive || !got.Force || got.Unknown {
+			t.Fatalf("rm -Rf = %+v", got)
+		}
+		if got := ReadRMDest("shred", words("--force", "a")); !got.Force || got.Unknown {
+			t.Fatalf("shred --force = %+v", got)
+		}
+		if got := ReadRMDest("shred", words("-vf", "a")); !got.Force || got.Unknown {
+			t.Fatalf("shred -vf = %+v", got)
+		}
+		if got := ReadTarDest(words("", "-xf", "a.tar")); !got.Extracts {
+			t.Fatalf("tar empty first arg = %+v, want Extracts=true", got)
+		}
+		if got := ReadTarDest(words("cf", "a.tar", "-Hposix")); got.Extracts {
+			t.Fatalf("tar cf -Hposix = %+v, want Extracts=false", got)
+		}
+		if got := ReadTarDest(words("--", "-xf", "a.tar")); got.Extracts {
+			t.Fatalf("tar leading -- = %+v, want Extracts=false", got)
+		}
+		if got := ReadUnzipDest(words("--", "-d", "out", "a.zip")); len(got.Dirs) != 0 || got.Archive.Text != "-d" {
+			t.Fatalf("unzip leading -- = %+v", got)
+		}
+	})
+}

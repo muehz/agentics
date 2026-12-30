@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Runs gremlins mutation testing on the hooks/go packages the mutation workflow's gremlins legs name.
-//   TARGET=<package|flow-<n>|rest> node .github/tools/src/scripts/ci-mutation-hooks.ts
-// `flow-<n>` mutates the nth file shard of ./internal/flow, which is too large for one leg to finish in time. `rest`
-// mutates every package of the module that has Go files, except the packages other legs cover and the test helpers in
-// ./internal/hosttest. Any other TARGET is the one package to mutate. The gremlins leg runs no `npm ci`, so this module
-// imports Node built-ins only.
+//   TARGET=<package|flow-<n>|shellwords-<n>|rest> node .github/tools/src/scripts/ci-mutation-hooks.ts
+// `flow-<n>` and `shellwords-<n>` mutate the nth file shard of packages too large for one leg to finish in time.
+// `rest` mutates every package of the module that has Go files, except the packages other legs cover and the test
+// helpers in ./internal/hosttest. Any other TARGET is the one package to mutate. The gremlins leg runs no `npm ci`,
+// so this module imports Node built-ins only.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -31,8 +31,19 @@ export const MODULE_PREFIX = "github.com/muehz/agentics/hooks/go";
 export const FLOW = "./internal/flow";
 /** The number of `flow-<n>` targets. */
 export const FLOW_SHARDS = 3;
+/** The package the `shellwords-<n>` targets split by file. */
+export const SHELLWORDS = "./internal/shellwords";
+/** The number of `shellwords-<n>` targets. */
+export const SHELLWORDS_SHARDS = 5;
+/** Packages split by file into `<name>-1`..`<name>-<shards>` targets. */
+export const SHARDED_PACKAGES: Readonly<
+  Record<string, { readonly pkg: string; readonly shards: number }>
+> = {
+  flow: { pkg: FLOW, shards: FLOW_SHARDS },
+  shellwords: { pkg: SHELLWORDS, shards: SHELLWORDS_SHARDS },
+};
 const EXCLUDED = new Set([
-  "./internal/shellwords",
+  SHELLWORDS,
   "./internal/commandguard",
   "./internal/secretsguard",
   "./cmd/hook",
@@ -144,12 +155,15 @@ export function fileShards(dir: string, count: number): string[][] {
   return shards.map(({ files }) => files.sort());
 }
 
+const DEFAULT_MODULE_DIR = path.join(ROOT, "hooks", "go");
+const repoPackageShards = new Map<string, readonly (readonly string[])[]>();
+
 /** Resolves a target to its packages for the leg and the independent weekly check, or returns a failure status. */
 export function targetPackages(
   target: string,
   run: CommandRun = nativeRun,
   report: Report = console.error,
-  moduleDir = path.join(ROOT, "hooks", "go"),
+  moduleDir = DEFAULT_MODULE_DIR,
 ): TargetPackage[] | number {
   if (target === "rest") {
     const packages = restPackages(run, report);
@@ -157,22 +171,37 @@ export function targetPackages(
       ? packages
       : packages.map((pkg) => ({ pkg, files: null }));
   }
-  const shard = /^flow-([1-9]\d*)$/.exec(target);
-  if (!shard) return [{ pkg: target, files: null }];
-  let files: string[] | undefined;
-  try {
-    files = fileShards(path.join(moduleDir, FLOW), FLOW_SHARDS)[
-      Number(shard[1]) - 1
-    ];
-  } catch (error) {
-    report(`ci-mutation-hooks: cannot list ${FLOW}: ${String(error)}`);
-    return 1;
+  const shard = /^([a-z]+)-(\d+)$/.exec(target);
+  const spec =
+    shard && Object.hasOwn(SHARDED_PACKAGES, shard[1]!)
+      ? SHARDED_PACKAGES[shard[1]!]
+      : undefined;
+  if (!spec) return [{ pkg: target, files: null }];
+  const index = /^[1-9]\d*$/.test(shard![2]!) ? Number(shard![2]) - 1 : -1;
+  let files: readonly string[] | undefined;
+  if (index >= 0) {
+    try {
+      let shards: readonly (readonly string[])[] | undefined;
+      if (moduleDir === DEFAULT_MODULE_DIR) {
+        shards = repoPackageShards.get(spec.pkg);
+        if (!shards) {
+          shards = fileShards(path.join(moduleDir, spec.pkg), spec.shards);
+          repoPackageShards.set(spec.pkg, shards);
+        }
+      } else {
+        shards = fileShards(path.join(moduleDir, spec.pkg), spec.shards);
+      }
+      files = shards[index];
+    } catch (error) {
+      report(`ci-mutation-hooks: cannot list ${spec.pkg}: ${String(error)}`);
+      return 1;
+    }
   }
   if (!files?.length) {
     report(`ci-mutation-hooks: ${target} has no files`);
     return 1;
   }
-  return [{ pkg: FLOW, files }];
+  return [{ pkg: spec.pkg, files: [...files] }];
 }
 
 // Returns the exit status of the step.

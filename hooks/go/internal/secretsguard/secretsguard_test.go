@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1972,5 +1973,133 @@ func TestClassifyPatternCandidateOrder(t *testing.T) {
 		if !ok || got.category != pin.category {
 			t.Errorf("pattern %q: classifyPattern = %#v, %v; want category %q", pin.basePattern, got, ok, pin.category)
 		}
+	}
+}
+
+func TestPosixQuoteAndGlobUnescapingBoundaries(t *testing.T) {
+	// posixExpandsPattern: escaped double quotes/backslashes, ANSI-C quotes, and trailing escapes.
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{`"foo\"*"`, false},
+		{`"foo\\"*`, true},
+		{`"foo\`, false},
+		{`$'*.env'`, false},
+		{`$'foo\'*'`, false},
+		{`$'a'*`, true},
+		{`$'unterminated`, false},
+		{`foo$`, false},
+		{`foo\`, false},
+		{`foo\*`, false},
+		{`foo\\*`, true},
+	} {
+		if got := posixExpandsPattern(tc.raw); got != tc.want {
+			t.Errorf("posixExpandsPattern(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+
+	// posixGlobPattern: escaped quotes/backslashes inside double quotes and ANSI-C quotes.
+	backslash := `\`
+	if runtime.GOOS == "windows" {
+		backslash = "/"
+	}
+	for _, tc := range []struct {
+		raw  string
+		want string
+	}{
+		{`"a\"b"*`, `a"b*`},
+		{`"a\\"*`, "a" + backslash + "*"},
+		{`$'*'*.env`, `\*` + `*.env`},
+		{`foo\`, `foo\`},
+	} {
+		got, err := posixGlobPattern(tc.raw)
+		if err != nil {
+			t.Fatalf("posixGlobPattern(%q) unexpected error: %v", tc.raw, err)
+		}
+		if got != tc.want {
+			t.Errorf("posixGlobPattern(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+	if _, err := posixGlobPattern(`$'unterminated`); err == nil {
+		t.Error("posixGlobPattern(unterminated ANSI-C) succeeded, want error")
+	}
+
+	// normalizeGlobPattern: keep escaped glob metacharacters, fold other backslashes to '/'.
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{`dir\*.env`, `dir\*.env`},
+		{`dir\?.env`, `dir\?.env`},
+		{`dir\[a].env`, `dir\[a].env`},
+		{`dir\sub`, `dir/sub`},
+		{`dir\`, `dir/`},
+	} {
+		if got := normalizeGlobPattern(tc.in); got != tc.want {
+			t.Errorf("normalizeGlobPattern(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	// gitShowObjectPaths: ignore empty rev (":.env") and empty path ("HEAD:").
+	for _, tc := range []struct {
+		cmd  string
+		want []string
+	}{
+		{`git show :.env`, nil},
+		{`git show HEAD:`, nil},
+		{`git show HEAD:.env`, []string{".env"}},
+	} {
+		parsed := shellwords.Parse(tc.cmd, shellwords.POSIX)
+		got := gitShowObjectPaths(parsed.Invocations[0].Words[1:])
+		if len(got) != len(tc.want) || (len(got) == 1 && got[0] != tc.want[0]) {
+			t.Errorf("gitShowObjectPaths(%q) = %v, want %v", tc.cmd, got, tc.want)
+		}
+	}
+
+	// Path normalization & host override boundaries.
+	clearHostCredentialOverrides(t)
+	if got := normalizeCredentialPath(`''`); got != "." {
+		t.Errorf("normalizeCredentialPath('') = %q, want .", got)
+	}
+	if got := ensureLeadingSlash(""); got != "/" {
+		t.Errorf("ensureLeadingSlash('') = %q, want /", got)
+	}
+	if got := ensureLeadingSlash("/a"); got != "/a" {
+		t.Errorf("ensureLeadingSlash('/a') = %q, want /a", got)
+	}
+	if got := hostCredentialOverridePaths(); len(got) != 0 {
+		t.Errorf("hostCredentialOverridePaths() with unset env = %v, want empty", got)
+	}
+
+	// PowerShell -LiteralPath after `--` is an operand, not a flag; nested sh -c clears search.patterns.
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "secret.env"), []byte("x=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "safe.txt"), []byte("ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Host-only credential override during glob resolution (no commandOverrides).
+	overrideFile := filepath.Join(root, "custom-kube.yaml")
+	if err := os.WriteFile(overrideFile, []byte("clusters: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": "cat *.yaml"}, root), map[string]string{"KUBECONFIG": overrideFile})
+	if kind != "deny" || !strings.Contains(message, "credential_path_override") {
+		t.Fatalf("host-only override glob: kind=%s message=%s", kind, message)
+	}
+
+	// Nested invocation with Parent == 0 must not keep search.patterns exemptions.
+	kind, message = run(t, buildEventAt(t, "Bash", map[string]any{"command": `sh -c 'grep .env safe.txt'`}, root), nil)
+	if kind != "deny" {
+		t.Fatalf("nested sh -c grep .env: kind=%s message=%s, want deny", kind, message)
+	}
+
+	// PowerShell Get-Content: -LiteralPath disables wildcard expansion, `-- -LiteralPath` does not.
+	if hasLiteralPathFlag(shellwords.Parse(`Get-Content -LiteralPath '*.env'`, shellwords.PowerShell).Invocations[0].Words[1:]) != true {
+		t.Error("hasLiteralPathFlag(-LiteralPath) = false, want true")
+	}
+	if hasLiteralPathFlag(shellwords.Parse(`Get-Content -- -LiteralPath '*.env'`, shellwords.PowerShell).Invocations[0].Words[1:]) != false {
+		t.Error("hasLiteralPathFlag(-- -LiteralPath) = true, want false")
 	}
 }

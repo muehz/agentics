@@ -1,7 +1,8 @@
 // Producer-shaped raw reports for weekly mutation checks.
 import { targetPackages, type TargetPackage } from "../ci-mutation-hooks.ts";
 import { DISABLE_TYPE_CHECKS } from "../mutation-config-values.ts";
-import { strykerArgs } from "../mutation-stryker.ts";
+import { parseStrykerShard, strykerShardFiles } from "../mutation-shards.ts";
+import { areaSources, strykerArgs } from "../mutation-stryker.ts";
 
 interface GoFile {
   file_name: string;
@@ -10,7 +11,7 @@ interface GoFile {
 
 /**
  * The package a gremlins target reports and the file a fixture names in it: `restPackage` for `rest`, and a real file
- * of the shard for a flow shard, which must not name another shard's file.
+ * of the shard for a sharded target, which must not name another shard's file.
  */
 export function goTarget(
   target: string,
@@ -20,6 +21,15 @@ export function goTarget(
   if (target === "rest") return { pkg: restPackage, file };
   const [{ pkg, files }] = targetPackages(target) as [TargetPackage];
   return { pkg, file: files?.[0] ?? file };
+}
+
+/**
+ * A file a Stryker fixture names for `target`: a real file of the shard for a sharded target, or `fallback` (defaulting
+ * to the first production file of the target) for an unsharded folder target.
+ */
+export function strykerTarget(target: string, fallback?: string): string {
+  if (parseStrykerShard(target)) return strykerShardFiles(target)[0]!;
+  return fallback ?? areaSources(target)[0]!;
 }
 
 /** Builds the pinned gremlins JSON payload from raw file observations. */

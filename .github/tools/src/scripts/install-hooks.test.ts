@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import { fixtureGitEnv, git } from "../conformance/testing/git-checkout.ts";
+import { installHooks, resolveHooksLayout } from "./install-hooks-core.ts";
 
 const source = path.resolve(import.meta.dirname, "../../../..");
 const realHuskyRuntime = path.join(
@@ -49,6 +49,7 @@ function seedCheckout(
   for (const name of [
     ".github/tools/package.json",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
   ]) {
     const target = path.join(root, name);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -91,15 +92,28 @@ function runInstaller(
   };
   if (options.probe) {
     env.NODE_OPTIONS = `--require=${JSON.stringify(options.probe)}`;
+    return spawnSync(
+      process.execPath,
+      [
+        ".github/tools/src/scripts/install-hooks.ts",
+        ...(options.required ? ["--required"] : []),
+      ],
+      { cwd: root, encoding: "utf8", timeout: 10_000, env },
+    );
   }
-  return spawnSync(
-    process.execPath,
-    [
-      ".github/tools/src/scripts/install-hooks.ts",
-      ...(options.required ? ["--required"] : []),
-    ],
-    { cwd: root, encoding: "utf8", timeout: 10_000, env },
-  );
+  const out: string[] = [];
+  const err: string[] = [];
+  try {
+    installHooks(Boolean(options.required), root, {
+      env,
+      log: (message) => out.push(`${message}\n`),
+      error: (message) => err.push(`${message}\n`),
+    });
+    return { status: 0, stdout: out.join(""), stderr: err.join("") };
+  } catch (error) {
+    err.push(`${error instanceof Error ? error.message : String(error)}\n`);
+    return { status: 1, stdout: out.join(""), stderr: err.join("") };
+  }
 }
 
 function expectedHooksDir(root: string): string {
@@ -386,37 +400,43 @@ test(
   (t) => {
     const root = makeTempDir(t, "agentics-hook-spelling-");
     git(root, "init", "--quiet");
-    const module = pathToFileURL(
-      path.join(source, ".github/tools/src/scripts/install-hooks.ts"),
-    ).href;
-    const resolve = (checkout: string) => {
-      const result = spawnSync(
-        process.execPath,
-        [
-          "--input-type=module",
-          "--eval",
-          `import { resolveHooksLayout } from ${JSON.stringify(module)};
-process.stdout.write(resolveHooksLayout(process.argv[1]).hooksPath);`,
-          checkout,
-        ],
-        {
-          encoding: "utf8",
-          timeout: 10_000,
-          env: {
-            ...hooksEnv(),
-            GIT_CEILING_DIRECTORIES: path.dirname(fs.realpathSync.native(root)),
-          },
-        },
-      );
-      assert.ifError(result.error);
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout;
+    const env = {
+      ...hooksEnv(),
+      GIT_CEILING_DIRECTORIES: path.dirname(fs.realpathSync.native(root)),
     };
     const other = root.toUpperCase();
     assert.notEqual(other, root);
-    assert.equal(resolve(other), resolve(root));
+    assert.equal(
+      resolveHooksLayout(other, env).hooksPath,
+      resolveHooksLayout(root, env).hooksPath,
+    );
   },
 );
+
+test("installHooks handles HUSKY=0 and CLI entrypoint forwards status", (t) => {
+  const root = makeTempDir(t, "agentics-hook-husky-zero-");
+  seedCheckout(root, { preCommit: "echo ok\n" });
+  git(root, "init", "--quiet");
+  const skipped = runInstaller(root, { required: false, husky: "0" });
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.match(skipped.stdout, /HUSKY=0 skip install/);
+  const refused = runInstaller(root, { required: true, husky: "0" });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /HUSKY=0 disables Git hooks/);
+  // Also smoke-test the CLI entrypoint in a child process.
+  const cliOk = spawnSync(
+    process.execPath,
+    [".github/tools/src/scripts/install-hooks.ts", "--required"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...hooksEnv(), HUSKY: "" },
+    },
+  );
+  assert.ifError(cliOk.error);
+  assert.equal(cliOk.status, 0, cliOk.stdout + cliOk.stderr);
+});
 
 test("installer fails actionably when shared Git hooks directory is read-only and hooks are missing", (t) => {
   if (process.platform === "win32") {

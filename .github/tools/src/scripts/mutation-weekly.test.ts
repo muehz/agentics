@@ -15,11 +15,13 @@ import {
 } from "./mutation-weekly.ts";
 import { recordName } from "./mutation-record.ts";
 import { ENGINE_TARGETS } from "./mutation-source.ts";
+import { strykerShardFiles } from "./mutation-shards.ts";
 import { strykerArgs } from "./mutation-stryker.ts";
 import {
   goTarget,
   gremlinsResult,
   strykerReport,
+  strykerTarget,
 } from "./testing/mutation-reports.ts";
 
 function temp(t: TestContext) {
@@ -46,7 +48,7 @@ test("the success step binds its target and attempt to the raw bytes", (t) => {
         GITHUB_RUN_ID: attempt.run,
         GITHUB_RUN_ATTEMPT: attempt.attempt,
         TOOL: "stryker",
-        TARGET: "tools-rest",
+        TARGET: "tools-rest-1",
         GITHUB_OUTPUT: output,
       },
     });
@@ -58,13 +60,13 @@ test("the success step binds its target and attempt to the raw bytes", (t) => {
   assert.deepEqual(JSON.parse(fs.readFileSync(receipt, "utf8")), {
     ...attempt,
     tool: "stryker",
-    target: "tools-rest",
+    target: "tools-rest-1",
     success: true,
     sha256: createHash("sha256").update(raw).digest("hex"),
   });
   assert.equal(
     fs.readFileSync(output, "utf8"),
-    "artifact=mutation-417-2-tools-rest\n",
+    "artifact=mutation-417-2-tools-rest-1\n",
   );
 });
 
@@ -76,12 +78,12 @@ const goList = () => ({
     .join("\n"),
 });
 const tools = ".github/tools/src";
-const areas: Record<string, string> = {
-  conformance: tools + "/conformance",
-  commands: tools + "/release/commands",
-  "release-rest": tools + "/release",
-  "tools-rest": tools + "/scripts",
-};
+const toolsRest1File = strykerTarget("tools-rest-1");
+const toolsRest1OtherFile = strykerShardFiles("tools-rest-1")[1]!;
+function strykerFile(id: string) {
+  const { target } = weeklyTargets.find((t) => t.id === id)!;
+  return strykerTarget(target, tools + "/release/commands/code.ts");
+}
 function goPackage(pkg: string, file = "code.go") {
   return {
     pkg,
@@ -96,7 +98,7 @@ function goPackage(pkg: string, file = "code.go") {
     ]),
   };
 }
-function stryker(file: string, target = "tools-rest") {
+function stryker(file: string, target = "tools-rest-1") {
   return strykerReport(target, {
     [file]: {
       source: "// note\n  x++  ",
@@ -136,7 +138,7 @@ function matrix(t: TestContext) {
       dir,
       id,
       tool === "stryker"
-        ? stryker(areas[id] + "/code.ts", target)
+        ? stryker(strykerFile(id), target)
         : {
             packages:
               id === "rest"
@@ -155,14 +157,18 @@ function collect(dir: string) {
   return collectWeekly(dir, attempt, goList);
 }
 
-test("the complete weekly matrix requires the thirteen configured identities", (t) => {
+test("the complete weekly matrix requires the twenty-four configured identities", (t) => {
   const dir = matrix(t);
   const { issues, receipts } = collect(dir);
   assert.deepEqual(issues, []);
   assert.deepEqual(
     receipts.map((r) => [r.tool, r.target]),
     [
-      ["gremlins", "./internal/shellwords"],
+      ["gremlins", "shellwords-1"],
+      ["gremlins", "shellwords-2"],
+      ["gremlins", "shellwords-3"],
+      ["gremlins", "shellwords-4"],
+      ["gremlins", "shellwords-5"],
       ["gremlins", "./internal/commandguard"],
       ["gremlins", "./internal/secretsguard"],
       ["gremlins", "./cmd/hook"],
@@ -171,10 +177,17 @@ test("the complete weekly matrix requires the thirteen configured identities", (
       ["gremlins", "flow-3"],
       ["gremlins", "./internal/conformance"],
       ["gremlins", "rest"],
-      ["stryker", tools + "/conformance"],
+      ["stryker", "conformance-1"],
+      ["stryker", "conformance-2"],
+      ["stryker", "conformance-3"],
+      ["stryker", "conformance-4"],
       ["stryker", tools + "/release/commands"],
-      ["stryker", "release-rest"],
-      ["stryker", "tools-rest"],
+      ["stryker", "release-rest-1"],
+      ["stryker", "release-rest-2"],
+      ["stryker", "tools-rest-1"],
+      ["stryker", "tools-rest-2"],
+      ["stryker", "tools-rest-3"],
+      ["stryker", "tools-rest-4"],
     ],
   );
 });
@@ -208,13 +221,13 @@ function writeStatuses(
       ],
     });
   }
-  const file = tools + "/scripts/code.ts";
+  const file = toolsRest1File;
   const entry = stryker(file).files[file]!;
   const template = entry.mutants[0]!;
   return write(
     dir,
-    "tools-rest",
-    strykerReport("tools-rest", {
+    "tools-rest-1",
+    strykerReport("tools-rest-1", {
       [file]: {
         ...entry,
         mutants: statuses.map((status, i) => ({
@@ -236,7 +249,7 @@ for (const [tool, terminal, target] of [
   [
     "stryker",
     ["Killed", "Survived", "NoCoverage", "Timeout", "Ignored", "CompileError"],
-    "tools-rest",
+    "tools-rest-1",
   ],
 ] as const) {
   test(`${tool} counts each terminal outcome and keeps the raw statuses`, (t) => {
@@ -302,17 +315,17 @@ test("a mutant timeout is terminal, but an interrupted job is incomplete", (t) =
   const folder = writeStatuses(dir, "stryker", ["Timeout"]);
   assert.deepEqual(collect(dir).issues, []);
   fs.unlinkSync(path.join(folder, "receipt.json"));
-  const partial = problem(dir, /stryker tools-rest: missing receipt/);
+  const partial = problem(dir, /stryker tools-rest-1: missing receipt/);
   fs.writeFileSync(
     path.join(folder, "stryker-error.txt"),
     "Stryker stopped after 0.25 minutes (--max-minutes); the run wrote no result.\n",
   );
-  problem(dir, /stryker tools-rest: job timeout/);
+  problem(dir, /stryker tools-rest-1: job timeout/);
   fs.writeFileSync(
     path.join(folder, "stryker-error.txt"),
     "Original build failed\n",
   );
-  problem(dir, /stryker tools-rest: tool failure/);
+  problem(dir, /stryker tools-rest-1: tool failure/);
   assert.equal(partial.counts.timedOut, 1);
 });
 
@@ -328,7 +341,7 @@ test("a duplicate receipt cannot replace another target at the expected count", 
 
 test("the receipt must match the successful attempt, tool and raw digest", (t) => {
   const dir = matrix(t);
-  const folder = path.join(dir, "mutation-417-2-tools-rest");
+  const folder = path.join(dir, "mutation-417-2-tools-rest-1");
   const file = path.join(folder, "receipt.json");
   const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const override of [
@@ -342,24 +355,27 @@ test("the receipt must match the successful attempt, tool and raw digest", (t) =
   ]) {
     fs.writeFileSync(file, JSON.stringify({ ...receipt, ...override }));
     assert.equal(
-      problem(dir, /stryker tools-rest: wrong receipt/).receipts.length,
+      problem(dir, /stryker tools-rest-1: wrong receipt/).receipts.length,
       weeklyTargets.length - 1,
     );
   }
   fs.writeFileSync(file, JSON.stringify(receipt));
   fs.appendFileSync(path.join(folder, "stryker.json"), " ");
-  problem(dir, /stryker tools-rest: wrong receipt/);
+  problem(dir, /stryker tools-rest-1: wrong receipt/);
 });
 
 for (const [file, pattern] of [
-  ["gremlins.json", /stryker tools-rest: unexpected gremlins.json/],
-  ["stryker-error.txt", /stryker tools-rest: tool failure/],
-  ["stryker-skipped.txt", /stryker tools-rest: unexpected stryker-skipped.txt/],
-  ["extra/stryker.json", /stryker tools-rest: unexpected extra/],
+  ["gremlins.json", /stryker tools-rest-1: unexpected gremlins.json/],
+  ["stryker-error.txt", /stryker tools-rest-1: tool failure/],
+  [
+    "stryker-skipped.txt",
+    /stryker tools-rest-1: unexpected stryker-skipped.txt/,
+  ],
+  ["extra/stryker.json", /stryker tools-rest-1: unexpected extra/],
 ] as const)
   test(`conflicting evidence is rejected: ${file}`, (t) => {
     const dir = matrix(t);
-    const extra = path.join(dir, "mutation-417-2-tools-rest", file);
+    const extra = path.join(dir, "mutation-417-2-tools-rest-1", file);
     fs.mkdirSync(path.dirname(extra), { recursive: true });
     fs.writeFileSync(extra, "{}");
     problem(dir, pattern);
@@ -383,20 +399,20 @@ test("unexpected uploads and missing matrix slots are both named", (t) => {
 
 test("entry.txt and a raw result can survive tool failure without a receipt", (t) => {
   const dir = matrix(t);
-  const folder = path.join(dir, "mutation-417-2-tools-rest");
-  fs.writeFileSync(path.join(folder, "entry.txt"), "stryker tools-rest\n");
+  const folder = path.join(dir, "mutation-417-2-tools-rest-1");
+  fs.writeFileSync(path.join(folder, "entry.txt"), "stryker tools-rest-1\n");
   fs.unlinkSync(path.join(folder, "receipt.json"));
-  problem(dir, /stryker tools-rest: missing receipt/);
+  problem(dir, /stryker tools-rest-1: missing receipt/);
 });
 for (const file of ["receipt.json", "stryker.json"])
   test(`missing or truncated ${file} is diagnosed`, (t) => {
     const dir = matrix(t);
-    const folder = path.join(dir, "mutation-417-2-tools-rest");
+    const folder = path.join(dir, "mutation-417-2-tools-rest-1");
     fs.unlinkSync(path.join(folder, file));
-    problem(dir, new RegExp("stryker tools-rest: missing " + file));
+    problem(dir, new RegExp("stryker tools-rest-1: missing " + file));
     if (file === "receipt.json") fs.writeFileSync(path.join(folder, file), "{");
-    else write(dir, "tools-rest", "{");
-    problem(dir, new RegExp("stryker tools-rest: invalid " + file));
+    else write(dir, "tools-rest-1", "{");
+    problem(dir, new RegExp("stryker tools-rest-1: invalid " + file));
   });
 
 test("rest requires exactly one report per independently listed package", (t) => {
@@ -425,28 +441,39 @@ test("a failed independent Go listing cannot be reconstructed from artifacts", (
   assert.match(result.issues.join("\n"), /gremlins rest: cannot list packages/);
 });
 
-test("each flow shard reports only its own files, and a missing shard leaves the matrix incomplete", (t) => {
-  const dir = matrix(t);
-  const first = goTarget("flow-1", "");
-  const second = goTarget("flow-2", "");
-  assert.equal(first.pkg, second.pkg);
-  assert.notEqual(first.file, second.file);
-  write(dir, "flow-1", { packages: [goPackage(first.pkg, second.file)] });
-  problem(
-    dir,
-    new RegExp(
-      `gremlins flow-1: ${first.pkg}: file outside the shard ${second.file}`,
-    ),
-  );
-  const complete = matrix(t);
-  const { survivors } = collect(complete);
-  assert.ok(
-    ["flow-1", "flow-2", "flow-3"].every((target) =>
-      survivors.some((s) => s.target === target),
-    ),
-  );
-  fs.rmSync(path.join(complete, "mutation-417-2-flow-2"), { recursive: true });
-  problem(complete, /gremlins flow-2: missing artifact/);
+test("each flow and shellwords shard reports only its own files, and a missing shard leaves the matrix incomplete", (t) => {
+  for (const [prefix, count] of [
+    ["flow", 3],
+    ["shellwords", 5],
+  ] as const) {
+    const dir = matrix(t);
+    const first = goTarget(`${prefix}-1`, "");
+    const second = goTarget(`${prefix}-2`, "");
+    assert.equal(first.pkg, second.pkg);
+    assert.notEqual(first.file, second.file);
+    write(dir, `${prefix}-1`, {
+      packages: [goPackage(first.pkg, second.file)],
+    });
+    problem(
+      dir,
+      new RegExp(
+        `gremlins ${prefix}-1: ${first.pkg}: file outside the shard ${second.file}`,
+      ),
+    );
+    const complete = matrix(t);
+    const { survivors } = collect(complete);
+    const expected = Array.from(
+      { length: count },
+      (_, i) => `${prefix}-${i + 1}`,
+    );
+    assert.ok(
+      expected.every((target) => survivors.some((s) => s.target === target)),
+    );
+    fs.rmSync(path.join(complete, `mutation-417-2-${prefix}-2`), {
+      recursive: true,
+    });
+    problem(complete, new RegExp(`gremlins ${prefix}-2: missing artifact`));
+  }
 });
 
 test("a baseline must pass for its own package and produce a result without error", (t) => {
@@ -623,15 +650,18 @@ test("gremlins preserves package-relative locations and rejects malformed rows",
 });
 
 for (const [id, area] of [
-  ["tools-rest", "release-rest"],
-  ["tools-rest", "conformance"],
-  ["release-rest", "commands"],
-  ["commands", "release-rest"],
-  ["conformance", "commands"],
+  ["tools-rest-1", "tools-rest-2"],
+  ["tools-rest-1", "release-rest-1"],
+  ["tools-rest-1", "conformance-1"],
+  ["release-rest-1", "release-rest-2"],
+  ["release-rest-1", "commands"],
+  ["commands", "release-rest-1"],
+  ["conformance-1", "conformance-2"],
+  ["conformance-1", "commands"],
 ] as const)
   test(`${id} rejects ${area} even with a fresh matching receipt`, (t) => {
     const dir = matrix(t);
-    const file = areas[area] + "/code.ts";
+    const file = strykerFile(area);
     const target = weeklyTargets.find((e) => e.id === id)!.target;
     write(dir, id, stryker(file, target));
     assert.ok(
@@ -641,7 +671,7 @@ for (const [id, area] of [
     );
   });
 
-test("tools-rest rejects excluded and noncanonical paths", (t) => {
+test("tools-rest-1 rejects excluded and noncanonical paths", (t) => {
   const dir = matrix(t);
   for (const file of [
     "../conformance/code.ts",
@@ -650,8 +680,8 @@ test("tools-rest rejects excluded and noncanonical paths", (t) => {
     "mutation-config.ts",
     "..\\code.ts",
   ]) {
-    write(dir, "tools-rest", stryker(areas["tools-rest"] + "/" + file));
-    problem(dir, /stryker tools-rest: out-of-scope file/);
+    write(dir, "tools-rest-1", stryker(tools + "/scripts/" + file));
+    problem(dir, /stryker tools-rest-1: out-of-scope file/);
   }
 });
 
@@ -663,33 +693,32 @@ for (const [label, id] of [
 ] as const) {
   test(`Stryker rejects ${label} mutant IDs before counting`, (t) => {
     const dir = matrix(t);
-    const file = tools + "/scripts/code.ts";
+    const file = toolsRest1File;
     const entry = stryker(file).files[file]!;
     write(
       dir,
-      "tools-rest",
-      strykerReport("tools-rest", {
+      "tools-rest-1",
+      strykerReport("tools-rest-1", {
         [file]: { ...entry, mutants: [{ ...entry.mutants[0]!, id }] },
       }),
     );
     const result = collect(dir);
     assert.equal(result.receipts.length, weeklyTargets.length);
     assert.deepEqual(result.issues, [
-      "stryker tools-rest: invalid mutant ID in " + file,
+      "stryker tools-rest-1: invalid mutant ID in " + file,
     ]);
     assert.equal(result.counts.survived, weeklyTargets.length);
-    assert.ok(!result.mutations.some((m) => m.target === "tools-rest"));
+    assert.ok(!result.mutations.some((m) => m.target === "tools-rest-1"));
   });
 }
 
-for (const [location, name] of [
-  ["the same file", "code.ts"],
-  ["another file", "other.ts"],
+for (const [location, duplicate] of [
+  ["the same file", toolsRest1File],
+  ["another file", toolsRest1OtherFile],
 ] as const) {
   test(`Stryker rejects a repeated mutant ID in ${location} of one target`, (t) => {
     const dir = matrix(t);
-    const file = tools + "/scripts/code.ts";
-    const duplicate = tools + "/scripts/" + name;
+    const file = toolsRest1File;
     const entry = stryker(file).files[file]!;
     const mutant = entry.mutants[0]!;
     const files =
@@ -702,11 +731,11 @@ for (const [location, name] of [
               mutants: [{ ...mutant, status: "Killed" }],
             },
           };
-    write(dir, "tools-rest", strykerReport("tools-rest", files));
+    write(dir, "tools-rest-1", strykerReport("tools-rest-1", files));
     const result = collect(dir);
     assert.equal(result.receipts.length, weeklyTargets.length);
     assert.deepEqual(result.issues, [
-      "stryker tools-rest: duplicate mutant ID in " + duplicate,
+      "stryker tools-rest-1: duplicate mutant ID in " + duplicate,
     ]);
     assert.equal(result.counts.survived, weeklyTargets.length + 1);
     assert.equal(result.counts.killed, 0);
@@ -716,29 +745,23 @@ for (const [location, name] of [
 
 test("Stryker validates file sources and mutant locations before exposing raw observations", (t) => {
   const dir = matrix(t);
-  const file = tools + "/scripts/code.ts";
+  const file = toolsRest1File;
   const sample = stryker(file).files[file]!;
   const m = sample.mutants[0]!;
   for (const [report, pattern] of [
-    [{ packages: [] }, /tools-rest: invalid files/],
-    [{ files: [] }, /tools-rest: invalid files/],
-    [
-      { files: { [file]: { mutants: [] } } },
-      /tools-rest: invalid file .*code.ts/,
-    ],
-    [
-      { files: { [file]: { source: "" } } },
-      /tools-rest: invalid file .*code.ts/,
-    ],
+    [{ packages: [] }, /tools-rest-1: invalid files/],
+    [{ files: [] }, /tools-rest-1: invalid files/],
+    [{ files: { [file]: { mutants: [] } } }, /tools-rest-1: invalid file /],
+    [{ files: { [file]: { source: "" } } }, /tools-rest-1: invalid file /],
     [
       { files: { [file]: { ...sample, mutants: [{ ...m, location: null }] } } },
-      /tools-rest: invalid mutant in .*code.ts/,
+      /tools-rest-1: invalid mutant in /,
     ],
     [
       {
         files: { [file]: { ...sample, mutants: [{ ...m, mutatorName: "" }] } },
       },
-      /tools-rest: invalid mutant in .*code.ts/,
+      /tools-rest-1: invalid mutant in /,
     ],
     [
       {
@@ -749,26 +772,26 @@ test("Stryker validates file sources and mutant locations before exposing raw ob
           },
         },
       },
-      /tools-rest: invalid mutant in .*code.ts/,
+      /tools-rest-1: invalid mutant in /,
     ],
   ] as const) {
-    write(dir, "tools-rest", { config: stryker(file).config, ...report });
+    write(dir, "tools-rest-1", { config: stryker(file).config, ...report });
     problem(dir, pattern);
   }
   write(
     dir,
-    "tools-rest",
-    strykerReport("tools-rest", { [file]: { source: "", mutants: [] } }),
+    "tools-rest-1",
+    strykerReport("tools-rest-1", { [file]: { source: "", mutants: [] } }),
   );
   assert.deepEqual(collect(dir).issues, []);
-  write(dir, "tools-rest", stryker(file));
-  fs.unlinkSync(path.join(dir, "mutation-417-2-tools-rest", "receipt.json"));
-  const result = problem(dir, /tools-rest: missing receipt/);
+  write(dir, "tools-rest-1", stryker(file));
+  fs.unlinkSync(path.join(dir, "mutation-417-2-tools-rest-1", "receipt.json"));
+  const result = problem(dir, /tools-rest-1: missing receipt/);
   assert.deepEqual(
-    result.mutations.find((m) => m.target === "tools-rest"),
+    result.mutations.find((m) => m.target === "tools-rest-1"),
     {
       tool: "stryker",
-      target: "tools-rest",
+      target: "tools-rest-1",
       file,
       line: 2,
       mutator: "UpdateOperator",
@@ -820,7 +843,7 @@ test("a Stryker report with no files needs the full selection for its own area",
     if (tool !== "stryker") continue;
     write(dir, id, { files: {} });
     problem(dir, /missing area selection/);
-    write(dir, id, { files: {}, config: { mutate: [areas[id] + "/code.ts"] } });
+    write(dir, id, { files: {}, config: { mutate: [strykerFile(id)] } });
     problem(dir, /wrong area selection/);
     const mutate = strykerArgs({ area: target })[2]!.split(",");
     write(dir, id, { files: {}, config: { mutate } });
@@ -830,38 +853,41 @@ test("a Stryker report with no files needs the full selection for its own area",
 
 test("nonempty Stryker results need exact area selection and expose actual producer metadata", (t) => {
   const dir = matrix(t);
-  const report = stryker(tools + "/scripts/code.ts");
-  write(dir, "tools-rest", { files: report.files });
-  const partial = problem(dir, /tools-rest: missing area selection/);
-  assert.ok(partial.survivors.some((m) => m.target === "tools-rest"));
-  write(dir, "tools-rest", {
+  const report = stryker(toolsRest1File);
+  write(dir, "tools-rest-1", { files: report.files });
+  const partial = problem(dir, /tools-rest-1: missing area selection/);
+  assert.ok(partial.survivors.some((m) => m.target === "tools-rest-1"));
+  write(dir, "tools-rest-1", {
     ...report,
-    config: { ...report.config, mutate: [tools + "/scripts/code.ts"] },
+    config: { ...report.config, mutate: [toolsRest1File] },
   });
-  problem(dir, /tools-rest: wrong area selection/);
-  write(dir, "tools-rest", report);
+  problem(dir, /tools-rest-1: wrong area selection/);
+  write(dir, "tools-rest-1", report);
   const { issues, strykerReports } = collect(dir);
   assert.deepEqual(issues, []);
-  assert.equal(strykerReports.length, 4);
-  assert.deepEqual(strykerReports.at(-1), {
-    target: "tools-rest",
-    framework: report.framework,
-    config: report.config,
-  });
+  assert.equal(strykerReports.length, 11);
+  assert.deepEqual(
+    strykerReports.find((r) => r.target === "tools-rest-1"),
+    {
+      target: "tools-rest-1",
+      framework: report.framework,
+      config: report.config,
+    },
+  );
 });
 
 test("an incremental Stryker run must explicitly force fresh results", (t) => {
   const dir = matrix(t);
-  const mutate = strykerArgs({ area: "tools-rest" })[2]!.split(",");
-  const report = stryker(areas["tools-rest"] + "/code.ts");
+  const mutate = strykerArgs({ area: "tools-rest-1" })[2]!.split(",");
+  const report = stryker(toolsRest1File);
   for (const force of [false, undefined, "true"]) {
-    write(dir, "tools-rest", {
+    write(dir, "tools-rest-1", {
       ...report,
       config: { mutate, incremental: true, force },
     });
-    problem(dir, /tools-rest: incremental run without force/);
+    problem(dir, /tools-rest-1: incremental run without force/);
   }
-  write(dir, "tools-rest", {
+  write(dir, "tools-rest-1", {
     ...report,
     config: { mutate, incremental: true, force: true },
   });
@@ -944,7 +970,7 @@ test("the default roster keeps the weekly schedule and the engine roster runs on
     }
   }
   for (const file of [
-    areas["tools-rest"] + "/code.ts",
+    toolsRest1File,
     engine + "/digest/digest.test.ts",
     engine + "/digest/other.ts",
     engine + "/digest/../digest/digest.ts",
@@ -1009,7 +1035,7 @@ test("an engine receipt names the engine artifact and an engine roster refuses a
       },
     });
   for (const [target, args] of [
-    ["tools-rest", ["--roster", "evals"]],
+    ["tools-rest-1", ["--roster", "evals"]],
     ["evals-digest", []],
     ["evals-digest", ["--roster"]],
     ["evals-digest", ["--roster", "other"]],
@@ -1056,7 +1082,7 @@ test("a complete engine matrix passes with survivors and needs one report per en
   );
   assert.match(
     collectEngine(matrix(t)).issues.join("\n"),
-    /stryker evals-bank: missing artifact[\s\S]*unexpected artifact mutation-417-2-shellwords/,
+    /stryker evals-bank: missing artifact[\s\S]*unexpected artifact mutation-417-2-shellwords-1/,
   );
 });
 
@@ -1157,7 +1183,7 @@ test("an engine target accepts only its own listed sources and its exact selecti
     engine + "/bank/structure.ts",
     engine + "/digest/digest.test.ts",
     engine + "/digest/other.ts",
-    areas["tools-rest"] + "/code.ts",
+    toolsRest1File,
   ]) {
     writeEngine(dir, "evals-digest", engineReport("evals-digest", file));
     assert.deepEqual(
@@ -1169,7 +1195,7 @@ test("an engine target accepts only its own listed sources and its exact selecti
   const report = engineReport("evals-digest");
   for (const mutate of [
     [...report.config.mutate, engine + "/bank/structure.ts"],
-    strykerArgs({ area: "tools-rest" })[2]!.split(","),
+    strykerArgs({ area: "tools-rest-1" })[2]!.split(","),
   ]) {
     writeEngine(dir, "evals-digest", {
       ...report,

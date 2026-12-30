@@ -452,3 +452,145 @@ test("negative: a misindented explicit key reports the containing mapping line",
       ".github/evals/skills.yaml: yaml: line 8: did not find expected key",
   });
 });
+
+test("parseRecord and readRecordTree enforce empty skills, version digits, null/explicit tags, cycles, merges, and error wrapping", () => {
+  // Multi-digit numeric version components are accepted.
+  assert.equal(
+    parseRecord(valid.replace("1.2.3", "12.34.56.78")).settings.copilotVersion,
+    "12.34.56.78",
+  );
+
+  // Empty skills mapping is rejected.
+  assert.throws(
+    () =>
+      parseRecord(
+        "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills: {}\n",
+      ),
+    /skills must hold at least one entry/,
+  );
+
+  // Null settings/entry initialize to empty strings (not garbage).
+  assert.throws(
+    () => parseRecord(valid.replace(settingsBlock, "settings: ~")),
+    /settings\.copilot-model must be a model identifier, got ""/,
+  );
+  assert.throws(
+    () =>
+      parseRecord(
+        "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha: ~\n",
+      ),
+    /skills\.alpha\.last-evaluated must be never or a YYYY-MM-DD date, got ""/,
+  );
+
+  // Explicit !!null with non-null value is rejected; explicit tags and quoted scalars report accurate tags.
+  assert.throws(
+    () => parseRecord(valid.replace("not-run", "!!null nope")),
+    /cannot decode !!str `nope` as a !!null/,
+  );
+  assert.throws(
+    () => parseRecord(valid.replace(settingsBlock, "settings: !custom foo")),
+    /cannot unmarshal !custom `foo` into evalrecord\.Settings/,
+  );
+  assert.throws(
+    () => parseRecord(valid.replace(settingsBlock, 'settings: "true"')),
+    /cannot unmarshal !!str `true` into evalrecord\.Settings/,
+  );
+
+  // Multi-line !!binary strips both CR and LF before base64 decoding and preserves raw bytes in merge diagnostics.
+  const multiLineBin = valid.replace(
+    "gpt-test",
+    "!!binary |\r\n    Z3B0\r\n    LXRlc3Q=",
+  );
+  assert.equal(parseRecord(multiLineBin).settings.copilotModel, "gpt-test");
+  assert.throws(
+    () =>
+      parseRecord(
+        "model-ladders-reviewed: 2026-01-01\nsettings:\n  <<: {copilot-model: !!binary /w==}\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: not-run\n",
+      ),
+    /settings\.copilot-model must be a model identifier, got "\\xff"/,
+  );
+  // Truncated / malformed UTF-8 in !!binary preserves per-byte escapes across 2-, 3-, and 4-byte lead ranges.
+  for (const [hex, quoted] of [
+    ["c241", '"\\xc2A"'],
+    ["e04141", '"\\xe0AA"'],
+    ["f09f98", '"\\xf0\\x9f\\x98"'],
+    ["f0414141", '"\\xf0AAA"'],
+  ] as const) {
+    assert.throws(
+      () =>
+        parseRecord(
+          valid.replace(
+            "gpt-test",
+            `!!binary ${Buffer.from(hex, "hex").toString("base64")}`,
+          ),
+        ),
+      {
+        message: `.github/evals/skills.yaml: settings.copilot-model must be a model identifier, got ${quoted}`,
+      },
+      hex,
+    );
+  }
+
+  // Self-referential alias cycle, non-scalar mapping key, and non-map merge value fail cleanly.
+  assert.throws(
+    () =>
+      parseRecord(
+        "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha: &self\n    <<: *self\n",
+      ),
+    /alias value contains itself/,
+  );
+  assert.throws(
+    () =>
+      parseRecord(
+        "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  [a, b]:\n    last-evaluated: never\n    eval-status: not-run\n",
+      ),
+    /cannot unmarshal !!seq into string/,
+  );
+  assert.throws(
+    () =>
+      parseRecord(
+        valid.replace(
+          "  copilot-model: gpt-test",
+          "  <<: 123\n  copilot-model: gpt-test",
+        ),
+      ),
+    /map merge requires map or sequence of maps/,
+  );
+
+  // Merge does not overwrite explicitly set fields, and merged skill entries remain writable & configurable.
+  const merged = parseRecord(
+    "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\n  <<: {copilot-model: overridden-model}\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: not-run\n  <<:\n    beta:\n      last-evaluated: never\n      eval-status: not-run\n",
+  );
+  assert.equal(merged.settings.copilotModel, "gpt-test");
+  merged.skills.beta = {
+    lastEvaluated: "2026-01-01",
+    status: "not-run",
+    digest: "",
+  };
+  assert.equal(delete merged.skills.beta, true);
+
+  // Bad indent inside a YAML sequence traverses sequence items in mappingIndentError.
+  assert.throws(
+    () => parseRecord("-\n  item:\n    a: 1\n   b: 2\n"),
+    /line 1: did not find expected key/,
+  );
+
+  // readRecordTree wraps non-FilesystemError with cause without turning it into FilesystemError.
+  const sentinel = new Error("custom-read-failure");
+  assert.throws(
+    () =>
+      readRecordTree({
+        lstat: () => ({ kind: "file", size: 0 }),
+        stat: () => ({ kind: "file", size: 0 }),
+        readDir: () => [],
+        readFile: () => {
+          throw sentinel;
+        },
+      }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.name === "Error" &&
+      error.message === ".github/evals/skills.yaml: custom-read-failure" &&
+      error.cause === sentinel,
+  );
+});

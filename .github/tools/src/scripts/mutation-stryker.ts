@@ -2,7 +2,7 @@
 
 // Runs Stryker from the repository root on named files, on one area, or on the config's full scope.
 //   node .github/tools/src/scripts/mutation-stryker.ts [options] [file ...]
-//   node .github/tools/src/scripts/mutation-stryker.ts [options] --area <dir|tools-rest|release-rest|evals-*> [--incremental <file> [--force]]
+//   node .github/tools/src/scripts/mutation-stryker.ts [options] --area <dir|conformance-<n>|tools-rest[-<n>]|release-rest[-<n>]|evals-*> [--incremental <file> [--force]]
 //   node .github/tools/src/scripts/mutation-stryker.ts [options] --scope <scope.json>
 // Options bound the cost of a run:
 //   --max-minutes <n>       stop Stryker after n minutes; the run then has no result
@@ -34,6 +34,11 @@ import {
   strykerSourceGlobs,
   type EngineTarget,
 } from "./mutation-source.ts";
+import {
+  parseStrykerShard,
+  REST,
+  strykerShardFiles,
+} from "./mutation-shards.ts";
 const require = createRequire(import.meta.url);
 
 import type { Mutant } from "@stryker-mutator/api/core";
@@ -176,18 +181,6 @@ const STRYKER_BIN = path.join(
   ROOT,
   "node_modules/@stryker-mutator/core/bin/stryker.js",
 );
-// A "rest" area is a folder minus the subfolders that run as areas of their own. Each area is one leg of the full
-// run, and a leg that cannot finish inside the job time limit saves no result, so the large folders are split.
-const REST: Record<string, { dir: string; without: string[] }> = {
-  "tools-rest": {
-    dir: SOURCE_ROOTS[0],
-    without: [".github/tools/src/conformance", ".github/tools/src/release"],
-  },
-  "release-rest": {
-    dir: ".github/tools/src/release",
-    without: [".github/tools/src/release/commands"],
-  },
-};
 
 function restArea(area: string) {
   return Object.hasOwn(REST, area) ? REST[area] : undefined;
@@ -233,6 +226,7 @@ function mutateTargets(files: unknown, lines?: unknown): unknown {
 function areaGlob(area: string) {
   // The listed files are the whole selection: none is a configuration file, and the excluded subtree holds them all.
   if (isEngineArea(area)) return [...engineTarget(area).sources];
+  if (parseStrykerShard(area)) return strykerShardFiles(area);
   const rest = restArea(area);
   const patterns = rest
     ? [
@@ -432,7 +426,8 @@ function areaTestFiles(
     fs.globSync(pattern, { cwd: ROOT }),
 ) {
   if (isEngineArea(area)) return [...engineTarget(area).tests];
-  const dir = restArea(area)?.dir ?? area;
+  const shard = parseStrykerShard(area);
+  const dir = shard?.spec.dir ?? restArea(area)?.dir ?? area;
   return glob(`${dir}/**/*.test.ts`).filter(
     (file) => !isExcludedSubtree(file.split("\\").join("/")),
   );

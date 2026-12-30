@@ -148,4 +148,89 @@ test("toCobertura indexes branches by canonical line key and preserves go-layout
   assert.match(nonEmptyGo, /<package name="pkg'name"/);
   assert.match(nonEmptyGo, /filename="hooks\/go\/a'b\.go"/);
   assert.match(nonEmptyGo, /<method name="F'1"/);
+  assert.equal(
+    nonEmptyGo,
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE coverage SYSTEM "http://cobertura.sourceforge.net/xml/coverage-04.dtd">',
+      '<coverage line-rate="1.00000000" branch-rate="0.00000000" version="" timestamp="42" lines-covered="1" lines-valid="1" branches-covered="0" branches-valid="0" complexity="0">',
+      "  <sources>",
+      "    <source>.</source>",
+      "  </sources>",
+      "  <packages>",
+      '    <package name="pkg\'name" line-rate="1.00000000" branch-rate="0" complexity="0"><classes>',
+      '      <class name="a\'b.go" filename="hooks/go/a\'b.go" line-rate="1.00000000" branch-rate="0" complexity="0">',
+      "        <methods>",
+      '          <method name="F\'1" signature="" line-rate="1.00000000" branch-rate="0" complexity="0"><lines><line number="3" hits="5"/></lines></method>',
+      "        </methods>",
+      "        <lines>",
+      '          <line number="3" hits="5"/>',
+      "        </lines>",
+      "      </class>",
+      "    </classes></package>",
+      "  </packages>",
+      "</coverage>",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("toCobertura escapes all XML special characters and parses branch line keys at every boundary", () => {
+  const xml = toCobertura(
+    new Map([
+      [
+        '.github/tools/src/a&b"c<d>e\'f.ts',
+        {
+          lines: new Map([
+            [0, 1],
+            [9, 1],
+            [10, 1],
+            [19, 1],
+            [9007199254740991, 1],
+          ]),
+          branches: new Map([
+            ["0,0,0", 1],
+            ["9,0,0", 1],
+            ["10,0,0", 1],
+            ["19,0,0", 1],
+            ["9007199254740991,0,0", 1],
+            // Comma-less canonical key matches line 9; non-canonical/malformed keys do not match any line.
+            ["9", 0],
+            ["9007199254740992,0,0", 1],
+            ["1a,0,0", 1],
+            ["1/,0,0", 1],
+            ["1:,0,0", 1],
+            ["/,0,0", 1],
+            [":,0,0", 1],
+            ["", 1],
+            ["bad", 1],
+          ]),
+        },
+      ],
+    ]),
+  );
+  assert.match(
+    xml,
+    /filename="\.github\/tools\/src\/a&amp;b&quot;c&lt;d&gt;e&apos;f\.ts"/,
+  );
+  assert.match(
+    xml,
+    /<line number="0" hits="1" branch="true" condition-coverage="100% \(1\/1\)"\/>/,
+  );
+  assert.match(
+    xml,
+    /<line number="9" hits="1" branch="true" condition-coverage="50% \(1\/2\)"\/>/,
+  );
+  assert.match(
+    xml,
+    /<line number="10" hits="1" branch="true" condition-coverage="100% \(1\/1\)"\/>/,
+  );
+  assert.match(
+    xml,
+    /<line number="19" hits="1" branch="true" condition-coverage="100% \(1\/1\)"\/>/,
+  );
+  assert.match(
+    xml,
+    /<line number="9007199254740991" hits="1" branch="true" condition-coverage="100% \(1\/1\)"\/>/,
+  );
 });

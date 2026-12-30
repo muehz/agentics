@@ -276,32 +276,44 @@ test("the downloaded record must match the run and settings before comparing", (
   });
 });
 
-test("a record of the nine-target roster before the Go split is no comparable baseline", () => {
+test("a record of the thirteen-target roster before sharding shellwords and TypeScript areas is no comparable baseline", () => {
   const prior = record(16);
   const { gh, files } = fixture([prior]);
-  const split = ["flow-1", "flow-2", "flow-3", "./internal/conformance"];
-  const kept = (entry: { target: string }) => !split.includes(entry.target);
-  const targets = prior.targets.filter(kept);
-  assert.deepEqual(
-    targets.map(({ id }) => id),
-    [
-      "shellwords",
-      "commandguard",
-      "secretsguard",
-      "hook",
-      "rest",
-      "conformance",
-      "commands",
-      "release-rest",
-      "tools-rest",
-    ],
-  );
+  const collapsed = [
+    {
+      tool: "gremlins" as const,
+      target: "./internal/shellwords",
+      id: "shellwords",
+    },
+    ...prior.targets.filter(
+      ({ target }) =>
+        !target.startsWith("shellwords-") &&
+        !target.startsWith("conformance-") &&
+        !target.startsWith("release-rest-") &&
+        !target.startsWith("tools-rest-"),
+    ),
+    {
+      tool: "stryker" as const,
+      target: ".github/tools/src/conformance",
+      id: "conformance",
+    },
+    { tool: "stryker" as const, target: "release-rest", id: "release-rest" },
+    { tool: "stryker" as const, target: "tools-rest", id: "tools-rest" },
+  ];
+  assert.equal(collapsed.length, 13);
   files.set(
     recordName(prior),
     JSON.stringify({
       ...prior,
-      targets,
-      receipts: prior.receipts.filter(kept),
+      targets: collapsed,
+      receipts: collapsed.map(({ tool, target }) => ({
+        tool,
+        target,
+        run: prior.run,
+        attempt: prior.attempt,
+        success: true,
+        sha256: "d".repeat(64),
+      })),
     }),
   );
   assert.deepEqual(lookupHistory(current, env, gh), {

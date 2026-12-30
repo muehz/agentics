@@ -281,3 +281,52 @@ func TestScriptLabelForNestedChildUsesItsOwnPathAndLine(t *testing.T) {
 		t.Fatalf("got %q %v", label, ok)
 	}
 }
+
+func TestScriptLinesCommentBlankingAndLocateBoundaries(t *testing.T) {
+	t.Run("ensureNorm and locate wrap-around and out-of-range offsets", func(t *testing.T) {
+		sl := newScriptLines("echo alpha \\\n  beta\necho gamma\n")
+		line, next := sl.locate(0, "echo alpha beta")
+		if line != 1 || next <= 0 {
+			t.Fatalf("continued locate = (%d, %d), want line 1", line, next)
+		}
+		if line2, _ := sl.locate(-5, "echo gamma"); line2 != 3 {
+			t.Fatalf("negative from locate = %d, want 3", line2)
+		}
+		if line3, _ := sl.locate(len(sl.text)+10, "echo gamma"); line3 != 3 {
+			t.Fatalf("past-end from locate = %d, want 3", line3)
+		}
+		if line4, _ := sl.locate(len(sl.text)-1, "echo alpha beta"); line4 != 1 {
+			t.Fatalf("wrap-around folded locate = %d, want 1", line4)
+		}
+		if line5, _ := sl.locate(len(sl.text)-1, "echo alpha"); line5 != 1 {
+			t.Fatalf("wrap-around exact locate = %d, want 1", line5)
+		}
+	})
+
+	t.Run("blankCommentsCore parameter, arithmetic, backtick, here-string, and bracket contexts", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			src      string
+			wantSure bool
+		}{
+			{"param inside double quotes with single quote is unsure", `echo "${x:-'#'}"`, false},
+			{"param with ANSI-C quote stays sure", `echo ${x:-$'a#b'}`, true},
+			{"param with escaped closing brace stays sure", `echo ${x:-\}#}`, true},
+			{"nested parens inside arithmetic stays sure", `echo $(( (1 + 2) )) # c`, true},
+			{"unmatched single paren in arithmetic is unsure", `echo $((1)`, false},
+			{"backtick containing single quote is unsure", "echo `echo 'a'`", false},
+			{"backtick containing double quote is unsure", "echo `echo \"a\"`", false},
+			{"here-string does not open heredoc", "cat <<< 'hi' # c", true},
+			{"trailing << at eof without newline is unsure", "cat <<", false},
+			{"subscript brackets clear at newline", "a[1]=2 # c\necho ok", true},
+			{"unclosed substitution is unsure", "echo $(date", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, sure, _ := (*parserWork)(nil).blankCommentsCore(tc.src, nil, nil, nil)
+				if sure != tc.wantSure {
+					t.Fatalf("blankCommentsCore(%q) sure=%v, want %v", tc.src, sure, tc.wantSure)
+				}
+			})
+		}
+	})
+}

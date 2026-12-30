@@ -754,9 +754,12 @@ test("the existing areas keep every engine file out of their sources and tests",
   ]);
   for (const area of [
     ".github/tools/src/conformance",
+    "conformance-1",
     ".github/tools/src/release/commands",
     "release-rest",
+    "release-rest-1",
     "tools-rest",
+    "tools-rest-1",
   ]) {
     const files = [
       ...areaSources(area),
@@ -974,6 +977,7 @@ test("sampled scalar scope CLI rejects before enumerating the configured scope",
     "mutation-stryker.ts",
     "mutation-config-values.ts",
     "mutation-artifacts.ts",
+    "mutation-shards.ts",
     "mutation-source.ts",
   ])
     fs.copyFileSync(
@@ -1042,6 +1046,7 @@ test("the CLI launches Stryker with resolved test selection and samples only its
     "mutation-stryker.ts",
     "mutation-config-values.ts",
     "mutation-artifacts.ts",
+    "mutation-shards.ts",
     "mutation-source.ts",
   ])
     fs.copyFileSync(
@@ -1261,6 +1266,7 @@ test("an excluded-only or empty scope CLI run skips before configuration or Stry
     "mutation-stryker.ts",
     "mutation-config-values.ts",
     "mutation-artifacts.ts",
+    "mutation-shards.ts",
     "mutation-source.ts",
   ])
     fs.copyFileSync(
@@ -1321,15 +1327,45 @@ test("effectiveSelection in-memory exclusions match filesystem fs.globSync exclu
   const fsGlob = (pattern: string) => fs.globSync(pattern, { cwd: root });
   for (const area of [
     "tools-rest",
+    "tools-rest-1",
     "release-rest",
+    "release-rest-1",
     ".github/tools/src/scripts",
     ".github/tools/src/conformance",
+    "conformance-1",
   ]) {
     const req = selectionRequest({ area });
     const fast = resolveSelection(req, []);
     const baseline = resolveSelection(req, [], { glob: fsGlob });
     assert.deepEqual([...fast.files.keys()], [...baseline.files.keys()], area);
     assert.deepEqual(fast.patterns, baseline.patterns, area);
+  }
+});
+
+test("sharded areas select their exact partition and reject out-of-range shard numbers", () => {
+  for (const [base, prefix, count] of [
+    [".github/tools/src/conformance", "conformance", 4],
+    ["release-rest", "release-rest", 2],
+    ["tools-rest", "tools-rest", 4],
+  ] as const) {
+    const combined: string[] = [];
+    for (let n = 1; n <= count; n++) {
+      const target = `${prefix}-${n}`;
+      const args = strykerArgs({ area: target });
+      const selected = args[2]!.split(",");
+      assert.deepEqual(areaSources(target), selected, target);
+      assert.ok(areaTestFiles(target).length > 0, target);
+      combined.push(...selected);
+    }
+    assert.deepEqual(combined.sort(), areaSources(base).sort(), prefix);
+    assert.throws(
+      () => strykerArgs({ area: `${prefix}-${count + 1}` }),
+      /unknown shard/,
+    );
+    assert.throws(
+      () => areaTestFiles(`${prefix}-${count + 1}`),
+      /unknown shard/,
+    );
   }
 });
 

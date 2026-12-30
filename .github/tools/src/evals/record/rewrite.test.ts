@@ -500,4 +500,79 @@ describe("singleEntryDifference", () => {
       kind: "top-level",
     });
   });
+
+  test("missing target in after or extra skill without expectedAdded is detected", () => {
+    const before = record({ alpha: entry("never"), beta: entry("never") });
+    assert.deepEqual(
+      singleEntryDifference(
+        before,
+        record({ alpha: entry("never") }),
+        "beta",
+        stamped,
+      ),
+      { kind: "target", name: "beta" },
+    );
+    assert.deepEqual(
+      singleEntryDifference(
+        before,
+        record({
+          alpha: entry("never"),
+          beta: stamped,
+          gamma: entry("never"),
+        }),
+        "beta",
+        stamped,
+      ),
+      { kind: "top-level" },
+    );
+  });
+});
+
+test("rewrite handles skills at line 0, commented four-space fields, embedded CR, non-direct insertion points, and non-2-space skills mappings", () => {
+  // skills: on line 0 succeeds and rewrites the entry cleanly.
+  const skillsFirst = `skills:\n  alpha:\n    #    eval-status: commented\n${notRun}model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\n`;
+  const rewritten = rewriteText(skillsFirst, "alpha");
+  assert.ok(rewritten.includes("    #    eval-status: commented\n"), rewritten);
+  assert.deepEqual(parseRecord(rewritten).skills.alpha, stamped);
+
+  // Embedded CR inside a comment line is preserved (trimEOL strips only trailing CR/LF).
+  const withEmbeddedCr = `${head}skills:\n  alpha:\n    # keep\rmid\n${notRun}`;
+  assert.ok(rewriteText(withEmbeddedCr, "alpha").includes("# keep\rmid\n"));
+
+  // Inserting before an indented merge entry that impersonates a direct entry header fails.
+  const fakeHeader = `${head}skills:\n <<:\n  zeta:\n${stampedLines}`;
+  assert.throws(() => rewrite(Buffer.from(fakeHeader), "alpha", stamped), {
+    message:
+      ".github/evals/skills.yaml: rewrite produced an invalid record: insertion point is not a direct block entry",
+  });
+
+  // Non-two-space indented and flow skills mappings reject insertion even when parseRecord accepts them.
+  const fourSpaceSkills = `${head}skills:\n    alpha:\n      last-evaluated: never\n      eval-status: not-run\n`;
+  assert.throws(
+    () => rewrite(Buffer.from(fourSpaceSkills), "beta", stamped),
+    /rewrite produced an invalid record/,
+  );
+  const flowSkills = `${head}skills:\n  {alpha: {last-evaluated: never, eval-status: not-run}}\n`;
+  assert.throws(
+    () => rewrite(Buffer.from(flowSkills), "beta", stamped),
+    /rewrite produced an invalid record/,
+  );
+
+  // Trailing LF in skill name is rejected.
+  assert.throws(
+    () =>
+      rewrite(
+        Buffer.from(`${head}skills:\n  alpha:\n${notRun}`),
+        "alpha\n",
+        stamped,
+      ),
+    /invalid skill name/,
+  );
+
+  // A skills-level merge map does not break directEntryEnds when rewriting another skill.
+  const withMergedKey = `${head}skills:\n  alpha:\n${notRun}  <<: {beta: {last-evaluated: never, eval-status: not-run}}\n`;
+  assert.deepEqual(
+    parseRecord(rewriteText(withMergedKey, "alpha")).skills.alpha,
+    stamped,
+  );
 });

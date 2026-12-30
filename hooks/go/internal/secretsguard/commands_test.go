@@ -247,6 +247,57 @@ func TestSharedGrammarSecretControls(t *testing.T) {
 
 		// Non-migrated command family control.
 		{`aws ssm get-parameter --name /app/key`, "pass", ""},
+
+		// AWS Secrets Manager & SSM flag polarity, conflict/unknown preservation, and exact end-of-args sequences.
+		{`aws secretsmanager get-secret-value`, "deny", "AWS Secrets Manager"},
+		{`aws secretsmanager batch-get-secret-value`, "deny", "AWS Secrets Manager"},
+		{`aws secretsmanager batch-get-secret-value --secret-id-list api`, "deny", "AWS Secrets Manager"},
+		{`aws ssm get-parameters --names /app/key --with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameters-by-path --path /app --with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameters-by-path --path /app --no-with-decryption`, "pass", ""},
+		{`aws ssm get-parameter --name /app/key --no-with-decryption`, "pass", ""},
+		{`aws ssm get-parameter --name /app/key --with-decryption --no-with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameter --name /app/key --no-with-decryption --with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameter --name /app/key --with-decryption=$DECRYPT --no-with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameter --name /app/key --with-decryption=true --with-decryption=false --no-with-decryption`, "deny", "AWS SSM"},
+		{`aws ssm get-parameter --name /app/key --with-decryption --no-with-decryption=false`, "deny", "AWS SSM"},
+		{`aws ssm get-parameter --name /app/key --no-with-decryption=false`, "pass", ""},
+		{`aws ssm get-parameter --name /app/key -- --with-decryption`, "pass", ""},
+
+		// kubectl output mode boundaries, non-get verbs, and pre/post `--` --raw boundaries.
+		{`kubectl get secret api -A -o name`, "pass", ""},
+		{`kubectl get secret api '' -o name`, "pass", ""},
+		{`kubectl get secret api -o name -o name`, "pass", ""},
+		{`kubectl describe secret/api -o yaml`, "pass", ""},
+		{`kubectl --raw /api/v1/secrets`, "deny", "kubectl raw Secret"},
+		{`kubectl --raw`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl --raw $ENDPOINT`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl --raw /version`, "pass", ""},
+		{`kubectl --raw /api/v1/unknown --raw /version`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl -- --raw /version`, "pass", ""},
+		{`kubectl -- --raw /api/v1/secrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get -- --raw`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl get -- --raw $ENDPOINT`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl get -- --raw /version`, "pass", ""},
+		{`kubectl get -- --raw /version --raw /api/v1/secrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get -- --raw /api/v1/unknown --raw /version`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl get -- --raw=/api/v1/secrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get -- --raw=$ENDPOINT`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl config --help`, "pass", ""},
+		{`kubectl config --namespace synthetic view --raw --help`, "pass", ""},
+		{`kubectl get -o yaml -- --namespace synthetic secret/api`, "deny", "structured Secret output"},
+
+		// helm leading `--` boundaries.
+		{`helm -- install api ./chart --dry-run`, "pass", ""},
+		{`helm --namespace synthetic -- install api ./chart --dry-run`, "pass", ""},
+		{`helm -- --help`, "pass", ""},
+		{`helm --help -- extra`, "pass", ""},
+
+		// terraform / tofu non-matching operation and truncated `state` boundaries.
+		{`terraform`, "pass", ""},
+		{`terraform plan`, "pass", ""},
+		{`terraform state`, "pass", ""},
+		{`tofu validate`, "pass", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			parsed := shellwords.Parse(tc.command, shellwords.POSIX)

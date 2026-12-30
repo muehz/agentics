@@ -16,6 +16,7 @@ import {
   validateSelection,
   type Selection as ScopeResult,
 } from "./ci-areas.ts";
+import { runScope } from "./ci-scope.ts";
 interface Fixture {
   repo: string;
   event: string;
@@ -498,17 +499,12 @@ function invoke(
   env: NodeJS.ProcessEnv = {},
 ) {
   const previous = readIfFile(output);
-  const result = command(
-    process.execPath,
-    [SCRIPT, "--repo", fixture.repo, "--event", fixture.event],
-    {
-      env: {
-        GITHUB_EVENT_NAME: eventName,
-        GITHUB_OUTPUT: output,
-        ...env,
-      },
-    },
-  );
+  const result = runScope(["--repo", fixture.repo, "--event", fixture.event], {
+    ...fixtureGitEnv(),
+    GITHUB_EVENT_NAME: eventName,
+    GITHUB_OUTPUT: output,
+    ...env,
+  });
   let json: ScopeResult | null = null;
   if (result.stdout) json = JSON.parse(String(result.stdout).trim());
   assert.ok(json, "selector emitted no JSON result");
@@ -1244,11 +1240,10 @@ test("missing and malformed event inputs fail with fixed reasons", (t) => {
   assert.equal(malformed.status, 1);
   assert.equal(malformed.json.reason, "event-input");
   const missing = path.join(fixture.repo, "missing-event.json");
-  const result = command(
-    process.execPath,
-    [SCRIPT, "--repo", fixture.repo, "--event", missing],
-    { env: { GITHUB_EVENT_NAME: "pull_request" } },
-  );
+  const result = runScope(["--repo", fixture.repo, "--event", missing], {
+    ...fixtureGitEnv(),
+    GITHUB_EVENT_NAME: "pull_request",
+  });
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(String(result.stdout).trim()).reason, "event-input");
 });
@@ -1261,8 +1256,9 @@ test("argument errors emit the full fallback and output write errors take preced
     [output, "cli-input"],
     [repo, "output-write"],
   ] as const) {
-    const legacy = command(process.execPath, [SCRIPT], {
-      env: { GITHUB_OUTPUT: destination },
+    const legacy = runScope([], {
+      ...fixtureGitEnv(),
+      GITHUB_OUTPUT: destination,
     });
     const selected = fullSelection(reason);
     assert.equal(legacy.status, 1);
@@ -1271,6 +1267,29 @@ test("argument errors emit the full fallback and output write errors take preced
     if (reason === "cli-input")
       assert.equal(readIfFile(output), encodeSelection(selected));
   }
+  // Verify the CLI entrypoint forwards stdout and exit status in a subprocess.
+  const cliFail = command(process.execPath, [SCRIPT], {
+    env: { GITHUB_OUTPUT: path.join(repo, "cli-output") },
+  });
+  assert.equal(cliFail.status, 1);
+  assert.equal(
+    cliFail.stdout,
+    JSON.stringify(fullSelection("cli-input")) + "\n",
+  );
+  const cliFixture = makeFixture("README.md", "modify");
+  t.after(() => fs.rmSync(cliFixture.repo, { recursive: true, force: true }));
+  const cliOk = command(
+    process.execPath,
+    [SCRIPT, "--repo", cliFixture.repo, "--event", cliFixture.event],
+    {
+      env: {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_OUTPUT: path.join(cliFixture.repo, "cli-ok-output"),
+      },
+    },
+  );
+  assert.equal(cliOk.status, 0, cliOk.stderr);
+  assert.equal(JSON.parse(String(cliOk.stdout).trim()).mode, "asset-only");
 });
 
 test("the scheduling command publishes no reductions from failed or invalid provider input", (t) => {
@@ -1298,19 +1317,27 @@ test("the scheduling command publishes no reductions from failed or invalid prov
     ["success", JSON.stringify({ ...reduced, race: undefined })],
     ["success", JSON.stringify({ ...reduced, race: "true" })],
   ]) {
-    const result = command(process.execPath, [SCRIPT, "--schedule"], {
-      env: {
-        GITHUB_OUTPUT: output,
-        GITHUB_EVENT_NAME: "pull_request",
-        AGX_CI_CLASSIFY_OUTPUTS: raw,
-        AGX_CI_CLASSIFY_OUTCOME: outcome,
-      },
+    const result = runScope(["--schedule"], {
+      ...fixtureGitEnv(),
+      GITHUB_OUTPUT: output,
+      GITHUB_EVENT_NAME: "pull_request",
+      AGX_CI_CLASSIFY_OUTPUTS: raw,
+      AGX_CI_CLASSIFY_OUTCOME: outcome,
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
     assert.equal(fs.existsSync(output), false);
   }
+  const scheduleFail = runScope(["--schedule"], {
+    ...fixtureGitEnv(),
+    GITHUB_OUTPUT: dir,
+    GITHUB_EVENT_NAME: "pull_request",
+    AGX_CI_CLASSIFY_OUTPUTS: JSON.stringify(reduced),
+    AGX_CI_CLASSIFY_OUTCOME: "success",
+  });
+  assert.equal(scheduleFail.status, 1);
+  assert.equal(scheduleFail.stderr, "ci-scope: schedule output-write\n");
 });
 
 test("generated POSIX shim directly exercises handled and delegated branches", (t) => {

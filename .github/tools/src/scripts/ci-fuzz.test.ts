@@ -1,13 +1,26 @@
 import assert from "node:assert/strict";
+import { hash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
   allocateFuzzShares,
+  discoverFuzzTargets,
   fuzzBudgetMs,
   fuzzKey,
+  main,
   parseFuzzListing,
   runFuzzTargets,
   verifyFuzzResults,
   verifyFuzzSchedule,
+  weeklyFuzzPassed,
   type FuzzTarget,
 } from "./ci-fuzz.ts";
 
@@ -556,4 +569,585 @@ test("check omissions, additions, duplicates, substitution, order and exact shar
     () => verify(shares.map((s, i) => ({ ...s, milliseconds: [2, 3, 3][i]! }))),
     /Incorrect fuzz share/,
   );
+});
+
+test("discoverFuzzTargets, parseFuzzListing, and root package paths enforce exact Go invocation, event schema, and marker hygiene", () => {
+  const marker = "AGX_SYNTH_SECRET_MARKER_7F3A9C";
+  const modulePath = "github.com/muehz/agentics/hooks/go";
+  const validListing = listing(required);
+
+  // Exact launch arguments and options are checked.
+  let captured: {
+    command: string;
+    args: string[];
+    options: Record<string, unknown>;
+  } | null = null;
+  const found = discoverFuzzTargets("repo-root", (command, args, options) => {
+    captured = { command, args, options: { ...options } };
+    return { status: 0, stdout: validListing, stderr: "" };
+  });
+  assert.equal(found.length, required.length);
+  assert.deepEqual(captured, {
+    command: "go",
+    args: [
+      "test",
+      "-C",
+      "hooks/go",
+      "-json",
+      "-count=1",
+      "-list",
+      "^Fuzz",
+      "./...",
+    ],
+    options: {
+      cwd: "repo-root",
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+    },
+  });
+
+  // Launch errors, non-zero status, and stderr marker leakage all fail cleanly.
+  assert.throws(
+    () =>
+      discoverFuzzTargets("repo-root", () => ({
+        status: 0,
+        error: new Error("enoent"),
+        stdout: validListing,
+        stderr: "",
+      })),
+    { message: "Go fuzz listing failed" },
+  );
+  assert.throws(
+    () =>
+      discoverFuzzTargets("repo-root", () => ({
+        status: 2,
+        stdout: validListing,
+        stderr: "",
+      })),
+    { message: "Go fuzz listing failed" },
+  );
+  assert.throws(
+    () =>
+      discoverFuzzTargets("repo-root", () => ({
+        status: 0,
+        stdout: validListing,
+        stderr: `leak ${marker}`,
+      })),
+    { message: "Unsafe Go fuzz listing" },
+  );
+
+  // Root package "." target, start/skip actions, and non-Fuzz output lines are handled properly.
+  const rootListing = [
+    JSON.stringify({ Package: modulePath, Action: "start" }),
+    JSON.stringify({ Package: modulePath, Action: "output", Output: "ok\n" }),
+    JSON.stringify({
+      Package: modulePath,
+      Action: "output",
+      Output: "FuzzRoot\n",
+    }),
+    JSON.stringify({ Package: modulePath, Action: "pass" }),
+    JSON.stringify({ Package: modulePath + "/empty", Action: "skip" }),
+    validListing,
+  ].join("\n");
+  const withRoot = parseFuzzListing(rootListing);
+  assert.deepEqual(withRoot[0], { packagePath: ".", name: "FuzzRoot" });
+
+  // Root package missing pass is incomplete.
+  assert.throws(
+    () =>
+      parseFuzzListing(
+        [
+          JSON.stringify({
+            Package: modulePath,
+            Action: "output",
+            Output: "FuzzRoot\n",
+          }),
+          validListing,
+        ].join("\n"),
+      ),
+    { message: "Incomplete Go fuzz listing" },
+  );
+
+  // Marker in listing stdout (split across Output events) raises Unsafe Go fuzz listing.
+  assert.throws(
+    () =>
+      parseFuzzListing(
+        [
+          JSON.stringify({
+            Package: modulePath,
+            Action: "output",
+            Output: marker.slice(0, 10),
+          }),
+          JSON.stringify({
+            Package: modulePath,
+            Action: "output",
+            Output: marker.slice(10) + "\n",
+          }),
+          validListing,
+        ].join("\n"),
+      ),
+    { message: "Unsafe Go fuzz listing" },
+  );
+
+  // Malformed package/event combinations and embedded newline or marker in fuzz identities are rejected.
+  for (const badEvent of [
+    "null",
+    JSON.stringify({ Package: 42, Action: "pass" }),
+    JSON.stringify({ Package: modulePath + "extra", Action: "pass" }),
+    JSON.stringify({ Package: modulePath, Action: "pass", Test: "TestA" }),
+    JSON.stringify({ Package: modulePath, Action: "output", Output: 123 }),
+    JSON.stringify({ Package: modulePath, Action: "fail" }),
+  ]) {
+    assert.throws(
+      () => parseFuzzListing(badEvent + "\n" + validListing),
+      /Go fuzz listing/,
+      badEvent,
+    );
+  }
+  assert.throws(
+    () =>
+      parseFuzzListing(
+        [
+          JSON.stringify({
+            Package: modulePath,
+            Action: "output",
+            Output: "FuzzA\nExtra",
+          }),
+          JSON.stringify({ Package: modulePath, Action: "pass" }),
+          validListing,
+        ].join("\n"),
+      ),
+    { message: "Invalid Go fuzz identity" },
+  );
+  for (const badTarget of [
+    { packagePath: 123 as unknown as string, name: "FuzzA" },
+    { packagePath: "pkg", name: 123 as unknown as string },
+    { packagePath: "pkg", name: "MyFuzzA" },
+    { packagePath: "pkg", name: "Fuzz" + marker },
+  ]) {
+    assert.throws(() => allocateFuzzShares([badTarget], 10), {
+      message: "Invalid Go fuzz identity",
+    });
+  }
+});
+
+test("readSearch and executeSearch enforce progress/warmup/crash/seed regexes, root package paths, and state transitions", () => {
+  const rootTarget: FuzzTarget = { packagePath: ".", name: "FuzzRoot" };
+  const makeTranscript = (
+    target: FuzzTarget,
+    end: string,
+    output: string | string[],
+    opts: { extraTail?: Record<string, unknown>[]; endAction?: string } = {},
+  ) => {
+    const Package =
+      target.packagePath === "."
+        ? "github.com/muehz/agentics/hooks/go"
+        : "github.com/muehz/agentics/hooks/go/" + target.packagePath;
+    const line = (Action: string, Test?: string, Output?: string) =>
+      JSON.stringify({
+        Package,
+        Action,
+        Test,
+        Output,
+        Time: new Date(Date.now() + (Action === "start" ? 5 : 8)).toISOString(),
+      });
+    const rows = [
+      line("start"),
+      line("output", undefined, "package banner\n"),
+      line("run", target.name),
+      ...[output].flat().map((text) => line("output", target.name, text)),
+      line(end, target.name),
+      line("output", undefined, "PASS\n"),
+      line(opts.endAction ?? (end === "fail" ? "fail" : "pass")),
+      ...(opts.extraTail ?? []).map((e) => JSON.stringify(e)),
+    ];
+    return rows.join("\n");
+  };
+
+  // Root package search verifies exact launch options, multi-digit h/m/s/workers/totals, benign elapsed lines, and replay path ".".
+  let capturedOpts: Record<string, unknown> | null = null;
+  let capturedArgs: string[] = [];
+  const rootReport = runFuzzTargets(
+    "root",
+    [rootTarget],
+    10,
+    (_cmd, args, options) => {
+      capturedArgs = args;
+      capturedOpts = { ...options };
+      return {
+        status: 0,
+        stdout: makeTranscript(rootTarget, "pass", [
+          "fuzz: elapsed: 12h34m56s, gathering baseline coverage: 0/12 completed",
+          "fuzz: elapsed: 12h34m57s, gathering baseline coverage: 12/12 completed, now fuzzing with 12 workers",
+          "fuzz: elapsed: 12h34m58s, heartbeat note\n",
+          "fuzz: elapsed: 12h34m59s, execs: 15 (10/sec), new interesting: 10 (total: 22)",
+        ]),
+        stderr: "",
+      };
+    },
+  );
+  assert.equal(rootReport.ok, true);
+  assert.equal(capturedArgs.at(-1), ".");
+  assert.deepEqual(capturedOpts, {
+    cwd: "root",
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  assert.equal(
+    rootReport.results[0]?.replay,
+    "go test -C hooks/go -count=1 -run '^FuzzRoot$' .",
+  );
+
+  // Root package seed failure without trailing newline and multi-digit seed#123.
+  const rootSeedFail = runFuzzTargets(
+    "root",
+    [rootTarget],
+    1,
+    () => ({
+      status: 1,
+      stdout: makeTranscript(
+        rootTarget,
+        "fail",
+        "\tfailure while testing seed corpus entry: FuzzRoot/case1",
+      ),
+      stderr: "",
+    }),
+    new Set(["testdata/fuzz/FuzzRoot/case1"]),
+  ).results[0]!;
+  assert.equal(rootSeedFail.seedId, "case1");
+  assert.equal(
+    rootSeedFail.replay,
+    "go test -C hooks/go -count=1 -run '^FuzzRoot$/^case1$' .",
+  );
+
+  const multiDigitSeed = failedSeed([
+    "\tfailure while testing seed corpus entry: FuzzA/seed#123",
+  ]);
+  assert.equal(multiDigitSeed.seedId, "seed#123");
+
+  // Crash line without trailing newline and tab indentation works; prefixed crash/seed lines do not.
+  const tabCrash = search(
+    transcript(
+      primary,
+      "fail",
+      "\tFailing input written to testdata/fuzz/FuzzA/0abc123456789def",
+    ),
+    1,
+  ).results[0]!;
+  assert.equal(tabCrash.corpusId, "0abc123456789def");
+
+  for (const badCrash of [
+    "x Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+    "Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+  ]) {
+    const r = search(
+      transcript(primary, "fail", [
+        badCrash,
+        "    Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+      ]),
+      1,
+    ).results[0]!;
+    assert.equal(r.corpusId, null, badCrash);
+  }
+
+  for (const badSeed of [
+    ["x failure while testing seed corpus entry: FuzzA/seed#1\n"],
+    ["failure while testing seed corpus entry: FuzzA/seed#9007199254740992\n"],
+    [
+      "    Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+      "    failure while testing seed corpus entry: FuzzA/seed#1\n",
+    ],
+  ]) {
+    const r = failedSeed(badSeed);
+    assert.equal(r.seedId, null, badSeed.join(";"));
+  }
+
+  // Warmup/progress/state-machine invalid cases must all become incomplete.
+  const invalidOutputCases: string[][] = [
+    [
+      "fuzz: elapsed: 0s, gathering baseline coverage: 2/3 completed\n",
+      "fuzz: elapsed: 1s, gathering baseline coverage: 1/3 completed\n",
+    ],
+    ["fuzz: elapsed: 0s, gathering baseline coverage: 4/3 completed\n"],
+    [
+      "fuzz: elapsed: 0s, execs: 1 (1/sec)\n",
+      "fuzz: elapsed: 1s, gathering baseline coverage: 1/2 completed\n",
+    ],
+    [
+      "fuzz: elapsed: 0s, gathering baseline coverage: 0/9007199254740992 completed\n",
+    ],
+    ["fuzz: elapsed: 1s, execs: 9007199254740992 (1/sec)\n"],
+    [
+      "fuzz: elapsed: 1s, execs: 5 (5/sec)\n",
+      "fuzz: elapsed: 2s, execs: 3 (3/sec)\n",
+    ],
+    ["fuzz: elapsed: xh1m2s, execs: 5 (5/sec)\n"],
+    ["fuzz: elapsed: 1hxm2s, execs: 5 (5/sec)\n"],
+    ["fuzz: elapsed: 1s, execs: 5 (5/sec) trailing\n"],
+    ["fuzz: elapsed: xh1m2s, gathering baseline coverage: 1/1 completed\n"],
+    ["fuzz: elapsed: 1hxm2s, gathering baseline coverage: 1/1 completed\n"],
+    [
+      "fuzz: elapsed: 0s, gathering baseline coverage: 1/1 completed trailing\n",
+    ],
+    [
+      "    Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+      progress,
+    ],
+    ["    failure while testing seed corpus entry: FuzzA/seed#1\n", progress],
+  ];
+  for (const lines of invalidOutputCases) {
+    const r = search(transcript(primary, "pass", lines));
+    assert.equal(r.ok, false, lines.join(" | "));
+    assert.equal(r.results[0]?.outcome, "incomplete", lines.join(" | "));
+    assert.equal(r.results[0]?.corpusId, null);
+  }
+
+  // Malformed JSON event sequences: trailing event after done, output in start, wrong Test, non-string Output,
+  // non-string Time, OutputType on non-output, package fail/pass mismatch, and empty stdout buildMs===null.
+  const pkg = "github.com/muehz/agentics/hooks/go/pkg";
+  const nowIso = new Date().toISOString();
+  const baseValid = transcript(primary);
+  const baseFail = transcript(
+    primary,
+    "fail",
+    "    Failing input written to testdata/fuzz/FuzzA/0abc123456789def\n",
+  );
+  const brokenTranscripts = [
+    "",
+    "null",
+    baseValid +
+      "\n" +
+      JSON.stringify({ Package: pkg, Action: "pass", Time: nowIso }),
+    JSON.stringify({ Package: pkg, Action: "output", Output: "early\n" }) +
+      "\n" +
+      baseValid,
+    baseValid.replace(
+      '"Action":"run"',
+      '"Action":"output","Test":"FuzzA","Output":"wrong-phase\\n"}\n{"Package":"' +
+        pkg +
+        '","Time":"' +
+        nowIso +
+        '","Action":"run"',
+    ),
+    baseValid.replace('"Test":"FuzzA","Output":"fuzz:', '"Output":"fuzz:'),
+    baseValid.replace(/"Output":"fuzz:[^"]*"/, '"Output":123'),
+    baseValid.replace(`"Time":"`, `"OutputType":"err","Time":"`),
+    baseValid.replace(/"Time":"[^"]+"/, '"Time":12345'),
+    baseValid.replace('"Action":"start"', '"Action":"start","Test":"FuzzA"'),
+    makeTranscript(primary, "pass", progress, { endAction: "fail" }),
+    makeTranscript(primary, "fail", "", { endAction: "pass" }),
+    baseFail.slice(0, baseFail.lastIndexOf("\n")),
+    baseValid.replace(
+      /"Action":"pass","Time"/,
+      '"Action":"pass","Test":"FuzzA","Time"',
+    ),
+  ];
+  for (const broken of brokenTranscripts) {
+    const r = search(broken);
+    assert.equal(r.ok, false, broken);
+    assert.equal(r.results[0]?.outcome, "incomplete", broken);
+    assert.equal(r.results[0]?.corpusId, null, broken);
+    if (broken === "" || broken === "null") {
+      assert.equal(r.results[0]?.buildMs, null);
+    }
+  }
+});
+
+test("weeklyFuzzPassed and main handle workflow context, outputs, crasher collection, and errors", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "agentics-ci-fuzz-main-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "hooks", "go"), { recursive: true });
+  const tempDir = path.join(root, "runner-temp");
+  mkdirSync(tempDir, { recursive: true });
+  const ghOutput = path.join(root, "github-output.txt");
+  writeFileSync(ghOutput, "");
+
+  // Missing any single workflow env var returns 1 with clear message.
+  for (const env of [
+    { GITHUB_OUTPUT: ghOutput, RUNNER_TEMP: tempDir },
+    { GITHUB_EVENT_NAME: "pull_request", RUNNER_TEMP: tempDir },
+    { GITHUB_EVENT_NAME: "pull_request", GITHUB_OUTPUT: ghOutput },
+  ] as NodeJS.ProcessEnv[]) {
+    const lines: string[] = [];
+    assert.equal(
+      main(
+        root,
+        env,
+        () => ({ status: 0, stdout: "", stderr: "" }),
+        (l) => lines.push(l),
+      ),
+      1,
+    );
+    assert.deepEqual(lines, ["ci-fuzz: missing workflow context"]);
+  }
+
+  // Happy path writes inventory + results and passes weeklyFuzzPassed on schedule.
+  const validListing = listing(required);
+  const discovered = parseFuzzListing(validListing);
+  const env: NodeJS.ProcessEnv = {
+    GITHUB_EVENT_NAME: "schedule",
+    GITHUB_OUTPUT: ghOutput,
+    RUNNER_TEMP: tempDir,
+  };
+  const outLines: string[] = [];
+  const okCode = main(
+    root,
+    env,
+    (_cmd, args) => {
+      if (args.includes("-list")) {
+        return { status: 0, stdout: validListing, stderr: "" };
+      }
+      const fuzzFlag = args[args.indexOf("-fuzz") + 1]!;
+      const name = fuzzFlag.slice(1, -1);
+      const pkgArg = args.at(-1)!;
+      const packagePath = pkgArg === "." ? "." : pkgArg.slice(2);
+      return {
+        status: 0,
+        stdout: transcript({ packagePath, name }),
+        stderr: "",
+      };
+    },
+    (line) => outLines.push(line),
+  );
+  assert.equal(okCode, 0);
+  const ghText = readFileSync(ghOutput, "utf8");
+  const invLine = ghText
+    .split("\n")
+    .find((l) => l.startsWith("inventory="))!
+    .slice("inventory=".length);
+  const resLine = ghText
+    .split("\n")
+    .find((l) => l.startsWith("results="))!
+    .slice("results=".length);
+  assert.equal(weeklyFuzzPassed(invLine, resLine), true);
+  assert.equal(weeklyFuzzPassed(resLine, resLine), false);
+  assert.equal(weeklyFuzzPassed("{}", "[]"), false);
+
+  // Failure with exitCode=0 (incomplete) returns 1, while non-zero exitCode propagates and stages crashers.
+  const ghOutput2 = path.join(root, "github-output-2.txt");
+  writeFileSync(ghOutput2, "");
+  const incompleteCode = main(
+    root,
+    { ...env, GITHUB_OUTPUT: ghOutput2 },
+    (_cmd, args) => {
+      if (args.includes("-list")) {
+        return { status: 0, stdout: validListing, stderr: "" };
+      }
+      return { status: 0, stdout: "", stderr: "" };
+    },
+    () => {},
+  );
+  assert.equal(incompleteCode, 1);
+
+  const ghOutput3 = path.join(root, "github-output-3.txt");
+  writeFileSync(ghOutput3, "");
+  const crashBody = Buffer.from('go test fuzz v1\nstring("boom")\n');
+  const crashId = hash("sha256", crashBody, "hex").slice(0, 16);
+  const crashTarget = discovered[0]!;
+  const crashFile = path.join(
+    root,
+    "hooks",
+    "go",
+    crashTarget.packagePath,
+    "testdata",
+    "fuzz",
+    crashTarget.name,
+    crashId,
+  );
+  const crashLines: string[] = [];
+  const crashCode = main(
+    root,
+    { ...env, GITHUB_OUTPUT: ghOutput3 },
+    (_cmd, args) => {
+      if (args.includes("-list")) {
+        return { status: 0, stdout: validListing, stderr: "" };
+      }
+      const fuzzFlag = args[args.indexOf("-fuzz") + 1]!;
+      const name = fuzzFlag.slice(1, -1);
+      const pkgArg = args.at(-1)!;
+      const packagePath = pkgArg === "." ? "." : pkgArg.slice(2);
+      if (
+        name === crashTarget.name &&
+        packagePath === crashTarget.packagePath
+      ) {
+        mkdirSync(path.dirname(crashFile), { recursive: true });
+        writeFileSync(crashFile, crashBody);
+        return {
+          status: 17,
+          stdout: transcript(
+            crashTarget,
+            "fail",
+            `    Failing input written to testdata/fuzz/${crashTarget.name}/${crashId}\n`,
+          ),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: transcript({ packagePath, name }),
+        stderr: "",
+      };
+    },
+    (line) => crashLines.push(line),
+  );
+  assert.equal(crashCode, 17);
+  assert.match(readFileSync(ghOutput3, "utf8"), /^crashers=.+$/m);
+  rmSync(crashFile, { force: true });
+
+  // Unverified crash file triggers collectCrashers failure message.
+  const ghOutput4 = path.join(root, "github-output-4.txt");
+  writeFileSync(ghOutput4, "");
+  const unverifiedLines: string[] = [];
+  const unverifiedCode = main(
+    root,
+    { ...env, GITHUB_OUTPUT: ghOutput4 },
+    (_cmd, args) => {
+      if (args.includes("-list")) {
+        return { status: 0, stdout: validListing, stderr: "" };
+      }
+      const fuzzFlag = args[args.indexOf("-fuzz") + 1]!;
+      const name = fuzzFlag.slice(1, -1);
+      const pkgArg = args.at(-1)!;
+      const packagePath = pkgArg === "." ? "." : pkgArg.slice(2);
+      if (
+        name === crashTarget.name &&
+        packagePath === crashTarget.packagePath
+      ) {
+        return {
+          status: 0,
+          stdout: transcript(
+            crashTarget,
+            "fail",
+            `    Failing input written to testdata/fuzz/${crashTarget.name}/${crashId}\n`,
+          ),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: transcript({ packagePath, name }),
+        stderr: "",
+      };
+    },
+    (line) => unverifiedLines.push(line),
+  );
+  assert.equal(unverifiedCode, 1);
+  assert.ok(unverifiedLines.some((l) => l.startsWith("ci-fuzz: ")));
+
+  // Discovery error returns 1 and writes the fallback message.
+  const errLines: string[] = [];
+  assert.equal(
+    main(
+      root,
+      env,
+      () => ({ status: 1, stdout: "", stderr: "" }),
+      (line) => errLines.push(line),
+    ),
+    1,
+  );
+  assert.deepEqual(errLines, [
+    "ci-fuzz: discovery, corpus snapshot or output failed",
+  ]);
 });

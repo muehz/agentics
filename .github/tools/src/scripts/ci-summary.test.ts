@@ -17,6 +17,7 @@ import {
   validateSelection,
 } from "./ci-areas.ts";
 import { platformArtifactName, type PlatformReceipt } from "./ci-platforms.ts";
+import { runSummary } from "./ci-summary.ts";
 
 interface TestJob {
   result: string;
@@ -389,10 +390,8 @@ function invoke(
     }
     options.damage?.(platformDir);
   }
-  const result = spawnSync(
-    process.execPath,
+  const result = runSummary(
     [
-      SCRIPT,
       "--needs-env",
       "AGX_CI_NEEDS_JSON",
       "--event-name-env",
@@ -401,24 +400,20 @@ function invoke(
       "GITHUB_STEP_SUMMARY",
     ],
     {
-      cwd: ROOT,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        AGX_CI_NEEDS_JSON: fs.readFileSync(needsFile, "utf8"),
-        GITHUB_EVENT_NAME: event,
-        GITHUB_STEP_SUMMARY: summaryFile,
-        GITHUB_RUN_ID: weeklyRun.run,
-        GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
-        GITHUB_REF: event === "pull_request" ? DEFAULT_PR_REF : MAIN_REF,
-        GITHUB_SHA: event === "pull_request" ? IDS.merge : IDS.head,
-        AGX_EXPECTED_RELEASE_TAG: "",
-        AGX_REPAIR_APPROVAL_OUTCOME: "skipped",
-        AGX_REPAIR_APPROVAL_JSON: "{}",
-        AGX_PLATFORM_DIR: platformDir,
-        AGX_PLATFORM_DOWNLOAD: event === "schedule" ? "success" : "skipped",
-        ...options.env,
-      },
+      ...process.env,
+      AGX_CI_NEEDS_JSON: fs.readFileSync(needsFile, "utf8"),
+      GITHUB_EVENT_NAME: event,
+      GITHUB_STEP_SUMMARY: summaryFile,
+      GITHUB_RUN_ID: weeklyRun.run,
+      GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+      GITHUB_REF: event === "pull_request" ? DEFAULT_PR_REF : MAIN_REF,
+      GITHUB_SHA: event === "pull_request" ? IDS.merge : IDS.head,
+      AGX_EXPECTED_RELEASE_TAG: "",
+      AGX_REPAIR_APPROVAL_OUTCOME: "skipped",
+      AGX_REPAIR_APPROVAL_JSON: "{}",
+      AGX_PLATFORM_DIR: platformDir,
+      AGX_PLATFORM_DOWNLOAD: event === "schedule" ? "success" : "skipped",
+      ...options.env,
     },
   );
   const summary = readIfFile(summaryFile);
@@ -1428,7 +1423,41 @@ test("missing, malformed, and incomplete needs data fails nonzero", () => {
     path.join(os.tmpdir(), "agentics-ci-summary-malformed-"),
   );
   const summaryFile = path.join(directory, "summary.md");
-  const result = spawnSync(
+  const result = runSummary(
+    [
+      "--needs-env",
+      "AGX_CI_NEEDS_JSON",
+      "--event-name-env",
+      "GITHUB_EVENT_NAME",
+      "--summary-env",
+      "GITHUB_STEP_SUMMARY",
+    ],
+    {
+      ...process.env,
+      AGX_CI_NEEDS_JSON: "{",
+      GITHUB_EVENT_NAME: "pull_request",
+      GITHUB_STEP_SUMMARY: summaryFile,
+    },
+  );
+  assertRed(result, /invalid-json/);
+  fs.rmSync(directory, { recursive: true, force: true });
+  assert.equal(Object.keys(malformed).length, ALL.length);
+});
+
+test("invalid CLI inputs and summary writes fail nonzero", () => {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), "agentics-ci-summary-cli-"),
+  );
+  assertRed(runSummary([], process.env), /cli-input/);
+  // Also verify the CLI entrypoint process wiring for both failure and success.
+  const cliFail = spawnSync(process.execPath, [SCRIPT], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: process.env,
+  });
+  assertRed(cliFail, /cli-input/);
+  const summaryFile = path.join(directory, "cli-summary.md");
+  const cliOk = spawnSync(
     process.execPath,
     [
       SCRIPT,
@@ -1444,27 +1473,22 @@ test("missing, malformed, and incomplete needs data fails nonzero", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        AGX_CI_NEEDS_JSON: "{",
+        AGX_CI_NEEDS_JSON: JSON.stringify(makeNeeds()),
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_STEP_SUMMARY: summaryFile,
+        GITHUB_RUN_ID: weeklyRun.run,
+        GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+        GITHUB_REF: DEFAULT_PR_REF,
+        GITHUB_SHA: IDS.merge,
+        AGX_EXPECTED_RELEASE_TAG: "",
+        AGX_REPAIR_APPROVAL_OUTCOME: "skipped",
+        AGX_REPAIR_APPROVAL_JSON: "{}",
       },
     },
   );
-  assertRed(result, /invalid-json/);
-  fs.rmSync(directory, { recursive: true, force: true });
-  assert.equal(Object.keys(malformed).length, ALL.length);
-});
-
-test("invalid CLI inputs and summary writes fail nonzero", () => {
-  const directory = fs.mkdtempSync(
-    path.join(os.tmpdir(), "agentics-ci-summary-cli-"),
-  );
-  const result = spawnSync(process.execPath, [SCRIPT], {
-    cwd: ROOT,
-    encoding: "utf8",
-    env: process.env,
-  });
-  assertRed(result, /cli-input/);
+  assert.equal(cliOk.status, 0, cliOk.stderr);
+  assert.equal(cliOk.stdout, "ci-summary: success\n");
+  assert.match(readIfFile(summaryFile), /^## ✅ Validation passed$/m);
   const writeFailure = invoke(makeNeeds(), "pull_request", {
     summaryFile: directory,
   });

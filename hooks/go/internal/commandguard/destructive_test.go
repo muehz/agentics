@@ -585,3 +585,163 @@ func TestBroadBracketGlobTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestDestructiveHelperBoundaries(t *testing.T) {
+	t.Run("bare del leaves protected deletion incomplete", func(t *testing.T) {
+		invs := shellwords.Parse("del", shellwords.POSIX).Invocations
+		if complete := checkProtectedDeletion(invs, func(rule, string, string) {}); complete {
+			t.Fatal("bare del must not prove protected deletion completeness")
+		}
+	})
+
+	t.Run("environmentRemoval length boundary", func(t *testing.T) {
+		cmd := shellwords.Word{Text: "Remove-Item", Literal: true}
+		if environmentRemoval(cmd, shellwords.Word{Text: "Env:", Literal: true}) {
+			t.Fatal("bare Env: should not count as a named environment removal")
+		}
+		if !environmentRemoval(cmd, shellwords.Word{Text: "Env:FOO", Literal: true}) {
+			t.Fatal("Env:FOO should count as an environment removal")
+		}
+	})
+
+	t.Run("powerShellRemovalPathKnown drive bounds", func(t *testing.T) {
+		for _, path := range []string{"A:/tmp", "Z:/tmp", "a:/tmp", "z:/tmp", "plain/path"} {
+			if !powerShellRemovalPathKnown(path) {
+				t.Fatalf("powerShellRemovalPathKnown(%q) = false, want true", path)
+			}
+		}
+		for _, path := range []string{":/tmp", "@:/tmp", "[:/tmp", "`:/tmp", "{:/tmp", "0:/tmp", "C:rel", "C:/a:b", "//server/share"} {
+			if powerShellRemovalPathKnown(path) {
+				t.Fatalf("powerShellRemovalPathKnown(%q) = true, want false", path)
+			}
+		}
+	})
+
+	t.Run("powerShellRemovalLiteral quoting", func(t *testing.T) {
+		for _, w := range []shellwords.Word{
+			{Text: "@", Raw: "'@'", Literal: true},
+			{Text: ",", Raw: `","`, Literal: true},
+		} {
+			if !powerShellRemovalLiteral(w) {
+				t.Fatalf("powerShellRemovalLiteral(%#v) = false, want true", w)
+			}
+		}
+		for _, w := range []shellwords.Word{
+			{Text: "@", Raw: "@", Literal: true},
+			{Text: ",", Raw: ",", Literal: true},
+			{Text: "a,b", Raw: "'a','b'", Literal: true},
+		} {
+			if powerShellRemovalLiteral(w) {
+				t.Fatalf("powerShellRemovalLiteral(%#v) = true, want false", w)
+			}
+		}
+	})
+
+	t.Run("protectedDeletionInertContext parent and docker bounds", func(t *testing.T) {
+		child := shellwords.Invocation{
+			Dialect:     shellwords.POSIX,
+			Words:       literalWordsForTest("ls", ".env"),
+			Raw:         "ls .env",
+			Parent:      0,
+			Inspectable: true,
+			Complete:    true,
+		}
+		if protectedDeletionInertContext(child) {
+			t.Fatal("child invocation with Parent==0 must not be inert")
+		}
+		if !protectedDeletionInertContext(shellwords.Parse("docker run alpine ls", shellwords.POSIX).Invocations[0]) {
+			t.Fatal("4-word docker run with inert ls child should be inert")
+		}
+		for _, cmd := range []string{"docker run --rm alpine", "docker run --rm"} {
+			if protectedDeletionInertContext(shellwords.Parse(cmd, shellwords.POSIX).Invocations[0]) {
+				t.Fatalf("%q without explicit inert child must not be inert", cmd)
+			}
+		}
+	})
+
+	t.Run("PowerShell ri and erase broad deletion", func(t *testing.T) {
+		for _, cmd := range []string{"ri -Recurse /", "erase -Recurse /"} {
+			invs := shellwords.Parse(cmd, shellwords.PowerShell).Invocations
+			reported := false
+			checkDestructiveCommands(invs, func(r rule, _, _ string) {
+				if r.category == "destructive_file_ops" {
+					reported = true
+				}
+			})
+			if !reported {
+				t.Fatalf("PowerShell %q was not reported as destructive_file_ops", cmd)
+			}
+		}
+	})
+
+	t.Run("rm and chmod suggestions", func(t *testing.T) {
+		for _, tc := range []struct {
+			match string
+			want  string
+		}{
+			{"rm /", "filesystem root"},
+			{"rm .", "current directory"},
+			{"rm ..", "parent directory"},
+			{"rm ~", "home directory"},
+		} {
+			if got := rmBroadSuggestion(tc.match); !strings.Contains(got, tc.want) {
+				t.Fatalf("rmBroadSuggestion(%q) = %q, want %q", tc.match, got, tc.want)
+			}
+		}
+		if got := chmodSuggestion(literalWordsForTest("chmod", "-vR", "777", "build")); !strings.Contains(got, "chmod -R 755") {
+			t.Fatalf("chmodSuggestion(-vR) = %q, want recursive suggestion", got)
+		}
+		if got := chmodSuggestion(literalWordsForTest("chmod", "R", "777", "build")); !strings.Contains(got, "chmod 755") {
+			t.Fatalf("chmodSuggestion(R) = %q, want non-recursive suggestion", got)
+		}
+		if got := chmodSuggestion(literalWordsForTest("chmod", "-", "777", "build")); !strings.Contains(got, "chmod 755") {
+			t.Fatalf("chmodSuggestion(-) = %q, want non-recursive suggestion", got)
+		}
+	})
+
+	t.Run("find -D boundaries", func(t *testing.T) {
+		_, broad, active := classifyFindDelete(literalWordsForTest("find", "-D", "stat", "build/cache", "-delete"))
+		if !active || broad {
+			t.Fatalf("find -D stat build/cache -delete: active=%v broad=%v, want active=true broad=false", active, broad)
+		}
+		_, broad, active = classifyFindDelete(literalWordsForTest("find", "-D"))
+		if active || broad {
+			t.Fatalf("find -D without -delete should be inactive")
+		}
+		_, broad, active = classifyFindDelete(literalWordsForTest("find", "-delete", "-D"))
+		if !active || !broad {
+			t.Fatalf("find -delete -D: active=%v broad=%v, want broad", active, broad)
+		}
+	})
+
+	t.Run("symbolicWorldWrite and broad target edge cases", func(t *testing.T) {
+		for _, mode := range []string{"+w", "a+", "u+w"} {
+			if symbolicWorldWrite(mode) {
+				t.Fatalf("symbolicWorldWrite(%q) = true, want false", mode)
+			}
+		}
+		for _, mode := range []string{"o+rwx", "a=w"} {
+			if !symbolicWorldWrite(mode) {
+				t.Fatalf("symbolicWorldWrite(%q) = false, want true", mode)
+			}
+		}
+		if !isBroadTarget(shellwords.Word{Text: "/\x1f", Raw: "/\x1f", Literal: true}) {
+			t.Fatal("control char after / should be broad")
+		}
+		if isBroadTarget(shellwords.Word{Text: "/ a", Raw: "/ a", Literal: true}) {
+			t.Fatal("space-prefixed child after / should not be treated as control-char broad")
+		}
+		if got := normalizeDotSegments("$HOMEfoo/.."); got != "." {
+			t.Fatalf("normalizeDotSegments($HOMEfoo/..) = %q, want \".\"", got)
+		}
+		if got := normalizeDotSegments("$HOME/foo/.."); got != "$HOME/" {
+			t.Fatalf("normalizeDotSegments($HOME/foo/..) = %q, want \"$HOME/\"", got)
+		}
+		if onlyBroadSuffix("[a/b]*") {
+			t.Fatal("onlyBroadSuffix([a/b]*) = true, want false")
+		}
+		if !onlyBroadSuffix("[]*") {
+			t.Fatal("onlyBroadSuffix([]*) = false, want true")
+		}
+	})
+}

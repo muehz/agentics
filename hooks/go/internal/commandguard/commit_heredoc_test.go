@@ -227,4 +227,37 @@ func TestCommitHeredocRejectedFormsDeny(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("abbreviated flags, nested child, and unclosed substitution keep body scanned", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			command  string
+			category string
+		}{
+			{"abbreviated --fil=- is not eligible", "git commit --fil=- <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n", "unsafe_publication"},
+			{"abbreviated --mes substitution is not eligible", "git commit --mes \"$(cat <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF\n)\"", "unsafe_publication"},
+			{"unterminated substitution at final segment without )\" is not stripped", "git commit -m \"$(cat <<'EOF'\n" + commitHeredocMarker + "\n" + gated + "\nEOF", "command_parse_limit"},
+			{"unterminated commit stdin heredoc is not stripped", "git commit -F - <<'EOF'\n" + commitHeredocMarker + "\n" + gated, "unsafe_publication"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := commitHeredocScan(t, tc.command); !strings.Contains(got, commitHeredocMarker) {
+					t.Fatalf("ineligible commit heredoc was stripped: %q", got)
+				}
+				assertGhOutcome(t, "Bash", tc.command, "deny", tc.category)
+			})
+		}
+
+		// A child invocation with Parent == 0 must not earn commit heredoc eligibility.
+		child := shellwords.Invocation{
+			Dialect:     shellwords.POSIX,
+			Inspectable: true,
+			Complete:    true,
+			Parent:      0,
+			Words:       literalWordsForTest("git", "commit", "-F", "-"),
+			Raw:         "git commit -F - <<'EOF'",
+		}
+		if got := eligibleCommitHeredocs([]shellwords.Invocation{child}, nil); len(got) != 0 {
+			t.Fatalf("Parent==0 commit invocation unexpectedly earned eligibility: %+v", got)
+		}
+	})
 }

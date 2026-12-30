@@ -400,5 +400,40 @@ func TestPowerShellEnvironmentPrecision(t *testing.T) {
 		{name: "literal comma value", tool: "PowerShell", command: `$env:GIT_CONFIG_KEY_0 = 'user.name,ordinary'`, want: "pass"},
 		{name: "later real bypass", tool: "PowerShell", command: `[Environment]::SetEnvironmentVariable('EXAMPLE','ordinary'); git commit --no-verify`, want: "deny"},
 		{name: "nested posix literal data", tool: "PowerShell", command: `bash -c 'printf "%s" "[Environment]::SetEnvironmentVariable(ordinary)"'`, want: "pass"},
+		{name: "exact GIT_CONFIG_PARAMETERS end match", tool: "PowerShell", command: `$env:GIT_CONFIG_PARAMETERS = 'core.hooksPath'`, want: "deny"},
+		{name: "braced empty env name is inert", tool: "PowerShell", command: `${env:} = 'ordinary'`, want: "pass"},
+		{name: "remove-item dangling -Path denies", tool: "PowerShell", command: `Remove-Item Env:EXAMPLE -Path`, want: "deny", wantReason: "2 blocking threat(s) detected: command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."},
+		{name: "remove-item literalpath benign env passes", tool: "PowerShell", command: `Remove-Item -LiteralPath Env:EXAMPLE`, want: "pass"},
+		{name: "set-item dangling -Path denies", tool: "PowerShell", command: `Set-Item -Path`, want: "deny", wantReason: unknown},
+		{name: "set-item dangling -Value denies", tool: "PowerShell", command: `Set-Item Env:EXAMPLE -Value`, want: "deny", wantReason: unknown},
+		{name: "set-item doubled single quote scalar passes", tool: "PowerShell", command: `Set-Item Env:GIT_CONFIG_KEY_0 -Value 'a''b'`, want: "pass"},
+		{name: "set-item double-quoted backtick escape passes", tool: "PowerShell", command: "Set-Item Env:GIT_CONFIG_KEY_0 -Value \"a`\"b\"", want: "pass"},
+		{name: "set-item single-quoted trailing backtick passes", tool: "PowerShell", command: "Set-Item Env:GIT_CONFIG_KEY_0 -Value 'a`'", want: "pass"},
+	})
+
+	t.Run("helper boundaries", func(t *testing.T) {
+		if powerShellEnvironmentSource(shellwords.Invocation{Dialect: shellwords.POSIX, EnvironmentCall: &shellwords.PowerShellEnvironmentCall{}}) {
+			t.Fatal("POSIX invocation must not report powerShellEnvironmentSource")
+		}
+		if !powerShellEnvironmentSource(shellwords.Invocation{Dialect: shellwords.PowerShell, EnvironmentCall: &shellwords.PowerShellEnvironmentCall{}}) {
+			t.Fatal("PowerShell EnvironmentCall must report powerShellEnvironmentSource")
+		}
+		if !powerShellEnvironmentSource(shellwords.Invocation{Dialect: shellwords.PowerShell, Words: []shellwords.Word{{Raw: "$env:"}}}) {
+			t.Fatal("exact $env: prefix must report powerShellEnvironmentSource")
+		}
+		if powerShellEnvironmentSource(shellwords.Invocation{Dialect: shellwords.PowerShell, Words: []shellwords.Word{{Raw: "$env"}}}) {
+			t.Fatal("short $env head must not report powerShellEnvironmentSource")
+		}
+		if !powerShellKeyEnvironment("GIT_CONFIG_KEY_") || powerShellKeyEnvironment("GIT_CONFIG_KEY") {
+			t.Fatal("powerShellKeyEnvironment prefix boundary regressed")
+		}
+		unclosed := shellwords.Invocation{
+			Dialect: shellwords.PowerShell,
+			Raw:     "${env:",
+			Words:   []shellwords.Word{{Raw: "${env:", Text: "${env:"}},
+		}
+		if issue := powerShellEnvironmentWrite(context.Background(), unclosed); issue.kind == noGitHookIssue {
+			t.Fatal("unclosed ${env: must fail closed")
+		}
 	})
 }

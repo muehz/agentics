@@ -192,7 +192,7 @@ test("gremlins is installed from one pinned version value", () => {
   assert.equal(makefile.match(/^GREMLINS_VERSION \?= (\S+)$/m)?.[1], "v0.6.0");
 });
 
-test("weekly and manual runs share all thirteen targets and the 360-minute limit", () => {
+test("weekly and manual runs share all twenty-four targets and the 360-minute limit", () => {
   const workflow = readWorkflow();
   const caller = YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
     on: Record<string, { inputs: Record<string, { type: string }> }>;
@@ -219,7 +219,11 @@ test("weekly and manual runs share all thirteen targets and the 360-minute limit
   assert.deepEqual(targets, weeklyTargets, "weekly matrix identities");
   const entries = targets.map((e) => `${e.tool} ${e.target}`);
   assert.deepEqual(entries, [
-    "gremlins ./internal/shellwords",
+    "gremlins shellwords-1",
+    "gremlins shellwords-2",
+    "gremlins shellwords-3",
+    "gremlins shellwords-4",
+    "gremlins shellwords-5",
     "gremlins ./internal/commandguard",
     "gremlins ./internal/secretsguard",
     "gremlins ./cmd/hook",
@@ -228,10 +232,17 @@ test("weekly and manual runs share all thirteen targets and the 360-minute limit
     "gremlins flow-3",
     "gremlins ./internal/conformance",
     "gremlins rest",
-    "stryker .github/tools/src/conformance",
+    "stryker conformance-1",
+    "stryker conformance-2",
+    "stryker conformance-3",
+    "stryker conformance-4",
     "stryker .github/tools/src/release/commands",
-    "stryker release-rest",
-    "stryker tools-rest",
+    "stryker release-rest-1",
+    "stryker release-rest-2",
+    "stryker tools-rest-1",
+    "stryker tools-rest-2",
+    "stryker tools-rest-3",
+    "stryker tools-rest-4",
   ]);
   const summary = workflow.jobs["mutation-summary"]!;
   assertManualSummary(summary, targets.length);
@@ -468,13 +479,13 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
   const receipt = path.join(hook, "receipt.json");
   const original = fs.readFileSync(receipt);
   fs.copyFileSync(
-    path.join(artifacts, "mutation-417-2-shellwords", "receipt.json"),
+    path.join(artifacts, "mutation-417-2-shellwords-1", "receipt.json"),
     receipt,
   );
   const swapped = issueList();
   fs.writeFileSync(receipt, original);
   assert.deepEqual(swapped, [
-    "gremlins ./cmd/hook: wrong receipt for ./internal/shellwords",
+    "gremlins ./cmd/hook: wrong receipt for shellwords-1",
   ]);
   assert.deepEqual(issueList(), []);
   const stale = JSON.parse(fs.readFileSync(receipt, "utf8"));
@@ -485,12 +496,12 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
     issueList().join("\n"),
     /gremlins \.\/cmd\/hook: missing artifact/,
   );
-  fs.cpSync(path.join(artifacts, "mutation-417-2-shellwords"), hook, {
+  fs.cpSync(path.join(artifacts, "mutation-417-2-shellwords-1"), hook, {
     recursive: true,
   });
   assert.match(
     issueList().join("\n"),
-    /gremlins \.\/cmd\/hook: wrong receipt for \.\/internal\/shellwords/,
+    /gremlins \.\/cmd\/hook: wrong receipt for shellwords-1/,
   );
 });
 

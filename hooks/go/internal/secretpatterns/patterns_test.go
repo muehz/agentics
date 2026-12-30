@@ -1,6 +1,7 @@
 package secretpatterns
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -137,6 +138,9 @@ func TestGenericSecretCodeExpression(t *testing.T) {
 	}
 	for _, tc := range []struct{ input, value string }{
 		{strings.ToUpper(kw) + "=" + ident, ident},
+		{kw + " =" + ident, ident},
+		{kw + "= " + ident, ident},
+		{kw + "'= " + ident, ident},
 		{kw + ": " + ident, ident},
 		{kw + ":" + ident, ident},
 		{kw + " = '" + ident + "'", ident},
@@ -454,4 +458,72 @@ func matches(name, input string) bool {
 		}
 	}
 	return false
+}
+
+func TestFindAllMultipleMatchesEntropyAndSecretGroupBoundaries(t *testing.T) {
+	// Multiple matches for non-specialized patterns must all be returned.
+	pat1 := "ghp_" + strings.Repeat("Ab3d", 9)
+	pat2 := "ghp_" + strings.Repeat("Cd5f", 9)
+	if got := findNamed("GITHUB_PAT", pat1+" "+pat2); len(got) != 2 {
+		t.Fatalf("FindAll(GITHUB_PAT, two tokens) = %d matches, want 2", len(got))
+	}
+
+	// DISCORD_TOKEN direct FindAll path.
+	discord := "M" + strings.Repeat("a", 24) + ".Ab3_d-." + strings.Repeat("x", 28)
+	if got := findNamed("DISCORD_TOKEN", discord); len(got) != 1 {
+		t.Fatalf("FindAll(DISCORD_TOKEN) = %d matches, want 1", len(got))
+	}
+
+	// Custom pattern carrying a specialized name with different Source must use its own RE.
+	customGeneric := Pattern{
+		Name:        "GENERIC_SECRET",
+		Source:      `(custom)=(12345678)`,
+		RE:          regexp.MustCompile(`(custom)=(12345678)`),
+		SecretGroup: 2,
+	}
+	if got := FindAll(customGeneric, "custom=12345678"); len(got) != 1 {
+		t.Fatalf("FindAll(custom GENERIC_SECRET) = %d matches, want 1", len(got))
+	}
+	customDiscord := Pattern{
+		Name:   "DISCORD_TOKEN",
+		Source: "custom_discord",
+		RE:     regexp.MustCompile("custom_discord"),
+	}
+	if got := FindAll(customDiscord, "custom_discord"); len(got) != 1 {
+		t.Fatalf("FindAll(custom DISCORD_TOKEN) = %d matches, want 1", len(got))
+	}
+
+	// SecretGroup out-of-range and unmatched optional capture group boundaries.
+	outOfRange := Pattern{
+		Name:        "TEST_OOB",
+		RE:          regexp.MustCompile("(abc)"),
+		SecretGroup: 2,
+	}
+	if got := FindAll(outOfRange, "abc"); len(got) != 0 {
+		t.Fatalf("FindAll(SecretGroup out of range) = %v, want none", got)
+	}
+	unmatchedGroup := Pattern{
+		Name:        "TEST_UNMATCHED",
+		RE:          regexp.MustCompile("(abc)|def"),
+		SecretGroup: 1,
+	}
+	if got := FindAll(unmatchedGroup, "def"); len(got) != 0 {
+		t.Fatalf("FindAll(unmatched SecretGroup) = %v, want none", got)
+	}
+	if got := FindAll(unmatchedGroup, "abc"); len(got) != 1 || got[0].Secret != "abc" {
+		t.Fatalf("FindAll(matched SecretGroup) = %v, want [abc]", got)
+	}
+
+	// Entropy == 0 must not filter low-entropy strings; Entropy > 0 filters at <= threshold.
+	zeroEntropyRule := Pattern{Name: "TEST_ZERO_ENTROPY", RE: regexp.MustCompile("aaaa"), Entropy: 0}
+	if got := FindAll(zeroEntropyRule, "aaaa"); len(got) != 1 {
+		t.Fatalf("FindAll(Entropy=0 on aaaa) = %d matches, want 1", len(got))
+	}
+	exactEntropyRule := Pattern{Name: "TEST_EXACT_ENTROPY", RE: regexp.MustCompile("[a-z]{2,4}"), Entropy: 1.0}
+	if got := FindAll(exactEntropyRule, "ab"); len(got) != 0 {
+		t.Fatalf("FindAll(Entropy=1.0 on exact 1.0-bit string) = %v, want none", got)
+	}
+	if got := FindAll(exactEntropyRule, "abcd"); len(got) != 1 {
+		t.Fatalf("FindAll(Entropy=1.0 on 2.0-bit string) = %d matches, want 1", len(got))
+	}
 }
