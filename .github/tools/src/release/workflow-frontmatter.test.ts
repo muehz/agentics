@@ -159,10 +159,10 @@ test("the shared engine model is a model name", () => {
 const policy =
   "engine:\n  model: " +
   model +
-  "\nmax-ai-credits: 100\nsafe-outputs:\n  threat-detection:\n" +
+  "\nmax-ai-credits: 1000\nsafe-outputs:\n  threat-detection:\n" +
   "    enabled: true\n    engine:\n      model: " +
   model +
-  "\n    max-ai-credits: 50\n";
+  "\n    max-ai-credits: 500\n";
 const front = (body: string): string => "---\n" + body + "---\nWorkflow body\n";
 const commented =
   "# " + policy.replace(/\n$/, "").split("\n").join("\n# ") + "\n";
@@ -170,12 +170,12 @@ const nested =
   "unrelated:\n  " + policy.replace(/\n$/, "").split("\n").join("\n  ") + "\n";
 
 const rootModel = "engine.model must be " + model;
-const rootCredits = "max-ai-credits must be 100";
+const rootCredits = "max-ai-credits must be 1000";
 const detectorOn = "safe-outputs.threat-detection.enabled must be true";
 const detectorModel =
   "safe-outputs.threat-detection.engine.model must be " + model;
 const detectorCredits =
-  "safe-outputs.threat-detection.max-ai-credits must be 50";
+  "safe-outputs.threat-detection.max-ai-credits must be 500";
 const everyRule = [
   rootModel,
   rootCredits,
@@ -186,17 +186,21 @@ const everyRule = [
 
 function swapCredits(text: string): string {
   return text
-    .replace("max-ai-credits: 100", "max-ai-credits: @@")
-    .replace("max-ai-credits: 50", "max-ai-credits: 100")
-    .replace("max-ai-credits: @@", "max-ai-credits: 50");
+    .replace("max-ai-credits: 1000", "max-ai-credits: @@")
+    .replace("max-ai-credits: 500", "max-ai-credits: 1000")
+    .replace("max-ai-credits: @@", "max-ai-credits: 500");
 }
 
 // Each case breaks one rule and requires exactly the
 // violations that name it, so a check that is removed or loosened fails its own case rather than hiding behind another.
 const named: [string, string, string[]][] = [
   [
-    "real root credits 101",
-    replaceOnce(workflow, "\nmax-ai-credits: 100\n", "\nmax-ai-credits: 101\n"),
+    "real root credits 1001",
+    replaceOnce(
+      workflow,
+      "\nmax-ai-credits: 1000\n",
+      "\nmax-ai-credits: 1001\n",
+    ),
     [rootCredits],
   ],
   [
@@ -214,18 +218,18 @@ const named: [string, string, string[]][] = [
     [rootModel],
   ],
   [
-    "root credits 99",
-    front(policy.replace("max-ai-credits: 100", "max-ai-credits: 99")),
+    "root credits 999",
+    front(policy.replace("max-ai-credits: 1000", "max-ai-credits: 999")),
     [rootCredits],
   ],
   [
     "fractional root credits",
-    front(policy.replace("max-ai-credits: 100", "max-ai-credits: 100.5")),
+    front(policy.replace("max-ai-credits: 1000", "max-ai-credits: 1000.5")),
     [rootCredits],
   ],
   [
     "quoted root credits",
-    front(policy.replace("max-ai-credits: 100", 'max-ai-credits: "100"')),
+    front(policy.replace("max-ai-credits: 1000", 'max-ai-credits: "1000"')),
     [rootCredits],
   ],
   [
@@ -239,13 +243,13 @@ const named: [string, string, string[]][] = [
     [detectorModel],
   ],
   [
-    "detector credits 49",
-    front(policy.replace("max-ai-credits: 50", "max-ai-credits: 49")),
+    "detector credits 499",
+    front(policy.replace("max-ai-credits: 500", "max-ai-credits: 499")),
     [detectorCredits],
   ],
   [
     "fractional detector credits",
-    front(policy.replace("max-ai-credits: 50", "max-ai-credits: 50.5")),
+    front(policy.replace("max-ai-credits: 500", "max-ai-credits: 500.5")),
     [detectorCredits],
   ],
   [
@@ -270,7 +274,7 @@ describe("frontmatter policy mutations are caught", () => {
 
 describe("frontmatter policy rejects malformed frontmatter", () => {
   for (const [name, source] of [
-    ["duplicate key", front(policy + "max-ai-credits: 100\n")],
+    ["duplicate key", front(policy + "max-ai-credits: 1000\n")],
     ["malformed YAML", front(policy + "broken: [\n")],
   ] as const) {
     test(name, () => {
@@ -291,8 +295,8 @@ const valid: [string, string][] = [
     "hexadecimal cap",
     front(
       policy
-        .replace("max-ai-credits: 100", "max-ai-credits: 0x64")
-        .replace("max-ai-credits: 50", "max-ai-credits: 0x32"),
+        .replace("max-ai-credits: 1000", "max-ai-credits: 0x3e8")
+        .replace("max-ai-credits: 500", "max-ai-credits: 0x1f4"),
     ),
   ],
 ];
