@@ -137,25 +137,25 @@ func TestDispatchFlagsMatchUncachedChecks(t *testing.T) {
 	}
 }
 
-// batchTime measures one call over a batch of at least 2ms because the
-// Windows clock can stand still for half a millisecond.
-func batchTime(f func()) time.Duration {
+// batchTime returns the per-call cost once a batch spans enough clock ticks.
+func batchTime(t *testing.T, f func()) time.Duration {
 	for runs := 1; ; runs *= 2 {
-		start := time.Now()
-		for range runs {
-			f()
-		}
-		if took := time.Since(start); took >= 2*time.Millisecond {
+		took := batchElapsed(t, func() {
+			for range runs {
+				f()
+			}
+		})
+		if took >= 2*time.Millisecond {
 			return took / time.Duration(runs)
 		}
 	}
 }
 
 // fastest takes the shortest of five batches so one descheduled run does not decide a scaling check.
-func fastest(f func()) time.Duration {
+func fastest(t *testing.T, f func()) time.Duration {
 	best := time.Duration(math.MaxInt64)
 	for range 5 {
-		best = min(best, batchTime(f))
+		best = min(best, batchTime(t, f))
 	}
 	return best
 }
@@ -198,7 +198,7 @@ func TestCachedGitReadCostIgnoresInvocationCount(t *testing.T) {
 				t.Fatalf("readGit(%d) = %q, %v", i, g.Subcommand(), ok)
 			}
 		}
-		return fastest(func() {
+		return fastest(t, func() {
 			for i := n - reads; i < n; i++ {
 				cache.readGit(i)
 			}

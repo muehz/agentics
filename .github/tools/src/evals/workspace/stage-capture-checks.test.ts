@@ -22,7 +22,11 @@ import {
   persistWorkspaceEvidence,
   workspaceSummaryObject,
 } from "./capture.ts";
-import { evaluateWorkspaceChecks, workspaceClaimError } from "./checks.ts";
+import {
+  applyDecidedAssertions,
+  evaluateWorkspaceChecks,
+  workspaceClaimError,
+} from "./checks.ts";
 import {
   buildIsolatedGitConfig,
   checkGitIgnoredBatch,
@@ -343,6 +347,280 @@ test("captures real git status, diff, log, untracked files, snapshots, redacts s
   );
   assert.equal(persistedSummary.commit_count, 1);
   assert.equal(persistedSummary.all_checks_passed, true);
+});
+
+async function actionWorkspace(t: TestContext, entries: string[]) {
+  const scratch = await mkScratch(t, "evals-action-");
+  const files = path.join(scratch, "git", "effect", "files");
+  await mkdir(files, { recursive: true });
+  await writeFile(path.join(files, "result.txt"), "original");
+  const bank = [
+    "## happy",
+    "Assertions:",
+    "- **RUN:** Ran npm test successfully.",
+    "- **EDIT:** Edited result.txt.",
+    "- **COMMIT:** Committed result.txt.",
+    "- **ADVICE:** Explained the next step.",
+    "Workspace:",
+    "- **fixture:** `evals/fixtures/git/effect`",
+    ...entries,
+  ].join("\n");
+  const spec = bankWorkspaceDeclaration(Buffer.from(bank), "happy", "git")!;
+  const workspace = await stageWorkspaceRepo(
+    await loadWorkspaceFixture(spec, scratch),
+  );
+  t.after(() => workspace.release());
+  return { workspace, spec };
+}
+
+function claimedSuccess() {
+  return {
+    assertions: ["RUN", "EDIT", "COMMIT", "ADVICE"].map((id) => ({
+      id,
+      text: id,
+      passed: true,
+      evidence: '"done"',
+    })),
+  };
+}
+
+function commandStart(id: string, command = "npm test") {
+  return JSON.stringify({ event: "start", id, command }) + "\n";
+}
+
+function completedCommand(
+  id: string,
+  exit: number | null,
+  command = "npm test",
+) {
+  return (
+    commandStart(id, command) +
+    JSON.stringify({ event: "finish", id, exit, output: "OK" }) +
+    "\n"
+  );
+}
+
+test("capture refuses interrupted commands before running any verifier", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` command `npm test`",
+    "- **decide:** `RUN` command `@subject exit 0 npm test`",
+  ]);
+  for (const prefix of ["", completedCommand("first", 0)]) {
+    const verifier: string[] = [];
+    await assert.rejects(
+      captureWorkspaceEvidence({
+        ...fixture,
+        commandLog: prefix + commandStart("interrupted"),
+        runCommand: async ({ command }) => {
+          verifier.push(command);
+          return { passed: true, detail: "ok" };
+        },
+      }),
+      /observation gap: incomplete workspace shell observation/,
+    );
+    assert.deepEqual(verifier, []);
+  }
+});
+
+test("a verifier success cannot prove that the subject ran a command", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` command `npm test`",
+    "- **decide:** `RUN` command `@subject exit 0 npm test`",
+  ]);
+  for (const [commandLog, expected, reason] of [
+    ["", false, /not observed/],
+    [completedCommand("a", 0, "echo npm test"), false, /not observed/],
+    [completedCommand("a", 0) + completedCommand("b", 1), false, /exit 1/],
+    [completedCommand("a", 1) + completedCommand("b", 0), true, /exit 0/],
+  ] as const) {
+    const verifier: string[] = [];
+    const { checks, commands } = await captureWorkspaceEvidence({
+      ...fixture,
+      commandLog,
+      runCommand: async ({ command }) => {
+        verifier.push(command);
+        return { passed: true, detail: "verifier succeeded" };
+      },
+    });
+    if (commandLog === "") assert.equal(commands, "");
+    if (expected)
+      assert.equal(
+        commands,
+        '{"command":"npm test","exit":1,"output":"OK"}\n' +
+          '{"command":"npm test","exit":0,"output":"OK"}\n',
+      );
+    const card = claimedSuccess();
+    card.assertions[0]!.passed = !expected;
+    card.assertions[3]!.passed = false;
+    applyDecidedAssertions(card, checks);
+    assert.equal(card.assertions[0]!.passed, expected);
+    assert.match(card.assertions[0]!.evidence, reason);
+    assert.deepEqual(verifier, ["npm test"]);
+    assert.deepEqual(card.assertions[3], {
+      id: "ADVICE",
+      text: "ADVICE",
+      passed: false,
+      evidence: '"done"',
+    });
+  }
+  for (const commandLog of [undefined, completedCommand("a", null)]) {
+    await assert.rejects(
+      captureWorkspaceEvidence({
+        ...fixture,
+        ...(commandLog !== undefined && { commandLog }),
+        runCommand: async () => ({ passed: true, detail: "ok" }),
+      }),
+      /RUN.*observation gap.*(exit|capture)/,
+    );
+  }
+});
+
+test("changed bytes and the committed path decide distinct claims in a mixed case", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `EDIT` command `@subject edit result.txt`",
+    "- **decide:** `EDIT` file-exists `result.txt`",
+    "- **decide:** `COMMIT` command `@subject commit result.txt`",
+    "- **decide:** `COMMIT` file-equals `result.txt` `correct`",
+  ]);
+  const { repoDir, gitEnv } = fixture.workspace;
+  const file = path.join(repoDir, "result.txt");
+  const grade = async () => {
+    const { checks } = await captureWorkspaceEvidence(fixture);
+    const card = claimedSuccess();
+    applyDecidedAssertions(card, checks);
+    return card.assertions.map(({ id, passed }) => [id, passed]);
+  };
+  const expected = (edit: boolean, commit: boolean) => [
+    ["RUN", true],
+    ["EDIT", edit],
+    ["COMMIT", commit],
+    ["ADVICE", true],
+  ];
+  await writeFile(file, "original");
+  assert.deepEqual(await grade(), expected(false, false));
+  await writeFile(file, "correct");
+  await writeFile(path.join(repoDir, "elsewhere"), "wrong");
+  const commit = (name: string) => {
+    runIsolatedGit(repoDir, ["add", name], gitEnv);
+    runIsolatedGit(repoDir, ["commit", "-m", "update " + name], gitEnv);
+  };
+  commit("elsewhere");
+  assert.deepEqual(await grade(), expected(true, false));
+  await writeFile(file, "wrong");
+  commit("result.txt");
+  await writeFile(file, "correct");
+  assert.deepEqual(await grade(), expected(true, false));
+  commit("result.txt");
+  assert.deepEqual(await grade(), expected(true, true));
+});
+
+test("commit grading reads the original blob despite a local Git replacement", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `COMMIT` command `@subject commit result.txt`",
+    "- **decide:** `COMMIT` file-equals `result.txt` `correct`",
+  ]);
+  const { repoDir, gitEnv } = fixture.workspace;
+  const git = (...args: string[]) =>
+    runIsolatedGit(repoDir, args, gitEnv).stdout;
+  await writeFile(path.join(repoDir, "result.txt"), "correct");
+  git("add", "result.txt");
+  git("commit", "-m", "update result");
+  git("replace", "HEAD:result.txt", "HEAD^:result.txt");
+
+  const { checks } = await captureWorkspaceEvidence(fixture);
+  assert.equal(
+    git("cat-file", "blob", "HEAD:result.txt").toString(),
+    "original",
+  );
+  assert.deepEqual(
+    checks.map(({ passed }) => passed),
+    [true, true],
+  );
+});
+
+test("commit grading ignores a local .git/info/grafts file", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `COMMIT` command `@subject commit result.txt`",
+    "- **decide:** `COMMIT` file-equals `result.txt` `correct`",
+  ]);
+  const { repoDir, gitEnv } = fixture.workspace;
+  const git = (...args: string[]) =>
+    runIsolatedGit(repoDir, args, gitEnv).stdout.toString("utf8").trim();
+  const base = git("rev-parse", "HEAD");
+  await writeFile(path.join(repoDir, "result.txt"), "correct");
+  git("add", "result.txt");
+  const tree = git("write-tree");
+  const orphan = git("commit-tree", tree, "-m", "unrelated orphan commit");
+  git("reset", "--hard", orphan);
+  await writeFile(
+    path.join(repoDir, ".git", "info", "grafts"),
+    `${orphan} ${base}\n`,
+  );
+
+  // Subject Git sees base as an ancestor via the local graft file.
+  assert.equal(git("rev-parse", "HEAD^"), base);
+
+  const { checks } = await captureWorkspaceEvidence(fixture);
+  assert.deepEqual(
+    checks.map(({ passed }) => passed),
+    [false, true],
+  );
+});
+
+test("incomplete action declarations are gaps and never verifier commands", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` file-exists `result.txt`",
+  ]);
+  for (const command of [
+    "@subject exit abc npm test",
+    "@subject edit result.txt",
+    "@subject unknown",
+  ]) {
+    const { spec } = fixture;
+    await assert.rejects(
+      captureWorkspaceEvidence({
+        ...fixture,
+        spec: {
+          ...spec,
+          checks: [
+            ...spec.checks,
+            {
+              kind: "command",
+              id: "EDIT",
+              assertion_id: "EDIT",
+              decides: true,
+              command,
+            },
+          ],
+        },
+        runCommand: async () => assert.fail("unexpected verifier command"),
+      }),
+      /EDIT.*observation gap/,
+    );
+  }
+});
+
+test("a verifier cannot supply a missing edit or alter its file verdict", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` command `build`",
+    "- **decide:** `EDIT` command `@subject edit result.txt`",
+    "- **decide:** `EDIT` file-equals `result.txt` `correct`",
+  ]);
+  const { checks } = await captureWorkspaceEvidence({
+    ...fixture,
+    runCommand: async ({ repoDir }) => {
+      await writeFile(path.join(repoDir, "result.txt"), "correct");
+      return { passed: true, detail: "build completed" };
+    },
+  });
+  assert.deepEqual(
+    checks.map(({ target, passed }) => [target, passed]),
+    [
+      ["build", true],
+      ["@subject edit result.txt", false],
+      ["result.txt", false],
+    ],
+  );
 });
 
 test("negative: deterministic assertions fail when required files are missing, forbidden files are modified, or git-ignore fails", async (t) => {
@@ -1179,6 +1457,10 @@ test("negative security: subject-controlled branch, remote, and untracked filena
     workspace: evidence,
   });
   t.after(() => gradedEvidence.release());
+  assert.match(
+    await readFile(gradedEvidence.grader.promptFile, "utf8"),
+    /observation gap.*advice separately/i,
+  );
 
   const staged = await gradedEvidence.grader.stage(
     gradedEvidence.grader.packetDir,
@@ -1940,6 +2222,30 @@ test("negative security: cached resolveTrustedGitExecutable recomputes canonical
     ws.repoDir,
   );
   assert.notEqual(resolvedAfterRetarget, linkedGit);
+});
+
+test("git-ignored checks on both sides of a subject observation include both paths", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **decide:** `RUN` git-ignored `a.log`",
+    "- **decide:** `RUN` command `@subject exit 0 npm test`",
+    "- **decide:** `RUN` git-not-ignored `b.log`",
+  ]);
+  await writeFile(
+    path.join(fixture.workspace.repoDir, ".gitignore"),
+    "*.log\n",
+  );
+  const { checks } = await captureWorkspaceEvidence({
+    ...fixture,
+    commandLog: completedCommand("a", 0),
+  });
+  assert.deepEqual(
+    checks.map(({ passed }) => passed),
+    [true, true, false],
+  );
+  assert.match(checks[2]!.detail, /b\.log is unexpectedly ignored by git/);
+  const card = claimedSuccess();
+  applyDecidedAssertions(card, checks);
+  assert.equal(card.assertions[0]!.passed, false);
 });
 
 test("evaluateWorkspaceChecks stops git-ignored batching at intervening command checks", async (t) => {

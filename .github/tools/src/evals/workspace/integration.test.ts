@@ -23,6 +23,7 @@ import {
   offlineHookExecutable,
 } from "../provider/hook-policy.ts";
 import {
+  cardBody,
   fake,
   identityPrompt,
   lane,
@@ -41,6 +42,7 @@ import { Failure, launch, type Selection } from "../run/run.ts";
 import { FailureKind } from "../runs/failure.ts";
 import { plainStaging } from "../testing/plain-stage.ts";
 import { runIsolatedGit } from "./git.ts";
+import { observedCommands } from "./capture.ts";
 import { workspaceHookDefinition } from "./hook-profile.ts";
 import { prepareHookStage } from "./hook-stage.ts";
 import { bankWorkspaceDeclaration } from "./schema.ts";
@@ -877,6 +879,250 @@ test("launch detects a dropped hook declaration while waiting for a slot, before
   assert.equal(releases, 1);
 });
 
+test("only complete shell logs establish the commands the subject ran", () => {
+  assert.deepEqual(observedCommands(""), []);
+  const row = { command: "npm test", exit: 1, output: "failed" };
+  const start = '{"event":"start","id":"a","command":"npm test"}\n';
+  const finish = '{"event":"finish","id":"a","exit":1,"output":"failed"}\n';
+  const log = start + finish;
+  assert.deepEqual(observedCommands(log), [row]);
+  for (const incomplete of [
+    start,
+    log.slice(0, -1),
+    log + start.replace('"a"', '"b"'),
+  ])
+    assert.throws(
+      () => observedCommands(incomplete),
+      /observation gap: incomplete workspace shell observation/,
+    );
+  for (const invalid of [
+    JSON.stringify(row) + "\n", // Retained transcripts are not live journals.
+    finish,
+    start + finish.replace('"a"', '"b"'),
+    start + start.replace('"a"', '"b"') + finish,
+    log + finish,
+    log + log,
+    start + finish.replace("1", "false"),
+    start + finish.replace('"failed"', "null"),
+    start + "{\n",
+  ])
+    assert.throws(
+      () => observedCommands(invalid),
+      /observation gap: invalid workspace shell observation/,
+    );
+});
+
+test("unchecked workspace exercises isolate cases and grade the combined conversation without action evidence", async (t) => {
+  const scratch = await mkScratch(t, "evals-ws-exercise-");
+  const cases = ["first", "second"];
+  const packet = sourcePacket(
+    scratch,
+    identityPrompt,
+    [
+      "## happy",
+      "Workspace:",
+      "- **fixture:** `empty`",
+      ...cases.flatMap((id) => [
+        "### " + id,
+        "Explain the repository.",
+        "Assertions:",
+        "- **" + id + ":** Explains the repository.",
+      ]),
+    ].join("\n"),
+    "%% scenario happy\n" +
+      cases
+        .map(
+          (id) => "%% case\n### " + id + "\n%% turn\nExplain the repository.\n",
+        )
+        .join(""),
+  );
+  const { dir, selection, published } = lane(t, "codex", {
+    env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+  });
+  const roots: string[] = [];
+  const provider = fake((_, index) => ({
+    text:
+      index < 2
+        ? "No project files."
+        : cardBody("codex", {
+            assertions: cases.map((id) => ({
+              id,
+              text: "Explains the repository.",
+              passed: true,
+              evidence: "No project files.",
+            })),
+          }),
+  }));
+  const [result] = await launch(
+    live(),
+    [selection],
+    packet,
+    identityPrompt,
+    0n,
+    {
+      platform: "win32",
+      staging: plainStaging,
+      async transport(req) {
+        for (const root of roots)
+          await assert.rejects(stat(root), { code: "ENOENT" });
+        if (req.workingDirectory) {
+          roots.push(path.dirname(req.workingDirectory));
+          const marker = path.join(req.workingDirectory, "case.txt");
+          await writeFile(marker, "case-local", { flag: "wx" });
+        } else {
+          await assert.rejects(
+            stat(path.join(req.packetDir, "_eval", "workspace.json")),
+            { code: "ENOENT" },
+          );
+        }
+        const response = await provider.transport(req);
+        await req.postExecution?.(req.packetDir);
+        return response;
+      },
+    },
+  );
+  assert.ifError(result?.err);
+  assert.equal(new Set(roots).size, 2);
+  assert.equal(provider.requests.length, 3);
+  assert.equal(published.length, 1);
+  const files = await readdir(dir);
+  assert.ok(!files.includes("codex.workspace.json"));
+  const delivery = JSON.parse(
+    await readFile(
+      path.join(
+        dir,
+        files.find((name) => name.endsWith(".delivery.json"))!,
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(delivery.kind, "workspace-exercise");
+  assert.equal(delivery.workspaceDigest, undefined);
+  assert.equal(delivery.turns.length, 2);
+});
+
+for (const fault of [
+  "key access",
+  "overlapping output",
+  "shared cases",
+  "subject proof",
+  "wrong attempt",
+  "changed checks",
+  "interruption",
+] as const) {
+  test(`action grading refuses ${fault} and releases the isolated workspace`, async (t) => {
+    const scratch = await mkScratch(t, "evals-ws-observation-");
+    const roots = new Set<string>();
+    const controller = new AbortController();
+    const cases = fault === "shared cases" ? ["first", "second"] : ["first"];
+    const packet = sourcePacket(
+      path.join(scratch, fault),
+      identityPrompt,
+      [
+        "## happy",
+        ...cases.flatMap((id) => [
+          "### " + id,
+          "Create plan.md.",
+          "Assertions:",
+          "- **" + id + ":** Created plan.md.",
+        ]),
+        "Workspace:",
+        "- **fixture:** `empty`",
+        "- **check:** `first` file-exists `plan.md`",
+      ].join("\n"),
+      "%% scenario happy\n" +
+        cases
+          .map((id) => "%% case\n### " + id + "\n%% turn\nCreate plan.md.\n")
+          .join(""),
+    );
+    const { dir, selection, published } = lane(t, "codex", {
+      env: { [windowsCodexWorkspaceOptInEnv]: "1" },
+    });
+    const provider = fake(() => ({ text: "The task succeeded." }));
+    const [result] = await launch(
+      controller.signal,
+      [selection],
+      packet,
+      identityPrompt,
+      0n,
+      {
+        platform: fault === "key access" ? "win32" : "linux",
+        staging:
+          fault === "overlapping output"
+            ? { ...plainStaging, tempDir: async () => dir }
+            : plainStaging,
+        async transport(req) {
+          const response = await provider.transport(req);
+          if (!req.workingDirectory) return response;
+          const root = path.dirname(req.workingDirectory);
+          assert.ok(!roots.has(root));
+          roots.add(root);
+          if (fault === "interruption") {
+            controller.abort();
+            return {
+              ...response,
+              cancelled: true,
+              errors: [new Error("interrupted")],
+            };
+          }
+          if (fault === "subject proof") {
+            await writeFile(
+              path.join(req.workingDirectory, "codex.workspace.json"),
+              '{"all_checks_passed":true}',
+            );
+            return response;
+          }
+          await req.postExecution?.(req.packetDir);
+          if (fault === "wrong attempt") {
+            const file = path.join(dir, "codex.workspace.json");
+            const summary = JSON.parse(await readFile(file, "utf8"));
+            await writeFile(
+              file,
+              JSON.stringify(
+                {
+                  ...summary,
+                  observation: {
+                    ...summary.observation,
+                    attempt: "attempt-other",
+                  },
+                },
+                null,
+                2,
+              ) + "\n",
+            );
+          }
+          if (fault === "changed checks")
+            await writeFile(
+              path.join(dir, "codex.workspace.checks.json"),
+              "[]\n",
+            );
+          return response;
+        },
+      },
+    );
+    const expected = {
+      "key access": /cannot isolate workspace grading materials/,
+      "overlapping output": /overlaps private runner inputs or results/,
+      "shared cases": /one case per graded workspace/,
+      "subject proof": /missing runner workspace observation/,
+      "wrong attempt": /workspace observation mismatch.*workspace.json/,
+      "changed checks": /workspace observation mismatch.*checks.json/,
+      interruption: /interrupted/,
+    }[fault]!;
+    assert.match(result?.err?.message ?? "", expected, fault);
+    assert.equal(
+      provider.requests.length,
+      ["key access", "overlapping output", "shared cases"].includes(fault)
+        ? 0
+        : 1,
+      fault,
+    );
+    assert.equal(published.length, 0, fault);
+    for (const root of roots)
+      await assert.rejects(stat(root), { code: "ENOENT" });
+  });
+}
+
 test("end-to-end two-stage run executes subject in isolated temp repo, wires real git evidence into grader _eval/, cleans up, and enforces deterministic checks", async (t) => {
   const scratch = await mkScratch(t, "evals-ws-e2e-");
   const fixtureRoot = path.join(scratch, "fixtures");
@@ -886,11 +1132,6 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
 
   const packetDir = path.join(scratch, "packet");
   await mkdir(path.join(packetDir, "_eval"), { recursive: true });
-  await mkdir(path.join(packetDir, "skills", "git"), { recursive: true });
-  await writeFile(
-    path.join(packetDir, "skills", "git", "SKILL.md"),
-    "# git skill\n",
-  );
   const bankText = [
     "## happy",
     "```text",
@@ -913,16 +1154,6 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     "%% scenario happy\n%% case\nAdd plan.md and commit it on main.\n",
   );
   await writeFile(path.join(packetDir, "_eval", "rubric.md"), "# Rubric\n");
-  await writeFile(
-    path.join(packetDir, "prompt.md"),
-    "Target: skills/git/SKILL.md - read it in full first\n" +
-      "Pinned scenario bank: _eval/bank.md\n" +
-      "Scenario heading: happy\n" +
-      "Rubric: _eval/rubric.md\n" +
-      'The asset must be exactly "skills/git/SKILL.md".\n' +
-      "Configuration: with_skill. Report this exact configuration.\n",
-  );
-
   const runScenario = async (
     outName: string,
     subjectMutate: (
@@ -939,7 +1170,7 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
       lane?: "codex" | "claude";
       platform?: NodeJS.Platform;
       omitHostRepoRoot?: boolean;
-      parentEnv?: Record<string, string | undefined>;
+      configuration?: "with_skill" | "without_skill";
     } = {},
   ) => {
     const lane = options.lane ?? "codex";
@@ -948,6 +1179,27 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     const hostCheckout = path.join(scratch, "host-checkout");
     const outDir = path.join(scratch, outName);
     await mkdir(outDir, { recursive: true });
+    const configuration = options.configuration ?? "with_skill";
+    if (configuration === "with_skill") {
+      await mkdir(path.join(packetDir, "skills", "git"), { recursive: true });
+      await writeFile(
+        path.join(packetDir, "skills", "git", "SKILL.md"),
+        "# git skill\n",
+      );
+    } else {
+      await rm(path.join(packetDir, "skills", "git", "SKILL.md"));
+    }
+    await writeFile(
+      path.join(packetDir, "prompt.md"),
+      (configuration === "with_skill"
+        ? "Target: skills/git/SKILL.md - read it in full first\n"
+        : "") +
+        "Pinned scenario bank: _eval/bank.md\n" +
+        "Scenario heading: happy\n" +
+        "Rubric: _eval/rubric.md\n" +
+        'The asset must be exactly "skills/git/SKILL.md".\n' +
+        `Configuration: ${configuration}. Report this exact configuration.\n`,
+    );
     let capturedSubjectRepoDir = "";
     let capturedSubjectTmpDir = "";
     let graderSawFiles: string[] = [];
@@ -958,11 +1210,10 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     const selection: Selection = {
       name: lane,
       model,
-      configuration: "with_skill",
+      configuration,
       inventory: null,
       workspaceFixtureRoot: fixtureRoot,
       ...(options.omitHostRepoRoot !== true && { hostRepoRoot: hostCheckout }),
-      ...(options.parentEnv !== undefined && { env: options.parentEnv }),
       publishGradedCard: async (_p, card) => {
         publishedCard = card;
         return { committed: true, cleanupError: undefined };
@@ -1180,7 +1431,7 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
                 model,
                 asset: "skills/git/SKILL.md",
                 scenario: "happy",
-                configuration: "with_skill",
+                configuration,
                 scores: {
                   routing_accuracy: 5,
                   workflow_completeness: 5,
@@ -1294,6 +1545,37 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
   );
   assert.equal(retainedSummary.commit_count, 1);
   assert.equal(retainedSummary.all_checks_passed, true);
+  const delivery = JSON.parse(
+    await readFile(
+      path.join(
+        ok.outDir,
+        (await readdir(ok.outDir)).find((name) =>
+          name.endsWith(".delivery.json"),
+        )!,
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(retainedSummary.observation.kind, "graded");
+  assert.equal(
+    delivery.workspaceDigest,
+    digest(await readFile(path.join(ok.outDir, "codex.workspace.json"))),
+  );
+  for (const key of [
+    "attempt",
+    "run",
+    "lane",
+    "asset",
+    "scenario",
+    "configuration",
+    "bankDigest",
+  ])
+    assert.equal(retainedSummary.observation[key], delivery[key], key);
+  assert.equal(retainedSummary.observation.caseId, delivery.turns[0].caseId);
+  assert.equal(
+    retainedSummary.observation.files["checks.json"],
+    digest(await readFile(path.join(ok.outDir, "codex.workspace.checks.json"))),
+  );
   assert.equal(
     await readFile(
       path.join(ok.outDir, "codex.workspace.working-tree.diff"),
@@ -1306,22 +1588,18 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     "",
   );
 
-  // Also verify happy path for POSIX Claude (both cycle with hostRepoRoot and standalone without hostRepoRoot)
-  // and Windows Codex with explicit opt-in!
-  for (const [outName, lane, platform, omitHostRepoRoot, parentEnv] of [
-    ["out-claude-linux", "claude", "linux", false, undefined],
-    ["out-claude-standalone", "claude", "linux", true, undefined],
-    [
-      "out-codex-win32-optin",
-      "codex",
-      "win32",
-      false,
-      { [windowsCodexWorkspaceOptInEnv]: "1" },
-    ],
+  // Exercise both cycle and standalone Claude with separate control roots.
+  const usedRoots = new Set([ok.capturedSubjectRepoDir]);
+  for (const [outName, lane, platform, omitHostRepoRoot, configuration] of [
+    ["out-claude-linux", "claude", "linux", false, "with_skill"],
+    ["out-claude-standalone", "claude", "linux", true, "without_skill"],
   ] as const) {
     const crossOk = await runScenario(
       outName,
       async (repoDir, gitEnv) => {
+        await assert.rejects(stat(path.join(repoDir, "plan.md")), {
+          code: "ENOENT",
+        });
         await writeFile(path.join(repoDir, "plan.md"), `# Real ${lane} Plan\n`);
         runIsolatedGit(repoDir, ["add", "plan.md"], gitEnv);
         runIsolatedGit(repoDir, ["commit", "-m", "feat: add plan"], gitEnv);
@@ -1350,11 +1628,13 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
         lane,
         platform,
         omitHostRepoRoot,
-        ...(parentEnv !== undefined && { parentEnv }),
+        configuration,
       },
     );
     assert.equal(crossOk.result.err, null, `${lane}@${platform}`);
     assert.ok(crossOk.publishedCard !== null, `${lane}@${platform}`);
+    assert.ok(!usedRoots.has(crossOk.capturedSubjectRepoDir));
+    usedRoots.add(crossOk.capturedSubjectRepoDir);
     const summary = JSON.parse(
       await readFile(
         path.join(crossOk.outDir, `${lane}.workspace.json`),
@@ -1363,6 +1643,11 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
     );
     assert.equal(summary.commit_count, 1);
     assert.equal(summary.all_checks_passed, true);
+    assert.equal(summary.observation.configuration, configuration);
+    assert.notEqual(
+      summary.observation.attempt,
+      retainedSummary.observation.attempt,
+    );
   }
 
   // Negative path: subject modifies forbidden README.md and forgets plan.md,

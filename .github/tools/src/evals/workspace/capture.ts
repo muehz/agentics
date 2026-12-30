@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
 import { isNotExist } from "../platform/fs-error.ts";
@@ -8,7 +9,7 @@ import {
 } from "../provider/environment.ts";
 import { redactSecrets } from "../provider/redaction.ts";
 import type { Lane } from "../provider/types.ts";
-import { publishMetadata } from "../storage/publication.ts";
+import { publishNoReplace } from "../storage/publication.ts";
 import { readFileBounded } from "../storage/read.ts";
 import { openRoot } from "../storage/root.ts";
 import { evaluateWorkspaceChecks } from "./checks.ts";
@@ -103,6 +104,61 @@ export function parseUntrackedListZ(
   return { names, listTruncated: truncated || droppedTail };
 }
 
+/** One completed shell-server record, independent of post-run verifier commands. */
+export interface ObservedCommand {
+  command: string;
+  exit: number | null;
+  output: string;
+}
+
+/** The shell runs serially. Only adjacent, uniquely paired events prove a complete history. */
+export function observedCommands(log: string): ObservedCommand[] {
+  if (log === "") return [];
+  const incomplete = "observation gap: incomplete workspace shell observation";
+  const invalid = "observation gap: invalid workspace shell observation";
+  if (!log.endsWith("\n")) throw new Error(incomplete);
+  const seen = new Set<string>();
+  const commands: ObservedCommand[] = [];
+  let pending: { id: string; command: string } | undefined;
+  for (const line of log.slice(0, -1).split("\n")) {
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      // A parser diagnostic could include unredacted command text.
+      throw new Error(invalid);
+    }
+    if (!pending) {
+      if (
+        row?.event !== "start" ||
+        typeof row.id !== "string" ||
+        !row.id ||
+        seen.has(row.id) ||
+        typeof row.command !== "string"
+      )
+        throw new Error(invalid);
+      seen.add(row.id);
+      pending = { id: row.id, command: row.command };
+      continue;
+    }
+    if (
+      row?.event !== "finish" ||
+      row.id !== pending.id ||
+      (row.exit !== null && !Number.isInteger(row.exit)) ||
+      typeof row.output !== "string"
+    )
+      throw new Error(invalid);
+    commands.push({
+      command: pending.command,
+      exit: row.exit,
+      output: row.output,
+    });
+    pending = undefined;
+  }
+  if (pending) throw new Error(incomplete);
+  return commands;
+}
+
 /**
  * Captures all post-run evidence from the live disposable workspace repository
  * before cleanup:
@@ -123,10 +179,14 @@ export async function captureWorkspaceEvidence(params: {
   maxUntrackedListBytes?: number;
   /** Runs the spec's `command` checks against the captured copy. */
   runCommand?: WorkspaceCommandRunner;
-  /** The shell tool's command log, retained and handed to the grader. */
+  /** The shell tool's private start/finish journal. */
   commandLog?: string;
 }): Promise<WorkspaceEvidence> {
   const { workspace, spec } = params;
+  const subjectCommands =
+    params.commandLog === undefined
+      ? undefined
+      : observedCommands(params.commandLog);
   const secrets: EnvSecret[] =
     params.lane !== undefined && supportedLanes.includes(params.lane)
       ? providerSecrets(params.lane as Lane, params.parentEnv).secrets
@@ -564,6 +624,7 @@ export async function captureWorkspaceEvidence(params: {
       status: statusBounded.text,
       checks: spec.checks,
       baseCommit: workspace.baseCommitSha,
+      ...(subjectCommands !== undefined && { subjectCommands }),
       ...(params.runCommand && { runCommand: params.runCommand }),
     });
     const checks = rawChecks.map((check) => ({
@@ -586,10 +647,15 @@ export async function captureWorkspaceEvidence(params: {
       path: applyRedactionString(entry.path, secrets, redactionTally),
       bytes: entry.bytes,
     }));
+    // Keep the historical one-row-per-command format for retention and grading.
     const commands =
-      params.commandLog === undefined
+      subjectCommands === undefined
         ? undefined
-        : applyRedactionString(params.commandLog, secrets, redactionTally);
+        : applyRedactionString(
+            subjectCommands.map((row) => JSON.stringify(row) + "\n").join(""),
+            secrets,
+            redactionTally,
+          );
 
     const redactions: WorkspaceRedaction[] = [...redactionTally.entries()]
       .sort(([a], [b]) => compareBytes(a, b))
@@ -681,41 +747,73 @@ export function workspaceSummaryObject(
   };
 }
 
-/** Persists retained workspace evidence files beside the scorecard in `resultsDir`. */
+/** Matches the runner's private delivery identity. Smoke and offline runs never prove graded actions. */
+export interface WorkspaceObservation {
+  kind: "graded" | "smoke" | "offline-hooks";
+  run: string;
+  attempt: string;
+  lane: string;
+  asset: string;
+  scenario: string;
+  configuration: string;
+  bankDigest: string;
+  caseId?: string;
+}
+
+/** Retains the observation and returns an independent check against the captured bytes. */
 export async function persistWorkspaceEvidence(
   resultsDir: string,
   lane: string,
   evidence: WorkspaceEvidence,
-): Promise<void> {
-  const summary = Buffer.from(
-    JSON.stringify(workspaceSummaryObject(evidence), null, 2) + "\n",
-    "utf8",
-  );
-  const checks = Buffer.from(
-    JSON.stringify(evidence.checks, null, 2) + "\n",
-    "utf8",
-  );
-  const diff = Buffer.from(evidence.diff, "utf8");
-  const workingTreeDiff = Buffer.from(evidence.working_tree_diff, "utf8");
-  const stagedDiff = Buffer.from(evidence.staged_diff, "utf8");
-  await Promise.all([
-    publishMetadata(resultsDir, `${lane}.workspace.json`, summary),
-    publishMetadata(resultsDir, `${lane}.workspace.checks.json`, checks),
-    publishMetadata(resultsDir, `${lane}.workspace.diff`, diff),
-    publishMetadata(
-      resultsDir,
-      `${lane}.workspace.working-tree.diff`,
-      workingTreeDiff,
-    ),
-    publishMetadata(resultsDir, `${lane}.workspace.staged.diff`, stagedDiff),
-    ...(evidence.commands !== undefined
-      ? [
-          publishMetadata(
-            resultsDir,
-            `${lane}.workspace.commands.jsonl`,
-            Buffer.from(evidence.commands, "utf8"),
-          ),
-        ]
-      : []),
+  observation?: WorkspaceObservation,
+) {
+  const parts = new Map([
+    [
+      "checks.json",
+      Buffer.from(JSON.stringify(evidence.checks, null, 2) + "\n"),
+    ],
+    ["diff", Buffer.from(evidence.diff)],
+    ["working-tree.diff", Buffer.from(evidence.working_tree_diff)],
+    ["staged.diff", Buffer.from(evidence.staged_diff)],
   ]);
+  if (evidence.commands !== undefined)
+    parts.set("commands.jsonl", Buffer.from(evidence.commands));
+  const files = Object.fromEntries(
+    [...parts].map(([key, bytes]) => [key, digest(bytes)]),
+  );
+  const summary = Buffer.from(
+    JSON.stringify(
+      {
+        ...workspaceSummaryObject(evidence),
+        ...(observation && { observation: { ...observation, files } }),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  // Publish the summary last, so it can never attest to a partially written set.
+  parts.set("json", summary);
+  for (const [key, bytes] of parts) {
+    await publishNoReplace(
+      join(resultsDir, `${lane}.workspace.${key}`),
+      bytes,
+      "workspace observation",
+    );
+  }
+  return {
+    digest: digest(summary),
+    async verify() {
+      const root = await openRoot(resultsDir);
+      try {
+        for (const [key, bytes] of parts) {
+          const name = `${lane}.workspace.${key}`;
+          const retained = await readFileBounded(root, name, bytes.length);
+          if (!bytes.equals(retained))
+            throw new Error(`workspace observation mismatch: ${name}`);
+        }
+      } finally {
+        await root.close();
+      }
+    },
+  };
 }

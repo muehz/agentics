@@ -3,6 +3,7 @@ import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { createSandbox } from "../testing/fixture.ts";
 import {
+  gitEnvironment,
   resolve,
   mergeBase,
   load,
@@ -418,5 +419,203 @@ test("validPath accepts valid astral surrogate pairs and rejects lone surrogates
       /invalid argument/,
       invalid,
     );
+  }
+});
+
+test("ignores local Git replacement objects across load, revisionTree, and mergeBase", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    const gitEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      ),
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.com",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.com",
+      GIT_AUTHOR_DATE: "2026-01-02T00:00:00Z",
+      GIT_COMMITTER_DATE: "2026-01-02T00:00:00Z",
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    const git = (args: string[]) =>
+      execFileSync(
+        "git",
+        ["-C", s.root, "-c", "commit.gpgsign=false", ...args],
+        {
+          env: gitEnv,
+          encoding: "utf8",
+        },
+      ).trim();
+    s.write("file.txt", "original");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = resolve(s.root, "HEAD");
+    s.write("file.txt", "replaced");
+    s.commitAll("later", "2026-01-02T00:00:00Z");
+    const later = resolve(s.root, "HEAD");
+    const laterTree = git(["rev-parse", `${later}^{tree}`]);
+    const orphan = git(["commit-tree", laterTree, "-m", "orphan replacement"]);
+    git(["replace", base, orphan]);
+
+    // Plain Git honors the local replacement.
+    assert.equal(git(["show", `${base}:file.txt`]), "replaced");
+
+    // gittree reads the real underlying commit and ancestry.
+    assert.equal(
+      load(s.root, base, "file.txt").readFile("file.txt").toString(),
+      "original",
+    );
+    assert.equal(
+      revisionTree(s.root, base).readFile("file.txt").toString(),
+      "original",
+    );
+    assert.equal(mergeBase(s.root, base, later), base);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("gitEnvironment overrides existing GIT_NO_REPLACE_OBJECTS entries", () => {
+  const posix = gitEnvironment(
+    {
+      GIT_NO_REPLACE_OBJECTS: "0",
+      GIT_GRAFT_FILE: "/tmp/grafts",
+      PATH: "/usr/bin",
+    },
+    "linux",
+  );
+  assert.equal(posix["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal("GIT_GRAFT_FILE" in posix, false);
+  assert.equal(posix["PATH"], "/usr/bin");
+
+  const win = gitEnvironment(
+    {
+      git_no_replace_objects: "0",
+      git_graft_file: "C:\\temp\\grafts",
+      Path: "C:\\Windows",
+    },
+    "win32",
+  );
+  assert.equal(win["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal("git_no_replace_objects" in win, false);
+  assert.equal("git_graft_file" in win, false);
+  assert.equal(win["Path"], "C:\\Windows");
+});
+
+test("gitEnvironment isolates Git config, disables executable hooks, and strips relative PATH entries", () => {
+  const posix = gitEnvironment(
+    {
+      GIT_CONFIG_GLOBAL: "/tmp/user.gitconfig",
+      GIT_CONFIG_SYSTEM: "/etc/gitconfig",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "core.fsmonitor",
+      GIT_CONFIG_VALUE_0: "sh -c 'echo bad'",
+      GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'",
+      GIT_DIR: "/tmp/other.git",
+      GIT_EXTERNAL_DIFF: "/tmp/ext-diff",
+      PATH: ".:./bin:/usr/bin:/bin",
+    },
+    "linux",
+  );
+  assert.equal(posix["GIT_CONFIG_GLOBAL"], "/dev/null");
+  assert.equal(posix["GIT_CONFIG_SYSTEM"], "/dev/null");
+  assert.equal(posix["GIT_CONFIG_NOSYSTEM"], "1");
+  assert.equal(posix["GIT_ATTR_NOSYSTEM"], "1");
+  assert.equal(posix["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal(posix["GIT_TERMINAL_PROMPT"], "0");
+  assert.equal(posix["GIT_PAGER"], "cat");
+  for (const stripped of [
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_KEY_0",
+    "GIT_CONFIG_VALUE_0",
+    "GIT_DIR",
+    "GIT_EXTERNAL_DIFF",
+  ]) {
+    assert.equal(stripped in posix, false, `${stripped} should be stripped`);
+  }
+  assert.equal(posix["PATH"], "/usr/bin:/bin");
+  for (const param of [
+    "'core.fsmonitor=false'",
+    "'core.untrackedCache=false'",
+    "'core.hooksPath=/dev/null'",
+    "'core.excludesFile='",
+    "'core.attributesFile='",
+    "'core.commitGraph=false'",
+    "'diff.external='",
+    "'protocol.allow=never'",
+    "'credential.helper='",
+  ]) {
+    assert.ok(
+      posix["GIT_CONFIG_PARAMETERS"]?.includes(param),
+      `expected GIT_CONFIG_PARAMETERS to include ${param}`,
+    );
+  }
+
+  const win = gitEnvironment(
+    {
+      git_config_global: "C:\\Users\\demo\\.gitconfig",
+      git_config_count: "1",
+      git_config_key_0: "core.fsmonitor",
+      git_config_value_0: "evil.cmd",
+      Path: ".;relative\\bin;C:\\Windows\\System32",
+    },
+    "win32",
+  );
+  assert.equal(win["GIT_CONFIG_GLOBAL"], "");
+  assert.equal(win["GIT_CONFIG_SYSTEM"], "");
+  assert.equal("git_config_global" in win, false);
+  assert.equal("git_config_count" in win, false);
+  assert.equal("git_config_key_0" in win, false);
+  assert.equal("git_config_value_0" in win, false);
+  assert.equal(win["Path"], "C:\\Windows\\System32");
+
+  const scoped = gitEnvironment(
+    { PATH: "/repo/bin:/usr/bin" },
+    "linux",
+    "/repo",
+  );
+  assert.equal(scoped["PATH"], "/usr/bin");
+  assert.ok(
+    scoped["GIT_CONFIG_PARAMETERS"]?.includes("'safe.directory=/repo'"),
+    "expected safe.directory for scoped repository",
+  );
+});
+
+test("mergeBase rejects local .git/info/grafts", () => {
+  const s = createSandbox();
+  try {
+    s.initGit();
+    const gitEnv = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      ),
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.com",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.com",
+      GIT_AUTHOR_DATE: "2026-01-02T00:00:00Z",
+      GIT_COMMITTER_DATE: "2026-01-02T00:00:00Z",
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    const git = (args: string[]) =>
+      execFileSync(
+        "git",
+        ["-C", s.root, "-c", "commit.gpgsign=false", ...args],
+        { env: gitEnv, encoding: "utf8" },
+      ).trim();
+    s.write("file.txt", "original");
+    s.commitAll("base", "2026-01-01T00:00:00Z");
+    const base = resolve(s.root, "HEAD");
+    const baseTree = git(["rev-parse", `${base}^{tree}`]);
+    const orphan = git(["commit-tree", baseTree, "-m", "orphan"]);
+    s.write(".git/info/grafts", `${orphan} ${base}\n`);
+
+    assert.throws(() => mergeBase(s.root, base, orphan), /graft/);
+  } finally {
+    s.dispose();
   }
 });

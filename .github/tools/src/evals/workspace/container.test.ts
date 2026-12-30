@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import type { Scorecard } from "../results/scorecard.ts";
 import { buildArgv, readerMcpConfig } from "../provider/argv.ts";
 import { workspaceSupportError } from "../provider/argv.ts";
 import type { ProviderRequest } from "../provider/types.ts";
+import { observedCommands } from "./capture.ts";
 import {
   applyDecidedAssertions,
   evaluateWorkspaceChecks,
@@ -103,6 +104,92 @@ for (const [name, host, securityOptions] of [
     )({ repoDir: "/tmp/c", baseCommit: "a", command: "true" });
     for (const args of calls) assert.ok(!args.includes("--user"));
   });
+
+for (const [name, host, securityOptions] of [
+  ["native Linux non-root", linuxUser, "[name=seccomp,profile=builtin]"],
+  ["a rootless engine", linuxUser, "[name=seccomp name=rootless]"],
+  [
+    "Docker Desktop on Windows or macOS",
+    { ...linuxUser, platform: "win32" as const },
+    undefined,
+  ],
+  ["a root host user", { ...linuxUser, uid: 0 }, undefined],
+] as const)
+  test(`${name} mounts the container root filesystem read-only with a writable /tmp`, async () => {
+    const { calls, run, info } = fakeDocker({ code: 0 }, { code: 0 });
+    if (securityOptions !== undefined) info.output = securityOptions;
+    await startWorkspaceContainer("img", "/tmp/r", run, host);
+    await containerCommandRunner(
+      "img",
+      run,
+      host,
+    )({ repoDir: "/tmp/c", baseCommit: "a", command: "true" });
+    assert.equal(calls.length, 2);
+    for (const args of calls) {
+      assert.ok(args.includes("--read-only"), "expected --read-only rootfs");
+      assert.deepEqual(flagValues(args, "--tmpfs"), [
+        "/tmp:rw,exec,nosuid,nodev,size=512m",
+      ]);
+      assert.deepEqual(
+        flagValues(args, "--env").filter((value) => value === "HOME=/tmp"),
+        ["HOME=/tmp"],
+      );
+    }
+  });
+
+test("the shell server clears bash startup hooks when executing commands in the container", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-server-argv-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const log = join(dir, "commands.jsonl");
+  const captureFile = join(dir, "spawn-args.json");
+  const preload = `
+    import child from "node:child_process";
+    import { writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawn;
+    child.spawn = (cmd, args) => {
+      writeFileSync(process.env.CAPTURE_FILE, JSON.stringify({ cmd, args }));
+      return spawn(process.execPath, ["-e", "process.stdout.write('OK')"]);
+    };
+    syncBuiltinESMExports();
+  `;
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "data:text/javascript," + encodeURIComponent(preload),
+      shellServerScript,
+      "--container",
+      "box-1",
+      "--log",
+      log,
+    ],
+    {
+      env: { ...process.env, CAPTURE_FILE: captureFile },
+      encoding: "utf8",
+      input:
+        '{"id":1,"method":"tools/call","params":{"name":"run","arguments":{"command":"echo hi"}}}\n',
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const captured = JSON.parse(readFileSync(captureFile, "utf8")) as {
+    cmd: string;
+    args: string[];
+  };
+  assert.equal(captured.cmd, "docker");
+  assert.equal(captured.args[0], "exec");
+  const envFlags = flagValues(captured.args, "--env");
+  assert.ok(envFlags.includes("BASH_ENV="), "expected --env BASH_ENV=");
+  assert.ok(envFlags.includes("ENV="), "expected --env ENV=");
+  const bashIndex = captured.args.indexOf("bash");
+  assert.notEqual(bashIndex, -1, "expected bash invocation");
+  assert.deepEqual(captured.args.slice(bashIndex, bashIndex + 4), [
+    "bash",
+    "--noprofile",
+    "--norc",
+    "-c",
+  ]);
+});
 
 test("a container that does not start is an error naming the image", async () => {
   const { run } = fakeDocker({ code: 125, output: "no such image" });
@@ -228,9 +315,61 @@ test("the shell server offers one tool and creates its log at startup", () => {
       ["run"],
     );
     assert.equal(replies[1]!.result.isError, true);
-    assert.ok(existsSync(log));
+    assert.equal(readFileSync(log, "utf8"), "");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an interrupted shell invocation invalidates even a previously successful command log", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "shell-server-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Stop the server exactly at the Docker launch boundary, without timing a kill.
+  const preload = `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawn;
+    child.spawn = () => {
+      if (process.env.INTERRUPT === "yes") process.exit(42);
+      return spawn(process.execPath, ["-e", "process.stdout.write('OK')"]);
+    };
+    syncBuiltinESMExports();
+  `;
+  const invoke = (log: string, interrupt: boolean) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "data:text/javascript," + encodeURIComponent(preload),
+        shellServerScript,
+        "--container",
+        "unused",
+        "--log",
+        log,
+      ],
+      {
+        env: { ...process.env, INTERRUPT: interrupt ? "yes" : "no" },
+        encoding: "utf8",
+        input:
+          '{"id":1,"method":"tools/call","params":{"name":"run","arguments":{"command":"npm test"}}}\n',
+      },
+    );
+    assert.equal(result.status, interrupt ? 42 : 0, result.stderr);
+  };
+  for (const previous of [false, true]) {
+    const log = join(dir, previous ? "retry.jsonl" : "first.jsonl");
+    const read = () => observedCommands(readFileSync(log, "utf8"));
+    if (previous) {
+      invoke(log, false);
+      assert.deepEqual(read(), [
+        { command: "npm test", exit: 0, output: "OK" },
+      ]);
+    }
+    invoke(log, true);
+    assert.throws(
+      read,
+      /observation gap: incomplete workspace shell observation/,
+    );
   }
 });
 
