@@ -7976,7 +7976,7 @@ const INTERPRETER_LEGS = [
   [
     "validate-mutation.yml",
     "mutation-full",
-    { tool: "stryker", target: "tools-rest" },
+    { tool: "stryker", target: "tools-rest-1" },
     "sh,bash,pwsh",
   ],
   ["validate-manual.yml", "validate-windows-dispatch", {}, "powershell"],

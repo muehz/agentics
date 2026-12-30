@@ -162,7 +162,66 @@ test("setup with succeeding CLIs never falls back to update and reports no faile
     "agy plugin uninstall agentics",
     `agy plugin install ${f.stage}`,
   ]);
-  assert.ok(!r.stdout.includes("⚠ Failed to install"), r.stdout);
+  assert.equal(
+    r.stdout.replace(
+      /^Staged [0-9.]+[KMG] of tracked plugin content\.$/m,
+      "Staged <SIZE> of tracked plugin content.",
+    ),
+    [
+      "=== Local Development Setup ===",
+      `Repository: ${f.repo}`,
+      "CLI(s) detected: claude copilot codex agy",
+      "",
+      "",
+      "Staged <SIZE> of tracked plugin content.",
+      "",
+      "=== Registering local marketplace (Claude Code) ===",
+      "",
+      "=== Installing plugins from local checkout (Claude Code) ===",
+      "  Installing agentics...",
+      "",
+      "✅ Claude Code setup complete. Run '/reload-plugins' to pick up changes.",
+      "",
+      "🔎 Inspect with /plugin or: claude plugin details agentics@muehz",
+      "   /plugin's Errors pane is the first place to look if skills don't appear.",
+      "",
+      "💡 For single-plugin iteration without install:",
+      "   claude --plugin-dir .",
+      "",
+      "=== Registering local marketplace (Copilot CLI) ===",
+      "",
+      "=== Installing plugins from local checkout (Copilot CLI) ===",
+      "  Installing agentics...",
+      "",
+      "✅ Copilot CLI setup complete. Restart your Copilot session to use local plugins.",
+      "",
+      "🔎 Inspect with: copilot plugin list (or /plugins in-session).",
+      "   No working enable/disable on 1.0.78 — uninstall/reinstall is the management path.",
+      "",
+      "💡 For single-plugin direct install:",
+      "   copilot plugin install .",
+      "",
+      "=== Registering local marketplace (Codex CLI) ===",
+      "",
+      "=== Installing plugins from local checkout (Codex CLI) ===",
+      "  Installing agentics...",
+      "",
+      "✅ Codex CLI setup complete. Restart your Codex session to use local plugins.",
+      "",
+      "🔎 Inspect and toggle with /plugins (Codex); start a new session after install or re-enable.",
+      "   Skills resolve at session start, so a running session won't see this install.",
+      "",
+      "=== Installing plugin from local checkout (Antigravity) ===",
+      "  Installing agentics...",
+      "",
+      "✅ Antigravity setup complete. Start a new session to use the local plugin.",
+      "",
+      "🔎 Inspect with: agy plugin list",
+      "",
+      "",
+    ].join("\n"),
+  );
+  assert.match(r.stdout, /^Staged [0-9.]+[KMG] of tracked plugin content\.$/m);
   assert.ok(lstatSync(path.join(f.stage, "skills/one/SKILL.md")).isFile());
 });
 
@@ -238,11 +297,68 @@ test("teardown returns the stage removal's status", async (t) => {
       write: s.write,
     });
     // Every CLI call failed, which teardown ignores; only the removal decides.
-    assert.equal(calls.length, 14);
-    assert.deepEqual(calls.slice(-2), [
+    assert.deepEqual(calls, [
+      "claude plugin uninstall agentics@muehz",
+      "claude plugin marketplace remove muehz",
+      "claude plugin marketplace add muehz/agentics",
+      "claude plugin install agentics@muehz --scope user",
+      "copilot plugin uninstall agentics",
+      "copilot plugin marketplace remove muehz --force",
+      "copilot plugin marketplace add muehz/agentics",
+      "copilot plugin install agentics@muehz",
+      "codex plugin remove agentics",
+      "codex plugin marketplace remove muehz",
+      "codex plugin marketplace add muehz/agentics",
+      "codex plugin add agentics@muehz",
       "agy plugin uninstall agentics",
       "agy plugin install https://github.com/muehz/agentics",
     ]);
+    const expectedTeardownLines = [
+      "=== Teardown: Removing local plugins ===",
+      "CLI(s) detected: claude copilot codex agy",
+      "",
+      "  Uninstalling agentics (Claude Code)...",
+      "",
+      "  Removing local marketplace (Claude Code)...",
+      "",
+      "=== Reinstalling from remote (Claude Code) ===",
+      "  Installing agentics from remote...",
+      "",
+      "✅ Claude Code teardown complete. Run '/reload-plugins'.",
+      "",
+      "  Uninstalling agentics (Copilot CLI)...",
+      "",
+      "  Removing local marketplace (Copilot CLI)...",
+      "",
+      "=== Reinstalling from remote (Copilot CLI) ===",
+      "  Installing agentics from remote...",
+      "",
+      "✅ Copilot CLI teardown complete. Restart your Copilot session.",
+      "",
+      "  Uninstalling agentics (Codex CLI)...",
+      "",
+      "  Removing local marketplace (Codex CLI)...",
+      "",
+      "=== Reinstalling from remote (Codex CLI) ===",
+      "  Installing agentics from remote...",
+      "",
+      "✅ Codex CLI teardown complete. Restart your Codex session.",
+      "",
+      "  Uninstalling agentics (Antigravity)...",
+      "",
+      "=== Reinstalling from remote (Antigravity) ===",
+      "  Installing agentics from remote...",
+      "",
+      "✅ Antigravity teardown complete. Start a new session.",
+      "",
+    ];
+    if (!locked) {
+      expectedTeardownLines.push(
+        `Removing local marketplace stage (${f.stage})...`,
+      );
+    }
+    expectedTeardownLines.push("");
+    assert.equal(s.text("stdout"), expectedTeardownLines.join("\n"));
     if (locked) {
       assert.notEqual(code, 0, s.text("stdout"));
       assert.ok(
@@ -291,19 +407,292 @@ test("status prints the stage path and the formatted sum of its file sizes", (t)
   const stdout = s.text("stdout");
   const size = formatSize(5000);
   assert.equal(size, "4.9K");
-  assert.ok(
-    stdout.split("\n").includes(`Marketplace stage: ${f.stage} (${size})`),
-    stdout,
-  );
-  assert.equal(calls.length, 7);
-  assert.ok(stdout.split("\n").includes("--- Antigravity ---"), stdout);
-  assert.ok(!calls.includes("agy plugin marketplace list"), calls.join("\n"));
   assert.equal(
-    stdout
-      .split("\n")
-      .filter((line) => line === "  (unable to list marketplaces)").length,
-    1,
     stdout,
+    [
+      "=== Plugin Status ===",
+      "CLI(s) detected: claude copilot codex agy",
+      `Marketplace stage: ${f.stage} (${size})`,
+      "",
+      "--- Claude Code ---",
+      "",
+      "Marketplaces:",
+      "",
+      "--- Copilot CLI ---",
+      "",
+      "Marketplaces:",
+      "",
+      "--- Codex CLI ---",
+      "",
+      "Marketplaces:",
+      "  (unable to list marketplaces)",
+      "",
+      "--- Antigravity ---",
+      "",
+      "",
+    ].join("\n"),
   );
-  assert.ok(!stdout.includes("(unable to list plugins)"), stdout);
+  assert.deepEqual(calls, [
+    "claude plugin list",
+    "claude plugin marketplace list",
+    "copilot plugin list",
+    "copilot plugin marketplace list",
+    "codex plugin list",
+    "codex plugin marketplace list",
+    "agy plugin list",
+  ]);
+});
+
+test("setupLocal handles invalid cache root, failed validation, missing CLIs, and claude/codex install failures", async (t) => {
+  const f = fixture(t);
+
+  // Invalid cache root exits 1 before writing stdout or running CLIs.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    const code = await setupLocal({
+      repoRoot: f.repo,
+      env: { ...f.env, XDG_CACHE_HOME: "relative-cache" },
+      runner,
+      validate: () => 0,
+      write: s.write,
+    });
+    assert.equal(code, 1);
+    assert.equal(s.text("stdout"), "");
+    assert.match(s.text("stderr"), /invalid marketplace cache root/);
+    assert.deepEqual(calls, []);
+  }
+
+  // Failed validation exits 1 immediately without refreshing the stage or calling CLIs.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    const code = await setupLocal({
+      repoRoot: f.repo,
+      env: f.env,
+      runner,
+      validate: () => 1,
+      write: s.write,
+    });
+    assert.equal(code, 1);
+    assert.equal(
+      s.text("stdout"),
+      [
+        "=== Local Development Setup ===",
+        `Repository: ${f.repo}`,
+        "CLI(s) detected: claude copilot codex agy",
+        "",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(calls, []);
+    assert.equal(lstatSync(f.stage, { throwIfNoEntry: false }), undefined);
+  }
+
+  // No CLIs detected prints install guidance and exits 1 without staging.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    const code = await setupLocal({
+      repoRoot: f.repo,
+      env: { ...f.env, PATH: "" },
+      runner,
+      validate: () => 0,
+      write: s.write,
+    });
+    assert.equal(code, 1);
+    assert.equal(
+      s.text("stdout"),
+      [
+        "=== Local Development Setup ===",
+        `Repository: ${f.repo}`,
+        "CLI(s) detected: none",
+        "",
+        "",
+        "⚠ No supported plugin CLI found in PATH.",
+        "",
+        "Install one of:",
+        "  • Claude Code:  brew install claude-code",
+        "  • Copilot CLI:  gh extension install github/gh-copilot",
+        "  • Codex CLI:    npm install -g @openai/codex",
+        "  • Antigravity:  install Antigravity (agy)",
+        "",
+        "VS Code inherits plugins installed through Copilot CLI.",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(calls, []);
+  }
+
+  // Claude and Codex install failures print their respective warnings.
+  {
+    const { runner } = recorder(
+      (call) =>
+        call === "claude plugin install agentics@muehz --scope user" ||
+        call === "codex plugin add agentics@muehz",
+    );
+    const r = await setup(f, runner);
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(
+      r.stdout.includes("    ⚠ Failed to install agentics\n"),
+      r.stdout,
+    );
+    assert.ok(
+      r.stdout.includes(
+        "    ⚠ Failed to install agentics (may already be installed)\n",
+      ),
+      r.stdout,
+    );
+  }
+});
+
+test("teardownLocal handles invalid cache root and missing CLIs", async (t) => {
+  const f = fixture(t, { git: false });
+  mkdirSync(f.stage);
+  writeFileSync(path.join(f.stage, "file"), "staged\n");
+
+  // Invalid cache root exits 1 before touching the stage.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    const code = await teardownLocal({
+      repoRoot: f.repo,
+      env: { ...f.env, XDG_CACHE_HOME: "relative-cache" },
+      runner,
+      write: s.write,
+    });
+    assert.equal(code, 1);
+    assert.equal(s.text("stdout"), "");
+    assert.match(s.text("stderr"), /invalid marketplace cache root/);
+    assert.deepEqual(calls, []);
+    assert.ok(lstatSync(f.stage).isDirectory());
+  }
+
+  // No CLIs still removes the stage and exits 1.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    const code = await teardownLocal({
+      repoRoot: f.repo,
+      env: { ...f.env, PATH: "" },
+      runner,
+      write: s.write,
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(calls, []);
+    assert.equal(lstatSync(f.stage, { throwIfNoEntry: false }), undefined);
+    assert.equal(
+      s.text("stdout"),
+      [
+        "=== Teardown: Removing local plugins ===",
+        "CLI(s) detected: none",
+        "",
+        `Removing local marketplace stage (${f.stage})...`,
+        "⚠ No CLI found.",
+        "",
+      ].join("\n"),
+    );
+  }
+});
+
+test("showStatus handles not staged, invalid root, explicit platform override, no CLIs, and plugin list failure", (t) => {
+  const f = fixture(t, { git: false });
+
+  // Not staged + plugin list failure.
+  {
+    const { runner } = recorder((call) => call === "claude plugin list");
+    const s = sink();
+    assert.equal(
+      showStatus({ repoRoot: f.repo, env: f.env, runner, write: s.write }),
+      0,
+    );
+    const lines = s.text("stdout").split("\n");
+    assert.ok(
+      lines.includes(`Marketplace stage: ${f.stage} (not staged)`),
+      s.text("stdout"),
+    );
+    assert.equal(
+      lines.filter((l) => l === "  (unable to list plugins)").length,
+      1,
+      s.text("stdout"),
+    );
+  }
+
+  // Invalid cache root + no CLIs detected.
+  {
+    const { calls, runner } = recorder();
+    const s = sink();
+    assert.equal(
+      showStatus({
+        repoRoot: f.repo,
+        env: { ...f.env, PATH: "", XDG_CACHE_HOME: "relative-cache" },
+        runner,
+        write: s.write,
+      }),
+      0,
+    );
+    assert.deepEqual(calls, []);
+    assert.equal(
+      s.text("stdout"),
+      [
+        "=== Plugin Status ===",
+        "CLI(s) detected: none",
+        "Marketplace stage: unavailable (invalid cache root)",
+        "",
+        "⚠ No CLI found.",
+        "",
+      ].join("\n"),
+    );
+  }
+
+  // Explicit platform option overrides process.platform (host path is invalid on the opposite platform).
+  {
+    const opposite: NodeJS.Platform =
+      process.platform === "win32" ? "linux" : "win32";
+    const s = sink();
+    assert.equal(
+      showStatus({
+        repoRoot: f.repo,
+        env: { ...f.env, PATH: "" },
+        platform: opposite,
+        runner: recorder().runner,
+        write: s.write,
+      }),
+      0,
+    );
+    assert.ok(
+      s
+        .text("stdout")
+        .includes("Marketplace stage: unavailable (invalid cache root)\n"),
+      s.text("stdout"),
+    );
+  }
+});
+
+test("defaultCliRunner returns false for missing commands and forwards stdout for found commands", () => {
+  const s = sink();
+  const missing = defaultCliRunner({ PATH: "" }, process.platform, s.write);
+  assert.equal(
+    missing("definitely-not-a-real-cli-binary", ["--version"]),
+    false,
+  );
+  assert.equal(s.text("stdout"), "");
+  assert.equal(s.text("stderr"), "");
+
+  const nodeDir = path.dirname(process.execPath);
+  const nodeName = path.basename(
+    process.execPath,
+    process.platform === "win32" ? ".exe" : "",
+  );
+  const run = defaultCliRunner(
+    { ...process.env, PATH: nodeDir },
+    process.platform,
+    s.write,
+  );
+  assert.equal(
+    run(nodeName, ["-e", "process.stdout.write('runner-ok\\n')"]),
+    true,
+  );
+  assert.equal(s.text("stdout"), "runner-ok\n");
+  assert.equal(run(nodeName, ["-e", "process.exit(2)"]), false);
 });

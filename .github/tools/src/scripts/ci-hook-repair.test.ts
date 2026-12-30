@@ -930,7 +930,10 @@ tools=$(dirname "$0")
 if [ "$1" = compatibility ]; then exec "$tools/hooktool" "$@"; fi
 test "$1" = build
 test -z "\${REPAIR_TEST_CREDENTIAL-}"
-test "$GOTOOLCHAIN:$GOPROXY:$GOSUMDB:$GOVCS" = "local:off:off:*:off"
+test "$GOTOOLCHAIN:$GOPROXY:$GOSUMDB:$GOVCS:$GOENV:$GOWORK" = "local:off:off:*:off:off:off"
+test "$GIT_CONFIG_NOSYSTEM:$GIT_ATTR_NOSYSTEM:$GIT_NO_REPLACE_OBJECTS:$GIT_NO_LAZY_FETCH:$GIT_TERMINAL_PROMPT" = "1:1:1:1:0"
+test -z "$GIT_TEMPLATE_DIR"
+test -z "$GIT_ALLOW_PROTOCOL"
 mkdir -p "$GOCACHE"
 mkdir "$GOCACHE/first-use" || { echo "shared build cache" >&2; exit 69; }
 test "$(cat "$3/cmd/hook/main.go")" = "// repaired source"
@@ -1116,5 +1119,411 @@ exec git "$@"
       ),
       result: "repair verified, v1.2.4 still unavailable",
     });
+
+    // When PATH contains only relative/nonexistent/inside-checkout entries, rehearsal refuses with no trusted tool directories.
+    writeFileSync(
+      join(untrusted, "git"),
+      `#!/bin/sh\nPATH=${JSON.stringify(path)} exec git "$@"\n`,
+      { mode: 0o700 },
+    );
+    const wrappedTool = join(bin, "wrapped-hooktool");
+    writeFileSync(
+      wrappedTool,
+      `#!/bin/sh\nPATH=${JSON.stringify(path)} exec ${JSON.stringify(options.compatibility.hooktool)} "$@"\n`,
+      { mode: 0o700 },
+    );
+    process.env.PATH = [
+      "relative-bin",
+      untrusted,
+      join(options.target.root, "does-not-exist"),
+    ].join(delimiter);
+    await assert.rejects(
+      verifyHookRepair(
+        {
+          ...options,
+          compatibility: { ...options.compatibility, hooktool: wrappedTool },
+        },
+        fixture,
+      ),
+      /repair rehearsal: no trusted tool directories/,
+    );
   },
 );
+
+test("checkRepairApproval validates row/id types, PR SHAs, transport URLs, review states, and collaborator logins", async (t) => {
+  // Invalid PR numbers and SHAs rejected before HTTP.
+  const dummyClient = new GithubClient({
+    token: "fixture",
+    apiUrl: "http://127.0.0.1:9",
+  });
+  for (const bad of [
+    { ...pull, number: 0 },
+    { ...pull, number: -1 },
+    { ...pull, number: 1.5 },
+    { ...pull, number: Number.MAX_SAFE_INTEGER + 1 },
+    { ...pull, baseSha: "short" },
+    { ...pull, headSha: "short" },
+    { ...pull, mergeSha: "short" },
+    { ...pull, title: `${title}\ninjected` },
+  ]) {
+    await assert.rejects(
+      checkRepairApproval(dummyClient, bad, tag),
+      /canonical pull request|repair subject/,
+    );
+  }
+
+  // Non-canonical transport URLs rejected (including loopback anchor bypasses).
+  for (const badUrl of [
+    "https://evil.example/",
+    "https://evil.example/http://127.0.0.1:80/",
+    "http://127.0.0.1:80/extra",
+  ]) {
+    const fakeClient = Object.assign(Object.create(GithubClient.prototype), {
+      baseUrl: badUrl,
+    }) as GithubClient;
+    await assert.rejects(
+      checkRepairApproval(fakeClient, pull, tag),
+      /expected canonical PR transport/,
+      badUrl,
+    );
+  }
+
+  // Malformed row shapes (null, array, primitive), invalid author/review IDs, PENDING vs unknown review states, and bad logins.
+  for (const [label, mutate, reason] of [
+    [
+      "live.base null",
+      (d: Metadata) => ((d.live as Record<string, unknown>).base = null),
+      /invalid PR evidence/,
+    ],
+    [
+      "live.base array",
+      (d: Metadata) => ((d.live as Record<string, unknown>).base = []),
+      /invalid PR evidence/,
+    ],
+    [
+      "live.user primitive",
+      (d: Metadata) => ((d.live as Record<string, unknown>).user = "x"),
+      /invalid PR evidence/,
+    ],
+    [
+      "author id zero",
+      (d: Metadata) => (d.live.user = { ...author, id: 0 }),
+      /live PR differs/,
+    ],
+    [
+      "review user id zero",
+      (d: Metadata) => (d.approval.user = { ...reviewer, id: 0 }),
+      /invalid review decision/,
+    ],
+    [
+      "unknown review state",
+      (d: Metadata) => (d.approval.state = "UNKNOWN"),
+      /invalid review decision/,
+    ],
+    [
+      "non-string login",
+      (d: Metadata) =>
+        (d.approval.user = { ...reviewer, login: 42 as unknown as string }),
+      /current approval/,
+    ],
+    [
+      "login leading slash",
+      (d: Metadata) => (d.approval.user = { ...reviewer, login: "/reviewer" }),
+      /current approval/,
+    ],
+    [
+      "login trailing slash",
+      (d: Metadata) => (d.approval.user = { ...reviewer, login: "reviewer/x" }),
+      /current approval/,
+    ],
+  ] as [string, (d: Metadata) => void, RegExp][]) {
+    const data = metadata();
+    mutate(data);
+    const { client } = await transport(t, data);
+    await assert.rejects(checkRepairApproval(client, pull, tag), reason, label);
+  }
+
+  // PENDING reviews are ignored rather than failing as invalid decision.
+  {
+    const data = metadata();
+    data.pages[reviews] = [
+      data.approval,
+      {
+        id: 2,
+        user: { id: 0, login: "draft", type: "User" },
+        state: "PENDING",
+        commit_id: pull.headSha,
+      },
+    ];
+    const { client } = await transport(t, data);
+    await checkRepairApproval(client, pull, tag);
+  }
+});
+
+test("selectHookRepair and runRepairMatrix reject missing/ambiguous/mismatched tags, invalid base modes, and relative/inside paths", async (t) => {
+  // Missing local published tag.
+  {
+    const { input, data } = await eligible(t);
+    (data.pages.releases as unknown[]).push({
+      id: 9,
+      tag_name: "v1.0.99",
+      draft: false,
+      prerelease: false,
+    });
+    await assert.rejects(
+      selectHookRepair(input),
+      /missing published tag v1\.0\.99/,
+    );
+  }
+
+  // Ambiguous published tags on same commit.
+  {
+    const { input, data } = await eligible(t);
+    git(input.target.root, "tag", "v1.2.1", prior);
+    (data.pages.releases as unknown[]).push({
+      id: 10,
+      tag_name: "v1.2.1",
+      draft: false,
+      prerelease: false,
+    });
+    await assert.rejects(
+      selectHookRepair(input),
+      /ambiguous published tags at/,
+    );
+  }
+
+  // Published tag whose tagged commit carries a different snapshot version.
+  {
+    const { input, data } = await eligible(t);
+    git(input.target.root, "tag", "v1.2.1", prior);
+    data.pages.releases = [
+      { id: 11, tag_name: "v1.2.1", draft: false, prerelease: false },
+    ];
+    await assert.rejects(
+      selectHookRepair(input),
+      /published tag differs from tagged version/,
+    );
+  }
+
+  // checkPublishedRef: wrong ref name, wrong object type, wrong annotated tag sha.
+  {
+    const { input, data } = await eligible(t);
+    const sha = git(input.target.root, "rev-parse", prior + "^{}").trim();
+    data.pages["git/ref/tags/" + prior] = {
+      ref: "refs/tags/v0.0.0",
+      object: { type: "commit", sha },
+    };
+    await assert.rejects(
+      selectHookRepair(input),
+      /published ref differs from local tag/,
+    );
+
+    data.pages["git/ref/tags/" + prior] = {
+      ref: "refs/tags/" + prior,
+      object: { type: "blob", sha },
+    };
+    await assert.rejects(
+      selectHookRepair(input),
+      /published ref differs from local tag/,
+    );
+
+    const annotated = git(
+      input.target.root,
+      "rev-parse",
+      "refs/tags/" + prior,
+    ).trim();
+    data.pages["git/ref/tags/" + prior] = {
+      ref: "refs/tags/" + prior,
+      object: { type: "tag", sha: annotated },
+    };
+    data.pages["git/tags/" + annotated] = {
+      sha: stale,
+      tag: prior,
+      object: { type: "commit", sha },
+    };
+    await assert.rejects(
+      selectHookRepair(input),
+      /invalid annotated published ref/,
+    );
+  }
+
+  // checkMerge: invalid base executable mode (100644 instead of 100755) and missing regular blob (symlink).
+  {
+    const { input, data } = await eligible(t);
+    const { root } = input.target;
+    git(root, "read-tree", input.pr.baseSha);
+    const oid = git(
+      root,
+      "rev-parse",
+      `${input.pr.baseSha}:hooks/run-hook.cmd`,
+    ).trim();
+    git(
+      root,
+      "update-index",
+      "--cacheinfo",
+      "100644",
+      oid,
+      "hooks/run-hook.cmd",
+    );
+    const badBaseTree = git(root, "write-tree").trim();
+    const badBase = git(
+      root,
+      "commit-tree",
+      badBaseTree,
+      "-p",
+      input.pr.baseSha,
+      "-m",
+      "bad mode base",
+    ).trim();
+    const badHead = git(
+      root,
+      "commit-tree",
+      badBaseTree,
+      "-p",
+      badBase,
+      "-m",
+      "bad mode head",
+    ).trim();
+    const badMerge = git(
+      root,
+      "commit-tree",
+      badBaseTree,
+      "-p",
+      badBase,
+      "-p",
+      badHead,
+      "-m",
+      "bad mode merge",
+    ).trim();
+    data.live.base.sha = badBase;
+    data.live.head.sha = data.approval.commit_id = badHead;
+    data.live.merge_commit_sha = badMerge;
+    await assert.rejects(
+      selectHookRepair({
+        ...input,
+        target: { ...input.target, baseSha: badBase },
+        pr: {
+          ...input.pr,
+          baseSha: badBase,
+          headSha: badHead,
+          mergeSha: badMerge,
+        },
+      }),
+      /hooks\/run-hook\.cmd: invalid base mode/,
+    );
+
+    git(
+      root,
+      "update-index",
+      "--cacheinfo",
+      "120000",
+      oid,
+      "hooks/run-hook.cmd",
+    );
+    const symTree = git(root, "write-tree").trim();
+    const symBase = git(
+      root,
+      "commit-tree",
+      symTree,
+      "-p",
+      input.pr.baseSha,
+      "-m",
+      "sym base",
+    ).trim();
+    const symHead = git(
+      root,
+      "commit-tree",
+      symTree,
+      "-p",
+      symBase,
+      "-m",
+      "sym head",
+    ).trim();
+    const symMerge = git(
+      root,
+      "commit-tree",
+      symTree,
+      "-p",
+      symBase,
+      "-p",
+      symHead,
+      "-m",
+      "sym merge",
+    ).trim();
+    data.live.base.sha = symBase;
+    data.live.head.sha = data.approval.commit_id = symHead;
+    data.live.merge_commit_sha = symMerge;
+    await assert.rejects(
+      selectHookRepair({
+        ...input,
+        target: { ...input.target, baseSha: symBase },
+        pr: {
+          ...input.pr,
+          baseSha: symBase,
+          headSha: symHead,
+          mergeSha: symMerge,
+        },
+      }),
+      /hooks\/run-hook\.cmd: missing regular blob/,
+    );
+  }
+
+  // runRepairMatrix: relative paths, runnerTemp inside candidate, loopback regex anchors.
+  {
+    const { input, server } = await eligible(t);
+    const fixture = { releaseUrl: server.url };
+    const compatibility = { fixtures: repoRoot, hooktool: process.execPath };
+    await assert.rejects(
+      runRepairMatrix(
+        { ...input, compatibility: { ...compatibility, hooktool: "rel/tool" } },
+        fixture,
+      ),
+      /hooktool must be an absolute path/,
+    );
+    await assert.rejects(
+      runRepairMatrix(
+        { ...input, compatibility: { ...compatibility, fixtures: "rel/fix" } },
+        fixture,
+      ),
+      /fixtures must be an absolute path/,
+    );
+    await assert.rejects(
+      runRepairMatrix(
+        {
+          ...input,
+          target: { ...input.target, runnerTemp: "rel/tmp" },
+          compatibility,
+        },
+        fixture,
+      ),
+      /runner temp must be an absolute path/,
+    );
+    await assert.rejects(
+      runRepairMatrix(
+        {
+          ...input,
+          target: { ...input.target, runnerTemp: input.target.root },
+          compatibility,
+        },
+        fixture,
+      ),
+      /runner temp must be outside the candidate checkout/,
+    );
+    for (const badUrl of [
+      "https://evil.example/http://127.0.0.1:80/",
+      "http://127.0.0.1:80/extra",
+    ]) {
+      const fakeClient = Object.assign(Object.create(GithubClient.prototype), {
+        baseUrl: badUrl,
+      }) as GithubClient;
+      await assert.rejects(
+        runRepairMatrix(
+          { ...input, client: fakeClient, compatibility },
+          { releaseUrl: badUrl.slice(0, -1) },
+        ),
+        /expected matching loopback fixture/,
+        badUrl,
+      );
+    }
+  }
+});

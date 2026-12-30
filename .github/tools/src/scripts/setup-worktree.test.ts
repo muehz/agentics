@@ -107,6 +107,7 @@ test("hook installer handles HUSKY=0 without installed dependencies", (t) => {
   for (const name of [
     ".github/tools/package.json",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
   ]) {
     const target = path.join(root, name);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -156,6 +157,7 @@ test("installer leaves a foreign pre-commit in place and warns", (t) => {
   for (const name of [
     ".github/tools/package.json",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
     ".github/husky/pre-commit",
   ]) {
     const target = path.join(root, name);
@@ -242,7 +244,9 @@ test("setup downloads modules from relocated working directories", (t) => {
     "package.json",
     ".github/tools/package.json",
     ".github/tools/src/scripts/setup-worktree.ts",
+    ".github/tools/src/scripts/setup-worktree-steps.ts",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
     ".github/tools/src/scripts/node-range.ts",
   ]) {
     const dest = path.join(root, name);
@@ -330,7 +334,9 @@ function runWithFakeNpm(t: TestContext, version: string) {
     "package.json",
     ".github/tools/package.json",
     ".github/tools/src/scripts/setup-worktree.ts",
+    ".github/tools/src/scripts/setup-worktree-steps.ts",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
     ".github/tools/src/scripts/node-range.ts",
   ]) {
     const dest = path.join(root, name);
@@ -425,6 +431,7 @@ function fixture(t: TestContext, denyConfig = true) {
     ".github/tools/package.json",
     "package-lock.json",
     ".github/tools/src/scripts/setup-worktree.ts",
+    ".github/tools/src/scripts/setup-worktree-steps.ts",
     ".github/tools/src/scripts/node-range.ts",
     ".github/husky/pre-commit",
   ]) {
@@ -432,9 +439,13 @@ function fixture(t: TestContext, denyConfig = true) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(source, name), dest);
   }
-  const installer = ".github/tools/src/scripts/install-hooks.ts";
-  if (fs.existsSync(path.join(source, installer))) {
-    fs.copyFileSync(path.join(source, installer), path.join(root, installer));
+  for (const installer of [
+    ".github/tools/src/scripts/install-hooks.ts",
+    ".github/tools/src/scripts/install-hooks-core.ts",
+  ]) {
+    if (fs.existsSync(path.join(source, installer))) {
+      fs.copyFileSync(path.join(source, installer), path.join(root, installer));
+    }
   }
   git(root, "init", "--quiet");
   const hooksDir = expectedHooksDir(root);

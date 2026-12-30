@@ -716,3 +716,37 @@ func TestSearchPatternStillScansSecretValue(t *testing.T) {
 		t.Fatal("secret pattern must deny with redacted AWS rule")
 	}
 }
+
+func TestSearchArgsBoundaryEdges(t *testing.T) {
+	ctx := context.Background()
+
+	// Missing value after -e at end of words must invalidate proofs without panicking.
+	missingVal := searchReadArguments(ctx, "grep", shellwords.Parse("grep -e", shellwords.POSIX).Invocations[0].Words[1:], shellwords.POSIX, false)
+	if missingVal.patterns != nil {
+		t.Errorf("grep -e: patterns = %v, want nil", missingVal.patterns)
+	}
+
+	// Zero operands without explicit pattern must not panic.
+	noOperands := searchReadArguments(ctx, "grep", shellwords.Parse("grep -i", shellwords.POSIX).Invocations[0].Words[1:], shellwords.POSIX, false)
+	if len(noOperands.patterns) != 0 {
+		t.Errorf("grep -i: patterns = %v, want empty", noOperands.patterns)
+	}
+
+	// Brace expansion inside option value triggers only under POSIX dialect, not PowerShell.
+	posixVal := searchReadArguments(ctx, "grep", shellwords.Parse("grep -e {a,b} foo.txt", shellwords.POSIX).Invocations[0].Words[1:], shellwords.POSIX, false)
+	if posixVal.reason != shellwords.GuardSearchBraceExpansion {
+		t.Errorf("POSIX grep -e {a,b}: reason = %v, want GuardSearchBraceExpansion", posixVal.reason)
+	}
+	psVal := searchReadArguments(ctx, "grep", shellwords.Parse("grep -e {a,b} foo.txt", shellwords.PowerShell).Invocations[0].Words[1:], shellwords.PowerShell, false)
+	if psVal.reason == shellwords.GuardSearchBraceExpansion {
+		t.Errorf("PowerShell grep -e {a,b}: unexpected GuardSearchBraceExpansion")
+	}
+
+	// searchBraceExpansion: backslash escapes double quotes inside "", never inside ''.
+	if searchBraceExpansion(`"a\"{"`) {
+		t.Error(`searchBraceExpansion("a\"{") = true, want false`)
+	}
+	if !searchBraceExpansion(`'a\'{`) {
+		t.Error(`searchBraceExpansion('a\'{) = false, want true`)
+	}
+}

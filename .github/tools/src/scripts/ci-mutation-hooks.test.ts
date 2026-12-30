@@ -10,6 +10,9 @@ import {
   FLOW,
   FLOW_SHARDS,
   mutateHooks,
+  SHARDED_PACKAGES,
+  SHELLWORDS,
+  SHELLWORDS_SHARDS,
 } from "./ci-mutation-hooks.ts";
 import { excludePatterns } from "./mutation-gremlins.ts";
 
@@ -108,6 +111,10 @@ const FLOW_DIR = path.resolve(
   import.meta.dirname,
   "../../../../hooks/go/internal/flow",
 );
+const SHELLWORDS_DIR = path.resolve(
+  import.meta.dirname,
+  "../../../../hooks/go/internal/shellwords",
+);
 // Independent of fileShards: the top-level files the unsharded package run mutates.
 function sources(dir: string) {
   return fs
@@ -119,63 +126,68 @@ function lines(dir: string, name: string) {
   return fs.readFileSync(path.join(dir, name), "utf8").split("\n").length;
 }
 
-test("a flow shard runs only its files of the flow package and go list is not run", () => {
-  const shards = fileShards(FLOW_DIR, FLOW_SHARDS);
-  for (let n = 1; n <= FLOW_SHARDS; n++) {
-    const { calls, run } = fakes({ status: 0, stdout: LISTING });
-    assert.equal(mutateHooks({ TARGET: `flow-${n}` }, run), 0);
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0]!.args.slice(1), [
-      "--files",
-      FLOW,
-      ...shards[n - 1]!,
-    ]);
-  }
-});
+for (const [name, pkg, dir, count] of [
+  ["flow", FLOW, FLOW_DIR, FLOW_SHARDS],
+  ["shellwords", SHELLWORDS, SHELLWORDS_DIR, SHELLWORDS_SHARDS],
+] as const) {
+  test(`each ${name} shard runs only its files of ${pkg} and go list is not run`, () => {
+    assert.deepEqual(SHARDED_PACKAGES[name], { pkg, shards: count });
+    const shards = fileShards(dir, count);
+    for (let n = 1; n <= count; n++) {
+      const { calls, run } = fakes({ status: 0, stdout: LISTING });
+      assert.equal(mutateHooks({ TARGET: `${name}-${n}` }, run), 0);
+      assert.equal(calls.length, 1);
+      assert.deepEqual(calls[0]!.args.slice(1), [
+        "--files",
+        pkg,
+        ...shards[n - 1]!,
+      ]);
+    }
+  });
 
-test("a flow shard past the shard count fails before any run", () => {
-  const target = `flow-${FLOW_SHARDS + 1}`;
-  const messages: string[] = [];
-  const { calls, run } = fakes({ status: 0, stdout: LISTING });
-  assert.equal(
-    mutateHooks({ TARGET: target }, run, (m) => messages.push(m)),
-    1,
-  );
-  assert.equal(calls.length, 0);
-  assert.deepEqual(messages, [`ci-mutation-hooks: ${target} has no files`]);
-});
+  test(`a ${name} shard outside 1..${count} fails before any run`, () => {
+    for (const target of [`${name}-0`, `${name}-01`, `${name}-${count + 1}`]) {
+      const messages: string[] = [];
+      const { calls, run } = fakes({ status: 0, stdout: LISTING });
+      assert.equal(
+        mutateHooks({ TARGET: target }, run, (m) => messages.push(m)),
+        1,
+      );
+      assert.equal(calls.length, 0);
+      assert.deepEqual(messages, [`ci-mutation-hooks: ${target} has no files`]);
+    }
+  });
 
-test("the flow shards partition exactly the files the unsharded run mutates", () => {
-  const all = sources(FLOW_DIR);
-  const shards = fileShards(FLOW_DIR, FLOW_SHARDS);
-  assert.equal(shards.length, FLOW_SHARDS);
-  for (const shard of shards) assert.ok(shard.length > 0);
-  assert.deepEqual(shards.flat().sort(), all);
-  // gremlins mutates a shard's files and excludes the rest by pattern.
-  const mutated = shards.flatMap((shard) =>
-    all.filter(
-      (name) =>
-        !excludePatterns(all, shard).some(
-          (pattern) => pattern !== "/" && new RegExp(pattern).test(name),
-        ),
-    ),
-  );
-  assert.deepEqual(mutated.sort(), all);
-  assert.deepEqual(fileShards(FLOW_DIR, FLOW_SHARDS), shards);
-});
+  test(`the ${name} shards partition exactly the files the unsharded run mutates`, () => {
+    const all = sources(dir);
+    const shards = fileShards(dir, count);
+    assert.equal(shards.length, count);
+    for (const shard of shards) assert.ok(shard.length > 0);
+    assert.deepEqual(shards.flat().sort(), all);
+    // gremlins mutates a shard's files and excludes the rest by pattern.
+    const mutated = shards.flatMap((shard) =>
+      all.filter(
+        (file) =>
+          !excludePatterns(all, shard).some(
+            (pattern) => pattern !== "/" && new RegExp(pattern).test(file),
+          ),
+      ),
+    );
+    assert.deepEqual(mutated.sort(), all);
+    assert.deepEqual(fileShards(dir, count), shards);
+  });
 
-test("the flow shards stay within one file's lines of each other", () => {
-  const sizes = fileShards(FLOW_DIR, FLOW_SHARDS).map((shard) =>
-    shard.reduce((sum, name) => sum + lines(FLOW_DIR, name), 0),
-  );
-  const largest = Math.max(
-    ...sources(FLOW_DIR).map((name) => lines(FLOW_DIR, name)),
-  );
-  assert.ok(
-    Math.max(...sizes) - Math.min(...sizes) <= largest,
-    `unbalanced shards: ${sizes.join(", ")}`,
-  );
-});
+  test(`the ${name} shards stay within one file's lines of each other`, () => {
+    const sizes = fileShards(dir, count).map((shard) =>
+      shard.reduce((sum, file) => sum + lines(dir, file), 0),
+    );
+    const largest = Math.max(...sources(dir).map((file) => lines(dir, file)));
+    assert.ok(
+      Math.max(...sizes) - Math.min(...sizes) <= largest,
+      `unbalanced ${name} shards: ${sizes.join(", ")}`,
+    );
+  });
+}
 
 test("a new flow file lands in exactly one shard with no edit, and line endings do not move files", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-shards-"));

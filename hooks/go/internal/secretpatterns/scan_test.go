@@ -102,6 +102,14 @@ func TestDiscordTokenScannerMatchesPOSIXRE(t *testing.T) {
 		"M" + alnum25 + "." + mid6 + "." + "M" + strings.Repeat("z", 27) + "." + mid6 + "." + tail30,
 		"M" + alnum23 + ".123456." + tail27 + "!" + "N" + alnum23 + ".abcdef." + tail27,
 		"M" + alnum23 + ".12345$." + tail27,
+		"M" + alnum23 + ".$23456." + tail27,
+		"M" + alnum23 + ".1$3456." + tail27,
+		"M" + alnum23 + ".12$456." + tail27,
+		"M" + alnum23 + ".123$56." + tail27,
+		"M" + alnum23 + ".1234$6." + tail27,
+		"xxxxM" + strings.Repeat("a", 20) + "." + mid6 + "." + tail27,
+		"M" + alnum23 + "." + mid6 + "." + tail27 + "M" + strings.Repeat("a", 22) + "." + mid6 + "." + tail27,
+		"M" + alnum23 + "." + mid6 + "." + tail27 + "M" + alnum23 + "." + mid6 + "." + tail27,
 		"M" + alnum23 + "_." + mid6 + "." + tail27,
 		"M" + alnum23 + ".." + mid6 + "." + tail27,
 	}
@@ -111,6 +119,30 @@ func TestDiscordTokenScannerMatchesPOSIXRE(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("DISCORD_TOKEN on %q:\n got  %v\n want %v", tc, got, want)
 		}
+	}
+
+	// Exercise findDiscordTokenIndicesFrom start-position clamping and negative pos.
+	valid := "M" + alnum23 + "." + mid6 + "." + tail27
+	wantValid := discordRE.FindAllStringSubmatchIndex(valid, -1)
+	if got := findDiscordTokenIndicesFrom(valid, -1); got != nil {
+		t.Errorf("findDiscordTokenIndicesFrom(valid, -1) = %v, want nil", got)
+	}
+	for _, pos := range []int{0, 23, 24} {
+		if got := findDiscordTokenIndicesFrom(valid, pos); !reflect.DeepEqual(got, wantValid) {
+			t.Errorf("findDiscordTokenIndicesFrom(valid, %d) = %v, want %v", pos, got, wantValid)
+		}
+	}
+	dotAt23 := strings.Repeat("a", 23) + "." + valid
+	wantDot23 := discordRE.FindAllStringSubmatchIndex(dotAt23, -1)
+	for _, pos := range []int{0, 23, 24} {
+		if got := findDiscordTokenIndicesFrom(dotAt23, pos); !reflect.DeepEqual(got, wantDot23) {
+			t.Errorf("findDiscordTokenIndicesFrom(dotAt23, %d) = %v, want %v", pos, got, wantDot23)
+		}
+	}
+	// Verify pos clamping when a decoy dot sits inside [0, 24).
+	decoy23 := strings.Repeat("a", 23) + "." + mid6 + "." + tail27
+	if got := findDiscordTokenIndicesFrom(decoy23, 23); got != nil {
+		t.Errorf("findDiscordTokenIndicesFrom(decoy23, 23) = %v, want nil", got)
 	}
 }
 
@@ -184,10 +216,20 @@ func TestGenericSecretScannerMatchesPerlRE(t *testing.T) {
 		"secret={{}}12345678",
 		"secret={{foo\r}}",
 		"secret={{foo}bar12345",
-		// Invalid UTF-8 bytes around/inside templates and keywords
+		// Invalid UTF-8 bytes around/inside templates, keywords, and truncated value tails
 		"secret=${{\xff\xfe}}abc",
 		"\xffsecret=" + val,
 		"secret=\xff" + val,
+		"d=" + val,
+		"secret=",
+		"secret={",
+		"secret=${",
+		"secret=${{",
+		"secret=1234567\xC5",
+		"secret=1234567\xE2",
+		"secret=1234567\xE2\x84",
+		"\xBFecret=" + val,
+		"api_\x84\xAAey=" + val,
 		// Code expressions and environment accessors
 		"token = canonical",
 		"token = os.environ[\"HOME\"]",
@@ -200,6 +242,24 @@ func TestGenericSecretScannerMatchesPerlRE(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("GENERIC_SECRET indices on %q:\n got  %v\n want %v", tc, got, want)
 		}
+	}
+
+	// Exercise negative/zero start positions and exact UTF-8 fold boundaries.
+	sample := "secret=" + val
+	wantSample := genericRE.FindAllStringSubmatchIndex(sample, -1)
+	for _, pos := range []int{-1, 0} {
+		if got := findGenericSecretIndicesFrom(sample, pos); !reflect.DeepEqual(got, wantSample) {
+			t.Errorf("findGenericSecretIndicesFrom(%q, %d) = %v, want %v", sample, pos, got, wantSample)
+		}
+	}
+	if start, ok := matchFoldedRev("\u212A", 3, 0, "k"); !ok || start != 0 {
+		t.Errorf("matchFoldedRev(U+212A, 3, 0, k) = (%d, %v), want (0, true)", start, ok)
+	}
+	if _, ok := matchFoldedRev("\x84\xAA", 2, 0, "k"); ok {
+		t.Errorf("matchFoldedRev(truncated U+212A) matched unexpectedly")
+	}
+	if _, ok := matchFoldedRev("\xBF", 1, 0, "s"); ok {
+		t.Errorf("matchFoldedRev(truncated U+017F) matched unexpectedly")
 	}
 }
 
@@ -292,32 +352,50 @@ func TestScanAllMatchesUngatedReferenceAcrossAll33Patterns(t *testing.T) {
 		"-----BEGIN PGP PRIVATE " + "KEY BLOCK-----",
 		"password=" + "Q7v9" + "M2k4" + "L6n8",
 		"postgres" + "://user:pass@db.example/prod",
+		"postgresql" + "://user:pass@db.example/prod",
+		"mongodb" + "://user:pass@db.example/prod",
 		"mongodb+srv" + "://user:pass@cluster.example/db",
+		"mysql" + "://user:pass@db.example/prod",
+		"mssql" + "://user:pass@db.example/prod",
+		"redis" + "://user:pass@cache.example/0",
 		"amqp" + "://guest:guest@broker.example/vhost",
 		"https://example.com/path/not-a-db-connection-string",
+		"ab://user:pass@example/db",
+		"ys://user:pass@example/db",
+		"xl://user:pass@example/db",
+		"p://user:pass@example/db",
 		"Bea" + "rer " + strings.Repeat("a", 21) + "." + strings.Repeat("b", 21),
 		"bea" + "rer " + strings.Repeat("a", 21) + "." + strings.Repeat("b", 21),
 		"xox" + "b-" + "1234567890" + "-AbCdEfGhIj",
 		"https://hooks.slack.com/services/" + "T12345678/B12345678/" + strings.Repeat("Ab3d", 6),
 		"M" + strings.Repeat("a", 24) + ".Ab3_d-." + strings.Repeat("x", 28),
 		"SK" + strings.Repeat("a1B2", 8),
+		"SK" + "F" + strings.Repeat("0123", 7) + "012",
+		"SK" + "A" + strings.Repeat("0123", 7) + "012",
+		"SK" + "f" + strings.Repeat("0123", 7) + "012",
+		"SK" + "0" + strings.Repeat("0123", 7) + "012",
 		"SG." + strings.Repeat("a", 22) + "." + strings.Repeat("b", 43),
 		"sk_live_" + strings.Repeat("Ab3d", 6),
 		"rk_live_" + strings.Repeat("Ab3d", 6),
 		"npm_" + strings.Repeat("Ab3d", 9),
 		"eyJ" + strings.Repeat("a", 12) + ".eyJ" + strings.Repeat("b", 12) + "." + strings.Repeat("c", 12),
+		"10.0.0.1:8080",
+		"172.16.0.1:443",
+		"192.168.1.1:22",
 		"10.0.0.1:8080 172.16.0.1:443 192.168.1.1:22",
 		"ASIA" + "ABCDEFGHJKLMNPQ2",
 		"A3T1" + "ABCDEFGHJKLMNPQ2",
 		"ABIA" + "ABCDEFGHJKLMNPQ2",
 		"ACCA" + "ABCDEFGHJKLMNPQ2",
 		"sk-" + "Ab3dEf5hIj7lMn9pQr2t" + "T3BlbkFJ" + "Uv4xYz6Bcd8Fgh2Jkl4N",
-		"sk-ant-api03-" + strings.Repeat("Ab3_", 23) + "Z" + "AA",
+		"sk-ant-api03-" + strings.Repeat("Ab4_", 23) + "Z" + "AA",
 		"sk-ant-admin01-" + strings.Repeat("Cd5-", 23) + "Y" + "AA",
 		"glpat-" + "Ab3_defGh5-Jk7Lm9Nop",
 		"glpat-" + "Ab3_defGh5-Jk7Lm9NopQr2StUv4.xy5z7ab3c",
-		"ab3def5gh7jk9m.atlasv1." + strings.Repeat("Ab3_defGh5-Jk7Lm9NopQr2StUv4Xy6Z", 2),
-		"AGE-SECRET-KEY-1" + strings.Repeat("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L", 2)[:58],
+		"ab3def5gh7jk9m.atlasv1." + strings.Repeat("Ab3_defGh5-Jk7Lm9NopQr2StUw4Xy6Z", 2),
+		"AGE-SECRET-KEY-1" + strings.Repeat("QPZRY9X8GF2TVDW0S3JN54HCEMUA7L", 2)[:58],
+		"aws_secret_" + "access_key = " + strings.Repeat("Ab3+", 10),
+		"github_pat_" + strings.Repeat("Ab3d", 20) + "XY",
 	}
 	// Also test one combined multi-secret document to verify pattern-major order.
 	inputs = append(inputs, strings.Join(inputs, "\n"))
@@ -394,9 +472,9 @@ func TestShannonEntropyAndPlaceholderEdgeCases(t *testing.T) {
 		}
 		return e
 	}
-	for _, s := range []string{"", "aaaa", "ABCDEFGH", "ABCDEFGHJ", "naïve café \u017F\u212A", "Ab3_defGh5-Jk7Lm9Nop"} {
+	for _, s := range []string{"", "aaaa", "ABCDEFGH", "ABCDEFGHJ", "\x80a", "\u017F\u212A", "naïve café \u017F\u212A", "Ab3_defGh5-Jk7Lm9Nop"} {
 		got, want := shannonEntropy(s), refEntropy(s)
-		if math.Abs(got-want) > 1e-12 {
+		if math.IsNaN(got) || math.Abs(got-want) > 1e-12 {
 			t.Errorf("shannonEntropy(%q) = %v, want %v", s, got, want)
 		}
 	}
@@ -422,5 +500,123 @@ func TestShannonEntropyAndPlaceholderEdgeCases(t *testing.T) {
 		if got := IsPlaceholder(tc.in); got != tc.want {
 			t.Errorf("IsPlaceholder(%q) = %v, want %v", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestPrefilterSecretMaskBoundaries(t *testing.T) {
+	// Exact minimal anchors at the start and end of input must set their bit,
+	// while truncated or mismatched anchors must leave the mask zero so benign
+	// text stays on the zero-allocation fast path.
+	hits := []struct {
+		input string
+		want  uint64
+	}{
+		{"AKIA", (1 << patAWSAccessKey) | (1 << patAWSAccessTokenGitleaks)},
+		{"PRIVATE " + "KEY-----", 1 << patPrivateKey},
+		{"AGE-SECRET-" + "KEY-1", 1 << patAgeSecretKey},
+		{"A3T", 1 << patAWSAccessTokenGitleaks},
+		{"ASIA", 1 << patAWSAccessTokenGitleaks},
+		{"ABIA", 1 << patAWSAccessTokenGitleaks},
+		{"ACCA", 1 << patAWSAccessTokenGitleaks},
+		{"SG.", 1 << patSendgridAPIKey},
+		{".eyJ", 1 << patJWTToken},
+		{"T3BlbkFJ", 1 << patOpenAIAPIKey},
+		{"10.", 1 << patInternalIPPort},
+		{"172.", 1 << patInternalIPPort},
+		{"192.168.", 1 << patInternalIPPort},
+		{"sk-ant-" + "admin01-", 1 << patAnthropicAdminAPIKey},
+		{"sk-ant-" + "api03-", 1 << patAnthropicAPIKey},
+		{"AIza", 1 << patGCPAPIKey},
+		{"azure", 1 << patAzureClientSecret},
+		{"xoxb-", 1 << patSlackToken},
+		{`"service_` + `account"`, 1 << patGCPServiceAccount},
+		{"sk_live_", 1 << patStripeSecretKey},
+		{"rk_live_", 1 << patStripeRestrictedKey},
+		{".atlasv1.", 1 << patHashicorpTFAPIToken},
+		{"aws_secret_" + "access_key", 1 << patAWSSecretKey},
+		{"github_" + "pat_", 1 << patGitHubFineGrainedPAT},
+		{"Bearer ", 1 << patBearerToken},
+		{"https://hooks.slack.com/services/" + "T", 1 << patSlackWebhook},
+		{"mongodb://", 1 << patConnectionString},
+		{"mongodb+srv://", 1 << patConnectionString},
+		{"redis://", 1 << patConnectionString},
+		{"postgres://", 1 << patConnectionString},
+		{"mysql://", 1 << patConnectionString},
+		{"mssql://", 1 << patConnectionString},
+		{"postgresql://", 1 << patConnectionString},
+		{"amqp://", 1 << patConnectionString},
+		{strings.Repeat("a", 24) + ".abcdef." + strings.Repeat("b", 27), 1 << patDiscordToken},
+	}
+	for _, tc := range hits {
+		mask, _, _ := prefilterSecretMask(tc.input)
+		if mask != tc.want {
+			t.Errorf("prefilterSecretMask(%q) = %#x, want %#x", tc.input, mask, tc.want)
+		}
+	}
+
+	// Zero-mask near-misses: 1 byte short, wrong char, or too close to string edge.
+	misses := []string{
+		"AKI",
+		"KIA",
+		"SK" + strings.Repeat("0", 31),
+		"RIVATE KEY-----",
+		"PRIVATE KEY----",
+		"GE-SECRET-KEY-1",
+		"AGE-SECRET-KEY-",
+		"A3",
+		"ASI",
+		"SG",
+		"eyJ",
+		"3BlbkFJ",
+		"10",
+		"172",
+		"192.168",
+		"192.167.",
+		"k-ant-admin01-",
+		"sk-ant-admin01",
+		"k-ant-api03-",
+		"sk-ant-api03",
+		"Iza",
+		"AIz",
+		"zure",
+		"azur",
+		"xoxb",
+		`"service_accoun"`,
+		"k_live_",
+		"sk_live",
+		"atlasv1.",
+		".atlasv1",
+		"ws_secret_access_key",
+		"aws_secret_access_ke",
+		"ithub_pat_",
+		"github_pat",
+		"Bearer",
+		"https://hooks.slack.com/services/",
+		"ongodb://",
+		"edis://",
+		"ostgres://",
+		"ysql://",
+		"ssql://",
+		"ostgresql://",
+		"mqp://",
+		"x://",
+		strings.Repeat("a", 23) + ".abcdef." + strings.Repeat("b", 27),
+		strings.Repeat("a", 24) + ".abcdef." + strings.Repeat("b", 26),
+	}
+	for _, input := range misses {
+		mask, _, _ := prefilterSecretMask(input)
+		if mask != 0 {
+			t.Errorf("prefilterSecretMask(%q) = %#x, want 0", input, mask)
+		}
+	}
+	// Exact-index firstGenericOp and firstDiscordDot tracking when operator/dot sits at offset 0/24.
+	if _, op, _ := prefilterSecretMask("pwd=12345678=99"); op != 3 {
+		t.Errorf("firstGenericOp = %d, want 3", op)
+	}
+	if _, op, _ := prefilterSecretMask("pwd:12345678:99"); op != 3 {
+		t.Errorf("firstGenericOp(:) = %d, want 3", op)
+	}
+	if _, _, dot := prefilterSecretMask(strings.Repeat("a", 24) + ".abcdef." + strings.Repeat("b", 27) + ".abcdef." + strings.Repeat("b", 27)); dot != 24 {
+		t.Errorf("firstDiscordDot = %d, want 24", dot)
 	}
 }

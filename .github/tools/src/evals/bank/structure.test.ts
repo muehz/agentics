@@ -23,6 +23,7 @@ import {
   scanBank,
   sliceBankScenario,
   sliceBankSubScenarios,
+  sliceBankSubScenariosFromScan,
   type CarriageReturns,
 } from "./structure.ts";
 
@@ -1039,4 +1040,139 @@ test("negative: scenarioBankAssertionEntries rejects malformed tier tags and emp
       line,
     );
   }
+});
+
+test("structure: scanBank Workspace label, embedded CR, parseAssertionItem empty id, and parseAssertionTier anchor/spacing edge cases", () => {
+  // Workspace label classification and embedded CR preservation in all-trailing mode.
+  assert.deepEqual(
+    scanBank("  Workspace:  \nArtifacts:\na\rb\r\r\n", {
+      carriageReturns: "all-trailing",
+    }),
+    [
+      {
+        kind: "label",
+        index: 0,
+        raw: "  Workspace:  ",
+        trimmed: "Workspace:",
+        label: "Workspace",
+      },
+      {
+        kind: "label",
+        index: 1,
+        raw: "Artifacts:",
+        trimmed: "Artifacts:",
+        label: "Artifacts",
+      },
+      {
+        kind: "text",
+        index: 2,
+        raw: "a\rb",
+        trimmed: "a\rb",
+        fenced: false,
+        fenceOpened: false,
+        fenceClosed: false,
+      },
+      {
+        kind: "text",
+        index: 3,
+        raw: "",
+        trimmed: "",
+        fenced: false,
+        fenceOpened: false,
+        fenceClosed: false,
+      },
+    ],
+  );
+
+  // Empty id directly before :** (split === 0) must not be rejected.
+  assert.deepEqual(parseAssertionItem("- **:** body"), {
+    id: "",
+    text: "body",
+  });
+
+  // Tier tag followed by a Markdown link later on the line must still parse as explicit tier.
+  assert.deepEqual(
+    parseAssertionTier("[must] see [link](https://example.com)"),
+    {
+      ok: true,
+      tier: "must",
+      explicit: true,
+      text: "see [link](https://example.com)",
+    },
+  );
+  // Unanchored tier/severity or non-space between [ and must stay untagged; padded unclosed or bare malformed tier reject.
+  for (const untagged of [
+    "[foo tier:1] Not a tier.",
+    "[tierx:1] Not a tier.",
+    "[xmust unclosed",
+    "prefix [must unclosed",
+  ]) {
+    assert.deepEqual(
+      parseAssertionTier(untagged),
+      { ok: true, tier: "must", explicit: false, text: untagged },
+      untagged,
+    );
+  }
+  for (const malformed of [
+    "[high]",
+    "[severity: high] Bad.",
+    "[severity:high] Bad.",
+    "[ must unclosed",
+  ]) {
+    assert.equal(parseAssertionTier(malformed).ok, false, malformed);
+  }
+});
+
+test("structure: sliceBankScenario and sliceBankSubScenariosFromScan handle empty preamble, Workspace labels, blank leads, and double Assertions", () => {
+  // No preamble before first section (start === end === 0) and trailing double CR on heading.
+  assert.equal(
+    sliceBankScenario("## happy\r\r\nBody\r\n## edge\r\nOther\r\n", "happy"),
+    "## happy\r\r\nBody\r\n",
+  );
+
+  // Workspace label disables chunking, and Artifacts/prose in an earlier section do not bleed into target section.
+  const withWorkspace = "## happy\nWorkspace:\n- path\n### A\n### B\n### C\n";
+  assert.equal(sliceBankSubScenarios(withWorkspace, "happy", 2), null);
+
+  const afterPrevArtifacts =
+    "## prev\nArtifacts:\n## happy\n\n   \n### A\n### B\n### C\n";
+  const blankLeadChunks = sliceBankSubScenarios(afterPrevArtifacts, "happy", 2);
+  assert.ok(blankLeadChunks !== null);
+  assert.equal(blankLeadChunks[0]!.includesLeadSlot, false);
+  assert.equal(blankLeadChunks[1]!.includesLeadSlot, false);
+
+  // Lead containing ONLY Assertions: (no preceding prose) still sets includesLeadSlot=true, and a second Assertions: keeps the first split point.
+  const assertionsOnlyLead = [
+    "## happy\r\r",
+    "Assertions:",
+    "- **L1:** First lead.",
+    "Assertions:",
+    "- **L2:** Second lead.",
+    "### A",
+    "### B",
+    "### C",
+  ].join("\n");
+  const leadChunks = sliceBankSubScenarios(assertionsOnlyLead, "happy", 2);
+  assert.ok(leadChunks !== null);
+  assert.equal(leadChunks[0]!.includesLeadSlot, true);
+  assert.ok(leadChunks[0]!.bankText.includes("L1"));
+  assert.ok(!leadChunks[1]!.bankText.includes("L1"));
+  assert.ok(!leadChunks[1]!.bankText.includes("L2"));
+
+  // Direct sliceBankSubScenariosFromScan rejects invalid chunkSize and blank scenario directly.
+  const lines = afterPrevArtifacts.split("\n");
+  const scanned = scanBank(afterPrevArtifacts, {
+    carriageReturns: "all-trailing",
+  });
+  assert.equal(sliceBankSubScenariosFromScan(lines, scanned, "happy", 0), null);
+  assert.equal(
+    sliceBankSubScenariosFromScan(lines, scanned, "happy", -1),
+    null,
+  );
+  assert.equal(
+    sliceBankSubScenariosFromScan(lines, scanned, "happy", 1.5),
+    null,
+  );
+  assert.equal(sliceBankSubScenariosFromScan(lines, scanned, "", 2), null);
+  assert.equal(sliceBankSubScenariosFromScan(lines, scanned, "   ", 2), null);
 });

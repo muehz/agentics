@@ -1083,3 +1083,494 @@ test("offline dispatch refuses to run if the cold phase installed a runtime in t
     /cold.*unexpected installed runtime/,
   );
 });
+
+test("release identity, asset roster, timestamp, and checksum line diagnostics reject malformed evidence", async (t) => {
+  const base = snapshot();
+
+  // isId, prerelease boolean, and timestamp anchors/types.
+  for (const [label, mutate, reason] of [
+    [
+      "release id zero",
+      (fx: Evidence) => ((fx.release as Record<string, unknown>).id = 0),
+      /malformed release identity/,
+    ],
+    [
+      "release id float",
+      (fx: Evidence) => ((fx.release as Record<string, unknown>).id = 1.5),
+      /malformed release identity/,
+    ],
+    [
+      "release id string",
+      (fx: Evidence) => ((fx.release as Record<string, unknown>).id = "27"),
+      /malformed release identity/,
+    ],
+    [
+      "release id unsafe int",
+      (fx: Evidence) =>
+        ((fx.release as Record<string, unknown>).id =
+          Number.MAX_SAFE_INTEGER + 1),
+      /malformed release identity/,
+    ],
+    [
+      "prerelease non-boolean",
+      (fx: Evidence) =>
+        ((fx.release as Record<string, unknown>).prerelease = "false"),
+      /malformed release identity/,
+    ],
+    [
+      "published_at non-string",
+      (fx: Evidence) =>
+        ((fx.release as Record<string, unknown>).published_at = 123),
+      /invalid published_at timestamp/,
+    ],
+    [
+      "published_at leading garbage",
+      (fx: Evidence) => (fx.release.published_at = `x${published}`),
+      /invalid published_at timestamp/,
+    ],
+    [
+      "published_at trailing garbage",
+      (fx: Evidence) => (fx.release.published_at = `${published}x`),
+      /invalid published_at timestamp/,
+    ],
+    [
+      "published_at impossible date",
+      (fx: Evidence) => (fx.release.published_at = "2026-02-30T10:00:00Z"),
+      /invalid published_at timestamp/,
+    ],
+    [
+      "assets not an array",
+      (fx: Evidence) => ((fx.release as Record<string, unknown>).assets = {}),
+      /missing release asset roster/,
+    ],
+    [
+      "asset null entry",
+      (fx: Evidence) => ((fx.release.assets as unknown[])[0] = null),
+      /malformed, duplicate or unexpected/,
+    ],
+    [
+      "asset array entry",
+      (fx: Evidence) => ((fx.release.assets as unknown[])[0] = []),
+      /malformed, duplicate or unexpected/,
+    ],
+    [
+      "asset non-string name",
+      (fx: Evidence) =>
+        (((fx.release.assets as unknown[])[0] as Record<string, unknown>).name =
+          99),
+      /malformed, duplicate or unexpected/,
+    ],
+    [
+      "asset non-uploaded state",
+      (fx: Evidence) =>
+        ((
+          (fx.release.assets as unknown[])[0] as Record<string, unknown>
+        ).state = "starter"),
+      /malformed, duplicate or unexpected/,
+    ],
+    [
+      "duplicate asset id across distinct names",
+      (fx: Evidence) => (fx.release.assets[1]!.id = fx.release.assets[0]!.id),
+      /malformed, duplicate or unexpected/,
+    ],
+    [
+      "missing multiple release assets names both",
+      (fx: Evidence) => {
+        const dropped = fx.release.assets.splice(0, 2).map((a) => a.name);
+        void dropped;
+      },
+      new RegExp(`missing release asset in roster: [^,]+, [^,]+`),
+    ],
+    [
+      "checksum mismatch on second line reports line 2",
+      (fx: Evidence) => {
+        const bad = [...lines];
+        bad[1] = "not-a-checksum-line";
+        fx.responses[checksum] = bad.join("\n") + "\n";
+      },
+      /malformed SHA256SUMS roster at line 2, expected/,
+    ],
+  ] as [string, (fx: Evidence) => void, RegExp][]) {
+    const fx = evidence(base);
+    mutate(fx);
+    await rejects(
+      t,
+      fx,
+      reason,
+      label.includes("line 2") ? "line 2" : undefined,
+    );
+  }
+
+  // Explicit state: "uploaded" is accepted.
+  const uploaded = evidence(base);
+  for (const a of uploaded.release.assets)
+    (a as Record<string, unknown>).state = "uploaded";
+  await accepts(t, uploaded);
+
+  // Passing a non-commit tree SHA fails the commit type check; bad expectedTag before tag resolution fails addPublishedTag.
+  const treeSha = git(base.root, "rev-parse", "HEAD^{tree}").trim();
+  const treeFx = evidence({ ...base, sha: treeSha });
+  await rejects(t, treeFx, /snapshot SHA must identify a commit/);
+
+  const badExpected = evidence({ ...base, sha: "0".repeat(40) }, true);
+  badExpected.input.expectedTag = "not-a-tag";
+  const server = await startServer(
+    (_, __, res) => void res.writeHead(404).end(),
+  );
+  t.after(server.close);
+  await assert.rejects(
+    publishedHooks!.withPublishedHooks(
+      {
+        ...badExpected.input,
+        client: new GithubClient({ token: "fixture", apiUrl: server.url }),
+      },
+      async () => {},
+    ),
+    /vMAJOR\.MINOR\.PATCH|tag/i,
+  );
+});
+
+test("download enforces octet-stream Accept header, 302 redirect guards, and rejects content-range", async (t) => {
+  const base = snapshot();
+  const fx = evidence(base);
+  const seenAccept: (string | undefined)[] = [];
+  let mode: "ok" | "no-loc" | "bad-origin" | "creds" | "range" = "ok";
+  const server = await startServer((req, _, res) => {
+    const p = req.url!.slice(api.length);
+    if (p === exact) return void res.end(JSON.stringify(fx.release));
+    if (p === checksum) {
+      seenAccept.push(req.headers.accept);
+      if (mode === "no-loc") return void res.writeHead(302).end();
+      if (mode === "bad-origin")
+        return void res
+          .writeHead(302, { Location: "https://evil.example/file" })
+          .end();
+      if (mode === "creds")
+        return void res
+          .writeHead(302, {
+            Location: "https://u:p@objects.githubusercontent.com/file",
+          })
+          .end();
+      if (mode === "range") {
+        res.writeHead(200, { "Content-Range": "bytes 0-1/2" });
+        return void res.end(lines.join("\n") + "\n");
+      }
+      return void res.end(lines.join("\n") + "\n");
+    }
+    res.writeHead(404).end();
+  });
+  t.after(server.close);
+  const client = new GithubClient({ token: "fixture", apiUrl: server.url });
+  await publishedHooks!.withPublishedHooks(
+    { ...fx.input, client },
+    async () => {},
+  );
+  assert.deepEqual(seenAccept, ["application/octet-stream"]);
+
+  for (const next of ["no-loc", "bad-origin", "creds", "range"] as const) {
+    mode = next;
+    await assert.rejects(
+      publishedHooks!.withPublishedHooks(
+        { ...fx.input, client },
+        async () => {},
+      ),
+      /SHA256SUMS asset unavailable/,
+      next,
+    );
+  }
+});
+
+test("recovery validates runId anchors, repository/workflow objects, tag refs, annotated tags, and returns exact recovery metadata", async (t) => {
+  const base = snapshot();
+  for (const [label, mutate, reason] of [
+    [
+      "runId leading text",
+      (fx: Evidence) => (fx.input.runId = "x713"),
+      /invalid Validate run ID/,
+    ],
+    [
+      "runId trailing text",
+      (fx: Evidence) => (fx.input.runId = "713x"),
+      /invalid Validate run ID/,
+    ],
+    [
+      "runId zero",
+      (fx: Evidence) => (fx.input.runId = "0"),
+      /invalid Validate run ID/,
+    ],
+    [
+      "runId unsafe integer",
+      (fx: Evidence) => (fx.input.runId = "9007199254740993"),
+      /invalid Validate run ID/,
+    ],
+    [
+      "repository null",
+      (fx: Evidence) => ((fx.run as Record<string, unknown>).repository = null),
+      /wrong Validate run repository/,
+    ],
+    [
+      "head_repository array",
+      (fx: Evidence) =>
+        ((fx.run as Record<string, unknown>).head_repository = []),
+      /wrong Validate run repository/,
+    ],
+    [
+      "repo id differs from head_repository id",
+      (fx: Evidence) =>
+        (fx.run.head_repository = { id: 99, full_name: repository }),
+      /wrong Validate run repository/,
+    ],
+    [
+      "workflow evidence unavailable",
+      (fx: Evidence) => (fx.statuses["actions/workflows/validate.yml"] = 500),
+      /Validate workflow evidence unavailable/,
+    ],
+    [
+      "canonical workflow path mismatch",
+      (fx: Evidence) =>
+        ((
+          fx.responses["actions/workflows/validate.yml"] as Record<
+            string,
+            unknown
+          >
+        ).path = ".github/workflows/other.yml"),
+      /wrong Validate workflow identity/,
+    ],
+    [
+      "wrong release tag ref",
+      (fx: Evidence) => (fx.ref.ref = "refs/tags/v9.9.9"),
+      /wrong release tag ref/,
+    ],
+    [
+      "ref object null",
+      (fx: Evidence) => ((fx.ref as Record<string, unknown>).object = null),
+      /invalid release tag commit/,
+    ],
+    [
+      "ref object non-commit type",
+      (fx: Evidence) => (fx.ref.object = { type: "blob", sha: base.sha }),
+      /invalid release tag commit/,
+    ],
+    [
+      "ref object non-string sha",
+      (fx: Evidence) => ((fx.ref.object as Record<string, unknown>).sha = 123),
+      /invalid release tag commit/,
+    ],
+    [
+      "ref object short sha",
+      (fx: Evidence) => (fx.ref.object = { type: "commit", sha: "abc" }),
+      /invalid release tag commit/,
+    ],
+  ] as [string, (fx: Evidence) => void, RegExp][]) {
+    const fx = evidence(base, true);
+    mutate(fx);
+    await rejects(t, fx, reason, undefined);
+    void label;
+  }
+
+  // Annotated tag resolution and exact recovery payload assertion.
+  const fx = evidence(base, true);
+  const tagOid = "f".repeat(40);
+  fx.ref.object = { type: "tag", sha: tagOid };
+  fx.responses[`git/tags/${tagOid}`] = {
+    sha: tagOid,
+    tag,
+    object: { type: "commit", sha: base.sha },
+  };
+  const server = await startServer((req, _, res) => {
+    const p = req.url!.slice(api.length);
+    const body = fx.responses[p];
+    if (body === undefined) return void res.writeHead(404).end();
+    res.end(typeof body === "string" ? body : JSON.stringify(body));
+  });
+  t.after(server.close);
+  let observedRecovery: unknown;
+  await publishedHooks!.withPublishedHooks(
+    {
+      ...fx.input,
+      client: new GithubClient({ token: "fixture", apiUrl: server.url }),
+    },
+    async (verified: { recovery?: unknown }) => {
+      observedRecovery = verified.recovery;
+    },
+  );
+  assert.deepEqual(observedRecovery, {
+    releaseSha: base.sha,
+    runId: "713",
+    createdAt: created,
+  });
+});
+
+test("withStagedHooks enforces transport guards, trustedRunner paths, and native hooktool reports", async (t) => {
+  const { input, fixture } = await coldFixture(t);
+  const fakeOutside = scratchDir("agentics-trusted-runner-");
+
+  // observe === undefined checks.
+  await assert.rejects(
+    (withStagedHooks as (i: unknown) => Promise<unknown>)(input),
+    /trusted hooktool and fixtures required/,
+  );
+  await assert.rejects(
+    withStagedHooks({
+      ...input,
+      compatibility: { hooktool: fakeOutside, fixtures: fakeOutside },
+    }),
+    /Validate requires the canonical release transport/,
+  );
+
+  // observe validation and loopback URL regex anchors.
+  await assert.rejects(
+    withStagedHooks(
+      input,
+      "not-a-fn" as unknown as () => Promise<void>,
+      fixture,
+    ),
+    /staging callbacks require a loopback fixture/,
+  );
+  for (const badUrl of [
+    "https://example.invalid/http://127.0.0.1:80/",
+    "http://127.0.0.1:80/extra",
+  ]) {
+    await assert.rejects(
+      withStagedHooks(
+        {
+          ...input,
+          client: Object.assign(Object.create(GithubClient.prototype), {
+            baseUrl: badUrl,
+          }) as GithubClient,
+        },
+        async () => {},
+        fixture,
+      ),
+      /staging callbacks require a loopback fixture/,
+      badUrl,
+    );
+  }
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: { hooktool: fakeOutside, fixtures: fakeOutside },
+      },
+      async () => {},
+    ),
+    /compatibility fixtures require native loopback dispatch/,
+  );
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: { hooktool: fakeOutside, fixtures: fakeOutside },
+      },
+      async () => {},
+      { ...fixture, windowsX64: true },
+    ),
+    /compatibility fixtures require native loopback dispatch/,
+  );
+
+  // trustedRunner relative path and inside-candidate rejections.
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: { hooktool: "relative/tool", fixtures: fakeOutside },
+      },
+      async () => {},
+      fixture,
+    ),
+    /hooktool must be an absolute path/,
+  );
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: { hooktool: fakeOutside, fixtures: "relative/fixtures" },
+      },
+      async () => {},
+      fixture,
+    ),
+    /fixtures must be an absolute path/,
+  );
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: { hooktool: input.root, fixtures: fakeOutside },
+      },
+      async () => {},
+      fixture,
+    ),
+    /hooktool must be outside the candidate checkout/,
+  );
+  await assert.rejects(
+    withStagedHooks(
+      {
+        ...input,
+        compatibility: {
+          hooktool: fakeOutside,
+          fixtures: join(input.root, "hooks"),
+        },
+      },
+      async () => {},
+      fixture,
+    ),
+    /fixtures must be outside the candidate checkout/,
+  );
+
+  // POSIX fake hooktool exercising parent-dir ("..") acceptance, stderr rejection, nonzero exit, and success.
+  if (!windows) {
+    const tool = join(fakeOutside, "hooktool");
+    const parentOfRoot = dirname(input.root);
+    const writeFake = (body: string) =>
+      writeFileSync(tool, `#!/bin/sh\n${body}\n`, { mode: 0o700 });
+
+    writeFake("echo failed >&2; exit 2");
+    await assert.rejects(
+      withStagedHooks(
+        { ...input, compatibility: { hooktool: tool, fixtures: parentOfRoot } },
+        async () => {},
+        fixture,
+      ),
+      /cold: .*exited.*failed/,
+    );
+
+    writeFake(
+      'phase="$9"; echo "exercised 8 linux compatibility fields ($phase)"; echo noise >&2',
+    );
+    await assert.rejects(
+      withStagedHooks(
+        { ...input, compatibility: { hooktool: tool, fixtures: parentOfRoot } },
+        async () => {},
+        fixture,
+      ),
+      /cold: expected hooktool report/,
+    );
+
+    writeFake('echo "wrong report"');
+    await assert.rejects(
+      withStagedHooks(
+        { ...input, compatibility: { hooktool: tool, fixtures: parentOfRoot } },
+        async () => {},
+        fixture,
+      ),
+      /cold: expected hooktool report/,
+    );
+
+    writeFake(
+      'phase="$9"; if [ "$phase" = cold ]; then /bin/bash "$3/hooks/run-hook.cmd" --provision-only >/dev/null; fi; echo "exercised 8 linux compatibility fields ($phase)"',
+    );
+    const seen: (string | undefined)[] = [];
+    const verified = await withStagedHooks(
+      { ...input, compatibility: { hooktool: tool, fixtures: parentOfRoot } },
+      async (_, report) => {
+        seen.push(report);
+      },
+      fixture,
+    );
+    assert.deepEqual(seen, [
+      "exercised 8 linux compatibility fields (cold)",
+      "exercised 8 linux compatibility fields (offline)",
+    ]);
+    assert.equal("reports" in verified, false);
+  }
+});

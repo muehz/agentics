@@ -214,6 +214,13 @@ func TestReadGitConfigSpecs(t *testing.T) {
 			}
 		})
 	}
+
+	if g := ReadGit(words("-", "status")); g.State != GitUnread {
+		t.Fatalf("ReadGit(- status) state = %v, want GitUnread", g.State)
+	}
+	if g := ReadGit(words("--help")); g.State != GitPrints || g.Rest != nil {
+		t.Fatalf("ReadGit(--help) = state:%v rest:%#v, want GitPrints and nil Rest", g.State, g.Rest)
+	}
 }
 
 // TestGitGlobalsAreClosed compares the private tables with the literal lists

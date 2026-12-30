@@ -15,6 +15,7 @@ import {
   computeDigest,
   computeRootDigest,
   createRootDigestCache,
+  digestLookup,
   digestMembership,
   digestProtectedPaths,
 } from "./digest.ts";
@@ -960,4 +961,113 @@ test("negative: standalone computeDigest catches duplicate dir entries, late lea
     /skills\/a: symlinks are not supported/,
   );
   assert.equal(guideReadLate, false);
+});
+
+test("digestLookup, createRootDigestCache, and digestProtectedPaths enforce non-dir errors, caching, and snapshot routing", (t) => {
+  // Traversing through a regular file fails with "<prefix>: not a directory".
+  const fileTree = treeFromFiles([
+    { path: "skills/a/SKILL.md", data: "skill" },
+    { path: ".github/evals/skills/a.md", data: "bank" },
+  ]);
+  assert.throws(
+    () => digestLookup(fileTree)("skills/a/SKILL.md/child"),
+    /skills\/a\/SKILL\.md: not a directory/,
+  );
+
+  // Root-level case alias ("Skills" instead of "skills") detected via parent=".".
+  const misCasedRoot = treeFromFiles([
+    { path: "Skills/a/SKILL.md", data: "skill" },
+    { path: ".github/evals/skills/a.md", data: "bank" },
+  ]);
+  assert.throws(
+    () => computeDigest(misCasedRoot, "a"),
+    /ambiguous case alias skills\/a\/references/,
+  );
+
+  // Fixed file turning into a directory before guidance lookup fails with "<rel>: not a regular file".
+  let skillStatCount = 0;
+  const swappedToDir: Tree = {
+    ...fileTree,
+    lstat(rel) {
+      if (rel === "skills/a/SKILL.md" && ++skillStatCount >= 2)
+        return { kind: "dir", size: 0 };
+      return fileTree.lstat(rel);
+    },
+  };
+  assert.throws(
+    () => computeDigest(swappedToDir, "a"),
+    /skills\/a\/SKILL\.md: not a regular file/,
+  );
+
+  // createRootDigestCache caches verified prefixes, lstats, readDirs, file bytes, and ENOENT errors across calls.
+  const s = createSandbox();
+  t.after(() => s.dispose());
+  s.write("skills/alpha/SKILL.md", "alpha\n");
+  s.write("skills/alpha/references/r.md", "ref\n");
+  s.write(".github/evals/skills/alpha.md", "bank-a\n");
+  s.write("skills/beta/SKILL.md", "beta\n");
+  s.write(".github/evals/skills/beta.md", "bank-b\n");
+
+  const cache = createRootDigestCache(s.root);
+  const alphaDigest = cache.computeDigest("alpha");
+  assert.throws(() => cache.computeDigest("missing"));
+  // Mutate disk after caching: cached lookups/files/errors must remain stable.
+  s.write("skills/alpha/SKILL.md", "mutated\n");
+  s.write("skills/missing/SKILL.md", "created-late\n");
+  s.write(".github/evals/skills/missing.md", "created-late\n");
+  assert.equal(cache.computeDigest("alpha"), alphaDigest);
+  assert.throws(() => cache.computeDigest("missing"));
+  // Second skill sharing cached `skills` and `.github/evals/skills` prefixes succeeds too.
+  assert.equal(cache.computeDigest("beta"), computeRootDigest(s.root, "beta"));
+
+  // digestProtectedPaths: invalid skill name (with and without snapshotRoot) and non-file asset.
+  assert.deepEqual(digestProtectedPaths(s.root, "Bad_Name"), {
+    repo: ["skills/Bad_Name/references"],
+    snapshot: [],
+  });
+  assert.deepEqual(digestProtectedPaths(s.root, "Bad_Name", s.root), {
+    repo: [],
+    snapshot: ["skills/Bad_Name/references"],
+  });
+
+  const dirAsset = createSandbox();
+  t.after(() => dirAsset.dispose());
+  mkdirSync(join(dirAsset.root, "skills/a/SKILL.md"), { recursive: true });
+  assert.deepEqual(digestProtectedPaths(dirAsset.root, "a"), {
+    repo: ["skills/a/references"],
+    snapshot: [],
+  });
+
+  // digestProtectedPaths with snapshotRoot routes owned non-reference guidance to snapshot and non-owned to repo.
+  const repoSb = createSandbox();
+  const snapSb = createSandbox();
+  t.after(() => {
+    repoSb.dispose();
+    snapSb.dispose();
+  });
+  repoSb.write(".github/evals/skills/a.md", "bank\n");
+  repoSb.write("skills/b/SKILL.md", "other skill\n");
+  snapSb.write(
+    "skills/a/SKILL.md",
+    [
+      "[ref](references/nested.md)",
+      "[owned](scripts/owned.sh)",
+      "[dir](docs/folder)",
+      "[other](../b/SKILL.md)",
+    ].join("\n"),
+  );
+  snapSb.write("skills/a/references/nested.md", "ref\n");
+  snapSb.write("skills/a/scripts/owned.sh", "sh\n");
+  mkdirSync(join(snapSb.root, "skills/a/docs/folder"), { recursive: true });
+
+  const overlay = digestProtectedPaths(repoSb.root, "a", snapSb.root);
+  assert.ok(overlay.snapshot.includes("skills/a/references"));
+  assert.ok(overlay.snapshot.includes("skills/a/scripts/owned.sh"));
+  assert.ok(overlay.snapshot.includes("skills/a/docs/folder"));
+  assert.ok(!overlay.snapshot.includes("skills/a/references/nested.md"));
+  assert.ok(!overlay.snapshot.includes("skills/b/SKILL.md"));
+  assert.ok(overlay.repo.includes(".github/evals/skills/a.md"));
+  assert.ok(overlay.repo.includes(".github/evals/skills/subjects/a.md"));
+  assert.ok(overlay.repo.includes("skills/b/SKILL.md"));
+  assert.ok(!overlay.repo.includes("skills/a/scripts/owned.sh"));
 });

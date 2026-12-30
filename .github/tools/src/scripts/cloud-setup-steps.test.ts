@@ -385,14 +385,23 @@ test(
   },
 );
 
-test("the entry file runs unconditionally and reports a missing hand-off variable", () => {
+test("the entry file runs unconditionally and reports a missing hand-off variable", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-setup-entry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env };
   for (const name of ["AGX_TOOLS_DIR", "AGX_BIN_DIR", "AGX_ORIGINAL_PATH"])
     delete env[name];
+  // Clear PATH (preserving Windows SystemRoot) so a mutated required() guard
+  // during Stryker testing cannot resolve node/npm and run setup-worktree.ts
+  // (`npm ci`) against the live checkout.
+  for (const key of Object.keys(env)) {
+    if (/^path$/i.test(key)) delete env[key];
+  }
+  env.PATH = "";
   const result = spawnSync(
     process.execPath,
     [path.join(import.meta.dirname, "cloud-setup.ts")],
-    { env, encoding: "utf8" },
+    { cwd: dir, env, encoding: "utf8" },
   );
   assert.equal(result.status, 1);
   assert.equal(

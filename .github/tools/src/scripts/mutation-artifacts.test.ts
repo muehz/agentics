@@ -56,6 +56,7 @@ function fixtureScripts(dir: string) {
     "mutation-config",
     "mutation-stryker",
     "mutation-artifacts",
+    "mutation-shards",
     "mutation-source",
   ])
     fs.copyFileSync(

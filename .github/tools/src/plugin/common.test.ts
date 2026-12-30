@@ -19,6 +19,7 @@ import {
   commandCandidates,
   detectClis,
   findCommand,
+  findCommandIn,
   spawnPlan,
   toolCacheDir,
 } from "./common.ts";
@@ -268,5 +269,83 @@ describe("spawnPlan", () => {
       args,
       windowsVerbatimArguments: false,
     });
+    // `.cmd` in the middle of a filename (not at the end) must start directly.
+    assert.deepEqual(
+      spawnPlan("C:\\Go\\bin\\tool.cmd.exe", args, "win32", {}),
+      {
+        file: "C:\\Go\\bin\\tool.cmd.exe",
+        args,
+        windowsVerbatimArguments: false,
+      },
+    );
+    // Multiple trailing backslashes are all doubled before the closing quote.
+    const multiSlash = spawnPlan(
+      "C:\\bin\\npm.cmd",
+      ["C:\\work\\\\"],
+      "win32",
+      {
+        ComSpec: "C:\\Windows\\System32\\cmd.exe",
+      },
+    );
+    assert.equal(multiSlash.args[3], '""C:\\bin\\npm.cmd" "C:\\work\\\\\\\\""');
+  });
+
+  test("win32 PATHEXT lookup handles pre-extended names, defaults, empty entries, deduplication, missing dirs, and findCommandIn", () => {
+    const dir = tempDir();
+    touch(path.join(dir, "claude.cmd"));
+    touch(path.join(dir, "tool.EXE"));
+    touch(path.join(dir, "plain"));
+    mkdirSync(path.join(dir, "sub.cmd"));
+    const missingDir = path.join(dir, "no-such-dir");
+
+    // Pre-extended name matches itself directly; duplicate extensions do not produce duplicate candidates.
+    assert.deepEqual(
+      commandCandidates(
+        "claude.cmd",
+        { PATH: `;${missingDir};${dir};`, PATHEXT: ";.CMD;;.cmd;.EXE;" },
+        "win32",
+      ),
+      [path.join(dir, "claude.cmd")],
+    );
+    assert.deepEqual(
+      commandCandidates(
+        "claude.CMD",
+        { PATH: dir, PATHEXT: ".CMD;.EXE" },
+        "win32",
+      ),
+      [path.join(dir, "claude.cmd")],
+    );
+    // Unset or empty PATHEXT falls back to DEFAULT_PATHEXT (.COM;.EXE;.BAT;.CMD).
+    assert.equal(
+      findCommand("tool", { PATH: dir }, "win32"),
+      path.join(dir, "tool.EXE"),
+    );
+    assert.equal(
+      findCommand("tool", { PATH: dir, PATHEXT: "" }, "win32"),
+      path.join(dir, "tool.EXE"),
+    );
+    // Extensionless file and directory matching an extension are never returned.
+    assert.equal(
+      findCommand("plain", { PATH: dir, PATHEXT: ";.EXE;;.CMD;" }, "win32"),
+      undefined,
+    );
+    assert.equal(
+      findCommand("sub", { PATH: dir, PATHEXT: ".CMD" }, "win32"),
+      undefined,
+    );
+    // Missing PATH / Path yields empty candidates.
+    assert.deepEqual(commandCandidates("tool", {}, "win32"), []);
+
+    // findCommandIn searches a single directory whole, even if its name contains ";".
+    const semiDir = path.join(dir, "a;b");
+    touch(path.join(semiDir, "cli.cmd"));
+    assert.equal(
+      findCommandIn(semiDir, "cli", { PATHEXT: ".CMD" }, "win32"),
+      path.join(semiDir, "cli.cmd"),
+    );
+    assert.equal(
+      findCommandIn(missingDir, "cli", { PATHEXT: ".CMD" }, "win32"),
+      undefined,
+    );
   });
 });

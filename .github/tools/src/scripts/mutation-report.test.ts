@@ -14,6 +14,7 @@ import {
   goTarget,
   gremlinsResult,
   strykerReport,
+  strykerTarget,
 } from "./testing/mutation-reports.ts";
 import {
   strykerSection,
@@ -25,7 +26,7 @@ import {
   applyLedger,
 } from "./mutation-report.ts";
 
-const weeklyFile = ".github/tools/src/conformance/weekly-example.ts";
+const weeklyFile = strykerTarget("conformance-1");
 const goFixtureFile = "weekly_fixture.go";
 const restFixturePackage = "./internal/weeklyfixture";
 
@@ -97,12 +98,6 @@ cp.execFileSync = (command, args, ...rest) => {
 syncBuiltinESMExports();
 `,
   );
-  const paths: Record<string, string> = {
-    conformance: weeklyFile,
-    commands: ".github/tools/src/release/commands/weekly-example.ts",
-    "release-rest": ".github/tools/src/release/weekly-example.ts",
-    "tools-rest": ".github/tools/src/scripts/weekly-example.ts",
-  };
   for (const { tool, target, id } of weeklyTargets) {
     const folder = path.join(artifacts, `mutation-420-2-${id}`);
     fs.mkdirSync(folder, { recursive: true });
@@ -140,10 +135,13 @@ syncBuiltinESMExports();
             ],
           }
         : strykerReport(target, {
-            [paths[id]!]: {
+            [strykerTarget(
+              target,
+              ".github/tools/src/release/commands/weekly-example.ts",
+            )]: {
               source: "// first\na++\na++",
               mutants:
-                id === "conformance"
+                id === "conformance-1"
                   ? statuses.map((status, i) => ({
                       id: String(i),
                       status,
@@ -200,7 +198,7 @@ test("weekly CLI reports a complete first run as unclassified and writes a seed 
   const seed = JSON.parse(fs.readFileSync(record, "utf8"));
   assert.equal(seed.complete, true);
   assert.deepEqual(seed.counts, {
-    killed: 10,
+    killed: 14,
     survived: 2,
     uncovered: 1,
     timedOut: 1,
@@ -335,7 +333,7 @@ test("weekly CLI compares the published attempt by count and shows file and curr
   );
   assert.match(
     compared.stdout,
-    /Killed 10, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
+    /Killed 14, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
   );
   assert.match(fs.readFileSync(calls, "utf8"), /"run","download","419"/);
 
@@ -424,14 +422,14 @@ test("weekly CLI withholds history when workflow outcomes or matrix artifacts ar
     },
     {
       flags: [],
-      issue: /gremlins .\/internal\/shellwords: missing artifact/,
+      issue: /gremlins shellwords-1: missing artifact/,
       missing: true,
     },
   ];
   for (const { flags, issue, missing } of cases) {
     if (missing)
       fs.renameSync(
-        path.join(artifacts, "mutation-420-2-shellwords"),
+        path.join(artifacts, "mutation-420-2-shellwords-1"),
         path.join(path.dirname(artifacts), "moved"),
       );
     const run = invoke(flags, record, "fixture");
@@ -471,7 +469,7 @@ test("weekly CLI withholds history when workflow outcomes or matrix artifacts ar
 
 test("weekly CLI names every affected target before truncating repeated issues", (t) => {
   const { artifacts, ledger, record, invoke } = weeklyFixture(t);
-  const noisy = path.join(artifacts, "mutation-420-2-shellwords");
+  const noisy = path.join(artifacts, "mutation-420-2-shellwords-1");
   for (let i = 0; i < 40; i++) {
     fs.writeFileSync(
       path.join(noisy, `extra-${String(i).padStart(2, "0")}.txt`),
@@ -479,17 +477,17 @@ test("weekly CLI names every affected target before truncating repeated issues",
     );
   }
   fs.renameSync(
-    path.join(artifacts, "mutation-420-2-tools-rest"),
+    path.join(artifacts, "mutation-420-2-tools-rest-1"),
     path.join(path.dirname(artifacts), "removed"),
   );
   fs.unlinkSync(ledger);
   const run = invoke([], record, "fixture");
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stdout, /weekly equivalence ledger: missing file/);
-  assert.match(run.stdout, /stryker tools-rest: missing artifact/);
+  assert.match(run.stdout, /stryker tools-rest-1: missing artifact/);
   assert.match(
     run.stdout,
-    /gremlins .\/internal\/shellwords: unexpected extra-00\.txt \(40 issues\)/,
+    /gremlins shellwords-1: unexpected extra-00\.txt \(40 issues\)/,
   );
   assert.match(run.stdout, /9 more entries omitted/);
   assert.doesNotMatch(run.stdout, /extra-39\.txt/);

@@ -7,6 +7,7 @@ import {
   GithubClient,
   GithubError,
   MISSING_CREDENTIAL,
+  addPublishedTag,
   isNotFound,
   parseNextPage,
 } from "./github.ts";
@@ -913,6 +914,686 @@ test("a non-number id, a null git object and a release body read as their JSON s
       ref: "refs/tags/v1",
       object: { type: "", sha: "" },
     });
+  } finally {
+    await server.close();
+  }
+});
+
+test("parseNextPage handles malformed parts, bracket checks, and multiple link parameters", () => {
+  const base = "https://api.github.com/repos/o/r/releases";
+  assert.equal(parseNextPage("no-semicolon"), 0);
+  assert.equal(parseNextPage(`${base}?page=2>; rel="next"`), 0);
+  assert.equal(parseNextPage(`<${base}?page=2; rel="next"`), 0);
+  assert.equal(parseNextPage(`<${base}?page=-1>; rel="next"`), 0);
+  assert.equal(parseNextPage(`<${base}?page=4>; title="more"; rel="next"`), 4);
+});
+
+test("addPublishedTag validates string type, regex anchors, digits, uint64 max, and duplicates", () => {
+  const tags = new Set<string>();
+  const u64Max = ((1n << 64n) - 1n).toString();
+  const u64Overflow = (1n << 64n).toString();
+  addPublishedTag(tags, `v${u64Max}.0.0`);
+  assert.ok(tags.has(`v${u64Max}.0.0`));
+  assert.throws(
+    () => addPublishedTag(tags, `v${u64Max}.0.0`),
+    /duplicate published tag/,
+  );
+
+  for (const bad of [
+    123,
+    null,
+    "xv1.2.3",
+    "v1.2.3x",
+    "v1a.2.3",
+    "v1.2a.3",
+    "v1.2.3a",
+    `v${u64Overflow}.0.0`,
+    `v0.${u64Overflow}.0`,
+    `v0.0.${u64Overflow}`,
+  ]) {
+    assert.throws(
+      () => addPublishedTag(new Set(), bad),
+      /canonical published tag/,
+      String(bad),
+    );
+  }
+});
+
+test("GithubClient sends canonical headers, trims apiUrl, strips only leading refs/, and formats multi-detail errors", async () => {
+  const server = await startServer((req, _body, res) => {
+    if (req.url === "/repos/o/r/releases/422") {
+      sendJson(res, 422, {
+        message: "Failed",
+        errors: [
+          { resource: "R1", field: "f1", code: "c1", message: "m1" },
+          { resource: "R2", field: "f2", code: "c2", message: "m2" },
+        ],
+      });
+      return;
+    }
+    if (req.url === "/repos/o/r/releases/500") {
+      res.writeHead(500);
+      res.end("not-json");
+      return;
+    }
+    if (req.url === "/repos/o/r/releases/200") {
+      res.writeHead(200);
+      res.end("{not-json");
+      return;
+    }
+    if (req.url === "/repos/o/r/git/matching-refs/bad") {
+      sendJson(res, 200, { not: "an-array" });
+      return;
+    }
+    if (req.url === "/repos/o/r/git/ref/tags/refs/nested") {
+      sendJson(res, 200, { ref: "refs/tags/refs/nested", object: "primitive" });
+      return;
+    }
+    sendJson(res, 200, {
+      ref: "refs/tags/refs/created",
+      object: { type: "commit", sha: "a".repeat(40) },
+    });
+  });
+  try {
+    const client = new GithubClient({
+      token: PRIMARY,
+      apiUrl: `  ${server.url}  `,
+    });
+    assert.equal(client.baseUrl, `${server.url}/`);
+    const ref = await client.getRef("o", "r", "tags/refs/nested");
+    assert.deepEqual(ref.object, { type: "", sha: "" });
+    const req0 = server.requests[0]!;
+    assert.equal(
+      header(req0.headers["accept"]),
+      "application/vnd.github.v3+json",
+    );
+    assert.equal(header(req0.headers["x-github-api-version"]), "2022-11-28");
+    assert.equal(header(req0.headers["user-agent"]), "agentics-release");
+
+    await client.createRef("o", "r", "tags/refs/created", "a".repeat(40));
+    assert.equal(
+      JSON.parse(server.requests[1]!.body.toString("utf8")).ref,
+      "refs/tags/refs/created",
+    );
+
+    await assert.rejects(client.getRelease("o", "r", 422), (err: unknown) => {
+      assert.ok(err instanceof GithubError);
+      assert.match(
+        err.message,
+        /\[\{Resource:R1 Field:f1 Code:c1 Message:m1\} \{Resource:R2 Field:f2 Code:c2 Message:m2\}\]/,
+      );
+      return true;
+    });
+    await assert.rejects(client.getRelease("o", "r", 500), (err: unknown) => {
+      assert.ok(err instanceof GithubError);
+      assert.equal(err.apiMessage, "");
+      assert.deepEqual(err.details, []);
+      return true;
+    });
+    await assert.rejects(
+      client.getRelease("o", "r", 200),
+      /unreadable GitHub response \(status 200\)/,
+    );
+    await assert.rejects(
+      client.listMatchingRefs("o", "r", "bad"),
+      /unexpected GitHub response shape/,
+    );
+  } finally {
+    await server.close();
+  }
+});
+
+test("downloadReleaseAsset bounds 301 redirect hops to MAX_REDIRECTS and reports redirect target transport errors", async () => {
+  let hops = 0;
+  const api = await startServer((req, _body, res) => {
+    const id = req.url!.split("/").at(-1)!;
+    if (id.startsWith("limit-")) {
+      const n = Number(id.slice("limit-".length));
+      if (n > 0) {
+        res.writeHead(301, {
+          Location: `/repos/o/r/releases/assets/limit-${n - 1}`,
+        });
+        res.end();
+      } else {
+        res.writeHead(200);
+        res.end(Buffer.from("arrived"));
+      }
+      return;
+    }
+    if (id === "loop") {
+      hops++;
+      res.writeHead(301, { Location: "/repos/o/r/releases/assets/loop" });
+      res.end();
+      return;
+    }
+    if (id === "bad-target") {
+      res.writeHead(302, { Location: "http://127.0.0.1:1/unreachable" });
+      res.end();
+      return;
+    }
+    if (id === "status-299") {
+      res.writeHead(302, { Location: `${api.url}/dl-299` });
+      res.end();
+      return;
+    }
+    if (req.url === "/dl-299") {
+      res.writeHead(299);
+      res.end(Buffer.from("ok299"));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  try {
+    const client = new GithubClient({ token: OTHER, apiUrl: api.url });
+    // Exactly 10 redirects (hop 0..10) succeeds on the 11th request.
+    assert.equal(
+      (
+        await client.downloadReleaseAsset(
+          "o",
+          "r",
+          "limit-10" as unknown as number,
+        )
+      ).toString("utf8"),
+      "arrived",
+    );
+    await assert.rejects(
+      client.downloadReleaseAsset("o", "r", "loop" as unknown as number),
+      /reached the maximum amount of redirections/,
+    );
+    assert.equal(hops, 11);
+    assert.equal(
+      (
+        await client.downloadReleaseAsset(
+          "o",
+          "r",
+          "status-299" as unknown as number,
+        )
+      ).toString("utf8"),
+      "ok299",
+    );
+    await assert.rejects(
+      client.downloadReleaseAsset("o", "r", "bad-target" as unknown as number),
+      (err: unknown) =>
+        err instanceof Error &&
+        err.message.startsWith("GET http://127.0.0.1:1/unreachable:") &&
+        err.cause instanceof Error,
+    );
+  } finally {
+    await api.close();
+  }
+});
+
+test("readEvidence, listEvidence, and publishedTags enforce strict pagination, canonical links, and row invariants", async () => {
+  let handler: (
+    req: { url?: string },
+    res: {
+      writeHead: (status: number, headers?: Record<string, string>) => void;
+      end: (body?: string) => void;
+    },
+  ) => void = (_, res) => {
+    res.writeHead(200);
+    res.end("{}");
+  };
+  const server = await startServer((req, _body, res) => handler(req, res));
+  const client = new GithubClient({ token: PRIMARY, apiUrl: server.url });
+  try {
+    // readEvidence rejects pagination Link, redirect, and Content-Range.
+    handler = (_, res) => {
+      res.writeHead(200, {
+        Link: `<${server.url}/repos/o/r/x?page=2>; rel="next"`,
+      });
+      res.end("{}");
+    };
+    await assert.rejects(
+      client.readEvidence("o/r/x"),
+      /unexpected evidence pagination/,
+    );
+
+    handler = (_, res) => {
+      res.writeHead(302, { Location: `${server.url}/other` });
+      res.end();
+    };
+    await assert.rejects(
+      client.readEvidence("o/r/x"),
+      /partial or redirected evidence: o\/r\/x/,
+    );
+
+    handler = (_, res) => {
+      res.writeHead(200, { "Content-Range": "bytes 0-1/2" });
+      res.end("{}");
+    };
+    await assert.rejects(
+      client.readEvidence("o/r/x"),
+      /partial or redirected evidence: o\/r\/x/,
+    );
+
+    // listEvidence accepts canonical numeric repository Link and validates per_page=100.
+    const seenUrls: string[] = [];
+    handler = (req, res) => {
+      seenUrls.push(req.url!);
+      if (new URL(req.url!, "http://x").searchParams.get("page") === "1") {
+        res.writeHead(200, {
+          Link: `<${server.url}/repositories/42/actions/workflows/99/runs?per_page=100&page=2>; rel="next", <${server.url}/repositories/42/actions/workflows/99/runs?per_page=100&page=2>; rel="last"`,
+        });
+        res.end(JSON.stringify({ total_count: 2, workflow_runs: [{ id: 1 }] }));
+      } else {
+        res.writeHead(200, {
+          Link: `<${server.url}/repositories/42/actions/workflows/99/runs?per_page=100&page=1>; rel="prev", <${server.url}/repositories/42/actions/workflows/99/runs?per_page=100&page=1>; rel="first"`,
+        });
+        res.end(JSON.stringify({ total_count: 2, workflow_runs: [{ id: 2 }] }));
+      }
+    };
+    const items = await client.listEvidence(
+      "o/r/actions/workflows/release.lock.yml/runs",
+      "workflow_runs",
+    );
+    assert.deepEqual(items, [{ id: 1 }, { id: 2 }]);
+    assert.equal(
+      seenUrls[0],
+      "/repos/o/r/actions/workflows/release.lock.yml/runs?per_page=100&page=1",
+    );
+
+    // Invalid Link header shapes and pagination anomalies in listEvidence.
+    for (const [label, link, expected] of [
+      [
+        "bad prefix",
+        `x<${server.url}/repos/o/r/r?page=2>; rel="next"`,
+        /invalid release pagination Link header/,
+      ],
+      [
+        "bad suffix",
+        `<${server.url}/repos/o/r/r?page=2>; rel="next"x`,
+        /invalid release pagination Link header/,
+      ],
+      [
+        "duplicate rel",
+        `<${server.url}/repos/o/r/r?page=2>; rel="next", <${server.url}/repos/o/r/r?page=2>; rel="next"`,
+        /invalid release pagination Link header/,
+      ],
+      [
+        "wrong origin",
+        `<https://evil.example/repos/o/r/r?page=2>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "wrong path",
+        `<${server.url}/repos/o/r/other?page=2>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "duplicate per_page",
+        `<${server.url}/repos/o/r/r?per_page=100&per_page=100&page=2>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "wrong per_page",
+        `<${server.url}/repos/o/r/r?per_page=50&page=2>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "zero page",
+        `<${server.url}/repos/o/r/r?page=0>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "leading-zero page",
+        `<${server.url}/repos/o/r/r?page=02>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "missing page",
+        `<${server.url}/repos/o/r/r?per_page=100>; rel="next"`,
+        /invalid release pagination link/,
+      ],
+      [
+        "nonconsecutive next",
+        `<${server.url}/repos/o/r/r?page=3>; rel="next"`,
+        /nonconsecutive next release page/,
+      ],
+      [
+        "bad prev",
+        `<${server.url}/repos/o/r/r?page=2>; rel="prev"`,
+        /inconsistent release pagination links/,
+      ],
+      [
+        "bad first",
+        `<${server.url}/repos/o/r/r?page=2>; rel="first"`,
+        /inconsistent release pagination links/,
+      ],
+    ] as const) {
+      handler = (_, res) => {
+        res.writeHead(200, { Link: link });
+        res.end(JSON.stringify([{ id: 1 }]));
+      };
+      await assert.rejects(
+        client.listEvidence("o/r/r", "rulesets"),
+        expected,
+        label,
+      );
+    }
+
+    // listEvidence: total_count validation, changing count/last, oversized/empty pages, duplicate/invalid ids, incomplete pagination.
+    for (const [label, pages, expected] of [
+      [
+        "non-number total_count",
+        [{ body: { total_count: "1", jobs: [{ id: 1 }] } }],
+        /invalid evidence pagination count/,
+      ],
+      [
+        "negative total_count",
+        [{ body: { total_count: -1, jobs: [] } }],
+        /invalid evidence pagination count/,
+      ],
+      [
+        "float total_count",
+        [{ body: { total_count: 1.5, jobs: [{ id: 1 }] } }],
+        /invalid evidence pagination count/,
+      ],
+      [
+        "changing total_count",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next"`,
+            body: { total_count: 2, jobs: [{ id: 1 }] },
+          },
+          { body: { total_count: 3, jobs: [{ id: 2 }] } },
+        ],
+        /invalid evidence pagination count/,
+      ],
+      [
+        "changing lastPage",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next", <${server.url}/repos/o/r/j?page=2>; rel="last"`,
+            body: { total_count: 2, jobs: [{ id: 1 }] },
+          },
+          {
+            link: `<${server.url}/repos/o/r/j?page=3>; rel="last"`,
+            body: { total_count: 2, jobs: [{ id: 2 }] },
+          },
+        ],
+        /evidence pagination changed/,
+      ],
+      [
+        "101 rows",
+        [
+          {
+            body: {
+              total_count: 101,
+              jobs: Array.from({ length: 101 }, (_, i) => ({ id: i + 1 })),
+            },
+          },
+        ],
+        /invalid evidence pagination size/,
+      ],
+      [
+        "empty page with next",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next"`,
+            body: { total_count: 1, jobs: [] },
+          },
+        ],
+        /invalid evidence pagination size/,
+      ],
+      [
+        "empty page 2",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next"`,
+            body: { total_count: 2, jobs: [{ id: 1 }] },
+          },
+          { body: { total_count: 2, jobs: [] } },
+        ],
+        /invalid evidence pagination size/,
+      ],
+      [
+        "id 0",
+        [{ body: { total_count: 1, jobs: [{ id: 0 }] } }],
+        /invalid or duplicate evidence id/,
+      ],
+      [
+        "id string",
+        [{ body: { total_count: 1, jobs: [{ id: "1" }] } }],
+        /invalid or duplicate evidence id/,
+      ],
+      [
+        "duplicate id",
+        [{ body: { total_count: 2, jobs: [{ id: 7 }, { id: 7 }] } }],
+        /invalid or duplicate evidence id/,
+      ],
+      [
+        "next with last=1",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next", <${server.url}/repos/o/r/j?page=1>; rel="last"`,
+            body: { total_count: 2, jobs: [{ id: 1 }] },
+          },
+        ],
+        /incomplete evidence pagination/,
+      ],
+      [
+        "next when items === total",
+        [
+          {
+            link: `<${server.url}/repos/o/r/j?page=2>; rel="next"`,
+            body: { total_count: 1, jobs: [{ id: 1 }] },
+          },
+        ],
+        /incomplete evidence pagination/,
+      ],
+      [
+        "no next when items !== total",
+        [{ body: { total_count: 2, jobs: [{ id: 1 }] } }],
+        /incomplete evidence pagination/,
+      ],
+    ] as const) {
+      let i = 0;
+      handler = (_, res) => {
+        const p = pages[i++]!;
+        res.writeHead(200, p.link ? { Link: p.link } : {});
+        res.end(JSON.stringify(p.body));
+      };
+      await assert.rejects(
+        client.listEvidence("o/r/j", "jobs"),
+        expected,
+        label,
+      );
+    }
+
+    // rulesets with 100 items and rel="last" (page=1) succeeds; without rel="last" fails.
+    const hundred = Array.from({ length: 100 }, (_, i) => ({ id: i + 1 }));
+    handler = (_, res) => {
+      res.writeHead(200, {
+        Link: `<${server.url}/repos/o/r/rs?page=1>; rel="last"`,
+      });
+      res.end(JSON.stringify(hundred));
+    };
+    assert.equal((await client.listEvidence("o/r/rs", "rulesets")).length, 100);
+
+    // publishedTags: repository validation, field validation, redirect/range, probe vs advertisedEnd.
+    for (const badRepo of ["a/b/c", "a/.", "a/..", "bad", "/a/b", "a/b/"]) {
+      await assert.rejects(
+        client.publishedTags(badRepo),
+        /expected GITHUB_REPOSITORY in owner\/repo form/,
+        badRepo,
+      );
+    }
+    handler = (_, res) => {
+      res.writeHead(200, { "Content-Range": "items 0-0/1" });
+      res.end("[]");
+    };
+    await assert.rejects(
+      client.publishedTags("o/r.js"),
+      /partial or redirected release listing/,
+    );
+    for (const [label, row, expected] of [
+      [
+        "bad draft",
+        { id: 1, draft: "false", prerelease: false, tag_name: "v1.0.0" },
+        /invalid release draft status/,
+      ],
+      [
+        "bad prerelease",
+        { id: 1, draft: false, prerelease: "false", tag_name: "v1.0.0" },
+        /invalid release prerelease status/,
+      ],
+      [
+        "id 0",
+        { id: 0, draft: false, prerelease: false, tag_name: "v1.0.0" },
+        /invalid release id/,
+      ],
+      [
+        "id float",
+        { id: 1.5, draft: false, prerelease: false, tag_name: "v1.0.0" },
+        /invalid release id/,
+      ],
+      [
+        "bad tag_name",
+        { id: 1, draft: false, prerelease: false, tag_name: 99 },
+        /missing release tag name/,
+      ],
+    ] as const) {
+      handler = (_, res) => {
+        res.writeHead(200);
+        res.end(JSON.stringify([row]));
+      };
+      await assert.rejects(client.publishedTags("o/r"), expected, label);
+    }
+    handler = (_, res) => {
+      res.writeHead(200);
+      res.end(
+        JSON.stringify([
+          { id: 5, draft: false, prerelease: false, tag_name: "v1.0.0" },
+          { id: 5, draft: false, prerelease: false, tag_name: "v1.0.1" },
+        ]),
+      );
+    };
+    await assert.rejects(
+      client.publishedTags("o/r"),
+      /duplicate release id in listing/,
+    );
+
+    // Two full 100-item pages where page 1 advertises last=2 end at page 2 without probing page 3.
+    const hundredReleases = Array.from({ length: 100 }, (_, i) => ({
+      id: i + 1,
+      draft: false,
+      prerelease: false,
+      tag_name: `v1.0.${i}`,
+    }));
+    const secondHundredReleases = Array.from({ length: 100 }, (_, i) => ({
+      id: i + 101,
+      draft: false,
+      prerelease: false,
+      tag_name: `v1.1.${i}`,
+    }));
+    let reqCount = 0;
+    handler = (req, res) => {
+      reqCount++;
+      if (new URL(req.url!, "http://x").searchParams.get("page") === "1") {
+        res.writeHead(200, {
+          Link: `<${server.url}/repos/o/r/releases?per_page=100&page=2>; rel="next", <${server.url}/repos/o/r/releases?per_page=100&page=2>; rel="last"`,
+        });
+        res.end(JSON.stringify(hundredReleases));
+      } else {
+        res.writeHead(200);
+        res.end(JSON.stringify(secondHundredReleases));
+      }
+    };
+    assert.equal((await client.publishedTags("o/r")).length, 200);
+    assert.equal(reqCount, 2);
+
+    // 100 releases WITHOUT Link probes page 2: empty succeeds, non-empty fails as truncated.
+    reqCount = 0;
+    handler = (req, res) => {
+      reqCount++;
+      res.writeHead(200);
+      res.end(
+        JSON.stringify(
+          new URL(req.url!, "http://x").searchParams.get("page") === "1"
+            ? hundredReleases
+            : [],
+        ),
+      );
+    };
+    assert.equal((await client.publishedTags("o/r")).length, 100);
+    assert.equal(reqCount, 2);
+
+    handler = (req, res) => {
+      res.writeHead(200);
+      res.end(
+        JSON.stringify(
+          new URL(req.url!, "http://x").searchParams.get("page") === "1"
+            ? hundredReleases
+            : [
+                {
+                  id: 101,
+                  draft: false,
+                  prerelease: false,
+                  tag_name: "v2.0.0",
+                },
+              ],
+        ),
+      );
+    };
+    await assert.rejects(
+      client.publishedTags("o/r"),
+      /truncated release listing: missing next link/,
+    );
+
+    // 101 releases, empty page with next, changing lastPage, and next with last=1 fail.
+    handler = (_, res) => {
+      res.writeHead(200);
+      res.end(
+        JSON.stringify([
+          ...hundredReleases,
+          { id: 101, draft: false, prerelease: false, tag_name: "v2.0.0" },
+        ]),
+      );
+    };
+    await assert.rejects(
+      client.publishedTags("o/r"),
+      /unexpected release page size/,
+    );
+
+    handler = (_, res) => {
+      res.writeHead(200, {
+        Link: `<${server.url}/repos/o/r/releases?page=2>; rel="next"`,
+      });
+      res.end("[]");
+    };
+    await assert.rejects(
+      client.publishedTags("o/r"),
+      /unexpected release page size/,
+    );
+
+    let p = 0;
+    handler = (_, res) => {
+      p++;
+      if (p === 1) {
+        res.writeHead(200, {
+          Link: `<${server.url}/repos/o/r/releases?page=2>; rel="next", <${server.url}/repos/o/r/releases?page=2>; rel="last"`,
+        });
+        res.end(
+          JSON.stringify([
+            { id: 1, draft: false, prerelease: false, tag_name: "v1.0.0" },
+          ]),
+        );
+      } else {
+        res.writeHead(200, {
+          Link: `<${server.url}/repos/o/r/releases?page=3>; rel="last"`,
+        });
+        res.end(
+          JSON.stringify([
+            { id: 2, draft: false, prerelease: false, tag_name: "v1.0.1" },
+          ]),
+        );
+      }
+    };
+    await assert.rejects(
+      client.publishedTags("o/r"),
+      /release pagination changed during listing/,
+    );
   } finally {
     await server.close();
   }

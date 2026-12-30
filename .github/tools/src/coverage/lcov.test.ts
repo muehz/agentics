@@ -257,3 +257,76 @@ test("parseLcov handles CRLF, checksums, trailing-slash root, and rejects malfor
     /bad\.lcov:2: invalid lcov integer/,
   );
 });
+
+test("parseLcov ignores near-miss tags, resets at end_of_record, merges repeated SF sections, and checks exact delimiter bounds", () => {
+  const opts = { root, workspace: ".github/tools", label: "edge.lcov" };
+
+  // Digit 9, MAX_SAFE_INTEGER, no trailing newline, repeated SF in one file, colon-delimited summary fields,
+  // unknown near-miss tags (SX:, SFx, DX:, DAx, BX:, BRX:, BRDX:, BRDAx, BRF, BRDA, LX:, LFx, LHx, BRFx, BRHx,
+  // end_of_record_extra, end_of_recXYZ, xnd_of_record), and DA after end_of_record ignored.
+  const complex = [
+    "TN",
+    "SF:",
+    `SF:${root}`,
+    "SF:src/cli/main.ts",
+    "SX:ignored",
+    "SFx",
+    "DX:ignored",
+    "DAx",
+    "BX:ignored",
+    "BRX:ignored",
+    "BRDX:ignored",
+    "BRDAx",
+    "BRF",
+    "BRDA",
+    "LX:ignored",
+    "LFx",
+    "LHx",
+    "BRFx",
+    "BRHx",
+    "end_of_record_extra",
+    "end_of_recXYZ",
+    "xnd_of_record",
+    "DA:9,9",
+    "DA:10,9007199254740991",
+    "BRDA:9,0,0,1",
+    "LF:2:extra",
+    "LH:2:extra",
+    "BRF:1:extra",
+    "BRH:1:extra",
+    "end_of_record",
+    "DA:99,1",
+    "SF:src/cli/main.ts",
+    "DA:9,1",
+  ].join("\n");
+  const report = parseLcov(complex, opts);
+  assert.deepEqual([...report.keys()], [".github/tools/src/cli/main.ts"]);
+  const file = report.get(".github/tools/src/cli/main.ts")!;
+  assert.deepEqual(
+    [...file.lines],
+    [
+      [9, 10],
+      [10, 9007199254740991],
+    ],
+  );
+  assert.deepEqual([...file.branches], [["9,0,0", 1]]);
+
+  // Missing delimiters on line 2 when line 3 contains commas/colons (exercises >= end bounds, not just -1).
+  for (const [body, pattern] of [
+    ["DA:1\nDA:2,3\n", /edge\.lcov:2: invalid lcov integer/],
+    ["DA:1a,2\nDA:2,3\n", /edge\.lcov:2: invalid lcov integer/],
+    ["DA:1,2a\nDA:2,3\n", /edge\.lcov:2: invalid lcov integer/],
+    ["BRDA:1\nDA:2,3\n", /edge\.lcov:2: invalid BRDA record/],
+    ["BRDA:1,2\nDA:2,3\n", /edge\.lcov:2: invalid BRDA record/],
+    ["BRDA:1,2,3\nDA:2,3\n", /edge\.lcov:2: invalid BRDA record/],
+    ["LH:abc\nLF:1:2\n", /edge\.lcov:2: invalid lcov integer/],
+    ["BRF:abc\nBRH:1:2\n", /edge\.lcov:2: invalid lcov integer/],
+    ["BRH:abc\nBRF:1:2\n", /edge\.lcov:2: invalid lcov integer/],
+  ] as [string, RegExp][]) {
+    assert.throws(
+      () => parseLcov(`SF:src/cli/main.ts\n${body}end_of_record\n`, opts),
+      pattern,
+      body,
+    );
+  }
+});

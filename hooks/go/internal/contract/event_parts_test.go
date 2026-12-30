@@ -284,3 +284,59 @@ func TestNewEventZeroIsAbsent(t *testing.T) {
 		t.Fatalf("Read = %#v, %v", got, err)
 	}
 }
+
+func TestLeadingNULAndScanJSONStringMetrics(t *testing.T) {
+	leadingNUL := "\x00tail"
+	p := parts(t)
+	p.SessionID = &leadingNUL
+	ev, err := NewEvent(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ev.Read(); !errors.Is(err, ErrEventInvalid) {
+		t.Fatalf("leading NUL in SessionID: err = %v, want ErrEventInvalid", err)
+	}
+	if !anyHoldsNUL([]*string{&leadingNUL}) {
+		t.Fatal("anyHoldsNUL missed NUL at byte index 0")
+	}
+
+	for _, tc := range []struct {
+		in        string
+		wantExtra int
+		wantNUL   bool
+		wantValid bool
+	}{
+		{" \x7f", 0, false, true},
+		{"\x1f", 5, false, true},
+		{"\x00", 5, true, true},
+		{`"`, 1, false, true},
+		{`\`, 1, false, true},
+		{"\x80", 2, false, false},
+		{"\u2028", 3, false, true},
+		{"\u2029", 3, false, true},
+		{"é", 0, false, true},
+	} {
+		extra, hasNUL, valid := scanJSONString(tc.in)
+		if extra != tc.wantExtra || hasNUL != tc.wantNUL || valid != tc.wantValid {
+			t.Fatalf("scanJSONString(%q) = (%d, %v, %v), want (%d, %v, %v)",
+				tc.in, extra, hasNUL, valid, tc.wantExtra, tc.wantNUL, tc.wantValid)
+		}
+	}
+
+	// Verify inputScanState.estSize matches the exact canonical encoded length.
+	sample := map[string]any{
+		"a": "hello",
+		"b": []any{true, false, nil, json.Number(""), json.Number("42")},
+	}
+	var scan inputScanState
+	if _, err := scan.snapshotMap(sample); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := appendCanonicalJSON(nil, sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scan.estSize != len(encoded) {
+		t.Fatalf("estSize = %d, want exact encoded length %d (%s)", scan.estSize, len(encoded), encoded)
+	}
+}

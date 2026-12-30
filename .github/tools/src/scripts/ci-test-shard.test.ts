@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { TestEvent } from "node:test/reporters";
 import { partitionTests } from "./ci-test-shard.ts";
+import timings from "./ci-test-timing.ts";
 
 const repo = path.resolve(import.meta.dirname, "../../../..");
 const launcher = path.join(import.meta.dirname, "ci-test-shard.ts");
@@ -110,6 +112,56 @@ test("the shard launcher rejects invalid selections, excludes src/evals/, and re
   assert.ok(result.stderr.includes(`START ${file}`), result.stderr);
   assert.ok(result.stderr.includes(`FINISH ${file}`), result.stderr);
   assert.match(result.stderr, /ms failed/);
+});
+
+test("timings formats dequeue and complete events only for matching relative test files", async () => {
+  const rel = path.join("src", "scripts", "example.test.ts");
+  const abs = path.resolve(process.cwd(), rel);
+  async function* feed(): AsyncIterable<TestEvent> {
+    yield {
+      type: "test:start",
+      data: { name: rel, file: abs, nesting: 0 },
+    } as TestEvent;
+    yield {
+      type: "test:dequeue",
+      data: { name: rel, nesting: 0 },
+    } as TestEvent;
+    yield {
+      type: "test:dequeue",
+      data: { name: "nested test", file: abs, nesting: 1 },
+    } as TestEvent;
+    yield {
+      type: "test:dequeue",
+      data: { name: rel, file: abs, nesting: 0 },
+    } as TestEvent;
+    yield {
+      type: "test:complete",
+      data: {
+        name: rel,
+        file: abs,
+        nesting: 0,
+        testNumber: 1,
+        details: { duration_ms: 12.6, passed: true },
+      },
+    } as TestEvent;
+    yield {
+      type: "test:complete",
+      data: {
+        name: rel,
+        file: abs,
+        nesting: 0,
+        testNumber: 2,
+        details: { duration_ms: 4.2, passed: false },
+      },
+    } as TestEvent;
+  }
+  const lines: string[] = [];
+  for await (const line of timings(feed())) lines.push(line);
+  assert.deepEqual(lines, [
+    `START ${JSON.stringify(rel)}\n`,
+    `FINISH ${JSON.stringify(rel)} 13ms passed\n`,
+    `FINISH ${JSON.stringify(rel)} 4ms failed\n`,
+  ]);
 });
 
 test("the instrumented shard writes LCOV for the files it exercises and skips src/evals/", (t) => {
