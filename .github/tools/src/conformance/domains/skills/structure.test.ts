@@ -637,3 +637,213 @@ test("an escape character in a name or an argument-hint is printed as an escape"
     ),
   );
 });
+
+test("structureFindings enforces SKILL_FILE anchors, ATX heading shapes, and exact body/frontmatter messages", () => {
+  // Non-SKILL.md paths matching only a substring of `skills/<name>/SKILL.md` are ignored.
+  assert.deepEqual(findings("# Bad", "extra/skills/a/SKILL.md"), []);
+  assert.deepEqual(findings("# Bad", "skills/a/SKILL.md.bak"), []);
+
+  // ATX heading with multiple spaces after ## and closing ### with spaces is recognized;
+  // missing space before closing # or non-space prefix is not recognized.
+  assert.deepEqual(
+    findings(
+      "---\nname: a\n---\n# A\n\n##   Don't use when   ###  \n\n##   References   ## \n",
+    ),
+    [],
+  );
+  assert.equal(
+    only(
+      "---\nname: a\n---\n# A\n\n## Don't use when#\n\n## References\n",
+      ROUTING_SECTION_RULE,
+    ).length,
+    1,
+  );
+  assert.equal(
+    only(
+      "---\nname: a\n---\n# A\n\nx ## Don't use when\n\n## References\n",
+      ROUTING_SECTION_RULE,
+    ).length,
+    1,
+  );
+
+  // Exact diagnostic messages for summary, references (both missing last heading and named last heading),
+  // routing, non-string description, and missing argument-hint.
+  const sumGot = only(
+    HEAD + "\n## Capability summary\n" + TAIL,
+    SUMMARY_BLOCK_RULE,
+  );
+  assert.equal(
+    sumGot[0]?.message,
+    'heading "Capability summary" at level 2; expected no Capability summary heading at any level',
+  );
+
+  const noH2 = only("---\nname: a\n---\n# Only H1\n", REFERENCES_INDEX_RULE);
+  assert.equal(
+    noH2[0]?.message,
+    'found 0 "## References" heading(s) and the last level-two heading is missing; expected exactly one "## References" as the last level-two heading',
+  );
+  const wrongLast = only(HEAD, REFERENCES_INDEX_RULE);
+  assert.equal(
+    wrongLast[0]?.message,
+    'found 0 "## References" heading(s) and the last level-two heading is "## Steps"; expected exactly one "## References" as the last level-two heading',
+  );
+  const noRoute = only(
+    PASSING.replace("## Don't use when\n", ""),
+    ROUTING_SECTION_RULE,
+  );
+  assert.equal(
+    noRoute[0]?.message,
+    'found no "## Don\'t use when" heading; expected one that names the requests this skill does not handle',
+  );
+
+  const nonStringDesc = declared(
+    DESCRIPTION_LENGTH_RULE,
+    "a",
+    "name: a\ndescription: [one]\n",
+  );
+  assert.equal(
+    nonStringDesc[0]?.message,
+    "description is not a string; expected a string of at most 1024 characters",
+  );
+
+  const missingHint = hintFindings(undefined, { modes: ["comments"] });
+  assert.equal(
+    missingHint[0]?.message,
+    "comments is declared but the skill has no string argument-hint; expected an argument-hint that names comments as a whole word",
+  );
+});
+
+test("Forge guide parser handles list/table edge formats, CRLF, tilde fences, non-string surfaces, and heading boundaries", () => {
+  const validItems = [
+    "12.   Input   :   foo   bar.   Owner   :   ops.   Kind   :   cannot.   Why   :   needs X.",
+    "1. Order : 1. Input signal:   check. Owner: ops. Kind: better elsewhere. Reason: split.",
+    "1. A → B (cannot)   because   it needs X",
+    "1. A → B (cannot).   It needs X",
+    "1. A   -   B   -   cannot   -   Reason",
+    "1. A   to   B | cannot | Reason",
+    "1. A to B | C | cannot | Reason",
+    "1. 12 → A → B → cannot → Reason",
+    "1. 1 → A → B → cannot → Reason",
+    "1. 1 → A → cannot → Reason",
+  ];
+  for (const item of validItems) {
+    assert.deepEqual(
+      guideFindings(guide.replace(routes, `${item}\n`)),
+      [],
+      item,
+    );
+  }
+
+  const invalidItems = [
+    "1. Input: foo. Owner: ops. Kind: x cannot. Why: r.",
+    "1. Input: foo. Owner: ops. Kind: cannot x. Why: r.",
+    "1. foo Order: 1. Input: a. Owner: b. Kind: cannot. Why: c.",
+    "1. Order: 1. Input: a. Owner: b. Kind: cannot. Why: c. Reason: d.",
+    "1. Input: !@#. Owner: b. Kind: cannot. Why: c.",
+    "1. Input: a. Owner: b. Kind: cannot. Why: !@#",
+    "1. Order: 1. Owner: b. Input: a. Kind: cannot. Why: c.",
+    "1. x1 → A → B → cannot → Reason",
+    "1. 1x → A → B → cannot → Reason",
+  ];
+  for (const item of invalidItems) {
+    const got = guideFindings(guide.replace(routes, `${item}\n`));
+    assert.equal(got.length, 1, item);
+    assert.equal(got[0]?.rule, ROUTING_SECTION_RULE, item);
+    assert.equal(got[0]?.key, "routing example", item);
+  }
+
+  // Table with header+separator only has no redirects; 1-row table passes; short row fails.
+  const headerOnly =
+    "| Input signal | Use this instead | Kind | Why |\n| --- | --- | --- | --- |\n";
+  assert.match(
+    guideFindings(guide.replace(routes, headerOnly))[0]?.message ?? "",
+    /has no redirects/,
+  );
+  assert.deepEqual(
+    guideFindings(
+      guide.replace(routes, headerOnly + "| A | B | cannot | C |\n"),
+    ),
+    [],
+  );
+  assert.match(
+    guideFindings(guide.replace(routes, headerOnly + "| A | B | cannot |\n"))[0]
+      ?.message ?? "",
+    /has an incomplete row/,
+  );
+
+  // Bare `##` terminates the routing example section; non-start `foo ## Bar` does not.
+  assert.deepEqual(
+    guideFindings(guide.replace(routes, "$&\n##\n| Bad | Table |\n")),
+    [],
+  );
+  assert.deepEqual(
+    guideFindings(guide.replace(routes, "1. A → B → cannot → foo ## Bar\n")),
+    [],
+  );
+
+  // Synthetic guide tests: CRLF, indented blockquotes, non-blockquote `>`, tilde yml/md fences,
+  // multi-digit routing section heading, and unnumbered routing heading.
+  const syntheticGuide = [
+    "# Guide",
+    "   > ### Required frontmatter",
+    "   > bad quote",
+    "Note: a > b stays.",
+    "### Required frontmatter",
+    "~~~yml",
+    "---",
+    "metadata:",
+    "  surfaces: [claude-code, codex, copilot-cli, vscode, antigravity]",
+    "---",
+    "~~~",
+    "|  `metadata.surfaces`  | desc | One or more of   `claude-code`,   `codex`,   `copilot-cli`,   `vscode`,   `antigravity`,   each once. |",
+    "### 12. `## Don't use when`",
+    "~~~md",
+    "## Don't use when",
+    "| Input signal | Use this instead | Kind | Why |",
+    "| --- | --- | --- | --- |",
+    "| A | B | cannot | C |",
+    "~~~",
+  ].join("\r\n");
+  assert.deepEqual(guideFindings(syntheticGuide), []);
+  assert.deepEqual(
+    guideFindings(syntheticGuide.replace("### 12. ", "### ")),
+    [],
+  );
+
+  // Unclosed YAML frontmatter, non-string surface value, and missing fences produce exact keyed findings.
+  const brokenGuide = [
+    "### Required frontmatter",
+    "~~~yml",
+    "---",
+    "metadata:",
+    "  surfaces: [claude-code, 123]",
+    "~~~",
+    "### `## Don't use when`",
+    "No fence here.",
+  ].join("\n");
+  const broken = guideFindings(brokenGuide);
+  assert.deepEqual(
+    broken.map((f) => f.key),
+    ["metadata.surfaces example", "metadata.surfaces table", "routing example"],
+  );
+
+  const numericSurface = syntheticGuide.replace("antigravity]", "123]");
+  const numGot = guideFindings(numericSurface);
+  assert.equal(numGot.length, 1);
+  assert.equal(numGot[0]?.key, "metadata.surfaces example");
+  assert.match(numGot[0]?.message ?? "", /unknown 123/);
+
+  // Non-anchored or trailing text on `## Don't use when` inside routing fence is rejected.
+  assert.equal(
+    guideFindings(
+      syntheticGuide.replace("## Don't use when", "prefix ## Don't use when"),
+    ).length,
+    1,
+  );
+  assert.equal(
+    guideFindings(
+      syntheticGuide.replace("## Don't use when", "## Don't use when extra"),
+    ).length,
+    1,
+  );
+});

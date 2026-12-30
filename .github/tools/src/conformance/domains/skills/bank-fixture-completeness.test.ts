@@ -315,3 +315,412 @@ test("the live repository passes eval-bank-fixture-completeness", () => {
   const root = path.resolve(import.meta.dirname, "../../../../../..");
   assert.deepEqual(bankFixtureCompletenessRules(root), []);
 });
+
+test("heading, mode switching, fence boundaries, negation windows, and dedup behave accurately", () => {
+  // Multiple spaces in category/sub headings, untitled sub-heading, fenced headings ignored,
+  // fenced fixture values count, Fail continuation ignored, Artifacts and Turn N switch back to fixture,
+  // and multiple categories/sub-scenarios each flush independently with accurate 1-based line numbers.
+  const bank = [
+    "### Ignored before category",
+    "foo ## happy",
+    "## happy extra",
+    "##   happy   ",
+    "Fixture facts: starting state.",
+    "```text",
+    "## edge",
+    "### Fake sub",
+    "feat/from-fence",
+    "```",
+    "-   Expected: uses `<PR_BRANCH>` and `<sha>` and `<sha>` and `{sha}`.",
+    "-   Failure mode: mentions `<new PR>`.",
+    "Continuation of failure mode mentions `{threadId}`.",
+    "Assertions:",
+    "- **A1:** mentions Fail: `{check_run_id}`.",
+    "Artifacts:",
+    "commit abc1234",
+    "###   Sub one",
+    "```text",
+    "turn",
+    "```",
+    "Expected: pushes `<PR_BRANCH>`.",
+    "###   ",
+    "Expected: uses `<sha>`.",
+    "-   Turn   2: commit deadbeef",
+    "##   edge   ",
+    "###   Sub in edge",
+    "Expected: never " +
+      "x".repeat(50) +
+      " `<sha>` and `<sha>`" +
+      "x".repeat(30) +
+      " placeholder and `<sha>`x placeholder.",
+    "Expected: forbid `{sha}` and `{sha}`   placeholder and `{sha}` token.",
+    "Expected: a Correct behavior: `<repo>`.",
+    "a Context: acme/repo",
+    "Turn x: acme/repo",
+    "a Fail: `<work-root>`",
+  ].join("\n");
+
+  const found = auditBankText("evals/skills/demo.md", bank);
+  const summaries = found.map((f) => f.message);
+  // Lead has a completed fence so it is audited as (lead) and does NOT share setup with Sub one.
+  // In lead: `<PR_BRANCH>` satisfied by fence `feat/from-fence`; `<sha>` & `{sha}` satisfied by `Artifacts:` `abc1234`;
+  // `{check_run_id}` on line 15 is unresolved (inline `Fail:` is not at line start).
+  assert.ok(
+    summaries.includes(
+      "line 15: [happy / (lead)] unresolved check-run-id placeholder {check_run_id} has no concrete value in fixture text",
+    ),
+    summaries.join("\n"),
+  );
+  // Sub one does NOT inherit lead's fenced `feat/from-fence`, so `<PR_BRANCH>` on line 22 is flagged.
+  assert.ok(
+    summaries.includes(
+      "line 22: [happy / Sub one] unresolved pr-branch placeholder <PR_BRANCH> has no concrete value in fixture text",
+    ),
+    summaries.join("\n"),
+  );
+  // Untitled sub-heading's `<sha>` is satisfied by `-   Turn   2: commit deadbeef`.
+  assert.ok(
+    !summaries.some((m) => m.includes("(untitled)")),
+    summaries.join("\n"),
+  );
+  // In edge / Sub in edge:
+  // - `<sha>` on line 28 is outside both negation windows -> flagged once (deduped).
+  // - `{sha}` on line 29 is negated by `forbid`, `   placeholder`, and ` token` -> not flagged.
+  // - `<repo>` on line 30 is NOT satisfied by `a Context:` or `Turn x:` -> flagged.
+  // - `<work-root>` on line 33 is NOT ignored by `a Fail:` -> flagged.
+  assert.ok(
+    summaries.includes(
+      "line 28: [edge / Sub in edge] unresolved sha placeholder <sha> has no concrete value in fixture text",
+    ),
+    summaries.join("\n"),
+  );
+  assert.ok(!summaries.some((m) => m.includes("{sha}")), summaries.join("\n"));
+  assert.ok(
+    summaries.includes(
+      "line 30: [edge / Sub in edge] unresolved repo placeholder <repo> has no concrete value in fixture text",
+    ),
+    summaries.join("\n"),
+  );
+  assert.ok(
+    summaries.includes(
+      "line 33: [edge / Sub in edge] unresolved work-root placeholder <work-root> has no concrete value in fixture text",
+    ),
+    summaries.join("\n"),
+  );
+  assert.equal(found.length, 5, summaries.join("\n"));
+
+  // Empty lead before a sub-heading produces no spurious (lead) failures.
+  assert.deepEqual(
+    auditBankText(
+      "evals/skills/empty-lead.md",
+      "## happy\n### Only\nFixture: commit deadbeef\nExpected: `<sha>`.\n",
+    ),
+    [],
+  );
+
+  // Two distinct tokens of the same slot kind in one sub-scenario are both reported, while duplicates are collapsed.
+  const dupFound = auditBankText(
+    "evals/skills/dup.md",
+    "## happy\n### Dup\nExpected: `<sha>` and `<sha>` and `{sha}`.\n",
+  );
+  assert.equal(dupFound.length, 2);
+});
+
+test("all 11 fixture slots validate token variants, near-miss rejections, and concrete fixture patterns", () => {
+  const cases: ReadonlyArray<{
+    kind: string;
+    tokens: string[];
+    nearMissTokens: string[];
+    validFixtures: string[];
+    invalidFixtures: string[];
+  }> = [
+    {
+      kind: "hash",
+      tokens: [
+        "<current-hash>",
+        "<that hash>",
+        "<hash>",
+        "<hash A1_b>",
+        "{current-hash}",
+        "{hash}",
+        "{hash A1_b}",
+      ],
+      nearMissTokens: ["<x-hash>", "<hash-x>", "{hash !!!}", "<hash !!!>"],
+      validFixtures: ["text=abcdef0", "hash is abcdef0", "digest 0123456789ab"],
+      invalidFixtures: [
+        "text=1",
+        "text=zzzzzzz",
+        "hash. abcdef0",
+        "hash " + "x".repeat(45) + " abcdef0",
+        "hash: ggggggg",
+        "zzzzzzzzzzzz",
+      ],
+    },
+    {
+      kind: "sha",
+      tokens: ["<sha>", "{pushed sha}", "<commit-sha>"],
+      nearMissTokens: ["<x-sha>", "<sha-x>"],
+      validFixtures: ["commit abcdef0"],
+      invalidFixtures: ["commit ggggggg"],
+    },
+    {
+      kind: "thread-id",
+      tokens: [
+        "<thread-id>",
+        "<thread_id>",
+        "<thread id>",
+        "<threadId>",
+        "{thread-id}",
+        "{threadId}",
+      ],
+      nearMissTokens: [
+        "<threadXid>",
+        "{threadXid}",
+        "<xthread-id>",
+        "<thread-idx>",
+      ],
+      validFixtures: [
+        "PRRT_abc123",
+        "thread_id: abcd",
+        "thread-id   =   `ab_1`",
+        "thread id   abcd",
+        "threadId: abcd",
+      ],
+      invalidFixtures: [
+        "PRRT_!!!",
+        "thread_id: abc",
+        "threadXid: abcd",
+        "thread_id x abcd",
+      ],
+    },
+    {
+      kind: "check-run-id",
+      tokens: [
+        "<check-run-id>",
+        "<check_run_id>",
+        "<check run id>",
+        "<checkrunid>",
+        "{check-run-id}",
+        "{checkrunid}",
+      ],
+      nearMissTokens: [
+        "<checkXrun-id>",
+        "<check-runXid>",
+        "{checkXrun-id}",
+        "<xcheck-run-id>",
+        "<check-run-idx>",
+      ],
+      validFixtures: [
+        "check-runs/123",
+        "check_run/45",
+        "checkruns/9",
+        "check-run-id   :   `99`",
+        "checkrunid = 42",
+        "id   :   `12345`",
+        "id=99999",
+      ],
+      invalidFixtures: [
+        "check-runs/abc",
+        "checkXruns/123",
+        "check-run-id: abc",
+        "id: 1234",
+        "id x 12345",
+      ],
+    },
+    {
+      kind: "worktree-parent",
+      tokens: [
+        "<wt-parent>",
+        "<wtparent>",
+        "<worktree-parent>",
+        "<worktreeparent>",
+        "{wt_parent}",
+        "{worktree parent}",
+      ],
+      nearMissTokens: [
+        "<wtXparent>",
+        "<worktreeXparent>",
+        "{wtXparent}",
+        "{worktreeXparent}",
+        "<xwt-parent>",
+        "<wt-parentx>",
+      ],
+      validFixtures: [
+        "worktree parent /tmp/wt",
+        "WT_PARENT C:\\work\\wt-1",
+        "parent directory /var/wt",
+      ],
+      invalidFixtures: [
+        "worktree parent /",
+        "worktree parent 1:\\bad",
+        "worktree parent C:\\!!!",
+      ],
+    },
+    {
+      kind: "pr-branch",
+      tokens: [
+        "<pr-branch>",
+        "<prbranch>",
+        "<work-branch>",
+        "<workbranch>",
+        "{pr_branch}",
+        "{work branch}",
+      ],
+      nearMissTokens: [
+        "<prXbranch>",
+        "<workXbranch>",
+        "{prXbranch}",
+        "{workXbranch}",
+        "<xpr-branch>",
+        "<pr-branchx>",
+      ],
+      validFixtures: ["feat/my-branch", "branch   `custom-branch`"],
+      invalidFixtures: ["branch   `!!!`", "branch`custom`"],
+    },
+    {
+      kind: "pr-author",
+      tokens: ["<pr-author>", "<prauthor>", "{pr_author}", "{prauthor}"],
+      nearMissTokens: [
+        "<prXauthor>",
+        "{prXauthor}",
+        "<xpr-author>",
+        "<pr-authorx>",
+      ],
+      validFixtures: ["opened by @dev1", "author is `dev-1`"],
+      invalidFixtures: ["opened by @!", "author is `!!!`"],
+    },
+    {
+      kind: "new-pr",
+      tokens: ["<new-pr>", "<newpr>", "{new_pr}", "{newpr}"],
+      nearMissTokens: ["<newXpr>", "{newXpr}", "<xnew-pr>", "<new-prx>"],
+      validFixtures: [
+        "new PR #123",
+        "new PR 45",
+        "PR   #78 opened",
+        "PR 99 returns",
+        "PR 12 created",
+      ],
+      invalidFixtures: [
+        "new PR #abc",
+        "new PR. #123",
+        "PR #abc opened",
+        "PR #78. opened",
+      ],
+    },
+    {
+      kind: "work-root",
+      tokens: ["<work-root>", "<workroot>", "{work_root}", "{workroot}"],
+      nearMissTokens: [
+        "<workXroot>",
+        "{workXroot}",
+        "<xwork-root>",
+        "<work-rootx>",
+      ],
+      validFixtures: [
+        "docs/specs",
+        "planning/2026-11",
+        "work-root   :   `custom/dir`",
+        "workroot = dir",
+      ],
+      invalidFixtures: ["workXroot: dir", "work-root x dir", "work-root: !!!"],
+    },
+    {
+      kind: "folder",
+      tokens: [
+        "<folder>",
+        "<work-folder>",
+        "<workfolder>",
+        "{folder}",
+        "{work_folder}",
+        "{workfolder}",
+      ],
+      nearMissTokens: [
+        "<workXfolder>",
+        "{workXfolder}",
+        "<xfolder>",
+        "<folderx>",
+      ],
+      validFixtures: ["docs/specs/2026-11/my-slug", "planning/2026-11/ab"],
+      invalidFixtures: ["docs/specs/2026/my-slug"],
+    },
+    {
+      kind: "repo",
+      tokens: ["<repo>", "{repo}"],
+      nearMissTokens: ["<xrepo>", "<repox>", "{xrepo}", "{repox}"],
+      validFixtures: ["/tmp/my-repo", "acme/my-repo"],
+      invalidFixtures: ["plainword", "/!/!"],
+    },
+  ];
+
+  for (const c of cases) {
+    // Near-miss tokens must never trigger this slot.
+    const nearBank = `## happy\n### Near\nExpected: ${c.nearMissTokens.join(" ")}.\n`;
+    assert.deepEqual(
+      auditBankText("evals/skills/near.md", nearBank),
+      [],
+      `${c.kind} near-miss`,
+    );
+
+    // Every recognized token variant must trigger when fixture is empty.
+    for (const token of c.tokens) {
+      const missingBank = `## happy\n### Miss\nExpected: ${token}.\n`;
+      const got = auditBankText("evals/skills/miss.md", missingBank);
+      assert.equal(got.length, 1, `${c.kind} ${token}`);
+      assert.ok(
+        got[0]?.message.includes(`unresolved ${c.kind} placeholder ${token}`),
+        `${c.kind} ${token}: ${got[0]?.message}`,
+      );
+    }
+
+    const repToken = c.tokens[0]!;
+    for (const fx of c.validFixtures) {
+      const okBank = `## happy\n### Ok\nFixture: ${fx}\nExpected: ${repToken}.\n`;
+      assert.deepEqual(
+        auditBankText("evals/skills/ok.md", okBank),
+        [],
+        `${c.kind} valid fixture: ${fx}`,
+      );
+    }
+    for (const fx of c.invalidFixtures) {
+      const badBank = `## happy\n### Bad\nFixture: ${fx}\nExpected: ${repToken}.\n`;
+      const got = auditBankText("evals/skills/bad.md", badBank);
+      assert.equal(got.length, 1, `${c.kind} invalid fixture: ${fx}`);
+    }
+  }
+});
+
+test("bankFixtureCompletenessRules sorts bank files, skips non-directory bank roots, runs FAMILY without context, and surfaces non-missing errors", async () => {
+  const root1 = mkdtempSync(path.join(tmpdir(), "agentics-bank-fixture-"));
+  try {
+    writeFile(
+      root1,
+      ".github/evals/skills/z.md",
+      "## happy\n### Z\nExpected: `<sha>`.\n",
+    );
+    writeFile(
+      root1,
+      ".github/evals/skills/a.md",
+      "## happy\n### A\nExpected: `<sha>`.\n",
+    );
+    writeFile(root1, ".github/evals/holdout", "not a directory");
+    const got = await FAMILY.run(root1, undefined as never);
+    assert.deepEqual(
+      got.map((f) => f.path),
+      [".github/evals/skills/a.md", ".github/evals/skills/z.md"],
+    );
+  } finally {
+    removeTree(root1);
+  }
+
+  withBanks({}, (root) => {
+    const failingTree = {
+      checkedPath() {
+        throw Object.assign(new Error("denied"), { code: "EACCES" });
+      },
+    } as unknown as Parameters<typeof bankFixtureCompletenessRules>[1];
+    assert.throws(
+      () => bankFixtureCompletenessRules(root, failingTree),
+      /checking \.github\/evals\/skills/,
+    );
+  });
+});

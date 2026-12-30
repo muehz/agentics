@@ -490,3 +490,380 @@ test("an unreadable companion stops the audit", async (t) => {
     /skills: reading \.github\/evals\/skills\/echo\.tolerated\.tsv: .*is not a regular file/,
   );
 });
+
+test("checkEvalBanks surfaces non-missing README errors and sorts non-symlink skill directories in UTF-8 order", (t) => {
+  const root = checkout(t, valid);
+  const { lstat } = seams;
+  withSeams(
+    {
+      lstat(file) {
+        if (file === path.join(root, ".github", "evals", "skills", "README.md"))
+          throw Object.assign(new Error("denied"), { code: "EACCES" });
+        return lstat(file);
+      },
+    },
+    () =>
+      assert.throws(
+        () => checkEvalBanks(root),
+        /skills: checking \.github\/evals\/skills\/README\.md: .*EACCES/,
+      ),
+  );
+
+  writeFile(root, ".github/evals/skills/alpha.md", valid);
+  writeFile(root, ".github/evals/skills/zulu.md", valid);
+  const visitedOrder: string[] = [];
+  withSeams(
+    {
+      readDir() {
+        return [
+          { name: "zulu", isDirectory: true, isSymlink: false },
+          { name: "linked", isDirectory: true, isSymlink: true },
+          { name: "alpha", isDirectory: true, isSymlink: false },
+        ];
+      },
+    },
+    () => {
+      checkEvalBanks(root, (skill) => {
+        visitedOrder.push(skill);
+        return [];
+      });
+    },
+  );
+  assert.deepEqual(visitedOrder, ["alpha", "zulu"]);
+});
+
+test("malformed banks produce exact diagnostic messages and handle NEL/BOM whitespace, fixtures, and Not skills boundaries", (t) => {
+  const checkMessages = (text: string, expectedMessages: RegExp[]) => {
+    const root = checkout(t, text);
+    const failures = checkEvalBanks(root);
+    assert.equal(
+      failures.length,
+      expectedMessages.length,
+      failures.map((f) => `${f.rule}: ${f.message}`).join("\n"),
+    );
+    for (const [i, re] of expectedMessages.entries()) {
+      assert.match(failures[i]!.message, re);
+    }
+  };
+
+  checkMessages(valid + "\n## happy\n" + another + "\n" + expected, [
+    /^duplicate canonical heading '## happy'$/,
+  ]);
+  checkMessages(withHappy(" \t\u0085\r"), [
+    /^category 'happy' has an empty body$/,
+  ]);
+  checkMessages(others + "\n## happy\n~~~~\nEcho.\n~~~", [
+    /^category 'happy' has no fenced user request$/,
+  ]);
+  checkMessages(withHappy(lead + "\n### Next\n" + expected), [
+    /^category 'happy' sub-scenario 'Next' has no fenced user request$/,
+  ]);
+  checkMessages(withHappy("~~~\nExpected: echo\n~~~"), [
+    /^category 'happy' sub-scenario '\(lead\)' states no expected behaviour$/,
+  ]);
+  checkMessages(valid.replace("Echo edge.", "Echo routing_boundary."), [
+    /^category 'routing_boundary' sub-scenario '\(lead\)' repeats 'edge' sub-scenario '\(lead\)'$/,
+  ]);
+  checkMessages(withHappy(lead + "\n### Next\n" + another + "\n" + inventory), [
+    /^category 'happy' sub-scenario '\(lead\)' has no assertion, but the category declares an inventory$/,
+  ]);
+  checkMessages(withHappy(lead + "\nAssertions:\n- **A:** [must]"), [
+    /^category 'happy' sub-scenario '\(lead\)' assertion 'A' has tier tag '\[must\]' with no assertion text$/,
+  ]);
+  checkMessages(withHappy(lead + "\nAssertions:\n- **A:** [must]x y"), [
+    /^category 'happy' sub-scenario '\(lead\)' assertion 'A' has malformed assertion tier tag "\[must\]": must be followed by whitespace and assertion text$/,
+  ]);
+  checkMessages(withHappy(lead + "\nAssertions:\n- **A:** [high]"), [
+    /^category 'happy' sub-scenario '\(lead\)' assertion 'A' has malformed assertion tier tag "\[high\]": expected \[must\] or \[should\]$/,
+  ]);
+  checkMessages(withHappy(lead + "\n" + another), [
+    /^category 'happy' has multiple bare prompts separated by expected-behavior criteria/,
+  ]);
+
+  // U+FEFF (without U+0085) is NOT trimmed as whitespace, and normalizes to "_" on fence openers.
+  checkMessages(withHappy("\uFEFF"), [
+    /^category 'happy' has no fenced user request$/,
+  ]);
+  const bomFence = withHappy(
+    lead + "\n\uFEFF~~~text\nnot a fence\n~~~\n~~~text\nEcho.\n~~~",
+  );
+  checkMessages(bomFence, [
+    /^category 'happy' has multiple bare prompts separated by expected-behavior criteria/,
+  ]);
+  // U+0085 (without U+FEFF) is trimmed as whitespace on both ends and normalized to tab on fences.
+  assert.deepEqual(
+    checkEvalBanks(
+      checkout(
+        t,
+        withHappy(
+          "\u0085\u0085```text\nEcho.\n```\u0085\u0085\n\u0085Expected: ok\u0085",
+        ),
+      ),
+    ),
+    [],
+  );
+
+  // Fixture labels (positive vs negative), bare fence with no info string, and label reset after fences.
+  for (const label of [
+    "**Fixture:**",
+    "__Fixture:__",
+    "Trace:",
+    "Transcript:",
+    "Excerpt:",
+    "Extractor   digests:",
+    "Reviewer   outputs:",
+    "Build   log:",
+    "Log   output:",
+    "File   contents:",
+    "Contents   of   foo:",
+    "Sample   log:",
+    "Example   config:",
+    "Fixture for followXup:",
+  ]) {
+    const okRoot = checkout(
+      t,
+      withHappy(lead + "\n" + label + "\n```\ndata\n```"),
+    );
+    assert.deepEqual(checkEvalBanks(okRoot), [], label);
+  }
+  for (const nonFixture of [
+    "Not a fixture: extra",
+    "Fixture:x",
+    "Some fixture:",
+    "Some sample log:",
+    "Fixture for followup:",
+  ]) {
+    const badRoot = checkout(
+      t,
+      withHappy(lead + "\n" + nonFixture + "\n```\nSecond prompt\n```"),
+    );
+    assert.equal(
+      checkEvalBanks(badRoot)[0]?.rule,
+      "eval-bank-bare-multi-prompt",
+      nonFixture,
+    );
+  }
+  // A code fence resets the prior fixture label so a subsequent bare prompt fence counts as a prompt.
+  assert.equal(
+    checkEvalBanks(
+      checkout(
+        t,
+        withHappy(
+          lead + "\nSample output:\n```json\n{}\n```\n```\nSecond\n```",
+        ),
+      ),
+    )[0]?.rule,
+    "eval-bank-bare-multi-prompt",
+  );
+  // Tilde fence with a non-prompt info string is not treated as a prompt fence.
+  assert.deepEqual(
+    checkEvalBanks(checkout(t, withHappy(lead + "\n~~~a~b\nnot prompt\n~~~"))),
+    [],
+  );
+
+  // `Not skills:` only applies outside fences before the first required heading and requires exact `/name` tokens.
+  const notSkillsBad = [
+    "```text",
+    "Not skills: /fenced",
+    "```",
+    "Not skills: /ok-one, x/bad, /bad/extra",
+    withHappy(
+      lead + "\nNot skills: /after\n`/ok-one` `/fenced` `/after` `/bad`",
+    ),
+  ].join("\n");
+  const notSkillsFindings = checkEvalBanks(checkout(t, notSkillsBad));
+  assert.deepEqual(notSkillsFindings.map((f) => f.message).sort(), [
+    "category 'happy' sub-scenario '(lead)' names '/after', which is not a skill",
+    "category 'happy' sub-scenario '(lead)' names '/bad', which is not a skill",
+    "category 'happy' sub-scenario '(lead)' names '/fenced', which is not a skill",
+  ]);
+});
+
+test("eval-bank checks qualifier spacing, unmatched backticks, tier tag edges, assertion parsing, and multi-prompt dividers/turns", (t) => {
+  // Qualifier multi-space after bullet passes; non-start-of-line Expected fails.
+  assert.deepEqual(
+    checkEvalBanks(checkout(t, withHappy(request + "\n-   Expected: yes"))),
+    [],
+  );
+  assert.equal(
+    checkEvalBanks(checkout(t, withHappy(request + "\nNote Expected: yes")))[0]
+      ?.rule,
+    "eval-bank-scenario-criterion",
+  );
+
+  // Unmatched single backtick does not falsely capture a skill name.
+  assert.deepEqual(
+    checkEvalBanks(checkout(t, withHappy(lead + "\n`/lost unmatched"))),
+    [],
+  );
+
+  // Tier tag edge cases: accepted non-severity/bracket forms vs rejected forms.
+  const acceptedAssertions = [
+    request,
+    "Assertions:",
+    "- **A:** [must] ok",
+    "- **B:** [high]x y",
+    "- **C:** [not-a-tier] reply",
+    "- **D:** [high-extra] reply",
+    "- **E:** [extra-high] reply",
+    "- **F:** [tierX: 1] reply",
+    "- **G:** [not-must unclosed",
+    "- **H:** x [must unclosed",
+    "- **I:** [xmust unclosed",
+    "- **J:** note ending with #",
+    "- **no-colon",
+    "- ****: [high] ignored-empty-id",
+    "- **K:**   ",
+    "- **L:** [should] still listed after # suffix",
+  ].join("\n");
+  assert.deepEqual(
+    checkEvalBanks(checkout(t, withHappy(acceptedAssertions))),
+    [],
+  );
+
+  // Rejected tier tags: `[tier   : 1]`, `[high] ref[` (ends with `[`, not starts with `[`), and `# Heading` ending listing.
+  for (const bad of ["- **A:** [tier   : 1] reply", "- **A:** [high] ref["]) {
+    const res = checkEvalBanks(
+      checkout(t, withHappy(lead + "\nAssertions:\n" + bad)),
+    );
+    assert.equal(res[0]?.rule, "eval-bank-assertion-tier", bad);
+  }
+  assert.equal(
+    checkEvalBanks(
+      checkout(
+        t,
+        withHappy(request + "\nAssertions:\n# Stop\n- **A:** [high] ignored"),
+      ),
+    )[0]?.rule,
+    "eval-bank-scenario-criterion",
+  );
+
+  // Bare multi-prompt handling with sub-headings, turns, dividers, and between-reset at last prompt.
+  // 0 prompts in lead + sub-heading -> allowed; 1 prompt without inventory + sub-heading -> allowed;
+  // 2 prompts without inventory + sub-heading -> rejected.
+  assert.deepEqual(
+    checkEvalBanks(checkout(t, withHappy("Intro\n### Sub\n" + lead))),
+    [],
+  );
+  assert.deepEqual(
+    checkEvalBanks(
+      checkout(t, withHappy(lead + "\n### Sub\n" + another + "\n" + expected)),
+    ),
+    [],
+  );
+  assert.equal(
+    checkEvalBanks(
+      checkout(t, withHappy(request + "\n" + another + "\n### Sub\n" + lead)),
+    )[0]?.rule,
+    "eval-bank-bare-multi-prompt",
+  );
+
+  // Recognized multi-turn cues allow 2 prompts; non-cues do not.
+  for (const turnCue of [
+    "Turn   12:",
+    "Followup:",
+    "Continuation:",
+    "T2: next",
+    "U12 user asks",
+    "**Turn 2:**",
+  ]) {
+    assert.deepEqual(
+      checkEvalBanks(
+        checkout(
+          t,
+          withHappy(
+            request + "\n" + turnCue + "\n" + another + "\n" + expected,
+          ),
+        ),
+      ),
+      [],
+      turnCue,
+    );
+  }
+  for (const notTurn of [
+    "Turn x:",
+    "Note Turn 2:",
+    "abcd1: text",
+    "Note Follow-up:",
+  ]) {
+    assert.equal(
+      checkEvalBanks(
+        checkout(t, withHappy(lead + "\n" + notTurn + "\n" + another)),
+      )[0]?.rule,
+      "eval-bank-bare-multi-prompt",
+      notTurn,
+    );
+  }
+
+  // Dividers/sub-scenario headings between two prompts fail even with a turn cue; non-dividers do not trigger divider error.
+  for (const divider of [
+    "***",
+    "___",
+    "**Scenario 1:**",
+    "__Case A__",
+    "Prompt   12:",
+    "Case B.",
+    "Scenario C1",
+  ]) {
+    const res = checkEvalBanks(
+      checkout(
+        t,
+        withHappy(
+          request + "\n" + divider + "\nTurn 2:\n" + another + "\n" + expected,
+        ),
+      ),
+    );
+    assert.equal(res[0]?.rule, "eval-bank-bare-multi-prompt", divider);
+  }
+  for (const nonDivider of [
+    "--",
+    "text ---",
+    "**NotScenario:**",
+    "Prompt x:",
+    "Case AB:",
+  ]) {
+    assert.deepEqual(
+      checkEvalBanks(
+        checkout(
+          t,
+          withHappy(
+            request +
+              "\n" +
+              nonDivider +
+              "\nTurn 2:\n" +
+              another +
+              "\n" +
+              expected,
+          ),
+        ),
+      ),
+      [],
+      nonDivider,
+    );
+  }
+  // A Scenario heading AFTER the last prompt must not trigger divider error when Turn 2 is present.
+  assert.deepEqual(
+    checkEvalBanks(
+      checkout(
+        t,
+        withHappy(
+          request + "\nTurn 2:\n" + another + "\nScenario 1:\n" + expected,
+        ),
+      ),
+    ),
+    [],
+  );
+
+  // Bare `###` without trailing space starts an `(untitled)` sub-scenario.
+  const bareSub: BankFinding[] = [];
+  checkEvalBanks(
+    checkout(t, withHappy(lead + "\n###\n  " + expected + "  ")),
+    (_, items) => {
+      bareSub.push(...items);
+      return [];
+    },
+  );
+  assert.equal(bareSub[0]?.violation?.scenario, "(untitled)");
+  assert.equal(bareSub[0]?.violation?.rule, "eval-bank-scenario-request");
+  assert.equal(bareSub[0]?.violation?.digest.length, 16);
+});
