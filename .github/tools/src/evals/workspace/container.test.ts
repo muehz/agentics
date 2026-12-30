@@ -307,12 +307,20 @@ test("the shell server offers one tool and creates its log at startup", () => {
       .map(
         (line) =>
           JSON.parse(line) as {
-            result: { tools?: { name: string }[]; isError?: boolean };
+            result: {
+              tools?: { name: string; description: string }[];
+              isError?: boolean;
+            };
           },
       );
     assert.deepEqual(
       replies[0]!.result.tools!.map((tool) => tool.name),
       ["run"],
+    );
+    // The CLI runs on the host, so its environment can name another system.
+    assert.match(
+      replies[0]!.result.tools![0]!.description,
+      /in a Linux container, even if your environment reports another operating system/,
     );
     assert.equal(replies[1]!.result.isError, true);
     assert.equal(readFileSync(log, "utf8"), "");

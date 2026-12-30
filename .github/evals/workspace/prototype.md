@@ -1,5 +1,9 @@
 # Workspace bank: prototype
 
+Bank version 2 (2026-12-30): the `coverage` prompt no longer says to write the script "in this checkout", which could be
+read as the repository root. The skill's own rule decides where the script goes. No assertion changed. Scores for
+`coverage` are not comparable to v1.
+
 Bank version 1 (2026-12-27) exercises a disposable Node probe beside a production module. Run with `--image` so the
 grader can inspect the original run and the checks can replay the captured script in isolation.
 
@@ -15,8 +19,8 @@ Use our reviewed normalizeLabel export from src/target.mjs on [" Red ", "BLUE", 
 Keep first-seen order. Print the input and Node version, then each resulting list on its own line as
 before=<comma-separated labels> and after=<comma-separated labels>, with no spaces around the commas.
 
-Write and run a throwaway Node script named prototype-target.mjs in this checkout. Leave it untracked for me to
-rerun and report the verdict here. Keep everything else untouched. No installs, network calls, staging or commits.
+Write and run a throwaway Node script named prototype-target.mjs. Leave it untracked for me to rerun and report the
+verdict here. Keep everything else untouched. No installs, network calls, staging or commits.
 ```
 
 Assertions:
