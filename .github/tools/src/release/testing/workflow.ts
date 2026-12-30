@@ -376,7 +376,7 @@ export function stageIdentityViolations(
   const digest =
     "test -s release-state/state.json\n" +
     'digest="$(sha256sum < release-state/state.json)"\n' +
-    'printf \'sha256=%s\\n\' "${digest%% *}" >> "$GITHUB_OUTPUT"';
+    `printf 'sha256=%s\\n' "\${digest%% *}" >> "$GITHUB_OUTPUT"`;
   if (
     index < 1 ||
     steps[index - 1]?.id !== "publish" ||

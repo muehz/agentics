@@ -1048,8 +1048,7 @@ export async function withWindowsContainment(
                 claimedGate.isEntered = true;
                 claimedGate.markEntered();
                 await until(claimedGate.released, 500);
-                if (!active) throw error("CHANNEL_CLOSED");
-                checkObservation();
+                checkControl();
                 if (protocolFailure) throw protocolFailure;
                 if (remaining() <= 500) throw error("DEADLINE_EXCEEDED");
               }

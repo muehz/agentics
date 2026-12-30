@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"debug/elf"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -779,6 +780,12 @@ func checkMachineFormat(path, name string) string {
 	case "agx-linux-amd64", "agx-linux-arm64":
 		if !bytes.Equal(header[:4], []byte{0x7F, 'E', 'L', 'F'}) {
 			return "not an ELF binary"
+		}
+		if header[elf.EI_CLASS] != byte(elf.ELFCLASS64) {
+			return "ELF binary is not 64-bit"
+		}
+		if header[elf.EI_DATA] != byte(elf.ELFDATA2LSB) {
+			return "ELF binary is not little-endian"
 		}
 		machine := binary.LittleEndian.Uint16(header[18:20])
 		want := uint16(0x3E) // EM_X86_64

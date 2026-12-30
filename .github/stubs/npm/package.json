@@ -1,0 +1,6 @@
+{
+    "name": "npm",
+    "version": "12.2.2",
+    "private": true,
+    "description": "Empty stand-in for the npm package that @semantic-release/npm depends on. The release configuration never loads that plugin, and the real package bundles dependencies that overrides cannot patch."
+}

@@ -2096,7 +2096,11 @@ async function runStandaloneInto(params: {
       stubs,
       process.platform === "win32" ? `${lane}.exe` : lane,
     );
-    if (!existsSync(file)) writeFileSync(file, "stub", { mode: 0o755 });
+    try {
+      writeFileSync(file, "stub", { flag: "wx", mode: 0o755 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
   const env: NodeJS.ProcessEnv = {
     PATH: stubs,

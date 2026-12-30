@@ -49,8 +49,15 @@ func TestProcessWindowsCmdLineAndCancelFallback(t *testing.T) {
 	defer cancel()
 	fallbackCmd := Process(childCtx, pingExe, []string{"-n", "30", "127.0.0.1"})
 	start := time.Now()
-	err := fallbackCmd.Run()
-	if err == nil || time.Since(start) > 5*time.Second {
-		t.Fatalf("fallback Cancel failed to kill child promptly: elapsed=%s err=%v", time.Since(start), err)
+	if err := fallbackCmd.Start(); err != nil {
+		t.Fatalf("fallback command failed to start: %v", err)
+	}
+	err := fallbackCmd.Wait()
+	elapsed := time.Since(start)
+	if !errors.Is(childCtx.Err(), context.DeadlineExceeded) {
+		t.Fatalf("context err = %v, want %v", childCtx.Err(), context.DeadlineExceeded)
+	}
+	if err == nil || elapsed > 5*time.Second {
+		t.Fatalf("fallback Cancel failed to kill child promptly: elapsed=%s err=%v", elapsed, err)
 	}
 }

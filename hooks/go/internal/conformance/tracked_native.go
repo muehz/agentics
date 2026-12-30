@@ -185,28 +185,34 @@ func nativeExecutable(header []byte, body *io.LimitedReader) (string, error) {
 		if string(pe[:4]) == "PE\x00\x00" && binary.LittleEndian.Uint16(pe[4:]) != 0 && flags&0x0002 != 0 && validOptional && optional-2 <= body.N {
 			return "PE", nil
 		}
-	case bytes.HasPrefix(header, []byte(elf.ELFMAG)) && len(header) >= 52:
-		order := nativeByteOrder(header[5] == byte(elf.ELFDATA2LSB))
-		if header[5] != byte(elf.ELFDATA2MSB) && header[5] != byte(elf.ELFDATA2LSB) || header[6] != 1 {
-			return "", nil
-		}
-		if order.Uint16(header[18:]) == 0 || order.Uint32(header[20:]) != uint32(elf.EV_CURRENT) {
-			return "", nil
-		}
-		header32 := header[4] == byte(elf.ELFCLASS32) && order.Uint16(header[40:]) == 52
-		header64 := header[4] == byte(elf.ELFCLASS64) && len(header) == 64 && order.Uint16(header[52:]) == 64
-		if !header32 && !header64 {
-			return "", nil
-		}
-		if typ := elf.Type(order.Uint16(header[16:])); typ == elf.ET_EXEC || typ == elf.ET_DYN {
-			return "ELF", nil
-		}
+	case elfExecutable(header):
+		return "ELF", nil
 	case thinMachExecutable(header):
 		return "Mach-O", nil
 	case magic == 0xcafebabe || magic == 0xbebafeca || magic == 0xcafebabf || magic == 0xbfbafeca:
 		return fatMachExecutable(header, body, magic)
 	}
 	return "", nil
+}
+
+func elfExecutable(header []byte) bool {
+	if len(header) < 52 || !bytes.HasPrefix(header, []byte(elf.ELFMAG)) {
+		return false
+	}
+	order := nativeByteOrder(header[5] == byte(elf.ELFDATA2LSB))
+	if header[5] != byte(elf.ELFDATA2MSB) && header[5] != byte(elf.ELFDATA2LSB) || header[6] != 1 {
+		return false
+	}
+	if order.Uint16(header[18:]) == 0 || order.Uint32(header[20:]) != uint32(elf.EV_CURRENT) {
+		return false
+	}
+	header32 := header[4] == byte(elf.ELFCLASS32) && order.Uint16(header[40:]) == 52
+	header64 := header[4] == byte(elf.ELFCLASS64) && len(header) == 64 && order.Uint16(header[52:]) == 64
+	if !header32 && !header64 {
+		return false
+	}
+	typ := elf.Type(order.Uint16(header[16:]))
+	return typ == elf.ET_EXEC || typ == elf.ET_DYN
 }
 
 func nativeByteOrder(little bool) binary.ByteOrder {

@@ -1332,7 +1332,7 @@ test("a missing, unpinned, malformed or repeated target leaves the unit a gap", 
     [
       "a duplicate property",
       "target-malformed",
-      [pinned(JSON.stringify(target()).replace("{", '{"version":1,'))],
+      [pinned(`{"version":1,${JSON.stringify(target()).slice(1)}`)],
     ],
     [
       "another skill's target",

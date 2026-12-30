@@ -658,7 +658,13 @@ func TestCheckMachineFormatHeadersAndErrors(t *testing.T) {
 	elfHeader := func(magic []byte, machine uint16) []byte {
 		b := make([]byte, 64)
 		copy(b[0:4], magic)
+		b[4], b[5] = 2, 1 // ELFCLASS64, ELFDATA2LSB
 		binary.LittleEndian.PutUint16(b[18:20], machine)
+		return b
+	}
+	elfWith := func(index int, value byte) []byte {
+		b := elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0x3E)
+		b[index] = value
 		return b
 	}
 	peHeader := func(peOff uint32, totalSize int, mz, sig []byte, machine, optMagic uint16) []byte {
@@ -699,6 +705,8 @@ func TestCheckMachineFormatHeadersAndErrors(t *testing.T) {
 		{"linux-amd64 valid", write("l-amd64", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0x3E)), "agx-linux-amd64", ""},
 		{"linux-amd64 bad magic", write("l-amd64-mag", elfHeader([]byte("NOPE"), 0x3E)), "agx-linux-amd64", "not an ELF binary"},
 		{"linux-amd64 wrong machine", write("l-amd64-cpu", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0xB7)), "agx-linux-amd64", "ELF machine 0xB7 is not x86-64"},
+		{"linux-amd64 32-bit", write("l-amd64-32", elfWith(4, 1)), "agx-linux-amd64", "ELF binary is not 64-bit"},
+		{"linux-amd64 big-endian", write("l-amd64-be", elfWith(5, 2)), "agx-linux-amd64", "ELF binary is not little-endian"},
 		{"linux-arm64 valid", write("l-arm64", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0xB7)), "agx-linux-arm64", ""},
 		{"linux-arm64 wrong machine", write("l-arm64-cpu", elfHeader([]byte{0x7F, 'E', 'L', 'F'}, 0x3E)), "agx-linux-arm64", "ELF machine 0x3E is not aarch64"},
 		{"windows-amd64 valid deep offset", write("w-amd64-deep", peHeader(4096, 4096+64, []byte{'M', 'Z'}, []byte{'P', 'E', 0, 0}, 0x8664, 0x20B)), "agx-windows-amd64.exe", ""},

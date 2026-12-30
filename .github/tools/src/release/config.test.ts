@@ -104,10 +104,15 @@ const DEPENDENCY_FIELDS = [
   "peerDependencies",
 ] as const;
 
+// @semantic-release/npm depends on npm, whose bundled dependencies overrides
+// cannot patch. No release loads that plugin, so an empty package stands in.
+const NPM_STAND_IN = "file:.github/stubs/npm";
+
 function pinViolations(pkg: Package): string[] {
   const violations: string[] = [];
   for (const field of DEPENDENCY_FIELDS) {
     for (const [name, range] of Object.entries(pkg[field] ?? {})) {
+      if (name === "npm" && range === NPM_STAND_IN) continue;
       if (!/^\d+\.\d+\.\d+$/u.test(range)) {
         violations.push(`${name} in ${field} is not an exact pin: ${range}`);
       }
@@ -218,6 +223,25 @@ test("the pin test dies when a range is introduced", () => {
   assert.ok(pkg.devDependencies);
   pkg.devDependencies["semantic-release"] = "^25.0.9";
   assert.notDeepEqual(pinViolations(pkg), []);
+});
+
+test("the npm stand-in ships no code and no dependencies", () => {
+  const stub = JSON.parse(
+    readFileSync(join(releaseDir, "../stubs/npm/package.json"), "utf8"),
+  ) as object;
+  assert.deepEqual(Object.keys(stub).sort(), [
+    "description",
+    "name",
+    "private",
+    "version",
+  ]);
+});
+
+test("the pin test dies when npm points at any other local package", () => {
+  const pkg = readPackage();
+  assert.ok(pkg.devDependencies);
+  pkg.devDependencies["npm"] = "file:.github/stubs/other";
+  assert.match(String(pinViolations(pkg)), /npm in devDependencies/);
 });
 
 test("the pin test dies when the preset leaves major 9", () => {

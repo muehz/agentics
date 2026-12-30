@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   cpSync,
   existsSync,
+  fstatSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -400,7 +402,7 @@ test("negative: malformed and noncanonical records are refused", async (t) => {
     /completedAt/,
   );
   await refuse(
-    encode(original).replace("{", '{"outcome":"complete",'),
+    `{"outcome":"complete",${encode(original).slice(1)}`,
     /duplicate/i,
   );
   const unbound = structuredClone(original);
@@ -472,9 +474,8 @@ test("negative: a file that changes while it is hashed is refused", async (t) =>
     [
       "same time",
       (file: string) => {
-        const { atime, mtime } = statSync(file);
         writeFileSync(file, "{}\nmore\n");
-        utimesSync(file, atime, mtime);
+        utimesSync(file, 1_700_000_000, 1_700_000_000);
       },
     ],
   ] as const) {
@@ -1093,7 +1094,8 @@ test("the engine digest follows engine sources and runtime tables only", (t) => 
   assert.match(base, /^[0-9a-f]{64}$/);
   const edited = (rel: string, exists = true) => {
     const file = path.join(copy, rel);
-    assert.equal(existsSync(file), exists, rel);
+    if (!exists)
+      assert.throws(() => readFileSync(file), { code: "ENOENT" }, rel);
     const before = exists ? readFileSync(file) : null;
     put(copy, rel, `${before ?? ""}\n`);
     const digest = engineContentDigest(copy);
@@ -1173,10 +1175,16 @@ function reachable(entries: readonly string[]): Set<string> {
   const visit = (file: string) => {
     const rel = path.relative(evalsRoot, file).replaceAll("\\", "/");
     if (seen.has(rel)) return;
-    if (!statSync(file).isFile()) return;
-    seen.add(rel);
-    if (!file.endsWith(".ts")) return;
-    const text = readFileSync(file, "utf8");
+    const fd = openSync(file, "r");
+    let text: string | undefined;
+    try {
+      if (!fstatSync(fd).isFile()) return;
+      seen.add(rel);
+      if (file.endsWith(".ts")) text = readFileSync(fd, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    if (text === undefined) return;
     const pattern =
       /(?:^|\n)\s*(?:import|export)(\s+type)?\b[^;"']*?\bfrom\s*["'](\.[^"']+)["']|(?:^|\n)import\s*["'](\.[^"']+)["']|\bimport\(\s*["'](\.[^"']+)["']|new URL\(\s*["'](\.[^"']+)["']/g;
     for (const match of text.matchAll(pattern)) {

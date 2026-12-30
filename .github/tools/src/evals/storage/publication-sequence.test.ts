@@ -264,16 +264,14 @@ test("publication closes and removes when reading the write result throws", asyn
 });
 
 test("publication checks the body length after the writer settles", async (t) => {
-  const ResizableArrayBuffer = ArrayBuffer as typeof ArrayBuffer & {
-    new (
-      length: number,
-      options: { maxByteLength: number },
-    ): ArrayBuffer & { resize(length: number): void };
-  };
   for (const variant of variants) {
     await t.test(variant, async (child) => {
       const files = await fixture(child);
-      const storage = new ResizableArrayBuffer(1, { maxByteLength: 2 });
+      // The compiler's lib types neither the resize option nor `resize`.
+      const storage = Reflect.construct(ArrayBuffer, [
+        1,
+        { maxByteLength: 2 },
+      ]) as ArrayBuffer & { resize(length: number): void };
       const bytes = new Uint8Array(storage);
       const events: string[] = [];
       await assert.rejects(

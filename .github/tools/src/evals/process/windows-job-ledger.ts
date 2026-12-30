@@ -9,8 +9,8 @@ const POLL_BACKOFF_MS = [1, 2, 5, 10, 25] as const;
 const NEW_PROCESS = 6;
 const PID_HEADER_BYTES = 8;
 const PID_SLOT_BYTES = 8;
-const MAX_PID = 0xffffffffn;
-const INVALID_HANDLE = 0xffffffffffffffffn;
+const MAX_PID = BigInt(0xffffffff);
+const INVALID_HANDLE = BigInt("0xffffffffffffffff");
 /** OpenProcess reports a PID with no live process object as ERROR_INVALID_PARAMETER. */
 const ERROR_INVALID_PARAMETER = 87;
 

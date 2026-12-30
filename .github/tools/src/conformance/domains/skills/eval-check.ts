@@ -123,7 +123,7 @@ const FIELDS: Readonly<Record<FieldName, "string" | "boolean" | "count">> = {
 
 const INTEGER_LITERAL = /^-?(?:0|[1-9][0-9]*)$/;
 
-const STREAM_SPACE = /[ \t\n\r]*/y;
+const NOT_STREAM_SPACE = /[^ \t\n\r]/g;
 
 /** A stream fault; `parseEvalsCheck` reports it as a line that is not valid output. */
 class NotValid extends Error {}
@@ -243,10 +243,10 @@ function* readLines(stdout: string): Generator<Line> {
   let number = 1;
   let counted = 0;
   for (;;) {
-    STREAM_SPACE.lastIndex = at;
-    STREAM_SPACE.test(stdout);
-    at = STREAM_SPACE.lastIndex;
-    if (at >= stdout.length) return;
+    NOT_STREAM_SPACE.lastIndex = at;
+    const next = NOT_STREAM_SPACE.exec(stdout);
+    if (next === null) return;
+    at = next.index;
     for (; counted < at; counted += 1)
       if (stdout[counted] === "\n") number += 1;
     if (stdout[at] !== "{")
