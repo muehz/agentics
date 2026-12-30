@@ -25,26 +25,26 @@ permissions:
     contents: read
     copilot-requests: write
 
-# The engine and detector use the same Luna model and pricing as release.md.
+# The engine and detector use the same Sonnet model and pricing as release.md.
 engine:
     id: copilot
-    model: gpt-6-luna
-# GitHub's long-context rates, in USD per token, conservatively bound every
-# request. Explicit pricing avoids AWF's $10/$50 per-million fallback.
+    model: claude-sonnet-5.6
+# GitHub's rates, in USD per token; Sonnet 5.6 has one rate at every context
+# size. Explicit pricing avoids AWF's $10/$50 per-million fallback.
 # https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing
 models:
     providers:
         github-copilot:
             models:
-                gpt-6-luna:
+                claude-sonnet-5.6:
                     cost:
-                        input: "0.0000002"
-                        cache_read: "0.00000002"
-                        cache_write: "0.00000025"
-                        output: "0.00000075"
+                        input: "0.000002"
+                        cache_read: "0.0000001"
+                        cache_write: "0.0000025"
+                        output: "0.00001"
 # The fetch job sizes the batch so a run ends well inside this cap; hitting
 # it is a failure the next run reports, not the normal way a run ends.
-max-ai-credits: 250
+max-ai-credits: 2500
 max-turns: 30
 max-daily-ai-credits: -1
 checkout: false
@@ -68,8 +68,8 @@ safe-outputs:
         enabled: true
         engine:
             id: copilot
-            model: gpt-6-luna
-        max-ai-credits: 50
+            model: claude-sonnet-5.6
+        max-ai-credits: 500
         continue-on-error: false
         report-as-issue: false
     jobs:
