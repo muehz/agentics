@@ -591,11 +591,12 @@ the observed conversation received by that turn. A later request cannot justify 
 
 Use exact packet-relative source names and short, nonblank verbatim quotes. In a rule, the subject's reply or a captured
 `.md` file, a quote may differ from the source in where lines wrap and may leave out paired bold or code markers. Code
-contents and unpaired markers are literal. Indented lines and fenced code keep their line breaks and indentation, except
-that a fence marked `text` can be unwrapped. Other changes, including elided text and a dropped blank line, still leave
-a gap. All other sources need an exact match. The runner freezes the sources before each grader call and checks them
-after cleanup without opening paths from the reply. It checks observations within the selected configuration, attempt
-and chunk using the original conversation boundaries.
+contents and unpaired markers are literal. Indented lines, fenced code, block quotes, HTML and front matter must match
+exactly, except that a fence marked `text` can be unwrapped. Text whose Markdown nesting is unclear must also match
+exactly. Other changes, including elided text and a dropped blank line, still leave a gap. All other sources need an
+exact match. The runner freezes the sources before each grader call and checks them after cleanup without opening paths
+from the reply. It checks observations within the selected configuration, attempt and chunk using the original
+conversation boundaries.
 
 - Cite a reply in `_eval/subject-response.txt` on its actual turn, a turn record in `_eval/subject-turns.json`, a file
   under `_files/<case id>/` on the turn it arrived, or a matching dispatch record in `_eval/dispatch-calls.txt`.

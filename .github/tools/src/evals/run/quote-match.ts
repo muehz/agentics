@@ -6,9 +6,22 @@
 const codeSpan = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
 const bold =
   /(?<![\p{L}\p{N}_/*\\])\*\*(?![\s*/])(?:.*?[^\s*/\\])??\*\*(?![\p{L}\p{N}_/*])/gu;
-const fence = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(`{3,}|~{3,})(.*)$/;
 const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/;
-const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|>|\|)/;
+const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|\|)/;
+// After any list markers: a fence, or a line this parser does not interpret.
+const list = String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)*`;
+const fence = new RegExp(list + String.raw`(\`{3,}|~{3,})(.*)$`);
+const html = new RegExp(list + String.raw`<([a-z!/?].*)$`, "i");
+const rawTag = /^(?:pre|script|style|textarea)(?![\w-])/i;
+const rawTagEnd = /<\/(?:pre|script|style|textarea)>/i;
+const never = () => false;
+const quoted = new RegExp(list + ">");
+const nestedCode =
+  /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])(?: {5}| *\t)/;
+
+const rule = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+// An item without text does not reliably hold the lines below it.
+const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
 
 interface Passage {
   text: string;
@@ -20,21 +33,30 @@ interface Passage {
 
 /** The column where a line starts, or where its text starts after a list marker. */
 function column(line: string, marker = /^\s*/): number {
-  return (marker.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length;
+  let width = 0;
+  for (const char of marker.exec(line)?.[0] ?? "")
+    width += char === "\t" ? 4 - (width % 4) : 1;
+  return width;
 }
 
 /**
- * Joins wrapped prose and finds its paired markers. Fenced content stays exact,
- * except that a `text` fence holds a prompt, whose lines can also be wrapped.
- * Extra indentation can be code or nesting, so that line stays exact too.
+ * Joins wrapped prose and finds its paired markers. Every other line stays
+ * exact: fenced, indented or quoted text, HTML and front matter. A `text` fence
+ * holds a prompt, whose lines can also be wrapped. Where the nesting is unclear,
+ * the rest of the passage stays exact.
  */
 function read(markdown: string): Passage {
   const passage: Passage = { text: "", prose: [], markers: new Map() };
   let block: string[] = [];
-  let open: string | undefined;
   let prompt = false;
+  // Whether a line ends the current exact region. Unset outside one.
+  let ends: ((line: string) => boolean) | undefined;
   // Where the text of the current block starts.
   let margin = 0;
+  // Where the text of the innermost list item starts.
+  let container = 0;
+  // After a block quote, unmarked lines can still belong to it.
+  let lazy = false;
   let previous: "prose" | "blank" | "exact" = "blank";
   const append = (text: string, kind: typeof previous) => {
     const add = (part: string, wraps: boolean) => {
@@ -78,40 +100,84 @@ function read(markdown: string): Passage {
       passage.markers.set(start + index + pair.length - 2, 2);
     }
   };
-  for (const line of markdown.split(/\r?\n/)) {
+  const lines = markdown.split(/\r?\n/);
+  if (lines[0] === "---") ends = (line) => line.trimEnd() === "---";
+  for (const [index, line] of lines.entries()) {
+    const indent = column(line);
+    const blank = line.trim() === "";
+    if (ends) {
+      // Leaving a list item ends its fence or HTML, so what follows is unclear.
+      if (!blank && indent < container) {
+        flush();
+        ends = never;
+        prompt = false;
+      }
+      const last = index > 0 && ends(line);
+      if (prompt && !last && !blank && indent <= margin) block.push(line);
+      else {
+        flush();
+        append(line, blank ? "blank" : "exact");
+      }
+      if (last) {
+        ends = undefined;
+        prompt = false;
+      }
+      continue;
+    }
+    if (blank) {
+      flush();
+      lazy = false;
+      append("", "blank");
+      continue;
+    }
     const [, run, info] = fence.exec(line) ?? [];
-    if (open !== undefined && run?.startsWith(open) && info!.trim() === "") {
+    const tag = html.exec(line)?.[1];
+    const starts = blockStart.test(line.trim());
+    const indented = block.length
+      ? !starts && indent > margin
+      : indent >= container + 4;
+    const code = indented || nestedCode.test(line);
+    container = Math.min(container, indent);
+    if (run && !(run[0] === "`" && info!.includes("`"))) {
       flush();
       append(line, "exact");
-      open = undefined;
-      prompt = false;
-    } else if (open !== undefined && !prompt) {
+      if (listItem.test(line))
+        container = column(line.slice(0, line.indexOf(run)), /^.*/);
+      margin = container;
+      const inside = container;
+      prompt = !code && info!.trim() === "text";
+      ends = code
+        ? never
+        : (next) => {
+            const close = next.trim();
+            return (
+              column(next) <= inside + 3 &&
+              close.startsWith(run) &&
+              close === run[0]!.repeat(close.length)
+            );
+          };
+    } else if (tag) {
+      flush();
       append(line, "exact");
+      if (listItem.test(line))
+        container = column(line.slice(0, line.lastIndexOf("<" + tag)), /^.*/);
+      if (code || /^(?:\?|!(?!--))/.test(tag)) ends = never;
+      else if (tag.startsWith("!--")) {
+        if (!tag.includes("-->", 3)) ends = (next) => next.includes("-->");
+      } else if (rawTag.test(tag)) {
+        if (!rawTagEnd.test(tag)) ends = (next) => rawTagEnd.test(next);
+      } else ends = (next) => next.trim() === "";
     } else if (
-      open === undefined &&
-      run &&
-      !(run[0] === "`" && info!.includes("`"))
+      code ||
+      lazy ||
+      [quoted, rule, emptyItem].some((p) => p.test(line))
     ) {
       flush();
       append(line, "exact");
-      open = run;
-      prompt = info!.trim() === "text";
-    } else if (line.trim() === "") {
-      flush();
-      append("", "blank");
+      lazy ||= quoted.test(line);
     } else {
-      const indent = column(line);
-      const starts = blockStart.test(line.trim());
-      const indented = block.length
-        ? !starts && indent > margin
-        : indent >= margin + 4;
-      if (indented) {
-        flush();
-        append(line, "exact");
-        continue;
-      }
       if (starts) flush();
-      if (listItem.test(line)) margin = column(line, listItem);
+      if (listItem.test(line)) margin = container = column(line, listItem);
       else if (!block.length) margin = indent;
       block.push(line);
     }
