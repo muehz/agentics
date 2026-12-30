@@ -15,6 +15,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -37,6 +38,12 @@ import {
 } from "./terminal.ts";
 
 const evalsRoot = fileURLToPath(new URL("../", import.meta.url));
+/** Where the engine lies in its repository, whose package.json pins packages. */
+const enginePath = ".github/tools/src/evals";
+const manifest = readFileSync(
+  path.join(evalsRoot, "../../../../package.json"),
+  "utf8",
+);
 const sha = (data: string | Uint8Array) =>
   createHash("sha256").update(data).digest("hex");
 
@@ -1073,7 +1080,9 @@ test("vendor-reported models and versions keep conflicts and stay unknown when a
 });
 
 test("the engine digest follows engine sources and runtime tables only", (t) => {
-  const copy = path.join(temp(t), "evals");
+  const repo = temp(t);
+  put(repo, "package.json", manifest);
+  const copy = path.join(repo, enginePath);
   cpSync(evalsRoot, copy, {
     recursive: true,
     filter: (source) =>
@@ -1125,6 +1134,39 @@ test("the engine digest follows engine sources and runtime tables only", (t) => 
   assert.equal(engineContentDigest(copy), base);
 });
 
+test("the engine digest follows the pinned versions of the packages the engine loads", (t) => {
+  const repo = temp(t);
+  const root = path.join(repo, enginePath);
+  put(root, "index.ts", "x");
+  const pins = { koffi: "1.2.3", yaml: "4.5.6" };
+  const digestOf = (devDependencies: object, others: object = {}) => {
+    put(repo, "package.json", JSON.stringify({ ...others, devDependencies }));
+    return engineContentDigest(root);
+  };
+  const base = digestOf(pins);
+  assert.notEqual(digestOf({ ...pins, koffi: "1.2.4" }), base);
+  assert.notEqual(digestOf({ ...pins, yaml: "4.5.7" }), base);
+  assert.notEqual(digestOf({ koffi: pins.yaml, yaml: pins.koffi }), base);
+  // Nothing else in the manifest changes what the engine runs.
+  assert.equal(
+    digestOf(
+      { typescript: "7.8.9", ...pins },
+      { version: "2.0.0", scripts: { test: "node --test" } },
+    ),
+    base,
+  );
+  // A pin that cannot be read is never left out of the digest.
+  for (const missing of [
+    { koffi: pins.koffi },
+    { yaml: pins.yaml },
+    { ...pins, koffi: "^1.2.3" },
+    { ...pins, yaml: "latest" },
+  ])
+    assert.throws(() => digestOf(missing), /exact version/);
+  rmSync(path.join(repo, "package.json"));
+  assert.throws(() => engineContentDigest(root), { code: "ENOENT" });
+});
+
 /** Every file reachable from `entries` by runtime imports and module URLs. */
 function reachable(entries: readonly string[]): Set<string> {
   const seen = new Set<string>();
@@ -1156,13 +1198,28 @@ test("the cycle and workspace entry points load only digested engine files", (t)
     [...loaded].filter((rel) => rel.startsWith("report/")),
     [],
   );
-  // The repository package.json, read for one pinned dependency version, is
-  // the only loaded file outside the engine.
+  // The repository package.json, read for the pinned package versions, is the
+  // only loaded file outside the engine.
   assert.deepEqual(
     [...loaded].filter((rel) => rel.startsWith("../")),
     ["../../../../package.json"],
   );
-  const root = temp(t);
+  // Each package the engine loads needs its pin in the digest.
+  const packages = [...loaded].flatMap((rel) =>
+    rel.endsWith(".ts")
+      ? [
+          ...readFileSync(path.join(evalsRoot, rel), "utf8").matchAll(
+            /(?:\bfrom\s*|^import\s*|\brequire\(|\bcreateRequire\(import\.meta\.url\)\()["']([^."'\s][^"'\s]*)["']/gm,
+          ),
+        ]
+          .map((match) => match[1]!)
+          .filter((name) => !isBuiltin(name))
+      : [],
+  );
+  assert.deepEqual([...new Set(packages)].sort(), ["koffi", "yaml"]);
+  const repo = temp(t);
+  put(repo, "package.json", manifest);
+  const root = path.join(repo, enginePath);
   for (const rel of loaded) {
     if (rel.startsWith("../")) continue;
     put(root, rel, "x");

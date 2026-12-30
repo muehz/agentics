@@ -24,6 +24,7 @@ import type { ConfigurationIdentity } from "../packet/identity.ts";
 import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
+import { enginePackages, parsePin } from "../platform/koffi-pin.ts";
 import { vendorReport } from "../provider/resolved-model.ts";
 import { AssetKind } from "../results/kind.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
@@ -1509,7 +1510,7 @@ function decidedResults(
   return results;
 }
 
-/** The commit and the exact runtime files of the engine that ran. */
+/** The commit, exact runtime files and package pins of the engine that ran. */
 export interface EngineIdentity {
   revision: string;
   contentDigest: string;
@@ -1533,10 +1534,17 @@ function engineFile(path: string): boolean {
   return /\.(?:ts|ps1|json)$/.test(path);
 }
 
+/** The manifest of the repository an engine lies in, relative to the engine. */
+const engineManifest = "../../../../package.json";
+
 /**
- * Digests the sorted path and SHA-256 list of every runtime engine file. The
- * selection never depends on the host, so equal sources give equal digests on
- * every platform.
+ * Digests the sorted path and SHA-256 list of every runtime engine file and of
+ * the pinned version of each package the engine loads. A pin is listed as
+ * `package.json#devDependencies.<name>`, because the rest of the manifest
+ * changes with every release and decides nothing the engine does. It comes from
+ * the repository that `root` lies in, and one that cannot be read is an error.
+ * The selection never depends on the host, so equal sources give equal digests
+ * on every platform.
  */
 export function engineContentDigest(root: string = engineRoot): string {
   const files: TerminalFileEntry[] = [];
@@ -1556,6 +1564,12 @@ export function engineContentDigest(root: string = engineRoot): string {
     }
   };
   visit("");
+  const manifest = readFileSync(nodeFsPath(join(root, engineManifest)), "utf8");
+  for (const name of enginePackages)
+    files.push({
+      path: `package.json#devDependencies.${name}`,
+      digest: digest(Buffer.from(parsePin(manifest, name))),
+    });
   files.sort((a, b) => compareBytes(a.path, b.path));
   return inventoryDigest(files);
 }

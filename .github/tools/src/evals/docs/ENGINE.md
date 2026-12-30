@@ -1391,8 +1391,9 @@ and agy output does not, and neither does the plain JSON answer of a Claude grad
 each provider whose output named no version.
 
 `engine.contentDigest` covers the TypeScript sources, PowerShell launchers and JSON tables the engine loads on any
-platform. It leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the
-`agx` binary.
+platform, and the `koffi` and `yaml` versions that the root `package.json` pins. Nothing else in that file counts. It
+leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the `agx`
+binary.
 
 After completion, only `*.review.json` and `*.adjudication.json` files may be added under the output root. Any other
 added, removed or changed file, or any link, fails verification, so write reports elsewhere. The stored digests detect
