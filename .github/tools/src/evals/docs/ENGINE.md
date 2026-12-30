@@ -1639,11 +1639,14 @@ graded.
 Both also write a [terminal record](#terminal-record) at `DIR/terminal.json`, even when a lane fails before its first
 turn. `kind` is `graded` or `smoke`. Each lane has its own `outcome`, so a failed lane does not spoil a finished one,
 and the record's `outcome` is `complete` only when every lane is. `imageDigest` identifies the image the subject's
-container ran and `agxDigest` is the SHA-256 of the mounted binary. Both are `none` without `--image`, and `agxDigest`
-is also `none` when the fixture declares `agx` absent. `fixtureDigest` covers every fixture file, including those left
-untracked, plus executable bits, later commits and settings. Windows records no executable bits, so run both sides of a
-pair, and the target it supports, on the same platform. The command runs no `--version` probe, so a CLI version the
-output does not name stays `unknown`. Do not save anything else under `DIR`, because an added file fails verification.
+container ran, and the `command` checks run in that image, not in what its tag names by then. If the tag moved and
+Docker dropped the image, the lane fails. If Docker does not name the image, `imageDigest` is `unknown`, the checks use
+the tag, and the run cannot match a target. `agxDigest` is the SHA-256 of the mounted binary. Both are `none` without
+`--image`, and `agxDigest` is also `none` when the fixture declares `agx` absent. `fixtureDigest` covers every fixture
+file, including those left untracked, plus executable bits, later commits and settings. Windows records no executable
+bits, so run both sides of a pair, and the target it supports, on the same platform. The command runs no `--version`
+probe, so a CLI version the output does not name stays `unknown`. Do not save anything else under `DIR`, because an
+added file fails verification.
 
 Run a graded companion twice, once with `--without-skill` and into a different `DIR`, to compare the two.
 `pairWorkspace` in [`runs/terminal.ts`](../runs/terminal.ts) checks the two roots for one lane:

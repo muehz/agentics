@@ -389,22 +389,27 @@ const contained = { image: "example/image:1" };
 function fakeEngine(inspect: { code: number; output: string }) {
   let repoDir = "";
   const inspected: string[] = [];
+  /** The image each container was started from, in order. */
+  const images: string[] = [];
   const docker: Docker = async (args) => {
     if (args[0] === "info")
       return {
         code: 0,
         output: args.includes("{{.Architecture}}") ? "x86_64\n" : "[]\n",
       };
-    if (args[0] === "run")
-      repoDir = args
-        .find((arg) => arg.endsWith(":/work"))!
-        .slice(0, -":/work".length);
+    if (args[0] === "run") {
+      const command = args.findIndex((arg) => /^(?:sleep|timeout)$/.test(arg));
+      images.push(args[command - 1]!);
+      const mount = args.find((arg) => arg.endsWith(":/work"));
+      if (mount) repoDir = mount.slice(0, -":/work".length);
+    }
     if (args[0] !== "inspect") return { code: 0, output: "" };
     inspected.push(args.at(-1)!);
     return inspect;
   };
   return {
     docker,
+    images,
     inspected,
     /** Works in the mounted repository, as the shell server's commands do. */
     subject(_dir: string, req: ProviderRequest) {
@@ -478,6 +483,35 @@ test("an image or binary that cannot be read is unknown and never fails the lane
     assert.equal(metadata.imageDigest, "unknown");
     assert.equal(metadata.agxDigest, "unknown");
     assert.equal(lanes[0]!.outcome, "complete");
+  }
+});
+
+test("command checks run in the image that the record names, not in what its tag names later", async (t) => {
+  const h = companionHarness(
+    t,
+    companionBank.replace(
+      "- **decide:** `A1` file-exists `plan.md`",
+      "$&\n- **check:** `A2` command `test -f plan.md`",
+    ),
+  );
+  const id = "a".repeat(64);
+  // An unread identity is recorded as unknown, so the tag is all there is to use.
+  for (const [inspect, recorded, checked] of [
+    [{ code: 0, output: `sha256:${id}\n` }, id, `sha256:${id}`],
+    [{ code: 1, output: "" }, "unknown", contained.image],
+  ] as const) {
+    const engine = fakeEngine(inspect);
+    const { exit, io, out } = await h.run({
+      ...contained,
+      subject: engine.subject,
+      deps: {
+        docker: engine.docker,
+        agxBuild: async (_arch, output) => writeFileSync(output, "agx"),
+      },
+    });
+    assert.equal(exit, 0, io.stderrText + io.stdoutText);
+    assert.equal((await terminalAt(out)).metadata.imageDigest, recorded);
+    assert.deepEqual(engine.images, [contained.image, checked]);
   }
 });
 

@@ -300,7 +300,11 @@ export interface Result {
   attempt?: string;
   /** SHA-256 of the `agx` binary mounted into the subject's container. */
   agxDigest?: string;
-  /** SHA-256 that identifies the image the subject's container ran. */
+  /**
+   * SHA-256 that identifies the image the subject's container ran. The bank's
+   * `command` checks run in the same image. When it is absent, the engine did
+   * not name the image, and the checks ran in whatever the tag then named.
+   */
   imageDigest?: string;
 }
 
@@ -1257,8 +1261,13 @@ async function attempt(
               lane: selection.name,
               parentEnv: selection.env,
               ...(image !== undefined && {
+                // The tag can move while the subject runs. The checks need
+                // the image that the record names, and fail the lane if the
+                // engine dropped it along with its tag.
                 runCommand: containerCommandRunner(
-                  image,
+                  mounted.imageDigest === undefined
+                    ? image
+                    : `sha256:${mounted.imageDigest}`,
                   deps.docker,
                   undefined,
                   { ...(agx !== undefined && { agx }) },
