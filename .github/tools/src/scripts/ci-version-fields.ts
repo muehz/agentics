@@ -39,6 +39,7 @@ const SHIPPED = "hooks/SHA256SUMS";
 function prefetchBlobs(
   cwd: string,
   specs: readonly string[],
+  env: Env,
 ): Map<string, string> {
   const blobs = new Map<string, string>();
   if (specs.length === 0) return blobs;
@@ -46,6 +47,7 @@ function prefetchBlobs(
   try {
     output = execFileSync("git", ["cat-file", "--batch"], {
       cwd,
+      env,
       input: `${specs.join("\n")}\n`,
       stdio: ["pipe", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
@@ -98,6 +100,7 @@ function verify(env: Env, cwd: string): void {
     try {
       return execFileSync("git", args, {
         cwd,
+        env,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -121,6 +124,7 @@ function verify(env: Env, cwd: string): void {
     const baseKnown =
       spawnSync("git", ["cat-file", "-e", `${baseSha}^{commit}`], {
         cwd,
+        env,
         stdio: "ignore",
       }).status === 0;
     if (!baseKnown) {
@@ -162,7 +166,7 @@ function verify(env: Env, cwd: string): void {
     if (baseFiles.has(file)) specs.push(`${baseRev}:${file}`);
     if (headFiles.has(file)) specs.push(`HEAD:${file}`);
   }
-  const prefetched = prefetchBlobs(cwd, specs);
+  const prefetched = prefetchBlobs(cwd, specs, env);
   const docCache = new Map<string, Record<string, unknown> | undefined>();
 
   const readDocument = (rev: string, where: string, file: string) => {
@@ -269,7 +273,7 @@ function verify(env: Env, cwd: string): void {
     }
     // ls-tree reports the recorded ID even when the blob itself is unavailable.
     if (
-      spawnSync("git", ["cat-file", "blob", id], { cwd, stdio: "ignore" })
+      spawnSync("git", ["cat-file", "blob", id], { cwd, env, stdio: "ignore" })
         .status !== 0
     ) {
       return fail(`Cannot read ${SHIPPED} ${where} (blob ${id}).`);

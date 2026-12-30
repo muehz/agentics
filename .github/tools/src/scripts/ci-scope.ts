@@ -63,28 +63,39 @@ function regularSide(mode: string): boolean {
   return mode === "100644" || mode === "000000";
 }
 
-function writeOutputs(text: string): void {
-  const output = process.env.GITHUB_OUTPUT;
+function writeOutputs(text: string, env: NodeJS.ProcessEnv): void {
+  const output = env.GITHUB_OUTPUT;
   if (output && text) fs.appendFileSync(output, text);
 }
 
-function stdoutResult(result: Selection): void {
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+export interface ScopeRunResult {
+  status: number;
+  stdout: string;
+  stderr: string;
 }
 
-function finish(result: Selection, exitCode = 0): void {
+function finish(
+  result: Selection,
+  env: NodeJS.ProcessEnv,
+  exitCode = 0,
+): ScopeRunResult {
   try {
-    writeOutputs(encodeSelection(result));
-    stdoutResult(result);
+    writeOutputs(encodeSelection(result), env);
+    return {
+      status: exitCode,
+      stdout: `${JSON.stringify(result)}\n`,
+      stderr: "",
+    };
   } catch {
     // A failed output write is selector infrastructure failure. Emit a fixed
     // fallback result so the workflow cannot mistake a partial selector run
     // for an eligibility decision.
-    stdoutResult(fullSelection("output-write"));
-    process.exitCode = 1;
-    return;
+    return {
+      status: 1,
+      stdout: `${JSON.stringify(fullSelection("output-write"))}\n`,
+      stderr: "",
+    };
   }
-  process.exitCode = exitCode;
 }
 
 function parseArgs(argv: string[]): { repo: string; event: string } {
@@ -115,20 +126,24 @@ function readEvent(file: string): unknown {
 function git(
   repo: string,
   args: string[],
-  encoding?: "utf8",
+  encoding: "utf8",
+  env: NodeJS.ProcessEnv,
 ): SpawnSyncReturns<string>;
 function git(
   repo: string,
   args: string[],
   encoding: null,
+  env: NodeJS.ProcessEnv,
 ): SpawnSyncReturns<Buffer>;
 function git(
   repo: string,
   args: string[],
-  encoding: "utf8" | null = "utf8",
+  encoding: "utf8" | null,
+  env: NodeJS.ProcessEnv,
 ): SpawnSyncReturns<string | Buffer> {
   const result = spawnSync("git", ["-C", repo, ...args], {
     cwd: repo,
+    env,
     encoding,
     shell: false,
     windowsHide: true,
@@ -137,8 +152,17 @@ function git(
   return result;
 }
 
-function commitExists(repo: string, value: string): boolean {
-  const result = git(repo, ["cat-file", "-e", `${value}^{commit}`]);
+function commitExists(
+  repo: string,
+  value: string,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const result = git(
+    repo,
+    ["cat-file", "-e", `${value}^{commit}`],
+    "utf8",
+    env,
+  );
   if (result.error) throw new Error("git-error");
   if (result.status !== 0) {
     const diagnostic = String(result.stderr || "");
@@ -153,8 +177,12 @@ function commitExists(repo: string, value: string): boolean {
   return result.status === 0;
 }
 
-function parents(repo: string, value: string): string[] {
-  const result = git(repo, ["cat-file", "-p", value]);
+function parents(
+  repo: string,
+  value: string,
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const result = git(repo, ["cat-file", "-p", value], "utf8", env);
   if (result.error || result.status !== 0) throw new Error("git-error");
   const headers = String(result.stdout).split(/\r?\n\r?\n/, 1)[0]!;
   const values = headers
@@ -169,6 +197,7 @@ function rawDiff(
   repo: string,
   base: string,
   target: string,
+  env: NodeJS.ProcessEnv,
 ): SpawnSyncReturns<Buffer> {
   return git(
     repo,
@@ -185,6 +214,7 @@ function rawDiff(
       "--",
     ],
     null,
+    env,
   );
 }
 
@@ -266,8 +296,8 @@ function recordsReason(records: RawRecord[]): FullReason | null {
   return null;
 }
 
-function headCommit(repo: string): string {
-  const result = git(repo, ["rev-parse", "HEAD"]);
+function headCommit(repo: string, env: NodeJS.ProcessEnv): string {
+  const result = git(repo, ["rev-parse", "HEAD"], "utf8", env);
   if (result.status !== 0) throw new Error("git-error");
   const value = String(result.stdout).trim();
   if (!sha(value)) throw new Error("git-error");
@@ -278,13 +308,14 @@ function isAncestor(
   repo: string,
   ancestor: string,
   descendant: string,
+  env: NodeJS.ProcessEnv,
 ): boolean {
-  const result = git(repo, [
-    "merge-base",
-    "--is-ancestor",
-    ancestor,
-    descendant,
-  ]);
+  const result = git(
+    repo,
+    ["merge-base", "--is-ancestor", ancestor, descendant],
+    "utf8",
+    env,
+  );
   if (result.error || (result.status !== 0 && result.status !== 1))
     throw new Error("git-error");
   return result.status === 0;
@@ -293,23 +324,31 @@ function isAncestor(
 // A push to main is scoped against the last commit whose validation succeeded, not against the commit before the
 // push. A newer push cancels an older run, so the commits of a cancelled run must stay inside the next diff until
 // some run validates them.
-function classifyPush(repo: string, base: string): Selection {
-  const head = headCommit(repo);
-  if (!commitExists(repo, base))
+function classifyPush(
+  repo: string,
+  base: string,
+  env: NodeJS.ProcessEnv,
+): Selection {
+  const head = headCommit(repo, env);
+  if (!commitExists(repo, base, env))
     return fullSelection("incomplete-history", { base, head, merge: "" });
-  if (!isAncestor(repo, base, head))
+  if (!isAncestor(repo, base, head, env))
     return fullSelection("base-not-ancestor", { base, head, merge: "" });
-  return classifyDiffs(repo, { base, head, merge: "" }, [head]);
+  return classifyDiffs(repo, { base, head, merge: "" }, [head], env);
 }
 
-function classify(repo: string, event: unknown): Selection {
+function classify(
+  repo: string,
+  event: unknown,
+  env: NodeJS.ProcessEnv,
+): Selection {
   const request = property(event, "pull_request");
   const base = property(property(request, "base"), "sha");
   const head = property(property(request, "head"), "sha");
   if (!sha(base) || !sha(head)) throw new Error("event-input");
 
-  const merge = headCommit(repo);
-  const mergeParents = parents(repo, merge);
+  const merge = headCommit(repo, env);
+  const mergeParents = parents(repo, merge, env);
   if (
     !mergeParents ||
     mergeParents.length !== 2 ||
@@ -318,12 +357,12 @@ function classify(repo: string, event: unknown): Selection {
   )
     return fullSelection("merge-input-mismatch", { base, head, merge });
   if (
-    !commitExists(repo, base) ||
-    !commitExists(repo, head) ||
-    !commitExists(repo, merge)
+    !commitExists(repo, base, env) ||
+    !commitExists(repo, head, env) ||
+    !commitExists(repo, merge, env)
   )
     return fullSelection("incomplete-history", { base, head, merge });
-  return classifyDiffs(repo, { base, head, merge }, [head, merge]);
+  return classifyDiffs(repo, { base, head, merge }, [head, merge], env);
 }
 
 // Classifies the diffs from base to each target. Every diff must qualify for a scoped mode.
@@ -331,8 +370,11 @@ function classifyDiffs(
   repo: string,
   identity: Identity,
   targets: string[],
+  env: NodeJS.ProcessEnv,
 ): Selection {
-  const diffs = targets.map((target) => rawDiff(repo, identity.base, target));
+  const diffs = targets.map((target) =>
+    rawDiff(repo, identity.base, target, env),
+  );
   if (diffs.some((result) => result.status !== 0)) {
     throw new Error("git-error");
   }
@@ -350,68 +392,83 @@ function classifyDiffs(
   );
 }
 
-function schedule(): void {
-  const raw = process.env.AGX_CI_CLASSIFY_OUTPUTS;
-  const result = process.env.AGX_CI_CLASSIFY_OUTCOME;
-  if (!raw || result !== "success") return;
+function schedule(env: NodeJS.ProcessEnv): ScopeRunResult {
+  const raw = env.AGX_CI_CLASSIFY_OUTPUTS;
+  const result = env.AGX_CI_CLASSIFY_OUTCOME;
+  if (!raw || result !== "success")
+    return { status: 0, stdout: "", stderr: "" };
   let outputs: unknown;
   try {
     outputs = JSON.parse(raw);
   } catch {
-    return;
+    return { status: 0, stdout: "", stderr: "" };
   }
   try {
     writeOutputs(
-      encodeSchedule({ result, outputs }, process.env.GITHUB_EVENT_NAME),
+      encodeSchedule({ result, outputs }, env.GITHUB_EVENT_NAME),
+      env,
     );
+    return { status: 0, stdout: "", stderr: "" };
   } catch {
-    process.stderr.write("ci-scope: schedule output-write\n");
-    process.exitCode = 1;
+    return {
+      status: 1,
+      stdout: "",
+      stderr: "ci-scope: schedule output-write\n",
+    };
   }
 }
 
-function main(argv: string[]) {
+export function runScope(
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): ScopeRunResult {
   if (argv.length === 1 && argv[0] === "--schedule") {
-    schedule();
-    return;
+    return schedule(env);
   }
   let options;
   try {
     options = parseArgs(argv);
   } catch {
-    finish(fullSelection("cli-input"), 1);
-    return;
+    return finish(fullSelection("cli-input"), env, 1);
   }
 
   let event;
   try {
     event = readEvent(options.event);
   } catch {
-    finish(fullSelection("event-input"), 1);
-    return;
+    return finish(fullSelection("event-input"), env, 1);
   }
 
   // The workflow passes the last validated commit of a push through this variable. Without one, a push runs in full,
   // as the schedule and manual runs always do.
-  const eventName = process.env.GITHUB_EVENT_NAME;
-  const lastGreen = process.env.AGX_CI_LAST_GREEN || "";
+  const eventName = env.GITHUB_EVENT_NAME;
+  const lastGreen = env.AGX_CI_LAST_GREEN || "";
   const push = eventName === "push" && lastGreen !== "";
   if (eventName !== "pull_request" && !push) {
-    finish(fullSelection("event-full"));
-    return;
+    return finish(fullSelection("event-full"), env);
   }
 
   try {
     if (push && !sha(lastGreen)) throw new Error("event-input");
-    finish(
+    return finish(
       push
-        ? classifyPush(options.repo, lastGreen)
-        : classify(options.repo, event),
+        ? classifyPush(options.repo, lastGreen, env)
+        : classify(options.repo, event, env),
+      env,
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : "";
-    finish(fullSelection(isFullReason(reason) ? reason : "git-error"), 1);
+    return finish(
+      fullSelection(isFullReason(reason) ? reason : "git-error"),
+      env,
+      1,
+    );
   }
 }
 
-if (import.meta.main) main(process.argv.slice(2));
+if (import.meta.main) {
+  const result = runScope(process.argv.slice(2), process.env);
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  process.exitCode = result.status;
+}

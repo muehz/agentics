@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
 import {
   fixtureGitEnv,
   git as fixtureGit,
 } from "../conformance/testing/git-checkout.ts";
+import { checkVersionFields } from "./ci-version-fields.ts";
 import {
   lookupWorkflowStep,
   type WorkflowStepData,
@@ -125,32 +125,13 @@ function fixture(t: test.TestContext, name = "agentics") {
 }
 
 function check(root: string, baseSha: string | undefined) {
-  // The exported check launches Git with its process environment. Give that
-  // process the fixture environment while retaining the injected writer.
-  const module = pathToFileURL(
-    path.join(import.meta.dirname, "ci-version-fields.ts"),
-  ).href;
-  const source = `
-const { checkVersionFields } = await import(${JSON.stringify(module)});
-const lines = [];
-const status = checkVersionFields({
-  env: process.env,
-  cwd: process.cwd(),
-  write: (line) => lines.push(line),
-});
-process.stdout.write(JSON.stringify({ status, lines }));`;
-  const result = spawnSync(
-    process.execPath,
-    ["--input-type=module", "--eval", source],
-    {
-      cwd: root,
-      env: { ...fixtureGitEnv(), BASE_SHA: baseSha },
-      encoding: "utf8",
-    },
-  );
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
-  return JSON.parse(result.stdout) as { status: number; lines: string[] };
+  const lines: string[] = [];
+  const status = checkVersionFields({
+    env: { ...fixtureGitEnv(), BASE_SHA: baseSha },
+    cwd: root,
+    write: (line) => lines.push(line),
+  });
+  return { status, lines };
 }
 
 test("the read-only version job runs the version CLI in its checkout", (t) => {
@@ -300,15 +281,12 @@ test("on a merge commit the baseline is the first parent, not BASE_SHA", (t) => 
 });
 
 function runGuard({ root, base }: ReturnType<typeof fixture>) {
-  const module = path.join(import.meta.dirname, "ci-version-fields.ts");
-  const result = spawnSync(process.execPath, [module], {
-    cwd: root,
-    env: { ...fixtureGitEnv(), BASE_SHA: base },
-    encoding: "utf8",
-  });
-  assert.ifError(result.error);
-  assert.equal(result.stderr, "");
-  return result;
+  const { status, lines } = check(root, base);
+  return {
+    status,
+    stdout: lines.length > 0 ? `${lines.join("\n")}\n` : "",
+    stderr: "",
+  };
 }
 
 function assertShippedRejection(
@@ -417,4 +395,89 @@ test("an unreadable shipped base blob fails even with a readable HEAD", (t) => {
     { ...fx, base },
     /base.*read|read.*base|missing.*base|base.*missing/i,
   );
+});
+
+test("deleted, newly added, malformed, and versionless manifests enforce fail-closed rules", (t) => {
+  // Deleting a manifest fails closed.
+  {
+    const { root, git, base } = fixture(t);
+    git("rm", "--quiet", ".codex-plugin/plugin.json");
+    git("commit", "--quiet", "-m", "delete manifest");
+    const { status, lines } = check(root, base);
+    assert.equal(status, 1);
+    assert.match(
+      lines[0]!,
+      /\.codex-plugin\/plugin\.json is deleted by this pull request/,
+    );
+  }
+
+  // Newly added manifest matching unchanged canonical passes; mismatched or with canonical changed fails.
+  {
+    const { root, git } = fixture(t);
+    git("rm", "--quiet", ".antigravity-plugin/plugin.json");
+    git("commit", "--quiet", "-m", "base without antigravity");
+    const base = git("rev-parse", "HEAD");
+    fs.mkdirSync(path.join(root, ".antigravity-plugin"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".antigravity-plugin/plugin.json"),
+      JSON.stringify({ name: "agentics", version: "1.2.3" }),
+    );
+    git("add", ".antigravity-plugin/plugin.json");
+    git("commit", "--quiet", "-m", "add matching manifest");
+    assert.deepEqual(check(root, base), {
+      status: 0,
+      lines: ["Version fields: unchanged."],
+    });
+
+    fs.writeFileSync(
+      path.join(root, ".antigravity-plugin/plugin.json"),
+      JSON.stringify({ name: "agentics", version: "1.2.4" }),
+    );
+    git("commit", "--quiet", "-am", "add mismatched manifest");
+    const mismatch = check(root, base);
+    assert.equal(mismatch.status, 1);
+    assert.match(
+      mismatch.lines[0]!,
+      /\.antigravity-plugin\/plugin\.json is added by this pull request with plugin version "1\.2\.4"/,
+    );
+
+    // Non-string / absent version on newly added manifest also fails and prints "absent".
+    fs.writeFileSync(
+      path.join(root, ".antigravity-plugin/plugin.json"),
+      JSON.stringify({ name: "agentics" }),
+    );
+    git("commit", "--quiet", "-am", "add versionless manifest");
+    const absent = check(root, base);
+    assert.equal(absent.status, 1);
+    assert.match(absent.lines[0]!, /with plugin version absent/);
+  }
+
+  // Malformed JSON or non-object JSON fails closed.
+  for (const content of ["{bad json", "[]", "null"]) {
+    const { root, git, base } = fixture(t);
+    fs.writeFileSync(path.join(root, ".codex-plugin/plugin.json"), content);
+    git("commit", "--quiet", "-am", "break manifest json");
+    const { status, lines } = check(root, base);
+    assert.equal(status, 1, content);
+    assert.match(
+      lines[0]!,
+      /\.codex-plugin\/plugin\.json in this pull request is not a JSON object/,
+    );
+  }
+
+  // Marketplace with non-array plugins reports absent version vs base "1.2.3".
+  {
+    const { root, git, base } = fixture(t);
+    fs.writeFileSync(
+      path.join(root, ".claude-plugin/marketplace.json"),
+      JSON.stringify({ plugins: "not-an-array" }),
+    );
+    git("commit", "--quiet", "-am", "break marketplace plugins");
+    const { status, lines } = check(root, base);
+    assert.equal(status, 1);
+    assert.match(
+      lines[0]!,
+      /\.claude-plugin\/marketplace\.json changes the plugin version from "1\.2\.3" to absent/,
+    );
+  }
 });
