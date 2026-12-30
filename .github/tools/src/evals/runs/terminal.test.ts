@@ -26,7 +26,10 @@ import { MaxEvidenceBytes } from "./reader.ts";
 import {
   engineContentDigest,
   readTerminal,
+  TerminalError,
   TerminalFile,
+  TerminalReasons,
+  verifyPinnedTerminal,
   writeTerminal,
   type TerminalInput,
   type TerminalMetadata,
@@ -73,6 +76,9 @@ const metadata = (): TerminalMetadata => ({
   providers: [],
   packets: [],
   subScenarioChunkSize: 1,
+  imageDigest: "none",
+  agxDigest: "none",
+  fixtureDigest: "none",
   platform: "linux",
   architecture: "x64",
   nodeVersion: "v1.0.0",
@@ -225,6 +231,9 @@ test("the record binds every retained file and the lane's delivery, card and gra
       },
       gradingMethod: "separate-provider-v1",
       sessions: [{ access: "read-only", reader: true, dispatch: false }],
+      outcome: "none",
+      observation: null,
+      baseCommit: "none",
     },
   ]);
 });
@@ -249,6 +258,9 @@ test("a lane without retained delivery is listed as missing, never filled in", a
       grade: null,
       gradingMethod: "unknown",
       sessions: "unknown",
+      outcome: "none",
+      observation: null,
+      baseCommit: "none",
     },
   ]);
 });
@@ -299,7 +311,7 @@ test("negative: every field edited without its digest fails verification", async
     attempt: (r) => (r.attempt = `cycle-${randomUUID()}`),
     outcome: (r) => (r.outcome = "incomplete"),
     completedAt: (r) => (r.completedAt = "2026-02-03T04:05:06.790Z"),
-    kind: (r) => (r.kind = "other"),
+    kind: (r) => (r.kind = "smoke"),
     metadata: (r) => (r.metadata.nodeVersion = "v2.0.0"),
     lanes: (r) => (r.lanes[0]!.gradingMethod = "other"),
   };
@@ -411,11 +423,11 @@ test("negative: a resealed lane cannot disagree with its own evidence", async (t
   } as const;
   const { run, attempt, delivery, grade } = original.lanes[0]!;
   for (const [name, fields] of Object.entries<Partial<Lane>>({
+    "a missing lane with only an attempt": { ...missing, attempt },
     "a retained lane without a run": { run: null },
     "a retained lane without an attempt": { attempt: null },
     "a retained lane without a delivery": { delivery: null },
     "a missing lane with a run": { ...missing, run },
-    "a missing lane with an attempt": { ...missing, attempt },
     "a missing lane with a delivery": { ...missing, delivery },
     "a missing lane with a grade": { ...missing, grade },
   })) {
@@ -563,6 +575,18 @@ for (const [name, spoil, pattern] of [
     /more than one delivery/,
   ],
   [
+    "a delivery from another lane",
+    (root: string, lane: ReturnType<typeof runTree>) => {
+      rmSync(path.join(root, `${lane.stem}.delivery-grade.json`));
+      put(
+        root,
+        `${lane.stem}.delivery.json`,
+        lane.delivery.replace('"claude"', '"codex"'),
+      );
+    },
+    /names another lane/,
+  ],
+  [
     "a delivery from another scenario",
     (root: string, lane: ReturnType<typeof runTree>) => {
       rmSync(path.join(root, `${lane.stem}.delivery-grade.json`));
@@ -581,6 +605,338 @@ for (const [name, spoil, pattern] of [
     await assert.rejects(writeTerminal(root, input()), pattern);
     assert.equal(existsSync(path.join(root, TerminalFile)), false);
   });
+
+/** The same tree as a workspace lane, with the observation it captured. */
+function workspaceTree(root: string) {
+  const lane = runTree(root);
+  const checks = "[]\n";
+  put(root, "happy/claude.workspace.checks.json", checks);
+  const observation = (overrides: Record<string, unknown> = {}) =>
+    put(
+      root,
+      "happy/claude.workspace.json",
+      JSON.stringify({
+        base_commit: "abc123",
+        observation: {
+          kind: "smoke",
+          run: lane.run,
+          attempt: lane.attempt,
+          lane: "claude",
+          scenario: "happy",
+          configuration: "with_skill",
+          files: { "checks.json": sha(checks) },
+          ...overrides,
+        },
+      }),
+    );
+  observation();
+  return { ...lane, observation };
+}
+
+const workspaceInput = (
+  ids: { run: string; attempt: string },
+  overrides: Partial<TerminalInput> = {},
+): TerminalInput =>
+  input({
+    kind: "smoke",
+    attempt: `workspace-${randomUUID()}`,
+    lanes: [
+      {
+        scenario: "happy",
+        configuration: "with_skill",
+        lane: "claude",
+        grader: "claude",
+        directory: "happy",
+        identity: { run: ids.run, attempt: ids.attempt },
+        outcome: "complete",
+      },
+    ],
+    metadata: () => ({ ...metadata(), fixtureDigest: sha("fixture") }),
+    ...overrides,
+  });
+
+const code = (expected: string) => (error: unknown) => {
+  assert.ok(error instanceof TerminalError, String(error));
+  assert.equal(error.code, expected, error.message);
+  assert.doesNotMatch(error.publicMessage, /[\\/]|\.json/);
+  return true;
+};
+
+test("a workspace lane binds its observation, base commit, identity and outcome", async (t) => {
+  const root = temp(t);
+  const lane = workspaceTree(root);
+  const { record } = await writeTerminal(root, workspaceInput(lane));
+  const bound = record.lanes[0]!;
+  assert.equal(bound.outcome, "complete");
+  assert.equal(bound.baseCommit, "abc123");
+  assert.deepEqual(bound.observation, {
+    path: "happy/claude.workspace.json",
+    digest: sha(readFileSync(path.join(root, "happy/claude.workspace.json"))),
+    kind: "smoke",
+  });
+});
+
+test("a cycle lane binds a retained observation without a base commit", async (t) => {
+  const root = temp(t);
+  workspaceTree(root);
+  const { record } = await writeTerminal(root, input());
+  assert.equal(
+    record.lanes[0]!.observation?.path,
+    "happy/claude.workspace.json",
+  );
+  assert.equal(record.lanes[0]!.baseCommit, "none");
+  assert.equal(record.lanes[0]!.outcome, "none");
+});
+
+test("supplied IDs name a lane that retained no delivery", async (t) => {
+  const root = temp(t);
+  put(root, "workspace-smoke.json", "{}\n");
+  const ids = {
+    run: `run-${randomUUID()}`,
+    attempt: `attempt-${randomUUID()}`,
+  };
+  await writeTerminal(root, workspaceInput(ids));
+  const lane = (await readTerminal(root))!.record.lanes[0]!;
+  assert.equal(lane.identity, "missing");
+  assert.equal(lane.run, ids.run);
+  assert.equal(lane.attempt, ids.attempt);
+  assert.equal(lane.baseCommit, "unknown");
+  assert.equal(lane.observation, null);
+});
+
+test("negative: a supplied ID that disagrees with the retained delivery is refused", async (t) => {
+  for (const key of ["run", "attempt"] as const) {
+    const root = temp(t);
+    const lane = workspaceTree(root);
+    await assert.rejects(
+      writeTerminal(
+        root,
+        workspaceInput({ ...lane, [key]: `${key}-${randomUUID()}` }),
+      ),
+      code("attempt-mismatch"),
+      key,
+    );
+    assert.equal(existsSync(path.join(root, TerminalFile)), false);
+  }
+});
+
+test("negative: an observation of other work cannot be bound", async (t) => {
+  for (const overrides of [
+    { run: `run-${randomUUID()}` },
+    { attempt: `attempt-${randomUUID()}` },
+    { lane: "codex" },
+    { scenario: "edge" },
+    { configuration: "without_skill" },
+    { kind: "other" },
+    { bankDigest: sha("another bank") },
+    { files: { "checks.json": sha("other") } },
+    { files: null },
+  ]) {
+    const root = temp(t);
+    const lane = workspaceTree(root);
+    lane.observation(overrides);
+    await assert.rejects(
+      writeTerminal(root, workspaceInput(lane)),
+      code("observation-mismatch"),
+      JSON.stringify(overrides),
+    );
+  }
+});
+
+test("a pinned record is verified without its files", async (t) => {
+  const root = temp(t);
+  runTree(root);
+  const { digest, record } = await writeTerminal(root, input());
+  const bytes = readFileSync(path.join(root, TerminalFile));
+  assert.deepEqual(verifyPinnedTerminal(bytes, digest), { record, digest });
+
+  assert.throws(
+    () => verifyPinnedTerminal(bytes, sha("other")),
+    (error) => {
+      code("pin-mismatch")(error);
+      assert.deepEqual((error as TerminalError).record, record);
+      return true;
+    },
+  );
+  const extended = reseal({ ...record, extra: 1 } as unknown as TerminalRecord);
+  assert.throws(
+    () => verifyPinnedTerminal(Buffer.from(extended), sha(extended)),
+    code("record-schema"),
+  );
+  assert.throws(
+    () => verifyPinnedTerminal(Buffer.from("{"), sha("{")),
+    code("record-malformed"),
+  );
+});
+
+test("negative: every verification failure has its own path-free reason", async (t) => {
+  const root = temp(t);
+  const ids = workspaceTree(root);
+  const written = await writeTerminal(root, workspaceInput(ids));
+  const file = path.join(root, TerminalFile);
+  const bytes = readFileSync(file);
+  const { record } = written;
+  const seen = new Set<string>();
+  const expect = async (
+    reason: string,
+    spoil: () => (() => void) | void,
+    { decoded = false, pin = undefined as string | undefined } = {},
+  ) => {
+    const undo = spoil();
+    await assert.rejects(
+      readTerminal(root, { ...(pin && { expectedDigest: pin }) }),
+      (error) => {
+        code(reason)(error);
+        assert.equal(
+          (error as TerminalError).record !== undefined,
+          decoded,
+          reason,
+        );
+        return true;
+      },
+      reason,
+    );
+    undo?.();
+    writeFileSync(file, bytes);
+    assert.ok(!seen.has(reason), reason);
+    seen.add(reason);
+  };
+  const store = (edit: (r: TerminalRecord) => void) => () => {
+    const changed = structuredClone(record);
+    edit(changed);
+    writeFileSync(file, reseal(changed));
+  };
+
+  await expect("pin-mismatch", () => {}, { decoded: true, pin: sha("other") });
+  await expect("record-malformed", () => writeFileSync(file, "{"));
+  await expect(
+    "record-schema",
+    store((r) => Object.assign(r, { extra: 1 })),
+  );
+  await expect("record-not-canonical", () =>
+    writeFileSync(file, JSON.stringify(record)),
+  );
+  await expect("record-digest-mismatch", () =>
+    writeFileSync(
+      file,
+      encode({ ...record, attempt: `workspace-${randomUUID()}` }),
+    ),
+  );
+  await expect(
+    "kind-mismatch",
+    store((r) => (r.kind = "cycle")),
+    { decoded: true },
+  );
+  await expect(
+    "inventory-digest-mismatch",
+    store((r) => (r.inventory.digest = sha("other"))),
+    { decoded: true },
+  );
+  await expect(
+    "inventory-order",
+    store((r) => {
+      r.inventory.files.reverse();
+      r.inventory.digest = sha(marshal(r.inventory.files));
+    }),
+    { decoded: true },
+  );
+  await expect(
+    "lane-identity",
+    store((r) => (r.lanes[0]!.run = null)),
+    { decoded: true },
+  );
+  await expect(
+    "lane-unbound",
+    store((r) => (r.lanes[0]!.observation!.digest = sha("other"))),
+    { decoded: true },
+  );
+  const files = { decoded: true };
+  await expect(
+    "inventory-added",
+    () => {
+      const added = put(root, "happy/extra.txt", "x");
+      return () => rmSync(added);
+    },
+    files,
+  );
+  const cycle = path.join(root, "cycle.json");
+  await expect(
+    "inventory-changed",
+    () => {
+      writeFileSync(cycle, "[]\n");
+      return () => writeFileSync(cycle, "{}\n");
+    },
+    files,
+  );
+  await expect(
+    "inventory-removed",
+    () => {
+      rmSync(cycle);
+      return () => writeFileSync(cycle, "{}\n");
+    },
+    files,
+  );
+  await expect(
+    "inventory-link",
+    () => {
+      const link = path.join(root, "happy/linked");
+      symlinkSync(temp(t), link, "junction");
+      return () => rmSync(link, { recursive: true });
+    },
+    files,
+  );
+  await expect("record-unreadable", () => {
+    rmSync(file);
+    mkdirSync(file);
+    return () => rmSync(file, { recursive: true });
+  });
+  for (const [reason, text] of Object.entries(TerminalReasons)) {
+    assert.match(reason, /^[a-z]+(?:-[a-z]+)*$/);
+    assert.doesNotMatch(text, /[\\/]|\.json/, reason);
+  }
+  assert.equal(
+    new Set(Object.values(TerminalReasons)).size,
+    Object.keys(TerminalReasons).length,
+  );
+});
+
+test("negative: a record's kind must agree with its lanes and metadata", async (t) => {
+  const root = temp(t);
+  const ids = workspaceTree(root);
+  const { record } = await writeTerminal(root, workspaceInput(ids));
+  for (const edit of [
+    (r: TerminalRecord) => (r.kind = "graded"),
+    (r: TerminalRecord) => (r.lanes[0]!.outcome = "none"),
+    (r: TerminalRecord) => (r.lanes[0]!.baseCommit = "none"),
+    (r: TerminalRecord) => (r.metadata.fixtureDigest = "none"),
+  ]) {
+    const changed = structuredClone(record);
+    edit(changed);
+    const text = reseal(changed);
+    assert.throws(
+      () => verifyPinnedTerminal(Buffer.from(text), sha(text)),
+      code("kind-mismatch"),
+    );
+  }
+  const other = temp(t);
+  runTree(other);
+  const cycle = (await writeTerminal(other, input())).record;
+  for (const edit of [
+    (r: TerminalRecord) => (r.lanes[0]!.outcome = "complete"),
+    (r: TerminalRecord) => (r.lanes[0]!.baseCommit = "abc"),
+    (r: TerminalRecord) => (r.metadata.imageDigest = "unknown"),
+    (r: TerminalRecord) => (r.metadata.agxDigest = "unknown"),
+    (r: TerminalRecord) => (r.metadata.fixtureDigest = "unknown"),
+  ]) {
+    const changed = structuredClone(cycle);
+    edit(changed);
+    const text = reseal(changed);
+    assert.throws(
+      () => verifyPinnedTerminal(Buffer.from(text), sha(text)),
+      code("kind-mismatch"),
+    );
+  }
+});
 
 const claudeResult = (...models: string[]) =>
   JSON.stringify({

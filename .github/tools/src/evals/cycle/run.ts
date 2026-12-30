@@ -242,6 +242,9 @@ function terminalMetadata(
       }),
     ),
     subScenarioChunkSize: chunkSize,
+    imageDigest: None,
+    agxDigest: None,
+    fixtureDigest: None,
     platform: process.platform,
     architecture: process.arch,
     nodeVersion: process.version,
@@ -934,14 +937,13 @@ export async function run(
         comparisonIncomplete = true;
     }
 
-    let incomplete =
+    const incomplete =
       engineErrors.length !== 0 ||
       comparisonIncomplete ||
       classification.Status === "incomplete" ||
       failures.length !== 0;
     // Everything the cycle retains is final here. The record must stay the last
     // write, because any later file would fail its inventory.
-    const evidenceIncomplete = incomplete;
     const lanesOf = (scenario: string, configuration: ConfigurationRecord) =>
       cycle.providers.map((p): TerminalLaneRequest => ({
         scenario,
@@ -950,8 +952,9 @@ export async function run(
         grader: p.graderProvider ?? p.name,
         directory: rootPath(configuration, scenario),
       }));
+    let finished = false;
     try {
-      await writeTerminal(cycle.outputDir, {
+      const { record: terminal } = await writeTerminal(cycle.outputDir, {
         kind: "cycle",
         attempt: `cycle-${randomUUID()}`,
         lanes: units.flatMap((unit) =>
@@ -980,23 +983,25 @@ export async function run(
         outcome: () =>
           signal.aborted
             ? "interrupted"
-            : evidenceIncomplete
+            : incomplete
               ? "incomplete"
               : "complete",
         now: deps.now,
         publication: deps.terminalPublication,
       });
+      // The stored outcome includes an abort the evidence cannot show, so the
+      // returned status must never claim more than the record does.
+      finished = terminal.outcome === "complete";
     } catch (cause) {
       const error = wrap(`publish ${TerminalFile}`, cause);
       outcome.err ??= error;
       diagnose([error]);
-      incomplete = true;
     }
     outcome.classification = classification;
     outcome.failures = failures;
     outcome.record = published;
-    if (paired) outcome.comparison = incomplete ? "incomplete" : "complete";
-    outcome.status = incomplete ? Status.Incomplete : Status.Complete;
+    if (paired) outcome.comparison = finished ? "complete" : "incomplete";
+    outcome.status = finished ? Status.Complete : Status.Incomplete;
     return outcome;
   } finally {
     // Reached with the export still present only on a return or rejection

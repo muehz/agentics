@@ -22,6 +22,7 @@ import { readFileBounded } from "../storage/read.ts";
 import { subjectObservation } from "../workspace/checks.ts";
 import { resolveTrustedGitExecutable } from "../workspace/git.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
+import type { WorkspaceCheck } from "../workspace/types.ts";
 import { assertNoSymlinkComponents } from "../workspace/stage.ts";
 import { servedScenarioTurns } from "./served.ts";
 import { caseSessions, type CaseSession } from "./sessions.ts";
@@ -265,6 +266,86 @@ function checkHistory(
   checkChange([pair(head)], working, "worktree");
 }
 
+/**
+ * Splits a heading's `decide` entries into the checks whose verdict rests on
+ * something the subject itself did, and the observations each entry requires.
+ */
+function decidedChecks(checks: readonly WorkspaceCheck[]) {
+  const observations: unknown[] = [];
+  const subjects = new Set<string>();
+  for (const check of checks) {
+    const effect = subjectObservation(check, checks);
+    const { decides, assertion_id, ...predicate } = check;
+    if (!decides) continue;
+    // Every predicate participates in the verdict. A subject edit alone
+    // cannot prove the required bytes, even for the same assertion ID.
+    if (effect) {
+      subjects.add(check.id);
+      observations.push({ id: assertion_id, ...effect });
+    } else {
+      observations.push(predicate);
+    }
+  }
+  const mapped = checks.every(
+    (check) => !check.decides || subjects.has(check.id),
+  );
+  return { observations, subjects, mapped };
+}
+
+/** The one case and conversation a graded heading may hold, or null. */
+function onlyCase(bank: string, name: string) {
+  const groups = bankCases(bank, name);
+  const parsed = parseScenarioTurns(bank, name);
+  const sessions = parsed ? caseSessions(parsed) : [];
+  if (
+    groups.length > 2 ||
+    (groups.length === 2 && groups[0]!.assertions.length) ||
+    sessions.length !== 1
+  )
+    return null;
+  return { group: groups.at(-1)!, session: sessions[0]! };
+}
+
+/**
+ * The assertions a graded companion leaves to the runner, or null for any other
+ * workspace heading. A companion is a single conversation with at least one
+ * decided assertion, each resting on an action the subject itself took. Every
+ * other heading is a smoke check. A malformed directive also counts as smoke
+ * here, and the run then refuses it.
+ */
+export function companionActions(
+  bytes: Buffer,
+  heading: string,
+  skill: string,
+): ReadonlySet<string> | null {
+  const spec = bankWorkspaceDeclaration(bytes, heading, skill);
+  const actions = new Set(
+    spec?.checks.flatMap((check) =>
+      check.decides && check.assertion_id !== undefined
+        ? [check.assertion_id]
+        : [],
+    ),
+  );
+  // Hooks are admitted only for the offline simulator, whose observations
+  // never prove an action.
+  if (!spec || spec.hooks || actions.size === 0) return null;
+  try {
+    if (!decidedChecks(spec.checks).mapped) return null;
+  } catch {
+    return null;
+  }
+  return onlyCase(decodeByteString(bytes), heading) && actions;
+}
+
+/** Whether a workspace heading is a graded companion. */
+export function gradedCompanion(
+  bytes: Buffer,
+  heading: string,
+  skill: string,
+): boolean {
+  return companionActions(bytes, heading, skill) !== null;
+}
+
 function companions(
   bytes: Buffer,
   skill: string,
@@ -276,23 +357,8 @@ function companions(
   const moved = new Map<string, BankCase & { observations: unknown[] }>();
   for (const name of headings(bank)) {
     const spec = bankWorkspaceDeclaration(bytes, name, skill);
-    const observations: unknown[] = [];
-    const subjects = new Set<string>();
     const checks = spec?.checks ?? [];
-    for (const check of checks) {
-      const effect = subjectObservation(check, checks);
-      const { decides, assertion_id, ...predicate } = check;
-      if (!decides) continue;
-      // Every predicate participates in the verdict. A subject edit alone
-      // cannot prove the required bytes, even for the same assertion ID.
-      if (effect) {
-        subjects.add(check.id);
-        observations.push({ id: assertion_id, ...effect });
-      } else {
-        observations.push(predicate);
-      }
-    }
-    const groups = bankCases(bank, name);
+    const { observations, subjects, mapped } = decidedChecks(checks);
     if (!selected.has(name)) {
       if (
         subjects.size ||
@@ -302,31 +368,24 @@ function companions(
             (check.assertion_id !== undefined &&
               original.has(check.assertion_id)),
         ) ||
-        groups.some((group) =>
+        bankCases(bank, name).some((group) =>
           group.assertions.some((assertion) => original.has(assertion.id)),
         )
       )
         throw new Error("missing selection for graded workspace " + name);
       continue;
     }
-    const parsed = parseScenarioTurns(bank, name);
-    const sessions = parsed ? caseSessions(parsed) : [];
-    if (
-      !spec ||
-      groups.length > 2 ||
-      (groups.length === 2 && groups[0]!.assertions.length) ||
-      sessions.length !== 1
-    )
+    const only = spec && onlyCase(bank, name);
+    if (!only)
       throw new Error("require one case per graded workspace heading " + name);
-    const group = groups.at(-1)!;
+    const { group, session } = only;
     const declared = assertions(group, seen);
-    if (checks.some((check) => check.decides && !subjects.has(check.id)))
-      throw new Error("unmapped decided observation in " + name);
-    if (spec.dispatch) sessions[0]!.dispatch = spec.dispatch;
+    if (!mapped) throw new Error("unmapped decided observation in " + name);
+    if (spec.dispatch) session.dispatch = spec.dispatch;
     moved.set(name, {
       title: group.title ?? "s0",
       assertions: declared,
-      sessions,
+      sessions: [session],
       observations,
     });
   }
