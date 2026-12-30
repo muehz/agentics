@@ -18,7 +18,7 @@ const maxResultBytes = 30_000;
 const TOOL = {
   name: "run",
   description:
-    "Runs a bash command in the project's repository root and returns its combined output and exit code. Each call is a new shell. There is no network. A command is stopped after 120 seconds.",
+    "Runs a bash command in the project's repository root and returns its combined output and exit code. Commands run in a Linux container, even if your environment reports another operating system. Each call is a new shell. There is no network. A command is stopped after 120 seconds.",
   inputSchema: {
     type: "object",
     properties: {
