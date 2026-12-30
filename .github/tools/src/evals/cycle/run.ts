@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join, sep } from "node:path";
 import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { message } from "../platform/error-message.ts";
+import { own } from "../encoding/record.ts";
 import { sortBytes, trimSpace } from "../encoding/text.ts";
 import { maxRawOutputBytes } from "../provider/redaction.ts";
 import {
@@ -14,7 +15,7 @@ import {
   classifyLanes,
   comparisonEligible,
 } from "../results/classification.ts";
-import { loadAggregateLeaf } from "../runs/aggregate.ts";
+import { loadAggregateLeaf, type AggregateLeaf } from "../runs/aggregate.ts";
 import { readInputBounded } from "../runs/reader.ts";
 import type { CycleRecord } from "../runs/schema.ts";
 import {
@@ -280,6 +281,52 @@ async function providerVersions(
       return { provider, versions: version ? [version] : Unknown };
     }),
   );
+}
+
+/**
+ * Reports whether every lane of one configuration kept a readable card, and the
+ * grade that binds it to its delivery. A card still counts when it awaits
+ * review, has an invalid or unproven assertion, or cannot be combined with
+ * another: those make it ineligible, not missing. A card that could not be read
+ * is in neither list.
+ */
+function keptEvidence(
+  leaf: AggregateLeaf,
+  scenarios: readonly string[],
+  providers: readonly string[],
+  directoryOf: (scenario: string) => string,
+  files: ReadonlySet<string>,
+): boolean {
+  const graded = (provider: string, scenario: string) => {
+    const stem = `${directoryOf(scenario)}/${provider}.attempt-`;
+    const suffix = ".delivery-grade.json";
+    return [...files].some(
+      (file) =>
+        file.startsWith(stem) &&
+        file.endsWith(suffix) &&
+        files.has(`${file.slice(0, -suffix.length)}.delivery.json`),
+    );
+  };
+  return providers.every((provider) => {
+    const accepted = own(leaf.Cards, provider) ?? {};
+    const excluded = own(leaf.ExcludedCards, provider) ?? {};
+    const validity = own(leaf.Validity ?? {}, provider) ?? {};
+    const kept = scenarios.flatMap((scenario) => {
+      const card = own(accepted, scenario) ?? own(excluded, scenario)?.Card;
+      return card ? [{ scenario, card }] : [];
+    });
+    // An injected loader may summarize its lanes without returning the cards.
+    const scored = leaf.Lanes.find((lane) => lane.Provider === provider)?.N;
+    return (
+      Math.max(kept.length, scored ?? 0) >= scenarios.length &&
+      kept.every(
+        ({ scenario, card }) =>
+          // Only a card with a recorded delivery has a grade binding.
+          !(card.deliveryVersion || own(validity, scenario)) ||
+          graded(provider, scenario),
+      )
+    );
+  });
 }
 
 /** Use the same role bindings for fresh current and control leaves. */
@@ -928,8 +975,10 @@ export async function run(
     };
 
     let comparisonIncomplete = false;
+    const leaves = [loaded.leaf];
     for (const control of configurations.slice(1)) {
       const result = await loadStrict(outputOf(control));
+      leaves.push(result.leaf);
       if (
         result.error !== null ||
         !comparisonEligible(lanes, result.leaf.Lanes, scenarios.length)
@@ -937,11 +986,12 @@ export async function run(
         comparisonIncomplete = true;
     }
 
-    const incomplete =
-      engineErrors.length !== 0 ||
-      comparisonIncomplete ||
-      classification.Status === "incomplete" ||
-      failures.length !== 0;
+    const failed = engineErrors.length !== 0 || failures.length !== 0;
+    // The status also needs evidence that can be scored and compared. The
+    // record only says whether the cycle finished with its evidence kept, so
+    // a finished cycle with an ineligible grade stays visible as the newest one.
+    const ineligible =
+      comparisonIncomplete || classification.Status === "incomplete";
     // Everything the cycle retains is final here. The record must stay the last
     // write, because any later file would fail its inventory.
     const lanesOf = (scenario: string, configuration: ConfigurationRecord) =>
@@ -952,6 +1002,7 @@ export async function run(
         grader: p.graderProvider ?? p.name,
         directory: rootPath(configuration, scenario),
       }));
+    let evidenceKept = false;
     let finished = false;
     try {
       const { record: terminal } = await writeTerminal(cycle.outputDir, {
@@ -960,8 +1011,18 @@ export async function run(
         lanes: units.flatMap((unit) =>
           lanesOf(unit.scenario, unit.configuration),
         ),
-        metadata: async (evidence) =>
-          terminalMetadata(
+        metadata: async (evidence) => {
+          const files = new Set(evidence.files.map((file) => file.path));
+          evidenceKept = configurations.every((configuration, index) =>
+            keptEvidence(
+              leaves[index]!,
+              scenarios,
+              providers,
+              (scenario) => rootPath(configuration, scenario),
+              files,
+            ),
+          );
+          return terminalMetadata(
             cycle,
             published,
             configurations,
@@ -975,7 +1036,8 @@ export async function run(
               deps.providerVersion,
               signal,
             ),
-          ),
+          );
+        },
         // The loader can report passing lanes for a cycle that was cut short,
         // so an abort decides before its classification. Nothing else ends the
         // unit loop early. It is read last, to include an abort that arrived
@@ -983,7 +1045,7 @@ export async function run(
         outcome: () =>
           signal.aborted
             ? "interrupted"
-            : incomplete
+            : failed || !evidenceKept
               ? "incomplete"
               : "complete",
         now: deps.now,
@@ -991,7 +1053,7 @@ export async function run(
       });
       // The stored outcome includes an abort the evidence cannot show, so the
       // returned status must never claim more than the record does.
-      finished = terminal.outcome === "complete";
+      finished = terminal.outcome === "complete" && !ineligible;
     } catch (cause) {
       const error = wrap(`publish ${TerminalFile}`, cause);
       outcome.err ??= error;

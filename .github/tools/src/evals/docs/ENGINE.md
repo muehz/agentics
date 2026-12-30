@@ -1295,15 +1295,28 @@ them; a run made before 0.2.0 can instead be stamped before you adopt 0.2.0.
 
 A cycle that reaches its end writes `terminal.json` last, after every other retained file. A preflight refusal writes
 none, and a crash before publication leaves none, so a missing record means the cycle never finished. The write is
-atomic and never replaces an existing record. If it fails, the cycle adds a diagnostic and exits as incomplete. A cycle
-whose record is not `complete` never reports a complete status, even when the abort arrived while the record was being
-written. The [`workspace` command](#graded-companions-and-smoke-runs) writes the same record. The record holds:
+atomic and never replaces an existing record. If it fails, the cycle adds a diagnostic and exits as incomplete. The
+[`workspace` command](#graded-companions-and-smoke-runs) writes the same record.
+
+The record's `outcome` and the cycle's own status answer different questions:
+
+- `outcome: complete` means the cycle finished: every scenario and configuration ran, every lane kept a readable card
+  and the grade bound to its delivery, and nothing failed or was aborted. The skill can have failed, and the evidence
+  can be unfit for comparison. A confirmed invalid assertion, a delivery or fixture evidence gap, a card that awaits
+  review and cards that cannot be scored together do not change it.
+- The cycle's status, its `comparison` result and its exit code also need evidence that can be scored and, for a paired
+  cycle, compared. A finished cycle with one of those defects therefore records `complete` and still exits as
+  incomplete. A cycle whose record is not `complete` never reports a complete status, even when the abort arrived while
+  the record was being written.
+
+A finished cycle with unfit evidence is still the newest result, so do not fall back to an older passing one. The record
+holds:
 
 | Field              | Content                                                                                                                                                                                                                                                                                                                                 |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `protocol`, `kind` | The record version, `1`, and `cycle`, `graded` or `smoke`                                                                                                                                                                                                                                                                               |
 | `attempt`          | A unique ID for this whole cycle or workspace command, distinct from each lane's delivery `attempt`                                                                                                                                                                                                                                     |
-| `outcome`          | `complete`, `incomplete` or `interrupted`. `complete` needs every scenario and configuration finished, no abort and enough accepted evidence. It does not depend on whether the skill passed                                                                                                                                            |
+| `outcome`          | `complete`, `incomplete` or `interrupted`. `complete` means execution finished and every lane kept its card and grade. It does not depend on whether the skill passed or the evidence can be compared                                                                                                                                   |
 | `completedAt`      | UTC with milliseconds, read when the record is written                                                                                                                                                                                                                                                                                  |
 | `metadata`         | Skill digest and source, control, scenarios, requested and vendor-reported models for the subject and the grader, packet identities, chunk size, container image, `agx` and fixture digests, host, Node and provider CLI versions, and engine identity                                                                                  |
 | `lanes`            | Each scenario, configuration and provider with its delivery `run` and `attempt`, and the delivery, scorecard and grade digests. A lane without retained delivery has `identity: missing`. Each lane also holds its own `outcome`, its workspace `observation` with path, digest and kind, and the `baseCommit` its subject started from |
@@ -1566,10 +1579,11 @@ graded.
 Both also write a [terminal record](#terminal-record) at `DIR/terminal.json`, even when a lane fails before its first
 turn. `kind` is `graded` or `smoke`. Each lane has its own `outcome`, so a failed lane does not spoil a finished one,
 and the record's `outcome` is `complete` only when every lane is. `imageDigest` identifies the image the subject's
-container ran and `agxDigest` is the SHA-256 of the mounted binary. Both are `none` without `--image`. `fixtureDigest`
-covers every fixture file, including those left untracked, plus executable bits, later commits and settings. The command
-runs no `--version` probe, so a CLI version the output does not name stays `unknown`. Do not save anything else under
-`DIR`, because an added file fails verification.
+container ran and `agxDigest` is the SHA-256 of the mounted binary. Both are `none` without `--image`, and `agxDigest`
+is also `none` when the fixture declares `agx` absent. `fixtureDigest` covers every fixture file, including those left
+untracked, plus executable bits, later commits and settings. Windows records no executable bits, so run both sides of a
+pair, and the target it supports, on the same platform. The command runs no `--version` probe, so a CLI version the
+output does not name stays `unknown`. Do not save anything else under `DIR`, because an added file fails verification.
 
 Run a graded companion twice, once with `--without-skill` and into a different `DIR`, to compare the two.
 `pairWorkspace` in [`runs/terminal.ts`](../runs/terminal.ts) checks the two roots for one lane:

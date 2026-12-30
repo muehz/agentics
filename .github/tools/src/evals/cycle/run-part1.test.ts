@@ -20,11 +20,13 @@ import {
   RUBRIC_FILE,
   SKILL_RUNNER_FILE,
 } from "../packet/index.ts";
+import type { Scorecard } from "../results/scorecard.ts";
 import { uniformScores } from "../results/testing.ts";
 import { sliceBankScenario } from "../bank/structure.ts";
 import { formatSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
 import { deriveSubjectInput } from "../bank/subject-migration.ts";
 import { launchWithPlainStaging as launch } from "../testing/plain-stage.ts";
+import type { AggregateLeafResult } from "../runs/aggregate.ts";
 import { decodeCycleRecord } from "../runs/schema.ts";
 import {
   readTerminal,
@@ -429,6 +431,65 @@ test("completion is independent of the skill's verdict but not of its lanes", as
   );
   assert.equal(failed.status, Status.Incomplete);
   assert.equal((await terminalAt(broken)).outcome, "incomplete");
+});
+
+test("completion counts retained cards, not whether they can be compared", async () => {
+  const card = {} as Scorecard;
+  const cards = Object.fromEntries(
+    defaultScenarios.map((scenario) => [scenario, card]),
+  );
+  const excluded = Object.fromEntries(
+    defaultScenarios.map((scenario) => [
+      scenario,
+      {
+        Card: card,
+        Diagnostic: "semantic review missing",
+        Adjudication: null,
+        AdjudicationDiagnostic: "",
+      },
+    ]),
+  );
+  const { edge: _edge, ...partial } = cards;
+  const none = { Lanes: [], Cards: {}, ExcludedCards: {} };
+  const mixed = new Error("grading methods differ");
+  for (const [name, leaf, error, outcome] of [
+    [
+      "cards awaiting review",
+      { ...none, ExcludedCards: { claude: excluded } },
+      null,
+      "complete",
+    ],
+    [
+      "cards that cannot be combined",
+      { ...none, Cards: { claude: cards } },
+      mixed,
+      "complete",
+    ],
+    [
+      "a card that could not be read",
+      { ...none, Cards: { claude: partial } },
+      new Error("edge unreadable"),
+      "incomplete",
+    ],
+    ["no card", none, null, "incomplete"],
+  ] as const) {
+    const cycle = config(checkout());
+    const judged = await run(
+      live(),
+      cycle,
+      standIn(recorder(), {
+        aggregateLoader: async () => ({
+          leaf: structuredClone(leaf) as AggregateLeafResult["leaf"],
+          errors: error ? [error] : [],
+          error,
+        }),
+      }),
+      noEnv,
+    );
+    assert.equal((await terminalAt(cycle)).outcome, outcome, name);
+    assert.equal(judged.classification.Status, "incomplete", name);
+    assert.equal(judged.status, Status.Incomplete, name);
+  }
 });
 
 test("negative: a failed terminal write leaves no record and is not complete", async () => {

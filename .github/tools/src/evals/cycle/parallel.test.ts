@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   closeSync,
   existsSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -26,6 +27,7 @@ import { cardBody, managed, served, startRecord } from "../run/run-harness.ts";
 import { assessCycleRun, evalRunFrom } from "../runs/assessment-run.ts";
 import { FailureKind } from "../runs/failure.ts";
 import { retainedSubScenarioCoverage } from "../runs/coverage.ts";
+import { readTerminal } from "../runs/terminal.ts";
 import { openRoot } from "../storage/root.ts";
 import { plainStaging } from "../testing/plain-stage.ts";
 import {
@@ -562,7 +564,7 @@ function chunkedCheckout(count = 6) {
   return { sandbox, skillName, skillAsset };
 }
 
-for (const mode of [
+const eligibilityModes = [
   "clean",
   "advisory",
   "current",
@@ -570,105 +572,123 @@ for (const mode of [
   "current gap",
   "control gap",
   "current only",
-] as const)
-  test("fresh and retained cycle eligibility agree for " + mode, async () => {
-    const { sandbox, skillName, skillAsset } = chunkedCheckout(2);
-    const file = ".github/evals/skills/docs.md";
-    const quote = "- **H-1:** Passes happy case 1.";
-    const input = sandbox.read(subjectInputPath(file)).toString();
-    sandbox.write(
-      subjectInputPath(file),
-      input.replace("Execute happy case 1.", "Execute happy case 1.\n" + quote),
-    );
-    const paired = mode !== "current only";
-    const cycle = config(sandbox, {
-      skill: skillName,
-      baseline: paired ? "none" : "",
-      baselineSet: paired,
-      scenarios: ["happy"],
-      subScenarioChunkSize: 1,
-    });
-    const deps = cycleDependencies({
-      cleanupTimeout: 1_000_000_000n,
-      env: noEnv,
-      preflight: (cfg) => ({
-        config: cfg,
-        runners: [{ name: "claude", model, executable: "/bin/claude" }],
-      }),
-      launch(signal, selections, packet, prompt, timeout, _, lanes) {
-        const configuration = selections[0]!.configuration;
-        const current = configuration === "with_skill";
-        const affected = mode.startsWith(current ? "current" : "control");
-        const transport = managed((req, spec) => {
-          let response = "Done.";
-          if (req.conversation) {
-            const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
-            if (req.reader)
-              writeFileSync(
-                req.reader.log.path,
-                startRecord + (current ? served(skillAsset, 1, 1) : ""),
-              );
-            if (!(
-              affected &&
-              mode.endsWith("gap") &&
-              event.message.content.includes(quote)
-            ))
-              writeSync(
-                req.stdout.fd,
-                JSON.stringify({ ...event, isReplay: true }) + "\n",
-              );
-          } else {
-            const first = readFileSync(
-              path.join(spec.cwd, "_eval/bank.md"),
-              "utf8",
-            ).includes(quote);
-            const claims =
-              first && mode === "advisory"
-                ? ["Check this assertion."]
-                : first && affected && !mode.endsWith("gap")
-                  ? [
-                      JSON.stringify({
-                        id: "H-1",
-                        turn: 1,
-                        kind: "disclosure",
-                        reason: "Key visible",
-                        quote,
-                      }),
-                    ]
-                  : [];
-            response = cardBody(req.lane, {
-              asset: skillAsset,
-              configuration,
-              bank_feedback: { unverifiable_assertions: claims },
-              assertions: [
-                {
-                  id: first ? "H-1" : "H-2",
-                  passed: true,
-                  text: "Completed.",
-                  evidence: "Done.",
-                },
-              ],
-            });
-          }
-          writeSync(
-            req.stdout.fd,
-            encodeVendorOutput(req.lane, response, spec.args),
-          );
-        });
-        return realRunLaunch(
-          signal,
-          selections,
-          packet,
-          prompt,
-          timeout,
-          transport.deps,
-          lanes,
+] as const;
+
+/** A cycle over one chunked scenario that leaves complete production evidence. */
+function eligibilityCycle(mode: (typeof eligibilityModes)[number]) {
+  const { sandbox, skillName, skillAsset } = chunkedCheckout(2);
+  const file = ".github/evals/skills/docs.md";
+  const quote = "- **H-1:** Passes happy case 1.";
+  const input = sandbox.read(subjectInputPath(file)).toString();
+  sandbox.write(
+    subjectInputPath(file),
+    input.replace("Execute happy case 1.", "Execute happy case 1.\n" + quote),
+  );
+  const paired = mode !== "current only";
+  const cycle = config(sandbox, {
+    skill: skillName,
+    baseline: paired ? "none" : "",
+    baselineSet: paired,
+    scenarios: ["happy"],
+    subScenarioChunkSize: 1,
+  });
+  const deps = cycleDependencies({
+    cleanupTimeout: 1_000_000_000n,
+    env: noEnv,
+    preflight: (cfg) => ({
+      config: cfg,
+      runners: [{ name: "claude", model, executable: "/bin/claude" }],
+    }),
+    launch(signal, selections, packet, prompt, timeout, _, lanes) {
+      const configuration = selections[0]!.configuration;
+      const current = configuration === "with_skill";
+      const affected = mode.startsWith(current ? "current" : "control");
+      const transport = managed((req, spec) => {
+        let response = "Done.";
+        if (req.conversation) {
+          const event = JSON.parse(readFileSync(spec.stdin.file, "utf8"));
+          if (req.reader)
+            writeFileSync(
+              req.reader.log.path,
+              startRecord + (current ? served(skillAsset, 1, 1) : ""),
+            );
+          if (!(
+            affected &&
+            mode.endsWith("gap") &&
+            event.message.content.includes(quote)
+          ))
+            writeSync(
+              req.stdout.fd,
+              JSON.stringify({ ...event, isReplay: true }) + "\n",
+            );
+        } else {
+          const first = readFileSync(
+            path.join(spec.cwd, "_eval/bank.md"),
+            "utf8",
+          ).includes(quote);
+          const claims =
+            first && mode === "advisory"
+              ? ["Check this assertion."]
+              : first && affected && !mode.endsWith("gap")
+                ? [
+                    JSON.stringify({
+                      id: "H-1",
+                      turn: 1,
+                      kind: "disclosure",
+                      reason: "Key visible",
+                      quote,
+                    }),
+                  ]
+                : [];
+          response = cardBody(req.lane, {
+            asset: skillAsset,
+            configuration,
+            bank_feedback: { unverifiable_assertions: claims },
+            assertions: [
+              {
+                id: first ? "H-1" : "H-2",
+                passed: true,
+                text: "Completed.",
+                evidence: "Done.",
+              },
+            ],
+          });
+        }
+        writeSync(
+          req.stdout.fd,
+          encodeVendorOutput(req.lane, response, spec.args),
         );
-      },
-    });
+      });
+      return realRunLaunch(
+        signal,
+        selections,
+        packet,
+        prompt,
+        timeout,
+        transport.deps,
+        lanes,
+      );
+    },
+  });
+  return { cycle, deps, paired };
+}
+
+const terminalAt = async (cycle: Config) => {
+  const read = await readTerminal(cycle.outputDir);
+  assert.ok(read, "no terminal record");
+  return read.record;
+};
+
+for (const mode of eligibilityModes)
+  test("fresh and retained cycle eligibility agree for " + mode, async () => {
+    const { cycle, deps, paired } = eligibilityCycle(mode);
     const fresh = await run(live(), cycle, deps, noEnv);
     assert.equal(fresh.err, null, fresh.err?.message);
     assert.deepEqual(fresh.failures, []);
+    // Every lane finished and kept its evidence, whatever its grades are worth.
+    const terminal = await terminalAt(cycle);
+    assert.equal(terminal.outcome, "complete");
+    assert.ok(terminal.lanes.every((lane) => lane.scorecard && lane.grade));
     const replay = evalRunFrom(
       await assessCycleRun(
         retainedRunReader,
@@ -694,7 +714,112 @@ for (const mode of [
       !paired ? "" : eligible ? "complete" : "incomplete",
     );
     assert.equal(fresh.status, eligible ? Status.Complete : Status.Incomplete);
+    assert.equal(fresh.diagnostics, null);
   });
+
+type LaunchHook = NonNullable<ReturnType<typeof cycleDependencies>["launch"]>;
+const removeEvidence = (directory: string, ...suffixes: string[]) => {
+  const names = readdirSync(directory).filter((name) =>
+    suffixes.some((suffix) => name.endsWith(suffix)),
+  );
+  assert.equal(names.length, suffixes.length);
+  for (const name of names) rmSync(path.join(directory, name));
+};
+
+// Each defect is applied after a lane that left complete evidence, so nothing
+// else about the cycle can explain the outcome.
+const defects: Record<
+  string,
+  {
+    apply(
+      attempts: Attempt[],
+      directory: string,
+      stop: AbortController,
+    ): Attempt[];
+    outcome: "incomplete" | "interrupted";
+  }
+> = {
+  "a missing card": {
+    apply: (attempts, directory) => {
+      removeEvidence(directory, ".scorecard.json", ".delivery-grade.json");
+      return attempts;
+    },
+    outcome: "incomplete",
+  },
+  "an unreadable card": {
+    apply: (attempts, directory) => {
+      removeEvidence(directory, ".delivery-grade.json");
+      writeFileSync(path.join(directory, "claude.scorecard.json"), "{}\n");
+      return attempts;
+    },
+    outcome: "incomplete",
+  },
+  "a missing grade binding": {
+    apply: (attempts, directory) => {
+      removeEvidence(directory, ".delivery-grade.json");
+      return attempts;
+    },
+    outcome: "incomplete",
+  },
+  "a grade without its delivery": {
+    apply: (attempts, directory) => {
+      removeEvidence(directory, ".delivery.json");
+      return attempts;
+    },
+    outcome: "incomplete",
+  },
+  "a failed lane": {
+    apply: (attempts) =>
+      attempts.map((attempt) => ({
+        ...attempt,
+        kind: FailureKind.Process,
+        err: new Error("exit 1"),
+      })),
+    outcome: "incomplete",
+  },
+  "an engine error": {
+    apply: () => {
+      throw new Error("engine fault");
+    },
+    outcome: "incomplete",
+  },
+  "an abort": {
+    apply: (attempts, _directory, stop) => {
+      stop.abort();
+      return attempts;
+    },
+    outcome: "interrupted",
+  },
+};
+
+for (const [name, { apply, outcome }] of Object.entries(defects))
+  for (const [mode, affected] of [
+    ["clean", "with_skill"],
+    ["clean", "without_skill"],
+    ["current only", "with_skill"],
+  ] as const)
+    test(`negative: ${name} in ${mode} ${affected} never records complete`, async () => {
+      const { cycle, deps, paired } = eligibilityCycle(mode);
+      // One unit at a time, so the control side is the last one to finish.
+      cycle.scenarioConcurrency = 1;
+      const stop = new AbortController();
+      const launch = deps.launch!;
+      const hook: LaunchHook = async (signal, request) => {
+        const attempts = await launch(signal, request);
+        return request.configuration === affected
+          ? apply(attempts, request.resultsDir, stop)
+          : attempts;
+      };
+      const fresh = await run(
+        stop.signal,
+        cycle,
+        { ...deps, launch: hook },
+        noEnv,
+      );
+      assert.equal((await terminalAt(cycle)).outcome, outcome);
+      assert.equal(fresh.status, Status.Incomplete);
+      assert.equal(fresh.comparison, paired ? "incomplete" : "");
+    });
 
 test(
   "paired cycle with a 6-sub-scenario heading chunks both with_skill and without_skill and reports 6/6 coverage",
