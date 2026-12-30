@@ -1023,12 +1023,25 @@ fs.writeFileSync(path.join(outDir, "bin/agx.exe"), "dev-launcher");
     assert.equal(status, 0, stderr);
     // Private .agentics-dev-* overlay dir must have been cleaned up; only STAGE_NAME remains.
     assert.deepEqual(readdirSync(cache), [STAGE_NAME]);
+    const stageDir = path.join(cache, STAGE_NAME);
     assert.equal(
-      readFileSync(path.join(cache, STAGE_NAME, "bin/agx.exe"), "utf8"),
+      readFileSync(path.join(stageDir, "bin/agx.exe"), "utf8"),
       "dev-launcher",
     );
-    assertAbsent(path.join(cache, STAGE_NAME, "Hooks/Bin/junk"));
-    assertAbsent(path.join(cache, STAGE_NAME, "Hooks/Sha256Sums"));
-    assertAbsent(path.join(cache, STAGE_NAME, "Bin/AGX.EXE"));
+    // Inspect exact directory-entry spellings so case-insensitive macOS volumes
+    // do not resolve mixed-case aliases to the generated files.
+    const topEntries = readdirSync(stageDir);
+    assert.ok(!topEntries.includes("Hooks"));
+    assert.ok(!topEntries.includes("Bin"));
+    const hooksEntries = readdirSync(path.join(stageDir, "hooks"));
+    assert.ok(hooksEntries.includes("SHA256SUMS"));
+    assert.ok(hooksEntries.includes("bin"));
+    assert.ok(!hooksEntries.includes("Bin"));
+    assert.ok(!hooksEntries.includes("Sha256Sums"));
+    assert.ok(!readdirSync(path.join(stageDir, "hooks/bin")).includes("junk"));
+    assert.deepEqual(readdirSync(path.join(stageDir, "bin")).sort(), [
+      "agx",
+      "agx.exe",
+    ]);
   },
 );
