@@ -443,3 +443,235 @@ test("scanner computes exact UTF-8 byte columns across 2-byte, 3-byte, and 4-byt
     /bad\.go: mismatched \]/,
   );
 });
+
+test("parseGoProfile validates all delimiters, safe integer bounds, ranges, trailing whitespace, and block sorting", () => {
+  // Trailing tabs, form-feeds, NBSP, mode without newline, and interleaved same-length filenames.
+  assert.equal(parseGoProfile("mode: set", "s.out").mode, "set");
+  assert.equal(parseGoProfile("mode: count\t\v\f\u00a0", "c.out").mode, "count");
+  const sorted = parseGoProfile(
+    [
+      "mode: count",
+      "a.go:5.1,5.2 1 1",
+      "b.go:1.1,1.2 1 1",
+      "a.go:2.10,2.15 1 1",
+      "a.go:2.2,2.5 1 1",
+      "",
+    ].join("\n"),
+    "sort.out",
+  );
+  assert.deepEqual(
+    sorted.files.get("a.go")!.map((b) => [b.start.line, b.start.column]),
+    [
+      [2, 2],
+      [2, 10],
+      [5, 1],
+    ],
+  );
+  assert.equal(sorted.files.get("b.go")!.length, 1);
+
+  // Exact MAX_SAFE_INTEGER accepted in every numeric field; MAX_SAFE_INTEGER + 1 rejected in each.
+  const max = String(Number.MAX_SAFE_INTEGER);
+  const over = String(Number.MAX_SAFE_INTEGER + 1);
+  assert.equal(
+    parseGoProfile(`mode: count\na.go:${max}.${max},${max}.${max} ${max} ${max}\n`)
+      .files.get("a.go")![0]!.count,
+    Number.MAX_SAFE_INTEGER,
+  );
+  for (const badInt of [
+    `a.go:${over}.1,${over}.2 1 1`,
+    `a.go:1.${over},2.2 1 1`,
+    `a.go:1.1,${over}.2 1 1`,
+    `a.go:1.1,1.${over} 1 1`,
+    `a.go:1.1,1.2 ${over} 1`,
+    `a.go:1.1,1.2 1 ${over}`,
+  ]) {
+    assert.throws(
+      () => parseGoProfile(`mode: count\n${badInt}\n`, "int.out"),
+      /int\.out:2: invalid coverage integer/,
+      badInt,
+    );
+  }
+
+  // Invalid mode headers (trailing characters).
+  for (const hdr of ["mode: setx\n", "mode: countx\n", "mode: atomicx\n"]) {
+    assert.throws(() => parseGoProfile(hdr, "m.out"), /m\.out:1: invalid coverage mode/);
+  }
+
+  // Invalid block syntax at every delimiter/digit position (with a valid line following so contentEnd < length).
+  for (const bad of [
+    "nocolon",
+    "a.go:.1,1.2 1 1",
+    "a.go:1a.1,1.2 1 1",
+    "a.go:1x1,1.2 1 1",
+    "a.go:1",
+    "a.go:1.,1.2 1 1",
+    "a.go:1.1x1.2 1 1",
+    "a.go:1.1",
+    "a.go:1.1,.2 1 1",
+    "a.go:1.1,1x2 1 1",
+    "a.go:1.1,1",
+    "a.go:1.1,1. 1 1",
+    "a.go:1.1,1.2x1 1",
+    "a.go:1.1,1.2",
+    "a.go:1.1,1.2  1",
+    "a.go:1.1,1.2 1x1",
+    "a.go:1.1,1.2 1",
+    "a.go:1.1,1.2 1 ",
+    "a.go:1.1,1.2 1 1x",
+    "a.go:1.1,1.2 1 1/",
+    "a.go:1.1,1.2 1 1:",
+  ]) {
+    assert.throws(
+      () => parseGoProfile(`mode: count\n${bad}\na.go:1.1,1.2 1 1\n`, "blk.out"),
+      /blk\.out:2: invalid coverage block/,
+      bad,
+    );
+  }
+
+  // Invalid ranges at every bound (zero components and same-line startCol > endCol).
+  for (const badRange of [
+    "a.go:1.0,1.2 1 1",
+    "a.go:1.1,0.2 1 1",
+    "a.go:1.1,1.0 1 1",
+    "a.go:2.5,2.4 1 1",
+  ]) {
+    assert.throws(
+      () => parseGoProfile(`mode: count\n${badRange}\n`, "rng.out"),
+      /rng\.out:2: invalid coverage range/,
+      badRange,
+    );
+  }
+});
+
+test("sourceFunctions parses grouped vars, receivers, struct/interface return types, operators, numbers, and unicode identifiers", () => {
+  const src = [
+    "package demo",
+    "type R struct{}",
+    "func Proto(x int)",
+    "func (r *R) Method(a int) struct{ x int } { return struct{ x int }{x: a} }",
+    "func Iface() interface{ M() } { return nil }",
+    "func",
+    "SplitAfterFunc() int { a := 0x1A_z; a++; a--; _ = 1.5; return a }",
+    "var (",
+    "  noInit int",
+    "  A, B = func() int { return 1 }, func() int { return 2 }",
+    "  called = func() int { return 3 }()",
+    "  _",
+    "  = func() int { return 4 }",
+    ")",
+    "var aZ_09 = func() int { return 5 }",
+    "var aΦ = func() int { return 6 }",
+    'var esc = "a\\\nb\\"\\u00a0🚀" + `raw` // eof',
+  ].join("\n");
+  const fns = sourceFunctions(src, "demo.go");
+  assert.deepEqual(
+    fns.map((f) => f.name),
+    ["Method", "Iface", "SplitAfterFunc", "A", "B", "-", "aZ_09", "aΦ"],
+  );
+  // Method's end must reach the function body's closing `}`, not `struct{ x int }`.
+  const methodLine = src.split("\n")[3]!;
+  assert.equal(fns[0]!.end.column, methodLine.length + 1);
+  const ifaceLine = src.split("\n")[4]!;
+  assert.equal(fns[1]!.end.column, ifaceLine.length + 1);
+
+  // Unclosed raw backtick literal and unmatched closer both throw.
+  assert.throws(
+    () => sourceFunctions("package x\nvar s = `unclosed", "raw.go"),
+    /raw\.go: unclosed literal/,
+  );
+  assert.throws(
+    () => sourceFunctions("package x\n)", "close.go"),
+    /close\.go: mismatched \)/,
+  );
+});
+
+test("convertGoProfile validates module directives, path boundaries, set-mode bitOr, multi-file packages, and adjacent block edges", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentics-goprofile-edges-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const mod = join(root, "mod");
+  mkdirSync(join(mod, "sub"), { recursive: true });
+  writeFileSync(
+    join(mod, "go.mod"),
+    'module "example.test/quoted"\n\ngo 1.27.3\n',
+  );
+  const aGo = [
+    "package quoted",
+    "func One() int {",
+    "  x := 1; y := 2",
+    "  return x + y",
+    "}",
+    "func Two() int { return 2 }",
+    "",
+  ].join("\n");
+  writeFileSync(join(mod, "a.go"), aGo);
+  writeFileSync(join(mod, "empty.go"), "package quoted\nconst K = 1\n");
+  writeFileSync(join(mod, "sub", "b.go"), "package sub\nfunc Sub() {}\n");
+
+  // Set mode merges distinct blocks on the same line with bitOr (1 | 2 = 3, 3 | 1 = 3) while count sums (3 + 1 = 4).
+  // Also tests exact fn.start / fn.end exclusive boundary, out-of-order lines, empty-function file, and quoted go.mod.
+  const line6 = aGo.split("\n")[5]!;
+  const twoEndCol = line6.length + 1;
+  const setProf = [
+    "mode: set",
+    "example.test/quoted/sub/b.go:2.12,2.14 1 1",
+    "example.test/quoted/empty.go:2.1,2.10 1 1",
+    "example.test/quoted/a.go:4.3,4.15 1 1",
+    "example.test/quoted/a.go:3.3,3.9 1 1",
+    "example.test/quoted/a.go:3.11,3.17 1 2",
+    "example.test/quoted/a.go:3.3,3.9 1 3",
+    `example.test/quoted/a.go:6.18,6.${twoEndCol - 1} 1 1`,
+    `example.test/quoted/a.go:6.${twoEndCol},6.${twoEndCol + 2} 1 9`,
+    "",
+  ].join("\n");
+  const setXml = convertGoProfile(setProf, { module: "mod", sourceRoot: root }, 0);
+  // Line 3: (1 | 3) | 2 = 3 in set mode, lines sorted ascending (3 before 4), empty.go omitted.
+  assert.match(setXml, /<line number="3" hits="3"\/>\s*<line number="4" hits="1"\/>/);
+  assert.ok(!setXml.includes("empty.go"));
+  assert.match(setXml, /filename="mod\/a\.go"/);
+  assert.match(setXml, /filename="mod\/sub\/b\.go"/);
+
+  const countXml = convertGoProfile(
+    setProf.replace("mode: set", "mode: count"),
+    { module: "mod", sourceRoot: root },
+    0,
+  );
+  // Line 3: (1 + 3) + 2 = 6 in count mode.
+  assert.match(countXml, /<line number="3" hits="6"\/>/);
+
+  // Module boundary and go.mod validation errors.
+  assert.throws(
+    () =>
+      convertGoProfile(
+        "mode: set\nother.test/a.go:1.1,1.2 1 1\n",
+        { module: "mod", sourceRoot: root },
+        0,
+      ),
+    /outside module example\.test\/quoted/,
+  );
+  assert.throws(
+    () =>
+      convertGoProfile(
+        "mode: set\nexample.test/quoted/../escape.go:1.1,1.2 1 1\n",
+        { module: "mod", sourceRoot: root },
+        0,
+      ),
+    /outside module source root/,
+  );
+  assert.throws(
+    () =>
+      convertGoProfile(
+        "mode: set\n",
+        { module: "../outside", sourceRoot: root },
+        0,
+      ),
+    /outside repository source root/,
+  );
+
+  const badMod = join(root, "badmod");
+  mkdirSync(badMod);
+  writeFileSync(join(badMod, "go.mod"), "go 1.27.3\n");
+  assert.throws(
+    () => convertGoProfile("mode: set\n", { module: "badmod", sourceRoot: root }, 0),
+    /missing module directive/,
+  );
+});
