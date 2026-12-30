@@ -290,6 +290,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-30, execute wave 21, task-21 files** — `2ea159fc` leaves `cli/verbs/audit.ts` unchanged and also changes `report/criteria.ts`, `runs/assessment.ts`, `runs/receipts.ts`, `report/equivalence.test.ts`, `cli/verbs/audit.test.ts` and `docs/ENGINE.md` under `.github/tools/src/evals/`, and `.github/evals/README.md`. Reason: the cycle criterion settles only from selected evidence, graded companions have no subject input to pin, and auditors need the unit entry and target record documented.
 
+- **2026-12-30, execute wave 21, task-21 files** — `ca334104` changes `report/coverage-index.ts` and its tests under `.github/tools/src/evals/`, and `.github/evals/README.md`. It removes three checks that other checks already decide, although its message says two. Reason: every remaining selection check needs a test that fails without it.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
