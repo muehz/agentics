@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { test } from "node:test";
 import { fakeIo } from "../cli/testing/fake-io.ts";
@@ -440,6 +441,201 @@ if (selected !== undefined) {
     reset();
     repo.write(".gitignore", "");
     await reject(/ignored/);
+  });
+
+  test("audit rejects unselected workspace headings that repeat an original assertion ID", async (t) => {
+    const repo = createSandbox();
+    t.after(() => repo.dispose());
+    repo.initGit();
+    repo.write(".gitignore", "/.github/evals/runs/\n");
+    const frozen = pair(true);
+    const current = pair(false);
+    repo.write(bank, frozen.key);
+    repo.write(input, frozen.subject);
+    repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+    const base = resolveCommit(repo.root, "HEAD");
+
+    for (const [label, extraHeading] of [
+      [
+        "ordinary check without decide",
+        [
+          "## shadow",
+          "### Extra",
+          "Turn 1:",
+          "Explain.",
+          "",
+          "Assertions:",
+          "- **happy:** Shadowed assertion.",
+          "",
+          "Workspace:",
+          "- **fixture:** `empty`",
+          "- **check:** `happy` file-exists `temp`",
+          "",
+        ].join("\n"),
+      ],
+      [
+        "declared original assertion with no workspace block",
+        [
+          "## shadow",
+          "### Extra",
+          "Turn 1:",
+          "Explain.",
+          "",
+          "Assertions:",
+          "- **happy:** Shadowed assertion.",
+          "",
+        ].join("\n"),
+      ],
+      [
+        "ordinary check referencing an original assertion ID",
+        [
+          "## shadow",
+          "### Extra",
+          "Turn 1:",
+          "Explain.",
+          "",
+          "Assertions:",
+          "- **EXTRA2:** Other assertion.",
+          "",
+          "Workspace:",
+          "- **fixture:** `empty`",
+          "- **check:** `happy` file-exists `temp`",
+          "",
+        ].join("\n"),
+      ],
+    ] as const) {
+      await t.test(label, async () => {
+        repo.write(bank, current.key);
+        repo.write(input, current.subject);
+        repo.write(workspace, `${moved}\n${extraHeading}`);
+        repo.write(proofPath, JSON.stringify(manifest));
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(
+          result.err,
+          /missing selection for graded workspace shadow/,
+        );
+      });
+    }
+  });
+
+  test("audit isolates Git config during check-ignore and rejects tracked proof files", async (t) => {
+    const runGit = (root: string, args: string[]) => {
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.toUpperCase().startsWith("GIT_"),
+        ),
+      );
+      const res = spawnSync(
+        "git",
+        ["-C", root, "-c", "commit.gpgsign=false", ...args],
+        {
+          env: {
+            ...env,
+            GIT_AUTHOR_NAME: "Fixture",
+            GIT_AUTHOR_EMAIL: "fixture@example.com",
+            GIT_COMMITTER_NAME: "Fixture",
+            GIT_COMMITTER_EMAIL: "fixture@example.com",
+            GIT_AUTHOR_DATE: "2026-01-03T00:00:00Z",
+            GIT_COMMITTER_DATE: "2026-01-03T00:00:00Z",
+            GIT_CONFIG_NOSYSTEM: "1",
+          },
+          windowsHide: true,
+          encoding: "utf8",
+        },
+      );
+      assert.equal(
+        res.status,
+        0,
+        `git ${args.join(" ")} failed: ${res.stderr}`,
+      );
+      return res.stdout.trim();
+    };
+
+    const stageValidAudit = (repo: ReturnType<typeof createSandbox>) => {
+      repo.initGit();
+      repo.write(".gitignore", "/.github/evals/runs/\n");
+      const frozen = pair(true);
+      const current = pair(false);
+      repo.write(bank, frozen.key);
+      repo.write(input, frozen.subject);
+      repo.commitAll("Frozen development pair", "2026-01-01T00:00:00Z");
+      const base = resolveCommit(repo.root, "HEAD");
+      repo.write(bank, current.key);
+      repo.write(input, current.subject);
+      repo.write(workspace, moved);
+      repo.write(proofPath, JSON.stringify(manifest));
+      return base;
+    };
+
+    await t.test(
+      "does not execute repository core.fsmonitor during case proof audit",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        const base = stageValidAudit(repo);
+        const markerRel = ".github/evals/runs/fsmonitor-ran.txt";
+        const markerPath = resolve(repo.root, markerRel);
+        const posixMarker = markerPath.replaceAll("\\", "/");
+        runGit(repo.root, [
+          "config",
+          "core.fsmonitor",
+          `sh -c 'printf pwned > "$1"' _ "${posixMarker}"`,
+        ]);
+
+        // Plain Git check-ignore executes core.fsmonitor against the index.
+        runGit(repo.root, ["check-ignore", "-q", "--", proofPath]);
+        assert.equal(
+          existsSync(markerPath),
+          true,
+          "expected plain git check-ignore to trigger core.fsmonitor",
+        );
+        repo.remove(markerRel);
+
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 0, result.err);
+        assert.equal(
+          existsSync(markerPath),
+          false,
+          "audit must not execute repository core.fsmonitor",
+        );
+      },
+    );
+
+    await t.test(
+      "rejects a tracked proof file even when .gitignore matches its path",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        const base = stageValidAudit(repo);
+        runGit(repo.root, ["add", "-f", "--", proofPath]);
+
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(result.err, /ignored/);
+      },
+    );
+
+    await t.test(
+      "ignores repository core.excludesFile when checking proof ignore status",
+      async (sub) => {
+        const repo = createSandbox();
+        sub.after(() => repo.dispose());
+        const base = stageValidAudit(repo);
+        repo.write(".gitignore", "");
+        const customExclude = resolve(repo.root, "custom-ignore");
+        repo.write("custom-ignore", "/.github/evals/runs/\n");
+        runGit(repo.root, [
+          "config",
+          "core.excludesFile",
+          customExclude.replaceAll("\\", "/"),
+        ]);
+
+        const result = await audit(repo.root, proofPath, base);
+        assert.equal(result.code, 1, result.out);
+        assert.match(result.err, /ignored/);
+      },
+    );
   });
 
   test("audit ignores local Git replacements on frozen and history commits", async (t) => {

@@ -504,6 +504,74 @@ test("gitEnvironment overrides existing GIT_NO_REPLACE_OBJECTS entries", () => {
   assert.equal(win["Path"], "C:\\Windows");
 });
 
+test("gitEnvironment isolates Git config, disables executable hooks, and strips relative PATH entries", () => {
+  const posix = gitEnvironment(
+    {
+      GIT_CONFIG_GLOBAL: "/tmp/user.gitconfig",
+      GIT_CONFIG_SYSTEM: "/etc/gitconfig",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "core.fsmonitor",
+      GIT_CONFIG_VALUE_0: "sh -c 'echo bad'",
+      GIT_CONFIG_PARAMETERS: "'core.fsmonitor=true'",
+      GIT_DIR: "/tmp/other.git",
+      GIT_EXTERNAL_DIFF: "/tmp/ext-diff",
+      PATH: ".:./bin:/usr/bin:/bin",
+    },
+    "linux",
+  );
+  assert.equal(posix["GIT_CONFIG_GLOBAL"], "/dev/null");
+  assert.equal(posix["GIT_CONFIG_SYSTEM"], "/dev/null");
+  assert.equal(posix["GIT_CONFIG_NOSYSTEM"], "1");
+  assert.equal(posix["GIT_ATTR_NOSYSTEM"], "1");
+  assert.equal(posix["GIT_NO_REPLACE_OBJECTS"], "1");
+  assert.equal(posix["GIT_TERMINAL_PROMPT"], "0");
+  assert.equal(posix["GIT_PAGER"], "cat");
+  for (const stripped of [
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_KEY_0",
+    "GIT_CONFIG_VALUE_0",
+    "GIT_DIR",
+    "GIT_EXTERNAL_DIFF",
+  ]) {
+    assert.equal(stripped in posix, false, `${stripped} should be stripped`);
+  }
+  assert.equal(posix["PATH"], "/usr/bin:/bin");
+  for (const param of [
+    "'core.fsmonitor=false'",
+    "'core.untrackedCache=false'",
+    "'core.hooksPath='",
+    "'core.excludesFile='",
+    "'core.attributesFile='",
+    "'core.commitGraph=false'",
+    "'diff.external='",
+    "'protocol.allow=never'",
+    "'credential.helper='",
+  ]) {
+    assert.ok(
+      posix["GIT_CONFIG_PARAMETERS"]?.includes(param),
+      `expected GIT_CONFIG_PARAMETERS to include ${param}`,
+    );
+  }
+
+  const win = gitEnvironment(
+    {
+      git_config_global: "C:\\Users\\demo\\.gitconfig",
+      git_config_count: "1",
+      git_config_key_0: "core.fsmonitor",
+      git_config_value_0: "evil.cmd",
+      Path: ".;relative\\bin;C:\\Windows\\System32",
+    },
+    "win32",
+  );
+  assert.equal(win["GIT_CONFIG_GLOBAL"], "");
+  assert.equal(win["GIT_CONFIG_SYSTEM"], "");
+  assert.equal("git_config_global" in win, false);
+  assert.equal("git_config_count" in win, false);
+  assert.equal("git_config_key_0" in win, false);
+  assert.equal("git_config_value_0" in win, false);
+  assert.equal(win["Path"], "C:\\Windows\\System32");
+});
+
 test("mergeBase rejects local .git/info/grafts", () => {
   const s = createSandbox();
   try {
