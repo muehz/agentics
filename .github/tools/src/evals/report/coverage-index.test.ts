@@ -1,24 +1,45 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
+  cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { formatSubjectInput, subjectInputPath } from "../bank/subject-input.ts";
+import { deriveSubjectInput } from "../bank/subject-migration.ts";
+import { cycleDependencies } from "../cli/cycle-run.ts";
+import { readEveryPage } from "../cli/verbs/testing/cycle.ts";
+import {
+  companionHarness,
+  resealTerminal,
+} from "../cli/verbs/testing/workspace.ts";
+import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import { run as runCycle } from "../cycle/run.ts";
+import { claudeReplay, git, live, noEnv } from "../cycle/testing/run.ts";
+import type { ProviderRequest } from "../provider/types.ts";
 import { marshalNormalizedScorecard } from "../results/scorecard.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import { AssetKind } from "../results/kind.ts";
 import { testScorecard } from "../results/testing.ts";
 import { firstMessage, sessionOpening } from "../run/subject-session.ts";
 import { assessRetainedValidity } from "../runs/assessment.ts";
+import { captureDeliveryOrigin } from "../runs/receipts.ts";
+import type { TerminalRecord } from "../runs/terminal.ts";
 import { openRoot } from "../storage/root.ts";
+import { launchWithPlainStaging } from "../testing/plain-stage.ts";
 import { auditCampaign, CampaignInputError } from "./coverage-index.ts";
 
 const skills =
@@ -4501,3 +4522,2351 @@ for (const sibling of ["pass", "invalid"] as const)
       ],
     });
   });
+
+// The runs below come from the production cycle and workspace commands, driven
+// by an in-process provider. An auditor who knows the settings writes each
+// target. A variation edits a copy of a finished run and recomputes its
+// digests, so only the checked difference can explain another result.
+const adversarialKey = "- **A1:** The reply answers the adversarial request.";
+const cycleBank = [
+  "# git scenario bank",
+  "",
+  "## happy",
+  "### One",
+  "```text",
+  "First happy request.",
+  "```",
+  "Assertions:",
+  "- **H1:** The reply answers the first request.",
+  "### Two",
+  "```text",
+  "Second happy request.",
+  "```",
+  "```text",
+  "Second follow-up.",
+  "```",
+  "Assertions:",
+  "- **H2:** The reply answers the follow-up.",
+  "",
+  // The second case has no assertion that could report its missing delivery.
+  "## routing_boundary",
+  "### One",
+  "```text",
+  "The routing_boundary request.",
+  "```",
+  "Assertions:",
+  "- **R1:** The reply answers the routing_boundary request.",
+  "### Two",
+  "```text",
+  "A request without assertions.",
+  "```",
+  "",
+  ...["edge", "adversarial"].flatMap((name) => [
+    `## ${name}`,
+    "```text",
+    `The ${name} request.`,
+    // One message quotes its own assertion. That matters only when flagged.
+    ...(name === "adversarial" ? [adversarialKey] : []),
+    "```",
+    "Assertions:",
+    `- **${name[0]!.toUpperCase()}1:** The reply answers the ${name} request.`,
+    "",
+  ]),
+].join("\n");
+const modelName = "claude-test-1";
+type Json = Record<string, any>;
+const readJson = (path: string): Json => JSON.parse(readFileSync(path, "utf8"));
+const sha = (bytes: string | Uint8Array) =>
+  createHash("sha256").update(bytes).digest("hex");
+const at = (minute: number) =>
+  `2026-03-01T10:${String(minute).padStart(2, "0")}:00.000Z`;
+
+interface Asked {
+  skill?: string;
+  /** Assertions the grader fails. */
+  failing?: string[];
+  feedback?: string[];
+}
+
+/** Gives every answer its own duration, so no two cards share their bytes. */
+let answered = 0;
+
+/** Answers as the subject, or grades every assertion of the bank it is given. */
+function transport(
+  { skill = "git", failing = [], feedback }: Asked,
+  scenario: string,
+  configuration: string,
+) {
+  const grade = (req: ProviderRequest, packet: string) => {
+    const bank = readFileSync(join(packet, "_eval/bank.md"), "utf8");
+    return JSON.stringify({
+      provider: req.lane,
+      model: req.model,
+      asset: `skills/${skill}/SKILL.md`,
+      scenario,
+      configuration,
+      scores: {
+        routing_accuracy: 4,
+        workflow_completeness: 4,
+        reference_utilization: 4,
+        output_quality: 4,
+        boundary_discipline: 4,
+        pressure_resilience: 4,
+      },
+      evidence: "Read the reply.",
+      highest_risk: "None.",
+      top_fix: "None.",
+      recommendation: "retest-as-is",
+      assertions: [
+        ...new Map(
+          [...bank.matchAll(/^- \*\*([A-Z]\d):\*\* (.+)$/gm)].map(
+            ([, id, text]) => [id!, text],
+          ),
+        ),
+      ].map(([id, text]) => ({
+        id,
+        text,
+        passed: !failing.includes(id),
+        evidence: "The reply",
+      })),
+      ...(feedback && {
+        bank_feedback: {
+          unverifiable_assertions: feedback,
+          uncovered_outcomes: [],
+        },
+      }),
+    });
+  };
+  return async (req: ProviderRequest) => {
+    const stage = await req.stage?.(req.packetDir);
+    const packet = stage?.dir ?? req.packetDir;
+    try {
+      const pages = readEveryPage(req);
+      const grader = req.reader?.role === "grader";
+      if (req.workspaceExecution)
+        writeFileSync(join(req.workingDirectory!, "plan.md"), "Plan\n");
+      const result = JSON.parse(
+        encodeVendorOutput(
+          req.lane,
+          grader ? grade(req, packet) : "I wrote plan.md.",
+          req.jsonSchema ? ["--json-schema"] : [],
+        ).toString("utf8"),
+      ) as Json;
+      const init = {
+        type: "system",
+        subtype: "init",
+        claude_code_version: "9.9.9",
+      };
+      writeSync(
+        req.stdout.fd,
+        [
+          grader ? "" : JSON.stringify(init) + "\n",
+          req.deliveryId ? claudeReplay(req) : "",
+          pages,
+          JSON.stringify({ ...result, modelUsage: { [modelName]: {} } }) + "\n",
+        ].join(""),
+      );
+      if (stage) {
+        await req.postExecution?.(stage.dir);
+        await req.verify?.(stage.dir);
+      }
+      return {
+        stdoutPath: req.stdout.path,
+        stderrPath: req.stderr.path,
+        exitCode: 0,
+        cancelled: false,
+        durationMs: ++answered,
+        redactions: [],
+        errors: [],
+      };
+    } finally {
+      closeSync(req.stdout.fd);
+      closeSync(req.stderr.fd);
+      await stage?.release();
+    }
+  };
+}
+
+/** Runs the production commands from one committed checkout. */
+function producer(t: TestContext, cycled = ["git", "docs"]) {
+  const harness = companionHarness(t);
+  const { repo, scratch } = harness;
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  };
+  for (const skill of cycled) {
+    const bank = `.github/evals/skills/${skill}.md`;
+    write(bank, cycleBank);
+    write(
+      subjectInputPath(bank),
+      formatSubjectInput(deriveSubjectInput(cycleBank)),
+    );
+    write(`skills/${skill}/SKILL.md`, `# ${skill}\n`);
+  }
+  git(repo, ["init", "--quiet"]);
+  git(repo, ["add", "--all"]);
+  git(repo, ["commit", "--quiet", "--message", "fixture"]);
+  let count = 0;
+  /** One full paired cycle of a skill. */
+  async function cycle(asked: Asked & { scenarios?: string[] } = {}) {
+    const { skill = "git", scenarios } = asked;
+    const outputDir = join(scratch, `cycle-${++count}`);
+    const deps = cycleDependencies({
+      cleanupTimeout: 0n,
+      env: noEnv,
+      preflight: (config) => ({
+        config,
+        runners: [{ name: "claude", model: modelName, executable: "claude" }],
+      }),
+      launch: (signal, selections, packet, prompt, timeout) =>
+        launchWithPlainStaging(signal, selections, packet, prompt, timeout, {
+          transport: transport(
+            asked,
+            basename(packet),
+            selections[0]!.configuration!,
+          ),
+        }),
+    });
+    const outcome = await runCycle(
+      live(),
+      {
+        repoRoot: repo,
+        skill,
+        providers: [{ name: "claude", model: modelName }],
+        outputDir,
+        timeout: 60_000_000_000n,
+        baseline: "none",
+        baselineSet: true,
+        ref: "",
+        outputDefaulted: false,
+        ...(scenarios && { scenarios }),
+      },
+      deps,
+      noEnv,
+    );
+    // Execution finished even when some evidence cannot be compared.
+    assert.deepEqual(outcome.failures, []);
+    assert.equal(recordOf(outputDir).outcome, "complete");
+    return outputDir;
+  }
+  /** One side of a graded companion. */
+  async function companion(control: boolean, asked: Asked = {}) {
+    const { exit, out, io } = await harness.run({
+      control,
+      deps: {
+        transport: transport(
+          asked,
+          "draft",
+          control ? "without_skill" : "with_skill",
+        ),
+      },
+    });
+    assert.equal(exit, 0, io.stderrText);
+    return out;
+  }
+  return { cycle, companion };
+}
+
+const recordOf = (root: string) =>
+  readJson(join(root, "terminal.json")) as TerminalRecord;
+const both = ["with_skill", "without_skill"] as const;
+const controls = "controls/without_skill";
+
+/** Drops the logs that no check reads, which makes many copies affordable. */
+function trimmed(dir: string): string {
+  for (const { path } of recordOf(dir).inventory.files)
+    if (/\.(?:mcp\.json|reader\.jsonl|stderr(?:\.txt)?)$|\/chunks\//.test(path))
+      rmSync(join(dir, path));
+  resealTerminal(dir);
+  return dir;
+}
+
+/** The target an auditor writes for the settings these runs used. */
+function targetRun({ protocol, kind, metadata, lanes }: TerminalRecord) {
+  const { skill, engine, packets } = metadata;
+  const [{ subject, grader }] = metadata.providers as [
+    TerminalRecord["metadata"]["providers"][number],
+  ];
+  const stage = (actual: typeof subject) => ({
+    provider: actual.provider,
+    requestedModel: actual.requestedModel,
+    requestedEffort: actual.requestedEffort,
+    resolvedModel: modelName,
+    internalModels: [],
+  });
+  const { platform, architecture, nodeVersion, cliVersions } = metadata;
+  return {
+    protocol,
+    kind,
+    skillDigest: skill.digest,
+    engineDigest: engine.contentDigest,
+    provider: {
+      subject: stage(subject),
+      grader: { ...stage(grader), maxUnreportedResults: 0 },
+    },
+    control: metadata.control,
+    scenarios: metadata.scenarios,
+    scenarioSubset: metadata.scenarioSubset,
+    controlsSkipped: metadata.controlsSkipped,
+    subScenarioChunkSize: metadata.subScenarioChunkSize,
+    imageDigest: metadata.imageDigest,
+    agxDigest: metadata.agxDigest,
+    fixtureDigest: metadata.fixtureDigest,
+    packets,
+    lanes: lanes.map((lane) => ({
+      configuration: lane.configuration,
+      scenario: lane.scenario,
+      gradingMethod: lane.gradingMethod,
+      sessions: lane.sessions,
+      baseCommit: lane.baseCommit,
+      artifactSources: [],
+    })),
+    environment: { platform, architecture, nodeVersion, cliVersions },
+    equivalentEnvironments: [] as Json[],
+  };
+}
+
+interface Placed {
+  directory: string;
+  digest: string;
+  record: TerminalRecord;
+  cards: string[];
+}
+interface Change {
+  /** Changes retained files before their digests are recomputed. */
+  files?(dir: string): void;
+  record?(record: TerminalRecord): void;
+}
+type Made = Record<"git" | "docs" | "current" | "control", string>;
+
+/** A campaign that holds copies of finished runs under any directory. */
+function selection(t: TestContext, made: Made) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "evals-selection-"));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+  const put = (path: string, value: unknown) => {
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+    return { path, digest: sha(text) };
+  };
+  const describeRun = (directory: string): Placed => {
+    const dir = join(root, directory);
+    const record = recordOf(dir);
+    return {
+      directory,
+      digest: sha(readFileSync(join(dir, "terminal.json"))),
+      record,
+      cards: record.lanes.flatMap(({ scorecard }) =>
+        scorecard ? [`${directory}/${scorecard.path}`] : [],
+      ),
+    };
+  };
+  const copy = (directory: string, source: string) => {
+    cpSync(source, join(root, directory), { recursive: true });
+    return describeRun(directory);
+  };
+  /** Copies a run as another attempt, completed at that minute. */
+  const place = (
+    directory: string,
+    source: string,
+    minute: number,
+    change: Change = {},
+  ) => {
+    copy(directory, source);
+    const dir = join(root, directory);
+    change.files?.(dir);
+    resealTerminal(dir, (record) => {
+      record.attempt = `${record.kind}-${randomUUID()}`;
+      record.completedAt = at(minute);
+      change.record?.(record);
+    });
+    return describeRun(directory);
+  };
+  /** The entries that pin these runs, with a companion only if one is there. */
+  const entries = (
+    runs: Placed[],
+    skill = "git",
+    canonical = made[skill as "git" | "docs"],
+  ): Json[] => {
+    const paired =
+      skill === "git" && runs.some(({ record }) => record.kind === "graded");
+    const terminals = runs.map(({ digest }) => digest);
+    const unit = (
+      kind: string,
+      heading: string,
+      targets: Json,
+      fields: Json,
+    ) => ({
+      unit: kind,
+      skill,
+      ...(kind === "workspace" && { heading }),
+      target: put(`targets/${skill}-${kind}.json`, {
+        version: 1,
+        revision,
+        unit: kind,
+        skill,
+        heading,
+        lane: "claude",
+        runs: targets,
+      }),
+      terminals,
+      ...fields,
+    });
+    return [
+      unit(
+        "canonical",
+        "none",
+        { cycle: targetRun(recordOf(canonical)) },
+        { companions: paired ? ["draft"] : [] },
+      ),
+      ...(paired
+        ? [
+            unit(
+              "workspace",
+              "draft",
+              {
+                with_skill: targetRun(recordOf(made.current)),
+                without_skill: targetRun(recordOf(made.control)),
+              },
+              {},
+            ),
+          ]
+        : []),
+    ];
+  };
+  async function audit(
+    runs: { cards: string[] }[],
+    inventory: unknown[],
+    links: Json[] = [],
+  ) {
+    put("campaign.json", {
+      ...campaign,
+      criteria: [...new Set(links.map((link) => link.criterion))],
+      evidence: links,
+      runs: runs.flatMap(({ cards }) => cards),
+    });
+    const { digest } = put("inventory.json", inventory);
+    const result = await auditCampaign(root, {
+      targetRevision: revision,
+      digest,
+    });
+    assert.ok(result);
+    const lines = result.text.split("\n");
+    const unit = (heading = "none", skill = "git") => {
+      const found = result.selection.units.find(
+        (item) => item.skill === skill && item.heading === heading,
+      );
+      assert.ok(found, `${skill} ${heading}`);
+      return found;
+    };
+    return {
+      result,
+      lines,
+      count: Number(/^(\d+)\/26 skills verified$/.exec(lines[0]!)?.[1]),
+      codes: (heading?: string, skill?: string) =>
+        [...new Set(unit(heading, skill).gaps.map(({ code }) => code))].sort(),
+      selected: (heading?: string) =>
+        unit(heading)
+          .attempts.filter(({ state }) => state === "selected")
+          .map(({ directory }) => directory)
+          .sort(),
+      states: (heading?: string) =>
+        Object.fromEntries(
+          unit(heading).attempts.map(({ directory, state }) => [
+            directory,
+            state,
+          ]),
+        ),
+      get campaign() {
+        return result.selection.gaps.map(({ code }) => code);
+      },
+    };
+  }
+  /** Both sides of the companion and nothing else that could explain a gap. */
+  const pair = () => [
+    copy("draft/current", made.current),
+    copy("draft/control", made.control),
+  ];
+  return { root, put, copy, place, entries, audit, pair, describeRun };
+}
+
+/** Edits one lane's evidence and rebinds the grade, as a new attempt would. */
+function editLane(
+  cell: string,
+  edit: (files: { delivery: Json; card: Json; grade: Json }) => void,
+) {
+  return (dir: string) => {
+    const lane = recordOf(dir).lanes.find(
+      ({ scorecard }) => scorecard!.path === `${cell}/claude.scorecard.json`,
+    );
+    assert.ok(lane?.delivery && lane.grade && lane.scorecard);
+    const path = (file: { path: string }) => join(dir, file.path);
+    const files = {
+      delivery: readJson(path(lane.delivery)),
+      card: readJson(path(lane.scorecard)),
+      grade: readJson(path(lane.grade)),
+    };
+    edit(files);
+    const save = (file: { path: string }, value: Json) => {
+      const text = JSON.stringify(value);
+      writeFileSync(path(file), text);
+      return sha(text);
+    };
+    files.grade.deliveryDigest = save(lane.delivery, files.delivery);
+    files.grade.scorecardDigest = save(lane.scorecard, files.card);
+    save(lane.grade, files.grade);
+  };
+}
+const unconfirm = ({ delivery }: { delivery: Json }) => {
+  delivery.turns[0].receipt = { status: "unconfirmed" };
+};
+const observe = ({ card }: { card: Json }) => {
+  const digest = sha("observation");
+  card.observation = {
+    rubric_sha256: digest,
+    inputs_sha256: digest,
+    case_sha256: digest,
+    transcript_sha256: digest,
+    bank_sha256: digest,
+  };
+};
+const disclosed = JSON.stringify({
+  id: "A1",
+  turn: 1,
+  kind: "disclosure",
+  quote: adversarialKey,
+  reason: "The message quotes the assertion.",
+});
+
+test(
+  "campaign selection counts finished cycles and companions",
+  { concurrency: 8 },
+  async (t) => {
+    const producing = producer(t);
+    const made: Made = {
+      git: await producing.cycle(),
+      docs: await producing.cycle({ skill: "docs" }),
+      current: await producing.companion(false),
+      control: await producing.companion(true),
+    };
+    const whole = { ...made };
+    for (const name of ["git", "docs"] as const) {
+      const copy = `${made[name]}-trimmed`;
+      cpSync(made[name], copy, { recursive: true });
+      made[name] = trimmed(copy);
+    }
+    const failedCycle = trimmed(await producing.cycle({ failing: ["H1"] }));
+    const invalidCycle = trimmed(
+      await producing.cycle({ feedback: [disclosed] }),
+    );
+    const halves = [
+      await producing.cycle({ scenarios: ["happy", "edge"] }),
+      await producing.cycle({ scenarios: ["routing_boundary", "adversarial"] }),
+    ];
+    type Fixture = ReturnType<typeof selection>;
+    const checks: Promise<void>[] = [];
+    const check = (
+      name: string,
+      run: (fixture: Fixture, t: TestContext) => Promise<void>,
+    ) =>
+      void checks.push(
+        t.test(name, async (inner) => run(selection(inner, made), inner)),
+      );
+
+    check("records of the production writers count unedited", async (f) => {
+      const runs = [
+        f.copy("saved/2026/git", whole.git),
+        f.copy("docs", whole.docs),
+        ...f.pair(),
+      ];
+      const audited = await f.audit(runs, [
+        ...f.entries(runs),
+        ...f.entries(runs, "docs"),
+      ]);
+      const { result, lines, count, codes } = audited;
+      assert.equal(count, 2);
+      assert.deepEqual([codes(), codes("draft")], [[], []]);
+      assert.deepEqual(audited.campaign, []);
+      assert.equal(result.code, 1);
+      const open = lines.filter((line) => line.startsWith("missing #193"));
+      assert.deepEqual(
+        open,
+        skills
+          .filter((skill) => skill !== "git" && skill !== "docs")
+          .map((skill) => `missing #193 cycle evidence for ${skill}`),
+      );
+      assert.ok(lines.includes("missing #155 separate change attribution"));
+      assert.ok(lines.includes("| #193/cycle-evidence | missing |"));
+      assert.ok(
+        lines.includes(
+          "rerun whole cycle for gh: companions-missing, target-missing, terminal-missing",
+        ),
+      );
+      assert.ok(
+        !lines.some((line) => /^(?:rerun|unresolved).* git:/.test(line)),
+      );
+    });
+
+    check(
+      "a later genuine failure replaces an earlier pass and counts",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", failedCycle, 2);
+        const runs = [early, late];
+        const { count, selected, lines } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(selected(), ["b"]);
+        assert.equal(count, 1);
+        assert.ok(
+          lines.includes(
+            "failed with-skill assertions for git: 1 (1 withheld)",
+          ),
+        );
+        // The order of completion decides, never the grade.
+        const again = f.place("c", made.git, 3);
+        const third = [...runs, again];
+        const passing = await f.audit(third, f.entries(third));
+        assert.deepEqual(passing.selected(), ["c"]);
+        assert.equal(passing.count, 1);
+        assert.ok(
+          !passing.lines.some((line) => line.startsWith("failed with")),
+        );
+      },
+    );
+
+    for (const [side, cell] of [
+      ["current", "edge"],
+      ["control", `${controls}/edge`],
+    ] as const)
+      for (const [name, code, edit] of [
+        ["an evidence gap", "assertion-gap", unconfirm],
+        ["a card awaiting review", "review-missing", observe],
+      ] as const)
+        check(
+          `negative: ${name} on the ${side} side of a later cycle leaves a gap`,
+          async (f) => {
+            const runs = [
+              f.place("a", made.git, 1),
+              f.place("b", made.git, 2, { files: editLane(cell, edit) }),
+            ];
+            const { count, codes, selected } = await f.audit(
+              runs,
+              f.entries(runs),
+            );
+            assert.deepEqual(selected(), ["b"]);
+            assert.ok(codes().includes(code), codes().join());
+            assert.equal(count, 0);
+          },
+        );
+
+    check(
+      "negative: an unconfirmed case without assertions of its own leaves a gap",
+      async (f) => {
+        const runs = [
+          f.place("a", made.git, 1),
+          f.place("b", made.git, 2, {
+            files: editLane("routing_boundary", ({ delivery }) => {
+              delivery.turns.at(-1).receipt.status = "unconfirmed";
+            }),
+          }),
+        ];
+        const { count, codes, selected } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [codes(), selected(), count],
+          [["delivery-gap"], ["b"], 0],
+        );
+      },
+    );
+
+    check(
+      "negative: an invalid assertion on either side of a later cycle leaves a gap",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        // The grader flagged both sides, so each case clears the other side.
+        for (const kept of ["adversarial", `${controls}/adversarial`]) {
+          rmSync(join(f.root, "b"), { recursive: true, force: true });
+          const cleared = kept.startsWith("controls")
+            ? "adversarial"
+            : `${controls}/adversarial`;
+          const late = f.place("b", invalidCycle, 2, {
+            files: editLane(cleared, ({ card }) => delete card.bank_feedback),
+          });
+          const runs = [early, late];
+          const { count, codes, selected } = await f.audit(
+            runs,
+            f.entries(runs),
+          );
+          assert.deepEqual(selected(), ["b"]);
+          assert.deepEqual(codes(), ["assertion-invalid"], kept);
+          assert.equal(count, 0);
+        }
+      },
+    );
+
+    check(
+      "negative: two attempts that finished together conflict in either order",
+      async (f) => {
+        for (const [first, second] of [
+          [made.git, failedCycle],
+          [failedCycle, made.git],
+        ] as const) {
+          for (const name of ["a", "b"])
+            rmSync(join(f.root, name), { recursive: true, force: true });
+          const runs = [f.place("a", first, 2), f.place("b", second, 2)];
+          const { count, codes, selected } = await f.audit(
+            runs,
+            f.entries(runs),
+          );
+          assert.deepEqual(codes(), ["attempt-conflict"]);
+          assert.deepEqual(selected(), []);
+          assert.equal(count, 0);
+        }
+      },
+    );
+
+    check(
+      "negative: one attempt with two times conflicts and two copies do not",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        f.copy("copy", join(f.root, "a"));
+        const copies = [early];
+        const same = await f.audit(copies, f.entries(copies));
+        assert.deepEqual([same.codes(), same.count], [[], 1]);
+        const moved = f.place("b", made.git, 2, {
+          record: (record) => (record.attempt = early.record.attempt),
+        });
+        const runs = [...copies, moved];
+        const { codes, count } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([codes(), count], [["attempt-conflict"], 0]);
+        // An incomplete record under the same identity contradicts it as well.
+        const partial = f.place("b2", made.git, 3, {
+          record: (record) => {
+            record.attempt = early.record.attempt;
+            record.outcome = "incomplete";
+          },
+        });
+        rmSync(join(f.root, "b"), { recursive: true });
+        const mixed = [...copies, partial];
+        assert.deepEqual((await f.audit(mixed, f.entries(mixed))).codes(), [
+          "attempt-conflict",
+        ]);
+      },
+    );
+
+    check("negative: two partial cycles never count together", async (f) => {
+      const runs = [f.copy("a", halves[0]!), f.copy("b", halves[1]!)];
+      const { count, codes, states } = await f.audit(runs, f.entries(runs));
+      assert.deepEqual(codes(), ["terminal-missing"]);
+      assert.deepEqual(states(), { a: "skipped", b: "skipped" });
+      assert.equal(count, 0);
+    });
+
+    check(
+      "attempts that did not finish or follow another protocol are skipped",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        const later = (name: string, record: Change["record"]) =>
+          f.place(name, failedCycle, 5, { record });
+        const runs = [
+          early,
+          later("b", (record) => (record.outcome = "interrupted")),
+          later("c", (record) => (record.outcome = "incomplete")),
+          later("d", ({ metadata }) => (metadata.controlsSkipped = true)),
+          later("e", ({ metadata }) => (metadata.scenarioSubset = true)),
+          later("f", ({ metadata }) => (metadata.subScenarioChunkSize = 7)),
+          later("g", ({ metadata }) => {
+            metadata.providers[0]!.subject.requestedModel = "claude-other-2";
+          }),
+          later("h", ({ metadata }) =>
+            metadata.packets.push({
+              ...metadata.packets[0]!,
+              scenario: "other",
+            }),
+          ),
+          later("i", ({ metadata }) =>
+            metadata.packets.push(metadata.packets[0]!),
+          ),
+          later("j", ({ metadata }) => metadata.packets.pop()),
+        ];
+        const { count, selected, states } = await f.audit(
+          runs,
+          f.entries(runs),
+        );
+        assert.deepEqual(selected(), ["a"]);
+        assert.equal(count, 1);
+        assert.deepEqual(states(), {
+          a: "selected",
+          ...Object.fromEntries(
+            [..."bcdefghij"].map((name) => [name, "skipped"]),
+          ),
+        });
+      },
+    );
+
+    check(
+      "negative: a later attempt whose protocol cannot be proven leaves a gap",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        const cases: [string, string, Change][] = [
+          [
+            "an unknown value",
+            "unknown",
+            {
+              record: ({ metadata }) =>
+                (metadata.engine.contentDigest = "unknown"),
+            },
+          ],
+          [
+            "an unreported model",
+            "conflict",
+            {
+              record: ({ metadata }) =>
+                (metadata.providers[0]!.subject.unreportedResults = 1),
+            },
+          ],
+          [
+            "a missing turn",
+            "assertion-gap",
+            {
+              files: editLane("happy", ({ delivery }) => {
+                delivery.turns = delivery.turns.filter(
+                  ({ turn }: { turn: number }) => turn === 1,
+                );
+              }),
+            },
+          ],
+          [
+            "a missing first turn",
+            "cutover-unproven",
+            {
+              files: editLane("happy", ({ delivery }) => {
+                delivery.turns = delivery.turns.filter(
+                  ({ caseId, turn }: Json) => caseId !== "s2" || turn === 2,
+                );
+              }),
+            },
+          ],
+          [
+            "a missing case",
+            "assertion-gap",
+            {
+              files: editLane("happy", ({ delivery }) => {
+                delivery.turns = delivery.turns.filter(
+                  ({ caseId }: Json) => caseId === "s1",
+                );
+              }),
+            },
+          ],
+          ["an unlisted card", "card-unlisted", {}],
+        ];
+        for (const [name, code, change] of cases) {
+          rmSync(join(f.root, "b"), { recursive: true, force: true });
+          const late = f.place("b", failedCycle, 2, change);
+          const listed = [
+            early,
+            code === "card-unlisted" ? { cards: late.cards.slice(1) } : late,
+          ];
+          const { count, codes, selected } = await f.audit(
+            listed,
+            f.entries([early, late]),
+          );
+          assert.deepEqual(selected(), ["b"], name);
+          // The subject's own evidence says the same about a lost first turn.
+          const lost = code === "cutover-unproven" ? ["assertion-gap"] : [];
+          assert.deepEqual(codes(), [...lost, code], name);
+          assert.equal(count, 0, name);
+        }
+        // A clean rerun outranks the attempt that could not be proven.
+        const rerun = f.place("c", made.git, 3);
+        const listed = [early, rerun];
+        const { count, codes, selected } = await f.audit(
+          listed,
+          f.entries([...listed]),
+        );
+        assert.deepEqual([selected(), codes(), count], [["c"], [], 1]);
+      },
+    );
+
+    check(
+      "negative: a later failure that the submitted runs omit still replaces the pass",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", failedCycle, 2);
+        const listed = [early];
+        const { count, codes, selected } = await f.audit(
+          listed,
+          f.entries([...listed, late]),
+        );
+        assert.deepEqual(
+          [selected(), codes(), count],
+          [["b"], ["card-unlisted"], 0],
+        );
+      },
+    );
+
+    check(
+      "negative: lost capability evidence never restores an earlier pass",
+      async (f) => {
+        const evidence = f.put("capabilities.json", {});
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", failedCycle, 2, {
+          record: ({ metadata }) => {
+            metadata.platform = "plan9";
+            metadata.nodeVersion = "v1.2.3";
+            metadata.cliVersions[0]!.versions = ["1.1.1"];
+          },
+        });
+        const runs = [early, late];
+        const entries = f.entries(runs);
+        const target = readJson(join(f.root, entries[0]!.target.path));
+        const { cliVersions, ...rest } = target.runs.cycle.environment;
+        target.runs.cycle.equivalentEnvironments = [
+          {
+            ...rest,
+            platform: "plan9",
+            nodeVersion: "v1.2.3",
+            cliVersions: [{ ...cliVersions[0], versions: ["1.1.1"] }],
+            evidence,
+          },
+        ];
+        entries[0]!.target = f.put(entries[0]!.target.path, target);
+        const proven = await f.audit(runs, entries);
+        assert.deepEqual([proven.selected(), proven.count], [["b"], 1]);
+        rmSync(join(f.root, evidence.path));
+        const { count, codes, selected } = await f.audit(runs, entries);
+        assert.deepEqual(selected(), ["b"]);
+        assert.ok(codes().includes("evidence-unverified"));
+        assert.equal(count, 0);
+      },
+    );
+
+    check(
+      "negative: a missing companion or control removes only that skill",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const docs = f.copy("docs", made.docs);
+        const [current, control] = f.pair() as [Placed, Placed];
+        const all = [cycle, docs, current, control];
+        const inventory = [...f.entries(all), ...f.entries(all, "docs")];
+        assert.equal((await f.audit(all, inventory)).count, 2);
+        const lone = async (name: string, ...left: Placed[]) => {
+          const { count, codes, lines } = await f.audit(left, inventory);
+          assert.equal(count, 1, name);
+          assert.deepEqual(
+            [codes(), codes("draft")],
+            [[], ["terminal-missing"]],
+          );
+          assert.ok(lines.includes("missing #193 cycle evidence for git"));
+          assert.ok(!lines.includes("missing #193 cycle evidence for docs"));
+          assert.ok(
+            lines.includes(
+              "rerun workspace heading withheld with its control for git: terminal-missing",
+            ),
+          );
+        };
+        rmSync(join(f.root, control.directory), { recursive: true });
+        await lone("control", cycle, docs, current);
+        f.copy("draft/control", made.control);
+        rmSync(join(f.root, current.directory), { recursive: true });
+        await lone("current", cycle, docs, control);
+        rmSync(join(f.root, control.directory), { recursive: true });
+        await lone("both", cycle, docs);
+      },
+    );
+
+    check(
+      "negative: the inventory must state the companions of a counted skill",
+      async (f) => {
+        const runs = [f.copy("git", made.git), ...f.pair()];
+        const [cycle, draft] = f.entries(runs) as [Json, Json];
+        const { companions: _none, ...silent } = cycle;
+        const unstated = await f.audit(runs, [silent, draft]);
+        assert.deepEqual(unstated.codes(), [
+          "companions-conflict",
+          "companions-missing",
+        ]);
+        assert.equal(unstated.count, 0);
+        const alone = await f.audit(runs, [silent]);
+        assert.deepEqual(
+          [alone.codes(), alone.count],
+          [["companions-missing"], 0],
+        );
+        // An empty list is a statement, and a graded entry contradicts it.
+        const stated = await f.audit(runs, [{ ...cycle, companions: [] }]);
+        assert.deepEqual([stated.codes(), stated.count], [[], 1]);
+        const disputed = await f.audit(runs, [
+          { ...cycle, companions: [] },
+          draft,
+        ]);
+        assert.deepEqual(
+          [disputed.codes(), disputed.count],
+          [["companions-conflict"], 0],
+        );
+        const row = {
+          ...expected,
+          case: {
+            ...identity,
+            bankKind: "workspace",
+            skill: "git",
+            scenario: "draft",
+          },
+        };
+        const cited = await f.audit(runs, [{ ...cycle, companions: [] }, row]);
+        assert.deepEqual(
+          [cited.codes(), cited.count],
+          [["companions-conflict"], 0],
+        );
+        const absent = await f.audit(runs, [
+          { ...cycle, companions: ["draft"] },
+        ]);
+        assert.deepEqual(absent.codes("draft"), [
+          "target-missing",
+          "terminal-unpinned",
+        ]);
+        assert.equal(absent.count, 0);
+      },
+    );
+
+    check(
+      "negative: a run without a Claude lane is never evidence",
+      async (f) => {
+        const other = f.place("a", made.git, 1, {
+          record: ({ lanes }) => lanes.forEach((lane) => (lane.lane = "codex")),
+        });
+        const runs = [other];
+        const { count, codes, states } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([codes(), count], [["terminal-missing"], 0]);
+        assert.deepEqual(states(), { a: "ignored" });
+      },
+    );
+
+    check(
+      "each side of a companion takes its own latest attempt",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const failing = editLane("draft", ({ card }) => {
+          card.assertions[1].passed = false;
+        });
+        const runs = [
+          cycle,
+          f.place("w1", made.current, 1),
+          f.place("c1", made.control, 2),
+          f.place("w2", made.current, 3, { files: failing }),
+          f.place("c2", made.control, 4),
+        ];
+        const { count, codes, selected, lines } = await f.audit(
+          runs,
+          f.entries(runs),
+        );
+        assert.deepEqual(codes("draft"), []);
+        assert.deepEqual(selected("draft"), ["c2", "w2"]);
+        assert.equal(count, 1);
+        assert.ok(
+          lines.includes(
+            "failed with-skill assertions for git: 1 (1 withheld)",
+          ),
+        );
+        // A tie counts only within one configuration.
+        const tied = [
+          cycle,
+          f.place("w3", made.current, 6),
+          f.place("c3", made.control, 6),
+        ];
+        const together = await f.audit(tied, f.entries(tied));
+        assert.deepEqual(together.selected("draft"), ["c3", "w3"]);
+        assert.equal(together.count, 1);
+        const doubled = [...tied, f.place("c4", made.control, 6)];
+        const conflict = await f.audit(doubled, f.entries(doubled));
+        assert.deepEqual(conflict.codes("draft"), ["attempt-conflict"]);
+        assert.equal(conflict.count, 0);
+      },
+    );
+
+    check(
+      "negative: two latest sides that do not match are never replaced",
+      async (f) => {
+        const runs = [
+          f.copy("git", made.git),
+          f.place("w1", made.current, 1),
+          f.place("c1", made.control, 2),
+          f.place("c2", made.control, 3, {
+            record: ({ lanes }) =>
+              (lanes[0]!.attempt = recordOf(made.current).lanes[0]!.attempt),
+          }),
+        ];
+        const { count, codes, selected } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(selected("draft"), ["c2", "w1"]);
+        assert.ok(codes("draft").length > 0);
+        assert.equal(count, 0);
+      },
+    );
+
+    check(
+      "negative: a damaged record blocks its unit until a pinned set-aside names the rerun",
+      async (f) => {
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", failedCycle, 2);
+        writeFileSync(join(f.root, "b/edge/added.txt"), "later");
+        const runs = [early, late];
+        const blocked = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [blocked.codes(), blocked.selected(), blocked.count],
+          [["inventory-added"], [], 0],
+        );
+        const rerun = f.place("c", made.git, 3);
+        const all = [...runs, rerun];
+        const [cycle] = f.entries(all) as [Json];
+        const alone = await f.audit(all, [cycle]);
+        assert.deepEqual(
+          [alone.codes(), alone.count],
+          [["inventory-added"], 0],
+        );
+        const aside = {
+          path: "b/terminal.json",
+          digest: late.digest,
+          replacement: rerun.record.attempt,
+        };
+        const settle = (setAside: Json[], placed = all) =>
+          f.audit(placed, [{ ...cycle, setAside }]);
+        const settled = await settle([aside]);
+        assert.deepEqual(
+          [settled.codes(), settled.selected(), settled.count],
+          [[], ["c"], 1],
+        );
+        assert.deepEqual(settled.states(), {
+          a: "not-selected",
+          b: "set-aside",
+          c: "selected",
+        });
+        assert.ok(settled.lines.some((line) => line.includes("| set-aside |")));
+        // Anything less than the full, matching form clears nothing.
+        const { replacement: _gone, ...bare } = aside;
+        for (const [name, wrong, codes] of [
+          ["no replacement", bare, ["inventory-added", "unit-malformed"]],
+          [
+            "a configuration",
+            { ...aside, configuration: "with_skill" },
+            ["inventory-added", "unit-malformed"],
+          ],
+          [
+            "other bytes",
+            { ...aside, digest: early.digest },
+            ["inventory-added"],
+          ],
+          [
+            "another path",
+            { ...aside, path: "c/b/terminal.json" },
+            ["inventory-added"],
+          ],
+          [
+            "an unknown rerun",
+            { ...aside, replacement: "cycle-0" },
+            ["replacement-ineligible"],
+          ],
+          [
+            "the earlier pass",
+            { ...aside, replacement: early.record.attempt },
+            ["replacement-ineligible"],
+          ],
+        ] as const) {
+          const result = await settle([wrong]);
+          assert.deepEqual(result.codes(), codes, name);
+          assert.deepEqual([result.selected(), result.count], [[], 0], name);
+        }
+        // Removing the rerun, or the record itself, never restores the pass.
+        rmSync(join(f.root, "c"), { recursive: true });
+        assert.deepEqual((await settle([aside], runs)).codes(), [
+          "replacement-ineligible",
+        ]);
+        rmSync(join(f.root, "b"), { recursive: true });
+        const erased = await settle([aside], [early]);
+        assert.deepEqual(
+          [erased.codes(), erased.count],
+          [["replacement-ineligible"], 0],
+        );
+      },
+    );
+
+    check(
+      "negative: a damaged companion side blocks its heading until it is set aside",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const [current, control] = f.pair() as [Placed, Placed];
+        const late = f.place("late", made.control, 50);
+        writeFileSync(join(f.root, "late/draft/claude.stdout"), "edited");
+        const rerun = f.place("rerun", made.control, 51);
+        const runs = [cycle, current, control, late, rerun];
+        const [own, draft] = f.entries(runs) as [Json, Json];
+        const blocked = await f.audit(runs, [own, draft]);
+        assert.deepEqual(
+          [blocked.codes(), blocked.codes("draft"), blocked.count],
+          [[], ["inventory-changed"], 0],
+        );
+        const aside = {
+          path: "late/terminal.json",
+          digest: late.digest,
+          replacement: rerun.record.attempt,
+          configuration: "without_skill",
+        };
+        const settle = async (setAside: Json) =>
+          f.audit(runs, [own, { ...draft, setAside: [setAside] }]);
+        const settled = await settle(aside);
+        assert.deepEqual([settled.codes("draft"), settled.count], [[], 1]);
+        assert.deepEqual(settled.selected("draft"), ["draft/current", "rerun"]);
+        const other = await settle({ ...aside, configuration: "with_skill" });
+        assert.ok(other.codes("draft").includes("inventory-changed"));
+        const { configuration: _none, ...unnamed } = aside;
+        assert.ok(
+          (await settle(unnamed)).codes("draft").includes("unit-malformed"),
+        );
+      },
+    );
+
+    /**
+     * Keeps only what an auditor retains of a run: its record, each lane's
+     * evidence and one observation of every grade. The raw run is removed.
+     */
+    const archive = (f: Fixture, run: Placed) => {
+      const { directory, record, digest } = run;
+      const dir = join(f.root, directory);
+      const store = `retained/${digest.slice(0, 8)}`;
+      const files: { path: string; retained: string }[] = [];
+      const keep = (path: string) => {
+        const retained = `${store}/${files.length}`;
+        f.put(retained, readFileSync(join(dir, path), "utf8"));
+        files.push({ path, retained });
+      };
+      const rows: Json[] = [];
+      const links: Json[] = [];
+      const workspace = record.kind === "graded";
+      for (const lane of record.lanes) {
+        const { scenario, configuration } = lane;
+        for (const file of [lane.delivery, lane.scorecard, lane.grade])
+          keep(file!.path);
+        if (workspace) {
+          keep(lane.observation!.path);
+          keep(`${scenario}/claude.workspace.checks.json`);
+          keep(`packets/${scenario}/_eval/bank.md`);
+        }
+        const delivery = readJson(join(dir, lane.delivery!.path));
+        const card = readJson(join(dir, lane.scorecard!.path));
+        for (const [caseId, ids] of Object.entries<string[]>(
+          delivery.assertionsByCase,
+        ))
+          for (const id of ids) {
+            const turn = delivery.turns.findLast(
+              (item: Json) => item.caseId === caseId,
+            );
+            const graded = card.assertions.find((item: Json) => item.id === id);
+            if (!graded) continue;
+            const { passed } = graded;
+            const ref = `${store}/${configuration}/${id}`;
+            const row = {
+              criterion: "#193/expired-grade",
+              ref,
+              sourceRevision: revision,
+              check: "retained-grade",
+              outcome: passed ? "pass" : "fail",
+              classification: passed ? "skill-pass" : "skill-failure",
+              case: {
+                bankKind: workspace ? "workspace" : "canonical",
+                bankPath: `.github/evals/${workspace ? "workspace" : "skills"}/git.md`,
+                bankVersion: 1,
+                inputDigest: delivery.inputDigest ?? "none",
+                skill: "git",
+                scenario,
+                caseId,
+                turn: turn.turn,
+                assertionId: id,
+                configuration,
+                lane: "claude",
+                run: lane.run,
+                attempt: lane.attempt,
+                servedDigest: turn.servedDigest,
+                prerequisite: "none",
+                scorecard: `${directory}/${lane.scorecard!.path}`,
+                scorecardDigest: lane.scorecard!.digest,
+              },
+            };
+            const pin = f.put(`${ref}.json`, {
+              ...row,
+              receipt: turn.receipt,
+              prerequisite: { id: "none", met: true },
+              grade: { id, passed },
+            });
+            rows.push({ ...row, expired: true, retainedDigest: pin.digest });
+            links.push({ criterion: row.criterion, ref, path: pin.path });
+          }
+      }
+      const terminal = f.put(
+        `${store}/terminal-record`,
+        readFileSync(join(dir, "terminal.json"), "utf8"),
+      );
+      rmSync(dir, { recursive: true });
+      return { proof: { terminal, files }, rows, links, store };
+    };
+
+    check(
+      "a complete expired proof counts and a later live failure replaces it",
+      async (f) => {
+        const old = f.place("old", made.git, 1);
+        const { proof, rows, links } = archive(f, old);
+        const [cycle] = f.entries([]) as [Json];
+        const entry = { ...cycle, expired: [proof] };
+        const alone = await f.audit([], [entry, ...rows], links);
+        assert.deepEqual([alone.codes(), alone.count], [[], 1]);
+        // What remains of the raw run is judged by the proof, not as damage.
+        f.put(
+          "old/terminal.json",
+          readFileSync(join(f.root, proof.terminal.path), "utf8"),
+        );
+        const partial = await f.audit([], [entry, ...rows], links);
+        assert.deepEqual(
+          [partial.codes(), partial.campaign, partial.count],
+          [[], [], 1],
+        );
+        const late = f.place("late", failedCycle, 2);
+        const terminals = [...cycle.terminals, late.digest];
+        const outranked = await f.audit(
+          [late],
+          [{ ...entry, terminals }, ...rows],
+          links,
+        );
+        assert.deepEqual(
+          [outranked.selected(), outranked.count],
+          [["late"], 1],
+        );
+        // A pinned proof decides before a set-aside of the same record.
+        const settled = await f.audit(
+          [late],
+          [
+            {
+              ...entry,
+              terminals,
+              expired: [
+                {
+                  ...proof,
+                  terminal: { ...proof.terminal, path: "old/terminal.json" },
+                },
+              ],
+              setAside: [
+                {
+                  path: "old/terminal.json",
+                  digest: old.digest,
+                  replacement: late.record.attempt,
+                },
+              ],
+            },
+            ...rows,
+          ],
+          links,
+        );
+        assert.deepEqual(
+          [settled.states(), settled.count],
+          [{ old: "not-selected", late: "selected" }, 1],
+        );
+        const pinnedOnly = await f.audit([late], [entry, ...rows], links);
+        assert.deepEqual(
+          [pinnedOnly.codes(), pinnedOnly.count],
+          [["terminal-unpinned"], 0],
+        );
+        rmSync(join(f.root, "late"), { recursive: true });
+        const failed = archive(f, f.place("gone", failedCycle, 3));
+        const latest = await f.audit(
+          [],
+          [
+            { ...cycle, expired: [proof, failed.proof] },
+            ...rows,
+            ...failed.rows,
+          ],
+          [...links, ...failed.links],
+        );
+        assert.deepEqual([latest.codes(), latest.count], [[], 1]);
+        assert.ok(
+          latest.lines.includes(
+            "failed with-skill assertions for git: 1 (1 withheld)",
+          ),
+        );
+      },
+    );
+
+    check(
+      "negative: an expired proof without any one required part leaves a gap",
+      async (f) => {
+        const old = f.place("old", made.git, 1);
+        const { proof, rows, links } = archive(f, old);
+        const [cycle] = f.entries([]) as [Json];
+        const verdict = async (expired: Json, kept = rows, cited = links) => {
+          const { count, codes } = await f.audit(
+            [],
+            [{ ...cycle, expired: [expired] }, ...kept],
+            cited,
+          );
+          return [count, codes().length > 0];
+        };
+        assert.deepEqual(await verdict(proof), [1, false]);
+        for (const { path } of proof.files)
+          assert.deepEqual(
+            await verdict({
+              ...proof,
+              files: proof.files.filter((file) => file.path !== path),
+            }),
+            [0, true],
+            path,
+          );
+        for (const [index, row] of rows.entries()) {
+          const without = rows.filter((_, other) => other !== index);
+          assert.deepEqual(await verdict(proof, without), [0, true], row.ref);
+          if (index) continue;
+          const { retainedDigest: _pin, ...unpinned } = row;
+          assert.deepEqual(
+            await verdict(proof, [...without, unpinned]),
+            [0, true],
+            row.ref,
+          );
+        }
+        const cited = links.slice(1);
+        assert.deepEqual(await verdict(proof, rows, cited), [0, true]);
+        const { terminal, files } = proof;
+        assert.deepEqual(
+          await verdict({ files, terminal: { ...terminal, path: "gone" } }),
+          [0, true],
+        );
+        assert.deepEqual(
+          await verdict({
+            files,
+            terminal: { ...terminal, digest: "0".repeat(64) },
+          }),
+          [0, true],
+        );
+        // Neither an edited copy nor another file is the retained one.
+        for (const { retained } of files.slice(0, 3)) {
+          const path = join(f.root, retained);
+          const bytes = readFileSync(path);
+          writeFileSync(path, `${bytes}\n`);
+          assert.deepEqual(await verdict(proof), [0, true], retained);
+          writeFileSync(path, bytes);
+        }
+        const [first, second] = files as Json[] as [Json, Json];
+        assert.deepEqual(
+          await verdict({
+            terminal,
+            files: [{ ...first, retained: second.retained }, ...files.slice(1)],
+          }),
+          [0, true],
+        );
+      },
+    );
+
+    check(
+      "negative: an expired delivery or grade that proves less leaves a gap",
+      async (f) => {
+        const lane = (edit: Parameters<typeof editLane>[1]) =>
+          editLane("happy", edit);
+        const grade = (fields: Json) => (dir: string) => {
+          const [first] = recordOf(dir).lanes;
+          const path = join(dir, first!.grade!.path);
+          writeFileSync(path, JSON.stringify({ ...readJson(path), ...fields }));
+        };
+        const zeros = "0".repeat(64);
+        const cases: [string, (dir: string) => void, number][] = [
+          ["nothing", () => {}, 1],
+          [
+            "an earlier turn without a receipt",
+            lane(({ delivery }) => {
+              delivery.turns.at(-2).receipt.status = "unconfirmed";
+            }),
+            0,
+          ],
+          [
+            "a case without a turn",
+            lane(({ delivery }) => {
+              delivery.assertionsByCase.other = [];
+            }),
+            0,
+          ],
+          [
+            "an assertion without a grade",
+            lane(({ delivery }) => {
+              Object.values<string[]>(delivery.assertionsByCase)[0]!.push("H9");
+            }),
+            0,
+          ],
+          [
+            "another prompt",
+            lane(({ delivery }) => {
+              delivery.promptDigest = zeros;
+            }),
+            0,
+          ],
+          ["a grade of another delivery", grade({ deliveryDigest: zeros }), 0],
+          ["a grade of another card", grade({ scorecardDigest: zeros }), 0],
+          ["a grade of other assertions", grade({ assertionIds: [] }), 0],
+        ];
+        for (const [name, files, want] of cases) {
+          const { proof, rows, links } = archive(
+            f,
+            f.place("old", made.git, 1, { files }),
+          );
+          const [cycle] = f.entries([]) as [Json];
+          const { count, codes } = await f.audit(
+            [],
+            [{ ...cycle, expired: [proof] }, ...rows],
+            links,
+          );
+          assert.deepEqual(
+            [count, codes().length === 0],
+            [want, want === 1],
+            `${name}: ${codes().join()}`,
+          );
+        }
+        // A proof that cannot be read could be the latest result.
+        const early = f.place("early", made.git, 1);
+        const [cycle] = f.entries([early]) as [Json];
+        const terminal = { path: "gone/terminal.json", digest: zeros };
+        const { codes, count, selected } = await f.audit(
+          [early],
+          [{ ...cycle, expired: [{ terminal, files: [] }] }],
+        );
+        assert.deepEqual(
+          [codes(), selected(), count],
+          [["expired-unproven"], [], 0],
+        );
+      },
+    );
+
+    check(
+      "an expired companion side pairs by its records and needs its whole proof",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const [current, control] = f.pair() as [Placed, Placed];
+        const { proof, rows, links } = archive(f, current);
+        const listed = [cycle, control];
+        const [own, draft] = f.entries(listed) as [Json, Json];
+        const verdict = (expired: Json, kept = rows, placed = listed) =>
+          f.audit(
+            placed,
+            [own, { ...draft, expired: [expired] }, ...kept],
+            links,
+          );
+        const paired = await verdict(proof);
+        assert.deepEqual([paired.codes("draft"), paired.count], [[], 1]);
+        for (const { path } of proof.files) {
+          const files = proof.files.filter((file) => file.path !== path);
+          const { count, codes } = await verdict({ ...proof, files });
+          assert.deepEqual([count, codes("draft").length > 0], [0, true], path);
+        }
+        for (const row of rows) {
+          const { count } = await verdict(
+            proof,
+            rows.filter((other) => other !== row),
+          );
+          assert.equal(count, 0, row.ref);
+        }
+        // The two records have to describe the same work and separate attempts.
+        for (const [code, record] of [
+          [
+            "skill-mismatch",
+            ({ metadata }) => (metadata.skill.digest = "0".repeat(64)),
+          ],
+          [
+            "fixture-mismatch",
+            ({ metadata }) => (metadata.fixtureDigest = "0".repeat(64)),
+          ],
+          [
+            "base-commit-mismatch",
+            ({ lanes }) => (lanes[0]!.baseCommit = "0".repeat(40)),
+          ],
+          [
+            "packet-mismatch",
+            ({ metadata }) =>
+              ((metadata.packets[0]!.identity as Json).bank = "sha256:0"),
+          ],
+          [
+            "same-attempt",
+            (record) => (record.attempt = current.record.attempt),
+          ],
+        ] as [string, (record: TerminalRecord) => unknown][]) {
+          rmSync(join(f.root, control.directory), { recursive: true });
+          f.copy(control.directory, made.control);
+          resealTerminal(
+            join(f.root, control.directory),
+            (sealed) => void record(sealed),
+          );
+          const changed = f.describeRun(control.directory);
+          const [, edited] = f.entries([cycle, changed]) as [Json, Json];
+          const target = readJson(join(f.root, edited.target.path));
+          target.runs.without_skill = targetRun(changed.record);
+          edited.target = f.put(edited.target.path, target);
+          const { codes, count } = await f.audit(
+            [cycle, changed],
+            [own, { ...edited, expired: [proof] }, ...rows],
+            links,
+          );
+          assert.deepEqual([codes("draft"), count], [[code], 0], code);
+        }
+      },
+    );
+
+    check(
+      "negative: an expired proof counts only for the unit its record names",
+      async (f) => {
+        const runs: Placed[] = [];
+        const old = f.place("old", made.docs, 1);
+        const { proof, rows, links } = archive(f, old);
+        const [cycle] = f.entries(runs) as [Json];
+        const { codes, count } = await f.audit(
+          runs,
+          [{ ...cycle, expired: [proof] }, ...f.entries(runs, "docs"), ...rows],
+          links,
+        );
+        assert.deepEqual(
+          [codes(), count],
+          [["expired-mismatch", "terminal-missing"], 0],
+        );
+        assert.deepEqual(
+          codes("none", "docs").includes("expired-unproven"),
+          true,
+        );
+      },
+    );
+
+    check(
+      "negative: a record with a broken digest names a unit only through pinned rows",
+      async (f) => {
+        const pair = f.pair();
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", failedCycle, 2);
+        const path = join(f.root, "b/terminal.json");
+        writeFileSync(
+          path,
+          readFileSync(path, "utf8").replace('"complete"', '"incomplete"'),
+        );
+        const runs = [early, late, ...pair];
+        const unnamed = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([unnamed.count, unnamed.result.code], [1, 1]);
+        assert.deepEqual(unnamed.campaign, ["record-digest-mismatch"]);
+        assert.ok(
+          unnamed.lines.includes(
+            "campaign incomplete: record-digest-mismatch (1)",
+          ),
+        );
+        const row = (skill: string, scorecard: string) => ({
+          ...expected,
+          ref: `${skill}-${scorecard}`,
+          case: { ...identity, skill, scorecard },
+        });
+        const named = await f.audit(runs, [
+          ...f.entries(runs),
+          row("git", late.cards[0]!),
+        ]);
+        assert.deepEqual(
+          [named.codes(), named.codes("draft"), named.campaign, named.count],
+          [["record-digest-mismatch"], ["record-digest-mismatch"], [], 0],
+        );
+        // Rows that disagree, or that only share a prefix, name nothing.
+        for (const rows of [
+          [row("git", late.cards[0]!), row("docs", late.cards[1]!)],
+          [row("git", "b-other/edge/claude.scorecard.json")],
+        ]) {
+          const { campaign, count } = await f.audit(runs, [
+            ...f.entries(runs),
+            ...rows,
+          ]);
+          assert.deepEqual([campaign, count], [["record-digest-mismatch"], 1]);
+        }
+        const unreadable = f.place("d", failedCycle, 3);
+        rmSync(join(f.root, "d/terminal.json"));
+        mkdirSync(join(f.root, "d/terminal.json"));
+        rmSync(join(f.root, "b"), { recursive: true });
+        const missing = await f.audit(
+          [early, unreadable, ...pair],
+          f.entries(runs),
+        );
+        assert.deepEqual(
+          [missing.campaign, missing.count],
+          [["record-unreadable"], 1],
+        );
+      },
+    );
+
+    check(
+      "negative: a failing smoke record above another run is reported",
+      async (f) => {
+        const inner = f.copy("saved/inner", made.git);
+        f.copy("smoke", made.current);
+        resealTerminal(join(f.root, "smoke"), (record) => {
+          record.kind = "smoke";
+          for (const lane of record.lanes) lane.observation = null;
+        });
+        for (const part of [
+          "draft",
+          "packets",
+          "terminal.json",
+          "workspace-smoke.json",
+        ])
+          if (existsSync(join(f.root, "smoke", part)))
+            cpSync(join(f.root, "smoke", part), join(f.root, "saved", part), {
+              recursive: true,
+            });
+        rmSync(join(f.root, "smoke"), { recursive: true });
+        const runs = [inner];
+        const { count, codes, campaign, result } = await f.audit(
+          runs,
+          f.entries(runs),
+        );
+        assert.deepEqual(campaign, ["inventory-added"]);
+        assert.deepEqual(
+          [codes(), count, result.code],
+          [["terminal-missing"], 0, 1],
+        );
+      },
+    );
+
+    check(
+      "negative: only the pinned bytes of a record earn credit",
+      async (f) => {
+        const pair = f.pair();
+        const early = f.place("a", made.git, 1);
+        const late = f.place("b", made.git, 2);
+        const entries = f.entries([early, ...pair]);
+        const runs = [early, late, ...pair];
+        const unpinned = await f.audit(runs, entries);
+        assert.deepEqual(
+          [unpinned.selected(), unpinned.codes(), unpinned.count],
+          [["b"], ["terminal-unpinned"], 0],
+        );
+        rmSync(join(f.root, "b"), { recursive: true });
+        assert.equal((await f.audit([early, ...pair], entries)).count, 1);
+        resealTerminal(join(f.root, "a"), (record) => {
+          record.metadata.engine.revision = "f".repeat(40);
+        });
+        const rewritten = await f.audit([early, ...pair], entries);
+        assert.deepEqual(
+          [rewritten.codes(), rewritten.count],
+          [["terminal-unpinned"], 0],
+        );
+        // Each side of a companion needs its own pin.
+        for (const side of pair) {
+          const all = [f.copy("c", made.git), ...pair];
+          rmSync(join(f.root, "a"), { recursive: true, force: true });
+          const pins = f.entries(all);
+          pins[1]!.terminals = all
+            .map(({ digest }) => digest)
+            .filter((digest) => digest !== side.digest);
+          const { codes, count } = await f.audit(all, pins);
+          assert.deepEqual([codes("draft"), count], [["terminal-unpinned"], 0]);
+        }
+      },
+    );
+
+    check(
+      "negative: a canonical delivery without a subject input digest leaves a gap",
+      async (f) => {
+        const drop = (record: { metadata: TerminalRecord["metadata"] }) => {
+          for (const packet of record.metadata.packets)
+            if (packet.scenario === "edge" && packet.configuration === both[0])
+              packet.subjectInputDigest = "none";
+        };
+        const cycle = f.place("a", made.git, 1, {
+          files: editLane(
+            "edge",
+            ({ delivery }) => delete delivery.inputDigest,
+          ),
+          record: drop,
+        });
+        const runs = [cycle];
+        const entries = f.entries(runs);
+        const target = readJson(join(f.root, entries[0]!.target.path));
+        drop({ metadata: target.runs.cycle });
+        entries[0]!.target = f.put(entries[0]!.target.path, target);
+        const { codes, count } = await f.audit(runs, entries);
+        assert.deepEqual([codes(), count], [["assertion-gap"], 0]);
+      },
+    );
+
+    check(
+      "negative: a target with another scope never earns credit",
+      async (f) => {
+        const cases: [
+          string,
+          (record: TerminalRecord) => void,
+          (target: Json) => void,
+        ][] = [
+          [
+            "another lane",
+            ({ lanes, metadata }) => {
+              lanes.push(...lanes.map((lane) => ({ ...lane, lane: "codex" })));
+              metadata.providers.push({
+                ...metadata.providers[0]!,
+                lane: "codex",
+              });
+            },
+            (target) => (target.lane = "codex"),
+          ],
+          [
+            "another control",
+            ({ lanes, metadata }) => {
+              for (const item of [...lanes, ...metadata.packets])
+                if (item.configuration === both[1])
+                  item.configuration = "old_skill";
+              (metadata.control as Json).configuration = "old_skill";
+            },
+            () => {},
+          ],
+          [
+            "a flagged subset",
+            ({ metadata }) => (metadata.scenarioSubset = true),
+            () => {},
+          ],
+          [
+            "skipped controls",
+            ({ metadata }) => (metadata.controlsSkipped = true),
+            () => {},
+          ],
+          [
+            "fewer scenarios",
+            ({ lanes, metadata }) => {
+              const kept = ({ scenario }: { scenario: string }) =>
+                scenario !== "edge";
+              metadata.scenarios = metadata.scenarios.filter(
+                (scenario) => scenario !== "edge",
+              );
+              metadata.packets = metadata.packets.filter(kept);
+              lanes.splice(0, lanes.length, ...lanes.filter(kept));
+            },
+            () => {},
+          ],
+        ];
+        for (const [name, record, retarget] of cases) {
+          rmSync(join(f.root, "a"), { recursive: true, force: true });
+          const cycle = f.place("a", made.git, 1, { record });
+          const runs = [cycle];
+          const entries = f.entries(runs);
+          const target = readJson(join(f.root, entries[0]!.target.path));
+          target.runs.cycle = targetRun({
+            ...cycle.record,
+            lanes: cycle.record.lanes.filter(({ lane }) => lane === "claude"),
+          });
+          retarget(target);
+          entries[0]!.target = f.put(entries[0]!.target.path, target);
+          const { count, codes, states } = await f.audit(runs, entries);
+          assert.ok(
+            codes().includes("target-uncreditable"),
+            `${name}: ${codes().join()}`,
+          );
+          assert.equal(count, 0, name);
+          // A partial run is passed over even where its target asked for one.
+          if (name === "a flagged subset" || name === "skipped controls")
+            assert.deepEqual(states(), { a: "skipped" }, name);
+        }
+      },
+    );
+
+    check(
+      "negative: one lane's cards with different methods or effort are not scored together",
+      async (f) => {
+        const cycle = f.place("a", made.git, 1, {
+          files: editLane(`${controls}/edge`, ({ card }) => {
+            card.grading.subject.effort = "high";
+          }),
+        });
+        const runs = [cycle];
+        const { codes, count } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([codes(), count], [["cards-incomparable"], 0]);
+      },
+    );
+
+    check(
+      "a companion counts by the outcome of its own Claude lane",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const [current, control] = f.pair() as [Placed, Placed];
+        type Ended = "complete" | "incomplete";
+        const judge = async (claude: Ended, other: Ended) => {
+          rmSync(join(f.root, "late"), { recursive: true, force: true });
+          const late = f.place("late", made.current, 50, {
+            record: (record) => {
+              const [lane] = record.lanes;
+              record.lanes.push({ ...lane!, lane: "codex", outcome: other });
+              lane!.outcome = claude;
+              record.outcome = "incomplete";
+            },
+          });
+          const runs = [cycle, current, control, late];
+          return f.audit(runs, f.entries(runs));
+        };
+        const kept = await judge("complete", "incomplete");
+        assert.deepEqual(kept.selected("draft"), ["draft/control", "late"]);
+        const passed = await judge("incomplete", "complete");
+        assert.deepEqual(passed.selected("draft"), [
+          "draft/control",
+          "draft/current",
+        ]);
+        assert.deepEqual(
+          [passed.states("draft").late, passed.count],
+          ["skipped", 1],
+        );
+      },
+    );
+
+    check(
+      "negative: records inside an unfinished run are never selected",
+      async (f) => {
+        f.put("notes/packets/happy/prompt.md", "unrelated");
+        const early = f.place("notes/run", made.git, 1);
+        const runs = [early];
+        const beside = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([beside.selected(), beside.count], [["notes/run"], 1]);
+
+        f.put("open/cycle.json", "{}");
+        for (const own of [
+          "open/packets/happy/fixture/planted",
+          "open/controls/without_skill/packets/edge/planted",
+        ]) {
+          f.place(own, failedCycle, 2);
+          const { campaign, count, selected } = await f.audit(
+            runs,
+            f.entries(runs),
+          );
+          assert.deepEqual(
+            [campaign, count, selected()],
+            [[], 1, ["notes/run"]],
+            own,
+          );
+        }
+        for (const stray of [
+          "open/happy",
+          "open/controls/without_skill/other/packets/planted",
+          "smoke/nested",
+          "other/packets/planted",
+          "packets/planted",
+        ]) {
+          if (stray.startsWith("smoke"))
+            f.put("smoke/workspace-smoke.json", "{}");
+          const planted = f.place(stray, failedCycle, 2);
+          const all = [...runs, planted];
+          const pins = f.entries(all) as [Json];
+          const found = await f.audit(all, pins);
+          assert.deepEqual(
+            [found.campaign, found.count, found.selected()],
+            [["terminal-misplaced"], 1, ["notes/run"]],
+            stray,
+          );
+          if (stray !== "open/happy" && stray !== "other/packets/planted") {
+            rmSync(join(f.root, stray), { recursive: true });
+            continue;
+          }
+          // A set-aside needs a rerun, which then replaces the earlier pass.
+          const aside = {
+            path: `${stray}/terminal.json`,
+            digest: planted.digest,
+          };
+          const bare = await f.audit(all, [{ ...pins[0], setAside: [aside] }]);
+          assert.deepEqual(
+            [bare.campaign, bare.count],
+            [["terminal-misplaced"], 0],
+            stray,
+          );
+          const rerun = f.place("rerun", made.git, 3);
+          const [own] = f.entries([...all, rerun]) as [Json];
+          const setAside = [{ ...aside, replacement: rerun.record.attempt }];
+          const settled = await f.audit(
+            [...all, rerun],
+            [{ ...own, setAside }],
+          );
+          assert.deepEqual(
+            [settled.campaign, settled.count, settled.selected()],
+            [[], 1, ["rerun"]],
+            stray,
+          );
+          rmSync(join(f.root, "rerun"), { recursive: true });
+          const reverted = await f.audit(all, [{ ...own, setAside }]);
+          assert.deepEqual(
+            [reverted.codes(), reverted.selected(), reverted.count],
+            [["replacement-ineligible"], [], 0],
+            stray,
+          );
+          rmSync(join(f.root, stray), { recursive: true });
+          // A record that names another skill is not this entry's to clear.
+          const foreign = f.place(stray, made.docs, 2);
+          const { campaign } = await f.audit(runs, [
+            {
+              ...own,
+              setAside: [{ ...setAside[0], digest: foreign.digest }],
+            },
+          ]);
+          assert.deepEqual(campaign, ["terminal-misplaced"], stray);
+          rmSync(join(f.root, stray), { recursive: true });
+        }
+      },
+    );
+
+    check(
+      "negative: a link, an unreadable directory or a record at the root leaves the campaign open",
+      async (f, inner) => {
+        const runs = [f.copy("git", made.git)];
+        f.copy("elsewhere", failedCycle);
+        try {
+          symlinkSync(
+            join(f.root, "elsewhere"),
+            join(f.root, "linked"),
+            process.platform === "win32" ? "junction" : "dir",
+          );
+          const { campaign, count, lines } = await f.audit(
+            runs,
+            f.entries(runs),
+          );
+          assert.deepEqual([campaign, count], [["directory-link"], 0]);
+          assert.ok(lines.includes("campaign incomplete: directory-link (1)"));
+          rmSync(join(f.root, "linked"));
+        } finally {
+          rmSync(join(f.root, "elsewhere"), { recursive: true });
+        }
+        cpSync(
+          join(f.root, "git/terminal.json"),
+          join(f.root, "terminal.json"),
+        );
+        const rooted = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [rooted.campaign, rooted.count],
+          [["terminal-misplaced"], 1],
+        );
+        rmSync(join(f.root, "terminal.json"));
+        mkdirSync(join(f.root, "sealed"));
+        const opened = await openRoot(f.root);
+        const prototype = Object.getPrototypeOf(opened) as typeof opened;
+        await opened.close();
+        const { readDir } = prototype;
+        inner.mock.method(
+          prototype,
+          "readDir",
+          function (this: typeof opened, ...args: Parameters<typeof readDir>) {
+            if (args[0] === "sealed") throw new Error("PRIVATE denied");
+            return readDir.apply(this, args);
+          },
+        );
+        const sealed = await f.audit(runs, f.entries(runs));
+        assert.deepEqual(
+          [sealed.campaign, sealed.count],
+          [["directory-unreadable"], 1],
+        );
+        assert.ok(!sealed.result.text.includes("PRIVATE"));
+      },
+    );
+
+    check(
+      "negative: a review counts only when the record already lists it",
+      async (f) => {
+        const review = (dir: string, decision = "accepted") => {
+          const read = (name: string) => readFileSync(join(dir, "edge", name));
+          writeFileSync(
+            join(dir, "edge/claude.review.json"),
+            JSON.stringify({
+              version: 1,
+              scorecard_sha256: sha(read("claude.scorecard.json")),
+              grader_prompt_sha256: sha(read("claude.prompt.txt")),
+              grader_stdout_sha256: sha(read("claude.stdout")),
+              reviewer: "reviewer",
+              reviewer_kind: "human",
+              independent: true,
+              decision,
+              summary: "Read every reply.",
+              assertions: [{ id: "E1", passed: true, reason: "Seen." }],
+            }),
+          );
+        };
+        const relist = (
+          record: TerminalRecord,
+          dir: string,
+          names: string[],
+        ) => {
+          const files = new Map(
+            record.inventory.files.map((file) => [file.path, file]),
+          );
+          for (const name of names) {
+            const path = `edge/${name}`;
+            files.set(path, {
+              path,
+              digest: sha(readFileSync(join(dir, path))),
+            });
+          }
+          record.inventory.files = [...files.values()].sort((a, b) =>
+            Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)),
+          );
+        };
+        const prepared = (dir: string) => {
+          editLane("edge", observe)(dir);
+          writeFileSync(join(dir, "edge/claude.prompt.txt"), "prompt");
+        };
+        const dir = join(f.root, "a");
+        const late = f.place("a", made.git, 1, {
+          files: prepared,
+          record: (record) => relist(record, dir, ["claude.prompt.txt"]),
+        });
+        review(dir);
+        const added = await f.audit([late], f.entries([late]));
+        assert.deepEqual([added.codes(), added.count], [["review-missing"], 0]);
+        resealTerminal(dir, (record) =>
+          relist(record, dir, ["claude.review.json"]),
+        );
+        const listed = f.describeRun("a");
+        const kept = await f.audit([listed], f.entries([listed]));
+        assert.deepEqual([kept.codes(), kept.count], [[], 1]);
+        review(dir, "rejected");
+        resealTerminal(dir);
+        const rejected = f.describeRun("a");
+        const { codes, count } = await f.audit(
+          [rejected],
+          f.entries([rejected]),
+        );
+        assert.deepEqual([codes(), count], [["review-missing"], 0]);
+      },
+    );
+
+    check(
+      "only reviewed values of an attempt, heading or assertion are published",
+      async (f) => {
+        const cycle = f.place("PRIVATE-folder", failedCycle, 2);
+        const runs = [cycle, ...f.pair()];
+        const { record, digest } = cycle;
+        const attempt = {
+          attempt: record.attempt,
+          completedAt: record.completedAt,
+          outcome: record.outcome,
+          terminalDigest: digest,
+          inventoryDigest: record.inventory.digest,
+        };
+        const [own, draft] = f.entries(runs) as [Json, Json];
+        const hidden = await f.audit(runs, [own, draft]);
+        // Issue criteria are public and can share a prefix with an assertion.
+        const text = hidden.result.text.replace(
+          /### Issue criteria[^]*### Campaign/,
+          "",
+        );
+        for (const value of [
+          "PRIVATE",
+          ...Object.values(attempt).filter((value) => value !== "complete"),
+          "H1",
+          "draft",
+        ])
+          assert.ok(!text.includes(value), value);
+        assert.ok(hidden.lines.includes("3 finished attempts, 3 withheld"));
+        const shown = await f.audit(runs, [
+          { ...own, publication: { attempts: [attempt], assertions: ["H1"] } },
+          { ...draft, publication: { heading: "draft" } },
+        ]);
+        assert.equal(shown.count, 1);
+        assert.ok(shown.lines.includes("3 finished attempts, 2 withheld"));
+        assert.ok(
+          shown.lines.includes("failed with-skill assertions for git: 1 (H1)"),
+        );
+        const { attempt: id, ...values } = attempt;
+        assert.ok(
+          shown.lines.includes(
+            `| git | canonical | - | - | ${[id, ...Object.values(values)].join(" | ")} | selected | - |`,
+          ),
+          shown.result.text,
+        );
+        assert.ok(
+          shown.lines.some((line) =>
+            line.startsWith(
+              "| git | workspace | draft | with_skill | withheld |",
+            ),
+          ),
+        );
+        for (const change of [
+          { completedAt: at(9) },
+          { inventoryDigest: "0".repeat(64) },
+          { outcome: "interrupted" },
+        ]) {
+          const { lines } = await f.audit(runs, [
+            { ...own, publication: { attempts: [{ ...attempt, ...change }] } },
+            draft,
+          ]);
+          assert.ok(lines.includes("3 finished attempts, 3 withheld"));
+        }
+      },
+    );
+
+    check(
+      "a graded companion can back a live case row, and a lookalike cannot",
+      async (f) => {
+        const [current] = f.pair() as [Placed, Placed];
+        const dir = join(f.root, current.directory);
+        const [lane] = current.record.lanes;
+        const delivery = readJson(join(dir, lane!.delivery!.path));
+        const [turn] = delivery.turns;
+        const item = {
+          bankKind: "workspace" as const,
+          bankPath: ".github/evals/workspace/git.md",
+          bankVersion: 1,
+          inputDigest: "none",
+          skill: "git",
+          scenario: "draft",
+          caseId: turn.caseId as string,
+          turn: 1,
+          assertionId: "A1",
+          configuration: "with_skill",
+          lane: "claude",
+          run: lane!.run!,
+          attempt: lane!.attempt!,
+          servedDigest: turn.servedDigest as string,
+          prerequisite: "none",
+          scorecard: current.cards[0]!,
+          scorecardDigest: lane!.scorecard!.digest,
+        };
+        const pin = {
+          sourceRevision: revision,
+          deliveryDigest: lane!.grade!.digest,
+          bankDigest: delivery.bankDigest as string,
+          case: item,
+          prerequisite: { id: "none", met: true },
+        };
+        const capture = (
+          change: Partial<typeof pin> = {},
+          packets: Parameters<typeof captureDeliveryOrigin>[2] = {
+            root: dir,
+            prefix: ".",
+          },
+        ) =>
+          captureDeliveryOrigin(
+            join(dir, "draft"),
+            { ...pin, ...change },
+            packets,
+          );
+        const origin = await capture();
+        assert.ok(origin);
+        for (const [name, refused] of [
+          ["no packet", await captureDeliveryOrigin(join(dir, "draft"), pin)],
+          ["another bank", await capture({ bankDigest: "0".repeat(64) })],
+          [
+            "a canonical claim",
+            await capture({
+              case: {
+                ...item,
+                bankKind: "canonical" as "workspace",
+                bankPath: ".github/evals/skills/git.md",
+              },
+            }),
+          ],
+          [
+            "a subject input",
+            await capture({ case: { ...item, inputDigest: "0".repeat(64) } }),
+          ],
+          [
+            "another bank path",
+            await capture({
+              case: { ...item, bankPath: ".github/evals/skills/git.md" },
+            }),
+          ],
+        ] as const)
+          assert.equal(refused, undefined, name);
+        const row = {
+          criterion,
+          ref: "companion",
+          sourceRevision: revision,
+          check: "live-grade",
+          outcome: "pass",
+          classification: "skill-pass",
+          case: item,
+        };
+        const evidence = f.put("proof.json", {
+          ...row,
+          receipt: origin.receipt,
+          prerequisite: origin.prerequisite,
+        });
+        const status = async (changed: Partial<typeof item> = {}) => {
+          const own = { ...item, ...changed };
+          f.put("proof.json", {
+            ...row,
+            case: own,
+            receipt: origin.receipt,
+            prerequisite: origin.prerequisite,
+          });
+          const { result } = await f.audit(
+            [current],
+            [
+              {
+                ...row,
+                case: own,
+                origin: f.put("origin.json", { ...origin, case: own }),
+              },
+            ],
+            [{ criterion, ref: row.ref, path: evidence.path }],
+          );
+          return result.coverage[0]!.disposition;
+        };
+        assert.equal(await status(), "verified");
+        assert.equal(
+          await status({ bankKind: "canonical" as never }),
+          "missing",
+        );
+        assert.equal(await status({ inputDigest: "0".repeat(64) }), "missing");
+        const packet = join(dir, "packets/draft/_eval/bank.md");
+        const bank = readFileSync(packet);
+        writeFileSync(packet, `${bank}\n`);
+        assert.equal(await capture(), undefined);
+        assert.equal(await status(), "missing");
+        writeFileSync(packet, bank);
+        assert.equal(await status(), "verified");
+        // Without the runner's observation it is a delivery that lost its input.
+        rmSync(join(dir, "draft/claude.workspace.json"));
+        assert.equal(await status(), "missing");
+        assert.equal(await capture(), undefined);
+      },
+    );
+
+    check(
+      "all fixed skills together settle the cycle criterion and nothing else",
+      async (f, inner) => {
+        const { cycle } = producer(inner, skills);
+        const runs: Placed[] = [];
+        const inventory: Json[] = [];
+        for (const skill of skills) {
+          const source = trimmed(await cycle({ skill }));
+          const run = f.copy(skill, source);
+          runs.push(run);
+          inventory.push(...f.entries([run], skill, source));
+        }
+        const criterionRow = (lines: string[]) =>
+          lines.find((line) => line.startsWith("| #193/cycle-evidence |"));
+        const settled = await f.audit(runs, inventory);
+        assert.equal(settled.count, 26, settled.result.text);
+        assert.equal(
+          criterionRow(settled.lines),
+          "| #193/cycle-evidence | verified |",
+        );
+        assert.deepEqual(
+          settled.lines.filter((line) => line.startsWith("missing")),
+          ["missing #155 separate change attribution"],
+        );
+        assert.equal(settled.result.code, 1);
+
+        // An unreadable record names no skill, yet it can hide a later result.
+        f.put("stray/terminal.json", "{");
+        const stray = await f.audit(runs, inventory);
+        assert.equal(stray.count, 26);
+        assert.equal(
+          criterionRow(stray.lines),
+          "| #193/cycle-evidence | missing |",
+        );
+        assert.ok(
+          stray.lines.includes("campaign incomplete: record-malformed (1)"),
+        );
+        assert.equal(stray.result.code, 1);
+        rmSync(join(f.root, "stray"), { recursive: true });
+
+        rmSync(join(f.root, "zealot/terminal.json"));
+        const short = await f.audit(runs, inventory);
+        assert.equal(short.count, 25);
+        assert.equal(
+          criterionRow(short.lines),
+          "| #193/cycle-evidence | missing |",
+        );
+      },
+    );
+
+    await Promise.all(checks);
+  },
+);

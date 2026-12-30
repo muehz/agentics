@@ -104,6 +104,77 @@ relative paths inside that directory and preserve the original files unchanged.
    revisions and 64 for SHA-256 digests. Never obtain pins from a submitted marker, inventory, adjacent file or
    untrusted process environment. Missing or mismatched pins leave gaps.
 
+### Count finished cycles
+
+The audit finds finished runs itself. It walks the campaign directory and treats the first directory on each path that
+holds `terminal.json` as one run, whether or not `runs` lists its cards. List the cards anyway, because an unlisted one
+leaves a gap. Copy whole output directories into the campaign and never save anything inside a run root: an added file
+fails verification, and a run saved inside another can go unseen or keep the campaign incomplete. A record below another
+run's unfinished output, below a directory named `packets` or directly in the campaign directory is reported and never
+selected. The audit follows no links and reports each one.
+
+These fields of the [terminal record](../tools/src/evals/docs/ENGINE.md#terminal-record) decide what a run is for:
+
+| Field         | Use                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `kind`        | `cycle` belongs to a skill's canonical unit, `graded` to one workspace heading, and `smoke` never counts |
+| `outcome`     | Only `complete` can be selected. A graded run uses the outcome of its Claude lane. Neither is a verdict  |
+| `completedAt` | Orders the attempts                                                                                      |
+| `attempt`     | Tells attempts apart and names a rerun                                                                   |
+| `metadata`    | Must match the unit's target                                                                             |
+| `lanes`       | Each Claude lane's `run`, `attempt`, delivery, scorecard and grade digests bind its cards                |
+| `inventory`   | Every file must still match its digest here                                                              |
+
+#### Unit entries
+
+A unit is one skill's whole cycle or one workspace heading with its control. Add one entry for each to `inventory.json`,
+beside the criterion entries. Any other key, or a second entry for the same unit, makes it malformed.
+
+| Key           | Content                                                                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`        | `canonical` or `workspace`                                                                                                                                              |
+| `skill`       | One of the 26 skill names                                                                                                                                               |
+| `heading`     | The workspace heading. Leave it out of a canonical entry                                                                                                                |
+| `target`      | `path` and SHA-256 `digest` of the target record                                                                                                                        |
+| `companions`  | Canonical entries only: every workspace heading the skill needs, or `[]`. Without this list the skill never counts, and a graded heading outside it is a conflict       |
+| `terminals`   | SHA-256 of each `terminal.json` that may earn credit, for both sides of a pair                                                                                          |
+| `expired`     | Proof for runs whose raw files are gone: `terminal` (`path` and `digest` of the kept record) and `files` (pairs of `path` in the original run and its `retained` copy)  |
+| `setAside`    | Records that cannot be ordered: `path`, `digest`, `replacement` (the top-level `attempt` of the rerun) and, for a workspace unit only, `configuration`                  |
+| `publication` | Reviewed values: `heading`, `assertions` (IDs) and `attempts` (`attempt`, `completedAt`, `outcome`, `terminalDigest`, `inventoryDigest`). Everything else is `withheld` |
+
+Write the target record from the target revision before collecting runs. It is a JSON object with `version` 1,
+`revision`, `unit`, `skill`, `heading` (`none` for a cycle), `lane` (`claude`) and `runs`. `runs` holds `cycle`, or
+`with_skill` and `without_skill` for a workspace unit. Each states every setting a run must have followed, as
+`TargetProtocol` in [`report/equivalence.ts`](../tools/src/evals/report/equivalence.ts) defines them. A canonical target
+needs all four scenarios with `without_skill` as its control.
+
+An expired cycle needs the delivery, scorecard and grade file of every Claude lane. A graded run also needs its
+observation, checks and bank. Every assertion needs its own expired case entry, as in step 3 above, under a criterion
+other than `#193/cycle-evidence`. A case for a graded companion uses `bankKind` `workspace` and `inputDigest` `none`.
+
+#### How an attempt is selected
+
+For each unit, and separately for each side of a companion, the audit selects the latest complete attempt without
+reading its grades.
+
+- A selected attempt with failed assertions counts, and the failures are reported.
+- A selected attempt with an invalid or unproven assertion, an unconfirmed delivery, a card awaiting review, an unlisted
+  card or no pinned digest leaves a gap. An earlier pass is never used instead. A later clean rerun clears the gap.
+- An unfinished or partial attempt, or one that provably followed another protocol, is listed and skipped. If the
+  difference cannot be proven, the attempt keeps its place and leaves a gap.
+- Two attempts that finished at the same time, or one attempt ID with two records, conflict.
+- A record that fails verification blocks its unit, and a rerun alone does not clear it. Leave the record in place, add
+  a `setAside` entry that names the rerun, and pin the rerun. Nothing that finished before the rerun can be selected.
+- A damaged record that names no skill makes the campaign incomplete.
+- A review receipt earns credit only if the record's own inventory lists it. One added after the run finished does not.
+
+A cycle whose record was never published returns `Incomplete` when it runs. It leaves nothing to find, so it cannot
+block an earlier pass later. Note such runs yourself.
+
+The output starts with `N/26 skills verified`. A skill counts when its cycle and every companion have no gap. For the
+rest, `rerun` lines name the whole cycle, or the heading with its control, and give reason codes. `unresolved` lines
+need a change to the inventory or the listed runs instead. **Finished attempts** lists every attempt with its state.
+
 ### Review the PR table
 
 The `publication` object contains `criterion` (such as `#193/recorded-grade`), `ref`, `sourceRevision`, `kind`, `check`,
@@ -132,8 +203,9 @@ be published. Keep all gaps and the cycle and attribution summary. Never paste p
 output or diagnostics.
 
 Exit 1 means gaps or unavailable evidence. Exit 2 indicates malformed campaign input. Exit 0 requires complete coverage.
-Individual checks currently leave the 26 cycle obligations and separate attribution open. This report cannot authorize a
-new stamp, a correction or reuse based only on a digest.
+Individual checks never settle the 26 cycle obligations. `#193/cycle-evidence` stays open until all 26 skills count and
+no record leaves the campaign incomplete. Separate attribution always stays open, so a campaign currently exits 1. This
+report cannot authorize a new stamp, a correction or reuse based only on a digest.
 
 ## More
 

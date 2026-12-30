@@ -1601,7 +1601,8 @@ Run a graded companion twice, once with `--without-skill` and into a different `
 - A failed action in the with-skill run is a qualified failure. `passesWithPairs` then reports overall failure even when
   the canonical result passes. A failed action in the control run does not disqualify the pair.
 
-Nothing awards coverage from a pair yet.
+Only the [campaign audit](../../../../evals/README.md#count-finished-cycles) awards coverage from a pair. It selects the
+two attempts itself, pins both records and refuses a pair with a gap.
 
 #### Run a workspace scenario in a container
 

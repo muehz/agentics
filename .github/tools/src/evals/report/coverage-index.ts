@@ -2,15 +2,20 @@
 import { lstat } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { companionActions } from "../bank/obligations.ts";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { simpleFoldKey, trimSpace } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
-import { DEFAULT_SCENARIOS, skillTarget } from "../packet/target.ts";
-import { isNotExist } from "../platform/fs-error.ts";
+import { DEFAULT_SCENARIOS } from "../packet/target.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
+import {
+  requireSameEffortByProvider,
+  requireSameGradingMethod,
+} from "../results/comparison.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import type { Scorecard, ScorecardAssertion } from "../results/scorecard.ts";
+import { validateSemanticReview } from "../results/semantic-review.ts";
 import { assessValidity, type CardValidity } from "../results/validity.ts";
 import { openSubRoot } from "../runs/aggregate.ts";
 import { validateStoredCycleArtifactsRoot } from "../runs/artifacts.ts";
@@ -21,12 +26,15 @@ import {
   type ValiditySource,
 } from "../runs/assessment.ts";
 import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
+import { comparableIdentityFields } from "../runs/retained-packet.ts";
 import {
   None,
+  pairWorkspace,
   readTerminal,
   TerminalError,
   TerminalFile,
   Unknown,
+  verifyPinnedTerminal,
   type StoredTerminal,
   type TerminalRecord,
 } from "../runs/terminal.ts";
@@ -35,6 +43,7 @@ import { openRoot, type Root } from "../storage/root.ts";
 import {
   conflictingChangeCriteria,
   coversCriterion,
+  cycleEvidence,
   decisionCommentBindings,
   hasCriterionProof,
   requiredCriteria,
@@ -335,10 +344,19 @@ async function retained(
   try {
     const raw = await readInputBounded(root, path, MaxEvidenceBytes);
     if (expectedDigest && digest(raw) !== expectedDigest) return;
-    if (rejectDuplicateProperties(raw) !== null) return;
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    return decodeJson(raw);
   } catch {
     // A private reference can outlive the file. Keep its gap without exposing diagnostics.
+    return;
+  }
+}
+
+/** Decodes strict JSON. Absent or malformed bytes give no value. */
+function decodeJson(raw: Buffer | undefined): unknown {
+  if (!raw || rejectDuplicateProperties(raw) !== null) return;
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+  } catch {
     return;
   }
 }
@@ -400,7 +418,9 @@ function completeCase(value: RecordData): value is CaseIdentity {
     (value.bankKind === "canonical" || value.bankKind === "workspace") &&
     reference(value.bankPath) &&
     positiveInteger(value.bankVersion) &&
-    sha256(value.inputDigest) &&
+    // A workspace subject reads its bank, so no subject input was digested.
+    (sha256(value.inputDigest) ||
+      (value.bankKind === "workspace" && value.inputDigest === None)) &&
     reference(value.skill) &&
     pinnedSkills.includes(value.skill) &&
     reference(value.scenario) &&
@@ -522,7 +542,7 @@ async function retainedValidity(
   identity: Pick<Scorecard, "provider" | "scenario">,
   requiresProof: boolean,
   sourceKind: "ordinary" | "campaign",
-  pinned?: { card: Scorecard; rows: Obligation[] },
+  pinned?: { card: Scorecard; expected: ValiditySource["expected"] },
 ) {
   const chunk = chunkDirectory.test(path);
   // Delivery records always live beside the aggregate, never in a chunk.
@@ -559,7 +579,7 @@ async function retainedValidity(
         card,
         "Missing aggregate delivery binding for chunk",
       );
-    const expected = pinned && (await bindingPin(root, pinned.rows));
+    const expected = pinned?.expected;
     if (sourceKind === "campaign" && !expected)
       return assessValidity(
         card,
@@ -712,7 +732,7 @@ async function campaignCards(root: Root, runs: string[], inventory: unknown[]) {
           "campaign",
           {
             card,
-            rows: origins.get(lookup) ?? [],
+            expected: await bindingPin(root, origins.get(lookup) ?? []),
           },
         );
         const grades = validity
@@ -1024,6 +1044,9 @@ function bindings(row: Obligation, item: RecordData, outcome?: string) {
  * lists the current refs of all corrected ancestors in rechecks.
  * An entry with unit instead of criterion names a skill, a workspace heading
  * when there is one, and the path and digest of that unit's target protocol.
+ * It can also pin the terminal records that may earn credit, the companions a
+ * skill needs, the retained proof of an expired run, the records set aside for
+ * a rerun and the values reviewed for publication.
  */
 export interface FrozenInventory {
   readonly targetRevision: string;
@@ -1619,6 +1642,96 @@ const unitKinds = new Map<unknown, TerminalRecord["kind"]>([
   ["workspace", "graded"],
 ]);
 
+/** The only lane whose delivery receipts can earn coverage. */
+const creditedLane = "claude";
+const control = "without_skill";
+const pairSlots = ["with_skill", control] as const;
+
+/** A file in the campaign root and the SHA-256 of its exact bytes. */
+interface PinnedFile {
+  path: string;
+  digest: string;
+}
+
+/** What an auditor retained of a run whose raw files are gone. */
+interface ExpiredProof {
+  terminal: PinnedFile;
+  /** Maps a path from the record's own inventory to its retained copy. */
+  files: { path: string; retained: string }[];
+}
+
+/** Clears one record that cannot be ordered, and names the rerun it needs. */
+interface SetAside extends PinnedFile {
+  /** The rerun's own attempt ID, never a lane's. */
+  replacement: string;
+  /** The side of a workspace unit that the rerun replaces. */
+  configuration?: string;
+}
+
+const attemptIdentity = [
+  "attempt",
+  "completedAt",
+  "outcome",
+  "terminalDigest",
+  "inventoryDigest",
+] as const;
+type AttemptIdentity = Record<(typeof attemptIdentity)[number], string>;
+
+/** One well-formed unit entry of the pinned inventory. */
+interface UnitEntry extends RecordData {
+  target?: unknown;
+  /** Every workspace heading the skill needs. Only a canonical unit has it. */
+  companions?: string[];
+  /** The SHA-256 of each terminal record that can earn credit. */
+  terminals?: string[];
+  expired?: ExpiredProof[];
+  setAside?: SetAside[];
+  /** Reviewed values that may be published. */
+  publication?: {
+    heading?: string;
+    attempts?: AttemptIdentity[];
+    assertions?: string[];
+  };
+}
+
+type CampaignCode =
+  | EquivalenceGap["code"]
+  | "directory-link"
+  | "directory-unreadable"
+  | "terminal-misplaced";
+
+type SelectionCode =
+  | EquivalenceGap["code"]
+  | "assertion-gap"
+  | "assertion-invalid"
+  | "attempt-conflict"
+  | "card-unlisted"
+  | "cards-incomparable"
+  | "companions-conflict"
+  | "companions-missing"
+  | "controls-skipped"
+  | "delivery-gap"
+  | "delivery-unconfirmed"
+  | "expired-mismatch"
+  | "expired-unproven"
+  | "packet-mismatch"
+  | "protocol-different"
+  | "replacement-ineligible"
+  | "review-missing"
+  | "scenario-subset"
+  | "target-uncreditable"
+  | "terminal-unpinned";
+
+/** Gaps the auditor's own files leave open, which no rerun can close. */
+const auditorCodes =
+  /^(?:target-|unit-|companions-)|^(?:card-unlisted|evidence-unverified|terminal-unpinned)$/;
+
+interface SelectionGap {
+  code: SelectionCode;
+  /** Private until the pinned entry reviews it. */
+  assertion?: string;
+}
+
 /** Private. How one finished run compares with its unit's target. */
 interface RunEvidence {
   /** The run's directory, relative to the campaign root. */
@@ -1630,28 +1743,68 @@ interface RunEvidence {
   equivalence: Equivalence;
 }
 
-/** Private. Every listed run of one unit. Nothing is selected or credited. */
+/** Private. Every finished run of one unit, whatever its result. */
 interface UnitEvidence extends TargetUnit {
   /** Why no run can match, whatever its own result says. */
   gaps: EquivalenceGap[];
   records: RunEvidence[];
 }
 
-interface ListedCard {
-  path: string;
+interface FinishedRun extends Omit<RunEvidence, "equivalence"> {
+  /** The SHA-256 of the record's bytes, unless they could not be read. */
   digest?: string;
-  asset?: unknown;
-  scenario?: unknown;
-}
-
-interface FinishedRun extends Pick<
-  RunEvidence,
-  "directory" | "terminal" | "unverified"
-> {
-  cards: ListedCard[];
   /** Why the record cannot be used. Unset exactly when it was verified. */
   failure?: EquivalenceGap["code"];
+  /** The run lies where only another run's inputs or output belong. */
+  misplaced?: true;
+  /** The retained proof that replaces the raw files, and the unit it is for. */
+  expired?: { owner?: string; files: ReadonlyMap<string, string> };
 }
+
+interface AuditUnit {
+  key: string;
+  unit: TargetUnit;
+  /** Present only for a single well-formed entry. */
+  entry?: UnitEntry;
+  target: TargetProtocol | EquivalenceGap["code"];
+  /** A fixed skill's cycle, or a heading that its entry lists. */
+  required: boolean;
+}
+
+type AttemptState =
+  "damaged" | "ignored" | "not-selected" | "selected" | "set-aside" | "skipped";
+
+/** Private. One finished run as evidence for one unit. */
+interface Attempt extends Pick<FinishedRun, "directory" | "digest"> {
+  record?: TerminalRecord;
+  configuration?: string;
+  state: AttemptState;
+  reasons: SelectionCode[];
+}
+
+interface Candidate extends Attempt {
+  run: FinishedRun & { digest: string };
+  record: TerminalRecord;
+}
+
+const isCandidate = (attempt: Attempt): attempt is Candidate =>
+  "run" in attempt;
+
+/** Fixed-width UTC times sort as text. */
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Private. What was selected for one unit, and why it may not count. */
+interface UnitSelection extends TargetUnit {
+  required: boolean;
+  /** Empty exactly when the unit earns credit. */
+  gaps: SelectionGap[];
+  /** With-skill assertions that failed. They do not remove credit. */
+  failed: string[];
+  attempts: Attempt[];
+}
+
+const unitKey = ({ unit, skill, heading }: TargetUnit) =>
+  JSON.stringify([unit, skill, heading]);
 
 /**
  * Splits a frozen inventory. A unit entry that also names a criterion is
@@ -1667,22 +1820,76 @@ function splitInventory(rows: unknown[]) {
   return { entries, criteria: rows.filter((row) => !separate.has(row)) };
 }
 
-const unitFields = ["unit", "skill", "heading", "target"];
+type Check = (value: unknown) => boolean;
+const listOf =
+  (item: Check): Check =>
+  (value) =>
+    Array.isArray(value) && value.every(item);
+const uniqueList =
+  (item: Check): Check =>
+  (value) =>
+    listOf(item)(value) &&
+    new Set(value as unknown[]).size === (value as unknown[]).length;
+/** Requires every field without a question mark and allows no other field. */
+const fieldsOf =
+  (fields: Record<string, Check>): Check =>
+  (value) =>
+    record(value) &&
+    Object.keys(value).every((key) =>
+      ["", "?"].some((end) => Object.hasOwn(fields, key + end)),
+    ) &&
+    Object.entries(fields).every(([name, check]) => {
+      const key = name.replace("?", "");
+      return Object.hasOwn(value, key) ? check(value[key]) : name !== key;
+    });
+const headingName: Check = (value) => reference(value) && value !== None;
+const pinnedFile = { path: reference, digest: sha256 };
+const setAside = { ...pinnedFile, replacement: reference };
 
-function validUnit(entry: RecordData): boolean {
-  return (
-    Object.keys(entry).every((key) => unitFields.includes(key)) &&
-    unitKinds.has(entry.unit) &&
-    pinnedSkills.some((skill) => skill === entry.skill) &&
-    (entry.unit === "workspace"
-      ? reference(entry.heading) && entry.heading !== None
-      : entry.heading === undefined)
-  );
-}
+const evidenceFields: Record<string, Check> = {
+  skill: (value) => pinnedSkills.some((skill) => skill === value),
+  "target?": () => true,
+  "terminals?": listOf(sha256),
+  "expired?": listOf(
+    fieldsOf({
+      terminal: fieldsOf(pinnedFile),
+      files: listOf(fieldsOf({ path: reference, retained: reference })),
+    }),
+  ),
+  "publication?": fieldsOf({
+    "heading?": reference,
+    "attempts?": listOf(
+      fieldsOf(
+        Object.fromEntries(attemptIdentity.map((key) => [key, reference])),
+      ),
+    ),
+    "assertions?": listOf(reference),
+  }),
+};
+const canonicalEntry = fieldsOf({
+  ...evidenceFields,
+  unit: (value) => value === "canonical",
+  "companions?": uniqueList(headingName),
+  "setAside?": listOf(fieldsOf(setAside)),
+});
+const workspaceEntry = fieldsOf({
+  ...evidenceFields,
+  unit: (value) => value === "workspace",
+  heading: headingName,
+  "setAside?": listOf(
+    fieldsOf({
+      ...setAside,
+      configuration: (value) => pairSlots.some((slot) => slot === value),
+    }),
+  ),
+});
+const validUnit = (entry: RecordData): entry is UnitEntry =>
+  canonicalEntry(entry) || workspaceEntry(entry);
 
 /**
  * Lists every unit with its loaded target or the reason it has none. The fixed
- * skills always appear, so leaving out an entry cannot hide a gap.
+ * skills and their companions always appear, so leaving out an entry cannot
+ * hide a gap.
  */
 async function targetUnits(
   root: Root,
@@ -1690,14 +1897,16 @@ async function targetUnits(
   revision: string,
 ) {
   const units = new Map<string, { unit: TargetUnit; entries: RecordData[] }>();
-  const enter = (unit: TargetUnit, found: RecordData[]) => {
-    const key = JSON.stringify([unit.unit, unit.skill, unit.heading]);
+  const required = new Set<string>();
+  const enter = (unit: TargetUnit, found: RecordData[] = []) => {
+    const key = unitKey(unit);
     const known = units.get(key);
     if (known) known.entries.push(...found);
     else units.set(key, { unit, entries: found });
+    if (!found.length) required.add(key);
   };
   for (const skill of pinnedSkills)
-    enter({ unit: "canonical", skill, heading: None }, []);
+    enter({ unit: "canonical", skill, heading: None });
   const known = (value: unknown) => (reference(value) ? value : Unknown);
   for (const entry of entries ?? [])
     enter(
@@ -1708,21 +1917,28 @@ async function targetUnits(
       },
       [entry],
     );
-  const loaded: {
-    unit: TargetUnit;
-    target: TargetProtocol | EquivalenceGap["code"];
-  }[] = [];
   for (const { unit, entries: found } of units.values())
-    loaded.push({
+    if (found.length === 1 && validUnit(found[0]!))
+      for (const heading of found[0].companions ?? [])
+        enter({ unit: "workspace", skill: unit.skill, heading });
+  const loaded = new Map<string, AuditUnit>();
+  for (const [key, { unit, entries: found }] of units) {
+    const [entry] = found;
+    const usable = found.every(validUnit) && found.length < 2;
+    loaded.set(key, {
+      key,
       unit,
+      required: required.has(key),
+      ...(usable && entry && { entry }),
       target: !found.every(validUnit)
         ? "unit-malformed"
-        : found.length > 1
+        : !usable
           ? "unit-duplicate"
           : entries
-            ? await loadTarget(root, unit, found[0]?.target, revision)
+            ? await loadTarget(root, unit, entry?.target, revision)
             : "target-unpinned",
     });
+  }
   return loaded;
 }
 
@@ -1746,59 +1962,102 @@ async function loadTarget(
   );
 }
 
-/** Whether a path exists. One that cannot be checked counts as present. */
-async function present(root: Root, path: string): Promise<boolean> {
-  try {
-    await root.lstat(
-      process.platform === "win32" ? path.replaceAll("/", "\\") : path,
-    );
-    return true;
-  } catch (cause) {
-    return !isNotExist(cause);
-  }
+/** Whether a target asks for everything a credited unit has to show. */
+function creditableTarget({ lane, heading, runs }: TargetProtocol): boolean {
+  if (lane !== creditedLane) return false;
+  if (heading !== None) return true;
+  const { scenarios, control: other, ...run } = runs.cycle!;
+  return (
+    isDeepStrictEqual([...scenarios].sort(), [...DEFAULT_SCENARIOS].sort()) &&
+    other !== None &&
+    other.configuration === control &&
+    run.scenarioSubset === false &&
+    run.controlsSkipped === false
+  );
 }
 
 /**
- * Finds the run a listed scorecard belongs to: the outermost directory with a
- * terminal record. A path that enters `packets` first leads into the inputs of
- * a run that never finished, and a record among those is not its own.
+ * Finds every finished run without relying on the submitted list. On each path
+ * the first directory with a terminal record is a run, and its own files are
+ * left to that record. A run that never finished holds only its inputs and
+ * partial output, so a record in it is reported and never selected.
  */
-async function runDirectory(
-  root: Root,
-  scorecard: string,
-): Promise<string | undefined> {
-  const parts = scorecard.split("/").slice(0, -1);
-  for (const [index, part] of parts.entries()) {
-    if (part === "packets") return;
-    const directory = parts.slice(0, index + 1).join("/");
-    if (await present(root, `${directory}/${TerminalFile}`)) return directory;
-  }
-}
-
-async function finishedRuns(
-  root: Root,
-  scorecards: string[],
-): Promise<FinishedRun[]> {
-  const runs = new Map<string, FinishedRun>();
-  for (const path of new Set(scorecards)) {
-    const directory = await runDirectory(root, path);
-    if (directory === undefined) continue;
-    let run = runs.get(directory);
-    if (!run) {
-      run = await readRun(root, directory);
-      runs.set(directory, run);
+async function findTerminals(root: Root) {
+  const found: { directory: string; misplaced?: true }[] = [];
+  const problems: { code: CampaignCode; directory: string }[] = [];
+  const native = (path: string) =>
+    process.platform === "win32" ? path.replaceAll("/", "\\") : path;
+  const visit = async (
+    directory: string,
+    unfinished: readonly string[],
+    foreign: boolean,
+  ) => {
+    let names: string[];
+    try {
+      names = (await root.readDir(directory)).map(({ name }) => name).sort();
+    } catch {
+      problems.push({ code: "directory-unreadable", directory });
+      return;
     }
-    run.cards.push(await listedCard(root, path));
-  }
-  return [...runs.values()];
+    const top = directory === ".";
+    if (names.includes(TerminalFile)) {
+      if (!top) {
+        found.push({ directory, ...(foreign && { misplaced: true }) });
+        return;
+      }
+      problems.push({ code: "terminal-misplaced", directory });
+    }
+    const open =
+      !top &&
+      (names.includes("cycle.json") || names.includes("workspace-smoke.json"));
+    const roots = open ? [...unfinished, `${directory}/`] : unfinished;
+    for (const name of names) {
+      const path = top ? name : `${directory}/${name}`;
+      try {
+        const info = await root.lstat(native(path));
+        if (info.isSymbolicLink() || info.isIrregular()) {
+          problems.push({ code: "directory-link", directory: path });
+          continue;
+        }
+        if (!info.isDirectory()) continue;
+      } catch {
+        problems.push({ code: "directory-unreadable", directory: path });
+        continue;
+      }
+      if (
+        roots.some((base) =>
+          /^(?:controls\/[^/]+\/)?packets$/.test(path.slice(base.length)),
+        )
+      )
+        continue;
+      await visit(path, roots, foreign || open || name === "packets");
+    }
+  };
+  await visit(".", [], false);
+  return { found, problems };
 }
 
-async function readRun(root: Root, directory: string): Promise<FinishedRun> {
-  const run: FinishedRun = { directory, cards: [] };
+async function readRun(
+  root: Root,
+  directory: string,
+  expired: ReadonlySet<string>,
+): Promise<FinishedRun> {
+  const run: FinishedRun = { directory };
   try {
     const opened = await openSubRoot(root, directory);
     try {
-      const terminal = await readTerminal(opened);
+      if (!(await opened.lstat(TerminalFile)).isFile())
+        throw new Error("not a regular file");
+      const bytes = await readInputBounded(
+        opened,
+        TerminalFile,
+        MaxEvidenceBytes,
+      );
+      run.digest = digest(bytes);
+      // The proof for an expired run says which of its files still matter.
+      const terminal = expired.has(run.digest)
+        ? verifyPinnedTerminal(bytes, run.digest)
+        : await readTerminal(opened, { expectedDigest: run.digest });
       if (terminal) run.terminal = terminal;
       else run.failure = "terminal-missing";
     } finally {
@@ -1811,127 +2070,1061 @@ async function readRun(root: Root, directory: string): Promise<FinishedRun> {
     delete run.terminal;
     if (known?.record) run.unverified = known.record;
   }
+  if (expired.has(run.digest ?? "")) run.expired = { files: new Map() };
   return run;
 }
 
-async function listedCard(root: Root, path: string): Promise<ListedCard> {
-  const card: ListedCard = { path };
-  try {
-    const bytes = await readInputBounded(
-      root,
-      path,
-      MaxNormalizedScorecardBytes,
-    );
-    card.digest = digest(bytes);
-    const value: unknown = JSON.parse(bytes.toString("utf8"));
-    if (record(value)) {
-      card.asset = value.asset;
-      card.scenario = value.scenario;
+/** Reads the finished runs in the tree and those only a pinned proof retains. */
+async function finishedRuns(root: Root, units: ReadonlyMap<string, AuditUnit>) {
+  const runs: FinishedRun[] = [];
+  /** Entries whose proof holds no usable record. It cannot be ordered. */
+  const unproven = new Set<string>();
+  const proven = new Set<string>();
+  const expired = new Set<string>();
+  for (const { key, entry } of units.values())
+    for (const { terminal: pin, files } of entry?.expired ?? []) {
+      expired.add(pin.digest);
+      try {
+        const bytes = await readInputBounded(root, pin.path, MaxEvidenceBytes);
+        runs.push({
+          directory: posix.dirname(pin.path),
+          digest: pin.digest,
+          terminal: verifyPinnedTerminal(bytes, pin.digest),
+          expired: {
+            owner: key,
+            files: new Map(files.map(({ path, retained }) => [path, retained])),
+          },
+        });
+        proven.add(pin.digest);
+      } catch {
+        unproven.add(key);
+      }
     }
-  } catch {
-    // An unavailable card is already counted where the campaign reads it.
+  const { found, problems } = await findTerminals(root);
+  for (const { directory, misplaced } of found) {
+    const run = await readRun(root, directory, expired);
+    if (misplaced) runs.push({ ...run, misplaced });
+    else if (!proven.has(run.digest ?? "")) runs.push(run);
   }
-  return card;
+  return { runs, problems, unproven };
+}
+
+/** The units that a record says it is evidence for. */
+function recordUnits(terminal: TerminalRecord | undefined): string[] {
+  if (!terminal) return [];
+  const { kind, lanes, metadata } = terminal;
+  const { name: skill } = metadata.skill;
+  if (kind === "cycle")
+    return [unitKey({ unit: "canonical", skill, heading: None })];
+  return kind === "graded"
+    ? lanes.map(({ scenario }) =>
+        unitKey({ unit: "workspace", skill, heading: scenario }),
+      )
+    : [];
 }
 
 /**
- * Whether a run is evidence for a unit. A record too damaged to say what it
- * holds counts against every unit its listed cards could belong to.
+ * Lists the units a run counts for or against. A record that proved its own
+ * digest names them itself. For any other, only pinned case rows below its
+ * directory can name the skill, because the rest of that directory is as
+ * doubtful as the record.
  */
-function belongsTo(run: FinishedRun, unit: TargetUnit): boolean {
-  const terminal = run.terminal?.record ?? run.unverified;
-  const workspace = unit.unit === "workspace";
-  if (!terminal)
-    return run.cards.some(
-      ({ asset, scenario }) =>
-        asset === skillTarget(unit.skill).asset &&
-        (workspace
-          ? scenario === unit.heading
-          : DEFAULT_SCENARIOS.some((name) => name === scenario)),
-    );
-  const { kind, lanes, metadata } = terminal;
-  return (
-    metadata.skill.name === unit.skill &&
-    kind === unitKinds.get(unit.unit) &&
-    (!workspace || metadata.scenarios.includes(unit.heading)) &&
-    run.cards.some((card) =>
-      lanes.some(
-        ({ scorecard }) =>
-          scorecard !== null &&
-          `${run.directory}/${scorecard.path}` === card.path &&
-          // A failed record already says that a file changed.
-          (run.failure !== undefined || scorecard.digest === card.digest),
-      ),
+function owners(
+  run: FinishedRun,
+  units: ReadonlyMap<string, AuditUnit>,
+  rows: readonly unknown[],
+): AuditUnit[] {
+  const named = [
+    ...new Set(recordUnits(run.terminal?.record ?? run.unverified)),
+  ].flatMap((key) => units.get(key) ?? []);
+  if (run.terminal) return named;
+  const required = named.filter((unit) => unit.required);
+  if (required.length) return required;
+  const skills = new Set<unknown>();
+  for (const row of rows)
+    if (
+      record(row) &&
+      record(row.case) &&
+      reference(row.case.scorecard) &&
+      row.case.scorecard.startsWith(`${run.directory}/`)
     )
-  );
+      skills.add(row.case.skill);
+  return skills.size === 1
+    ? [...units.values()].filter(
+        ({ unit, required }) => required && skills.has(unit.skill),
+      )
+    : [];
 }
+
+/** Reads one file that a record lists, wherever the campaign still keeps it. */
+function evidenceReader(root: Root, { directory, expired }: FinishedRun) {
+  return async (file: PinnedFile | null | undefined) => {
+    if (!file) return;
+    const path = expired
+      ? expired.files.get(file.path)
+      : `${directory}/${file.path}`;
+    if (path === undefined) return;
+    try {
+      const bytes = await readInputBounded(root, path, MaxEvidenceBytes);
+      if (digest(bytes) === file.digest) return bytes;
+    } catch {
+      // A file that cannot be read leaves the same gap as one that is gone.
+    }
+  };
+}
+type EvidenceReader = ReturnType<typeof evidenceReader>;
 
 /** Reads what a comparison needs besides the record. Bad files stay absent. */
 async function compareRun(
   root: Root,
-  { directory, terminal }: FinishedRun & { terminal: StoredTerminal },
+  run: FinishedRun & { terminal: StoredTerminal },
   target: TargetProtocol,
 ): Promise<Equivalence> {
+  const read = evidenceReader(root, run);
   const deliveries = new Map<string, unknown>();
-  for (const { lane, delivery } of terminal.record.lanes)
+  for (const { lane, delivery } of run.terminal.record.lanes)
     if (lane === target.lane && delivery)
-      deliveries.set(
-        delivery.path,
-        await retained(root, `${directory}/${delivery.path}`, delivery.digest),
-      );
+      deliveries.set(delivery.path, decodeJson(await read(delivery)));
   const evidence = new Set<string>();
   for (const { equivalentEnvironments } of Object.values(target.runs))
     for (const { evidence: pin } of equivalentEnvironments)
       if (record(await retained(root, pin.path, pin.digest)))
         evidence.add(pin.digest);
-  return compareProtocol(terminal.record, target, { deliveries, evidence });
+  return compareProtocol(run.terminal.record, target, { deliveries, evidence });
 }
 
-async function unitEvidence(
+/**
+ * Whether an attempt demonstrably followed another protocol. A model that a
+ * result leaves unnamed, or an environment whose evidence is lost, proves no
+ * difference, so such an attempt keeps its place.
+ */
+function followsAnotherProtocol({ gaps }: Equivalence): boolean {
+  const unverified = gaps.some(({ code }) => code === "evidence-unverified");
+  return gaps.some(({ code, field = "" }) => {
+    if (code === "missing" || code === "extra" || code === "duplicate")
+      return true;
+    return (
+      code === "conflict" &&
+      !/^providers\..+\.unreportedResults$/.test(field) &&
+      !(
+        unverified &&
+        /^(?:platform|architecture|nodeVersion|cliVersions\..+)$/.test(field)
+      )
+    );
+  });
+}
+
+const creditedLanes = (record: TerminalRecord) =>
+  record.lanes.filter(({ lane }) => lane === creditedLane);
+
+/** Why an attempt is passed over, so an older complete one can still count. */
+function skipReasons(
+  { kind, outcome, metadata, lanes }: TerminalRecord,
+  equivalence: Equivalence,
+): SelectionCode[] {
+  const ended =
+    kind === "cycle"
+      ? outcome
+      : lanes.find(({ lane }) => lane === creditedLane)!.outcome;
+  return [
+    ...(ended === "interrupted" ? (["attempt-interrupted"] as const) : []),
+    ...(ended === "incomplete" ? (["attempt-incomplete"] as const) : []),
+    ...(metadata.scenarioSubset === true ? (["scenario-subset"] as const) : []),
+    ...(metadata.controlsSkipped === true
+      ? (["controls-skipped"] as const)
+      : []),
+    ...(followsAnotherProtocol(equivalence)
+      ? (["protocol-different"] as const)
+      : []),
+  ];
+}
+
+/** The set-aside in `unit` that applies to `run`, if its record allows it. */
+function matchingSetAside(
+  { key, entry }: AuditUnit,
+  run: FinishedRun,
+  units: ReadonlyMap<string, AuditUnit>,
+): SetAside | undefined {
+  const known = run.terminal?.record ?? run.unverified;
+  const named = recordUnits(known).filter((name) => units.get(name)?.required);
+  if (named.length && !named.includes(key)) return;
+  return entry?.setAside?.find(
+    (aside) =>
+      aside.path === `${run.directory}/${TerminalFile}` &&
+      aside.digest === run.digest &&
+      (!known ||
+        known.kind !== "graded" ||
+        creditedLanes(known).some(
+          ({ configuration }) => configuration === aside.configuration,
+        )),
+  );
+}
+
+/** Judges one run as evidence for a unit without looking at its results. */
+function classify(
+  run: FinishedRun,
+  unit: AuditUnit,
+  units: ReadonlyMap<string, AuditUnit>,
+  equivalence: Equivalence,
+  listed: ReadonlySet<string>,
+): Attempt | Candidate {
+  const { directory, digest: hash, terminal, unverified, expired } = run;
+  const attempt = (
+    state: AttemptState,
+    reasons: readonly SelectionCode[],
+  ): Attempt => {
+    const known = terminal?.record ?? unverified;
+    const configuration =
+      known?.kind === "graded"
+        ? (creditedLanes(known)[0] ?? known.lanes[0])?.configuration
+        : undefined;
+    return {
+      directory,
+      ...(hash && { digest: hash }),
+      ...(known && { record: known }),
+      ...(configuration && { configuration }),
+      state,
+      reasons: [...new Set(reasons)].sort(),
+    };
+  };
+  if (!expired && matchingSetAside(unit, run, units))
+    return attempt("set-aside", []);
+  if (!terminal || !hash)
+    return attempt("damaged", [run.failure ?? "record-unreadable"]);
+  const lanes = creditedLanes(terminal.record);
+  if (!lanes.length) return attempt("ignored", []);
+  const skipped = skipReasons(terminal.record, equivalence);
+  if (skipped.length && !expired) return attempt("skipped", skipped);
+  return {
+    ...attempt("not-selected", [
+      ...skipped,
+      ...(typeof unit.target === "string"
+        ? []
+        : equivalence.gaps.map(({ code }) => code)),
+      ...(expired && expired.owner !== unit.key
+        ? (["expired-unproven"] as const)
+        : []),
+      ...(!expired &&
+      lanes.some(
+        ({ scorecard }) =>
+          scorecard && !listed.has(`${directory}/${scorecard.path}`),
+      )
+        ? (["card-unlisted"] as const)
+        : []),
+    ]),
+    run: { ...run, digest: hash },
+    record: terminal.record,
+  };
+}
+
+/**
+ * Selects the latest attempt of one requirement. Two results that finished
+ * together, or one attempt with two identities, cannot be ordered.
+ */
+function selectLatest(attempts: readonly Attempt[]) {
+  const [chosen] = attempts.filter(isCandidate).sort(
+    (a, b) =>
+      compareText(b.record.completedAt, a.record.completedAt) ||
+      // Copies of one record share every identity. Judge the best-kept copy.
+      a.reasons.length - b.reasons.length,
+  );
+  if (!chosen) return "terminal-missing";
+  const conflict = attempts.some(
+    (attempt) =>
+      attempt.record &&
+      attempt.digest !== chosen.digest &&
+      (isCandidate(attempt)
+        ? attempt.record.attempt === chosen.record.attempt ||
+          attempt.record.completedAt === chosen.record.completedAt
+        : attempt.state === "skipped" &&
+          attempt.record.attempt === chosen.record.attempt),
+  );
+  return conflict ? "attempt-conflict" : chosen;
+}
+
+/** Whether every rerun that a set-aside demands is there to be selected. */
+function rerunsPresent(
+  asides: readonly SetAside[],
+  attempts: readonly Attempt[],
+): boolean {
+  return asides.every(({ path, digest: hash, replacement }) => {
+    const replaced = attempts.find(
+      (attempt) =>
+        attempt.digest === hash &&
+        `${attempt.directory}/${TerminalFile}` === path,
+    )?.record;
+    return attempts.some(
+      (attempt) =>
+        isCandidate(attempt) &&
+        attempt.record.attempt === replacement &&
+        // An attempt that finished earlier did not rerun this one.
+        (!replaced || attempt.record.completedAt > replaced.completedAt),
+    );
+  });
+}
+
+/** What a selected attempt's own cards and receipts prove. */
+interface Judgment {
+  gaps: SelectionGap[];
+  failed: string[];
+}
+
+type Lane = TerminalRecord["lanes"][number];
+
+const packetOf = ({ metadata }: TerminalRecord, lane: Lane) =>
+  metadata.packets.find(
+    ({ configuration, scenario }) =>
+      configuration === lane.configuration && scenario === lane.scenario,
+  );
+
+/** Judges every credited card of a selected attempt from the bound files. */
+async function judgeAttempt(
   root: Root,
-  campaign: Campaign,
-  entries: RecordData[] | undefined,
-): Promise<UnitEvidence[]> {
-  const runs = await finishedRuns(root, campaign.runs);
-  const evidence: UnitEvidence[] = [];
+  { run, record }: Candidate,
+  cases: readonly CheckResult[],
+): Promise<Judgment> {
+  const read = evidenceReader(root, run);
+  const gaps: SelectionGap[] = [];
+  const failed: string[] = [];
+  const cards = new Map<string, Scorecard[]>();
+  for (const lane of creditedLanes(record)) {
+    const { delivery, grade, scorecard } = lane;
+    const bytes = await read(scorecard);
+    let card: Scorecard | undefined;
+    try {
+      card =
+        bytes &&
+        parseStoredScorecard(
+          bytes,
+          lane.lane,
+          lane.scenario,
+          record.metadata.skill.asset,
+          AssetKind.Skill,
+        );
+    } catch {
+      // The card's own text stays private, so only the code is kept.
+    }
+    if (
+      !bytes ||
+      !card ||
+      !scorecard ||
+      !delivery ||
+      !grade ||
+      card.configuration !== lane.configuration
+    ) {
+      gaps.push({ code: "evidence-missing" });
+      continue;
+    }
+    cards.set(lane.configuration, [
+      ...(cards.get(lane.configuration) ?? []),
+      card,
+    ]);
+    const validity = run.expired
+      ? await archivedValidity(read, record, lane, card, cases)
+      : ((await retainedValidity(
+          root,
+          `${run.directory}/${scorecard.path}`,
+          bytes,
+          card,
+          true,
+          "campaign",
+          {
+            card,
+            expected: {
+              run: lane.run!,
+              attempt: lane.attempt!,
+              inputDigest: packetOf(record, lane)?.subjectInputDigest ?? "",
+              gradeDigest: grade.digest,
+            },
+          },
+        )) ?? assessValidity(card, "No retained delivery"));
+    if (validity.gap !== undefined || !validity.assertions.length)
+      gaps.push({ code: "delivery-gap" });
+    for (const { id, disposition } of validity.assertions)
+      if (disposition === "invalid")
+        gaps.push({ code: "assertion-invalid", assertion: id });
+      else if (disposition === "gap")
+        gaps.push({ code: "assertion-gap", assertion: id });
+      else if (disposition === "fail" && lane.configuration === pairSlots[0])
+        failed.push(id);
+    if (
+      record.kind === "graded" &&
+      !(await runnerDecisions(read, record, lane, card))
+    )
+      gaps.push({ code: "companion-unproven" });
+    if (
+      card.observation !== null &&
+      !(await acceptedReview(read, record, lane, bytes, card))
+    )
+      gaps.push({ code: "review-missing" });
+  }
+  for (const scored of cards.values())
+    try {
+      requireSameGradingMethod(scored);
+      requireSameEffortByProvider(scored);
+    } catch {
+      gaps.push({ code: "cards-incomparable" });
+    }
+  return { gaps, failed };
+}
+
+const listedFile = ({ inventory }: TerminalRecord, path: string) =>
+  inventory.files.find((file) => file.path === path);
+
+/** Whether the record itself lists an accepted review of an observed card. */
+async function acceptedReview(
+  read: EvidenceReader,
+  finished: TerminalRecord,
+  lane: Lane,
+  cardBytes: Buffer,
+  card: Scorecard,
+): Promise<boolean> {
+  const stem = lane.scorecard!.path.slice(0, -scorecardSuffix.length);
+  const [review, prompt, stdout] = await Promise.all(
+    [".review.json", ".prompt.txt", ".stdout"].map((suffix) =>
+      read(listedFile(finished, stem + suffix)),
+    ),
+  );
+  if (!review || !prompt || !stdout) return false;
+  try {
+    return (
+      validateSemanticReview(review, cardBytes, prompt, stdout, card)
+        .decision === "accepted"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the runner's own checks decided every action that the pinned bank
+ * leaves to it, and the card kept those verdicts.
+ */
+async function runnerDecisions(
+  read: EvidenceReader,
+  finished: TerminalRecord,
+  lane: Lane,
+  card: Scorecard,
+): Promise<boolean> {
+  const { scenario } = lane;
+  const delivery = decodeJson(await read(lane.delivery));
+  const summary = decodeJson(await read(lane.observation));
+  const checks = await read(
+    listedFile(finished, `${scenario}/${lane.lane}.workspace.checks.json`),
+  );
+  const bank = await read(
+    listedFile(finished, `packets/${scenario}/_eval/bank.md`),
+  );
+  if (!record(delivery) || !record(summary) || !checks || !bank) return false;
+  const { observation } = summary;
+  if (
+    delivery.workspaceDigest !== lane.observation!.digest ||
+    delivery.bankDigest !== digest(bank) ||
+    !record(observation) ||
+    observation.kind !== "graded" ||
+    observation.run !== lane.run ||
+    observation.attempt !== lane.attempt ||
+    observation.lane !== lane.lane ||
+    observation.bankDigest !== delivery.bankDigest ||
+    !record(observation.files) ||
+    observation.files["checks.json"] !== digest(checks)
+  )
+    return false;
+  const actions = companionActions(
+    bank,
+    scenario,
+    finished.metadata.skill.name,
+  );
+  const decided = new Map<unknown, boolean>();
+  const results = decodeJson(checks);
+  for (const check of Array.isArray(results) ? results : [])
+    if (record(check) && check.decides === true)
+      decided.set(
+        check.assertion_id,
+        check.passed === true && (decided.get(check.assertion_id) ?? true),
+      );
+  return (
+    actions !== null &&
+    [...actions].every((id) => decided.has(id)) &&
+    [...decided].every(
+      ([id, passed]) =>
+        card.assertions.find((item) => item.id === id)?.passed === passed,
+    )
+  );
+}
+
+/**
+ * Judges a card whose raw run is gone. The retained delivery and grade have to
+ * bind it, and each assertion needs its own pinned observation of the message
+ * that was delivered and the grade it received.
+ */
+async function archivedValidity(
+  read: EvidenceReader,
+  finished: TerminalRecord,
+  lane: Lane,
+  card: Scorecard,
+  cases: readonly CheckResult[],
+): Promise<CardValidity> {
+  const delivery = decodeJson(await read(lane.delivery));
+  const grade = decodeJson(await read(lane.grade));
+  const packet = packetOf(finished, lane);
+  const ids = card.assertions.map(({ id }) => id);
+  const same = (value: RecordData, expected: RecordData) =>
+    Object.entries(expected).every(([key, item]) =>
+      isDeepStrictEqual(value[key], item),
+    );
+  const { run, attempt, scenario, configuration } = lane;
+  const identity = { run, attempt, lane: lane.lane };
+  if (
+    !record(delivery) ||
+    !record(grade) ||
+    !packet ||
+    !same(grade, {
+      ...identity,
+      deliveryDigest: lane.delivery!.digest,
+      scorecardDigest: lane.scorecard!.digest,
+      assertionIds: ids,
+    }) ||
+    !same(delivery, {
+      ...identity,
+      kind: "subject",
+      scenario,
+      configuration,
+      asset: card.asset,
+      promptDigest: packet.promptDigest,
+    }) ||
+    (delivery.inputDigest ?? None) !== packet.subjectInputDigest ||
+    !record(delivery.assertionsByCase) ||
+    !Array.isArray(delivery.turns)
+  )
+    return assessValidity(card, "Incomplete expired proof");
+  const turns = delivery.turns.filter(record);
+  const byCase = Object.entries(delivery.assertionsByCase);
+  if (
+    turns.some(
+      ({ receipt, servedDigest }) =>
+        !record(receipt) ||
+        receipt.status !== "confirmed" ||
+        !sha256(servedDigest) ||
+        receipt.digest !== servedDigest,
+    ) ||
+    byCase.some(([caseId]) => !turns.some((turn) => turn.caseId === caseId)) ||
+    !isDeepStrictEqual(byCase.flatMap(([, own]) => own).sort(), [...ids].sort())
+  )
+    return assessValidity(card, "Incomplete expired delivery");
+  const proven = ({ id, passed, invalid }: ScorecardAssertion) =>
+    !invalidReason(invalid) &&
+    cases.some(({ case: item, outcome }) => {
+      if (!item || outcome !== (passed ? "pass" : "fail")) return false;
+      const own = byCase.find(([caseId]) => caseId === item.caseId)?.[1];
+      return (
+        same(item, {
+          ...identity,
+          scenario,
+          configuration,
+          assertionId: id,
+          bankKind: finished.kind === "graded" ? "workspace" : "canonical",
+          skill: finished.metadata.skill.name,
+          inputDigest: packet.subjectInputDigest,
+          scorecardDigest: lane.scorecard!.digest,
+        }) &&
+        Array.isArray(own) &&
+        own.includes(id) &&
+        turns.some(
+          (turn) =>
+            turn.caseId === item.caseId &&
+            turn.turn === item.turn &&
+            turn.servedDigest === item.servedDigest,
+        )
+      );
+    });
+  return {
+    assertions: card.assertions.map((assertion) =>
+      proven(assertion)
+        ? {
+            id: assertion.id,
+            disposition: assertion.passed ? "pass" : "fail",
+          }
+        : { id: assertion.id, disposition: "gap" },
+    ),
+    feedback: [],
+  };
+}
+
+/** Checks that both sides of a companion can be compared with each other. */
+async function pairGaps(
+  directory: string,
+  current: Candidate,
+  other: Candidate,
+): Promise<SelectionGap[]> {
+  if (!current.run.expired && !other.run.expired) {
+    const pair = await pairWorkspace(
+      join(directory, current.run.directory),
+      join(directory, other.run.directory),
+      creditedLane,
+    );
+    if (pair.status === "refused") return [{ code: pair.reason }];
+    return [
+      // The detail can quote private evidence, so it is left behind.
+      ...pair.gaps.map(({ kind, assertion }) => ({
+        code: kind,
+        ...(assertion !== null && { assertion }),
+      })),
+      // The files could have changed since their record was classified.
+      ...(pair.withSkill.terminalDigest !== current.run.digest ||
+      pair.withoutSkill.terminalDigest !== other.run.digest
+        ? [{ code: "pin-mismatch" as const }]
+        : []),
+    ];
+  }
+  const facts = ({ record }: Candidate) => {
+    const lane = creditedLanes(record)[0]!;
+    const { skill, fixtureDigest } = record.metadata;
+    const identity = packetOf(record, lane)?.identity;
+    return {
+      attempts: [record.attempt, lane.attempt],
+      values: [
+        ["skill-mismatch", skill.asset],
+        ["skill-mismatch", skill.digest],
+        ["scenario-mismatch", lane.scenario],
+        ["fixture-mismatch", fixtureDigest],
+        ["base-commit-mismatch", lane.baseCommit],
+        ...comparableIdentityFields.map(
+          (role) =>
+            [
+              "packet-mismatch",
+              typeof identity === "object" ? identity[role] : Unknown,
+            ] as const,
+        ),
+      ] as [SelectionCode, string][],
+    };
+  };
+  const [a, b] = [facts(current), facts(other)];
+  return [
+    ...(a.attempts.some((attempt, index) => attempt === b.attempts[index])
+      ? [{ code: "same-attempt" as const }]
+      : []),
+    ...a.values.flatMap(([code, value], index) =>
+      value === Unknown || value !== b.values[index]![1] ? [{ code }] : [],
+    ),
+  ];
+}
+
+/** The expired case rows whose retained observation proved a grade. */
+function expiredCases(coverage: CriterionResult[], rows: readonly unknown[]) {
+  const expired = new Set(
+    rows.flatMap((row) =>
+      record(row) && row.expired === true
+        ? [JSON.stringify([row.criterion, row.ref])]
+        : [],
+    ),
+  );
+  return coverage.flatMap(({ criterion, evidence }) =>
+    evidence.filter(
+      ({ ref, disposition }) =>
+        disposition === "verified" &&
+        expired.has(JSON.stringify([criterion, ref])),
+    ),
+  );
+}
+
+interface CampaignEvidence {
+  root: Root;
+  /** The campaign root's host path, which the pair check opens itself. */
+  directory: string;
+  campaign: Campaign;
+  /** Unset when no pinned inventory verified. */
+  entries: RecordData[] | undefined;
+  rows: readonly unknown[];
+  /** Pinned expired case rows whose retained observation was verified. */
+  cases: readonly CheckResult[];
+}
+
+/** Private. Every unit's selected evidence and what no unit can explain. */
+interface CampaignSelection {
+  /** The fixed skills with a finished cycle and every required companion. */
+  verified: string[];
+  units: UnitSelection[];
+  /** Found runs that belong to no unit. */
+  unassigned: Attempt[];
+  gaps: { code: CampaignCode; directory: string }[];
+}
+
+/**
+ * Compares every finished run with its unit's target and selects the latest
+ * eligible one. A result is read only after it was selected, so a grade can
+ * never decide which attempt counts.
+ */
+async function selectEvidence(
+  source: CampaignEvidence,
+): Promise<{ equivalence: UnitEvidence[]; selection: CampaignSelection }> {
+  const { root, campaign, entries, rows } = source;
+  const units = await targetUnits(root, entries, campaign.targetRevision);
+  const { runs, problems: gaps, unproven } = await finishedRuns(root, units);
+  const listed = new Set(campaign.runs);
+  const owned = new Map<string, FinishedRun[]>();
+  const cleared = new Map<string, Attempt[]>();
+  const mismatched = new Set<string>();
+  const unassigned: Attempt[] = [];
+  for (const run of runs) {
+    const names = run.misplaced ? [] : owners(run, units, rows);
+    const { owner } = run.expired ?? {};
+    if (owner !== undefined && !names.some(({ key }) => key === owner))
+      mismatched.add(owner);
+    for (const { key } of names)
+      owned.set(key, [...(owned.get(key) ?? []), run]);
+    if (names.length) continue;
+    const { directory, digest: hash, terminal, unverified } = run;
+    const attempt = {
+      directory,
+      ...(hash && { digest: hash }),
+      record: terminal?.record ?? unverified,
+    };
+    if (terminal && !run.misplaced) {
+      unassigned.push({ ...attempt, state: "ignored", reasons: [] });
+      continue;
+    }
+    const clearing = [...units.values()].find((unit) =>
+      matchingSetAside(unit, run, units),
+    );
+    if (clearing) {
+      const known = cleared.get(clearing.key) ?? [];
+      known.push({ ...attempt, state: "set-aside", reasons: [] });
+      cleared.set(clearing.key, known);
+      continue;
+    }
+    gaps.push({
+      code: run.misplaced
+        ? "terminal-misplaced"
+        : (run.failure ?? "record-unreadable"),
+      directory,
+    });
+  }
   const refused = (code: EquivalenceGap["code"]): Equivalence => ({
     status: "gap",
     gaps: [{ code }],
     basis: null,
   });
-  for (const { unit, target } of await targetUnits(
-    root,
-    entries,
-    campaign.targetRevision,
-  )) {
+  const equivalence: UnitEvidence[] = [];
+  const selected: UnitSelection[] = [];
+  for (const unit of units.values()) {
+    const { key, target } = unit;
     const records: RunEvidence[] = [];
-    for (const run of runs) {
-      if (!belongsTo(run, unit)) continue;
+    const attempts = [...(cleared.get(key) ?? [])];
+    for (const run of owned.get(key) ?? []) {
       const { directory, terminal, unverified, failure } = run;
+      const compared = !terminal
+        ? refused(failure ?? "record-unreadable")
+        : typeof target === "string"
+          ? refused(target)
+          : await compareRun(root, { ...run, terminal }, target);
       records.push({
         directory,
         ...(terminal && { terminal }),
         ...(unverified && { unverified }),
-        equivalence: !terminal
-          ? refused(failure ?? "record-unreadable")
-          : typeof target === "string"
-            ? refused(target)
-            : await compareRun(root, { ...run, terminal }, target),
+        equivalence: compared,
       });
+      attempts.push(classify(run, unit, units, compared, listed));
     }
-    const gaps: EquivalenceGap[] = [];
-    if (typeof target === "string") gaps.push({ code: target });
-    if (records.length === 0) gaps.push({ code: "terminal-missing" });
-    evidence.push({ ...unit, gaps, records });
+    const reasons: EquivalenceGap[] = [];
+    if (typeof target === "string") reasons.push({ code: target });
+    if (records.length === 0) reasons.push({ code: "terminal-missing" });
+    equivalence.push({ ...unit.unit, gaps: reasons, records });
+    if (target === "unit-malformed" && !unit.required)
+      gaps.push({ code: target, directory: "." });
+    selected.push(
+      await selectUnit(source, unit, units, attempts, [
+        ...(unproven.has(key) ? (["expired-unproven"] as const) : []),
+        ...(mismatched.has(key) ? (["expired-mismatch"] as const) : []),
+      ]),
+    );
   }
-  return evidence;
+  const open = new Set(
+    selected.flatMap(({ skill, required, gaps: found }) =>
+      required && found.length ? [skill] : [],
+    ),
+  );
+  return {
+    equivalence,
+    selection: {
+      verified: pinnedSkills.filter((skill) => !open.has(skill)),
+      units: selected,
+      unassigned,
+      gaps,
+    },
+  };
+}
+
+/** Selects one unit's evidence and lists everything that keeps it from credit. */
+async function selectUnit(
+  { root, directory, rows, cases }: CampaignEvidence,
+  { key, unit, entry, target, required }: AuditUnit,
+  units: ReadonlyMap<string, AuditUnit>,
+  attempts: Attempt[],
+  unordered: readonly SelectionCode[],
+): Promise<UnitSelection> {
+  const gaps: SelectionGap[] = [];
+  const add = (...codes: readonly SelectionCode[]) =>
+    gaps.push(...codes.map((code) => ({ code })));
+  if (typeof target === "string") add(target);
+  else if (!creditableTarget(target)) add("target-uncreditable");
+  if (
+    unit.unit === "canonical" &&
+    target !== "unit-malformed" &&
+    target !== "unit-duplicate"
+  )
+    add(...companionGaps(unit.skill, entry?.companions, units, rows));
+
+  // A record that cannot be ordered could be the latest one, so nothing is
+  // selected beside it until the inventory sets it aside.
+  const blocking = [
+    ...unordered,
+    ...attempts.flatMap(({ state, reasons }) =>
+      state === "damaged" ? reasons : [],
+    ),
+  ];
+  const chosen: Candidate[] = [];
+  const slots = unit.unit === "workspace" ? pairSlots : [undefined];
+  for (const slot of slots) {
+    const own = attempts.filter(
+      ({ configuration }) =>
+        slot === undefined ||
+        configuration === slot ||
+        !pairSlots.some((name) => name === configuration),
+    );
+    const asides = (entry?.setAside ?? []).filter(
+      ({ configuration }) => configuration === slot,
+    );
+    if (!rerunsPresent(asides, own)) blocking.push("replacement-ineligible");
+    const latest = selectLatest(own);
+    if (typeof latest === "string") add(latest);
+    else chosen.push(latest);
+  }
+  add(...blocking);
+  const failed: string[] = [];
+  if (blocking.length === 0) {
+    for (const candidate of chosen) {
+      candidate.state = "selected";
+      add(...candidate.reasons);
+      if (
+        candidate.run.expired?.owner !== key &&
+        !entry?.terminals?.includes(candidate.run.digest)
+      )
+        add("terminal-unpinned");
+      const judged = await judgeAttempt(root, candidate, cases);
+      gaps.push(...judged.gaps);
+      failed.push(...judged.failed);
+    }
+    const [current, other] = chosen;
+    if (current && other)
+      gaps.push(...(await pairGaps(directory, current, other)));
+  }
+  return { ...unit, required, gaps, failed, attempts };
+}
+
+/** Checks the pinned statement of a skill's companions against the inventory. */
+function companionGaps(
+  skill: string,
+  companions: readonly string[] | undefined,
+  units: ReadonlyMap<string, AuditUnit>,
+  rows: readonly unknown[],
+): SelectionCode[] {
+  const graded = [
+    ...[...units.values()].flatMap(({ unit }) =>
+      unit.unit === "workspace" && unit.skill === skill ? [unit.heading] : [],
+    ),
+    ...rows.flatMap((row) =>
+      record(row) &&
+      record(row.case) &&
+      row.case.bankKind === "workspace" &&
+      row.case.skill === skill
+        ? [row.case.scenario]
+        : [],
+    ),
+  ];
+  return [
+    ...(companions ? [] : (["companions-missing"] as const)),
+    ...(graded.some((heading) => !companions?.some((name) => name === heading))
+      ? (["companions-conflict"] as const)
+      : []),
+  ];
+}
+
+/** Names what the pinned entry reviewed and counts what it did not. */
+function reviewedNames(names: readonly string[], reviewed: readonly string[]) {
+  const shown = [...new Set(names)].filter(
+    (name) => identifier(name) && reviewed.includes(name),
+  );
+  const withheld = names.filter((name) => !shown.includes(name)).length;
+  return [...shown.sort(), ...(withheld ? [`${withheld} withheld`] : [])].join(
+    ", ",
+  );
+}
+
+const attemptColumns = [
+  "skill",
+  "unit",
+  "heading",
+  "configuration",
+  ...attemptIdentity,
+  "state",
+  "reasons",
+] as const;
+
+/**
+ * Words the selection for publication. Fixed skill names and reason codes are
+ * public. Every other value needs a review in the pinned entry of its unit.
+ */
+function describeSelection(
+  { verified, units, unassigned, gaps }: CampaignSelection,
+  entries: readonly RecordData[],
+) {
+  const reviews = new Map<string, UnitEntry["publication"]>();
+  for (const entry of entries)
+    if (validUnit(entry))
+      reviews.set(
+        unitKey({
+          unit: String(entry.unit),
+          skill: String(entry.skill),
+          heading: String(entry.heading ?? None),
+        }),
+        entry.publication,
+      );
+  const headingOf = (unit: TargetUnit) =>
+    unit.unit === "canonical"
+      ? "-"
+      : reviews.get(unitKey(unit))?.heading === unit.heading &&
+          identifier(unit.heading)
+        ? unit.heading
+        : "withheld";
+
+  const failures = verified.flatMap((skill) => {
+    const own = units.filter((unit) => unit.required && unit.skill === skill);
+    const failed = own.flatMap((unit) => unit.failed);
+    const reviewed = own.flatMap(
+      (unit) => reviews.get(unitKey(unit))?.assertions ?? [],
+    );
+    return failed.length
+      ? [
+          `failed with-skill assertions for ${skill}: ${failed.length} (${reviewedNames(failed, reviewed)})`,
+        ]
+      : [];
+  });
+
+  const reruns = units.flatMap((unit) => {
+    if (!unit.required || !unit.gaps.length) return [];
+    const assertions = new Map<SelectionCode, string[]>();
+    for (const { code, assertion } of unit.gaps) {
+      const named = assertions.get(code) ?? [];
+      if (assertion !== undefined) named.push(assertion);
+      assertions.set(code, named);
+    }
+    const reviewed = reviews.get(unitKey(unit))?.assertions ?? [];
+    const reasons = [...assertions].map(([code, named]) =>
+      named.length ? `${code} (${reviewedNames(named, reviewed)})` : code,
+    );
+    const action = unit.gaps.every(({ code }) => auditorCodes.test(code))
+      ? "unresolved"
+      : "rerun";
+    const what =
+      unit.unit === "canonical"
+        ? "whole cycle"
+        : `workspace heading ${headingOf(unit)} with its control`;
+    return [
+      `${action} ${what} for ${unit.skill}: ${reasons.sort().join(", ")}`,
+    ];
+  });
+
+  const incomplete = new Map<CampaignCode, number>();
+  for (const { code } of gaps)
+    incomplete.set(code, (incomplete.get(code) ?? 0) + 1);
+
+  const runs = new Set<string>();
+  const hidden = new Set<string>();
+  const row = (
+    unit: TargetUnit | undefined,
+    { directory, digest: hash, record: known, ...attempt }: Attempt,
+  ) => {
+    const run = JSON.stringify([directory, hash]);
+    runs.add(run);
+    const identity = known &&
+      hash && {
+        attempt: known.attempt,
+        completedAt: known.completedAt,
+        outcome: known.outcome,
+        terminalDigest: hash,
+        inventoryDigest: known.inventory.digest,
+      };
+    const reviewed =
+      identity &&
+      identifier(identity.attempt) &&
+      unit &&
+      reviews
+        .get(unitKey(unit))
+        ?.attempts?.some((item) => isDeepStrictEqual({ ...item }, identity));
+    if (!reviewed) hidden.add(run);
+    const cells: Record<(typeof attemptColumns)[number], string> = {
+      skill: unit?.skill ?? "withheld",
+      unit: unit?.unit ?? "withheld",
+      heading: unit ? headingOf(unit) : "withheld",
+      configuration:
+        attempt.configuration === undefined
+          ? "-"
+          : (pairSlots.find((slot) => slot === attempt.configuration) ??
+            "withheld"),
+      ...(reviewed
+        ? identity
+        : (Object.fromEntries(
+            attemptIdentity.map((key) => [key, "withheld"]),
+          ) as AttemptIdentity)),
+      state: attempt.state,
+      reasons: attempt.reasons.join(", ") || "-",
+    };
+    return `| ${attemptColumns.map((column) => cells[column]).join(" | ")} |`;
+  };
+  // The rows sort by their published cells, so no private path can show.
+  const rows = [
+    ...units.flatMap((unit) =>
+      unit.attempts.map((attempt) =>
+        row(
+          pinnedSkills.includes(unit.skill) && unitKinds.has(unit.unit)
+            ? unit
+            : undefined,
+          attempt,
+        ),
+      ),
+    ),
+    ...unassigned.map((attempt) => row(undefined, attempt)),
+  ].sort();
+  return {
+    lines: [
+      ...reruns,
+      ...[...incomplete]
+        .map(([code, count]) => `campaign incomplete: ${code} (${count})`)
+        .sort(),
+    ],
+    failures,
+    attempts: rows.length
+      ? [
+          "",
+          "### Finished attempts",
+          "",
+          `${runs.size} finished attempt${runs.size === 1 ? "" : "s"}, ${hidden.size} withheld`,
+          "",
+          `| ${attemptColumns.join(" | ")} |`,
+          `| ${attemptColumns.map(() => "---").join(" | ")} |`,
+          ...rows,
+        ]
+      : [],
+  };
 }
 
 /**
  * Returns null for an ordinary run. Without an independent inventory pin,
  * campaign criteria stay missing. Coverage retains private check details.
  * Criteria summarizes the fixed inventory using only publishable verdicts.
- * Equivalence holds private comparisons that affect no other result.
+ * Equivalence holds the private comparison of each finished run, and selection
+ * the private evidence that decides which skills count.
  * Only text and code cross the CLI boundary.
  */
 export async function auditCampaign(
@@ -1944,6 +3137,7 @@ export async function auditCampaign(
   assertionEvidence: AssertionSummary[];
   criteria: Pick<CriterionResult, "criterion" | "disposition">[];
   equivalence: UnitEvidence[];
+  selection: CampaignSelection;
 } | null> {
   try {
     if (!(await lstat(nodeFsPath(join(directory, marker)))).isFile())
@@ -1997,13 +3191,12 @@ export async function auditCampaign(
       }
     }
 
-    const missing = [
-      "missing #155 separate change attribution",
-      ...pinnedSkills.map(
-        (skill) => `missing #193 cycle evidence for ${skill}`,
-      ),
-    ];
-    const { coverage, criteria, markdown, gaps } = await coverageFor(
+    const {
+      coverage,
+      criteria: submitted,
+      markdown,
+      gaps,
+    } = await coverageFor(
       root,
       campaign,
       inventory,
@@ -2012,14 +3205,40 @@ export async function auditCampaign(
       order,
       conflictingChangeCriteria(allRows ?? []),
     );
+    const { equivalence, selection } = await selectEvidence({
+      root,
+      directory,
+      campaign,
+      entries: split?.entries,
+      rows: allRows ?? [],
+      cases: expiredCases(coverage, allRows ?? []),
+    });
+    // No submitted row can settle this one.
+    const cycles: Disposition =
+      selection.verified.length === pinnedSkills.length &&
+      selection.gaps.length === 0
+        ? "verified"
+        : "missing";
+    const criteria = submitted.map((row) =>
+      row.criterion === cycleEvidence ? { ...row, disposition: cycles } : row,
+    );
+    const missing = [
+      "missing #155 separate change attribution",
+      ...pinnedSkills
+        .filter((skill) => !selection.verified.includes(skill))
+        .map((skill) => `missing #193 cycle evidence for ${skill}`),
+    ];
+    const described = describeSelection(selection, split?.entries ?? []);
     const verified = criteria.filter(
       (row) => row.disposition === "verified",
     ).length;
     const text = [
-      `0/${pinnedSkills.length} skills verified`,
+      `${selection.verified.length}/${pinnedSkills.length} skills verified`,
       `${unavailable} unavailable scorecard${unavailable === 1 ? "" : "s"}`,
       `${controls.length} retained control${controls.length === 1 ? "" : "s"}, ${passed} passed, ${failed} failed, ${invalid} invalid assertions`,
+      ...described.failures,
       ...missing,
+      ...described.lines,
       "",
       "### Issue criteria",
       "",
@@ -2032,18 +3251,24 @@ export async function auditCampaign(
       ),
       "",
       markdown,
+      ...described.attempts,
       "",
     ].join("\n");
     return {
       code:
-        missing.length || unavailable || gaps || verified !== criteria.length
+        missing.length ||
+        selection.gaps.length ||
+        unavailable ||
+        gaps ||
+        verified !== criteria.length
           ? 1
           : 0,
       text,
       coverage,
       assertionEvidence,
       criteria,
-      equivalence: await unitEvidence(root, campaign, split?.entries),
+      equivalence,
+      selection,
     };
   } finally {
     await root.close();

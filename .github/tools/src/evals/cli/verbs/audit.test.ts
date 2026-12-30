@@ -416,6 +416,61 @@ test("--results reads a retained control but still reports every omitted campaig
   );
 });
 
+test("--results reports a finished run that the campaign does not list and keeps its name private", async (t) => {
+  const inventory = JSON.stringify([
+    { unit: "canonical", skill: "git", companions: [] },
+    { unit: "canonical", skill: "PRIVATE" },
+  ]);
+  const root = tree(t, {
+    "campaign.json": JSON.stringify(campaign),
+    "inventory.json": inventory,
+    [controlPath]: card("without_skill", [{ id: "PRIVATE", passed: true }]),
+    "PRIVATE/run/terminal.json": '{"PRIVATE":',
+  });
+  t.mock.property(process, "env", {
+    ...process.env,
+    AGENTICS_EVAL_TARGET_REVISION: campaign.targetRevision,
+    AGENTICS_EVAL_INVENTORY_SHA256: createHash("sha256")
+      .update(inventory)
+      .digest("hex"),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1, err);
+  const lines = out.split("\n");
+  assert.equal(lines[0], "0/26 skills verified");
+  assert.ok(lines.includes("campaign incomplete: record-malformed (1)"), out);
+  assert.ok(lines.includes("campaign incomplete: unit-malformed (1)"), out);
+  assert.ok(
+    lines.includes(
+      "rerun whole cycle for git: target-missing, terminal-missing",
+    ),
+    out,
+  );
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("missing #193")),
+    campaignSkills.map((skill) => `missing #193 cycle evidence for ${skill}`),
+  );
+  assert.doesNotMatch(out + err, /PRIVATE|prior|claude/);
+});
+
+test("--results without a campaign marker ignores finished runs and their inventory", async (t) => {
+  const files = {
+    [controlPath]: card("without_skill", [{ id: "D-1", passed: true }]),
+  };
+  const plain = await audit(["--results", tree(t, files)]);
+  const beside = await audit([
+    "--results",
+    tree(t, {
+      ...files,
+      "inventory.json": "[]",
+      "prior/terminal.json": "{",
+      "terminal.json": "{",
+    }),
+  ]);
+  assert.match(plain.out, /D-1/);
+  assert.deepEqual(beside, plain);
+});
+
 test("--results excludes invalid campaign control assertions from both pass and fail counts", async (t) => {
   const root = tree(t, {
     "campaign.json": JSON.stringify(campaign),
