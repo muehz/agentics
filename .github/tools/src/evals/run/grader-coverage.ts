@@ -88,8 +88,12 @@ function graderReads(reader: Reader, sources: CriterionSources) {
     if (!started) return "reader_unavailable";
     const records = served.get(source);
     if (!records) return "reader_unread";
-    const bytes = sources.read(source);
-    if (!bytes) return "reader_contradiction";
+    const frozen = sources.read(source);
+    if (!frozen) return "reader_contradiction";
+    // The packet reader pages and hashes the text it decodes, so malformed
+    // UTF-8 is measured as the U+FFFD it serves. Citations still bind to the
+    // frozen bytes.
+    const bytes = Buffer.from(frozen.toString("utf8"));
     const hash = digest(bytes);
     const pages = pagesFor(bytes, Buffer.byteLength(source), reader.pageBytes);
     const seen = new Set<number>();

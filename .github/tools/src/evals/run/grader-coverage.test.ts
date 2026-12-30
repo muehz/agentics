@@ -53,9 +53,11 @@ function pages(path: string, bytes: Buffer) {
   }));
 }
 
-async function prepare(configuration = "with_skill") {
+async function prepare(
+  configuration = "with_skill",
+  text = Buffer.from("Use serial groups. " + "a".repeat(pageBytes)),
+) {
   const absent = configuration === "without_skill";
-  const text = Buffer.from("Use serial groups. " + "a".repeat(pageBytes));
   const receipts = summarizeReaderReceipts(
     log(start, ...pages(template, text)),
     [asset],
@@ -230,6 +232,33 @@ test("grader receipts agree with the staged digest and actual pagination, even o
       "reader_contradiction",
       events.at(-1)?.path === template ? template : asset,
     );
+});
+
+test("grader receipts describe the decoded text the reader serves for malformed UTF-8", async () => {
+  const raw = Buffer.concat([
+    Buffer.from("Use serial groups. "),
+    Buffer.from([0xff]),
+    Buffer.from("a".repeat(pageBytes)),
+  ]);
+  const { read, assess } = await prepare("with_skill", raw);
+  const required = [
+    start,
+    ...read(asset),
+    ...read(response),
+    ...read(rubric.source),
+  ];
+  const served = pages(template, Buffer.from(raw.toString("utf8")));
+  assert.notEqual(served[0]!.sha256, digest(raw));
+  assert.deepEqual(
+    assess(log(...required, ...served), "skill", [rubric, guidance]).gaps,
+    [],
+  );
+  // The reader never reports the original bytes, so such a receipt is false.
+  gap(
+    assess(log(...required, ...pages(template, raw))),
+    "reader_contradiction",
+    template,
+  );
 });
 
 test("direct-file grades need exact passages of each applicable kind after cleanup", async () => {
