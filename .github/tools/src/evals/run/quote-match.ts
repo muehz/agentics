@@ -23,6 +23,13 @@ const rule = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 // An item without text does not reliably hold the lines below it.
 const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
 
+// Markers are literal inside a tag, a link address or a URL. A simple one has
+// none to confuse, so only the others make the rest of their block literal.
+const simpleLink =
+  /<\/?[a-z][^\s<>"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s[\]`*\\\0]*\]|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
+const literalLink = /<[a-z!/?]|\][([:]|:\/\/|www\./i;
+const tableRule = /^[\s>|:-]+$/;
+
 interface Passage {
   text: string;
   /** Where a wrapped line was joined by a space, and the break it replaced. */
@@ -54,6 +61,10 @@ function read(markdown: string): Passage {
     indents: new Map(),
     markers: new Map(),
   };
+  const lines = markdown.split(/\r?\n/);
+  const table = lines.some(
+    (line) => line.includes("|") && line.includes("-") && tableRule.test(line),
+  );
   let block: string[] = [];
   let prompt = false;
   // Whether a line ends the current exact region. Unset outside one.
@@ -81,14 +92,14 @@ function read(markdown: string): Passage {
   };
   const flush = () => {
     if (!block.length) return;
-    const lines = block.map((line, index) =>
+    const parts = block.map((line, index) =>
       index < block.length - 1 ? line.trimStart() : line.trim(),
     );
-    const text = lines.join(" ");
+    const text = parts.join(" ");
     const leads = block.map((line) => /^\s*/.exec(line)![0]);
     const start = append(text, "prose", leads[0]);
     let at = start - 1;
-    for (const [index, line] of lines.entries()) {
+    for (const [index, line] of parts.entries()) {
       if (index) passage.wraps.set(at, "\n" + leads[index]!);
       passage.indents.set(at + 1, leads[index]!);
       const kept = line.trimEnd().length;
@@ -99,10 +110,14 @@ function read(markdown: string): Passage {
     block = [];
     // Code is literal, so its trailing spaces are required and its asterisks are
     // hidden before looking for bold pairs.
+    let literalFrom = Infinity;
     const prose = text.replace(
       codeSpan,
       (span: string, ticks: string, _, at) => {
         const first = start + (at as number);
+        // Code cannot span two cells.
+        if (table && span.includes("|"))
+          literalFrom = Math.min(literalFrom, first);
         const last = first + span.length - ticks.length;
         for (let i = first; i < last; i++) passage.markers.delete(i);
         if (!prompt)
@@ -111,12 +126,23 @@ function read(markdown: string): Passage {
       },
     );
     if (prompt) return;
+    const link = prose
+      .replace(simpleLink, (part) => "\0".repeat(part.length))
+      .search(literalLink);
+    if (link >= 0) literalFrom = Math.min(literalFrom, start + link);
+    for (let i = literalFrom; i < passage.text.length; i++) {
+      passage.markers.delete(i);
+      if (passage.wraps.has(i))
+        passage.text =
+          passage.text.slice(0, i) + "\n" + passage.text.slice(i + 1);
+    }
     for (const { 0: pair, index } of prose.matchAll(bold)) {
+      const close = start + index + pair.length - 2;
+      if (close >= literalFrom || (table && pair.includes("|"))) continue;
       passage.markers.set(start + index, 2);
-      passage.markers.set(start + index + pair.length - 2, 2);
+      passage.markers.set(close, 2);
     }
   };
-  const lines = markdown.split(/\r?\n/);
   if (lines[0] === "---") ends = (line) => line.trimEnd() === "---";
   for (const [index, line] of lines.entries()) {
     const indent = column(line);
