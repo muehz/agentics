@@ -280,6 +280,14 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-30, execute wave 18, task-18 files** — `0ca9fbc4` retains the additional paths recorded for `3ff84f4b`. Under `.github/tools/src/evals/` it also changes `cli/verbs/testing/cycle.ts`, `cli/verbs/dispatch.test.ts`, `cli/verbs/dispatch-progress.test.ts`, `cli/verbs/run.test.ts`, `cli/verbs/baseline-progress.test.ts`, `cli/verbs/cycle-part5.test.ts` and `compare/progress/verbs-harness.ts`. Reason: a cycle asks each provider without a retained version for it once, so tests that account for every provider call expect exactly that call.
 
+- **2026-12-30, execute wave 19, task-19 files** — Under `.github/tools/src/evals/`, `8b990e8d` also changes `run/run.ts`, `run/workspace-smoke.test.ts`, `runs/assessment.ts`, `runs/assessment.test.ts`, `runs/terminal.test.ts`, `bank/obligations.ts`, `cli/workspace-preparation.ts`, `cli/verbs/testing/workspace.ts`, `cycle/run.ts`, `cycle/run-part1.test.ts` and `docs/ENGINE.md`. Reason: the runner owns the attempt, image and `agx` identities, a graded card needs assessment without canonical subject input, and a cycle that ends interrupted must not report completion.
+
+- **2026-12-30, execute wave 19, task-19 files** — `043fefd3` retains the additional paths recorded for `8b990e8d` and adds sensitive coverage for fixture, image and `agx` digests, source timing and relabeled smoke evidence in the same files. Reason: a pair must be refused when only an untracked fixture file differs or its own bank is not graded.
+
+- **2026-12-30, execute wave 19, task-19 files** — Under `.github/tools/src/evals/`, `1a2a73f7` changes `cycle/run.ts`, `cycle/run-part1.test.ts`, `cycle/parallel.test.ts` and `docs/ENGINE.md`, and `d20672ce` changes `runs/terminal.ts` and `cli/verbs/testing/workspace.ts`. Reason: a finished cycle whose evidence cannot be compared must stay visible as the newest result, and the branch must pass its lint checks.
+
+- **2026-12-30, execute wave 19, task-19 files** — `c6b8b7ab` adds completion tests to `cycle/run-part1.test.ts` and `cycle/parallel.test.ts` and corrects unpaired cycle status in `docs/ENGINE.md`, all under `.github/tools/src/evals/`. Reason: one lane's missing grade must not be hidden by another lane or configuration.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
