@@ -20,6 +20,7 @@ import { withStoredRoot } from "../runs/artifacts.ts";
 import { MaxEvidenceBytes } from "../runs/reader.ts";
 import { readFileBounded } from "../storage/read.ts";
 import { subjectObservation } from "../workspace/checks.ts";
+import { resolveTrustedGitExecutable } from "../workspace/git.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
 import { assertNoSymlinkComponents } from "../workspace/stage.ts";
 import { servedScenarioTurns } from "./served.ts";
@@ -206,6 +207,17 @@ function checkChange(parents: Pair[], next: Pair, where: string) {
   }
 }
 
+function runAuditGit(root: string, args: readonly string[]) {
+  const env = gitEnvironment(process.env, process.platform, root);
+  const gitExe = resolveTrustedGitExecutable(env, root);
+  return spawnSync(gitExe, ["-C", root, ...args], {
+    windowsHide: true,
+    shell: false,
+    env,
+    encoding: "utf8",
+  });
+}
+
 function checkHistory(
   root: string,
   bankPath: string,
@@ -222,25 +234,18 @@ function checkHistory(
     throw new Error("frozen pair is not an ancestor of HEAD");
   // Full history keeps side-branch changes even when the final merge has
   // the same pair as its first parent. %P gives actual parent identities.
-  const history = spawnSync(
-    "git",
-    [
-      "-C",
-      root,
-      "-c",
-      "core.commitGraph=false",
-      "log",
-      "--full-history",
-      "--no-patch",
-      "--format=%H %P",
-      base + ".." + head,
-      "--",
-      bankPath,
-      subjectInputPath(bankPath),
-    ],
-    { windowsHide: true, env: gitEnvironment(process.env), encoding: "utf8" },
-  );
-  if (history.status !== 0) throw new Error("cannot read paired bank history");
+  const history = runAuditGit(root, [
+    "log",
+    "--full-history",
+    "--no-patch",
+    "--format=%H %P",
+    base + ".." + head,
+    "--",
+    bankPath,
+    subjectInputPath(bankPath),
+  ]);
+  if (history.error || history.status !== 0)
+    throw new Error("cannot read paired bank history");
   const pairs = new Map([[base, frozen]]);
   const pair = (commit: string) => {
     let value = pairs.get(commit);
@@ -287,17 +292,23 @@ function companions(
         observations.push(predicate);
       }
     }
+    const groups = bankCases(bank, name);
     if (!selected.has(name)) {
       if (
         subjects.size ||
         checks.some(
-          (check) => check.decides && original.has(check.assertion_id!),
+          (check) =>
+            original.has(check.id) ||
+            (check.assertion_id !== undefined &&
+              original.has(check.assertion_id)),
+        ) ||
+        groups.some((group) =>
+          group.assertions.some((assertion) => original.has(assertion.id)),
         )
       )
         throw new Error("missing selection for graded workspace " + name);
       continue;
     }
-    const groups = bankCases(bank, name);
     const parsed = parseScenarioTurns(bank, name);
     const sessions = parsed ? caseSessions(parsed) : [];
     if (
@@ -370,12 +381,25 @@ export async function auditCaseProof(
     !file.endsWith("/" + skill + ".json")
   )
     throw new Error("expected a per-skill case proof under .github/evals/runs");
-  const ignored = spawnSync(
-    "git",
-    ["-C", root, "check-ignore", "-q", "--", file],
-    { windowsHide: true, env: gitEnvironment(process.env) },
-  );
-  if (ignored.status !== 0)
+  const ignored = runAuditGit(root, [
+    "check-ignore",
+    "--no-index",
+    "-q",
+    "--",
+    file,
+  ]);
+  const tracked = runAuditGit(root, [
+    "ls-files",
+    "--error-unmatch",
+    "--",
+    file,
+  ]);
+  if (
+    ignored.error ||
+    ignored.status !== 0 ||
+    tracked.error ||
+    tracked.status !== 1
+  )
     throw new Error("case proof must be ignored by Git");
   return withStoredRoot(root, async (disk) => {
     async function read(name: string) {

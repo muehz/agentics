@@ -539,7 +539,7 @@ test("gitEnvironment isolates Git config, disables executable hooks, and strips 
   for (const param of [
     "'core.fsmonitor=false'",
     "'core.untrackedCache=false'",
-    "'core.hooksPath='",
+    "'core.hooksPath=/dev/null'",
     "'core.excludesFile='",
     "'core.attributesFile='",
     "'core.commitGraph=false'",
@@ -570,6 +570,17 @@ test("gitEnvironment isolates Git config, disables executable hooks, and strips 
   assert.equal("git_config_key_0" in win, false);
   assert.equal("git_config_value_0" in win, false);
   assert.equal(win["Path"], "C:\\Windows\\System32");
+
+  const scoped = gitEnvironment(
+    { PATH: "/repo/bin:/usr/bin" },
+    "linux",
+    "/repo",
+  );
+  assert.equal(scoped["PATH"], "/usr/bin");
+  assert.ok(
+    scoped["GIT_CONFIG_PARAMETERS"]?.includes("'safe.directory=/repo'"),
+    "expected safe.directory for scoped repository",
+  );
 });
 
 test("mergeBase rejects local .git/info/grafts", () => {

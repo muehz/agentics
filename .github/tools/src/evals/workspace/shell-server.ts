@@ -81,11 +81,17 @@ function exec(
       "docker",
       [
         "exec",
+        "--env",
+        "BASH_ENV=",
+        "--env",
+        "ENV=",
         container,
         "timeout",
         "--kill-after=5",
         String(commandTimeoutSeconds),
         "bash",
+        "--noprofile",
+        "--norc",
         "-c",
         // One stream, so output arrives in the order the command wrote it.
         `exec 2>&1\n${command}`,

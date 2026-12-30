@@ -487,7 +487,7 @@ if (selected !== undefined) {
         ].join("\n"),
       ],
       [
-        "ordinary check referencing an original assertion ID",
+        "ordinary check on another ID alongside a repeated original assertion",
         [
           "## shadow",
           "### Extra",
@@ -496,6 +496,21 @@ if (selected !== undefined) {
           "",
           "Assertions:",
           "- **EXTRA2:** Other assertion.",
+          "- **happy:** Shadowed assertion.",
+          "",
+          "Workspace:",
+          "- **fixture:** `empty`",
+          "- **check:** `EXTRA2` file-exists `temp`",
+          "",
+        ].join("\n"),
+      ],
+      [
+        "ordinary check using an original assertion ID without an Assertions block",
+        [
+          "## shadow",
+          "### Extra",
+          "Turn 1:",
+          "Explain.",
           "",
           "Workspace:",
           "- **fixture:** `empty`",

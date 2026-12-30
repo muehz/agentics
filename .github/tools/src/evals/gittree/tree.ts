@@ -1,11 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { posix, resolve as resolvePath } from "node:path";
 import { FilesystemError } from "../platform/fs-error.ts";
 import { childEnvironment } from "../platform/child-environment.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { quoteDiagnostic, sortBytes, toUpper } from "../encoding/text.ts";
 import type { Tree, TreeInfo } from "../repo/tree.ts";
+import {
+  escapeGitConfigParameter,
+  resolveTrustedGitExecutable,
+  sanitizeAbsolutePathEnv,
+} from "../workspace/git.ts";
 
 const commitID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
@@ -26,19 +31,85 @@ class GitError extends Error {
   }
 }
 
-const strippedGitVars = new Set(["GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE"]);
+const safeGitConfigEntries = [
+  "core.commitGraph=false",
+  "core.fsmonitor=false",
+  "core.untrackedCache=false",
+  "core.hooksPath=/dev/null",
+  "core.pager=cat",
+  "core.attributesFile=",
+  "core.excludesFile=",
+  "diff.external=",
+  "submodule.recurse=false",
+  "protocol.allow=never",
+  "credential.helper=",
+];
 
-/** Returns a child environment with Git replacement objects and graft overrides disabled. */
+const preservedGitVars = new Set(["GIT_TRACE2_EVENT", "GIT_TRACE2_ENV_VARS"]);
+
+/**
+ * Returns an isolated child environment for read-only Git inspection, stripping
+ * caller `GIT_*` overrides (except Trace2 diagnostics), disabling executable
+ * repository config, and restricting `PATH` to absolute directories outside
+ * `repoDir`.
+ */
 export function gitEnvironment(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  platform: string = process.platform,
-): NodeJS.ProcessEnv {
-  const result = childEnvironment(env, platform);
-  for (const key of Object.keys(result)) {
+  platform: NodeJS.Platform = process.platform,
+  repoDir?: string,
+): Record<string, string> {
+  const base = childEnvironment(env, platform);
+  const result: Record<string, string> = {};
+  let pathKey: string | undefined;
+  for (const [key, value] of Object.entries(base)) {
+    if (value === undefined) continue;
     const normalized = platform === "win32" ? toUpper(key) : key;
-    if (strippedGitVars.has(normalized)) delete result[key];
+    if (normalized.startsWith("GIT_") && !preservedGitVars.has(normalized))
+      continue;
+    if (normalized === "PATH") {
+      if (pathKey === undefined) pathKey = key;
+      else continue;
+    }
+    result[key] = value;
   }
+  if (pathKey !== undefined) {
+    result[pathKey] = sanitizeAbsolutePathEnv(
+      result[pathKey],
+      platform,
+      repoDir !== undefined ? [repoDir] : [],
+    );
+  }
+  const configEntries = [...safeGitConfigEntries];
+  if (repoDir !== undefined && repoDir !== "") {
+    const safeDirs = new Set<string>();
+    if (platform === process.platform) {
+      const resolved = resolvePath(repoDir);
+      safeDirs.add(resolved.replaceAll("\\", "/"));
+      try {
+        safeDirs.add(
+          realpathSync(resolved)
+            .replace(/^\\\\\?\\/, "")
+            .replaceAll("\\", "/"),
+        );
+      } catch {
+        // Path may not exist yet or be synthetic in fake-git tests.
+      }
+    } else {
+      safeDirs.add(repoDir.replaceAll("\\", "/"));
+    }
+    for (const dir of safeDirs) configEntries.push(`safe.directory=${dir}`);
+  }
+  const nullConfig = platform === "win32" ? "" : "/dev/null";
+  result["GIT_CONFIG_GLOBAL"] = nullConfig;
+  result["GIT_CONFIG_SYSTEM"] = nullConfig;
+  result["GIT_CONFIG_NOSYSTEM"] = "1";
+  result["GIT_ATTR_NOSYSTEM"] = "1";
   result["GIT_NO_REPLACE_OBJECTS"] = "1";
+  result["GIT_TERMINAL_PROMPT"] = "0";
+  result["GIT_PAGER"] = "cat";
+  result["GIT_CONFIG_PARAMETERS"] = configEntries
+    .map(escapeGitConfigParameter)
+    .join(" ");
   return result;
 }
 
@@ -48,11 +119,13 @@ function git(
   input?: Buffer,
   extraFlags?: string[],
 ): Buffer {
+  const env = gitEnvironment(process.env, process.platform, root);
+  const gitExe = resolveTrustedGitExecutable(env, root);
   const result = spawnSync(
-    "git",
+    gitExe,
     ["-C", root, ...(extraFlags ?? []), ...args],
     {
-      env: gitEnvironment(process.env),
+      env,
       input,
       maxBuffer: 256 * 1024 * 1024,
       windowsHide: true,

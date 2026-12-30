@@ -68,6 +68,11 @@ const isolation = [
   "ALL",
   "--security-opt",
   "no-new-privileges",
+  "--read-only",
+  "--tmpfs",
+  "/tmp:rw,exec,nosuid,nodev,size=512m",
+  "--env",
+  "HOME=/tmp",
   "--memory",
   "1g",
   "--pids-limit",
@@ -135,8 +140,7 @@ async function ownerArgs(run: Docker, host: HostIdentity): Promise<string[]> {
   if (uid === 0) return [];
   const hostKey = `${platform}:${uid}:${gid}`;
   if (await isRootlessDaemon(run, hostKey)) return [];
-  // The image has no passwd entry for this user, so give it a writable home.
-  return ["--user", `${uid}:${gid}`, "--env", "HOME=/tmp"];
+  return ["--user", `${uid}:${gid}`];
 }
 
 /** The script the shell tool's MCP server runs as. */
@@ -258,6 +262,8 @@ export function containerCommandRunner(
       "--kill-after=5",
       String(checkTimeoutSeconds),
       "bash",
+      "--noprofile",
+      "--norc",
       "-c",
       // A captured repository's config sets an empty `diff.external` for the
       // host's git, which makes a plain `git diff` try to run "".
