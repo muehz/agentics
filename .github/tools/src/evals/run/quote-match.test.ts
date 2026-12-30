@@ -37,6 +37,34 @@ for (const [name, quote] of [
     assert.equal(quotesMarkdown(wrapped, quote), false);
   });
 
+const literal =
+  "Exclude `/docs/specs/**/temp/` and docs/**/draft.\nCall `f(**options)` or 2**3, then **stop** and run **`npm test`**.\n\n```js\n\ng(**rest)\n```";
+
+for (const quote of [
+  "Exclude `/docs/specs/**/temp/` and docs/**/draft. Call",
+  "Exclude /docs/specs/**/temp/ and docs/**/draft. Call",
+  "Call `f(**options)` or 2**3, then stop and run npm test.",
+])
+  test(`a citation keeps literal asterisks in ${quote}`, () => {
+    assert.ok(quotesMarkdown(literal, quote));
+  });
+
+for (const quote of [
+  "Exclude `/docs/specs//temp/`",
+  "Exclude /docs/specs//temp/",
+  "docs//draft",
+  "Call f(options)",
+  "or 23, then",
+  "g(rest)",
+])
+  test(`a citation rejects lost asterisks in ${quote}`, () => {
+    assert.equal(quotesMarkdown(literal, quote), false);
+  });
+
+test("a stray backtick does not turn later paragraphs into code", () => {
+  assert.ok(quotesMarkdown("A stray ` mark.\n\n**Stop** `now`.", "Stop now."));
+});
+
 test("a quoted replacement character cannot match malformed bytes", () => {
   const malformed = Buffer.concat([
     Buffer.from("Ready "),

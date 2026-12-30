@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { artifactStageName } from "../evidence/artifacts.ts";
 import { digest } from "../evidence/validate.ts";
 import type {
   CriterionDeclarations,
@@ -267,4 +271,53 @@ test("a final workspace snapshot and commands attest only to that workspace's fi
   // Quoting and line breaks can change what a command does.
   check(prepared, { ...command, quote: "$ `git` status" }, "observation_quote");
   check(prepared, { ...command, quote: "$ git\nstatus" }, "observation_quote");
+});
+
+test("a declared Markdown artifact keeps its type under its staged name", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "criterion-artifacts-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const content = Buffer.from("Draft the **notes**\nfrom pasted input.");
+  const declarations = ["skills/demo/SKILL.md", "result.txt"].map((path) => ({
+    turn: 1,
+    source: "fixture.txt",
+    path,
+    assertion_id: "result",
+  }));
+  const records = declarations.map(({ source, path, assertion_id }, index) => ({
+    file: artifactStageName("claude", index),
+    source,
+    path,
+    assertion_id,
+    present: true,
+    bytes: content.length,
+    sha256: digest(content),
+    matches: true,
+  }));
+  for (const { file } of records)
+    await writeFile(join(directory, file), content);
+  const prepared = await prepareGradingEvidence({
+    frozen,
+    lane: "claude",
+    accessKind: "artifacts",
+    stdoutPath: "",
+    subjectResponse: Buffer.from("Done."),
+    subjectCases: [
+      {
+        id: "s0",
+        turns: [{ message: "Draft it.", final: Buffer.from("Done.") }],
+      },
+    ],
+    capture: { directory, stage: { declarations, records } },
+  });
+  t.after(prepared.release);
+  const [markdown, text] = records.map(({ file }) => ({
+    case: "s0",
+    turn: 1,
+    source: `_eval/artifacts/${file}`,
+    quote: "Draft the notes from pasted input.",
+  }));
+  check(prepared, markdown!);
+  check(prepared, { ...markdown!, quote: "Draft notes" }, "observation_quote");
+  check(prepared, text!, "observation_quote");
+  check(prepared, { ...text!, quote: "**notes**\nfrom" });
 });

@@ -60,7 +60,14 @@ export function freezeCriterionSources(
   cases: readonly SubjectCaseEvidence[],
   projected: readonly { turns: readonly unknown[] }[],
   commandRecords: readonly string[],
+  artifacts: readonly { file: string; path: string }[] = [],
 ): CriterionSources {
+  // Declared artifacts are staged as .bin, so only their record shows the type.
+  const markdownArtifacts = new Set(
+    artifacts
+      .filter(({ path }) => path.endsWith(".md"))
+      .map(({ file }) => `_eval/artifacts/${file}`),
+  );
   const packet = new Map<string, Buffer>();
   for (const [name, data] of files) {
     if (!name.startsWith("work/")) continue;
@@ -137,7 +144,10 @@ export function freezeCriterionSources(
     const passages = scopes.get(observation.case)?.[turn - 1]?.get(source);
     if (!passages) return "observation_scope";
     // Whitespace and backticks can change a command or a structured record.
-    const markdown = source === response || source.endsWith(".md");
+    const markdown =
+      source === response ||
+      source.endsWith(".md") ||
+      markdownArtifacts.has(source);
     if (
       !passages.some(
         (passage) =>

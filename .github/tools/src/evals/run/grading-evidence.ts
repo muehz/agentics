@@ -701,7 +701,13 @@ export async function prepareGradingEvidence({
       files.set(`work/${untracked.evidence_path}`, untracked.content);
     }
   }
-  const sources = freezeCriterionSources(files, subjectCases, cases, commands);
+  const sources = freezeCriterionSources(
+    files,
+    subjectCases,
+    cases,
+    commands,
+    records,
+  );
   return {
     sources,
     coverage: graderCoverage(
