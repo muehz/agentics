@@ -451,6 +451,14 @@ For `--ref`, the agreement refusal instead reads
 `packet <configuration>/<scenario> does not match the digested content at <path>; the --ref export cannot change, so this is a packet-builder or host defect; report it`.
 The worktree refusal above remains unchanged.
 
+A cycle that reaches its end writes `terminal.json` last. It holds a unique `attempt` ID, the `outcome` (`complete`,
+`incomplete` or `interrupted`), `completedAt` (UTC with milliseconds), the metadata a later comparison needs, each
+lane's delivery, scorecard and grade digests, and the path and SHA-256 of every other retained file. `complete` does not
+depend on whether the skill passed, and it does not claim that delivery was confirmed. A missing record means the cycle
+was refused or never finished. After completion, only `*.review.json` and `*.adjudication.json` files may be added under
+the output root; any other change fails verification. See
+[the engine reference](../tools/src/evals/docs/ENGINE.md#terminal-record) for every field.
+
 Every paired attempt uses a fresh session with the same provider/model, scenario, rubric, harness, inputs, and shared
 facts. Only the target skill and its owned content vary. All packets validate before any provider launches. Missing
 old-owned references fail preflight; they cannot fall back to current files. A differing extra shared-reference closure

@@ -7,6 +7,7 @@ import {
   sliceBankSubScenarios,
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
+import { gradedCompanion } from "../bank/obligations.ts";
 import { bankCases } from "../bank/unsupplied-reads.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
 import { parseScenarioTurns } from "../bank/subject.ts";
@@ -197,11 +198,13 @@ import {
 } from "../workspace/checks.ts";
 import {
   containerCommandRunner,
+  docker,
   shellServerScript,
   startWorkspaceContainer,
+  type Docker,
   type WorkspaceContainer,
 } from "../workspace/container.ts";
-import { stageAgx, wantsAgx } from "../workspace/agx.ts";
+import { stageAgx, wantsAgx, type AgxBuild } from "../workspace/agx.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
   assertRemoteHasContainer,
@@ -289,6 +292,20 @@ export interface Result {
   /** The sum of provider stage durations. */
   durationMs: number;
   warnings: string[];
+  /**
+   * The delivery identity of a workspace command's lane, named even when the
+   * lane failed before its first turn. No other caller records it.
+   */
+  run?: string;
+  attempt?: string;
+  /** SHA-256 of the `agx` binary mounted into the subject's container. */
+  agxDigest?: string;
+  /**
+   * SHA-256 that identifies the image the subject's container ran. The bank's
+   * `command` checks run in the same image. When it is absent, the engine did
+   * not name the image, and the checks ran in whatever the tag then named.
+   */
+  imageDigest?: string;
 }
 
 /**
@@ -345,6 +362,10 @@ export interface Dependencies {
    * and gets the owned stages.
    */
   staging?: StageOverrides;
+  /** Runs `docker` for a contained subject. Tests replace it. */
+  docker?: Docker;
+  /** Builds the `agx` binary a contained subject runs. Tests replace it. */
+  agxBuild?: AgxBuild;
   /** Host platform override for deterministic cross-platform unit tests; defaults to `process.platform`. */
   platform?: NodeJS.Platform;
 }
@@ -818,6 +839,7 @@ async function attempt(
   let phase = "subject preparation";
   let resolvedModel: string | undefined;
   let err: Error | null = null;
+  const mounted: Pick<Result, "agxDigest" | "imageDigest"> = {};
   let verifyDeclaration: (() => void) | undefined;
   let retainPartial: (() => Promise<void>) | undefined;
 
@@ -933,6 +955,14 @@ async function attempt(
         selection.configuration,
         frozen,
       );
+    // The pinned heading decides, so no caller can ask for a graded run.
+    const smoke =
+      selection.workspaceSmoke !== undefined &&
+      !gradedCompanion(
+        frozen.bank,
+        frozen.identity.scenario,
+        selection.workspaceSmoke.skill,
+      );
     const declarations = checkCaptureSelection(selection, lifecycle, frozen);
     // Check every declaration against the frozen scenario before slicing by
     // position. A missing case would shift later inputs onto earlier keys.
@@ -944,8 +974,10 @@ async function attempt(
       attemptId,
       frozen,
       sessions,
-      selection.workspaceSmoke,
-      selection.retainDeliveryInputs,
+      smoke,
+      // A workspace command's packet already pins the bank and prompt, and it
+      // has no subject input to retain.
+      selection.retainDeliveryInputs && !selection.workspaceSmoke,
     );
     retainPartial = () => delivery.save("partial");
 
@@ -1075,7 +1107,7 @@ async function attempt(
         // subject. Its journal and the pinned smoke runs are diagnostics.
         const observationKind = selection.workspaceHookFactory
           ? "offline-hooks"
-          : selection.workspaceSmoke
+          : smoke
             ? "smoke"
             : "graded";
         // A bare workspace declaration can provide context for advice. It
@@ -1194,12 +1226,17 @@ async function attempt(
           }
           let agx: string | undefined;
           if (image !== undefined) {
-            if (wantsAgx(loadedFixture.spec))
-              agx = await stageAgx(join(liveWorkspace.rootDir, "bin"));
+            if (wantsAgx(loadedFixture.spec)) {
+              agx = await stageAgx(join(liveWorkspace.rootDir, "bin"), {
+                ...(deps.docker && { run: deps.docker }),
+                ...(deps.agxBuild && { build: deps.agxBuild }),
+              });
+              Object.assign(mounted, await agxFact(agx));
+            }
             container = await startWorkspaceContainer(
               image,
               liveWorkspace.repoDir,
-              undefined,
+              deps.docker,
               undefined,
               {
                 ...(agx !== undefined && { agx }),
@@ -1208,6 +1245,7 @@ async function attempt(
                 }),
               },
             );
+            Object.assign(mounted, await imageFact(container.id, deps.docker));
           }
           const running = container;
           captureWorkspace = async () => {
@@ -1223,9 +1261,14 @@ async function attempt(
               lane: selection.name,
               parentEnv: selection.env,
               ...(image !== undefined && {
+                // The tag can move while the subject runs. The checks need
+                // the image that the record names, and fail the lane if the
+                // engine dropped it along with its tag.
                 runCommand: containerCommandRunner(
-                  image,
-                  undefined,
+                  mounted.imageDigest === undefined
+                    ? image
+                    : `sha256:${mounted.imageDigest}`,
+                  deps.docker,
                   undefined,
                   { ...(agx !== undefined && { agx }) },
                 ),
@@ -1339,6 +1382,7 @@ async function attempt(
           ...(capture && { capture }),
           ...(workspaceEvidence && { workspace: workspaceEvidence }),
           ...(observation && { verifyWorkspace: observation.verify }),
+          deliveryVersion: smoke ? undefined : 1,
           budget,
           deps,
           handles,
@@ -1441,12 +1485,41 @@ async function attempt(
     }
   }
   return {
-    result: { name: selection.name, err, durationMs, warnings },
+    result: {
+      name: selection.name,
+      err,
+      durationMs,
+      warnings,
+      ...(selection.workspaceSmoke && {
+        run: attemptId.run,
+        attempt: attemptId.attempt,
+      }),
+      ...mounted,
+    },
     ...(resolvedModel !== undefined &&
       trimSpace(resolvedModel) !== "" && {
         resolvedModel,
       }),
   };
+}
+
+/** Hashes the staged helper. The digest is a record, so failing to read it never fails a lane. */
+async function agxFact(path: string): Promise<Pick<Result, "agxDigest">> {
+  try {
+    return { agxDigest: digest(await readFile(nodeFsPath(path))) };
+  } catch {
+    return {};
+  }
+}
+
+/** Asks the engine which image the started container runs, which a tag cannot say later. */
+async function imageFact(
+  id: string,
+  run: Docker = docker,
+): Promise<Pick<Result, "imageDigest">> {
+  const { code, output } = await run(["inspect", "--format", "{{.Image}}", id]);
+  const image = /^sha256:([0-9a-f]{64})$/.exec(output.trim());
+  return code === 0 && image ? { imageDigest: image[1]! } : {};
 }
 
 interface TurnStdoutCache {
@@ -2288,7 +2361,7 @@ function deliveryLog(
   identity: DeliveryAttempt,
   frozen: FrozenInputs,
   sessions: readonly CaseSession[],
-  smoke?: WorkspaceSmoke,
+  smoke: boolean,
   retainInputs?: boolean,
 ) {
   const stem = join(directory, identity.lane + "." + identity.attempt);
@@ -2450,7 +2523,6 @@ async function gradeWithRetries(params: {
   parent: AbortSignal;
   selection: Pick<
     Selection,
-    | "workspaceSmoke"
     | "name"
     | "model"
     | "graderProvider"
@@ -2472,6 +2544,8 @@ async function gradeWithRetries(params: {
   capture?: ArtifactStage;
   workspace?: WorkspaceEvidence;
   verifyWorkspace?: () => Promise<void>;
+  /** Absent for a smoke card, which carries no delivery claim. */
+  deliveryVersion: 1 | undefined;
   budget: ReturnType<typeof startLaneBudget>;
   deps: Dependencies;
   handles: Set<OutputHandle | undefined>;
@@ -2670,7 +2744,7 @@ async function gradeWithRetries(params: {
         lane,
         frozen,
         selection.model,
-        selection.workspaceSmoke ? undefined : 1,
+        params.deliveryVersion,
       );
       // The provider has released this stage. Only the frozen packet and
       // the current attempt's own receipts can support the returned grade.
@@ -3011,6 +3085,7 @@ async function runChunkedScenario(params: {
         directory: chunkDir,
         stdoutPath: chunkOutputs.stdout.path,
         subjectOutcome: chunkSubjectOutcome,
+        deliveryVersion: 1,
         budget: chunkBudget,
         deps,
         handles: localHandles,

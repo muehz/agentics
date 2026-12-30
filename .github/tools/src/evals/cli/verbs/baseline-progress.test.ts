@@ -812,8 +812,8 @@ test(
     assert.equal(plain.ran.code, 0, plain.ran.stderr);
     const lanes = baselineSkills.length * defaultScenarios.length;
     const chunks = bankChunks(box.root);
-    // Both runs launch the same calls: one grade per lane or chunk, and one
-    // subject call per turn of each case.
+    // Both runs launch the same calls: one grade per lane or chunk, one subject
+    // call per turn of each case, and one version call per skill's cycle.
     assert.equal(captures.length, 2);
     assert.equal(captures[0]!.length, captures[1]!.length);
     const expected = baselineSkills.flatMap((skill) =>
@@ -823,9 +823,23 @@ test(
       ]),
     );
     for (const calls of captures) {
-      assert.ok(calls.length >= 2 * lanes, String(calls.length));
+      assert.ok(
+        calls.length >= 2 * lanes + baselineSkills.length,
+        String(calls.length),
+      );
+      // Each skill's cycle asks for the version after its own lanes, so the
+      // version calls separate the skills.
+      const cycles: Set<string>[] = [new Set()];
+      for (const { argv, asset } of calls)
+        if (argv.includes("--version")) cycles.push(new Set());
+        else if (asset !== "") cycles.at(-1)!.add(asset);
+      assert.deepEqual(
+        cycles.map((assets) => [...assets]),
+        [...baselineSkills.map((skill) => [`skills/${skill}/SKILL.md`]), []],
+      );
       const actual = attemptCalls(calls, true, {
         expectedChunks: chunks,
+        finishedCycles: baselineSkills.length,
       }).map(({ subject, grader }) => {
         for (const call of [subject, grader!]) {
           assert.equal(call.lane, "copilot");

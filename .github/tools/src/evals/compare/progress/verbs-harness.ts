@@ -85,6 +85,17 @@ const gradedChunks = new Map<string, ChunkCount>();
 
 const queueRetry = "queue:retry-transport";
 const standalone = "run:ok-claude";
+/**
+ * The cycles each graded scenario finishes. The shims' streams name no CLI
+ * version, so every cycle asks its one provider for `--version` once, after
+ * its last lane. A standalone run asks nothing.
+ */
+const finishedCycles = new Map([
+  ["cycle:current-claude", 1],
+  ["dispatch:run-complete", 1],
+  [queueRetry, 2],
+  ["baseline:capture", baselineSkills.length],
+]);
 const emptyArtifactManifest = createHash("sha256").update("[]\n").digest("hex");
 
 /**
@@ -134,7 +145,8 @@ function prepared(name: string, found: Scenario): Scenario {
       name === queueRetry
         ? async (ctx) => [...(await found.args(ctx)), "--probe"]
         : found.args,
-    ...(name === queueRetry && {
+    // The queue's probe and a cycle's version call each work in one.
+    ...(finishedCycles.has(name) && {
       masks: [
         ...(found.masks ?? []),
         {
@@ -468,6 +480,8 @@ function checkGradedSide(name: string, side: SideObservation): void {
     shims: Extract<RawShimRecord, { role: "shim" }>[];
   };
   const calls = shims.sort((a, b) => a.callIndex - b.callIndex);
+  const asksVersion = ({ argv }: (typeof calls)[number]) =>
+    argv.length === 1 && argv[0] === "--version";
   if (name === "dispatch:run-complete") {
     const version = calls.shift();
     assert.equal(version?.lane, "copilot");
@@ -479,6 +493,15 @@ function checkGradedSide(name: string, side: SideObservation): void {
     assert.equal(probe.stdin, "Reply with the single word ok.");
     assert.equal(probe.argv[probe.argv.indexOf("--model") + 1], model);
   }
+  const cycles = finishedCycles.get(name) ?? 0;
+  const versions = calls.filter(asksVersion);
+  assert.deepEqual(
+    versions.map((call) => [call.lane, call.cwdFiles]),
+    Array.from({ length: cycles }, () => [lane, []]),
+    `${name}: version calls`,
+  );
+  if (cycles > 0) assert.equal(calls.at(-1), versions.at(-1), name);
+  const stageCalls = calls.filter((call) => !versions.includes(call));
   const subjectTurnsFor = (asset: string, scenario: string): number => {
     // handoff's edge and adversarial headings each have 2 user turns;
     // chain-fixture skills (intent/spec/decompose/execute) have 2 turns in adversarial.
@@ -516,7 +539,7 @@ function checkGradedSide(name: string, side: SideObservation): void {
           ];
       return list.map((stage) => ({ ...identity, stage }));
     });
-  const actual = calls.map(
+  const actual = stageCalls.map(
     ({
       lane: actualLane,
       argv,

@@ -26,6 +26,7 @@ import type {
   WorkspaceSpec,
 } from "../workspace/types.ts";
 import type { HookAdapter } from "../provider/hook-policy.ts";
+import type { NoReplacePublicationDeps } from "../storage/publication.ts";
 import type { HookStageFactory } from "../workspace/hook-stage.ts";
 import type { PromptIdentity } from "../results/schema.ts";
 
@@ -462,6 +463,19 @@ export interface Dependencies {
   onMilestone?: (milestone: CycleMilestone) => void;
   /** Host platform override for deterministic cross-platform unit tests; defaults to `process.platform`. */
   platform?: NodeJS.Platform;
+  /**
+   * Returns a provider's CLI version, or undefined when it reports none. Asked
+   * at most once per provider and cycle, and only when no retained output names
+   * a version. A rejection leaves the version unknown and never fails a cycle.
+   */
+  providerVersion?: (
+    provider: string,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
+  /** Reads the completion time; tests make it deterministic. */
+  now?: () => Date;
+  /** Publication steps of the terminal record that tests replace. */
+  terminalPublication?: Partial<NoReplacePublicationDeps>;
 }
 
 /**
