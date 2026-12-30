@@ -1,0 +1,31 @@
+name: Temporary Windows probe
+on:
+  push:
+    branches: [probe/windows-compat]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - full
+          - compat
+          - compat-dotnet
+          - compat-dotnet-pure
+          - compat-psmodulepath
+          - compat-windows
+          - chain-full
+          - chain-compat
+          - chain-compat-job
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        env:
+          PROBE_VARIANT: ${{ matrix.variant }}
+        run: |
+          git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" src
+          cd src/hooks/go
+          go test -c -o probe.test.exe ./internal/conformance/
+          ./probe.test.exe -test.run '^TestProbeWindowsStartup$' -test.v
