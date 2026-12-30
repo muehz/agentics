@@ -288,6 +288,8 @@ The index lists every direct task edge. A failed task blocks its transitive depe
 
 - **2026-12-30, execute wave 19, task-19 files** — `c6b8b7ab` adds completion tests to `cycle/run-part1.test.ts` and `cycle/parallel.test.ts` and corrects unpaired cycle status in `docs/ENGINE.md`, all under `.github/tools/src/evals/`. Reason: one lane's missing grade must not be hidden by another lane or configuration.
 
+- **2026-12-30, execute wave 21, task-21 files** — `2ea159fc` leaves `cli/verbs/audit.ts` unchanged and also changes `report/criteria.ts`, `runs/assessment.ts`, `runs/receipts.ts`, `report/equivalence.test.ts`, `cli/verbs/audit.test.ts` and `docs/ENGINE.md` under `.github/tools/src/evals/`, and `.github/evals/README.md`. Reason: the cycle criterion settles only from selected evidence, graded companions have no subject input to pin, and auditors need the unit entry and target record documented.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
