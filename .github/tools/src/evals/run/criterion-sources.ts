@@ -7,6 +7,7 @@ import {
 } from "../results/criterion-evidence.ts";
 import { dispatchTranscript } from "../standin/script.ts";
 import type { SubjectCaseEvidence } from "./grading-evidence.ts";
+import { quotesMarkdown } from "./quote-match.ts";
 
 /** Private to one grader invocation. Never resolve a citation against the filesystem. */
 export interface CriterionSources {
@@ -135,10 +136,14 @@ export function freezeCriterionSources(
       return "observation_source";
     const passages = scopes.get(observation.case)?.[turn - 1]?.get(source);
     if (!passages) return "observation_scope";
+    // Whitespace and backticks can change a command or a structured record.
+    const markdown = source === response || source.endsWith(".md");
     if (
       !passages.some(
         (passage) =>
-          passage.includes(quote) &&
+          (markdown
+            ? quotesMarkdown(passage, quote)
+            : passage.includes(quote)) &&
           (passage === bytes || bytes.includes(passage)),
       )
     )

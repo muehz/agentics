@@ -17,6 +17,7 @@ import type {
 } from "../results/criterion-evidence.ts";
 import type { CriterionSources } from "./criterion-sources.ts";
 import type { SubjectCaseEvidence } from "./grading-evidence.ts";
+import { quotesMarkdown } from "./quote-match.ts";
 
 /** The subject determines which additional references are relevant, never whether the grader read them. */
 export function requiredGuidance(
@@ -177,17 +178,17 @@ export function bankRuleScope(
     { case: id, turn }: CriterionEvidence["observation"],
     quote: string,
   ) => {
-    if (common.includes(quote)) return true;
+    if (quotesMarkdown(common, quote)) return true;
     const base = id.split(".")[0]!;
     const unit = units.get(base);
-    if (!unit?.text.includes(quote)) return false;
+    if (!unit || !quotesMarkdown(unit.text, quote)) return false;
     const turns = messages.get(id);
     // Assertions govern the whole case. A request inside a shared block must
     // also have reached this particular conversation by the observed turn.
     return (
       (base === id && turns?.length === 1) ||
-      unit.assertions.some((item) => item.includes(quote)) ||
-      turns?.slice(0, turn).some((message) => message.includes(quote))
+      unit.assertions.some((item) => quotesMarkdown(item, quote)) ||
+      turns?.slice(0, turn).some((message) => quotesMarkdown(message, quote))
     );
   };
 }
@@ -211,8 +212,10 @@ function ruleGap(
         : source !== `_eval/${kind}.md`
     )
       return sources.failure("rule_source", source);
+    const bytes = sources.read(source);
     if (
-      !sources.read(source)?.includes(quote) ||
+      !bytes ||
+      !quotesMarkdown(bytes, quote) ||
       (kind === "bank" && !bankRule(entry.observation, quote))
     )
       return sources.failure("rule_quote", source);

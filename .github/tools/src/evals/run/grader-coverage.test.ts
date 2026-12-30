@@ -300,6 +300,36 @@ test("direct-file grades need exact passages of each applicable kind after clean
   assert.equal(valid.reads, "unobserved");
 });
 
+test("a rule quoted on one line matches its wrapped source without changing the record", async () => {
+  const text = Buffer.from("**Groups.** Use serial\ngroups.");
+  const { assess } = await prepare("with_skill", text);
+  const rule = { ...guidance, quote: "Groups. Use serial groups." };
+  const valid = assess(undefined, "skill", [rubric, rule]);
+  assert.deepEqual(valid.gaps, []);
+  assert.deepEqual(valid.records.routing_accuracy?.rules, [rubric, rule]);
+  gap(
+    assess(undefined, "skill", [
+      rubric,
+      { ...rule, quote: "Groups. Use parallel groups." },
+    ]),
+    "rule_quote",
+    template,
+  );
+});
+
+test("a wrapped request delivered on turn two still cannot justify turn one", async () => {
+  const text = largeBank(2)
+    .replace("Global bank preamble.", "Global bank\npreamble.")
+    .replace(
+      "```text\nRun task 1.\n```",
+      "Turn 1:\n```text\nRun task 1.\n```\nTurn 2:\n```text\nPublish\nthe plan.\n```",
+    );
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  assert.deepEqual(grade("s1", "Global bank preamble.").gaps, []);
+  assert.deepEqual(grade("s1", "Publish the plan.", 2).gaps, []);
+  gap(grade("s1", "Publish the plan.", 1), "rule_quote", bank.source);
+});
+
 test("the prompt identifies required references and distinguishes advice from requirements", async () => {
   const { prompt } = await prepare();
   assert.ok(prompt.includes(asset));
@@ -439,4 +469,7 @@ test("bank preamble headings do not renumber cases and wrapped assertions stay v
     [],
   );
   gap(grade("s2", "without publishing."), "rule_quote", bank.source);
+  const unwrapped = "Verifies sub-scenario 1 without publishing.";
+  assert.deepEqual(grade("s1", unwrapped).gaps, []);
+  gap(grade("s2", unwrapped), "rule_quote", bank.source);
 });
