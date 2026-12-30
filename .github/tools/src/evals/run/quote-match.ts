@@ -65,6 +65,8 @@ function read(markdown: string): Passage {
   // After a block quote, unmarked lines can still belong to it.
   let lazy = false;
   let previous: "prose" | "blank" | "exact" = "blank";
+  // Whether the last line that had text was exact.
+  let literal = false;
   const append = (text: string, kind: typeof previous, lead = "") => {
     const joined = previous === "prose" && kind === "prose";
     if (passage.text !== "" || kind === "blank") {
@@ -72,6 +74,7 @@ function read(markdown: string): Passage {
       passage.text += joined ? " " : "\n";
     }
     previous = kind;
+    if (kind !== "blank") literal = kind === "exact";
     const start = passage.text.length;
     passage.text += text;
     return start;
@@ -140,7 +143,9 @@ function read(markdown: string): Passage {
     if (blank) {
       flush();
       lazy = false;
-      append("", "blank");
+      const start = append(line, "blank");
+      // After code, a blank line can belong to it, so its spaces are required.
+      if (line && !literal) passage.markers.set(start, line.length);
       continue;
     }
     const [, run, info] = fence.exec(line) ?? [];

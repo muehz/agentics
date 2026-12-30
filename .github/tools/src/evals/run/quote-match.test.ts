@@ -607,6 +607,30 @@ for (const [name, source, quote, expected] of [
     "Ask first now.",
     true,
   ],
+  [
+    "a quote cannot empty a blank line in indented code",
+    '    s = """a\n        \n    b"""',
+    '    s = """a\n\n    b"""',
+    false,
+  ],
+  [
+    "a quote cannot empty a second blank line in indented code",
+    "    a\n\n        \n    b",
+    "    a\n\n\n    b",
+    false,
+  ],
+  [
+    "a quote can keep a blank line's spaces in prose",
+    "**Ask**.\n  \nThen go.",
+    "Ask.\n  \nThen go.",
+    true,
+  ],
+  [
+    "a quote can empty a blank line in prose",
+    "    a\n\n**Ask**.\n  \nThen go.",
+    "Ask.\n\nThen go.",
+    true,
+  ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {
     assert.equal(quotesMarkdown(source, quote), expected);
