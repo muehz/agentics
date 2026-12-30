@@ -2,10 +2,10 @@
 
 The TypeScript engine, run as `node .github/tools/src/evals/cli/main.ts <verb>`, is Agentics's primary evaluation tool.
 It requires Node `>=26.13.1` and npm `>=12.2.2` (`engines` in the root `package.json`). Install the workspace
-dependencies (`yaml` and `koffi`) with `npm install` or `npm ci --ignore-scripts` from the repository root first. In
-this reference, `evals <verb>` means `node .github/tools/src/evals/cli/main.ts <verb>`. The
-[CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
-[`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
+dependencies (`yaml`, `koffi`, `micromark` and `micromark-extension-gfm`) with `npm install` or
+`npm ci --ignore-scripts` from the repository root first. In this reference, `evals <verb>` means
+`node .github/tools/src/evals/cli/main.ts <verb>`. The [CLI contract](#cli-contract) below covers packet creation,
+cycles, dispatch, and baseline comparison. [`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
 
 - The skill banks, workspace smoke banks, and eval record live under `.github/evals/`. The
   [bank README](../../../../evals/skills/README.md) pins the scenario format, and the
@@ -590,16 +590,16 @@ justify this score. In a multi-turn case or a case with several conversations, c
 the observed conversation received by that turn. A later request cannot justify an earlier decision.
 
 Use exact packet-relative source names and short, nonblank verbatim quotes, with 20 rules at most per criterion. In a
-rule, the subject's reply or a captured `.md` file, a quote may join the wrapped lines of a paragraph or list item and
-may leave out paired bold or code markers. It can't add line breaks or indentation, or join hard breaks. Code contents,
-unpaired markers, tags and link addresses are literal. Indented lines, fenced code, block quotes, HTML and front matter
-must match exactly, except that a fence marked `text` can be unwrapped. Text whose Markdown nesting is unclear must also
-match exactly, and so must text between an unpaired backtick, complex tag or complex link address and the next blank
-line. Sources over 200,000 bytes and paragraphs over 4,000 characters need an exact match, and a search that takes too
-many steps is rejected. Other changes, including elided text and a dropped blank line, still leave a gap. All other
-sources need an exact match. The runner freezes the sources before each grader call and checks them after cleanup
-without opening paths from the reply. It checks observations within the selected configuration, attempt and chunk using
-the original conversation boundaries.
+rule, the subject's reply or a captured `.md` file, a quote may join the wrapped lines of a paragraph or list item. It
+may also leave out the `**` around bold text or the backticks around code, but only both markers of a pair together. It
+can't add line breaks or indentation, or join hard breaks. Everything that Markdown doesn't render as plain prose must
+match exactly: code contents, link addresses, block quotes, HTML, code blocks, front matter and lines indented further
+than their paragraph. The one exception is a fence marked `text` in a rule, whose prose can be unwrapped. Text that
+Markdown parsers read differently must match exactly too. So must any source over 250,000 characters or 20,000 lines,
+and any source that would be slow to parse. A search that takes too many steps is rejected. Other changes, including
+elided text and a dropped blank line, still leave a gap. All other sources need an exact match. The runner freezes the
+sources before each grader call and checks them after cleanup without opening paths from the reply. It checks
+observations within the selected configuration, attempt and chunk using the original conversation boundaries.
 
 - Cite a reply in `_eval/subject-response.txt` on its actual turn, a turn record in `_eval/subject-turns.json`, a file
   under `_files/<case id>/` on the turn it arrived, or a matching dispatch record in `_eval/dispatch-calls.txt`.
@@ -1399,9 +1399,9 @@ and agy output does not, and neither does the plain JSON answer of a Claude grad
 each provider whose output named no version.
 
 `engine.contentDigest` covers the TypeScript sources, PowerShell launchers and JSON tables the engine loads on any
-platform, and the `koffi` and `yaml` versions that the root `package.json` pins. Nothing else in that file counts. It
-leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the `agx`
-binary.
+platform, and the `koffi`, `micromark`, `micromark-extension-gfm` and `yaml` versions that the root `package.json` pins.
+Nothing else in that file counts, and neither do the versions of packages that those packages install. It leaves out
+tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the `agx` binary.
 
 After completion, only `*.review.json` and `*.adjudication.json` files may be added under the output root. Any other
 added, removed or changed file, or any link, fails verification, so write reports elsewhere. The stored digests detect

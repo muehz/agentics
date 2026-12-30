@@ -1,390 +1,452 @@
 /** Match a grader's citation to Markdown without weakening what it must quote. */
+import { parse, postprocess, preprocess } from "micromark";
+import { gfm } from "micromark-extension-gfm";
 
-// Only these markers may be missing from a quote. A pair must close inside its
-// own block, so a lone marker is literal. Asterisks that touch a letter or slash on
-// the outside, or a slash on the inside, belong to an exponent or a glob.
-const codeSpan = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
-const space = /^\s?$/;
-const punctuation = /[\p{P}\p{S}\0]/u;
-const notBold = /[\p{L}\p{N}_/]/u;
-const listItem = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
-const blockStart = /^(?:[-*+]\s|\d{1,9}[.)]\s|#|\|)/;
-// After any list markers: a fence, or a line this parser does not interpret.
-const list = String.raw`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*`;
-const listPrefix = new RegExp(list);
-const fence = new RegExp(list + String.raw`(\`{3,}|~{3,})(.*)$`);
-const html = new RegExp(list + String.raw`<([a-z!/?].*)$`, "i");
-const rawTag = /^(?:pre|script|style|textarea)(?![\w-])/i;
-const rawTagEnd = /<\/(?:pre|script|style|textarea)>/i;
-const rawBlock = /<(?:[!?]|(?:pre|script|style|textarea)(?![\w-]))/i;
-const never = () => false;
-const quoted = new RegExp(list + ">");
-const nestedCode =
-  /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])(?: {5}| *\t)/;
+// Markers and wraps count only where every enclosing token is one of these. Anything
+// else, such as a link address, HTML, a definition or a block quote, is literal.
+const prose = new Set<string>([
+  "atxHeading",
+  "atxHeadingText",
+  "codeText",
+  "content",
+  "emphasis",
+  "emphasisText",
+  "label",
+  "labelText",
+  "link",
+  "listOrdered",
+  "listUnordered",
+  "paragraph",
+  "setextHeading",
+  "setextHeadingText",
+  "strikethrough",
+  "strikethroughText",
+  "strong",
+  "strongText",
+  "table",
+  "tableBody",
+  "tableContent",
+  "tableData",
+  "tableHead",
+  "tableHeader",
+  "tableRow",
+]);
+// A line break directly inside one of these is a space when rendered.
+const inline = new Set<string>([
+  "codeText",
+  "emphasisText",
+  "labelText",
+  "paragraph",
+  "setextHeadingText",
+  "strikethroughText",
+  "strongText",
+]);
 
-const heading = new RegExp(list + String.raw`#{1,6}(?:\s|$)`);
-// A thematic break, or the line under a heading. Its dashes can also be list markers,
-// so each marker is another place to start. The limit keeps a long line fast to read.
-const rule =
-  /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+){0,9}(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
-const deepItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+){10}/;
-// An item without text does not reliably hold the lines below it.
-const emptyItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])\s*$/;
+// Emphasis and code pair up inside one of these.
+const blocks = new Set<string>([
+  "atxHeading",
+  "content",
+  "setextHeading",
+  "tableContent",
+]);
 
-// Markers are literal inside a tag, a link address or a URL. A simple one has
-// none to confuse, so only the others make the rest of their block literal.
-const simpleLink =
-  /(?<!\\)<\/?[a-z][^\s<>()[\]"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s<[\]`*\\\0]*\](?![([:])|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
-const literalLink = /<[a-z!/?]|\][([:]|:\/\/|www\./i;
-// Links and other emphasis take precedence over bold text that crosses them.
-const wholeLink = /\[([^[\]<>\\]*)\](?:\([^\s()]*\)|\[[^[\]]*\])?/g;
-const crossing = /[~[\]]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/u;
-const tableRule = /^[\s>|:-]+$/;
+// A subject or grader can write text that is slow to parse or search. Beyond these
+// limits only an exact quote is accepted, so that a citation cannot stall a run.
+const maxSource = 250_000;
+const maxLines = 20_000;
+const maxCost = 30_000_000;
+const maxSteps = 10_000_000;
+const deepNesting = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]*){20}/m;
+// Parsers disagree on whether the second line is the rule of a table. It could also
+// start a list item or underline a heading.
+const unclearTable =
+  /^[ \t]*-[ \t]+\|[ \t:|-]*$|^[^\n|]*\|[^\n]*\n[ \t]*[:-][ \t:-]*$/m;
+const containers =
+  /^[ \t]*(?:(?:>|\[\^[^\]\n]*\]:|(?:[-*+]|\d{1,9}[.)])(?=\s|$))[ \t]*)+/gm;
+const listMarker = /(?:[-*+]|\d{1,9}[.)])(?=\s|$)/y;
+const frontMatter = /^---[ \t]*\n(?:[^\n]*\n)*?---[ \t]*(?:\n|$)/;
 
-// A subject or grader can write long repetitive text. Beyond these limits only an
-// exact quote is accepted, so that matching cannot stall a run.
-const maxSource = 200_000;
-const maxBlock = 4_000;
-const maxSteps = 5_000_000;
-
-interface Passage {
-  text: string;
-  /** Where a wrapped line was joined by a space, and the break it replaced. */
-  wraps: Map<number, string>;
-  /** Joined breaks that a quote has to keep. */
-  hard: Set<number>;
-  /** Start of each prose line, and the indentation removed from it. */
-  indents: Map<number, string>;
-  /** Start of each optional marker or run of trailing spaces, and its length. */
-  markers: Map<number, number>;
+/** A stretch of the source that a quote can write differently. */
+interface Change {
+  end: number;
+  /** For a marker, where its pair starts. A quote keeps both of a pair or neither. */
+  pair?: number;
+  /** For a line break inside a paragraph, its offset. Spaces can surround it. */
+  newline?: number;
+  /** Whether a space can replace the break. A hard break has to stay. */
+  joins?: boolean;
 }
 
-/** The column where a line starts, or where its text starts after a list marker. */
-function column(line: string, marker = /^\s*/): number {
+/** All text is literal, apart from the changes that start at these offsets. */
+interface Passage {
+  text: string;
+  changes: Map<number, Change>;
+}
+
+/**
+ * Estimate the parser's work. It grows with a block's length times its symbols, and
+ * with the square of its lines. The parser also goes over the whole source again
+ * whenever a list or block quote closes or a line underlines a heading.
+ */
+function parseCost(text: string): number {
+  const opened = text.match(containers) ?? [];
+  const markers = opened.join("").replaceAll(/\s/g, "").length;
+  const underlines = text.match(/^[ \t]*(?:=+|-+)[ \t]*$/gm)?.length ?? 0;
+  let cost =
+    (opened.length + underlines) * (text.split("\n").length + 2 * markers);
+  for (const block of text.split(/\n[ \t]*\n/)) {
+    // Each `www` can start a URL, whose end takes a search through what follows.
+    const symbols = block.match(/[^\p{L}\p{N}\s.,]|www/giu)?.length ?? 0;
+    cost += block.length * symbols + block.split("\n").length ** 2;
+  }
+  return cost;
+}
+
+/** The column that a line's start reaches, with tab stops of four. */
+function column(prefix: string): number {
   let width = 0;
-  for (const char of marker.exec(line)?.[0] ?? "")
-    width += char === "\t" ? 4 - (width % 4) : 1;
+  for (const char of prefix) width += char === "\t" ? 4 - (width % 4) : 1;
   return width;
 }
 
-/**
- * Pairs `**` by CommonMark's rules, in the order the pairs close. Stops at any
- * other run of asterisks, which could pair with part of one.
- */
-function boldPairs(prose: string): [open: number, close: number][] {
-  const pairs: [number, number][] = [];
-  const open: { at: number; plain: boolean }[] = [];
-  for (const { 0: run, index } of prose.matchAll(/\*+/g)) {
-    const before = prose[index - 1] ?? "";
-    const after = prose[index + run.length] ?? "";
-    if (space.test(before) && space.test(after)) continue;
-    if (run.length !== 2 || before === "\\") break;
-    const opens =
-      !space.test(after) &&
-      (!punctuation.test(after) ||
-        space.test(before) ||
-        punctuation.test(before));
-    const closes =
-      !space.test(before) &&
-      (!punctuation.test(before) ||
-        space.test(after) ||
-        punctuation.test(after));
-    const start = closes ? open.pop() : undefined;
-    if (!start) {
-      if (opens)
-        open.push({ at: index, plain: !notBold.test(before) && after !== "/" });
-    } else if (start.plain && before !== "/" && !notBold.test(after))
-      pairs.push([start.at, index]);
-  }
-  return pairs;
+const isSpace = (char: string | undefined) => char === " " || char === "\t";
+
+function afterSpaces(text: string, at: number): number {
+  while (isSpace(text[at])) at++;
+  return at;
+}
+
+function beforeSpaces(text: string, at: number): number {
+  while (isSpace(text[at - 1])) at--;
+  return at;
+}
+
+/** Asterisks that touch a letter or slash belong to an exponent or a glob. */
+function isGlob(text: string, start: number, end: number): boolean {
+  return (
+    /[\p{L}\p{N}_/]$/u.test(text.slice(Math.max(0, start - 2), start)) ||
+    /^[\p{L}\p{N}_/]/u.test(text.slice(end, end + 2)) ||
+    text[start + 2] === "/" ||
+    text[end - 3] === "/"
+  );
 }
 
 /**
- * Joins wrapped prose and finds its paired markers. Every other line stays
- * exact: fenced, indented or quoted text, HTML and front matter. A `text` fence
- * holds a prompt, whose lines can also be wrapped. Where the nesting is unclear,
- * the rest of the passage stays exact.
+ * Give the parser text of the same length that it reads as CommonMark intends. It
+ * sees half of a surrogate pair at a time, and takes some characters for spaces.
  */
-function read(markdown: string): Passage {
-  const passage: Passage = {
-    text: "",
-    wraps: new Map(),
-    hard: new Set(),
-    indents: new Map(),
-    markers: new Map(),
-  };
-  const lines = markdown.split(/\r?\n/);
-  const isRule = (index: number) => {
-    const line = lines[index] ?? "";
-    // A rule for one column needs no pipe of its own.
-    const piped = /[|:]/.test(line) || lines[index - 1]?.includes("|");
-    return piped && line.includes("-") && tableRule.test(line);
-  };
-  const table = lines.some((_, index) => isRule(index));
-  let block: string[] = [];
-  let prompt = false;
-  // Whether a line ends the current exact region. Unset outside one.
-  let ends: ((line: string) => boolean) | undefined;
-  // Where the text of the current block starts.
+function parserText(text: string): string {
+  return text
+    .replaceAll(/[\u{10000}-\u{10ffff}]/gu, (char) =>
+      /[\p{P}\p{S}]/u.test(char) ? "\u00a1\u00a1" : "\u00aa\u00aa",
+    )
+    .replaceAll(/[\v\u2028\u2029\ufeff]/g, "\u00aa");
+}
+
+/** Without one marker of a pair, the other is literal as well. */
+function keepPairs(changes: Passage["changes"]) {
+  const count = new Map<number, number>();
+  for (const { pair } of changes.values())
+    if (pair !== undefined) count.set(pair, (count.get(pair) ?? 0) + 1);
+  for (const [at, { pair }] of changes)
+    if (pair !== undefined && count.get(pair) !== 2) changes.delete(at);
+}
+
+function read(text: string, prompts: boolean): Passage {
+  const changes: Passage["changes"] = new Map();
+  // Text that turns out to be literal only after its changes were found.
+  const exact = new Uint8Array(text.length);
+  const open: string[] = [];
+  let literal = 0;
+  // The column where the current paragraph's text starts.
   let margin = 0;
-  // Where the text of the innermost list item can start at most, and at least. They
-  // differ where it is uncertain whether a line starts or leaves an item.
-  let container = 0;
-  let base = 0;
-  let touching = false;
-  // After a block quote, unmarked lines can still belong to it.
-  let lazy = false;
-  // Whether markers before this line could pair with ones after it. Block ends are
-  // not always certain, so text stays exact until the next blank line.
-  let unclear = false;
-  // Inside a table, every line is a row.
-  let rows = false;
-  // Whether the last line that had text was exact.
-  let literal = false;
-  const append = (text: string, kind: "prose" | "blank" | "exact") => {
-    if (passage.text !== "" || kind === "blank") passage.text += "\n";
-    if (kind !== "blank") literal = kind === "exact";
-    const start = passage.text.length;
-    passage.text += text;
-    return start;
-  };
-  const flush = () => {
-    if (!block.length) return;
-    const parts = block.map((line) => line.trimStart());
-    const text = parts.join(" ");
-    const leads = block.map((line) => /^\s*/.exec(line)![0]);
-    if (text.length > maxBlock) {
-      for (const line of block) append(line, "exact");
-      block = [];
-      unclear = true;
-      return;
+  let hard = false;
+  let labelEnd = 0;
+  let doubt: number | undefined;
+  let bold: number[] = [];
+  let misread = text.length;
+  let list: number | undefined;
+  let split = false;
+  let info = "";
+  let lines: { start: number; end: number }[] = [];
+
+  function pair(start: number, inner: number, last: number, end: number) {
+    changes.set(start, { end: inner, pair: start });
+    changes.set(last, { end, pair: start });
+  }
+
+  // Spaces that end a paragraph or fill a blank line.
+  function pad(at: number) {
+    const end = afterSpaces(text, at);
+    const start = beforeSpaces(text, at);
+    if (start < end) changes.set(start, { end });
+  }
+
+  // The parser misses some lists directly inside an item or after indented code.
+  function expectList(at: number) {
+    listMarker.lastIndex = at;
+    if (listMarker.test(text)) list = at;
+  }
+
+  function wrap(newline: number) {
+    const end = afterSpaces(text, newline + 1);
+    // Deeper indentation can show structure, so a quote has to keep it.
+    if (column(text.slice(newline + 1, end)) > margin) return;
+    // Spaces before a break belong to code, but not to other text.
+    const code = open.at(-1) === "codeText";
+    changes.set(code ? newline : beforeSpaces(text, newline), {
+      end,
+      newline,
+      joins: !hard,
+    });
+  }
+
+  function code(start: number, end: number) {
+    const ticks = /^`+/.exec(text.slice(start, end))![0].length;
+    const content = text.slice(start + ticks, end - ticks);
+    // Without its markers, code that holds a backtick could pass for other code.
+    if (content.includes("`")) return;
+    const padded =
+      content.startsWith(" ") && content.endsWith(" ") && content.trim();
+    const width = ticks + (padded ? 1 : 0);
+    pair(start, start + width, end - width, end);
+  }
+
+  // A prompt's lines wrap like the prose they hold, but its markers are literal.
+  function prompt() {
+    let inner = "";
+    const starts: number[] = [];
+    for (const [index, line] of lines.entries()) {
+      const gap = index ? text.slice(lines[index - 1]!.end, line.start) : "";
+      inner += "\n".repeat(gap.split("\n").length - 1);
+      starts.push(inner.length);
+      inner += text.slice(line.start, line.end);
     }
-    const start = append(text, "prose");
-    let at = start - 1;
-    for (const [index, line] of parts.entries()) {
-      if (index) passage.wraps.set(at, "\n" + leads[index]!);
-      passage.indents.set(at + 1, leads[index]!);
-      // The last line's break is not joined, so it needs no protection.
-      if (index < parts.length - 1 && /(?: {2}|\\)$/.test(line))
-        passage.hard.add(at + 1 + line.length);
-      const kept = line.trimEnd().length;
-      if (kept < line.length)
-        passage.markers.set(at + 1 + kept, line.length - kept);
-      at += line.length + 1;
-    }
-    block = [];
-    // Code is literal, so its trailing spaces are required and its asterisks are
-    // hidden before looking for bold pairs.
-    let literalFrom = unclear ? start : Infinity;
-    const prose = text.replace(
-      codeSpan,
-      (span: string, ticks: string, _, at) => {
-        const first = start + (at as number);
-        // Code cannot span two cells.
-        if (table && span.includes("|"))
-          literalFrom = Math.min(literalFrom, first);
-        const last = first + span.length - ticks.length;
-        for (let i = first; i < last; i++) {
-          passage.markers.delete(i);
-          passage.hard.delete(i);
-        }
-        if (!prompt)
-          passage.markers.set(first, ticks.length).set(last, ticks.length);
-        return "\0".repeat(span.length);
-      },
-    );
-    if (prompt) return;
-    const stray = prose.indexOf("`");
-    if (stray >= 0) literalFrom = Math.min(literalFrom, start + stray);
-    const link = prose
-      .replace(simpleLink, (part) => "\0".repeat(part.length))
-      .search(literalLink);
-    if (link >= 0) literalFrom = Math.min(literalFrom, start + link);
-    for (let i = literalFrom; i < passage.text.length; i++) {
-      passage.markers.delete(i);
-      if (passage.wraps.has(i)) passage.hard.add(i);
-    }
-    unclear = literalFrom < Infinity;
-    for (const [open, close] of boldPairs(prose)) {
-      if (
-        start + close >= literalFrom ||
-        (table && prose.slice(open, close).includes("|")) ||
-        crossing.test(prose.slice(open + 2, close).replace(wholeLink, "$1"))
-      )
-        break;
-      passage.markers.set(start + open, 2).set(start + close, 2);
-    }
-  };
-  // Text that could be read in two ways keeps the rest exact if it holds the
-  // start of a block that one of them would not see.
-  const until = (last: (line: string) => boolean) => {
-    ends = (line) => {
-      if (fence.test(line) || rawBlock.test(line)) ends = never;
-      return last(line);
-    };
-  };
-  if (lines[0] === "---") until((line) => line.trimEnd() === "---");
-  for (const [index, line] of lines.entries()) {
-    const indent = column(line);
-    const blank = line.trim() === "";
-    if (ends) {
-      // Leaving a list item ends its fence or HTML, so what follows is unclear.
-      if (!blank && indent < container) {
-        flush();
-        ends = never;
-        prompt = false;
-      }
-      const last = index > 0 && ends(line);
-      if (prompt && !last && !blank && indent <= margin) block.push(line);
-      else {
-        flush();
-        append(line, blank ? "blank" : "exact");
-      }
-      if (last) {
-        ends = undefined;
-        prompt = false;
-      }
-      continue;
-    }
-    if (blank) {
-      flush();
-      lazy = unclear = rows = touching = false;
-      const start = append(line, "blank");
-      // After code, a blank line can belong to it, so its spaces are required.
-      if (line && !literal) passage.markers.set(start, line.length);
-      continue;
-    }
-    const [, run, info] = fence.exec(line) ?? [];
-    const tag = html.exec(line)?.[1];
-    rows ||= isRule(index) === true;
-    const starts = rows || isRule(index + 1) || blockStart.test(line.trim());
-    const opensFence = run && !(run[0] === "`" && info!.includes("`"));
-    if (indent < container) {
-      base = 0;
-      // Text directly below an item can still belong to it, but a fence cannot.
-      if (!touching || opensFence) container = indent;
-    }
-    const indented = block.length
-      ? !listItem.test(line) && indent > margin
-      : indent >= base + 4;
-    const code = indented || nestedCode.test(line);
-    // Directly below text, only some list markers start an item.
-    const certain =
-      !touching || (indent < base + 4 && /^\s*(?:[-*+]|1[.)])\s/.test(line));
-    touching = true;
-    if (opensFence) {
-      flush();
-      append(line, "exact");
-      if (listItem.test(line))
-        container = column(line.slice(0, line.indexOf(run)), /^.*/);
-      margin = container;
-      if (listItem.test(line) && certain) base = container;
-      const inside = base;
-      prompt = !code && info!.trim() === "text";
-      ends = code
-        ? never
-        : (next) => {
-            const close = next.trim();
-            return (
-              column(next) <= inside + 3 &&
-              close.startsWith(run) &&
-              close === run[0]!.repeat(close.length)
-            );
-          };
-    } else if (tag) {
-      flush();
-      append(line, "exact");
-      if (listItem.test(line))
-        container = column(line.slice(0, line.lastIndexOf("<" + tag)), /^.*/);
-      if (listItem.test(line) && certain) base = container;
-      if (code || /^(?:\?|!(?!--))/.test(tag)) ends = never;
-      else if (tag.startsWith("!--")) {
-        if (!tag.includes("-->", 3)) ends = (next) => next.includes("-->");
-      } else if (rawTag.test(tag)) {
-        if (!rawTagEnd.test(tag)) ends = (next) => rawTagEnd.test(next);
-      } else until((next) => next.trim() === "");
-    } else if (
-      code ||
-      lazy ||
-      [quoted, rule, emptyItem, deepItem].some((p) => p.test(line))
-    ) {
-      flush();
-      append(line, "exact");
-      // The line can still start a list item, which holds the lines below it.
-      const item = line + " ";
-      if (listItem.test(item)) container = column(item, listPrefix);
-      lazy ||= quoted.test(line);
-      unclear ||= /[`<[\]]|:\/\//.test(line);
-    } else {
-      if (starts) flush();
-      if (listItem.test(line)) {
-        margin = container = column(line, listItem);
-        if (certain) base = container;
-      } else if (!block.length) margin = indent;
-      block.push(line);
-      if (heading.test(line)) flush();
+    let index = 0;
+    for (const [start, change] of read(inner, false).changes) {
+      if (change.newline === undefined) continue;
+      while (starts[index + 1]! <= start) index++;
+      const here = lines[index]!.start - starts[index]!;
+      const next = lines[index + 1]!.start - starts[index + 1]!;
+      changes.set(start + here, {
+        end: change.end + next,
+        newline: change.newline + here,
+        joins: change.joins,
+      });
     }
   }
-  flush();
-  return passage;
+
+  const events = postprocess(
+    parse({ extensions: [gfm()] })
+      .document()
+      .write(preprocess()(parserText(text), undefined, true)),
+  );
+  for (const [kind, token] of events) {
+    const type: string = token.type;
+    const start = token.start.offset;
+    const end = token.end.offset;
+    if (kind === "enter") {
+      if (
+        start === list &&
+        (type === "listItemPrefix" || type === "thematicBreak")
+      )
+        list = undefined;
+      else if (list !== undefined && start > list) {
+        misread = Math.min(misread, list);
+        list = undefined;
+      }
+      if (type === "lineEnding" && !literal && inline.has(open.at(-1) ?? ""))
+        wrap(start);
+      if (type === "lineEndingBlank" && !literal) pad(start);
+      if (type === "paragraph" || type === "setextHeadingText")
+        margin = column(
+          text.slice(text.lastIndexOf("\n", start - 1) + 1, start),
+        );
+      else if (type === "taskListCheck") margin += end - start + 1;
+      else if (type === "codeFenced") {
+        info = "";
+        lines = [];
+      }
+      open.push(type);
+      if (!prose.has(type)) literal++;
+      continue;
+    }
+    open.pop();
+    if (!prose.has(type)) literal--;
+    hard = type.startsWith("hardBreak");
+    if (type === "codeFencedFenceInfo" || type === "codeFencedFenceMeta")
+      info += text.slice(start, end) + " ";
+    else if (type === "codeFlowValue") lines.push({ start, end });
+    else if (type === "listItemPrefix") expectList(end);
+    else if (type === "codeIndented")
+      expectList(end + /^\s*/.exec(text.slice(end))![0].length);
+    // It also takes a tag that continues a block quote for an HTML block.
+    else if (type === "blockQuote" && /^\n[ \t]*</.test(text.slice(end)))
+      misread = Math.min(misread, end);
+    // Parsers disagree on how a run of asterisks is split.
+    else if (type === "emphasisSequence")
+      split ||=
+        text[start] === "*" && (text[start - 1] === "*" || text[end] === "*");
+    // Parsers disagree on where a URL that holds these ends.
+    else if (
+      type === "literalAutolink" &&
+      /[[\]*`~\\]/.test(text.slice(start, end))
+    )
+      doubt ??= start;
+    if (blocks.has(type)) {
+      if (doubt !== undefined) exact.fill(1, doubt, end);
+      if (split || /\*{3}|\*~|~\*/.test(text.slice(start, end)))
+        for (const at of bold) changes.delete(at);
+      doubt = undefined;
+      bold = [];
+      split = false;
+    }
+    if (literal) continue;
+    if (type === "codeText") code(start, end);
+    else if (type === "strong" && text[start] === "*") {
+      if (!isGlob(text, start, end)) {
+        pair(start, start + 2, end - 2, end);
+        bold.push(start, end - 2);
+      }
+    } else if (type === "label") labelEnd = end;
+    else if (type === "link") {
+      // Without an address of its own, a link's text is also its label.
+      if (["", "[]"].includes(text.slice(labelEnd, end)))
+        exact.fill(1, start, end);
+    } else if (type === "paragraph" || type === "atxHeading") pad(end);
+    else if (type === "codeFenced" && prompts && info === "text ") prompt();
+  }
+  exact.fill(1, misread);
+  for (const at of changes.keys()) if (exact[at]) changes.delete(at);
+  keepPairs(changes);
+  return { text, changes };
+}
+
+/** Read front matter as literal, along with anything that depends on whether it is one. */
+function readDocument(text: string, prompts: boolean): Passage {
+  const whole = read(text, prompts);
+  const length = frontMatter.exec(text)?.[0].length;
+  if (!length) return whole;
+  const body = read(text.slice(length), prompts);
+  for (const [at, { pair }] of whole.changes) {
+    const same = body.changes.get(at - length);
+    // Front matter that defines a link can change which markers pair up.
+    if (!same || (pair !== undefined && same.pair !== pair - length))
+      whole.changes.delete(at);
+  }
+  keepPairs(whole.changes);
+  return whole;
+}
+
+/** Return how much of the quote a line break uses, or nothing if they differ. */
+function matchBreak(
+  { text }: Passage,
+  start: number,
+  newline: number,
+  { end, joins }: Change,
+  quote: string,
+  at: number,
+): number | undefined {
+  const spaces = text.slice(start, newline);
+  const used = quote.startsWith(spaces, at) ? spaces.length : 0;
+  if (quote[at + used] === "\n") {
+    // A quote can keep the source's own indentation, but not add any.
+    const indent = text.slice(newline + 1, end);
+    const next = used + 1;
+    return quote.startsWith(indent, at + next) ? next + indent.length : next;
+  }
+  if (at + used === quote.length) return used;
+  return joins && quote[at] === " " ? 1 : undefined;
 }
 
 function matchesAt(
-  { text, wraps, hard, indents, markers }: Passage,
+  passage: Passage,
   at: number,
   quote: string,
   budget: { steps: number },
-) {
+): boolean {
+  const { text, changes } = passage;
+  const kept = new Map<number, boolean>();
   let i = 0;
   while (i < quote.length) {
     if (--budget.steps < 0) return false;
-    // A quote can keep the source's own breaks and indentation, but not add any.
-    const indent = i === 0 || !wraps.has(at - 1) ? indents.get(at) : undefined;
-    if (indent && quote.startsWith(indent, i)) i += indent.length;
-    const width = markers.get(at);
-    if (width) {
-      const marker = text.slice(at, at + width);
-      // Trailing spaces only count as quoted when the quote also has the break.
-      if (
-        quote.startsWith(marker, i) &&
-        (marker.trim() || quote[i + width] === "\n")
-      )
-        i += width;
-      at += width;
+    const change = changes.get(at);
+    if (change?.pair !== undefined) {
+      const marker = text.slice(at, change.end);
+      const matches = marker.startsWith(quote.slice(i, i + marker.length));
+      const keep = kept.get(change.pair) ?? matches;
+      if (keep && !matches) return false;
+      kept.set(change.pair, keep);
+      if (keep) i += marker.length;
+      at = change.end;
       continue;
     }
-    const wrap = wraps.get(at);
-    if (wrap && quote.startsWith(wrap, i)) i += wrap.length;
-    else if (
-      (text[at] === quote[i] && !hard.has(at)) ||
-      (wrap && quote[i] === "\n")
-    )
-      i++;
-    else return false;
+    if (change) budget.steps -= change.end - at;
+    if (change?.newline !== undefined) {
+      const used = matchBreak(passage, at, change.newline, change, quote, i);
+      if (used === undefined) return false;
+      i += used;
+      at = change.end;
+      continue;
+    }
+    if (change && quote[i] === "\n") at = change.end;
+    if (text[at] !== quote[i])
+      // A quote can end with a line break that the source's last line lacks.
+      return at === text.length && i > 0 && quote.slice(i) === "\n";
     at++;
+    i++;
   }
   return true;
 }
 
-/** Accept an exact quote, or one that differs only by line wrapping or by leaving out bold or code markers. */
-export function quotesMarkdown(
+/**
+ * Prepare to match quotes from Markdown. A quote matches if it is exact, or if it
+ * differs only in how prose is wrapped or by leaving out pairs of `**` or code markers.
+ * With `prompts`, the prose in a fence marked `text` can be unwrapped too.
+ */
+export function markdownQuotes(
   passage: string | Buffer,
-  quote: string,
-): boolean {
-  if (passage.includes(quote)) return true;
-  if (passage.length > maxSource) return false;
-  // Malformed bytes decode to U+FFFD, which must not match a quoted U+FFFD.
-  if (quote.includes("\ufffd") || quote.trim() === "") return false;
-  const wanted = quote.replaceAll("\r\n", "\n").trimEnd();
-  const markdown = passage.toString();
-  // Markdown also ends a line at a bare carriage return, which this parser does not.
-  if (/\r(?!\n)/.test(markdown)) return false;
-  const source = read(markdown);
+  { prompts = false } = {},
+): (quote: string) => boolean {
+  let source: Passage | undefined;
   const budget = { steps: maxSteps };
-  for (let at = 0; at < source.text.length && budget.steps > 0; at++) {
-    if (matchesAt(source, at, wanted, budget)) return true;
-    // A quote cannot start halfway through an optional marker.
-    at += Math.max(0, (source.markers.get(at) ?? 0) - 1);
+
+  function prepare(): Passage {
+    // The parser drops a byte order mark, which would shift its offsets.
+    const text = passage
+      .toString()
+      .replace(/^\ufeff/, "")
+      .replaceAll("\r\n", "\n");
+    const readable =
+      text.length <= maxSource &&
+      text.split("\n", maxLines + 1).length <= maxLines &&
+      !text.includes("\r") &&
+      !deepNesting.test(text) &&
+      !unclearTable.test(text) &&
+      parseCost(text) <= maxCost;
+    if (readable) return readDocument(text, prompts);
+    return { text, changes: new Map() };
   }
-  return false;
+
+  return (quote) => {
+    // A lone surrogate would be compared as U+FFFD.
+    if (quote.trim() === "" || /\p{Cs}/u.test(quote)) return false;
+    if (passage.includes(quote)) return true;
+    // Malformed bytes decode to U+FFFD, which must not match a quoted U+FFFD.
+    if (quote.includes("\ufffd")) return false;
+    source ??= prepare();
+    const wanted = quote.replaceAll("\r\n", "\n");
+    const { text, changes } = source;
+    for (let at = 0; at < text.length; at++) {
+      const change = changes.get(at);
+      if (
+        (change || text[at] === wanted[0]) &&
+        matchesAt(source, at, wanted, budget)
+      )
+        return true;
+      // A quote cannot start halfway through a marker.
+      if (change?.pair !== undefined) at = change.end - 1;
+    }
+    return false;
+  };
 }

@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { enginePackages } from "../platform/koffi-pin.ts";
 import { indentJson } from "../encoding/json-indent.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { openRoot, type Root } from "../storage/root.ts";
@@ -1138,15 +1139,21 @@ test("the engine digest follows the pinned versions of the packages the engine l
   const repo = temp(t);
   const root = path.join(repo, enginePath);
   put(root, "index.ts", "x");
-  const pins = { koffi: "1.2.3", yaml: "4.5.6" };
+  const pins = {
+    koffi: "1.2.3",
+    micromark: "2.3.4",
+    "micromark-extension-gfm": "3.4.5",
+    yaml: "4.5.6",
+  };
   const digestOf = (devDependencies: object, others: object = {}) => {
     put(repo, "package.json", JSON.stringify({ ...others, devDependencies }));
     return engineContentDigest(root);
   };
   const base = digestOf(pins);
-  assert.notEqual(digestOf({ ...pins, koffi: "1.2.4" }), base);
-  assert.notEqual(digestOf({ ...pins, yaml: "4.5.7" }), base);
-  assert.notEqual(digestOf({ koffi: pins.yaml, yaml: pins.koffi }), base);
+  for (const name of Object.keys(pins))
+    assert.notEqual(digestOf({ ...pins, [name]: "9.9.9" }), base, name);
+  const swapped = { ...pins, koffi: pins.yaml, yaml: pins.koffi };
+  assert.notEqual(digestOf(swapped), base);
   // Nothing else in the manifest changes what the engine runs.
   assert.equal(
     digestOf(
@@ -1157,8 +1164,7 @@ test("the engine digest follows the pinned versions of the packages the engine l
   );
   // A pin that cannot be read is never left out of the digest.
   for (const missing of [
-    { koffi: pins.koffi },
-    { yaml: pins.yaml },
+    ...Object.keys(pins).map((name) => ({ ...pins, [name]: undefined })),
     { ...pins, koffi: "^1.2.3" },
     { ...pins, yaml: "latest" },
   ])
@@ -1216,7 +1222,7 @@ test("the cycle and workspace entry points load only digested engine files", (t)
           .filter((name) => !isBuiltin(name))
       : [],
   );
-  assert.deepEqual([...new Set(packages)].sort(), ["koffi", "yaml"]);
+  assert.deepEqual([...new Set(packages)].sort(), [...enginePackages]);
   const repo = temp(t);
   put(repo, "package.json", manifest);
   const root = path.join(repo, enginePath);

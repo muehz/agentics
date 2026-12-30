@@ -10,7 +10,12 @@ import { readFileSync } from "node:fs";
 let pinned: string | undefined;
 
 /** Every package the engine loads at run time that Node does not include. */
-export const enginePackages = ["koffi", "yaml"] as const;
+export const enginePackages = [
+  "koffi",
+  "micromark",
+  "micromark-extension-gfm",
+  "yaml",
+] as const;
 
 /** Reads one package's exact version from the text of a package manifest. */
 export function parsePin(

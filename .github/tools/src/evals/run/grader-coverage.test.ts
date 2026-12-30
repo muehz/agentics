@@ -341,6 +341,31 @@ test("a wrapped request delivered on turn two still cannot justify turn one", as
   gap(grade("s1", "Publish the plan.", 1), "rule_quote", bank.source);
 });
 
+test("a wrapped request matches in a bank with Windows line endings", async () => {
+  const text = largeBank(2)
+    .replace("Global bank preamble.", "Global bank\npreamble.")
+    .replace("Run task 1.", "Run\ntask 1.")
+    .replaceAll("\n", "\r\n");
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  for (const quote of ["Global bank preamble.", "Run task 1."])
+    assert.deepEqual(grade("s1", quote).gaps, []);
+  gap(grade("s2", "Run task 1."), "rule_quote", bank.source);
+});
+
+test("a wrapped note that the runner delivers as context can justify a grade", async () => {
+  const text = largeBank(2).replace(
+    "```text\nRun task 1.\n```",
+    "Context: The plan\nis approved.\n\n```text\nRun task 1.\n```\nTurn 2:\n```text\nStop.\n```",
+  );
+  const grade = await bankGrade(text, largePrompt(2, "without_skill"));
+  assert.deepEqual(grade("s1", "The plan is approved.").gaps, []);
+  gap(
+    grade("s1", "The plan is <context> approved."),
+    "rule_quote",
+    bank.source,
+  );
+});
+
 test("the prompt identifies required references and distinguishes advice from requirements", async () => {
   const { prompt } = await prepare();
   assert.ok(prompt.includes(asset));

@@ -7,7 +7,7 @@ import {
 } from "../results/criterion-evidence.ts";
 import { dispatchTranscript } from "../standin/script.ts";
 import type { SubjectCaseEvidence } from "./grading-evidence.ts";
-import { quotesMarkdown } from "./quote-match.ts";
+import { markdownQuotes } from "./quote-match.ts";
 
 /** Private to one grader invocation. Never resolve a citation against the filesystem. */
 export interface CriterionSources {
@@ -44,6 +44,7 @@ const calls = "_eval/dispatch-calls.txt";
 const commands = "_eval/workspace-commands.txt";
 
 type Passages = Map<string, readonly Buffer[]>;
+type Matcher = ReturnType<typeof markdownQuotes>;
 
 function finalSource(source: string): boolean {
   return (
@@ -131,6 +132,14 @@ export function freezeCriterionSources(
     );
   }
 
+  // Several criteria can cite one reply, which is only parsed once.
+  const matchers = new Map<Buffer, Matcher>();
+  function matches(passage: Buffer, quote: string) {
+    const matcher = matchers.get(passage) ?? markdownQuotes(passage);
+    matchers.set(passage, matcher);
+    return matcher(quote);
+  }
+
   function gap(observation: CriterionObservation): string | undefined {
     const { source, quote, turn } = observation;
     const bytes = packet.get(source);
@@ -151,9 +160,7 @@ export function freezeCriterionSources(
     if (
       !passages.some(
         (passage) =>
-          (markdown
-            ? quotesMarkdown(passage, quote)
-            : passage.includes(quote)) &&
+          (markdown ? matches(passage, quote) : passage.includes(quote)) &&
           (passage === bytes || bytes.includes(passage)),
       )
     )

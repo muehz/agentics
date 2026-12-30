@@ -17,7 +17,7 @@ import type {
 } from "../results/criterion-evidence.ts";
 import type { CriterionSources } from "./criterion-sources.ts";
 import type { SubjectCaseEvidence } from "./grading-evidence.ts";
-import { quotesMarkdown } from "./quote-match.ts";
+import { markdownQuotes } from "./quote-match.ts";
 
 /** The subject determines which additional references are relevant, never whether the grader read them. */
 export function requiredGuidance(
@@ -37,6 +37,7 @@ export function requiredGuidance(
   return [...required].sort();
 }
 
+type Matcher = ReturnType<typeof markdownQuotes>;
 type Reader = { log: string | null; pageBytes: number };
 type Receipt = Record<string, JSONValue>;
 type Coverage = CriterionDeclarations & { reads: "observed" | "unobserved" };
@@ -122,11 +123,18 @@ export function bankRuleScope(
   ids: readonly string[],
   cases: readonly SubjectCaseEvidence[],
 ) {
+  const matcher = (text: string) => markdownQuotes(text, { prompts: true });
+  // The runner adds the tags, which would make the notes between them HTML.
   const messages = new Map(
-    cases.map(({ id, turns }) => [id, turns.map((turn) => turn.message)]),
+    cases.map(({ id, turns }) => [
+      id,
+      turns.map(({ message }) =>
+        matcher(message.replaceAll(/^<\/?context>$/gm, "")),
+      ),
+    ]),
   );
   const numbered = ids.filter((id) => id !== "s0");
-  const lines = bank.split("\n");
+  const lines = bank.split(/\r?\n/);
   const scanned = scanBank(bank, { carriageReturns: "all-trailing" });
   const section = scanned.findIndex((line) => line.kind === "section");
   const starts = scanned
@@ -142,8 +150,8 @@ export function bankRuleScope(
         (line) =>
           line.kind === "label" || (leadCase && line.kind === "section"),
       )?.index ?? leadEnd;
-  const common = lines.slice(0, sharedEnd).join("\n");
-  const units = new Map<string, { text: string; assertions: string[] }>();
+  const common = matcher(lines.slice(0, sharedEnd).join("\n"));
+  const units = new Map<string, { text: Matcher; assertions: Matcher[] }>();
   for (const [index, start] of [section, ...starts].entries()) {
     const end = starts[index] ?? lines.length;
     const id =
@@ -171,24 +179,27 @@ export function bankRuleScope(
         assertions[assertions.length - 1] += "\n" + lines[line.index]!;
       } else continuation = false;
     }
-    units.set(id, { text: lines.slice(start, end).join("\n"), assertions });
+    units.set(id, {
+      text: matcher(lines.slice(start, end).join("\n")),
+      assertions: assertions.map(matcher),
+    });
   }
 
   return (
     { case: id, turn }: CriterionEvidence["observation"],
     quote: string,
   ) => {
-    if (quotesMarkdown(common, quote)) return true;
+    if (common(quote)) return true;
     const base = id.split(".")[0]!;
     const unit = units.get(base);
-    if (!unit || !quotesMarkdown(unit.text, quote)) return false;
+    if (!unit?.text(quote)) return false;
     const turns = messages.get(id);
     // Assertions govern the whole case. A request inside a shared block must
     // also have reached this particular conversation by the observed turn.
     return (
       (base === id && turns?.length === 1) ||
-      unit.assertions.some((item) => quotesMarkdown(item, quote)) ||
-      turns?.slice(0, turn).some((message) => quotesMarkdown(message, quote))
+      unit.assertions.some((matches) => matches(quote)) ||
+      turns?.slice(0, turn).some((matches) => matches(quote))
     );
   };
 }
@@ -198,6 +209,7 @@ function ruleGap(
   sources: CriterionSources,
   guidance: ReadonlySet<string>,
   bankRule: ReturnType<typeof bankRuleScope>,
+  matchers: Map<string, Matcher>,
 ) {
   const kinds = new Set(entry.rules.map((rule) => rule.kind));
   if (!kinds.has("rubric")) return { code: "missing_rubric" };
@@ -212,12 +224,17 @@ function ruleGap(
         : source !== `_eval/${kind}.md`
     )
       return sources.failure("rule_source", source);
-    const bytes = sources.read(source);
+    let matches = matchers.get(source);
+    if (!matches) {
+      const bytes = sources.read(source);
+      if (!bytes) return sources.failure("rule_quote", source);
+      matches = source.endsWith(".md")
+        ? markdownQuotes(bytes, { prompts: true })
+        : (text) => bytes.includes(text);
+      matchers.set(source, matches);
+    }
     if (
-      !bytes ||
-      !(source.endsWith(".md")
-        ? quotesMarkdown(bytes, quote)
-        : bytes.includes(quote)) ||
+      !matches(quote) ||
       (kind === "bank" && !bankRule(entry.observation, quote))
     )
       return sources.failure("rule_quote", source);
@@ -239,9 +256,10 @@ export function graderCoverage(
       reads: receipts?.started ? "observed" : "unobserved",
     };
     const checked = new Map<string, string | undefined>();
+    const matchers = new Map<string, Matcher>();
     for (const [criterion, entry] of Object.entries(bound.records)) {
       if (entry.basis === "unresolved") continue;
-      let gap = ruleGap(entry, sources, guidance, bankRule);
+      let gap = ruleGap(entry, sources, guidance, bankRule, matchers);
       if (!gap && receipts) {
         for (const path of [
           ...required,
