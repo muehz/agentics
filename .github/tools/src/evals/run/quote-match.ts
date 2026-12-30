@@ -1,19 +1,22 @@
 /** Match a grader's citation to Markdown without weakening what it must quote. */
 
 // Only these markers may be missing from a quote. A pair must close inside its
-// own block, so a lone marker is literal. Asterisks that touch a letter on the
-// outside or a slash on the inside belong to an exponent or a glob.
+// own block, so a lone marker is literal. Asterisks that touch a letter or slash on
+// the outside, or a slash on the inside, belong to an exponent or a glob.
 const codeSpan = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
-const bold =
-  /(?<![\p{L}\p{N}_/*\\])\*\*(?![\s*/])(?:.*?[^\s*/\\])??\*\*(?![\p{L}\p{N}_/*])/gu;
+const space = /^\s?$/;
+const punctuation = /[\p{P}\p{S}\0]/u;
+const notBold = /[\p{L}\p{N}_/]/u;
 const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|\|)/;
 // After any list markers: a fence, or a line this parser does not interpret.
 const list = String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)*`;
+const listPrefix = new RegExp(list);
 const fence = new RegExp(list + String.raw`(\`{3,}|~{3,})(.*)$`);
 const html = new RegExp(list + String.raw`<([a-z!/?].*)$`, "i");
 const rawTag = /^(?:pre|script|style|textarea)(?![\w-])/i;
 const rawTagEnd = /<\/(?:pre|script|style|textarea)>/i;
+const rawBlock = /<(?:[!?]|(?:pre|script|style|textarea)(?![\w-]))/i;
 const never = () => false;
 const quoted = new RegExp(list + ">");
 const nestedCode =
@@ -21,15 +24,18 @@ const nestedCode =
 
 const heading = new RegExp(list + String.raw`#{1,6}(?:\s|$)`);
 // A thematic break, or the line under a heading.
-const rule = /^\s*(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
+const rule = new RegExp(list + String.raw`(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$`);
 // An item without text does not reliably hold the lines below it.
 const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
 
 // Markers are literal inside a tag, a link address or a URL. A simple one has
 // none to confuse, so only the others make the rest of their block literal.
 const simpleLink =
-  /<\/?[a-z][^\s<>"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s[\]`*\\\0]*\]|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
+  /<\/?[a-z][^\s<>"'`*\0]*>|\]\([^\s()<>`*\\\0]*\)|\]\[[^\s<[\]`*\\\0]*\](?![([:])|(?::\/\/|www\.)[^\s<>()[\]`*\0]*(?=[)\].,;:!?]*(?:\s|$))/gi;
 const literalLink = /<[a-z!/?]|\][([:]|:\/\/|www\./i;
+// Links and other emphasis take precedence over bold text that crosses them.
+const wholeLink = /\[[^[\]<>\\]*\](?:\([^\s()]*\)|\[[^[\]]*\])?/g;
+const crossing = /[~[\]]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/u;
 const tableRule = /^[\s>|:-]+$/;
 
 // A subject or grader can write long repetitive text. Beyond these limits only an
@@ -59,6 +65,38 @@ function column(line: string, marker = /^\s*/): number {
 }
 
 /**
+ * Pairs `**` by CommonMark's rules, in the order the pairs close. Stops at any
+ * other run of asterisks, which could pair with part of one.
+ */
+function boldPairs(prose: string): [open: number, close: number][] {
+  const pairs: [number, number][] = [];
+  const open: { at: number; plain: boolean }[] = [];
+  for (const { 0: run, index } of prose.matchAll(/\*+/g)) {
+    const before = prose[index - 1] ?? "";
+    const after = prose[index + run.length] ?? "";
+    if (space.test(before) && space.test(after)) continue;
+    if (run.length !== 2 || before === "\\") break;
+    const opens =
+      !space.test(after) &&
+      (!punctuation.test(after) ||
+        space.test(before) ||
+        punctuation.test(before));
+    const closes =
+      !space.test(before) &&
+      (!punctuation.test(before) ||
+        space.test(after) ||
+        punctuation.test(after));
+    const start = closes ? open.pop() : undefined;
+    if (!start) {
+      if (opens)
+        open.push({ at: index, plain: !notBold.test(before) && after !== "/" });
+    } else if (start.plain && before !== "/" && !notBold.test(after))
+      pairs.push([start.at, index]);
+  }
+  return pairs;
+}
+
+/**
  * Joins wrapped prose and finds its paired markers. Every other line stays
  * exact: fenced, indented or quoted text, HTML and front matter. A `text` fence
  * holds a prompt, whose lines can also be wrapped. Where the nesting is unclear,
@@ -73,17 +111,24 @@ function read(markdown: string): Passage {
     markers: new Map(),
   };
   const lines = markdown.split(/\r?\n/);
-  const isRule = (line = "") =>
-    line.includes("|") && line.includes("-") && tableRule.test(line);
-  const table = lines.some((line) => isRule(line));
+  const isRule = (index: number) => {
+    const line = lines[index] ?? "";
+    // A rule for one column needs no pipe of its own.
+    const piped = /[|:]/.test(line) || lines[index - 1]?.includes("|");
+    return piped && line.includes("-") && tableRule.test(line);
+  };
+  const table = lines.some((_, index) => isRule(index));
   let block: string[] = [];
   let prompt = false;
   // Whether a line ends the current exact region. Unset outside one.
   let ends: ((line: string) => boolean) | undefined;
   // Where the text of the current block starts.
   let margin = 0;
-  // Where the text of the innermost list item starts.
+  // Where the text of the innermost list item can start at most, and at least. They
+  // differ where it is uncertain whether a line starts or leaves an item.
   let container = 0;
+  let base = 0;
+  let touching = false;
   // After a block quote, unmarked lines can still belong to it.
   let lazy = false;
   // Whether markers before this line could pair with ones after it. Block ends are
@@ -157,14 +202,25 @@ function read(markdown: string): Passage {
       if (passage.wraps.has(i)) passage.hard.add(i);
     }
     unclear = literalFrom < Infinity;
-    for (const { 0: pair, index } of prose.matchAll(bold)) {
-      const close = start + index + pair.length - 2;
-      if (close >= literalFrom || (table && pair.includes("|"))) continue;
-      passage.markers.set(start + index, 2);
-      passage.markers.set(close, 2);
+    for (const [open, close] of boldPairs(prose)) {
+      if (
+        start + close >= literalFrom ||
+        (table && prose.slice(open, close).includes("|")) ||
+        crossing.test(prose.slice(open + 2, close).replace(wholeLink, ""))
+      )
+        break;
+      passage.markers.set(start + open, 2).set(start + close, 2);
     }
   };
-  if (lines[0] === "---") ends = (line) => line.trimEnd() === "---";
+  // Text that could be read in two ways keeps the rest exact if it holds the
+  // start of a block that one of them would not see.
+  const until = (last: (line: string) => boolean) => {
+    ends = (line) => {
+      if (fence.test(line) || rawBlock.test(line)) ends = never;
+      return last(line);
+    };
+  };
+  if (lines[0] === "---") until((line) => line.trimEnd() === "---");
   for (const [index, line] of lines.entries()) {
     const indent = column(line);
     const blank = line.trim() === "";
@@ -189,7 +245,7 @@ function read(markdown: string): Passage {
     }
     if (blank) {
       flush();
-      lazy = unclear = rows = false;
+      lazy = unclear = rows = touching = false;
       const start = append(line, "blank");
       // After code, a blank line can belong to it, so its spaces are required.
       if (line && !literal) passage.markers.set(start, line.length);
@@ -197,21 +253,30 @@ function read(markdown: string): Passage {
     }
     const [, run, info] = fence.exec(line) ?? [];
     const tag = html.exec(line)?.[1];
-    rows ||= isRule(line);
-    const starts =
-      rows || isRule(lines[index + 1]) || blockStart.test(line.trim());
+    rows ||= isRule(index) === true;
+    const starts = rows || isRule(index + 1) || blockStart.test(line.trim());
     const indented = block.length
-      ? !starts && indent > margin
-      : indent >= container + 4;
+      ? !listItem.test(line) && indent > margin
+      : indent >= base + 4;
     const code = indented || nestedCode.test(line);
-    container = Math.min(container, indent);
-    if (run && !(run[0] === "`" && info!.includes("`"))) {
+    const opensFence = run && !(run[0] === "`" && info!.includes("`"));
+    if (indent < container) {
+      base = 0;
+      // Text directly below an item can still belong to it, but a fence cannot.
+      if (!touching || opensFence) container = indent;
+    }
+    // Directly below text, only some list markers start an item.
+    const certain =
+      !touching || (indent < base + 4 && /^\s*(?:[-*+]|1[.)])\s/.test(line));
+    touching = true;
+    if (opensFence) {
       flush();
       append(line, "exact");
       if (listItem.test(line))
         container = column(line.slice(0, line.indexOf(run)), /^.*/);
       margin = container;
-      const inside = container;
+      if (listItem.test(line) && certain) base = container;
+      const inside = base;
       prompt = !code && info!.trim() === "text";
       ends = code
         ? never
@@ -228,12 +293,13 @@ function read(markdown: string): Passage {
       append(line, "exact");
       if (listItem.test(line))
         container = column(line.slice(0, line.lastIndexOf("<" + tag)), /^.*/);
+      if (listItem.test(line) && certain) base = container;
       if (code || /^(?:\?|!(?!--))/.test(tag)) ends = never;
       else if (tag.startsWith("!--")) {
         if (!tag.includes("-->", 3)) ends = (next) => next.includes("-->");
       } else if (rawTag.test(tag)) {
         if (!rawTagEnd.test(tag)) ends = (next) => rawTagEnd.test(next);
-      } else ends = (next) => next.trim() === "";
+      } else until((next) => next.trim() === "");
     } else if (
       code ||
       lazy ||
@@ -241,12 +307,17 @@ function read(markdown: string): Passage {
     ) {
       flush();
       append(line, "exact");
+      // The line can still start a list item, which holds the lines below it.
+      const item = line + " ";
+      if (listItem.test(item)) container = column(item, listPrefix);
       lazy ||= quoted.test(line);
       unclear ||= /[`<[\]]|:\/\//.test(line);
     } else {
       if (starts) flush();
-      if (listItem.test(line)) margin = container = column(line, listItem);
-      else if (!block.length) margin = indent;
+      if (listItem.test(line)) {
+        margin = container = column(line, listItem);
+        if (certain) base = container;
+      } else if (!block.length) margin = indent;
       block.push(line);
       if (heading.test(line)) flush();
     }
@@ -304,7 +375,10 @@ export function quotesMarkdown(
   const wanted = quote.replaceAll("\r\n", "\n").trimEnd();
   const source = read(passage.toString());
   const budget = { steps: maxSteps };
-  for (let at = 0; at < source.text.length && budget.steps > 0; at++)
+  for (let at = 0; at < source.text.length && budget.steps > 0; at++) {
     if (matchesAt(source, at, wanted, budget)) return true;
+    // A quote cannot start halfway through an optional marker.
+    at += Math.max(0, (source.markers.get(at) ?? 0) - 1);
+  }
   return false;
 }
