@@ -13,7 +13,7 @@ export function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-export const normalized = testScorecard({
+const normalized = testScorecard({
   asset: "skills/forge/SKILL.md",
   configuration: "with_skill",
   provider: "claude",
