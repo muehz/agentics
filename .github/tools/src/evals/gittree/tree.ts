@@ -1,9 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { posix } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { posix, resolve as resolvePath } from "node:path";
 import { FilesystemError } from "../platform/fs-error.ts";
 import { childEnvironment } from "../platform/child-environment.ts";
-import { quoteDiagnostic, sortBytes } from "../encoding/text.ts";
+import { nodeFsPath } from "../platform/fs-path.ts";
+import { quoteDiagnostic, sortBytes, toUpper } from "../encoding/text.ts";
 import type { Tree, TreeInfo } from "../repo/tree.ts";
+import {
+  escapeGitConfigParameter,
+  resolveTrustedGitExecutable,
+  sanitizeAbsolutePathEnv,
+} from "../workspace/git.ts";
 
 const commitID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
@@ -24,14 +31,107 @@ class GitError extends Error {
   }
 }
 
-function git(root: string, args: string[], input?: Buffer): Buffer {
-  const result = spawnSync("git", ["-C", root, ...args], {
-    env: childEnvironment(process.env),
-    input,
-    maxBuffer: 256 * 1024 * 1024,
-    windowsHide: true,
-    shell: false,
-  });
+const safeGitConfigEntries = [
+  "core.commitGraph=false",
+  "core.fsmonitor=false",
+  "core.untrackedCache=false",
+  "core.hooksPath=/dev/null",
+  "core.pager=cat",
+  "core.attributesFile=",
+  "core.excludesFile=",
+  "diff.external=",
+  "submodule.recurse=false",
+  "protocol.allow=never",
+  "credential.helper=",
+];
+
+const preservedGitVars = new Set(["GIT_TRACE2_EVENT", "GIT_TRACE2_ENV_VARS"]);
+
+/**
+ * Returns an isolated child environment for read-only Git inspection, stripping
+ * caller `GIT_*` overrides (except Trace2 diagnostics), disabling executable
+ * repository config, and restricting `PATH` to absolute directories outside
+ * `repoDir`.
+ */
+export function gitEnvironment(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  platform: NodeJS.Platform = process.platform,
+  repoDir?: string,
+): Record<string, string> {
+  const base = childEnvironment(env, platform);
+  const result: Record<string, string> = {};
+  let pathKey: string | undefined;
+  for (const [key, value] of Object.entries(base)) {
+    if (value === undefined) continue;
+    const normalized = platform === "win32" ? toUpper(key) : key;
+    if (normalized.startsWith("GIT_") && !preservedGitVars.has(normalized))
+      continue;
+    if (normalized === "PATH") {
+      if (pathKey === undefined) pathKey = key;
+      else continue;
+    }
+    result[key] = value;
+  }
+  if (pathKey !== undefined) {
+    result[pathKey] = sanitizeAbsolutePathEnv(
+      result[pathKey],
+      platform,
+      repoDir !== undefined ? [repoDir] : [],
+    );
+  }
+  const configEntries = [...safeGitConfigEntries];
+  if (repoDir !== undefined && repoDir !== "") {
+    const safeDirs = new Set<string>();
+    if (platform === process.platform) {
+      const resolved = resolvePath(repoDir);
+      safeDirs.add(resolved.replaceAll("\\", "/"));
+      try {
+        safeDirs.add(
+          realpathSync(resolved)
+            .replace(/^\\\\\?\\/, "")
+            .replaceAll("\\", "/"),
+        );
+      } catch {
+        // Path may not exist yet or be synthetic in fake-git tests.
+      }
+    } else {
+      safeDirs.add(repoDir.replaceAll("\\", "/"));
+    }
+    for (const dir of safeDirs) configEntries.push(`safe.directory=${dir}`);
+  }
+  const nullConfig = platform === "win32" ? "" : "/dev/null";
+  result["GIT_CONFIG_GLOBAL"] = nullConfig;
+  result["GIT_CONFIG_SYSTEM"] = nullConfig;
+  result["GIT_CONFIG_NOSYSTEM"] = "1";
+  result["GIT_ATTR_NOSYSTEM"] = "1";
+  result["GIT_NO_REPLACE_OBJECTS"] = "1";
+  result["GIT_TERMINAL_PROMPT"] = "0";
+  result["GIT_PAGER"] = "cat";
+  result["GIT_CONFIG_PARAMETERS"] = configEntries
+    .map(escapeGitConfigParameter)
+    .join(" ");
+  return result;
+}
+
+function git(
+  root: string,
+  args: string[],
+  input?: Buffer,
+  extraFlags?: string[],
+): Buffer {
+  const env = gitEnvironment(process.env, process.platform, root);
+  const gitExe = resolveTrustedGitExecutable(env, root);
+  const result = spawnSync(
+    gitExe,
+    ["-C", root, ...(extraFlags ?? []), ...args],
+    {
+      env,
+      input,
+      maxBuffer: 256 * 1024 * 1024,
+      windowsHide: true,
+      shell: false,
+    },
+  );
   if (result.error || result.status !== 0)
     throw new GitError(
       args,
@@ -40,6 +140,28 @@ function git(root: string, args: string[], input?: Buffer): Buffer {
       result.error,
     );
   return result.stdout;
+}
+
+/** Rejects legacy `.git/info/grafts` files so local grafts cannot rewrite commit parents. */
+export function assertNoGrafts(root: string): void {
+  const commonGrafts = git(root, ["rev-parse", "--git-path", "info/grafts"])
+    .toString()
+    .trim();
+  const gitDir = git(root, ["rev-parse", "--git-dir"]).toString().trim();
+  const candidates = new Set([
+    resolvePath(root, commonGrafts),
+    resolvePath(root, gitDir, "info", "grafts"),
+  ]);
+  for (const candidate of candidates) {
+    try {
+      lstatSync(nodeFsPath(candidate));
+    } catch (cause) {
+      const code = (cause as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      throw cause;
+    }
+    throw new Error("local Git grafts are not allowed");
+  }
 }
 
 function quietFailure(error: unknown): boolean {
@@ -72,8 +194,14 @@ export function mergeBase(root: string, a: string, b: string): string {
     throw new Error(
       `merge-base needs resolved commit ids, got ${quoteDiagnostic(a)} and ${quoteDiagnostic(b)}`,
     );
+  assertNoGrafts(root);
   try {
-    return git(root, ["merge-base", a, b]).toString().trim();
+    return git(root, ["merge-base", a, b], undefined, [
+      "-c",
+      "core.commitGraph=false",
+    ])
+      .toString()
+      .trim();
   } catch (error) {
     if (quietFailure(error))
       throw new Error(

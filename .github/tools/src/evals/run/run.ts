@@ -1039,6 +1039,8 @@ async function attempt(
       let graded!: Awaited<ReturnType<typeof gradeWithRetries>>;
       let capture: ArtifactStage | undefined;
       let workspaceEvidence: WorkspaceEvidence | undefined;
+      let observation:
+        Awaited<ReturnType<typeof persistWorkspaceEvidence>> | undefined;
       let stagedWorkspace: StagedWorkspace | undefined;
       let container: WorkspaceContainer | undefined;
       let hooks: SubjectHooks | undefined;
@@ -1063,10 +1065,33 @@ async function attempt(
             },
           );
         }
+        // Hook preflight admits only the offline simulator, never a live
+        // subject. Its journal and the pinned smoke runs are diagnostics.
+        const observationKind = selection.workspaceHookFactory
+          ? "offline-hooks"
+          : selection.workspaceSmoke
+            ? "smoke"
+            : "graded";
+        // A bare workspace declaration can provide context for advice. It
+        // supplies no action evidence, even when a subject edits its scratch
+        // tree. Check the effective fixture as well as the frozen declaration.
+        const exercise =
+          sessions.length > 1 &&
+          observationKind === "graded" &&
+          workspaceFixture !== null &&
+          frozen.workspace !== null &&
+          selection.workspaceImage === undefined &&
+          [workspaceFixture.spec, frozen.workspace].every(
+            (spec) =>
+              !spec.checks.length && !spec.snapshots.length && !spec.dispatch,
+          ) &&
+          sessions.every((session) => !session.dispatch);
         if (sessions.length > 1) {
-          // A Workspace: scenario's cases run in order in one repository.
-          // An artifact capture belongs to a turn number, which is ambiguous
-          // across sessions.
+          // A workspace observation describes one repository, so independent
+          // graded cases must use separate headings and attempts. Legacy smoke
+          // banks may still exercise a sequence, without proving action grades.
+          if (workspaceFixture && observationKind === "graded" && !exercise)
+            throw new Error("require one case per graded workspace");
           if ((declarations?.length ?? 0) > 0)
             throw new Error(
               `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} declares Artifacts:, which needs a single case, and has ${sessions.length}`,
@@ -1076,26 +1101,51 @@ async function attempt(
         delete subject.jsonSchema;
         delete subject.outputSchemaPath;
         let captureWorkspace: (() => Promise<void>) | undefined;
+        let nextExercise: (() => Promise<StagedWorkspace>) | undefined;
         if (workspaceFixture !== null) {
           const hostPlatform = deps.platform ?? process.platform;
+          const image = selection.workspaceImage;
           const supportErr = workspaceSupportError(
             selection.name,
             hostPlatform,
             {
               env: selection.env ?? process.env,
               executable: selection.executable,
-              image: selection.workspaceImage,
+              image,
               workspaceHooks: selection.workspaceHookFactory?.probe,
             },
           );
           if (supportErr !== null) {
             throw new Error(supportErr);
           }
-          assertRemoteHasContainer(
-            workspaceFixture.spec,
-            selection.workspaceImage,
-          );
-          stagedWorkspace = await stageWorkspaceRepo(workspaceFixture, {
+          // Windows host-read opt-in is insufficient for grading. An injected
+          // transport can exercise a keyless protocol probe, but cannot turn
+          // that probe into an authoritative capture.
+          const requireIsolation = () => {
+            if (
+              observationKind === "graded" &&
+              hostPlatform === "win32" &&
+              image === undefined
+            )
+              throw new Error(
+                "cannot isolate workspace grading materials on this host",
+              );
+          };
+          if (
+            !exercise &&
+            (!deps.transport ||
+              workspaceFixture.spec.checks.length ||
+              frozen.hasDeclaredInventory)
+          )
+            requireIsolation();
+          assertRemoteHasContainer(workspaceFixture.spec, image);
+          const loadedFixture = workspaceFixture;
+          const stageOptions = {
+            privateRoots: [
+              packet,
+              directory,
+              ...(selection.cycleOutputDir ? [selection.cycleOutputDir] : []),
+            ],
             ...(deps.staging?.tempDir !== undefined && {
               tempDir: deps.staging.tempDir,
             }),
@@ -1103,7 +1153,21 @@ async function attempt(
               hostRepoRoot: selection.hostRepoRoot,
             }),
             ...(selection.env !== undefined && { parentEnv: selection.env }),
-          });
+          };
+          stagedWorkspace = await stageWorkspaceRepo(
+            loadedFixture,
+            stageOptions,
+          );
+          if (exercise) {
+            nextExercise = async () => {
+              await stagedWorkspace!.release();
+              stagedWorkspace = await stageWorkspaceRepo(
+                loadedFixture,
+                stageOptions,
+              );
+              return stagedWorkspace;
+            };
+          }
           const liveWorkspace = stagedWorkspace;
           if (selection.workspaceHookFactory) {
             const remaining = budget.remainingMs();
@@ -1122,8 +1186,6 @@ async function attempt(
               }),
             };
           }
-          const loadedFixture = workspaceFixture;
-          const image = selection.workspaceImage;
           let agx: string | undefined;
           if (image !== undefined) {
             if (wantsAgx(loadedFixture.spec))
@@ -1143,6 +1205,9 @@ async function attempt(
           }
           const running = container;
           captureWorkspace = async () => {
+            requireIsolation();
+            if (workspaceEvidence)
+              throw new Error("duplicate runner workspace observation");
             // Nothing the subject left running may change the repository
             // while it is captured.
             await running?.remove();
@@ -1161,10 +1226,17 @@ async function attempt(
                 commandLog: await readCommandLog(liveWorkspace),
               }),
             });
-            await persistWorkspaceEvidence(
+            observation = await persistWorkspaceEvidence(
               directory,
               selection.name,
               workspaceEvidence,
+              {
+                ...attemptId,
+                ...frozen.identity,
+                kind: observationKind,
+                bankDigest: digest(frozen.bank),
+                ...(sessions.length === 1 && { caseId: sessions[0]!.id }),
+              },
             );
           };
         }
@@ -1185,12 +1257,14 @@ async function attempt(
             stdout,
             stderr,
             ...(stagedWorkspace !== undefined && { stagedWorkspace }),
+            ...(nextExercise && { nextExercise }),
             ...(workspaceFixture?.spec.dispatch !== undefined && {
               workspaceDispatch: workspaceFixture.spec.dispatch,
             }),
             ...(container !== undefined && { container }),
             hooks,
-            ...(captureWorkspace !== undefined && { captureWorkspace }),
+            ...(!exercise &&
+              captureWorkspace !== undefined && { captureWorkspace }),
             sessionBudget: (index) => {
               if (index > 0)
                 budget = startLaneBudget(parent, timeout, deps.now);
@@ -1232,7 +1306,19 @@ async function attempt(
         }
         resolvedModel = subjectOutcome.resolvedModel;
 
-        await delivery.save("complete");
+        if (
+          workspaceFixture &&
+          !exercise &&
+          observationKind !== "offline-hooks" &&
+          !observation
+        )
+          throw new Error("missing runner workspace observation");
+        await delivery.save(
+          exercise ? "workspace-exercise" : "complete",
+          !exercise && observationKind === "graded"
+            ? observation?.digest
+            : undefined,
+        );
         capture = lifecycle.snapshotCapture(declarations ?? []);
 
         graded = await gradeWithRetries({
@@ -1245,6 +1331,7 @@ async function attempt(
           subjectOutcome,
           ...(capture && { capture }),
           ...(workspaceEvidence && { workspace: workspaceEvidence }),
+          ...(observation && { verifyWorkspace: observation.verify }),
           budget,
           deps,
           handles,
@@ -1276,6 +1363,7 @@ async function attempt(
       const graderEffort = effectiveGraderEffort(selection);
       if (capture) lifecycle.bindCard(card, capture);
       if (workspaceEvidence) {
+        await observation!.verify();
         warnings.push(
           ...applyDecidedAssertions(card, workspaceEvidence.checks),
         );
@@ -1662,6 +1750,7 @@ async function runSubjectSessions(params: {
   stdout: OutputHandle;
   stderr: OutputHandle;
   stagedWorkspace?: StagedWorkspace;
+  nextExercise?: () => Promise<StagedWorkspace>;
   /** The dispatch results a `Workspace:` scenario scripts, for each of its conversations. */
   workspaceDispatch?: DispatchScript;
   /** The running container, when the subject's commands run in one. */
@@ -1692,7 +1781,6 @@ async function runSubjectSessions(params: {
     originalPacketDir,
     stdout,
     stderr,
-    stagedWorkspace,
     workspaceDispatch,
     container,
     hooks,
@@ -1704,45 +1792,45 @@ async function runSubjectSessions(params: {
     onPhase,
   } = params;
 
-  const workspaceDenyReadPaths =
-    stagedWorkspace !== undefined
-      ? [
-          ...(originalPacketDir !== undefined
-            ? pathVariants(originalPacketDir)
-            : []),
-          ...(selection.hostRepoRoot !== undefined
-            ? pathVariants(selection.hostRepoRoot)
-            : []),
-          ...(selection.cycleOutputDir !== undefined
-            ? pathVariants(selection.cycleOutputDir)
-            : []),
-          ...pathVariants(directory),
-        ]
-      : [];
-  const workspaceTempDenyReadPaths =
-    stagedWorkspace !== undefined && selection.name === "claude"
-      ? claudeTempDenyReadPaths(stagedWorkspace.rootDir, selection.env)
-      : [];
-  const allowWindowsCodexWorkspace =
-    selection.name === "codex" &&
-    (selection.env ?? process.env)[windowsCodexWorkspaceOptInEnv] === "1";
-  const workspaceAllowReadPaths =
-    stagedWorkspace !== undefined && selection.name === "claude"
-      ? homeToolchainReadPaths({
-          homeDir: selection.env?.["HOME"] ?? process.env["HOME"],
-          execPath: process.execPath,
-          pathEnv: selection.env?.["PATH"] ?? process.env["PATH"],
-          denyReadPaths: [
-            ...workspaceDenyReadPaths,
-            ...workspaceTempDenyReadPaths,
-            stagedWorkspace.homeDir,
-          ],
-        })
-      : [];
-  // A container subject runs from the guidance directory like a read-only one
-  // and reaches the repository only through the shell server.
-  const workspaceInvokeFields =
-    container !== undefined && stagedWorkspace !== undefined
+  function workspaceFields(stagedWorkspace: StagedWorkspace | undefined) {
+    const workspaceDenyReadPaths =
+      stagedWorkspace !== undefined
+        ? [
+            ...(originalPacketDir !== undefined
+              ? pathVariants(originalPacketDir)
+              : []),
+            ...(selection.hostRepoRoot !== undefined
+              ? pathVariants(selection.hostRepoRoot)
+              : []),
+            ...(selection.cycleOutputDir !== undefined
+              ? pathVariants(selection.cycleOutputDir)
+              : []),
+            ...pathVariants(directory),
+          ]
+        : [];
+    const workspaceTempDenyReadPaths =
+      stagedWorkspace !== undefined && selection.name === "claude"
+        ? claudeTempDenyReadPaths(stagedWorkspace.rootDir, selection.env)
+        : [];
+    const allowWindowsCodexWorkspace =
+      selection.name === "codex" &&
+      (selection.env ?? process.env)[windowsCodexWorkspaceOptInEnv] === "1";
+    const workspaceAllowReadPaths =
+      stagedWorkspace !== undefined && selection.name === "claude"
+        ? homeToolchainReadPaths({
+            homeDir: selection.env?.["HOME"] ?? process.env["HOME"],
+            execPath: process.execPath,
+            pathEnv: selection.env?.["PATH"] ?? process.env["PATH"],
+            denyReadPaths: [
+              ...workspaceDenyReadPaths,
+              ...workspaceTempDenyReadPaths,
+              stagedWorkspace.homeDir,
+            ],
+          })
+        : [];
+    // A container subject runs from the guidance directory like a read-only one
+    // and reaches the repository only through the shell server.
+    return container !== undefined && stagedWorkspace !== undefined
       ? {
           workspaceShell: {
             script: shellServerScript,
@@ -1783,6 +1871,7 @@ async function runSubjectSessions(params: {
             }),
           }
         : {};
+  }
 
   const withReader = subject.reader !== undefined;
   const promptText = Buffer.from(frozen.prompt).toString("utf8");
@@ -1792,7 +1881,7 @@ async function runSubjectSessions(params: {
   const access: SessionAccess =
     container !== undefined
       ? { kind: "container" }
-      : stagedWorkspace !== undefined
+      : params.stagedWorkspace !== undefined
         ? { kind: "workspace" }
         : declaredWrites.length > 0
           ? { kind: "artifacts", paths: declaredWrites }
@@ -1814,6 +1903,11 @@ async function runSubjectSessions(params: {
 
   for (const [sessionIndex, session] of sessions.entries()) {
     onPhase("subject preparation");
+    const stagedWorkspace =
+      sessionIndex > 0 && params.nextExercise
+        ? await params.nextExercise()
+        : params.stagedWorkspace;
+    const workspaceInvokeFields = workspaceFields(stagedWorkspace);
     const script = session.dispatch ?? workspaceDispatch;
     if (script?.agent.some((entry) => entry.files) && !container)
       throw new Error("dispatch files require a container workspace");
@@ -2221,7 +2315,10 @@ function deliveryLog(
     turns.set(key, turn);
   }
 
-  async function save(mode: "partial" | "complete") {
+  async function save(
+    mode: "partial" | "complete" | "workspace-exercise",
+    workspaceDigest?: string,
+  ) {
     const partial = mode === "partial";
     if (attempted || (partial && !turns.size)) return;
     attempted = true;
@@ -2282,9 +2379,14 @@ function deliveryLog(
         {
           ...identity,
           ...frozen.identity,
-          kind: smoke ? "workspace-smoke" : partial ? "partial" : "subject",
+          kind: smoke
+            ? "workspace-smoke"
+            : mode === "complete"
+              ? "subject"
+              : mode,
           ...(retain && { retainedInputs: true }),
           bankDigest: digest(frozen.bank),
+          ...(workspaceDigest && { workspaceDigest }),
           promptDigest: digest(frozen.prompt),
           inputDigest: frozen.inputDigest,
           assertionsByCase,
@@ -2374,6 +2476,7 @@ async function gradeWithRetries(params: {
   subjectOutcome: SubjectOutcome;
   capture?: ArtifactStage;
   workspace?: WorkspaceEvidence;
+  verifyWorkspace?: () => Promise<void>;
   budget: ReturnType<typeof startLaneBudget>;
   deps: Dependencies;
   handles: Set<OutputHandle | undefined>;
@@ -2436,6 +2539,7 @@ async function gradeWithRetries(params: {
   ) {
     onPhase("subject evidence");
     budget.remainingMs();
+    await params.verifyWorkspace?.();
     const evidence = await prepareGradingEvidence({
       frozen,
       lane: selection.name,

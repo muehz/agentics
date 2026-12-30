@@ -22,6 +22,8 @@ import {
 } from "./git.ts";
 import {
   assertOutsideHostRepo,
+  canonicalForComparison,
+  pathWithin,
   validateBranchName,
   validateWorkspaceRelativePath,
 } from "./paths.ts";
@@ -499,6 +501,8 @@ export async function stageWorkspaceRepo(
   options: {
     tempDir?: () => Promise<string>;
     hostRepoRoot?: string;
+    /** Never place a writable workspace under a packet or private results root. */
+    privateRoots?: readonly string[];
     parentEnv?: Readonly<Record<string, string | undefined>>;
   } = {},
 ): Promise<StagedWorkspace> {
@@ -510,7 +514,21 @@ export async function stageWorkspaceRepo(
     baseTemp = rawBaseTemp;
   }
   const rootDir = path.join(baseTemp, randomWorkspaceName());
-  assertOutsideHostRepo(rootDir, options.hostRepoRoot);
+  function checkIsolation() {
+    assertOutsideHostRepo(rootDir, options.hostRepoRoot);
+    const workspace = canonicalForComparison(rootDir);
+    for (const dir of options.privateRoots ?? []) {
+      const protectedDir = canonicalForComparison(dir);
+      if (
+        pathWithin(workspace, protectedDir) ||
+        pathWithin(protectedDir, workspace)
+      )
+        throw new WorkspaceContainmentError(
+          "workspace overlaps private runner inputs or results",
+        );
+    }
+  }
+  checkIsolation();
 
   const homeDir = path.join(rootDir, "home");
   const repoDir = path.join(rootDir, "repo");
@@ -522,7 +540,7 @@ export async function stageWorkspaceRepo(
 
   try {
     await mkdir(nodeFsPath(rootDir), { recursive: false, mode: 0o700 });
-    assertOutsideHostRepo(rootDir, options.hostRepoRoot);
+    checkIsolation();
     await mkdir(nodeFsPath(repoDir), { recursive: false, mode: 0o700 });
     await mkdir(nodeFsPath(tmpDir), { recursive: false, mode: 0o700 });
     const { gitConfigPath, systemConfigPath } = await createIsolatedGitHome(
