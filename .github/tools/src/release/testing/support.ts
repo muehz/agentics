@@ -296,6 +296,10 @@ export async function startServer(
         });
     });
   });
+  // A test that runs a child process synchronously stops this event loop for longer than the default idle timeout. The
+  // server would then close a pooled connection just as the client sends on it, and the request fails with ECONNRESET.
+  // close() ends the idle connections instead.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve()),
   );
