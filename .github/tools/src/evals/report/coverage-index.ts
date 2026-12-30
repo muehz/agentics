@@ -5,6 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
 import { simpleFoldKey, trimSpace } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
+import { DEFAULT_SCENARIOS, skillTarget } from "../packet/target.ts";
+import { isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
@@ -19,6 +21,15 @@ import {
   type ValiditySource,
 } from "../runs/assessment.ts";
 import { MaxEvidenceBytes, readInputBounded } from "../runs/reader.ts";
+import {
+  None,
+  readTerminal,
+  TerminalError,
+  TerminalFile,
+  Unknown,
+  type StoredTerminal,
+  type TerminalRecord,
+} from "../runs/terminal.ts";
 import { portablePath } from "../storage/paths.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import {
@@ -28,6 +39,14 @@ import {
   hasCriterionProof,
   requiredCriteria,
 } from "./criteria.ts";
+import {
+  compareProtocol,
+  parseTarget,
+  type Equivalence,
+  type EquivalenceGap,
+  type TargetProtocol,
+  type TargetUnit,
+} from "./equivalence.ts";
 
 interface ControlAssertion extends Pick<
   ScorecardAssertion,
@@ -1003,6 +1022,8 @@ function bindings(row: Obligation, item: RecordData, outcome?: string) {
  * supersedes in the retained replacement and submit the pair in corrections.
  * Pin replacement and recheck bytes with retainedDigest. A retained recheck
  * lists the current refs of all corrected ancestors in rechecks.
+ * An entry with unit instead of criterion names a skill, a workspace heading
+ * when there is one, and the path and digest of that unit's target protocol.
  */
 export interface FrozenInventory {
   readonly targetRevision: string;
@@ -1592,10 +1613,325 @@ async function coverageFor(
   return { coverage: results, criteria, ...verification(publicRows) };
 }
 
+/** The record kind that can hold each kind of unit. */
+const unitKinds = new Map<unknown, TerminalRecord["kind"]>([
+  ["canonical", "cycle"],
+  ["workspace", "graded"],
+]);
+
+/** Private. How one finished run compares with its unit's target. */
+interface RunEvidence {
+  /** The run's directory, relative to the campaign root. */
+  directory: string;
+  /** Present only when every retained file still matches the record. */
+  terminal?: StoredTerminal;
+  /** What a record that failed verification claims, if its digest is valid. */
+  unverified?: TerminalRecord;
+  equivalence: Equivalence;
+}
+
+/** Private. Every listed run of one unit. Nothing is selected or credited. */
+interface UnitEvidence extends TargetUnit {
+  /** Why no run can match, whatever its own result says. */
+  gaps: EquivalenceGap[];
+  records: RunEvidence[];
+}
+
+interface ListedCard {
+  path: string;
+  digest?: string;
+  asset?: unknown;
+  scenario?: unknown;
+}
+
+interface FinishedRun extends Pick<
+  RunEvidence,
+  "directory" | "terminal" | "unverified"
+> {
+  cards: ListedCard[];
+  /** Why the record cannot be used. Unset exactly when it was verified. */
+  failure?: EquivalenceGap["code"];
+}
+
+/**
+ * Splits a frozen inventory. A unit entry that also names a criterion is
+ * malformed and stays a criterion row, so it cannot hide that criterion.
+ */
+function splitInventory(rows: unknown[]) {
+  const entries = rows.filter(
+    (row): row is RecordData => record(row) && Object.hasOwn(row, "unit"),
+  );
+  const separate = new Set<unknown>(
+    entries.filter((entry) => !Object.hasOwn(entry, "criterion")),
+  );
+  return { entries, criteria: rows.filter((row) => !separate.has(row)) };
+}
+
+const unitFields = ["unit", "skill", "heading", "target"];
+
+function validUnit(entry: RecordData): boolean {
+  return (
+    Object.keys(entry).every((key) => unitFields.includes(key)) &&
+    unitKinds.has(entry.unit) &&
+    pinnedSkills.some((skill) => skill === entry.skill) &&
+    (entry.unit === "workspace"
+      ? reference(entry.heading) && entry.heading !== None
+      : entry.heading === undefined)
+  );
+}
+
+/**
+ * Lists every unit with its loaded target or the reason it has none. The fixed
+ * skills always appear, so leaving out an entry cannot hide a gap.
+ */
+async function targetUnits(
+  root: Root,
+  entries: RecordData[] | undefined,
+  revision: string,
+) {
+  const units = new Map<string, { unit: TargetUnit; entries: RecordData[] }>();
+  const enter = (unit: TargetUnit, found: RecordData[]) => {
+    const key = JSON.stringify([unit.unit, unit.skill, unit.heading]);
+    const known = units.get(key);
+    if (known) known.entries.push(...found);
+    else units.set(key, { unit, entries: found });
+  };
+  for (const skill of pinnedSkills)
+    enter({ unit: "canonical", skill, heading: None }, []);
+  const known = (value: unknown) => (reference(value) ? value : Unknown);
+  for (const entry of entries ?? [])
+    enter(
+      {
+        unit: known(entry.unit),
+        skill: known(entry.skill),
+        heading: entry.unit === "canonical" ? None : known(entry.heading),
+      },
+      [entry],
+    );
+  const loaded: {
+    unit: TargetUnit;
+    target: TargetProtocol | EquivalenceGap["code"];
+  }[] = [];
+  for (const { unit, entries: found } of units.values())
+    loaded.push({
+      unit,
+      target: !found.every(validUnit)
+        ? "unit-malformed"
+        : found.length > 1
+          ? "unit-duplicate"
+          : entries
+            ? await loadTarget(root, unit, found[0]?.target, revision)
+            : "target-unpinned",
+    });
+  return loaded;
+}
+
+async function loadTarget(
+  root: Root,
+  unit: TargetUnit,
+  pin: unknown,
+  revision: string,
+): Promise<TargetProtocol | EquivalenceGap["code"]> {
+  if (!record(pin) || !reference(pin.path)) return "target-missing";
+  let bytes: Buffer;
+  try {
+    bytes = await readInputBounded(root, pin.path, MaxEvidenceBytes);
+  } catch {
+    return "target-missing";
+  }
+  if (digest(bytes) !== pin.digest) return "target-unpinned";
+  return (
+    parseTarget(await retained(root, pin.path, pin.digest), unit, revision) ??
+    "target-malformed"
+  );
+}
+
+/** Whether a path exists. One that cannot be checked counts as present. */
+async function present(root: Root, path: string): Promise<boolean> {
+  try {
+    await root.lstat(
+      process.platform === "win32" ? path.replaceAll("/", "\\") : path,
+    );
+    return true;
+  } catch (cause) {
+    return !isNotExist(cause);
+  }
+}
+
+/**
+ * Finds the run a listed scorecard belongs to: the outermost directory with a
+ * terminal record. A directory with packets but no record is a run that never
+ * finished, and any record below it is one of that run's own files.
+ */
+async function runDirectory(
+  root: Root,
+  scorecard: string,
+): Promise<string | undefined> {
+  const parts = scorecard.split("/");
+  for (let depth = 1; depth < parts.length; depth++) {
+    const directory = parts.slice(0, depth).join("/");
+    if (await present(root, `${directory}/${TerminalFile}`)) return directory;
+    if (await present(root, `${directory}/packets`)) return;
+  }
+}
+
+async function finishedRuns(
+  root: Root,
+  scorecards: string[],
+): Promise<FinishedRun[]> {
+  const runs = new Map<string, FinishedRun>();
+  for (const path of new Set(scorecards)) {
+    const directory = await runDirectory(root, path);
+    if (directory === undefined) continue;
+    let run = runs.get(directory);
+    if (!run) {
+      run = await readRun(root, directory);
+      runs.set(directory, run);
+    }
+    run.cards.push(await listedCard(root, path));
+  }
+  return [...runs.values()];
+}
+
+async function readRun(root: Root, directory: string): Promise<FinishedRun> {
+  const run: FinishedRun = { directory, cards: [] };
+  try {
+    const opened = await openSubRoot(root, directory);
+    try {
+      const terminal = await readTerminal(opened);
+      if (terminal) run.terminal = terminal;
+      else run.failure = "terminal-missing";
+    } finally {
+      await opened.close();
+    }
+  } catch (cause) {
+    // The message can name private files, so only the code is kept.
+    const known = cause instanceof TerminalError ? cause : undefined;
+    run.failure = known?.code ?? "record-unreadable";
+    delete run.terminal;
+    if (known?.record) run.unverified = known.record;
+  }
+  return run;
+}
+
+async function listedCard(root: Root, path: string): Promise<ListedCard> {
+  const card: ListedCard = { path };
+  try {
+    const bytes = await readInputBounded(
+      root,
+      path,
+      MaxNormalizedScorecardBytes,
+    );
+    card.digest = digest(bytes);
+    const value: unknown = JSON.parse(bytes.toString("utf8"));
+    if (record(value)) {
+      card.asset = value.asset;
+      card.scenario = value.scenario;
+    }
+  } catch {
+    // An unavailable card is already counted where the campaign reads it.
+  }
+  return card;
+}
+
+/**
+ * Whether a run is evidence for a unit. A record too damaged to say what it
+ * holds counts against every unit its listed cards could belong to.
+ */
+function belongsTo(run: FinishedRun, unit: TargetUnit): boolean {
+  const terminal = run.terminal?.record ?? run.unverified;
+  const workspace = unit.unit === "workspace";
+  if (!terminal)
+    return run.cards.some(
+      ({ asset, scenario }) =>
+        asset === skillTarget(unit.skill).asset &&
+        (workspace
+          ? scenario === unit.heading
+          : DEFAULT_SCENARIOS.some((name) => name === scenario)),
+    );
+  const { kind, lanes, metadata } = terminal;
+  return (
+    metadata.skill.name === unit.skill &&
+    kind === unitKinds.get(unit.unit) &&
+    (!workspace || metadata.scenarios.includes(unit.heading)) &&
+    run.cards.some((card) =>
+      lanes.some(
+        ({ scorecard }) =>
+          scorecard !== null &&
+          `${run.directory}/${scorecard.path}` === card.path &&
+          // A failed record already says that a file changed.
+          (run.failure !== undefined || scorecard.digest === card.digest),
+      ),
+    )
+  );
+}
+
+/** Reads what a comparison needs besides the record. Bad files stay absent. */
+async function compareRun(
+  root: Root,
+  { directory, terminal }: FinishedRun & { terminal: StoredTerminal },
+  target: TargetProtocol,
+): Promise<Equivalence> {
+  const deliveries = new Map<string, unknown>();
+  for (const { lane, delivery } of terminal.record.lanes)
+    if (lane === target.lane && delivery)
+      deliveries.set(
+        delivery.path,
+        await retained(root, `${directory}/${delivery.path}`, delivery.digest),
+      );
+  const evidence = new Set<string>();
+  for (const { equivalentEnvironments } of Object.values(target.runs))
+    for (const { evidence: pin } of equivalentEnvironments)
+      if (record(await retained(root, pin.path, pin.digest)))
+        evidence.add(pin.digest);
+  return compareProtocol(terminal.record, target, { deliveries, evidence });
+}
+
+async function unitEvidence(
+  root: Root,
+  campaign: Campaign,
+  entries: RecordData[] | undefined,
+): Promise<UnitEvidence[]> {
+  const runs = await finishedRuns(root, campaign.runs);
+  const evidence: UnitEvidence[] = [];
+  const refused = (code: EquivalenceGap["code"]): Equivalence => ({
+    status: "gap",
+    gaps: [{ code }],
+    basis: null,
+  });
+  for (const { unit, target } of await targetUnits(
+    root,
+    entries,
+    campaign.targetRevision,
+  )) {
+    const records: RunEvidence[] = [];
+    for (const run of runs) {
+      if (!belongsTo(run, unit)) continue;
+      const { directory, terminal, unverified, failure } = run;
+      records.push({
+        directory,
+        ...(terminal && { terminal }),
+        ...(unverified && { unverified }),
+        equivalence: !terminal
+          ? refused(failure ?? "record-unreadable")
+          : typeof target === "string"
+            ? refused(target)
+            : await compareRun(root, { ...run, terminal }, target),
+      });
+    }
+    const gaps: EquivalenceGap[] = [];
+    if (typeof target === "string") gaps.push({ code: target });
+    if (records.length === 0) gaps.push({ code: "terminal-missing" });
+    evidence.push({ ...unit, gaps, records });
+  }
+  return evidence;
+}
+
 /**
  * Returns null for an ordinary run. Without an independent inventory pin,
  * campaign criteria stay missing. Coverage retains private check details.
  * Criteria summarizes the fixed inventory using only publishable verdicts.
+ * Equivalence holds private comparisons that affect no other result.
  * Only text and code cross the CLI boundary.
  */
 export async function auditCampaign(
@@ -1607,6 +1943,7 @@ export async function auditCampaign(
   coverage: CriterionResult[];
   assertionEvidence: AssertionSummary[];
   criteria: Pick<CriterionResult, "criterion" | "disposition">[];
+  equivalence: UnitEvidence[];
 } | null> {
   try {
     if (!(await lstat(nodeFsPath(join(directory, marker)))).isFile())
@@ -1636,7 +1973,10 @@ export async function auditCampaign(
       sha256(frozen.digest)
         ? await retained(root, "inventory.json", frozen.digest)
         : undefined;
-    const allRows = Array.isArray(expected) ? expected : undefined;
+    const split = Array.isArray(expected)
+      ? splitInventory(expected)
+      : undefined;
+    const allRows = split?.criteria;
     const { active: inventory, order } = correctionGraph(campaign, allRows);
     const { controls, unavailable, listed, live, assertionEvidence } =
       await campaignCards(root, campaign.runs, allRows ?? []);
@@ -1703,6 +2043,7 @@ export async function auditCampaign(
       coverage,
       assertionEvidence,
       criteria,
+      equivalence: await unitEvidence(root, campaign, split?.entries),
     };
   } finally {
     await root.close();
