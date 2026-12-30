@@ -949,19 +949,22 @@ test("negative: a pair whose rubric scores lack evidence on either side does not
     missing.map((detail) => ["without_skill", "rubric-gap", detail]),
   );
 
-  // A side graded before scores needed evidence cannot be compared with one
-  // that was held to it. Two such sides keep the rules they were graded under.
+  // A card that was never checked proves no score, even beside another one.
   const drop = { scorecard: (card: any) => delete card.rubric_check };
+  const unchecked = (configuration: string) => [
+    configuration,
+    "rubric-gap",
+    "The card has no rubric evidence",
+  ];
   await rechain(control.out, drop);
-  assert.deepEqual(
-    (await gaps(current.out, control.out)).map((gap) => gap.slice(0, 2)),
-    [["without_skill", "rubric-gap"]],
-  );
+  assert.deepEqual(await gaps(current.out, control.out), [
+    unchecked("without_skill"),
+  ]);
   await rechain(current.out, drop);
-  assert.deepEqual(await gaps(current.out, control.out), []);
-  const behind = await gaps(current.out, unsupported.control.out);
-  assert.equal(behind.at(-1)![0], "with_skill");
-  assert.equal(behind.length, missing.length + 1);
+  assert.deepEqual(await gaps(current.out, control.out), [
+    unchecked("with_skill"),
+    unchecked("without_skill"),
+  ]);
 });
 
 test("a complete lane without its grade binding is a finalized pair with gaps", async (t) => {

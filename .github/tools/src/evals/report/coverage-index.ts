@@ -2440,8 +2440,6 @@ function rerunsPresent(
 interface Judgment {
   gaps: SelectionGap[];
   failed: string[];
-  /** The rubric evidence version of every card. Older cards have none. */
-  rubrics: (number | undefined)[];
 }
 
 const packetOf = ({ metadata }: TerminalRecord, lane: Lane) =>
@@ -2459,7 +2457,6 @@ async function judgeAttempt(
   const read = evidenceReader(root, run);
   const gaps: SelectionGap[] = [];
   const failed: string[] = [];
-  const rubrics: Judgment["rubrics"] = [];
   const cards = new Map<string, Scorecard[]>();
   const files = run.expired ? archivedRoot(record, read) : root;
   for (const lane of creditedLanes(record)) {
@@ -2487,8 +2484,8 @@ async function judgeAttempt(
     }
     cards.set(configuration, [...(cards.get(configuration) ?? []), card]);
     const { rubricCheck } = card;
-    rubrics.push(rubricCheck?.version);
-    if (rubricCheck && rubricUnits(rubricCheck).some((own) => own.gaps.length))
+    // The runner writes the check on every card. Without it, no score is proven.
+    if (!rubricCheck || rubricUnits(rubricCheck).some((own) => own.gaps.length))
       gap("rubric-gap");
     let validity =
       (await retainedValidity(
@@ -2542,7 +2539,7 @@ async function judgeAttempt(
     } catch {
       gaps.push({ code: "cards-incomparable" });
     }
-  return { gaps, failed, rubrics };
+  return { gaps, failed };
 }
 
 const listedFile = ({ inventory }: TerminalRecord, path: string) =>
@@ -3079,7 +3076,6 @@ async function selectUnit(
   }
   add(...blocking);
   const failed: string[] = [];
-  const rubrics = new Set<number | undefined>();
   if (blocking.length === 0) {
     for (const candidate of chosen) {
       candidate.state = "selected";
@@ -3099,10 +3095,7 @@ async function selectUnit(
       const judged = await judgeAttempt(root, candidate, cases);
       gaps.push(...judged.gaps);
       failed.push(...judged.failed);
-      judged.rubrics.forEach((version) => rubrics.add(version));
     }
-    // Scores that needed evidence don't compare with scores that did not.
-    if (rubrics.size > 1) add("cards-incomparable");
     const [current, other] = chosen;
     if (current && other)
       gaps.push(...(await pairGaps(directory, current, other)));

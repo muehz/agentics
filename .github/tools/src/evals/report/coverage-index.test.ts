@@ -5353,6 +5353,7 @@ const unproven =
         );
     }
   };
+/** Leaves a card as an engine that never checked rubric evidence wrote it. */
 const predate = ({ card }: { card: Json }) => {
   assert.equal(card.rubric_check.version, 1);
   delete card.rubric_check;
@@ -7020,9 +7021,9 @@ describe(
       }: Awaited<ReturnType<Fixture["audit"]>>) => ({
         codes: codes(heading),
         // An archived run is listed under the directory of its retained files.
-        selected: selected(heading).map((name) =>
-          name.startsWith("retained/") ? late.directory : name,
-        ),
+        selected: selected(heading)
+          .map((name) => (name.startsWith("retained/") ? late.directory : name))
+          .sort(),
         count,
       });
       const runs = [...others, late];
@@ -7060,6 +7061,24 @@ describe(
             made.git,
             { files: editLane("happy", unproven(null)) },
           ],
+          "one unchecked with-skill card": [
+            made.git,
+            { files: editLane("happy", predate) },
+          ],
+          "one unchecked control card": [
+            made.git,
+            { files: editLane(`${controls}/happy`, predate) },
+          ],
+          "only unchecked cards": [
+            made.git,
+            {
+              files: (dir) => {
+                for (const name of DEFAULT_SCENARIOS)
+                  for (const cell of [name, `${controls}/${name}`])
+                    editLane(cell, predate)(dir);
+              },
+            },
+          ],
         } satisfies Record<string, [string, Change]>;
         for (const [name, [source, change]] of Object.entries(cases)) {
           const late = f.place("late", source, 2, change);
@@ -7090,90 +7109,39 @@ describe(
           f.place("draft/current", earlier.current, 1),
           f.place("draft/control", earlier.control, 1),
         ];
-        for (const side of ["current", "control"] as const) {
-          const late = f.place("late", made[side], 50, {
-            files: editLane("draft", unproven("output_quality")),
-          });
-          const { live, archived } = await eitherWay(
-            f,
-            late,
-            [cycle, ...pair],
-            "draft",
-          );
-          const kept = `draft/${side === "current" ? "control" : "current"}`;
-          assert.deepEqual(
-            live,
-            { codes: ["rubric-gap"], selected: [kept, "late"], count: 0 },
-            side,
-          );
-          assert.deepEqual(archived, live, side);
-        }
-      },
-    );
-
-    check(
-      "negative: cards held to different rubric rules never count together",
-      async (f) => {
-        const early = f.place("early", earlier.git, 1);
-        for (const cell of ["happy", `${controls}/happy`]) {
-          const late = f.place("late", made.git, 2, {
-            files: editLane(cell, predate),
-          });
-          const { live, archived } = await eitherWay(f, late, [early]);
-          assert.deepEqual(
-            live,
-            { codes: ["cards-incomparable"], selected: ["late"], count: 0 },
-            cell,
-          );
-          assert.deepEqual(archived, live, cell);
-        }
-        // One whole side is as different as one card.
-        const cells = [...DEFAULT_SCENARIOS];
-        const all = (names: string[]) => (dir: string) =>
-          names.forEach((name) => editLane(name, predate)(dir));
-        const half = f.place("late", made.git, 2, { files: all(cells) });
-        const mixed = await eitherWay(f, half, [early]);
-        assert.deepEqual(mixed.live.codes, ["cards-incomparable"]);
-        assert.deepEqual(mixed.archived, mixed.live);
-        // Cards that all predate the rule keep the rules they were graded under.
-        const old = f.place("late", made.git, 2, {
-          files: all(cells.flatMap((name) => [name, `${controls}/${name}`])),
-        });
-        const legacy = await eitherWay(f, old, [early]);
-        assert.deepEqual(legacy.live, {
-          codes: [],
-          selected: ["late"],
-          count: 1,
-        });
-        assert.deepEqual(legacy.archived, legacy.live);
-      },
-    );
-
-    check(
-      "negative: companion sides held to different rubric rules never count together",
-      async (f) => {
-        const cycle = f.copy("git", made.git);
-        const pair = [
-          f.place("draft/current", earlier.current, 1),
-          f.place("draft/control", earlier.control, 1),
-        ];
-        const late = f.place("late", made.control, 50, {
+        for (const side of ["current", "control"] as const)
+          for (const lack of [unproven("output_quality"), predate]) {
+            const late = f.place("late", made[side], 50, {
+              files: editLane("draft", lack),
+            });
+            const { live, archived } = await eitherWay(
+              f,
+              late,
+              [cycle, ...pair],
+              "draft",
+            );
+            const kept = `draft/${side === "current" ? "control" : "current"}`;
+            assert.deepEqual(
+              live,
+              { codes: ["rubric-gap"], selected: [kept, "late"], count: 0 },
+              side,
+            );
+            assert.deepEqual(archived, live, side);
+          }
+        // Two sides that were never checked don't make up for each other.
+        const old = f.place("old", made.current, 50, {
           files: editLane("draft", predate),
         });
-        const { live, archived } = await eitherWay(
-          f,
-          late,
-          [cycle, ...pair],
-          "draft",
-        );
-        assert.deepEqual(
-          [live.codes, live.count],
-          [["cards-incomparable", "rubric-gap"], 0],
-        );
-        assert.deepEqual(
-          [archived.codes, archived.count],
-          [["cards-incomparable"], 0],
-        );
+        const late = f.place("late", made.control, 51, {
+          files: editLane("draft", predate),
+        });
+        const unchecked = await eitherWay(f, late, [cycle, old], "draft");
+        assert.deepEqual(unchecked.live, {
+          codes: ["rubric-gap"],
+          selected: ["late", "old"],
+          count: 0,
+        });
+        assert.deepEqual(unchecked.archived, unchecked.live);
       },
     );
 

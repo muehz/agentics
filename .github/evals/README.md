@@ -220,9 +220,8 @@ reading its grades.
 - A selected attempt whose grader left a rubric score without
   [supported evidence](../tools/src/evals/docs/ENGINE.md#evidence-for-each-rubric-score) leaves the gap `rubric-gap` in
   the same way, even if every assertion passed. This holds for either side, live or expired.
-- Every card of a unit must follow the same rubric evidence rules, or the unit gets `cards-incomparable`. Cards from an
-  engine that did not check this evidence yet still count when no card of the unit has it, so choose a target revision
-  whose engine checks it if the scores have to be supported.
+- A card without the result of that check, such as one from an older engine, gets `rubric-gap` too, whatever the other
+  cards have. Choose a target revision whose engine checks the evidence.
 - An unfinished or partial attempt, or one that provably followed another protocol, is listed and skipped. If the
   difference cannot be proven, the attempt keeps its place and leaves a gap. An unnamed model and a session that was
   never recorded prove nothing.
@@ -279,8 +278,9 @@ be published. Keep all gaps and the cycle and attribution summary. Never paste p
 output or diagnostics.
 
 Exit 1 means gaps or unavailable evidence. Exit 2 indicates malformed campaign input. Exit 0 requires complete coverage.
-Individual checks never settle the 26 cycle obligations. `#193/cycle-evidence` stays open until all 26 skills count and
-no record leaves the campaign incomplete. Separate attribution always stays open, so a campaign currently exits 1. This
+Individual checks never settle the 26 cycle obligations. A single assertion from step 3 can be verified while its skill
+does not count, for example because of a `rubric-gap`. `#193/cycle-evidence` stays open until all 26 skills count and no
+record leaves the campaign incomplete. Separate attribution always stays open, so a campaign currently exits 1. This
 report cannot authorize a new stamp, a correction or reuse based only on a digest.
 
 ## More

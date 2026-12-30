@@ -1656,7 +1656,7 @@ Run a graded companion twice, once with `--without-skill` and into a different `
 - Otherwise it returns both identities, the later completion time, and separate pass and fail counts for the actions the
   runner decided and for the other assertions. An invalid or unproven assertion, or a provider that confirms no
   delivery, is listed as a gap. So is each [rubric score without supported evidence](#evidence-for-each-rubric-score) on
-  either side, and a side without `rubric_check` when the other has it. A pair with a gap is final but not `qualified`.
+  either side, and a side whose card has no `rubric_check`. A pair with a gap is final but not `qualified`.
 - A failed action in the with-skill run is a qualified failure. `passesWithPairs` then reports overall failure even when
   the canonical result passes. A failed action in the control run does not disqualify the pair.
 

@@ -27,7 +27,7 @@ import { nodeFsPath } from "../platform/fs-path.ts";
 import { vendorReport } from "../provider/resolved-model.ts";
 import { AssetKind } from "../results/kind.ts";
 import { parseStoredScorecardForAsset } from "../results/scorecard-parse.ts";
-import { rubricUnits, type RubricCheck } from "../results/scorecard.ts";
+import { rubricUnits } from "../results/scorecard.ts";
 import {
   publishNoReplaceWithReceipt,
   type NoReplacePublicationDeps,
@@ -1272,14 +1272,6 @@ export async function pairWorkspace(
       await pairSide(withoutSkillRoot, other, control),
     ];
     const gaps = [...withSkill.gaps, ...withoutSkill.gaps];
-    // One side was graded before scores needed evidence, so they don't compare.
-    if (withSkill.rubric?.version !== withoutSkill.rubric?.version)
-      gaps.push({
-        configuration: withSkill.rubric ? control : target,
-        kind: "rubric-gap",
-        assertion: null,
-        detail: "Only the other side's scores needed evidence",
-      });
     const failed =
       withSkill.side.action.failed + withSkill.side.other.failed > 0;
     return {
@@ -1421,7 +1413,7 @@ async function pairSide(
   path: string,
   { record, digest: terminalDigest, lane, bytes, actions }: PairedRun,
   configuration: PairGap["configuration"],
-): Promise<{ side: PairSide; gaps: PairGap[]; rubric?: RubricCheck }> {
+): Promise<{ side: PairSide; gaps: PairGap[] }> {
   const cardBytes = bytes.get(lane.scorecard!.path);
   if (!cardBytes) throw refusePair("evidence-malformed");
   const { card, validity, decided } = await classify(
@@ -1481,6 +1473,7 @@ async function pairSide(
   if (validity.gap !== undefined) gap("delivery-gap", validity.gap);
   if (validity.unconfirmedDelivery)
     gap("delivery-unconfirmed", "The provider confirms no message delivery");
+  if (!card.rubricCheck) gap("rubric-gap", "The card has no rubric evidence");
   for (const unit of card.rubricCheck ? rubricUnits(card.rubricCheck) : [])
     for (const { criterion, code } of unit.gaps)
       gap("rubric-gap", `${criterion ?? "inventory"} (${code})`);
@@ -1496,7 +1489,6 @@ async function pairSide(
       other,
     },
     gaps,
-    ...(card.rubricCheck && { rubric: card.rubricCheck }),
   };
 }
 
