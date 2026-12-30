@@ -132,6 +132,41 @@ export interface AttemptCallOptions {
    * `chunks * graderAttempts` grader calls because sibling chunks cancel.
    */
   allowAbortedChunks?: boolean;
+  /**
+   * How many finished cycles the records cover (defaults to exactly 1). The
+   * shims' output names no CLI version, so a cycle asks each provider it used,
+   * as a lane or as a grader, for `--version` exactly once after its last lane.
+   * A standalone run has no terminal record and asks nothing, so it passes 0.
+   */
+  finishedCycles?: number;
+}
+
+/**
+ * Takes out the version calls of finished cycles after checking their exact
+ * number, arguments and place, and returns every other call.
+ */
+function withoutVersionCalls(
+  calls: readonly ShimCall[],
+  finishedCycles: number,
+): ShimCall[] {
+  const asks = ({ argv }: ShimCall) => argv.includes("--version");
+  for (const provider of new Set(calls.map(({ lane }) => lane))) {
+    // A call index counts the calls of one provider.
+    const own = calls
+      .filter(({ lane }) => lane === provider)
+      .sort((a, b) => a.callIndex - b.callIndex);
+    assert.deepEqual(
+      own.filter(asks).map(({ argv }) => argv),
+      Array.from({ length: finishedCycles }, () => ["--version"]),
+      `${provider}: version calls`,
+    );
+    if (finishedCycles > 0)
+      assert.ok(
+        asks(own.at(-1)!),
+        `${provider}: a lane follows its version call`,
+      );
+  }
+  return calls.filter((call) => !asks(call));
 }
 
 /** These tests run one attempt for each configured lane and packet identity. */
@@ -140,21 +175,23 @@ export function attemptCalls(
   graded: boolean,
   options: AttemptCallOptions = {},
 ) {
+  const allCalls = withoutVersionCalls(
+    shimCalls(records),
+    options.finishedCycles ?? 1,
+  );
   const attempts = new Map<string, ShimCall[]>();
   const isGrader = ({ stdin }: ShimCall) =>
     stdin.startsWith("You are an independent read-only grader. ");
   const identity = (call: ShimCall) =>
     JSON.stringify([call.lane, call.asset, call.scenario, call.configuration]);
-  const graderCalls = shimCalls(records).filter(isGrader);
+  const graderCalls = allCalls.filter(isGrader);
   // A subject session is not told its scenario, and a resumed turn is not told
   // its asset either: that is the asset of the turn before it in the same
   // place. Otherwise the call belongs to the one graded attempt that agrees
   // with what it does know.
   const resumed = new Map<ShimCall, string>();
   const opened = new Map<string, string>();
-  for (const call of [...shimCalls(records)].sort(
-    (a, b) => a.callIndex - b.callIndex,
-  )) {
+  for (const call of [...allCalls].sort((a, b) => a.callIndex - b.callIndex)) {
     if (isGrader(call)) continue;
     const place = JSON.stringify([
       call.lane,
@@ -180,7 +217,7 @@ export function attemptCalls(
     );
     return keys.size === 1 ? [...keys][0]! : identity(call);
   };
-  for (const call of shimCalls(records)) {
+  for (const call of allCalls) {
     const key = attemptKey(call);
     let calls = attempts.get(key);
     if (!calls) attempts.set(key, (calls = []));

@@ -1258,7 +1258,8 @@ outside a repository or before its first commit), `control` for paired runs (`co
 digest of the snapshot's skill files with the evaluated bank, or `null` for `without_skill`), `providers` (each selected
 provider's `name` and `requested_model`, in selection order), `scenarios` (the scenarios each provider runs), and
 `started_at` (UTC). `providers` and `scenarios` give the expected lanes even for a current-only run, which writes no
-`configurations.json`. It holds no verdict.
+`configurations.json`. It holds no verdict. The cycle's end is recorded separately, in its
+[terminal record](#terminal-record).
 
 Before writing `cycle.json` or launching a provider, the cycle checks every `with_skill` and `old_skill` scenario,
 including legacy packets, against the [V3 digest inputs](#content-digest-contract). The target and bank must be present
@@ -1289,6 +1290,39 @@ byte-for-byte. The same holds for runs made before 1.164.1 whose packets carry a
 prompt now names those files. Runs made before 0.2.0 fail the same way, because every prompt gained the paging
 paragraph. `aggregate`, `report`, `decide` and `stamp` all reject such runs. Re-packet them rather than re-aggregating
 them; a run made before 0.2.0 can instead be stamped before you adopt 0.2.0.
+
+### Terminal record
+
+A cycle that reaches its end writes `terminal.json` last, after every other retained file. A preflight refusal writes
+none, and a crash before publication leaves none, so a missing record means the cycle never finished. The write is
+atomic and never replaces an existing record. If it fails, the cycle adds a diagnostic and exits as incomplete. The
+record holds:
+
+| Field              | Content                                                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocol`, `kind` | The record version, `1`, and `cycle`                                                                                                                                                                       |
+| `attempt`          | A unique ID for this whole cycle, distinct from each lane's delivery `attempt`                                                                                                                             |
+| `outcome`          | `complete`, `incomplete` or `interrupted`. `complete` needs every scenario and configuration finished, no abort and enough accepted evidence. It does not depend on whether the skill passed               |
+| `completedAt`      | UTC with milliseconds, read when the record is written                                                                                                                                                     |
+| `metadata`         | Skill digest and source, control, scenarios, requested and vendor-reported models for the subject and the grader, packet identities, chunk size, host, Node and provider CLI versions, and engine identity |
+| `lanes`            | Each scenario, configuration and provider with its delivery `run` and `attempt`, and the delivery, scorecard and grade digests. A lane without retained delivery has `identity: missing`                   |
+| `inventory`        | The path and SHA-256 of every other file under the output root, and a digest of that list                                                                                                                  |
+| `recordDigest`     | SHA-256 of the canonical record without this field                                                                                                                                                         |
+
+A value that applies but could not be read is `unknown`, and one that does not apply is `none`. Vendor-reported models
+never come from the requested model or the grader's card. When turns, chunks or retries report different models, all are
+listed. The CLI version comes from the retained output when it names one: Claude subject streams and Copilot session
+events do. Codex and agy output does not, and neither does the plain JSON answer of a Claude grader. A cycle runs
+`--version` once for each provider whose output named no version.
+
+`engine.contentDigest` covers the TypeScript sources, PowerShell launchers and JSON tables the engine loads on any
+platform. It leaves out tests, fixtures, docs, `compare/`, `report/` and `cli/verbs/audit.ts`, and it does not cover the
+`agx` binary.
+
+After completion, only `*.review.json` and `*.adjudication.json` files may be added under the output root. Any other
+added, removed or changed file, or any link, fails verification, so write reports elsewhere. The stored digests detect
+damage and partial edits. Someone who rewrites the record can recompute them, so keep the SHA-256 of `terminal.json`
+separately to pin it. A complete record does not claim that delivery was confirmed or that `stamp` will accept the run.
 
 ## Run a full cycle
 

@@ -1,4 +1,11 @@
 import { rmdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { runManaged } from "../process/index.ts";
+import { managedOutcomeFacts } from "../process/outcome.ts";
+import { providerEnv } from "../provider/environment.ts";
+import { tempDirectory } from "../provider/temp-directory.ts";
+import { isProviderLane } from "../provider/types.ts";
 import {
   cyclePaired,
   cycleScenarios,
@@ -25,7 +32,7 @@ import { digestProtectedPaths } from "../digest/digest.ts";
 import { digestDirectories } from "../progress/outside.ts";
 import { message } from "../platform/error-message.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
-import { encodeByteString } from "../encoding/byte-string.ts";
+import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { reserve } from "../repo/evalroot.ts";
 import {
   offlineHookExecutable,
@@ -81,6 +88,56 @@ export interface CycleRunDependencies {
   progress?: (event: ProgressEvent) => void;
   /** Receives per-phase cycle milestones; observational only. */
   onMilestone?: Dependencies["onMilestone"];
+  /** Replaces the `--version` run; replaced lanes are never probed without it. */
+  versionProbe?: typeof probeVersion;
+}
+
+const versionProbeLimits = { capture: 64 << 10, timeoutMs: 30_000 };
+
+/**
+ * Runs `executable --version` under the managed process owner. Only the version
+ * number leaves this function, since the child holds provider credentials and
+ * could print them.
+ */
+async function probeVersion(
+  provider: string,
+  executable: string,
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (!isProviderLane(provider)) return undefined;
+  const { capture, timeoutMs } = versionProbeLimits;
+  // An empty directory keeps the CLI away from the checkout and the evidence,
+  // which it could otherwise read as project configuration.
+  const cwd = await mkdtemp(
+    join(await tempDirectory(), "agentics-evals-probe-"),
+  );
+  try {
+    const result = await runManaged({
+      command: executable,
+      args: ["--version"],
+      cwd,
+      env: Object.fromEntries(
+        providerEnv(provider, env).map((entry) => {
+          const separator = entry.indexOf("=");
+          return [entry.slice(0, separator), entry.slice(separator + 1)];
+        }),
+      ),
+      stdout: { capture },
+      stderr: { capture },
+      timeoutMs,
+      signal,
+      cleanupTimeoutMs: 1000,
+    });
+    if (!managedOutcomeFacts(result).clean) return undefined;
+    return /(?:^|[^\w.])v?(\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.+-]{1,40})?)/.exec(
+      decodeByteString(result.captured.stdout ?? new Uint8Array()),
+    )?.[1];
+  } finally {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5 }).catch(
+      () => undefined,
+    );
+  }
 }
 
 /** Reserve both CLI limits in stable order before starting the lane or chunk clock. */
@@ -222,6 +279,22 @@ export function cycleDependencies(deps: CycleRunDependencies): Dependencies {
   if (deps.packetBuilders?.controlled)
     owned.configurationPacketBuilder = deps.packetBuilders.controlled;
   if (deps.onMilestone) owned.onMilestone = deps.onMilestone;
+  const versionProbe =
+    deps.versionProbe ?? (deps.launch || transport ? undefined : probeVersion);
+  if (versionProbe)
+    owned.providerVersion = async (provider, signal) => {
+      for (const runner of plan?.runners ?? []) {
+        const executable =
+          runner.name === provider
+            ? runner.executable
+            : runner.graderProvider === provider
+              ? runner.graderExecutable
+              : undefined;
+        if (executable)
+          return versionProbe(provider, executable, deps.env, signal);
+      }
+      return undefined;
+    };
   return owned;
 }
 

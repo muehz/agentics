@@ -284,7 +284,7 @@ test(
         });
       },
     );
-    const attempts = attemptCalls(records, true);
+    const attempts = attemptCalls(records, true, { finishedCycles: 0 });
     assert.equal(attempts.length, 1);
     const { subject, grader } = attempts[0]!;
     assert.ok(grader);
@@ -338,7 +338,7 @@ test("a provider that exits 1 fails its lane with exit 1", slow, async () => {
       assert.ok(!existsSync(join(output, "claude.scorecard.json")));
     },
   );
-  assert.equal(attemptCalls(records, false).length, 1);
+  assert.equal(attemptCalls(records, false, { finishedCycles: 0 }).length, 1);
 });
 
 test(

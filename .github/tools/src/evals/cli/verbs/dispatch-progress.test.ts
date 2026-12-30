@@ -623,10 +623,11 @@ test(
         ),
       ).sort((a, b) => a.callIndex - b.callIndex);
       // Both runs launch the same calls: the version probe, one grade per lane
-      // or chunk, and one subject call per turn of each case.
+      // or chunk, one subject call per turn of each case, and one version call
+      // for the cycle's record, because the shims' streams name no version.
       const perRun = calls.length / 2;
       assert.ok(
-        Number.isInteger(perRun) && perRun >= 1 + 2 * lanes,
+        Number.isInteger(perRun) && perRun >= 2 + 2 * lanes,
         String(perRun),
       );
       for (const offset of [0, perRun]) {
@@ -634,7 +635,10 @@ test(
         assert.equal(version?.lane, "copilot");
         assert.deepEqual(version.argv, ["--version"]);
         assert.deepEqual(
-          attemptCalls(stages, true, { expectedChunks: chunks })
+          attemptCalls(stages, true, {
+            expectedChunks: chunks,
+            finishedCycles: 1,
+          })
             .map(({ subject, grader }) => {
               for (const call of [subject, grader!]) {
                 assert.equal(call.lane, "copilot");

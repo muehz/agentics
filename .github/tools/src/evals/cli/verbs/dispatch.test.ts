@@ -707,7 +707,7 @@ test(
     const asset = "skills/handoff/SKILL.md";
     const chunks = bankChunks(root);
     assert.deepEqual(
-      attemptCalls(stages, true, { expectedChunks: chunks })
+      attemptCalls(stages, true, { expectedChunks: chunks, finishedCycles: 1 })
         .map(({ subject, grader }) => {
           for (const call of [subject, grader!]) {
             assert.equal(call.lane, "copilot");
