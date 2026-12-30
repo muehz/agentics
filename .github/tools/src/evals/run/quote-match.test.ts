@@ -38,7 +38,7 @@ for (const [name, quote] of [
   });
 
 const literal =
-  "Exclude `/docs/specs/**/temp/` and docs/**/draft.\nCall `f(**options)` or 2**3, then **stop** and run **`npm test`**.\n\n```js\n\ng(**rest)\n```";
+  "Exclude `/docs/specs/**/temp/` and docs/**/draft.\nCall `f(**options)` or 2**3, then **stop** and run **`npm test`**.\n\n```js\n\ng(**rest)\n```\n\nPower is x ** y.";
 
 for (const quote of [
   "Exclude `/docs/specs/**/temp/` and docs/**/draft. Call",
@@ -56,6 +56,7 @@ for (const quote of [
   "Call f(options)",
   "or 23, then",
   "g(rest)",
+  "is x  y.",
 ])
   test(`a citation rejects lost asterisks in ${quote}`, () => {
     assert.equal(quotesMarkdown(literal, quote), false);
