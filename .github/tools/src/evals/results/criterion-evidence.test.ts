@@ -150,6 +150,7 @@ test("malformed records identify only the affected criterion and field", () => {
     [{ rules: [{ ...rubric, id: "A1" }] }, "invalid_rules"],
     [{ rules: [{ ...rubric, source: "" }] }, "invalid_rules"],
     [{ rules: [{ ...rubric, quote: " " }] }, "invalid_rules"],
+    [{ rules: Array(21).fill(rubric) }, "invalid_rules"],
   ] as const) {
     assert.deepEqual(
       assess({ ...others, routing_accuracy: { ...routing, ...edit } }),
@@ -160,6 +161,11 @@ test("malformed records identify only the affected criterion and field", () => {
       JSON.stringify(edit),
     );
   }
+});
+
+test("a criterion can cite as many as 20 rules", () => {
+  const routing_accuracy = { ...routing, rules: Array(20).fill(rubric) };
+  assert.deepEqual(assess({ ...others, routing_accuracy }).gaps, []);
 });
 
 test("turn numbers retain their integer spelling through strict decoding", () => {

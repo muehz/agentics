@@ -2,7 +2,7 @@ import { decodeByteString } from "../encoding/byte-string.ts";
 import { indentJson } from "../encoding/json-indent.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { sortBytes, trimSpace } from "../encoding/text.ts";
-import { CriterionBases, RuleKinds } from "./criterion-evidence.ts";
+import { CriterionBases, maxRules, RuleKinds } from "./criterion-evidence.ts";
 import type { AssetKind } from "./kind.ts";
 import { Recommendations, criteriaForAsset } from "./scorecard.ts";
 
@@ -132,7 +132,7 @@ function criterionEvidenceSchema(
       basis: { type: "string", enum: CriterionBases },
       reason: nonblank,
       observation,
-      rules: { type: "array", minItems: 1, items: rule },
+      rules: { type: "array", minItems: 1, maxItems: maxRules, items: rule },
     },
     ["basis", "reason", "observation", "rules"],
   );

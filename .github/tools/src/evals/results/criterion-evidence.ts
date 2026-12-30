@@ -17,6 +17,9 @@ export const CriterionBases = [
 /** Kinds of passage a grader can cite to establish a standard. */
 export const RuleKinds = ["rubric", "bank", "guidance"] as const;
 
+/** The most passages one criterion can cite. It bounds the searches a single reply can cause. */
+export const maxRules = 20;
+
 /** A case-local observation with a one-based turn and an exact packet excerpt. */
 export interface CriterionObservation {
   case: string;
@@ -95,7 +98,8 @@ function observation(
 }
 
 function rules(value: JSONValue | undefined): RuleCitation[] | undefined {
-  if (!Array.isArray(value) || value.length === 0) return;
+  if (!Array.isArray(value) || value.length === 0 || value.length > maxRules)
+    return;
   const result: RuleCitation[] = [];
   for (const item of value) {
     if (!closed(item, ["kind", "source", "quote"])) return;

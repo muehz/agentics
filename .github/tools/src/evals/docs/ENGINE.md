@@ -589,16 +589,17 @@ For bank citations, use the shared introduction or the observed case's own text.
 justify this score. In a multi-turn case or a case with several conversations, cite the case's assertions or a request
 the observed conversation received by that turn. A later request cannot justify an earlier decision.
 
-Use exact packet-relative source names and short, nonblank verbatim quotes. In a rule, the subject's reply or a captured
-`.md` file, a quote may join the wrapped lines of a paragraph or list item and may leave out paired bold or code
-markers. It can't add line breaks or indentation, or join hard breaks. Code contents, unpaired markers, tags and link
-addresses are literal. Indented lines, fenced code, block quotes, HTML and front matter must match exactly, except that
-a fence marked `text` can be unwrapped. Text whose Markdown nesting is unclear must also match exactly, and so must text
-between an unpaired backtick, complex tag or complex link address and the next blank line. Sources over 200,000 bytes
-and paragraphs over 4,000 characters need an exact match, and a search that takes too many steps is rejected. Other
-changes, including elided text and a dropped blank line, still leave a gap. All other sources need an exact match. The
-runner freezes the sources before each grader call and checks them after cleanup without opening paths from the reply.
-It checks observations within the selected configuration, attempt and chunk using the original conversation boundaries.
+Use exact packet-relative source names and short, nonblank verbatim quotes, with 20 rules at most per criterion. In a
+rule, the subject's reply or a captured `.md` file, a quote may join the wrapped lines of a paragraph or list item and
+may leave out paired bold or code markers. It can't add line breaks or indentation, or join hard breaks. Code contents,
+unpaired markers, tags and link addresses are literal. Indented lines, fenced code, block quotes, HTML and front matter
+must match exactly, except that a fence marked `text` can be unwrapped. Text whose Markdown nesting is unclear must also
+match exactly, and so must text between an unpaired backtick, complex tag or complex link address and the next blank
+line. Sources over 200,000 bytes and paragraphs over 4,000 characters need an exact match, and a search that takes too
+many steps is rejected. Other changes, including elided text and a dropped blank line, still leave a gap. All other
+sources need an exact match. The runner freezes the sources before each grader call and checks them after cleanup
+without opening paths from the reply. It checks observations within the selected configuration, attempt and chunk using
+the original conversation boundaries.
 
 - Cite a reply in `_eval/subject-response.txt` on its actual turn, a turn record in `_eval/subject-turns.json`, a file
   under `_files/<case id>/` on the turn it arrived, or a matching dispatch record in `_eval/dispatch-calls.txt`.

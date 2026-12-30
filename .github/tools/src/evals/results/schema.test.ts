@@ -620,6 +620,10 @@ test("the live schema closes each criterion, observation and rule citation", () 
     ],
     [{ rules: [] }, /routing_accuracy\.rules: fewer than 1 items/],
     [
+      { rules: Array(21).fill(rule) },
+      /routing_accuracy\.rules: more than 20 items/,
+    ],
+    [
       { rules: [{ ...rule, kind: "assertion" }] },
       /rules\[0\]\.kind: assertion not in enum/,
     ],
