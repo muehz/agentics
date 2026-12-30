@@ -799,12 +799,13 @@ func TestSystemGitConfigPathsCrossPlatform(t *testing.T) {
 			wantOK:     true,
 		},
 		{
-			name:    "darwin-direct-xcode-default",
-			goos:    "darwin",
-			gitBin:  "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+			name: "darwin-direct-xcode-default",
+			goos: "darwin",
+			// No host has this bundle. A real Xcode.app can be a symlink, which the lookup follows.
+			gitBin:  "/Applications/XcodeFixture.app/Contents/Developer/usr/bin/git",
 			sysPath: "",
 			want: []configCandidate{
-				{path: "/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig"},
+				{path: "/Applications/XcodeFixture.app/Contents/Developer/usr/share/git-core/gitconfig"},
 				{path: "/etc/gitconfig"},
 			},
 			wantOK: true,
