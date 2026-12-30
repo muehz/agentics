@@ -9,6 +9,8 @@ import {
 import { evidenceText } from "./scorecard-parse.ts";
 import {
   Criteria,
+  rubricChunkName,
+  type RubricCheck,
   type Scorecard,
   type ScorecardAssertion,
   type ScorecardBankFeedback,
@@ -50,14 +52,39 @@ const maxMergedEvidenceChars = 64 * 1024;
 const maxMergedSummaryChars = 2048;
 
 function formatChunkLabel(chunk: ChunkScorecardInput): string {
-  const width = Math.max(2, String(chunk.chunkCount).length);
-  const tag = `chunk-${String(chunk.chunkIndex).padStart(width, "0")}`;
+  const tag = rubricChunkName(chunk.chunkIndex, chunk.chunkCount);
   const ids: string[] = [];
   if (chunk.includesLeadSlot) ids.push("s0");
   for (const idx of chunk.subScenarioIndices) ids.push(`s${idx}`);
   if (ids.length === 0) return tag;
   if (ids.length === 1) return `${tag} ${ids[0]}`;
   return `${tag} ${ids[0]}-${ids.at(-1)}`;
+}
+
+function mergeRubricChecks(
+  chunks: readonly ChunkScorecardInput[],
+): RubricCheck | undefined {
+  if (chunks.every(({ card }) => card.rubricCheck === undefined)) return;
+  const summaries = chunks.map(({ card, chunkIndex, chunkCount }, index) => {
+    if (chunkIndex !== index + 1 || chunkCount !== chunks.length)
+      throw new Error("incomplete rubric_check chunk set");
+    const check = card.rubricCheck;
+    if (!check || !("records" in check))
+      throw new Error("missing chunk rubric_check");
+    if (check.version !== 1)
+      throw new Error("unsupported rubric_check version");
+    const { unit, reads, gaps, records } = check;
+    if (unit !== rubricChunkName(chunkIndex, chunkCount))
+      throw new Error("rubric_check unit mismatch");
+    const supported = Criteria.filter((criterion) =>
+      Object.hasOwn(records, criterion),
+    );
+    const missing = new Set(gaps.map((gap) => gap.criterion));
+    if (Criteria.some((name) => supported.includes(name) === missing.has(name)))
+      throw new Error("incomplete rubric_check dispositions");
+    return { unit, reads, supported, gaps };
+  });
+  return { version: 1, chunk_count: chunks.length, chunks: summaries };
 }
 
 function truncateText(text: string, maxChars: number): string {
@@ -180,6 +207,7 @@ export function aggregateChunkScorecards(
     (a, b) => a.chunkIndex - b.chunkIndex,
   );
   const first = chunks[0]!.card;
+  const rubricCheck = mergeRubricChecks(chunks);
   for (const chunk of chunks.slice(1)) {
     const c = chunk.card;
     if (
@@ -343,6 +371,7 @@ export function aggregateChunkScorecards(
     assertions,
     claims,
     bankFeedback,
+    ...(rubricCheck && { rubricCheck }),
     ...(first.deliveryVersion && { deliveryVersion: first.deliveryVersion }),
     ...(first.grading !== undefined && { grading: first.grading }),
     durationMs: hasDuration ? durationSum : null,

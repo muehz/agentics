@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CriterionStat, Lane } from "./aggregate.ts";
-import { classifyLanes, criterionSpreadNeedsRetest } from "./classification.ts";
+import { aggregateLane, type CriterionStat, type Lane } from "./aggregate.ts";
+import {
+  classifyLanes,
+  comparisonEligible,
+  criterionSpreadNeedsRetest,
+} from "./classification.ts";
+import { AssetKind } from "./kind.ts";
+import { Criteria, type RubricCheck } from "./scorecard.ts";
+import { testScorecard, uniformScores } from "./testing.ts";
 
 function stat(spread: number): CriterionStat {
   return { Mean: 5, Spread: spread, Min: 5 - spread, Max: 5, Values: [] };
@@ -36,6 +43,56 @@ function lane(
     ...overrides,
   };
 }
+
+test("only like rubric contracts can pair and a supported low grade still needs revision", () => {
+  const chunk = {
+    unit: "chunk-01",
+    reads: "observed" as const,
+    supported: [...Criteria],
+    gaps: [],
+  };
+  const check: RubricCheck = { version: 1, chunk_count: 1, chunks: [chunk] };
+  const unsupported: RubricCheck = {
+    version: 1,
+    chunk_count: 2,
+    chunks: [
+      chunk,
+      {
+        ...chunk,
+        unit: "chunk-02",
+        supported: Criteria.slice(1),
+        gaps: [{ criterion: "routing_accuracy", code: "reader_partial" }],
+      },
+    ],
+  };
+  const grade = (rubricCheck?: RubricCheck, score = 5) =>
+    aggregateLane(
+      "codex",
+      [testScorecard({ rubricCheck, scores: uniformScores(score) })],
+      AssetKind.Skill,
+    );
+  const legacy = grade();
+  const current = grade(check);
+  const gap = grade(unsupported);
+  const low = grade(check, 2);
+  assert.equal(classifyLanes([low], 1).Status, "needs-revision");
+  assert.equal(classifyLanes([gap], 1).Status, "incomplete");
+  assert.deepEqual(gap.Diagnostics, [
+    "happy: rubric gap routing_accuracy (reader_partial)",
+  ]);
+  assert.equal(comparisonEligible([legacy], [legacy], 1), true);
+  assert.equal(comparisonEligible([current], [low], 1), true);
+  for (const other of [legacy, gap]) {
+    assert.equal(comparisonEligible([current], [other], 1), false);
+    assert.equal(comparisonEligible([other], [current], 1), false);
+  }
+  const mixed = aggregateLane(
+    "codex",
+    [testScorecard(), testScorecard({ scenario: "edge", rubricCheck: check })],
+    AssetKind.Skill,
+  );
+  assert.equal(comparisonEligible([mixed], [mixed], 2), false);
+});
 
 // oracle: TestClassifyLanesPassing
 test("two passing lanes classify passing with each verdict in lane order", () => {

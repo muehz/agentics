@@ -28,7 +28,6 @@ import {
   findEffortMismatches,
   GradingMethodMismatch,
   normalizeEffort,
-  type GradingMethod,
 } from "../results/comparison.ts";
 import { mkdirAll } from "../storage/directories.ts";
 import { openRoot, type Root } from "../storage/root.ts";
@@ -44,6 +43,7 @@ import {
   filePresent,
   GraderProviderMismatch,
   GraderModelMismatch,
+  RubricEvidenceMismatch,
   verdictPath,
 } from "./compare.ts";
 import { serializeVerdict } from "./verdict.ts";
@@ -287,6 +287,7 @@ export async function compare(
       cause instanceof GradingMethodMismatch ||
       cause instanceof GraderProviderMismatch ||
       cause instanceof GraderModelMismatch ||
+      cause instanceof RubricEvidenceMismatch ||
       cause instanceof EffortMismatch
     ))
       throw cause;
@@ -396,20 +397,26 @@ async function validateStored(
             : `baseline preflight: unreadable baseline card: ${skill}/${scenario}: ${message(cause)}`,
         );
       }
-      let method: GradingMethod;
-      let graderProvider: string | undefined;
-      let graderModel: string | undefined;
-      let subjectEffort: string | undefined;
-      let graderEffort: string | undefined;
+      let retained: ReturnType<typeof validateCardGrading>;
       try {
-        ({ method, graderProvider, graderModel, subjectEffort, graderEffort } =
-          validateCardGrading(data, config, target, scenario));
+        retained = validateCardGrading(data, config, target, scenario);
       } catch (cause) {
         return new Error(
           `baseline preflight: unreadable baseline card: ${skill}/${scenario}: ${message(cause)}`,
         );
       }
       if (!config.rebanked.has(skill)) {
+        if (retained.rubricGap)
+          return new Error(
+            `baseline preflight: incomplete rubric evidence for ${skill}/${scenario}`,
+          );
+        const {
+          method,
+          graderProvider,
+          graderModel,
+          subjectEffort,
+          graderEffort,
+        } = retained;
         if (method !== baselineMethod) {
           const mismatch = new GradingMethodMismatch(method, baselineMethod);
           return new Error(

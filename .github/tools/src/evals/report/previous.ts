@@ -9,7 +9,11 @@ import {
   requireSameGradingMethod,
   type LaneEffort,
 } from "../results/comparison.ts";
-import { criteriaForAsset, type Scorecard } from "../results/scorecard.ts";
+import {
+  criteriaForAsset,
+  rubricUnits,
+  type Scorecard,
+} from "../results/scorecard.ts";
 import { manifestAssetPath } from "../runs/configuration-reader.ts";
 import type {
   ConfigurationProvider,
@@ -129,7 +133,8 @@ function observationEffort(
  * its criteria moved. `current` is changed in place and keeps `previous`.
  *
  * The current report is incomplete when the previous one is, when a method
- * differs, or when an observation ends with no previous card. A previous
+ * differs, when rubric evidence is incomplete or incompatible, or when
+ * an observation ends with no previous card. A previous
  * observation with another requested model does not end the search: a later
  * previous observation for the same scenario and provider can still make the
  * pair compatible.
@@ -279,6 +284,25 @@ export function attachPrevious(
                 current.Complete = false;
                 continue;
               }
+            }
+            // Report observations retain unscored cards for inspection.
+            // Compare only evidence supported by the same rubric contract.
+            const checks = [o.Card.rubricCheck, po.Card.rubricCheck];
+            const mixed =
+              o.Card.rubricCheck?.version !== po.Card.rubricCheck?.version;
+            if (
+              mixed ||
+              checks.some(
+                (check) =>
+                  check && rubricUnits(check).some((unit) => unit.gaps.length),
+              )
+            ) {
+              o.PreviousStatus = mixed
+                ? "incompatible: rubric evidence contract differs"
+                : "incompatible: rubric evidence incomplete";
+              o.PreviousCriteria = null;
+              current.Complete = false;
+              continue;
             }
             o.PreviousStatus = "compatible";
             for (const name of criteriaForAsset(

@@ -26,6 +26,7 @@ import { sliceBankSubScenarios } from "../../../bank/structure.ts";
 import { defaultSubScenarioChunkSize } from "../../../cycle/config.ts";
 import type { ProviderRequest } from "../../../provider/types.ts";
 import { requiredSet } from "../../../reader/coverage.ts";
+import { fixtureGraderPaths } from "../../../compare/provider/responders.ts";
 import { pagesFor, renderPage } from "../../../reader/paging.ts";
 import { fakeIo, type FakeIo } from "../../testing/fake-io.ts";
 import { run } from "../cycle.ts";
@@ -248,8 +249,14 @@ export function assertStageStreams(out: string, lane: string): void {
   const subject = readFileSync(join(out, `${lane}.stdout`), "utf8");
   const grader = readFileSync(join(out, `${lane}.grader.stdout.txt`), "utf8");
   assert.match(subject, /Completed the fixture scenario\./);
-  assert.match(grader, /routing_accuracy/);
-  assert.doesNotMatch(grader, /Completed the fixture scenario\./);
+  // The grader reads the reply as evidence, so Copilot's stream shows it in
+  // reader results. It must never be the grader's own output.
+  const own = grader
+    .split("\n")
+    .filter((line) => !line.startsWith('{"type":"tool.execution_complete",'))
+    .join("\n");
+  assert.match(own, /routing_accuracy/);
+  assert.doesNotMatch(own, /Completed the fixture scenario\./);
 }
 
 /** Every regular file below `dir`, as the shim lists its working directory. */
@@ -334,10 +341,19 @@ export function readEveryPage(req: ProviderRequest): string {
   if (!reader) return "";
   closeSync(reader.mcpConfig.fd);
   closeSync(reader.log.fd);
+  return writeReaderPages(req);
+}
+
+/** Write page receipts when the transport owns the reader handles. */
+export function writeReaderPages(req: ProviderRequest): string {
+  const reader = req.reader;
+  if (!reader) return "";
   let required: string[] = [];
   try {
     const prompt = readFileSync(req.promptFile, "utf8");
-    if (reader.role === "session") {
+    if (reader.role === "grader") {
+      required = fixtureGraderPaths(prompt);
+    } else if (reader.role === "session") {
       // Only a conversation's first message names the skill to read; later
       // turns leave a log with only its start.
       const target = /read `([^`]+)` in full/.exec(prompt)?.[1];

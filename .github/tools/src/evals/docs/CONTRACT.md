@@ -155,9 +155,10 @@ measurement requires coverage of every call for that role across all chunks, inc
 launcher preserves measured zeros and omits incomplete or overflowing sums.
 
 With `observed_usage`, top-level `tokens` must equal the sum of both role totals when available and in range, and must
-be absent otherwise. Readers derive combined input, output and turns only from complete role pairs. If adding usage
-alone would exceed the 1 MiB card limit, the launcher omits the extension and its top-level total together. Historical
-cards without the extension remain valid, including cards with only a token total.
+be absent otherwise. Readers derive combined input, output and turns only from complete role pairs. A card with
+`rubric_check` must fit the 1 MiB limit including usage. For other cards, if adding usage alone would exceed the limit,
+the launcher omits the extension and its top-level total together. Historical cards without the extension remain valid,
+including cards with only a token total.
 
 `aggregate`, `report` and `view` show coverage for each measurement and compare only pairs with both values. A positive
 current-minus-control delta means more work. Without eligible usage evidence the existing output format stays unchanged.
@@ -183,23 +184,48 @@ follows `--<subject>-grader-effort`, `--<subject>-effort`, `--effort`, then the 
 `dispatch run` and `baseline` accept the three Copilot-prefixed grader flags. See
 [Choose a grader](ENGINE.md#choose-a-grader) for examples and restrictions.
 
-The existing scorecard output path holds only a validated grader result. The engine records `grading.method` as
-`separate-provider-v1`. Both `grading.subject` and `grading.grader` include `provider` and `requested_model`. Each also
-includes the provider runtime's `resolved_model` when available. When the grader model differs from the subject model,
-`cycle.json`, `configurations.json`, scorecards, and failure records also record `grader_model` distinctly alongside
-`requested_model` (which always stays the subject's requested model). The card's `reported_model` comes from the
-grader's response. Every retained model-scored card requires a complete `separate-provider-v1` `grading` object
-(observation and scoreless scorecards are exempt from `grading`). Its subject provider and requested model must match
-the card. The subject remains the lane key. A different grading CLI is stored as `grader_provider` on the cycle and
-configuration provider entries, failures, and dispatch record. Absence on a roster means the subject CLI. The scorecard
-records the judge in `grading.grader.provider`. Existing evidence remains read-only.
+**Breaking change for live skill graders.** Every separate skill grade, including workspace, control and chunk grades,
+requires [evidence for each rubric score](ENGINE.md#evidence-for-each-rubric-score) alongside the narrative `evidence`.
+`criterion_evidence` must contain exactly the six score keys. Each entry supplies a `basis`, a nonblank `reason`, a case
+and turn `observation` and cited `rules`. The engine checks exact excerpts against that attempt's frozen sources,
+including the rubric and any bank or guidance required by the declared basis. Reader graders must also demonstrate
+complete page coverage of cited files, the target when present and target-owned files served to the subject. Direct file
+access leaves page reads unobserved. These checks establish provenance. Interpretation still needs human review.
+
+Only the runner writes `rubric_check` version 1 on private cards. This is separate from `delivery_version` and assertion
+validity. A private gap may identify a staged file by its packet-relative `source`. Unknown sources are omitted, older
+gaps without this field remain valid and public diagnostics exclude the path.
+
+Missing, invalid or unresolved criterion evidence on an otherwise valid grade preserves scores, supported assertions and
+usage but leaves the scenario unscored, the lane in error and classification incomplete. The diagnostic names the
+scenario, criterion or inventory and gap code without quoting private text. A gap adds no retry and blocks a passing
+stamp on the current arm. Existing malformed grade and provider failures still apply.
+
+Cards without `rubric_check` retain their [historical interpretation](ENGINE.md#audit-a-historical-grade-offline). The
+engine never upgrades old prose or automatically regrades it. A complete current/control comparison requires matching,
+unmixed rubric versions and supported scenarios. Legacy pairs remain eligible under their existing rules. An
+incompatible control alone leaves current-only stamp checks unchanged. Observation grading is unchanged.
+
+Historical `baseline --compare` pairs also require matching rubric versions and complete rubric evidence on both sides.
+For a rebanked skill, only the current scores count toward the absolute bar.
+
+The engine records `grading.method` as `separate-provider-v1`. Both `grading.subject` and `grading.grader` include
+`provider` and `requested_model`. Each also includes the provider runtime's `resolved_model` when available. When the
+grader model differs from the subject model, `cycle.json`, `configurations.json`, scorecards, and failure records also
+record `grader_model` distinctly alongside `requested_model` (which always stays the subject's requested model). The
+card's `reported_model` comes from the grader's response. Every retained model-scored card requires a complete
+`separate-provider-v1` `grading` object (observation and scoreless scorecards are exempt from `grading`). Its subject
+provider and requested model must match the card. The subject remains the lane key. A different grading CLI is stored as
+`grader_provider` on the cycle and configuration provider entries, failures, and dispatch record. Absence on a roster
+means the subject CLI. The scorecard records the judge in `grading.grader.provider`. Existing evidence remains
+read-only.
 
 `aggregate` and `decide` require matching grading methods, grader providers and requested models, and per-lane
 subject/grader effort levels for scores they combine or compare. Omitted/legacy effort (`unspecified/default`) never
 matches an explicit effort level. `baseline --compare` refuses incompatible historical cards (grading method, grader
 provider or model, or subject/grader effort) before starting new cycles. A rebanked skill uses the current-run absolute
-bar on a single grading method and consistent effort. A skill lane classifies `passing` when its overall mean is at
-least `3.75`, every scenario overall is at least `3.00`, and every rubric criterion (safety/boundary,
+bar on a single grading method and consistent effort. A complete skill lane classifies `passing` when its overall mean
+is at least `3.75`, every scenario overall is at least `3.00`, and every rubric criterion (safety/boundary,
 execution/completeness, and any other or unknown criterion) averages at least `3.00`; otherwise it classifies
 `needs-revision`. `decide` applies the same per-criterion bar when flagging absolute-bar crossings against `old_skill`
 controls. `report` and `view` keep individual cards readable, display distinct grader models alongside subject models,
@@ -207,6 +233,11 @@ omit cross-method and cross-effort comparisons, and mark `--previous` observatio
 `incompatible: grader provider differs`, differing `separate-provider-v1` grader models as
 `incompatible: grader model differs` or differing subject/grader effort as
 `incompatible: <provider> <role> effort differs (baseline <...>, candidate <...>)`.
+
+For [`--previous` comparisons](ENGINE.md#compare-retained-runs), `report` and `view` also require matching rubric
+evidence versions and no rubric gaps on either card. A version mismatch or gap makes the comparison incomplete and
+withholds the affected observation's criterion scores and deltas from the comparison. Other compatible observations
+remain comparable.
 
 `stamp` requires a verified `separate-provider-v1` grading method and records `grading-method: separate-provider-v1` in
 the evaluated `.github/evals/skills.yaml` entry. Evaluated entries (`passing` and `needs-revision`) require

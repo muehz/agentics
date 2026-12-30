@@ -15,6 +15,7 @@ import {
   EffortMismatch,
   GradingMethodMismatch,
 } from "../results/comparison.ts";
+import { Criteria } from "../results/scorecard.ts";
 import {
   baselineLanes,
   cardPath,
@@ -74,6 +75,109 @@ function writeAll(root: string, skill: string, scores: string): void {
 }
 
 const none = new Set<string>();
+
+function rubricCard(contract: "legacy" | "checked" | "gap", score: number) {
+  const card = JSON.parse(
+    scoresJson(Object.fromEntries(Criteria.map((name) => [name, "5"]))),
+  );
+  card.scores.routing_accuracy = score;
+  if (contract !== "legacy") {
+    const chunk = {
+      unit: "chunk-01",
+      reads: "observed",
+      supported: Criteria,
+      gaps: [],
+    };
+    const chunks = [chunk];
+    card.rubric_check = { version: 1, chunk_count: 1, chunks };
+    if (contract === "gap") {
+      card.rubric_check.chunk_count = 2;
+      card.rubric_check.chunks.push({
+        ...chunk,
+        unit: "chunk-02",
+        supported: Criteria.slice(1),
+        gaps: [{ criterion: "routing_accuracy", code: "reader_partial" }],
+      });
+    }
+  }
+  return JSON.stringify(card);
+}
+
+for (const [before, after, reason] of [
+  ["checked", "checked", null],
+  ["legacy", "legacy", null],
+  ["gap", "checked", "incomplete rubric evidence"],
+  ["checked", "gap", "incomplete rubric evidence"],
+  ["legacy", "checked", "incompatible rubric evidence contracts"],
+  ["checked", "legacy", "incompatible rubric evidence contracts"],
+] as const) {
+  test(`baseline rubric comparison checks ${before} against ${after} before reporting a regression`, (t) => {
+    const { base, now } = trees(t);
+    writeFileSync(verdictPath(base, "intent"), "copilot/m: passing\n");
+    writeFileSync(verdictPath(now, "intent"), "copilot/m: needs-revision\n");
+    writeAll(base, "intent", rubricCard(before, 5));
+    writeAll(now, "intent", rubricCard(after, 5));
+    writeCard(now, "intent", "happy", rubricCard(after, 3));
+    const compare = () => compareSkill(none, "intent", base, now);
+    if (reason) {
+      assert.throws(compare, { message: `${reason} for intent/happy` });
+    } else {
+      assert.deepEqual(compare(), {
+        passed: false,
+        findings: [
+          "lane verdict changed: intent",
+          "  baseline: copilot/m: passing",
+          "  current:  copilot/m: needs-revision",
+          "regression: intent copilot happy routing_accuracy 5 -> 3",
+        ],
+      });
+    }
+  });
+}
+
+test("baseline comparison rejects a lane that mixes rubric contracts even when every pair matches", (t) => {
+  const { base, now } = trees(t);
+  for (const root of [base, now]) {
+    writeAll(root, "intent", rubricCard("checked", 5));
+    writeCard(root, "intent", "happy", rubricCard("legacy", 5));
+  }
+  const mixed = { message: "mixed rubric evidence contracts for intent" };
+  assert.throws(() => compareSkill(none, "intent", base, now), mixed);
+  // A rebanked skill has no pairs, so only its own cards can reveal the mix.
+  assert.throws(
+    () => compareSkill(new Set(["intent"]), "intent", base, now),
+    mixed,
+  );
+  // Each skill is its own lane, so two skills may use different contracts.
+  for (const root of [base, now]) {
+    writeCard(root, "intent", "happy", rubricCard("checked", 5));
+    writeAll(root, "spec", rubricCard("legacy", 5));
+  }
+  assert.doesNotThrow(() => compareSkills(none, ["intent", "spec"], base, now));
+});
+
+test("baseline comparison rejects a malformed or repeated rubric check without exposing its contents", (t) => {
+  const { base, now } = trees(t);
+  const valid = rubricCard("checked", 5);
+  writeAll(base, "intent", valid);
+  writeAll(now, "intent", valid);
+  for (const root of [base, now]) {
+    for (const invalid of [
+      valid.replace('"version":1', '"version":2'),
+      valid.replace(
+        '"version":1',
+        '"private reason":1,"private reason":2,"version":1',
+      ),
+      valid.replace('"rubric_check":', '"RUBRIC_CHECK":null,"rubric_check":'),
+    ]) {
+      writeCard(root, "intent", "happy", invalid);
+      assert.throws(() => compareSkill(none, "intent", base, now), {
+        message: "invalid rubric evidence for intent/happy",
+      });
+    }
+    writeCard(root, "intent", "happy", valid);
+  }
+});
 
 test("negative: score text is printed verbatim", (t) => {
   const { base, now } = trees(t);

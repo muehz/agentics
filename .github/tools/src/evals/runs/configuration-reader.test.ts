@@ -13,7 +13,9 @@ import { cycleRecordText } from "../compare/results-fixtures/runs.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
 import { AssetKind } from "../results/kind.ts";
 import {
+  Criteria,
   marshalNormalizedScorecard,
+  type RubricCheck,
   type Scorecard,
 } from "../results/scorecard.ts";
 import { testScorecard, uniformScores } from "../results/testing.ts";
@@ -506,6 +508,89 @@ describe("manifest", () => {
       int64Sum.mock.callCount() > 0,
       "probe must observe comparison arithmetic",
     );
+  });
+
+  test("without assertion validity, only supported matching rubric contracts yield paired deltas and flags", async () => {
+    const chunk = {
+      unit: "chunk-01",
+      reads: "observed" as const,
+      supported: [...Criteria],
+      gaps: [],
+    };
+    const checked: RubricCheck = {
+      version: 1,
+      chunk_count: 1,
+      chunks: [chunk],
+    };
+    const gap: RubricCheck = {
+      version: 1,
+      chunk_count: 2,
+      chunks: [
+        chunk,
+        {
+          ...chunk,
+          unit: "chunk-02",
+          supported: Criteria.slice(1),
+          gaps: [{ criterion: "routing_accuracy", code: "invalid_reason" }],
+        },
+      ],
+    };
+    for (const [current, control, complete] of [
+      [checked, checked, true],
+      [undefined, undefined, true],
+      [checked, undefined, false],
+      [undefined, checked, false],
+      [gap, checked, false],
+      [checked, gap, false],
+    ] as const) {
+      const tree = pairedTree(paired());
+      tree["happy/codex.scorecard.json"] = cardOf(
+        "with_skill",
+        "codex",
+        "happy",
+        {
+          rubricCheck: current,
+          scores: uniformScores(3),
+          tokens: 11n,
+        },
+      );
+      tree["controls/old_skill/happy/codex.scorecard.json"] = cardOf(
+        "old_skill",
+        "codex",
+        "happy",
+        {
+          rubricCheck: control,
+          tokens: 10n,
+        },
+      );
+      const { run, error } = await loadAggregateRun(
+        hooks,
+        RESULTS,
+        ["happy"],
+        ["codex"],
+        true,
+        true,
+        serve(tree).environment,
+      );
+      assert.equal(error, null);
+      const old = run.Controls.old_skill!;
+      assert.equal(run.Current.Validity, undefined);
+      assert.equal(old.Validity, undefined);
+      assert.equal(run.Current.Cards.codex!.happy!.tokens, 11n);
+      assert.equal(old.Cards.codex!.happy!.tokens, 10n);
+      const pair = run.Comparisons![0]!;
+      assert.equal(pair.Complete, complete);
+      assert.equal(pair.Pairs, complete ? 1 : 0);
+      assert.equal(pair.Tokens.N, pair.Pairs);
+      if (complete) {
+        assert.equal(pair.Criteria.routing_accuracy?.Delta, -1);
+        assert.ok(pair.Flags?.includes("happy/routing_accuracy: control-win"));
+      } else {
+        assert.deepEqual(pair.Missing, ["happy"]);
+        assert.deepEqual(pair.Criteria, {});
+        assert.equal(pair.Flags, null);
+      }
+    }
   });
 
   test("a complete paired run yields one complete comparison per provider", async () => {

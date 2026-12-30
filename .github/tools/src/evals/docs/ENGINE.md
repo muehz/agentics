@@ -566,9 +566,65 @@ before assessing claims. Only the Claude lane currently supplies confirmed deliv
 complete cleanly (marking the lane `UnconfirmedDelivery`), while `evals stamp` passing, `evals decide` keep, and
 campaign coverage or control audits still require confirmed delivery receipts.
 
-Graders should give a cited reason for each criterion in `evidence`. Where the rubric lacks middle anchors, a 3 for
-`output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor
-polish. Assertion coverage alone cannot establish quality. These instructions leave passing floors unchanged.
+#### Evidence for each rubric score
+
+Every new separate skill grade, including a workspace, control or chunk, needs both the narrative `evidence` and a
+`criterion_evidence` object. The runner checks this even if the provider cannot enforce a response schema. The keys must
+match the six scores exactly. They are `routing_accuracy`, `workflow_completeness`, `reference_utilization`,
+`output_quality`, `boundary_discipline` and `pressure_resilience`. Each entry has exactly four fields.
+
+| Field         | Required value                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `reason`      | A nonblank explanation of this score.                                                                                                            |
+| `observation` | One object with `case`, one-based integer `turn`, `source` and `quote`. Use the case ID from `_eval/subject-turns.json`.                         |
+| `rules`       | A nonempty array of passages, each with `kind`, `source` and `quote`. Always include a `rubric` passage from `_eval/rubric.md`.                  |
+| `basis`       | Use `rubric` for the rubric alone, `bank` for a task or assertion, `skill` whenever skill instructions apply, or `unresolved` for missing proof. |
+
+Cite all applicable rules. A `bank` judgment also requires a `bank` passage from `_eval/bank.md`. A `skill` judgment
+also requires a `guidance` passage from the governing staged skill or reference. Grade a `without_skill` baseline
+against the bank and rubric. If the standard is ambiguous or the evidence is unavailable, explain what is missing in the
+`unresolved` reason. This leaves a gap. A file read alone earns no points.
+
+For bank citations, use the shared introduction or the observed case's own text. A sibling case's instructions cannot
+justify this score. In a multi-turn case or a case with several conversations, cite the case's assertions or a request
+the observed conversation received by that turn. A later request cannot justify an earlier decision.
+
+Use exact packet-relative source names and short, nonblank verbatim quotes. The runner freezes the sources before each
+grader call and checks them after cleanup without opening paths from the reply. It checks observations within the
+selected configuration, attempt and chunk using the original conversation boundaries.
+
+- Cite a reply in `_eval/subject-response.txt` on its actual turn, a turn record in `_eval/subject-turns.json`, a file
+  under `_files/<case id>/` on the turn it arrived, or a matching dispatch record in `_eval/dispatch-calls.txt`.
+- Aggregate captures are available as citations only when the graded unit has one conversation and the citation names
+  its last turn. They include `_eval/reader-receipts.json`, `_eval/artifacts.json`, artifact payloads and workspace
+  evidence. Cite an individual record in `_eval/workspace-commands.txt` for a command. A final diff cannot establish
+  earlier actions or their order. To establish an omission, cite a complete inventory that would have recorded the
+  event.
+
+On reader lanes the grader's own successful receipts must cover every page of each cited source, the target skill when
+present and any files under that skill served to the subject in this unit. The engine checks the staged file digest,
+page count and page coverage. Subject reads and earlier attempts cannot supply those receipts. Direct-file graders must
+still quote matching excerpts. Their page reads are `unobserved`. Even a complete receipt and an exact quote cannot show
+that the grader chose the right rule or interpreted it correctly. Review that judgment separately.
+
+Only the runner writes `rubric_check` version 1 to the private scorecard before binding its digest. It keeps supported
+records, read status and gap codes per unit. A gap can include `source`, the exact packet-relative path of the first
+failed observation, rule or reader check. This includes required files the grader never cited. The runner omits the path
+if it cannot match a staged file or if the path exceeds 4096 UTF-8 bytes. Older gaps without `source` remain valid. A
+chunked parent summarizes each chunk's supported criteria, read status and gaps, including these paths. Full citations
+stay on the chunk cards. Public diagnostics omit the paths and the report's embedded scorecard omits `rubric_check`.
+Keep raw grader streams and capture reports private because they can contain the same excerpts.
+
+On an otherwise valid card, missing or unsupported criterion evidence leaves the raw reply, six scores, supported
+assertions and usage available. One gap anywhere in a scenario excludes the entire scenario from rubric means. The lane
+lists it in `Unscored`, reports its first gap (for example, `happy: rubric gap routing_accuracy (reader_partial)`) and
+returns `error`, making classification `incomplete`. No extra retry, zero score or reweighting follows. Malformed JSON,
+duplicate keys, invalid scores, assertion inventory errors and provider failures keep the
+[two-stage grading rules](#two-stage-grading). A grader-supplied `rubric_check` is an invalid response.
+
+Supported low scores still count. Where the rubric lacks middle anchors, a 3 for `output_quality` means a substantive
+repair is needed before use, and a 4 means the result is usable with at most minor polish. Assertion coverage alone
+cannot establish quality.
 
 ### Sub-scenario chunking
 
@@ -597,10 +653,11 @@ into `<scenario>/<provider>.reader-receipts.json`).
 The engine checks cancellation and the active deadline before handing a validated grade to the publisher (per-lane on
 non-chunked runs; per-chunk at chunk scorecard publication handoff on chunked scenarios, with final aggregate scorecard
 publication checking parent cancellation only). The publisher requires an unused scorecard path. If publication
-succeeds, a cancellation or timeout after handoff leaves the card published. Only validated grader scores reach the
-published card. The engine adds `grading.method` with the value `separate-provider-v1` and the provider, requested
-model, and available resolved model for both stages. Every retained model-scored card requires a complete
-`separate-provider-v1` `grading` object (observation and scoreless scorecards are exempt from `grading`).
+succeeds, a cancellation or timeout after handoff leaves the card published. Check
+[rubric evidence](#evidence-for-each-rubric-score) before counting its scores. The engine adds `grading.method` with the
+value `separate-provider-v1` and the provider, requested model, and available resolved model for both stages. Every
+retained model-scored card requires a complete `separate-provider-v1` `grading` object (observation and scoreless
+scorecards are exempt from `grading`).
 
 **Bank-authoring invariants for chunked and multi-turn scenarios.** Because `--sub-scenario-chunk-size` splits
 non-artifact `###` sub-scenarios across independent chunks, every `###` sub-scenario in a bank must be self-contained:
@@ -2014,12 +2071,19 @@ The output labels rubric ties and control wins at aggregate and scenario level. 
 lanes are complete and passing and the comparison is complete. A complete poor control does not fail it. Neither exit 0
 nor rubric deltas establish assertion improvement.
 
+For each provider, the current and control lanes must use the same rubric evidence contract throughout. Lane JSON
+reports `RubricVersion: 1` for assessed cards, `"mixed"` for a mixture and no marker for historical cards. Two
+historical lanes remain comparable under their original rules. A mixed lane, a version mismatch or a rubric gap prevents
+a complete pair. An incompatible control alone does not change the current lane's stamp requirements.
+
 Scores that `aggregate` or `decide` combines or compares must share a grading method and matching per-lane subject and
 grader effort levels (missing/legacy effort is treated as `unspecified/default` and never matches an explicit effort
-level). `baseline --compare` checks the historical cards it will score against (grading method, grader model, and
-subject/grader effort) before starting new cycles. For incompatible history, capture a new baseline with the current
-engine and matching effort settings. A rebanked skill uses only the current-run absolute bar and still requires a single
-method and consistent effort across its current cards.
+level). Before starting new cycles, `baseline --compare` checks historical cards for grading method, grader model,
+subject and grader effort, and gaps in the rubric evidence. A legacy card can pass this check. If the new card uses a
+different rubric version, or one skill's cards on either side mix versions, comparison stops after the run, before
+reporting a regression. Check the historical version before spending on a comparison. A rebanked skill uses only the
+current-run absolute bar and still requires supported scores, a single method and consistent effort across its current
+cards.
 
 Assess three separate questions: Is the comparison complete? Does current meet the unchanged rubric and stamp bar? Does
 retained assertion evidence demonstrate improvement? To claim improvement, all targeted assertions must pass current, at
@@ -2327,6 +2391,25 @@ prints the reason for every nonzero exit to stderr. On the incomplete-evidence e
 rendered file beside a nonzero exit is never unexplained; an argument error or a rejected manifest selection exits
 before any page is written. Every verb accepts `-h` or `--help`, prints its flags to stdout, and exits 0.
 
+### Audit a historical grade offline
+
+A retained skill grade without `rubric_check` keeps its original scoring rules. Its narrative has no independent
+criterion verification. An otherwise valid new skill grade that omits `criterion_evidence` always leaves a gap.
+
+1. Locate the original selection by revision, configuration and bank digest. Verify the manifest and receipt tree hashes
+   against the retained record before inspecting the capture. Treat missing or mismatched evidence as unavailable. Keep
+   the original directory read-only.
+2. In Git Bash set `RESULTS` to that selection's absolute directory. From the matching historical checkout, run
+   `node .github/tools/src/evals/cli/main.ts report --results "$RESULTS"`. Compare stdout with the retained report after
+   normalizing line endings. For a complete run expect exit 0. Repeat from the unchanged base and the candidate engine
+   to distinguish existing differences from new ones. Save any output outside the evidence tree.
+3. In private notes record the original scores, recommendation and disposition. Check delivery, grader reads and staged
+   artifacts. For each criterion identify the stated reason or its absence, source support, missing reads, factual
+   errors and genuine subject defects separately. Record who reviewed contrary evidence and any disagreement.
+4. Recheck the hashes. Keep notes and assessed copies outside Git and separate from the original. Adding an assessment
+   changes the card digest and breaks an existing grade binding. Never backfill citations or replace a score. A fresh
+   model judgment requires separate authorization and a separate result.
+
 ### Compare retained runs
 
 Add `--previous <absolute-previous-run-root>` to either command for a previous-run comparison. Both runs require valid
@@ -2334,6 +2417,13 @@ manifests. Each current observation must match the previous asset, configuration
 and packet identities, except that the skill-content identity may differ. Missing or incompatible evidence makes the
 comparison incomplete and does not produce a fabricated delta. Compatible criterion rows show signed
 `current-minus-previous` deltas and highlight absolute changes of at least 1 point.
+
+Both `report` and `view` check [rubric evidence](#evidence-for-each-rubric-score) for each otherwise compatible
+observation. Pairing a historical card with a version 1 card in either order gives
+`incompatible: rubric evidence contract differs`. If the versions match but either card has a rubric gap, the status is
+`incompatible: rubric evidence incomplete`. In both cases the comparison is incomplete and the affected observation
+contributes no criterion rows or deltas. Other compatible observations can still show deltas. Two historical cards
+remain comparable under their original rules.
 
 When the grader CLI changes, both commands mark the observation `incompatible: grader provider differs` and omit the
 delta even for identical model names. When grading methods differ or when `separate-provider-v1` observations used
@@ -2443,18 +2533,19 @@ Missing contributions and overflow omit only the affected sums. Combined input, 
 roles. Combined turns sum across roles and retain each provider's unit. Each queue attempt starts fresh.
 
 The launcher checks each chunk, canonical and observation card against the 1 MiB normalized UTF-8 limit including the
-final newline. If only the new measurements push it over, the launcher drops the entire extension and its top-level
-total together, preserving the grade, duration and other evidence. An oversized base card still fails. The canonical
-card sums retained chunks once regardless of assertion weights. A dropped measurement breaks coverage. Only the eligible
-canonical card contributes to scenario statistics.
+final newline. A card with `rubric_check` must fit with all its measurements or publication fails. For cards without
+that field, if only the new measurements push it over, the launcher drops the entire extension and its top-level total
+together, preserving the grade, duration and other evidence. An oversized base card still fails. The canonical card sums
+retained chunks once regardless of assertion weights. A dropped measurement breaks coverage. Only the eligible canonical
+card contributes to scenario statistics.
 
 `aggregate`, Markdown `report` and HTML `view` show means, spreads (maximum minus minimum), coverage and
 [paired comparisons](#read-the-paired-comparison). Report data groups these metrics under `Usage.Subject`,
 `Usage.Grader` and `Usage.Combined` as `InputTokens`, `OutputTokens`, `Turns` and, for the two roles, `Tokens`. Combined
 `Tokens` stays at the top level. Measured zero displays numerically. Unavailable metrics show `n/a` or `unavailable`
 with zero coverage. Historical cards without the extension remain readable. Their token totals contribute only to
-combined tokens. A summary or comparison with no contributing extension on either side keeps its previous format. The
-separate `--previous` rubric comparison is unchanged.
+combined tokens. A summary or comparison with no contributing extension on either side keeps its previous format. Usage
+coverage does not affect the [`--previous` rubric comparison](#compare-retained-runs).
 
 ## What a bank may assert
 

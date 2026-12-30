@@ -66,6 +66,11 @@ export interface ParseStrictOptions {
   rejectUnpairedSurrogates?: boolean;
 }
 
+interface ParseStrictSpannedOptions extends ParseStrictOptions {
+  /** A root member whose errors name only the member, never its contents. */
+  privateMember?: string;
+}
+
 const numbers = new WeakSet<object>();
 const sourceOrder = new WeakMap<object, string[]>();
 
@@ -479,7 +484,7 @@ export function parseStrict(
  */
 export function parseStrictSpanned(
   input: string | Uint8Array,
-  options: ParseStrictOptions = {},
+  options: ParseStrictSpannedOptions = {},
 ): { bytes: Buffer; root: StrictNode } {
   const bytes = toBuffer(input);
   const len = bytes.length;
@@ -489,9 +494,16 @@ export function parseStrictSpanned(
   const tokenStack: number[] = [];
   const strFlags: StringScanFlags = { hasEscape: false, hasNonAscii: false };
   let tokenStart = 0;
+  const privateKey =
+    options.privateMember === undefined
+      ? undefined
+      : simpleFoldKey(options.privateMember);
+  let insidePrivate = false;
 
   function fail(message: string): never {
-    throw new SyntaxError(message);
+    throw new SyntaxError(
+      insidePrivate ? `invalid ${options.privateMember}` : message,
+    );
   }
   function truncated(): never {
     return fail("unexpected EOF");
@@ -709,6 +721,8 @@ export function parseStrictSpanned(
   const root = value(options.foldCase ?? true, false);
   while (frames.length > 0) {
     const frame = frames[frames.length - 1]!;
+    // Back at the root object, the private member's value has ended.
+    if (frames.length === 1) insidePrivate = false;
     space();
     if (offset === len || bytes[offset] === 93 || bytes[offset] === 125) {
       token(true);
@@ -741,6 +755,8 @@ export function parseStrictSpanned(
       (structChildren.has(folded) ||
         (folded === evidenceKey && frame.parentIsEvidenceParent));
     const childIsEvidenceParent = childFold && evidenceParents.has(folded);
+    if (frames.length === 1 && privateKey !== undefined)
+      insidePrivate = simpleFoldKey(name) === privateKey;
     const child = value(childFold, childIsEvidenceParent);
     if (!child.ascii) frame.node.ascii = false;
     frame.node.entries.push([name, child]);

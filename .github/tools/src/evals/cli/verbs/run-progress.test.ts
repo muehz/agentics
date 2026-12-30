@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { writeRunPacket } from "../../compare/provider/fixture.ts";
+import { fixtureCriteria } from "../../compare/provider/responders.ts";
 import { normalizeDelivery } from "../../compare/progress/delivery.ts";
 import { createSandbox, type Sandbox } from "../../compare/fixture.ts";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
@@ -71,9 +72,10 @@ const env: NodeJS.ProcessEnv = windows
   ? { PATH: stubs, PATHEXT: ".EXE" }
   : { PATH: stubs };
 
-function card(provider: string): string {
+function card(req: ProviderRequest): string {
   return JSON.stringify({
-    provider,
+    provider: req.lane,
+    criterion_evidence: fixtureCriteria(req.packetDir),
     model: "x-reported",
     asset: "skills/demo/SKILL.md",
     scenario: "happy",
@@ -120,7 +122,7 @@ function fake(
         req.stdout.fd,
         encodeVendorOutput(
           req.lane,
-          grader ? card(req.lane) : "Ran the pinned scenario.",
+          grader ? card(req) : "Ran the pinned scenario.",
           req.jsonSchema ? ["--json-schema"] : [],
         ),
       );
@@ -575,7 +577,7 @@ test("negative: a timed-out lane keeps its evidence and the peer's card takes th
             // An implausible duration reported by the evaluator itself.
             grader
               ? JSON.stringify({
-                  ...JSON.parse(card(req.lane)),
+                  ...JSON.parse(card(req)),
                   duration_ms: 86400000,
                 })
               : "Ran the pinned scenario.",
