@@ -113,7 +113,7 @@ function read(markdown: string): Passage {
 }
 
 const wrap = /[ \t]*\n[ \t]*/y;
-const padding = /[ \t]*/y;
+const padding = /[ \t]+/y;
 
 function skip(pattern: RegExp, text: string, from: number): number {
   pattern.lastIndex = from;
