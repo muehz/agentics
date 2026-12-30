@@ -7,10 +7,10 @@ const codeSpan = /(?<![`\\])(`+)(?!`)(.*?[^`])\1(?!`)/g;
 const space = /^\s?$/;
 const punctuation = /[\p{P}\p{S}\0]/u;
 const notBold = /[\p{L}\p{N}_/]/u;
-const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/;
-const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|\|)/;
+const listItem = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
+const blockStart = /^(?:[-*+]\s|\d{1,9}[.)]\s|#|\|)/;
 // After any list markers: a fence, or a line this parser does not interpret.
-const list = String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)*`;
+const list = String.raw`^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*`;
 const listPrefix = new RegExp(list);
 const fence = new RegExp(list + String.raw`(\`{3,}|~{3,})(.*)$`);
 const html = new RegExp(list + String.raw`<([a-z!/?].*)$`, "i");
@@ -20,13 +20,13 @@ const rawBlock = /<(?:[!?]|(?:pre|script|style|textarea)(?![\w-]))/i;
 const never = () => false;
 const quoted = new RegExp(list + ">");
 const nestedCode =
-  /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])(?: {5}| *\t)/;
+  /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])(?: {5}| *\t)/;
 
 const heading = new RegExp(list + String.raw`#{1,6}(?:\s|$)`);
 // A thematic break, or the line under a heading.
 const rule = new RegExp(list + String.raw`(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$`);
 // An item without text does not reliably hold the lines below it.
-const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
+const emptyItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])\s*$/;
 
 // Markers are literal inside a tag, a link address or a URL. A simple one has
 // none to confuse, so only the others make the rest of their block literal.
@@ -255,16 +255,16 @@ function read(markdown: string): Passage {
     const tag = html.exec(line)?.[1];
     rows ||= isRule(index) === true;
     const starts = rows || isRule(index + 1) || blockStart.test(line.trim());
-    const indented = block.length
-      ? !listItem.test(line) && indent > margin
-      : indent >= base + 4;
-    const code = indented || nestedCode.test(line);
     const opensFence = run && !(run[0] === "`" && info!.includes("`"));
     if (indent < container) {
       base = 0;
       // Text directly below an item can still belong to it, but a fence cannot.
       if (!touching || opensFence) container = indent;
     }
+    const indented = block.length
+      ? !listItem.test(line) && indent > margin
+      : indent >= base + 4;
+    const code = indented || nestedCode.test(line);
     // Directly below text, only some list markers start an item.
     const certain =
       !touching || (indent < base + 4 && /^\s*(?:[-*+]|1[.)])\s/.test(line));

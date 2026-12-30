@@ -1149,6 +1149,36 @@ for (const [name, source, quote, expected] of [
     "X=date",
     true,
   ],
+  [
+    "code below a wide list item is exact",
+    "100. result\n\n    echo safe\n    exit 1",
+    "echo safe exit 1",
+    false,
+  ],
+  [
+    "text in a wide list item can be unwrapped",
+    "100. a\n\n     **b**\n     c",
+    "b c",
+    true,
+  ],
+  [
+    "a ten-digit number does not start a list",
+    "1234567890. a\n\n            X=`date`",
+    "X=date",
+    false,
+  ],
+  [
+    "a ten-digit number can continue a paragraph",
+    "a `b\n1234567890. c` **d** e",
+    "d e",
+    true,
+  ],
+  [
+    "a nine-digit number starts a list",
+    "123456789. a\n\n           X=`date`",
+    "X=date",
+    true,
+  ],
 ] as const)
   test(`Markdown structure: ${name}`, () => {
     assert.equal(quotesMarkdown(source, quote), expected);
