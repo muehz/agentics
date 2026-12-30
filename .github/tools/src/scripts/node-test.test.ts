@@ -926,3 +926,260 @@ test("fanOutTestStream tracks non-todo failures, handles stream errors cleanly, 
   assert.equal(produced, 1000);
   assert.ok(siblingChunks >= 1000);
 });
+
+test("concurrency, processConcurrency, extraFlags, parseShard, selectShard, and expandPatterns reject malformed inputs and check boundaries", (t) => {
+  assert.equal(concurrency(24, "12"), 12);
+  for (const value of ["1a", "10x", "01"]) {
+    assert.throws(() => concurrency(24, value), /positive safe integer/);
+  }
+
+  // Empty process override falls back to defaults; explicit overall bypasses Windows/Linux clamping.
+  assert.equal(processConcurrency(6, "linux", 10, ""), 5);
+  assert.equal(processConcurrency(6, "linux", 10), 5);
+  assert.equal(processConcurrency(2, "win32", 12, undefined, "12"), 12);
+  assert.equal(processConcurrency(24, "win32", 23, "12"), 12);
+  for (const value of ["1a", "9007199254740992"]) {
+    assert.throws(
+      () => processConcurrency(24, "win32", 23, value),
+      /AGENTICS_TEST_PROCESS_CONCURRENCY must be a positive safe integer/,
+    );
+  }
+
+  for (const reporter of ["spec", "tap", "dot", "junit", "lcov"]) {
+    assert.deepEqual(extraFlags({ AGENTICS_TEST_REPORTER: reporter }), [
+      `--test-reporter=${reporter}`,
+    ]);
+  }
+  assert.deepEqual(extraFlags({ AGENTICS_TEST_TIMEOUT: "12" }), [
+    "--test-timeout=12",
+  ]);
+  for (const bad of ["1a", "9007199254740992"]) {
+    assert.throws(
+      () => extraFlags({ AGENTICS_TEST_TIMEOUT: bad }),
+      /AGENTICS_TEST_TIMEOUT must be a positive safe integer/,
+    );
+  }
+
+  assert.deepEqual(parseShard("10/20"), { index: 10, total: 20 });
+  for (const invalid of [
+    "1a/3",
+    "1/3a",
+    "9007199254740992/9007199254740992",
+    "1/9007199254740992",
+  ]) {
+    assert.throws(() => parseShard(invalid), /AGENTICS_TEST_SHARD/);
+  }
+  assert.deepEqual(selectShard(["a", "b"], undefined), ["a", "b"]);
+  assert.deepEqual(selectShard(["a", "b"], { index: 1, total: 1 }), ["a", "b"]);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-expand-edge-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "b.test.ts"), "");
+  fs.writeFileSync(path.join(root, "a.test.ts"), "");
+  assert.deepEqual(
+    expandPatterns(
+      [
+        "literal.test.ts",
+        "literal.test.ts",
+        "missing-*.test.ts",
+        "missing-*.test.ts",
+        "*.test.ts",
+        "a*.test.ts",
+        "?.test.ts",
+      ],
+      root,
+    ),
+    ["literal.test.ts", "missing-*.test.ts", "a.test.ts", "b.test.ts"],
+  );
+  assert.deepEqual(expandPatterns(["?.test.ts"], root), [
+    "a.test.ts",
+    "b.test.ts",
+  ]);
+  // Existing literal path without glob metacharacters is preserved once without re-globbing.
+  assert.deepEqual(expandPatterns(["b.test.ts", "a.test.ts"], root), [
+    "b.test.ts",
+    "a.test.ts",
+  ]);
+});
+
+test("isProcessHeavyTest and orderLongTailFirst enforce anchored patterns and rank ordering", () => {
+  const cwd = path.resolve(os.tmpdir(), "agentics-cwd-check");
+  assert.equal(
+    isProcessHeavyTest(path.join(cwd, "src/evals/process/a.test.ts"), cwd),
+    true,
+  );
+  assert.equal(isProcessHeavyTest("./src/evals/process/a.test.ts", cwd), true);
+  assert.equal(isProcessHeavyTest("src/./evals/process/a.test.ts", cwd), false);
+
+  const heavyExamples = [
+    { path: "src/evals/process/a.test.ts", anchoredEnd: false },
+    { path: "src/evals/compare/a.test.ts", anchoredEnd: false },
+    { path: "src/evals/cli/verbs/a.test.ts", anchoredEnd: false },
+    { path: "src/evals/workspace/a.test.ts", anchoredEnd: false },
+    { path: "src/evals/testing/owned-process.test.ts", anchoredEnd: true },
+    { path: "src/evals/testing/run-cli.test.ts", anchoredEnd: true },
+    { path: "src/evals/provider/run.test.ts", anchoredEnd: true },
+    { path: "src/evals/provider/stage-extra.test.ts", anchoredEnd: true },
+    { path: "src/evals/storage/posix-root.test.ts", anchoredEnd: true },
+    { path: "src/evals/storage/windows-pub.test.ts", anchoredEnd: true },
+    {
+      path: "src/evals/platform/testing/fs-fixtures.test.ts",
+      anchoredEnd: true,
+    },
+    { path: "src/evals/platform/windows-extra.test.ts", anchoredEnd: true },
+    { path: "src/evals/cycle/parallel.test.ts", anchoredEnd: true },
+    { path: "src/evals/cycle/source.test.ts", anchoredEnd: true },
+    { path: "src/evals/dispatch/probe.test.ts", anchoredEnd: true },
+    { path: "src/evals/run/launch-progress.test.ts", anchoredEnd: true },
+  ];
+  for (const { path: sample, anchoredEnd } of heavyExamples) {
+    assert.equal(isProcessHeavyTest(sample), true, sample);
+    assert.equal(
+      isProcessHeavyTest(`prefix/${sample}`),
+      false,
+      `prefix/${sample}`,
+    );
+    if (anchoredEnd) {
+      assert.equal(isProcessHeavyTest(`${sample}.bak`), false, `${sample}.bak`);
+    }
+  }
+
+  const longTailOrdered = [
+    "src/evals/process/windows-startup.test.ts",
+    "src/evals/cycle/source.test.ts",
+    "src/evals/cli/verbs/run.test.ts",
+    "src/evals/process/windows.test.ts",
+    "src/evals/process/testing/windows-containment.test.ts",
+    "src/evals/storage/posix-root.test.ts",
+    "src/evals/process/testing/windows-containment-checkpoint.test.ts",
+    "src/evals/compare/progress/verbs-contract.test.ts",
+    "src/evals/compare/progress/verbs-observe-trigger.test.ts",
+    "src/evals/cli/verbs/stamps.test.ts",
+    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
+    "src/evals/compare/progress/verbs-run-cycle.test.ts",
+    "src/evals/process/testing/windows-containment-reserved.test.ts",
+    "src/evals/process/resolve.test.ts",
+    "src/evals/process/windows-fidelity.test.ts",
+    "src/evals/workspace/hooks-acceptance.test.ts",
+    "src/evals/workspace/stage-capture-checks.test.ts",
+    "src/evals/compare/shims/shim-reader.test.ts",
+    "src/evals/process/testing/windows-containment-outbound-witness.test.ts",
+    "src/evals/process/windows-concurrent.test.ts",
+    "src/evals/storage/windows-publication.test.ts",
+    "src/evals/cli/verbs/cycle-part1.test.ts",
+    "src/evals/cli/verbs/decide.test.ts",
+    "src/evals/platform/testing/fs-fixtures.test.ts",
+    "src/evals/workspace/bundled-workspace-fixtures.test.ts",
+    "src/evals/cli/verbs/view.test.ts",
+    "src/evals/workspace/hook-bridge.test.ts",
+    "src/evals/compare/run-scenario.test.ts",
+    "src/evals/provider/windows-native-io.test.ts",
+    "src/evals/dispatch/probe.test.ts",
+    "src/evals/platform/windows-file-identity.test.ts",
+    "src/evals/process/windows-backup.test.ts",
+    "src/evals/testing/owned-process.test.ts",
+    "src/evals/workspace/integration.test.ts",
+    "src/evals/cli/verbs/quality.test.ts",
+    "src/evals/process/testing/windows-containment-inbound.test.ts",
+    "src/evals/cli/verbs/dispatch.test.ts",
+    "src/evals/cli/verbs/run-progress.test.ts",
+    "src/evals/process/windows-handle-isolation.test.ts",
+    "src/evals/compare/progress/verbs-other.test.ts",
+    "src/evals/cli/verbs/cycle-part3.test.ts",
+    "src/evals/cli/verbs/custom-progress.test.ts",
+    "src/evals/process/testing/windows-containment-extra.test.ts",
+    "src/evals/process/windows-extra.test.ts",
+    "src/evals/cli/verbs/queue.test.ts",
+    "src/evals/cli/verbs/settings.test.ts",
+    "src/evals/baseline/baseline.test.ts",
+    "src/evals/packet/golden.test.ts",
+    "src/evals/packet/legacy-part3.test.ts",
+    "src/evals/observation/run.test.ts",
+    "src/evals/cycle/run-part1.test.ts",
+    "src/evals/run/run-chunking.test.ts",
+    "src/evals/packet/batch-write.test.ts",
+    "src/evals/run/hook-turns.test.ts",
+    "src/evals/run/run.test.ts",
+    "src/evals/packet/root.test.ts",
+    "src/evals/cycle/hook-preflight.test.ts",
+    "src/evals/cycle/run-part3.test.ts",
+    "src/evals/report/workspace-smoke.test.ts",
+    "src/evals/runs/stored-evidence.test.ts",
+    "src/evals/run/grading-evidence.test.ts",
+    "src/evals/packet/controlled-input.test.ts",
+    "src/evals/cycle/preflight.test.ts",
+    "src/evals/reader/server.test.ts",
+    "src/evals/packet/configuration-part4.test.ts",
+    "src/evals/cycle/inventory.test.ts",
+    "src/evals/run/grading-input.test.ts",
+    "src/evals/run/run-extra.test.ts",
+    "src/scripts/setup-worktree.test.ts",
+    "src/entrypoint/stage.test.ts",
+    "src/scripts/analysis-tools.test.ts",
+    "src/scripts/ci-summary.test.ts",
+    "src/release/plugin.e2e.test.ts",
+    "src/scripts/ci-scope.test.ts",
+    "src/release/commands/bundle.test.ts",
+    "src/scripts/fixture-capture.test.ts",
+    "src/entrypoint/contract.test.ts",
+    "src/scripts/mutation-gremlins.test.ts",
+    "src/scripts/pr-version-fields.test.ts",
+    "src/release/level-parity.test.ts",
+    "src/scripts/ci-workflow.test.ts",
+    "src/scripts/mutation-stryker.test.ts",
+    "src/scripts/mutation-report.test.ts",
+    "src/conformance/domains/skills/index.test.ts",
+    "src/scripts/cloud-setup.test.ts",
+    "src/conformance/domains/hooks/index.test.ts",
+  ];
+  assert.deepEqual(
+    orderLongTailFirst([...longTailOrdered].reverse()),
+    longTailOrdered,
+  );
+
+  // Leading/trailing anchor guards and character-class boundaries: unranked files must sort after "000-unranked.test.ts".
+  const unrankedPrefixed = longTailOrdered.map((file) => `z/${file}`);
+  const unrankedSuffixed = longTailOrdered
+    .filter((file) => !file.startsWith("src/evals/compare/progress/verbs-"))
+    .map((file) => `${file}.bak`);
+  const probeUnranked = [
+    "000-unranked.test.ts",
+    "src/evals/cli/verbs/cycle-part2.test.ts",
+    ...unrankedPrefixed,
+    ...unrankedSuffixed,
+  ];
+  assert.equal(orderLongTailFirst(probeUnranked)[0], "000-unranked.test.ts");
+
+  // Exact verbs-*.test.ts entries must not match .bak ahead of the fallback verbs- prefix pattern.
+  const sentinel = "src/evals/process/windows-handle-isolation.test.ts";
+  for (const exactVerbs of [
+    "src/evals/compare/progress/verbs-contract.test.ts",
+    "src/evals/compare/progress/verbs-observe-trigger.test.ts",
+    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
+    "src/evals/compare/progress/verbs-run-cycle.test.ts",
+  ]) {
+    assert.deepEqual(orderLongTailFirst([`${exactVerbs}.bak`, sentinel]), [
+      sentinel,
+      `${exactVerbs}.bak`,
+    ]);
+  }
+});
+
+test("fanOutTestStream marks data-less test:fail events failed", async () => {
+  let sent = false;
+  const src = new Readable({
+    objectMode: true,
+    read() {
+      if (sent) {
+        this.push(null);
+        return;
+      }
+      sent = true;
+      this.push({ type: "test:fail" });
+    },
+  });
+  const failed = await fanOutTestStream(src, [
+    { reporter: async function* () {}, onChunk: () => {} },
+  ]);
+  assert.equal(failed, true);
+});
