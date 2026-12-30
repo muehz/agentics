@@ -3,14 +3,19 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs, {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import fsp from "node:fs/promises";
@@ -172,8 +177,10 @@ test("stage signals: an interrupt during the copy empties the leaf and releases 
       const cwd = process.cwd();
       void refresh(c, cache, s.source, {
         copyHook: () => {
-          // A file that has landed in the leaf when the interrupt arrives.
+          // A file and nested directory that have landed in the leaf when the interrupt arrives.
           writeFileSync("partial", "half a stage");
+          mkdirSync("partial-dir");
+          writeFileSync(path.join("partial-dir", "nested"), "nested");
           paused.reached();
           return paused.opened;
         },
@@ -739,3 +746,289 @@ test("stage copy: concurrent worker failures always report the earliest path in 
   assertEmptyLeaf(cache);
   assertAbsent(path.join(cache, LOCK_NAME));
 });
+
+test("stage refresh: strips inherited GIT_* overrides, rejects missing git, and guards unowned or moved leaves", async (t) => {
+  const c = checkout(t);
+  const cache = path.join(temporary(t), "cache");
+  const s = fakeSignals(process.platform);
+
+  // Missing git fails with NOT_A_CHECKOUT.
+  {
+    let stderr = "";
+    const status = await refreshStage({
+      repoRoot: c.root,
+      cacheRoot: cache,
+      env: { ...c.env, PATH: "" },
+      signals: s.source,
+      out: (stream, text) => {
+        if (stream === "stderr") stderr += text;
+      },
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /marketplace source is not a Git checkout/);
+  }
+
+  // Bogus GIT_INDEX_FILE / GIT_COMMON_DIR / GIT_OBJECT_DIRECTORY / GIT_ALTERNATE_OBJECT_DIRECTORIES are stripped.
+  {
+    let stdout = "";
+    let stderr = "";
+    const status = await refreshStage({
+      repoRoot: c.root,
+      cacheRoot: cache,
+      env: {
+        ...c.env,
+        GIT_INDEX_FILE: path.join(cache, "no-index"),
+        GIT_COMMON_DIR: path.join(cache, "no-common"),
+        GIT_OBJECT_DIRECTORY: path.join(cache, "no-objects"),
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(cache, "no-alt"),
+      },
+      signals: s.source,
+      out: (stream, text) => {
+        if (stream === "stdout") stdout += text;
+        else stderr += text;
+      },
+    });
+    assert.equal(status, 0, stderr);
+    assert.match(stdout, /^Staged [0-9.]+[KMG] of tracked plugin content\.\n$/);
+  }
+
+  // removeStage rejects invalid cacheRoot cleanly.
+  {
+    let stderr = "";
+    const status = await removeStage({
+      repoRoot: c.root,
+      cacheRoot: "relative-cache",
+      env: c.env,
+      signals: s.source,
+      out: (stream, text) => {
+        if (stream === "stderr") stderr += text;
+      },
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /invalid marketplace cache root/);
+  }
+
+  // lockHook turning STAGE_NAME into a file is rejected by both refreshStage and removeStage.
+  for (const fn of ["refresh", "remove"] as const) {
+    const subCache = path.join(temporary(t), `cache-${fn}`);
+    mkdirSync(subCache, { recursive: true });
+    let stderr = "";
+    const status = await (fn === "refresh" ? refreshStage : removeStage)({
+      repoRoot: c.root,
+      cacheRoot: subCache,
+      env: c.env,
+      signals: s.source,
+      lockHook: () => {
+        rmSync(path.join(subCache, STAGE_NAME), {
+          recursive: true,
+          force: true,
+        });
+        writeFileSync(path.join(subCache, STAGE_NAME), "not-a-dir");
+      },
+      out: (stream, text) => {
+        if (stream === "stderr") stderr += text;
+      },
+    });
+    assert.equal(status, 1, fn);
+    assert.match(stderr, /marketplace stage leaf is not an owned directory/);
+    assertAbsent(path.join(subCache, LOCK_NAME));
+  }
+
+  // Replacing or removing the stage directory during copyHook triggers the post-copy leaf check (POSIX allows renaming cwd).
+  if (!isWindows) {
+    for (const replaceWithLink of [false, true]) {
+      const subCache = path.join(
+        temporary(t),
+        `cache-moved-${String(replaceWithLink)}`,
+      );
+      let stderr = "";
+      const status = await refreshStage({
+        repoRoot: c.root,
+        cacheRoot: subCache,
+        env: c.env,
+        signals: s.source,
+        copyHook: () => {
+          renameSync(
+            path.join(subCache, STAGE_NAME),
+            path.join(subCache, "moved-stage"),
+          );
+          if (replaceWithLink) {
+            symlinkSync(
+              path.join(subCache, "moved-stage"),
+              path.join(subCache, STAGE_NAME),
+            );
+          }
+        },
+        out: (stream, text) => {
+          if (stream === "stderr") stderr += text;
+        },
+      });
+      assert.equal(status, 1, String(replaceWithLink));
+      assert.match(stderr, /marketplace stage leaf changed during refresh/);
+    }
+  }
+});
+
+test(
+  "stage copy: recreates symlinks, counts byte sizes, preserves modes, and blocks symlink ancestors",
+  { skip: isWindows ? "POSIX symlinks and permissions" : false },
+  async (t) => {
+    const c = checkout(t);
+    const cache = path.join(temporary(t), "cache");
+    const s = fakeSignals(process.platform);
+
+    // Add a large file (30 KiB), an executable file with 0o777, and a symlink with a 10 KiB target name?
+    // Use a regular file + symlink so total staged size is accurately reflected in `Staged <size>`.
+    const bigFile = path.join(c.root, "skills/big.bin");
+    writeFileSync(bigFile, Buffer.alloc(12_000, 0x61));
+    chmodSync(bigFile, 0o777);
+    const linkTarget = "target-" + "x".repeat(200);
+    symlinkSync(linkTarget, path.join(c.root, "skills/link.md"));
+
+    let stdout = "";
+    let stderr = "";
+    const status = await refreshStage({
+      repoRoot: c.root,
+      cacheRoot: cache,
+      env: c.env,
+      signals: s.source,
+      out: (stream, text) => {
+        if (stream === "stdout") stdout += text;
+        else stderr += text;
+      },
+    });
+    assert.equal(status, 0, stderr);
+    // Total content is ~12.3 KiB -> "13K" (would be negative/"0" if size += mutated to -=).
+    assert.match(stdout, /^Staged 1[23]K of tracked plugin content\.\n$/);
+    assert.equal(
+      readlinkSync(path.join(cache, STAGE_NAME, "skills/link.md")),
+      linkTarget,
+    );
+    assert.equal(
+      statSync(path.join(cache, STAGE_NAME, "skills/big.bin")).mode & 0o777,
+      0o777,
+    );
+
+    // A tracked file whose ancestor directory was replaced by a symlink pointing to a real dir is rejected.
+    for (const [label, dirRel, fileRel] of [
+      ["single-component", "sub", "sub/child.txt"],
+      ["nested-component", "top/mid", "top/mid/deep/child.txt"],
+    ] as const) {
+      const c2 = checkout(t);
+      const outside = path.join(temporary(t), "real-target");
+      mkdirSync(path.join(outside, "deep"), { recursive: true });
+      writeFileSync(path.join(outside, "child.txt"), "x");
+      writeFileSync(path.join(outside, "deep/child.txt"), "x");
+      mkdirSync(path.dirname(path.join(c2.root, fileRel)), { recursive: true });
+      writeFileSync(path.join(c2.root, fileRel), "tracked");
+      git(c2.root, "add", fileRel);
+      rmSync(path.join(c2.root, dirRel), { recursive: true });
+      symlinkSync(outside, path.join(c2.root, dirRel));
+
+      let errOut = "";
+      const st = await refreshStage({
+        repoRoot: c2.root,
+        cacheRoot: path.join(temporary(t), "cache"),
+        env: c2.env,
+        signals: s.source,
+        out: (stream, text) => {
+          if (stream === "stderr") errOut += text;
+        },
+      });
+      assert.equal(st, 1, label);
+      assert.match(
+        errOut,
+        new RegExp(
+          `${dirRel.replace("/", "\\/")} is not a directory in the stage`,
+        ),
+        label,
+      );
+    }
+  },
+);
+
+test(
+  "stage refresh: source-only dev overlay builds development files, filters generated keys, and cleans private dir",
+  { skip: isWindows ? "POSIX fake go shim" : false },
+  async (t) => {
+    const dir = temporary(t);
+    const c = checkout(t);
+    const untrack = spawnSync(
+      "git",
+      ["-C", c.root, "rm", "-r", "--cached", "hooks/bin", "bin/agx.exe"],
+      { env: c.env, encoding: "utf8" },
+    );
+    assert.equal(untrack.status, 0, untrack.stderr);
+    rmSync(path.join(c.root, "hooks/bin"), { recursive: true, force: true });
+    rmSync(path.join(c.root, "bin/agx.exe"), { force: true });
+    mkdirSync(path.join(c.root, "bin"), { recursive: true });
+    writeFileSync(path.join(c.root, "bin/agx"), "#!/bin/sh\n", { mode: 0o755 });
+    // Untracked mixed-case paths colliding with GENERATED_PATH_KEYS must be filtered out before copying.
+    mkdirSync(path.join(c.root, "Hooks/Bin"), { recursive: true });
+    mkdirSync(path.join(c.root, "Bin"), { recursive: true });
+    writeFileSync(path.join(c.root, "Hooks/Bin/junk"), "ignore");
+    writeFileSync(path.join(c.root, "Hooks/Sha256Sums"), "ignore");
+    writeFileSync(path.join(c.root, "Bin/AGX.EXE"), "ignore");
+    mkdirSync(path.join(c.root, "hooks/go"), { recursive: true });
+    writeFileSync(
+      path.join(c.root, "hooks/go/go.mod"),
+      "module fixture\n\ngo 1.27.4\n",
+    );
+
+    const shim = path.join(dir, "bin");
+    mkdirSync(shim);
+    const fakeGo = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const args = process.argv.slice(2);
+if (args[0] === "env" && args[1] === "GOVERSION") {
+  process.stdout.write("go1.27.4\\n");
+  process.exit(0);
+}
+const outIdx = args.indexOf("--out");
+const outDir = args[outIdx + 1];
+const bins = [
+  "agx-darwin-amd64",
+  "agx-darwin-arm64",
+  "agx-linux-amd64",
+  "agx-linux-arm64",
+  "agx-windows-amd64.exe",
+  "agx-windows-arm64.exe",
+];
+fs.mkdirSync(path.join(outDir, "hooks/bin"), { recursive: true });
+fs.mkdirSync(path.join(outDir, "bin"), { recursive: true });
+const hash = crypto.createHash("sha256").update("dev-runtime").digest("hex");
+let sums = "";
+for (const b of bins) {
+  fs.writeFileSync(path.join(outDir, "hooks/bin", b), "dev-runtime", { mode: 0o755 });
+  sums += hash + "  bin/" + b + "\\n";
+}
+fs.writeFileSync(path.join(outDir, "hooks/SHA256SUMS"), sums);
+fs.writeFileSync(path.join(outDir, "bin/agx.exe"), "dev-launcher");
+`;
+    writeFileSync(path.join(shim, "go"), fakeGo, { mode: 0o755 });
+
+    const cache = path.join(dir, "cache");
+    let stderr = "";
+    const status = await refreshStage({
+      repoRoot: c.root,
+      cacheRoot: cache,
+      env: { ...c.env, PATH: `${shim}${path.delimiter}${c.env.PATH ?? ""}` },
+      signals: fakeSignals("linux").source,
+      out: (stream, text) => {
+        if (stream === "stderr") stderr += text;
+      },
+    });
+    assert.equal(status, 0, stderr);
+    // Private .agentics-dev-* overlay dir must have been cleaned up; only STAGE_NAME remains.
+    assert.deepEqual(readdirSync(cache), [STAGE_NAME]);
+    assert.equal(
+      readFileSync(path.join(cache, STAGE_NAME, "bin/agx.exe"), "utf8"),
+      "dev-launcher",
+    );
+    assertAbsent(path.join(cache, STAGE_NAME, "Hooks/Bin/junk"));
+    assertAbsent(path.join(cache, STAGE_NAME, "Hooks/Sha256Sums"));
+    assertAbsent(path.join(cache, STAGE_NAME, "Bin/AGX.EXE"));
+  },
+);

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import {
+import { createHash } from "node:crypto";
+import fs, {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -11,6 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -22,8 +25,10 @@ import {
   UNOWNED_LEAF,
   checkOwnedLeaf,
   enterCache,
+  formatSize,
   pathKey,
   resolveStageRoot,
+  verifyStage,
   type ResolvedStageRoot,
 } from "./stage.ts";
 
@@ -396,4 +401,363 @@ test("stage root: leaf check rejects a file or linked leaf", (t) => {
   });
   assert.deepEqual(readdirSync(target), ["keep"]);
   assert.equal(readFileSync(path.join(target, "keep"), "utf8"), "keep");
+});
+
+test("stage root: sibling directory sharing repo prefix is allowed and symlink resolving to root is rejected", (t) => {
+  const dir = temporary(t);
+  const repo = fakeRepo(path.join(dir, "repo"));
+  // A sibling whose name starts with `repo` must NOT be treated as inside `repo`.
+  const sibling = resolved(path.join(dir, "repo-cache"), repo);
+  assert.equal(sibling.physical, path.join(dir, "repo-cache"));
+
+  // Multiple consecutive slashes and trailing slashes normalize cleanly.
+  const messy = resolved(`${dir}//sub///cache///`, repo);
+  assert.deepEqual(messy.missing, ["sub", "cache"]);
+  assert.equal(messy.physical, path.join(dir, "sub", "cache"));
+
+  if (!isWindows) {
+    // A symlink inside a non-root directory resolving to `/` or `/.cache` is caught after realpath.
+    const toRoot = path.join(dir, "to-root");
+    symlinkSync("/", toRoot);
+    assertRejected(toRoot, { repoRoot: repo });
+    assertRejected(path.join(toRoot, ".cache"), { repoRoot: repo });
+  }
+});
+
+test("stage root: win32 drive, UNC, device, dot, and long-path rules via mocked fs", (t) => {
+  const dirs = new Set([
+    "c:\\",
+    "c:\\users",
+    "c:\\repo",
+    "\\\\server\\share",
+    "\\\\server\\share\\",
+    "\\\\server\\share\\base",
+    "\\\\s\\sh",
+    "\\\\s\\sh\\",
+  ]);
+  const realpaths = new Map<string, string>([
+    ["c:\\users", "\\\\?\\C:\\Users"],
+    ["c:\\repo", "\\\\?\\C:\\Repo"],
+    ["\\\\server\\share", "\\\\?\\UNC\\server\\share"],
+    ["\\\\server\\share\\", "\\\\?\\UNC\\server\\share"],
+    ["\\\\server\\share\\base", "\\\\?\\UNC\\server\\share\\base"],
+    ["\\\\s\\sh", "\\\\?\\UNC\\s\\sh"],
+    ["\\\\s\\sh\\", "\\\\?\\UNC\\s\\sh"],
+  ]);
+  const norm = (p: string) =>
+    p
+      .replaceAll("/", "\\")
+      .replace(/\\+$/, (m, off) => (off <= 2 ? m : ""))
+      .toLowerCase();
+  const fakeStat = (isDir: boolean) =>
+    ({
+      isDirectory: () => isDir,
+      isSymbolicLink: () => false,
+      isFile: () => !isDir,
+    }) as unknown as fs.Stats;
+  const enoent = () => Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  t.mock.method(fs, "statSync", (p: fs.PathLike) => {
+    const key = norm(String(p));
+    if (dirs.has(key)) return fakeStat(true);
+    throw enoent();
+  });
+  t.mock.method(
+    fs,
+    "lstatSync",
+    (p: fs.PathLike, opts?: { throwIfNoEntry?: boolean }) => {
+      const s = String(p);
+      if (s.includes("eperm-dir"))
+        throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+      if (s.includes("enotdir-child"))
+        throw Object.assign(new Error("ENOTDIR"), { code: "ENOTDIR" });
+      const key = norm(s);
+      if (dirs.has(key)) return fakeStat(true);
+      if (opts?.throwIfNoEntry === false) return undefined;
+      throw enoent();
+    },
+  );
+  t.mock.method(fs.realpathSync, "native", (p: fs.PathLike) => {
+    const key = norm(String(p));
+    const mapped = realpaths.get(key);
+    if (mapped) return mapped;
+    if (dirs.has(key)) return String(p);
+    throw enoent();
+  });
+  syncBuiltinESMExports();
+
+  // Valid drive path with backslashes, forward slashes, and trailing slashes; strips `\\?\` prefix.
+  const winDrive = resolveStageRoot({
+    cacheRoot: "C:\\Users\\me\\cache\\\\",
+    repoRoot: "C:\\Repo",
+    platform: "win32",
+  });
+  assert.ok(winDrive.ok);
+  assert.equal(winDrive.ancestor, "C:\\Users");
+  assert.deepEqual(winDrive.missing, ["me", "cache"]);
+  assert.equal(winDrive.physical, "C:\\Users\\me\\cache");
+  assert.equal(winDrive.repo, "C:\\Repo");
+
+  const winForward = resolveStageRoot({
+    cacheRoot: "C:/Users/me/cache///",
+    repoRoot: "C:/Repo",
+    platform: "win32",
+  });
+  assert.ok(winForward.ok);
+  assert.equal(winForward.physical, "C:\\Users\\me\\cache");
+
+  // Valid UNC path (multi-char and 1-char server/share, forward & backward slashes); strips `\\?\UNC\` prefix.
+  for (const unc of [
+    "\\\\server\\share\\base\\cache",
+    "//server/share/base/cache/",
+    "\\\\s\\sh\\cache",
+  ]) {
+    const res = resolveStageRoot({
+      cacheRoot: unc,
+      repoRoot: "C:\\Repo",
+      platform: "win32",
+    });
+    assert.ok(res.ok, unc);
+    assert.ok(res.physical.startsWith("\\\\"), res.physical);
+  }
+
+  // Rejected Windows roots, device paths, bad drives, bad UNC, dot components, and non-ENOTDIR errors.
+  for (const bad of [
+    "C:\\",
+    "C:/",
+    "C:\\.cache",
+    "C:\\.CACHE\\\\",
+    "1:\\Users\\cache",
+    "C:Users\\cache",
+    "\\Users\\cache",
+    "\\\\?\\C:\\Users\\cache",
+    "\\\\.\\C:\\Users\\cache",
+    "//?/C:/Users/cache",
+    "//./C:/Users/cache",
+    "\\\\server\\share",
+    "\\\\server\\share\\",
+    "\\\\server\\share\\.cache",
+    "\\\\server\\share\\.cache\\",
+    "\\\\server\\\\share\\cache",
+    "C:\\Users\\..\\cache",
+    "C:\\Users\\.\\cache",
+    "C:/Users/../cache",
+    "C:\\Users\\eperm-dir\\cache",
+  ]) {
+    const res = resolveStageRoot({
+      cacheRoot: bad,
+      repoRoot: "C:\\Repo",
+      platform: "win32",
+    });
+    assert.equal(res.ok, false, `expected rejection for ${bad}`);
+  }
+
+  // ENOTDIR on a missing component is treated as absent so the walk reaches the parent directory.
+  const enotdirRes = resolveStageRoot({
+    cacheRoot: "C:\\Users\\enotdir-child",
+    repoRoot: "C:\\Repo",
+    platform: "win32",
+  });
+  assert.ok(enotdirRes.ok);
+  assert.deepEqual(enotdirRes.missing, ["enotdir-child"]);
+});
+
+test("stage root: enterCache detects removed ancestor, re-pointed ancestor, and mismatched physical path", (t) => {
+  const dir = temporary(t);
+  const repo = fakeRepo(path.join(dir, "repo"));
+  const base = path.join(dir, "base");
+  mkdirSync(base);
+  const root = resolved(path.join(base, "sub"), repo);
+
+  // Ancestor removed after resolution.
+  rmSync(base, { recursive: true });
+  assert.deepEqual(enterCache(root, { create: true }), {
+    status: "failed",
+    message: INVALID_ROOT,
+  });
+
+  // Ancestor replaced by a symlink pointing to a different directory.
+  const other = path.join(dir, "other");
+  mkdirSync(other);
+  linkDirectory(other, base);
+  assert.deepEqual(enterCache(root, { create: true }), {
+    status: "failed",
+    message: INVALID_ROOT,
+  });
+
+  // Tampered resolved.physical disagrees with ancestor + missing.
+  rmSync(base, { recursive: true });
+  mkdirSync(base);
+  assert.deepEqual(
+    enterCache(
+      { ...root, physical: path.join(dir, "somewhere-else") },
+      { create: true },
+    ),
+    { status: "failed", message: INVALID_ROOT },
+  );
+});
+
+test("formatSize formats zero, negative, sub-10 decimals, 10 boundary, promotion, and gigabytes", () => {
+  assert.equal(formatSize(-5), "0");
+  assert.equal(formatSize(0), "0");
+  assert.equal(formatSize(1), "0.1K");
+  assert.equal(formatSize(1024), "1.0K");
+  assert.equal(formatSize(9.9 * 1024), "9.9K");
+  // 9.95K rounds up to 10.0, which must drop the decimal to "10K".
+  assert.equal(formatSize(Math.ceil(9.95 * 1024)), "10K");
+  assert.equal(formatSize(10 * 1024), "10K");
+  assert.equal(formatSize(1023 * 1024), "1023K");
+  // 1023K + 1 rounds up to 1024K and promotes to 1.0M.
+  assert.equal(formatSize(1023 * 1024 + 1), "1.0M");
+  assert.equal(formatSize(1024 * 1024), "1.0M");
+  assert.equal(formatSize(1024 * 1024 * 1024), "1.0G");
+  assert.equal(formatSize(2048 * 1024 * 1024 * 1024), "2048G");
+});
+
+test("verifyStage validates required files, manifest records, digests, and POSIX execute bits", (t) => {
+  const binaries = [
+    "agx-darwin-amd64",
+    "agx-darwin-arm64",
+    "agx-linux-amd64",
+    "agx-linux-arm64",
+    "agx-windows-amd64.exe",
+    "agx-windows-arm64.exe",
+  ];
+  const makeStage = () => {
+    const dir = temporary(t);
+    const repo = path.join(dir, "repo");
+    const stage = path.join(dir, "stage");
+    const hash = createHash("sha256").update("bin").digest("hex");
+    for (const root of [repo, stage]) {
+      for (const rel of [
+        ".claude-plugin/marketplace.json",
+        ".agents/plugins/marketplace.json",
+        ".antigravity-plugin/plugin.json",
+        "hooks/run-hook.cmd",
+        "hooks/fetch-hook.ps1",
+      ]) {
+        mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        writeFileSync(path.join(root, rel), "ok\n");
+      }
+      mkdirSync(path.join(root, "hooks/bin"), { recursive: true });
+      for (const name of binaries) {
+        writeFileSync(path.join(root, "hooks/bin", name), "bin", {
+          mode: 0o755,
+        });
+      }
+      writeFileSync(
+        path.join(root, "hooks/SHA256SUMS"),
+        binaries.map((n) => `${hash}  bin/${n}\n`).join(""),
+      );
+    }
+    return { repo, stage, hash };
+  };
+
+  // Valid stage with no trailing newline, leading spaces/tabs, and uppercase hex passes.
+  {
+    const { repo, stage, hash } = makeStage();
+    writeFileSync(
+      path.join(stage, "hooks/SHA256SUMS"),
+      binaries.map((n) => `  ${hash.toUpperCase()} \t bin/${n}`).join("\n"),
+    );
+    const lines: string[] = [];
+    assert.equal(
+      verifyStage(repo, stage, {
+        platform: process.platform,
+        write: (l) => lines.push(l),
+      }),
+      true,
+    );
+    assert.deepEqual(lines, []);
+  }
+
+  // Missing hooks/SHA256SUMS fails cleanly without throwing.
+  {
+    const { repo, stage } = makeStage();
+    rmSync(path.join(stage, "hooks/SHA256SUMS"));
+    const lines: string[] = [];
+    assert.equal(
+      verifyStage(repo, stage, { write: (l) => lines.push(l) }),
+      false,
+    );
+    assert.ok(lines.some((l) => l.includes("is missing hooks/SHA256SUMS.")));
+  }
+
+  // Malformed (1-field, 3-field, empty), unexpected, duplicate, and missing entries report exact semicolon list.
+  {
+    const { repo, stage, hash } = makeStage();
+    writeFileSync(
+      path.join(stage, "hooks/SHA256SUMS"),
+      [
+        "onlyonefield",
+        `${hash}  bin/agx-darwin-amd64  extra`,
+        `${hash}  bin/agx-unknown`,
+        `${hash}  bin/agx-darwin-arm64`,
+        `${hash}  bin/agx-darwin-arm64`,
+        "",
+      ].join("\n") + "\n",
+    );
+    const lines: string[] = [];
+    assert.equal(
+      verifyStage(repo, stage, { write: (l) => lines.push(l) }),
+      false,
+    );
+    assert.ok(
+      lines.some((l) =>
+        l.includes(
+          ": hooks/SHA256SUMS is not the six contract entries: malformed line 1;malformed line 2;unexpected entry bin/agx-unknown;duplicate entry bin/agx-darwin-arm64;malformed line 6",
+        ),
+      ),
+      lines.join(""),
+    );
+    assert.ok(
+      lines.some((l) =>
+        l.includes(": hooks/SHA256SUMS has no entry for bin/agx-linux-amd64."),
+      ),
+      lines.join(""),
+    );
+  }
+
+  // Staged binary missing when present in repo fails; absent in both succeeds.
+  {
+    const { repo, stage } = makeStage();
+    rmSync(path.join(stage, "hooks/bin/agx-linux-amd64"));
+    const lines: string[] = [];
+    assert.equal(
+      verifyStage(repo, stage, { write: (l) => lines.push(l) }),
+      false,
+    );
+    assert.ok(
+      lines.some((l) => l.includes(": hooks/bin/agx-linux-amd64 is missing.")),
+    );
+    rmSync(path.join(repo, "hooks/bin/agx-linux-amd64"));
+    assert.equal(verifyStage(repo, stage, { write: () => {} }), true);
+  }
+
+  // Digest mismatch and non-executable binary on POSIX fail; win32 ignores execute bits.
+  if (!isWindows) {
+    const { repo, stage } = makeStage();
+    chmodSync(path.join(stage, "hooks/bin/agx-linux-amd64"), 0o644);
+    const lines: string[] = [];
+    assert.equal(
+      verifyStage(repo, stage, {
+        platform: "linux",
+        write: (l) => lines.push(l),
+      }),
+      false,
+    );
+    assert.ok(
+      lines.some((l) =>
+        l.includes(": hooks/bin/agx-linux-amd64 is not executable."),
+      ),
+    );
+    assert.equal(
+      verifyStage(repo, stage, { platform: "win32", write: () => {} }),
+      true,
+    );
+  }
 });
