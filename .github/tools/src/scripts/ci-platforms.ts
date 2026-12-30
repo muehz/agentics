@@ -130,7 +130,41 @@ const WEEKLY_IDENTITIES: readonly PlatformIdentity[] = [
     workspace: "ts-tools",
     shard: "1",
   },
-  { suite: "ts", os: "xcode-27", check: "", workspace: "ts-tools", shard: "1" },
+  {
+    suite: "ts",
+    os: "ubuntu-latest",
+    check: "",
+    workspace: "ts-tools",
+    shard: "2",
+  },
+  {
+    suite: "ts",
+    os: "ubuntu-latest",
+    check: "",
+    workspace: "ts-tools",
+    shard: "3",
+  },
+  {
+    suite: "ts",
+    os: "xcode-27",
+    check: "",
+    workspace: "ts-tools",
+    shard: "1",
+  },
+  {
+    suite: "ts",
+    os: "xcode-27",
+    check: "",
+    workspace: "ts-tools",
+    shard: "2",
+  },
+  {
+    suite: "ts",
+    os: "xcode-27",
+    check: "",
+    workspace: "ts-tools",
+    shard: "3",
+  },
   {
     suite: "ts",
     os: "windows-latest",
@@ -358,8 +392,13 @@ function suiteConclusion(
     race: 1,
     fuzz: 1,
   };
+  // Only the first Linux TypeScript shard also typechecks and checks the area boundaries.
   const required =
-    identity.suite === "ts" ? (linux ? 3 : 1) : goCounts[identity.check];
+    identity.suite === "ts"
+      ? linux && identity.shard === "1"
+        ? 3
+        : 1
+      : goCounts[identity.check];
   const steps = (env.AGX_PLATFORM_OUTCOMES ?? "").split("|");
   if (steps.includes("failure")) return "failure";
   if (steps.includes("cancelled")) return "cancelled";

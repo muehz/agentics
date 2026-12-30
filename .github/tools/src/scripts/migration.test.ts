@@ -200,6 +200,16 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-evals-coverage.ts",
+    sites: [
+      {
+        file: COVERAGE,
+        job: "evals-coverage-report",
+        step: "Validate and merge the engine reports",
+      },
+    ],
+  },
+  {
     module: "coverage/cli.ts",
     sites: [
       {

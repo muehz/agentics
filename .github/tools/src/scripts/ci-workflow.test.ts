@@ -155,7 +155,11 @@ const TS_COVERAGE_CONDITION =
   "${{ github.event_name != 'push' || inputs.ts-coverage != 'false' }}";
 const TS_COVERAGE_REPORT_CONDITION =
   "${{ !cancelled() && needs.ts-coverage.result == 'success' }}";
-const TS_COVERAGE_SHARDS = ["tools-1"];
+const TS_COVERAGE_SHARDS = ["tools-1", "tools-2", "tools-3", "tools-4"];
+const TS_COVERAGE_DOWNLOADS = TS_COVERAGE_SHARDS.map((id) => ({
+  name: `ts-coverage-lcov-${id}`,
+  path: `\${{ runner.temp }}/lcov/ts-coverage-lcov-${id}`,
+}));
 const COVERAGE_REPORT_CONDITION_AREAS =
   "${{ inputs.go-suite-result != 'skipped' && (inputs.shards == '' || inputs.shards == '" +
   SHARD_FALLBACK +
@@ -636,6 +640,9 @@ function assertGoChecks(source: string): void {
 const TS_CHECKS_MESSAGE =
   "ts-suite must typecheck every workspace and check the area boundaries on Linux";
 
+// One shard per OS is enough for the checks that do not depend on which test files a leg runs.
+const TS_CHECK_IF = "        if: runner.os == 'Linux' && matrix.shard == 1\n";
+
 function assertTypeScriptChecks(source: string): void {
   const job = jobBlock(source, "ts-suite");
   const typecheck = stepBlock(job, "Typecheck every npm workspace");
@@ -643,9 +650,9 @@ function assertTypeScriptChecks(source: string): void {
   assert.ok(
     typecheck !== null &&
       boundaries !== null &&
-      typecheck.includes("        if: runner.os == 'Linux'\n") &&
+      typecheck.includes(TS_CHECK_IF) &&
       typecheck.includes("        run: npm run test:typecheck\n") &&
-      boundaries.includes("        if: runner.os == 'Linux'\n") &&
+      boundaries.includes(TS_CHECK_IF) &&
       boundaries.includes("        run: npm run test:boundaries\n"),
     TS_CHECKS_MESSAGE,
   );
@@ -1338,6 +1345,12 @@ function assertCoverageWriters(source: string): void {
   }
 }
 
+const TS_TEST_ENV = {
+  TEST_SHARD: "${{ matrix.shard }}",
+  TEST_CONCURRENCY:
+    "${{ matrix.os == 'windows-latest' && (inputs.windows-test-concurrency || '2') || '4' }}",
+};
+
 function assertTypeScriptSuite(source: string): void {
   const jobs = parseWorkflow(source).jobs;
   const job = jobs["ts-suite"]!;
@@ -1402,25 +1415,16 @@ function assertTypeScriptSuite(source: string): void {
     "ts-suite must install pinned Node/npm and the locked dependencies before tests",
   );
   assert.equal(
-    job.strategy["max-parallel"],
-    3,
-    "the suite matrix must cap concurrent legs",
+    job.name,
+    "Test / TypeScript (${{ matrix.os }}, ${{ matrix.shard }}/3)",
   );
-  assert.deepEqual(job.strategy.matrix.shard, [1, 2, 3, 4]);
-  assert.deepEqual(job.strategy.matrix.exclude, [
-    { os: "ubuntu-latest", shard: 2 },
-    { os: "ubuntu-latest", shard: 3 },
-    { os: "ubuntu-latest", shard: 4 },
-    { os: "xcode-27", shard: 2 },
-    { os: "xcode-27", shard: 3 },
-    { os: "xcode-27", shard: 4 },
-    { workspace: "ts-tools", shard: 4 },
-  ]);
-  assert.deepEqual(job.steps[testStep]!.env, {
-    RUNNER_LABEL: "${{ matrix.os }}",
-    TEST_SHARD: "${{ matrix.shard }}",
-    TEST_CONCURRENCY: "${{ inputs.windows-test-concurrency || '2' }}",
-  });
+  assert.deepEqual(job.strategy.matrix.shard, [1, 2, 3]);
+  assert.equal(
+    job.strategy.matrix.exclude,
+    undefined,
+    "every OS must run every shard",
+  );
+  assert.deepEqual(job.steps[testStep]!.env, TS_TEST_ENV);
   assert.doesNotMatch(job.steps[testStep]!.run, /test:coverage/);
   assert.equal(
     job.steps.some(
@@ -2097,7 +2101,22 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       "ts-boundaries",
       "ts-test",
     ],
-    ["ts", "xcode-27", "", "ts-tools", "1", "macOS", "ts-test"],
+    ...["2", "3"].map(
+      (shard) =>
+        [
+          "ts",
+          "ubuntu-latest",
+          "",
+          "ts-tools",
+          shard,
+          "Linux",
+          "ts-test",
+        ] as const,
+    ),
+    ...["1", "2", "3"].map(
+      (shard) =>
+        ["ts", "xcode-27", "", "ts-tools", shard, "macOS", "ts-test"] as const,
+    ),
     ...["1", "2", "3"].map(
       (shard) =>
         [
@@ -2295,7 +2314,7 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
         steps[id] = original;
       }
     }
-    if (suite === "ts" && shard === "3") {
+    if (suite === "ts" && os === "windows-latest" && shard === "3") {
       const previous = writeReceipt({ GITHUB_RUN_ATTEMPT: "1" });
       assert.notEqual(previous.name, name);
       assert.ok(
@@ -3132,43 +3151,29 @@ function assertTsTestStep(source: string): void {
   );
   assert.deepEqual(
     step.env,
-    {
-      RUNNER_LABEL: "${{ matrix.os }}",
-      TEST_SHARD: "${{ matrix.shard }}",
-      TEST_CONCURRENCY: "${{ inputs.windows-test-concurrency || '2' }}",
-    },
+    TS_TEST_ENV,
     "the Test the TypeScript workspace step must pass the leg through its env",
   );
 }
 
-test("TypeScript workspace tests shard only on Windows and reject unmapped workspaces", () => {
+test("TypeScript workspace tests shard on every runner and reject unmapped workspaces", () => {
   const source = readWorkflow();
   assertTsTestStep(source);
   const job = parseWorkflow(source).jobs["ts-suite"]!;
   assert.match(job.env.WORKSPACE!, /matrix\.workspace == 'ts-tools'/);
   const calls: string[][] = [];
-  for (const [workspace, runner, expected] of [
-    ["tools", "ubuntu-latest", ["npm", "--prefix", ".github/tools", "test"]],
-    ["tools", "xcode-27", ["npm", "--prefix", ".github/tools", "test"]],
+  for (const [workspace, expected] of [
     [
       "tools",
-      "windows-latest",
-      [
-        "node",
-        ".github/tools/src/scripts/ci-test-shard.ts",
-        "windows-tools",
-        "4",
-        "2",
-      ],
+      ["node", ".github/tools/src/scripts/ci-test-shard.ts", "tools", "3", "2"],
     ],
-    ["", "windows-latest", []],
+    ["", []],
   ] as const) {
     calls.length = 0;
     const status = tsTestMain({
       env: {
         WORKSPACE: workspace,
-        RUNNER_LABEL: runner,
-        TEST_SHARD: "4",
+        TEST_SHARD: "3",
         TEST_CONCURRENCY: "2",
       },
       run: (command, args) => {
@@ -3177,11 +3182,7 @@ test("TypeScript workspace tests shard only on Windows and reject unmapped works
       },
       report: () => {},
     });
-    assert.equal(
-      status,
-      expected.length === 0 ? 1 : 0,
-      `${workspace}/${runner}`,
-    );
+    assert.equal(status, expected.length === 0 ? 1 : 0, workspace);
     assert.deepEqual(calls.length === 0 ? [] : calls[0], expected);
   }
 });
@@ -3694,7 +3695,6 @@ function assertTypeScriptCoverageReport(source: string): void {
   );
   assert.equal(suite["runs-on"], "ubuntu-latest");
   assert.equal(suite.strategy["fail-fast"], false);
-  assert.equal(suite.strategy["max-parallel"], 3);
   assert.deepEqual(
     suite.strategy.matrix.include,
     TS_COVERAGE_SHARDS.map((id) => {
@@ -3718,14 +3718,16 @@ function assertTypeScriptCoverageReport(source: string): void {
   assert.equal(report.steps[0]?.with["persist-credentials"], false);
   assert.equal(report.steps[1]?.uses, SETUP_NODE);
   assert.equal(report.steps[1]?.with["node-version"], "26.13.1");
-  const download = report.steps.find(
-    (step) => step.name === "Download shard LCOV reports",
-  )!;
-  assert.equal(download.uses, "actions/download-artifact@v8.0.2");
-  assert.deepEqual(download.with, {
-    name: "ts-coverage-lcov-tools-1",
-    path: "${{ runner.temp }}/lcov/ts-coverage-lcov-tools-1",
-  });
+  const downloads = report.steps.filter((step) =>
+    step.uses?.startsWith("actions/download-artifact@"),
+  );
+  assert.ok(
+    downloads.every((step) => step.uses === "actions/download-artifact@v8.0.2"),
+  );
+  assert.deepEqual(
+    downloads.map((step) => step.with),
+    TS_COVERAGE_DOWNLOADS,
+  );
   const upload = report.steps.find(
     (step) => step.name === "Upload TypeScript coverage artifact",
   )!;
@@ -3750,7 +3752,7 @@ function assertTypeScriptCoverageReport(source: string): void {
 
 const TS_COMBINE_PREFIX =
   "node .github/tools/src/scripts/ci-coverage.ts combine-ts ";
-const TS_COMBINE_COMMAND = `${TS_COMBINE_PREFIX}tools-1`;
+const TS_COMBINE_COMMAND = `${TS_COMBINE_PREFIX}${TS_COVERAGE_SHARDS.join(" ")}`;
 
 function copyCoverageSourcePolicy(root: string): void {
   const source = ".github/tools/src/scripts/mutation-source.ts";
@@ -3766,8 +3768,8 @@ test("TypeScript report guards reject weak prerequisites and merged artifact pat
   for (const [from, to] of [
     ["      contents: read", "      contents: read\n      code-quality: write"],
     [
-      "          path: ${{ runner.temp }}/lcov",
-      "          path: ${{ runner.temp }}",
+      "          path: ${{ runner.temp }}/lcov/ts-coverage-lcov-tools-1",
+      "          path: ${{ runner.temp }}/ts-coverage-lcov-tools-1",
     ],
     [
       "needs.ts-coverage.result == 'success'",
@@ -3894,6 +3896,16 @@ test("negative: the TypeScript report guard rejects a wrong module call and a mi
 
 const EVALS_COVERAGE_JOB = "evals-coverage";
 const EVALS_COVERAGE_ARTIFACT = "coverage-report-evals";
+const EVALS_REPORT_JOB = "evals-coverage-report";
+const EVALS_SHARDS = [1, 2, 3, 4];
+const EVALS_MERGE_COMMAND = `node .github/tools/src/scripts/ci-evals-coverage.ts ${EVALS_SHARDS.flatMap(
+  (shard) =>
+    ["fast", "heavy"].map(
+      (group) => `--report "$INPUT/${shard}/${group}.lcov"`,
+    ),
+).join(
+  " ",
+)} --expect ${EVALS_SHARDS.length * 2} --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"`;
 
 function assertEvalsCoverageJob(source: string): void {
   const jobs = parseWorkflow(source).jobs;
@@ -3939,22 +3951,41 @@ function assertEvalsCoverageJob(source: string): void {
     undefined,
     "the engine coverage job must scope its variables to the steps that read them",
   );
-  assert.equal(
+  assert.deepEqual(
     job.strategy,
-    undefined,
-    "the engine coverage job must run the whole suite in one leg",
+    { "fail-fast": false, matrix: { shard: EVALS_SHARDS } },
+    "the engine coverage job must run every shard of the suite",
+  );
+  const report = jobs[EVALS_REPORT_JOB];
+  assert.ok(report, "the engine coverage report job is missing");
+  assert.deepEqual(
+    report.needs,
+    [EVALS_COVERAGE_JOB],
+    "the engine report must wait on the engine shards",
   );
   assert.equal(
-    job["continue-on-error"],
-    undefined,
-    "a failed engine coverage run must fail its job",
+    report.if,
+    "${{ !cancelled() && needs.evals-coverage.result == 'success' }}",
+    "the engine report requires every shard to pass",
   );
-  assert.ok(
-    !job.steps.some((step) =>
-      step.uses?.startsWith("actions/upload-code-coverage@"),
-    ),
-    "engine coverage must not be uploaded to code quality",
-  );
+  for (const each of [job, report]) {
+    assert.deepEqual(
+      each.permissions,
+      { contents: "read" },
+      "the engine coverage job must keep the read-only token",
+    );
+    assert.equal(
+      each["continue-on-error"],
+      undefined,
+      "a failed engine coverage run must fail its job",
+    );
+    assert.ok(
+      !each.steps.some((step) =>
+        step.uses?.startsWith("actions/upload-code-coverage@"),
+      ),
+      "engine coverage must not be uploaded to code quality",
+    );
+  }
   assert.deepEqual(
     job.steps.map((step) => step.name ?? step.uses),
     [
@@ -3962,13 +3993,25 @@ function assertEvalsCoverageJob(source: string): void {
       SETUP_NODE,
       "Install npm 12",
       "Install the pinned TypeScript toolchain",
-      "Run the instrumented engine suite",
-      "Validate and merge the engine reports",
-      "Upload the engine coverage artifact",
+      "Run the instrumented engine suite shard",
+      "Upload the shard LCOV reports",
     ],
     "the engine coverage job must run exactly its own steps, with no threshold",
   );
-  const [checkout, node, npm, install, suite, merge, upload] = job.steps;
+  assert.deepEqual(
+    report.steps.map((step) => step.name ?? step.uses),
+    [
+      CHECKOUT,
+      SETUP_NODE,
+      ...EVALS_SHARDS.map(
+        (shard) => `Download the shard ${shard} engine reports`,
+      ),
+      "Validate and merge the engine reports",
+      "Upload the engine coverage artifact",
+    ],
+    "the engine report job must run exactly its own steps, with no threshold",
+  );
+  const [checkout, node, npm, install, suite, shardUpload] = job.steps;
   assert.deepEqual(
     checkout,
     {
@@ -3995,7 +4038,7 @@ function assertEvalsCoverageJob(source: string): void {
   assert.equal(
     suite!.run,
     "npm run test:evals",
-    "the engine coverage job must run the full engine suite through the launcher",
+    "the engine coverage job must run the engine suite through the launcher",
   );
   assert.equal(
     suite!["working-directory"],
@@ -4004,8 +4047,8 @@ function assertEvalsCoverageJob(source: string): void {
   );
   assert.equal(
     suite!.env?.AGENTICS_TEST_SHARD,
-    undefined,
-    "the engine suite must not be sharded",
+    `\${{ matrix.shard }}/${EVALS_SHARDS.length}`,
+    "each leg must run its own shard",
   );
   assert.equal(
     suite!.env?.AGENTICS_TEST_COVERAGE,
@@ -4018,17 +4061,36 @@ function assertEvalsCoverageJob(source: string): void {
     "the engine suite must enable the launcher summary",
   );
   assert.deepEqual(
+    shardUpload!.with,
+    {
+      name: "evals-coverage-lcov-${{ matrix.shard }}",
+      path: `${suite!.env.AGENTICS_TEST_COVERAGE}/*.lcov`,
+      "if-no-files-found": "error",
+      "retention-days": 1,
+    },
+    "each shard must publish the reports it wrote",
+  );
+  assert.deepEqual(
+    report.steps.slice(2, 2 + EVALS_SHARDS.length).map((step) => step.with),
+    EVALS_SHARDS.map((shard) => ({
+      name: `evals-coverage-lcov-${shard}`,
+      path: `\${{ runner.temp }}/evals-lcov/${shard}`,
+    })),
+    "the report must download every shard's reports",
+  );
+  const [merge, upload] = report.steps.slice(2 + EVALS_SHARDS.length);
+  assert.deepEqual(
     merge!.env,
     {
-      INPUT: suite!.env.AGENTICS_TEST_COVERAGE,
+      INPUT: "${{ runner.temp }}/evals-lcov",
       OUT: `\${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}`,
     },
-    "the merge must read the directory the engine suite wrote its reports to",
+    "the merge must read the directory the reports were downloaded to",
   );
   assert.equal(
     merge!.run,
-    'node .github/tools/src/scripts/ci-evals-coverage.ts --input "$INPUT" --expect 2 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"',
-    "the merge must validate both group reports against the run's commit",
+    EVALS_MERGE_COMMAND,
+    "the merge must validate every group report against the run's commit",
   );
   for (const step of [suite!, merge!]) {
     assert.equal(
@@ -4072,12 +4134,7 @@ function assertEvalsCoverageIsolated(source: string): void {
     report.steps
       .filter((step) => step.uses?.startsWith("actions/download-artifact@"))
       .map((step) => step.with),
-    [
-      {
-        name: "ts-coverage-lcov-tools-1",
-        path: "${{ runner.temp }}/lcov/ts-coverage-lcov-tools-1",
-      },
-    ],
+    TS_COVERAGE_DOWNLOADS,
     "the TypeScript report must download only its own shard reports",
   );
   assert.equal(
@@ -4105,7 +4162,8 @@ function assertEvalsCoverageIsolated(source: string): void {
   }
   for (const [id, other] of Object.entries(jobs))
     assert.ok(
-      ![other.needs ?? []].flat().includes(EVALS_COVERAGE_JOB),
+      id === EVALS_REPORT_JOB ||
+        ![other.needs ?? []].flat().includes(EVALS_COVERAGE_JOB),
       `${id} must not wait on the engine coverage job`,
     );
 }
@@ -4170,10 +4228,10 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       /must scope its variables to the steps that read them/,
     ],
     [
-      "a matrix",
-      "    steps:\n",
-      "    strategy:\n      matrix:\n        shard: [1, 2]\n    steps:\n",
-      /must run the whole suite in one leg/,
+      "a dropped shard",
+      "        shard: [1, 2, 3, 4]\n",
+      "        shard: [1, 2, 3]\n",
+      /must run every shard of the suite/,
     ],
     [
       "an advisory job",
@@ -4186,12 +4244,6 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       "    steps:\n",
       "    steps:\n      - uses: actions/upload-code-coverage@v1.4.4\n",
       /must not be uploaded to code quality/,
-    ],
-    [
-      "a threshold step",
-      "      - name: Upload the engine coverage artifact\n",
-      "      - name: Enforce a coverage floor\n        run: exit 1\n\n      - name: Upload the engine coverage artifact\n",
-      /must run exactly its own steps, with no threshold/,
     ],
     [
       "a shallow checkout",
@@ -4227,7 +4279,13 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       "a partial suite",
       "run: npm run test:evals",
       "run: npm run test:tools",
-      /must run the full engine suite through the launcher/,
+      /must run the engine suite through the launcher/,
+    ],
+    [
+      "an advisory suite",
+      "      - name: Run the instrumented engine suite shard\n",
+      "      - name: Run the instrumented engine suite shard\n        continue-on-error: true\n",
+      /Run the instrumented engine suite shard must fail the job when it fails/,
     ],
     [
       "another working directory",
@@ -4236,10 +4294,10 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       /must start from the repository root/,
     ],
     [
-      "a sharded suite",
-      "          AGENTICS_TEST_COVERAGE:",
-      "          AGENTICS_TEST_SHARD: 1/2\n          AGENTICS_TEST_COVERAGE:",
-      /must not be sharded/,
+      "every leg running the same shard",
+      "AGENTICS_TEST_SHARD: ${{ matrix.shard }}/4",
+      "AGENTICS_TEST_SHARD: 1/4",
+      /each leg must run its own shard/,
     ],
     [
       "coverage off",
@@ -4254,28 +4312,53 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       /must enable the launcher summary/,
     ],
     [
-      "another input directory",
-      "          INPUT: ${{ runner.temp }}/evals-coverage-groups",
-      "          INPUT: ${{ runner.temp }}",
-      /must read the directory the engine suite wrote its reports to/,
+      "a suite that runs after a failure",
+      "      - name: Run the instrumented engine suite shard\n",
+      "      - name: Run the instrumented engine suite shard\n        if: always()\n",
+      /Run the instrumented engine suite shard must run only after the earlier steps succeeded/,
+    ],
+  ] as const;
+  for (const [name, from, to, expected] of cases) {
+    const mutated = replaceInJob(source, EVALS_COVERAGE_JOB, from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(() => assertEvalsCoverageJob(mutated), expected, name);
+  }
+  const reportCases = [
+    [
+      "a report from a partial set of shards",
+      "needs.evals-coverage.result == 'success'",
+      "needs.evals-coverage.result != 'skipped'",
+      /requires every shard to pass/,
     ],
     [
-      "one expected report",
-      "--expect 2",
-      "--expect 1",
-      /must validate both group reports against the run's commit/,
+      "a shard's reports not downloaded",
+      "          name: evals-coverage-lcov-4\n",
+      "          name: evals-coverage-lcov-3\n",
+      /must download every shard's reports/,
+    ],
+    [
+      "another input directory",
+      "          INPUT: ${{ runner.temp }}/evals-lcov",
+      "          INPUT: ${{ runner.temp }}",
+      /must read the directory the reports were downloaded to/,
+    ],
+    [
+      "a report left out of the merge",
+      ' --report "$INPUT/4/heavy.lcov"',
+      "",
+      /must validate every group report/,
+    ],
+    [
+      "one report fewer expected",
+      "--expect 8",
+      "--expect 7",
+      /must validate every group report/,
     ],
     [
       "another commit",
       '--commit "$GITHUB_SHA"',
       '--commit "$GITHUB_WORKFLOW_SHA"',
-      /must validate both group reports against the run's commit/,
-    ],
-    [
-      "a suite that runs after a failure",
-      "      - name: Run the instrumented engine suite\n",
-      "      - name: Run the instrumented engine suite\n        if: always()\n",
-      /Run the instrumented engine suite must run only after the earlier steps succeeded/,
+      /must validate every group report/,
     ],
     [
       "a merge that runs after a failure",
@@ -4284,16 +4367,16 @@ test("negative: the engine coverage guard names each weakened part of the job", 
       /Validate and merge the engine reports must run only after the earlier steps succeeded/,
     ],
     [
-      "an advisory suite",
-      "      - name: Run the instrumented engine suite\n",
-      "      - name: Run the instrumented engine suite\n        continue-on-error: true\n",
-      /Run the instrumented engine suite must fail the job when it fails/,
-    ],
-    [
       "an advisory merge",
       "      - name: Validate and merge the engine reports\n",
       "      - name: Validate and merge the engine reports\n        continue-on-error: true\n",
       /Validate and merge the engine reports must fail the job when it fails/,
+    ],
+    [
+      "a threshold step",
+      "      - name: Upload the engine coverage artifact\n",
+      "      - name: Enforce a coverage floor\n        run: exit 1\n\n      - name: Upload the engine coverage artifact\n",
+      /must run exactly its own steps, with no threshold/,
     ],
     [
       "another artifact name",
@@ -4304,12 +4387,12 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     [
       "raw reports published",
       `          path: \${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}\n`,
-      "          path: ${{ runner.temp }}/evals-coverage-groups\n",
+      "          path: ${{ runner.temp }}/evals-lcov\n",
       /must be the validated output directory/,
     ],
   ] as const;
-  for (const [name, from, to, expected] of cases) {
-    const mutated = replaceInJob(source, EVALS_COVERAGE_JOB, from, to);
+  for (const [name, from, to, expected] of reportCases) {
+    const mutated = replaceInJob(source, EVALS_REPORT_JOB, from, to);
     assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
     assert.throws(() => assertEvalsCoverageJob(mutated), expected, name);
   }
@@ -4816,7 +4899,7 @@ test("negative: TypeScript guard rejects a dropped typecheck or boundary check",
     ["        run: npm run test:typecheck\n", "        run: true\n"],
     ["        run: npm run test:boundaries\n", "        run: true\n"],
     [
-      "      - name: Typecheck every npm workspace\n        if: runner.os == 'Linux'\n",
+      `      - name: Typecheck every npm workspace\n${TS_CHECK_IF}`,
       "      - name: Typecheck every npm workspace\n        if: runner.os == 'Windows'\n",
     ],
   ] as const) {
@@ -5298,7 +5381,11 @@ const EVALS_SELECT_RUN =
   "node .github/tools/src/scripts/ci-evals-selection.ts classify";
 const EVALS_INTEGRATION_RUN =
   "node .github/tools/src/scripts/ci-evals-selection.ts integration";
-const EVALS_NOT_NONE = "steps.select.outputs.mode != 'none'";
+// A full run installs on every shard; the integration subset runs on shard 1 alone.
+const EVALS_INSTALL_IF =
+  "steps.select.outputs.mode == 'full' || steps.select.outputs.mode == 'integration' && matrix.shard == 1";
+const EVALS_INTEGRATION_IF =
+  "steps.select.outputs.mode == 'integration' && matrix.shard == 1";
 
 function assertEvalsCiWorkflow(source: string): void {
   assert.ok(
@@ -5330,6 +5417,11 @@ function assertEvalsCiWorkflow(source: string): void {
   );
   const job = workflow.jobs.test;
   assert.ok(job, "test-evals.yml must define the test job");
+  assert.deepEqual(
+    job.strategy,
+    { "fail-fast": false, matrix: { shard: [1, 2, 3, 4] } },
+    "test-evals.yml must run every shard",
+  );
   assert.equal(
     job.permissions,
     undefined,
@@ -5382,16 +5474,16 @@ function assertEvalsCiWorkflow(source: string): void {
   for (const step of [npmPinStep, install]) {
     assert.equal(
       step?.if,
-      EVALS_NOT_NONE,
+      EVALS_INSTALL_IF,
       "test-evals.yml must install nothing when no engine input changed",
     );
   }
-  const verify = job.steps.find((step) => step.name === "Verify without Go");
-  assert.ok(verify, "test-evals.yml must keep Verify without Go step");
+  const verify = job.steps.find((step) => step.name === "Test the eval engine");
+  assert.ok(verify, "test-evals.yml must keep Test the eval engine step");
   assert.equal(
     verify.if,
     "steps.select.outputs.mode == 'full'",
-    "test-evals.yml Verify without Go must run in full mode",
+    "test-evals.yml Test the eval engine must run in full mode",
   );
   assert.equal(
     verify.env?.AGENTICS_CHECKOUT,
@@ -5401,29 +5493,29 @@ function assertEvalsCiWorkflow(source: string): void {
   assert.equal(
     verify.env?.AGENTICS_TEST_SUMMARY,
     "${{ runner.temp }}/evals-test-summary.json",
-    "test-evals.yml Verify without Go must enable the test summary",
+    "test-evals.yml Test the eval engine must enable the test summary",
   );
   assert.equal(
     verify["working-directory"],
     undefined,
-    "test-evals.yml Verify without Go must run from repo root",
+    "test-evals.yml Test the eval engine must run from repo root",
   );
-  assert.deepEqual(
-    verify.run.trim().split("\n"),
-    [
-      "npm run test:typecheck",
-      "npm run format:check",
-      "npm run test:boundaries",
-      "npm run test:evals",
-    ],
-    "test-evals.yml Verify without Go must run typecheck, format check, boundaries and the eval suite",
+  assert.equal(
+    verify.run.trim(),
+    "npm run test:evals",
+    "test-evals.yml Test the eval engine must run the eval suite",
+  );
+  assert.equal(
+    verify.env?.AGENTICS_TEST_SHARD,
+    "${{ matrix.shard }}/4",
+    "test-evals.yml Test the eval engine must run its own shard",
   );
   const integration = job.steps.find(
     (step) => step.run?.trim() === EVALS_INTEGRATION_RUN,
   );
   assert.equal(
     integration?.if,
-    "steps.select.outputs.mode == 'integration'",
+    EVALS_INTEGRATION_IF,
     "test-evals.yml must run the checkout-dependent engine tests in integration mode",
   );
   assert.ok(
@@ -5495,12 +5587,15 @@ function assertEvalsNativeWorkflow(source: string): void {
       typecheckStep["working-directory"] === ".",
     "test-evals-native.yml typecheck step must run from repo root",
   );
-  const verify = job.steps.find((step) => step.name === "Verify without Go");
-  assert.ok(verify, "test-evals-native.yml must keep Verify without Go step");
+  const verify = job.steps.find((step) => step.name === "Test the eval engine");
+  assert.ok(
+    verify,
+    "test-evals-native.yml must keep Test the eval engine step",
+  );
   assert.equal(
     verify["working-directory"],
     ".github/tools",
-    "test-evals-native.yml Verify without Go must run in .github/tools",
+    "test-evals-native.yml Test the eval engine must run in .github/tools",
   );
   assert.ok(
     verify.run.includes("npm run test:evals"),
@@ -5536,7 +5631,7 @@ test("test-evals.yml runs unified root checks and evals tests", () => {
       );
     }
   }
-  const notNone = `        if: ${EVALS_NOT_NONE}\n`;
+  const gated = `        if: ${EVALS_INSTALL_IF}\n`;
   const cases = [
     [
       "a legacy engine path",
@@ -5588,39 +5683,51 @@ test("test-evals.yml runs unified root checks and evals tests", () => {
     ],
     [
       "an ungated npm pin",
-      `${notNone}        run: npm install --global`,
+      `${gated}        run: npm install --global`,
       "        run: npm install --global",
       /must install nothing when no engine input changed/,
     ],
     [
       "an ungated npm ci",
-      `${notNone}        run: npm ci`,
+      `${gated}        run: npm ci`,
       "        run: npm ci",
       /must install nothing when no engine input changed/,
     ],
     [
       "a second npm ci",
-      "npm run test:evals",
-      "npm ci --ignore-scripts\n          npm run test:evals",
+      "        run: npm run test:evals",
+      "        run: npm ci --ignore-scripts && npm run test:evals",
       /must run exactly one root npm ci --ignore-scripts/,
     ],
     [
       "a full suite outside full mode",
       "        if: steps.select.outputs.mode == 'full'\n",
-      notNone,
-      /Verify without Go must run in full mode/,
+      gated,
+      /Test the eval engine must run in full mode/,
     ],
     [
       "a disabled summary",
       "AGENTICS_TEST_SUMMARY:",
       "AGENTICS_TEST_SUMMARY_OFF:",
-      /Verify without Go must enable the test summary/,
+      /Test the eval engine must enable the test summary/,
     ],
     [
-      "dropped boundaries",
-      "          npm run test:boundaries\n",
-      "",
-      /Verify without Go must run typecheck, format check, boundaries and the eval suite/,
+      "another suite",
+      "        run: npm run test:evals",
+      "        run: npm run test:tools",
+      /Test the eval engine must run the eval suite/,
+    ],
+    [
+      "an unsharded run",
+      "AGENTICS_TEST_SHARD:",
+      "AGENTICS_TEST_SHARD_OFF:",
+      /Test the eval engine must run its own shard/,
+    ],
+    [
+      "a dropped shard",
+      "shard: [1, 2, 3, 4]",
+      "shard: [1, 2, 3]",
+      /must run every shard/,
     ],
     [
       "an injected checkout",
@@ -5669,7 +5776,7 @@ test("test-evals-native.yml runs root install/typecheck and unified tools launch
           "working-directory: .",
         ),
       ),
-    /Verify without Go must run in \.github\/tools/,
+    /Test the eval engine must run in \.github\/tools/,
   );
   assert.throws(
     () =>
@@ -5839,7 +5946,9 @@ test("a full native run writes, uploads and inventories one receipt per leg; a p
   const workflow = YAML.parse(source) as NativeWorkflowDocument;
   assertNativeFullRun(workflow);
   const legs = workflow.jobs.test!;
-  const verify = legs.steps.find((step) => step.name === "Verify without Go")!;
+  const verify = legs.steps.find(
+    (step) => step.name === "Test the eval engine",
+  )!;
   assert.equal(verify.id, "verify");
   const summary = verify.env.AGENTICS_TEST_SUMMARY;
   assert.ok(summary, "a full run must write the test summary document");
@@ -7525,13 +7634,12 @@ test("negative: the shellcheck guard rejects the old scripts, a wrong subcommand
 const INLINE_BLOCKS = [
   [".github/actions/conformance/action.yml", ACTION_JOB, "Check the auditor"],
   [".github/actions/release/action.yml", ACTION_JOB, "Build the hook verifier"],
-  [".github/workflows/test-evals.yml", "test", "Verify without Go"],
   [
     ".github/workflows/test-evals-native.yml",
     "test",
     "Exclude workspace and temp from Windows Defender",
   ],
-  [".github/workflows/test-evals-native.yml", "test", "Verify without Go"],
+  [".github/workflows/test-evals-native.yml", "test", "Test the eval engine"],
   [
     ".github/workflows/validate-coverage.yml",
     "coverage-report",
@@ -7827,8 +7935,8 @@ function assertRunInventory(steps: RunStep[]): void {
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
-test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
-  assert.equal(INLINE_BLOCKS.length, 23);
+test("exactly the 22 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
+  assert.equal(INLINE_BLOCKS.length, 22);
   assert.equal(MOVED_STEPS.length, 23);
   const modules = new Set(
     MOVED_STEPS.map(([, , , command]) => /ci-[a-z-]+\.ts/.exec(command)![0]),
@@ -7846,7 +7954,6 @@ test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps c
   assert.deepEqual(counts, {
     ".github/actions/conformance/action.yml": 1,
     ".github/actions/release/action.yml": 1,
-    ".github/workflows/test-evals.yml": 1,
     ".github/workflows/test-evals-native.yml": 2,
     ".github/workflows/validate-coverage.yml": 3,
     ".github/workflows/validate-manual.yml": 9,

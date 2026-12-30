@@ -23,25 +23,10 @@ function fakes(result: CommandResult = { status: 0 }) {
 
 const STEP_ENV = { TEST_SHARD: "4", TEST_CONCURRENCY: "2" };
 
-test("a non-Windows runner runs the workspace's own npm test", () => {
-  for (const runner of ["ubuntu-latest", "xcode-27"]) {
-    const f = fakes();
-    const status = tsTest({
-      env: { ...STEP_ENV, WORKSPACE: "tools", RUNNER_LABEL: runner },
-      run: f.run,
-      report: f.report,
-    });
-    assert.equal(status, 0, runner);
-    assert.deepEqual(f.calls, [
-      { command: "npm", args: ["--prefix", ".github/tools", "test"] },
-    ]);
-  }
-});
-
-test("the Windows runner runs the shard script with the shard and concurrency", () => {
+test("the step runs the shard script with the shard and concurrency", () => {
   const f = fakes();
   const status = tsTest({
-    env: { ...STEP_ENV, WORKSPACE: "tools", RUNNER_LABEL: "windows-latest" },
+    env: { ...STEP_ENV, WORKSPACE: "tools" },
     run: f.run,
     report: f.report,
   });
@@ -49,21 +34,13 @@ test("the Windows runner runs the shard script with the shard and concurrency", 
   assert.deepEqual(f.calls, [
     {
       command: process.execPath,
-      args: [
-        ".github/tools/src/scripts/ci-test-shard.ts",
-        "windows-tools",
-        "4",
-        "2",
-      ],
+      args: [".github/tools/src/scripts/ci-test-shard.ts", "tools", "4", "2"],
     },
   ]);
 });
 
 test("an empty or missing workspace prints the error and starts nothing", () => {
-  for (const env of [
-    { ...STEP_ENV, WORKSPACE: "", RUNNER_LABEL: "windows-latest" },
-    { ...STEP_ENV, RUNNER_LABEL: "ubuntu-latest" },
-  ]) {
+  for (const env of [{ ...STEP_ENV, WORKSPACE: "" }, { ...STEP_ENV }]) {
     const f = fakes();
     assert.equal(tsTest({ env, run: f.run, report: f.report }), 1);
     assert.equal(f.calls.length, 0);
@@ -76,7 +53,7 @@ test("the exit status of the child is the exit status of the step", () => {
     const f = fakes({ status });
     assert.equal(
       tsTest({
-        env: { WORKSPACE: "tools", RUNNER_LABEL: "ubuntu-latest" },
+        env: { WORKSPACE: "tools" },
         run: f.run,
         report: f.report,
       }),
@@ -88,21 +65,21 @@ test("the exit status of the child is the exit status of the step", () => {
 test("a child that cannot start or was killed exits nonzero with a reason", () => {
   const missing = fakes({
     status: null,
-    error: new Error("spawn npm ENOENT"),
+    error: new Error("spawn node ENOENT"),
   });
   assert.equal(
     tsTest({
-      env: { WORKSPACE: "tools", RUNNER_LABEL: "ubuntu-latest" },
+      env: { WORKSPACE: "tools" },
       run: missing.run,
       report: missing.report,
     }),
     1,
   );
-  assert.match(missing.errors.join("\n"), /^ci-ts-test: cannot start npm/);
+  assert.match(missing.errors.join("\n"), /^ci-ts-test: cannot start node/);
   const killed = fakes({ status: null, signal: "SIGTERM" });
   assert.equal(
     tsTest({
-      env: { WORKSPACE: "tools", RUNNER_LABEL: "ubuntu-latest" },
+      env: { WORKSPACE: "tools" },
       run: killed.run,
       report: killed.report,
     }),
@@ -110,12 +87,12 @@ test("a child that cannot start or was killed exits nonzero with a reason", () =
   );
   assert.match(
     killed.errors.join("\n"),
-    /^ci-ts-test: npm was killed by SIGTERM/,
+    /^ci-ts-test: node was killed by SIGTERM/,
   );
 });
 
 test("run as a script, the module prints the workspace error and sets the exit status", () => {
-  const env = { ...process.env, WORKSPACE: "", RUNNER_LABEL: "ubuntu-latest" };
+  const env = { ...process.env, WORKSPACE: "" };
   const result = spawnSync(process.execPath, [MODULE], {
     env,
     encoding: "utf8",

@@ -281,8 +281,8 @@ test("partitionTestFiles and orderLongTailFirst front-load heavy tools suites wi
   const { fast, heavy } = partitionTestFiles(toolsSuites);
   assert.deepEqual(heavy, []);
   const expected = [
-    "src/scripts/setup-worktree.test.ts",
     "src/entrypoint/stage.test.ts",
+    "src/scripts/setup-worktree.test.ts",
     "src/scripts/analysis-tools.test.ts",
     "src/release/commands/bundle.test.ts",
     "src/conformance/domains/skills/index.test.ts",
@@ -355,6 +355,20 @@ test("expandPatterns resolves globs deterministically and keeps literal paths", 
     "b.test.ts",
     "literal.test.ts",
   ]);
+});
+
+test("four eval shards each take one part of the split campaign selection suite", () => {
+  const tools = fileURLToPath(new URL("../..", import.meta.url));
+  const files = fs
+    .globSync("src/evals/**/*.test.ts", { cwd: tools })
+    .map((file) => file.replaceAll("\\", "/"));
+  const { fast } = partitionTestFiles(files, tools);
+  for (const index of [1, 2, 3, 4]) {
+    const parts = selectShard(fast, { index, total: 4 }).filter((file) =>
+      file.startsWith("src/evals/report/coverage-selection-"),
+    );
+    assert.equal(parts.length, 1, `shard ${index}: ${parts.join(", ")}`);
+  }
 });
 
 test("parseShard validates shard specs and selectShard partitions every file exactly once", () => {
@@ -1113,24 +1127,35 @@ test("isProcessHeavyTest and orderLongTailFirst enforce anchored patterns and ra
     "src/evals/cycle/inventory.test.ts",
     "src/evals/run/grading-input.test.ts",
     "src/evals/run/run-extra.test.ts",
-    "src/scripts/setup-worktree.test.ts",
     "src/entrypoint/stage.test.ts",
-    "src/scripts/analysis-tools.test.ts",
-    "src/scripts/ci-summary.test.ts",
-    "src/release/plugin.e2e.test.ts",
-    "src/scripts/ci-scope.test.ts",
-    "src/release/commands/bundle.test.ts",
-    "src/scripts/fixture-capture.test.ts",
-    "src/entrypoint/contract.test.ts",
-    "src/scripts/mutation-gremlins.test.ts",
+    "src/scripts/setup-worktree.test.ts",
+    "src/scripts/scaffold-protection.test.ts",
     "src/scripts/pr-version-fields.test.ts",
-    "src/release/level-parity.test.ts",
-    "src/scripts/ci-workflow.test.ts",
-    "src/scripts/mutation-stryker.test.ts",
-    "src/scripts/mutation-report.test.ts",
-    "src/conformance/domains/skills/index.test.ts",
+    "src/scripts/ci-hook-repair.test.ts",
+    "src/scripts/ci-scope.test.ts",
+    "src/scripts/analysis-tools.test.ts",
+    "src/scripts/mutation-gremlins.test.ts",
+    "src/release/plugin.e2e.test.ts",
+    "src/entrypoint/polluter.test.ts",
+    "src/release/workflow.test.ts",
+    "src/scripts/ci-summary.test.ts",
+    "src/release/recovery-evidence.test.ts",
     "src/scripts/cloud-setup.test.ts",
+    "src/release/commands/bundle.test.ts",
+    "src/scripts/ci-hook-transition.test.ts",
+    "src/entrypoint/contract.test.ts",
+    "src/scripts/ci-workflow.test.ts",
+    "src/scripts/fixture-capture.test.ts",
+    "src/scripts/migration.test.ts",
+    "src/scripts/mutation-stryker.test.ts",
+    "src/release/level-parity.test.ts",
+    "src/scripts/ci-published-hooks.test.ts",
+    "src/release/action.test.ts",
+    "src/release/workflow-mutations.test.ts",
+    "src/conformance/domains/skills/flow-shell.test.ts",
+    "src/scripts/mutation-report.test.ts",
     "src/conformance/domains/hooks/index.test.ts",
+    "src/conformance/domains/skills/index.test.ts",
   ];
   assert.deepEqual(
     orderLongTailFirst([...longTailOrdered].reverse()),

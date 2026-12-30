@@ -27,7 +27,11 @@ const receipts: readonly PlatformReceipt[] = [
   ["go", "xcode-27", "tests"],
   ["go", "windows-latest", "tests"],
   ["ts", "ubuntu-latest", "", "ts-tools", "1"],
+  ["ts", "ubuntu-latest", "", "ts-tools", "2"],
+  ["ts", "ubuntu-latest", "", "ts-tools", "3"],
   ["ts", "xcode-27", "", "ts-tools", "1"],
+  ["ts", "xcode-27", "", "ts-tools", "2"],
+  ["ts", "xcode-27", "", "ts-tools", "3"],
   ["ts", "windows-latest", "", "ts-tools", "1"],
   ["ts", "windows-latest", "", "ts-tools", "2"],
   ["ts", "windows-latest", "", "ts-tools", "3"],
@@ -338,7 +342,7 @@ test("the weekly roster is the default and an explicit roster gives the same ans
       checkPlatformInventory(run, input),
     );
   }
-  assert.equal(WEEKLY_PLATFORM_ROSTER.identities.length, 13);
+  assert.equal(WEEKLY_PLATFORM_ROSTER.identities.length, 17);
 });
 
 const engine: EngineReceipt = {

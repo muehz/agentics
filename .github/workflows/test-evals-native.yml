@@ -126,7 +126,7 @@ jobs:
         working-directory: .
         run: npm run test:typecheck
 
-      - name: Verify without Go
+      - name: Test the eval engine
         id: verify
         working-directory: .github/tools
         env:

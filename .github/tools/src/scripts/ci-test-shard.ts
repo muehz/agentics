@@ -9,41 +9,36 @@ import timings from "./ci-test-timing.ts";
 import {
   fanOutTestStream,
   orderLongTailFirst,
+  selectShard,
   writeStream,
   type ReporterTarget,
 } from "./node-test.ts";
 
+const WORKSPACE = ".github/tools";
+
+// The shard count of each plan. A workflow matrix that passes a shard number must cover exactly these.
 const plans = {
-  "windows-tools": { workspace: ".github/tools", count: 3 },
-  "coverage-tools": { workspace: ".github/tools", count: 1 },
+  tools: 3,
+  "coverage-tools": 4,
 } as const;
 
 type Plan = keyof typeof plans;
-
-function shardFor(plan: Plan, file: string): number {
-  if (plan === "coverage-tools") return 1;
-  const area = file.split("/")[1];
-  if (area === "scripts") return 1;
-  if (area === "conformance" || area === "boundaries") return 2;
-  return 3;
-}
 
 function isExcluded(file: string): boolean {
   return file.replaceAll("\\", "/").startsWith("src/evals/");
 }
 
+// Deals the files out in long-tail-first order, so the slowest ones land on different shards.
 export function partitionTests(plan: Plan, files: string[]): string[][] {
-  const shards: string[][] = Array.from(
-    { length: plans[plan].count },
-    () => [],
-  );
   const eligible = files
     .map((name) => name.replaceAll("\\", "/"))
     .filter((file) => !isExcluded(file))
     .sort();
-  for (const file of eligible) {
-    shards[shardFor(plan, file) - 1]!.push(file);
-  }
+  const ordered = orderLongTailFirst(eligible);
+  const total = plans[plan];
+  const shards = Array.from({ length: total }, (_, index) =>
+    selectShard(ordered, { index: index + 1, total }),
+  );
   assert(
     shards.every((shard) => shard.length > 0),
     `${plan}: empty test shard`,
@@ -60,7 +55,8 @@ async function main(args: string[]): Promise<number> {
   const [plan, shard, workers] = args;
   assert(plan && Object.hasOwn(plans, plan), "unknown CI test plan");
   const selected = plan as Plan;
-  const { workspace, count } = plans[selected];
+  const count = plans[selected];
+  const workspace = WORKSPACE;
   assert(
     shard && /^[1-4]$/.test(shard) && Number(shard) <= count,
     "invalid CI test shard",
@@ -72,14 +68,10 @@ async function main(args: string[]): Promise<number> {
     "invalid CI test concurrency",
   );
 
-  const files = orderLongTailFirst(
-    partitionTests(
-      selected,
-      globSync("src/**/*.test.ts", { cwd: workspace }).filter(
-        (file) => !isExcluded(file),
-      ),
-    )[Number(shard) - 1]!,
-  );
+  const files = partitionTests(
+    selected,
+    globSync("src/**/*.test.ts", { cwd: workspace }),
+  )[Number(shard) - 1]!;
   console.log(
     `Test plan ${selected}, shard ${shard}/${count}, ${files.length} files, concurrency ${workers}`,
   );

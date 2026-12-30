@@ -421,7 +421,13 @@ for (const version of ["12.2.2", "12.3.0"]) {
   });
 }
 
-function fixture(t: TestContext, denyConfig = true) {
+// A real `npm ci` of the pinned tools takes minutes on Windows, so only the test that asks for it runs one. The others
+// link the checkout's own node_modules, which is what that install would have produced. Removing a fixture removes the
+// link and leaves its target alone.
+function fixture(
+  t: TestContext,
+  { denyConfig = true, realInstall = false } = {},
+) {
   const root = fs.mkdtempSync(
     path.join(fs.realpathSync(os.tmpdir()), "agentics-setup-"),
   );
@@ -460,6 +466,11 @@ const original = cp.spawnSync;
 cp.spawnSync = function(command, args, options) {
   // Go bootstrap is independent of hook setup and absent from the formatting CI job.
   if (command === 'go') return { status: 0, stderr: '', stdout: '' };
+  const install = (command === 'npm' && args[0] === 'ci') || (command.toLowerCase() === 'cmd.exe' && String(args[3]).startsWith('npm.cmd ci '));
+  if (!${realInstall} && install) {
+    require('node:fs').symlinkSync(${JSON.stringify(path.join(source, "node_modules"))}, require('node:path').join(options.cwd, 'node_modules'), 'junction');
+    return { status: 0, stderr: '', stdout: '' };
+  }
   if (${denyConfig} && command === 'git' && args[0] === 'config' && args[1] === 'core.hooksPath') {
     return { status: 128, stderr: 'error: could not lock config file: Permission denied', stdout: '' };
   }
@@ -472,7 +483,7 @@ require("node:module").syncBuiltinESMExports();
 }
 
 test("setup generates fresh worktree hooks without rewriting an active shared hooksPath", (t) => {
-  const { root, probe, hooksDir } = fixture(t);
+  const { root, probe, hooksDir } = fixture(t, { realInstall: true });
   fs.writeFileSync(
     path.join(root, ".github/husky/pre-commit"),
     'command -v prettier > hook-ran\nprintf "%s\\n" "$@" >> hook-ran\nexit 7\n',
@@ -657,7 +668,9 @@ test("setup rejects HUSKY=0 even when old hook files exist", (t) => {
 });
 
 test("setup activates a missing hook path when shared configuration is writable", (t) => {
-  const { root, probe, hooksDir, hooksPath } = fixture(t, false);
+  const { root, probe, hooksDir, hooksPath } = fixture(t, {
+    denyConfig: false,
+  });
   git(root, "config", "--local", "--unset", "core.hooksPath");
   const result = runSetup(root, probe);
   assert.equal(result.status, 0, result.stdout + result.stderr);

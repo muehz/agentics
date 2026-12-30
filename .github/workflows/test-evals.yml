@@ -1,7 +1,7 @@
 name: Test Evals
 
 on:
-  # No path filters: the job classifies the diff itself, because the engine tests also read skills,
+  # No path filters: each shard classifies the diff itself, because the engine tests also read skills,
   # eval data and the plugin manifest, and need only a subset of the suite for those.
   pull_request:
     branches: [main]
@@ -18,9 +18,13 @@ permissions:
 
 jobs:
   test:
-    name: Test / Evals
+    name: Test / Evals (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: bash
@@ -41,24 +45,23 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: node .github/tools/src/scripts/ci-evals-selection.ts classify
 
+      # A full run splits the suite across the shards. The integration subset is small and runs on shard 1 alone, so the
+      # other shards stop after selecting.
       - name: Install npm 12
-        if: steps.select.outputs.mode != 'none'
+        if: steps.select.outputs.mode == 'full' || steps.select.outputs.mode == 'integration' && matrix.shard == 1
         run: npm install --global --ignore-scripts npm@12.2.2
 
       - name: Install dependencies
-        if: steps.select.outputs.mode != 'none'
+        if: steps.select.outputs.mode == 'full' || steps.select.outputs.mode == 'integration' && matrix.shard == 1
         run: npm ci --ignore-scripts
 
-      - name: Verify without Go
+      - name: Test the eval engine
         if: steps.select.outputs.mode == 'full'
         env:
+          AGENTICS_TEST_SHARD: ${{ matrix.shard }}/4
           AGENTICS_TEST_SUMMARY: ${{ runner.temp }}/evals-test-summary.json
-        run: |
-          npm run test:typecheck
-          npm run format:check
-          npm run test:boundaries
-          npm run test:evals
+        run: npm run test:evals
 
       - name: Run checkout-dependent engine tests
-        if: steps.select.outputs.mode == 'integration'
+        if: steps.select.outputs.mode == 'integration' && matrix.shard == 1
         run: node .github/tools/src/scripts/ci-evals-selection.ts integration
