@@ -1235,6 +1235,26 @@ test("a quoted replacement character cannot match malformed bytes", () => {
   assert.equal(quotesMarkdown(malformed, "\ufffd"), false);
 });
 
+test("a source with bare carriage returns needs an exact quote", () => {
+  const source = "# Run **--no-auth\rnow**";
+  assert.equal(quotesMarkdown(source, "Run --no-auth\rnow"), false);
+  assert.ok(quotesMarkdown(source, "**--no-auth\rnow**"));
+  assert.ok(quotesMarkdown("Ask **first**\r\nnow.", "Ask first now."));
+});
+
+test("a line with ten or more nested list markers needs an exact quote", () => {
+  const item = "- ".repeat(9) + "Ask **first**.";
+  assert.ok(quotesMarkdown(item, "Ask first."));
+  assert.equal(quotesMarkdown("- " + item, "Ask first."), false);
+  assert.ok(quotesMarkdown("- " + item, "Ask **first**."));
+});
+
+test("a long run of list markers is read quickly", () => {
+  const start = performance.now();
+  assert.equal(quotesMarkdown("- ".repeat(30_000) + "x", "Ask first."), false);
+  assert.ok(performance.now() - start < 2_000);
+});
+
 const long = "Ask **first**\nnow.";
 
 test("a very long source needs an exact quote", () => {

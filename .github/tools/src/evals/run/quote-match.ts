@@ -23,8 +23,11 @@ const nestedCode =
   /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])(?: {5}| *\t)/;
 
 const heading = new RegExp(list + String.raw`#{1,6}(?:\s|$)`);
-// A thematic break, or the line under a heading.
-const rule = new RegExp(list + String.raw`(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$`);
+// A thematic break, or the line under a heading. Its dashes can also be list markers,
+// so each marker is another place to start. The limit keeps a long line fast to read.
+const rule =
+  /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+){0,9}(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
+const deepItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+){10}/;
 // An item without text does not reliably hold the lines below it.
 const emptyItem = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:[-*+]|\d{1,9}[.)])\s*$/;
 
@@ -303,7 +306,7 @@ function read(markdown: string): Passage {
     } else if (
       code ||
       lazy ||
-      [quoted, rule, emptyItem].some((p) => p.test(line))
+      [quoted, rule, emptyItem, deepItem].some((p) => p.test(line))
     ) {
       flush();
       append(line, "exact");
@@ -373,7 +376,10 @@ export function quotesMarkdown(
   // Malformed bytes decode to U+FFFD, which must not match a quoted U+FFFD.
   if (quote.includes("\ufffd") || quote.trim() === "") return false;
   const wanted = quote.replaceAll("\r\n", "\n").trimEnd();
-  const source = read(passage.toString());
+  const markdown = passage.toString();
+  // Markdown also ends a line at a bare carriage return, which this parser does not.
+  if (/\r(?!\n)/.test(markdown)) return false;
+  const source = read(markdown);
   const budget = { steps: maxSteps };
   for (let at = 0; at < source.text.length && budget.steps > 0; at++) {
     if (matchesAt(source, at, wanted, budget)) return true;
