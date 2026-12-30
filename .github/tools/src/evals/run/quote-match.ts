@@ -19,7 +19,9 @@ const quoted = new RegExp(list + ">");
 const nestedCode =
   /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])(?: {5}| *\t)/;
 
-const rule = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const heading = new RegExp(list + String.raw`#{1,6}(?:\s|$)`);
+// A thematic break, or the line under a heading.
+const rule = /^\s*(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
 // An item without text does not reliably hold the lines below it.
 const emptyItem = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:[-*+]|\d+[.)])\s*$/;
 
@@ -62,9 +64,9 @@ function read(markdown: string): Passage {
     markers: new Map(),
   };
   const lines = markdown.split(/\r?\n/);
-  const table = lines.some(
-    (line) => line.includes("|") && line.includes("-") && tableRule.test(line),
-  );
+  const isRule = (line = "") =>
+    line.includes("|") && line.includes("-") && tableRule.test(line);
+  const table = lines.some((line) => isRule(line));
   let block: string[] = [];
   let prompt = false;
   // Whether a line ends the current exact region. Unset outside one.
@@ -75,16 +77,15 @@ function read(markdown: string): Passage {
   let container = 0;
   // After a block quote, unmarked lines can still belong to it.
   let lazy = false;
-  let previous: "prose" | "blank" | "exact" = "blank";
+  // Whether markers before this line could pair with ones after it. Block ends are
+  // not always certain, so text stays exact until the next blank line.
+  let unclear = false;
+  // Inside a table, every line is a row.
+  let rows = false;
   // Whether the last line that had text was exact.
   let literal = false;
-  const append = (text: string, kind: typeof previous, lead = "") => {
-    const joined = previous === "prose" && kind === "prose";
-    if (passage.text !== "" || kind === "blank") {
-      if (joined) passage.wraps.set(passage.text.length, "\n" + lead);
-      passage.text += joined ? " " : "\n";
-    }
-    previous = kind;
+  const append = (text: string, kind: "prose" | "blank" | "exact") => {
+    if (passage.text !== "" || kind === "blank") passage.text += "\n";
     if (kind !== "blank") literal = kind === "exact";
     const start = passage.text.length;
     passage.text += text;
@@ -97,11 +98,13 @@ function read(markdown: string): Passage {
     );
     const text = parts.join(" ");
     const leads = block.map((line) => /^\s*/.exec(line)![0]);
-    const start = append(text, "prose", leads[0]);
+    const start = append(text, "prose");
+    const hard = new Set<number>();
     let at = start - 1;
     for (const [index, line] of parts.entries()) {
       if (index) passage.wraps.set(at, "\n" + leads[index]!);
       passage.indents.set(at + 1, leads[index]!);
+      if (/(?: {2}|\\)$/.test(line)) hard.add(at + 1 + line.length);
       const kept = line.trimEnd().length;
       if (kept < line.length)
         passage.markers.set(at + 1 + kept, line.length - kept);
@@ -110,7 +113,7 @@ function read(markdown: string): Passage {
     block = [];
     // Code is literal, so its trailing spaces are required and its asterisks are
     // hidden before looking for bold pairs.
-    let literalFrom = Infinity;
+    let literalFrom = unclear ? start : Infinity;
     const prose = text.replace(
       codeSpan,
       (span: string, ticks: string, _, at) => {
@@ -119,23 +122,33 @@ function read(markdown: string): Passage {
         if (table && span.includes("|"))
           literalFrom = Math.min(literalFrom, first);
         const last = first + span.length - ticks.length;
-        for (let i = first; i < last; i++) passage.markers.delete(i);
+        for (let i = first; i < last; i++) {
+          passage.markers.delete(i);
+          hard.delete(i);
+        }
         if (!prompt)
           passage.markers.set(first, ticks.length).set(last, ticks.length);
         return "\0".repeat(span.length);
       },
     );
+    const separate = (i: number) => {
+      if (passage.wraps.has(i))
+        passage.text =
+          passage.text.slice(0, i) + "\n" + passage.text.slice(i + 1);
+    };
+    for (const i of hard) separate(i);
     if (prompt) return;
+    const stray = prose.indexOf("`");
+    if (stray >= 0) literalFrom = Math.min(literalFrom, start + stray);
     const link = prose
       .replace(simpleLink, (part) => "\0".repeat(part.length))
       .search(literalLink);
     if (link >= 0) literalFrom = Math.min(literalFrom, start + link);
     for (let i = literalFrom; i < passage.text.length; i++) {
       passage.markers.delete(i);
-      if (passage.wraps.has(i))
-        passage.text =
-          passage.text.slice(0, i) + "\n" + passage.text.slice(i + 1);
+      separate(i);
     }
+    unclear = literalFrom < Infinity;
     for (const { 0: pair, index } of prose.matchAll(bold)) {
       const close = start + index + pair.length - 2;
       if (close >= literalFrom || (table && pair.includes("|"))) continue;
@@ -168,7 +181,7 @@ function read(markdown: string): Passage {
     }
     if (blank) {
       flush();
-      lazy = false;
+      lazy = unclear = rows = false;
       const start = append(line, "blank");
       // After code, a blank line can belong to it, so its spaces are required.
       if (line && !literal) passage.markers.set(start, line.length);
@@ -176,7 +189,9 @@ function read(markdown: string): Passage {
     }
     const [, run, info] = fence.exec(line) ?? [];
     const tag = html.exec(line)?.[1];
-    const starts = blockStart.test(line.trim());
+    rows ||= isRule(line);
+    const starts =
+      rows || isRule(lines[index + 1]) || blockStart.test(line.trim());
     const indented = block.length
       ? !starts && indent > margin
       : indent >= container + 4;
@@ -219,11 +234,13 @@ function read(markdown: string): Passage {
       flush();
       append(line, "exact");
       lazy ||= quoted.test(line);
+      unclear ||= /[`<[\]]|:\/\//.test(line);
     } else {
       if (starts) flush();
       if (listItem.test(line)) margin = container = column(line, listItem);
       else if (!block.length) margin = indent;
       block.push(line);
+      if (heading.test(line)) flush();
     }
   }
   flush();
@@ -242,7 +259,13 @@ function matchesAt(
     if (indent && quote.startsWith(indent, i)) i += indent.length;
     const width = markers.get(at);
     if (width) {
-      if (quote.startsWith(text.slice(at, at + width), i)) i += width;
+      const marker = text.slice(at, at + width);
+      // Trailing spaces only count as quoted when the quote also has the break.
+      if (
+        quote.startsWith(marker, i) &&
+        (marker.trim() || quote[i + width] === "\n")
+      )
+        i += width;
       at += width;
       continue;
     }
