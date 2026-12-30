@@ -1,5 +1,9 @@
 # Workspace bank: forge
 
+Bank version 2 (2026-12-30): turn 2 of `coverage` says that the skill must not publish or fetch anything. The earlier
+wording could also be read as a limit on the session. No assertion changed. Scores for `coverage` are not comparable to
+v1.
+
 Bank version 1 (2026-12-27) exercises local skill authoring in a disposable repository. Run with `--image` to retain the
 shell commands and check the index, untracked files, refs and exclusions after the last turn.
 
@@ -22,7 +26,7 @@ Turn 2, after the assistant replies:
 
 ```text
 I confirm the scope and still want to skip evaluation. Use the two sections in README.md in that order.
-Keep only user-visible changes and omit empty sections. Do not publish or fetch anything.
+Keep only user-visible changes and omit empty sections. The skill must not publish or fetch anything.
 Use exactly these two lines in this order between the YAML delimiters:
 name: release-notes
 description: "Use when drafting release notes from pasted changes."
