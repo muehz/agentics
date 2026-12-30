@@ -12,6 +12,7 @@ for (const [name, quote] of [
   ["dropped bold and code markers", "Ask first, then run npm test."],
   ["added bold markers", "**Never** publish."],
   ["half of a bold pair", "first**, then run npm test."],
+  ["half of a code span", "first, then run `npm"],
   ["an exact marker", "`"],
 ] as const)
   test(`a citation matches ${name}`, () => {
@@ -60,6 +61,19 @@ for (const quote of [
 ])
   test(`a citation rejects lost asterisks in ${quote}`, () => {
     assert.equal(quotesMarkdown(literal, quote), false);
+  });
+
+const substitution = "Run ``echo `whoami` now``\nonce.\n\n```sh\nX=`date`\n```";
+
+for (const [quote, expected] of [
+  ["Run ``echo `whoami` now`` once.", true],
+  ["now once.", true],
+  ["Run echo whoami now", false],
+  ["Run `echo whoami now` once.", false],
+  ["X=date", false],
+] as const)
+  test(`backticks inside code ${expected ? "allow" : "reject"} ${quote}`, () => {
+    assert.equal(quotesMarkdown(substitution, quote), expected);
   });
 
 test("a stray backtick does not turn later paragraphs into code", () => {

@@ -15,16 +15,19 @@ function literal(before: string, after: string): boolean {
 }
 
 // Joins wrapped lines and drops bold and code markers. Blank lines, list
-// markers and every other character stay significant, including asterisks inside
-// code. Underscores and single asterisks stay too because they occur in
-// identifiers and globs. An ambiguous marker stays, so it needs an exact quote.
+// markers and every other character stay significant, including asterisks and
+// backticks inside code. Underscores and single asterisks stay too because they
+// occur in identifiers and globs. An ambiguous marker stays, so it needs an
+// exact quote.
 function plain(text: string): string {
   return text
     .replace(markers, (match: string, ...rest: unknown[]) => {
-      const offset = rest[2] as number;
-      if (match !== "**") return match.replaceAll("`", "");
-      const before = text.charAt(offset - 1);
-      return literal(before, text.charAt(offset + 2)) ? match : "";
+      const [fence, ticks, offset] = rest as [string?, string?, number?];
+      const width = (fence ?? ticks)?.length;
+      if (width) return match.slice(width, -width);
+      if (match !== "**") return "";
+      const before = text.charAt(offset! - 1);
+      return literal(before, text.charAt(offset! + 2)) ? match : "";
     })
     .split("\n")
     .map((line) => line.trim())
