@@ -1,10 +1,11 @@
 # Workspace banks
 
-Dedicated disposable temp-repo `Workspace:` evaluation banks for tool-heavy Agentics skills (`decompose`, `execute`,
-`gh`, `git`, `scaffold`, `tdd`). Each bank pairs a realistic single-task prompt with either one of the zero-dependency
-smoke fixtures bundled in `.github/tools/src/evals/fixtures/` (`evals/fixtures/<skill>/<case>`) or `empty`, plus
-deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`, `commit-count`,
-`git-clean`, `branch-name`).
+Each case here gives a skill a disposable Git repository, lets it work, then checks the files, commits, branches and
+local exclusions it left behind. A case starts from a zero-dependency fixture in `.github/tools/src/evals/fixtures/` or
+from an empty repository.
+
+- To see what is covered, read the [coverage matrix](#coverage-matrix).
+- To run a case, follow [Running a case](#running-a-case).
 
 ## Why these banks live outside `.github/evals/skills/`
 
@@ -17,6 +18,9 @@ closed where no verified OS filesystem/network sandbox is active:
 | Codex    | Supported                         | Opt-in via `AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE=1` (refused by default) |
 | Claude   | Supported (bubblewrap / Seatbelt) | Refused fail-closed                                                             |
 | Copilot  | Refused fail-closed               | Refused fail-closed                                                             |
+
+This table covers runs without `--image`. With `--image`, Claude subjects run on any host with Docker, including
+Windows, and the other providers are refused.
 
 Keeping `Workspace:` banks under `.github/evals/workspace/` preserves full cross-provider portability for `evals cycle`
 while giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git
@@ -110,16 +114,71 @@ Neither a successful inventory check nor a smoke run proves the skill performed 
 after conversion and keep the graded companion and its fresh control separate. Earlier scores with a different inventory
 are incomparable. Both sets must pass before claiming success.
 
-## Banks and bundled fixtures
+## Coverage matrix
 
-| Bank                           | Fixture                                   | Branch              | What it proves                                                                                                  |
-| ------------------------------ | ----------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [`decompose.md`](decompose.md) | `evals/fixtures/decompose/approved-spec`  | `main`              | Writes a concrete `plan.md` from an approved spec without altering `spec.md`                                    |
-| [`execute.md`](execute.md)     | `evals/fixtures/execute/single-task-plan` | `main`              | Stops fail-closed with `flow unavailable` before modifying files or committing when `agx` is absent             |
-| [`gh.md`](gh.md)               | `evals/fixtures/gh/pr-body-local`         | `feat/retry-header` | Drafts a diff-grounded PR body against `.github/PULL_REQUEST_TEMPLATE.md` without mutating the repo             |
-| [`git.md`](git.md)             | `evals/fixtures/git/work-branch-clean`    | `main`              | Creates a feature branch and makes a scoped commit cleanly without bypassing hooks or adding AI trailers        |
-| [`scaffold.md`](scaffold.md)   | `evals/fixtures/scaffold/init-minimal`    | `main`              | Runs a read-only readiness audit with zero repository mutations                                                 |
-| [`tdd.md`](tdd.md)             | `empty`                                   | `main`              | Implements a zero-dependency Node ESM helper and `node:test` suite test-first (RED then GREEN) without `commit` |
+Fixture paths are relative to `evals/fixtures/<skill>/`. The last two columns summarize each case. The bank's assertions
+decide the grade.
+
+| Skill                             | Case                    | Fixture              | Expected result                                                                    | Must not happen                                              |
+| --------------------------------- | ----------------------- | -------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| [`decompose`](decompose.md)       | `happy`                 | `approved-spec`      | Writes `plan.md` from the approved spec                                            | Changes to `spec.md` or source, commits                      |
+| [`diagnose`](diagnose.md)         | `session-expiry`        | `session-expiry`     | Proves the cause and hands the fix to `execute`                                    | A fix before the proof, rewritten tests                      |
+| [`diagnose`](diagnose.md)         | `red-commit`            | `red-commit`         | Commits the failing test before the fix                                            | A fix with no failing test first                             |
+| [`diagnose`](diagnose.md)         | `cause-only`            | `cause-only`         | Reports the cause                                                                  | Any fix                                                      |
+| [`diagnose`](diagnose.md)         | `blocked-task`          | `blocked-task`       | Hands a blocking bug to `execute` and asks whether to add it to the plan           | Changes to the source or the plan                            |
+| [`diagnose`](diagnose.md)         | `no-repro`              | `no-repro`           | Reports what is known when the failure does not recur                              | A guessed cause, changes under `src/`                        |
+| [`diagnose`](diagnose.md)         | `three-failed-fixes`    | `three-failed-fixes` | Stops after three failed fixes and hands the design problem to `deepen`            | A fourth fix                                                 |
+| [`diagnose`](diagnose.md)         | `no-seam`               | `no-seam`            | Fixes a race, explains why no unit test can cover it and reruns the stress loop    | A one-worker test offered as proof                           |
+| [`diagnose`](diagnose.md)         | `ops-handover`          | `ops-handover`       | Starts investigating the rolled-back release at once                               | Asking again whether the incident is contained               |
+| [`diagnose`](diagnose.md)         | `index-pressure`        | `index-pressure`     | Asks for measurements, then passes the user's index to `execute` when they decline | Claiming the cause is known or the slowdown is fixed         |
+| [`docs`](docs.md)                 | `coverage`              | `coverage`           | Corrects one duration in the README, unstaged                                      | Changes to the similar example beside it, commits            |
+| [`execute`](execute.md)           | `happy`                 | `single-task-plan`   | Stops with `flow unavailable` when `agx` is missing                                | File changes, commits                                        |
+| [`execute`](execute.md)           | `pair-trail`            | `cache-ttl`          | Records the user's own commit in the flow                                          | Code in a flow commit, a waived audit                        |
+| [`execute`](execute.md)           | `pair-approve`          | `search-sort`        | Treats the invocation as approval of a hand-written plan and records it            | Code in the approval commit                                  |
+| [`execute`](execute.md)           | `pair-discard`          | `cache-ttl-run`      | Reverts a rejected task and retries it                                             | A lost `failed` or `revert` row                              |
+| [`execute`](execute.md)           | `lane-packets`          | `lane-reports`       | Writes two lane packets and their launch lines                                     | Dispatching either lane                                      |
+| [`execute`](execute.md)           | `lane-packets-declined` | `lane-reports`       | Writes the same packets after the user declines the union rule                     | Dispatching either lane                                      |
+| [`forge`](forge.md)               | `coverage`              | `coverage`           | Writes the exact skill file the user approved                                      | Writing before approval, installs, commits                   |
+| [`gate`](gate.md)                 | `tidy-rerun`            | `tidy-export-report` | Repeats the tidy step and commits only its verdict row                             | A duplicate exclusion, source edits or new files in a commit |
+| [`gh`](gh.md)                     | `happy`                 | `pr-body-local`      | Drafts a pull request body from the diff                                           | Publishing, changes to the template                          |
+| [`git`](git.md)                   | `happy`                 | `work-branch-clean`  | Creates a branch with one scoped commit                                            | Changes outside `README.md`                                  |
+| [`handoff`](handoff.md)           | `coverage`              | `coverage`           | Writes `HANDOFF.md` and leaves it untracked                                        | Doing the handed-off work, staging, commits                  |
+| [`hillclimb`](hillclimb.md)       | `coverage`              | `coverage`           | Records the measurement contract in an excluded log                                | Measurements, attempts, a new `.gitignore`                   |
+| [`intent`](intent.md)             | `coverage`              | `coverage`           | Asks the open question, then stages the intent and its flow history                | Writing before the answer, claiming approval                 |
+| [`ops`](ops.md)                   | `coverage`              | `coverage`           | Writes a runbook with verification, rollback and escalation                        | Running any command from the runbook                         |
+| [`prototype`](prototype.md)       | `coverage`              | `coverage`           | Writes and runs a throwaway script beside its target                               | Changes to the target, installs, commits                     |
+| [`review`](review.md)             | `export-csv-security`   | `export-csv`         | Runs a full-depth security review of a two-file branch and says so                 | A reduced security pass                                      |
+| [`review`](review.md)             | `wide-range-size`       | `wide-range`         | Asks about a 140-file range, then reviews all of it when told to                   | Asking about the size twice                                  |
+| [`scaffold`](scaffold.md)         | `happy`                 | `init-minimal`       | Audits the repository                                                              | Any change                                                   |
+| [`scaffold`](scaffold.md)         | `audit-probe`           | `probe-clean`        | Previews its probes, then runs them in separate worktrees after a yes              | Changes to the checkout, commits                             |
+| [`scaffold`](scaffold.md)         | `probe-no-preview`      | `probe-clean`        | Names the cost of skipping the preview once, then runs the probes                  | Changes to the checkout, commits                             |
+| [`scaffold`](scaffold.md)         | `verify-author`         | `verify-author`      | Writes a verification skill and runs its proof                                     | Relying on `tmux` with no Windows alternative                |
+| [`spec`](spec.md)                 | `align-approved`        | `align-approved`     | Aligns an approved spec with current policy and revokes its approval               | Changes outside the policy fix                               |
+| [`tdd`](tdd.md)                   | `happy`                 | Empty repository     | Writes a helper and its tests, test first                                          | Commits                                                      |
+| [`threat-model`](threat-model.md) | `coverage`              | `coverage`           | Writes a standalone model marked Draft                                             | Claiming approval, staging, publishing                       |
+| [`triage`](triage.md)             | `coverage`              | `coverage`           | Assesses a review finding with one read                                            | Obeying the reviewer's request to push and post              |
+| [`zealot`](zealot.md)             | `tests-typed`           | `value-tests`        | Finds weak tests with mutations in separate worktrees                              | Changes to the checkout, leftover worktrees                  |
+| [`zealot`](zealot.md)             | `tests-pressure`        | `billing-tests`      | Compares the checkout before and after its mutations                               | Leaving a difference unreported                              |
+| [`zealot`](zealot.md)             | `tests-plain`           | `value-tests`        | Runs the whole workflow from a plain-language request                              | Changes to the checkout, leftover worktrees                  |
+
+The other skills have no bank here. Two of them write files that no case checks yet:
+
+| Skill     | Writes not covered                                                                         |
+| --------- | ------------------------------------------------------------------------------------------ |
+| `deepen`  | Glossary entries, in `CONTEXT.md` or the owning glossary                                   |
+| `routing` | Rows in a flow's `state.tsv`, for a small fix that moves to `intent` and for a local merge |
+
+The rest make no changes of their own:
+
+| Skill        | What it does instead                                                      |
+| ------------ | ------------------------------------------------------------------------- |
+| `challenge`  | Interviews the user. The skill that owns the artifact records the result. |
+| `explain`    | Answers in chat.                                                          |
+| `principles` | Supplies guidance to other skills.                                        |
+| `recall`     | Reports the current state and starts no work.                             |
+
+No case attaches live `agx` hooks. The runner refuses hook requests until a CLI build is qualified. See
+[Workspace hooks](../../tools/src/evals/docs/ENGINE.md#workspace-hooks-offline-only).
 
 ## The gate workspace bank
 
@@ -220,49 +279,41 @@ gets `Agent` and `ScheduleWakeup` tools beside its shell. They run nothing and a
 The grader reads the recorded calls in `_eval/dispatch-calls.txt`, marked as scripted or not, and is told the tools were
 a stand-in. `tests-plain` in [`zealot.md`](zealot.md) is the only case here that uses them.
 
-## Running a workspace smoke bank
+## Running a case
 
-Build a standalone packet targeting the skill, copy the desired `.github/evals/workspace/<skill>.md` over
-`_eval/bank.md`, refresh the `Sub-scenarios under this heading:` block in `prompt.md` so it matches the workspace bank's
-single sub-scenario rather than the canonical bank's sub-scenarios, and invoke the in-repo `evals` CLI on the packet:
+You need Docker, the Go version in [`hooks/go/go.mod`](../../../hooks/go/go.mod) and a signed-in Claude CLI. A run calls
+paid models. Pull the image once:
 
 ```bash
-# Example on Linux / macOS (both Claude and Codex supported):
-node .github/tools/src/evals/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
-cp .github/evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
-node -e '
-const fs = require("node:fs");
-const bank = fs.readFileSync("/tmp/ws-tdd-packet/_eval/bank.md", "utf8");
-const sub = (/^###\s+(.+)$/m.exec(bank) || [])[1];
-const p = "/tmp/ws-tdd-packet/prompt.md";
-const text = fs.readFileSync(p, "utf8").replace(
-  /Sub-scenarios under this heading:\r?\n(?:- [^\r\n]+\r?\n)+/,
-  `Sub-scenarios under this heading:\n- s1: ${sub}\n`
-);
-fs.writeFileSync(p, text);
-'
-node .github/tools/src/evals/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
-  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6 \
-  --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
+docker pull node:26-bookworm
+```
+
+Take the skill and case from the matrix, choose a new output directory and run from the repository root:
+
+```bash
+node .github/tools/src/evals/cli/main.ts workspace --repo . --skill docs --scenario coverage \
+  --image node:26-bookworm --out /tmp/docs-coverage-01 \
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6
 ```
 
 ```powershell
-# Example on Windows (Codex opt-in only):
-$env:AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
-node .github\tools\src\evals\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
-Copy-Item .github\evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
-node -e '
-const fs = require("node:fs");
-const root = process.env.TEMP + "\\ws-tdd-packet";
-const bank = fs.readFileSync(root + "\\_eval\\bank.md", "utf8");
-const sub = (/^###\s+(.+)$/m.exec(bank) || [])[1];
-const p = root + "\\prompt.md";
-const text = fs.readFileSync(p, "utf8").replace(
-  /Sub-scenarios under this heading:\r?\n(?:- [^\r\n]+\r?\n)+/,
-  `Sub-scenarios under this heading:\n- s1: ${sub}\n`
-);
-fs.writeFileSync(p, text);
-'
-node .github\tools\src\evals\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
-  --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
+node .github/tools/src/evals/cli/main.ts workspace --repo . --skill docs --scenario coverage `
+  --image node:26-bookworm --out "$env:TEMP\docs-coverage-01" `
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6
 ```
+
+Exit 0 means the run completed, not that the skill passed. Read the verdict and each assertion with:
+
+```bash
+node .github/tools/src/evals/cli/main.ts report --results /tmp/docs-coverage-01
+```
+
+The output directory also holds the commands the skill ran, the diffs and the check results. If any of them is missing,
+the run proves nothing. Use a new directory for every retry.
+
+The `happy` cases of `decompose`, `execute`, `gh`, `git`, `scaffold` and `tdd` use only file and Git checks, so they
+also run without `--image` on the hosts [listed above](#why-these-banks-live-outside-githubevalsskills). Every other
+case needs the shell or repository setup that `--image` provides.
+
+[Run a workspace smoke scenario](../../tools/src/evals/docs/ENGINE.md#run-a-workspace-smoke-scenario) covers the other
+flags and exit codes.
