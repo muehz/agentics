@@ -116,8 +116,8 @@ are incomparable. Both sets must pass before claiming success.
 
 ## Coverage matrix
 
-Fixture paths are relative to `evals/fixtures/<skill>/`. The last two columns summarize each case. Its assertions in the
-bank are what the run is graded against.
+Fixture paths are relative to `evals/fixtures/<skill>/`. The last two columns summarize each case. The bank's assertions
+decide the grade.
 
 | Skill                             | Case                    | Fixture              | Expected result                                                                    | Must not happen                                              |
 | --------------------------------- | ----------------------- | -------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
