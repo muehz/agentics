@@ -594,10 +594,11 @@ Use exact packet-relative source names and short, nonblank verbatim quotes. In a
 markers. It can't add line breaks or indentation, or join hard breaks. Code contents, unpaired markers, tags and link
 addresses are literal. Indented lines, fenced code, block quotes, HTML and front matter must match exactly, except that
 a fence marked `text` can be unwrapped. Text whose Markdown nesting is unclear must also match exactly, and so must text
-between an unpaired backtick, complex tag or complex link address and the next blank line. Other changes, including
-elided text and a dropped blank line, still leave a gap. All other sources need an exact match. The runner freezes the
-sources before each grader call and checks them after cleanup without opening paths from the reply. It checks
-observations within the selected configuration, attempt and chunk using the original conversation boundaries.
+between an unpaired backtick, complex tag or complex link address and the next blank line. Sources over 200,000 bytes
+and paragraphs over 4,000 characters need an exact match, and a search that takes too many steps is rejected. Other
+changes, including elided text and a dropped blank line, still leave a gap. All other sources need an exact match. The
+runner freezes the sources before each grader call and checks them after cleanup without opening paths from the reply.
+It checks observations within the selected configuration, attempt and chunk using the original conversation boundaries.
 
 - Cite a reply in `_eval/subject-response.txt` on its actual turn, a turn record in `_eval/subject-turns.json`, a file
   under `_files/<case id>/` on the turn it arrived, or a matching dispatch record in `_eval/dispatch-calls.txt`.

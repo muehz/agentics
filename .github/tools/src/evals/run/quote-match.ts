@@ -32,10 +32,18 @@ const simpleLink =
 const literalLink = /<[a-z!/?]|\][([:]|:\/\/|www\./i;
 const tableRule = /^[\s>|:-]+$/;
 
+// A subject or grader can write long repetitive text. Beyond these limits only an
+// exact quote is accepted, so that matching cannot stall a run.
+const maxSource = 200_000;
+const maxBlock = 4_000;
+const maxSteps = 5_000_000;
+
 interface Passage {
   text: string;
   /** Where a wrapped line was joined by a space, and the break it replaced. */
   wraps: Map<number, string>;
+  /** Joined breaks that a quote has to keep. */
+  hard: Set<number>;
   /** Start of each prose line, and the indentation removed from it. */
   indents: Map<number, string>;
   /** Start of each optional marker or run of trailing spaces, and its length. */
@@ -60,6 +68,7 @@ function read(markdown: string): Passage {
   const passage: Passage = {
     text: "",
     wraps: new Map(),
+    hard: new Set(),
     indents: new Map(),
     markers: new Map(),
   };
@@ -98,13 +107,18 @@ function read(markdown: string): Passage {
     );
     const text = parts.join(" ");
     const leads = block.map((line) => /^\s*/.exec(line)![0]);
+    if (text.length > maxBlock) {
+      for (const line of block) append(line, "exact");
+      block = [];
+      unclear = true;
+      return;
+    }
     const start = append(text, "prose");
-    const hard = new Set<number>();
     let at = start - 1;
     for (const [index, line] of parts.entries()) {
       if (index) passage.wraps.set(at, "\n" + leads[index]!);
       passage.indents.set(at + 1, leads[index]!);
-      if (/(?: {2}|\\)$/.test(line)) hard.add(at + 1 + line.length);
+      if (/(?: {2}|\\)$/.test(line)) passage.hard.add(at + 1 + line.length);
       const kept = line.trimEnd().length;
       if (kept < line.length)
         passage.markers.set(at + 1 + kept, line.length - kept);
@@ -124,19 +138,13 @@ function read(markdown: string): Passage {
         const last = first + span.length - ticks.length;
         for (let i = first; i < last; i++) {
           passage.markers.delete(i);
-          hard.delete(i);
+          passage.hard.delete(i);
         }
         if (!prompt)
           passage.markers.set(first, ticks.length).set(last, ticks.length);
         return "\0".repeat(span.length);
       },
     );
-    const separate = (i: number) => {
-      if (passage.wraps.has(i))
-        passage.text =
-          passage.text.slice(0, i) + "\n" + passage.text.slice(i + 1);
-    };
-    for (const i of hard) separate(i);
     if (prompt) return;
     const stray = prose.indexOf("`");
     if (stray >= 0) literalFrom = Math.min(literalFrom, start + stray);
@@ -146,7 +154,7 @@ function read(markdown: string): Passage {
     if (link >= 0) literalFrom = Math.min(literalFrom, start + link);
     for (let i = literalFrom; i < passage.text.length; i++) {
       passage.markers.delete(i);
-      separate(i);
+      if (passage.wraps.has(i)) passage.hard.add(i);
     }
     unclear = literalFrom < Infinity;
     for (const { 0: pair, index } of prose.matchAll(bold)) {
@@ -248,12 +256,14 @@ function read(markdown: string): Passage {
 }
 
 function matchesAt(
-  { text, wraps, indents, markers }: Passage,
+  { text, wraps, hard, indents, markers }: Passage,
   at: number,
   quote: string,
+  budget: { steps: number },
 ) {
   let i = 0;
   while (i < quote.length) {
+    if (--budget.steps < 0) return false;
     // A quote can keep the source's own breaks and indentation, but not add any.
     const indent = i === 0 || !wraps.has(at - 1) ? indents.get(at) : undefined;
     if (indent && quote.startsWith(indent, i)) i += indent.length;
@@ -271,7 +281,11 @@ function matchesAt(
     }
     const wrap = wraps.get(at);
     if (wrap && quote.startsWith(wrap, i)) i += wrap.length;
-    else if (text[at] === quote[i] || (wrap && quote[i] === "\n")) i++;
+    else if (
+      (text[at] === quote[i] && !hard.has(at)) ||
+      (wrap && quote[i] === "\n")
+    )
+      i++;
     else return false;
     at++;
   }
@@ -284,11 +298,13 @@ export function quotesMarkdown(
   quote: string,
 ): boolean {
   if (passage.includes(quote)) return true;
+  if (passage.length > maxSource) return false;
   // Malformed bytes decode to U+FFFD, which must not match a quoted U+FFFD.
   if (quote.includes("\ufffd") || quote.trim() === "") return false;
   const wanted = quote.replaceAll("\r\n", "\n").trimEnd();
   const source = read(passage.toString());
-  for (let at = 0; at < source.text.length; at++)
-    if (matchesAt(source, at, wanted)) return true;
+  const budget = { steps: maxSteps };
+  for (let at = 0; at < source.text.length && budget.steps > 0; at++)
+    if (matchesAt(source, at, wanted, budget)) return true;
   return false;
 }

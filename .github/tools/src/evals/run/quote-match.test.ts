@@ -923,3 +923,30 @@ test("a quoted replacement character cannot match malformed bytes", () => {
   assert.equal(quotesMarkdown(malformed, "Ready \ufffd now."), false);
   assert.equal(quotesMarkdown(malformed, "\ufffd"), false);
 });
+
+const long = "Ask **first**\nnow.";
+
+test("a very long source needs an exact quote", () => {
+  const filler = "word\n\n".repeat(40_000);
+  assert.ok(quotesMarkdown(filler.slice(0, 60_000) + long, "Ask first now."));
+  assert.equal(quotesMarkdown(filler + long, "Ask first now."), false);
+  assert.ok(quotesMarkdown(filler + long, long));
+});
+
+test("a very long paragraph needs an exact quote", () => {
+  const filler = "word ".repeat(1_000);
+  assert.ok(quotesMarkdown(filler.slice(0, 2_000) + long, "Ask first now."));
+  assert.equal(quotesMarkdown(filler + long, "Ask first now."), false);
+  assert.ok(quotesMarkdown(filler + "\n" + long, "word \n" + long));
+  const windows = `${filler}\n${long}`.replaceAll("\n", "\r\n");
+  assert.ok(quotesMarkdown(windows, "word \n" + long));
+  assert.ok(quotesMarkdown(filler + "\n\n" + long, "Ask first now."));
+});
+
+test("a search through repetitive text stops at its limit", () => {
+  const start = "a".repeat(1_900);
+  const source = `${start} **b**\nc`;
+  const filler = ("a".repeat(3_900) + "\n\n").repeat(40);
+  assert.ok(quotesMarkdown(source, `${start} b c`));
+  assert.equal(quotesMarkdown(filler + source, `${start} b c`), false);
+});
