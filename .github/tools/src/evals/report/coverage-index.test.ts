@@ -6020,6 +6020,104 @@ describe(
       },
     );
 
+    /** Pins runs whose provider has a name that spans two lines. */
+    const brokenName = (f: ReturnType<typeof selection>) => {
+      const provider = "claude\n| CANARYprovider | x |";
+      const rename = (stages: Json, { cliVersions }: Json) => {
+        stages.subject.provider = stages.grader.provider = provider;
+        cliVersions[0].provider = provider;
+      };
+      const place = (
+        name: string,
+        source: string,
+        minute: number,
+        change: (metadata: TerminalRecord["metadata"]) => void = () => {},
+      ) =>
+        f.place(name, source, minute, {
+          record: ({ metadata }) => {
+            rename(metadata.providers[0]!, metadata);
+            change(metadata);
+          },
+        });
+      const audit = async (runs: Placed[], change: (run: Json) => void) => {
+        const entry = f.entries(runs)[0]!;
+        const target = readJson(join(f.root, entry.target.path));
+        const { cycle } = target.runs;
+        rename(cycle.provider, cycle.environment);
+        change(cycle);
+        return f.audit(runs, [
+          { ...entry, target: f.put(entry.target.path, target) },
+        ]);
+      };
+      return { place, audit };
+    };
+
+    check(
+      "negative: a provider name with a line break is not published",
+      async (f) => {
+        const { place, audit } = brokenName(f);
+        const early = place("a", made.git, 1);
+        const late = place("b", made.git, 2, ({ cliVersions }) => {
+          cliVersions[0]!.versions = ["1.1.1"];
+        });
+        const { states, lines } = await audit([early, late], () => {});
+        assert.deepEqual(states(), { a: "selected", b: "skipped" });
+        assert.deepEqual(
+          lines.filter((line) => line.includes("CANARY")),
+          [],
+        );
+        assert.ok(
+          lines.some((line) =>
+            line.endsWith("| protocol-different (cliVersions) |"),
+          ),
+        );
+      },
+    );
+
+    check(
+      "negative: a provider name with a line break cannot hide an unproven environment",
+      async (f) => {
+        const { place, audit } = brokenName(f);
+        const early = place("a", made.git, 1);
+        const silent = place("b", made.git, 2, ({ cliVersions }) => {
+          cliVersions[0]!.versions = "unknown";
+        });
+        const unknown = await audit([early, silent], () => {});
+        assert.deepEqual(
+          [unknown.selected(), unknown.codes(), unknown.count],
+          [["b"], ["unknown"], 0],
+        );
+        assert.ok(
+          basisCells(unknown.lines).includes(
+            "unproven | withheld | withheld | withheld",
+          ),
+        );
+      },
+    );
+
+    check(
+      "negative: a provider name with a line break cannot restore an earlier pass",
+      async (f) => {
+        const { place, audit } = brokenName(f);
+        const early = place("a", made.git, 1);
+        const late = place("b", failedCycle, 2, ({ cliVersions }) => {
+          cliVersions[0]!.versions = ["1.1.1"];
+        });
+        const lost = await audit([early, late], (run) => {
+          const [cli] = run.environment.cliVersions;
+          run.equivalentEnvironments = [
+            {
+              ...run.environment,
+              cliVersions: [{ ...cli, versions: ["1.1.1"] }],
+              evidence: { path: "lost.json", digest: "0".repeat(64) },
+            },
+          ];
+        });
+        assert.deepEqual([lost.selected(), lost.count], [["b"], 0]);
+        assert.ok(lost.codes().includes("evidence-unverified"));
+      },
+    );
+
     check(
       "only reviewed revisions of a comparison are published",
       async (f) => {
@@ -6307,6 +6405,35 @@ describe(
           for (const { directory } of runs)
             rmSync(join(f.root, directory), { recursive: true });
         }
+      },
+    );
+
+    check(
+      "a proven failure stays visible beside a target that names other models",
+      async (f) => {
+        const effort = "unusual-effort";
+        const cycle = f.place("a", failedCycle, 1);
+        const other = f.place("docs", made.docs, 1, {
+          record: ({ metadata }) => {
+            metadata.providers[0]!.grader.requestedEffort = effort;
+          },
+        });
+        const runs = [cycle, other];
+        const docs = f.entries(runs, "docs")[0]!;
+        const target = readJson(join(f.root, docs.target.path));
+        target.runs.cycle.provider.grader.requestedEffort = effort;
+        const { codes, lines } = await f.audit(runs, [
+          ...f.entries(runs),
+          { ...docs, target: f.put(docs.target.path, target) },
+        ]);
+        assert.deepEqual(codes(), ["target-models-differ"]);
+        assert.deepEqual(failuresOf(lines), [
+          "failed with-skill assertions in the whole cycle for git: 1 (1 withheld)",
+        ]);
+        assert.equal(
+          lines[0],
+          "0/26 skills verified, 1 skill with failed assertions",
+        );
       },
     );
 

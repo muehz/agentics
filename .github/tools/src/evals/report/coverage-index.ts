@@ -2225,8 +2225,9 @@ async function compareRun(
   return compareProtocol(run.terminal.record, target, { deliveries, evidence });
 }
 
+// A provider name can hold any character, a line break included.
 const environmentField =
-  /^(?:platform|architecture|nodeVersion|cliVersions\..+)$/;
+  /^(?:platform|architecture|nodeVersion|cliVersions\..+)$/s;
 
 function comparisonBasis({
   basis,
@@ -2335,7 +2336,7 @@ function provenDifferences(
         code === "duplicate" ||
         (code === "conflict" && !unproven(field, at))
           ? // The rest of this name is the provider that the target lists.
-            [field.replace(/^cliVersions\..+/, "cliVersions")]
+            [field.replace(/^cliVersions\..+/s, "cliVersions")]
           : [],
       ),
     ),
@@ -3285,8 +3286,8 @@ function describeSelection(
     unit.unit === "canonical"
       ? "whole cycle"
       : `workspace heading ${headingOf(unit)}`;
-  // A failure is as proven as its own unit. A gap there could be the reason
-  // for it, and a gap of another unit or of the pinned lists could not.
+  // A failure waits until its own unit has no gap, in its control either. A gap
+  // of another unit or of the pinned lists says nothing about it.
   const failing = units.filter(
     ({ failed, gaps: found }) =>
       failed.length && found.every(({ code }) => outsideCodes.test(code)),

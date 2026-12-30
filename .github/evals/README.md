@@ -204,12 +204,13 @@ and stream output. The `modelUsage` keys of its `result` event name every model 
 `resolvedModel`, and the others belong in `internalModels`. Take the Claude version from `claude_code_version` in the
 `init` event or from `claude --version`. `vendorReport` in `provider/resolved-model.ts` reads both from saved output.
 
-Use one pair of models for the whole campaign: Claude Haiku 5.5 as the subject and Claude Sonnet 5.6 as the grader. The
-audit does not check which models they are. It requires every skill's cycle target and every target of a heading listed
-in `companions` to name the same provider, requested model, effort and `resolvedModel` for the subject, and the same for
-the grader. An alias that resolves to another model therefore counts as another pair. `internalModels` may differ. If
-any of the others differs, each of these units gets `target-models-differ` and no skill counts, because nothing shows
-which pair was meant. Only corrected targets clear it, and a run that followed the other pair then needs a rerun.
+Use one pair of models for the whole campaign: `claude-haiku-5-5` as the subject and `claude-sonnet-5-6` as the grader.
+The audit does not check which models they are. It requires every skill's cycle target and every target of a heading
+listed in `companions` to name the same provider, requested model, effort and `resolvedModel` for the subject, and the
+same for the grader. An alias that resolves to another model therefore counts as another pair. `internalModels` may
+differ. If any of the others differs, each of these units gets `target-models-differ` and no skill counts, because
+nothing shows which pair was meant. Only corrected targets clear it, and a run that followed the other pair then needs a
+rerun.
 
 If a run does not match, `protocol-different` names the fields that differ, such as `packets.promptDigest` or
 `lanes.sessions`. Compute that value again from the target revision. If the target is right, the run used other content
@@ -257,8 +258,8 @@ assertions failed. The same line then adds how many skills have failed assertion
 Quote the whole line.
 
 A `failed with-skill assertions` line names each cycle and each workspace heading with failures, so a companion's
-failure stays visible beside a passing cycle. A gap of another unit doesn't hide a failure. If the unit itself has a
-gap, its failures are not published, because the gap could explain them. The exceptions are `companions-missing`,
+failure stays visible beside a passing cycle. A gap of another unit doesn't hide a failure. A unit's failures are not
+published until its own gaps are cleared, including a gap only in its control. The exceptions are `companions-missing`,
 `companions-conflict` and `target-models-differ`, which say nothing about the unit's own evidence. For the skills that
 don't count, `rerun` lines name the whole cycle, or the heading with its control, and give the reason codes a rerun can
 clear. `unresolved` lines give the codes that need a change to the pinned files, the retained proof or the listed runs
@@ -269,8 +270,8 @@ instead. One unit can have both.
 - `environment` is `same` for the target's own environment, `equivalent` for one listed in `equivalentEnvironments` with
   verified evidence, and `unproven` otherwise. The values and the evidence stay private.
 - `targetRevision`, `skillRevision` and `engineRevision` are the commits of the target, of the skill that ran and of the
-  engine that ran it. Each shows only if `revisions` in the unit's `publication` lists it. A malformed list shows
-  nothing and doesn't affect credit.
+  engine that ran it. Each shows only if `revisions` in the unit's `publication` lists it. Invalid entries are ignored
+  and don't affect credit.
 
 ### Review the PR table
 
