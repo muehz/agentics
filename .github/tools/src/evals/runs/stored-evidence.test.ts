@@ -6,14 +6,19 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import type { Artifact, ArtifactDeclaration } from "../evidence/bindings.ts";
 import { readObservationEvidence } from "../evidence/reader.ts";
+import { laneJson } from "../report/wire.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import {
+  Criteria,
   marshalNormalizedScorecard,
   type Scorecard,
 } from "../results/scorecard.ts";
-import { testScorecard } from "../results/testing.ts";
+import { testScorecard, uniformScores } from "../results/testing.ts";
+import { firstMessage, sessionOpening } from "../run/subject-session.ts";
 import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
+import { memoryRoot } from "../storage/testing.ts";
+import { loadAggregateLeaf } from "./aggregate.ts";
 import {
   cycleArtifactEvidenceName,
   marshalCycleArtifactEvidence,
@@ -138,6 +143,134 @@ async function withRewritingRoot<T>(
     return use(root, opens);
   });
 }
+
+test("a legacy report keeps its original verdict and rejects a relabelled copy against the same receipt", async () => {
+  const card = testScorecard({
+    configuration: "with_skill",
+    deliveryVersion: 1,
+    scores: {
+      ...uniformScores(3),
+      routing_accuracy: 4,
+      workflow_completeness: 4,
+      output_quality: 4,
+    },
+    evidence: '"The answer covers the main request."',
+    assertions: [
+      { id: "A-1", text: "Answers", passed: true, evidence: '"Yes"' },
+    ],
+  });
+  const original = marshalNormalizedScorecard(card);
+  const identity = {
+    lane: card.provider,
+    run: "run-11111111-1111-1111-1111-111111111111",
+    attempt: "attempt-22222222-2222-2222-2222-222222222222",
+  };
+  const stem = `happy/codex.${identity.attempt}`;
+  const bank = bytes(
+    "## happy\n\n### Sub 1\n\nAssertions:\n- **A-1:** Answers\n",
+  );
+  const input = bytes("%% scenario happy\n%% case\n### Sub 1\nAnswer.\n");
+  const prompt = "Scenario heading: happy\n";
+  const access = { kind: "read-only" } as const;
+  const preface = sessionOpening(prompt, access, false, false);
+  const delivery = bytes(
+    JSON.stringify({
+      ...identity,
+      kind: "subject",
+      asset: card.asset,
+      scenario: card.scenario,
+      configuration: card.configuration,
+      bankDigest: sha(bank),
+      inputDigest: sha(input),
+      promptDigest: sha(prompt),
+      assertionsByCase: { s1: ["A-1"] },
+      turns: [
+        {
+          caseId: "s1",
+          turn: 1,
+          servedDigest: sha(firstMessage(preface, "Answer.")),
+          receipt: { status: "unconfirmed" },
+          opening: { access, reader: false, dispatch: false },
+          fixtures: [],
+        },
+      ],
+    }),
+  );
+  const grade = bytes(
+    JSON.stringify({
+      ...identity,
+      deliveryDigest: sha(delivery),
+      scorecardDigest: sha(original),
+      assertionIds: ["A-1"],
+    }),
+  );
+  const report = async (data: Buffer) => {
+    const root = memoryRoot({
+      "packets/happy/prompt.md": bytes(prompt),
+      "packets/happy/_eval/bank.md": bank,
+      "packets/happy/_eval/subject-input.md": input,
+      "happy/codex.scorecard.json": data,
+      [stem + ".delivery.json"]: delivery,
+      [stem + ".delivery-grade.json"]: grade,
+    });
+    try {
+      const { leaf, error } = await loadAggregateLeaf(
+        { ...hooks, kindForAsset: () => AssetKind.Skill },
+        "results",
+        ["happy"],
+        ["codex"],
+        card.asset,
+        "",
+        null,
+        root,
+        ".",
+      );
+      assert.equal(error, null);
+      return { lane: leaf.Lanes[0]!, retained: leaf.Cards.codex!.happy! };
+    } finally {
+      await root.close();
+    }
+  };
+
+  const { lane, retained } = await report(original);
+  const before = laneJson(lane);
+  assert.equal(retained.rubricCheck, undefined);
+  assert.equal(retained.evidence, card.evidence);
+  assert.deepEqual(retained.scores, card.scores);
+  assert.equal(Object.hasOwn(JSON.parse(before), "RubricVersion"), false);
+  assert.equal(lane.Overall, 3.5);
+  assert.equal(lane.Verdict, "needs-revision");
+  assert.deepEqual(lane.Recommendations, ["revise-now"]);
+  assert.equal(lane.Assertions.Passed, 1);
+
+  // A syntactically complete private assessment must not inherit the original binding.
+  const copy = marshalNormalizedScorecard({
+    ...card,
+    rubricCheck: {
+      version: 1,
+      chunk_count: 1,
+      chunks: [
+        {
+          unit: "chunk-01",
+          reads: "unobserved",
+          supported: [...Criteria],
+          gaps: [],
+        },
+      ],
+    },
+  });
+  const changed = await report(copy);
+  assert.deepEqual(changed.lane.AssertionGaps, [
+    {
+      Scenario: "happy",
+      ID: "A-1",
+      Reason: "Grade binding, attempt or scorecard digest mismatch",
+    },
+  ]);
+  assert.equal(changed.lane.N, 0);
+  assert.equal(changed.lane.Verdict, "error");
+  assert.equal(laneJson((await report(original)).lane), before);
+});
 
 // ---- captured artifact outputs ----
 

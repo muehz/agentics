@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { gradedCompanion } from "../bank/obligations.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { buildConfiguration } from "../packet/configuration.ts";
 import { minimal, put } from "../packet/testing/configuration.ts";
 import { readWorkspaceBank } from "../packet/workspace-bank.ts";
@@ -120,6 +121,7 @@ test("matching smoke inputs give the subject a blind turn and the grader the ful
       text: passedClaim("codex", {
         asset: "skills/docs/SKILL.md",
         scenario: "smoke",
+        criterion_evidence: fixtureCriteria(request.packetDir),
       }),
     };
   });
@@ -140,6 +142,9 @@ test("matching smoke inputs give the subject a blind turn and the grader the ful
   );
   assert.match(views[1]!, /Assertions:\n- \*\*CHECK-1:\*\* First requirement/);
   assert.equal(existsSync(selection.scorecard!), true);
+  const card = JSON.parse(readFileSync(selection.scorecard!, "utf8"));
+  assert.deepEqual(card.rubric_check.gaps, []);
+  assert.equal(card.delivery_version, undefined);
 });
 
 for (const [name, file, from, to, matchHash] of [
@@ -257,6 +262,7 @@ for (const [name, text, graded] of [
           text: passedClaim("codex", {
             asset: "skills/docs/SKILL.md",
             scenario: "smoke",
+            criterion_evidence: fixtureCriteria(request.packetDir),
             assertions: [...text.matchAll(/\*\*(CHECK-\d):\*\* (.*)/g)].map(
               (match) => ({
                 id: match[1],
@@ -290,10 +296,9 @@ for (const [name, text, graded] of [
     assert.equal(observation.kind, graded ? "graded" : "smoke");
     assert.equal(delivery.kind, graded ? "subject" : "workspace-smoke");
     assert.equal(delivery.workspaceDigest !== undefined, graded);
-    assert.equal(
-      read("codex.scorecard.json").delivery_version,
-      graded ? 1 : undefined,
-    );
+    const card = read("codex.scorecard.json");
+    assert.equal(card.delivery_version, graded ? 1 : undefined);
+    assert.deepEqual(card.rubric_check.gaps, []);
   });
 
 test("negative: a heading that needs the offline hook simulator is never graded", () => {

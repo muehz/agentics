@@ -8,12 +8,24 @@ export interface CycleClassification {
   RetestRecommended: boolean;
 }
 
+/** Compare only homogeneous lanes graded under the same evidence contract. */
+export function sameRubricContract(current: Lane, control: Lane): boolean {
+  return (
+    current.RubricVersion !== "mixed" &&
+    current.RubricVersion === control.RubricVersion
+  );
+}
+
 /** A passing rubric alone cannot establish a pair when either side lacks supported grades. */
 export function comparisonEligible(
   current: readonly Lane[],
   control: readonly Lane[],
   cardsPerLane: number,
 ): boolean {
+  for (const lane of current) {
+    const other = control.find((c) => c.Provider === lane.Provider);
+    if (!other || !sameRubricContract(lane, other)) return false;
+  }
   return [current, control].every(
     (lanes) =>
       classifyLanes(lanes, cardsPerLane).Status !== "incomplete" &&

@@ -61,6 +61,67 @@ const statuses = (d: Data, configuration = "with_skill") =>
     observations(d, configuration).map((o) => [o.Scenario, o.PreviousStatus]),
   );
 
+async function rubricReport(contract: "legacy" | "supported" | "gap") {
+  const tree = committedTree("pinned-manifest");
+  if (contract === "legacy") return prepared(tree);
+  for (const [path, data] of Object.entries(tree)) {
+    if (!path.endsWith(".scorecard.json")) continue;
+    const card = JSON.parse(data.toString());
+    const gap = contract === "gap" && path === "happy/codex.scorecard.json";
+    card.rubric_check = {
+      version: 1,
+      chunk_count: 1,
+      chunks: [
+        {
+          unit: "chunk-01",
+          reads: "observed",
+          supported: Criteria.slice(gap ? 1 : 0),
+          gaps: gap
+            ? [{ criterion: "routing_accuracy", code: "invalid_reason" }]
+            : [],
+        },
+      ],
+    };
+    tree[path] = Buffer.from(JSON.stringify(card));
+  }
+  return prepared(tree);
+}
+
+for (const [now, before, expected] of [
+  ["supported", "supported", "compatible"],
+  ["gap", "supported", "incompatible: rubric evidence incomplete"],
+  ["supported", "gap", "incompatible: rubric evidence incomplete"],
+  ["supported", "legacy", "incompatible: rubric evidence contract differs"],
+  ["legacy", "supported", "incompatible: rubric evidence contract differs"],
+] as const)
+  test(`previous rubric comparison of ${now} against ${before} is ${expected}`, async () => {
+    const current = await rubricReport(now);
+    const previous = await rubricReport(before);
+    assert.equal(current.Complete, now !== "gap");
+    assert.equal(previous.Complete, before !== "gap");
+    const prior = observation(previous, "happy").Card!;
+    prior.scores.routing_accuracy = 3;
+    attach(current, previous);
+    const measured = observation(current, "happy");
+    assert.deepEqual(
+      {
+        status: measured.PreviousStatus,
+        complete: current.Complete,
+        delta: measured.PreviousCriteria?.[0]?.Delta,
+      },
+      {
+        status: expected,
+        complete: expected === "compatible",
+        delta: expected === "compatible" ? 2 : undefined,
+      },
+    );
+    if (expected !== "compatible") {
+      assert.equal(measured.PreviousCriteria, null);
+      if (now === "gap" || before === "gap")
+        assert.equal(observation(current, "edge").PreviousStatus, "compatible");
+    }
+  });
+
 test("a previous card omitting grading is rejected in memory and at parse time while valid siblings remain compatible", async () => {
   const { current, previous } = await pair();
   const prior = observation(previous, "happy").Card!;

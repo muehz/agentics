@@ -10,6 +10,7 @@ import { hash } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { recordText } from "../../../compare/results-fixtures/repo.ts";
+import { fixtureCriteria } from "../../../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../../../compare/shims/vendor-output.ts";
 import { subScenarioChunkSizeEnv } from "../../../cycle/config.ts";
 import { minimal, put } from "../../../packet/testing/configuration.ts";
@@ -72,6 +73,7 @@ function grade(req: ProviderRequest) {
       pressure_resilience: 4,
     },
     evidence: "Checked the two files.",
+    criterion_evidence: fixtureCriteria(req.packetDir),
     highest_risk: "Draft quality.",
     top_fix: "Review the draft.",
     recommendation: req.lane === "claude" ? "revise-now" : "retest-as-is",
@@ -265,6 +267,7 @@ export function assertWorkspaceRun(
   assert.ok(summary.redactions.length > 0);
   const card = retained("scorecard");
   assert.equal(card.asset, "skills/git/SKILL.md");
+  assert.deepEqual(card.rubric_check.gaps, []);
   assert.equal(card.scenario, "smoke");
   assert.equal(card.provider, lane);
   assert.equal(card.configuration, "with_skill");
@@ -335,6 +338,8 @@ interface CompanionRun {
   /** Judges the second assertion. The first is decided by the runner. */
   passed?: boolean;
   feedback?: string[];
+  /** The grader cites no evidence for its rubric scores. */
+  unsupported?: boolean;
   signal?: AbortSignal;
   completedAt?: string;
   deps?: Partial<WorkspaceDependencies>;
@@ -377,6 +382,9 @@ export function companionHarness(t: TestContext, bank = companionBank) {
           pressure_resilience: 4,
         },
         evidence: "Read the reply and the captured file.",
+        ...(!options.unsupported && {
+          criterion_evidence: fixtureCriteria(req.packetDir),
+        }),
         highest_risk: "None.",
         top_fix: "None.",
         recommendation: "retest-as-is",

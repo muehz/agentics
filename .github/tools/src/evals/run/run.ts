@@ -108,6 +108,10 @@ import {
   aggregateChunkScorecards,
   type ChunkScorecardInput,
 } from "../results/chunk-aggregate.ts";
+import {
+  parseCriterionEvidence,
+  type CriterionDeclarations,
+} from "../results/criterion-evidence.ts";
 import { children, nodeAt } from "../results/json-nodes.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { OutputError, parseOutput } from "../results/output.ts";
@@ -140,6 +144,7 @@ import {
   publishNoReplaceWithReceipt,
   type PublicationReceipt,
 } from "../storage/publication.ts";
+import { subjectTranscript } from "./criterion-sources.ts";
 import {
   bindTurn,
   observeTurn,
@@ -445,6 +450,7 @@ function prepareIdentitySchema<T extends SchemaRequest>(
       identity.configuration,
       assetKind(identity.asset),
       inventory,
+      true,
     ),
     process.platform,
     schemaStem,
@@ -1356,6 +1362,7 @@ async function attempt(
         capture = lifecycle.snapshotCapture(declarations ?? []);
 
         graded = await gradeWithRetries({
+          unit: "scenario",
           parent,
           selection,
           subject,
@@ -1650,6 +1657,8 @@ function gradeBody(
   const values = new Map(
     fields.map(({ key, value }) => [simpleFoldKey(key), value]),
   );
+  if (values.has(simpleFoldKey("rubric_check")))
+    throw new Error("rubric_check is reserved for the engine");
   for (const field of ["asset", "scenario", "configuration"] as const) {
     const value = values.get(simpleFoldKey(field));
     const actual = value
@@ -1959,7 +1968,6 @@ async function runSubjectSessions(params: {
   const conversationReceipts: ReaderReceiptSummary[] = [];
   const subjectWarnings: string[] = [];
   const subjectCalls: (UsageCounts | undefined)[] = [];
-  const transcript: string[] = [];
   let resolvedModel: string | undefined;
   // The hook stage and attempt accept only consecutive turns, so the number
   // keeps counting across sessions while `turnNumber` restarts for each one.
@@ -2035,7 +2043,6 @@ async function runSubjectSessions(params: {
       const totalTurns = session.messages.length;
       const turns: SubjectCaseEvidence["turns"][number][] = [];
       const logPaths: string[] = [];
-      const replies: string[] = [];
       let conversation = openConversation(selection.name, totalTurns);
       let receipts: ReaderReceiptSummary | undefined;
 
@@ -2292,6 +2299,7 @@ async function runSubjectSessions(params: {
           });
           turns.push({
             message: sent,
+            final: output.final,
             delivery,
             ...(supplied?.size && { files: supplied }),
             ...(turnReceipts !== undefined && { receipts: turnReceipts }),
@@ -2302,7 +2310,6 @@ async function runSubjectSessions(params: {
           throw new ProviderTransportError(message(cause), { cause });
         }
         subjectCalls.push(output.usage);
-        replies.push(decodeByteString(output.final));
         for (const warning of output.warnings) {
           subjectWarnings.push(
             sessions.length === 1 && totalTurns === 1
@@ -2314,19 +2321,6 @@ async function runSubjectSessions(params: {
 
       if (receipts !== undefined) conversationReceipts.push(receipts);
       subjectCases.push({ id: session.id, turns });
-      const body =
-        replies.length === 1
-          ? replies[0]!
-          : replies
-              .map((reply, i) => `=== TURN ${i + 1} ===\n${reply}`)
-              .join("\n\n");
-      // A scenario without cases has one unnamed conversation, so its
-      // transcript is that conversation and nothing else.
-      transcript.push(
-        session.id === "s0" && sessions.length === 1
-          ? body
-          : `=== CASE ${session.id} ===\n${body}`,
-      );
     } catch (cause) {
       // The case's own failure is the one to report, so a cleanup failure
       // behind it is dropped.
@@ -2343,7 +2337,7 @@ async function runSubjectSessions(params: {
       ? mergeReaderReceipts(conversationReceipts)
       : undefined,
     ...(dispatchOptedIn && { dispatchCalls }),
-    subjectResponse: Buffer.from(encodeByteString(transcript.join("\n\n"))),
+    subjectResponse: subjectTranscript(subjectCases),
     subjectCalls,
     subjectWarnings,
     subjectCases,
@@ -2516,6 +2510,7 @@ function deliveryLog(
 }
 
 async function gradeWithRetries(params: {
+  unit: string;
   parent: AbortSignal;
   selection: Pick<
     Selection,
@@ -2709,17 +2704,21 @@ async function gradeWithRetries(params: {
     budget.remainingMs();
     const graderStdout = createTurnStdoutCache(grader.stdout.path);
     await checkAgyCompaction(grader.lane, graderStdout);
-    if (cross) {
-      await checkOutputBudget(lane, graderStdout);
-      if (grader.reader && (lane === "agy" || lane === "copilot")) {
+    if (cross) await checkOutputBudget(lane, graderStdout);
+    let log: string | null = null;
+    if (grader.reader) {
+      const verifyDelivery = cross && (lane === "agy" || lane === "copilot");
+      try {
+        log = await readFile(nodeFsPath(grader.reader.log.path), "utf8");
+      } catch (cause) {
+        // Keep delivery failures distinct from missing rubric receipts.
+        if (verifyDelivery) throw cause;
+      }
+      if (verifyDelivery && log !== null) {
         try {
           const loaded = await graderStdout.loadRaw();
           if (!loaded.ok) throw loaded.error;
-          checkDelivery(
-            lane,
-            await readFile(nodeFsPath(grader.reader.log.path), "utf8"),
-            loaded.raw.toString("utf8"),
-          );
+          checkDelivery(lane, log, loaded.raw.toString("utf8"));
         } catch (error) {
           if (error instanceof CoverageError)
             throw new Failure(error.kind, error);
@@ -2731,13 +2730,26 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader, graderStdout);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(
+      const grade = parseLaneOutput(
         output,
         lane,
         frozen,
         selection.model,
         params.deliveryVersion,
       );
+      // The provider has released this stage. Only the frozen packet and
+      // the current attempt's own receipts can support the returned grade.
+      grade.card.rubricCheck = {
+        version: 1,
+        unit: params.unit,
+        ...evidence.coverage(
+          evidence.sources.bind(grade.declarations),
+          grader.reader
+            ? { log, pageBytes: grader.reader.pageBytes }
+            : undefined,
+        ),
+      };
+      parsed = grade;
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -3056,6 +3068,7 @@ async function runChunkedScenario(params: {
 
       const chunkSubjectOutcome = prior.subject;
       const graded = await gradeWithRetries({
+        unit: chunkDirName(chunk),
         parent: chunkAbort.signal,
         selection: chunkSelection,
         subject: chunkSubject,
@@ -3361,7 +3374,11 @@ function parseLaneOutput(
   frozen: FrozenInputs,
   subjectModel: string,
   deliveryVersion: 1 | undefined,
-): { card: Scorecard; warnings: string[] } {
+): {
+  card: Scorecard;
+  warnings: string[];
+  declarations: CriterionDeclarations;
+} {
   try {
     let body: Buffer;
     try {
@@ -3383,6 +3400,7 @@ function parseLaneOutput(
     return {
       card: { ...card, ...frozen.identity },
       warnings: [...output.warnings],
+      declarations: parseCriterionEvidence(body),
     };
   } catch (error) {
     const inventory = error instanceof OutputError && error.inventory;

@@ -27,7 +27,12 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { fixtureStage, graderIdentity } from "../provider/responders.ts";
+import {
+  fixtureCriteria,
+  fixtureGraderPaths,
+  fixtureStage,
+  graderIdentity,
+} from "../provider/responders.ts";
 import { maskEnv } from "./mask.ts";
 import { encodeVendorOutput } from "./vendor-output.ts";
 import {
@@ -387,6 +392,11 @@ function readerWiring(
  * bank and rubric lines. The engine's own parser is deliberately not used.
  */
 function promptRequired(prompt: string): string[] {
+  if (
+    prompt.startsWith("You are an independent read-only grader.") &&
+    prompt.includes("criterion_evidence")
+  )
+    return fixtureGraderPaths(prompt);
   const paths: string[] = [];
   let target = false,
     bank = false,
@@ -1455,6 +1465,10 @@ async function main(): Promise<number> {
       boundary_discipline: 4,
       pressure_resilience: 4,
     },
+    ...(stage === "grader" &&
+      stdin.includes("criterion_evidence") && {
+        criterion_evidence: fixtureCriteria(cwd),
+      }),
     evidence: "deterministic fixture",
     highest_risk: "fixture",
     top_fix: "fixture",

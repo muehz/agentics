@@ -345,6 +345,50 @@ function readBank(invocation: Invocation, asset: string): string {
   return readFileSync(join(invocation.cwd, ...found.split("/")), "utf8");
 }
 
+/** Cite the first reply and rubric from this live grader's staged packet. */
+export function fixtureCriteria(cwd: string) {
+  const read = (file: string) => readFileSync(join(cwd, "_eval", file), "utf8");
+  const first = JSON.parse(read("subject-turns.json")).cases[0];
+  // The fixture replies start on their own line. Quote just the opening,
+  // so a short answer cannot include a following case or turn heading.
+  const quote = read("subject-response.txt")
+    .replace(/^=== CASE [^\n]+ ===\n/, "")
+    .replace(/^=== TURN 1 ===\n/, "")
+    .trimStart()
+    .split(/\r?\n/, 1)[0]!
+    .slice(0, 20);
+  const rule = read("rubric.md").trimStart().slice(0, 60);
+  return Object.fromEntries(
+    criteria.map((name) => [
+      name,
+      {
+        basis: "rubric",
+        reason: `The fixture response meets the ${name} standard.`,
+        observation: {
+          case: first.case,
+          turn: 1,
+          source: "_eval/subject-response.txt",
+          quote,
+        },
+        rules: [{ kind: "rubric", source: "_eval/rubric.md", quote: rule }],
+      },
+    ]),
+  );
+}
+
+/** Packet paths read by the live grader double, including the target when present. */
+export function fixtureGraderPaths(prompt: string) {
+  const guidance =
+    /^Read these guidance files in full before grading: (\[.*\])$/m.exec(
+      prompt,
+    );
+  return [
+    "_eval/subject-response.txt",
+    "_eval/rubric.md",
+    ...(guidance ? (JSON.parse(guidance[1]!) as string[]) : []),
+  ];
+}
+
 function buildCard(invocation: Invocation): Card {
   const { asset, scenario, configuration } =
     fixtureStage(invocation) === "grader"
@@ -360,6 +404,10 @@ function buildCard(invocation: Invocation): Card {
     scenario,
     configuration,
     scores: Object.fromEntries(criteria.map((name) => [name, 5])),
+    ...(fixtureStage(invocation) === "grader" &&
+      invocation.stdin.includes("criterion_evidence") && {
+        criterion_evidence: fixtureCriteria(invocation.cwd),
+      }),
     ...(assertions.length ? { assertions } : {}),
     evidence: "fixture",
     highest_risk: "risk",

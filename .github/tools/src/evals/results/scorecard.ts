@@ -3,6 +3,7 @@ import { indentJson } from "../encoding/json-indent.ts";
 import { int64, marshal, sortedMap } from "../encoding/json-write.ts";
 import { trimSpace } from "../encoding/text.ts";
 import { toWire, type Artifact, type Binding } from "../evidence/bindings.ts";
+import type { CriterionDeclarations } from "./criterion-evidence.ts";
 import { MaxNormalizedScorecardBytes, type AssetKind } from "./kind.ts";
 import {
   combinedUsage,
@@ -90,6 +91,32 @@ export interface ScorecardGrading {
   grader: GradingStage;
 }
 
+/** The runner's private evidence for a single graded scenario or chunk. */
+interface RubricUnit extends CriterionDeclarations {
+  unit: string;
+  reads: "observed" | "unobserved";
+}
+
+/** Versioned assessment kept separately from assertion and delivery evidence. */
+export type RubricCheck = { version: 1 } & (
+  RubricUnit | { chunk_count: number; chunks: RubricSummary[] }
+);
+
+type RubricSummary = Omit<RubricUnit, "records"> & { supported: string[] };
+
+/** Expose each unit's gaps independently of the private citation format. */
+export function rubricUnits(
+  check: RubricCheck,
+): readonly Pick<RubricUnit, "unit" | "reads" | "gaps">[] {
+  return "chunks" in check ? check.chunks : [check];
+}
+
+/** Matches the runner's one-based, zero-padded chunk directory identity. */
+export function rubricChunkName(index: number, count: number): string {
+  const width = Math.max(2, String(count).length);
+  return `chunk-${String(index).padStart(width, "0")}`;
+}
+
 /**
  * Retains validated grades and attributed evaluator identity. An empty array
  * stands for an omitted or nil slice, an empty configuration for an omitted
@@ -105,6 +132,8 @@ export interface Scorecard {
   grading?: ScorecardGrading;
   /** The writer requires delivery proof and retains flagged pass/fail judgments. */
   deliveryVersion?: 1;
+  /** Omitted on historical cards. Private citations never enter report cards. */
+  rubricCheck?: RubricCheck;
   durationMs: bigint | null;
   tokens: bigint | null;
   observedUsage?: ObservedUsage;
@@ -603,7 +632,7 @@ function compactUsage(usage: ObservedUsage): string {
   return object(roles);
 }
 
-function compactCard(card: ScorecardWireInput): string {
+function compactCard(card: ScorecardWireInput, retained = false): string {
   const entries: Entry[] = [];
   if (card.artifacts.length > 0)
     entries.push([
@@ -676,6 +705,8 @@ function compactCard(card: ScorecardWireInput): string {
     entries.push(["grading", marshal(validateScorecardGrading(card.grading))]);
   if (card.deliveryVersion !== undefined)
     entries.push(["delivery_version", marshal(card.deliveryVersion)]);
+  if (retained && card.rubricCheck !== undefined)
+    entries.push(["rubric_check", marshal(card.rubricCheck)]);
   entries.push(
     ["provider", marshal(card.provider)],
     ["requested_model", marshal(card.requestedModel)],
@@ -702,11 +733,20 @@ export function indentedScorecard(card: ScorecardWireInput): string {
   return indentJson(compactCard(card));
 }
 
+function checkRetainedSize(bytes: number) {
+  if (bytes > MaxNormalizedScorecardBytes)
+    throw new Error(
+      `serialize scorecard: ${bytes} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
+    );
+}
+
 /** Fit a newly measured card before publication so aggregation sees exactly what was retained. */
 export function fitObservedUsage(card: Scorecard): Scorecard {
   if (card.observedUsage === undefined) return card;
-  const full = indentedScorecard(card);
+  const full = indentJson(compactCard(card, true));
   const fullBytes = Buffer.byteLength(full, "utf8") + 1;
+  // Only historical contracts permit dropping usage to fit the retained cap.
+  if (card.rubricCheck !== undefined) checkRetainedSize(fullBytes);
   if (fullBytes <= MaxNormalizedScorecardBytes) return card;
 
   // Removing top-level tokens and observed_usage never affects surrounding
@@ -726,12 +766,7 @@ export function fitObservedUsage(card: Scorecard): Scorecard {
     `  "observed_usage": ${usageIndented},\n`,
     "utf8",
   );
-  const baseBytes = fullBytes - removed;
-  if (baseBytes > MaxNormalizedScorecardBytes) {
-    throw new Error(
-      `serialize scorecard: ${baseBytes} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
-    );
-  }
+  checkRetainedSize(fullBytes - removed);
   const { observedUsage: _observedUsage, ...base } = card;
   base.tokens = null;
   return base;
@@ -739,12 +774,9 @@ export function fitObservedUsage(card: Scorecard): Scorecard {
 
 /** Serializes a validated scorecard in its retained byte format. */
 export function marshalNormalizedScorecard(card: Scorecard): Buffer {
-  const body = indentedScorecard(card);
+  const body = indentJson(compactCard(card, true));
   const byteLen = Buffer.byteLength(body, "utf8") + 1;
-  if (byteLen > MaxNormalizedScorecardBytes)
-    throw new Error(
-      `serialize scorecard: ${byteLen} bytes exceeds ${MaxNormalizedScorecardBytes}-byte limit`,
-    );
+  checkRetainedSize(byteLen);
   const data = Buffer.allocUnsafe(byteLen);
   data.write(body, 0, "utf8");
   data[byteLen - 1] = 10;

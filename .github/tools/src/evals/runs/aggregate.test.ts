@@ -8,6 +8,7 @@ import { canonicalTmpdir } from "../compare/testing/tmp.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import {
+  Criteria,
   marshalNormalizedScorecard,
   type Scorecard,
 } from "../results/scorecard.ts";
@@ -208,6 +209,41 @@ function observed(decision: string, adjudication = false): Tree {
 }
 
 describe("manifest mode", () => {
+  test("a retained rubric gap survives alongside read diagnostics and leaves no scored scenario", async () => {
+    const { leaf, error } = await manifest(
+      {
+        "happy/codex.scorecard.json": card({
+          rubricCheck: {
+            version: 1,
+            unit: "scenario",
+            reads: "unobserved",
+            records: {},
+            gaps: Criteria.map((criterion) => ({
+              criterion,
+              code: "missing_criterion",
+            })),
+          },
+        }),
+        "edge/codex.scorecard.json": card({
+          scenario: "edge",
+          provider: "claude",
+        }),
+      },
+      ["happy", "edge"],
+    );
+    assert.equal(error, null);
+    const lane = leaf.Lanes[0]!;
+    assert.deepEqual(lane.Missing, ["edge"]);
+    assert.deepEqual(lane.Unscored, ["happy"]);
+    assert.equal(lane.N, 0);
+    assert.equal(lane.Verdict, "error");
+    assert.equal(leaf.Cards.codex!.happy!.scores.routing_accuracy, 5);
+    assert.deepEqual(lane.Diagnostics, [
+      `${diagPath("edge")}: provider "claude" does not match expected provider "codex"`,
+      "happy: rubric gap routing_accuracy (missing_criterion)",
+    ]);
+  });
+
   test("an empty card cannot hide missing delivery proof, while a historical rubric remains readable", async () => {
     const { leaf, error } = await manifest(
       {

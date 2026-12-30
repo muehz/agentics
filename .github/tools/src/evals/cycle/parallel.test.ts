@@ -18,6 +18,8 @@ import { cycleDependencies } from "../cli/cycle-run.ts";
 import { retainedRunReader } from "../cli/retained-reader.ts";
 import { fakeIo } from "../cli/testing/fake-io.ts";
 import { runCycleVerb } from "../cli/verbs/cycle.ts";
+import { writeReaderPages } from "../cli/verbs/testing/cycle.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { digest } from "../evidence/validate.ts";
 import { message } from "../platform/error-message.ts";
@@ -572,7 +574,10 @@ const eligibilityModes = [
   "control",
   "current gap",
   "control gap",
+  "current rubric",
+  "control rubric",
   "current only",
+  "current only rubric",
 ] as const;
 
 /** A cycle over one chunked scenario that leaves complete production evidence. */
@@ -585,7 +590,7 @@ function eligibilityCycle(mode: (typeof eligibilityModes)[number]) {
     subjectInputPath(file),
     input.replace("Execute happy case 1.", "Execute happy case 1.\n" + quote),
   );
-  const paired = mode !== "current only";
+  const paired = !mode.startsWith("current only");
   const cycle = config(sandbox, {
     skill: skillName,
     baseline: paired ? "none" : "",
@@ -630,7 +635,7 @@ function eligibilityCycle(mode: (typeof eligibilityModes)[number]) {
           const claims =
             first && mode === "advisory"
               ? ["Check this assertion."]
-              : first && affected && !mode.endsWith("gap")
+              : first && affected && !/gap|rubric/.test(mode)
                 ? [
                     JSON.stringify({
                       id: "H-1",
@@ -641,7 +646,11 @@ function eligibilityCycle(mode: (typeof eligibilityModes)[number]) {
                     }),
                   ]
                 : [];
+          writeReaderPages(req);
           response = cardBody(req.lane, {
+            ...(!(first && affected && mode.endsWith("rubric")) && {
+              criterion_evidence: fixtureCriteria(spec.cwd),
+            }),
             asset: skillAsset,
             configuration,
             bank_feedback: { unverifiable_assertions: claims },
@@ -702,7 +711,12 @@ for (const mode of eligibilityModes)
       ? replay.Control![0]!
       : replay.Current[0]!;
     if (mode.endsWith("gap")) assert.equal(lane.AssertionGaps?.[0]?.ID, "H-1");
-    else if (mode !== "clean" && mode !== "advisory") {
+    else if (mode.endsWith("rubric")) {
+      assert.deepEqual(lane.Unscored, ["happy"]);
+      assert.equal(lane.AssertionGaps, undefined);
+      if (mode !== "control rubric")
+        assert.equal(replay.Classification.Status, "incomplete");
+    } else if (mode !== "clean" && mode !== "advisory") {
       assert.equal(lane.HasConfirmedInvalidity, true);
       assert.deepEqual(lane.Assertions, { Passed: 1, Failed: 0, Total: 1 });
     }
@@ -714,7 +728,13 @@ for (const mode of eligibilityModes)
       fresh.comparison,
       !paired ? "" : eligible ? "complete" : "incomplete",
     );
-    assert.equal(fresh.status, eligible ? Status.Complete : Status.Incomplete);
+    // A cycle without a control still needs scores that can be read.
+    assert.equal(
+      fresh.status,
+      eligible && !mode.endsWith("rubric")
+        ? Status.Complete
+        : Status.Incomplete,
+    );
     assert.equal(fresh.diagnostics, null);
   });
 
@@ -923,7 +943,9 @@ test(
                   (m) => m[1]!,
                 );
                 const scoreVal = idJson.configuration === "with_skill" ? 5 : 3;
+                writeReaderPages(req);
                 const card = JSON.stringify({
+                  criterion_evidence: fixtureCriteria(req.packetDir),
                   provider: "claude",
                   model,
                   asset: idJson.asset,
@@ -1113,7 +1135,9 @@ test(
                   const ids = [
                     ...bankText.matchAll(/\*\*([HE]-\d+):\*\*/g),
                   ].map((m) => m[1]!);
+                  writeReaderPages(req);
                   const card = JSON.stringify({
+                    criterion_evidence: fixtureCriteria(req.packetDir),
                     provider: "claude",
                     model,
                     asset: idJson.asset,

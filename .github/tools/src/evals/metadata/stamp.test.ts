@@ -27,8 +27,12 @@ import { computeRootDigest } from "../digest/digest.ts";
 import { parseRecord } from "../record/evalrecord.ts";
 import { rewrite, type Values } from "../record/rewrite.ts";
 import { aggregateLane } from "../results/aggregate.ts";
-import { classifyLanes } from "../results/classification.ts";
+import {
+  classifyLanes,
+  comparisonEligible,
+} from "../results/classification.ts";
 import { AssetKind } from "../results/kind.ts";
+import { Criteria, type RubricCheck } from "../results/scorecard.ts";
 import { testScorecard } from "../results/testing.ts";
 import { assessValidity } from "../results/validity.ts";
 import { loadAggregateLeaf } from "../runs/aggregate.ts";
@@ -306,6 +310,83 @@ describe("stamp records a complete run", () => {
 });
 
 describe("stamp checks verified current grades alongside the rubric", () => {
+  test("a current rubric gap prevents stamping while a legacy control only prevents comparison", async () => {
+    const checked: RubricCheck = {
+      version: 1,
+      chunk_count: 1,
+      chunks: [
+        {
+          unit: "chunk-01",
+          reads: "observed",
+          supported: [...Criteria],
+          gaps: [],
+        },
+      ],
+    };
+    const gap: RubricCheck = {
+      version: 1,
+      unit: "scenario",
+      reads: "observed",
+      records: {},
+      gaps: Criteria.map((criterion) => ({
+        criterion,
+        code: "missing_criterion",
+      })),
+    };
+    const outcomes = [];
+    for (const [current, control] of [
+      [checked, checked],
+      [checked, undefined],
+      [gap, checked],
+    ] as const) {
+      const repo = checkout();
+      const run = evalRun({ digest: repo.digest });
+      const scenarios = run.Record.scenarios!;
+      const lanes = (check?: RubricCheck) =>
+        run.Record.providers!.map(({ name, requestedModel }) =>
+          aggregateLane(
+            name,
+            scenarios.map((scenario, index) =>
+              testScorecard({
+                provider: name,
+                requestedModel,
+                scenario,
+                asset: run.Record.asset,
+                rubricCheck: index > 0 && check === gap ? checked : check,
+              }),
+            ),
+            AssetKind.Skill,
+          ),
+        );
+      run.Current = lanes(current);
+      run.Control = lanes(control);
+      run.Classification = classifyLanes(run.Current, scenarios.length);
+      run.ComparisonComplete = comparisonEligible(
+        run.Current,
+        run.Control,
+        scenarios.length,
+      );
+      const calls: PublishCall[] = [];
+      const stampDeps = deps(run, { publish: diskPublisher(calls) });
+      if (current === gap) {
+        await assertRefusal(
+          repo,
+          stampDeps,
+          `results are incomplete: ${run.Classification.Reason}; stamp needs a complete run`,
+        );
+        assert.equal(calls.length, 0);
+      } else {
+        const { outcome, error } = await stamp(request(repo.root), stampDeps);
+        assert.equal(error, null);
+        assert.equal(outcome.values?.status, "passing");
+        assert.equal(calls.length, 1);
+        outcomes.push(outcome.values);
+      }
+      assert.equal(run.ComparisonComplete, current === control);
+    }
+    assert.deepEqual(outcomes[0], outcomes[1]);
+  });
+
   function assessedRun(
     digest: string,
     evidence:

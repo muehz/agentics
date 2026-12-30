@@ -1,7 +1,8 @@
 import { message } from "../platform/error-message.ts";
-import { put } from "../encoding/record.ts";
+import { own, put } from "../encoding/record.ts";
 import path from "node:path";
 import { isNotExist } from "../platform/fs-error.ts";
+import { sameRubricContract } from "../results/classification.ts";
 import {
   compareConfiguration,
   EffortMismatch,
@@ -533,7 +534,7 @@ async function load(
   const rubric = criteriaForAsset(reader.kindForAsset(asset));
   for (const name of selected) {
     if (name === "with_skill") continue;
-    const controlCards = comparableCards(r.Controls[name]!);
+    const controlCards = comparableCards(r.Controls[name]!, r.Current);
     for (const p of r.Providers!)
       comparisons.push(
         compareConfiguration(
@@ -552,12 +553,26 @@ async function load(
 
 // Preserve the raw cards for diagnosis and grading-method checks. Only a
 // complete scenario can supply a rubric pair, even if some siblings scored.
-function comparableCards(leaf: AggregateLeaf): AggregateLeaf["Cards"] {
-  if (!leaf.Validity) return leaf.Cards;
+function comparableCards(
+  leaf: AggregateLeaf,
+  current?: AggregateLeaf,
+): AggregateLeaf["Cards"] {
   const cards = { ...leaf.Cards };
-  for (const [provider, assessments] of Object.entries(leaf.Validity)) {
+  for (const lane of leaf.Lanes) {
+    const provider = lane.Provider;
+    const other = current?.Lanes.find(
+      (candidate) => candidate.Provider === provider,
+    );
+    if (current && (!other || !sameRubricContract(other, lane))) {
+      put(cards, provider, {});
+      continue;
+    }
+    // A rubric gap excludes a scenario even without an assertion assessment.
+    const assessments = leaf.Validity && own(leaf.Validity, provider);
+    if (!lane.Unscored && !assessments) continue;
     const selected = { ...cards[provider] };
-    for (const [scenario, assessment] of Object.entries(assessments))
+    for (const scenario of lane.Unscored ?? []) delete selected[scenario];
+    for (const [scenario, assessment] of Object.entries(assessments ?? {}))
       if (
         assessment.gap ||
         assessment.assertions.some(

@@ -11,6 +11,7 @@ import { assessValidity, type CardValidity } from "./validity.ts";
 import {
   Criteria,
   criteriaForAsset,
+  rubricUnits,
   type Scorecard,
   type ScorecardAssertion,
 } from "./scorecard.ts";
@@ -251,6 +252,8 @@ export function usageWire<T>(
  */
 export interface Lane {
   Provider: string;
+  /** Absent for historical cards. Mixed contracts cannot supply a paired comparison. */
+  RubricVersion?: 1 | "mixed";
   /** Identifies the retained configuration when the lane reports assessed claims. */
   Configuration?: string;
   RequestedModel: string;
@@ -272,7 +275,7 @@ export interface Lane {
   Missing: string[] | null;
   /** Retained cards omitted from the compact scenario scores, distinct from missing cards. */
   Unscored?: string[];
-  /** Invalid-card paths and reasons. */
+  /** Invalid-card paths and reasons, or a bounded rubric diagnostic per scenario. */
   Diagnostics: string[] | null;
   Assertions: AssertionStat;
   /** Present when any card in the lane carries explicit assertion tiers; omitted for legacy/untagged runs. */
@@ -370,6 +373,9 @@ export function graderLabels(lane: Lane): string[] {
 export function laneWire(lane: LaneWire): unknown {
   return fields([
     ["Provider", lane.Provider],
+    ...(lane.RubricVersion
+      ? [["RubricVersion", lane.RubricVersion] as const]
+      : []),
     ...(lane.Configuration
       ? [["Configuration", lane.Configuration] as const]
       : []),
@@ -569,6 +575,10 @@ export function aggregateLane(
     return l;
   }
   const configuration = requireSingleConfiguration(cards);
+  const version = cards[0]!.rubricCheck?.version;
+  if (cards.some((c) => c.rubricCheck?.version !== version))
+    l.RubricVersion = "mixed";
+  else if (version) l.RubricVersion = version;
   l.RequestedModel = cards[0]!.requestedModel;
   if (cards.some((card) => card.observedUsage)) {
     const observations = cards.map(usageValues);
@@ -671,9 +681,17 @@ export function aggregateLane(
         ...st,
         ...(hasExplicitTiers && { ByTier: scenarioByTier }),
       });
-    // A conversation gap can leave independently supported grades. Count
-    // them above even when the scenario cannot supply a rubric score.
-    if (review?.gap || (review && grades.length && !st.Total)) {
+    // Keep the full evidence on the private card. Report only the first
+    // engine-validated gap, even when many chunks lack support.
+    const gap =
+      c.rubricCheck &&
+      rubricUnits(c.rubricCheck).find((unit) => unit.gaps.length)?.gaps[0];
+    if (gap)
+      (l.Diagnostics ??= []).push(
+        `${c.scenario}: rubric gap ${gap.criterion ?? "inventory"} (${gap.code})`,
+      );
+    // Count independent assertion grades even when the rubric is unscored.
+    if (gap || review?.gap || (review && grades.length && !st.Total)) {
       (l.Unscored ??= []).push(c.scenario);
       continue;
     }

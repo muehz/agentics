@@ -7,6 +7,7 @@ import { checkCardInventory } from "./inventory.ts";
 import { observationGraderSchema } from "./observation-schema.ts";
 import { parseScorecardForAsset } from "./provider-output.ts";
 import { promptIdentity, runScorecardSchema } from "./schema.ts";
+import { Criteria } from "./scorecard.ts";
 
 const golden = (name: string) =>
   readFileSync(new URL(`../compare/fixtures/golden/${name}`, import.meta.url));
@@ -36,7 +37,10 @@ const observationCase: Case = {
   ],
 };
 
-const runSchema = (inventory: ReadonlyMap<string, string> | null) =>
+const runSchema = (
+  inventory: ReadonlyMap<string, string> | null,
+  live = false,
+) =>
   runScorecardSchema(
     "codex",
     "skills/x/SKILL.md",
@@ -44,6 +48,7 @@ const runSchema = (inventory: ReadonlyMap<string, string> | null) =>
     "with_skill",
     AssetKind.Skill,
     inventory,
+    live,
   );
 
 // oracle: TestPromptIdentityParsesAssetScenarioConfiguration
@@ -525,6 +530,103 @@ test("negative: schema-shaped cards pass the run schema and the decoder, and bot
     message: '$.top_fix: does not match pattern "\\\\S"',
   });
   assert.throws(() => decode(blankTopFix), { message: "top_fix is empty" });
+});
+
+test("the live schema requires criterion evidence even when narrative evidence parses", () => {
+  const card = {
+    provider: "codex",
+    model: "grader",
+    asset: "skills/x/SKILL.md",
+    scenario: "happy",
+    configuration: "with_skill",
+    scores: Object.fromEntries(Criteria.map((name) => [name, 4])),
+    evidence: "Subject followed the instructions.",
+    highest_risk: "Minor omissions.",
+    top_fix: "List the steps.",
+    recommendation: "retest-as-is",
+    assertions: [],
+    claims: [],
+    bank_feedback: {
+      could_pass_wrong_output: [],
+      uncovered_outcomes: [],
+      unverifiable_assertions: [],
+    },
+  };
+  schemaSubsetValidate(JSON.parse(runSchema(null).toString("utf8")), card);
+  const decoded = parseScorecardForAsset(
+    card.provider,
+    card.model,
+    () => AssetKind.Skill,
+    Buffer.from(JSON.stringify(card)),
+  );
+  assert.deepEqual(decoded.scores, card.scores);
+  const schema = JSON.parse(runSchema(null, true).toString("utf8"));
+  assert.throws(() => schemaSubsetValidate(schema, card), {
+    message: "$: missing required criterion_evidence",
+  });
+});
+
+test("the live schema closes each criterion, observation and rule citation", () => {
+  const schema = JSON.parse(runSchema(null, true).toString("utf8"));
+  const criterion = schema.properties.criterion_evidence;
+  assert.ok(criterion, "live schema must define criterion_evidence");
+  const observation = {
+    case: "happy",
+    turn: 1,
+    source: "_eval/subject-response.txt",
+    quote: "I chose the planning workflow.",
+  };
+  const rule = {
+    kind: "rubric",
+    source: "rubric.md",
+    quote: "Select the workflow",
+  };
+  const record = {
+    basis: "rubric",
+    reason: "The answer selected a workflow.",
+    observation,
+    rules: [rule],
+  };
+  const complete = Object.fromEntries(Criteria.map((name) => [name, record]));
+  schemaSubsetValidate(criterion, complete);
+  const { routing_accuracy, ...others } = complete;
+  assert.throws(() => schemaSubsetValidate(criterion, others), {
+    message: "$: missing required routing_accuracy",
+  });
+  assert.throws(
+    () => schemaSubsetValidate(criterion, { ...complete, bonus: record }),
+    {
+      message: "$: additional property bonus",
+    },
+  );
+  const validate = (entry: unknown) =>
+    schemaSubsetValidate(criterion, { ...others, routing_accuracy: entry });
+  validate({
+    ...routing_accuracy,
+    basis: "unresolved",
+    reason: "No tool inventory.",
+  });
+  for (const [edit, message] of [
+    [{ reason: "   " }, /routing_accuracy\.reason: does not match pattern/],
+    [{ basis: "guess" }, /routing_accuracy\.basis: guess not in enum/],
+    [{ extra: true }, /routing_accuracy: additional property extra/],
+    [
+      { observation: { ...observation, turn: 0 } },
+      /observation\.turn: below minimum 1/,
+    ],
+    [
+      { observation: { ...observation, id: "A1" } },
+      /observation: additional property id/,
+    ],
+    [{ rules: [] }, /routing_accuracy\.rules: fewer than 1 items/],
+    [
+      { rules: [{ ...rule, kind: "assertion" }] },
+      /rules\[0\]\.kind: assertion not in enum/,
+    ],
+    [{ rules: [{ ...rule, id: "A1" }] }, /rules\[0\]: additional property id/],
+  ] as const) {
+    assert.throws(() => validate({ ...record, ...edit }), message);
+  }
 });
 
 // ---- literals strict structured output refuses ----

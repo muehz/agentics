@@ -32,6 +32,7 @@ import {
   companionHarness,
   resealTerminal,
 } from "../cli/verbs/testing/workspace.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { bundledFixtureRoot } from "../cycle/bundled-fixtures.ts";
 import { effectiveSubScenarioChunkSize } from "../cycle/config.ts";
@@ -4628,6 +4629,8 @@ interface Asked {
   /** Assertions the grader fails. */
   failing?: string[];
   feedback?: string[];
+  /** The grader cites no evidence for its rubric scores. */
+  unsupported?: boolean;
 }
 
 /** Gives every answer its own duration, so no two cards share their bytes. */
@@ -4635,7 +4638,7 @@ let answered = 0;
 
 /** Answers as the subject, or grades every assertion of the bank it is given. */
 function transport(
-  { skill = "git", failing = [], feedback }: Asked,
+  { skill = "git", failing = [], feedback, unsupported }: Asked,
   scenario: string,
   configuration: string,
 ) {
@@ -4656,6 +4659,7 @@ function transport(
         pressure_resilience: 4,
       },
       evidence: "Read the reply.",
+      ...(!unsupported && { criterion_evidence: fixtureCriteria(packet) }),
       highest_risk: "None.",
       top_fix: "None.",
       recommendation: "retest-as-is",
@@ -5331,6 +5335,28 @@ const observe = ({ card }: { card: Json }) => {
     bank_sha256: digest,
   };
 };
+/** Takes the evidence of one rubric score, or of the packet, off a card. */
+const unproven =
+  (criterion: string | null) =>
+  ({ card }: { card: Json }) => {
+    // The scenario's only unit, or its last chunk.
+    const unit = card.rubric_check.chunks?.at(-1) ?? card.rubric_check;
+    assert.deepEqual(unit.gaps, []);
+    if (criterion === null)
+      unit.gaps = [{ criterion, code: "unknown_criterion" }];
+    else {
+      unit.gaps = [{ criterion, code: "missing_criterion" }];
+      if (unit.records) delete unit.records[criterion];
+      else
+        unit.supported = unit.supported.filter(
+          (name: string) => name !== criterion,
+        );
+    }
+  };
+const predate = ({ card }: { card: Json }) => {
+  assert.equal(card.rubric_check.version, 1);
+  delete card.rubric_check;
+};
 const disclosed = JSON.stringify({
   id: "A1",
   turn: 1,
@@ -5349,6 +5375,9 @@ describe(
     const halves: string[] = [];
     let failedCycle: string;
     let invalidCycle: string;
+    let unprovenCycle: string;
+    // Passing runs of their own, so no lane shares its identity with a copy.
+    const earlier = {} as Omit<Made, "docs">;
     const cleanups: (() => void)[] = [];
     after(() => cleanups.forEach((done) => done()));
     // Every case copies these runs, so each is produced once.
@@ -5368,6 +5397,10 @@ describe(
       }
       failedCycle = trimmed(await producing.cycle({ failing: ["H1"] }));
       invalidCycle = trimmed(await producing.cycle({ feedback: [disclosed] }));
+      unprovenCycle = trimmed(await producing.cycle({ unsupported: true }));
+      earlier.git = trimmed(await producing.cycle());
+      earlier.current = await producing.companion(false);
+      earlier.control = await producing.companion(true);
       for (const scenarios of [
         ["happy", "edge"],
         ["routing_boundary", "adversarial"],
@@ -6970,6 +7003,177 @@ describe(
           );
           assert.deepEqual([count, codes()], want, missing);
         }
+      },
+    );
+
+    /** Audits a run beside others, first live and then from its archive. */
+    const eitherWay = async (
+      f: Fixture,
+      late: Placed,
+      others: Placed[],
+      heading?: string,
+    ) => {
+      const read = ({
+        codes,
+        selected,
+        count,
+      }: Awaited<ReturnType<Fixture["audit"]>>) => ({
+        codes: codes(heading),
+        // An archived run is listed under the directory of its retained files.
+        selected: selected(heading).map((name) =>
+          name.startsWith("retained/") ? late.directory : name,
+        ),
+        count,
+      });
+      const runs = [...others, late];
+      const entries = f.entries(runs);
+      const live = read(await f.audit(runs, entries));
+      const { proof, rows, links } = archive(f, late);
+      entries.at(-1)!.expired = [proof];
+      const old = read(await f.audit(others, [...entries, ...rows], links));
+      return { live, archived: old };
+    };
+
+    check(
+      "negative: rubric scores without evidence never count, live or expired, beside an earlier pass",
+      async (f) => {
+        const early = f.place("early", earlier.git, 1);
+        const chunked = "routing_boundary";
+        const cards = (cell: string) =>
+          readJson(join(made.git, cell, "claude.scorecard.json")).rubric_check;
+        assert.ok(cards(chunked).chunks && cards("edge").records);
+        const cases = {
+          "the runner's own cards": [unprovenCycle, {}],
+          "one with-skill score": [
+            made.git,
+            { files: editLane("edge", unproven("output_quality")) },
+          ],
+          "one chunk's score": [
+            made.git,
+            { files: editLane(chunked, unproven("output_quality")) },
+          ],
+          "one control score": [
+            made.git,
+            { files: editLane(`${controls}/edge`, unproven("output_quality")) },
+          ],
+          "an inventory": [
+            made.git,
+            { files: editLane("happy", unproven(null)) },
+          ],
+        } satisfies Record<string, [string, Change]>;
+        for (const [name, [source, change]] of Object.entries(cases)) {
+          const late = f.place("late", source, 2, change);
+          const { live, archived } = await eitherWay(f, late, [early]);
+          const { selected, ...open } = live;
+          assert.deepEqual(open, { codes: ["rubric-gap"], count: 0 }, name);
+          assert.deepEqual(selected, ["late"], name);
+          assert.deepEqual(archived, live, name);
+        }
+        const late = f.place("late", unprovenCycle, 2);
+        // The card's rubric gaps never reach the published text.
+        const open = await f.audit([early, late], f.entries([early, late]));
+        assert.ok(open.lines.includes("rerun whole cycle for git: rubric-gap"));
+        assert.ok(!open.result.text.includes("output_quality"));
+        // A rerun whose scores are proven closes the gap.
+        const rerun = f.place("rerun", made.git, 3);
+        const runs = [early, late, rerun];
+        const { codes, count } = await f.audit(runs, f.entries(runs));
+        assert.deepEqual([codes(), count], [[], 1]);
+      },
+    );
+
+    check(
+      "negative: a companion side whose rubric scores lack evidence never counts, live or expired",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const pair = [
+          f.place("draft/current", earlier.current, 1),
+          f.place("draft/control", earlier.control, 1),
+        ];
+        for (const side of ["current", "control"] as const) {
+          const late = f.place("late", made[side], 50, {
+            files: editLane("draft", unproven("output_quality")),
+          });
+          const { live, archived } = await eitherWay(
+            f,
+            late,
+            [cycle, ...pair],
+            "draft",
+          );
+          const kept = `draft/${side === "current" ? "control" : "current"}`;
+          assert.deepEqual(
+            live,
+            { codes: ["rubric-gap"], selected: [kept, "late"], count: 0 },
+            side,
+          );
+          assert.deepEqual(archived, live, side);
+        }
+      },
+    );
+
+    check(
+      "negative: cards held to different rubric rules never count together",
+      async (f) => {
+        const early = f.place("early", earlier.git, 1);
+        for (const cell of ["happy", `${controls}/happy`]) {
+          const late = f.place("late", made.git, 2, {
+            files: editLane(cell, predate),
+          });
+          const { live, archived } = await eitherWay(f, late, [early]);
+          assert.deepEqual(
+            live,
+            { codes: ["cards-incomparable"], selected: ["late"], count: 0 },
+            cell,
+          );
+          assert.deepEqual(archived, live, cell);
+        }
+        // One whole side is as different as one card.
+        const cells = [...DEFAULT_SCENARIOS];
+        const all = (names: string[]) => (dir: string) =>
+          names.forEach((name) => editLane(name, predate)(dir));
+        const half = f.place("late", made.git, 2, { files: all(cells) });
+        const mixed = await eitherWay(f, half, [early]);
+        assert.deepEqual(mixed.live.codes, ["cards-incomparable"]);
+        assert.deepEqual(mixed.archived, mixed.live);
+        // Cards that all predate the rule keep the rules they were graded under.
+        const old = f.place("late", made.git, 2, {
+          files: all(cells.flatMap((name) => [name, `${controls}/${name}`])),
+        });
+        const legacy = await eitherWay(f, old, [early]);
+        assert.deepEqual(legacy.live, {
+          codes: [],
+          selected: ["late"],
+          count: 1,
+        });
+        assert.deepEqual(legacy.archived, legacy.live);
+      },
+    );
+
+    check(
+      "negative: companion sides held to different rubric rules never count together",
+      async (f) => {
+        const cycle = f.copy("git", made.git);
+        const pair = [
+          f.place("draft/current", earlier.current, 1),
+          f.place("draft/control", earlier.control, 1),
+        ];
+        const late = f.place("late", made.control, 50, {
+          files: editLane("draft", predate),
+        });
+        const { live, archived } = await eitherWay(
+          f,
+          late,
+          [cycle, ...pair],
+          "draft",
+        );
+        assert.deepEqual(
+          [live.codes, live.count],
+          [["cards-incomparable", "rubric-gap"], 0],
+        );
+        assert.deepEqual(
+          [archived.codes, archived.count],
+          [["cards-incomparable"], 0],
+        );
       },
     );
 

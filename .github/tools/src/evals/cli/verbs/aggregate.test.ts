@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test, type TestContext } from "node:test";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
+import { fixtureCriteria } from "../../compare/provider/responders.ts";
 import { digest } from "../../evidence/validate.ts";
 import { marshal } from "../../encoding/json-write.ts";
 import { FilesystemError } from "../../platform/fs-error.ts";
@@ -299,6 +300,7 @@ async function publishHappy(
         );
     } else {
       response = cardBody("claude", {
+        criterion_evidence: fixtureCriteria(spec.cwd),
         assertions: graded
           ? [
               {

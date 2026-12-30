@@ -11,6 +11,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { cycleDependencies } from "../cli/cycle-run.ts";
 import { readEveryPage } from "../cli/verbs/testing/cycle.ts";
+import { fixtureCriteria } from "../compare/provider/responders.ts";
 import { installShims } from "../compare/shims/install.ts";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { digest } from "../evidence/validate.ts";
@@ -177,6 +178,9 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
             scenario,
             configuration: "with_skill",
             scores: uniformScores(stage === "subject" ? 5 : 4),
+            ...(stage === "grader" && {
+              criterion_evidence: fixtureCriteria(req.packetDir),
+            }),
             evidence: [stage],
             highest_risk: "risk",
             top_fix: "fix",

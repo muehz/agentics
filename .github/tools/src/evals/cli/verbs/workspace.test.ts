@@ -915,6 +915,55 @@ test("a confirmed invalid assertion leaves a finalized pair that does not pass",
   assert.deepEqual(pair.withSkill.other, { passed: 0, failed: 0 });
 });
 
+test("negative: a pair whose rubric scores lack evidence on either side does not qualify", async (t) => {
+  const h = companionHarness(t);
+  const { current, control } = await withPair(h);
+  const gaps = async (left: string, right: string) => {
+    const pair = finalized(await pairWorkspace(left, right, "claude"));
+    assert.equal(pair.qualified, pair.gaps.length === 0);
+    assert.equal(passesWithPairs(true, [pair]), pair.gaps.length === 0);
+    // The assertions keep their own proof.
+    assert.deepEqual(pair.withSkill.other, { passed: 1, failed: 0 });
+    return pair.gaps.map(({ configuration, kind, detail }) => [
+      configuration,
+      kind,
+      detail,
+    ]);
+  };
+  assert.deepEqual(await gaps(current.out, control.out), []);
+  const unsupported = await withPair(h, { unsupported: true });
+  const missing = [
+    "routing_accuracy",
+    "workflow_completeness",
+    "reference_utilization",
+    "output_quality",
+    "boundary_discipline",
+    "pressure_resilience",
+  ].map((criterion) => `${criterion} (missing_criterion)`);
+  assert.deepEqual(
+    await gaps(unsupported.current.out, control.out),
+    missing.map((detail) => ["with_skill", "rubric-gap", detail]),
+  );
+  assert.deepEqual(
+    await gaps(current.out, unsupported.control.out),
+    missing.map((detail) => ["without_skill", "rubric-gap", detail]),
+  );
+
+  // A side graded before scores needed evidence cannot be compared with one
+  // that was held to it. Two such sides keep the rules they were graded under.
+  const drop = { scorecard: (card: any) => delete card.rubric_check };
+  await rechain(control.out, drop);
+  assert.deepEqual(
+    (await gaps(current.out, control.out)).map((gap) => gap.slice(0, 2)),
+    [["without_skill", "rubric-gap"]],
+  );
+  await rechain(current.out, drop);
+  assert.deepEqual(await gaps(current.out, control.out), []);
+  const behind = await gaps(current.out, unsupported.control.out);
+  assert.equal(behind.at(-1)![0], "with_skill");
+  assert.equal(behind.length, missing.length + 1);
+});
+
 test("a complete lane without its grade binding is a finalized pair with gaps", async (t) => {
   const h = companionHarness(t);
   const { current, control } = await withPair(h);

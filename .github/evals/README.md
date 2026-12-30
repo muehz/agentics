@@ -152,6 +152,8 @@ judges them by the rules for a live run. For the control of a cycle, all paths s
 | Graded | `claude.workspace.json` and `claude.workspace.checks.json`                                                                                                                     |
 | Either | With an `observation` on the card: its `.review.json`, `.prompt.txt` and `.stdout` files. With captured artifacts: `claude.artifact-inputs.json` and each captured `.bin` file |
 
+The evidence for each rubric score needs no file of its own, because its result is on the scorecard.
+
 Every assertion also needs its own expired case entry, as in step 3 above, under a criterion other than
 `#193/cycle-evidence`. A case for a graded companion uses `bankKind` `workspace` and `inputDigest` `none`. An assertion
 whose heading holds several separate conversations has no single message to cite, so it needs no entry. If the grader's
@@ -215,6 +217,12 @@ reading its grades.
 - A selected attempt with failed assertions counts, and the failures are reported.
 - A selected attempt with an invalid or unproven assertion, an unconfirmed delivery, a card awaiting review, an unlisted
   card or no pinned digest leaves a gap. An earlier pass is never used instead. A later clean rerun clears the gap.
+- A selected attempt whose grader left a rubric score without
+  [supported evidence](../tools/src/evals/docs/ENGINE.md#evidence-for-each-rubric-score) leaves the gap `rubric-gap` in
+  the same way, even if every assertion passed. This holds for either side, live or expired.
+- Every card of a unit must follow the same rubric evidence rules, or the unit gets `cards-incomparable`. Cards from an
+  engine that did not check this evidence yet still count when no card of the unit has it, so choose a target revision
+  whose engine checks it if the scores have to be supported.
 - An unfinished or partial attempt, or one that provably followed another protocol, is listed and skipped. If the
   difference cannot be proven, the attempt keeps its place and leaves a gap. An unnamed model and a session that was
   never recorded prove nothing.

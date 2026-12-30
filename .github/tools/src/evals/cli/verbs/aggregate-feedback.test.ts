@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { encodeVendorOutput } from "../../compare/shims/vendor-output.ts";
+import { fixtureCriteria } from "../../compare/provider/responders.ts";
 import { renderViewHtml } from "../../report/html/render.ts";
 import { renderMarkdown } from "../../report/markdown/render.ts";
 import { prepare } from "../../report/prepare.ts";
@@ -105,6 +106,7 @@ async function publish(
       );
     } else {
       response = cardBody("claude", {
+        criterion_evidence: fixtureCriteria(spec.cwd),
         configuration,
         scenario,
         assertions: [
