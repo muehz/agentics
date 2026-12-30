@@ -1198,7 +1198,7 @@ interface PairScore {
 }
 
 /** One finished lane attempt of a pair, with everything needed to pin it. */
-export interface PairSide {
+interface PairSide {
   /** The workspace command's own ID. */
   attempt: string;
   run: string;
@@ -1212,7 +1212,7 @@ export interface PairSide {
 }
 
 /** Why a finalized pair earns no credit. `detail` may hold bank wording. */
-export interface PairGap {
+interface PairGap {
   configuration: "with_skill" | "without_skill";
   kind:
     | "assertion-invalid"

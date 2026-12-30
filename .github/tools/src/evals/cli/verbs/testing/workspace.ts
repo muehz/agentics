@@ -456,8 +456,14 @@ export function companionHarness(t: TestContext, bank = companionBank) {
     };
     const exit = await runWorkspace(
       [
-        ...["--repo", repo, "--skill", "git", "--scenario", scenario],
-        ...["--out", out],
+        "--repo",
+        repo,
+        "--skill",
+        "git",
+        "--scenario",
+        scenario,
+        "--out",
+        out,
         ...(options.lanes ?? ["claude"]).flatMap((lane) => [
           `--${lane}`,
           `${lane}-test`,
