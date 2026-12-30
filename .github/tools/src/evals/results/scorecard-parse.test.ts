@@ -5,6 +5,7 @@ import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { AssetKind } from "./kind.ts";
 import {
   citationEvidenceShape,
+  decodeRubricCheck,
   emptyEvidence,
   evidenceText,
   parseStoredScorecard,
@@ -173,6 +174,29 @@ test("retained rubric checks reject incompatible versions and malformed disposit
     { ...valid, extra: "private text" },
   ])
     assert.equal(failure(stored(check)), "invalid rubric_check");
+});
+
+test("a syntax error inside a retained rubric check never repeats its text", () => {
+  const repeated = '"unlisted source":1,"unlisted source":2';
+  for (const check of [
+    `{${repeated}}`,
+    `{"version":1,"records":{"a":[{${repeated}}]}}`,
+    '{"version":Z}',
+  ]) {
+    assert.equal(
+      failure(card({ rubric_check: check })),
+      "invalid JSON: invalid rubric_check",
+    );
+    assert.throws(() => decodeRubricCheck(Buffer.from(check)), {
+      message: "invalid rubric_check",
+    });
+  }
+  // Members after the check, scalar or object, keep the exact diagnostic.
+  for (const check of ["null", "{}"])
+    assert.equal(
+      failure(card({ rubric_check: `${check},"later":1,"later":2` })),
+      'invalid JSON: duplicate JSON property "later"',
+    );
 });
 
 test("retained rubric parents require complete distinct summaries without private records", () => {

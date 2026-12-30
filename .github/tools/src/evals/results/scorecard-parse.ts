@@ -926,7 +926,14 @@ function decodeRubricUnit(
 
 /** Decode the engine-owned assessment independently of the surrounding card format. */
 export function decodeRubricCheck(bytes: Uint8Array): RubricCheck {
-  const value = rubricObject(parseStrict(bytes), [
+  let parsed: JSONValue;
+  try {
+    parsed = parseStrict(bytes);
+  } catch {
+    // The parser's diagnostics quote the offending key or character.
+    throw new Error("invalid rubric_check");
+  }
+  const value = rubricObject(parsed, [
     "version",
     "unit",
     "reads",
@@ -1033,7 +1040,10 @@ export function parseStoredScorecardForAsset(
 ): Scorecard {
   let decoded: ReturnType<typeof decodeScorecardFromSpanned>;
   try {
-    const parsed = parseStrictSpanned(data, { foldCase: true });
+    const parsed = parseStrictSpanned(data, {
+      foldCase: true,
+      privateMember: "rubric_check",
+    });
     decoded = decodeScorecardFromSpanned(
       new SpannedNode(parsed.bytes, parsed.root),
       storedType,
