@@ -135,6 +135,27 @@ for (const [before, after, reason] of [
   });
 }
 
+test("baseline comparison rejects a lane that mixes rubric contracts even when every pair matches", (t) => {
+  const { base, now } = trees(t);
+  for (const root of [base, now]) {
+    writeAll(root, "intent", rubricCard("checked", 5));
+    writeCard(root, "intent", "happy", rubricCard("legacy", 5));
+  }
+  const mixed = { message: "mixed rubric evidence contracts for intent" };
+  assert.throws(() => compareSkill(none, "intent", base, now), mixed);
+  // A rebanked skill has no pairs, so only its own cards can reveal the mix.
+  assert.throws(
+    () => compareSkill(new Set(["intent"]), "intent", base, now),
+    mixed,
+  );
+  // Each skill is its own lane, so two skills may use different contracts.
+  for (const root of [base, now]) {
+    writeCard(root, "intent", "happy", rubricCard("checked", 5));
+    writeAll(root, "spec", rubricCard("legacy", 5));
+  }
+  assert.doesNotThrow(() => compareSkills(none, ["intent", "spec"], base, now));
+});
+
 test("baseline comparison rejects a malformed or repeated rubric check without exposing its contents", (t) => {
   const { base, now } = trees(t);
   const valid = rubricCard("checked", 5);

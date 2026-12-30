@@ -188,7 +188,13 @@ export function compareSkills(
   let currentJudge: string | undefined;
   let currentEffort: LaneEffort | undefined;
   for (const { skill, cards } of selections) {
+    const contracts = {
+      before: new Set<BaselineCard["rubricVersion"]>(),
+      after: new Set<BaselineCard["rubricVersion"]>(),
+    };
     for (const { scenario, before, after } of cards) {
+      if (before) contracts.before.add(before.rubricVersion);
+      if (after) contracts.after.add(after.rubricVersion);
       if (before?.rubricGap || after?.rubricGap)
         throw new RubricEvidenceMismatch(
           `incomplete rubric evidence for ${skill}/${scenario}`,
@@ -265,6 +271,11 @@ export function compareSkills(
       if (effortMismatches.length > 0)
         throw new EffortMismatch(effortMismatches, `${skill}/${scenario}`);
     }
+    // Matching pairs can still carry the same mix on both sides.
+    if (contracts.before.size > 1 || contracts.after.size > 1)
+      throw new RubricEvidenceMismatch(
+        `mixed rubric evidence contracts for ${skill}`,
+      );
   }
 
   const findings = selections.flatMap(({ skill, reauthored, cards }) =>

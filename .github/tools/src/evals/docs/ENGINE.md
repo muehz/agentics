@@ -2080,9 +2080,10 @@ Scores that `aggregate` or `decide` combines or compares must share a grading me
 grader effort levels (missing/legacy effort is treated as `unspecified/default` and never matches an explicit effort
 level). Before starting new cycles, `baseline --compare` checks historical cards for grading method, grader model,
 subject and grader effort, and gaps in the rubric evidence. A legacy card can pass this check. If the new card uses a
-different rubric version, comparison stops after the run, before reporting a regression. Check the historical version
-before spending on a comparison. A rebanked skill uses only the current-run absolute bar and still requires supported
-scores, a single method and consistent effort across its current cards.
+different rubric version, or one skill's cards on either side mix versions, comparison stops after the run, before
+reporting a regression. Check the historical version before spending on a comparison. A rebanked skill uses only the
+current-run absolute bar and still requires supported scores, a single method and consistent effort across its current
+cards.
 
 Assess three separate questions: Is the comparison complete? Does current meet the unchanged rubric and stamp bar? Does
 retained assertion evidence demonstrate improvement? To claim improvement, all targeted assertions must pass current, at
