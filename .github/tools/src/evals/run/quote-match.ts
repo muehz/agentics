@@ -12,6 +12,8 @@ const blockStart = /^(?:[-*+]\s|\d+[.)]\s|#|>|\|)/;
 
 interface Passage {
   text: string;
+  /** Whether each character is in prose, where lines can wrap. */
+  prose: boolean[];
   /** Start of each optional marker, and its length. */
   markers: Map<number, number>;
 }
@@ -21,20 +23,13 @@ function column(line: string, marker = /^\s*/): number {
   return (marker.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length;
 }
 
-function unwrap(lines: readonly string[]): string {
-  return lines
-    .map((line) => line.trim())
-    .join("\n")
-    .replace(/([^\n])\n(?=[^\n])/g, "$1 ");
-}
-
 /**
  * Joins wrapped prose and finds its paired markers. Fenced content stays exact,
  * except that a `text` fence holds a prompt, whose lines can also be wrapped.
  * Extra indentation can be code or nesting, so that line stays exact too.
  */
 function read(markdown: string): Passage {
-  const passage: Passage = { text: "", markers: new Map() };
+  const passage: Passage = { text: "", prose: [], markers: new Map() };
   let block: string[] = [];
   let open: string | undefined;
   let prompt = false;
@@ -42,16 +37,21 @@ function read(markdown: string): Passage {
   let margin = 0;
   let previous: "prose" | "blank" | "exact" = "blank";
   const append = (text: string, kind: typeof previous) => {
+    const add = (part: string, wraps: boolean) => {
+      passage.text += part;
+      for (let i = 0; i < part.length; i++) passage.prose.push(wraps);
+    };
+    const joined = previous === "prose" && kind === "prose";
     if (passage.text !== "" || kind === "blank")
-      passage.text += previous === "prose" && kind === "prose" ? " " : "\n";
+      add(joined ? " " : "\n", joined);
     previous = kind;
     const start = passage.text.length;
-    passage.text += text;
+    add(text, kind === "prose");
     return start;
   };
   const flush = () => {
     if (!block.length) return;
-    const text = unwrap(block);
+    const text = block.map((line) => line.trim()).join(" ");
     const start = append(text, "prose");
     block = [];
     if (prompt) return;
@@ -112,13 +112,40 @@ function read(markdown: string): Passage {
   return passage;
 }
 
-function matchesAt({ text, markers }: Passage, at: number, quote: string) {
-  for (let i = 0; i < quote.length;) {
+const wrap = /[ \t]*\n[ \t]*/y;
+const padding = /[ \t]*/y;
+
+function skip(pattern: RegExp, text: string, from: number): number {
+  pattern.lastIndex = from;
+  return pattern.test(text) ? pattern.lastIndex : from;
+}
+
+function matchesAt(
+  { text, prose, markers }: Passage,
+  at: number,
+  quote: string,
+) {
+  let i = prose[at] ? skip(padding, quote, 0) : 0;
+  while (i < quote.length) {
     const width = markers.get(at);
     if (width) {
       if (quote.startsWith(text.slice(at, at + width), i)) i += width;
       at += width;
-    } else if (text[at++] !== quote[i++]) return false;
+      continue;
+    }
+    if (text[at] === " " && prose[at]) {
+      const next = skip(wrap, quote, i);
+      if (next > i) {
+        i = next;
+        at++;
+        continue;
+      }
+    }
+    // Only prose can have different whitespace beside a line break.
+    if (text[at] === "\n" && prose[at - 1]) i = skip(padding, quote, i);
+    if (text[at] !== quote[i]) return false;
+    i++;
+    if (text[at++] === "\n" && prose[at]) i = skip(padding, quote, i);
   }
   return true;
 }
@@ -130,9 +157,8 @@ export function quotesMarkdown(
 ): boolean {
   if (passage.includes(quote)) return true;
   // Malformed bytes decode to U+FFFD, which must not match a quoted U+FFFD.
-  if (quote.includes("\ufffd")) return false;
-  const wanted = unwrap(quote.split(/\r?\n/)).trim();
-  if (wanted === "") return false;
+  if (quote.includes("\ufffd") || quote.trim() === "") return false;
+  const wanted = quote.replaceAll("\r\n", "\n").trimEnd();
   const source = read(passage.toString());
   for (let at = 0; at < source.text.length; at++)
     if (matchesAt(source, at, wanted)) return true;
