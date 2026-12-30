@@ -235,6 +235,7 @@ async function transport(t: TestContext, target: Target) {
   t.after(server.close);
   const client = new GithubClient({ token: "fixture", apiUrl: server.url });
   return {
+    client,
     url: server.url,
     reset: (producer?: Producer) => (data = evidence(target, producer)),
     discover: () => discoverRecovery(client, target),
@@ -883,4 +884,381 @@ test("the producer job and ordered recorder handoff must be unambiguous", async 
   await assert.rejects(h.discover(), /ambiguous producer job/);
   h.reset().failed.steps.reverse();
   await assert.rejects(h.discover(), /mismatch handoff/);
+});
+
+test("recovery evidence validates row/id types, annotated tags, rulesets, run boundaries, artifacts, and in-process checkingRun", async (t) => {
+  const target = release();
+  const h = await transport(t, target);
+
+  // Target validation before API calls.
+  await assert.rejects(
+    discoverRecovery(h.client, { ...target, baseSha: "short" }),
+    /invalid recovery target/,
+  );
+  await assert.rejects(
+    discoverRecovery(h.client, { ...target, targetSha: "short" }),
+    /invalid recovery target/,
+  );
+  await assert.rejects(
+    discoverRecovery(h.client, { ...target, runnerTemp: "relative/tmp" }),
+    /invalid recovery target/,
+  );
+  await assert.rejects(
+    discoverRecovery(h.client, { ...target, tag: "bad-tag" }),
+    /canonical published tag/,
+  );
+
+  // row() and id() guards + workflow path + 1000-run cap + duplicate run_number.
+  for (const [label, mutate, expected] of [
+    [
+      "ref.object null",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.ref as Record<string, unknown>).object = null),
+      /invalid GitHub evidence object/,
+    ],
+    [
+      "ref.object array",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.ref as Record<string, unknown>).object = []),
+      /invalid GitHub evidence object/,
+    ],
+    [
+      "ref.object primitive",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.ref as Record<string, unknown>).object = "x"),
+      /invalid GitHub evidence object/,
+    ],
+    [
+      "workflow id zero",
+      (d: ReturnType<typeof h.reset>) =>
+        ((
+          d.pages["actions/workflows/release.lock.yml"] as Record<
+            string,
+            unknown
+          >
+        ).id = 0),
+      /invalid GitHub evidence id/,
+    ],
+    [
+      "workflow id float",
+      (d: ReturnType<typeof h.reset>) =>
+        ((
+          d.pages["actions/workflows/release.lock.yml"] as Record<
+            string,
+            unknown
+          >
+        ).id = 1.5),
+      /invalid GitHub evidence id/,
+    ],
+    [
+      "workflow id string",
+      (d: ReturnType<typeof h.reset>) =>
+        ((
+          d.pages["actions/workflows/release.lock.yml"] as Record<
+            string,
+            unknown
+          >
+        ).id = "29"),
+      /invalid GitHub evidence id/,
+    ],
+    [
+      "wrong workflow path",
+      (d: ReturnType<typeof h.reset>) =>
+        ((
+          d.pages["actions/workflows/release.lock.yml"] as Record<
+            string,
+            unknown
+          >
+        ).path = ".github/workflows/other.yml"),
+      /not the canonical release workflow/,
+    ],
+    [
+      "wrong ref name",
+      (d: ReturnType<typeof h.reset>) => (d.ref.ref = "refs/tags/v0.0.0"),
+      /protected tag does not name/,
+    ],
+    [
+      "wrong ref object type",
+      (d: ReturnType<typeof h.reset>) => (d.ref.object.type = "blob"),
+      /protected tag does not name/,
+    ],
+    [
+      "head_repository id mismatch",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.run.head_repository = { id: 99, full_name: repository }),
+      /not a canonical release run/,
+    ],
+    [
+      "non-string head_sha",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.run as Record<string, unknown>).head_sha = 42),
+      /not a canonical release run/,
+    ],
+    [
+      "duplicate run_number",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.pages[runs] = {
+          total_count: 2,
+          workflow_runs: [d.run, { ...d.run, id: 399 }],
+        }),
+      /ambiguous release run order/,
+    ],
+    [
+      "job head_sha mismatch",
+      (d: ReturnType<typeof h.reset>) => (d.failed.head_sha = target.parent),
+      /wrong release job identity/,
+    ],
+    [
+      "missing job steps array",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.failed as Record<string, unknown>).steps = "none"),
+      /missing release steps/,
+    ],
+    [
+      "producer step still in progress",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.failed.steps[0]!.status = "in_progress"),
+      /expected one failed producer/,
+    ],
+    [
+      "handoff step still in progress",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.failed.steps[1]!.status = "in_progress"),
+      /missing successful mismatch handoff/,
+    ],
+    [
+      "duplicate handoff step",
+      (d: ReturnType<typeof h.reset>) =>
+        d.failed.steps.push({ ...d.failed.steps[1]! }),
+      /missing successful mismatch handoff/,
+    ],
+    [
+      "artifact name non-string",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.artifact as Record<string, unknown>).name = 7),
+      /invalid artifact name/,
+    ],
+    [
+      "artifact wrong repository_id",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.artifact.workflow_run.repository_id = 999),
+      /wrong artifact identity/,
+    ],
+    [
+      "artifact wrong head_branch",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.artifact.workflow_run.head_branch = "other"),
+      /wrong artifact identity/,
+    ],
+    [
+      "artifact wrong head_sha",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.artifact.workflow_run.head_sha = target.parent),
+      /wrong artifact identity/,
+    ],
+    [
+      "artifact non-string expires_at",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.artifact as Record<string, unknown>).expires_at = 123),
+      /expired release failure artifact/,
+    ],
+    [
+      "artifact digest leading text",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.artifact.digest = "x" + d.artifact.digest),
+      /invalid artifact digest/,
+    ],
+    [
+      "artifact digest trailing text",
+      (d: ReturnType<typeof h.reset>) =>
+        (d.artifact.digest = d.artifact.digest + "x"),
+      /invalid artifact digest/,
+    ],
+    [
+      "artifact digest non-string",
+      (d: ReturnType<typeof h.reset>) =>
+        ((d.artifact as Record<string, unknown>).digest = 123),
+      /invalid artifact digest/,
+    ],
+  ] as [string, (d: ReturnType<typeof h.reset>) => void, RegExp][]) {
+    const d = h.reset();
+    mutate(d);
+    await assert.rejects(h.discover(), expected, label);
+  }
+
+  // Annotated tag resolution + bad annotated sha.
+  {
+    const d = h.reset();
+    const tagObj = "e".repeat(40);
+    d.ref.object = { type: "tag", sha: tagObj };
+    d.pages["git/tags/" + tagObj] = {
+      sha: tagObj,
+      object: { type: "commit", sha: target.targetSha },
+    };
+    await h.discover();
+
+    d.pages["git/tags/" + tagObj] = {
+      sha: "f".repeat(40),
+      object: { type: "commit", sha: target.targetSha },
+    };
+    await assert.rejects(h.discover(), /invalid annotated tag identity/);
+  }
+
+  // Rulesets: skip inactive/branch/mismatched-detail rulesets, accept ~ALL and refs/tags/* and mixed include list.
+  for (const include of [
+    ["~ALL"],
+    ["refs/tags/*"],
+    ["refs/tags/other", "refs/tags/v*"],
+  ]) {
+    const d = h.reset();
+    const inactive = { id: 10, target: "tag", enforcement: "evaluate" };
+    const branch = { id: 11, target: "branch", enforcement: "active" };
+    const mismatchId = { id: 12, target: "tag", enforcement: "active" };
+    const mismatchTarget = { id: 13, target: "tag", enforcement: "active" };
+    const good = {
+      id: 14,
+      target: "tag",
+      enforcement: "active",
+      conditions: { ref_name: { include, exclude: [] } },
+      rules: [{ type: "creation" }, { type: "update" }, { type: "deletion" }],
+    };
+    d.pages.rulesets = [inactive, branch, mismatchId, mismatchTarget, good];
+    d.pages["rulesets/12"] = { ...good, id: 999 };
+    d.pages["rulesets/13"] = { ...good, id: 13, target: "branch" };
+    d.pages["rulesets/14"] = good;
+    await h.discover();
+  }
+
+  // Non-producer job, non-failing producer job, unrelated artifact, and earlier-attempt artifact of same run are skipped cleanly.
+  {
+    const d = h.reset();
+    d.pages[jobs] = {
+      total_count: 3,
+      jobs: [
+        { ...d.failed, id: 50, name: "summary", conclusion: "success" },
+        {
+          ...d.failed,
+          id: 51,
+          name: failureProducers[3]!.job,
+          status: "in_progress",
+          conclusion: null,
+        },
+        d.failed,
+      ],
+    };
+    const earlierAttemptArtifact = {
+      ...d.artifact,
+      id: 98,
+      name: failureArtifactName({ ...d.record, attempt: "1" }),
+    };
+    const unrelatedArtifact = { ...d.artifact, id: 97, name: "other-logs" };
+    d.pages[artifacts] = {
+      total_count: 3,
+      artifacts: [unrelatedArtifact, earlierAttemptArtifact, d.artifact],
+    };
+    await h.discover();
+
+    // Artifact from an earlier attempt of a DIFFERENT runId is NOT ignored and triggers conflict.
+    d.pages[artifacts] = {
+      total_count: 2,
+      artifacts: [
+        {
+          ...d.artifact,
+          id: 96,
+          name: failureArtifactName({
+            ...d.record,
+            runId: "999",
+            attempt: "1",
+          }),
+        },
+        d.artifact,
+      ],
+    };
+    await assert.rejects(h.discover(), /expected one failure artifact/);
+  }
+
+  // In-process checkingRun (attempt 1 skipped, attempt 2 inspects previous attempt, conflicting checkingRun rejected).
+  {
+    const d = h.reset();
+    const self1 = {
+      ...d.run,
+      id: 322,
+      run_number: 9,
+      run_attempt: 1,
+      status: "in_progress",
+      conclusion: null,
+    };
+    d.pages[runs] = { total_count: 2, workflow_runs: [d.run, self1] };
+    d.pages["actions/runs/322"] = self1;
+    const found = await discoverRecovery(h.client, {
+      ...target,
+      checkingRun: { runId: "322", attempt: "1" },
+    });
+    assert.equal(found.runId, "321");
+
+    // Attempt 2 checks previous attempt 1 of run 322 in-process.
+    const self2 = { ...self1, run_attempt: 2 };
+    const prev1 = { ...d.run, id: 322, run_number: 9, run_attempt: 1 };
+    const prevRecord = { ...d.record, runId: "322", attempt: "1" };
+    d.pages[runs] = { total_count: 2, workflow_runs: [d.run, self2] };
+    d.pages["actions/runs/322"] = self2;
+    d.pages["actions/runs/322/attempts/1"] = prev1;
+    d.pages["actions/runs/322/attempts/1/jobs"] = {
+      total_count: 1,
+      jobs: [{ ...d.failed, id: 56, run_id: 322, run_attempt: 1 }],
+    };
+    d.pages["actions/runs/322/artifacts"] = {
+      total_count: 1,
+      artifacts: [
+        {
+          ...d.artifact,
+          id: 100,
+          name: failureArtifactName(prevRecord),
+          workflow_run: { ...d.artifact.workflow_run, id: 322 },
+        },
+      ],
+    };
+    const rerunFound = await discoverRecovery(h.client, {
+      ...target,
+      checkingRun: { runId: "322", attempt: "2" },
+    });
+    assert.equal(rerunFound.runId, "322");
+    assert.equal(rerunFound.attempt, "1");
+
+    // Conflicting checkingRun status fails.
+    d.pages[runs] = {
+      total_count: 2,
+      workflow_runs: [
+        d.run,
+        { ...self2, status: "completed", conclusion: "failure" },
+      ],
+    };
+    await assert.rejects(
+      discoverRecovery(h.client, {
+        ...target,
+        checkingRun: { runId: "322", attempt: "2" },
+      }),
+      /missing or conflicting checking release run/,
+    );
+  }
+
+  // verifyRecovery path anchor checks and record.job mismatch (same step & kind, different job).
+  {
+    const d = h.reset(failureProducers[1]!);
+    const { path } = await h.discover();
+    writeFileSync(
+      join(path, "failure.json"),
+      JSON.stringify({ ...d.record, job: failureProducers[2]!.job }),
+    );
+    await assert.rejects(h.verify(path), /wrong failure report identity/);
+
+    for (const badDir of ["xrecovery-123456", "recovery-123456x"]) {
+      const badPath = join(target.runnerTemp, badDir, "download");
+      mkdirSync(badPath, { recursive: true });
+      await assert.rejects(
+        h.verify(badPath),
+        /expected private download directory/,
+      );
+    }
+  }
 });
