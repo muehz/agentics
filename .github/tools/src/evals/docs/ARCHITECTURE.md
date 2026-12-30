@@ -105,7 +105,7 @@ picks one mode from the diff:
 
 - `full`: an engine input changed (`.github/tools/src/evals/`, `.github/tools/src/scripts/`, the root `package.json` and
   `package-lock.json`, `.github/tools/package.json` or the workflow itself), the diff is empty or unreadable, or the run
-  is a manual dispatch. It runs `npm run test:evals`, split across three shards (`AGENTICS_TEST_SHARD`). Validate runs
+  is a manual dispatch. It runs `npm run test:evals`, split across four shards (`AGENTICS_TEST_SHARD`). Validate runs
   the typecheck, format check and boundaries for the same changes.
 - `integration`: `.claude-plugin/plugin.json`, `skills/` or `.github/evals/` changed. It runs the test files that import
   `testing/agentics.ts`, directly or through other engine files, against the repository checkout, on shard 1 alone.

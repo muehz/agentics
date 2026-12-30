@@ -230,6 +230,8 @@ const LONG_TAIL_PATTERNS: readonly RegExp[] = [
   /^src\/evals\/cli\/verbs\/queue\.test\.ts$/,
   /^src\/evals\/cli\/verbs\/settings\.test\.ts$/,
   // Heaviest pure-logic suites (ordered so fast-group shards balance too).
+  // The parts of one split suite stay first and adjacent, so that four shards each take one.
+  /^src\/evals\/report\/coverage-selection-\d\.test\.ts$/,
   /^src\/evals\/baseline\/baseline\.test\.ts$/,
   /^src\/evals\/packet\/golden\.test\.ts$/,
   /^src\/evals\/packet\/legacy-part3\.test\.ts$/,

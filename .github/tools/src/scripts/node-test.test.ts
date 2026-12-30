@@ -357,6 +357,20 @@ test("expandPatterns resolves globs deterministically and keeps literal paths", 
   ]);
 });
 
+test("four eval shards each take one part of the split campaign selection suite", () => {
+  const tools = fileURLToPath(new URL("../..", import.meta.url));
+  const files = fs
+    .globSync("src/evals/**/*.test.ts", { cwd: tools })
+    .map((file) => file.replaceAll("\\", "/"));
+  const { fast } = partitionTestFiles(files, tools);
+  for (const index of [1, 2, 3, 4]) {
+    const parts = selectShard(fast, { index, total: 4 }).filter((file) =>
+      file.startsWith("src/evals/report/coverage-selection-"),
+    );
+    assert.equal(parts.length, 1, `shard ${index}: ${parts.join(", ")}`);
+  }
+});
+
 test("parseShard validates shard specs and selectShard partitions every file exactly once", () => {
   assert.equal(parseShard(undefined), undefined);
   assert.equal(parseShard(""), undefined);

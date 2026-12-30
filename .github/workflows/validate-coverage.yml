@@ -288,7 +288,7 @@ jobs:
   # Instrumented eval engine tests, on the same events as the TypeScript job. Their report is a separate artifact: it
   # has no threshold, no code-quality upload and no part in the TypeScript totals.
   evals-coverage:
-    name: Eval engine (${{ matrix.shard }}/3)
+    name: Eval engine (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'push' || inputs.ts-coverage != 'false' }}
     permissions:
@@ -297,7 +297,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: bash
@@ -319,7 +319,7 @@ jobs:
 
       - name: Run the instrumented engine suite shard
         env:
-          AGENTICS_TEST_SHARD: ${{ matrix.shard }}/3
+          AGENTICS_TEST_SHARD: ${{ matrix.shard }}/4
           AGENTICS_TEST_COVERAGE: ${{ runner.temp }}/evals-coverage-groups
           AGENTICS_TEST_SUMMARY: ${{ runner.temp }}/evals-coverage-summary.json
         run: npm run test:evals
@@ -371,11 +371,17 @@ jobs:
           name: evals-coverage-lcov-3
           path: ${{ runner.temp }}/evals-lcov/3
 
+      - name: Download the shard 4 engine reports
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: evals-coverage-lcov-4
+          path: ${{ runner.temp }}/evals-lcov/4
+
       - name: Validate and merge the engine reports
         env:
           INPUT: ${{ runner.temp }}/evals-lcov
           OUT: ${{ runner.temp }}/coverage-report-evals
-        run: node .github/tools/src/scripts/ci-evals-coverage.ts --report "$INPUT/1/fast.lcov" --report "$INPUT/1/heavy.lcov" --report "$INPUT/2/fast.lcov" --report "$INPUT/2/heavy.lcov" --report "$INPUT/3/fast.lcov" --report "$INPUT/3/heavy.lcov" --expect 6 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"
+        run: node .github/tools/src/scripts/ci-evals-coverage.ts --report "$INPUT/1/fast.lcov" --report "$INPUT/1/heavy.lcov" --report "$INPUT/2/fast.lcov" --report "$INPUT/2/heavy.lcov" --report "$INPUT/3/fast.lcov" --report "$INPUT/3/heavy.lcov" --report "$INPUT/4/fast.lcov" --report "$INPUT/4/heavy.lcov" --expect 8 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"
 
       - name: Upload the engine coverage artifact
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

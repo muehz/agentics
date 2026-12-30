@@ -3897,7 +3897,7 @@ test("negative: the TypeScript report guard rejects a wrong module call and a mi
 const EVALS_COVERAGE_JOB = "evals-coverage";
 const EVALS_COVERAGE_ARTIFACT = "coverage-report-evals";
 const EVALS_REPORT_JOB = "evals-coverage-report";
-const EVALS_SHARDS = [1, 2, 3];
+const EVALS_SHARDS = [1, 2, 3, 4];
 const EVALS_MERGE_COMMAND = `node .github/tools/src/scripts/ci-evals-coverage.ts ${EVALS_SHARDS.flatMap(
   (shard) =>
     ["fast", "heavy"].map(
@@ -4229,8 +4229,8 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     ],
     [
       "a dropped shard",
+      "        shard: [1, 2, 3, 4]\n",
       "        shard: [1, 2, 3]\n",
-      "        shard: [1, 2]\n",
       /must run every shard of the suite/,
     ],
     [
@@ -4295,8 +4295,8 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     ],
     [
       "every leg running the same shard",
-      "AGENTICS_TEST_SHARD: ${{ matrix.shard }}/3",
-      "AGENTICS_TEST_SHARD: 1/3",
+      "AGENTICS_TEST_SHARD: ${{ matrix.shard }}/4",
+      "AGENTICS_TEST_SHARD: 1/4",
       /each leg must run its own shard/,
     ],
     [
@@ -4332,8 +4332,8 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     ],
     [
       "a shard's reports not downloaded",
+      "          name: evals-coverage-lcov-4\n",
       "          name: evals-coverage-lcov-3\n",
-      "          name: evals-coverage-lcov-2\n",
       /must download every shard's reports/,
     ],
     [
@@ -4344,14 +4344,14 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     ],
     [
       "a report left out of the merge",
-      ' --report "$INPUT/3/heavy.lcov"',
+      ' --report "$INPUT/4/heavy.lcov"',
       "",
       /must validate every group report/,
     ],
     [
       "one report fewer expected",
-      "--expect 6",
-      "--expect 5",
+      "--expect 8",
+      "--expect 7",
       /must validate every group report/,
     ],
     [
@@ -5419,7 +5419,7 @@ function assertEvalsCiWorkflow(source: string): void {
   assert.ok(job, "test-evals.yml must define the test job");
   assert.deepEqual(
     job.strategy,
-    { "fail-fast": false, matrix: { shard: [1, 2, 3] } },
+    { "fail-fast": false, matrix: { shard: [1, 2, 3, 4] } },
     "test-evals.yml must run every shard",
   );
   assert.equal(
@@ -5507,7 +5507,7 @@ function assertEvalsCiWorkflow(source: string): void {
   );
   assert.equal(
     verify.env?.AGENTICS_TEST_SHARD,
-    "${{ matrix.shard }}/3",
+    "${{ matrix.shard }}/4",
     "test-evals.yml Test the eval engine must run its own shard",
   );
   const integration = job.steps.find(
@@ -5725,8 +5725,8 @@ test("test-evals.yml runs unified root checks and evals tests", () => {
     ],
     [
       "a dropped shard",
+      "shard: [1, 2, 3, 4]",
       "shard: [1, 2, 3]",
-      "shard: [1, 2]",
       /must run every shard/,
     ],
     [

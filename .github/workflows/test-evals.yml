@@ -18,13 +18,13 @@ permissions:
 
 jobs:
   test:
-    name: Test / Evals (${{ matrix.shard }}/3)
+    name: Test / Evals (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: bash
@@ -58,7 +58,7 @@ jobs:
       - name: Test the eval engine
         if: steps.select.outputs.mode == 'full'
         env:
-          AGENTICS_TEST_SHARD: ${{ matrix.shard }}/3
+          AGENTICS_TEST_SHARD: ${{ matrix.shard }}/4
           AGENTICS_TEST_SUMMARY: ${{ runner.temp }}/evals-test-summary.json
         run: npm run test:evals
 
