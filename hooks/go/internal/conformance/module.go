@@ -933,7 +933,8 @@ func argvSmoke(hostBin string) []Failure {
 const smokeTimeout = 30 * time.Second
 
 // runSmoke invokes a hook binary with empty stdin, discarding stderr. It
-// returns an error only when the binary does not finish within timeout.
+// returns an error when the binary does not finish within timeout, or when it
+// exits successfully but its stdout stays open, which may truncate the response.
 func runSmoke(timeout time.Duration, bin string, args ...string) (int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -942,9 +943,12 @@ func runSmoke(timeout time.Duration, bin string, args ...string) (int, string, e
 	cmd.WaitDelay = time.Second
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
-	_ = cmd.Run()
+	err := cmd.Run()
 	if ctx.Err() != nil {
 		return -1, stdout.String(), fmt.Errorf("timed out after %s", timeout)
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return -1, stdout.String(), errors.New("left stdout open after exiting")
 	}
 	if cmd.ProcessState == nil {
 		// The binary did not start (unreadable, wrong format, ...): report

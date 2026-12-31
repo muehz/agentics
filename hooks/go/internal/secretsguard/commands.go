@@ -541,7 +541,8 @@ func kubernetesSecretResourceScan(words []argv.Word, getIndex int) kubernetesRes
 			}
 			continue
 		case argv.RoleUnknown:
-			if typeNames {
+			// An expansion here can add further type/name operands.
+			if typeNames && arg.Word.Literal {
 				continue
 			}
 			return kubernetesResourceUnknown

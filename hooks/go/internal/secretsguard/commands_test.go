@@ -140,6 +140,7 @@ func TestFrozenSecretPrintingContract(t *testing.T) {
 		{"terraform state pull --no-color --help", false},
 		{"kubectl get pods/a --future -o yaml", false},
 		{"kubectl get pods/a --future secrets/b -o yaml", true},
+		{"kubectl get pods/a --$EXTRA -o yaml", true},
 	}
 	for _, test := range cases {
 		t.Run(test.command, func(t *testing.T) {
