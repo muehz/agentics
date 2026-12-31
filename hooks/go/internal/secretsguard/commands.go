@@ -2,6 +2,7 @@ package secretsguard
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -393,11 +394,15 @@ func outputModeScan(words []argv.Word) (present bool, value string, valid bool) 
 	return present, value, true
 }
 
+// classifyKubernetesRawTarget classifies the path that kubectl requests for a
+// --raw value. kubectl parses the value as a URL, so percent escapes are
+// decoded and the query and fragment are not part of the path.
 func classifyKubernetesRawTarget(target string) kubernetesRawKind {
-	if target == "" {
+	parsed, err := url.Parse(target)
+	if err != nil {
 		return kubernetesRawUnknown
 	}
-	clean := strings.ToLower(strings.SplitN(target, "?", 2)[0])
+	clean := strings.ToLower(parsed.Path)
 	for _, segment := range strings.Split(clean, "/") {
 		if segment == "secret" || segment == "secrets" {
 			return kubernetesRawSecret
@@ -597,6 +602,17 @@ func awsOperation(words []string, service string, operations ...string) bool {
 	return i >= 0 && containsWord(words[i+1:], operations...)
 }
 
+// isConfigView reports whether rest, which starts at the leading operation, is
+// config view. Global options may sit between the two words.
+func isConfigView(rest []argv.Word) bool {
+	if len(rest) == 0 || !strings.EqualFold(rest[0].Text, "config") {
+		return false
+	}
+	scan := kubectlGlobalSecretSpec.Scan(rest[1:])
+	nested, _, _, reason := leadingCommandFromScanWithHelp(rest, 1, scan, true)
+	return reason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view")
+}
+
 // secretCommands are the executable names commandSecretReason has a branch for. Each name must be Classified in argv,
 // so the vocabulary names every command the guard dispatches on, and a name is added here before its branch.
 var secretCommands = map[string]bool{
@@ -696,7 +712,8 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 				safeHide := invocation.Complete && hideSecret == flagTrue
 				if safeHide {
 					for _, arg := range subScan.Args {
-						if arg.Role == argv.RoleUnknown || subScan.MissingValue(arg) {
+						// An expansion can add a later --hide-secret=false.
+						if !arg.Word.Literal || arg.Role == argv.RoleUnknown || subScan.MissingValue(arg) {
 							safeHide = false
 							break
 						}
@@ -755,23 +772,19 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		)
 		cachedKind := kSpecNone
 		var cachedPreScan argv.Scan
+		// leading is nil when the words before the operation cannot be read.
+		leading, _, _, _ := leadingCommandFromScanWithHelp(invocation.Words, 1, globalScan, true)
+		leadsConfigView := isConfigView(leading)
 		if invocation.Complete {
-			helpRest, _, _, helpReason := leadingCommandFromScanWithHelp(invocation.Words, 1, globalScan, true)
 			kind := kSpecGlobal
 			spec := kubectlGlobalSecretSpec
-			if helpReason == "" && len(helpRest) > 0 {
-				switch {
-				case strings.EqualFold(helpRest[0].Text, "get"):
-					kind = kSpecGet
-					spec = kubectlGetSecretSpec
-				case strings.EqualFold(helpRest[0].Text, "config"):
-					nestedScan := kubectlGlobalSecretSpec.Scan(helpRest[1:])
-					nested, _, _, nestedReason := leadingCommandFromScanWithHelp(helpRest, 1, nestedScan, true)
-					if nestedReason == "" && len(nested) > 0 && strings.EqualFold(nested[0].Text, "view") {
-						kind = kSpecConfigView
-						spec = kubectlConfigViewSecretSpec
-					}
-				}
+			switch {
+			case leadsConfigView:
+				kind = kSpecConfigView
+				spec = kubectlConfigViewSecretSpec
+			case len(leading) > 0 && strings.EqualFold(leading[0].Text, "get"):
+				kind = kSpecGet
+				spec = kubectlGetSecretSpec
 			}
 			var helpScan argv.Scan
 			if kind == kSpecGlobal && len(preEnd) == len(restWords) {
@@ -787,8 +800,9 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 				return "", false
 			}
 		}
-		configIndex := sequenceIndex(words, "config", "view")
-		if configIndex >= 0 {
+		// The adjacent pair still counts where the leading operation is unreadable.
+		configView := leadsConfigView || sequenceIndex(words, "config", "view") >= 0
+		if configView {
 			if !invocation.Complete {
 				return "kubectl config view has dynamically appended arguments; omit dynamic execution and use the redacted form", true
 			}
@@ -811,7 +825,7 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		wantKind := kSpecGlobal
 		preEndSpec := kubectlGlobalSecretSpec
 		switch {
-		case configIndex >= 0:
+		case configView:
 			wantKind = kSpecConfigView
 			preEndSpec = kubectlConfigViewSecretSpec
 		case getIndex >= 0:
