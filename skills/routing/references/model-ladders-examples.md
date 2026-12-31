@@ -53,12 +53,14 @@ establish selectors, not successful model execution.
   model names or display names via `model`.
 
 Default rungs use provider-documented identifiers. A user-selected default can have unverified support on its dispatch
-surface, as recorded above. If a provider check shows a default rung unavailable, apply the fallback rules above.
+surface, as recorded above. If a provider check shows a default rung unavailable, apply
+[Unavailable selections and reporting](model-ladders.md#unavailable-selections-and-reporting), or
+[Fallbacks](model-ladders.md#fallbacks) on Copilot CLI and VS Code.
 
 ## Worked resolutions
 
 `⟂` marks a positional clamp. Copilot CLI and VS Code resolve by role and work class, so they have no row here. See
-**Copilot CLI and VS Code: role resolution**.
+[Copilot CLI and VS Code: role resolution](model-ladders.md#copilot-cli-and-vs-code-role-resolution).
 
 | Surface and driver            | Light                | Standard           | Deep                | Max                 |
 | ----------------------------- | -------------------- | ------------------ | ------------------- | ------------------- |
@@ -82,14 +84,15 @@ Other boundary cases:
 - Codex Astra at `medium` keeps `gpt-6.3-astra` at `medium` for Standard. It advances a clamped Deep reviewer to `high`
   and keeps Max at the supported `high`. Astra at `high` keeps `high` for Standard. Standard never resets to `low`.
 - A `spec.md` or `plan.md` author and its independent reviewer follow the Standard and Deep columns above (see
-  **Reviewer selection**). A Claude Code `sonnet` driver authors on `sonnet` and dispatches the reviewer on `opus`. A
-  `fable` driver at `medium` authors on `fable` at `medium` and advances the clamped reviewer to `fable` at `high` in a
-  separate dispatch. A `fable` driver at `high` has no stronger effort, so it keeps the separate reviewer and discloses
-  the shared binding. On Copilot CLI and VS Code the spec and plan reviewers run on `claude-sonnet-5.6` whatever the
-  author's tier.
+  [Reviewer selection](model-ladders.md#reviewer-selection)). A Claude Code `sonnet` driver authors on `sonnet` and
+  dispatches the reviewer on `opus`. A `fable` driver at `medium` authors on `fable` at `medium` and advances the
+  clamped reviewer to `fable` at `high` in a separate dispatch. A `fable` driver at `high` has no stronger effort, so it
+  keeps the separate reviewer and discloses the shared binding. On Copilot CLI and VS Code the spec and plan reviewers
+  run on `claude-sonnet-5.6` whatever the author's tier.
 - An unknown, unlisted, or `Auto` driver uses flat inheritance wherever the host guarantees it. Copilot CLI and VS Code
-  use their fixed role defaults for every dispatch (see **Copilot role resolutions**). Report the driver as unknown;
-  report the actual model as unknown only when the host does not confirm it. No driver position is invented.
+  use their fixed role defaults for every dispatch (see
+  [Copilot role resolutions](model-ladders.md#copilot-role-resolutions)). Report the driver as unknown; report the
+  actual model as unknown only when the host does not confirm it. No driver position is invented.
 - A user request to dispatch with a supported model outside the surface's table is honored immediately as an explicit
   out-of-table pin and is never inserted into the default order.
 - A user request for `high` effort on a model or host that does not expose `high` records requested `high` and actual
@@ -110,8 +113,8 @@ Other boundary cases:
   context tier. It discloses that the host has not confirmed `long_context`, unless it does.
 - A full Claude API identifier (rather than one of the four aliases) is an out-of-table pin on Claude Code. The Agent
   dispatch `model` parameter accepts only the four aliases. Honor the pin where the dispatch surface accepts it. Where
-  the surface does not accept the pin, the explicit-selection branch of **Unavailable selections and reporting**
-  applies:
+  the surface does not accept the pin, the explicit-selection branch of
+  [Unavailable selections and reporting](model-ladders.md#unavailable-selections-and-reporting) applies:
     - Use only a fallback the user already authorized.
     - Otherwise, block the dispatch and ask for a replacement.
 
@@ -119,8 +122,9 @@ Other boundary cases:
 
 - **Evaluation runners** pin their models deliberately so a score remains comparable across sessions. Keep their
   explicit provider pins independent of this ladder.
-- **Auto mode** is an unknown driver, not a rung (see **Standard inheritance**).
+- **Auto mode** is an unknown driver, not a rung (see [Standard inheritance](model-ladders.md#standard-inheritance)).
 - **A host without model choice** must not receive a fabricated `model:` parameter. Its model binding is unbound or
-  unverified, as the paragraph under the parameter table in **Effort defaults and controls** defines. Use a verified
-  effort parameter when available. Otherwise, control cost through structure, such as fewer agents, batched mechanical
-  work, and tighter fan-out.
+  unverified, as the paragraph under the parameter table in
+  [Effort defaults and controls](model-ladders.md#effort-defaults-and-controls) defines. Use a verified effort parameter
+  when available. Otherwise, control cost through structure, such as fewer agents, batched mechanical work, and tighter
+  fan-out.

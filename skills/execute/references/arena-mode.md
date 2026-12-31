@@ -73,10 +73,13 @@ Run it, or change any model?
   them).
 
 [model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
-and reporting. Without an effort pin or a plan target, a model runs at its documented base effort. Record the lineup,
-and for each role any pin and its scope, the concrete `(model, effort)` **Requested:** binding, the **Observed:**
-(`Actual:`) binding separately (`unconfirmed / pending return` until provider confirms), and limitations. Claim an
-actual model or effort only with provider confirmation.
+and reporting. Without an effort pin, candidates and the judge run at their model's documented base effort. The graft
+implementer runs on the plan task's approved model and effort target when there is one, and otherwise at base effort on
+the base candidate's model. The quality review follows
+[Reviewer selection](../../routing/references/model-ladders.md#reviewer-selection). Record the lineup, and for each role
+any pin and its scope, the concrete `(model, effort)` **Requested:** binding, the **Observed:** (`Actual:`) binding
+separately (`unconfirmed / pending return` until provider confirms), and limitations. Claim an actual model or effort
+only with provider confirmation.
 
 ## Phases
 
@@ -137,8 +140,10 @@ cannot tell whether the candidate's structure is principled or accidental, so Ph
 
 If a candidate fails to produce output, do these steps:
 
-1. Proceed with N−1.
-2. Note the dropout in the synthesis record.
+1. Proceed with the candidates that produced output.
+2. Note each dropout in the synthesis record.
+3. When no candidate produced output, stop this arena task and report the failures. Do not run Phases C to F for it.
+   Hold only this task and its dependents, and continue independent tasks.
 
 ### Phase C: cross-judge
 

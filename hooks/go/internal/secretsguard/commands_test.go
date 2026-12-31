@@ -320,6 +320,26 @@ func TestSharedGrammarSecretControls(t *testing.T) {
 		{`kubectl config --namespace synthetic view --raw --help`, "pass", ""},
 		{`kubectl get -o yaml -- --namespace synthetic secret/api`, "deny", "structured Secret output"},
 
+		// --raw is classified by the request path, not by its encoded spelling.
+		{`kubectl get --raw /api/v1%2Fsecrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get --raw=/api/v1/%73ecrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get -- --raw /api%2Fv1%2Fsecrets`, "deny", "kubectl raw Secret"},
+		{`kubectl get --raw /api/v1/namespaces/a%2Fpods`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl get --raw /api/v1%zz`, "deny", "kubectl raw output has an unknown endpoint"},
+		{`kubectl get --raw /api%2Fv1`, "pass", ""},
+		{`kubectl get --raw /api/v1#x`, "pass", ""},
+
+		// An expansion beside --hide-secret can turn it off again.
+		{`helm install api chart --dry-run=client --hide-secret=true $EXTRA`, "deny", "add --hide-secret=true"},
+		{`helm upgrade api chart --dry-run=client --hide-secret -n $NS`, "deny", "add --hide-secret=true"},
+		{`helm install api chart --dry-run=client --hide-secret --set=a=$B`, "deny", "add --hide-secret=true"},
+		{`helm install api chart --dry-run=client --hide-secret -- $EXTRA`, "pass", ""},
+
+		// Global options between config and view keep the config view grammar.
+		{`kubectl config --namespace synthetic view --raw=false`, "pass", ""},
+		{`kubectl config --namespace synthetic view --raw`, "deny", "kubectl config view --raw"},
+		{`kubectl -n a config --kubeconfig b view --raw=false`, "pass", ""},
+
 		// helm leading `--` boundaries.
 		{`helm -- install api ./chart --dry-run`, "pass", ""},
 		{`helm --namespace synthetic -- install api ./chart --dry-run`, "pass", ""},
