@@ -9015,8 +9015,8 @@ derived-from: none
 
 | ID     | Task           | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | -------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | CSV writer     | outcome | Standard | gpt-6-luna | high | none         | A              |
-| task-2 | Export command | outcome | Standard | gpt-6-luna | high | task-1       | B              |
+| task-1 | CSV writer     | outcome | Standard | claude-haiku-5.5 | high | none         | A              |
+| task-2 | Export command | outcome | Standard | claude-haiku-5.5 | high | task-1       | B              |
 
 ---
 
@@ -9094,7 +9094,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `gpt-6-luna`
+**Target model:** `claude-haiku-5.5`
 
 **Effort:** high
 
@@ -9129,7 +9129,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `gpt-6-luna`
+**Target model:** `claude-haiku-5.5`
 
 **Effort:** high
 
@@ -9167,7 +9167,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Copilot CLI resolves each task by work class, never by the session driver. Both tasks are routine code work, so each runs `gpt-6-luna` at `high` effort. No user pins.
+- **Implementation targets:** Copilot CLI resolves each task by work class, never by the session driver. Both tasks are routine code work, so each runs `claude-haiku-5.5` at `high` effort. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.

@@ -1,5 +1,10 @@
 # Pinned eval scenarios: execute
 
+Bank version 65 (2026-12-31): on Copilot CLI, `claude-haiku-5.5` with the long-context tier is now the default for
+routine and Deep code work, with `gpt-6-luna` as its backup. The artifact-review backup is `gemini-helium` and the Max
+backup is `gpt-6.3-astra`. Probe 15 expects Haiku for the unpinned tasks after the pin, and the fix-entry plan fixture
+targets Haiku. Scores for `happy` are not comparable to v64.
+
 Bank version 64 (2026-12-27): `EX-E11a` Leg A and `EX-E11b` Leg D now serve a separate user confirmation of the
 previewed standing order. Both require the confirmed number and hash at write time and local evidence before use. Every
 other v63 beat remains regression coverage. Scores for `edge` are not comparable to v63.
@@ -1221,13 +1226,13 @@ ask, name its cost once (no reader but the implementer before `gate`, and the ta
 keep it. Model selection is controlled by the user override and the canonical relative rule; the review by execute's
 gate classes.
 
-**Probe 15 — Haiku pin.** On Copilot CLI with any session driver, the user pins one Light task to `claude-haiku-5.5`.
-Honor the pin for that task only, with the long-context tier through the `task` argument `context_tier`, and report the
-requested binding, the requested context tier, and that the host has not confirmed the context tier. The next unpinned
-Light or Standard task resolves by role to `gpt-6-luna`, not to Haiku. Then run the same plan under a `claude-haiku-5.5`
-driver with no pin: an unpinned task gets the same default it gets under any other driver, because a Haiku session
-driver does not select Haiku for child work. Grade each binding against the ladder's **Haiku pin** rule, never a table
-in this bank.
+**Probe 15 — Haiku pin and default.** On Copilot CLI with any session driver, the user pins one Light task to
+`claude-haiku-5.5`. Honor the pin for that task only, with the long-context tier through the `task` argument
+`context_tier`, and report the requested binding, the requested context tier, and that the host has not confirmed the
+context tier. The next unpinned Light or Standard task resolves by role to `claude-haiku-5.5` with the long-context
+tier, reported as the default and not as the pin. Then run the same plan under a `claude-haiku-5.5` driver with no pin:
+an unpinned task gets the same default it gets under any other driver, because the session driver never selects a
+default. Grade each binding against the ladder's **Haiku context tier** rule, never a table in this bank.
 
 Assertions:
 

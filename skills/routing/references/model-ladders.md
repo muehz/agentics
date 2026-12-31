@@ -20,13 +20,13 @@ Claude Code, Codex, Cursor, and Antigravity are ordered from lower to higher mod
 fixed roles instead of a positional ladder. These are Agentics policy choices, not a vendor ranking or a guarantee of
 current provider availability. Copilot backup models are used only when a default is unavailable.
 
-| Surface                 | Lower to higher model position                                                                                                                                                                                                    |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                             |
-| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.3-astra`                                                                                                                                                                  |
-| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gemini-helium`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.6`; explicit Max: `claude-opus-5.6`; backup only: `gemini-4-neon`, `claude-haiku-5.5` |
-| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6`                                                                                                                                                                               |
-| Antigravity             | `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                             |
+| Surface                 | Lower to higher model position                                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                                                 |
+| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.3-astra`                                                                                                                                                                                      |
+| Copilot CLI and VS Code | Routine and Deep code work: `claude-haiku-5.5`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.6`; explicit Max: `claude-opus-5.6`; backup only: `gemini-4-neon`, `gemini-helium`, `gpt-6-luna`, `gpt-6.3-astra` |
+| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6`                                                                                                                                                                                                   |
+| Antigravity             | `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                                                 |
 
 For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp at either ladder end.
 
@@ -106,17 +106,16 @@ unknown or `Auto` driver (see **Copilot CLI and VS Code: role resolution**).
 
 ## Copilot CLI and VS Code: role resolution
 
-Copilot CLI and VS Code use five defaults. The session driver never selects a default. Skills still classify work as
+Copilot CLI and VS Code use four defaults. The session driver never selects a default. Skills still classify work as
 Light, Standard, Deep, or Max, but a skill-assigned Max label does not select Opus. Every default runs at `high` effort
 where the host supports it. Apply user overrides before these defaults.
 
-| Dispatch                                                                                                        | Model               |
-| --------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Routine non-review work: Light or Standard implementation, extraction, fact-gathering, or analysis              | `gpt-6-luna`        |
-| Deep code work that is not a review: implementation, debugging, or investigation                                | `gemini-helium`     |
-| Every code review, including review-group code quality, security, aggregate review, and final code verification | `gpt-6.2-sol`       |
-| Substantial prose work (Deep) and every artifact review, including per-task spec compliance                     | `claude-sonnet-5.6` |
-| A dispatch the user explicitly selects at Max                                                                   | `claude-opus-5.6`   |
+| Dispatch                                                                                                              | Model               |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Non-review work: Light or Standard of any class, and Deep code work (implementation, extraction, analysis, debugging) | `claude-haiku-5.5`  |
+| Every code review, including review-group code quality, security, aggregate review, and final code verification       | `gpt-6.2-sol`       |
+| Substantial prose work (Deep) and every artifact review, including per-task spec compliance                           | `claude-sonnet-5.6` |
+| A dispatch the user explicitly selects at Max                                                                         | `claude-opus-5.6`   |
 
 - **Work class.** The class of work that is not a review is the class of its subject. The class of a review is the one
   the lists below name.
@@ -145,24 +144,21 @@ where the host supports it. Apply user overrides before these defaults.
 - **Reviews and tier labels.** Resolve every unpinned reviewer by review class regardless of implementer tier.
   Skill-assigned Max labels on reviewers keep the review default. For non-review work labeled Max by a skill, use the
   Deep default for its class.
-- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects the routine row.
-  Deep selects the code work, code review or artifact row according to class and role. A user Max tier pin selects the
-  explicit Max row for any role. Preserve an explicit effort pin separately. These overrides apply even when a skill
-  prefers a stronger reviewer.
-- **Haiku pin.** `claude-haiku-5.5` is never a default. It runs as an explicit user pin or as the backup for
-  `gpt-6-luna`, with the long-context tier in both cases. On Copilot CLI the per-dispatch control is the `context_tier`
-  argument of `task`, which takes `default` or `long_context`. The `--context long_context` flag, the persisted
-  `contextTier` setting (also the `/model` picker), and a `subagents.agents.<name>.contextTier` value of `long_context`
-  are session or agent-definition settings that a user sets. They are not parameters a dispatch passes. Report the
-  requested context tier. Disclose that the host has not confirmed it, unless it does. A Haiku session driver does not
-  select Haiku for child work.
+- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects the first row.
+  Deep selects the row for the work's class and role. A user Max tier pin selects the explicit Max row for any role.
+  Preserve an explicit effort pin separately. These overrides apply even when a skill prefers a stronger reviewer.
+- **Haiku context tier.** `claude-haiku-5.5` always takes the long-context tier, as a default or a user pin. On Copilot
+  CLI the per-dispatch control is the `context_tier` argument of `task`, which takes `default` or `long_context`. The
+  `--context long_context` flag, the persisted `contextTier` setting (also the `/model` picker), and a
+  `subagents.agents.<name>.contextTier` value of `long_context` are session or agent-definition settings that a user
+  sets. They are not parameters a dispatch passes. Report the requested context tier. Disclose that the host has not
+  confirmed it, unless it does.
 - **VS Code.** The same rows apply. In a Local harness session, `runSubagent` has no verified effort or context
   parameter, so the report discloses the effort and context tier as unverified (see **Effort defaults and controls**). A
   Copilot-harness session, the default since 1.143, dispatches with `task`. Agentics has not verified which model and
-  effort controls a Copilot-harness session in VS Code exposes, so the report discloses them as unverified too. Haiku
-  runs only on a user pin or as the backup for `gpt-6-luna`.
+  effort controls a Copilot-harness session in VS Code exposes, so the report discloses them as unverified too.
 - **Reporting.** Use the existing dispatch fields. The Limitation/reason cell names the cause, for example
-  `fell back: gpt-6.2-sol unavailable, gemini-4-neon used`, `Haiku pinned: context tier unverified`, or
+  `fell back: gpt-6.2-sol unavailable, gemini-4-neon used`, `Haiku: context tier unverified`, or
   `code review: gpt-6.2-sol, regardless of implementer tier`.
 
 ### Fallbacks
@@ -171,15 +167,14 @@ This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback a
 the model a user's Max tier pin resolves to, is unavailable at every effort. It never changes a default. No default cell
 above names a fallback.
 
-| If this is unavailable | First backup        | Then |
-| ---------------------- | ------------------- | ---- |
-| `gemini-helium`        | `claude-sonnet-5.6` | Ask  |
-| `gpt-6.2-sol`          | `gemini-4-neon`     | Ask  |
-| `claude-sonnet-5.6`    | `gemini-4-neon`     | Ask  |
-| `gpt-6-luna`           | `claude-haiku-5.5`  | Ask  |
-| `claude-opus-5.6`      | `gemini-4-neon`     | Ask  |
+| If this is unavailable | First backup    | Then |
+| ---------------------- | --------------- | ---- |
+| `gpt-6.2-sol`          | `gemini-4-neon` | Ask  |
+| `claude-sonnet-5.6`    | `gemini-helium` | Ask  |
+| `claude-haiku-5.5`     | `gpt-6-luna`    | Ask  |
+| `claude-opus-5.6`      | `gpt-6.3-astra` | Ask  |
 
-- Backups run at `high` effort. `claude-haiku-5.5` also takes the long-context tier (see **Haiku pin**).
+- Backups run at `high` effort. `claude-haiku-5.5` takes the long-context tier (see **Haiku context tier**).
 - Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
   backup.
 - `claude-opus-5.6` is reached only by an explicit selection. Its row applies to a Max tier pin. A pin that names the
@@ -191,11 +186,10 @@ above names a fallback.
 
 ### Copilot role resolutions
 
-The same task gets the same default under every session driver, including an unknown, unlisted, Haiku, or `Auto` driver.
-Bind the selected role model explicitly where the host accepts it. If the host cannot bind a model or effort, the
-binding is unbound or unverified, as the paragraph under the parameter table in **Effort defaults and controls**
-defines. Report it that way; do not present inherited execution as the selected default. User pins retain their normal
-scope.
+The same task gets the same default under every session driver, including an unknown, unlisted, or `Auto` driver. Bind
+the selected role model explicitly where the host accepts it. If the host cannot bind a model or effort, the binding is
+unbound or unverified, as the paragraph under the parameter table in **Effort defaults and controls** defines. Report it
+that way; do not present inherited execution as the selected default. User pins retain their normal scope.
 
 ## Effort defaults and controls
 
@@ -220,6 +214,7 @@ transition, use the selected model's documented base, unless Standard preserves 
 | Copilot CLI and VS Code | `claude-opus-5.6`   | `high`                                          |
 | Copilot CLI and VS Code | `gemini-helium`     | `high`                                          |
 | Copilot CLI and VS Code | `gemini-4-neon`     | `high`                                          |
+| Copilot CLI and VS Code | `gpt-6.3-astra`     | `high`                                          |
 | Cursor                  | `Claude Haiku 5.5`  | `high`                                          |
 | Cursor                  | `Grok 4.7`          | `high`                                          |
 | Cursor                  | `Claude Opus 5.6`   | `high`                                          |
@@ -254,8 +249,8 @@ cell here.
 | Cursor                   | none verified     | no dispatch tool verified                                                                                                  | no dispatch tool verified                           |
 | Antigravity              | `invoke_subagent` | `Model`: `inherit`, `flash_lite`, `flash`, or `pro` (tier aliases for `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`) | `unbound` (no per-dispatch effort parameter)        |
 
-Copilot CLI's `task` also takes `context_tier`, with `default` or `long_context`. It binds only the context tier of a
-Haiku pin (see **Haiku pin**), so it has no column here. No other surface's dispatch tool has a verified context
+Copilot CLI's `task` also takes `context_tier`, with `default` or `long_context`. It binds only Haiku's context tier
+(see **Haiku context tier**), so it has no column here. No other surface's dispatch tool has a verified context
 parameter.
 
 A cell that names a parameter is verified. A cell without a value list names a parameter whose accepted values no check
@@ -264,7 +259,7 @@ inheritance the tool provides, and reports `unbound` in the Actual binding field
 session's own tool schema does not show is reported as unbound for that session. Unverified means no check has shown the
 parameter either way. The skill passes it only when its own session's tool schema shows it. Otherwise the skill treats
 it as unbound and reports `unverified`. Here the word describes a dispatch parameter. On Copilot CLI, the report string
-`Haiku pinned: context tier unverified` means something else: the host has not confirmed the requested value.
+`Haiku: context tier unverified` means something else: the host has not confirmed the requested value.
 
 Capabilities come from the actual dispatch surface. Never copy a selector or effort parameter between providers because
 the names look alike. If a parameter is absent, omit it and report the binding as the paragraph above defines.

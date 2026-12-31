@@ -100,7 +100,7 @@ test("modelids defaults follow the checked-in ladder", () => {
 });
 
 test("modelids Copilot default literal is first", () => {
-  const defaultImplementer = "gpt-6-luna";
+  const defaultImplementer = "claude-haiku-5.5";
   assert.notEqual(checkoutRoot, "", "the test locates its own checkout");
   const row = loadLadder(checkoutRoot).surfaces.get("Copilot CLI and VS Code");
   assert.equal(
