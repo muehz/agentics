@@ -73,11 +73,13 @@ Run it, or change any model?
   them).
 
 [model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
-and reporting. Without an effort pin, each role runs at its model's documented base effort. The one exception is the
-graft implementer: when the plan task has an approved model and effort target, it runs on that pair. Record the lineup,
-and for each role any pin and its scope, the concrete `(model, effort)` **Requested:** binding, the **Observed:**
-(`Actual:`) binding separately (`unconfirmed / pending return` until provider confirms), and limitations. Claim an
-actual model or effort only with provider confirmation.
+and reporting. Without an effort pin, candidates and the judge run at their model's documented base effort. The graft
+implementer runs on the plan task's approved model and effort target when there is one, and otherwise at base effort on
+the base candidate's model. The quality review follows
+[Reviewer selection](../../routing/references/model-ladders.md#reviewer-selection). Record the lineup, and for each role
+any pin and its scope, the concrete `(model, effort)` **Requested:** binding, the **Observed:** (`Actual:`) binding
+separately (`unconfirmed / pending return` until provider confirms), and limitations. Claim an actual model or effort
+only with provider confirmation.
 
 ## Phases
 
