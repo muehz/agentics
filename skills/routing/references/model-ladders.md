@@ -110,13 +110,12 @@ Copilot CLI and VS Code use four defaults. The session driver never selects a de
 Light, Standard, Deep, or Max, but a skill-assigned Max label does not select Opus. Every default runs at `high` effort
 where the host supports it. Apply user overrides before these defaults.
 
-| Dispatch                                                                                                              | Model              |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Non-review work: Light or Standard of any class, and Deep code work (implementation, extraction, analysis, debugging) | `claude-haiku-5.5` |
-
-| Every code review, including review-group code quality, security, aggregate review, and final code verification |
-`gpt-6.2-sol` | | Substantial prose work (Deep) and every artifact review, including per-task spec compliance |
-`claude-sonnet-5.6` | | A dispatch the user explicitly selects at Max | `claude-opus-5.6` |
+| Dispatch                                                                                                              | Model               |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Non-review work: Light or Standard of any class, and Deep code work (implementation, extraction, analysis, debugging) | `claude-haiku-5.5`  |
+| Every code review, including review-group code quality, security, aggregate review, and final code verification       | `gpt-6.2-sol`       |
+| Substantial prose work (Deep) and every artifact review, including per-task spec compliance                           | `claude-sonnet-5.6` |
+| A dispatch the user explicitly selects at Max                                                                         | `claude-opus-5.6`   |
 
 - **Work class.** The class of work that is not a review is the class of its subject. The class of a review is the one
   the lists below name.
@@ -168,11 +167,12 @@ This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback a
 the model a user's Max tier pin resolves to, is unavailable at every effort. It never changes a default. No default cell
 above names a fallback.
 
-| If this is unavailable | First backup | Then |
-| ---------------------- | ------------ | ---- |
-
-| `gpt-6.2-sol` | `gemini-4-neon` | Ask | | `claude-sonnet-5.6` | `gemini-helium` | Ask | | `claude-haiku-5.5` |
-`gpt-6-luna` | Ask | | `claude-opus-5.6` | `gpt-6.3-astra` | Ask |
+| If this is unavailable | First backup    | Then |
+| ---------------------- | --------------- | ---- |
+| `gpt-6.2-sol`          | `gemini-4-neon` | Ask  |
+| `claude-sonnet-5.6`    | `gemini-helium` | Ask  |
+| `claude-haiku-5.5`     | `gpt-6-luna`    | Ask  |
+| `claude-opus-5.6`      | `gpt-6.3-astra` | Ask  |
 
 - Backups run at `high` effort. `claude-haiku-5.5` takes the long-context tier (see **Haiku context tier**).
 - Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
