@@ -75,17 +75,18 @@ func helpProbe(executable string, words []shellwords.Word) bool {
 	if executable == "aws" {
 		return awsHelpProbe(probe)
 	}
-	return standaloneHelpWord(probe)
+	return standaloneHelpWord(words[:len(probe)])
 }
 
 // standaloneHelpWord reports whether a --help word cannot be the value of the
-// option before it. An option not known to be boolean may take the next word.
-func standaloneHelpWord(words []string) bool {
+// option before it. An option not known to be boolean may take the next word,
+// and an expansion may be such an option.
+func standaloneHelpWord(words []shellwords.Word) bool {
 	for i := 1; i < len(words); i++ {
-		if !strings.EqualFold(words[i], "--help") {
+		if !strings.EqualFold(words[i].Text, "--help") || !words[i-1].Literal {
 			continue
 		}
-		previous := words[i-1]
+		previous := words[i-1].Text
 		if !strings.HasPrefix(previous, "-") || strings.Contains(previous, "=") ||
 			containsWord([]string{previous}, "-json", "--json", "-raw", "--raw", "-no-color", "--no-color") {
 			return true

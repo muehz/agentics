@@ -112,6 +112,7 @@ func TestFrozenSecretPrintingContract(t *testing.T) {
 		{"terraform output -state --help database_password", true},
 		{"tofu output -state --help token", true},
 		{"terraform show -var-file --help -json plan.out", true},
+		{"terraform output $OPT --help database_password", true},
 		{"terraform output -json --help", false},
 		{"terraform show -no-color --help -json", false},
 		{"terraform output -state=api.tfstate --help", false},

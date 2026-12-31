@@ -933,22 +933,43 @@ func argvSmoke(hostBin string) []Failure {
 const smokeTimeout = 30 * time.Second
 
 // runSmoke invokes a hook binary with empty stdin, discarding stderr. It
-// returns an error when the binary does not finish within timeout, or when it
-// exits successfully but its stdout stays open, which may truncate the response.
+// returns an error when the binary does not finish within timeout, or when its
+// stdout cannot be read to the end, which may truncate the response.
 func runSmoke(timeout time.Duration, bin string, args ...string) (int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
-	// A descendant can hold the stdout pipe open after the binary is gone.
-	cmd.WaitDelay = time.Second
+	// The pipe is drained here because os/exec reports a drain failure only
+	// when the process exits successfully, and some cases expect exit 1.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return -1, "", err
+	}
+	defer reader.Close()
+	cmd.Stdout = writer
 	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	err := cmd.Run()
+	drained := make(chan error, 1)
+	go func() {
+		_, copyErr := io.Copy(&stdout, reader)
+		drained <- copyErr
+	}()
+	// The exit code below is all that is needed from Run's error.
+	_ = cmd.Run()
+	_ = writer.Close()
+	// A descendant can hold the pipe open after the binary is gone. Closing
+	// the read end stops the copy, so stdout is safe to read.
+	select {
+	case err = <-drained:
+	case <-time.After(time.Second):
+		_ = reader.Close()
+		<-drained
+		err = errors.New("left stdout open after exiting")
+	}
 	if ctx.Err() != nil {
 		return -1, stdout.String(), fmt.Errorf("timed out after %s", timeout)
 	}
-	if errors.Is(err, exec.ErrWaitDelay) {
-		return -1, stdout.String(), errors.New("left stdout open after exiting")
+	if err != nil {
+		return -1, stdout.String(), err
 	}
 	if cmd.ProcessState == nil {
 		// The binary did not start (unreadable, wrong format, ...): report

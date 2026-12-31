@@ -612,7 +612,8 @@ func TestRunSmokeRejectsStdoutHeldOpen(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "go.mod"), []byte("module example.com/holder\n\ngo 1.21\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The binary exits 0 after handing its stdout to a copy of itself, whose PID it prints.
+	// The binary hands its stdout to a copy of itself and prints that PID. It
+	// exits 0, or 1 when given "fail".
 	main := `package main
 
 import (
@@ -623,16 +624,19 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 {
+	if len(os.Args) > 1 && os.Args[1] == "hold" {
 		time.Sleep(time.Minute)
 		return
 	}
 	child := exec.Command(os.Args[0], "hold")
 	child.Stdout = os.Stdout
 	if err := child.Start(); err != nil {
-		os.Exit(1)
+		os.Exit(2)
 	}
 	fmt.Println(child.Process.Pid)
+	if len(os.Args) > 1 {
+		os.Exit(1)
+	}
 }
 `
 	if err := os.WriteFile(filepath.Join(src, "main.go"), []byte(main), 0o644); err != nil {
@@ -646,16 +650,18 @@ func main() {
 		t.Fatalf("building the holder binary: %v\n%s", err, out)
 	}
 
-	exit, stdout, err := runSmoke(30*time.Second, bin)
-	// Stop the holder before TempDir cleanup: Windows cannot delete a running executable.
-	if pid, convErr := strconv.Atoi(strings.TrimSpace(stdout)); convErr == nil {
-		if holder, findErr := os.FindProcess(pid); findErr == nil {
-			_ = holder.Kill()
-			_, _ = holder.Wait()
+	for _, args := range [][]string{nil, {"fail"}} {
+		exit, stdout, err := runSmoke(30*time.Second, bin, args...)
+		// Stop the holder before TempDir cleanup: Windows cannot delete a running executable.
+		if pid, convErr := strconv.Atoi(strings.TrimSpace(stdout)); convErr == nil {
+			if holder, findErr := os.FindProcess(pid); findErr == nil {
+				_ = holder.Kill()
+				_, _ = holder.Wait()
+			}
 		}
-	}
-	if exit != -1 || err == nil || err.Error() != "left stdout open after exiting" {
-		t.Fatalf("held stdout: exit %d, error %v", exit, err)
+		if exit != -1 || err == nil || err.Error() != "left stdout open after exiting" {
+			t.Fatalf("held stdout, args %q: exit %d, error %v", args, exit, err)
+		}
 	}
 }
 
