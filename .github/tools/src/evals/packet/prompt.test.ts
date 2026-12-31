@@ -155,7 +155,7 @@ for (const [configuration, next] of [
 }
 
 test("negative: every interpolated field preserves dollar tokens and placeholder spellings literally", () => {
-  const literal = "a$&b$`c$'d%[2]s${target}";
+  const literal = `a$&b$\`c$'d%[2]s\${target}`;
   const prompt = renderConfigurationPrompt(
     literal,
     literal,
@@ -247,7 +247,7 @@ test("category uppercase uses Go simple mappings rather than JavaScript expansio
 });
 
 test("renderer matches complete prompt bytes, literal orphan cases and uppercase across every Unicode scalar", () => {
-  const literal = "a$&b$`c$'d%[2]s${target}";
+  const literal = `a$&b$\`c$'d%[2]s\${target}`;
   const common = {
     Mode: "packet",
     Skill: "docs",

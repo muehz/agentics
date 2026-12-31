@@ -128,17 +128,26 @@ func TestBankPrefilterMatchesUngatedReference(t *testing.T) {
 		}
 		return out
 	}
+	// Several texts per scan: a late match, two rules in two texts, and one
+	// rule in both, where the first text's match must win.
+	inputs := [][]string{
+		{"echo safe\n", "DROP TABLE x\n"},
+		{"TRUNCATE ONLY t\n", "net user u p /add\n"},
+		{"DROP TABLE x\n", "drop table y\n"},
+	}
+	for _, text := range cases {
+		inputs = append(inputs, []string{text + "\n"})
+	}
 	for _, cmdPresent := range []bool{false, true} {
 		for _, protComplete := range []bool{false, true} {
-			for _, text := range cases {
-				texts := []string{text + "\n"}
+			for _, texts := range inputs {
 				var got []hit
 				scanThreatPatternBank(texts, cmdPresent, protComplete, func(r rule, m, s string) {
 					got = append(got, hit{r.id, m, s})
 				})
 				want := reference(texts, cmdPresent, protComplete)
 				if !reflect.DeepEqual(got, want) {
-					t.Errorf("cmdPresent=%v protComplete=%v on %q:\n got  %v\n want %v", cmdPresent, protComplete, text[:min(len(text), 60)], got, want)
+					t.Errorf("cmdPresent=%v protComplete=%v on %.60q:\n got  %v\n want %v", cmdPresent, protComplete, texts, got, want)
 				}
 			}
 		}

@@ -224,19 +224,18 @@ func argsBeforeEnd(words []argv.Word) []argv.Arg {
 func scanPastEnds(grammar argv.Spec, words []argv.Word) []argv.Arg {
 	args := make([]argv.Arg, 0, len(words))
 	start := 0
-	for i := 0; i <= len(words); i++ {
-		if i < len(words) && words[i].Text != "--" {
+	for i, word := range words {
+		if word.Text != "--" && i != len(words)-1 {
 			continue
 		}
-		stop := min(i+1, len(words))
-		for _, arg := range grammar.Scan(words[start:stop]).Args {
+		for _, arg := range grammar.Scan(words[start : i+1]).Args {
 			arg.At += start
 			if arg.ValueAt >= 0 {
 				arg.ValueAt += start
 			}
 			args = append(args, arg)
 		}
-		start = stop
+		start = i + 1
 	}
 	return args
 }

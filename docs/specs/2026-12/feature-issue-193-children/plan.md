@@ -1429,7 +1429,7 @@ control root. The operator records changed cases and outcomes for each independe
 **Acceptance Criteria:**
 
 - [ ] Audit edge repository assumptions. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill zealot` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill zealot` shows the expected requests in order.
 
 **Steps:**
 
@@ -1442,7 +1442,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill zealot` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1450,7 +1450,7 @@ Apply the bank procedure above to zealot. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill zealot` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill zealot` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1475,7 +1475,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/zealot.json'; node -
 **Acceptance Criteria:**
 
 - [ ] Audit GT-E11a and GT-E11b. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill gate` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill gate` shows the expected requests in order.
 
 **Steps:**
 
@@ -1488,7 +1488,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill gate` and compare re
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1496,7 +1496,7 @@ Apply the bank procedure above to gate. Preserve verified rows. Record the decis
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill gate` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill gate` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1521,7 +1521,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gate.json'; node --t
 **Acceptance Criteria:**
 
 - [ ] Audit EX-E8a, EX-E8b and EX-R9b. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill execute` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill execute` shows the expected requests in order.
 
 **Steps:**
 
@@ -1534,7 +1534,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill execute` and compare
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1542,7 +1542,7 @@ Apply the bank procedure above to execute. Preserve verified rows. Record the de
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill execute` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill execute` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1567,7 +1567,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/execute.json'; node 
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill challenge` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill challenge` shows the expected requests in order.
 
 **Steps:**
 
@@ -1580,7 +1580,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill challenge` and compa
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1588,7 +1588,7 @@ Apply the bank procedure above to challenge. Preserve verified rows. Record the 
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill challenge` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill challenge` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1613,7 +1613,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/challenge.json'; nod
 **Acceptance Criteria:**
 
 - [ ] Audit the nine pilot mappings. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill diagnose` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill diagnose` shows the expected requests in order.
 
 **Steps:**
 
@@ -1626,7 +1626,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill diagnose` and compar
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1634,7 +1634,7 @@ Apply the bank procedure above to diagnose. Preserve verified rows. Record the d
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill diagnose` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill diagnose` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1659,7 +1659,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/diagnose.json'; node
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill deepen` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill deepen` shows the expected requests in order.
 
 **Steps:**
 
@@ -1672,7 +1672,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill deepen` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1680,7 +1680,7 @@ Apply the bank procedure above to deepen. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill deepen` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill deepen` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1705,7 +1705,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/deepen.json'; node -
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill decompose` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill decompose` shows the expected requests in order.
 
 **Steps:**
 
@@ -1718,7 +1718,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill decompose` and compa
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1726,7 +1726,7 @@ Apply the bank procedure above to decompose. Preserve verified rows. Record the 
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill decompose` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill decompose` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1751,7 +1751,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/decompose.json'; nod
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill docs` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill docs` shows the expected requests in order.
 
 **Steps:**
 
@@ -1764,7 +1764,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill docs` and compare re
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1772,7 +1772,7 @@ Apply the bank procedure above to docs. Preserve verified rows. Record the decis
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill docs` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill docs` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1797,7 +1797,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/docs.json'; node --t
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill explain` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill explain` shows the expected requests in order.
 
 **Steps:**
 
@@ -1810,7 +1810,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill explain` and compare
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1818,7 +1818,7 @@ Apply the bank procedure above to explain. Preserve verified rows. Record the de
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill explain` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill explain` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1843,7 +1843,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/explain.json'; node 
 **Acceptance Criteria:**
 
 - [ ] Audit happy artifact aliases. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill forge` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill forge` shows the expected requests in order.
 
 **Steps:**
 
@@ -1856,7 +1856,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill forge` and compare r
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1864,7 +1864,7 @@ Apply the bank procedure above to forge. Preserve verified rows. Record the deci
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill forge` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill forge` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1889,7 +1889,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/forge.json'; node --
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill gh` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill gh` shows the expected requests in order.
 
 **Steps:**
 
@@ -1902,7 +1902,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill gh` and compare rend
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1910,7 +1910,7 @@ Apply the bank procedure above to gh. Preserve verified rows. Record the decisio
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill gh` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill gh` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1935,7 +1935,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/gh.json'; node --tes
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill git` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill git` shows the expected requests in order.
 
 **Steps:**
 
@@ -1948,7 +1948,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill git` and compare ren
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -1956,7 +1956,7 @@ Apply the bank procedure above to git. Preserve verified rows. Record the decisi
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill git` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill git` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -1981,7 +1981,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/git.json'; node --te
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill handoff` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill handoff` shows the expected requests in order.
 
 **Steps:**
 
@@ -1994,7 +1994,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill handoff` and compare
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2002,7 +2002,7 @@ Apply the bank procedure above to handoff. Preserve verified rows. Record the de
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill handoff` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill handoff` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2027,7 +2027,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/handoff.json'; node 
 **Acceptance Criteria:**
 
 - [ ] Audit HC-A4b stop behavior. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill hillclimb` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill hillclimb` shows the expected requests in order.
 
 **Steps:**
 
@@ -2040,7 +2040,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill hillclimb` and compa
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2048,7 +2048,7 @@ Apply the bank procedure above to hillclimb. Preserve verified rows. Record the 
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill hillclimb` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill hillclimb` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2073,7 +2073,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/hillclimb.json'; nod
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill intent` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill intent` shows the expected requests in order.
 
 **Steps:**
 
@@ -2086,7 +2086,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill intent` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2094,7 +2094,7 @@ Apply the bank procedure above to intent. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill intent` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill intent` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2119,7 +2119,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/intent.json'; node -
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill ops` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill ops` shows the expected requests in order.
 
 **Steps:**
 
@@ -2132,7 +2132,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill ops` and compare ren
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2140,7 +2140,7 @@ Apply the bank procedure above to ops. Preserve verified rows. Record the decisi
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill ops` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill ops` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2165,7 +2165,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/ops.json'; node --te
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill principles` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill principles` shows the expected requests in order.
 
 **Steps:**
 
@@ -2178,7 +2178,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill principles` and comp
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2186,7 +2186,7 @@ Apply the bank procedure above to principles. Preserve verified rows. Record the
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill principles` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill principles` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2211,7 +2211,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/principles.json'; no
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill prototype` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill prototype` shows the expected requests in order.
 
 **Steps:**
 
@@ -2224,7 +2224,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill prototype` and compa
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2232,7 +2232,7 @@ Apply the bank procedure above to prototype. Preserve verified rows. Record the 
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill prototype` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill prototype` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2257,7 +2257,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/prototype.json'; nod
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill recall` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill recall` shows the expected requests in order.
 
 **Steps:**
 
@@ -2270,7 +2270,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill recall` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2278,7 +2278,7 @@ Apply the bank procedure above to recall. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill recall` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill recall` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2303,7 +2303,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/recall.json'; node -
 **Acceptance Criteria:**
 
 - [ ] Audit RV-R4b, RV-E35a and evaluator labels. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill review` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill review` shows the expected requests in order.
 
 **Steps:**
 
@@ -2316,7 +2316,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill review` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2324,7 +2324,7 @@ Apply the bank procedure above to review. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill review` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill review` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2349,7 +2349,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/review.json'; node -
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill routing` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill routing` shows the expected requests in order.
 
 **Steps:**
 
@@ -2362,7 +2362,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill routing` and compare
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2370,7 +2370,7 @@ Apply the bank procedure above to routing. Preserve verified rows. Record the de
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill routing` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill routing` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2395,7 +2395,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/routing.json'; node 
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill scaffold` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill scaffold` shows the expected requests in order.
 
 **Steps:**
 
@@ -2408,7 +2408,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill scaffold` and compar
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2416,7 +2416,7 @@ Apply the bank procedure above to scaffold. Preserve verified rows. Record the d
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill scaffold` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill scaffold` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2441,7 +2441,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/scaffold.json'; node
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill spec` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill spec` shows the expected requests in order.
 
 **Steps:**
 
@@ -2454,7 +2454,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill spec` and compare re
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2462,7 +2462,7 @@ Apply the bank procedure above to spec. Preserve verified rows. Record the decis
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill spec` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill spec` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2487,7 +2487,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/spec.json'; node --t
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill tdd` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill tdd` shows the expected requests in order.
 
 **Steps:**
 
@@ -2500,7 +2500,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill tdd` and compare ren
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2508,7 +2508,7 @@ Apply the bank procedure above to tdd. Preserve verified rows. Record the decisi
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill tdd` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill tdd` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2533,7 +2533,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/tdd.json'; node --te
 **Acceptance Criteria:**
 
 - [ ] Audit early facts, separate variants and action prerequisites. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill threat-model` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill threat-model` shows the expected requests in order.
 
 **Steps:**
 
@@ -2546,7 +2546,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill threat-model` and co
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2554,7 +2554,7 @@ Apply the bank procedure above to threat-model. Preserve verified rows. Record t
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill threat-model` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill threat-model` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
@@ -2579,7 +2579,7 @@ Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/threat-model.json'; 
 **Acceptance Criteria:**
 
 - [ ] Audit TR-A1d and push evidence. Compare served turns to the frozen original obligations and reproduce each discrepancy in the conversion check.
-- [ ] `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill triage` shows the expected requests in order.
+- [ ] `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` exits 0 with no failed tests. `node .github/tools/src/evals/cli/main.ts audit --skill triage` shows the expected requests in order.
 
 **Steps:**
 
@@ -2592,7 +2592,7 @@ Run `node .github/tools/src/evals/cli/main.ts audit --skill triage` and compare 
 
 **Step 2: Verify red**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }`. Expect the specified mismatch before repair or the sensitivity check for an existing fix.
 
 **Step 3: Apply the spec**
 
@@ -2600,7 +2600,7 @@ Apply the bank procedure above to triage. Preserve verified rows. Record the dec
 
 **Step 4: Verify green**
 
-Run `$env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill triage` and verify the repaired sequence, then measure changed scenarios under the release procedure.
+Run `$prev = $env:AGENTICS_CASE_PROOF; try { $env:AGENTICS_CASE_PROOF='.github/evals/runs/issue-193/triage.json'; node --test .github/tools/src/evals/bank/obligations.test.ts } finally { $env:AGENTICS_CASE_PROOF = $prev }` and require zero failures. Repeat `node .github/tools/src/evals/cli/main.ts audit --skill triage` and verify the repaired sequence, then measure changed scenarios under the release procedure.
 
 </details>
 
