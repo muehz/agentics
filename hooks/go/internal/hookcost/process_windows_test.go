@@ -42,7 +42,7 @@ func TestProcessWindowsCmdLineAndCancelFallback(t *testing.T) {
 	}
 
 	// When taskkill.exe is unavailable (missing SystemRoot), Cancel must fall back
-	// to cmd.Process.Kill() so the child exits promptly without leaving grandchildren.
+	// to cmd.Process.Kill() so the immediate child exits promptly.
 	pingExe := filepath.Join(os.Getenv("SystemRoot"), "System32", "ping.exe")
 	t.Setenv("SystemRoot", t.TempDir())
 	childCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

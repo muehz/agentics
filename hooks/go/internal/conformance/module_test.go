@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
@@ -569,6 +571,91 @@ func TestRunModuleGatesSkipsArgvSmokeOnRebuildMismatch(t *testing.T) {
 		if f.Rule == "module-argv-contract" {
 			t.Fatalf("module-argv-contract fired (%v): the substituted binary was executed before the rebuild mismatch on it was resolved", f)
 		}
+	}
+}
+
+// A rebuilt binary that never returns must fail its smoke case instead of
+// stalling the audit.
+func TestRunSmokeTimesOutOnHungBinary(t *testing.T) {
+	skipIfShort(t)
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "go.mod"), []byte("module example.com/hung\n\ngo 1.21\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	main := "package main\n\nimport \"time\"\n\nfunc main() { time.Sleep(time.Minute) }\n"
+	if err := os.WriteFile(filepath.Join(src, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "hung")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := runToolEnv(src, append(os.Environ(), "CGO_ENABLED=0"), "go", "build", "-o", bin, "."); err != nil {
+		t.Fatalf("building the hung binary: %v\n%s", err, out)
+	}
+
+	start := time.Now()
+	exit, _, err := runSmoke(200*time.Millisecond, bin)
+	if exit != -1 || err == nil || err.Error() != "timed out after 200ms" {
+		t.Fatalf("hung binary: exit %d, error %v", exit, err)
+	}
+	if elapsed := time.Since(start); elapsed > 30*time.Second {
+		t.Fatalf("returned after %s", elapsed)
+	}
+}
+
+// A descendant holding stdout cuts the read short, so what was captured cannot
+// count as the binary's whole response.
+func TestRunSmokeRejectsStdoutHeldOpen(t *testing.T) {
+	skipIfShort(t)
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "go.mod"), []byte("module example.com/holder\n\ngo 1.21\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The binary exits 0 after handing its stdout to a copy of itself, whose PID it prints.
+	main := `package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"time"
+)
+
+func main() {
+	if len(os.Args) > 1 {
+		time.Sleep(time.Minute)
+		return
+	}
+	child := exec.Command(os.Args[0], "hold")
+	child.Stdout = os.Stdout
+	if err := child.Start(); err != nil {
+		os.Exit(1)
+	}
+	fmt.Println(child.Process.Pid)
+}
+`
+	if err := os.WriteFile(filepath.Join(src, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "holder")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := runToolEnv(src, append(os.Environ(), "CGO_ENABLED=0"), "go", "build", "-o", bin, "."); err != nil {
+		t.Fatalf("building the holder binary: %v\n%s", err, out)
+	}
+
+	exit, stdout, err := runSmoke(30*time.Second, bin)
+	// Stop the holder before TempDir cleanup: Windows cannot delete a running executable.
+	if pid, convErr := strconv.Atoi(strings.TrimSpace(stdout)); convErr == nil {
+		if holder, findErr := os.FindProcess(pid); findErr == nil {
+			_ = holder.Kill()
+			_, _ = holder.Wait()
+		}
+	}
+	if exit != -1 || err == nil || err.Error() != "left stdout open after exiting" {
+		t.Fatalf("held stdout: exit %d, error %v", exit, err)
 	}
 }
 
