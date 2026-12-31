@@ -240,6 +240,17 @@ func TestCompatibilityInvokeRejectsUnknownSurface(t *testing.T) {
 	}
 }
 
+// Hosted Windows runners point PowerShell at a prebuilt module cache with this variable. Without it, the first
+// cmdlet of every probe rescans the installed modules, which takes longer than a short limit.
+func TestCompatibilityEnvKeepsModuleAnalysisCache(t *testing.T) {
+	t.Setenv("PSModuleAnalysisCachePath", "module-cache")
+	for _, phase := range []string{"offline", "online"} {
+		if !slices.Contains(compatibilityEnv(phase), "PSModuleAnalysisCachePath=module-cache") {
+			t.Errorf("%s probes lose PSModuleAnalysisCachePath", phase)
+		}
+	}
+}
+
 // The child closes the hook pipes, so merely bounding pipe reads cannot stop
 // it from writing to the working directory after its parent times out.
 func TestCompatibilityTimeoutStopsChild(t *testing.T) {
