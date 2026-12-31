@@ -55,7 +55,7 @@ function creditsMatch(
 }
 
 // Returns every way a release workflow's frontmatter breaks its model and credit policy: the engine and the threat
-// detector both run `model`, detection stays on, and the run and the detector are capped at 100 and 50 AI credits. The
+// detector both run `model`, detection stays on, and the run and the detector are capped at 1000 and 500 AI credits. The
 // policy is read as YAML, so a key that survives only in a comment or under the wrong parent does not count. An empty
 // result means the policy holds.
 export function releaseFrontmatterPolicyViolations(
@@ -83,8 +83,8 @@ export function releaseFrontmatterPolicyViolations(
     const detectorEngine = mapAt(detection, "engine");
     if (textAt(engine, "model") !== model)
       violations.push("engine.model must be " + model);
-    if (!creditsMatch(doc, "max-ai-credits", 100))
-      violations.push("max-ai-credits must be 100");
+    if (!creditsMatch(doc, "max-ai-credits", 1000))
+      violations.push("max-ai-credits must be 1000");
     if (!flagAt(detection, "enabled")) {
       violations.push("safe-outputs.threat-detection.enabled must be true");
     }
@@ -93,9 +93,9 @@ export function releaseFrontmatterPolicyViolations(
         "safe-outputs.threat-detection.engine.model must be " + model,
       );
     }
-    if (!creditsMatch(detection, "max-ai-credits", 50)) {
+    if (!creditsMatch(detection, "max-ai-credits", 500)) {
       violations.push(
-        "safe-outputs.threat-detection.max-ai-credits must be 50",
+        "safe-outputs.threat-detection.max-ai-credits must be 500",
       );
     }
   } catch (error) {

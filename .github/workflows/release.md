@@ -19,26 +19,27 @@ permissions:
     contents: read
     copilot-requests: write
 
-# The engine and detector use the enterprise-allowed Luna model.
-# TestReleaseWorkflowFrontmatterPolicy checks both model values and keeps the
-# credit caps bounded.
+# The engine and detector use claude-sonnet-5.6, which the enterprise model
+# policy must allow.
+# workflow-frontmatter.test.ts checks both model values and keeps the credit
+# caps bounded.
 engine:
     id: copilot
-    model: gpt-6-luna
-# GitHub's long-context rates, in USD per token, conservatively bound every
-# request. Explicit pricing avoids AWF's $10/$50 per-million fallback.
+    model: claude-sonnet-5.6
+# GitHub's rates, in USD per token; Sonnet 5.6 has one rate at every context
+# size. Explicit pricing avoids AWF's $10/$50 per-million fallback.
 # https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing
 models:
     providers:
         github-copilot:
             models:
-                gpt-6-luna:
+                claude-sonnet-5.6:
                     cost:
-                        input: "0.0000002"
-                        cache_read: "0.00000002"
-                        cache_write: "0.00000025"
-                        output: "0.00000075"
-max-ai-credits: 100
+                        input: "0.000002"
+                        cache_read: "0.0000001"
+                        cache_write: "0.0000025"
+                        output: "0.00001"
+max-ai-credits: 1000
 max-turns: 12
 max-daily-ai-credits: -1
 checkout: false
@@ -53,8 +54,8 @@ safe-outputs:
         enabled: true
         engine:
             id: copilot
-            model: gpt-6-luna
-        max-ai-credits: 50
+            model: claude-sonnet-5.6
+        max-ai-credits: 500
         continue-on-error: false
         report-as-issue: false
     jobs:
@@ -100,7 +101,7 @@ jobs:
             GH_AW_AGENT_OUTPUT: notes-handoff/agent_output.json
             BASELINE_NOTES: release-context/baseline-notes.md
             NOTES_ENGINE: copilot
-            NOTES_MODEL: gpt-6-luna
+            NOTES_MODEL: claude-sonnet-5.6
         steps:
             - name: Require prepared release binding
               run: |

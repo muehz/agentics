@@ -4,14 +4,17 @@ import { parse } from "yaml";
 import { ReleaseEngineModel } from "./engine-model.ts";
 import { readRepoText } from "./testing/repo.ts";
 
-test("the release engine model matches the first Copilot ladder model", () => {
+// Release notes are prose, so the engine follows the ladder's Copilot model for substantial prose.
+test("the release engine model matches the Copilot ladder's prose model", () => {
   const row = readRepoText("skills/routing/references/model-ladders.md")
     .split("\n")
     .find((line) => line.startsWith("| Copilot CLI and VS Code |"));
   assert.ok(row, "Copilot model ladder row is missing");
-  const first = /`([^`]+)`/.exec(row)?.[1];
-  assert.ok(first, "Copilot ladder row has no model");
-  assert.equal(ReleaseEngineModel, first);
+  const prose = /substantial prose and artifact review: `([^`]+)`/.exec(
+    row,
+  )?.[1];
+  assert.ok(prose, "Copilot ladder row has no prose model");
+  assert.equal(ReleaseEngineModel, prose);
 });
 
 interface ReleaseWorkflow {
