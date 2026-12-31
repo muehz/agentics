@@ -149,6 +149,9 @@ func checkCompatibilityRoutes(all []registration.Registration, expected []compat
 
 // RunCompatibility exercises one phase of the native registration matrix.
 func RunCompatibility(root, fixtures, goos, phase string) (int, error) {
+	if !filepath.IsAbs(root) {
+		return 0, errors.New("root must be an absolute path")
+	}
 	if !filepath.IsAbs(fixtures) {
 		return 0, errors.New("fixtures must be an absolute path")
 	}

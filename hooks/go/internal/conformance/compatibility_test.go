@@ -15,6 +15,14 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
+// Callbacks run from a temporary directory, where a relative plugin root names nothing.
+func TestRunCompatibilityRejectsRelativeRoot(t *testing.T) {
+	_, err := RunCompatibility("plugin", t.TempDir(), "linux", "cold")
+	if err == nil || err.Error() != "root must be an absolute path" {
+		t.Fatalf("relative root: %v", err)
+	}
+}
+
 func TestCompatibilityInventory(t *testing.T) {
 	root := hosttest.Checkout(t)
 	all, err := hosttest.Registrations(filepath.Join(root, "hooks"))

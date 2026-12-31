@@ -1017,34 +1017,46 @@ func TestSystemGitConfigPathsCrossPlatform(t *testing.T) {
 			t.Error("file DEVELOPER_DIR should fail closed")
 		}
 
-		// DEVELOPER_DIR where usr/bin/git is a symlink -> fail closed.
-		symDev := filepath.Join(t.TempDir(), "symdev")
-		if err := os.MkdirAll(filepath.Join(symDev, "usr", "bin"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(filepath.Join(fakeDev, "usr", "bin", "git"), filepath.Join(symDev, "usr", "bin", "git")); err == nil {
-			if _, ok := darwinDeveloperDir(envOf(map[string]string{"DEVELOPER_DIR": symDev})); ok {
-				t.Error("symlinked usr/bin/git in DEVELOPER_DIR should fail closed")
+		// A host without symlink support skips, so the missing coverage shows.
+		symlink := func(t *testing.T, target, link string) {
+			t.Helper()
+			if err := os.Symlink(target, link); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				t.Fatal(err)
 			}
 		}
 
-		// xcodeSelectLink pointing to valid absolute devDir vs relative target.
-		linkDir := t.TempDir()
-		absLink := filepath.Join(linkDir, "abs-link")
-		if err := os.Symlink(fakeDev, absLink); err == nil {
+		t.Run("symlinked-git-in-developer-dir-fails-closed", func(t *testing.T) {
+			symDev := filepath.Join(t.TempDir(), "symdev")
+			if err := os.MkdirAll(filepath.Join(symDev, "usr", "bin"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, filepath.Join(fakeDev, "usr", "bin", "git"), filepath.Join(symDev, "usr", "bin", "git"))
+			if _, ok := darwinDeveloperDir(envOf(map[string]string{"DEVELOPER_DIR": symDev})); ok {
+				t.Error("symlinked usr/bin/git in DEVELOPER_DIR should fail closed")
+			}
+		})
+
+		t.Run("absolute-xcode-select-link", func(t *testing.T) {
+			absLink := filepath.Join(t.TempDir(), "abs-link")
+			symlink(t, fakeDev, absLink)
 			xcodeSelectLink = absLink
 			got, ok := darwinDeveloperDir(envOf(nil))
 			if !ok || got != fakeDev {
 				t.Errorf("absolute xcodeSelectLink = (%q, %v), want (%q, true)", got, ok, fakeDev)
 			}
-		}
-		relLink := filepath.Join(linkDir, "rel-link")
-		if err := os.Symlink("relative/dev", relLink); err == nil {
+		})
+
+		t.Run("relative-xcode-select-link-fails-closed", func(t *testing.T) {
+			relLink := filepath.Join(t.TempDir(), "rel-link")
+			symlink(t, "relative/dev", relLink)
 			xcodeSelectLink = relLink
 			if _, ok := darwinDeveloperDir(envOf(nil)); ok {
 				t.Error("relative xcodeSelectLink should fail closed")
 			}
-		}
+		})
 
 		// Unreadable DEVELOPER_DIR fails closed on non-root Unix.
 		if runtime.GOOS != "windows" && os.Geteuid() != 0 {

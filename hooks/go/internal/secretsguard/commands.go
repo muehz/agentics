@@ -75,7 +75,23 @@ func helpProbe(executable string, words []shellwords.Word) bool {
 	if executable == "aws" {
 		return awsHelpProbe(probe)
 	}
-	return containsWord(probe, "--help")
+	return standaloneHelpWord(probe)
+}
+
+// standaloneHelpWord reports whether a --help word cannot be the value of the
+// option before it. An option not known to be boolean may take the next word.
+func standaloneHelpWord(words []string) bool {
+	for i := 1; i < len(words); i++ {
+		if !strings.EqualFold(words[i], "--help") {
+			continue
+		}
+		previous := words[i-1]
+		if !strings.HasPrefix(previous, "-") || strings.Contains(previous, "=") ||
+			containsWord([]string{previous}, "-json", "--json", "-raw", "--raw", "-no-color", "--no-color") {
+			return true
+		}
+	}
+	return false
 }
 
 func awsHelpProbe(words []string) bool {
@@ -511,8 +527,10 @@ func kubernetesGetIndexFromArgs(args []argv.Arg) (index int, ambiguous bool) {
 // at getIndex. An unknown option may be boolean or may take the next word, and
 // a value option may lack its value, so either before the resource leaves it
 // unknown; so does a resource from an expansion. Unknown never authorizes
-// structured output.
+// structured output. After a type/name operand every later operand names its
+// own type, so all of them are read; after a bare type they are object names.
 func kubernetesSecretResourceScan(words []argv.Word, getIndex int) kubernetesResourceKind {
+	typeNames := false
 	for _, arg := range scanPastEnds(kubectlGetSecretSpec, words[getIndex+1:]) {
 		switch arg.Role {
 		case argv.RoleEnd, argv.RoleValue:
@@ -523,6 +541,9 @@ func kubernetesSecretResourceScan(words []argv.Word, getIndex int) kubernetesRes
 			}
 			continue
 		case argv.RoleUnknown:
+			if typeNames {
+				continue
+			}
 			return kubernetesResourceUnknown
 		}
 		if !arg.Word.Literal {
@@ -539,6 +560,12 @@ func kubernetesSecretResourceScan(words []argv.Word, getIndex int) kubernetesRes
 		if strings.HasPrefix(lower, "$") {
 			return kubernetesResourceUnknown
 		}
+		if !typeNames && !strings.Contains(lower, "/") {
+			return kubernetesResourceNonSecret
+		}
+		typeNames = true
+	}
+	if typeNames {
 		return kubernetesResourceNonSecret
 	}
 	return kubernetesResourceUnknown
@@ -559,6 +586,13 @@ func terraformOutputHasName(words []string, operationIndex int) bool {
 		}
 	}
 	return false
+}
+
+// awsOperation reports whether one of operations follows service. Global
+// options and their values may sit between the two.
+func awsOperation(words []string, service string, operations ...string) bool {
+	i := sequenceIndex(words, service)
+	return i >= 0 && containsWord(words[i+1:], operations...)
 }
 
 // secretCommands are the executable names commandSecretReason has a branch for. Each name must be Classified in argv,
@@ -689,13 +723,10 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		}
 
 	case "aws":
-		if sequenceIndex(words, "secretsmanager", "get-secret-value") >= 0 ||
-			sequenceIndex(words, "secretsmanager", "batch-get-secret-value") >= 0 {
+		if awsOperation(words, "secretsmanager", "get-secret-value", "batch-get-secret-value") {
 			return "AWS Secrets Manager value reads print secret material; use describe-secret or list-secrets for metadata", true
 		}
-		if sequenceIndex(words, "ssm", "get-parameter") >= 0 ||
-			sequenceIndex(words, "ssm", "get-parameters") >= 0 ||
-			sequenceIndex(words, "ssm", "get-parameters-by-path") >= 0 {
+		if awsOperation(words, "ssm", "get-parameter", "get-parameters", "get-parameters-by-path") {
 			decryption := booleanFlagScan(invocation.Words, "--with-decryption", "--no-with-decryption")
 			if !invocation.Complete || decryption == flagTrue || decryption == flagUnknown || decryption == flagConflict ||
 				optionPresentScan(invocation.Words, "--cli-input-json", "--cli-input-yaml") {
@@ -840,11 +871,11 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		operation, operationIndex := firstOperation(words, "output", "show", "state")
 		switch operation {
 		case "output":
-			if !invocation.Complete || optionPresentScan(invocation.Words, "-json", "-raw") || terraformOutputHasName(words, operationIndex) {
+			if !invocation.Complete || optionPresentScan(invocation.Words, "-json", "--json", "-raw", "--raw") || terraformOutputHasName(words, operationIndex) {
 				return executable + " output by name, -json, or -raw can print sensitive values; run unnamed `" + executable + " output` for redacted output", true
 			}
 		case "show":
-			if !invocation.Complete || optionPresentScan(invocation.Words, "-json") {
+			if !invocation.Complete || optionPresentScan(invocation.Words, "-json", "--json") {
 				return executable + " show -json can print resolved sensitive values; use the human-readable redacted form", true
 			}
 		case "state":

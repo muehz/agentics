@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"debug/buildinfo"
 	"debug/elf"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookprovenance"
@@ -888,7 +890,14 @@ func argvSmoke(hostBin string) []Failure {
 					return
 				}
 				tc := cases[idx]
-				exit, stdout := runSmoke(hostBin, tc.args...)
+				exit, stdout, err := runSmoke(smokeTimeout, hostBin, tc.args...)
+				if err != nil {
+					results[idx] = []Failure{{
+						Rule: "module-argv-contract", Path: "hooks/bin/" + hostName,
+						Message: fmt.Sprintf("argv %q %v", strings.Join(tc.args, " "), err),
+					}}
+					continue
+				}
 				if tc.negative {
 					if exit != 1 {
 						results[idx] = []Failure{{
@@ -919,19 +928,30 @@ func argvSmoke(hostBin string) []Failure {
 	return failures
 }
 
-// runSmoke invokes a hook binary with empty stdin, discarding stderr.
-func runSmoke(bin string, args ...string) (int, string) {
-	cmd := exec.Command(bin, args...)
+// smokeTimeout bounds one smoke launch. It is generous because a host scanner
+// can delay the first run of a freshly built binary.
+const smokeTimeout = 30 * time.Second
+
+// runSmoke invokes a hook binary with empty stdin, discarding stderr. It
+// returns an error only when the binary does not finish within timeout.
+func runSmoke(timeout time.Duration, bin string, args ...string) (int, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	// A descendant can hold the stdout pipe open after the binary is gone.
+	cmd.WaitDelay = time.Second
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
-	err := cmd.Run()
+	_ = cmd.Run()
+	if ctx.Err() != nil {
+		return -1, stdout.String(), fmt.Errorf("timed out after %s", timeout)
+	}
 	if cmd.ProcessState == nil {
 		// The binary did not start (unreadable, wrong format, ...): report
 		// -1 so the caller's expectation comparison fails with a real code.
-		_ = err
-		return -1, stdout.String()
+		return -1, stdout.String(), nil
 	}
-	return cmd.ProcessState.ExitCode(), stdout.String()
+	return cmd.ProcessState.ExitCode(), stdout.String(), nil
 }
 
 // runTool runs a command in dir, returning combined output; nonzero exit
