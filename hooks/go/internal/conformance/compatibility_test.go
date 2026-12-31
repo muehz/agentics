@@ -244,7 +244,7 @@ func TestCompatibilityInvokeRejectsUnknownSurface(t *testing.T) {
 // cmdlet of every probe rescans the installed modules, which takes longer than a short limit.
 func TestCompatibilityEnvKeepsModuleAnalysisCache(t *testing.T) {
 	t.Setenv("PSModuleAnalysisCachePath", "module-cache")
-	for _, phase := range []string{"offline", "online"} {
+	for _, phase := range []string{"cold", "offline"} {
 		if !slices.Contains(compatibilityEnv(phase), "PSModuleAnalysisCachePath=module-cache") {
 			t.Errorf("%s probes lose PSModuleAnalysisCachePath", phase)
 		}
