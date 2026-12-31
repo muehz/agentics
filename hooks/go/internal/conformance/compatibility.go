@@ -314,6 +314,8 @@ func (run compatibilityRun) invoke(field CompatibilityInvocation, probe compatib
 
 // Keep the stage's private cache, data directories and transport settings.
 // Shell initialization, guard overrides and credentials must not reach hooks.
+// Keep PowerShell's module cache path: without it, the first cmdlet on a hosted
+// Windows runner rescans every installed module.
 func compatibilityEnv(phase string) []string {
 	var env []string
 	for _, key := range []string{
