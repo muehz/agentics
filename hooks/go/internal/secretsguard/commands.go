@@ -726,7 +726,7 @@ func commandSecretReason(invocation shellwords.Invocation) (string, bool) {
 		if awsOperation(words, "secretsmanager", "get-secret-value", "batch-get-secret-value") {
 			return "AWS Secrets Manager value reads print secret material; use describe-secret or list-secrets for metadata", true
 		}
-		if awsOperation(words, "ssm", "get-parameter", "get-parameters", "get-parameters-by-path") {
+		if awsOperation(words, "ssm", "get-parameter", "get-parameters", "get-parameters-by-path", "get-parameter-history") {
 			decryption := booleanFlagScan(invocation.Words, "--with-decryption", "--no-with-decryption")
 			if !invocation.Complete || decryption == flagTrue || decryption == flagUnknown || decryption == flagConflict ||
 				optionPresentScan(invocation.Words, "--cli-input-json", "--cli-input-yaml") {
