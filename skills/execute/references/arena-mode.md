@@ -54,8 +54,8 @@ Run it, or change any model?
 
 - **Suggest only from the models listed for the current harness** in
   [model-ladders.md](../../routing/references/model-ladders.md#ordered-models-and-tiers), ignoring its tiers and
-  offsets, and only models this host can dispatch. On Copilot CLI and VS Code the pool is the five role defaults.
-  Suggest a backup-only model only when a default is unavailable. `claude-haiku-5.5` is not otherwise suggested.
+  offsets, and only models this host can dispatch. On Copilot CLI and VS Code the pool is the four role defaults.
+  Suggest a backup-only model only when a default is unavailable.
 - **A model outside that pool is used only when the user asks for it explicitly,** including one behind an external CLI
   the user configured. Never invent a dispatch path.
 - **When the surface has no verified way to set a subagent's model,** propose the stances only, say that the models
