@@ -319,6 +319,7 @@ func compatibilityEnv(phase string) []string {
 	for _, key := range []string{
 		"PATH", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TMP", "TEMP", "TMPDIR",
 		"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "PROCESSOR_IDENTIFIER",
+		"PSModuleAnalysisCachePath",
 		"XDG_CACHE_HOME", "XDG_DATA_HOME", "PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "COPILOT_PLUGIN_DATA",
 		"AGX_RELEASE_URL", "AGX_NO_FETCH",
 	} {
