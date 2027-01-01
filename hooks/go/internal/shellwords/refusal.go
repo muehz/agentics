@@ -447,15 +447,14 @@ func (r Refusal) ContentFree() bool { return r.form == formNone }
 
 // Hint returns the most specific remedy for a named rule, "" for any other kind.
 func (r Refusal) Hint() string {
-	switch r.construct {
-	case constructPinnedAssignment:
+	if r.construct == constructPinnedAssignment {
 		return "This script may change a setting that affects how commands are found or run. Leave the setting unchanged. If needed, have the operator configure it before starting the session."
-	case constructCommandPositionExpansion:
+	}
+	if r.construct == constructCommandPositionExpansion {
 		return "The guard cannot determine which command will run. Use a literal command name or a known absolute executable path."
-	case constructUnsupportedSyntax:
-		if r.pathList {
-			return "The guard cannot resolve every entry in the path list. Specify one literal path at a time."
-		}
+	}
+	if r.construct == constructUnsupportedSyntax && r.pathList {
+		return "The guard cannot resolve every entry in the path list. Specify one literal path at a time."
 	}
 	return r.Rule().Hint()
 }

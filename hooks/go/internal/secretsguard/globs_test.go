@@ -50,6 +50,26 @@ func TestSearchFileBeforeWildcard(t *testing.T) {
 	}
 }
 
+func TestSearchFileBeforeExplicitPattern(t *testing.T) {
+	root := globFixture(t, "docs/.env", "notes.txt")
+	for _, tool := range []string{"Bash", "PowerShell"} {
+		for _, command := range []string{
+			"rg --no-config docs/.env -e needle",
+			"rg --no-config docs/.env --regexp=needle",
+			"rg --no-config docs/.env -f notes.txt",
+			"rg --no-config --ignore-file docs/.env needle notes.txt",
+			"rg --no-config --ignore-file=docs/.env needle notes.txt",
+			"grep --exclude-from docs/.env needle notes.txt",
+			"grep --exclude-from=docs/.env needle notes.txt",
+		} {
+			kind, msg := run(t, buildEventAt(t, tool, map[string]any{"command": command}, root), nil)
+			if kind != "deny" || !strings.Contains(msg, "docs/.env (dotenv, critical)") {
+				t.Errorf("%s %q: got %s %q", tool, command, kind, msg)
+			}
+		}
+	}
+}
+
 func TestGuardGlobWorkingDirectory(t *testing.T) {
 	root := globFixture(t, "safe/value.go", "secret/.env")
 	for _, tc := range []struct{ command, want, fragment string }{

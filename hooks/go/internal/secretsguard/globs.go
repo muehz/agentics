@@ -26,6 +26,7 @@ const (
 // include a private path reached while walking a pattern.
 type globDiagnostic string
 
+// Error returns the fixed diagnostic without the operand or filesystem path.
 func (d globDiagnostic) Error() string { return string(d) }
 
 const (

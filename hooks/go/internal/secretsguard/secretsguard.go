@@ -767,19 +767,10 @@ func (s *shellInspection) markPossibleSearchText(index int) {
 	s.possibleSearchText[index] = true
 }
 
-// possiblePattern affects wording only. File roles established before an
-// uncertain argument survive the loss of the pattern exemption.
+// Filter values can remain candidates even when the pattern is known.
+// Only show a search argument when the decoder established a file role.
 func (s searchArguments) possiblePattern(verb string, index int) bool {
-	if s.files[index] {
-		return false
-	}
-	switch verb {
-	case "select-string", "sls":
-		return true
-	case "rg", "grep":
-		return s.patterns == nil
-	}
-	return false
+	return (verb == "select-string" || verb == "sls" || verb == "rg" || verb == "grep") && !s.files[index]
 }
 
 // callerArgumentReason denies a call whose literal arguments reach a script that uses its parameters and name a
@@ -1012,11 +1003,13 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 			if result.Err != nil {
 				return result
 			}
-			if search.patterns == nil {
-				// Without exemptions every joined suffix remains a candidate,
-				// including those whose role the decoder could no longer prove.
-				for i := joinedStart + search.knownJoined; i < len(result.Paths); i++ {
-					result.markPossibleSearchText(i)
+			if search.patterns == nil || candidateDialect == shellwords.POSIX {
+				// Only a proven PowerShell filter skips a joined suffix.
+				// Otherwise each suffix corresponds to one candidate.
+				for i, path := range search.joinedPaths {
+					if !path.knownFile {
+						result.markPossibleSearchText(joinedStart + i)
+					}
 				}
 			}
 			if verb == "select-string" || verb == "sls" {

@@ -15,8 +15,7 @@ type searchArguments struct {
 	reason      shellwords.GuardReason
 	// File arguments remain reportable when a later word invalidates the
 	// pattern exemption. These indices never grant an exemption.
-	files       map[int]bool
-	knownJoined int // length of the joined-path prefix bound before uncertainty
+	files map[int]bool
 }
 
 func (s *searchArguments) recordFile(index int) {
@@ -24,13 +23,6 @@ func (s *searchArguments) recordFile(index int) {
 		s.files = make(map[int]bool)
 	}
 	s.files[index] = true
-}
-
-func (s *searchArguments) recordJoined(path searchPath, bound bool) {
-	s.joinedPaths = append(s.joinedPaths, path)
-	if bound {
-		s.knownJoined = len(s.joinedPaths)
-	}
 }
 
 // Joined suffixes have different wildcard and exemption rules from whole words.
@@ -45,6 +37,9 @@ const (
 type searchPath struct {
 	text string
 	role searchPathRole
+	// POSIX filters and file options can share a literal suffix policy.
+	// Only an option bound to an actual file warrants displaying its value.
+	knownFile bool
 }
 
 // searchReadArguments exempts proven patterns and PowerShell filter data. Unknown arity
@@ -111,7 +106,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 					} else if dialect == shellwords.PowerShell {
 						pathRole = searchFilterData
 					}
-					result.recordJoined(searchPath{text: value, role: pathRole}, valid)
+					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole, knownFile: valid && file})
 				}
 				return
 			}
@@ -148,7 +143,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			// granting the command any data proof.
 			if verb == "rg" && name == "--pre" {
 				if joined {
-					result.recordJoined(searchPath{text: value, role: searchFilePath}, valid)
+					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath, knownFile: valid})
 				} else if valid && i+1 < len(words) {
 					result.recordFile(i + 1)
 				}
@@ -186,10 +181,16 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 	if verb == "rg" && (configUnknown || dialect == shellwords.PowerShell) && !noConfig {
 		valid = false
 		result.files = nil
-		result.knownJoined = 0
+		for i := range result.joinedPaths {
+			result.joinedPaths[i].knownFile = false
+		}
 	}
 	if !valid {
 		result.patterns = nil
+	} else if explicit && len(operands) > 0 {
+		// A later explicit pattern makes the first operand a file too.
+		// All subsequent operands already had a preceding pattern or file.
+		result.recordFile(operands[0])
 	}
 	return result
 }
