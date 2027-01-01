@@ -42,7 +42,6 @@ func normalizeArtifact(name string, body []byte) []byte {
 					}
 				}
 				if task && taskStatus.Match(line.text) {
-					task = false
 					// Collapse just the separator introduced with the status.
 					if i+1 < len(lines) && len(lines[i+1].text) == 0 && len(kept) > 0 {
 						prev := kept[len(kept)-1]
@@ -75,22 +74,20 @@ type artifactLine struct {
 
 // artifactLines tracks Markdown boundaries for normalization and parsing.
 // Lines split on LF, so a body with a final newline ends in one empty
-// line. text is the line without its CR, trailing blanks, or tabs. fenced is
-// set for a line inside a fenced code block or delimiting one, as codeFence.step
-// reads text. section is set for a line that is not fenced and starts "## "
-// as written, before the trim, so "## " followed only by blanks is a section
-// whose text is "##" while an indented "## x" is none.
+// line. Classify fences and unindented section headings after trimming
+// trailing spaces, tabs and CRs so that rereading a snapshot finds the same
+// boundaries. An empty "## " heading becomes "##" after trimming.
 func artifactLines(body []byte) []artifactLine {
 	raw := bytes.Split(body, []byte{'\n'})
 	lines := make([]artifactLine, len(raw))
 	var fence codeFence
 	for i, line := range raw {
-		text := bytes.TrimRight(bytes.TrimSuffix(line, []byte{'\r'}), " \t")
+		text := bytes.TrimRight(line, " \t\r")
 		fenced := fence.step(text)
 		lines[i] = artifactLine{
 			text:    text,
 			fenced:  fenced,
-			section: !fenced && bytes.HasPrefix(line, []byte("## ")),
+			section: !fenced && (bytes.HasPrefix(text, []byte("## ")) || bytes.Equal(text, []byte("##"))),
 		}
 	}
 	return lines

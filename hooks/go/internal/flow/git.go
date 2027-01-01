@@ -60,6 +60,12 @@ const (
 )
 
 func isDefaultBranch(branch, defaultRef string) bool {
+	branch = strings.TrimPrefix(branch, "refs/heads/")
+	if local, ok := strings.CutPrefix(defaultRef, "refs/heads/"); ok {
+		return branch == local
+	}
+	defaultRef = strings.TrimPrefix(defaultRef, "refs/remotes/")
+	defaultRef = strings.TrimPrefix(defaultRef, "remotes/")
 	return branch == strings.TrimPrefix(defaultRef, "origin/")
 }
 

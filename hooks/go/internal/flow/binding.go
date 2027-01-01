@@ -66,7 +66,7 @@ func parseBinding(value string) (binding, *FlowError) {
 	return b, nil
 }
 
-type folderPaths struct{ live, approved, approvedRoot, folder string }
+type folderPaths struct{ live, approved, approvedRoot, folder, top string }
 
 const foldFolders = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 
@@ -197,7 +197,7 @@ func (v *repoView) resolveFolder(folder string, create bool) (folderPaths, *Flow
 	if top == "" || gitDir == "" {
 		return folderPaths{}, failure(2, "cannot resolve Git paths")
 	}
-	committed := directoryTree{root: top, exclude: []string{v.resolvedCommon(), gitDir}}
+	committed := directoryTree{root: top, exclude: []string{filepath.Dir(base), gitDir}}
 	local := directoryTree{root: filepath.Join(base, "work"), private: true}
 	approved := directoryTree{root: filepath.Join(base, "approved"), private: true}
 	saved, e := approved.walk(folder, false)
@@ -231,7 +231,7 @@ func (v *repoView) resolveFolder(folder string, create bool) (folderPaths, *Flow
 	if e != nil {
 		return folderPaths{}, e
 	}
-	return folderPaths{live, saved, approved.root, folder}, nil
+	return folderPaths{live, saved, approved.root, folder, top}, nil
 }
 
 // activeBindings ignores stale config only after confirming which local
@@ -398,7 +398,7 @@ func (v *repoView) mutate(request *binding, validate ValidateSlices, fn boundAct
 			return e
 		}
 		if request != nil {
-			for _, root := range []string{v.resolvedTop(), filepath.Join(s.base, "work"), p.approvedRoot} {
+			for _, root := range []string{p.top, filepath.Join(s.base, "work"), p.approvedRoot} {
 				if e := checkSpelling(root, b.folder); e != nil {
 					return e
 				}
@@ -471,12 +471,14 @@ func discardSnapshots(base, folder string) *FlowError {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		switch name {
+		prefix, _, temp := strings.Cut(name, ".tmp.")
+		if temp && entry.IsDir() {
+			continue
+		}
+		switch prefix {
 		case "intent.md", "spec.md", "spec.superseded.md", "brief.md", "plan.md":
 		default:
-			if !strings.Contains(name, ".tmp.") || entry.IsDir() {
-				continue
-			}
+			continue
 		}
 		if e := removeSnapshot(filepath.Join(dir, name)); e != nil {
 			return e

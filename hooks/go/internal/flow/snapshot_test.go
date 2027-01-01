@@ -17,6 +17,23 @@ func TestBriefNormalization(t *testing.T) {
 	}
 }
 
+func checkNormalization(t *testing.T, name, src, want string) {
+	t.Helper()
+	first := normalizeArtifact(name, []byte(src))
+	second := normalizeArtifact(name, first)
+	if string(first) != want || string(second) != want {
+		t.Errorf("%s %q: first pass %q, second pass %q, want %q", name, src, first, second, want)
+	}
+}
+
+func TestArtifactLineEndings(t *testing.T) {
+	const src = "a\r\r\nb\r \n\xff\t\r \t\r\nc\r\r"
+	const want = "a\nb\n\xff\nc\n"
+	for _, name := range []string{"intent.md", "spec.md", "plan.md", "brief.md"} {
+		checkNormalization(t, name, src, want)
+	}
+}
+
 func TestFencesAndSections(t *testing.T) {
 	const status = "- [ ] Complete brief"
 	const task = "## Task\n"
@@ -24,15 +41,19 @@ func TestFencesAndSections(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
 		{"", ""},
 		{task + status + "\n\ncontent", task + "content\n"},
-		{task + status + "\n" + status, task + status + "\n"},
+		{task + status + "\n" + status, task},
+		{task + status + "\n\n- [x] Complete b\n\nfoo", task + "foo\n"},
+		{task + "\n" + status + "\n\n- [ ] Complete b\n\n- **Files:** x", task + "\n- **Files:** x\n"},
+		{task + status + "\n\n\n- [ ] Complete b\n\n\nfoo", task + "\n\nfoo\n"},
 		{task + "  ## Divergences\nbody", task + "  ## Divergences\nbody\n"},
+		{task + "## \n" + status, task + "##\n" + status + "\n"},
+		{task + " ## \n" + status, task + " ##\n"},
+		{task + "## Divergences\n~~~\n## Inside\n~~~\r \r\n## \n" + status, task + "##\n" + status + "\n"},
 		{"## Divergences\n~~~\n## Inside\n~~~\n## Next\nkept", "## Next\nkept\n"},
 		{task + " " + tick + "a`\n" + status, task + " " + tick + "a`\n"},
 		{"before\n## Divergences\n## \nafter", "before\n##\nafter\n"},
 	} {
-		if got := string(normalizeArtifact("brief.md", []byte(c.src))); got != c.want {
-			t.Errorf("%q -> %q, want %q", c.src, got, c.want)
-		}
+		checkNormalization(t, "brief.md", c.src, c.want)
 	}
 	for _, prefix := range []string{"- **Files:**", "- **Verification:**", "- **Constraints:**", "- **Acceptance criterion:**", "### Child", "\t~~~~lang\n~~~\n~~~~text\n" + tick, " " + tick + "go\n## Divergences"} {
 		src := task + prefix + "\n" + status + "\n"

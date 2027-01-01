@@ -1,3 +1,3 @@
-// Package flow manages Git branch bindings, work folders and clone-local
-// approval snapshots for the agx flow commands.
+// Package flow derives branch progress from Markdown checkboxes and
+// clone-local approval snapshots, and projects tasks to native trackers.
 package flow

@@ -357,3 +357,24 @@ func TestPackedBranchDiscovery(t *testing.T) {
 		}
 	}
 }
+func TestDefaultRefDisambiguation(t *testing.T) {
+	for _, ref := range []string{"origin/main", "remotes/origin/main", "refs/remotes/origin/main", "main", "refs/heads/main"} {
+		if !isDefaultBranch("main", ref) || isDefaultBranch("feature", ref) {
+			t.Errorf("default %q", ref)
+		}
+	}
+	if !isDefaultBranch("refs/heads/main", "origin/main") || isDefaultBranch("main", "refs/heads/origin/main") {
+		t.Error("heads ref confused with a remote")
+	}
+}
+
+func TestDiscardKeepsUnrelatedTempFiles(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "work/unrelated.tmp.123", "keep")
+	if e := discardSnapshots(root, "work"); e != nil {
+		t.Fatal(e)
+	}
+	if _, err := os.Stat(filepath.Join(root, "work", "unrelated.tmp.123")); err != nil {
+		t.Fatal(err)
+	}
+}

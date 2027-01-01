@@ -1,0 +1,303 @@
+package flow
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func checkCLI(t *testing.T, repo string, code int, part string, args ...string) string {
+	t.Helper()
+	r := runFlow(t, repo, nil, args...)
+	mustExit(t, r, code, strings.Join(args, " "))
+	if code == 0 && r.stderr != "" || code != 0 && r.stdout != "" || !strings.Contains(r.combined(), part) {
+		t.Fatalf("%v want %q, got %+v", args, part, r)
+	}
+	return r.combined()
+}
+
+func TestCLIGrammar(t *testing.T) {
+	repo := newRepo(t)
+	help := checkCLI(t, repo, 0, "usage:", "--help")
+	checkCLI(t, repo, 0, help, "-h")
+	for _, old := range []string{"log", "status", "where", "bind", "path", "audit"} {
+		if strings.Contains(help, old) {
+			t.Errorf("retired %q in help", old)
+		}
+		checkCLI(t, repo, 1, help, old)
+	}
+	for _, args := range []string{"enter", "enter unknown", "enter intent --for plain", "enter spec --for tasks", "enter decompose --for sql", "enter gate --for plain", "--for other", "approve", "approve plan --for plain", "close --for tasks", "close --undo", "done x --bad", "--for", "enter spec --slice", "enter intent a b", "done a b", "approve bogus", "--slice S2", "--undo", "--for sql --for tasks"} {
+		checkCLI(t, repo, 1, help, strings.Fields(args)...)
+	}
+	checkCLI(t, repo, 0, "branch: main (default branch — unbound)")
+	checkCLI(t, repo, 2, "default branch", "done", "x")
+	git(t, repo, "switch", "-qc", "feature")
+	checkCLI(t, repo, 0, "flow:     none bound")
+	checkCLI(t, repo, 3, "no flow bound", "enter", "intent")
+	checkCLI(t, repo, 3, "no flow bound", "approve", "intent", "--undo")
+	checkCLI(t, repo, 3, "no flow bound", "done", "one")
+	checkCLI(t, repo, 1, "none", "done")
+	checkCLI(t, repo, 0, "no active", "close")
+	git(t, repo, "switch", "--detach")
+	checkCLI(t, repo, 0, "(detached HEAD — unbound)")
+	checkCLI(t, repo, 2, "detached", "enter", "spec", "work")
+	if StartupSummary(repo, os.Getenv) != "" {
+		t.Fatal("detached summary")
+	}
+}
+
+func TestChainLifecycle(t *testing.T) {
+	repo := topicRepo(t).dir
+	const plan = "derived-from: [spec.md]\n" + sliced
+	writeFile(t, repo, "work/intent.md", "goal")
+	writeFile(t, repo, "work/spec.md", "derived-from: intent.md\nrequirements")
+	writeFile(t, repo, "work/plan.md", plan)
+	commitAll(t, repo, "artifacts")
+	checkCLI(t, repo, 3, "blocked: intent.md", "enter", "execute", "work")
+	checkCLI(t, repo, 2, "already bound", "enter", "intent", "elsewhere")
+	checkCLI(t, repo, 3, "intent.md", "enter", "spec")
+	checkCLI(t, repo, 0, "next: execute", "approve", "plan.md", "spec", "intent", "intent")
+	checkCLI(t, repo, 2, "no canonical", "enter", "gate")
+	checkCLI(t, repo, 2, "no canonical", "done", "task-3")
+	checkCLI(t, repo, 0, "inserted 2 task status lines", "enter", "execute")
+	checkCLI(t, repo, 3, "unticked", "enter", "gate")
+	checkCLI(t, repo, 3, "waits on unticked dependency task-3", "done", "auth-1")
+	checkCLI(t, repo, 1, "task-3, auth-1", "done")
+	checkCLI(t, repo, 2, "task-3, auth-1", "done", "other")
+	checkCLI(t, repo, 0, "task-3 done (1/2)", "done", "task-3")
+	checkCLI(t, repo, 0, "already done", "done", "task-3")
+	checkCLI(t, repo, 0, "tasks (1/2 done)", "enter", "execute")
+	checkCLI(t, repo, 0, "warning:  working tree has uncommitted changes with unticked tasks")
+	checkCLI(t, repo, 0, "auth-1 done (2/2)", "done", "auth-1")
+	checkCLI(t, repo, 0, "gate", "enter", "gate")
+	checkCLI(t, repo, 0, "gate (or finish the PR if gate already passed)")
+	writeFile(t, repo, "work/spec.md", "derived-from: intent.md\nnew")
+	checkCLI(t, repo, 3, "changed since approval (+1 -1)", "enter", "gate")
+	msg := checkCLI(t, repo, 0, "plan approval retained", "approve", "spec")
+	if !strings.Contains(msg, "next: gate") || !strings.Contains(msg, "+1 -1") {
+		t.Fatal(msg)
+	}
+	checkCLI(t, repo, 0, "dependent task(s) still marked done: auth-1", "done", "task-3", "--undo")
+	checkCLI(t, repo, 0, "already pending", "done", "task-3", "--undo")
+	writeFile(t, repo, "work/intent.md", "new")
+	checkCLI(t, repo, 3, "spec.md", "approve", "intent", "plan")
+	checkCLI(t, repo, 3, "git diff --no-index", "enter", "execute")
+	checkCLI(t, repo, 0, "next: spec", "approve", "intent")
+	checkCLI(t, repo, 0, "next: execute", "approve", "spec")
+	checkCLI(t, repo, 0, "closed: work", "close")
+}
+
+func TestApprovalPaths(t *testing.T) {
+	for _, name := range []string{"spec", "plan", "brief"} {
+		t.Run(name, func(t *testing.T) {
+			repo := topicRepo(t).dir
+			checkCLI(t, repo, 0, "intent", "enter", "intent", "work")
+			file := "work/" + name + ".md"
+			body := "derived-from: none\n" + legacy
+			if name == "brief" {
+				body = "## Task\r\n\r\n- **Files:** hello\r\n"
+			}
+			writeFile(t, repo, file, body)
+			checkCLI(t, repo, 0, "approved: "+name+".md", "approve", name)
+			if name == "spec" {
+				writeFile(t, repo, "work/plan.md", legacy)
+				checkCLI(t, repo, 0, "next: execute", "approve", "plan")
+			}
+			checkCLI(t, repo, 0, "inserted 1", "enter", "execute")
+			id := "task-3"
+			if name == "brief" {
+				id = "brief"
+				checkCLI(t, repo, 3, "brief", "enter", "decompose")
+				checkCLI(t, repo, 2, "brief", "approve", "plan")
+			}
+			checkCLI(t, repo, 0, "tracker: mark ["+id+"] done", "done", id)
+			checkCLI(t, repo, 0, "gate", "enter", "gate")
+			if err := os.Remove(filepath.Join(repo, file)); err != nil {
+				t.Fatal(err)
+			}
+			checkCLI(t, repo, 3, "missing but has an approval snapshot", "enter", "execute")
+			owner := map[string]string{"spec": "spec", "brief": "intent", "plan": "decompose"}[name]
+			checkCLI(t, repo, 0, owner, "enter", owner)
+			checkCLI(t, repo, 0, "unapproved:", "approve", name, "--undo")
+		})
+	}
+}
+
+func TestPartialApprovalReceipts(t *testing.T) {
+	repo := topicRepo(t).dir
+	checkCLI(t, repo, 0, "intent", "enter", "intent", "work")
+	writeFile(t, repo, "work/intent.md", "goal")
+	writeFile(t, repo, "work/spec.md", "spec")
+	dir := filepath.Join(repo, ".git", "agentics", "approved", "work")
+	if err := os.MkdirAll(filepath.Join(dir, "spec.md"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r := runFlow(t, repo, nil, "approve", "intent", "spec")
+	if r.code != 1 || r.stdout != "approved: intent.md (1 lines)\n" || !strings.Contains(r.stderr, "spec.md") {
+		t.Fatal(r)
+	}
+	checkSnapshot(t, folderPaths{approved: dir}, "intent", "goal\n")
+}
+func TestLinkedFlows(t *testing.T) {
+	repo := topicRepo(t).dir
+	git(t, repo, "config", "agentics.flowStorage", "local")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, repo, "worktree", "add", "-q", "-b", "side", side)
+	work := filepath.Join(repo, ".git", "agentics", "work", "flow")
+	writeFile(t, work, "plan.md", "derived-from: none\n"+sliced+"## S3\n### Task x: X\n")
+	// Both checkouts share one canonical file. Race each operation from the
+	// same starting line and check the persisted result through the CLI.
+	race := func(a, b []string) {
+		t.Helper()
+		start := make(chan struct{})
+		results := make(chan result, 2)
+		for dir, args := range map[string][]string{repo: a, side: b} {
+			go func() { <-start; results <- runFlow(t, dir, nil, args...) }()
+		}
+		close(start)
+		for range 2 {
+			r := <-results
+			if r.code != 0 || r.stderr != "" {
+				t.Errorf("concurrent %v / %v: %+v", a, b, r)
+			}
+		}
+	}
+	bind := []string{"enter", "decompose", "flow"}
+	race(bind, bind)
+	approve := []string{"approve", "plan"}
+	race(approve, approve)
+	execute := []string{"enter", "execute"}
+	race(execute, execute)
+	race([]string{"done", "task-3"}, []string{"done", "x"})
+	checkCLI(t, repo, 0, "tasks (2/3 done)")
+	checkCLI(t, side, 0, "auth-1: Later (ready)")
+	for _, dir := range []string{repo, side} {
+		if got := gitOut(t, dir, "status", "--porcelain"); got != "" {
+			t.Errorf("dirty %s", got)
+		}
+	}
+	closeArgs := []string{"close", "--discard"}
+	race(closeArgs, closeArgs)
+	if _, err := os.Stat(filepath.Join(repo, ".git", "agentics", "approved", "flow", "plan.md")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	checkCLI(t, repo, 0, "none bound")
+	checkCLI(t, side, 0, "none bound")
+}
+
+func TestCarriedSlicesAndSibling(t *testing.T) {
+	repo := topicRepo(t).dir
+	const body = "derived-from: none\n" + sliced + "## S3\nRetired: obsolete\n## S4\n"
+	writeFile(t, repo, "flow/plan.md", body)
+	checkCLI(t, repo, 2, "retired slice", "enter", "intent", "flow", "--slice", "s3")
+	checkCLI(t, repo, 2, "unknown slice", "enter", "intent", "flow", "--slice", "S9")
+	checkCLI(t, repo, 3, "no in-scope", "enter", "execute", "flow", "--slice", "S4")
+	checkCLI(t, repo, 3, "no in-scope", "enter", "gate")
+	checkCLI(t, repo, 3, "no in-scope", "done", "task-3")
+	checkCLI(t, repo, 2, "already bound", "enter", "execute", "--slice", "S2")
+	checkCLI(t, repo, 0, "closed:", "close")
+	checkCLI(t, repo, 0, "flow#S1,S2", "enter", "decompose", "flow", "--slice", "s2,s1,s2")
+	checkCLI(t, repo, 0, "approved: plan", "approve", "plan")
+	git(t, repo, "branch", "sibling")
+	git(t, repo, "config", "branch.sibling.agentics-flow", "flow")
+	if err := os.Remove(filepath.Join(repo, "flow", "plan.md")); err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"intent", "spec"} {
+		checkCLI(t, repo, 0, phase, "enter", phase)
+	}
+	checkCLI(t, repo, 2, "no plan.md", "enter", "intent", "--slice", "S1,S2")
+	checkCLI(t, repo, 2, "no plan.md", "enter", "execute")
+	checkCLI(t, repo, 3, "sibling", "enter", "decompose")
+	git(t, repo, "branch", "-D", "sibling")
+	checkCLI(t, repo, 0, "decompose", "enter", "decompose")
+	checkSnapshot(t, folderPaths{approved: filepath.Join(repo, ".git", "agentics", "approved", "flow")}, "plan", "")
+	checkCLI(t, repo, 0, "unapproved:", "approve", "plan", "--undo")
+}
+
+func TestFreshCloneRecovery(t *testing.T) {
+	repo := topicRepo(t).dir
+	writeFile(t, repo, "work/intent.md", "intent")
+	writeFile(t, repo, "work/spec.md", "derived-from: intent.md")
+	writeFile(t, repo, "work/plan.md", "derived-from: spec.md\n### Task 1: Start\n- [x] Complete task-1\n### Task 2: End\n- [ ] Complete task-2\n")
+	commitAll(t, repo, "progress")
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, repo, "clone", "-q", "--no-local", repo, clone)
+	t.Cleanup(func() { makeGitObjectsWritable(clone) })
+	git(t, clone, "switch", "-qc", "resume")
+	checkCLI(t, clone, 3, "intent.md", "enter", "execute", "work", "--for", "sql")
+	writeFile(t, clone, "work/plan.md", "### Task 1: Invalid\n- [X] Complete task-1")
+	checkCLI(t, clone, 2, "malformed", "approve", "intent", "spec", "plan")
+	p := folderPaths{approved: filepath.Join(clone, ".git", "agentics", "approved", "work")}
+	checkSnapshot(t, p, "intent", "")
+	checkSnapshot(t, p, "spec", "")
+	git(t, clone, "restore", "work/plan.md")
+	checkCLI(t, clone, 0, "next: execute", "approve", "intent", "spec", "plan")
+	checkCLI(t, clone, 0, "[x] task-1: Start", "enter", "execute")
+	if err := os.Rename(filepath.Join(p.approved, "spec.md"), filepath.Join(p.approved, "spec.superseded.md")); err != nil {
+		t.Fatal(err)
+	}
+	checkCLI(t, clone, 3, "spec.md must be approved", "enter", "execute")
+	checkCLI(t, clone, 0, "next: execute", "approve", "intent", "spec")
+	checkSnapshot(t, p, "spec.superseded", "")
+}
+
+func TestProvenanceBlocks(t *testing.T) {
+	repo := topicRepo(t).dir
+	writeFile(t, repo, "work/plan.md", legacy)
+	for _, phase := range []string{"intent", "spec", "decompose"} {
+		checkCLI(t, repo, 0, phase, "enter", phase, "work")
+	}
+	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"approve", "plan"}} {
+		checkCLI(t, repo, 3, "no derived-from header", args...)
+	}
+	writeFile(t, repo, "work/plan.md", "derived-from: [spec.md]\n"+legacy)
+	writeFile(t, repo, "work/brief.md", "## Task")
+	checkCLI(t, repo, 2, "full chain", "approve", "brief")
+	checkCLI(t, repo, 3, "spec.md is missing", "enter", "execute")
+	checkCLI(t, repo, 3, "spec.md is missing", "approve", "plan")
+	writeFile(t, repo, "work/spec.md", "derived-from: [intent.md]")
+	checkCLI(t, repo, 3, "intent.md is missing", "approve", "spec")
+	writeFile(t, repo, "work/intent.md", "goal")
+	checkCLI(t, repo, 0, "next: execute", "approve", "plan", "intent", "spec")
+	if err := os.Remove(filepath.Join(repo, "work", "intent.md")); err != nil {
+		t.Fatal(err)
+	}
+	checkCLI(t, repo, 3, "missing but has an approval snapshot", "enter", "spec")
+	checkCLI(t, repo, 0, "intent", "enter", "intent")
+}
+func TestExternalDependenciesFollowActiveStore(t *testing.T) {
+	for _, storage := range []string{"local", "committed"} {
+		t.Run(storage, func(t *testing.T) {
+			repo := topicRepo(t).dir
+			git(t, repo, "config", "agentics.flowStorage", storage)
+			root := repo
+			if storage == "local" {
+				root = filepath.Join(repo, ".git", "agentics", "work")
+			}
+			const first = "derived-from: none\n## S1\n### Task a: First\n- [ ] Complete a\n## S2\n### Task b: Next\n- [ ] Complete b\n**Dependencies:** a\n"
+			writeFile(t, root, "work/plan.md", first)
+			checkCLI(t, repo, 3, "approved first", "enter", "execute", "work", "--slice", "S2")
+			checkCLI(t, repo, 0, "approved: plan.md", "approve", "plan")
+			checkCLI(t, repo, 3, "dependency a in slice S1", "done", "b")
+			got := checkCLI(t, repo, 0, "agentics-flow:work#S2", "--for", "sql")
+			if strings.Contains(got, "INSERT INTO todo_deps") || strings.Contains(got, "First") {
+				t.Fatal(got)
+			}
+			writeFile(t, root, "work/plan.md", strings.Replace(first, "[ ]", "[x]", 1))
+			checkCLI(t, repo, 0, "b: Next (ready)", "enter", "execute")
+			checkCLI(t, repo, 0, "TASK_UPDATE", "done", "b", "--for", "tasks")
+			checkCLI(t, repo, 0, "gate", "enter", "gate")
+		})
+	}
+}
+
+func TestEmptyAndBriefPreconditions(t *testing.T) {
+	repo := topicRepo(t).dir
+	checkCLI(t, repo, 3, "next: intent", "enter", "execute", "work")
+	writeFile(t, repo, "work/brief.md", "## Task\n- [ ] Complete x\n")
+	checkCLI(t, repo, 0, "approved: brief", "approve", "brief")
+	writeFile(t, repo, "work/brief.md", "## Task\n- [X] Complete x\n")
+	checkCLI(t, repo, 3, "changed since approval", "done", "x")
+}
