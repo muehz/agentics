@@ -32,7 +32,7 @@ const options: RunOptions = {
 };
 
 const TAIL =
-  ": this state mechanism is retired; use state.tsv and the flow helper";
+  ": this flow state mechanism is retired; use the five-verb agx flow CLI (skills/execute/references/flow.md)";
 const NO_FILES = "skills: no files under skills/ to audit for legacy names";
 const LEAK = "skills/example/references/leak.md";
 
@@ -103,7 +103,13 @@ test("the family is named legacy-names and reports skill-legacy-names", () => {
 const FLAGGED: ReadonlyArray<readonly [string, string, number, string]> = [
   ["chain state", "Call run the chain state verb.", 1, "chain state"],
   ["internal chain", "The package is internal/chain.", 1, "internal/chain"],
-  ["events tsv", "Append to events.tsv.", 1, "events.tsv"],
+  ["events.tsv", "Avoid events.tsv.", 1, "events.tsv"],
+  ["state.tsv", "Avoid state.tsv.", 1, "state.tsv"],
+  ["ledger.tsv", "Avoid ledger.tsv.", 1, "ledger.tsv"],
+  ["closed.tsv", "Avoid closed.tsv.", 1, "closed.tsv"],
+  ["agx flow log", "Avoid agx flow log.", 1, "agx flow log"],
+  ["agx flow audit", "Avoid agx flow audit.", 1, "agx flow audit"],
+  ["agx flow where", "Avoid agx flow where.", 1, "agx flow where"],
   ["log row", "Use log-row.sh.", 1, "log-row"],
   ["later line", "First.\nSecond uses events.tsv.", 2, "events.tsv"],
 ];
@@ -127,7 +133,7 @@ test("a file with chain state on line 2 names the line and the token", async () 
         rule: "skill-legacy-names",
         path: LEAK,
         message:
-          'line 2 names "chain state": this state mechanism is retired; use state.tsv and the flow helper',
+          'line 2 names "chain state": this flow state mechanism is retired; use the five-verb agx flow CLI (skills/execute/references/flow.md)',
       },
     ]);
   });
@@ -147,8 +153,8 @@ const NEAR_MISSES: ReadonlyArray<readonly [string, string]> = [
   ["supply chain", "Review the supply chain."],
   ["chain of tasks", "A chain of dependent tasks."],
   ["keychain state", 'echo "=== Keychain state: ==="'],
-  ["state tsv", "Write state.tsv."],
-  ["flow helper", "Run agx flow status."],
+  ["hillclimb decisions", "Write decision.tsv."],
+  ["flow helper", "Run agx flow enter gate."],
   ["events tsv with a suffix", "Open events.tsvx."],
   ["upper-case", "Chain State and EVENTS.TSV and LOG-ROW."],
 ];
@@ -315,7 +321,7 @@ export const legacyVectors: readonly Vector[] = [
   ["xevents.tsv", []],
   ["events_tsv", []],
   ["eventsXtsv", []],
-  ["state.tsv", []],
+  ["state.tsv", [[0, "state.tsv"]]],
   ["log-row", [[0, "log-row"]]],
   ["log-rows", []],
   ["log-row.sh", [[0, "log-row"]]],

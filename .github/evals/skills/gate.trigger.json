@@ -1,21 +1,21 @@
 {
-    "version": 2,
+    "version": 3,
     "queries": [
         {
             "id": "q-01",
-            "query": "I just finished the feature branch for the payments retry logic. Run the completion check so I have an artifact before I open the PR.",
+            "query": "I just finished the feature branch for the payments retry logic. Run the completion check — tests, review, and spec convergence — and propose whether it's ready for a draft PR.",
             "should_trigger": true,
             "split": "development"
         },
         {
             "id": "q-02",
-            "query": "Review this diff for bugs and security issues before we consider merging. Focus on concrete defects in the changed code, like authorization mistakes or unbounded queries.",
+            "query": "Review this diff for bugs and security issues — I just want a code review of the changed lines, not a branch completion decision or delivery proposal.",
             "should_trigger": false,
             "split": "development"
         },
         {
             "id": "q-03",
-            "query": "Before I merge this branch, is it actually ready? Please run whatever verification produces a record I can point to.",
+            "query": "Before I merge this branch, is it actually ready? Run the full branch verification, review, and convergence checks and give me a clear disposition.",
             "should_trigger": true,
             "split": "development"
         },

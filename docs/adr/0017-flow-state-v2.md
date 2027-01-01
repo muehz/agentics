@@ -1,5 +1,8 @@
 # Flow state records the work item, and a review budget resets when the reviewed content changes
 
+> **Superseded (2026-12-31), except for the retained storage, formatting, slice-ownership and session-budget rules, by
+> [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).**
+
 This record decides the second version of the flow-state model: what identifies a flow, how it opens and closes, what an
 approval binds, how every commit and every state gets a row, how rows are scoped to a slice or lane, and what each
 review budget counts and when it resets. It also decides how a repository keeps planning files out of its commits: one

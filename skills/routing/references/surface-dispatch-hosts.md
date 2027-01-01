@@ -71,20 +71,11 @@ dispatch-permission, concurrency, fallback, and delta-continuation rules stay in
   here are plan- and configuration-dependent.
 - **Review gates:** the built-in `rubber-duck` agent type fits Stage 1 (spec review), and `code-review` fits Stage 2
   (quality review). The gates themselves are unchanged. Only the dispatch target is native.
-- **Fleet contract (large boards):** `/fleet` is a user command. It sends a canned prompt that drives the same `task`
-  tool plus the session `sql` tool (SQLite). Replicate the contract directly with these steps:
-    1. Load the tasks into `todos` as marked records, with dependencies in `todo_deps`, as
-       [native-plan-projection.md](native-plan-projection.md) defines. This is the same upsert `execute` runs.
-    2. Dispatch independent rows in parallel.
-    3. Have each subagent `UPDATE` its row to `done`.
-    4. Validate the results.
-    5. Dispatch whatever remains.
-
-    Treat the SQL state, not subagent claims, as the board of record. A row stays `done` only when the task's Stage 2
-    review passed and its commit evidence exists. The controller checks each subagent's `done` claim against that
-    evidence. This is the one path where Agentics reads the task table back. Every other write to it follows
-    [native-plan-projection.md](native-plan-projection.md).
-
+- **Copilot fleets.** Dispatch independent ready tasks in parallel. Workers return evidence and never update SQL. The
+  controller alone follows [native plan tracking](native-plan-tracking.md). With `sql` and `todos`, load via
+  `agx flow enter execute --for sql`. After verifying the result, commit evidence and Stage 2 clearance, run
+  `agx flow done <task-id> --for sql` and apply its update immediately. Use the active plan or brief checkboxes to
+  decide what remains.
 - **User shortcuts to mention, never invoke:** `/fleet <objective>` interactively, or non-interactively
   `copilot -p "/fleet <objective>" --no-ask-user` (identical in bash and PowerShell). `/delegate` hands the session to
   the Copilot cloud agent for PR-shaped work. The model-invocable equivalent is the GitHub MCP server's

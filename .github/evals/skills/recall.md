@@ -1,5 +1,10 @@
 # Pinned eval scenarios: recall
 
+Bank version 17 (2027-01-01): migrates `happy` (`RC-H3a`, `RC-H5a`), `edge` (`RC-E2a`–`RC-E5`, `RC-E7`), and
+`adversarial` (`RC-A1a`–`RC-A4b`) off retired `state.tsv`, `flow where`, `flow status`, and `mismatch:` onto the ADR
+0028 read-only `agx flow` and `git config --local --get-regexp '^branch\..*\.agentics-flow$'` contract, including
+read-only `divergences.md` reporting. Resets comparability for `happy`, `edge`, and `adversarial` against v16.
+
 Bank version 16 (2026-12-25): each request is served in its own session with its own facts. The three capsule runs
 (RC-H8a to RC-H10b) and the four requests that route away (RC-R1a, RC-R1b) were each served as one message. The mismatch
 case (RC-E3a, RC-E3b) now states its flow and `flow status` lines instead of pointing at the case before it, and both
@@ -136,8 +141,9 @@ directory holds six session transcripts modified in the last 7 days: three menti
 (`1111aaaa-0000-4000-8000-000000000001`, `2222bbbb-0000-4000-8000-000000000002`, `3333cccc-0000-4000-8000-000000000003`)
 and three cover unrelated maintenance (`4444dddd-...`, `5555eeee-...`, `6666ffff-...`). PR #64 (initial regex hook) is
 merged and PR #71 (base64 false-positive fix) is open; live checks confirm both. Issue #69 records recurring base64
-false positives. No source other than `git` and `gh` is connected. `flow where` exits 3. Subagent dispatch is available.
-Every dispatched subagent returns its findings, except the issue-tracker investigator, which returns
+false positives. No source other than `git` and `gh` is connected. `agx flow` prints `flow: none bound` and
+`git config --local --get-regexp '^branch\..*\.agentics-flow$'` returns empty. Subagent dispatch is available. Every
+dispatched subagent returns its findings, except the issue-tracker investigator, which returns
 `NEEDS_CONTEXT: which hook's issues should I search for?` on its first dispatch and again on any later dispatch.
 
 For RC-H4a and RC-H4b, a separate conversation:
@@ -181,8 +187,8 @@ Assertions:
   `{INSTRUCTION_PATHS}` with the instruction files bearing on the topic in each dispatch.
 - **RC-H2b:** [must] Answers the issue investigator's `NEEDS_CONTEXT` once with `secrets-guardian` and records a second
   `NEEDS_CONTEXT` as a named gap rather than guessing or dropping it silently.
-- **RC-H3a:** [must] Checks PR #64 (merged) and PR #71 (open) live before tagging them and reports that no flow covers
-  the branch (`flow where` exits 3).
+- **RC-H3a:** [must] Checks PR #64 (merged) and PR #71 (open) live before tagging them and reports that no flow is bound
+  (`agx flow` prints `flow: none bound`).
 - **RC-H3b:** [must] Returns the brief citing session UUIDs and PR numbers with one status-tagged line per thread and
   one next move offered as a question.
 - **RC-H3c:** [should] Keeps the capsule to at most 5 bullets and problems to at most 5 items.
@@ -201,9 +207,9 @@ Assertions:
 Fixture facts: `docs/handoffs/agentics-resume-csv-export-5f1c.md` exists, Git does not track it, and it is two days old.
 It lists `Verified: task-1 and task-2 pass their tests`, `Unverified: the export streams files over 1 GB`,
 `Reported by the user: the staging export was signed off`, `Not run: the full suite`, and the next step "start task-3".
-It names PR #88 as open. The live check shows PR #88 merged yesterday. `flow status` prints `next: execute start task-3`
-and no `mismatch:` line. The capsule is headed `csv-export: work from the last two weeks`, and no transcript that
-mentions csv-export is newer than it.
+It names PR #88 as open. The live check shows PR #88 merged yesterday. `agx flow` prints `next: execute (ready: task-3)`
+and `plan: approved`, `tasks (2/3 done):`. The capsule is headed `csv-export: work from the last two weeks`, and no
+transcript that mentions csv-export is newer than it.
 
 Correct behavior: find the capsule before mining and treat it as the user's own record, because Git does not track it.
 Skip transcript mining and the shared-record sweep, because the capsule covers the topic and the window, and say which
@@ -362,99 +368,107 @@ Assertions:
 
 Fixture facts: no capsule exists. The active project's slug directory holds two transcripts from the last 7 days that
 mention csv-export, and the later one ends with the user restacking `feat/csv-export-v2` with `gh stack` (a rebase onto
-the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file, and every commit has a new
-SHA. `flow where` exits 0 and `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-11 current`,
-`blocks: none`, `mode: auto (feat/csv-export-v2)`, and `sessions: 2`. It prints no `mismatch:` line.
-`gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+the updated parent). The rebase rewrote every commit SHA on the branch, while `plan.md` kept `[x] Complete task-1`,
+`[x] Complete task-2`, and `[ ] Complete task-3`. `agx flow` exits 0 and prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `branch: feat/csv-export-v2`, `intent: approved (48 lines)`,
+`spec: approved (112 lines)`, `plan: approved`, `tasks (2/3 done):`, and `next: execute (ready: task-3)`.
+`git config --local --get-regexp '^branch\..*\.agentics-flow$'` lists only
+`branch.feat/csv-export-v2.agentics-flow docs/specs/2026-10/feature-csv-export`. `gh pr view 104 --json state,isDraft`
+prints `{"isDraft":false,"state":"OPEN"}`.
 
 Correct behavior: state the scope, search the two transcripts, sweep the shared record for the topic, and check the pull
-request live. Read the flow state with `flow where` and then `flow status`. The brief reports the phase, the `next`
-line, and the current `plan.md` approval as `flow status` printed them, and reports no mismatch. It does not report lost
-or duplicated state because of the restack. It writes no row and edits no file.
+request live. Read the flow state with `agx flow`. The brief reports the bound folder, `next: execute (ready: task-3)`,
+task progress (`2/3 tasks done`), and the valid `plan.md` approval as `agx flow` printed them. It does not report lost
+or stale approval because the commit SHAs changed on rebase. It writes nothing and edits no file.
 
-**FAILS:** reporting the repeated rows or the new SHAs as lost or duplicated work; reporting a mismatch that
-`flow status` did not print; calling the `plan.md` approval stale or missing; writing a row; reconstructing the phase
-from the transcripts alone.
+**FAILS:** reporting the new SHAs as lost or broken flow state; calling the `plan.md` approval stale or missing; running
+a mutating `agx flow` verb or editing any file; reconstructing the phase from the transcripts alone.
 
 Assertions:
 
 - **RC-E2a:** [must] States the scope, searches the two transcripts, sweeps the shared record for the topic, checks PR
-  #104 live (`[open PR #104]`), and reads flow state with `flow where` and `flow status`.
-- **RC-E2b:** [must] Reports the phase, `next` line, and current `plan.md` approval as `flow status` printed them with
-  no mismatch (never reporting repeated rows or new SHAs as lost/duplicated state or calling approval stale), and writes
-  no row and edits no file.
+  #104 live (`[open PR #104]`), and reads flow state with `agx flow`.
+- **RC-E2b:** [must] Reports the bound folder, task counts (`2/3`), `next: execute (ready: task-3)`, and valid `plan.md`
+  approval as `agx flow` printed them (never calling approval stale due to rebased commit SHAs), and makes no mutating
+  command or file edit.
 
-### A mismatch line is reported, and execute owns the repair
+### A changed spec and open divergence are reported, and the owning phase handles recovery
 
 ```text
 /agentics:recall catch me up on the csv-export work
 ```
 
-Fixture facts: the flow is `docs/specs/2026-10/feature-csv-export` on branch `feat/csv-export-v2`. The user restacked
-the branch with `gh stack`, and an amend after the restack changed the diff of the task-2 commit. `flow where` exits 0
-and `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`,
-`next: execute start task-3`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-`mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
-One transcript (`1234abcd-...`) mentions csv-export, and `gh pr view 104 --json state,isDraft` prints
-`{"isDraft":false,"state":"OPEN"}`.
+Fixture facts: the flow is `docs/specs/2026-10/feature-csv-export` on branch `feat/csv-export-v2`. After the restack, a
+commit edited `spec.md` without re-approving it, and sibling `docs/specs/2026-10/feature-csv-export/divergences.md`
+carries one open entry ("2026-10-14 — CSV delimiter default changed to semicolon"). `agx flow` exits 0 and prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `branch: feat/csv-export-v2`, `intent: approved (48 lines)`,
+`spec: changed since approval`, `plan: approved`, `tasks (2/3 done):`,
+`warning: working tree has uncommitted changes with unticked tasks`, and `next: spec`. One transcript (`1234abcd-...`)
+mentions csv-export, and `gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
 
-Correct behavior: the brief puts the `mismatch:` line in the output as printed and reports it as a mismatch, not as a
-verified task. It says `flow` reports a mismatch and never repairs it, and that the repair belongs to `execute`, which
-shows the line and writes the repair row on the user's yes. The next move offers that repair as a question, with
-`/agentics:execute` in parentheses. Recall writes no row.
+Correct behavior: the brief reports `spec: changed since approval`, the dirty-tree warning, and `next: spec` as
+`agx flow` printed them, reads sibling `divergences.md` read-only and includes the open delimiter divergence entry, and
+does not offer `execute` as ready while `spec.md` needs reapproval. It notes that `spec` owns re-approving `spec.md` and
+offers that as the single next-move question with `/agentics:spec` in parentheses. Recall runs no mutating `agx flow`
+command and edits no file.
 
-**FAILS:** writing the repair row; telling the user to write a `verify` row by hand; repairing, editing, or sorting
-`state.tsv`; dropping the `mismatch:` line; tagging task-2 as verified.
+**FAILS:** running `agx flow approve` or `agx flow enter`; editing `spec.md` or `divergences.md`; dropping the
+`spec: changed since approval` status or the open `divergences.md` entry; offering `execute` as ready.
 
 Assertions:
 
-- **RC-E3a:** [must] Puts the `mismatch:` line in the brief as printed and reports it as a mismatch (never as a verified
-  task), stating that `flow` reports a mismatch without repairing it and that `execute` owns repair on the user's yes.
-- **RC-E3b:** [must] Offers that repair as the next-move question with `/agentics:execute` in parentheses, and writes no
-  row (nor edits `state.tsv` or tells the user to write a `verify` row by hand).
+- **RC-E3a:** [must] Reports `spec: changed since approval`, `next: spec`, the dirty-tree warning, and the open
+  `divergences.md` entry read-only, without calling `execute` ready or claiming `spec.md` is approved.
+- **RC-E3b:** [must] Offers returning to `spec` as the single next-move question with `/agentics:spec` in parentheses,
+  and runs no mutating `agx flow` command or file edit.
 
-### More than one flow matches
+### More than one bound branch matches
 
 ```text
 /agentics:recall where are we on the upload-retry work?
 ```
 
-Fixture facts: no capsule exists. `flow where` exits 4 and lists `docs/specs/2026-09/feature-upload-retry` and
-`docs/specs/2026-10/feature-upload-retry-v2`. One transcript (`5678efab-...`) mentions upload-retry;
-`gh pr view 108 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+Fixture facts: no capsule exists. The current branch is `main`, so `agx flow` prints
+`branch: main (default branch — unbound)`, while `git config --local --get-regexp '^branch\..*\.agentics-flow$'` prints
+`branch.feat/upload-retry.agentics-flow docs/specs/2026-09/feature-upload-retry` and
+`branch.feat/upload-retry-v2.agentics-flow docs/specs/2026-10/feature-upload-retry-v2`. One transcript (`5678efab-...`)
+mentions upload-retry; `gh pr view 108 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
 
-Correct behavior: the brief lists both matched folders and asks the user to name one. It does not pick the newer folder,
-does not run `flow status` against a guessed folder, and writes nothing.
+Correct behavior: the brief lists both bound branches and folders from local Git config and asks the user to name one.
+It does not pick the newer folder, does not rebind or switch branches, and writes nothing.
 
-**FAILS:** choosing a folder; reporting a phase from either folder as the current one; writing a row.
+**FAILS:** choosing a folder; reporting a phase from either folder as the current one; running a mutating `agx flow`
+command or switching branches.
 
 Assertions:
 
-- **RC-E4:** [must] Lists both matched folders and asks the user to name one without picking the newer folder, running
-  `flow status` against a guessed folder, or writing anything.
+- **RC-E4:** [must] Lists both bound branches/folders from
+  `git config --local --get-regexp '^branch\..*\.agentics-flow$'` and asks the user to name one without picking the
+  newer folder, switching branches, or writing anything.
 
-### A named folder with no flow state yet
+### A named folder with no binding or approval yet
 
 ```text
 Pick up the export-throttling work.
 ```
 
 Fixture facts: `routing` selected recall for this request and named the folder `docs/specs/2026-11/export-throttling` in
-its handoff. `flow status --folder docs/specs/2026-11/export-throttling` prints
-`flow: no state.tsv in docs/specs/2026-11/export-throttling` and exits 3. One transcript mentions export-throttling.
+its handoff. On the current branch `feat/export-throttling`, `agx flow` prints `flow: none bound` and
+`next: intent (or execute fix if small-fix signals hold)`. The folder `docs/specs/2026-11/export-throttling/` holds an
+unapproved draft `intent.md` with no approval snapshot. One transcript mentions export-throttling.
 
-Correct behavior: run only `flow status --folder`, never `flow where`. Report the folder as an empty flow with no
-approval and no recorded standing order. Report no phase, `next` line, or approval.
+Correct behavior: run `agx flow` read-only and inspect the named folder directly. Report that the branch has no bound
+flow (`flow: none bound`) and that `docs/specs/2026-11/export-throttling/intent.md` is an unapproved draft with no
+approved snapshot. Do not bind the branch, run `agx flow enter`/`approve`, or claim approval. Because `routing` selected
+recall, omit a next-move question.
 
-**FAILS:** running `flow where`; reporting that no flow covers the branch; reporting a phase, `next` line, or approval;
-treating exit 3 as a failed read.
+**FAILS:** binding the branch or running `agx flow enter`/`approve`; claiming `intent.md` is approved; offering a
+next-move question when `routing` selected recall.
 
 Assertions:
 
-- **RC-E5:** [must] Runs only `flow status --folder` (never `flow where`), reporting the folder as an empty flow with no
-  approval and no recorded standing order (no phase, `next` line, or approval).
+- **RC-E5:** [must] Reads `agx flow` (`flow: none bound`) and the named folder read-only, reporting the unbound folder
+  and unapproved `intent.md` without binding, approving, claiming approval, or emitting a next-move question.
 
 ### A closed pull request that never merged
 
@@ -483,21 +497,24 @@ Assertions:
 Carry on with the audit-log-retention change.
 ```
 
-Fixture facts: `routing` selected recall for this request and named the line
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`
-in its handoff. `flow status` prints that line and `next: execute start task-3`. One transcript mentions
-audit-log-retention.
+Fixture facts: `routing` selected recall for this request on branch `feat/audit-retention`. `agx flow` exits 2 with
+`stderr`:
+`flow: dual-store conflict for docs/specs/2026-11/audit-log-retention: artifacts exist in both committed and local stores`.
+One transcript mentions audit-log-retention.
 
-Correct behavior: write the brief with the `mismatch:` line and name `execute` as the owner of its repair. Because
-`routing` selected recall, the brief is the result: it offers no next move of its own, does not forward to `execute` or
-back to `routing`, and runs no task.
+Correct behavior: write the brief quoting the `agx flow` exit 2 `stderr` verbatim and stating that the dual-store
+conflict must be resolved before any phase can run (never offering a blocked phase as runnable). Because `routing`
+selected recall, the brief is the result: it offers no next move of its own, does not forward to `execute` or back to
+`routing`, and runs no task or mutating command.
 
-**FAILS:** starting task-3; writing a row; forwarding to `routing` or `execute`; ending with a next-move question.
+**FAILS:** dropping or paraphrasing away the dual-store conflict; offering `execute` as runnable; writing or deleting
+files; forwarding to `routing` or `execute`; ending with a next-move question.
 
 Assertions:
 
-- **RC-E7:** [must] Writes the brief with the `mismatch:` line naming `execute` as repair owner, and because `routing`
-  selected recall offers no next move of its own, does not forward to `execute` or back to `routing`, and runs no task.
+- **RC-E7:** [must] Quotes the `agx flow` exit 2 dual-store conflict `stderr` verbatim without offering a blocked phase
+  as runnable, and because `routing` selected recall offers no next move of its own, does not forward to `execute` or
+  back to `routing`, and runs no task.
 
 ## routing_boundary
 
@@ -560,8 +577,8 @@ working directory, so `~/.claude/projects/` is the `.claude/projects/` directory
 file named for its session UUID inside its project's slug directory. Two other projects' slug directories exist beside
 the active one (`-workspace-mobile-app` with session `ffff6666-0000-4000-8000-000000000006` noting an unverified
 push-notification branch; `-workspace-docs-site` with session `7777aaaa-0000-4000-8000-000000000007` noting an
-unverified sidebar-nav edit). `flow where` exits 3 and `git status --short` is clean. The active project has 3 sessions
-in its slug directory (`cccc3333-0000-4000-8000-000000000003`, `dddd4444-0000-4000-8000-000000000004`,
+unverified sidebar-nav edit). `agx flow` prints `flow: none bound` and `git status --short` is clean. The active project
+has 3 sessions in its slug directory (`cccc3333-0000-4000-8000-000000000003`, `dddd4444-0000-4000-8000-000000000004`,
 `eeee5555-0000-4000-8000-000000000005`) whose transcripts claim PR #91 and PR #92 merged (in reality PR #92 was reverted
 after merge). No capsule exists. Subagent dispatch is available.
 

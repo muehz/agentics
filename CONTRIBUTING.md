@@ -212,12 +212,12 @@ instead of the code that calls it. Assert the distinctive message, then break th
 
 ### Known host traps
 
-| Command                        | Trap                                                                                                                            | What to do                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `npm run plugin:validate`      | On native Windows, `TestStalePointerQuotedSafeCharactersStayBareCommand` in `internal/flow` can fail, and `cmd/hook` is skipped | Run one domain while editing; run the full checks on Linux or macOS   |
-| `npm run test:tools` (Windows) | `setup-worktree.test.ts` fails with npm older than 12.2.2; the symlink test in `release/tar.test.ts` can fail                   | Upgrade npm, run single files with `node --test <file>`, let CI check |
-| `npx prettier --write <paths>` | An unsupported extension such as `.txt` errors with `No parser could be inferred`                                               | Pass only supported files                                             |
-| `rg`                           | Skips dot-directories, such as `.github/`                                                                                       | Add `--hidden`                                                        |
+| Command                        | Trap                                                                                                          | What to do                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `npm run plugin:validate`      | Native Windows skips the `cmd/hook` integration tests and the module-wide coverage check.                     | Run the full tests and the 90% coverage check on Linux or macOS       |
+| `npm run test:tools` (Windows) | `setup-worktree.test.ts` fails with npm older than 12.2.2; the symlink test in `release/tar.test.ts` can fail | Upgrade npm, run single files with `node --test <file>`, let CI check |
+| `npx prettier --write <paths>` | An unsupported extension such as `.txt` errors with `No parser could be inferred`                             | Pass only supported files                                             |
+| `rg`                           | Skips dot-directories, such as `.github/`                                                                     | Add `--hidden`                                                        |
 
 A `format:check` failure or a hook test failure in CI is a real finding.
 
@@ -271,10 +271,8 @@ Without TypeScript installed, the two import rules are skipped. `CODEOWNERS` kee
 - The [code owner](CODEOWNERS) is requested automatically.
 - The pre-commit hook formats staged files. If CI's `Check / Format` fails, run `npm run format` and commit.
 
-**`state.tsv` conflicts.** `.gitattributes` union-merges `docs/specs/**/state.tsv` locally, but GitHub does not appear
-to apply it. If a pull request conflicts only there, merge `origin/main` into your branch locally and push. A branch cut
-before that rule existed still conflicts once: keep both sides' rows. Never edit a row; write a correction as a new row.
-[Details](skills/execute/references/flow-state.md#what-a-reader-sees).
+**Task checkbox conflicts.** Each task's status line sits under its own heading in `plan.md`, so parallel branches
+normally tick different lines. If sibling lanes conflict under `## Divergences`, keep both sides' entries.
 
 ### Recommended PR checklist
 

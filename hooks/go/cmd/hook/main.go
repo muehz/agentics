@@ -31,8 +31,9 @@
 // answer a core fault with exit 0, one of them with a response body, and exit 1
 // breaks both of those protocols (see docs/surfaces/*.md, "Hook protocol").
 //
-// Flow mode runs no hook and uses its own exit codes, including 2 for an invalid
-// cell. It reads no stdin and resolves no provider. A flow panic exits 1.
+// Flow mode runs no hook and uses its own exit codes (1 usage or I/O error,
+// 2 invalid input or state, 3 blocked transition). It reads no stdin and
+// resolves no provider. A flow panic exits 1.
 package main
 
 import (
@@ -58,7 +59,7 @@ const usage = "usage: agx <provider> <hook> [hook args...] | agx flow <command> 
 const commandList = `agx: the Agentics command-line tool
 
   agx <provider> <hook> [hook args...]   run a hook (called by the hook configuration)
-  agx flow <command> [args...]           record or read flow state (log, status, where, bind, path, audit)
+  agx flow [enter|approve|done|close]  Manage workflow state and progress
   agx help                               print this list
 
 Run "agx flow --help" for the flow commands.

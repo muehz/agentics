@@ -77,13 +77,17 @@ The pushed tree is the combination, not any one source's tree, so check it once:
 - **`{FORK}` is `yes`.** Run nothing.
 
 When [an offer](lifecycle-preflight.md#03--read-the-pr-and-decide-what-the-run-may-do) is due, finish the 5.5 inspection
-and outbound checks on the candidate first. Make the offer once. After approval, record eligible rows and repeat 5.5 on
-any changed commit set without another question.
+and outbound checks on the candidate first. Make the offer once. After approval, apply any required flow task
+invalidation and repeat 5.5 on any changed commit set without another question.
 
-**Record the flow rows.** Only for an authorized, eligible push, write any applicable flow rows now in `{MERGE_WT}`, and
-commit them there, so they travel with the push: a `commit triage` row for each integrated commit and an `escape` row
-for each fixed Critical or Important finding, as [SKILL.md](../SKILL.md#logging-escapes) describes. A push that then
-fails leaves them unpushed with the rest.
+**Reopen invalidated flow tasks.** Only for an authorized, eligible push whose fixes invalidate a previously completed
+(`[x]`) task in a flow bound to `{PR_BRANCH}`, run `agx flow done <task-id> --undo --for <tool>` from the `{PR_BRANCH}`
+checkout (never treating the unbound `{MERGE_WT}` branch as a flow) and immediately apply the printed native tracker
+update to reopen `<task-id>` to `pending`, as [SKILL.md](../SKILL.md#flow-task-invalidation) and
+[mode-procedures.md](mode-procedures.md#flow-task-invalidation) describe. Under `committed` storage, carry the updated
+`plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or
+note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the
+work folder.
 
 ### 5.5 — Pre-push inspection
 

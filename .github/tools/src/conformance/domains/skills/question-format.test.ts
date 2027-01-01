@@ -457,7 +457,7 @@ test("a posted-round sentence outside the collecting-answers section does not co
 const unlinkedContract = (at: string, contract: string): Failure => ({
   rule: "shared-contracts",
   path: at,
-  message: `must link to skills/routing/references/contracts/${contract}`,
+  message: `must link to skills/routing/references/${contract === "native-plan-tracking.md" ? "" : "contracts/"}${contract}`,
 });
 
 /** The skills of the pasted-format fixture that paste the decision-question format, each told to link to it instead. */
@@ -478,14 +478,15 @@ const PASTED_FORMAT_UNLINKED: Failure[] = (
   [
     ["challenge", "principles-check.md"],
     ["decompose", "workflow-steps.md"],
+    ["decompose", "native-plan-tracking.md"],
     ["decompose", "principles-check.md"],
     ["decompose", "empirical-questions.md"],
     ["execute", "workflow-steps.md"],
+    ["execute", "native-plan-tracking.md"],
     ["execute", "principles-check.md"],
     ["gate", "workflow-steps.md"],
     ["gate", "principles-check.md"],
     ["prototype", "empirical-questions.md"],
-    ["review", "workflow-steps.md"],
     ["routing", "workflow-steps.md"],
     ["routing", "empirical-questions.md"],
   ] as const

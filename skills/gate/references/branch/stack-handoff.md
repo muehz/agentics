@@ -73,13 +73,8 @@ This section runs in Step 11, after the open-PR read of Step 2. It does not run 
 request. When that read was skipped or failed, the PR-backed tests here cannot run. The slice chain is not checked, and
 the plain draft proposal against `<base-branch>` stands.
 
-This section applies only to a sliced plan. Find that plan from the branch's flow. Run `flow where` from the feature
-worktree ([../emission.md](../emission.md), "Where it goes"). It prints the work folder the branch is bound to. A slice
-branch such as `feat/export-s2` finds the same folder through its `bind` row, so no branch-name match is needed.
-
-- When it exits 3 or 5, skip this section and say so in one clause.
-- When it exits 4, ask which flow the branch belongs to. Then continue with that folder.
-- When the folder's `plan.md` has no `## S<n>` slice sections, skip this section and say so in one clause.
+Use the folder and slice binding verified in [Step 2](branch-workflow.md#step-2-determine-the-base-branch). Skip this
+search for a small fix or when `plan.md` has no `## S<n>` sections. Never infer a folder from the branch name.
 
 From that `plan.md`, read each active slice's ID and **Dependencies**. Only entries that are slice IDs are edges. A
 named external decision or `none` adds none. A slice marked `Retired:` is not in the graph.
@@ -340,8 +335,8 @@ slice chain takes the same path. Each item says where its slice branches differ:
         - Report "base-chained, not a stack: stacked PRs aren't enabled here".
         - Report the web UI finish (**Create stack** or **Add to stack**).
         - Never call it a stack.
-    - The branch is pushed and the draft exists either way, so the gate still goes on to item 3 and Step 14. The gate's
-      report says which of the two it is.
+    - The branch is pushed and the draft exists either way, so the gate still goes on to item 3. The gate's report says
+      which of the two it is.
     - For a slice chain, the `stack` field must list every layer bottom to top, above any entries stack N already held.
     - For a slice chain, a null `stack` report names every draft PR `link` created.
 3. Write the new PR's body through `gh` with the draft-PR path's evidence and item 0's linkage.
@@ -388,6 +383,4 @@ if (@($B1).Count -eq 1 -and @($B2).Count -eq 1) { gh stack link --base $BaseBran
 gh pr view $B1 --json number,isDraft,headRefOid
 ```
 
-Then write the trail rows (Step 14). Arm the check-back as the draft-PR path does. [watch.md](watch.md) also reads the
-stack's lower layers. Step 14's push of the row commit goes through git's
-[push workflow](../../../git/references/push.md#before-the-push), inside the same yes.
+Arm [one check-back](watch.md) when the draft was created or its head moved. Include lower layers.

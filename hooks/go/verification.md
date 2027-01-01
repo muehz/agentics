@@ -24,14 +24,13 @@ following command in a disposable repository containing the restored corpus path
 seed can exit successfully without testing the case.
 
 ```sh
-go test -C hooks/go -count=1 -v -run '^FuzzFlowRows$/^replay124$' ./internal/flow
+go test -C hooks/go -count=1 -v -run '^FuzzFlowParse$/^replay124$' ./internal/flow
 ```
 
-The mutated copy must exit 1 with `--- FAIL: FuzzFlowRows/replay124` and
-`logical row mismatch: got 1 writes and 0 rows, want 1 writes and 1 rows`. After restoring the reader, both replays must
-exit 0, report `--- PASS: FuzzFlowRows/replay124` and confirm exactly one matching logical row. A missing subtest fails
-verification. Keep the original hosted failure and its reviewed synthetic artifact separately, even if upload or replay
-fails.
+The mutated copy, whose parser drops `task-5`, must exit 1 with `--- FAIL: FuzzFlowParse/replay124` and
+`independent task IDs: want [task-4 task-5] got [task-4]`. After restoring the parser, both replays must exit 0, report
+`--- PASS: FuzzFlowParse/replay124` and log `two canonical task IDs`. A missing subtest fails verification. Keep the
+original hosted failure and its reviewed synthetic artifact separately, even if upload or replay fails.
 
 On that same revision run `npm run test:hooks`, `npm run test:tools` and `npm run plugin:validate`. Check
 [healthy output and host limitations](../../CONTRIBUTING.md#healthy-output) and repeat the tracked diff check.

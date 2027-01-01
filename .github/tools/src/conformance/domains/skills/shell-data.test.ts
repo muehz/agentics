@@ -95,56 +95,33 @@ for (const [label, lines] of [
   });
 }
 
-test("flow calls pass branch and decision data as arguments in both shells", async () => {
-  const result = await audit(
-    [
-      "```bash",
-      'agx flow log gate branch "$branch" ok "$decision" none done',
-      'agx flow log gate branch "<branch>" ok "<decision>" none done',
-      "```",
-      "```powershell",
-      "$cells = @('flow', 'log', 'gate', 'branch', $branch, 'ok', $decision, 'none', 'done')",
-      "agx @cells",
-      "$cells = @('flow', 'log', 'gate', 'branch', '<branch>', 'ok', '<user-decision>', 'none', 'done')",
-      "agx @cells",
-      "```",
-    ].join("\n"),
-  );
-  assert.deepEqual(result, [
-    finding(3, "branch"),
-    finding(3, "decision"),
-    finding(8, "branch"),
-    finding(8, "user-decision"),
-  ]);
-});
-
-test("checks indented and text-fenced flow log calls without scanning output", async () => {
-  const result = await audit(
-    [
-      '    agx flow log intent waive "diagnose <branch>" ok "$reason" none done',
-      "",
-      "```text",
-      "slice: all (<branch>)",
-      'agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none done',
-      'agx flow log spec approve spec.md declined "$decision text=$hash" none done',
-      "```",
-    ].join("\n"),
-  );
-  assert.deepEqual(result, [
-    finding(1, "branch"),
-    finding(5, "what the user said"),
-  ]);
+test("checks flow operands in Bash and PowerShell", async () => {
+  for (const shell of ["bash", "powershell"]) {
+    assert.deepEqual(
+      await audit(
+        [
+          "~~~" + shell,
+          'agx flow enter execute "$folder"',
+          'agx flow enter execute "<path>"',
+          "agx flow approve spec",
+          "agx flow done <name> --for update_plan",
+          "~~~",
+        ].join("\n"),
+      ),
+      [finding(3, "path"), finding(5, "name")],
+    );
+  }
 });
 
 test("follows wrapped flow arguments only within their code block", async () => {
   for (const marker of ["\\", "`"]) {
-    const start = "agx flow log decompose waive coverage " + marker;
-    const argument = '  "<decision>" none done';
+    const start = "agx flow enter " + marker;
+    const argument = '  "<path>"';
     const output = '    "<branch>"';
     const result = await audit(
       [
         "    " + start,
-        "      ok " + marker,
+        "      execute " + marker,
         "    " + argument,
         output,
         "    " + start,
@@ -154,7 +131,7 @@ test("follows wrapped flow arguments only within their code block", async () => 
         output,
         "~~~text",
         start,
-        "  ok " + marker,
+        "  execute " + marker,
         argument,
         output,
         start,
@@ -166,77 +143,51 @@ test("follows wrapped flow arguments only within their code block", async () => 
         "~~~",
       ].join("\n"),
     );
-    assert.deepEqual(result, [finding(13, "decision"), finding(3, "decision")]);
+    assert.deepEqual(result, [finding(13, "path"), finding(3, "path")]);
   }
 });
 
-test("checks indented intent and brief approvals and declines and the inline spec waiver", async () => {
-  const basis = "what the approval rested on";
-  const decline = "one line: why the user declined";
-  const waiver = "reason or none given";
-  assert.deepEqual(
-    await audit(
-      [
-        `    agx flow log intent approve intent.md ok "<${basis}>" auto "spec define the solution" --folder <work-folder> --expect-blob <hash>`,
-        `    agx flow log intent approve brief.md ok "<${basis}>" auto "execute run the brief" --folder <work-folder> --expect-blob <hash>`,
-        `    agx flow log intent approve brief.md declined "<${decline}>" none "intent revisit the brief" --folder <work-folder>`,
-        '    agx flow log intent approve brief.md declined "$decision" none "intent revisit the brief" --folder "$folder"',
-        "",
-        `  \`agx flow log spec waive "spec-step scan" ok "<${waiver}>" none "spec review the draft" --folder <work-folder>\``,
-        '  `agx flow log spec waive "spec-step scan" ok "$decision" none "spec review the draft" --folder "$folder"`',
-      ].join("\n"),
-    ),
-    [
-      finding(1, basis),
-      finding(2, basis),
-      finding(3, decline),
-      finding(6, waiver),
-    ],
-  );
+test("all five forms are checked in indented code, inline code and text fences", async () => {
+  for (const command of [
+    "agx flow --for <name>",
+    "agx flow enter execute <path>",
+    "agx flow approve <file>",
+    "agx flow done <name> --undo",
+    "agx flow close --discard <name>",
+  ]) {
+    const placeholder = command.match(/<([^>]+)>/)![1]!;
+    assert.deepEqual(
+      await audit(
+        [
+          "    " + command,
+          "",
+          "Use `" + command + "`.",
+          "~~~text",
+          command,
+          "~~~",
+        ].join("\n"),
+      ),
+      [1, 3, 5].map((line) => finding(line, placeholder)),
+    );
+  }
 });
 
-test("checks the challenge outcome in both decompose procedures", async () => {
-  const bash =
-    'FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md "$CHALLENGE_RESULT" "$decision" plan.md "$CHALLENGE_NEXT" --folder "$folder"';
-  const pwsh =
-    "$cells = @('flow', 'log', 'decompose', 'challenge', 'plan.md', $ChallengeResult, $decision, 'plan.md', $ChallengeNext, '--folder', $folder)";
-  const outcome = "one line: what the challenge settled";
+test("real command forms with literal operands carry no data placeholders", async () => {
   assert.deepEqual(
     await audit(
       [
-        "```bash",
-        bash,
-        bash.replace("$decision", `<${outcome}>`),
-        "```",
-        "```powershell",
-        pwsh,
-        "agx @cells",
-        pwsh.replace("$decision", `'<${outcome}>'`),
-        "agx @cells",
-        "```",
+        "~~~text",
+        "agx flow",
+        "agx flow enter execute --for update_plan",
+        "agx flow approve intent spec plan",
+        "agx flow done task-1 --undo --for tasks",
+        "agx flow close --discard",
+        "next: agx flow enter execute <path>",
+        "~~~",
+        "    See agx flow enter execute <path>",
       ].join("\n"),
     ),
-    [finding(3, outcome), finding(8, outcome)],
-  );
-});
-
-test("checks challenge calls with the documented work root prefix outside shell fences", async () => {
-  const command =
-    'FLOW_WORK_ROOT="$WORK_ROOT" agx flow log decompose challenge plan.md ok "<what it settled or left open>" plan.md "$next" --folder "$folder"';
-  const outcome = "what it settled or left open";
-  assert.deepEqual(
-    await audit(
-      [
-        `    ${command}`,
-        "",
-        `Use \`${command}\`.`,
-        "```text",
-        command,
-        command.replace(`<${outcome}>`, "$decision"),
-        "```",
-      ].join("\n"),
-    ),
-    [finding(1, outcome), finding(3, outcome), finding(5, outcome)],
+    [],
   );
 });
 
@@ -273,7 +224,7 @@ test("reports each multiline inline placeholder on its physical line", async () 
         "Use `git show <ref>",
         "  -- <path>` or ``gh pr view",
         "<branch>`` and `agx",
-        "flow status --folder <file>`.",
+        "flow approve <file>`.",
       ].join("\n"),
     ),
     [

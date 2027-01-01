@@ -1,5 +1,5 @@
 {
-    "version": 1,
+    "version": 2,
     "queries": [
         {
             "id": "spec-01",
@@ -63,7 +63,7 @@
         },
         {
             "id": "spec-11",
-            "query": "We've approved the retention spec, including all the boundary cases. Implement the expiry worker and the audit events in this branch and run the acceptance tests.",
+            "query": "The retention intent.md is still a draft and nobody has approved the direction yet, but go ahead and write the full solution spec anyway so we don't lose time.",
             "should_trigger": false,
             "split": "development"
         },

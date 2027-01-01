@@ -9,6 +9,7 @@ const CONTRACT_DIR = "skills/routing/references/contracts";
 
 interface Contract {
   filename: string;
+  path?: string;
   consumers: readonly string[];
   copies: readonly RegExp[];
 }
@@ -20,7 +21,6 @@ const CONTRACTS: readonly Contract[] = [
     filename: "workflow-steps.md",
     consumers: [
       "skills/decompose/SKILL.md",
-      "skills/diagnose/SKILL.md",
       "skills/execute/SKILL.md",
       "skills/execute/references/arena-mode.md",
       "skills/forge/references/quality/advanced-patterns.md",
@@ -28,9 +28,7 @@ const CONTRACTS: readonly Contract[] = [
       "skills/gate/SKILL.md",
       "skills/intent/SKILL.md",
       "skills/intent/references/brief.md",
-      "skills/review/SKILL.md",
       "skills/routing/SKILL.md",
-      "skills/tdd/SKILL.md",
     ],
     copies: [
       /add (?:its|the mode's) steps to the (?:session's )?todo list,? after any items already/,
@@ -43,6 +41,12 @@ const CONTRACTS: readonly Contract[] = [
       /copy them into the todo list verbatim, before task-specific items/,
       /add each named step and checklist item verbatim, before that workflow's task-specific items/,
     ],
+  },
+  {
+    filename: "native-plan-tracking.md",
+    path: "skills/routing/references/native-plan-tracking.md",
+    consumers: ["skills/decompose/SKILL.md", "skills/execute/SKILL.md"],
+    copies: [],
   },
   {
     filename: "principles-check.md",
@@ -166,9 +170,13 @@ export function policyLinks(prose: string): string[] {
   return extractRelativeLinks(citations);
 }
 
+function canonicalPath(contract: Contract): string {
+  return contract.path ?? CONTRACT_DIR + "/" + contract.filename;
+}
+
 function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
-  for (const { filename } of CONTRACTS)
-    checkCanonicalFile(tree, CONTRACT_DIR + "/" + filename);
+  for (const contract of CONTRACTS)
+    checkCanonicalFile(tree, canonicalPath(contract));
 
   const failures: Failure[] = [];
   for (const { rel, text, scanned } of tree.docs().values()) {
@@ -184,8 +192,8 @@ function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
         )
       : undefined;
     for (let i = 0; i < CONTRACTS.length; i += 1) {
-      const { filename, copies } = CONTRACTS[i]!;
-      const canonical = CONTRACT_DIR + "/" + filename;
+      const contract = CONTRACTS[i]!;
+      const canonical = canonicalPath(contract);
       if (
         links !== undefined &&
         CONTRACT_CONSUMERS[i]!.has(rel) &&
@@ -200,7 +208,7 @@ function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
         paragraphs.length > 0 &&
         rel !== canonical &&
         paragraphs.some((paragraph) =>
-          copies.some((copy) => copy.test(paragraph)),
+          contract.copies.some((copy) => copy.test(paragraph)),
         )
       )
         failures.push({

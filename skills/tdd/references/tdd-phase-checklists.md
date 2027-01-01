@@ -170,6 +170,33 @@ Adds configuration and callbacks the failing test does not require.
 
 ---
 
+## Bug-fix red evidence
+
+Record the failing test or its exception in the commit body.
+
+- **Red commit (`Red-Commit:`):** Commit the failing reproduction test alone before the fix with a plain commit-body
+  line `Red-Commit: <task-id or fix>` (and optionally note `Red commit: <sha>` in `plan.md`).
+- **Hook-rejected red commit (`Red-Run:`):** When a pre-commit hook rejects the failing-test commit specifically because
+  the test failed, commit test and fix together and record a complete `Red-Run:` block in the **fix commit body**:
+
+```text
+Red-Run:
+  Hook: <pre-commit hook name/reason that rejected the failing-test commit>
+  Command: <exact test command>
+  Exit: <non-zero exit code>
+  Output: <short redacted failing excerpt>
+```
+
+Keep `Output:` short and redact secrets, tokens, internal URLs, and personal/home filesystem paths before committing.
+
+- **Declined regression test (`Test-Declined:`):** When the user explicitly declines a new regression test after hearing
+  the cost, record `Test-Declined: <check> failed before the change` or `Test-Declined: covered by <test>` in the **fix
+  commit body** (and under `## Divergences` in `plan.md`/`brief.md` for chain work). Only a `Test-Declined:` record
+  confirmed by the user in the current session satisfies `gate` Step 8; earlier-session or other-author records require
+  explicit current-session confirmation.
+
+---
+
 ## Completion Evidence Report
 
 Emit this report cumulatively on every turn ([SKILL.md](../SKILL.md#completion-evidence-report)):
@@ -178,6 +205,6 @@ Emit this report cumulatively on every turn ([SKILL.md](../SKILL.md#completion-e
 ☐ Restates EVERY cycle's failing-before output verbatim (never replacing earlier cycles with "above are still not run")
 ☐ Restates EVERY cycle's passing-after result verbatim (never omitting any cycle's passing-after line)
 ☐ Marks every unexecuted, supplied, or expected outcome explicitly as `not run` (with expected results labeled `expected`)
-☐ Places any single `waive` row directly inside the `Exceptions` line (not in a separate trailing paragraph), with consistent written vs. pending wording
-☐ Includes bug-fix red evidence (red commit SHA, hook-rejected recorded failing run, or `not run`) and full-suite result (or `not run`)
+☐ Places any declined-step waiver (`Waived by the user: ...`, plus `Test-Declined:` when applicable) directly inside the `Exceptions` line (not in a separate trailing paragraph)
+☐ Includes bug-fix red evidence (red commit SHA with `Red-Commit:`, hook-rejected redacted `Red-Run:`, confirmed `Test-Declined:`, or `not run`) and full-suite result (or `not run`)
 ```

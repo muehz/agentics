@@ -26,10 +26,11 @@ You don't need commands. Say what you want produced, and Agentics picks the skil
 
 ## Show where the work stands
 
-Name the issue or work folder and say what you want next. The session reads the history and picks up at the right step.
+Name the issue or work folder and say what you want next. The session runs `agx flow` to find the branch's work folder
+and check approvals and task checkboxes. Look for `ready:` to see which tasks can start and `next:` to see which skill
+to use. If a step is blocked, the command tells you what's missing.
 
-It may ask you to approve again if the intent or spec text changed, or if the approval came from another clone of the
-repository. `agx flow status` shows why a plan is `stale`, needs comparing with the approved scope (`compare`), or is
-`blocked`.
+The agent may ask you to approve again if the intent, spec or brief requirements changed, or if you're in another clone
+of the repository.
 
 Next: [03. Plan](03-plan.md)

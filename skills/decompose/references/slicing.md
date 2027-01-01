@@ -6,17 +6,9 @@ tracker issues.
 
 ### 1. Resolve an accepted source
 
-Read the source artifact directly when one exists. Accept either:
-
-- an in-flight `intent.md` that meets all of these conditions:
-    - It has five sections and was written before work that starts at intent required a spec.
-    - It has a concrete problem, outcome, constraints, and decisions.
-    - It has no direction blocker.
-    - It has a direction-review disposition: a `challenge` row of `ok` or `declined`, or a `pending` one whose open
-      questions the Step 4b round carries.
-- a spec in one of these states:
-    - an approved `spec.md` (a current `approve spec.md` row) that includes its solution challenge disposition
-    - a reviewed, unapproved spec handed over on the routine tier.
+Read the source artifact directly when one exists. For full-chain work, accept an approved `spec.md` (`agx flow` reports
+`spec: approved`, and `intent: approved` whenever `intent.md` exists or is required by provenance) that includes its
+solution challenge disposition.
 
 A legacy `design.md` is also a valid source when it is concrete and writes down its chosen solution and acceptance
 evidence. Read it in place. Record its path in the plan. Use `derived-from: none`.
@@ -32,13 +24,13 @@ Do not invent an intent or spec, and do not claim its approval.
 With an artifact, record the actual source in `derived-from`. Never reconstruct the source from a request line or
 memory.
 
-If an intent still has a direction blocker, return it to `/agentics:intent`. A six-section intent needs an approved spec
-first. Route it to `/agentics:spec`. A concrete in-flight five-section intent with a recorded direction-review
-disposition proceeds directly.
-
-If a spec is unapproved and was not handed over on the routine tier, route it to `/agentics:spec`. That route is for
-solution definition and approval. Preserve all settled source decisions and deferred follow-ups. Never treat the
-intent's disposition as a review verdict for a later artifact.
+If `intent.md` exists or is required by provenance without current approval (regardless of heading count) or still has a
+direction blocker or pending challenge, return it to `/agentics:intent`. If a full-chain `spec.md` is missing,
+unapproved, or changed since approval (including after an approved `intent.md`), route it to `/agentics:spec`
+([flow.md](../../execute/references/flow.md#enter-the-requested-phase)). Every full-chain `spec.md` is approved
+separately before `decompose`. Preserve all settled source decisions and deferred follow-ups (including decisions
+carried forward from older intent text without forced rewriting or re-interview). Never treat an upstream disposition as
+a review verdict for a later artifact.
 
 ### 2. Apply the independent-delivery test
 
@@ -80,8 +72,7 @@ to its slice. A lane branch follows the same rule.
 
 In the plan header, `derived-from` names the source alone. Its value is one of these:
 
-- `[spec.md]` for any work that started at intent
-- `[intent.md]` only for an in-flight five-section intent
+- `[spec.md]` for any full-chain work (started at `intent` or spec-first)
 - `none` for inline requirements or a legacy design read in place.
 
 Slices add no approval or challenge state of their own.
@@ -102,8 +93,8 @@ Do not create GitHub issues by default. Only when the user explicitly requests i
 
 1. Use `/agentics:gh` to create one issue per active slice, in dependency order.
 2. Make each issue link to `plan.md#s<n>`.
-3. Record the returned links in the **Issue** field when the plan has no approval yet. After the plan is approved,
-   record each link as a `note slice-S<n>` row instead, because an edit to the field makes the approval stale.
+3. Record the returned links directly in each slice's **Issue** field. Because `plan.md` retains its first-approval
+   snapshot across edits, adding verified issue links never invalidates plan approval.
 
 The local breakdown never requires an issue.
 
@@ -113,8 +104,8 @@ For a slicing-only request, do these steps:
 2. Set `**Skeleton path:** none — slicing only` and the slicing-only Provenance values in
    [plan-template.md](plan-template.md#provenance). Set `## Task index` to `none: slicing only` and `**Size:**` to
    `slicing only, no tasks`.
-3. Save the plan as Step 6 does for a slicing-only run: stage it and write its `create` row, with no `challenge`,
-   `review`, or `approve plan.md` row.
+3. Save and stage `plan.md` under `committed` storage per [save-and-stage.md](save-and-stage.md) (never stage under
+   `local` storage), and run no `agx flow approve plan`.
 4. Report the path and the stable IDs in dependency order.
 5. Stop.
 

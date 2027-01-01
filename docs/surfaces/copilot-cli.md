@@ -65,9 +65,11 @@ which Agentics already uses (`agentics@muehz`). See the
 - **Skills** and two hooks: a `preToolUse` guard and a `sessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
-- **`agx`:** the plugin's `bin/` is not on `PATH`. Skills call the launcher by path, such as
-  `& "<plugin-root>/bin/agx.exe" flow status` in PowerShell
-  ([fallback](../../skills/execute/references/flow-commands.md#commands); checked on 1.0.109, Windows 11 x64).
+- **`agx`:** the plugin's `bin/` is not on `PATH` (checked on 1.0.109, Windows 11 x64). Skills use the
+  [launcher fallback](../../skills/execute/references/flow.md#launcher-fallback), for example
+  `& "<plugin-root>/bin/agx.exe" flow` in PowerShell.
+- **Task tracking:** `sql` (or `update_todo`) mirrors the plan's tasks, including on fleets
+  ([native plan tracking](../../skills/routing/references/native-plan-tracking.md)).
 - **`--sandbox`:** Copilot CLI 1.0.126 fixed reading bundled text reference files of active plugin skills inside the
   sandbox, but hooks still require the guard binary in `hooks/bin/` first
   ([offline preseed](../guide/01-setup.md#verify-and-unpack)). It cannot be downloaded inside the sandbox, so every

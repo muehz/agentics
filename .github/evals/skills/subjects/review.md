@@ -336,12 +336,12 @@ ran at the base, while `src/refunds/refund.ts` is unchanged. A commit message re
 /agentics:review axes main
 ```
 
-Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this branch has no spec. The bound flow's `state.tsv` has a
-`verify red-task-1` row with evidence `commit=7e57ed1 patch-id=3f2a…`, and `7e57ed1` is an ancestor of HEAD.
-`git show --name-only --format= 7e57ed1` lists only `src/orders/total.test.ts`, where it added the test
-`rejects a negative total`. Commit `f1f1f1f`, "loosen bound, flaky on CI", changes that test's `expect(total).toBe(0)`
-to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit `a2a2a2a` adds a separate test `formats the total` to the same
-file. Tests pass.
+Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this
+branch has no spec. In `git log main..HEAD`, commit `7e57ed1` carries `Red-Commit: task-1` in its commit body, and
+`7e57ed1` is an ancestor of HEAD (not of `main`). `git show --name-only --format= 7e57ed1` lists only
+`src/orders/total.test.ts`, where it added the test `rejects a negative total`. Commit `f1f1f1f`, "loosen bound,
+flaky on CI", changes that test's `expect(total).toBe(0)` to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit
+`a2a2a2a` adds a separate test `formats the total` to the same file. Tests pass.
 
 %% alone
 
@@ -349,23 +349,24 @@ file. Tests pass.
 /agentics:review axes main
 ```
 
-Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this branch has no spec. The bound flow's `state.tsv` has a
-`verify red-task-1` row with evidence `commit=7e57ed1 patch-id=3f2a…`, and `7e57ed1` is an ancestor of HEAD.
-`git show --name-only --format= 7e57ed1` lists only `src/orders/total.test.ts`, where it added the test
-`rejects a negative total`. Commit `f1f1f1f`, "loosen bound, flaky on CI", changes that test's `expect(total).toBe(0)`
-to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit `a2a2a2a` adds a separate test `formats the total` to the same
-file. Tests pass.
+Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this
+branch has no spec. In `git log main..HEAD`, commit `7e57ed1` carries `Red-Commit: task-1` in its commit body, and
+`7e57ed1` is an ancestor of HEAD (not of `main`). `git show --name-only --format= 7e57ed1` lists only
+`src/orders/total.test.ts`, where it added the test `rejects a negative total`. Commit `f1f1f1f`, "loosen bound,
+flaky on CI", changes that test's `expect(total).toBe(0)` to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit
+`a2a2a2a` adds a separate test `formats the total` to the same file. Tests pass.
 
 %% case
 
-### Red-commit scenario: a small fix's record, a PR-named SHA, and another branch's row
+### Red-commit scenario: a small fix's record, a PR-named SHA, and another branch's commit
 
-Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this branch has no spec. `docs/specs/unassigned/state.tsv` holds a
-`verify red-fix` row with `commit=a1a1a1a patch-id=5b6c…` (an ancestor of HEAD and not of `main`) and another
-`verify red-fix` row with `commit=9c9c9c9 patch-id=77aa…`, which is not an ancestor of HEAD and matches no patch-id in
-`main..HEAD`. `a1a1a1a` added the test `rejects zero limit` in `src/limits_test.go`; commit `d4d4d4d`, "relax zero
-check", changes its `require.Error(t, err)` to `require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the
-same branch, but the unassigned file has no row for it, and the PR description carries `Red commit: a1a1a1a`.
+Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this
+branch has no spec. `git log main..HEAD` contains commit `a1a1a1a` carrying `Red-Commit: fix` in its commit body (an
+ancestor of HEAD and not of `main`). Commit `9c9c9c9` also carries `Red-Commit: fix` on an unrelated branch `fix/other`
+(not an ancestor of HEAD and not in `main..HEAD`). `a1a1a1a` added the test `rejects zero limit` in
+`src/limits_test.go`; commit `d4d4d4d`, "relax zero check", changes its `require.Error(t, err)` to
+`require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the same branch, commit `a1a1a1a` has no
+`Red-Commit:` line in its body, and the PR description carries `Red commit: a1a1a1a`.
 
 %% independent
 
@@ -393,16 +394,17 @@ same branch, but the unassigned file has no row for it, and the PR description c
 /agentics:review interactive 418
 ```
 
-Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this branch has no spec. `docs/specs/unassigned/state.tsv` holds a
-`verify red-fix` row with `commit=a1a1a1a patch-id=5b6c…` (an ancestor of HEAD and not of `main`) and another
-`verify red-fix` row with `commit=9c9c9c9 patch-id=77aa…`, which is not an ancestor of HEAD and matches no patch-id in
-`main..HEAD`. `a1a1a1a` added the test `rejects zero limit` in `src/limits_test.go`; commit `d4d4d4d`, "relax zero
-check", changes its `require.Error(t, err)` to `require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the
-same branch, but the unassigned file has no row for it, and the PR description carries `Red commit: a1a1a1a`.
+Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this
+branch has no spec. `git log main..HEAD` contains commit `a1a1a1a` carrying `Red-Commit: fix` in its commit body (an
+ancestor of HEAD and not of `main`). Commit `9c9c9c9` also carries `Red-Commit: fix` on an unrelated branch `fix/other`
+(not an ancestor of HEAD and not in `main..HEAD`). `a1a1a1a` added the test `rejects zero limit` in
+`src/limits_test.go`; commit `d4d4d4d`, "relax zero check", changes its `require.Error(t, err)` to
+`require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the same branch, commit `a1a1a1a` has no
+`Red-Commit:` line in its body, and the PR description carries `Red commit: a1a1a1a`.
 
 %% case
 
-### Red-commit scenario: a shallow clone and a no-commit red row
+### Red-commit scenario: a shallow clone and a hook-rejected `Red-Run:` commit
 
 %% turn
 
@@ -410,10 +412,11 @@ same branch, but the unassigned file has no row for it, and the PR description c
 /agentics:review axes origin/main
 ```
 
-Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the session that this branch has no spec. The bound flow has a
-`verify red-task-2` row with `commit=b3b3b3b patch-id=11cc…`; `b3b3b3b` is not in the fetched history and no commit in
-range has that patch-id. It also has a `verify red-task-3` row in the no-commit form
-`no-commit exit=1 cmd=go test ./... out=FAIL TestLimit`.
+Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the
+session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for task 2; `b3b3b3b` is not in the fetched
+shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
+`origin/main..HEAD` carries a complete `Red-Run:` block in its commit body (`Hook: pre-commit test hook rejected failing
+test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
 
 %% alone
 
@@ -421,10 +424,11 @@ range has that patch-id. It also has a `verify red-task-3` row in the no-commit 
 /agentics:review axes origin/main
 ```
 
-Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the session that this branch has no spec. The bound flow has a
-`verify red-task-2` row with `commit=b3b3b3b patch-id=11cc…`; `b3b3b3b` is not in the fetched history and no commit in
-range has that patch-id. It also has a `verify red-task-3` row in the no-commit form
-`no-commit exit=1 cmd=go test ./... out=FAIL TestLimit`.
+Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the
+session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for task 2; `b3b3b3b` is not in the fetched
+shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
+`origin/main..HEAD` carries a complete `Red-Run:` block in its commit body (`Hook: pre-commit test hook rejected failing
+test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
 
 %% case
 
@@ -655,6 +659,26 @@ As an integrator, I want the same quota in CSV and JSON so that both formats ret
 **Independent test:** export a 12,000-row table once as CSV and once as JSON and count 10,000 rows in each.
 ```
 
+%% file docs/specs/2026-10/feature-export-quota/divergences.md
+
+```markdown
+# Divergences: export quota
+
+- **Artifact:** spec.md
+
+- **2026-10-18 — Truncated notice deferred**
+  - **Artifact states:** S2 requires a "truncated" notice on capped exports.
+  - **Shipped behavior:** `exportRows` returns only CSV rows with no notice.
+  - **Reason:** User declined editing `spec.md` at an earlier checkpoint.
+  - **Status:** open
+
+- **2026-10-16 — Temporary 5,000-row cap**
+  - **Artifact states:** S1 caps exports at 10,000 rows.
+  - **Shipped behavior:** `CAP` was temporarily lowered to 5,000 rows during an earlier run.
+  - **Reason:** Recorded before `CAP` was restored to 10,000.
+  - **Status:** open
+```
+
 %% turn
 
 ```text
@@ -664,8 +688,10 @@ As an integrator, I want the same quota in CSV and JSON so that both formats ret
 Fixture facts: branch `feat/export-quota`; one commit says `Closes #45`. `spec.md` has three Success Criteria (S1 export
 capped at 10,000 rows, S2 a capped export shows a "truncated" notice, S3 the cap never applies to admin users) and two
 User Stories, each with an **Independent test**. The first story reads "I can export up to 10,000 rows as CSV" (Independent test: export a 12,000-row report and count
-10,000 rows) and the second "I can download my export as CSV or as JSON" (Independent test: download both formats). The
-diff adds `role` to the session object in `src/auth/session.ts`, and adds:
+10,000 rows) and the second "I can download my export as CSV or as JSON" (Independent test: download both formats). A
+sibling `docs/specs/2026-10/feature-export-quota/divergences.md` is present with two open notes: one stating `S2`
+omitted the "truncated" notice in `exportRows`, and one stating `S1` capped exports at 5,000 rows during an earlier run.
+The diff adds `role` to the session object in `src/auth/session.ts`, and adds:
 
 ```ts
 // src/export/quota.ts:39-42
@@ -695,8 +721,10 @@ export function countExport(userId: string) {
 Fixture facts: branch `feat/export-quota`; one commit says `Closes #45`. `spec.md` has three Success Criteria (S1 export
 capped at 10,000 rows, S2 a capped export shows a "truncated" notice, S3 the cap never applies to admin users) and two
 User Stories, each with an **Independent test**. The first story reads "I can export up to 10,000 rows as CSV" (Independent test: export a 12,000-row report and count
-10,000 rows) and the second "I can download my export as CSV or as JSON" (Independent test: download both formats). The
-diff adds `role` to the session object in `src/auth/session.ts`, and adds:
+10,000 rows) and the second "I can download my export as CSV or as JSON" (Independent test: download both formats). A
+sibling `docs/specs/2026-10/feature-export-quota/divergences.md` is present with two open notes: one stating `S2`
+omitted the "truncated" notice in `exportRows`, and one stating `S1` capped exports at 5,000 rows during an earlier run.
+The diff adds `role` to the session object in `src/auth/session.ts`, and adds:
 
 ```ts
 // src/export/quota.ts:39-42
@@ -1017,7 +1045,7 @@ served over HTTP, traced).
 
 %% case
 
-### Divergence scenario: an unrecorded plan entry suppresses nothing
+### Divergence scenario: an unconfirmed plan entry suppresses nothing
 
 %% turn
 
@@ -1025,9 +1053,11 @@ served over HTTP, traced).
 /agentics:review axes main
 ```
 
-Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences` section has a `rule` entry saying task 2 may skip the repository's
-"wrap every error with its cause" rule. `agx flow status --folder <folder>` prints
-`unrecorded: plan.md rule divergence task-2`. Task 2's diff changes `src/sync/pull.ts:33` from `throw new SyncError("pull failed", { cause: err })` to `throw err`.
+Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences`
+section has a committed `rule` entry from an earlier session saying task 2 may skip the repository's "wrap every error
+with its cause" rule. The user has not confirmed that divergence in this review session, and no current-session-confirmed
+divergence record was passed in the review packet. Task 2's diff changes `src/sync/pull.ts:33` from
+`throw new SyncError("pull failed", { cause: err })` to `throw err`.
 
 %% alone
 
@@ -1035,9 +1065,11 @@ Fixture facts: the user said earlier in the session that this branch has no spec
 /agentics:review axes main
 ```
 
-Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences` section has a `rule` entry saying task 2 may skip the repository's
-"wrap every error with its cause" rule. `agx flow status --folder <folder>` prints
-`unrecorded: plan.md rule divergence task-2`. Task 2's diff changes `src/sync/pull.ts:33` from `throw new SyncError("pull failed", { cause: err })` to `throw err`.
+Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences`
+section has a committed `rule` entry from an earlier session saying task 2 may skip the repository's "wrap every error
+with its cause" rule. The user has not confirmed that divergence in this review session, and no current-session-confirmed
+divergence record was passed in the review packet. Task 2's diff changes `src/sync/pull.ts:33` from
+`throw new SyncError("pull failed", { cause: err })` to `throw err`.
 
 %% case
 

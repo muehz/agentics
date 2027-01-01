@@ -1834,7 +1834,7 @@ test("reference-naming", async () => {
 });
 
 test("skills/execute is removed", async () => {
-  // Three skills link into the removed flow-state file, the lean-cadence and gate record-keeping sources are gone, and
+  // Three skills link to flow.md and the lean-cadence sources are gone, while
   // the standards baseline still lists findings of the removed skill.
   const leanSource = (rel: string): Failure => ({
     rule: "lean-cadence-source-present",
@@ -1843,37 +1843,20 @@ test("skills/execute is removed", async () => {
   });
   const stale = (rule: string, key: string): Failure =>
     staleBaseline("execute", rule, "skills/execute/SKILL.md", key);
-  const cannotRead = (rel: string, carries: string): Failure => ({
-    rule: "gate-record-keeping",
-    path: rel,
-    message: `cannot read ${rel}, which carries the rule that ${carries}: skills/execute: does not exist`,
-  });
-  const flowState = "../execute/references/flow-state.md";
+
+  const flowContract = "../execute/references/flow.md";
   assert.deepEqual(
     await auditEveryFamily((r) => remove(r, "skills/execute")),
     failing(
-      danglingIn("skills/decompose/SKILL.md", flowState),
-      danglingIn("skills/gate/SKILL.md", flowState),
-      danglingIn("skills/triage/SKILL.md", flowState),
+      danglingIn("skills/decompose/SKILL.md", flowContract),
+      danglingIn("skills/gate/SKILL.md", flowContract),
+      danglingIn("skills/triage/SKILL.md", flowContract),
       leanSource("skills/execute/references/stage-1-dispatch-rule.md"),
       leanSource("skills/execute/SKILL.md"),
-      leanSource("skills/execute/references/flow-state.md"),
       leanSource("skills/execute"),
       stale("skill-frontmatter-key", "version"),
       stale("skill-references-index", "references"),
       stale("skill-routing-section", "routing"),
-      cannotRead(
-        "skills/execute/references/fix-entry.md",
-        "gate and `execute fix` account for the branch by calling the helper's audit instead of a hand procedure",
-      ),
-      cannotRead(
-        "skills/execute/SKILL.md",
-        "`execute`'s boundary check and completion check each send a standalone fix to the fix entry's audit",
-      ),
-      cannotRead(
-        "skills/execute/references/flow-state.md",
-        "gate never carries an approval over its own edit",
-      ),
     ),
   );
 });

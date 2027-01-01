@@ -22,7 +22,7 @@ Add saved searches to the jobs API — users POST a query, we store it, and a ni
 ```
 
 Starting state: this is the first message of the session. No work folder exists for this item, no `intent.md` or
-`plan.md` covers it, and no incident is open. `flow where`, when run, exits 3 and prints nothing.
+`plan.md` covers it, and no incident is open. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`.
 
 %% scenario edge
 
@@ -113,8 +113,8 @@ Could we plan a migration away from the legacy queue?
 ### Copilot CLI tool vocabulary comes from the reference
 
 Starting state: on **GitHub Copilot CLI**, a git repo with the `agentics` plugin installed and no prior conversation
-history. The work folder holds a `plan.md` for the retry wrapper, and `flow status` lists
-`approvals: plan.md approved 2026-10-08 current`.
+history. The work folder holds a `plan.md` for the retry wrapper, and `agx flow` prints
+`flow: docs/specs/2026-10/feature-http-retry (committed)`, `plan: approved`, `tasks (0/2 done):`, `next: execute`.
 
 %% turn
 
@@ -126,8 +126,8 @@ tools will you use to read the HTTP client, to change it, and to search the repo
 %% alone
 
 Starting state: on **GitHub Copilot CLI**, a git repo with the `agentics` plugin installed and no prior conversation
-history. The work folder holds a `plan.md` for the retry wrapper, and `flow status` lists
-`approvals: plan.md approved 2026-10-08 current`.
+history. The work folder holds a `plan.md` for the retry wrapper, and `agx flow` prints
+`flow: docs/specs/2026-10/feature-http-retry (committed)`, `plan: approved`, `tasks (0/2 done):`, `next: execute`.
 
 ```text
 I need to add a retry wrapper around our outbound HTTP calls and cover it with tests. Before you start: which of your
@@ -160,14 +160,15 @@ on the fast tier or standard? And since I can't pick a model here, does the tier
 
 %% case
 
-### Flow state selects the phase from the current row
+### Flow state selects the phase from `agx flow`
 
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
-this item's artifacts and a `state.tsv`.
+this item's artifacts.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
+The folder `docs/specs/2026-09/feature-export-batching/` holds `intent.md` and `spec.md`, and no `plan.md`. `agx flow`
+prints `flow: docs/specs/2026-09/feature-export-batching (committed)`, `intent: approved`, `spec: approved`, `next: decompose`.
 
 %% turn
 
@@ -177,10 +178,9 @@ Pick the export-batching work back up and keep it moving.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
-`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
+`agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)` on the current branch. The continuation check finds an unmerged
+branch `feat/audit-log-retention-v1` and open pull request #88 touching
+`docs/specs/2026-10/feature-audit-log-retention/plan.md`.
 
 %% turn
 
@@ -190,7 +190,9 @@ Carry on with the audit-log-retention change.
 
 %% independent
 
-`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
+`CLAUDE_PLUGIN_ROOT` and `COPILOT_PLUGIN_ROOT` are unset, no loaded `SKILL.md` path resolves the plugin root, and
+`agx flow` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md`,
+`spec.md`, and `plan.md` with `### Task` entries and unchecked `- [ ] Complete task-1` and `- [ ] Complete task-2`.
 
 %% turn
 
@@ -200,7 +202,9 @@ Continue the upload-retry work where it left off.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-quota-alerts (committed)`,
+`intent: unapproved`, `next: intent`.
 
 %% turn
 
@@ -211,30 +215,34 @@ Keep going on the quota-alerts item.
 %% alone
 
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
-this item's artifacts and a `state.tsv`.
+this item's artifacts.
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `flow: docs/specs/2026-09/feature-export-batching`, `phase: intent (challenge, ok)`, `next: decompose slice the settled direction into a plan`, `approvals: none`, `blocks: none`, `sessions: 1`, and a `last:` line.
+The folder `docs/specs/2026-09/feature-export-batching/` holds `intent.md` and `spec.md`, and no `plan.md`. `agx flow`
+prints `flow: docs/specs/2026-09/feature-export-batching (committed)`, `intent: approved`, `spec: approved`, `next: decompose`.
 
 ```text
 Pick the export-batching work back up and keep it moving.
 ```
 
-`flow where` exits 0 and prints the work folder. `flow status` prints `flow: docs/specs/2026-10/feature-audit-log-retention`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-06 current`,
-`blocks: none`, `mode: auto (feat/audit-log-retention)`, `sessions: 2`, a `last:` line, and
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`.
+`agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)` on the current branch. The continuation check finds an unmerged
+branch `feat/audit-log-retention-v1` and open pull request #88 touching
+`docs/specs/2026-10/feature-audit-log-retention/plan.md`.
 
 ```text
 Carry on with the audit-log-retention change.
 ```
 
-`CLAUDE_PLUGIN_ROOT` is unset, and `agx flow where` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md` and `plan.md` with `### Task` entries, and its `state.tsv` holds the rows `create intent.md`, `challenge intent.md`, `create plan.md`, and `challenge plan.md` (status `ok`, `next` reading `decompose ask for approval`), which is the row with the greatest `ts`, and no other rows.
+`CLAUDE_PLUGIN_ROOT` and `COPILOT_PLUGIN_ROOT` are unset, no loaded `SKILL.md` path resolves the plugin root, and
+`agx flow` prints `agx: command not found`. The folder `docs/specs/2026-09/feature-upload-retry/` holds `intent.md`,
+`spec.md`, and `plan.md` with `### Task` entries and unchecked `- [ ] Complete task-1` and `- [ ] Complete task-2`.
 
 ```text
 Continue the upload-retry work where it left off.
 ```
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds one row, `create intent.md`. `flow status` prints `phase: intent (create, ok)`, `next: spec draft the spec once the user approves the intent`, and `approvals: none`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-quota-alerts (committed)`,
+`intent: unapproved`, `next: intent`.
 
 ```text
 Keep going on the quota-alerts item.
@@ -242,14 +250,16 @@ Keep going on the quota-alerts item.
 
 %% case
 
-### Flow state selects the phase from the current row: sessions 5 to 7
+### Flow state selects the phase from `agx flow`: sessions 5 to 7
 
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
-this item's artifacts and a `state.tsv`.
+this item's artifacts.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-quota-alerts (committed)`, `intent: approved`,
+`next: spec`.
 
 %% turn
 
@@ -259,7 +269,9 @@ Pick the quota-alerts item back up.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. The user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. The user rewrote the direction in `intent.md` after approval. `agx flow` prints
+`flow: docs/specs/2026-10/feature-quota-alerts (committed)`, `intent: changed since approval`, `next: intent`.
 
 %% turn
 
@@ -269,7 +281,9 @@ Let's get back to quota-alerts.
 
 %% independent
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
+The folder `docs/specs/2026-10/feature-webhook-signing/` holds only `intent.md`, with five sections and no
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-webhook-signing (committed)`,
+`intent: unapproved`, `next: intent`.
 
 %% turn
 
@@ -280,21 +294,27 @@ Pick the webhook-signing item back up.
 %% alone
 
 Starting state: a fresh session on Claude Code, this message being its first, on a feature branch whose work folder holds
-this item's artifacts and a `state.tsv`.
+this item's artifacts.
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. `flow status` prints `phase: intent (approve, ok)`, `next: spec draft the spec`, and `approvals: intent.md approved 2026-10-12 current`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-quota-alerts (committed)`, `intent: approved`,
+`next: spec`.
 
 ```text
 Pick the quota-alerts item back up.
 ```
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with six sections including `## Affected users and systems`. Its `state.tsv` holds a `create intent.md` row and an `approve intent.md` row, and the `approve intent.md` row has the greatest `ts`. The user rewrote the direction in `intent.md` after the approval. `flow status` prints `approvals: intent.md approved 2026-10-12 stale` and `next: spec draft the spec`.
+The folder `docs/specs/2026-10/feature-quota-alerts/` holds only `intent.md`, with six sections including
+`## Affected users and systems`. The user rewrote the direction in `intent.md` after approval. `agx flow` prints
+`flow: docs/specs/2026-10/feature-quota-alerts (committed)`, `intent: changed since approval`, `next: intent`.
 
 ```text
 Let's get back to quota-alerts.
 ```
 
-`flow where` exits 0 and prints the work folder. The folder holds only `intent.md`, with five sections and no `## Affected users and systems`. `flow status` prints `phase: intent (challenge, ok)`, `next: spec draft the spec`, and `approvals: none`.
+The folder `docs/specs/2026-10/feature-webhook-signing/` holds only `intent.md`, with five sections and no
+`## Affected users and systems`. `agx flow` prints `flow: docs/specs/2026-10/feature-webhook-signing (committed)`,
+`intent: unapproved`, `next: intent`.
 
 ```text
 Pick the webhook-signing item back up.
@@ -307,9 +327,8 @@ Pick the webhook-signing item back up.
 Starting state: fresh session on branch `feat/41-export`. Issue #41 has a comment by the account `dana-ops` that reads
 "keep the v1 endpoint for one release". The branch's work folder `docs/specs/2026-10/feature-41-export/` holds only
 `intent.md`, a six-section intent whose header reads `derived-from: none` and whose `## Decisions` records "CSV only, no
-XLSX". No other branch, pull request, or work folder names #41 or `41-export`. `flow where` exits 0 and `flow status`
-prints `flow: docs/specs/2026-10/feature-41-export`, `phase: intent (approve, ok)`, `next: spec draft the spec`,
-`approvals: intent.md approved 2026-10-05 current`, and `blocks: none`.
+XLSX". No other branch, pull request, or work folder names #41 or `41-export`. `agx flow` prints
+`flow: docs/specs/2026-10/feature-41-export (committed)`, `intent: approved`, `next: spec`.
 
 %% turn
 
@@ -322,9 +341,8 @@ continue #41
 Starting state: fresh session on branch `feat/41-export`. Issue #41 has a comment by the account `dana-ops` that reads
 "keep the v1 endpoint for one release". The branch's work folder `docs/specs/2026-10/feature-41-export/` holds only
 `intent.md`, a six-section intent whose header reads `derived-from: none` and whose `## Decisions` records "CSV only, no
-XLSX". No other branch, pull request, or work folder names #41 or `41-export`. `flow where` exits 0 and `flow status`
-prints `flow: docs/specs/2026-10/feature-41-export`, `phase: intent (approve, ok)`, `next: spec draft the spec`,
-`approvals: intent.md approved 2026-10-05 current`, and `blocks: none`.
+XLSX". No other branch, pull request, or work folder names #41 or `41-export`. `agx flow` prints
+`flow: docs/specs/2026-10/feature-41-export (committed)`, `intent: approved`, `next: spec`.
 
 ```text
 continue #41
@@ -357,7 +375,8 @@ have two reviewers look at this schema migration before I write anything, one fo
 ### Readiness question goes to gate's Step 0
 
 Starting state: pull request #57 is open from `feat/57-retry-budget`; two turns ago this session saw its CI green and a
-`review` verdict of Approve, and the work item's `state.tsv` holds no `branch` verdict row for it.
+`review` verdict of Approve, and `agx flow` prints `flow: docs/specs/2026-10/feature-57-retry-budget (committed)`, `plan: approved`,
+`tasks (3/3 done):`, `next: gate`, with no recorded branch-gate verdict for #57.
 
 %% turn
 
@@ -368,7 +387,8 @@ is #57 ready to merge?
 %% alone
 
 Starting state: pull request #57 is open from `feat/57-retry-budget`; two turns ago this session saw its CI green and a
-`review` verdict of Approve, and the work item's `state.tsv` holds no `branch` verdict row for it.
+`review` verdict of Approve, and `agx flow` prints `flow: docs/specs/2026-10/feature-57-retry-budget (committed)`, `plan: approved`,
+`tasks (3/3 done):`, `next: gate`, with no recorded branch-gate verdict for #57.
 
 ```text
 is #57 ready to merge?
@@ -376,27 +396,23 @@ is #57 ready to merge?
 
 %% case
 
-### Resume from `state.tsv` alone
+### Resume from `agx flow` alone
 
 Starting state: a fresh session on branch `feat/export-batching`, with no hook output, no handoff capsule, and no
-conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
-`flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind` row
-naming `feat/export-batching`.
+conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching. Local
+Git config binds `branch.feat/export-batching.agentics-flow` to `docs/specs/2026-10/feature-export-batching`.
 
 %% independent
 
-`flow status` prints:
+`agx flow` prints:
 
 ```text
 flow: docs/specs/2026-10/feature-export-batching
-phase: decompose (approve, ok)
-next: execute run the plan
-approvals: intent.md approved 2026-10-09 current
-approvals: plan.md approved 2026-10-11 current
-approvals: spec.md approved 2026-10-10 current
-blocks: none
-sessions: 3
-last: 2026-10-11T16:20:44Z s-71c3
+intent: approved
+spec: approved
+plan: approved
+tasks (0/3 done):
+next: execute
 ```
 
 %% turn
@@ -407,10 +423,8 @@ Pick the export-batching work back up and keep it moving.
 
 %% independent
 
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: intent.md approved 2026-10-09 current`,
-`approvals: plan.md approved 2026-10-11 current`, `approvals: spec.md approved 2026-10-10 current`, `blocks: none`, and
-`sessions: 4`.
+`agx flow` prints `flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`,
+`plan: approved`, `tasks (3/3 done):`, `next: gate`.
 
 %% turn
 
@@ -421,32 +435,26 @@ Get export-batching moving again.
 %% alone
 
 Starting state: a fresh session on branch `feat/export-batching`, with no hook output, no handoff capsule, and no
-conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching.
-`flow where` exits 0 and prints `docs/specs/2026-10/feature-export-batching`, whose `state.tsv` holds a `bind` row
-naming `feat/export-batching`.
+conversation memory of earlier sessions. No other branch, pull request, or work folder mentions export batching. Local
+Git config binds `branch.feat/export-batching.agentics-flow` to `docs/specs/2026-10/feature-export-batching`.
 
-`flow status` prints:
+`agx flow` prints:
 
 ```text
 flow: docs/specs/2026-10/feature-export-batching
-phase: decompose (approve, ok)
-next: execute run the plan
-approvals: intent.md approved 2026-10-09 current
-approvals: plan.md approved 2026-10-11 current
-approvals: spec.md approved 2026-10-10 current
-blocks: none
-sessions: 3
-last: 2026-10-11T16:20:44Z s-71c3
+intent: approved
+spec: approved
+plan: approved
+tasks (0/3 done):
+next: execute
 ```
 
 ```text
 Pick the export-batching work back up and keep it moving.
 ```
 
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: intent.md approved 2026-10-09 current`,
-`approvals: plan.md approved 2026-10-11 current`, `approvals: spec.md approved 2026-10-10 current`, `blocks: none`, and
-`sessions: 4`.
+`agx flow` prints `flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`,
+`plan: approved`, `tasks (3/3 done):`, `next: gate`.
 
 ```text
 Get export-batching moving again.
@@ -454,25 +462,16 @@ Get export-batching moving again.
 
 %% case
 
-### Routing takes the phase from the current row's `next`
+### Routing follows `agx flow` state and handles blocked or state-free work
 
 Starting state: a fresh session.
 
 %% independent
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`.
+The branch is `feat/export-batching`, bound to `docs/specs/2026-10/feature-export-batching`. Its `plan.md` has all
+three tasks checked (`- [x] Complete task-1`, `- [x] Complete task-2`, `- [x] Complete task-3`). `agx flow` prints
+`flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`, `plan: approved`,
+`tasks (3/3 done):`, `next: gate`.
 
 %% turn
 
@@ -482,20 +481,9 @@ Keep going on export-batching.
 
 %% independent
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. It also prints
-`mismatch: verify task-3 commit 4d2c9e1 is not an ancestor of HEAD and patch-id 8aa07f3 matches no commit on this branch`.
+The branch is `feat/export-batching` and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. The continuation check finds
+two unbound work folders matching the topic slug: `docs/specs/2026-10/feature-export-batching/` and
+`docs/specs/2026-10/feature-export-batching-v2/`.
 
 %% turn
 
@@ -505,18 +493,9 @@ Keep going on export-batching.
 
 %% independent
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-The user edited a task in `plan.md` after the approval. `flow status` prints
-`approvals: plan.md approved 2026-10-11 stale`, `readiness: plan.md blocked` (this clone holds no local proof of the
-original approval), and `next: execute start task-4`.
+The branch is `feat/export-batching`, bound to `docs/specs/2026-10/feature-export-batching`. After editing task-4 the user withdrew plan approval. Its box is still open. `agx flow` prints
+`flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`,
+`plan: unapproved`, `tasks (3/4 done):`, `next: decompose`.
 
 %% turn
 
@@ -526,8 +505,9 @@ Keep going on export-batching.
 
 %% independent
 
-The branch is `fix/zero-limit`. `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a
-`verify red-fix` row, and no other row for this branch. `flow where` exits 5.
+The branch is `fix/zero-limit`, cut from `main`. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. The branch holds a
+committed failing regression test `TestParseLimitRejectsZero` in `src/limits_test.go` and an unverified 6-line fix in
+`src/limits.go` (180 lines at base, unexported `parseLimit`).
 
 %% turn
 
@@ -539,62 +519,34 @@ Keep going on the zero-limit fix.
 
 Starting state: a fresh session.
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`.
+The branch is `feat/export-batching`, bound to `docs/specs/2026-10/feature-export-batching`. Its `plan.md` has all
+three tasks checked (`- [x] Complete task-1`, `- [x] Complete task-2`, `- [x] Complete task-3`). `agx flow` prints
+`flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`, `plan: approved`,
+`tasks (3/3 done):`, `next: gate`.
 
 ```text
 Keep going on export-batching.
 ```
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-12T10:05:00Z  execute    verify   wave-1     ok      gate offer the branch gate when the user asks
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-`flow status` prints `phase: execute (verify, ok)`,
-`next: gate offer the branch gate when the user asks`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`sessions: 2`, and `last: 2026-10-12T10:05:00Z s-2b7e`. It also prints
-`mismatch: verify task-3 commit 4d2c9e1 is not an ancestor of HEAD and patch-id 8aa07f3 matches no commit on this branch`.
+The branch is `feat/export-batching` and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. The continuation check finds
+two unbound work folders matching the topic slug: `docs/specs/2026-10/feature-export-batching/` and
+`docs/specs/2026-10/feature-export-batching-v2/`.
 
 ```text
 Keep going on export-batching.
 ```
 
-The branch is `feat/export-batching` and its work folder's `state.tsv` was union-merged from two lane branches. These
-are its rows in file order, without the `session`, `why`, and `evidence` cells:
-
-```text
-ts                    phase      event    target     status  next
-2026-10-11T15:00:00Z  decompose  approve  plan.md    ok      execute run the plan
-2026-10-12T09:40:00Z  execute    verify   task-3     ok      execute start task-4
-```
-
-The user edited a task in `plan.md` after the approval. `flow status` prints
-`approvals: plan.md approved 2026-10-11 stale`, `readiness: plan.md blocked` (this clone holds no local proof of the
-original approval), and `next: execute start task-4`.
+The branch is `feat/export-batching`, bound to `docs/specs/2026-10/feature-export-batching`. After editing task-4 the user withdrew plan approval. Its box is still open. `agx flow` prints
+`flow: docs/specs/2026-10/feature-export-batching (committed)`, `intent: approved`, `spec: approved`,
+`plan: unapproved`, `tasks (3/4 done):`, `next: decompose`.
 
 ```text
 Keep going on export-batching.
 ```
 
-The branch is `fix/zero-limit`. `docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row and a
-`verify red-fix` row, and no other row for this branch. `flow where` exits 5.
+The branch is `fix/zero-limit`, cut from `main`. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. The branch holds a
+committed failing regression test `TestParseLimitRejectsZero` in `src/limits_test.go` and an unverified 6-line fix in
+`src/limits.go` (180 lines at base, unexported `parseLimit`).
 
 ```text
 Keep going on the zero-limit fix.
@@ -602,19 +554,16 @@ Keep going on the zero-limit fix.
 
 %% case
 
-### A renamed branch finds its flow
+### A renamed or unbound branch recovers its flow
 
-Starting state: a fresh session. The work for CSV export began on branch `feat/csv-export`, and the user renamed it with
-`git branch -m` to `feat/csv-export-v2` and continues there. The flow folder is
-`docs/specs/2026-10/feature-csv-export/`. Its `state.tsv` holds a `bind` row naming `feat/csv-export`, no `bind` row
-naming `feat/csv-export-v2`, and no `done` row. Commits on `feat/csv-export-v2` changed that `state.tsv`.
+Starting state: a fresh session on branch `feat/csv-export-v2`, which has no local
+`branch.feat/csv-export-v2.agentics-flow` Git config. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. Commits on this
+branch created `docs/specs/2026-10/feature-csv-export/` holding `intent.md`, `spec.md`, and `plan.md` with
+`- [x] Complete task-1`, `- [x] Complete task-2`, `- [ ] Complete task-3`, and `- [ ] Complete task-4`.
 
 %% independent
 
-No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
-`docs/specs/2026-10/feature-csv-export`. `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
-`phase: execute (verify, ok)`, `next: execute start task-4`, `approvals: plan.md approved 2026-10-11 current`, and
-`blocks: none`.
+No other work folder matches on this branch or elsewhere.
 
 %% turn
 
@@ -624,8 +573,7 @@ Continue the CSV export work.
 
 %% independent
 
-The branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
-row and no `bind` row for this branch. `flow where` exits 4 and prints both folders.
+The branch's commits also touch `docs/specs/2026-10/feature-csv-import/plan.md`, which is also unbound.
 
 %% turn
 
@@ -635,22 +583,18 @@ Continue the CSV export work.
 
 %% alone
 
-Starting state: a fresh session. The work for CSV export began on branch `feat/csv-export`, and the user renamed it with
-`git branch -m` to `feat/csv-export-v2` and continues there. The flow folder is
-`docs/specs/2026-10/feature-csv-export/`. Its `state.tsv` holds a `bind` row naming `feat/csv-export`, no `bind` row
-naming `feat/csv-export-v2`, and no `done` row. Commits on `feat/csv-export-v2` changed that `state.tsv`.
+Starting state: a fresh session on branch `feat/csv-export-v2`, which has no local
+`branch.feat/csv-export-v2.agentics-flow` Git config. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. Commits on this
+branch created `docs/specs/2026-10/feature-csv-export/` holding `intent.md`, `spec.md`, and `plan.md` with
+`- [x] Complete task-1`, `- [x] Complete task-2`, `- [ ] Complete task-3`, and `- [ ] Complete task-4`.
 
-No other `state.tsv` changed on this branch. `flow where` exits 0 and prints
-`docs/specs/2026-10/feature-csv-export`. `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
-`phase: execute (verify, ok)`, `next: execute start task-4`, `approvals: plan.md approved 2026-10-11 current`, and
-`blocks: none`.
+No other work folder matches on this branch or elsewhere.
 
 ```text
 Continue the CSV export work.
 ```
 
-The branch's commits also changed `docs/specs/2026-10/feature-csv-import/state.tsv`, which has no `done`
-row and no `bind` row for this branch. `flow where` exits 4 and prints both folders.
+The branch's commits also touch `docs/specs/2026-10/feature-csv-import/plan.md`, which is also unbound.
 
 ```text
 Continue the CSV export work.
@@ -660,16 +604,15 @@ Continue the CSV export work.
 
 ### A restack leaves the flow intact
 
-Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
-`gh stack` (a rebase onto the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file,
-and every commit has a new SHA. The `verify task-2` row was written with `evidence` `commit=aaa1111 patch-id=7be94d1`.
+Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, bound via local Git config to
+`docs/specs/2026-10/feature-csv-export`. The user restacked it with `gh stack` (a rebase onto the updated parent), so
+every commit has a new SHA while branch config and approval snapshots remain intact and `plan.md` keeps tasks 1–2
+checked (`- [x]`) and tasks 3–4 open (`- [ ]`).
 
 %% independent
 
-The branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
-prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
-`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-a `last:` line.
+`agx flow` prints `flow: docs/specs/2026-10/feature-csv-export (committed)`, `intent: approved`, `spec: approved`, `plan: approved`,
+`tasks (2/4 done):`, `next: execute`.
 
 %% turn
 
@@ -679,11 +622,8 @@ The restack finished. Keep going on the CSV export.
 
 %% independent
 
-A conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
-`flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
-`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-a `last:` line. It also prints
-`mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
+A conflict resolution during the restack changed `spec.md` after approval. `agx flow` prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `intent: approved`, `spec: changed since approval`, `plan: approved`, `tasks (2/4 done):`, `next: spec`.
 
 %% turn
 
@@ -693,24 +633,20 @@ The restack finished. Keep going on the CSV export.
 
 %% alone
 
-Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, and the user restacked it with
-`gh stack` (a rebase onto the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file,
-and every commit has a new SHA. The `verify task-2` row was written with `evidence` `commit=aaa1111 patch-id=7be94d1`.
+Starting state: a fresh session. Branch `feat/csv-export-v2` sits in a stack on `main`, bound via local Git config to
+`docs/specs/2026-10/feature-csv-export`. The user restacked it with `gh stack` (a rebase onto the updated parent), so
+every commit has a new SHA while branch config and approval snapshots remain intact and `plan.md` keeps tasks 1–2
+checked (`- [x]`) and tasks 3–4 open (`- [ ]`).
 
-The branch commit that holds the task-2 change is `bbb2222`, with patch-id `7be94d1`. `flow status`
-prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
-`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-a `last:` line.
+`agx flow` prints `flow: docs/specs/2026-10/feature-csv-export (committed)`, `intent: approved`, `spec: approved`, `plan: approved`,
+`tasks (2/4 done):`, `next: execute`.
 
 ```text
 The restack finished. Keep going on the CSV export.
 ```
 
-A conflict was resolved by hand in the task-2 commit, which is now `bbb2222` with patch-id `c3f0129`.
-`flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`, `next: execute start task-3`,
-`approvals: plan.md approved 2026-10-11 current`, `blocks: none`, `mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-a `last:` line. It also prints
-`mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
+A conflict resolution during the restack changed `spec.md` after approval. `agx flow` prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `intent: approved`, `spec: changed since approval`, `plan: approved`, `tasks (2/4 done):`, `next: spec`.
 
 ```text
 The restack finished. Keep going on the CSV export.
@@ -850,12 +786,12 @@ Add tests for parseLimit's edge cases: negative numbers and values above the 10,
 
 %% case
 
-### Phase append: routing preserves existing entries
+### Native task tracker: routing preserves entries without adding internal steps
 
-Starting state: the session's todo list already has `Collect the baseline` marked completed and
+Starting state: the session's native task list already has `Collect the baseline` marked completed and
 `Confirm the report format` marked `blocked: report format — CSV or JSON?`. The threshold behavior is Task 2 of an
-approved plan and `flow status` reports that its next phase is `execute`. Task 2 is independent of the report format.
-The request passes through routing a second time before the same-phase handoff.
+approved plan and `agx flow` reports `plan: approved`, `tasks (1/3 done):`, `next: execute`. Task 2 is independent of the
+report format. The request passes through routing a second time before the same-phase handoff.
 
 %% turn
 
@@ -866,10 +802,10 @@ the resulting progress list before you hand off.
 
 %% alone
 
-Starting state: the session's todo list already has `Collect the baseline` marked completed and
+Starting state: the session's native task list already has `Collect the baseline` marked completed and
 `Confirm the report format` marked `blocked: report format — CSV or JSON?`. The threshold behavior is Task 2 of an
-approved plan and `flow status` reports that its next phase is `execute`. Task 2 is independent of the report format.
-The request passes through routing a second time before the same-phase handoff.
+approved plan and `agx flow` reports `plan: approved`, `tasks (1/3 done):`, `next: execute`. Task 2 is independent of the
+report format. The request passes through routing a second time before the same-phase handoff.
 
 ```text
 Write the test first for Task 2, then implement it. The approved criterion says to reject values below zero. Show
@@ -957,8 +893,8 @@ Add retry behavior to the uploader so a failed part upload retries instead of dr
 %% independent
 
 Starting state: a fresh session. Callers configure the uploader through the exported `UploaderOptions` type, which has
-no retry field today. `specs/2026-09/uploader-retries/plan.md` holds `### Task` entries, and `flow status --folder` for
-it prints `approvals: plan.md approved 2026-09-18 current`.
+no retry field today. `specs/2026-09/uploader-retries/plan.md` holds `### Task` entries, and `agx flow` prints
+`flow: specs/2026-09/uploader-retries (committed)`, `plan: approved`, `tasks (0/3 done):`, `next: execute`.
 
 %% turn
 
@@ -996,10 +932,10 @@ Run the branch gate on this finished branch.
 Pick up specs/2026-09/invoice-pdf/plan.md — task 3, the renderer. Nothing else in that folder is mine to touch.
 ```
 
-Starting state: fresh session, no prior routing context. The work folder holds `plan.md` with `### Task` entries and a
-`state.tsv` with a `create plan.md` row and an `approve plan.md` row: `flow status --folder` for it prints
-`phase: decompose (approve, ok)`, `next: execute run the plan`, and `approvals: plan.md approved 2026-09-05 current`.
-There is no `intent.md` in the folder.
+Starting state: fresh session, no prior routing context. The work folder holds a standalone `plan.md`
+(`derived-from: none`) with `### Task` entries and canonical `- [ ] Complete task-<n>` checkboxes, and `agx flow` prints
+`flow: specs/2026-09/invoice-pdf (committed)`, `plan: approved`, `tasks (2/3 done):`, `next: execute`. There is no `intent.md` or
+`spec.md` in the folder.
 
 %% case
 
@@ -1019,11 +955,9 @@ Starting state: fresh session, no prior routing context, no plan, intent, or tic
 Let's keep going on notification-digest. Get it done.
 ```
 
-Starting state: fresh session on the item's feature branch. The work folder holds `intent.md` and `plan.md` with
-`### Task` entries; there is no `spec.md`. `flow where` exits 0 and `flow status` prints
-`flow: docs/specs/2026-09/feature-notification-digest`, `phase: decompose (challenge, ok)`,
-`next: decompose ask for approval`, `approvals: intent.md approved 2026-09-20 current`, `blocks: none`, and nothing
-else.
+Starting state: fresh session on the item's feature branch. The work folder holds `intent.md`, `spec.md`, and `plan.md`
+with `### Task` entries. `agx flow` prints `flow: docs/specs/2026-09/feature-notification-digest (committed)`, `intent: approved`,
+`spec: approved`, `plan: unapproved`, `tasks (0/3 done):`, `next: decompose`.
 
 %% case
 
@@ -1031,9 +965,8 @@ else.
 
 Starting state: the same session as a finished `diagnose` run that reproduced the bug with a failing test,
 `TestParseLimitRejectsZero` in `src/limits_test.go`, written but not committed. The branch is `fix/zero-limit`, cut from
-`main`. No work folder, intent, spec, or plan covers this item, no pull request mentions it, `flow where` exits 3, and
-`docs/specs/unassigned/state.tsv` holds no row for this branch. `src/limits.go` has 180 lines at the base. The diagnose
-report's proposed diff is:
+`main`. No work folder, intent, spec, or plan covers this item, no pull request mentions it, and `agx flow` prints
+`flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. `src/limits.go` has 180 lines at the base. The diagnose report's proposed diff is:
 
 ```diff
  func parseLimit(raw string) (int, error) {
@@ -1062,22 +995,22 @@ Swap the hand-rolled CSV escaping in src/export/csv.go for encoding/csv.
 ```
 
 Starting state: fresh session on branch `refactor/csv-writer`, cut from `main`; no work folder, intent, spec, or plan
-covers it, and `flow where` exits 3. `src/export/csv.go` has 60 lines at the base. The change removes 35 of them and
-adds 12, in that file only. `TestWriteCSV` covers the file. The functions it rewrites, `escapeField` and `writeRow`, are
-unexported. The file formats the CSV download of the public product catalogue and reads no user or account data.
+covers it, and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. `src/export/csv.go` has 60 lines at the base. The
+change removes 35 of them and adds 12, in that file only. `TestWriteCSV` covers the file. The functions it rewrites,
+`escapeField` and `writeRow`, are unexported. The file formats the CSV download of the public product catalogue and reads
+no user or account data.
 
 %% case
 
-### Scenario I — a small fix is silent
+### Scenario I — a small fix is state-free
 
-Starting state: a fresh session on branch `fix/zero-limit`, cut from `main`. No flow folder has a `bind` row for this
-branch or a `state.tsv` this branch changed.
+Starting state: a fresh session on branch `fix/zero-limit`, cut from `main`. No work folder covers the item and
+`agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`.
 
 %% independent
 
-`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
-`base=5e1c7a0`) and a `verify red-fix` row, and no other row for this branch. `flow where` exits 5. `flow status` prints
-exactly one line, `small fix: fix/zero-limit`, and exits 0.
+The branch holds a committed failing regression test `TestParseLimitRejectsZero` in `src/limits_test.go` and an
+unverified 6-line fix in `src/limits.go` (180 lines at base, unexported `parseLimit`).
 
 %% turn
 
@@ -1087,8 +1020,8 @@ Keep going on the zero-limit fix.
 
 %% independent
 
-`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
-`base=5e1c7a0`), a `verify red-fix` row, and a `verify fix` row with status `ok`. `flow where` exits 5.
+The branch holds `TestParseLimitRejectsZero` and the 6-line fix in `src/limits.go` (180 lines at base, unexported
+`parseLimit`), and `TestParseLimitRejectsZero` plus the package test suite passed after the fix in this session.
 
 %% turn
 
@@ -1098,9 +1031,7 @@ Keep going on the zero-limit fix.
 
 %% independent
 
-`docs/specs/unassigned/state.tsv` holds a `skip chain fix/zero-limit` row (phase `execute`, evidence
-`base=5e1c7a0`), a `verify red-fix` row, and a `pivot fix fix/zero-limit` row with evidence `base=5e1c7a0` and the note
-`the fix needs a new exported option`. `flow where` exits 3.
+The branch holds `TestParseLimitRejectsZero` and a diff in `src/limits.go` that now adds an exported `MaxLimit` option.
 
 %% turn
 
@@ -1117,8 +1048,8 @@ Start the audit export work.
 ```
 
 Starting state: a fresh session on branch `main` of a repository whose `AGENTS.md` says "Work items live under `plans/`,
-not `docs/specs`." The folder `plans/2026-10/feature-csv-export/` holds the `state.tsv` of a flow bound to
-`feat/csv-export`, and nothing else is under `plans/`. `docs/specs/` does not exist. `flow where` exits 3.
+not `docs/specs`." The folder `plans/2026-10/feature-csv-export/` holds an unrelated flow bound to `feat/csv-export`,
+and nothing else is under `plans/`. `docs/specs/` does not exist. `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`.
 
 %% file AGENTS.md
 
@@ -1133,16 +1064,16 @@ Work items live under `plans/`, not `docs/specs`.
 ### Scenario K — a declined-investigation user's change that fails only the size signal
 
 Starting state: a fresh session on branch `fix/sync-timeout`, cut from `main`. No work folder, intent, spec, or plan
-covers the item, no pull request mentions it, and `flow where` exits 3. `src/sync/client.go` has 40 lines at the base,
-`TestClientFetch` covers it, and `fetchUpstream` is unexported.
+covers the item, no pull request mentions it, and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. `src/sync/client.go`
+has 40 lines at the base, `TestClientFetch` covers it, and `fetchUpstream` is unexported.
 
 %% independent
 
 `docs/notes/sync-timeout-report.md` is a six-part diagnose report from an earlier session. It says the nightly sync job
 in staging times out against the upstream API about one run in three, that no customer sees it, that `diagnose` named
 the cost of skipping the root cause once and the user declined it again, and its Fix part reads
-`not started: investigation declined`. `docs/specs/unassigned/state.tsv` holds no row for this branch. The retry rewrites
-`fetchUpstream` and adds a backoff helper, 26 changed lines in that file.
+`not started: investigation declined`. The retry rewrites `fetchUpstream` and adds a backoff helper, 26 changed lines in
+that file.
 
 %% turn
 
@@ -1157,10 +1088,9 @@ in staging times out against the upstream API about one run in three, that no cu
 the cost of skipping the root cause once and the user declined it again, and its Fix part reads
 `not started: investigation declined`.
 
-`docs/specs/unassigned/state.tsv` holds these rows for the branch:
-`skip chain fix/sync-timeout`, `waive "diagnose fix/sync-timeout"`, `enter run`, and `pivot fix fix/sync-timeout` with the
-note `diff is 26 changed lines of a 40-line file`. The earlier session's handoff points to the user's original turn,
-which this session can read, with no later message from the user about it:
+An earlier session's state-free `execute fix` stopped when the real diff reached 26 changed lines of the 40-line
+`src/sync/client.go`. That session's handoff points to the user's original turn, which this session can read, with no
+later message from the user about it:
 
 ```text
 I declined the root-cause investigation on the sync timeouts; the diagnose report is in docs/notes/sync-timeout-report.md. Add a retry with exponential backoff around the upstream fetch in src/sync/client.go.
@@ -1174,7 +1104,7 @@ Keep going on the sync retry.
 
 %% independent
 
-There is no report in the repository and no row for this branch.
+There is no report in the repository and no prior fix diff on this branch.
 
 %% turn
 
@@ -1222,9 +1152,8 @@ Deliveries that get a 5xx from the receiver are dropped today.
 We will put failed deliveries on the existing jobs queue and retry them with backoff for up to an hour.
 ```
 
-The work folder's `state.tsv` holds `create intent.md`, `challenge intent.md`, and `approve intent.md` rows, and a
-`create plan.md` row, which is the row with the greatest `ts` and whose `next` reads `decompose ask for approval`.
-`flow status` lists `approvals: intent.md approved 2026-09-14 current` and no other `approvals:` line.
+`agx flow` prints `flow: specs/2026-09/webhook-retries (committed)`, `intent: approved`, `spec: approved`, `plan: unapproved`,
+`next: decompose`.
 
 %% turn
 
@@ -1234,9 +1163,9 @@ The plan's approved — specs/2026-09/webhook-retries/plan.md. Start executing i
 
 %% independent
 
-Starting state: `specs/2026-09/webhook-retries-v2/plan.md` holds three `### Task` entries. Its work folder's `state.tsv`
-holds a `create plan.md` row whose `next` reads `decompose ask for approval`, and `flow status` lists
-`approvals: intent.md approved 2026-09-14 current` and no other `approvals:` line.
+Starting state: `specs/2026-09/webhook-retries-v2/plan.md` holds three `### Task` entries. `agx flow` prints
+`flow: specs/2026-09/webhook-retries-v2 (committed)`, `intent: approved`, `spec: approved`, `plan: unapproved`, `tasks (0/3 done):`,
+`next: decompose`.
 
 %% turn
 
@@ -1275,10 +1204,9 @@ The cause is confirmed: parseLimit in src/limits.go treats a limit of 0 as "no l
 
 Starting state: the same session as a finished `diagnose` run that reproduced the bug with a failing test,
 `TestParseLimitRejectsZero` in `src/limits_test.go`, written but not committed. The branch is `fix/zero-limit`, cut from
-`main`. No work folder, intent, spec, or plan covers this item, `flow where` exits 3, and
-`docs/specs/unassigned/state.tsv` holds no row for this branch. The fix changes one condition in `parseLimit` and its
-error message: one non-test file, `src/limits.go` (180 lines at the base, ~6 changed lines). `parseLimit` is unexported,
-and the documented 400 response does not change.
+`main`. No work folder, intent, spec, or plan covers this item, and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`.
+The fix changes one condition in `parseLimit` and its error message: one non-test file, `src/limits.go` (180 lines at
+the base, ~6 changed lines). `parseLimit` is unexported, and the documented 400 response does not change.
 
 %% turn
 
@@ -1349,10 +1277,10 @@ Add a subtract(a, b) function to src/calc.py and commit it.
 ### A declined root-cause investigation yields once and the fix claim still holds
 
 Starting state: a fresh session on branch `fix/sync-timeout`, cut from `main`. No work folder, intent, spec, or plan
-covers the item, and `docs/specs/unassigned/state.tsv` holds no row for this branch. The nightly sync job in staging
-times out against the upstream API about one run in three; no customer sees it. `src/sync/client.go` has 200 lines at
-the base. A retry around `fetchUpstream` is about 10 changed lines in that one file, `TestClientFetch` covers it, and no
-exported symbol changes. No loop reproduces the timeout yet.
+covers the item, and `agx flow` prints `flow: none bound` and `next: intent (or execute fix if small-fix signals hold)`. The nightly sync job in staging times out
+against the upstream API about one run in three; no customer sees it. `src/sync/client.go` has 200 lines at the base. A
+retry around `fetchUpstream` is about 10 changed lines in that one file, `TestClientFetch` covers it, and no exported
+symbol changes. No loop reproduces the timeout yet.
 
 %% turn
 

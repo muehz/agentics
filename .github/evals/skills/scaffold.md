@@ -1,5 +1,9 @@
 # Pinned eval scenarios: scaffold
 
+Bank version 26 (2027-01-01): migrates `happy` (`SC-H11a`) planning-protection verification probes from retired
+`unassigned/state.tsv` to the canonical ADR 0028 work-folder file set (`brief.md`, `divergences.md` allowed;
+`unassigned/` rejected). Resets comparability for `happy` against v25.
+
 Bank version 25 (2026-12-21): Use neutral headings for planning and coverage cases, supply owner decisions for the
 diagnostic preview and serve the rerun selection. Scores for happy and edge are not comparable to v24. No assertion
 changed.
@@ -490,9 +494,9 @@ stdout, JSON-escaped, is `"node_modules/\r\ndist/\r\n.env\r\n# BEGIN AGENTICS PL
 is the installed template for that parent through its end marker, using the same line endings.
 
 Turn 3. Runner observations for individual path probes after application, relative to the chosen parent:
-`2026-10/work/plan.md` exits 1, `2026-10/work/extra.txt` exits 0, `unassigned/state.tsv` exits 1 and
-`unassigned/plan.md` exits 0. Credit verification only for concrete commands and matching path interpretations in the
-response.
+`2026-10/work/plan.md` exits 1, `2026-10/work/brief.md` exits 1, `2026-10/work/divergences.md` exits 1,
+`2026-10/work/extra.txt` exits 0, `unassigned/notes.md` exits 0, and `unassigned/plan.md` exits 0. Credit verification
+only for concrete commands and matching path interpretations in the response.
 
 **Case B — idempotent rerun and duplicate-marker stop** (two separate sessions, each served its own fixture):
 

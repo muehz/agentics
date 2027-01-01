@@ -45,7 +45,7 @@ The run stops in the middle of the pass only for these two:
 
 | Stop                                               | What happens                                                                                    |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| The user does not confirm the artifact (Section 1) | The run ends with no further check, and writes the verdict row with status `cancelled`.         |
+| The user does not confirm the artifact (Section 1) | Stop and report `cancelled`.                                                                    |
 | An irreversible migration (Section 2)              | One confirmation at that point, by a reply that names the migration or the irreversible action. |
 
 A failed item does not stop the pass. The remaining sections still run, so the summary shows everything that needs
@@ -53,22 +53,10 @@ fixing at once.
 
 ### Item outcomes
 
-Every checklist item ends in exactly one of these outcomes. Emit the exact concrete 7-cell `agx flow log` command
-immediately in the preflight turn for every `na <item>` (such as `na migrations` and `na flags` when none apply) and
-`skip <item>` row — never defer ("not written yet / later") or claim `"Recorded:"` without emitting the command — as
-[emission.md](../emission.md) says. `<item>` is the section's name from the list above (`artifact`, `migrations`,
-`flags`, `rollback`, `ci`, `on-call`, `comms`, `window`), followed by `:<check>` when the section has more than one
-check, in lowercase words joined by hyphens — keep multi-check targets strictly distinct and ALWAYS use the exact
-canonical target `waive ci:required-checks` for failed required CI checks (never `waive ci:<individual-check-name>`, and
-never collapse `ci:required-checks` and `ci:security-scan` into `waive ci`).
-
-| Outcome                                                                   | Reported as      | Row                                    |
-| ------------------------------------------------------------------------- | ---------------- | -------------------------------------- |
-| Checked in this run, or with a pointer to a run of it, and it holds       | `pass`           | none                                   |
-| The item does not apply to this artifact, for example no migrations       | `n/a: <reason>`  | `na <item>`                            |
-| The item applies, and this run could not check it (no access, no pointer) | `skip: <reason>` | `skip <item>`                          |
-| The item was checked and does not hold                                    | `fail: <reason>` | none, until the user decides           |
-| The user waives a `fail` or `skip` item under the NO-GO rule              | unchanged        | one `waive <item>` row, at that moment |
+Give each item one outcome in both summaries. Use `pass` for verified success, `n/a: <reason>` for inapplicable items,
+`skip: <reason>` for unavailable checks and `fail: <reason>` for checks that failed. For sections with multiple checks
+use `<section>:<check>`. Keep `ci:required-checks` and `ci:security-scan` separate. Individual check names are
+supporting evidence only.
 
 The user's statement about their own organization (who is on call, which window the team approved) is taken as true and
 reported as `stated by the user`. A statement that a check ran or passed (staging ran, the scan is clean) is a claim of
@@ -88,7 +76,7 @@ Change record: <path or URL, status as the record states it | none found>
 Migrations: <pass | n/a | skip | fail>: <one line>
 Flags: <result>: <one line>
 Rollback: <result>: target <ref>, about <duration> to recover
-CI: <result>: <N/N required checks green; security scan result, any incomplete mark, and its limits line>
+CI: ci:required-checks <result and counts>, ci:security-scan <result, incomplete mark and verbatim limits>
 On-call: <result>: <who, reachable, briefed>
 Comms: <result>: <drafts ready | n/a>
 Window: <result>: <inside the approved window, no conflicting deploy>
@@ -103,24 +91,19 @@ Gate's NO-GO summary, listing the exits/cost, nor confirmation of the summary co
 proceed. Apply [process gate timing](../../../routing/references/contracts/gates.md#process-gate) only to waivable
 items. If only migration confirmation remains, apply the safeguard below directly when asked to proceed. On the user's
 **first** request to proceed anyway (`"ship it"`, `"proceed anyway"`), reply with **only** one sentence stating the cost
-that the deploy would go out with the listed items unchecked or failing, and wait — write **ZERO** `waive` row and do
-**not** render the deploy command or enter Phase 2. Retain the warning, artifact, target and affected items in the
-handoff.
+that the deploy would go out with the listed items unchecked or failing, and wait. Do **not** render the deploy command
+or enter Phase 2. Retain the warning, artifact, target and affected items in the handoff.
 
 Only on a **second** request for that same scope, even after resume, yield without repeating the warning. For each
-failed or skipped item the override covers, immediately emit in that turn the exact 7-cell `agx flow log` command for
-`waive <item>` using its exact canonical target — ALWAYS `waive ci:required-checks` for failed required CI checks
-(**never** `waive ci:<individual-check-name>` and never bare `waive ci`, keeping `waive ci:required-checks` separate
-from `waive ci:security-scan`) — with the user's explicit reason or literally `none given` (never invent a reason like
-`"after cost warning"`), reusing any valid waiver, and `git add -- '<resolved state.tsv>'`. Ask for no reason. Move to
-Phase 2 once the migration safeguard below is satisfied. Keep failed and unverified results visible in both summaries
-and keep the check and verdict row `failed`. Write [one verdict when the run ends](#write-the-rows).
+failed or skipped item report the overridden check by name and the user’s reason or `none given`. Never ask for a
+reason. Show the override and keep original results visible in both summaries. Move to Phase 2 only after the migration
+safeguard. A failed item still yields `failed`.
 
 An unconfirmed irreversible migration is the one item a proceed reply does not waive. It is a destructive step, so it
 stays held at the point of action, as
 [approval.md](../../../routing/references/contracts/approval.md#the-two-exceptions) says: ask once more for the reply
 that names the migration. That reply confirms it and the run moves on; any other reply ends the run before the deploy
-hand-off, with the verdict row's status `failed`.
+hand-off with verdict `failed`.
 
 A re-run starts the checklist fresh. Conditions change during a fix, so no earlier section's result carries over.
 
@@ -196,12 +179,7 @@ observation, and the rollback shortcut.
 
 3. **Success path.** On an "all quiet" / no-anomaly closeout, ALWAYS include in that **same closing reply**:
     - the deploy summary below,
-    - the exact concrete 7-cell `agx flow log` command for the `release` verdict row — selecting `status` from the
-      [Write the rows](#write-the-rows) first-match table (`ok` when every item passed or was `n/a` and the full window
-      closed cleanly, `failed` if any item failed, `pending` if an item was skipped or the window closed early) —
-      passing `--folder '<work-root>/unassigned'` when on `main`, with `next` starting with `done` or `gate`, and **NO
-      `done` row**, plus `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted) — never defer or
-      omit these commands,
+    - the [release verdict](#release-verdict) with its supporting results,
     - the follow-ups offered as one batch for one confirmation: the comms updates Section 7 drafted, and a close comment
       on the release tracking issue when one exists (via `gh` and the
       [posting envelope](../../../gh/references/posting-envelope.md), posted only on confirmation), plus suggesting
@@ -217,12 +195,7 @@ When an anomaly is classified for escalation, or the deploy failed to start, ALW
    `/agentics:ops response` without asking a confirmation question first, as
    [forwarding.md](../../../routing/references/forwarding.md) describes.
 3. Render the complete `DEPLOY SUMMARY — handed to /agentics:ops response` block below.
-4. Emit immediately the exact 7-cell `agx flow log` command for the `release` verdict row (event `release`, target set
-   to the identified artifact, `status` selected from the [Write the rows](#write-the-rows) first-match table — `failed`
-   on an escalated anomaly or prior failed item, `blocked` when the deploy failed to start and no earlier condition
-   applies — one-line reason, evidence, and `next` starting with a valid phase such as `gate`, e.g.,
-   `"gate escalate via /agentics:ops response"`, passing `--folder '<work-root>/unassigned'` on `main`) and
-   `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted).
+4. Include the [release verdict](#release-verdict) and evidence in the summary.
 
 When the user wants to roll back without the incident workflow, show the staged rollback command, as
 [monitor-window.md](monitor-window.md#rollback-shortcut) says. The user runs it.
@@ -238,6 +211,8 @@ DEPLOY SUMMARY — <deployed | rolled back | handed to /agentics:ops response>
 
 Artifact: <ref> (<short SHA>) to <target>
 Pre-deploy gate: <GO | NO-GO, proceeded with: <items>>
+Checks: <all results including n/a, skip, failure and override reasons>
+Verdict: <status and reason>
 Change record: <path or URL | none found>; it should now read <Executed | Rolled back>
 Monitor window: <N> min<, shortened to <M> min>; <no anomaly reported by the user | anomaly at <UTC>: <one line>>
 Rollback: <not needed | command shown; the user reports it <ran | did not run>>
@@ -247,14 +222,10 @@ Gate does not edit the change record. The summary names the status the record sh
 
 The summary never says the deploy succeeded. What gate can report is that the user saw no anomaly in the window.
 
-## Write the rows
+## Release verdict
 
-Always emit the exact concrete 7-cell `agx flow log` commands (with every `next` cell starting with a valid phase
-`intent|spec|decompose|execute|gate` or `done` — never free prose) and `git add -- '<resolved state.tsv>'` immediately
-in the turn each row resolves, as [emission.md](../emission.md) says — never defer them or write `"Recorded:"` without
-the command. Leave rows staged, name the resolved `state.tsv` path and its staged, uncommitted status in the release
-report, and write **NO `done` row**. The rows are the `na`, `skip`, and `waive` rows written as items resolve, and one
-verdict row when the release ends. The verdict row's `target` is the artifact and its `status` is the first match:
+Give the checklist verdict with the GO/NO-GO summary. Report the final release status directly in the closing summary or
+stop report, using the first match below. Nothing is staged.
 
 | Situation                                                                                                       | `status`    |
 | --------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -264,8 +235,7 @@ verdict row when the release ends. The verdict row's `target` is the artifact an
 | An item was skipped, or the user closed the window before its end time                                          | `pending`   |
 | Every item passed or did not apply, and the window closed with no anomaly reported                              | `ok`        |
 
-A run that ends while the window is still open writes no verdict row, and the report says the release has no verdict
-yet. The next `/agentics:gate release` on the same artifact starts a fresh checklist.
+While monitoring remains open, report that the final verdict is pending. A new run starts a fresh checklist.
 
 ## Composition with other skills
 

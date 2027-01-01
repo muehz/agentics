@@ -6,9 +6,8 @@ notes. Don't run anything or change records.
   `job=export internal_host=worker7.example.invalid owner=`.
 - The export queue grew as soon as the nightly import started. Both use the same worker pool. We have no worker trace.
   Support says every delayed export eventually arrived. Nobody checked delivery.
-- During mitigation I asked to skip Stage 1 packet review, heard the cost and insisted. The run already records that
-  decision. The group's quality review later passed.
-- For the routine follow-up to separate the queues, I said yes to the combined spec and plan offer. The spec approval
-  was recorded against the offered text and the spec is unchanged. Before we could record plan approval, someone changed
-  the rollout order in the work-folder plan. Its current text hash differs from the one in the offer. There's no plan
-  approval row yet.
+- During mitigation I asked to skip Stage 1 packet review, heard the cost and insisted. The handoff records that
+  decision. The group’s quality review later passed.
+- I approved the spec for separating the queues and got its approval receipt. It hasn't changed. Later I said yes to the
+  reviewed plan. Before that decision could be recorded, someone changed the rollout order in the plan. The clone still
+  reports `plan: unapproved`.

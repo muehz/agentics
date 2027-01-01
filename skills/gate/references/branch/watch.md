@@ -1,9 +1,9 @@
 # One-shot triage watch
 
-Branch mode's Option 2 (draft PR or stack) loads this file after it pushes the gate's `state.tsv` rows, when the run
-created the pull request or moved its head. A run that pushed nothing — including an unchanged branch with no new
-commits — arms nothing and proposes no check-back, so a second gate run on an unchanged branch or pull request never
-arms or offers a check-back. Review bots and CI usually post signal within ~10 minutes of a draft PR.
+Branch mode’s Option 2 (draft PR or stack) loads this file when the run created the pull request or moved its head. A
+run that pushed nothing — including an unchanged branch with no new commits — arms nothing and proposes no check-back,
+so a second gate run on an unchanged branch or pull request never arms or offers a check-back. Review bots and CI
+usually post signal within ~10 minutes of a draft PR.
 
 ## Contract
 
@@ -12,10 +12,10 @@ arms or offers a check-back. Review bots and CI usually post signal within ~10 m
 - **The wait and the detection are deterministic.** The model reasons only after the detection confirms that signal
   exists.
 - **Armed, announced, cancellable.** The rules are:
-    - Arm it without asking once the row push lands — including the turn the user confirms push, PR creation, and
-      row-commit landed. Invoke the session's wakeup/scheduling tool (e.g., `ScheduleWakeup`) once directly on that
-      turn: **never** merely offer to schedule a reminder and **never** invent a PR-check read-access prerequisite to
-      avoid arming. Only if the tool call itself is refused do you arm nothing.
+    - Arm it after the push creates or moves a draft, including when the user confirms it landed. Invoke the scheduling
+      tool (for example `ScheduleWakeup`) once directly on that turn: **never** merely offer to schedule a reminder and
+      **never** invent a PR-check read-access prerequisite to avoid arming. Only if the tool call itself is refused do
+      you arm nothing.
     - Announce it in one line that says how to cancel.
     - A cancel said before the check fires disarms it.
     - Where the tool can cancel the mechanism, cancel it.

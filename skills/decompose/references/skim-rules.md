@@ -60,8 +60,8 @@ approver needs no scrolling:
   separately. For a plan from inline input with no source artifact, take `Why now` from `## Requirements`, or write
   `none stated`.
 - `Ask`, in a spec, is static text. It names the question, the tier, and the next owner. It never holds a count or an
-  approval state, because an approval binds the file's content hash. The `Status:` line carries only what its form below
-  already carries.
+  approval state, because editing an approved spec changes its text and requires reapproval. The `Status:` line carries
+  only what its form below already carries.
 
 ## Plan shapes
 
@@ -208,4 +208,5 @@ The line is written to no file. It asks nothing. A skill that asks no approval q
 - Hard length budgets, a cap on top-level headings, and claim-style headings on pinned section names.
 - Emoji status markers. Use the labels in the glossary.
 - Mandatory Mermaid. A diagram stays optional.
-- A live status or an open-question count inside a file.
+- A live status or an open-question count inside a file (other than the canonical `- [ ] Complete <task-id>` or
+  `- [ ] Complete brief` task status checkbox in `plan.md` or `brief.md`).

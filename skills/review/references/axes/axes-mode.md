@@ -50,7 +50,8 @@ Search in this order:
 1. Each spec path named in the invocation. They are read before any other source.
 2. Issue and PR references in commit messages, such as `Closes #45` and `#123`. Fetch each with `gh issue view <number>`
    or `gh pr view <number>`.
-3. A PRD or spec file under `docs/`, `specs/`, or `.scratch/` that matches the branch name or feature name.
+3. A PRD, spec, or `brief.md` file under `docs/`, `specs/`, or `.scratch/` that matches the branch name or feature name.
+   When the work folder also contains sibling `divergences.md`, collect it alongside the spec/brief for the Spec lane.
 4. If nothing is found, ask one question for the spec's path, with a ➡️ recommendation of the closest-named file under
    `docs/`, or "no spec" when none exists. When the user confirms no spec exists, or the run is unattended, skip the
    Spec sub-agent and note "no spec available" in the final report.
@@ -66,11 +67,11 @@ only when a commit message names one, and `--oneline` drops commit bodies.
 2. Read the full messages for the range: `git log <fixed-point>..HEAD --format=%B`.
 3. Find each red commit `<red-sha>` exactly as [../check-weakening.md](../check-weakening.md#red-commit-tests)
    describes, with `<fixed-point>` as `<base>`. A PR body from Step 1 is one of its sources.
-4. When a plan exists, read its `## Divergences` section and `agx flow status --folder <folder>`. The Standards
-   sub-agent skips a deviation only when a recorded
-   [user-authorized divergence](../../../routing/references/user-authorized-divergence.md) covers it, as the
-   [recorded divergence filter](../verdict-synthesis.md#dismissal-filters) defines a record. Pass both, so the lane can
-   tell a recorded entry from one that reads `unrecorded`.
+4. When a plan or brief exists, read its `## Divergences` section (and sibling `divergences.md` when present) plus any
+   current-session-confirmed divergence records from the caller. The Standards sub-agent skips a deviation only when a
+   current-session-confirmed [user-authorized divergence](../../../routing/references/user-authorized-divergence.md)
+   covers it, as the [recorded divergence filter](../verdict-synthesis.md#dismissal-filters) defines. Pass both the file
+   entries and their confirmation state so the lane separates confirmed records from unconfirmed branch text.
 
 This does not change which issue, PR, or file the Spec sub-agent reads.
 
@@ -136,11 +137,14 @@ Include in each sub-agent call:
 - The full diff command and commit list (from Step 1).
 - Standards sub-agent:
     - The list of standards-source files (from Step 4).
-    - The PR body, the full commit messages, and each `<red-sha>` when present (from Step 3), plus the plan's
-      `## Divergences` section and the flow status output when a plan exists. With these, the sub-agent can quote a
-      stated reason for a check weakening ([../check-weakening.md](../check-weakening.md)) and tell a recorded
-      divergence from an unrecorded one.
-- Spec sub-agent: the path or fetched contents of each spec (from Step 2).
+    - The PR body, the full commit messages, and each `<red-sha>` when present (from Step 3), plus the plan/brief's
+      `## Divergences` section (and sibling `divergences.md` if present) together with which entries the user confirmed
+      in the current session. With these, the sub-agent can quote a stated reason for a check weakening
+      ([../check-weakening.md](../check-weakening.md)) and separate confirmed user-authorized divergences from
+      unconfirmed branch text.
+- Spec sub-agent: the path or fetched contents of each spec/brief (from Step 2), plus sibling `divergences.md` when
+  present in the work folder. In both full and `--spec-only` reviews, forward any selected slices and their
+  task-to-requirement traces from the caller.
 - Security axis: the target scope. The scope may be wider than a diff when the caller asked for one. For example, `ops`
   collects evidence over a path or a whole repository.
 

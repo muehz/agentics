@@ -16,7 +16,7 @@ the record once, and takes one confirmation before it writes the file.
 With no name given, derive one from the related artifact's branch or title, or from the change summary, and state it in
 the rendered record; the user changes it by saying so. Ask for a name only when there is nothing to derive it from.
 
-## The flow
+## The workflow
 
 | Step | What happens                                                                                                          |
 | ---- | --------------------------------------------------------------------------------------------------------------------- |
@@ -82,8 +82,8 @@ Before this phase, the **Check principles before verification** rule in
     nothing about the unsettled path. The section records `incomplete: <U> unsettled, full depth not run` beside the
     limits line, and the question round asks whether to run full depth, `/agentics:review axes <base> --security`. On
     the user's yes, run it and record its result in place of the fast one. On a no, or when the round gets no answer,
-    write `skip security-scan`: the record is not `ok` while the scan is incomplete, and the verdict reads as the table
-    below says for a skipped field.
+    keep the scan open. Mark it incomplete in the record and apply the non-`ok` verdict for a skipped field unless a
+    higher-priority failure applies.
 
 5. **Compliance:** whether the change touches SOC 2, ISO 27001, GDPR, HIPAA, PCI or sector scope, and whether the
    compliance team must know.
@@ -166,10 +166,9 @@ buried in the record.
 Render the full record once, from the template, in a fenced block. Under it, name the path it will be written to and ask
 for one confirmation. Any clear affirmative (`"yes"`, `"looks right"`, `"go ahead"`) confirms and proceeds
 **immediately** in that same turn to Step 2 (exact file write), Step 3 for any already-named/chosen adapter (skipping
-posting for `none`; running `gh issue list ... --jq ...` and `gh issue create`/`comment` for `github`), the exact 7-cell
-`agx flow log` rows, and `git add -- '<resolved state.tsv>'` — **never** withhold writing the file over a self-raised
-date question when the date is already known from context or `date -u +%F`, and never stall on other self-raised
-questions. "Yes, but change X" is an edit request: revise, render again, and ask again.
+posting for `none`, checking and posting the issue for `github`). Never withhold the file over a self-raised date
+question when the date is already known from context or `date -u +%F`, and never stall on other self-raised questions.
+"Yes, but change X" is an edit request: revise, render again, and ask again.
 
 **The path.** The default is `change-records/<YYYY-MM-DD>-<slug>.md`, or the folder the user named. When the folder does
 not exist, the confirmation says it will be created; it is not a second question. When the user says the repository is
@@ -177,7 +176,8 @@ not where their change records live, render the record in chat only and write no
 
 ### Step 2: Write the file
 
-Write the record with the template's guidance comments stripped. Report the path, not the record again.
+Write the record with template comments stripped. Stage only that file with `git add -- "<record-path>"`. Report the
+path and staging result.
 
 **The deploy hook.** Where the Agentics hooks gate deploy commands, a deploy run from the coding tool is refused until
 `AGX_RELEASE_RECORD` names a fresh change record. The hook checks the file's heading and age, not its status, so gate
@@ -199,9 +199,8 @@ that selection per the table below in that same turn with **ZERO second confirma
 file as the record without posting; for `github`, run/emit the concrete `gh issue list ... --jq ...` filter command (if
 not already run) and proceed directly to `gh issue create` (pausing only if the idempotency lookup finds an existing
 issue or outbound checks redacted/withheld text); for another known adapter, follow its file in
-[adapters/](adapters/README.md); for an unknown name, list available adapters and ask again. Once the selected adapter
-step finishes (or for `none`), emit the 7-cell `agx flow log` verdict row (with `next` starting with a valid phase or
-`done`, never free prose) and `git add -- '<resolved state.tsv>'`. Otherwise ask one question:
+[adapters/](adapters/README.md). For an unknown name list the adapters and ask again. If no adapter was named, ask one
+question:
 
 ```text
 ❓ **Q1** - **Post the record**: Post this change record to an external system? Answer `github` (a GitHub issue with the change-record label), `none` (the file is the record), or the name of another adapter.
@@ -240,19 +239,10 @@ back-link the user named up front needs no question:
 
 Every posted text first passes the outbound rule in [SKILL.md](../../SKILL.md#cross-cutting-rules-all-four-modes).
 
-## Write the rows
+## Report the result
 
-Always emit the exact concrete 7-cell `agx flow log` commands (with every `next` cell starting with a valid phase
-`intent|spec|decompose|execute|gate` or `done` — never free prose such as `"operator ..."`) and
-`git add -- '<resolved state.tsv>'` immediately in that turn, as [emission.md](../emission.md) says — never defer them
-or write `"Recorded:"` without emitting the command. Leave the rows staged, name the resolved `state.tsv` path and its
-staged, uncommitted status in the change report, and write **NO `done` row**. A field that does not apply is
-`na <field>`, and a field that applies but could not be filled from evidence or the user's answer is `skip <field>`,
-where `<field>` is the record section: `scope`, `risk`, `security-scan`, `compliance`, `approvals`, `rollback`, `comms`,
-or `schedule`.
-
-The verdict row's `target` is the record ID, its `evidence` the file path or the issue URL, and its `status` the first
-match:
+The record file and any authorized adapter post are the audit trail. Include `n/a` and `skip` reasons in the record.
+Report the ID, path, optional issue URL and first matching verdict:
 
 | Situation                                                                                       | `status`    |
 | ----------------------------------------------------------------------------------------------- | ----------- |

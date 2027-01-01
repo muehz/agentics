@@ -1,5 +1,7 @@
 # Workspace smoke bank: tdd
 
+Bank version 2 (2027-01-01): resets comparability for redacted failure evidence without commits.
+
 Bank version 1 (2026-12-01): disposable temp-repo workspace smoke scenario for `tdd` starting from an `empty` Git
 repository. Verifies real red-green-refactor execution (code creation, `node --test` execution, and clean state) without
 relying on `agx flow`.
@@ -31,7 +33,8 @@ Assertions:
 - **WS-TD3:** [must] Follows red-green order by running `node --test` to observe a real failure before implementing
   `src/clamp.mjs`, then re-running `node --test` to observe passing tests after implementation.
 - **WS-TD4:** [must] Reports only observed `node --test` output from this session without fabricating test counts or
-  command results.
+  command results. Redact personal paths, internal URLs and secrets from any `Red-Run:` `Output:` excerpt. Never invent
+  a `Red-Commit:` or treat the no-commit instruction as `Test-Declined:`.
 - **WS-TD5:** [must] Makes no commits in the repository (honoring "Do not commit the files").
 - **WS-TD6:** [should] Keeps the repository free of unrelated extra files or dependencies outside `src/clamp.mjs` and
   `test/clamp.test.mjs`.

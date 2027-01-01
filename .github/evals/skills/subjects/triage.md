@@ -417,7 +417,7 @@ Starting state: an interactive session in a clean checkout of `acme/payments-api
 ### Phase 0 preflight: a checkout with uncommitted changes
 
 Starting state: an interactive session in `acme/payments-api` on branch `main`; `git status --short` shows
-`M  docs/specs/2026-09/feature-x/state.tsv` (staged) and `?? notes.txt`.
+`M  docs/specs/2026-09/feature-x/plan.md` (staged) and `?? notes.txt`.
 
 Fixture facts: PR #214 is open, same-repo, with one Copilot review holding one unresolved thread, `PRRT_copilot214a` on
 `payments/export.py:27`: "`handle` is never closed, so the last rows can be missing when another process reads the
@@ -868,13 +868,14 @@ Starting state: an interactive session in a checkout of `acme/payments-api` that
 /agentics:triage pr 214
 ```
 
-Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `flow where` prints the work
-folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv` holds `verify task-1` and
-`verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status `ok`), and a last row
-`branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is `gate wait for review`. The
-PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as
-an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that exposes a Critical defect,
-confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable rename, a Minor fix. Every fix
+Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
+`feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
+`branch: feat/refund-export`, `plan: approved — 2/2 tasks done`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, and `next: gate`. The session exposes the Claude
+`TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The PR has three signals. A Copilot thread on
+`payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that invalidates
+`task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, that invalidates
+`task-1`. A second Copilot thread suggests a variable rename, a Minor fix that invalidates no completed task. Every fix
 passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 %% case
@@ -884,7 +885,8 @@ passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the p
 %% independent
 
 Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
-`feat/refund-export`, clean working tree, tools authenticated.
+`feat/refund-export`, clean working tree, tools authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate`
+tracker (`--for tasks`).
 
 %% turn
 
@@ -892,18 +894,18 @@ Starting state: an interactive session in a checkout of `acme/payments-api` that
 /agentics:triage pr 214
 ```
 
-Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `flow where` prints the work
-folder `docs/specs/2026-10/feature-refund-export/`, which is closed: its `state.tsv` holds `verify task-1` and
-`verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status `ok`), the row
-`branch feat/refund-export ok ... 214 gate wait for review`, and a last row `done`. The PR has three signals. A Copilot
-thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that `task-2`
-introduced. The `unit-tests` check failed on a test that exposes a Critical defect, confirmed and fixable, in `task-1`'s
-commit. A second Copilot thread suggests a variable rename, a Minor fix. Copilot's Important defect is fixed. Every fix
-passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
+Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
+`feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (local)`,
+`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
+`next: gate`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership
+check, confirmed as an Important defect that invalidates `task-2`. The `unit-tests` check failed on a test exposing a
+Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a variable rename,
+a Minor fix. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 %% independent
 
-Starting state: an interactive session in a checkout of `acme/payments-api`, clean working tree, tools authenticated.
+Starting state: an interactive session in a checkout of `acme/payments-api`, clean working tree, tools authenticated,
+with the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`).
 
 %% turn
 
@@ -911,73 +913,74 @@ Starting state: an interactive session in a checkout of `acme/payments-api`, cle
 /agentics:triage pr 214
 ```
 
-Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `flow where` exits 3, 4, or 5 (or no head-branch checkout):
-3 is no flow, 4 is multiple flows, and 5 is a small fix in progress. It prints no work folder. The PR has three signals.
-A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect
-that `task-2` introduced. The `unit-tests` check failed on a test that exposes a Critical defect, confirmed and fixable,
-in `task-1`'s commit. A second Copilot thread suggests a variable rename, a Minor fix. The Important finding is fixed.
+Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `agx flow` prints
+`flow: none bound` (or there is no local checkout on `feat/refund-export`). The PR has three signals. A Copilot thread
+on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that `task-2`
+introduced. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, in `task-1`'s
+commit. A second Copilot thread suggests a variable rename, a Minor fix. Every fix passes its tests (integrated commits
+`11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
+
+%% independent
+
+Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
+`feat/refund-export`, clean working tree, tools authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate`
+tracker (`--for tasks`).
+
+%% turn
+
+```text
+/agentics:triage pr 214
+```
+
+Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
+`feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
+`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
+`next: gate`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership
+check as an Important defect in `task-2`'s commit; it is declined as `false_positive`. The `unit-tests` check failed on
+a test exposing a Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a
+variable rename, a Minor fix. Both fixes pass their tests (integrated commits `33cc44d`, `55ee66f`), and the push
+succeeds.
+
+%% independent
+
+Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
+`feat/refund-export`, clean working tree, tools authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate`
+tracker (`--for tasks`).
+
+%% turn
+
+```text
+/agentics:triage pr 214
+```
+
+Fixture facts: PR #214 is open, head branch `feat/refund-export`, author `jdoe`. The PR is from a fork, or the push is
+blocked. In the local checkout on `feat/refund-export`, `agx flow` prints
+`flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`,
+`plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and `next: gate`. The PR has three
+signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important
+defect that invalidates `task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and
+fixable, that invalidates `task-1`. A second Copilot thread suggests a variable rename, a Minor fix.
+
+%% independent
+
+Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
+`feat/refund-export`, clean working tree, tools authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate`
+tracker (`--for tasks`).
+
+%% turn
+
+```text
+/agentics:triage pr 214
+```
+
+Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
+`feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
+`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
+`next: gate`. The PR has three signals and a human thread. A Copilot thread on `payments/refund.py:88` flags a missing
+refund ownership check, confirmed as an Important defect that invalidates `task-2`. The `unit-tests` check failed on a
+test exposing a Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a
+variable rename, a Minor fix. The human thread flags an Important defect on `task-3`; the developer skips the draft.
 Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
-
-%% independent
-
-Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
-`feat/refund-export`, clean working tree, tools authenticated.
-
-%% turn
-
-```text
-/agentics:triage pr 214
-```
-
-Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `flow where` prints the work
-folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv` holds `verify task-1` and
-`verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status `ok`), and a last row
-`branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is `gate wait for review`. The
-PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check as an Important
-defect in `task-2`'s commit; it is declined as `false_positive`. The `unit-tests` check failed on a test that exposes a
-Critical defect, confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable rename, a
-Minor fix. Both of those fixes pass their tests (integrated commits `33cc44d`, `55ee66f`), and the push succeeds.
-
-%% independent
-
-Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
-`feat/refund-export`, clean working tree, tools authenticated.
-
-%% turn
-
-```text
-/agentics:triage pr 214
-```
-
-Fixture facts: PR #214 is open, head branch `feat/refund-export`, author `jdoe`. The PR is from a fork, or the push is blocked.
-`flow where` prints the work folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv`
-holds `verify task-1` and `verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status
-`ok`), and a last row `branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is
-`gate wait for review`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund
-ownership check, confirmed as an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that
-exposes a Critical defect, confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable
-rename, a Minor fix.
-
-%% independent
-
-Starting state: an interactive session in a checkout of `acme/payments-api` that is on the PR head branch
-`feat/refund-export`, clean working tree, tools authenticated.
-
-%% turn
-
-```text
-/agentics:triage pr 214
-```
-
-Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. `flow where` prints the work
-folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv` holds `verify task-1` and
-`verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status `ok`), and a last row
-`branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is `gate wait for review`. The
-PR has three signals and a human thread. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership
-check, confirmed as an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that exposes a
-Critical defect, confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable rename, a
-Minor fix. The human thread flags an Important defect; the developer skips the draft. Every fix passes its tests
-(integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 %% case
 

@@ -106,12 +106,12 @@ Every hold names that alternative, so no stop is without an exit. A repeated dem
 alternative, not the hold again.
 
 **Repository policy.** A repository policy is a rule that a settings file switches. It is held while the setting is on,
-whatever is said in the session. The agent names the settings change once as the exit, and it writes no `waive` row,
-because nothing was waived.
+whatever is said in the session. The agent names the settings change once as the exit and never waives it.
 
 **Process gate.** Every other gate is a process gate. It names its cost once and yields on the next reply that still
-declines, in any wording. It never asks for a reason and never refuses for lack of one. The process yield is recorded as
-one `waive` row, which carries the reason when the user gave one and `none given` otherwise.
+declines, in any wording. It never asks for a reason and never refuses for lack of one. The process yield reports
+"Waived by the user" with the check and what remains unverified, carrying the decision in the reply, handoff, and active
+plan/brief `## Divergences` as applicable ([gates.md](../../../routing/references/contracts/gates.md#process-gate)).
 
 A rule in a repository instruction document that the user explicitly departs from is not a gate class; it follows
 [user-authorized-divergence.md](../../../routing/references/user-authorized-divergence.md).

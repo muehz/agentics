@@ -225,9 +225,11 @@ var valueReads = map[string]struct {
 	names   []string
 	inGuard bool
 }{
-	// The flow subcommand receives os.Getenv. Its names carry workflow state,
-	// not guard configuration, so GuardEnv does not hold them.
-	"cmd/hook/main.go": {names: []string{"FLOW_SESSION", "CLAUDE_CODE_SESSION_ID", "FLOW_WORK_ROOT", "FLOW_STORAGE"}},
+	// The flow subcommand and startup hint receive os.Getenv. FLOW_STORAGE
+	// carries workflow state, not guard configuration, so GuardEnv does not
+	// hold it.
+	"cmd/hook/main.go":    {names: []string{"FLOW_STORAGE"}},
+	"cmd/hook/startup.go": {names: []string{"FLOW_STORAGE"}},
 	// Each guard hands os.Getenv to guardmode.Control.Resolve, which reads its
 	// kill switch and its mode override. Both are guard configuration.
 	"internal/commandguard/commandguard.go": {names: []string{"SKIP_COMMAND_GUARD", "COMMAND_GUARD_MODE"}, inGuard: true},

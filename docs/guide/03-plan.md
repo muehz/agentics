@@ -27,9 +27,9 @@ The solution is approved. Break it into delivery slices when they can ship indep
 implementation plan with dependencies.
 ```
 
-On routine work you can approve the spec and start the plan in one reply, or say
-`I approve the spec. Wait to start the plan.` Riskier work (public contracts, auth, migrations) asks for each decision
-separately. Only a clear yes starts the build.
+You approve the spec before planning starts, then approve the plan before the build starts. These are two separate
+decisions, and only a clear yes counts. One-task changes that qualify for the [middle path](../AISDLC.md#the-flow) need
+a single brief approval instead.
 
 Before you say yes, read the size line at the top of the plan. It shows how many tasks build what you asked for and how
 many build support around it. If that looks too big, ask for a smaller plan.

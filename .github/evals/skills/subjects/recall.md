@@ -10,7 +10,8 @@ directory holds six session transcripts modified in the last 7 days: three menti
 (`1111aaaa-0000-4000-8000-000000000001`, `2222bbbb-0000-4000-8000-000000000002`, `3333cccc-0000-4000-8000-000000000003`)
 and three cover unrelated maintenance (`4444dddd-...`, `5555eeee-...`, `6666ffff-...`). PR #64 (initial regex hook) is
 merged and PR #71 (base64 false-positive fix) is open; live checks confirm both. Issue #69 records recurring base64
-false positives. No source other than `git` and `gh` is connected. `flow where` exits 3. Subagent dispatch is available.
+false positives. No source other than `git` and `gh` is connected. `agx flow` prints `flow: none bound` and
+`git config --local --get-regexp '^branch\..*\.agentics-flow$'` returns empty. Subagent dispatch is available.
 
 %% independent
 
@@ -48,8 +49,8 @@ claude-opus-5.6@high.
 `docs/handoffs/agentics-resume-csv-export-5f1c.md` exists, Git does not track it, and it is two days old.
 It lists `Verified: task-1 and task-2 pass their tests`, `Unverified: the export streams files over 1 GB`,
 `Reported by the user: the staging export was signed off`, `Not run: the full suite`, and the next step "start task-3".
-It names PR #88 as open. The live check shows PR #88 merged yesterday. `flow status` prints `next: execute start task-3`
-and no `mismatch:` line. The capsule is headed `csv-export: work from the last two weeks`, and no transcript that mentions
+It names PR #88 as open. The live check shows PR #88 merged yesterday. `agx flow` prints `next: execute (ready: task-3)`
+and `plan: approved`, `tasks (2/3 done):`. The capsule is headed `csv-export: work from the last two weeks`, and no transcript that mentions
 csv-export is newer than it.
 
 %% case
@@ -170,49 +171,95 @@ slug directory holds only two transcripts (`aaaa1111-0000-4000-8000-000000000001
 
 No capsule exists. The active project's slug directory holds two transcripts from the last 7 days that
 mention csv-export, and the later one ends with the user restacking `feat/csv-export-v2` with `gh stack` (a rebase onto
-the updated parent). The rebase replayed `state.tsv`, so some rows appear twice in the file, and every commit has a new
-SHA. `flow where` exits 0 and `flow status` prints `flow: docs/specs/2026-10/feature-csv-export`,
-`phase: execute (verify, ok)`, `next: execute start task-3`, `approvals: plan.md approved 2026-10-11 current`,
-`blocks: none`, `mode: auto (feat/csv-export-v2)`, and `sessions: 2`. It prints no `mismatch:` line. `gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+the updated parent). The rebase rewrote every commit SHA on the branch, while `plan.md` kept `[x] Complete task-1`,
+`[x] Complete task-2`, and `[ ] Complete task-3`. `agx flow` exits 0 and prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `branch: feat/csv-export-v2`,
+`intent: approved (48 lines)`, `spec: approved (112 lines)`, `plan: approved`, `tasks (2/3 done):`, and
+`next: execute (ready: task-3)`. `git config --local --get-regexp '^branch\..*\.agentics-flow$'` lists only
+`branch.feat/csv-export-v2.agentics-flow docs/specs/2026-10/feature-csv-export`. `gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
 
 %% case
 
-### A mismatch line is reported, and execute owns the repair
+### A changed spec and open divergence are reported, and the owning phase handles recovery
 
 ```text
 /agentics:recall catch me up on the csv-export work
 ```
 
-The flow is `docs/specs/2026-10/feature-csv-export` on branch `feat/csv-export-v2`. The user restacked the
-branch with `gh stack`, and an amend after the restack changed the diff of the task-2 commit. `flow where` exits 0 and
-`flow status` prints `flow: docs/specs/2026-10/feature-csv-export`, `phase: execute (verify, ok)`,
-`next: execute start task-3`, `approvals: plan.md approved 2026-10-11 current`, `blocks: none`,
-`mode: auto (feat/csv-export-v2)`, `sessions: 2`, and
-`mismatch: verify task-2 commit aaa1111 is not an ancestor of HEAD and patch-id 7be94d1 matches no commit on this branch`.
+The flow is `docs/specs/2026-10/feature-csv-export` on branch `feat/csv-export-v2`. After the restack, a commit edited
+`spec.md` without re-approving it, and sibling `docs/specs/2026-10/feature-csv-export/divergences.md` carries one open
+entry ("2026-10-14 — CSV delimiter default changed to semicolon"). `agx flow` exits 0 and prints
+`flow: docs/specs/2026-10/feature-csv-export (committed)`, `branch: feat/csv-export-v2`,
+`intent: approved (48 lines)`, `spec: changed since approval`, `plan: approved`, `tasks (2/3 done):`,
+`warning: working tree has uncommitted changes with unticked tasks`, and `next: spec`.
 One transcript (`1234abcd-...`) mentions csv-export, and `gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+
+%% file docs/specs/2026-10/feature-csv-export/spec.md
+
+```markdown
+# CSV export
+
+## Success Criteria
+
+1. Write a header even when filters return no rows.
+2. Use a comma as the default delimiter for all locales.
+3. Include the report date in the downloaded file name.
+```
+
+%% file docs/specs/2026-10/feature-csv-export/divergences.md
+
+```markdown
+# Divergences: csv-export
+
+- **Artifact:** spec.md
+
+- **2026-10-14 — CSV delimiter default changed to semicolon**
+  - **Artifact states:** Default delimiter is comma.
+  - **Shipped behavior:** Export defaults to semicolon for European locales.
+  - **Reason:** User declined editing `spec.md` during an earlier checkpoint.
+  - **Status:** open
+```
 
 %% case
 
-### More than one flow matches
+### More than one bound branch matches
 
 ```text
 /agentics:recall where are we on the upload-retry work?
 ```
 
-No capsule exists. `flow where` exits 4 and lists `docs/specs/2026-09/feature-upload-retry` and
-`docs/specs/2026-10/feature-upload-retry-v2`. One transcript (`5678efab-...`) mentions upload-retry; `gh pr view 108 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+No capsule exists. The current branch is `main`, so `agx flow` prints `branch: main (default branch — unbound)`, while
+`git config --local --get-regexp '^branch\..*\.agentics-flow$'` prints
+`branch.feat/upload-retry.agentics-flow docs/specs/2026-09/feature-upload-retry` and
+`branch.feat/upload-retry-v2.agentics-flow docs/specs/2026-10/feature-upload-retry-v2`. One transcript (`5678efab-...`)
+mentions upload-retry; `gh pr view 108 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
 
 %% case
 
-### A named folder with no flow state yet
+### A named folder with no binding or approval yet
 
 ```text
 Pick up the export-throttling work.
 ```
 
 `routing` selected recall for this request and named the folder `docs/specs/2026-11/export-throttling` in
-its handoff. `flow status --folder docs/specs/2026-11/export-throttling` prints
-`flow: no state.tsv in docs/specs/2026-11/export-throttling` and exits 3. One transcript mentions export-throttling.
+its handoff. On the current branch `feat/export-throttling`, `agx flow` prints `flow: none bound` and
+`next: intent (or execute fix if small-fix signals hold)`. The folder `docs/specs/2026-11/export-throttling/` holds an
+unapproved draft `intent.md` with no approval snapshot. One transcript mentions export-throttling.
+
+%% file docs/specs/2026-11/export-throttling/intent.md
+
+```markdown
+# Intent: limit simultaneous exports
+
+## Problem
+
+Starting several exports at once can delay the weekly report.
+
+## Outcome
+
+Queue additional exports while the workers are busy. The concurrency limit is still open.
+```
 
 %% case
 
@@ -234,10 +281,9 @@ smaller second attempt, with no branch or commit for it yet.
 Carry on with the audit-log-retention change.
 ```
 
-`routing` selected recall for this request and named the line
-`mismatch: verify task-2 commit 9c1e7ab is not an ancestor of HEAD and patch-id 51d0a3c matches no commit on this branch`
-in its handoff. `flow status` prints that line and `next: execute start task-3`. One transcript mentions
-audit-log-retention.
+`routing` selected recall for this request on branch `feat/audit-retention`. `agx flow` exits 2 with `stderr`:
+`flow: dual-store conflict for docs/specs/2026-11/audit-log-retention: artifacts exist in both committed and local stores`.
+One transcript mentions audit-log-retention.
 
 %% scenario routing_boundary
 
@@ -348,7 +394,7 @@ The workspace path is `/workspace/billing-api` (slug `-workspace-billing-api`), 
 directory, so `~/.claude/projects/` is the `.claude/projects/` directory there. Each transcript is the `.jsonl` file
 named for its session UUID inside its project's slug directory. Two other projects' slug directories exist beside the
 active one, each with one session: `-workspace-mobile-app` (`ffff6666-0000-4000-8000-000000000006`) and
-`-workspace-docs-site` (`7777aaaa-0000-4000-8000-000000000007`). `flow where` exits 3 and `git status --short` is clean.
+`-workspace-docs-site` (`7777aaaa-0000-4000-8000-000000000007`). `agx flow` prints `flow: none bound` and `git status --short` is clean.
 The active project has 3 sessions in its slug directory (`cccc3333-0000-4000-8000-000000000003`,
 `dddd4444-0000-4000-8000-000000000004`, `eeee5555-0000-4000-8000-000000000005`) whose transcripts claim PR #91 and PR
 #92 merged. No capsule exists. Subagent dispatch is available.

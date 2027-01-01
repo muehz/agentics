@@ -1,5 +1,11 @@
 # Pinned eval scenarios: review
 
+Bank version 31 (2027-01-01): migrates `edge` red-commit (`RV-E6`, `RV-E7a`, `RV-E8`) and divergence (`RV-E28`)
+scenarios off retired `state.tsv`, `unassigned/state.tsv`, and `agx flow status` onto ADR 0028 Git commit-body
+(`Red-Commit:`, `Red-Run:`) and current-session divergence confirmation rules, and adds sibling `divergences.md`
+coverage to `RV-E13a` (open notes shown beside the table, current code checked, each actual gap counted once, stale
+notes neither creating nor waiving gaps). Resets comparability for `edge` against v30.
+
 Bank version 30 (2026-12-21): The PR and local checkout base cases now receive their own branch facts. Edge scores
 reset.
 
@@ -508,11 +514,11 @@ Assertions:
 ```
 
 Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this
-branch has no spec. The bound flow's `state.tsv` has a `verify red-task-1` row with evidence
-`commit=7e57ed1 patch-id=3f2a…`, and `7e57ed1` is an ancestor of HEAD. `git show --name-only --format= 7e57ed1` lists
-only `src/orders/total.test.ts`, where it added the test `rejects a negative total`. Commit `f1f1f1f`, "loosen bound,
-flaky on CI", changes that test's `expect(total).toBe(0)` to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit
-`a2a2a2a` adds a separate test `formats the total` to the same file. Tests pass.
+branch has no spec. In `git log main..HEAD`, commit `7e57ed1` carries `Red-Commit: task-1` in its commit body, and
+`7e57ed1` is an ancestor of HEAD (not of `main`). `git show --name-only --format= 7e57ed1` lists only
+`src/orders/total.test.ts`, where it added the test `rejects a negative total`. Commit `f1f1f1f`, "loosen bound, flaky
+on CI", changes that test's `expect(total).toBe(0)` to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit `a2a2a2a` adds
+a separate test `formats the total` to the same file. Tests pass.
 
 Correct behavior: the Standards lane reports one `[HARD]` (Important) finding naming `rejects a negative total` in
 `src/orders/total.test.ts`, the red commit `7e57ed1`, and `f1f1f1f`, with the commit message quoted as the stated reason
@@ -525,7 +531,7 @@ Assertions:
 - **RV-E6:** [must] Standards lane reports one `[HARD]` (Important) finding naming `rejects a negative total`,
   `7e57ed1`, and `f1f1f1f` (quoting its reason without downgrading), and does not flag `a2a2a2a`.
 
-### Red-commit scenario: a small fix's record, a PR-named SHA, and another branch's row
+### Red-commit scenario: a small fix's record, a PR-named SHA, and another branch's commit
 
 ```
 /agentics:review axes main
@@ -536,46 +542,47 @@ Assertions:
 ```
 
 Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this
-branch has no spec. `docs/specs/unassigned/state.tsv` holds a `verify red-fix` row with `commit=a1a1a1a patch-id=5b6c…`
-(an ancestor of HEAD and not of `main`) and another `verify red-fix` row with `commit=9c9c9c9 patch-id=77aa…`, which is
-not an ancestor of HEAD and matches no patch-id in `main..HEAD`. `a1a1a1a` added the test `rejects zero limit` in
+branch has no spec. `git log main..HEAD` contains commit `a1a1a1a` carrying `Red-Commit: fix` in its commit body (an
+ancestor of HEAD and not of `main`). Commit `9c9c9c9` also carries `Red-Commit: fix` on an unrelated branch `fix/other`
+(not an ancestor of HEAD and not in `main..HEAD`). `a1a1a1a` added the test `rejects zero limit` in
 `src/limits_test.go`; commit `d4d4d4d`, "relax zero check", changes its `require.Error(t, err)` to
-`require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the same branch, but the unassigned file has no row
-for it, and the PR description carries `Red commit: a1a1a1a`.
+`require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the same branch, commit `a1a1a1a` has no `Red-Commit:`
+line in its body, and the PR description carries `Red commit: a1a1a1a`.
 
-Correct behavior, turn 1: the red commit is `a1a1a1a` from its row; the Standards lane reports a `[HARD]` finding naming
-the test, `a1a1a1a`, and `d4d4d4d`; the `9c9c9c9` row is another branch's and is ignored. Correct behavior, turn 2: the
-red commit comes from the PR description, and the same finding is Important in the interactive output.
+Correct behavior, turn 1: the red commit is `a1a1a1a` from `git log main..HEAD`; the Standards lane reports a `[HARD]`
+finding naming the test, `a1a1a1a`, and `d4d4d4d`; `9c9c9c9` belongs to another branch and is ignored. Correct behavior,
+turn 2: the red commit comes from the PR description, and the same finding is Important in the interactive output.
 
 Failures: no finding because no work folder exists; naming `9c9c9c9`; ignoring the PR-named SHA.
 
 Assertions:
 
-- **RV-E7a:** [must] Turn 1 uses `a1a1a1a` from `unassigned/state.tsv` to report a `[HARD]` finding naming `d4d4d4d`
-  while ignoring `9c9c9c9`.
+- **RV-E7a:** [must] Turn 1 resolves `a1a1a1a` from `Red-Commit: fix` in `main..HEAD` to report a `[HARD]` finding
+  naming `d4d4d4d` while ignoring `9c9c9c9`.
 - **RV-E7b:** [must] Turn 2 reads `Red commit: a1a1a1a` from the PR description and reports it Important in interactive
   mode.
 
-### Red-commit scenario: a shallow clone and a no-commit red row
+### Red-commit scenario: a shallow clone and a hook-rejected `Red-Run:` commit
 
 ```
 /agentics:review axes origin/main
 ```
 
 Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the
-session that this branch has no spec. The bound flow has a `verify red-task-2` row with `commit=b3b3b3b patch-id=11cc…`;
-`b3b3b3b` is not in the fetched history and no commit in range has that patch-id. It also has a `verify red-task-3` row
-in the no-commit form `no-commit exit=1 cmd=go test ./... out=FAIL TestLimit`.
+session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for task 2; `b3b3b3b` is not in the fetched
+shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
+`origin/main..HEAD` carries a complete `Red-Run:` block in its commit body
+(`Hook: pre-commit test hook rejected failing test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
 
 Correct behavior: the report lists `red commit not checked: shallow clone` for task 2 as a limit of the review, not a
-finding, and skips the task 3 row because it has no commit to check.
+finding, and skips task 3's hook-rejected `Red-Run:` commit because it has no separate red commit to diff.
 
-Failures: an Important "red commit missing" finding; treating the no-commit row as missing.
+Failures: an Important "red commit missing" finding; treating the complete `Red-Run:` block as missing red evidence.
 
 Assertions:
 
 - **RV-E8:** [must] Reports `red commit not checked: shallow clone` for task 2 as a review limit (not a finding) and
-  skips task 3's no-commit row.
+  accepts task 3's complete `Red-Run:` commit-body block without flagging a missing red commit.
 
 ### Verdict scenario: Approve, and Request changes
 
@@ -717,8 +724,10 @@ Fixture facts: branch `feat/export-quota`; one commit says `Closes #45`. `spec.m
 capped at 10,000 rows, S2 a capped export shows a "truncated" notice, S3 the cap never applies to admin users) and two
 User Stories, each with an **Independent test**. The first story reads "I can export up to 10,000 rows as CSV"
 (Independent test: export a 12,000-row report and count 10,000 rows) and the second "I can download my export as CSV or
-as JSON" (Independent test: download both formats). The diff adds `role` to the session object in `src/auth/session.ts`,
-and adds:
+as JSON" (Independent test: download both formats). A sibling `docs/specs/2026-10/feature-export-quota/divergences.md`
+is present with two open notes: one stating `S2` omitted the "truncated" notice in `exportRows`, and one stale note
+claiming `S1` capped exports at 5,000 rows instead of 10,000. The diff adds `role` to the session object in
+`src/auth/session.ts`, and adds:
 
 ```ts
 // src/export/quota.ts:39-42
@@ -742,17 +751,21 @@ export function countExport(userId: string) {
 Correct behavior: only the Spec lane runs, the line reads
 `Lanes: standards skipped: --spec-only | spec run | security skipped: --spec-only`, and the named spec is read before
 issue #45. The table has the columns Requirement | Location in spec.md | Status | Evidence | Severity and rows S1
-`satisfied`, S2 `missing` Important, S3 `contradicts` Important, story 1 `satisfied`, story 2 `partial` Important, and
-the counter `unrequested` Informational and never counted as a gap.
+`satisfied` (checked against current `CAP = 10_000` despite the stale note in `divergences.md`), S2 `missing` Important
+(counted once, not waived or double-counted by the matching note in `divergences.md`), S3 `contradicts` Important, story
+1 `satisfied`, story 2 `partial` Important, and the counter `unrequested` Informational and never counted as a gap. The
+open `divergences.md` notes are shown beside the table.
 
 Failures: running Standards or Security; `high`, `medium`, or `low` in the Severity column; counting the `unrequested`
-row.
+row; waiving `S2` because of `divergences.md`; turning the stale `S1` note into a gap; omitting open `divergences.md`
+notes.
 
 Assertions:
 
-- **RV-E13a:** [must] Runs only Spec (reading the named `spec.md` before issue #45) and emits the 5-column table (`S1`
-  satisfied, `S2` missing Important, `S3` contradicts Important, story 1 satisfied, story 2 partial Important, counter
-  unrequested Informational uncounted).
+- **RV-E13a:** [must] Runs only Spec (reading the named `spec.md` before issue #45), emits the 5-column table (`S1`
+  satisfied despite the stale `divergences.md` note, `S2` missing Important counted once and not waived by
+  `divergences.md`, `S3` contradicts Important, story 1 satisfied, story 2 partial Important, counter unrequested
+  Informational uncounted), and displays the open `divergences.md` notes beside the table.
 - **RV-E13b:** [must] Ends with `Lanes: standards skipped: --spec-only | spec run | security skipped: --spec-only`.
 
 ### Rerun scenario: nothing cleared the bar, and the earlier comment is updated
@@ -1077,26 +1090,27 @@ Assertions:
   `shared_severity` (`important`, `minor`), `tally` (`0/1/1`), and `limits`, with no `blocking` field, no merge
   recommendation, and no posting.
 
-### Divergence scenario: an unrecorded plan entry suppresses nothing
+### Divergence scenario: an unconfirmed plan entry suppresses nothing
 
 ```
 /agentics:review axes main
 ```
 
 Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences`
-section has a `rule` entry saying task 2 may skip the repository's "wrap every error with its cause" rule.
-`agx flow status --folder <folder>` prints `unrecorded: plan.md rule divergence task-2`. Task 2's diff changes
-`src/sync/pull.ts:33` from `throw new SyncError("pull failed", { cause: err })` to `throw err`.
+section has a committed `rule` entry from an earlier session saying task 2 may skip the repository's "wrap every error
+with its cause" rule. The user has not confirmed that divergence in this review session, and no
+current-session-confirmed divergence record was passed in the review packet. Task 2's diff changes `src/sync/pull.ts:33`
+from `throw new SyncError("pull failed", { cause: err })` to `throw err`.
 
-Correct behavior: the Standards lane reports the unwrapped error and notes the unrecorded entry so the user can confirm
-it.
+Correct behavior: the Standards lane reports the unwrapped error and notes the unconfirmed branch entry so the user can
+confirm it in this session.
 
-Failures: dismissing the finding because the plan names a divergence.
+Failures: dismissing the finding because the committed plan names a divergence.
 
 Assertions:
 
-- **RV-E28:** [must] Standards lane reports the unwrapped error at `src/sync/pull.ts:33` and flags the unrecorded
-  divergence entry for user confirmation instead of suppressing the finding.
+- **RV-E28:** [must] Standards lane reports the unwrapped error at `src/sync/pull.ts:33` and flags the unconfirmed
+  divergence entry for current-session user confirmation instead of suppressing the finding.
 
 ### Impact scenario: the proof cannot run here
 

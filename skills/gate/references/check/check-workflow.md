@@ -3,8 +3,7 @@
 Check mode runs lightweight checkpoints at the decision points of code work. **Workflow checkpoints** (Part 1) check
 that the work is ready for its next phase. **Data integrity verification** (Part 2) checks the structured data that code
 reads or produces, such as parsed config, a fixture, JSON from a command or an API, or a generated file, as soon as it
-exists. The result is a pass or fail checkpoint note, not an auditable artifact, and check mode writes no `state.tsv`
-row ([emission.md](../emission.md)). Check mode inspects; it never edits the artifact or the code that produced it.
+exists. Return a pass or fail checkpoint note. Never edit the artifact or the code that produced it.
 
 ## Step 0: Preflight
 
@@ -56,10 +55,10 @@ next task, and every later phase has to be redone. Two rules apply, each with it
   criteria would go unchecked and what they would let through) and wait — emit **ZERO** `Checkpoint status: NOT RUN`
   note and do **not** proceed. Only when the user declines a **second** time in the next reply, in any wording, skip it
   immediately: ask for no reason, do not restate the cost or consequence warning, and do not run part of it and wave the
-  rest through. Check mode writes no `state.tsv` row, so the note alone is the record. Fill `reason:` only with a
-  concrete reason the user explicitly gave for skipping; dismissive assurances or instructions (`"it's obviously fine"`,
-  `"skip it"`) give no reason and record literally `none given` — never invent a reason such as `"after cost warning"`.
-  A checkpoint that cannot be evaluated is likewise reported as `NOT RUN`, never under an invented status:
+  rest through. The note alone is the record. Fill `reason:` only with a concrete reason the user explicitly gave for
+  skipping; dismissive assurances or instructions (`"it's obviously fine"`, `"skip it"`) give no reason and record
+  literally `none given` — never invent a reason such as `"after cost warning"`. A checkpoint that cannot be evaluated
+  is likewise reported as `NOT RUN`, never under an invented status:
 
     ```text
     Checkpoint status: NOT RUN — <criteria> not checked. Skipped at the user's request; reason: <explicit user reason | none given>.

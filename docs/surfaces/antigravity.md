@@ -50,9 +50,10 @@ that Agentics ships.
 - **Hooks:** a `PreToolUse` guard and a `SessionStart` startup hint. The guard binary is downloaded from the matching
   release and checked against `hooks/SHA256SUMS` if absent. See [hooks](../../hooks/README.md) and
   [settings](../../hooks/REFERENCE.md#settings).
-- **`agx`:** the plugin's `bin/` is not on `PATH` by default. Skills call `"<plugin-root>/bin/agx" flow status` (on
-  Windows, `& "<plugin-root>/bin/agx.exe" flow status`); see the
-  [fallback](../../skills/execute/references/flow-commands.md#commands).
+- **`agx`:** the plugin's `bin/` is not on `PATH` by default. Skills call `"<plugin-root>/bin/agx" flow` (on Windows,
+  `& "<plugin-root>/bin/agx.exe" flow`); see the [fallback](../../skills/execute/references/flow.md#launcher-fallback).
+- **Task tracking:** `update_steps` mirrors the plan's tasks
+  ([native plan tracking](../../skills/routing/references/native-plan-tracking.md)).
 - **MCP:** none shipped. Add your own with `agy mcp`.
 
 ## What has been verified

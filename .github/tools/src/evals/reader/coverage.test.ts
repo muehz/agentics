@@ -415,7 +415,7 @@ describe("checkCoverage", () => {
       ...full("skills/spec/SKILL.md", 1),
       ...full(bank, 1),
       ...full(rubric, 1),
-      page("skills/execute/references/flow-state.md", 1, 4),
+      page("skills/execute/references/flow.md", 1, 4),
       page("skills/execute/references/model-ladders.md", 1, 2),
     );
     assert.doesNotThrow(() =>
@@ -438,7 +438,7 @@ describe("checkCoverage", () => {
       start,
       ...full(bank, 1),
       ...full(rubric, 1),
-      page("skills/execute/references/flow-state.md", 1, 3),
+      page("skills/execute/references/flow.md", 1, 3),
     );
     assert.doesNotThrow(() =>
       checkCoverage("claude", withoutSkill, [bank, rubric], logPath),
@@ -447,7 +447,7 @@ describe("checkCoverage", () => {
 
   test("negative: two versions of an optional cross-skill file still fail incomplete_read", () => {
     const specRequired = ["skills/spec/SKILL.md", bank, rubric];
-    const cross = "skills/execute/references/flow-state.md";
+    const cross = "skills/execute/references/flow.md";
     const text = log(
       start,
       ...full("skills/spec/SKILL.md", 1),
@@ -512,11 +512,7 @@ describe("parsePromptRoles and target ownership", () => {
       true,
     );
     assert.equal(
-      isTrackedForFullRead(
-        "skills/execute/references/flow-state.md",
-        req,
-        prefix,
-      ),
+      isTrackedForFullRead("skills/execute/references/flow.md", req, prefix),
       false,
     );
     assert.equal(isTrackedForFullRead("_eval/runner.md", req, prefix), false);

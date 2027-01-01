@@ -87,7 +87,8 @@ const PROSE_BREAK =
   /^(?:=+|-+|(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const INLINE = /(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)/gs;
 const INLINE_COMMAND = /^(?:git|gh|agx) /;
-const FLOW_LOG = /^\s*(?:FLOW_WORK_ROOT="\$WORK_ROOT"\s+)?agx\s+flow\s+log\s+/;
+const FLOW_COMMAND =
+  /^\s*agx\s+flow(?:\s+(?:enter|approve|done|close))?(?:\s|$)/;
 
 interface Fence {
   state: FenceState;
@@ -148,7 +149,7 @@ function* flushInlineCommands(buffer: ProseLine[]): Iterable<CommandLine> {
   for (const match of text.matchAll(INLINE)) {
     const pieces = match[2]!.split("\n");
     const command = pieces.join(" ").trim();
-    if (!INLINE_COMMAND.test(command) && !FLOW_LOG.test(command)) continue;
+    if (!INLINE_COMMAND.test(command) && !FLOW_COMMAND.test(command)) continue;
     const bodyStart = match.index + match[1]!.length;
     // Locate the opening line by its offset in the paragraph, then keep each piece on its source line.
     while (bodyStart > lineOffset + lines[firstLine]!.content.length) {
@@ -298,7 +299,7 @@ function* commandLines(text: string): Iterable<CommandLine> {
       // Some references give literal flow calls as indented code without a shell fence.
       if (
         offset > 3 &&
-        (FLOW_LOG.test(relative) ||
+        (FLOW_COMMAND.test(relative) ||
           (previous?.quoteDepth === quoteDepth &&
             previous.base === base &&
             base <= indent))
@@ -328,8 +329,8 @@ function* commandLines(text: string): Iterable<CommandLine> {
     }
     const command = dedent(line, fence.indent);
     if (!SHELL_LABELS.has(fence.label)) {
-      // Text fences also contain sample output. Check only explicit logging calls.
-      if (fence.label === "text" && (previous || FLOW_LOG.test(command))) {
+      // Text fences also contain sample output. Check only explicit flow calls.
+      if (fence.label === "text" && (previous || FLOW_COMMAND.test(command))) {
         if (continuesFlow(command)) continuation = fence;
         yield { number: index + 1, key, heading, commands: [command] };
       }

@@ -83,6 +83,6 @@ Rule 3 announces its suggestion and waits for a yes. Rule 4 waits for the answer
 ## When the user switches
 
 A next message that says `branch`, `release` or `change` re-runs gate in that mode explicitly, and anything the inferred
-mode already did is reported, not undone: a commit it made stays, and a row it wrote stays. Any other message is input
-to the mode already running. Within the same conversation, a later bare `/agentics:gate` does not repeat an inference
-the user overrode; it runs the mode the user chose.
+mode already did is reported, not undone: a commit it made stays. Any other message is input to the mode already
+running. Within the same conversation, a later bare `/agentics:gate` does not repeat an inference the user overrode; it
+runs the mode the user chose.

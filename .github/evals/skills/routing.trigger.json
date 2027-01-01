@@ -1,9 +1,9 @@
 {
-    "version": 3,
+    "version": 4,
     "queries": [
         {
             "id": "q-01",
-            "query": "There's a folder in the repo with an intent.md, a plan.md, and a state.tsv, but nobody can tell me if this thing is still being decomposed or if it already moved into execution. Figure out what phase owns it right now and pick up from there.",
+            "query": "There's a work folder in the repo with an intent.md, a spec.md, and a plan.md with a mix of ticked and unticked tasks, and nobody can tell me whether the spec is still approved or which stage owns it now. Figure out what phase owns it right now and pick up from there.",
             "should_trigger": true,
             "split": "development"
         },

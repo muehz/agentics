@@ -20,7 +20,7 @@ consequence.
 | Security lane                                                      | Critical   | High               | Medium, Low     | context       |
 | Standards lane                                                     |            | `HARD`             | `SOFT`          |               |
 | Spec lane (each status sets severity in the per-requirement table) |            | `MISSING`, `WRONG` |                 | `ADDED`       |
-| Check-weakening, controller audit, red-commit check                |            | Important          | Minor           |               |
+| Check-weakening, red-commit check                                  |            | Important          | Minor           |               |
 | `execute` quality and aggregate reviewers                          | critical   | important          | minor           |               |
 | `ops` audit, `triage` and other sources using these ratings        | `CRITICAL` | `HIGH`             | `MEDIUM`, `LOW` |               |
 | CI, Copilot or a person, which state no severity                   | by meaning | by meaning         | by meaning      |               |

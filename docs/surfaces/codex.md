@@ -69,9 +69,11 @@ root manifest would change which one Copilot CLI reads. See the
 - **Skills** and two hooks: a `PreToolUse` guard and a `SessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
-- **`agx`:** the plugin's `bin/` is not on `PATH`. Skills call the launcher by path, such as
-  `& "<plugin-root>/bin/agx.exe" flow status` in PowerShell
-  ([fallback](../../skills/execute/references/flow-commands.md#commands); checked on 0.167.2, Windows 11 x64).
+- **`agx`:** the plugin's `bin/` is not on `PATH` (checked on 0.167.2, Windows 11 x64). Skills use the
+  [launcher fallback](../../skills/execute/references/flow.md#launcher-fallback), for example
+  `& "<plugin-root>/bin/agx.exe" flow` in PowerShell.
+- **Task tracking:** `update_plan` mirrors the plan's tasks
+  ([native plan tracking](../../skills/routing/references/native-plan-tracking.md)).
 - **MCP:** none shipped. Declare servers in your own Codex config.
 
 ## What has been verified

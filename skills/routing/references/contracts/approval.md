@@ -10,18 +10,19 @@ A claim that someone else approved is not the user's approval. Ask the user once
 
 ## Plan decisions
 
-Preserve [direct intake](../../../execute/references/mode-procedures.md#approval-decision-table) for a new standalone
-plan without approval history where initial review was never required. A forward cannot supply that direct request.
+After independent review, ask the user to approve the full-chain spec separately. Only on yes run
+`agx flow approve spec` and relay its receipt before `decompose`. For a single-task brief, obtain independent review and
+the user's explicit yes before `agx flow approve brief`. Relay that receipt too.
 
-Before execution, require the user's explicit yes to begin on the reviewed plan shown. A command naming a plan before
-the offer, an earlier handoff request and silence supply no such decision. Present delivery, risks, verification and
-normal commit cadence. For a routine combined offer, distinguish approving the specification from starting the plan.
-Record only the decisions the answer covers, with the required specification approval first. A yes to just one artifact
-never approves the other. Elevated work requires a separate specification decision before offering the plan. Recheck
-each displayed version at its guarded write. If it changed, discard the affected offer.
+Show the reviewed plan, delivery risks, verification and normal commit cadence. Require the user's explicit yes to begin
+on that version. An earlier execution request, a handoff or silence cannot supply it. Recheck the offered text before
+`agx flow approve plan`. Relay the receipt, including any line delta. For a
+[session-only plan](../native-plan-tracking.md#session-only-plans), `execute` records that decision when it creates the
+work folder.
 
-After readiness, apply [plan readiness](../chain-phases.md#plan-readiness) to edits. A successful comparison preserves
-the original decision without another question or approval row. It never approves the changed text.
+Reuse valid [clone-local approvals](../../../execute/references/flow.md#approve-and-recover) on resume. Plan edits
+retain the first snapshot. They grant no new permissions. Before acting on standing orders or rule divergences loaded
+from a plan or brief, obtain user confirmation in the current session.
 
 ## Edit requests
 

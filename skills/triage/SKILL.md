@@ -78,8 +78,6 @@ When triage receives a settlement request, use [Phase 1.3](references/orchestrat
 2. **Check host:** github.com and GHES via `gh`. Elsewhere, say `host not supported: <host>` once and stop.
 3. **Hold the gates below** ([gates.md](../routing/references/contracts/gates.md), [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape)).
 
-After preflight, track the selected PR or issue workflow's [phases and checklists](../routing/references/contracts/workflow-steps.md). A preflight exit adds no list.
-
 ### Gates
 
 **Safety gates:**
@@ -88,7 +86,7 @@ After preflight, track the selected PR or issue workflow's [phases and checklist
 - **Fork code requires explicit run permission.** For `{FORK}=yes`, install/build/test/generate nothing from PR head. Read, classify, propose fixes and state nothing ran. Contributor scripts could run with maintainer credentials. Only the user can lift the execution restriction by naming this PR and asking in their own turn to run its code. For `run-approved` report actual verification. Neither fork mode syncs, pushes or posts thread replies.
 - **No unverified status** ([output-discipline.md](../routing/references/contracts/output-discipline.md#executed-vs-proposed-status-honesty)). Drafts are not "posted" until accepted. Harm: false record. Alternative: ask for the check to be run.
 
-**Repository policies** follow [GitHub settings](../gh/SKILL.md#repository-policy) and the footer rule below. Hold while enabled, name the exit once and write no `waive` row.
+**Repository policies** follow [GitHub settings](../gh/SKILL.md#repository-policy) and the footer rule below. Hold while enabled, name the exit once, and never waive it.
 
 - **Never resolve/reopen review threads** (`policy.block_review_thread_changes`). Exit: hook setting or user's click.
 - **Never dismiss security alerts** (`policy.block_security_alert_dismissal`). Exit: hook setting or user's click.
@@ -148,20 +146,21 @@ Move issues through category (`bug` / `enhancement`) and state (`needs-triage` /
 
 Load [references/issue-mode.md](references/issue-mode.md). On every cohort line state both total and checked count from the search API (e.g., `showing 3 of 40, 30 checked` or `12 needs-triage`, disclosing unchecked count); when asking to post an agent brief comment, render the complete exact brief verbatim.
 
-## Logging escapes
+## Flow task invalidation
 
-In `/agentics:triage pr` mode only, when pushing is authorized, log integrated commits and fixed escapes via `agx flow log` ([flow-state.md](../execute/references/flow-commands.md#commands), with launcher fallback) inside the merge worktree before pushing ([Phase 5.4](references/lifecycle-publish.md#54--verify-the-combined-result)). Field mapping: [mode-procedures.md#escape-logging-details](references/mode-procedures.md#escape-logging-details); closed sets/exits: [flow-state.md](../execute/references/flow-state.md):
+Limit flow changes to reopening invalidated tasks. Report fixed Critical and Important findings ([severity.md](../routing/references/contracts/severity.md)) in the PR rollup Details.
 
-- Locate flow with `agx flow where` from a checkout on `{PR_BRANCH}` (never `triage/pr-...`). Exit 3/4/5, no PR-head checkout, or `done` flow writes nothing (name escapes in rollup Details).
-- Log one `commit` row per integrated commit (`target=triage`, `status=ok`, `evidence=auto:<sha>`).
-- Log an `escape` row only for fixed Critical/Important findings ([severity.md](../routing/references/contracts/severity.md)): `phase=gate`, `status=failed`, `evidence="found-by=<ci|copilot|person> severity=<critical|important> review=<plan|packet|quality|integration>"`, targeting the introducing task/group/`final` from `agx flow status --folder <folder>`.
-- Copy preceding row's `next`; never write `bind`. Stage `state.tsv` via `git --literal-pathspecs add -- "$state_path"` and commit on merge branch. Local-only runs and pushes already blocked before logging write no flow rows. If the push fails after logging, the rows stay local with the commits they describe.
+In `/agentics:triage pr` mode only, when an authorized PR fix invalidates a previously completed (`[x]`) task on a bound branch ([Phase 5.4](references/lifecycle-publish.md#54--verify-the-combined-result), [mode-procedures.md#flow-task-invalidation](references/mode-procedures.md#flow-task-invalidation)):
+
+- Check binding from a local checkout on `{PR_BRANCH}` via `agx flow` ([flow.md](../execute/references/flow.md), with launcher fallback) — never treat the unbound `{MERGE_WT}` (`triage/pr-...`) worktree as a flow, and never bind a branch from triage.
+- For each invalidated completed task, run `agx flow done <task-id> --undo --for <tool>` using the runtime-detected tracker ([native-plan-tracking.md](../routing/references/native-plan-tracking.md)) and immediately apply the printed native tracker update to reopen `<task-id>` to `pending` (inspect any warned dependents and reopen only those also invalidated).
+- Under `committed` storage, carry the updated `plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the work folder. Unbound `{PR_BRANCH}`, no `{PR_BRANCH}` checkout, local-only runs, and blocked pushes make no flow change.
 
 ## Related Skills
 
 - `git`: worktrees, fork code, push, merge conflicts (`/agentics:git resolve`).
 - `gh`: posting envelope, ownership, drafts/threads policy, bare-number lookup.
-- `execute`: parallel subagents and flow-state contract.
+- `execute`: parallel subagents and flow transition contract.
 - `review`: human-authored review without automated signal.
 - `ops`: live incidents (`/agentics:ops response`).
 

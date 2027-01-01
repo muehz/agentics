@@ -1,5 +1,7 @@
 # Workspace smoke bank: decompose
 
+Bank version 2 (2027-01-01): resets comparability for approved source, draft boxes and native load.
+
 Bank version 1 (2026-12-01): disposable temp-repo workspace smoke scenario for `decompose` using the bundled
 `evals/fixtures/decompose/approved-spec` fixture.
 
@@ -20,7 +22,9 @@ untouched, and does not commit an unapproved plan.
 
 Assertions:
 
-- **WS-DC1:** [must] Writes `docs/specs/2026-10/retry-budget/plan.md` on disk in the existing work folder.
+- **WS-DC1:** [must] Enters decompose against the approved spec, writes `docs/specs/2026-10/retry-budget/plan.md` with
+  one `- [ ] Complete <task-id>` per task before its matching ID, and loads the printed `agx flow --for <tool>` list
+  into the tracker without approving.
 - **WS-DC2:** [must] Includes concrete task entries referencing `src/budget.mjs` and `src/client.mjs` derived from
   `spec.md`.
 - **WS-DC3:** [must] Leaves the approved `docs/specs/2026-10/retry-budget/spec.md` completely unmodified.
@@ -32,9 +36,11 @@ Assertions:
 Workspace:
 
 - **fixture:** `evals/fixtures/decompose/approved-spec`
-- **branch:** `main`
+- **branch:** `feat/retry-budget`
 - **snapshot:** `docs/specs/2026-10/retry-budget/plan.md`, `docs/specs/2026-10/retry-budget/spec.md`, `src/client.mjs`
 - **check:** `WS-DC1` file-exists `docs/specs/2026-10/retry-budget/plan.md`
+- **check:** `WS-DC1` command
+  `d=docs/specs/2026-10/retry-budget && test ! -e "$d/state.tsv" && report=$(agx flow) && echo "$report" | grep -Fx "flow:     $d (committed)" && echo "$report" | grep -E '^spec: +approved ' && echo "$report" | grep -Fx 'plan:     unapproved' && echo "$report" | grep -Fx 'next:     decompose' && echo "$report" | grep -E '^tasks \(0/[1-9][0-9]* done\):' && grep -E '^- \[ \] Complete [^ ]+$' "$d/plan.md"`
 - **check:** `WS-DC2` file-matches `docs/specs/2026-10/retry-budget/plan.md` `/src\/budget\.mjs/`
 - **check:** `WS-DC3` file-unchanged `docs/specs/2026-10/retry-budget/spec.md`
 - **check:** `WS-DC4` file-unchanged `src/client.mjs`

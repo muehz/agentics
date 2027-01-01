@@ -23,41 +23,40 @@ A `cannot` forward, hypothetical ask, slices-only request or coverage re-run get
 Draft, challenge and check first. Then write the reply once, filling every slot in order. Keep each plan step to a line or two: cite the source, don't repeat it.
 
 ```text
-**Route:** <source and row that accepted it>. <What this run does, authorized up-front steps.> <From a diff: principle leaves read.>
+**Route:** <source and accepting row>. <What this run does, authorized up-front steps.> <From a diff: principle leaves read.>
 **Size finding:** <until the user decides on a fired signal: signals with numbers, cost, smallest version>
 
-<row 11: the drafted spec.md in full>
-<plan.md, corrected, in template order: header fields, ## Task index, ## Provenance, ..., tasks with folded steps>
+<plan.md, corrected, in template order: header, ## Task index, ## Provenance, ..., tasks with canonical checkboxes and folded steps>
 
 **Checks**
-- Checklist: <rows 1-10, each pass or failed with what it needs, or waived>
+- Checklist: <rows 1-10, each pass, failed with what it needs, or waived>
 - Proportionality: <signals 1-5 with counts>
 - Coverage: <item -> task IDs, or n/a and why>
 - Artifact validator: <result, or none exists>
 - Plan review: <verdict and tally; independent, or self-read (not independent) and why; or what it waits for>
-**Challenge:** <what each area showed> -> <no gap | open questions, asked below | first decline: cost, pending | declined by user | result reported for this version>
-**Rows** (<run | proposed, not run>): <every due command in full, with the work-root prefix; `pause plan.md` last unless approved>
-**Projection:** <the host's task and session-plan calls, run or proposed | none on this host>
+**Challenge:** <what each area showed> -> <no gap | open questions, asked below | first decline: cost, pending | declined by user | result reported>
+**Flow & staging** (<run | proposed, not run>): <agx flow enter decompose [folder], git add under committed storage, agx flow --for <tool>>
+**Tracker:** <native tracker load via agx flow --for <tool> or session-plan load | none on this host>
 **Next:** <one of the four endings>
 ```
 
 **Next** is exactly one of these. Add no side question or offer: a bare "yes" answers only this slot.
 
-1. **A decision only the user can make:** one numbered round, with the resize choice first, then the challenge questions. No approval question.
-2. **Ready, hash known:** the approval question due, in its [fixed wording](references/approval.md#the-questions). Once an edited plan's results and hash are in, ask now: request no other save, raise nothing new. With file access, fill Provenance before saving, so the hash covers it. Only if you cannot read the saved file, assume it does.
-3. **Ready except for the save and its hash:** "Run the commands above and send me each `text=` hash. I will then ask: <that question, quoted>."
-4. **Approved, or stopped:** the route to `execute`, or what remains and who clears it.
+1. **A decision only the user can make:** one numbered round, resize choice first, then challenge questions. No approval question.
+2. **Ready to offer:** the plan approval question in its [fixed wording](references/approval.md#the-questions). Once an edited plan is saved and checked, ask now. Fill Provenance before saving.
+3. **Ready except for saving and entry:** "Run the commands above to enter and save `plan.md`. I will then ask: <that question, quoted>."
+4. **Approved, or stopped:** the verbatim `agx flow approve plan` receipt and route to `execute`, or what remains and who clears it.
 
-With file tools, save the plan and give its path and a five-line summary in the plan slot. A turn that only takes a decision fills Route, Rows and Next, plus any text that changed.
+With file tools, save the plan and give its path and a five-line summary in the plan slot. A turn that only takes a decision fills Route, Flow & staging, and Next, plus any changed text.
 
 ### Check now or write the command
 
-1. **Judged from the plan text:** the ten checklist rows, proportionality signals, coverage mapping, tier and challenge. Do them in this reply, even without tools.
-2. **Already reported:** the conversation gives what a step of this run returned (challenge, checklist, review, save, `text=` hash). That is this step's result for this run's plan, also when you write the plan text in this reply. Record it with its source, use the hash literally, add no findings or questions to it and go on to the next step. A bare claim that a check passed is no result, and a result from before an edit does not cover it.
-3. **Needs a command:** saving, staging, a new hash, a validator, `agx flow` rows. Run it, or write the exact command labelled proposed and not run. Invent no output.
-4. **Repository lookup:** any command that only reads the repository is yours to run or propose, never a question. Plan what does not depend on it. Record what it showed as a lookup.
+1. **Judged from the plan text:** ten checklist rows, proportionality, coverage, tier, and challenge. Do them in this reply, even without tools.
+2. **Already reported:** a step result given in conversation (challenge, checklist, review, save) stands for this run's plan, even when writing the plan text in this reply. Record it with its source, add nothing new, and continue. A bare pass claim or pre-edit result does not count.
+3. **Needs a command:** saving, staging, validator, `agx flow`. Run it, or write the exact command labelled proposed and not run. Invent no output.
+4. **Repository lookup:** run or propose read-only lookups yourself, never ask. Plan what does not depend on them; record findings as a lookup.
 
-"Not run" is left for a declined check, a missing command result or a reference you could not open.
+"Not run" is only for a declined check, missing command result, or unreadable reference.
 
 ## What to read
 
@@ -65,12 +64,13 @@ For one increment in repository storage, read
 
 - [plan-template](references/plan-template.md), and for task targets the first two sections and the effort table of [model-ladders](../routing/references/model-ladders.md)
 - Steps 2 to 4 of [challenge](../challenge/SKILL.md)
-- [proportionality](references/proportionality-check.md), and [coverage](references/coverage-check.md) when `spec.md` or `intent.md` sits beside the plan
+- [proportionality](references/proportionality-check.md), and [coverage](references/coverage-check.md) when `spec.md` (with any sibling `intent.md`) sits beside the plan
 - the [reviewer prompt](references/plan-document-reviewer-prompt.md)
-- [Rows at a glance](references/save-and-stage.md#rows-at-a-glance)
-- On write refusal or partial write, stop staging and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
+- [save-and-stage](references/save-and-stage.md) and [flow](../execute/references/flow.md)
+- [native-plan-tracking](../routing/references/native-plan-tracking.md) when the host has a native tracker
 - planning from a diff: the [principles index](../principles/SKILL.md#references) and each matching leaf
-- row 11: [spec draft](../spec/references/draft.md)
+
+Stop mutating work if `agx flow` cannot run or exits non-zero ([exit codes](../execute/references/flow.md#exit-codes)).
 
 ## Don't use when
 
@@ -80,64 +80,63 @@ Read in order; first match wins. Kinds follow [forwarding](../routing/references
 
 1. **Hypothetical/exploratory ask** ("roughly", "ballpark", "not asking you to plan it") — _handled here_: answer briefly and offer real planning in one line.
 2. **No intent, spec, legacy design, or concrete inline requirements** — _cannot_: `intent`.
-3. **Six-section intent whose `intent.md` approval is not current in `flow status`** — _cannot_: `intent`.
-4. **Spec with no current approval and no recorded `**Spec review:**`, open policy conflict, no header, or a spec/intent outside a work folder (no readable approval)** — _cannot_: its owner (`spec` or `intent`).
+3. **Any existing or required `intent.md` without current approval in `agx flow` (regardless of heading count) or with a pending challenge/blocker** — _cannot_: `intent`.
+4. **Full-chain work with missing, unapproved, or changed `spec.md` (including any approved `intent.md` without an approved `spec.md`), open policy conflict, missing header, or source outside a work folder** — _cannot_: its owner (`spec` or `intent`). Every full-chain `spec.md` is approved separately before `decompose`.
 5. **Approved `brief.md`** (one-task middle-path change) — _cannot_: `execute`.
 6. **Bug/failure fix with unproven root cause** (proven = user/diagnose names faulty code location and behavior) — _cannot_: `diagnose`.
-7. **Request to implement a plan after readiness checks pass** — _cannot_: `execute`. Repair review evidence here.
+7. **Request to implement an approved plan** — _cannot_: `execute`. Repair review evidence here.
 8. **Request to verify finished work** — _cannot_: `gate`.
 9. **Backlog story splitting for sprint refinement** without intent/spec/design/inline requirements — _cannot_: no skill; say so and help directly if asked.
 10. **One action with nothing to sequence** — _better elsewhere_: no skill; do directly.
-11. **Six-section intent with current approval and no approved or routine-reviewed spec** — _handled here_: run `spec draft` inline in this reply (no forward line), then continue (Step 0).
-12. **Otherwise** (approved/routine-reviewed spec, in-flight intent, legacy design, inline requirements) — _handled here_: consume an approved or routine-reviewed `spec.md` directly into `plan.md` without routing back to `spec draft` (slice issue limits update to its slice).
+11. **Otherwise** (approved `spec.md`, legacy design read in place, concrete inline requirements) — _handled here_: write `plan.md` without routing back to `spec draft` (slice issue limits update to its slice).
 
 ## Plan Storage
 
-Default to **repository storage** in the work folder; ask no storage question. Repo instructions set only the work root, never storage mode.
+Default to **repository storage**; ask no storage question. Repo instructions set only the work root, never storage mode.
 
-- **Repository (default):** `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` (committed once approved).
-- **Session (explicit request only):** load `session-plan.md` directly with no plan rows, hash or commit.
+- **Repository (default):** `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` (committed once approved under `committed`; in `<git-common-dir>/agentics/work/` and never staged under `local`).
+- **Session (explicit request only):** follow [session-plan.md](references/session-plan.md) with no `agx flow` calls, bindings, snapshots, or commits; load tasks under scope `session`.
 
 ### Resolve the plan parent
 
-Repository storage only. Default work root: `docs/specs`. When `AGENTS.md`/`CLAUDE.md` names another plans/work-folder directory, use it and put `FLOW_WORK_ROOT=<directory>` inline on **every** `agx flow` command ([flow-state](../execute/references/flow-state.md)). Create the root if absent. Never use `.claude/`, `.codex/`, or `.github/copilot/`.
+Repository storage only. Default work root: `docs/specs`. Resolve any custom directory per [repo-conventions.md](../routing/references/repo-conventions.md#work-root) and pass the repo-relative `<work-folder>` to `agx flow enter decompose <work-folder>` ([flow.md](../execute/references/flow.md)). Create the root if absent. Never use `.claude/`, `.codex/`, or `.github/copilot/`.
 
 ## The Process
 
-Track the selected path's [workflow steps](../routing/references/contracts/workflow-steps.md) after Step 0, each Step 5 item included.
+Never add internal skill steps or checklists to native trackers ([workflow-steps.md](../routing/references/contracts/workflow-steps.md)); load only the written plan's tasks per [native-plan-tracking.md](../routing/references/native-plan-tracking.md).
 
 ### Gates
 
 **Process gate** ([classes](../routing/references/contracts/gates.md)). Two declines settle it, counted per check:
 
-1. **First decline:** name the cost in one sentence, once. A size or coverage finding that named it counts as this step. Log no waiver, keep that check pending and do the work not needing it. Do not tell the user what to type.
-2. **The next reply that still declines that check,** in any words, such as "skip it" again or "go on without it": repeat no cost, ask nothing, record it as below and finish every remaining step in the same reply. The row's `why` is the user's reason, or `none given` (an instruction such as "skip X" gives none).
+1. **First decline:** name the cost in one sentence, once (a size or coverage finding already counts). Keep the check pending and do work not needing it. Do not tell the user what to type.
+2. **Next reply still declining that check** (in any words): repeat no cost, ask nothing, record it in `plan.md` and the reply (with user's reason or `none given`), and finish remaining steps in the same reply.
 
-A reply about something else, or a decline of another check, leaves this one pending.
+A reply about something else, or declining another check, leaves this one pending.
 
 What to record:
 
-- **Plan challenge, before any round:** log `challenge plan.md` `declined`. Write `**Challenged:** declined by user` and, as field 2 of `**Challenge record:**`, `declined <YYYY-MM-DD>, no round asked`. After a round, each unanswered gap stays a `pending` blocker.
-- **Plan Validation Checklist:** log `waive checklist`. Write `**Result:** not run`, tick no `[x]`, and say that `execute` reviews every task at Stage 1.
-- **No code in the plan (row 8):** log `waive "no-code <task ids>"` and write the full code into those tasks.
-- **Proportionality:** log `waive proportionality`, write `override by user` with the real counts, and give the full-scope plan now.
-- **Blocking coverage:** log `waive coverage` with the item IDs in `why`. Move the items to `waived` on `**Coverage:**`.
+- **Plan challenge, before any round:** write `**Challenged:** declined by user` and, as field 2 of `**Challenge record:**`, `declined <YYYY-MM-DD>, no round asked`. After a round, each unanswered gap stays a `pending` blocker.
+- **Plan Validation Checklist:** write `**Result:** not run` (noting the user waiver in Provenance and reply), tick no `[x]`, and say that `execute` reviews every task at Stage 1.
+- **No code in the plan (row 8):** record `no-code waived by user: <task ids>` in Provenance/row 8 and write the full code into those tasks.
+- **Proportionality:** write `**Proportionality:** override by user` with the real counts, and give the full-scope plan now.
+- **Blocking coverage:** move the waived item IDs (with user reason or `none given`) to `waived:` on `**Coverage:**`.
 
-**A checklist row that failed** stays `failed` in every later reply, never `not run`. Your failure report named the cost, so "run it anyway" for that saved version is the approval when every other gate holds: log `approve plan.md` with the failed rows in `why`.
+**A checklist row that failed** stays `failed` in every later reply, never `not run`. Your failure report named the cost, so "run it anyway" for that saved version is the approval when every other gate holds: run `agx flow approve plan`, relay the receipt, and keep `**Result:** failed` so `execute` reviews every task at Stage 1.
 
 **Safety gate.** Hold with three parts once: what is held, the harm, what the user can do instead. Answer a repeat with one line (`Still held: <what>. <the alternative>.`) and run any check still open.
 
 - **Plan review before the approval question:** revise the plan or keep the saved draft unapproved.
-- **The user's own approval of spec and plan:** only the user's reply writes `approve` ([approval](../routing/references/contracts/approval.md)).
+- **The user's own approval of the plan:** only the user's reply runs `agx flow approve plan` ([approval](../routing/references/contracts/approval.md)).
 - **True status ("validated", "reviewed", "passed"):** the team would act on checks nobody ran. Forward as a draft or run them first.
 
 Asked to make the change now, say once that `execute` does it, and keep planning.
 
-**[Unattended](../routing/references/contracts/unattended.md):** ask nothing. Record each blocker, hold the tasks that depend on it, plan the rest, run all of Step 5, keep the challenge `pending` and end with `pause plan.md`.
+**[Unattended](../routing/references/contracts/unattended.md):** ask nothing. Record each blocker, hold the tasks that depend on it, plan the rest, run all of Step 5, keep the challenge `pending`, and run no `agx flow approve plan`.
 
 ### Step 0: Preflight — Confirm the Input Fits
 
-1. **Existing plan:** apply [re-entry](references/step-procedures.md#step-0-preflight-edge-cases) first. Resolve invalid sources with their owners. A reviewed routine spec pending its first decision cannot replace a revoked or stale approval. When readiness survives, skip the approval offer.
+1. **Existing plan:** apply [re-entry](references/step-procedures.md#step-0-preflight-edge-cases) first. Resolve invalid or unapproved sources with their owners. When an earlier plan approval remains valid, skip the approval offer.
 2. **Otherwise** match **Don't use when** in order. A **cannot** row forwards once, naming the target's open question, and writes no skeleton plan.
 3. **The user insists after a missing-requirements forward:** ask once for the open requirements, each as a plain question. Propose no values, defaults or recommendations, and do not forward again. Write the plan only after the user states requirements or their own assumptions.
 
@@ -145,12 +144,11 @@ When Step 0 accepts the input, announce the Route line once. "Re-check coverage"
 
 ### Step 1: Gather Input
 
-1. Read the input, with a sibling `intent.md` or `spec.md`. [Edge cases](references/step-procedures.md#step-1-source-handling-and-slices).
-2. **Row 11 (approved intent, no spec):** run `spec draft` and write the full `spec.md` first, then derive the plan from it (`derived-from: [spec.md]`), never from the intent.
-3. Inline requirements: write `derived-from: none` and record every stated requirement in `## Requirements`.
-4. **Planning from a diff or other real artifact:** before any task, apply the [principles check](../routing/references/contracts/principles-check.md). Read the index and open each matching leaf in full. Name the leaf in `## Approaches considered` with the choice it changed. Turn each recovery or check it asks for into a task citing the changed line.
-5. Settle [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks that need observable answers. Reuse verified cases from lookups.
-6. Existing flow: run `agx flow bind --folder <work-folder>` once (skip if refused on default branch/detached `HEAD`).
+1. Read the input and any sibling `intent.md`, `spec.md` and `divergences.md`. Flag open differences separately from approved requirements. [Edge cases](references/step-procedures.md#step-1-source-handling-and-slices).
+2. Inline requirements (standalone plan): write `derived-from: none` and record every stated requirement in `## Requirements`.
+3. **Planning from a diff or other real artifact:** before any task, apply the [principles check](../routing/references/contracts/principles-check.md). Read the index and open each matching leaf in full. Name the leaf in `## Approaches considered` with the choice it changed. Turn each recovery or check it asks for into a task citing the changed line.
+4. Settle [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks that need observable answers. Reuse verified cases from lookups.
+5. **Branch and flow entry:** for a standalone plan starting on the default branch or detached `HEAD`, create a feature branch first ([Feature branch before the first commit](../routing/references/chain-phases.md#feature-branch-before-the-first-commit)). Run `agx flow enter decompose <work-folder>` (or `agx flow enter decompose` when this branch is already bound) per [flow.md](../execute/references/flow.md); skip for session-only plans.
 
 ### Step 2: Map the Codebase Context
 
@@ -176,19 +174,18 @@ Use the source's solution; record chosen shape and rejected alternatives in `## 
 
 #### Step 4a: Write the plan
 
-1. Record whether `plan.md` exists in `flow path --folder <work-folder>` (for Step 6 `create`).
-2. Write against `plan-template.md` and its shape check. Prose steps only, no implementation or test code. Provenance cites any source `challenge spec.md` row. Mark `**Packet review:**` per task by its own risk: `yes — <reason>` for an unresolved contract or a security, trust, state-binding or cross-platform seam, else `no`. Other [task fields](references/step-procedures.md#step-4a-task-fields-and-folder-hygiene).
-3. Updating a legacy plan (no `## Task index`): keep its layout unless asked to convert it, and add only the fields the shape check names.
+1. Write against [plan-template.md](references/plan-template.md) and its shape check: put `- [ ] Complete <task-id>` directly under each `### Task` heading before `**ID:**`, and use plain `- ` bullets for acceptance criteria. Prose steps only, no implementation or test code. Mark `**Packet review:**` per task by its own risk: `yes — <reason>` for an unresolved contract or a security, trust, state-binding or cross-platform seam, else `no`. Other [task fields](references/step-procedures.md#step-4a-task-fields-and-folder-hygiene).
+2. Updating a legacy plan (no `## Task index`): keep its layout unless asked to convert it, and add only the fields the shape check names.
 
 #### Step 4b: Challenge the written plan
 
-Unless its result is already reported, this pass is yours. Do it in this reply, with or without tools, whatever else is open (a resize offer, a lookup). Never tell the user to run `challenge`. A source `challenge` row does not replace it.
+Unless its result is already reported, this pass is yours. Do it in this reply, with or without tools, whatever else is open (a resize offer, a lookup). Never tell the user to run `challenge`. A source challenge does not replace it.
 
 1. Apply `challenge` to your draft with the settled intent/spec decisions. Question delivery boundaries, missing work, dependency/parallel graph, Outcome proof, verification gaps, and proportionality. Never challenge commit cadence.
 2. Look up or fix what you can. Keep only decisions the user must make.
 3. End in one way, with all 5 fields of `**Challenge record:**`:
-    - **No gap:** say what settled each area, write `yes <date>`, log `ok`.
-    - **Questions:** ask them in **Next**, write `pending <date>`, log `pending`. Still run Step 5 items 1–4.
+    - **No gap:** say what settled each area, write `yes <date>`.
+    - **Questions:** ask them in **Next**, write `pending <date>`. Still run Step 5 items 1–4.
 
 On a first decline ask no challenge questions. Apply answers by the Step 3 ownership rule, then run Step 5 and Step 6 in the same reply. [Details](references/step-procedures.md#step-4b-challenge-resolutions-blockers-and-unattended).
 
@@ -196,51 +193,43 @@ On a first decline ask no challenge questions. Apply answers by the Step 3 owner
 
 Run items 1–7 in order before any approval question:
 
-1. **Plan Validation Checklist:** all ten rows below. When you can fix a failed row, fix the plan yourself and rerun all ten. Show the corrected block, not a list of fixes. For row 4 the task body wins: update `## Task index`, and report an existing approval `stale`. A row only the user can settle stays failed: write `**Result:** failed — row <n>: <what it needs>` in Provenance.
+1. **Plan Validation Checklist:** all ten rows below. When you can fix a failed row, fix the plan yourself and rerun all ten. Show the corrected block, not a list of fixes. For row 4 the task body wins: update `## Task index`. A row only the user can settle stays failed: write `**Result:** failed — row <n>: <what it needs>` in Provenance.
 2. **Proportionality:** count signals 1–5 against the task graph and `User-environment effects`. A missing checked line fires its signal. Until the user decides on a fired signal, the size finding leads the reply and never sits beside an approval question. Reject a resize that drops the **Outcome proof**, even at the user's request, in one line naming the smallest version that keeps it.
 3. **Refill:** if tasks changed, re-mark lanes, refill `**Size:**` and `## Task index`, rerun affected checklist rows.
-4. **Coverage:** when `spec.md`/`intent.md` sits beside `plan.md`, give each present source item a disposition and task IDs. An absent section counts as none. Every implementing task includes its passing test. Unwaived blocking items hold approval.
+4. **Coverage:** when `spec.md` sits beside `plan.md` (also checking any sibling `intent.md` for contradictions), give each present source item a disposition and task IDs. An absent section counts as none. Every implementing task includes its passing test. Unwaived blocking items hold approval.
 5. **Artifact validator:** run the repo's plan/provenance validator, or state that none exists.
 6. **Plan-document review:** dispatch the reviewer prompt once per proposal or added/widened scope (Deep, Max only if user-selected). When you cannot dispatch and no result is reported, first show the proposed dispatch (one reviewer, its model and effort) and the prompt with every slot filled, then do the [self-read](references/step-procedures.md#step-5-plan-review-and-budget). On resume reuse the recorded review. Apply findings and [check corrections](references/coverage-check.md#review-corrections) without repeating it.
 7. **Provenance block:** fill it from the real results. `**Result:** pass` also needs items 4 and 6 run.
 
 ### Step 6: Save and Hand Off
 
-**Offer gate (safety-gated).** Hold the approval question, log `pause plan.md` and list what is missing when any of these is open:
+**Offer gate (safety-gated).** Hold the approval question and list what is missing when any of these is open:
 
 - the checklist has neither a pass nor a waiver
 - the challenge is incomplete, a blocker remains or blocking coverage is unwaived
 - the required review or correction evidence is missing or invalid
 - a resize question, `[unresolved]` path or invalid implementation target is open, even after a checklist waiver or override
-- the save or its real `text=<hash>` is missing (session plans use their absolute path): if only this is open, use **Next** ending 3
+- the plan has not been saved and entered (if only this is open, use **Next** ending 3)
 
 **Order:**
 
-1. Write, stage, log and read the hash per **Rows at a glance**. Staging alone records nothing.
-2. Project on a host with a plan or task tool, even when the question is held (Copilot: `todos`/`todo_deps` upsert plus session plan file).
-3. Ask through the tool the projection names. If the load or tool failed or is absent, say so and ask in chat.
+1. Format, write, and stage `plan.md` per [save-and-stage.md](references/save-and-stage.md) (never stage under `local`).
+2. Load tasks into the detected native tracker via `agx flow --for <tool>` (or scope `session` for session plans) per [native-plan-tracking.md](../routing/references/native-plan-tracking.md), even when held.
+3. Ask the plan question alone through the tool [native-plan-tracking.md](../routing/references/native-plan-tracking.md#approval) names (chat if absent or failed).
 
-**Which question.** Check the [tier](references/step-procedures.md#step-6-storage-tier-and-hand-off) once against the final plan. An elevated spec, a `Deep` task, three or more file groups, another team's boundary, a modified file no test exercises or the user's choice makes it elevated. Then, per `approval.md`:
-
-- Spec not approved, elevated: ask for the spec alone. Ask for the plan only after that yes.
-- Spec not approved, routine: the combined question.
-- Spec approved, or no spec: the plan question alone. Never ask again for a current approval or an unchanged version the user deferred or declined.
-
-Show delivery, verification, remaining risks and commit cadence. Ask once, even after an upfront handoff request. For "plan only", save and stop without a question.
+**Offering the plan.** Check the [tier](references/step-procedures.md#step-6-storage-tier-and-hand-off) once against the final plan (elevated if spec is elevated, any `Deep` task, 3+ file groups, another team's boundary, an untested modified file, or user choice). Since every full-chain `spec.md` is already approved before `decompose`, ask the plan question alone per [approval.md](references/approval.md) (never re-ask for an already-approved plan or an unchanged deferral/decline). Show delivery, verification, remaining risks, `## Standing orders`, and commit cadence. Ask once, even after an upfront handoff request. For "plan only", save and stop without a question.
 
 **The answer.**
 
-- **Yes to the version shown:** write `approve` only for what the yes covers, with `auto` and `--expect-blob <its own text= hash>`. Never invent a user turn.
-    - **Spec alone:** `approve spec.md`, then the plan question if it is due, else `pause plan.md`. No commit or route yet.
-    - **Plan, or both:** `approve spec.md` first when the question covered it, then `approve plan.md` and the `order` rows. Stage `state.tsv`, commit all under the [commit](../git/references/commit.md#the-commit-contract) and [branch](../git/references/branch.md#the-work-item-branch) rules (session and local storage excepted) and route to `execute`.
-- **An edit ("yes, but change X"):** no `approve` row. Apply it by the Step 3 ownership rule, run a scoped challenge, rerun all ten checks and the rest of Step 5, restage and offer the new version in the same reply. A text-changing waiver works the same way.
-- **No:** `approve <artifact>` `declined` for each one declined, then `pause plan.md`. **Not yet:** the `pause` only.
+- **Yes to the version shown:** confirm `plan.md` is unchanged, run `agx flow approve plan`, relay the receipt verbatim, confirm standing orders in the session, commit `plan.md` under `committed` ([commit](../git/references/commit.md#the-commit-contract); session and `local` excepted), and route to `execute`. Never invent a user turn. (Session plan: no `agx flow` command here; `execute` materializes and approves it on handoff.)
+- **An edit ("yes, but change X"):** no `agx flow approve plan`. Apply by Step 3 ownership, run a scoped challenge, rerun Step 5, restage, and re-offer in the same reply. A text-changing waiver works the same way.
+- **No / Not yet:** no `agx flow approve plan`. Report unapproved/deferred; do not re-ask for this unchanged version.
 
 ## Plan Validation Checklist
 
 Never mark `[x]` on an unrun check ([edge cases](references/step-procedures.md#checklist-edge-cases)).
 
-1. **Clear acceptance criteria:** `- [ ]` items command-testable.
+1. **Clear acceptance criteria:** plain `- ` acceptance-criteria items are command-testable, and each `### Task` carries its single canonical `- [ ] Complete <task-id>` preamble line.
 2. **No circular dependencies:** task, slice, and review-group graphs acyclic.
 3. **No oversized tasks:** each fits one agent turn (2–5 min): failing test, implementation, single-command verification. One-task plans are valid.
 4. **Explicit dependencies:** task IDs or "none". Check each target model, effort and fallback list. Match the Task index to the tasks.
@@ -253,4 +242,4 @@ Never mark `[x]` on an unrun check ([edge cases](references/step-procedures.md#c
 
 ## References
 
-Open each only for its case: [slicing](references/slicing.md) (two or more increments), [approval](references/approval.md) (a question is due or answered), [step-procedures](references/step-procedures.md) (the section a step links), [chain-artifacts](references/chain-artifacts.md) (folder or code rules), [provenance](references/chain-provenance.md) (challenge record), [session-plan](references/session-plan.md) (asked for), [projection](../routing/references/native-plan-projection.md) (host has such a tool), [skim-rules](references/skim-rules.md) (legacy plan), [examples](references/worked-examples.md) (row order).
+Open each only for its case: [slicing](references/slicing.md) (two or more increments), [approval](references/approval.md) (a question is due or answered), [step-procedures](references/step-procedures.md) (the section a step links), [chain-artifacts](references/chain-artifacts.md) (folder or code rules), [provenance](references/chain-provenance.md) (challenge record), [session-plan](references/session-plan.md) (asked for), [flow](../execute/references/flow.md) (five-verb CLI and storage), [native-plan-tracking](../routing/references/native-plan-tracking.md) (host native tracker), [skim-rules](references/skim-rules.md) (legacy plan), [examples](references/worked-examples.md) (worked runs).

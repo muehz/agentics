@@ -47,7 +47,7 @@ func setUpSuite() error {
 	}
 	// Production Git children inherit this environment, so they must be isolated
 	// just like the fixture commands, without changing directories per test.
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+	for _, name := range []string{"FLOW_STORAGE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
 		if err := os.Unsetenv(name); err != nil {
 			return err
 		}

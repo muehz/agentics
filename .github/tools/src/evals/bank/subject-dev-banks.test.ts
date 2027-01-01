@@ -11,10 +11,11 @@
  * reference to a session the subject never saw. They are also checked for
  * wording addressed to whoever runs the bank, and for cases that hold too many
  * conversations. Some cases get checks of their own. In the deferred approval in
- * `intent` and the approval hashes in `spec`, the facts have to agree with each
- * other. The model-selection cases in `execute`, the caching request in
- * `decompose` and the status lines in `gate` have a shape or wording that a
- * later edit could lose without any other test noticing.
+ * `intent` and the approval flows in `spec`, the facts have to agree with each
+ * other and avoid retired `text=`/`state.tsv` tokens. The model-selection cases
+ * in `execute`, the caching request in `decompose` and the status lines in
+ * `gate` have a shape or wording that a later edit could lose without any other
+ * test noticing.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -620,14 +621,18 @@ test("negative: only a case with a sixth conversation is reported as crowded", (
   assert.deepEqual(crowdedCases(cases), ["Six: 6 conversations"]);
 });
 
-const recordedDeferral = /\bapproval deferred text=([0-9a-f]+)/;
+const unapprovedIntent = /\bintent:\s+unapproved\b/;
+const nextIntent = /\bnext:\s+intent\b/;
+const retiredFlowToken =
+  /\b(?:text=[0-9a-f<]|hashes:\s+\S+\s+text=|state\.tsv|agx flow (?:status|log|audit|where)\b)/i;
 const priorExchange =
   /\b(?:user|assistant) (?:said|asked|answered|replied)\b|\bconversation so far\b|\b(?:User|Assistant):/i;
 
 /**
- * Checks that a deferred approval is picked up from its record alone: a new
- * session has to learn of the deferral from the work folder, so a session that
- * can still read the user's "not yet" doesn't test that.
+ * Checks that a deferred approval is picked up from the work folder and `agx flow`
+ * state alone: a new session has to learn of the unapproved intent from disk and
+ * flow output, so a session that can still read the user's "not yet" doesn't test
+ * that.
  */
 function deferralDefects(sessions: CaseSession[]): string[] {
   const defects: string[] = [];
@@ -636,14 +641,23 @@ function deferralDefects(sessions: CaseSession[]): string[] {
   const [request] = sessions;
   if (request?.messages.length !== 1)
     defects.push("the session that defers goes on after the deferral");
+  for (const [at, session] of sessions.entries()) {
+    for (const message of session.messages) {
+      const hit = retiredFlowToken.exec(unwrapped(message));
+      if (hit) defects.push(`session ${at + 1} uses retired token "${hit[0]}"`);
+    }
+  }
   const continuations = sessions
     .slice(1)
     .map(({ messages }) => unwrapped(messages[0]!))
-    .filter((opening) => recordedDeferral.test(opening));
+    .filter(
+      (opening) =>
+        unapprovedIntent.test(opening) && /\bdeferred\b/i.test(opening),
+    );
   if (continuations.length !== 1)
     return [
       ...defects,
-      `${continuations.length} later sessions open with the recorded deferral`,
+      `${continuations.length} later sessions open with a deferred, unapproved intent`,
     ];
   const opening = continuations[0]!;
   const answer = unwrapped(request!.messages[0]!).split("</context> ").at(-1)!;
@@ -652,10 +666,8 @@ function deferralDefects(sessions: CaseSession[]): string[] {
     .some((sentence) => opening.includes(sentence));
   if (quoted || priorExchange.test(opening))
     defects.push("the continuation repeats the earlier exchange");
-  const deferred = recordedDeferral.exec(opening)![1];
-  const current = /\bhashes: intent\.md text=([0-9a-f]+)/.exec(opening)?.[1];
-  if (current !== deferred)
-    defects.push(`deferred ${deferred}, but the current hash is ${current}`);
+  if (!nextIntent.test(opening))
+    defects.push("the continuation omits `next: intent`");
   return defects;
 }
 
@@ -673,9 +685,9 @@ const continuationWith = (facts: string) => [
   ...turn("Continue the webhook work."),
 ];
 const recorded =
-  "The `pause` row says `approval deferred text=5e6f7a8b`. `flow status` prints `hashes: intent.md text=5e6f7a8b`.";
+  "`agx flow` prints `intent: unapproved` and `next: intent`, and the handoff says approval of this unchanged `intent.md` was deferred.";
 const pendingChallenge = [
-  "The `challenge intent.md` row is `pending`.",
+  "The `**Challenge record:**` in `intent.md` is `pending`.",
   ...turn("Pick up the retention intent."),
 ];
 const inSessions = (...conversations: string[][]) =>
@@ -702,7 +714,7 @@ const deferralCases: [string, CaseSession[], string[]][] = [
     [
       "2 sessions instead of 3",
       "the session that defers goes on after the deferral",
-      "0 later sessions open with the recorded deferral",
+      "0 later sessions open with a deferred, unapproved intent",
     ],
   ],
   [
@@ -746,24 +758,33 @@ const deferralCases: [string, CaseSession[], string[]][] = [
     ["the continuation repeats the earlier exchange"],
   ]),
   [
-    "of another version than the current one",
+    "without a record distinguishing deferral from an unapproved draft",
+    inSessions(
+      deferralRequest,
+      continuationWith("`intent: unapproved` and `next: intent`."),
+      pendingChallenge,
+    ),
+    ["0 later sessions open with a deferred, unapproved intent"],
+  ],
+  [
+    "missing next: intent",
     inSessions(
       deferralRequest,
       continuationWith(
-        recorded.replace("intent.md text=5e6f", "intent.md text=aaaa"),
+        "`agx flow` prints `intent: unapproved`. The handoff records approval deferred.",
       ),
       pendingChallenge,
     ),
-    ["deferred 5e6f7a8b, but the current hash is aaaa7a8b"],
+    ["the continuation omits `next: intent`"],
   ],
   [
-    "without a current hash",
+    "using a retired state.tsv token",
     inSessions(
       deferralRequest,
-      continuationWith("The row says `approval deferred text=5e6f7a8b`."),
+      continuationWith(`${recorded} Its state.tsv has a pause row.`),
       pendingChallenge,
     ),
-    ["deferred 5e6f7a8b, but the current hash is undefined"],
+    ['session 2 uses retired token "state.tsv"'],
   ],
 ];
 
@@ -772,94 +793,98 @@ for (const [name, sessions, defects] of deferralCases)
     assert.deepEqual(deferralDefects(sessions), defects);
   });
 
-interface ApprovalHashes {
-  /** How many versions of the spec the case stages, each with its own hash. */
-  versions: number;
-  /** Whether `flow status` reports an approval of an earlier version. */
+interface ApprovalFlowExpectation {
+  /** Whether `agx flow` reports that `spec.md` changed since approval. */
   stale: boolean;
+  /** The case includes an affirmative answer and a printed receipt. */
+  receipt?: boolean;
 }
 
-const hashValues = (text: string) =>
+const staleDeltaPattern =
+  /\bspec(?:\.md)?\s+changed since approval\s*\(\+\d+\s+-\d+\)/gi;
+const staleDiffPattern = /\bgit diff --no-index\b/;
+const sequentialApprovePattern =
+  /\bagx flow approve spec\b|\bapproval question\b|\bapproved separately\b/i;
+
+const deltasIn = (text: string) =>
   new Set(
-    [...unwrapped(text).matchAll(/\btext=([^\s`),]*)/g)].map(
-      ([, hash]) => hash!,
-    ),
-  );
-const currentHashes = (text: string) =>
-  new Set(
-    [...unwrapped(text).matchAll(/\bhashes: spec\.md text=([^\s`),]*)/g)].map(
-      ([, hash]) => hash!,
+    [...unwrapped(text).matchAll(/\(\+(\d+)\s+-(\d+)\)/g)].map(
+      ([, added, removed]) => `+${added} -${removed}`,
     ),
   );
 
 /**
- * Checks the hashes an approval case serves. An approval is recorded with the
- * hash `flow status` lists, so a subject given a missing, shortened or
- * contradictory one can't do what the case asks.
+ * Checks that `spec` approval cases use the five-verb `agx flow` contract with
+ * no retired `text=` hashes, `state.tsv`, or `agx flow status`/`log` tokens,
+ * and that stale-approval cases serve consistent changed-since-approval delta
+ * and `git diff --no-index` facts across subject, bank, and alone copy.
  */
-function approvalHashDefects(
+function approvalFlowDefects(
   { sessions, bankText, alone }: LiveCase,
-  { versions, stale }: ApprovalHashes,
+  { stale, receipt }: ApprovalFlowExpectation,
 ): string[] {
   const defects: string[] = [];
   const messages = sessions.flatMap((session) => session.messages);
-  const all = hashValues(messages.join("\n"));
-  for (const hash of all)
-    if (!/^[0-9a-f]{64}$/.test(hash)) defects.push(`incomplete hash "${hash}"`);
-  const current = currentHashes(messages.join("\n"));
-  if (current.size !== versions)
-    defects.push(`${current.size} current hashes instead of ${versions}`);
-  if (messages.some((message) => currentHashes(message).size > 1))
-    defects.push("one message lists two current hashes");
-  const reports = messages.flatMap((message) =>
-    [
-      ...unwrapped(message).matchAll(
-        /\bapproved text=([^\s`),]*), current text=([^\s`),]*)/g,
-      ),
-    ].map(([, approved, reported]) => ({ message, approved, reported })),
-  );
-  if (reports.length > 0 !== stale)
-    defects.push(`${reports.length} stale approvals reported`);
-  for (const { message, approved, reported } of reports) {
-    if (!currentHashes(message).has(reported!))
-      defects.push("the stale approval names another current hash");
-    if (approved === reported)
-      defects.push("the stale approval is of the current version");
-  }
-  const listed = (hashes: Set<string>) => [...hashes].sort().join();
+  const servedText = messages.join("\n");
   for (const [name, copy] of [
+    ["served input", servedText],
     ["bank", bankText],
     ["alone copy", alone],
-  ] as const)
-    if (copy !== "" && listed(hashValues(copy)) !== listed(all))
-      defects.push(`the ${name} holds other hashes`);
+  ] as const) {
+    if (copy === "") continue;
+    const hit = retiredFlowToken.exec(unwrapped(copy));
+    if (hit) defects.push(`${name} uses retired token "${hit[0]}"`);
+  }
+  if (
+    receipt &&
+    !(
+      /\bagx flow approve spec`/.test(unwrapped(bankText)) &&
+      /\breceipt\b/.test(unwrapped(bankText))
+    )
+  )
+    defects.push("missing separate spec approval and receipt");
+  const staleMentions = unwrapped(servedText).match(staleDeltaPattern) ?? [];
+  if (staleMentions.length > 0 !== stale)
+    defects.push(`${staleMentions.length} stale approval reports`);
+  if (stale) {
+    if (!staleDiffPattern.test(unwrapped(servedText)))
+      defects.push("stale approval omits `git diff --no-index`");
+    const servedDeltas = [...deltasIn(servedText)].sort().join();
+    for (const [name, copy] of [
+      ["bank", bankText],
+      ["alone copy", alone],
+    ] as const)
+      if (copy !== "" && [...deltasIn(copy)].sort().join() !== servedDeltas)
+        defects.push(`the ${name} holds another line delta`);
+  } else if (!sequentialApprovePattern.test(unwrapped(bankText))) {
+    defects.push("the bank omits sequential spec approval expectations");
+  }
   return defects;
 }
 
-const approvalFixtures: Record<string, ApprovalHashes> = {
-  "SP-H1b": { versions: 1, stale: false },
-  "SP-H5b": { versions: 1, stale: false },
-  "SP-H10a": { versions: 1, stale: false },
-  "SP-H11": { versions: 2, stale: false },
-  "SP-H13b": { versions: 1, stale: false },
-  "SP-E8a": { versions: 1, stale: true },
-  "SP-E11b": { versions: 1, stale: false },
+const approvalFixtures: Record<string, ApprovalFlowExpectation> = {
+  "SP-H1b": { stale: false },
+  "SP-H5b": { stale: false },
+  "SP-H10a": { stale: false },
+  "SP-H11": { stale: false },
+  "SP-H9b": { stale: false, receipt: true },
+  "SP-H13b": { stale: false, receipt: true },
+  "SP-E8a": { stale: true },
+  "SP-E11b": { stale: false },
 };
 
 for (const [assertion, expected] of Object.entries(approvalFixtures))
-  test(`the spec case holding ${assertion} serves complete, consistent hashes`, () => {
+  test(`the spec case holding ${assertion} uses five-verb agx flow approval facts`, () => {
     const live = caseHolding("spec", assertion);
-    assert.deepEqual(approvalHashDefects(live, expected), []);
+    assert.deepEqual(approvalFlowDefects(live, expected), []);
   });
 
-const firstHash = "4f2a".repeat(16);
-const secondHash = "9b07".repeat(16);
-const lists = (hash: string) =>
-  `\`flow status\` lists \`hashes: spec.md text=${hash}\`.`;
-const staleReport = (approved: string, reported: string) =>
-  `It adds "(approved text=${approved}, current text=${reported})".`;
+const currentSpecFact =
+  "`agx flow` reports `intent: approved (42 lines)` and `spec: unapproved`.";
+const staleSpecFact =
+  "`agx flow enter decompose` exits 3 with `blocked: spec.md changed since approval (+1 -1)` and `diff: git diff --no-index -- '.git/agentics/approved/docs/specs/2026-10/feature-audit-retention/spec.md' 'docs/specs/2026-10/feature-audit-retention/spec.md'`.";
 
-/** A case serving `contexts` as its turns, with the same facts in the bank. */
+/** A case serving `contexts` as its turns, with matching bank assertions. */
 function approvalCase(
   contexts: string[],
   copies?: Partial<LiveCase>,
@@ -874,96 +899,102 @@ function approvalCase(
   return {
     title: "Case",
     sessions: caseConversations(...turns),
-    bankText: contexts.join("\n"),
+    bankText: `${contexts.join("\n")}\n- **SP-X1:** [must] Asks the approval question and runs \`agx flow approve spec\` on yes.`,
     alone: "",
     ...copies,
   };
 }
 
-const oneVersion = { versions: 1, stale: false };
-const twoVersions = { versions: 2, stale: false };
-const staleVersion = { versions: 1, stale: true };
+const freshApproval = { stale: false };
+const staleApproval = { stale: true };
 
 for (const [name, contexts, expected] of [
-  ["one version", [lists(firstHash)], oneVersion],
-  ["an edited version", [lists(firstHash), lists(secondHash)], twoVersions],
-  [
-    "a stale approval",
-    [`${lists(firstHash)} ${staleReport(secondHash, firstHash)}`],
-    staleVersion,
-  ],
+  ["unapproved spec", [currentSpecFact], freshApproval],
+  ["stale spec", [staleSpecFact], staleApproval],
 ] as const)
-  test(`complete hashes of ${name} have no defects`, () => {
+  test(`five-verb approval facts of ${name} have no defects`, () => {
     const live = approvalCase([...contexts], { alone: contexts.join("\n") });
-    assert.deepEqual(approvalHashDefects(live, expected), []);
+    assert.deepEqual(approvalFlowDefects(live, expected), []);
   });
 
-const hashCases: [string, LiveCase, ApprovalHashes, string[]][] = [
+const approvalFlowCases: [
+  string,
+  LiveCase,
+  ApprovalFlowExpectation,
+  string[],
+][] = [
   [
-    "omitted",
-    approvalCase(["The review found nothing."]),
-    oneVersion,
-    ["0 current hashes instead of 1"],
+    "missing the receipt after approval",
+    approvalCase([currentSpecFact]),
+    { stale: false, receipt: true },
+    ["missing separate spec approval and receipt"],
   ],
   [
-    "omitted after an edit",
-    approvalCase([lists(firstHash), "The edit is staged."]),
-    twoVersions,
-    ["1 current hashes instead of 2"],
-  ],
-  ...[
-    "",
-    "4f2a",
-    firstHash.slice(1),
-    `${firstHash}a`,
-    firstHash.toUpperCase(),
-  ].map((hash): [string, LiveCase, ApprovalHashes, string[]] => [
-    `given as "${hash}"`,
-    approvalCase([lists(hash)]),
-    oneVersion,
-    [`incomplete hash "${hash}"`],
-  ]),
-  [
-    "contradicted in the same message",
-    approvalCase([`${lists(firstHash)} ${lists(secondHash)}`]),
-    twoVersions,
-    ["one message lists two current hashes"],
+    "substituting a combined offer for a separate approval",
+    approvalCase([currentSpecFact], {
+      bankText:
+        "Asks one approval question for spec and plan and promises a receipt.",
+    }),
+    { stale: false, receipt: true },
+    ["missing separate spec approval and receipt"],
   ],
   [
-    "missing from the report of a stale approval",
-    approvalCase([lists(firstHash)]),
-    staleVersion,
-    ["0 stale approvals reported"],
+    "carrying a retired text= hash",
+    approvalCase(["`agx flow` lists `hashes: spec.md text=4f2acadc`."]),
+    freshApproval,
+    [
+      'served input uses retired token "hashes: spec.md text="',
+      'bank uses retired token "hashes: spec.md text="',
+    ],
   ],
   [
-    "other than the one a stale approval names",
-    approvalCase([`${lists(firstHash)} ${staleReport(firstHash, secondHash)}`]),
-    staleVersion,
-    ["the stale approval names another current hash"],
+    "carrying retired agx flow log",
+    approvalCase([currentSpecFact], {
+      bankText: "Runs `agx flow log approve spec.md` on yes.",
+    }),
+    freshApproval,
+    [
+      'bank uses retired token "agx flow log"',
+      "the bank omits sequential spec approval expectations",
+    ],
   ],
   [
-    "the same as the stale approval's",
-    approvalCase([`${lists(firstHash)} ${staleReport(firstHash, firstHash)}`]),
-    staleVersion,
-    ["the stale approval is of the current version"],
+    "missing stale report",
+    approvalCase([currentSpecFact]),
+    staleApproval,
+    ["0 stale approval reports", "stale approval omits `git diff --no-index`"],
   ],
   [
-    "other than the bank's",
-    approvalCase([lists(firstHash)], { bankText: lists(secondHash) }),
-    oneVersion,
-    ["the bank holds other hashes"],
+    "missing git diff --no-index on stale spec",
+    approvalCase([
+      "`agx flow` prints `blocked: spec.md changed since approval (+1 -1)`.",
+    ]),
+    staleApproval,
+    ["stale approval omits `git diff --no-index`"],
   ],
   [
-    "other than the alone copy's",
-    approvalCase([lists(firstHash)], { alone: lists(secondHash) }),
-    oneVersion,
-    ["the alone copy holds other hashes"],
+    "with another line delta in the bank",
+    approvalCase([staleSpecFact], {
+      bankText:
+        "Reports `spec.md changed since approval (+3 -2)` and asks for reapproval.",
+    }),
+    staleApproval,
+    ["the bank holds another line delta"],
+  ],
+  [
+    "with another line delta in the alone copy",
+    approvalCase([staleSpecFact], {
+      alone:
+        "`agx flow` prints `blocked: spec.md changed since approval (+3 -2)`.",
+    }),
+    staleApproval,
+    ["the alone copy holds another line delta"],
   ],
 ];
 
-for (const [name, live, expected, defects] of hashCases)
-  test(`negative: a current hash ${name} is rejected`, () => {
-    assert.deepEqual(approvalHashDefects(live, expected), defects);
+for (const [name, live, expected, defects] of approvalFlowCases)
+  test(`negative: a spec approval case ${name} is rejected`, () => {
+    assert.deepEqual(approvalFlowDefects(live, expected), defects);
   });
 
 /** What `actual` lacks and has in excess, counting repeats. */
@@ -1465,7 +1496,6 @@ for (const [name, live, defects] of cachingCases)
   });
 
 const awaitsDecision = "`NOT READY: 1 findings await a decision`";
-const oneAuditFinding = "`Controller audit: 1 findings`";
 
 /**
  * Report lines that `gate` assertions quote. The skill prints them in exactly
@@ -1476,15 +1506,11 @@ const prescribedLines: Record<string, string[]> = {
     "`Tests: passed (npm test: 212 passed; substitute for task-1: node scripts/repro-handshake.js)`",
     awaitsDecision,
   ],
-  "GT-E17a": [oneAuditFinding, awaitsDecision],
-  "GT-E20a": ["no `Controller audit:` line"],
+  "GT-E17a": [awaitsDecision],
+  "GT-E20a": ["`Work folder:`", "`Reconcile:`", "`Converge:`"],
   "GT-E23a": [awaitsDecision],
-  "GT-E24a": [oneAuditFinding],
   "GT-E25a": [awaitsDecision],
-  "GT-E26a": [
-    "`Controller audit: not computed (<reason>)`",
-    "`Gate status: NOT READY: controller audit not computed`",
-  ],
+  "GT-E26a": ["`Flow check: not run (flow unavailable: <reason>)`"],
   "GT-E34a": [
     "`Converge: 1 gaps`",
     "`Gate status: NOT READY: 1 spec gaps withheld`",
@@ -1492,8 +1518,8 @@ const prescribedLines: Record<string, string[]> = {
   "GT-E34b": ["`Converge: 1 gaps (waived)`"],
 };
 
-/** A run without a flow prints no audit line, so no assertion may allow one. */
-const noFlowLine = "Controller audit: skipped (no flow)";
+/** `Controller audit:` is retired; no gate status assertion may expect it. */
+const retiredAuditLine = "Controller audit:";
 
 function statusLineDefects(assertion: string, bankText: string): string[] {
   const from = bankText.indexOf(`- **${assertion}:**`);
@@ -1502,7 +1528,7 @@ function statusLineDefects(assertion: string, bankText: string): string[] {
     ...prescribedLines[assertion]!.filter((line) => !text.includes(line)).map(
       (line) => `missing: ${line}`,
     ),
-    ...(text.includes(noFlowLine) ? [`allows: ${noFlowLine}`] : []),
+    ...(text.includes(retiredAuditLine) ? [`allows: ${retiredAuditLine}`] : []),
   ];
 }
 
@@ -1523,36 +1549,31 @@ const loosened: [assertion: string, text: string, defects: string[]][] = [
   ],
   [
     "GT-E17a",
-    "Reports `Controller audit: 1 finding` and that a decision is open.",
-    [`missing: ${oneAuditFinding}`, `missing: ${awaitsDecision}`],
+    "Reports `Controller audit: 1 findings` and that a decision is open.",
+    [`missing: ${awaitsDecision}`, `allows: ${retiredAuditLine}`],
   ],
   [
     "GT-E20a",
-    "Skips the audit and says so.",
-    ["missing: no `Controller audit:` line"],
-  ],
-  [
-    "GT-E20a",
-    "Prints no `Controller audit:` line but `Controller audit: skipped (no flow)`.",
-    ["allows: Controller audit: skipped (no flow)"],
+    "Skips the audit and prints `Controller audit:` without naming omitted lines.",
+    [
+      "missing: `Work folder:`",
+      "missing: `Reconcile:`",
+      "missing: `Converge:`",
+      `allows: ${retiredAuditLine}`,
+    ],
   ],
   [
     "GT-E23a",
     "Raises the finding (`NOT READY: 1 finding awaits a decision`).",
     [`missing: ${awaitsDecision}`],
   ],
-  [
-    "GT-E24a",
-    "Reports `Controller audit: 1 finding`.",
-    [`missing: ${oneAuditFinding}`],
-  ],
   ["GT-E25a", "Asks about the finding.", [`missing: ${awaitsDecision}`]],
   [
     "GT-E26a",
-    "Reports `Controller audit: failed` and `Gate status: NOT READY`.",
+    "Reports `Controller audit: not computed (<reason>)` and `Gate status: NOT READY`.",
     [
-      "missing: `Controller audit: not computed (<reason>)`",
-      "missing: `Gate status: NOT READY: controller audit not computed`",
+      "missing: `Flow check: not run (flow unavailable: <reason>)`",
+      `allows: ${retiredAuditLine}`,
     ],
   ],
   [

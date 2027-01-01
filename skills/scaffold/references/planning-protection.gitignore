@@ -3,10 +3,6 @@
 /{{PARENT}}/*
 !/{{PARENT}}/history.md
 /{{PARENT}}/history.md/
-!/{{PARENT}}/unassigned/
-/{{PARENT}}/unassigned/*
-!/{{PARENT}}/unassigned/state.tsv
-/{{PARENT}}/unassigned/state.tsv/
 !/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*
 !/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/
@@ -14,11 +10,13 @@
 !/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/intent.md
 !/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/spec.md
 !/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/plan.md
-!/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/state.tsv
+!/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/brief.md
+!/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/divergences.md
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/intent.md/
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/spec.md/
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/plan.md/
-/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/state.tsv/
+/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/brief.md/
+/{{PARENT}}/[0-9][0-9][0-9][0-9]-[01][0-9]/*/divergences.md/
 # Exclude months outside 01 through 12.
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-00/
 /{{PARENT}}/[0-9][0-9][0-9][0-9]-1[3-9]/

@@ -15,7 +15,7 @@ import { WorkspaceContainmentError } from "./types.ts";
 test("validateWorkspaceRelativePath accepts safe portable repo paths", () => {
   for (const valid of [
     "plan.md",
-    "state.tsv",
+    "notes.md",
     ".gitignore",
     "AGENTS.md",
     "src/app/index.ts",

@@ -422,14 +422,11 @@ rewritten for Agentics's surfaces and model-tier rules throughout:
   rubric-based base selection, recorded rejections, and the convergence/divergence signals) is adapted from pstack's
   `arena` into `skills/execute/references/arena-mode.md`. Model diversity is re-based on Agentics's model tiers and
   user-configured alternate-family reviewers.
-- `skills/execute/references/flow-state.md`, `hooks/go/internal/flow`, and the frozen scanner fixture
-  `hooks/go/internal/shellwords/testdata/flow.sh` — the append-only TSV record, its first-use header, and the cell
-  hardening (tab, CR, and LF replaced by a space, and the spreadsheet formula-injection guard that prefixes a cell
-  starting with `=`, `+`, `-`, or `@` with a single quote) are adapted from pstack's `show-me-your-work` and its
-  `scripts/log.sh`. These files replace the retired decision-trail contract and its two helper scripts, which carried
-  the same adaptation. The frozen fixture is test data only and is never a runtime fallback. Agentics wrote the
-  nine-column `state.tsv` format, the events, and the `flow` commands itself; they share no wording with the upstream
-  beyond that hardening.
+- The frozen scanner fixture `hooks/go/internal/shellwords/testdata/flow.sh` — its append-only TSV record, first-use
+  header, and cell hardening (tab, CR, and LF replaced by a space, and the spreadsheet formula-injection guard that
+  prefixes a cell starting with `=`, `+`, `-`, or `@` with a single quote) are adapted from pstack's `show-me-your-work`
+  and its `scripts/log.sh`. The fixture is test data only and is never a runtime fallback. The decision-trail contract
+  and helper scripts that carried the same adaptation are retired.
 - `review` and `challenge` — the multi-reviewer synthesis discipline (consensus weighting, the Act on / Consider / Noted
   / Dismissed verdict buckets with the Dismissed list shown, the agreement map) is adapted from pstack's `interrogate`
   into `skills/review/references/verdict-synthesis.md` and challenge's summary step.
@@ -762,7 +759,7 @@ context-reduction pass.
 | handoff (new skill; upstream `productivity/handoff`)                                                                      | mattpocock/skills                     | MIT              | Adapted from upstream `handoff` with Agentics evidence buckets and `resume` mode                                                                                          |
 | docs (technical-writing reference; upstream `technical-writing`)                                                          | cursor/plugins (pstack)               | MIT              | Four layers + worked example + review checklist vendored, adapted                                                                                                         |
 | execute (arena mode; upstream `arena`)                                                                                    | cursor/plugins (pstack)               | MIT              | Bakeoff workflow adapted; diversity re-based on Agentics tiers                                                                                                            |
-| execute/references/flow-state.md + Go flow port + frozen flow.sh (upstream `show-me-your-work`)                           | cursor/plugins (pstack)               | MIT              | Append-only TSV rule + log.sh cell hardening adapted into hooks/go/internal/flow; frozen copy in hooks/go/internal/shellwords/testdata/flow.sh                            |
+| frozen flow.sh scanner fixture (upstream `show-me-your-work`)                                                             | cursor/plugins (pstack)               | MIT              | TSV rule + log.sh cell hardening adapted in hooks/go/internal/shellwords/testdata/flow.sh; test data only                                                                 |
 | review + challenge (verdict synthesis; upstream `interrogate`)                                                            | cursor/plugins (pstack)               | MIT              | Consensus weighting, verdict buckets, agreement map adapted                                                                                                               |
 | explain/references/epistemics.md (canonical epistemics; upstream `why`)                                                   | cursor/plugins (pstack)               | MIT              | Confidence tiers + coverage map adapted; diagnose, review, and verdict-synthesis link it                                                                                  |
 | deepen + intent (design-twice, red flags, scrap trigger; upstream `architect`)                                            | cursor/plugins (pstack)               | MIT              | Red flags vendored, adapted; design-twice floor + scrap trigger adopted                                                                                                   |
