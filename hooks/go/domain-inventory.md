@@ -119,9 +119,10 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
 - [Search options](internal/secretsguard/search_args.go) decode long names and short bytes to `searchOptionRole`.
   Boolean options consume no operand. Both decoders preserve the role through operand handling. `searchTakesValue`
   accepts only pattern, file, filter or other value roles. Unknown arity, including zero, discards pattern exemptions
-  and retains recognized file reads. The `files` indices preserve consumed file options and recognized `Select-String`
-  paths for reporting, including when the pattern exemption is lost. They grant no exemptions. Cancellation reports
-  incomplete inspection. Roles have no wire representation.
+  and retains recognized file reads. The `files` indices and `knownJoined` prefix length preserve file roles established
+  before the first uncertain argument. An uncertain ripgrep configuration can affect the first option, so it clears
+  both. These reporting fields grant no exemptions. Cancellation reports incomplete inspection. Roles have no wire
+  representation.
 - [Joined search paths](internal/secretsguard/search_args.go) keep the suffix as open text and select one
   `searchPathRole`. The option handler starts with `searchLiteralPath` and selects `searchFilePath` for `-f` and
   `--file`. Joined `rg --ignore-file` and `grep --exclude-from` stay literal on POSIX and select the file role on
@@ -324,7 +325,7 @@ label secretsguard.credential category
 typed secretsguard.credential severity
 data secretsguard.explicitSuffixes suffix credential
 data secretsguard.dirSegments segment credential
-data secretsguard.searchArguments patterns joinedPaths files
+data secretsguard.searchArguments patterns joinedPaths files knownJoined
 typed secretsguard.searchArguments reason
 data secretsguard.searchPath text
 typed secretsguard.searchPath role

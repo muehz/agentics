@@ -40,6 +40,16 @@ func TestGlobRecoveryHidesFilesystemErrors(t *testing.T) {
 	}
 }
 
+func TestSearchFileBeforeWildcard(t *testing.T) {
+	root := globFixture(t, "docs/.env", "notes.txt")
+	for _, command := range []string{"grep needle docs/.env *.txt", "rg --no-config -e needle docs/.env *.txt"} {
+		kind, msg := run(t, buildEventAt(t, "Bash", map[string]any{"command": command}, root), nil)
+		if kind != "deny" || !strings.Contains(msg, "docs/.env (dotenv, critical)") {
+			t.Errorf("%s: got %s %q", command, kind, msg)
+		}
+	}
+}
+
 func TestGuardGlobWorkingDirectory(t *testing.T) {
 	root := globFixture(t, "safe/value.go", "secret/.env")
 	for _, tc := range []struct{ command, want, fragment string }{

@@ -15,7 +15,8 @@ type searchArguments struct {
 	reason      shellwords.GuardReason
 	// File arguments remain reportable when a later word invalidates the
 	// pattern exemption. These indices never grant an exemption.
-	files map[int]bool
+	files       map[int]bool
+	knownJoined int // length of the joined-path prefix bound before uncertainty
 }
 
 func (s *searchArguments) recordFile(index int) {
@@ -23,6 +24,13 @@ func (s *searchArguments) recordFile(index int) {
 		s.files = make(map[int]bool)
 	}
 	s.files[index] = true
+}
+
+func (s *searchArguments) recordJoined(path searchPath, bound bool) {
+	s.joinedPaths = append(s.joinedPaths, path)
+	if bound {
+		s.knownJoined = len(s.joinedPaths)
+	}
 }
 
 // Joined suffixes have different wildcard and exemption rules from whole words.
@@ -64,6 +72,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 		if dialect == shellwords.POSIX && searchBraceExpansion(word.Raw) {
 			result.reason = shellwords.GuardSearchBraceExpansion
 		}
+		bound := valid
 		if !searchLiteralArgument(ctx, word, dialect) {
 			valid = false
 		}
@@ -72,6 +81,11 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			continue
 		}
 		if !options || word.Text == "-" || !strings.HasPrefix(word.Text, "-") {
+			// A known pattern establishes the next file role even when
+			// that file's wildcard invalidates the pattern exemption.
+			if bound && word.Literal && (explicit || len(operands) > 0) {
+				result.recordFile(i)
+			}
 			operands = append(operands, i)
 			continue
 		}
@@ -97,7 +111,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 					} else if dialect == shellwords.PowerShell {
 						pathRole = searchFilterData
 					}
-					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole})
+					result.recordJoined(searchPath{text: value, role: pathRole}, valid)
 				}
 				return
 			}
@@ -106,7 +120,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 				return
 			}
 			i++
-			if file {
+			if valid && file {
 				result.recordFile(i)
 			}
 			if dialect == shellwords.POSIX && searchBraceExpansion(words[i].Raw) {
@@ -134,8 +148,8 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			// granting the command any data proof.
 			if verb == "rg" && name == "--pre" {
 				if joined {
-					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath})
-				} else if i+1 < len(words) {
+					result.recordJoined(searchPath{text: value, role: searchFilePath}, valid)
+				} else if valid && i+1 < len(words) {
 					result.recordFile(i + 1)
 				}
 			}
@@ -171,6 +185,8 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 	// -e, so configuration uncertainty affects explicit patterns too.
 	if verb == "rg" && (configUnknown || dialect == shellwords.PowerShell) && !noConfig {
 		valid = false
+		result.files = nil
+		result.knownJoined = 0
 	}
 	if !valid {
 		result.patterns = nil

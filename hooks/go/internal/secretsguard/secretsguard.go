@@ -760,9 +760,16 @@ func (s shellInspection) readMessage(findings []finding) string {
 	return uncertain.String()
 }
 
-// possiblePattern affects wording only. Preserve direct path options and
-// actual glob matches when an external search loses its pattern exemption.
-func (s searchArguments) possiblePattern(verb string, index int, candidate shellPath) bool {
+func (s *shellInspection) markPossibleSearchText(index int) {
+	if s.possibleSearchText == nil {
+		s.possibleSearchText = make(map[int]bool)
+	}
+	s.possibleSearchText[index] = true
+}
+
+// possiblePattern affects wording only. File roles established before an
+// uncertain argument survive the loss of the pattern exemption.
+func (s searchArguments) possiblePattern(verb string, index int) bool {
 	if s.files[index] {
 		return false
 	}
@@ -770,7 +777,7 @@ func (s searchArguments) possiblePattern(verb string, index int, candidate shell
 	case "select-string", "sls":
 		return true
 	case "rg", "grep":
-		return s.patterns == nil && !(candidate.ExpandPattern && strings.ContainsAny(candidate.Text, "*?["))
+		return s.patterns == nil
 	}
 	return false
 }
@@ -1000,9 +1007,17 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 				result.Reason = shellwords.GuardRefusal(search.reason)
 				return result
 			}
+			joinedStart := len(result.Paths)
 			result.Paths, result.Err = search.appendJoinedPaths(result.Paths, candidateCwd, candidateDialect, invocation.Script)
 			if result.Err != nil {
 				return result
+			}
+			if search.patterns == nil {
+				// Without exemptions every joined suffix remains a candidate,
+				// including those whose role the decoder could no longer prove.
+				for i := joinedStart + search.knownJoined; i < len(result.Paths); i++ {
+					result.markPossibleSearchText(i)
+				}
 			}
 			if verb == "select-string" || verb == "sls" {
 				search.recordSelectStringFiles(invocation.Words[1:])
@@ -1021,11 +1036,8 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 						continue
 					}
 					candidate := makePath(part, expand)
-					if search.possiblePattern(verb, index, candidate) {
-						if result.possibleSearchText == nil {
-							result.possibleSearchText = make(map[int]bool)
-						}
-						result.possibleSearchText[len(result.Paths)] = true
+					if search.possiblePattern(verb, index) {
+						result.markPossibleSearchText(len(result.Paths))
 					}
 					result.Paths = append(result.Paths, candidate)
 				}
