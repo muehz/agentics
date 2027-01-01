@@ -14,12 +14,16 @@ type task struct {
 	done             bool
 }
 
+type planSlice struct {
+	order   int
+	retired bool
+}
+
 type taskSet struct {
-	scope   []string
-	tasks   []*task
-	active  []string
-	retired map[string]bool
-	byID    map[string]*task
+	scope  []string
+	tasks  []*task
+	slices map[string]planSlice
+	byID   map[string]*task
 }
 
 var (
@@ -34,7 +38,7 @@ var (
 func parsePlan(body []byte) (taskSet, *FlowError) { return parseTasks(body, false) }
 
 func parsePlanSlices(body []byte) (taskSet, *FlowError) {
-	p := taskSet{retired: map[string]bool{}}
+	p := taskSet{slices: map[string]planSlice{}}
 	lines := artifactLines(body)
 	for i, line := range lines {
 		if line.section {
@@ -52,24 +56,25 @@ func (p *taskSet) readSlice(section []artifactLine) (string, *FlowError) {
 		return "", nil
 	}
 	id := strings.ToUpper(string(m[1]))
-	if p.retired[id] || slices.Contains(p.active, id) {
+	if _, seen := p.slices[id]; seen {
 		return "", failure(2, "duplicate slice %s", id)
 	}
+	// Index every heading, including retired and empty sections. Selection
+	// uses declaration order independently of the order IDs were requested.
+	info := planSlice{order: len(p.slices)}
 	for _, next := range section[1:] {
 		if next.fenced || len(next.text) == 0 {
 			continue
 		}
-		p.retired[id] = strings.HasPrefix(strings.TrimSpace(string(next.text)), "Retired:")
+		info.retired = strings.HasPrefix(strings.TrimSpace(string(next.text)), "Retired:")
 		break
 	}
-	if !p.retired[id] {
-		p.active = append(p.active, id)
-	}
+	p.slices[id] = info
 	return id, nil
 }
 
 func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
-	p := taskSet{retired: map[string]bool{}, byID: map[string]*task{}}
+	p := taskSet{slices: map[string]planSlice{}, byID: map[string]*task{}}
 	lines := artifactLines(body)
 	raw := bytes.Split(body, []byte{'\n'})
 	slice := ""
@@ -104,7 +109,7 @@ func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
 			}
 			t.title = strings.TrimSpace(strings.TrimPrefix(rest, token))
 		}
-		if p.retired[slice] {
+		if p.slices[slice].retired {
 			continue
 		}
 		if brief && len(p.tasks) > 0 {
@@ -295,14 +300,15 @@ func (p taskSet) selectTasks(ids []string) (taskSet, *FlowError) {
 		return p, nil
 	}
 	for _, id := range ids {
-		if p.retired[id] {
-			return p, failure(2, "retired slice %s", id)
-		}
-		if !slices.Contains(p.active, id) {
+		info, ok := p.slices[id]
+		if !ok {
 			return p, failure(2, "unknown slice %s", id)
 		}
+		if info.retired {
+			return p, failure(2, "retired slice %s", id)
+		}
 	}
-	slices.SortFunc(ids, func(a, b string) int { return slices.Index(p.active, a) - slices.Index(p.active, b) })
+	slices.SortFunc(ids, func(a, b string) int { return p.slices[a].order - p.slices[b].order })
 	p.scope = ids
 	var selected []*task
 	for _, t := range p.tasks {

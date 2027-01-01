@@ -32,6 +32,31 @@ func TestPlanMetadata(t *testing.T) {
 	}
 }
 
+func TestSliceHeadingOrderAndDuplicates(t *testing.T) {
+	const body = "## s12: First\n~~~\n## S2\n~~~\n## S4\nRetired: merged\n## S2\n## S7"
+	for _, parser := range []struct {
+		name  string
+		parse func([]byte) (taskSet, *FlowError)
+	}{{"plan", parsePlan}, {"repair", parsePlanSlices}} {
+		t.Run(parser.name, func(t *testing.T) {
+			p, e := parser.parse([]byte(body))
+			if e != nil {
+				t.Fatal(e)
+			}
+			ids := []string{"S7", "S2", "S12"}
+			if _, e := p.selectTasks(ids); e != nil || !slices.Equal(ids, []string{"S12", "S2", "S7"}) {
+				t.Fatalf("selection %v, error %v", ids, e)
+			}
+			_, e = p.selectTasks([]string{"S4"})
+			wantFailure(t, e, 2, "retired slice S4")
+			for _, id := range []string{"S12", "S4", "S7"} {
+				_, e = parser.parse([]byte(body + "\n## " + strings.ToLower(id) + "\n"))
+				wantFailure(t, e, 2, "duplicate slice "+id)
+			}
+		})
+	}
+}
+
 func TestUniqueDependenciesInDeclarationOrder(t *testing.T) {
 	const plan = "### Task 1: First\n### Task 2: Second\n**Dependencies:** task-1\n" +
 		"### Task 3: Third\n**Dependencies:** task-2, task-2\n\n**Dependencies:** `task-2`, `task-1`, task-1\n"
