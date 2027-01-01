@@ -317,6 +317,7 @@ func TestCarriedSlicesAndSibling(t *testing.T) {
 		checkCLI(t, repo, 0, phase, "enter", phase)
 	}
 	checkCLI(t, repo, 2, "no plan.md", "enter", "intent", "--slice", "S1,S2")
+	checkCLI(t, repo, 2, "no plan.md", "approve", "spec")
 	checkCLI(t, repo, 2, "no plan.md", "enter", "execute")
 	checkCLI(t, repo, 3, "sibling", "enter", "decompose")
 	git(t, repo, "branch", "-D", "sibling")
@@ -355,22 +356,56 @@ func TestCarriedSlicePlanRepair(t *testing.T) {
 			checkCLI(t, repo, 0, "enter: "+phase+" work#S1", "enter", phase, "work", "--slice", "s1")
 		})
 	}
-	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"done", "a"}, {"approve", "plan"}} {
+	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"done", "a"}, {"approve", "plan"}, {"approve", "brief"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			checkCLI(t, repo, 2, missing, args...)
 		})
 	}
 	writeFile(t, repo, "work/spec.md", "draft")
-	checkCLI(t, repo, 2, missing, "approve", "spec")
+	checkCLI(t, repo, 2, missing, "approve", "spec", "plan")
 	checkCLI(t, repo, 3, "spec.md must be approved first", "enter", "decompose")
+	checkCLI(t, repo, 0, "approved: spec.md", "approve", "spec")
+	checkCLI(t, repo, 0, "enter: decompose work#S1", "enter", "decompose")
 	writeFile(t, repo, "work/intent.md", "draft")
 	checkCLI(t, repo, 3, "intent.md must be approved first", "enter", "spec")
 	git(t, repo, "branch", "-c", "sibling")
 	checkCLI(t, repo, 2, "slice S1 is already bound to sibling", "enter", "intent")
 }
 
+func TestCarriedSliceUpstreamApproval(t *testing.T) {
+	repo, p := approvalCLI(t)
+	const plan = "derived-from: spec.md\n## S1\n### Task a: First\n- [ ] Complete a\n"
+	writeFile(t, repo, "work/plan.md", plan)
+	checkCLI(t, repo, 0, "work#S1", "enter", "intent", "--slice", "S1")
+	checkCLI(t, repo, 0, "approved: plan.md", "approve", "intent", "spec", "plan")
+
+	const partial = plan + "### Task b: New\n"
+	writeFile(t, repo, "work/plan.md", partial)
+	writeFile(t, repo, "work/spec.md", "revised")
+	checkCLI(t, repo, 3, "spec.md changed since approval", "enter", "decompose")
+	checkCLI(t, repo, 0, "next: decompose", "approve", "spec")
+	checkCLI(t, repo, 0, "enter: decompose work#S1", "enter", "decompose")
+
+	writeFile(t, repo, "work/intent.md", "new goal")
+	checkCLI(t, repo, 3, "intent.md changed since approval", "approve", "spec")
+	checkCLI(t, repo, 2, "missing task status lines: b", "approve", "intent", "spec", "plan")
+	checkSnapshot(t, p, "intent", "goal\n")
+	checkSnapshot(t, p, "spec", "revised\n")
+	checkCLI(t, repo, 0, "next: spec", "approve", "intent")
+	checkSnapshot(t, p, "spec", "")
+	checkSnapshot(t, p, "spec.superseded", "revised\n")
+	checkCLI(t, repo, 3, "spec.md must be approved first", "enter", "decompose")
+	checkCLI(t, repo, 0, "next: decompose", "approve", "spec.md", "intent.md")
+	checkSnapshot(t, p, "spec", "revised\n")
+	checkSnapshot(t, p, "plan", plan)
+	checkCLI(t, repo, 2, "missing task status lines: b", "enter", "execute")
+	if got, err := os.ReadFile(filepath.Join(repo, "work", "plan.md")); err != nil || string(got) != partial {
+		t.Fatalf("unexpected plan after upstream approval: %q, %v", got, err)
+	}
+}
+
 func TestCarriedSliceHeadingsDuringRepair(t *testing.T) {
-	repo := topicRepo(t).dir
+	repo, p := approvalCLI(t)
 	writeFile(t, repo, "work/plan.md", sliced)
 	checkCLI(t, repo, 0, "work#S2", "enter", "intent", "work", "--slice", "S2")
 	const broken = "## S1\n### Task a\n- [X] Complete a\n"
@@ -386,6 +421,10 @@ func TestCarriedSliceHeadingsDuringRepair(t *testing.T) {
 		t.Run(tc.want, func(t *testing.T) {
 			writeFile(t, repo, "work/plan.md", broken+tc.tail)
 			checkCLI(t, repo, tc.code, tc.want, "enter", "intent")
+			if tc.code != 0 {
+				checkCLI(t, repo, tc.code, tc.want, "approve", "intent")
+				checkSnapshot(t, p, "intent", "")
+			}
 		})
 	}
 }

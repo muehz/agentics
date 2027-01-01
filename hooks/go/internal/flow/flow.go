@@ -286,24 +286,26 @@ func (c command) validateMutationSlices(path string, ids []string) *FlowError {
 	if c.verb == "approve" && c.undo {
 		return nil
 	}
-	return c.validateSlices(path, ids, false)
+	// Reapproving a source can be a prerequisite for entering decompose
+	// to repair the checklist. Any batch approving the checklist still validates it.
+	upstreamOnly := c.verb == "approve" && !slices.Contains(c.targets, "plan") && !slices.Contains(c.targets, "brief")
+	return c.validateSlices(path, ids, upstreamOnly)
 }
 
-func (c command) validateSlices(path string, ids []string, repair bool) *FlowError {
+func (c command) validateSlices(path string, ids []string, headingsOnly bool) *FlowError {
 	data, exists, e := readArtifact(path)
 	if e != nil {
 		return e
 	}
 	if !exists {
-		if repair && c.slices == "" {
+		if headingsOnly && c.verb == "enter" && c.slices == "" {
 			return nil
 		}
 		return failure(2, "no plan.md for slice %s", list(ids))
 	}
-	// A carried slice must still be active, but broken tasks must not
-	// prevent re-entry to the phases that can repair the plan.
+	// Even during repair every bound slice must still be active.
 	parse := parsePlan
-	if repair {
+	if headingsOnly {
 		parse = parsePlanSlices
 	}
 	p, e := parse(data)
