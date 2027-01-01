@@ -296,6 +296,14 @@ flowchart TD
   `hooks/go/internal/skillcompat/testdata/known-denials.tsv`. The examples now preserve the new planning files and
   exclude historical TSVs when staging. Windows and Linux reported the same `command_parse_limit` verdicts for the
   edited examples. Only their test fingerprints changed.
+- **2027-01-01, execute wave 8, task-11 dispatch** — The user restarted the interrupted Gemini Neon implementation
+  on GPT-6.3 Astra at high effort. The second run continued from the shared checkout. Both runs covered only the
+  deterministic work.
+- **2027-01-01, execute wave 8, task-11 files** — Gate now retains the pinned same-commit review wording, and the
+  execute conformance baseline drops a resolved cross-reference exception. The tidy workspace seeds a tracked
+  `divergences.md` so its preservation check can detect a move or edit. The changed routing boundaries also required
+  trigger updates for decompose, spec and gate. The Git and principles banks have no assertions about the retired
+  tracking behavior.
 
 ## Documentation impact
 
