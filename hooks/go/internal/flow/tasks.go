@@ -129,6 +129,7 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 	var paragraph []string
 	var gotID bool
 	var statusID string
+	seenDeps := map[string]bool{}
 	flush := func() {
 		text := strings.Join(paragraph, " ")
 		paragraph = nil
@@ -148,7 +149,8 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 			rest = strings.TrimSpace(rest)
 			if rest != "" && !strings.EqualFold(rest, "none") {
 				for rawID := range strings.SplitSeq(rest, ",") {
-					if id := dependencyID(rawID); !slices.Contains(t.deps, id) {
+					if id := dependencyID(rawID); !seenDeps[id] {
+						seenDeps[id] = true
 						t.deps = append(t.deps, id)
 					}
 				}

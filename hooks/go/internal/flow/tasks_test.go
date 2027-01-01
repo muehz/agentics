@@ -33,8 +33,8 @@ func TestPlanMetadata(t *testing.T) {
 }
 
 func TestUniqueDependenciesInDeclarationOrder(t *testing.T) {
-	const plan = "### Task 1: First\n### Task 2: Second\n### Task 3: Third\n" +
-		"**Dependencies:** task-2, task-2, task-1\n\n**Dependencies:** `task-1`, task-2\n"
+	const plan = "### Task 1: First\n### Task 2: Second\n**Dependencies:** task-1\n" +
+		"### Task 3: Third\n**Dependencies:** task-2, task-2\n\n**Dependencies:** `task-2`, `task-1`, task-1\n"
 	p, e := parsePlan([]byte(plan))
 	if e != nil {
 		t.Fatal(e)
