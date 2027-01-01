@@ -2552,23 +2552,31 @@ test("flow capture refuses oversized config and approvals instead of truncating 
   );
 });
 
-test("flow seeding checks the capture limit after adding the final newline", async (t) => {
+async function flowSnapshotFixture(t: TestContext, body: Buffer) {
   const { workspace } = await actionWorkspace(t, []);
   const { repoDir } = workspace;
   const seed = { folder: "work", approved: ["spec"] } as const;
   const source = path.join(repoDir, "work/spec.md");
   const snapshot = path.join(repoDir, ".git/agentics/approved/work/spec.md");
   await mkdir(path.dirname(source));
-  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
   await writeFile(source, body);
+  return { repoDir, seed, snapshot };
+}
+
+test("flow seeding rejects a snapshot that exceeds the limit after adding a newline", async (t) => {
+  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
+  const { repoDir, seed, snapshot } = await flowSnapshotFixture(t, body);
   await assert.rejects(
     seedFlowSnapshots(repoDir, seed),
     /normalized flow snapshot.*work\/spec\.md.*1048576-byte/,
   );
   await assert.rejects(stat(snapshot), { code: "ENOENT" });
+});
 
+test("flow seeding preserves a snapshot exactly at the limit with a final newline", async (t) => {
+  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
   body[body.length - 1] = 10;
-  await writeFile(source, body);
+  const { repoDir, seed, snapshot } = await flowSnapshotFixture(t, body);
   await seedFlowSnapshots(repoDir, seed);
   assert.deepEqual(await readFile(snapshot), body);
 });
