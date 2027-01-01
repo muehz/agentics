@@ -335,6 +335,15 @@ func TestCarriedSlicePlanRepair(t *testing.T) {
 		checkCLI(t, repo, 2, missing, "enter", "decompose", "work", "--slice", "S1")
 		checkCLI(t, repo, 0, "none bound")
 	})
+	t.Run("first slice on a whole-plan binding", func(t *testing.T) {
+		dir := topicRepo(t).dir
+		writeFile(t, dir, "work/plan.md", mixed)
+		checkCLI(t, dir, 0, "enter: decompose work", "enter", "decompose", "work")
+		checkCLI(t, dir, 2, missing, "enter", "decompose", "--slice", "S1")
+		if got := gitOut(t, dir, "config", "--local", "--get", topicKey); got != "work" {
+			t.Fatalf("failed selection changed binding to %q", got)
+		}
+	})
 
 	writeFile(t, repo, "work/plan.md", plan)
 	checkCLI(t, repo, 0, "work#S1", "enter", "decompose", "work", "--slice", "S1")
@@ -343,6 +352,7 @@ func TestCarriedSlicePlanRepair(t *testing.T) {
 	for _, phase := range []string{"intent", "spec", "decompose"} {
 		t.Run(phase, func(t *testing.T) {
 			checkCLI(t, repo, 0, "enter: "+phase+" work#S1", "enter", phase)
+			checkCLI(t, repo, 0, "enter: "+phase+" work#S1", "enter", phase, "work", "--slice", "s1")
 		})
 	}
 	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"done", "a"}, {"approve", "plan"}} {

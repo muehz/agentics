@@ -161,7 +161,7 @@ func (c command) run(v *repoView, out *strings.Builder) *FlowError {
 	if c.verb == "enter" {
 		return c.enter(v, out)
 	}
-	e := v.withBound(c.validateSlices, func(b binding, p folderPaths) *FlowError {
+	e := v.withBound(c.validateMutationSlices, func(b binding, p folderPaths) *FlowError {
 		if c.verb == "approve" {
 			return c.approve(p, b, out)
 		}
@@ -188,6 +188,7 @@ func (c command) run(v *repoView, out *strings.Builder) *FlowError {
 func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 	return v.withBindings(func(s branchState) *FlowError {
 		b, bound := s.active[s.branch]
+		hadSlices := len(b.slices) > 0
 		if c.folder != "" {
 			if e := validateFolder(c.folder); e != nil {
 				return e
@@ -204,7 +205,7 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 			if e != nil {
 				return e
 			}
-			if len(b.slices) > 0 && (len(request.slices) != len(b.slices) || slices.ContainsFunc(b.slices, func(id string) bool { return !slices.Contains(request.slices, id) })) {
+			if hadSlices && (len(request.slices) != len(b.slices) || slices.ContainsFunc(b.slices, func(id string) bool { return !slices.Contains(request.slices, id) })) {
 				return failure(2, "branch %s already bound to %s", s.branch, b.value())
 			}
 			b = request
@@ -229,7 +230,9 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 			}
 		}
 		if len(b.slices) > 0 {
-			if e := c.validateSlices(filepath.Join(p.live, "plan.md"), b.slices); e != nil {
+			// Repeating the existing selection must still let the owner repair the plan.
+			repair := hadSlices && (c.phase == "intent" || c.phase == "spec" || c.phase == "decompose")
+			if e := c.validateSlices(filepath.Join(p.live, "plan.md"), b.slices, repair); e != nil {
 				return e
 			}
 		}
@@ -279,17 +282,20 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 	})
 }
 
-func (c command) validateSlices(path string, ids []string) *FlowError {
+func (c command) validateMutationSlices(path string, ids []string) *FlowError {
 	if c.verb == "approve" && c.undo {
 		return nil
 	}
+	return c.validateSlices(path, ids, false)
+}
+
+func (c command) validateSlices(path string, ids []string, repair bool) *FlowError {
 	data, exists, e := readArtifact(path)
 	if e != nil {
 		return e
 	}
-	repair := c.verb == "enter" && c.slices == "" && (c.phase == "intent" || c.phase == "spec" || c.phase == "decompose")
 	if !exists {
-		if repair {
+		if repair && c.slices == "" {
 			return nil
 		}
 		return failure(2, "no plan.md for slice %s", list(ids))
