@@ -313,7 +313,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		if reason, denied := callerArgumentReason(inspection.Calls, allowlist); denied {
 			return report(diag, mode, modeDiagnostic, reason)
 		}
-		findings, err := collectShell(inspection.Paths, allowlist, inspection.Overrides)
+		findings, searchOnly, err := collectShell(inspection.Paths, allowlist, inspection.Overrides, inspection.possibleSearchText)
 		if err == errCredentialSeverity {
 			return report(diag, mode, modeDiagnostic, err.Error())
 		}
@@ -321,7 +321,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+err.Error()))
 		}
 		if len(findings) > 0 {
-			return report(diag, mode, modeDiagnostic, inspection.readMessage(findings))
+			return report(diag, mode, modeDiagnostic, readMessage(findings, searchOnly))
 		}
 		if parsed.DataCanceled {
 			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect a recognized execution path (PowerShell inspection canceled)"))
@@ -719,39 +719,25 @@ type shellInspection struct {
 	possibleSearchText map[int]bool
 }
 
-// readMessage distinguishes unproved search arguments from known reads. A
-// separate read of the same path takes precedence after finding deduplication.
-func (s shellInspection) readMessage(findings []finding) string {
-	if len(s.possibleSearchText) == 0 {
+// readMessage renders shell findings. Those listed in searchOnly came only from
+// arguments that may be search text, so their paths stay private.
+func readMessage(findings []finding, searchOnly map[string]bool) string {
+	if len(searchOnly) == 0 {
 		return renderMessage(findings)
-	}
-	possible := make(map[string]bool, len(s.possibleSearchText))
-	for i := range s.possibleSearchText {
-		possible[s.Paths[i].Text] = true
-	}
-	for i, p := range s.Paths {
-		if !s.possibleSearchText[i] {
-			delete(possible, p.Text)
-		}
 	}
 	var reads []finding
 	var uncertain strings.Builder
+	uncertain.WriteString("The guard could not distinguish search text from a file path.")
 	for _, f := range findings {
-		if !possible[f.path] {
+		if !searchOnly[f.key()] {
 			reads = append(reads, f)
 			continue
-		}
-		if uncertain.Len() == 0 {
-			uncertain.WriteString("The guard could not distinguish search text from a file path.")
 		}
 		label := "possible credential path"
 		if f.origin != nil {
 			label = shellwords.RedactedMatch(f.origin.Location())
 		}
 		fmt.Fprintf(&uncertain, "\n- %s (%s, %s)", label, f.category, f.severity.label())
-	}
-	if uncertain.Len() == 0 {
-		return renderMessage(findings)
 	}
 	uncertain.WriteString("\nFor a text search, run rg --no-config -e with a literal pattern and explicit non-sensitive file paths as a standalone command.")
 	if len(reads) > 0 {
@@ -1357,9 +1343,22 @@ func classifyLiteralCandidateWithSets(candidate shellPath, hostOverrides, comman
 	return result, true
 }
 
-func collectShell(candidates []shellPath, allowlist, commandOverrides []string) ([]finding, error) {
+// collectShell returns the findings of the candidates, and the keys of those
+// that only candidates listed in possibleSearchText produced.
+func collectShell(candidates []shellPath, allowlist, commandOverrides []string, possibleSearchText map[int]bool) ([]finding, map[string]bool, error) {
 	if len(candidates) == 0 {
-		return nil, nil
+		return nil, nil, nil
+	}
+	// Equal candidates are inspected once, so a known read anywhere in the
+	// call has to settle the status before that one inspection.
+	var knownReads map[shellPath]bool
+	if len(possibleSearchText) > 0 {
+		knownReads = make(map[shellPath]bool, len(candidates))
+		for i, candidate := range candidates {
+			if !possibleSearchText[i] {
+				knownReads[candidate] = true
+			}
+		}
 	}
 	hostRaw := hostCredentialOverridePaths()
 	hostSet := normalizedOverridePaths(hostRaw)
@@ -1369,7 +1368,8 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 	if len(candidates) > 1 {
 		seenCandidates = make(map[shellPath]bool, len(candidates))
 	}
-	var seenFindings map[string]bool
+	var seenFindings map[string]int
+	var searchOnly map[string]bool
 	var out []finding
 	for _, candidate := range candidates {
 		if candidate.Text == "" || allowed(candidate.Text, allowlist) {
@@ -1381,6 +1381,7 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			}
 			seenCandidates[candidate] = true
 		}
+		searchText := len(possibleSearchText) > 0 && !knownReads[candidate]
 		resolved := [1]shellPath{candidate}
 		actuals := resolved[:]
 		activeCmdSet := cmdSet
@@ -1393,13 +1394,13 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			}
 			matches, err := budget.resolveShellGlob(candidate)
 			if err != nil {
-				return nil, candidate.globError(err)
+				return nil, nil, candidate.globError(err)
 			}
 			actuals = nil
 			for _, match := range matches {
 				paths, err := matchedCredentialPaths(match)
 				if err != nil {
-					return nil, candidate.globError(err)
+					return nil, nil, candidate.globError(err)
 				}
 				for _, p := range paths {
 					actuals = append(actuals, shellPath{Text: p})
@@ -1413,17 +1414,28 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			if result, ok := classifyLiteralCandidateWithSets(actual, hostSet, activeCmdSet); ok {
 				label := result.severity.label()
 				if label == "" {
-					return nil, errCredentialSeverity
+					return nil, nil, errCredentialSeverity
 				}
 				result.path, result.origin = candidate.Text, candidate.Origin
 				if seenFindings == nil {
-					seenFindings = map[string]bool{}
+					seenFindings = map[string]int{}
 				}
-				findingKey := result.path + "\x00" + result.category + "\x00" + label
-				if seenFindings[findingKey] {
+				findingKey := result.key()
+				if at, ok := seenFindings[findingKey]; ok {
+					// The known read supplies the script line too.
+					if !searchText && searchOnly[findingKey] {
+						out[at] = result
+						delete(searchOnly, findingKey)
+					}
 					continue
 				}
-				seenFindings[findingKey] = true
+				seenFindings[findingKey] = len(out)
+				if searchText {
+					if searchOnly == nil {
+						searchOnly = map[string]bool{}
+					}
+					searchOnly[findingKey] = true
+				}
 				out = append(out, result)
 			}
 		}
@@ -1439,7 +1451,7 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			return strings.Compare(a.path, b.path)
 		})
 	}
-	return out, nil
+	return out, searchOnly, nil
 }
 
 // shellParseMessage names the refusal; a refusal under a named script rule leads with its remedy. Script refusals

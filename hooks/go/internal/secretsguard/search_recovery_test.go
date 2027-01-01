@@ -38,3 +38,34 @@ func TestSearchRecoveryFileOptionProof(t *testing.T) {
 		}
 	}
 }
+
+// A read status follows the operand that produced the finding. Another command
+// can spell the same text and still read nothing.
+func TestSearchRecoveryReadStatusFollowsTheFinding(t *testing.T) {
+	root := globFixture(t, "marker/.env", "notes.txt")
+	const (
+		search    = "Select-String -Pattern 'marker/.e[n]v' -Path notes.txt"
+		unmatched = "Get-Content -LiteralPath 'marker/.e[n]v'"
+	)
+	for _, command := range []string{search + "; " + unmatched, unmatched + "; " + search} {
+		kind, message := run(t, buildEventAt(t, "PowerShell", map[string]any{"command": command}, root), nil)
+		if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") ||
+			!strings.Contains(message, "possible credential path (dotenv, critical)") || strings.Contains(message, "credential file read(s) blocked") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
+	}
+	for _, tc := range []struct{ search, read, shown string }{
+		// The same operand twice is inspected once.
+		{search, "Get-Content 'marker/.e[n]v'", "marker/.e[n]v"},
+		// A literal read and a wildcard search operand are inspected separately.
+		{"Select-String -Pattern marker/.env -Path notes.txt", "Get-Content -LiteralPath marker/.env", "marker/.env"},
+	} {
+		for _, command := range []string{tc.search + "; " + tc.read, tc.read + "; " + tc.search} {
+			kind, message := run(t, buildEventAt(t, "PowerShell", map[string]any{"command": command}, root), nil)
+			if kind != "deny" || !strings.Contains(message, "1 credential file read(s) blocked") ||
+				!strings.Contains(message, tc.shown+" (dotenv, critical)") || strings.Contains(message, "search text from a file path") {
+				t.Errorf("%q: got %s %q", command, kind, message)
+			}
+		}
+	}
+}

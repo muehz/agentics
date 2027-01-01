@@ -165,8 +165,8 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
   discriminators have no wire field.
 - The command guard's heredoc cache stores the input pair, scan results and counts for one parse. `canStrip` records
   whether the scan proved complete boundaries. Its zero value leaves the input intact. No cache field reaches the wire.
-- The secrets guard's `shellInspection.possibleSearchText` records candidate indices for reporting. A known read of the
-  same path takes precedence. These indices affect only the message and stay off the wire. The
+- The secrets guard's `shellInspection.possibleSearchText` records candidate indices for reporting. A known read that
+  produces the same finding takes precedence. These indices affect only the message and stay off the wire. The
   [glob resolver](internal/secretsguard/globs.go) uses `globDiagnostic` for fixed messages about the working directory,
   inspection limits and unsupported patterns. Other errors get a generic remedy to avoid exposing filesystem paths.
   Unresolved patterns still deny in both modes. Only the message reaches the provider.

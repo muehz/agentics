@@ -32,7 +32,7 @@ func inspectScriptLine(t *testing.T, line string) shellInspection {
 // The parse carries each operand's script line to the finding.
 func TestScriptOperandFindingCarriesItsOrigin(t *testing.T) {
 	inspection := inspectScriptLine(t, "cat ./x/.env")
-	findings, err := collectShell(inspection.Paths, nil, inspection.Overrides)
+	findings, _, err := collectShell(inspection.Paths, nil, inspection.Overrides, nil)
 	if err != nil || len(findings) != 1 || findings[0].origin == nil || findings[0].origin.Location() != "/ws/t.sh:2" {
 		t.Fatalf("reason %q findings %+v err %v", inspection.Reason, findings, err)
 	}
@@ -42,7 +42,7 @@ func TestScriptOperandFindingCarriesItsOrigin(t *testing.T) {
 // glob reached.
 func TestScriptGlobErrorNamesOnlyTheLine(t *testing.T) {
 	inspection := inspectScriptLine(t, "cat ../leakmarkerq7*/.env")
-	_, err := collectShell(inspection.Paths, nil, inspection.Overrides)
+	_, _, err := collectShell(inspection.Paths, nil, inspection.Overrides, nil)
 	if err == nil || err.Error() != "script content redacted (/ws/t.sh:2) (glob could not be resolved). Use an absolute pattern or list the exact files." {
 		t.Fatalf("reason %q err %v", inspection.Reason, err)
 	}
