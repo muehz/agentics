@@ -3,6 +3,7 @@ import fs, {
   chmodSync,
   mkdtempSync,
   mkdirSync,
+  realpathSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -494,27 +495,22 @@ test("a checkout with every fixture file tracked and nothing seeded", async () =
   });
 });
 
-test(
-  "a .git directory that is not a repository",
-  {
-    skip: tempIsInsideRepository()
-      ? "the temp directory is inside a git repository, so git finds that one instead of failing"
-      : false,
-  },
-  async () => {
-    await withRepoRepo(async (root) => {
-      mkdirSync(path.join(root, ".git"));
-      // Git words this error differently when it stops at a filesystem boundary, and the temp directory can be a mount
-      // of its own, such as a tmpfs.
-      const env = { ...fixtureGitEnv(), GIT_DISCOVERY_ACROSS_FILESYSTEM: "1" };
-      assert.deepEqual(await run(root, { ...options, env }), {
-        failures: [],
-        error:
-          "repo: listing tracked files: git exited with code 128: fatal: not a git repository (or any of the parent directories): .git",
-      });
+test("a .git directory that is not a repository", async () => {
+  await withRepoRepo(async (root) => {
+    mkdirSync(path.join(root, ".git"));
+    // The ceiling keeps Git in the fixture. Above it, Git could find a parent checkout, or stop at a filesystem boundary
+    // and word this error differently.
+    const env = {
+      ...fixtureGitEnv(),
+      GIT_CEILING_DIRECTORIES: path.dirname(realpathSync(root)),
+    };
+    assert.deepEqual(await run(root, { ...options, env }), {
+      failures: [],
+      error:
+        "repo: listing tracked files: git exited with code 128: fatal: not a git repository (or any of the parent directories): .git",
     });
-  },
-);
+  });
+});
 
 test("a checkout with no readable text file", async () => {
   await withRepoRepo(async (root) => {
