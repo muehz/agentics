@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -276,70 +275,85 @@ func TestRepoViewAsksOnce(t *testing.T) {
 	}
 }
 
-// TestCommandsAskRepositoryFactsOnce runs each command with no --folder on a
-// flow bound to the branch, so each reaches lookup, and counts the Git calls
-// for the facts the repository view holds. bind --slice on a flow bound with
-// no slice goes on to log, so its trace covers both commands. It is not
-// parallel, because statusCommandRun sets GIT_TRACE in the process
-// environment, which the command's Git children inherit.
-func TestCommandsAskRepositoryFactsOnce(t *testing.T) {
-	const folder = "docs/specs/2026-10/bound-work"
-	cases := []struct {
-		name string
-		args []string
-		// wrote is a cell the last row holds after the command, for the
-		// commands that write one, so the trace is known to cover log.
-		wrote string
-	}{
-		{"where", []string{"where"}, ""},
-		{"status", []string{"status"}, ""},
-		{"path", []string{"path"}, ""},
-		{"log", []string{"log", "execute", "note", "coverage", "ok", "noted", "none", "execute go"}, "noted"},
-		{"bind", []string{"bind", "--slice", "S1"}, "slice=S1"},
-		{"audit", []string{"audit", "--base", "main"}, ""},
+func TestBindingsShareRepositoryDiscovery(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "switch", "-qc", "topic")
+	git(t, repo, "config", "branch.topic.agentics-flow", "docs/work")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	c := countCost(t)
+	v := newRepoView(repo, os.Getenv)
+	bindings, e := v.activeBindings()
+	if e != nil || bindings[v.branch()].folder != "docs/work" {
+		t.Fatalf("bindings %v, %v", bindings, e)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			repo := newRepo(t)
-			writeState(t, repo, folder,
-				row("2026-10-14T10:00:00Z", "intent", "create", "intent.md", "ok", "seed", "intent.md", "spec go"),
-				row("2026-10-14T10:01:00Z", "intent", "bind", "topic", "ok", "bound", "none", "spec go"))
-			commitAll(t, repo, "flow")
-			git(t, repo, "switch", "-q", "-c", "topic")
-			trace := filepath.Join(t.TempDir(), "trace.txt")
-			res := statusCommandRun(t, repo, []string{"GIT_TRACE=" + trace}, c.args...)
-			mustExit(t, res, 0, c.name)
-			if c.wrote != "" {
-				rows := dataLines(readLines(t, filepath.Join(repo, filepath.FromSlash(folder), "state.tsv")))
-				if last := rows[len(rows)-1]; !slices.Contains(cells(last), c.wrote) {
-					t.Fatalf("%s wrote no row holding %q; last row %q", c.name, c.wrote, last)
+	if _, e := v.resolveFolder("docs/work", false); e != nil {
+		t.Fatal(e)
+	}
+	if c.gitStarts["rev-parse"] != 1 || c.gitStarts["for-each-ref"] != 1 {
+		t.Fatalf("Git starts = %v", c.gitStarts)
+	}
+}
+
+func TestRepoViewMembership(t *testing.T) {
+	repo := newRepo(t)
+	sub := filepath.Join(repo, "one", "two")
+	nested := filepath.Join(repo, "other")
+	if err := os.MkdirAll(sub, 0700); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "init", "-q", nested)
+	for _, fallback := range []bool{false, true} {
+		if fallback {
+			t.Setenv("GIT_CONFIG_COUNT", "0")
+		}
+		v := newRepoView(sub, os.Getenv)
+		if got := v.resolvedTop(); got != repo {
+			t.Fatalf("resolved root %q, want %q", got, repo)
+		}
+		for range 2 {
+			if !v.holds(repo) || !v.holds(sub) || v.holds(nested) || v.holds("") || v.holds(filepath.Dir(repo)) {
+				t.Fatalf("checkout membership wrong (fallback=%t)", fallback)
+			}
+		}
+	}
+	v := newRepoView(filepath.Join(repo, ".git"), os.Getenv)
+	if v.top() != "" || v.common() != filepath.Join(repo, ".git") {
+		t.Fatalf("inside .git: %q %q", v.top(), v.common())
+	}
+}
+
+func TestPackedBranchDiscovery(t *testing.T) {
+	repo := newRepo(t)
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const head = sha + " refs/heads/"
+	const a = head + "aaa\n"
+	const b = head + "bbb\n"
+	const c = head + "ccc\n"
+	const peel = "^" + sha + "\n"
+	for _, data := range []string{"\n", a + "no newline", a + "\r\n", a + a, c + b + a + c, peel, a + "^bad\n", sha + " heads/main\n", head + "bad name\n", "g" + a[1:]} {
+		if valid, _ := validatePackedRefs([]byte(data)); valid {
+			t.Errorf("accepted malformed refs %q", data)
+		}
+	}
+	for _, tc := range []struct {
+		body   string
+		sorted bool
+	}{{a + b + c, true}, {c + b + a, false}} {
+		writeFile(t, repo, ".git/packed-refs", "# pack-refs with: peeled\n"+tc.body+peel)
+		v := newRepoView(repo, os.Getenv)
+		v.discover()
+		for _, key := range []string{"aaa", "bbb", "ccc", "aa", "aaaa", "aab", "zzzz"} {
+			shaGot, state := v.readRef("refs/heads/" + key)
+			if key == "aaa" || key == "bbb" || key == "ccc" {
+				if shaGot != sha || state != refHeld {
+					t.Errorf("ref %s = %q %v", key, shaGot, state)
 				}
+			} else if state != refAbsent {
+				t.Errorf("missing %s = %v", key, state)
 			}
-			body, err := os.ReadFile(trace)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				t.Fatal(err)
-			}
-			seen := map[string]int{}
-			for _, line := range strings.Split(string(body), "\n") {
-				if _, command, ok := strings.Cut(line, "built-in: git "); ok {
-					seen[strings.TrimSpace(command)]++
-				}
-			}
-			for _, command := range []string{
-				"rev-parse --show-toplevel",
-				"rev-parse --show-toplevel --git-common-dir --git-dir",
-				"rev-parse --git-common-dir",
-				"config --get agentics.flowStorage",
-				"symbolic-ref --quiet --short HEAD",
-				"symbolic-ref --quiet --short refs/remotes/origin/HEAD",
-			} {
-				if seen[command] > 1 {
-					t.Errorf("git %s ran %d times, want at most once", command, seen[command])
-				}
-			}
-			if t.Failed() {
-				t.Logf("trace:\n%s", body)
-			}
-		})
+		}
+		if v.packedSorted != tc.sorted {
+			t.Errorf("sorted = %t, want %t", v.packedSorted, tc.sorted)
+		}
 	}
 }

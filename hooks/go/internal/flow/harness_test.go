@@ -15,11 +15,7 @@ import (
 	"time"
 )
 
-const (
-	runTimeout        = 60 * time.Second
-	legacyVersionLine = "# flow-state 1"
-	headerRow         = "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext"
-)
+const runTimeout = 60 * time.Second
 
 type result struct {
 	code           int
@@ -32,7 +28,7 @@ func baseEnv(extra ...string) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + suite.home, "USERPROFILE=" + suite.home,
 		"TMPDIR=" + os.TempDir(), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(),
-		"FLOW_SESSION=test-session", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + suite.gitConfig,
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + suite.gitConfig,
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
 	}
@@ -111,39 +107,6 @@ func mustExit(t *testing.T, res result, want int, what string) {
 	if res.code != want {
 		t.Fatalf("%s: exit %d, want %d\n%s", what, res.code, want, res.combined())
 	}
-}
-
-func readLines(t *testing.T, path string) []string {
-	t.Helper()
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Split(strings.TrimRight(string(body), "\n"), "\n")
-}
-
-// dataLines drops the lines of a state.tsv that are not rows: comment lines,
-// such as the version line of an older file, and header rows.
-func dataLines(lines []string) []string {
-	var rows []string
-	for _, line := range lines {
-		if strings.HasPrefix(line, "#") || line == headerRow {
-			continue
-		}
-		rows = append(rows, line)
-	}
-	return rows
-}
-
-func cells(line string) []string { return strings.Split(line, "\t") }
-
-func row(ts, phase, event, target, status, why, evidence, next string) string {
-	return strings.Join([]string{ts, "s1", phase, event, target, status, why, evidence, next}, "\t")
-}
-
-func writeState(t *testing.T, repo, folder string, rows ...string) {
-	t.Helper()
-	writeFile(t, repo, folder+"/state.tsv", headerRow+"\n"+strings.Join(rows, "\n")+"\n")
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -246,25 +209,6 @@ func commitAll(t *testing.T, repo, msg string) {
 	git(t, repo, "commit", "-q", "-m", msg)
 }
 
-func logOK(t *testing.T, repo, folder string, c ...string) {
-	t.Helper()
-	if len(c) != 7 {
-		t.Fatalf("logOK wants 7 cells, got %d", len(c))
-	}
-	args := append([]string{"log"}, c...)
-	args = append(args, "--folder", folder)
-	mustExit(t, runFlow(t, repo, nil, args...), 0, "flow log")
-}
-
-// seedFlow writes a flow with one create row and an optional branch binding.
-func seedFlow(t *testing.T, repo, folder, bind string) {
-	t.Helper()
-	logOK(t, repo, folder, "intent", "create", "intent.md", "ok", "seed", "intent.md", "spec go")
-	if bind != "" {
-		logOK(t, repo, folder, "intent", "bind", bind, "ok", "bound", "none", "spec go")
-	}
-}
-
 func TestGlobalConfigIsolation(t *testing.T) {
 	r := runCmd(t, t.TempDir(), "git", []string{"config", "--global", "--list"}, baseEnv())
 	mustExit(t, r, 0, "isolated global config")
@@ -297,5 +241,17 @@ func TestNewRepoState(t *testing.T) {
 	}
 	if got := gitOut(t, repo, "status", "--porcelain"); got != "" {
 		t.Errorf("status = %q, want clean", got)
+	}
+}
+
+func TestFlowUsage(t *testing.T) {
+	dir := t.TempDir()
+	r := runFlow(t, dir, nil)
+	mustExit(t, r, 1, "missing command")
+	if !strings.Contains(r.stderr, "usage:") || r.stdout != "" {
+		t.Fatal(r)
+	}
+	if got := StartupSummary(dir, os.Getenv); got != "" {
+		t.Fatalf("summary outside repo: %q", got)
 	}
 }

@@ -110,42 +110,37 @@ func TestNativeDiscoveryNeedsOwnedPaths(t *testing.T) {
 	}
 }
 
-// A ledger in a repository Git refuses is one the repository's owner can forge,
-// so status must not confirm an approval from it. safe.directory still admits
-// the repository, because Git then answers.
-func TestStatusTrustsNoLedgerOfARefusedRepository(t *testing.T) {
+func TestRefusedRepositoryCannotSupplySnapshots(t *testing.T) {
 	repo := newRepo(t)
-	writeFile(t, repo, folderX+"/spec.md", "spec\n")
-	approveAuto(t, repo, folderX, "spec.md")
-	unconfirmed := func(t *testing.T) bool {
+	writeFile(t, repo, ".git/agentics/approved/item/spec.md", "spec\n")
+	check := func(want bool) {
 		t.Helper()
-		res := runFlow(t, repo, nil, "status", "--folder", folderX)
-		mustExit(t, res, 0, "status")
-		return strings.Contains(res.stdout, "\nunconfirmed: "+folderX+"/spec.md ")
+		paths, e := newRepoView(repo, os.Getenv).resolveFolder("item", false)
+		if !want {
+			if e == nil || e.Code != 2 || paths.approved != "" {
+				t.Fatalf("trusted refused repository: %+v, %v", paths, e)
+			}
+			return
+		}
+		if e != nil {
+			t.Fatal(e)
+		}
+		body, err := os.ReadFile(filepath.Join(paths.approved, "spec.md"))
+		if err != nil || string(body) != "spec\n" {
+			t.Fatalf("snapshot %q, %v", body, err)
+		}
 	}
-	if unconfirmed(t) {
-		t.Fatal("the approval is unconfirmed in a repository the current user owns")
-	}
-	// Git's own test switch makes every path look foreign to it.
+	check(true)
 	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
 	foreignOwner(t, repo)
 	if a := wantGitAnswers(t, repo); a.top != "" {
-		t.Fatalf("Git accepts the repository, so the case proves nothing: %+v", a)
+		t.Fatalf("Git accepted foreign repository: %+v", a)
 	}
-	if !unconfirmed(t) {
-		t.Error("status confirmed an approval from the ledger of a repository Git refuses")
-	}
-	allowed := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(allowed, []byte("[safe]\n\tdirectory = "+filepath.ToSlash(repo)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", allowed)
-	if a := wantGitAnswers(t, repo); a.top == "" {
-		t.Error("safe.directory does not admit the repository")
-	}
-	if unconfirmed(t) {
-		t.Error("safe.directory admits the repository, but status does not read its ledger")
-	}
+	check(false)
+	dir := t.TempDir()
+	writeFile(t, dir, "gitconfig", "[safe]\n\tdirectory = "+filepath.ToSlash(repo)+"\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(dir, "gitconfig"))
+	check(true)
 }
 
 // A variable that changes what Git answers must turn the native path off, even
@@ -401,20 +396,14 @@ func commitAt(t *testing.T, repo, message string) {
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", message)
 }
 
-// The lookup skips its second diff only when the fork point is the commit Git
-// reads for the default ref. A tag of that name wins over the branch, so the
-// branch's own commit says nothing about the tip Git compares with.
-func TestWhereReadsATagOfTheDefaultBranchName(t *testing.T) {
+func TestDefaultRefTagPrecedence(t *testing.T) {
 	repo := newRepo(t)
-	lookupSeed(t, repo, flowA, "")
-	commitAll(t, repo, "add flow")
-	git(t, repo, "switch", "-q", "-c", "ahead")
-	lookupAppend(t, repo, flowA, "execute", "note", "coverage", "ok", "noted", "none", "execute go")
-	commitAll(t, repo, "only the tag holds this")
+	git(t, repo, "switch", "-qc", "ahead")
+	commitAt(t, repo, "tag tip")
 	git(t, repo, "tag", "main")
-	git(t, repo, "switch", "-q", "-c", "topic", "refs/heads/main")
-	if res := whereOf(t, repo); res.code != 3 {
-		t.Errorf("where: exit %d, want 3, because this branch changed no flow\n%s", res.code, res.combined())
+	v := newRepoView(repo, os.Getenv)
+	if got, want := v.refSHA(v.defaultRef()), gitOut(t, repo, "rev-parse", "refs/tags/main"); got != want || got == gitOut(t, repo, "rev-parse", "refs/heads/main") {
+		t.Fatalf("default ref resolves to %q, want tag %q", got, want)
 	}
 }
 

@@ -3,17 +3,15 @@ package flow
 import (
 	"bytes"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 )
 
-// costCounter counts the work whose growth lookup must bound: each Git process
-// by its subcommand, and each state.tsv read by its path. It is nil unless a
-// test installs one, so production pays only a nil check.
+// costCounter records Git subprocess starts when a test installs it.
 type costCounter struct {
-	mu         sync.Mutex
-	gitStarts  map[string]int
-	stateReads map[string]int
+	mu        sync.Mutex
+	gitStarts map[string]int
 }
 
 var cost *costCounter
@@ -31,15 +29,6 @@ func countGit(args []string) {
 	}
 	cost.mu.Lock()
 	cost.gitStarts[sub]++
-	cost.mu.Unlock()
-}
-
-func countStateRead(path string) {
-	if cost == nil {
-		return
-	}
-	cost.mu.Lock()
-	cost.stateReads[path]++
 	cost.mu.Unlock()
 }
 
@@ -63,4 +52,20 @@ func gitText(dir string, args ...string) string {
 		return ""
 	}
 	return strings.TrimRight(string(out), "\n")
+}
+
+const (
+	storageCommitted = "committed"
+	storageLocal     = "local"
+)
+
+func isDefaultBranch(branch, defaultRef string) bool {
+	return branch == strings.TrimPrefix(defaultRef, "origin/")
+}
+
+func resolvedPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }

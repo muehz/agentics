@@ -1,4 +1,3 @@
-// Package flow implements the append-only, nine-column workflow state commands.
-// Cell hardening is adapted from pstack's MIT-licensed show-me-your-work helper;
-// the repository's THIRD_PARTY_NOTICES.md records its attribution.
+// Package flow manages Git branch bindings, work folders and clone-local
+// approval snapshots for the agx flow commands.
 package flow
