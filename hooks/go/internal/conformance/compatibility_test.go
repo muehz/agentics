@@ -39,7 +39,7 @@ func TestCompatibilityInventory(t *testing.T) {
 			if windows != (goos == "windows") {
 				continue
 			}
-			program, args, err := r.HostCommand(goos)
+			program, args, err := r.HostCommand(goos, root)
 			if err != nil {
 				t.Fatal(err)
 			}

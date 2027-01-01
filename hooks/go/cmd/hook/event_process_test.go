@@ -314,7 +314,7 @@ func (f *eventProcessFixture) repo(t testing.TB, worktree string) string {
 
 func (f *eventProcessFixture) invoke(t testing.TB, registration hosttest.Registration, payload string) (int, string, string) {
 	t.Helper()
-	name, args, err := registration.HostCommand(runtime.GOOS)
+	name, args, err := registration.HostCommand(runtime.GOOS, f.plugin)
 	if err != nil {
 		t.Fatal(err)
 	}

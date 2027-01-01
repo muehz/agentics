@@ -60,7 +60,7 @@ func CompatibilityInventory(repoRoot, goos string) ([]CompatibilityInvocation, e
 		if route.goos != goos {
 			continue
 		}
-		program, args, err := route.HostCommand(goos)
+		program, args, err := route.HostCommand(goos, repoRoot)
 		if err != nil {
 			return nil, fmt.Errorf("%s %s %s: %w", route.Surface, route.Event, route.Field, err)
 		}

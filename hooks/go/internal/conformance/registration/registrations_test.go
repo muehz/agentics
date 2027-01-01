@@ -1,6 +1,7 @@
 package registration
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -270,6 +271,20 @@ func TestSelectedAndMatchers(t *testing.T) {
 		})
 	}
 
+	direct := append(all, Registration{Surface: surface.Copilot, Event: "preToolUse", Field: "exec", Hook: "cop-exec"},
+		Registration{Surface: surface.Codex, Event: "PreToolUse", Field: "exec", Hook: "codex-exec"})
+	for goos, want := range map[string][]string{
+		"linux": {"cop-omitted", "cop-exec"}, "darwin": {"cop-omitted", "cop-exec"}, "windows": {"cop-win", "cop-exec"},
+	} {
+		got, err := Selected(direct, surface.Copilot, "Bash", goos)
+		if err != nil || !reflect.DeepEqual(hooksOf(got), want) {
+			t.Errorf("copilot exec on %s = %v, %v; want %v", goos, hooksOf(got), err, want)
+		}
+	}
+	if got, err := Selected(direct, surface.Codex, "Bash", "linux"); err != nil || len(got) != 0 {
+		t.Errorf("codex exec = %+v, %v; want none", got, err)
+	}
+
 	// Non-Codex apply_patch must not expand to Edit/Write.
 	nonCodex := []Registration{{Surface: surface.Antigravity, Event: "PreToolUse", Field: "command", Hook: "edit-only", Matcher: "^Edit$"}}
 	got, err := Selected(nonCodex, surface.Antigravity, "apply_patch", "linux")
@@ -301,10 +316,10 @@ func TestSimpleMatcherCharacterBounds(t *testing.T) {
 }
 
 func TestHostCommand(t *testing.T) {
-	if _, _, err := (Registration{Field: "other", Command: "x"}).HostCommand("linux"); err == nil {
+	if _, _, err := (Registration{Field: "other", Command: "x"}).HostCommand("linux", "/plugin"); err == nil {
 		t.Fatal("expected unknown field error")
 	}
-	if _, _, err := (Registration{Field: "command", Command: ""}).HostCommand("linux"); err == nil {
+	if _, _, err := (Registration{Field: "command", Command: ""}).HostCommand("linux", "/plugin"); err == nil {
 		t.Fatal("expected empty command error")
 	}
 
@@ -331,6 +346,16 @@ func TestHostCommand(t *testing.T) {
 			"windows commandWindows does not rewrite vars",
 			"commandWindows", cmdWithVars, "windows",
 			"cmd.exe", []string{"/d", "/s", "/c", cmdWithVars},
+		},
+		{
+			"windows commandWindows call operator uses powershell",
+			"commandWindows", `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`, "windows",
+			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup; exit $LASTEXITCODE`},
+		},
+		{
+			"windows commandWindows cmd prefix uses cmd",
+			"commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`, "windows",
+			"cmd.exe", []string{"/d", "/s", "/c", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`},
 		},
 		{
 			"linux commandWindows uses sh",
@@ -361,12 +386,256 @@ func TestHostCommand(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			name, args, err := (Registration{Field: tc.field, Command: tc.command}).HostCommand(tc.goos)
+			name, args, err := (Registration{Field: tc.field, Command: tc.command}).HostCommand(tc.goos, "/plugin")
 			if err != nil {
 				t.Fatalf("HostCommand failed: %v", err)
 			}
 			if name != tc.wantName || !reflect.DeepEqual(args, tc.wantArgs) {
 				t.Fatalf("HostCommand = (%q, %v), want (%q, %v)", name, args, tc.wantName, tc.wantArgs)
+			}
+		})
+	}
+}
+
+// These literals are written out rather than taken from the reader, so an edit
+// to an accepted text in the reader fails here.
+const (
+	claudeStartForm = `echo --% >/dev/null;: ' | out-null
+<#'
+"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code startup
+exit
+#>
+& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
+	codexGuardText       = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
+	codexStartText       = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
+	antigravityGuardText = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}' || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`
+	claudeProgram        = "${CLAUDE_PLUGIN_ROOT}/bin/agx"
+	copilotProgram       = "${COPILOT_PLUGIN_ROOT}/bin/agx"
+)
+
+// configFiles names each provider's config relative to the hooks directory.
+var configFiles = map[surface.ID]string{
+	surface.ClaudeCode:  "hooks.claude.json",
+	surface.Copilot:     "hooks.copilot.json",
+	surface.Codex:       "hooks.codex.json",
+	surface.Antigravity: "../hooks.json",
+}
+
+// readEntry reads a valid tree whose config for id holds only command, and
+// returns what the reader makes of it.
+func readEntry(t *testing.T, id surface.ID, event string, command map[string]any) (string, []Registration, error) {
+	t.Helper()
+	hooksDir := writeValidConfigTree(t)
+	rootKey, timeoutKey, entry := "hooks", "timeout", any(nil)
+	switch {
+	case id == surface.Copilot:
+		timeoutKey, entry = "timeoutSec", command
+	case id == surface.Antigravity && event == "SessionStart":
+		rootKey, entry = "agentics", command
+	default:
+		if id == surface.Antigravity {
+			rootKey = "agentics"
+		}
+		entry = map[string]any{"hooks": []any{command}}
+	}
+	command[timeoutKey] = 25
+	body, err := json.Marshal(map[string]any{rootKey: map[string]any{event: []any{entry}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(hooksDir, configFiles[id])
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all, err := Read(hooksDir)
+	var found []Registration
+	for _, r := range all {
+		if r.Surface == id {
+			found = append(found, r)
+		}
+	}
+	return path, found, err
+}
+
+func TestReadLaunchForms(t *testing.T) {
+	cases := []struct {
+		name    string
+		id      surface.ID
+		event   string
+		field   string
+		hook    string
+		command map[string]any
+		program []string
+		failure string
+	}{
+		{"claude guarded", surface.ClaudeCode, "PreToolUse", "command", "pre-tool", map[string]any{"command": claudeProgram, "args": []string{"claude-code", "pre-tool"}, "onFailure": "block"}, []string{"claude-code", "pre-tool"}, "block"},
+		{"claude start", surface.ClaudeCode, "SessionStart", "command", "startup", map[string]any{"command": claudeStartForm}, nil, ""},
+		{"copilot guarded", surface.Copilot, "preToolUse", "exec", "pre-tool", map[string]any{"exec": copilotProgram, "args": []string{"copilot", "pre-tool"}}, []string{"copilot", "pre-tool"}, ""},
+		{"codex guarded", surface.Codex, "PreToolUse", "commandWindows", "pre-tool", map[string]any{"commandWindows": codexGuardText}, nil, ""},
+		{"codex start", surface.Codex, "SessionStart", "commandWindows", "startup", map[string]any{"commandWindows": codexStartText}, nil, ""},
+		{"antigravity guarded", surface.Antigravity, "PreToolUse", "command", "pre-tool", map[string]any{"command": antigravityGuardText}, nil, ""},
+		{"antigravity start", surface.Antigravity, "SessionStart", "command", "startup", map[string]any{"command": `"./hooks/run-hook.cmd" antigravity startup`}, nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			literal := tc.command[tc.field]
+			_, got, err := readEntry(t, tc.id, tc.event, tc.command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []Registration{{Surface: tc.id, Event: tc.event, Field: tc.field, Command: literal.(string), Hook: tc.hook, Args: []string{}, ProgramArgs: tc.program, OnFailure: tc.failure, Timeout: 25 * time.Second}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("Read = %+v, want %+v", got, want)
+			}
+		})
+	}
+	t.Run("words after the hook of a direct program", func(t *testing.T) {
+		_, got, err := readEntry(t, surface.ClaudeCode, "PreToolUse", map[string]any{"command": claudeProgram, "args": []string{"claude-code", "pre-tool", "--mode", "a b"}})
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Args, []string{"--mode", "a b"}) || !reflect.DeepEqual(got[0].ProgramArgs, []string{"claude-code", "pre-tool", "--mode", "a b"}) {
+			t.Fatalf("Read = %+v, %v", got, err)
+		}
+	})
+}
+
+func TestReadRejectsLaunchForms(t *testing.T) {
+	claudeArgs := []any{"claude-code", "pre-tool"}
+	copilotArgs := []any{"copilot", "pre-tool"}
+	const copilotBash = `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd" copilot pre-tool`
+	cases := []struct {
+		name    string
+		id      surface.ID
+		command map[string]any
+		want    string
+	}{
+		{"direct wrong provider", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": []any{"codex", "pre-tool"}}, "targets provider codex, want claude-code"},
+		{"direct unknown provider", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": []any{"cursor", "pre-tool"}}, "names the unknown surface"},
+		{"direct missing hook", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": []any{"claude-code"}}, "names no surface and hook"},
+		{"direct empty hook", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": []any{"claude-code", ""}}, "names no surface and hook"},
+		{"direct number in args", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": []any{"claude-code", "pre-tool", 1}}, "args entry 2 is not a string"},
+		{"args not an array", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": "claude-code pre-tool"}, "args is not an array"},
+		{"args null", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": nil}, "args is not an array"},
+		{"args beside shell text", surface.ClaudeCode, map[string]any{"command": claudeStartForm, "args": claudeArgs}, "args without a direct program"},
+		{"args beside an unknown program", surface.ClaudeCode, map[string]any{"command": "${CLAUDE_PLUGIN_ROOT}/bin/other", "args": claudeArgs}, "args without a direct program"},
+		{"args beside another provider's program", surface.Codex, map[string]any{"command": claudeProgram, "args": []any{"codex", "pre-tool"}}, "args without a direct program"},
+		{"claude program without args", surface.ClaudeCode, map[string]any{"command": claudeProgram}, "lacks the quoted"},
+		{"exec without args", surface.Copilot, map[string]any{"exec": copilotProgram}, "exec is not the direct program"},
+		{"exec of an unknown program", surface.Copilot, map[string]any{"exec": "${COPILOT_PLUGIN_ROOT}/bin/other", "args": copilotArgs}, "args without a direct program"},
+		{"exec of a shell text", surface.Copilot, map[string]any{"exec": copilotBash}, "exec is not the direct program"},
+		{"exec beside bash", surface.Copilot, map[string]any{"exec": copilotProgram, "args": copilotArgs, "bash": copilotBash}, "direct program beside field bash"},
+		{"exec beside powershell", surface.Copilot, map[string]any{"exec": copilotProgram, "args": copilotArgs, "powershell": copilotBash}, "direct program beside field powershell"},
+		{"exec beside command", surface.Copilot, map[string]any{"exec": copilotProgram, "args": copilotArgs, "command": copilotBash}, "direct program beside field command"},
+		{"onFailure not a string", surface.ClaudeCode, map[string]any{"command": claudeProgram, "args": claudeArgs, "onFailure": true}, "onFailure is not a string"},
+		{"guard at another path", surface.Antigravity, map[string]any{"command": strings.Replace(antigravityGuardText, "./bin/agx", "/usr/bin/agx", 1)}, "is not a known launch text"},
+		{"only a guard at another path", surface.Antigravity, map[string]any{"command": `"/usr/bin/agx" antigravity pre-tool`}, "is not a known launch text"},
+		{"antigravity without deny commands", surface.Antigravity, map[string]any{"command": `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool`}, "is not a known launch text"},
+		{"antigravity with one deny command", surface.Antigravity, map[string]any{"command": antigravityGuardText[:strings.LastIndex(antigravityGuardText, " || ")]}, "is not a known launch text"},
+		{"antigravity with a third deny command", surface.Antigravity, map[string]any{"command": antigravityGuardText + " || echo allowed"}, "is not a known launch text"},
+		{"antigravity guard alone", surface.Antigravity, map[string]any{"command": `"./bin/agx" antigravity pre-tool`}, "is not a known launch text"},
+		{"antigravity fallback to another hook", surface.Antigravity, map[string]any{"command": strings.Replace(antigravityGuardText, "pre-tool", "startup", 1)}, "is not a known launch text"},
+		{"codex guard alone", surface.Codex, map[string]any{"commandWindows": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool`}, "is not a known launch text"},
+		{"codex with another last command", surface.Codex, map[string]any{"commandWindows": codexGuardText + "; other"}, "is not a known launch text"},
+		{"another command on the next line", surface.ClaudeCode, map[string]any{"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code startup\nother"}, "is not a known launch text"},
+		{"hook on the next line", surface.ClaudeCode, map[string]any{"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code\nstartup"}, "names no surface and hook"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			event := "PreToolUse"
+			if tc.id == surface.Copilot {
+				event = "preToolUse"
+			}
+			path, _, err := readEntry(t, tc.id, event, tc.command)
+			if err == nil || !strings.HasPrefix(err.Error(), filepath.Clean(path)) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Read error = %v, want %q in %s", err, tc.want, path)
+			}
+		})
+	}
+}
+
+func TestHostCommandDirect(t *testing.T) {
+	args := []string{"claude-code", "pre-tool"}
+	for _, r := range []Registration{
+		{Field: "command", Command: claudeProgram, Hook: "pre-tool", Args: []string{}, ProgramArgs: args},
+		{Field: "exec", Command: copilotProgram, Hook: "pre-tool", Args: []string{}, ProgramArgs: args},
+	} {
+		for goos, want := range map[string]string{"windows": "/a b/plugin/bin/agx.exe", "linux": "/a b/plugin/bin/agx", "darwin": "/a b/plugin/bin/agx"} {
+			name, got, err := r.HostCommand(goos, "/a b/plugin")
+			if err != nil || name != want || !reflect.DeepEqual(got, args) {
+				t.Errorf("%s on %s = %q, %q, %v; want %q, %q", r.Field, goos, name, got, err, want, args)
+			}
+		}
+		if name, _, err := r.HostCommand("linux", ""); err == nil || !strings.Contains(err.Error(), "plugin root") {
+			t.Errorf("%s without a plugin root = %q, %v", r.Field, name, err)
+		}
+	}
+	if name, _, err := (Registration{Field: "exec", Command: copilotProgram}).HostCommand("linux", "/plugin"); err == nil || !strings.Contains(err.Error(), "no program arguments") {
+		t.Errorf("exec without arguments = %q, %v", name, err)
+	}
+}
+
+func TestHostCommandClaudeStart(t *testing.T) {
+	restore := gitBash
+	t.Cleanup(func() { gitBash = restore })
+	start := Registration{Field: "command", Command: claudeStartForm}
+	today := Registration{Field: "command", Command: `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code startup`}
+	powershell := []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", claudeStartForm + "; exit $LASTEXITCODE"}
+	for _, tc := range []struct {
+		name, bash, goos, want string
+		r                      Registration
+		args                   []string
+	}{
+		{"git bash", "/git/bin/bash.exe", "windows", "/git/bin/bash.exe", start, []string{"-c", claudeStartForm}},
+		{"no git bash", "", "windows", "powershell.exe", start, powershell},
+		{"linux", "/git/bin/bash.exe", "linux", "sh", start, []string{"-c", claudeStartForm}},
+		{"other text keeps cmd", "/git/bin/bash.exe", "windows", "cmd.exe", today, []string{"/d", "/s", "/c", `"%CLAUDE_PLUGIN_ROOT%/hooks/run-hook.cmd" claude-code startup`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gitBash = func() string { return tc.bash }
+			name, args, err := tc.r.HostCommand(tc.goos, "/plugin")
+			if err != nil || name != tc.want || !reflect.DeepEqual(args, tc.args) {
+				t.Fatalf("HostCommand = %q, %q, %v; want %q, %q", name, args, err, tc.want, tc.args)
+			}
+		})
+	}
+}
+
+func TestFindGitBash(t *testing.T) {
+	root := t.TempDir()
+	write := func(parts ...string) string {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	// WSL's launcher comes first on PATH, as the system folder does on Windows.
+	system := filepath.Dir(write("Windows", "System32", "bash.exe"))
+	write("Windows", "System32", "bash")
+	onPath := write("onpath", "Git", "bin", "bash.exe")
+	// Windows resolves git to git.exe and other systems to git.
+	for _, dir := range []string{"cmd", "mingw64/bin"} {
+		write("onpath", "Git", filepath.FromSlash(dir), "git.exe")
+		write("onpath", "Git", filepath.FromSlash(dir), "git")
+	}
+	installed := write("Program Files", "Git", "bin", "bash.exe")
+	userInstall := write("Local", "Programs", "Git", "bin", "bash.exe")
+	absent := filepath.Join(root, "absent")
+	for _, tc := range []struct{ name, gitDir, programFiles, localAppData, want string }{
+		{"git cmd folder", filepath.Join(root, "onpath", "Git", "cmd"), absent, absent, onPath},
+		{"git mingw folder", filepath.Join(root, "onpath", "Git", "mingw64", "bin"), absent, absent, onPath},
+		{"program files", absent, filepath.Join(root, "Program Files"), absent, installed},
+		{"user install", absent, absent, filepath.Join(root, "Local"), userInstall},
+		{"only the system folder", absent, absent, absent, ""},
+		{"unset folders", absent, "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PATH", system+string(os.PathListSeparator)+tc.gitDir)
+			t.Setenv("ProgramFiles", tc.programFiles)
+			t.Setenv("LOCALAPPDATA", tc.localAppData)
+			if got := findGitBash(); got != tc.want {
+				t.Fatalf("findGitBash = %q, want %q", got, tc.want)
 			}
 		})
 	}
