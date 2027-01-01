@@ -42,6 +42,11 @@ type finding struct {
 	origin *shellwords.ScriptOrigin
 }
 
+// key identifies the findings that one message line covers.
+func (f finding) key() string {
+	return f.path + "\x00" + f.category + "\x00" + f.severity.label()
+}
+
 // credential is the category and severity a matched name carries.
 type credential struct {
 	category string

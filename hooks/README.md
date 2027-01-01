@@ -32,9 +32,19 @@ The [secret checks](REFERENCE.md#secrets-guardian-coverage-policy) apply indepen
 The call does not run, and the agent gets the reason. `command-guardian` also suggests a safer way. Ask the agent to use
 it. If the action is yours to take, run it in your own terminal.
 
-The guards also refuse some things they cannot inspect. For example, `npm test && bash ./deploy.sh` is refused because
-the first command could change the script. Run the two as separate tool calls. The
-[refusal reasons](REFERENCE.md#command-guardian-refusal-reasons) list the other fixes.
+The guards also refuse some things they cannot inspect. Match the retry to the reason.
+
+- **Environment override.** Remove the override and use the inherited environment or a known absolute executable path.
+  Moving the assignment into a script can trigger a second refusal. If the script needs a different environment, ask the
+  operator to configure it before starting the session.
+- **Uncertain directory or file list.** A directory change can fail. From the original working directory, try
+  `rg --no-config -e needle ./docs/*.txt` or name the files explicitly. For a deletion, first check the intended
+  targets, then use one verified literal path.
+- **Earlier command could change the script.** For `npm test && bash ./deploy.sh`, run `npm test` in its own tool call.
+  Run the script in a separate call only if the tests pass. Keep the original order and failure handling when splitting
+  other commands.
+
+The [refusal reasons](REFERENCE.md#command-guardian-refusal-reasons) list the other fixes.
 
 ## Get past a false positive
 

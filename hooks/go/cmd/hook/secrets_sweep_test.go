@@ -58,6 +58,83 @@ func secretsShellStdin(surface surface.ID, root, tool, command string) string {
 	return string(hosttest.Stdin(surface, hosttest.Call{Tool: tool, Input: map[string]any{"command": command}, Cwd: root}))
 }
 
+func TestGroupedUnresolvedSearchRecovery(t *testing.T) {
+	pinScriptGuardEnv(t)
+	root := t.TempDir()
+	writeScript(t, root, "notes.txt", "needle\n")
+	for _, id := range scriptSurfaces {
+		for _, tc := range []struct{ name, command, reason, advice, retry, control string }{
+			{"unsupported", "cat " + canary + "/**/*.txt", "unsupported wildcard syntax", "list the exact files", "cat notes.txt", "cat .env"},
+			{"malformed", "cat " + canary + "[", "malformed wildcard", "list the exact files", "cat notes.txt", "cat .env"},
+			{"provider", "pwsh -Command 'Get-Content Env:" + canary + "*'", "non-filesystem wildcard location", "list the exact files", "pwsh -Command 'Get-Content notes.txt'", "pwsh -Command 'Get-Content .env'"},
+			{"unproved pattern", "rg --unknown " + canary + "/.env notes.txt", "(dotenv, critical)", "rg --no-config -e", "rg --no-config -e " + canary + "/.env notes.txt", "rg --no-config -e needle .env"},
+		} {
+			t.Run(string(id)+"/"+tc.name, func(t *testing.T) {
+				code, out, diag := invokeWithLegalArgs(t, scriptStdin(id, root, tc.command), id, pg)
+				reason := requireDeny(t, id, code, out, diag)
+				if !strings.Contains(reason, tc.reason) || !strings.Contains(reason, tc.advice) ||
+					strings.Contains(reason, "credential file read(s) blocked") || strings.Contains(out+diag, canary) {
+					t.Errorf("expected %q with a redacted remedy, got %q", tc.reason, reason)
+				}
+				code, out, diag = invokeWithLegalArgs(t, scriptStdin(id, root, tc.retry), id, pg)
+				requireSilent(t, id, code, out, diag)
+				code, out, diag = invokeWithLegalArgs(t, scriptStdin(id, root, tc.control), id, pg)
+				requireOutcome(t, id, "deny", "credential file read(s) blocked", code, out, diag)
+			})
+		}
+	}
+}
+
+func TestGroupedSearchFileRoles(t *testing.T) {
+	pinScriptGuardEnv(t)
+	root := t.TempDir()
+	writeScript(t, root, "notes.txt", "needle\n")
+	const (
+		pattern = canary + "/.env"
+		search  = "rg --no-config -e " + pattern + " notes.txt"
+		read    = "Select-String -Pattern needle -Path docs/.env"
+	)
+	for _, id := range scriptSurfaces {
+		for _, tc := range []struct {
+			name, command, retry, control string
+			uncertain, confirmed          bool
+		}{
+			{"flag as value", "grep --exclude -f " + pattern + " *.txt", "grep --exclude=-f -e " + pattern + " notes.txt", "grep --exclude=-f -e needle docs/.env", true, false},
+			{"grep cluster", "grep -nf docs/.env *.txt", "grep -nf notes.txt *.txt", "grep -n -f docs/.env *.txt", false, true},
+			{"rg cluster", "rg --no-config -nf docs/.env *.txt", "rg --no-config -nf notes.txt *.txt", "rg --no-config -n -f docs/.env *.txt", false, true},
+			{"joined pattern", "Select-String -Pattern:needle docs/.env", "Select-String -Pattern:needle notes.txt", read, false, true},
+			{"switch after pattern", "Select-String -Pattern needle -SimpleMatch docs/.env", "Select-String -Pattern needle -SimpleMatch notes.txt", read, false, true},
+			{"possible pattern and file", "Select-String -Pattern " + pattern + " -SimpleMatch docs/.env", search, read, true, true},
+		} {
+			t.Run(string(id)+"/"+tc.name, func(t *testing.T) {
+				run := func(command string) (int, string, string) {
+					tool := "Bash"
+					if strings.HasPrefix(command, "Select-String ") {
+						if id == surface.Codex || id == surface.Antigravity {
+							command = "pwsh -Command '" + command + "'"
+						} else {
+							tool = "PowerShell"
+						}
+					}
+					return invokeWithLegalArgs(t, secretsShellStdin(id, root, tool, command), id, pg)
+				}
+				code, out, diag := run(tc.command)
+				reason := requireDeny(t, id, code, out, diag)
+				if strings.Contains(out+diag, canary) || !strings.Contains(reason, "(dotenv, critical)") ||
+					strings.Contains(reason, "search text from a file path") != tc.uncertain ||
+					strings.Contains(reason, "credential file read(s) blocked") != tc.confirmed ||
+					strings.Contains(reason, "docs/.env (dotenv, critical)") != tc.confirmed {
+					t.Errorf("incorrect search roles: %q", reason)
+				}
+				code, out, diag = run(tc.retry)
+				requireSilent(t, id, code, out, diag)
+				code, out, diag = run(tc.control)
+				requireOutcome(t, id, "deny", "docs/.env (dotenv, critical)", code, out, diag)
+			})
+		}
+	}
+}
+
 // secretsWriteStdin is the payload a surface's host writes for a whole-file
 // write of probe.txt.
 func secretsWriteStdin(surface surface.ID, root, content string) string {

@@ -191,7 +191,7 @@ func TestScriptRefusalNamesItsRemedy(t *testing.T) {
 	dir := t.TempDir()
 	writeScript(t, dir, "ok.sh", "echo hi\n")
 	code, stdout, stderr := invokeWithLegalArgs(t, scriptStdin("claude-code", dir, "cd "+filepath.ToSlash(dir)+" && make && bash ./ok.sh"), "claude-code", cg)
-	requireOutcome(t, "claude-code", "deny", "Run the command that writes files or shell state as its own tool call", code, stdout, stderr)
+	requireOutcome(t, "claude-code", "deny", "Run the preparatory command in a separate tool call", code, stdout, stderr)
 	requireOutcome(t, "claude-code", "deny", "(script-predecessor-may-write", code, stdout, stderr)
 }
 
