@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,6 +32,9 @@ const (
 	selfChildOK      = "accepted"
 	selfChildRefused = 23
 )
+
+// errInvalidName is ERROR_INVALID_NAME, which syscall does not define.
+const errInvalidName = syscall.Errno(123)
 
 func TestMain(m *testing.M) {
 	mode := os.Getenv(selfChildEnv)
@@ -161,6 +165,37 @@ func shortPath(t *testing.T, path string) string {
 	return short
 }
 
+// dottedBin spells the guard's path in a way that Windows resolves but keeps as
+// the process's launch path.
+func dottedBin(_ *testing.T, root string) string { return root + `\bin.\agx.exe` }
+
+// startSelf starts path exactly as given, without exec.Cmd's extension lookup,
+// and returns the child's exit code and report, or the start failure.
+func startSelf(t *testing.T, path string) (int, string, error) {
+	t.Helper()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	process, startErr := os.StartProcess(path, []string{path}, &os.ProcAttr{
+		Env:   append(os.Environ(), selfChildEnv+"=now"),
+		Files: []*os.File{nil, write, write},
+	})
+	_ = write.Close()
+	if startErr != nil {
+		return 0, "", startErr
+	}
+	stop := time.AfterFunc(30*time.Second, func() { _ = process.Kill() })
+	defer stop.Stop()
+	output, readErr := io.ReadAll(read)
+	state, err := process.Wait()
+	if err != nil || readErr != nil {
+		t.Fatalf("wait: %v, read: %v", err, readErr)
+	}
+	return state.ExitCode(), strings.TrimSpace(string(output)), nil
+}
+
 func throughJunction(t *testing.T, root string) string {
 	t.Helper()
 	link := filepath.Join(t.TempDir(), "link")
@@ -174,6 +209,7 @@ func TestVerifySelfAcceptsTheListedFile(t *testing.T) {
 		"other letter case":     func(_ *testing.T, root string) string { return strings.ToUpper(selfGuard(root)) },
 		"8.3 name":              func(t *testing.T, root string) string { return shortPath(t, selfGuard(root)) },
 		"junction above plugin": throughJunction,
+		"trailing dot on bin":   dottedBin,
 	}
 	for name, spell := range spellings {
 		t.Run(name, func(t *testing.T) {
@@ -232,25 +268,66 @@ func TestVerifySelfRefusesAnUnlistedFile(t *testing.T) {
 	}
 }
 
-// No spelling of the launch path may make the check look unneeded.
+// Each spelling below is tried in four path forms. Windows either starts the
+// guard from it, and then the guard checks itself, or does not start it at all.
 func TestVerifySelfChecksEveryLaunchSpelling(t *testing.T) {
-	wrongList := func(t *testing.T) string {
-		root := newSelfPlugin(t)
-		writeSelfFile(t, selfList(root), selfListing(runtime.GOARCH, []byte("other")))
-		return root
+	root := newSelfPlugin(t)
+	writeSelfFile(t, selfList(root), selfListing(runtime.GOARCH, []byte("other")))
+	forms := map[string]func(root string) string{
+		"drive":    func(root string) string { return root },
+		"extended": func(root string) string { return `\\?\` + root },
+		"device":   func(root string) string { return `\\.\` + root },
+		"share":    func(root string) string { return `\\localhost\` + root[:1] + "$" + root[2:] },
 	}
-	for name, spell := range map[string]func(string) string{
-		"other letter case": func(root string) string { return strings.ToUpper(selfGuard(root)) },
-		"forward slashes":   func(root string) string { return filepath.ToSlash(selfGuard(root)) },
-		"dot segment":       func(root string) string { return root + `\bin\.\agx.exe` },
-		"extended path":     func(root string) string { return `\\?\` + selfGuard(root) },
+	// The extended form reaches the file system as written, so a spelling that
+	// Windows would resolve in the other forms names no file there.
+	all := []string{"drive", "extended", "device", "share"}
+	resolved := []string{"drive", "device", "share"}
+	for _, tc := range []struct {
+		name, tail string
+		starts     []string
+	}{
+		{"plain", `\bin\agx.exe`, all},
+		{"other letter case", `\BIN\AGX.EXE`, all},
+		{"forward slashes", `/bin/agx.exe`, resolved},
+		{"dot segment", `\bin\.\agx.exe`, resolved},
+		{"trailing dot", `\bin\agx.exe.`, resolved},
+		{"trailing space", `\bin\agx.exe `, resolved},
+		{"trailing dot on bin", `\bin.\agx.exe`, resolved},
+		{"trailing space on bin", `\bin \agx.exe`, nil},
+		{"file stream", `\bin\agx.exe::$DATA`, nil},
+		{"folder stream", `\bin::$INDEX_ALLOCATION\agx.exe`, all},
+		{"named folder stream", `\bin:$I30:$INDEX_ALLOCATION\agx.exe`, all},
+		{"folder stream, forward slashes", `/bin::$INDEX_ALLOCATION/agx.exe`, resolved},
+		{"folder stream, mixed slashes", `\bin::$INDEX_ALLOCATION/agx.exe`, resolved},
+		{"named folder stream, forward slashes", `/bin:$I30:$INDEX_ALLOCATION/agx.exe`, resolved},
+		{"named folder stream, mixed slashes", `\bin:$I30:$INDEX_ALLOCATION/agx.exe`, resolved},
 	} {
-		t.Run(name, func(t *testing.T) {
-			checkSelf(t, spell(wrongList(t)), selfWrongDigest)
-		})
+		for form, prefix := range forms {
+			t.Run(tc.name+"/"+form, func(t *testing.T) {
+				base := prefix(root)
+				if _, err := os.Stat(base); err != nil {
+					if form != "share" {
+						t.Fatal(err)
+					}
+					t.Skipf("the administrative share is not reachable: %v", err)
+				}
+				exit, report, err := startSelf(t, base+tc.tail)
+				if !slices.Contains(tc.starts, form) {
+					if !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) && !errors.Is(err, syscall.ERROR_PATH_NOT_FOUND) &&
+						!errors.Is(err, errInvalidName) {
+						t.Fatalf("exit=%d report=%q err=%v, want a name that Windows cannot start", exit, report, err)
+					}
+					return
+				}
+				if err != nil || exit != selfChildRefused || report != selfWrongDigest {
+					t.Fatalf("exit=%d report=%q err=%v, want exit %d and %q",
+						exit, report, err, selfChildRefused, selfWrongDigest)
+				}
+			})
+		}
 	}
 	t.Run("relative first word without extension", func(t *testing.T) {
-		root := wrongList(t)
 		cmd := selfCommand(t, selfGuard(root), "now")
 		cmd.Args = []string{"./bin/agx"}
 		cmd.Dir = root
@@ -259,11 +336,28 @@ func TestVerifySelfChecksEveryLaunchSpelling(t *testing.T) {
 	})
 }
 
+func TestPlainPath(t *testing.T) {
+	const want = `C:\root\bin\agx.exe`
+	for _, path := range []string{
+		want,
+		`C:/root/bin/agx.exe`,
+		`C:/root/bin::$INDEX_ALLOCATION/agx.exe`,
+		`C:\root\bin::$INDEX_ALLOCATION/agx.exe`,
+		`C:/root/bin:$I30:$INDEX_ALLOCATION\agx.exe`,
+		`C:/root/bin/agx.exe::$DATA`,
+	} {
+		if got, err := plainPath(path); err != nil || got != want {
+			t.Errorf("plainPath(%q) = %q, %v, want %q", path, got, err, want)
+		}
+	}
+}
+
 func TestVerifySelfRefusesAReplacedFile(t *testing.T) {
 	for name, spell := range map[string]func(*testing.T, string) string{
 		"full path":             func(_ *testing.T, root string) string { return selfGuard(root) },
 		"8.3 name":              func(t *testing.T, root string) string { return shortPath(t, selfGuard(root)) },
 		"junction above plugin": throughJunction,
+		"trailing dot on bin":   dottedBin,
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newSelfPlugin(t)

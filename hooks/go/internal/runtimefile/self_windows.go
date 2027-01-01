@@ -40,11 +40,12 @@ func VerifySelf() error { return verifySelf(os.Executable) }
 func verifySelf(executable func() (string, error)) error {
 	const guard = `\bin\agx.exe`
 	launched, err := executable()
+	if err == nil {
+		launched, err = plainPath(launched)
+	}
 	if err != nil {
 		return errors.New(selfNoName)
 	}
-	// Windows keeps a dot segment from the launch command in this path.
-	launched = filepath.Clean(launched)
 	if len(launched) < len(guard) || !strings.EqualFold(launched[len(launched)-len(guard):], guard) {
 		return nil
 	}
@@ -77,6 +78,22 @@ func verifySelf(executable func() (string, error)) error {
 		return errors.New(selfWrongDigest)
 	}
 	return nil
+}
+
+// plainPath removes the parts of a launch path that Windows ignores when it
+// opens the file but keeps in the process's own path: a stream suffix such as
+// bin::$INDEX_ALLOCATION, a trailing dot and a dot segment. It works on the
+// text alone, because the name of the running file changes when the file is
+// renamed.
+func plainPath(path string) (string, error) {
+	path = filepath.FromSlash(path)
+	volume := filepath.VolumeName(path)
+	parts := strings.Split(path[len(volume):], `\`)
+	for i, part := range parts {
+		// Outside the volume a colon can only start a stream suffix.
+		parts[i], _, _ = strings.Cut(part, ":")
+	}
+	return filepath.Abs(volume + strings.Join(parts, `\`))
 }
 
 // isRunningImage reports whether f is the file this process runs. The launch

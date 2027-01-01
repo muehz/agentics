@@ -159,8 +159,9 @@ the hook protocol:
 For hook invocations, only a provider's render step may produce exit 2. Flow exit 2 reaches the calling skill and is not
 a hook deny signal. A recovered flow panic exits 1. With `AGX_SOURCE_DIGEST=1`, a runtime prints its source digest and
 toolchain instead of running a flow command, and also when it is started with fewer than two arguments. In a hook call
-the runtime ignores the variable and gives its usual answer. The launcher `bin/agx.exe` prints its own provenance for
-any arguments. A hook call whose answer cannot be written in full never exits 0.
+the runtime ignores the variable and gives its usual answer. The launcher `bin/agx.exe` follows the same rule: it prints
+its own provenance outside hook calls and runs the guard for a hook call. A hook call whose answer cannot be written in
+full never exits 0.
 
 Flow keeps these under the clone's `<git-common-dir>`, which every worktree shares and Git never commits:
 
