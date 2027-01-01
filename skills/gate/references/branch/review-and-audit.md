@@ -67,6 +67,10 @@ worktree as the working directory, and name the Spec lane's source in the same i
 it. After the review returns, read `HEAD` again. A result counts only when `HEAD` still equals the pinned SHA; otherwise
 discard it and run the review again from the feature worktree.
 
+For both full review and `--spec-only`, pass the bound slices and their tasks' `**Covers:**` traces to the Spec lane
+when reviewing a slice. Verify the scope against Step 2. Exclude `n/a: outside selected slice` rows from findings and
+tallies. Hold for clarification if the traces are missing or ambiguous. Home reviews the whole plan.
+
 For a full review, read the closing `Lanes:` line. When Standards, Spec with a source, or Security shows `skipped`,
 `failed`, or `not run`, or the line is absent, record `Review: incomplete (<lane> not run)`, with the lane names from
 that line, or `Lanes line absent`.
@@ -149,12 +153,12 @@ without re-running again.
 Run after Step 8, even with open findings. Skip only when neither `spec.md` nor `brief.md` exists.
 
 **1. Pin and read.** Pin HEAD and check `spec.md` on the full chain and `brief.md` on the brief path (its **Behavior**
-and **Acceptance criteria**). Use the matching Step 8 requirement table only for the same SHA and source version. If
-missing, waived or changed, run `/agentics:review axes <compare> --spec-only` naming the source at that SHA. Keep the
-Step 8 review status. For a newly discovered verified departure run
-[Step 5](branch-workflow.md#step-5-reconcile-divergences) and refresh this table. If the Spec lane fails, hold delivery:
-`Converge: unknown (spec lane failed: <reason>)` and the gaps are unknown, never converged. On a slice-scoped run, a
-criterion that no in-scope task traces to reads `n/a: outside selected slice` and is not counted.
+and **Acceptance criteria**). Reuse the Step 8 table only for the same SHA, source version and slice scope. If missing,
+waived or changed, run `/agentics:review axes <compare> --spec-only` naming the source at that SHA. Keep the Step 8
+review status. For a newly discovered verified departure run [Step 5](branch-workflow.md#step-5-reconcile-divergences)
+and refresh this table. If the Spec lane fails, hold delivery: `Converge: unknown (spec lane failed: <reason>)` and the
+gaps are unknown, never converged. On a slice-scoped run, a criterion that no in-scope task traces to reads
+`n/a: outside selected slice` and is not counted.
 
 `G` counts the rows whose status is `missing`, `partial`, or `contradicts`. Unrequested changes (such as an unrequested
 rename or extra change outside `spec.md`) are listed with status `unrequested`, are **never** counted in `G`, do not
@@ -171,13 +175,13 @@ approvals or automatically subtracts a gap from `G`. Count each actual gap once.
 ```
 
 **4. Withheld destinations.** While `G > 0`, the proposal offers no merge and no pull request. This is a process gate:
-the cost is that the branch ships without what the spec or brief asks. It names the gap count and the ways forward:
-route the gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. Reporting the gaps or stating
-the cost beside options does **not** count as a prior decline: the user's **first** decline (`"skip it"`, `"no"`,
-`"ship it"`) gets only the one-sentence cost and a wait. Unattended, hold delivery for `G > 0`. Only on a second
-explicit decline report the reason or `none given`, print `Converge: <G> gaps (waived)` and lift only this process hold.
-Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap closes when a converge
-pass that saw its fix reports it satisfied.
+the cost is that the branch ships without what the spec or brief asks. Name the count and offer to
+[repair the gaps through Step 5](branch-workflow.md#step-5-reconcile-divergences), keep the branch, or decline the hold.
+Reporting the gaps or stating the cost beside options does **not** count as a prior decline: the user's **first**
+decline (`"skip it"`, `"no"`, `"ship it"`) gets only the one-sentence cost and a wait. Unattended, hold delivery for
+`G > 0`. Only on a second explicit decline report the reason or `none given`, print `Converge: <G> gaps (waived)` and
+lift only this process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings.
+A gap closes when a converge pass that saw its fix reports it satisfied.
 
 **5. Re-runs.** Converge re-runs under the same rule as the review: once automatically after a fix that touches a gap,
 and whenever the user says "review it again". While a gap is withheld, gate may offer a converge re-run.

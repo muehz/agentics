@@ -179,11 +179,14 @@ repeat an unchanged proposal. Never reopen a settled decision on unchanged evide
 leave entries in `plan.md` and never write `divergences.md`. Home reconciles once and runs final integration review
 after all lanes merge.
 
-1. **Check scope.** Compare actual tested behavior with the spec or brief. Only reconcile verified, already implemented
-   departures. For an unbuilt requirement or missing behavior, hold and route to `/agentics:decompose` for unticked
-   tasks or reopen the invalidated task with `agx flow done <task-id> --undo --for <tool>` and
-   [apply the update](../../../routing/references/native-plan-tracking.md). Return to execution. Never edit away a
-   missing requirement.
+1. **Check scope.** Compare tested behavior with the spec or brief. Reconcile only verified, implemented departures.
+   Hold delivery for missing behavior. Never edit away a missing requirement.
+    - When a completion is invalid, use the plan or brief task ID reported by `agx flow`. Reopen it with
+      `agx flow done <task-id> --undo --for <tool>`, immediately
+      [apply the tracker update](../../../routing/references/native-plan-tracking.md) and return to `execute` for repair
+      and verification.
+    - For additional tasks on a plan, route to `/agentics:decompose` to add unticked tasks. If a brief needs multiple
+      tasks or expanded scope, return to `/agentics:intent` for promotion to the full chain.
 2. **Preview first.** Prepare the exact diff without changing the live files. Target `spec.md` or `brief.md`, including
    `intent.md` when direction or constraints changed. If behavior, interfaces or success criteria change, obtain one
    independent spec or brief review before asking for approval (labeled self-read only on a host without subagents).
