@@ -1,7 +1,7 @@
 # Recall procedures and reference tables
 
 Detailed procedures supporting [SKILL.md](../SKILL.md) for capsule provenance, transcript fan-out, shared-record sweep
-queries, and `agx flow` status exit-code mapping.
+queries, and `agx flow` exit-code mapping.
 
 ## Capsule provenance and quoting
 
@@ -177,11 +177,11 @@ re-derived or an investigator needs a `NEEDS_CONTEXT` redispatch.
       not skipped; for 3+ files, emit the unrun slice prompts in item 1 instead);
     - shared-record sweep queries (`git log`, `gh pr list`, `gh issue list` below — **only** when Step 3 is required and
       unrun; omit cleanly when Step 3 was skipped);
-    - applicable `agx flow` command:
-        - when `routing` already provided a flow folder: **only** `agx flow status --folder <folder>` — **never**
-          propose `agx flow where` (not even if `flow status --folder <folder>` exited 3 for an empty flow);
-        - otherwise: `agx flow where` and (only after a unique match) `agx flow status` — **never** print a
-          `flow status` command aimed at a guessed folder after `flow where` exited 4 (ambiguous);
+    - applicable `agx flow` and branch-binding checks:
+        - `agx flow` on the current branch (with [launcher fallback](../../execute/references/flow.md#launcher-fallback)
+          when bare `agx` is absent);
+        - `git config --local --get-regexp '^branch\..*\.agentics-flow$'` to list other local bound branches;
+        - read `divergences.md` read-only when present in the bound or `routing`-supplied work folder;
     - `git status --short` — **always** include a `git status --short` line in every brief (result if run, exact command
       if unrun).
 
@@ -235,19 +235,18 @@ a POSIX shell or `''` in PowerShell, and rejecting any `record_path` containing 
 [Paths in commands](#paths-in-commands). When Step 3 is skipped (e.g., covered by the user's own capsule or declined),
 do **not** list these sweep queries as unrun.
 
-## Flow status exit codes
+## Flow exit codes
 
-When `routing` already provided a flow folder, run **only** `agx flow status --folder <folder>` — **never** run or
-propose `agx flow where` (not even when `flow status --folder <folder>` exits 3 for an empty flow); rows 2 and 3 do not
-apply and rows 4 and 5 read that status call's exit 3 and 4. Only when `routing` did **not** provide a flow folder, run
-`agx flow where` followed by `agx flow status`. Take the first row that matches. Recall writes no row and edits no file.
+Run `agx flow` on the current branch (read-only) and `git config --local --get-regexp '^branch\..*\.agentics-flow$'` to
+list other locally bound branches. When the bound or `routing`-supplied work folder contains `divergences.md`, read it
+read-only and surface any open entries in the brief. Recall is strictly read-only: it edits no file, writes no binding
+or approval, and never repairs or rebinds a branch. Map the `agx flow` result by the first matching row
+([flow.md](../../execute/references/flow.md#exit-codes)):
 
-| Order | Result                                                   | In the brief                                                                                                                                                                                                                                                                                                                                                                   |
-| ----- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1     | `flow where` exits 1 or 2, or `flow status` exits 1 or 2 | The error line, and that the flow state was not read                                                                                                                                                                                                                                                                                                                           |
-| 2     | `flow where` exits 3                                     | That no flow covers this branch                                                                                                                                                                                                                                                                                                                                                |
-| 3     | `flow where` exits 4                                     | All matched folders, and a request that the user name one — never pick the newer folder and never print a `flow status` command aimed at a guessed folder until the user names one                                                                                                                                                                                             |
-| 4     | `flow status --folder` exits 3                           | That the named folder has no flow state yet: an empty flow, with no approval and no recorded standing order — do **not** run or propose `agx flow where`                                                                                                                                                                                                                       |
-| 5     | `flow status --folder` exits 4                           | The two directories it names, because both stores hold the folder, and a request that the user say which one is current                                                                                                                                                                                                                                                        |
-| 6     | `flow status` prints a `mismatch:` line                  | The line quoted verbatim as a mismatch (never as a verified task). State explicitly both that `flow` reports a mismatch without repairing it and that `execute` owns repair: its Step 0 resume shows the line and writes the repair row on the user's yes ([execute](../../execute/SKILL.md#step-0-preflight)). Do not offer a printed `next:` line as runnable; offer repair. |
-| 7     | Otherwise: `flow status` exits 0                         | The phase, the `next` line, and the approvals exactly as `flow status` printed them. Repeated `state.tsv` rows or new commit SHAs after a restack without a `mismatch:` line are not a problem — never report duplicate, corrupt, or stale state, and never suggest editing or deduping `state.tsv`.                                                                           |
+| Order | Result                       | In the brief                                                                                                                                                                                                     |
+| ----- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `agx flow` exits `0`         | Report stdout verbatim: branch, bound folder and slices (or `none bound`), storage, approvals, task counts, any dirty-tree warning, and `next:`; add other bound branches and any open `divergences.md` entries. |
+| 2     | `agx flow` exits `1`         | Quote the usage, I/O, or lock error line from `stderr` verbatim and state that flow state was not read.                                                                                                          |
+| 3     | `agx flow` exits `2`         | Quote the validation, storage, dual-store conflict, path/symlink, or malformed-artifact error from `stderr` verbatim and ask the user to resolve it (never edit or rebind).                                      |
+| 4     | `agx flow` exits `3`         | Quote `blocked:`, any `diff:`, and `next:` from `stderr` verbatim; do not offer a blocked phase as runnable.                                                                                                     |
+| 5     | `flow unavailable: <reason>` | State `flow unavailable: <reason>` once with the actual cause and inspect work-folder artifacts (including `divergences.md`) read-only without inferring approval.                                               |

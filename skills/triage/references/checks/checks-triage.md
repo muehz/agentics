@@ -176,7 +176,7 @@ The section carries no attestation footer. The rollup closes with the only one. 
 ```
 
 `{subject}` is the check name for a single run. For a group, it is the root cause and job count, such as
-`state.tsv ordering (5 jobs)`. The summary carries no source name, because the rollup's `#### Checks` heading does. A
+`manifest ordering (5 jobs)`. The summary carries no source name, because the rollup's `#### Checks` heading does. A
 group's `{body}` ends with a `Failed jobs:` line that links every run, with `·` between the links. `{outcome}` is
 `fixed`, `suggested fix`, or `needs you`. `{category}` comes from `checks-categories.md` and `{tier}` from
 `checks-tier-policy.md`.

@@ -74,7 +74,7 @@ so a reader can tell which pass produced it. Run the posting envelope's redactio
 in the rollup (Phase 6.4).
 
 **Checks sections group by root cause.** Failed check runs sharing one root cause render as one section whose summary
-names the cause and job count (for example, `state.tsv ordering (5 jobs): fixed (run 2026-10-02)`) and whose body links
+names the cause and job count (for example, `manifest ordering (5 jobs): fixed (run 2026-10-02)`) and whose body links
 every job. `Found` in **Sources &amp; coverage** still counts one finding per failed check run.
 
 **Which sections a run renders:**

@@ -106,7 +106,7 @@ id	hypothesis	change	before	after	delta	tests	verdict	note
 
 A correcting row carries the corrected verdict and `supersedes <id>` in `note`. **Read the log before each attempt** so search accumulates without circling; a rejected hypothesis is not new.
 
-Because this log is not flow `state.tsv`, enforce these cell rules:
+Apply these cell rules to `decision.tsv`.
 
 - Strip tabs and newlines from each cell, then trim surrounding whitespace.
 - Then prefix `'` to any cell starting with `=`, `+`, `-`, `@`, or `'` (spreadsheet text safety; trim first so leading tabs or spaces cannot hide `=`).

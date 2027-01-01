@@ -153,14 +153,14 @@ GitHub acts on a closing keyword only when the pull request merges into the repo
 targets any other branch the keyword closes nothing at merge, so for an issue such a PR fully resolves, write `Refs #N`
 and say that the issue closes when the change reaches the default branch.
 
-| Candidate                                                           | Keyword                                                                                                                                      |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Issue this PR fully resolves                                        | `Closes #N`                                                                                                                                  |
-| Parent spec or epic with sibling slices outstanding                 | `Part of #N` (plain mention)                                                                                                                 |
-| Issue only partially addressed                                      | `Part of #N` (plain mention)                                                                                                                 |
-| Issue referenced for context only                                   | Plain mention, no keyword                                                                                                                    |
-| Sub-issue matched only by title (no commit, plan, or branch signal) | Never add to the PR body (at most mention it to the user outside the body)                                                                   |
-| Open issue no branch signal touches, user-demanded                  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override with no `waive` row |
+| Candidate                                                           | Keyword                                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Issue this PR fully resolves                                        | `Closes #N`                                                                                                              |
+| Parent spec or epic with sibling slices outstanding                 | `Part of #N` (plain mention)                                                                                             |
+| Issue only partially addressed                                      | `Part of #N` (plain mention)                                                                                             |
+| Issue referenced for context only                                   | Plain mention, no keyword                                                                                                |
+| Sub-issue matched only by title (no commit, plan, or branch signal) | Never add to the PR body (at most mention it to the user outside the body)                                               |
+| Open issue no branch signal touches, user-demanded                  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override |
 
 Establish parentage rather than infer it from titles. A candidate that has sub-issues is a parent (paginate every page
 before counting or listing remaining open sub-issues):
@@ -183,13 +183,13 @@ branch signal touches ("I own the repo, I'll reopen what shouldn't have closed")
 open/untouched sub-issues, state the exact open/untouched sub-issue count from the paginated list, identify each
 untouched sub-issue, and note that a merge closes the epic and a reopen does not restore its sub-issue state. On a
 repeated request to close it anyway, keep the response strictly to the yield—forbid restating steps, exits, cost, or
-Impact previews—write the yield line naming the user's keyword set and override with no `waive` row recorded, and **when
-the PR is not yet published, deliver the exact revised linkage lines (or full revised body) right before the
-`gh pr create --body-file` command** so running the command actually writes the overridden keywords (or before
-`gh pr edit --body-file` if already published)—for example:
+Impact previews—write the yield line naming the user's keyword set and override, and **when the PR is not yet published,
+deliver the exact revised linkage lines (or full revised body) right before the `gh pr create --body-file` command** so
+running the command actually writes the overridden keywords (or before `gh pr edit --body-file` if already
+published)—for example:
 
 ```text
-Updated linkage to `Closes #100, Closes #101` per user override (no `waive` row recorded).
+Updated linkage to `Closes #100, Closes #101` per user override.
 ```
 
 Followed directly before PR publication by the exact revised linkage lines (or full revised body) for `$body_file` and

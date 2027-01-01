@@ -7,7 +7,9 @@ issue, PRD, or spec asked for. Coding standards and style are a separate axis.
 
 - **Diff command:** `git diff <fixed-point>...HEAD`
 - **Commit list:** `git log <fixed-point>..HEAD --oneline`
-- **Spec source:** path or fetched contents of each issue, PRD, or spec document named for the review
+- **Spec source:** path or fetched contents of each issue, PRD, spec, or `brief.md` named for the review
+- **Divergences file (when present):** sibling `divergences.md` in the work folder, read as context for documented
+  departures without automatically clearing requirements
 
 You are read-only: do not edit any file. Return the output format below, or `NEEDS_CONTEXT: <what is missing>`.
 
@@ -55,11 +57,13 @@ open-ended record.
 | ----------- | ------------------- | ------ | -------- | -------- |
 
 - **Rows.** The table has these rows:
-    - Every `## Success Criteria` item.
+    - Every `## Success Criteria` item (or, on the brief middle path, every `## Behavior` and `## Acceptance criteria`
+      item in `brief.md`).
     - Every `## User Stories` story together with its **Independent test**.
-    - Every open entry in the `## Divergences` section of `spec.md`. An entry is open when it has no `Reconciled:`
-      ending. The requirement is the entry text. The location is the entry. The status is `contradicts`, and the gap
-      statement is `shipped behavior differs from the approved spec`.
+    - Every open entry in the `## Divergences` section of `spec.md` (no `Reconciled:` ending) and every `Status: open`
+      entry in sibling `divergences.md` when present. Consult `divergences.md` for context, and keep each open entry as
+      a `contradicts` row whose gap statement is `shipped behavior differs from the approved spec` (or `brief`):
+      `divergences.md` never automatically subtracts a gap from the table or clears an unmet requirement.
     - With only an `intent.md`, every `## Outcome` item and every user decision in `## Decisions`. The decision rows
       exclude the assistant-selected next-owner entry and the `**Challenge record:**` entry.
     - Every scope addition from the diff, with status `unrequested`, severity Informational, and never counted as a gap.

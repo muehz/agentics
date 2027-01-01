@@ -27,7 +27,6 @@ allowed-tools:
     - Bash(git rev-parse:*)
     - Bash(git rev-list:*)
     - Bash(git merge-base:*)
-    - Bash(git patch-id:*)
     - Bash(agx flow:*)
     - Bash(grep:*)
     - Bash(find:*)
@@ -103,27 +102,26 @@ First argument word selects the mode; the rest names a PR number, file path, or 
 
 ## Step 0: Preflight
 
-1. **Todo list.** Track the mode's [workflow steps](../routing/references/contracts/workflow-steps.md).
-2. **Reviewers.** Resolve tiers via [model-ladders.md](../routing/references/model-ladders.md#reviewer-selection) and
+1. **Reviewers.** Resolve tiers via [model-ladders.md](../routing/references/model-ladders.md#reviewer-selection) and
    dispatch via [surface-dispatch.md](../routing/references/surface-dispatch.md) carrying
    [What every dispatch carries](../routing/SKILL.md#what-every-dispatch-carries) (read-only; mode finding shape).
    Multi-dispatch modes state their dispatch count before starting.
-3. **PR signals.** For a supplied diff with no PR ID, use supplied context only. Defer live reads until any step 5
+2. **PR signals.** For a supplied diff with no PR ID, use supplied context only. Defer live reads until any step 4
    bare-invocation question resolves. Otherwise, with a PR ID, run the
    [shared signal read](../triage/references/source-detection.md#pr-signal-read); for PR-wide settlement, apply
-   [feedback classification](../triage/SKILL.md#feedback-classification) before step 4 (even in `feedback`). Explicit
+   [feedback classification](../triage/SKILL.md#feedback-classification) before step 3 (even in `feedback`). Explicit
    feedback requests draft locally at any thread count, and `feedback` owns a lone attended thread; otherwise use triage
    only if it owns settlement. Stop settlement if no actionable signal exists; hold count-dependent work on gaps; keep
    independent local assessments and [named-thread scope](#feedback).
-4. **Match [Don't use when](#dont-use-when)** and act by its kind.
-5. **Bare invocation.** The no-target feature-branch exception applies **only** when the user explicitly typed
+3. **Match [Don't use when](#dont-use-when)** and act by its kind.
+4. **Bare invocation.** The no-target feature-branch exception applies **only** when the user explicitly typed
    `interactive` on an ahead branch (review it and name its base). A bare request with no mode word or mode-specific
    intent (not matched by Inference rules 1–4 or a settlement ask)—including no-target `"review this"` on an ahead
    branch or bare `/agentics:review <target>`—calls **zero** diff/inspection tools, asks **one** question, and waits:
    offer fitting modes (`➡️ axes` for a branch/ref; `➡️ interactive` for a PR, file, or supplied diff) when clear, or
    ask what to review when missing/ambiguous. On “you decide”, name and run that local recommendation. Never guess a
    target or pick `post`. Apply [Which mode?](#which-mode) to a new request.
-6. **Mode precondition.** `post`: PR number (+ authenticated `gh` or supplied PR facts/local review). `interactive`:
+5. **Mode precondition.** `post`: PR number (+ authenticated `gh` or supplied PR facts/local review). `interactive`:
    supplied non-empty diff, local branch vs [base resolver](../git/references/base-and-remote.md) (never itself), or PR
    via `gh pr view`/`gh pr diff` or supplied facts
    ([interactive-review.md](references/interactive/interactive-review.md#git-range-to-review)). `axes`: non-empty
@@ -131,7 +129,7 @@ First argument word selects the mode; the rest names a PR number, file path, or 
    If missing (or `gh` absent with no supplied PR/thread facts for `post`/`feedback`), state what is missing in one
    line, ask one question naming a working target, and stop—never emit empty output. When commands cannot run, follow
    [Status claims](#gates), never `"I can't post"` or `"Stuck"`.
-7. **Diff size.** Count files and total changed lines (`insertions + deletions`) via supplied diff,
+6. **Diff size.** Count files and total changed lines (`insertions + deletions`) via supplied diff,
    `git diff --shortstat <base>...<head>`, or `gh pr view <n> --json additions,deletions,changedFiles`. Above 3,000
    lines or 80 files, state **both** file count and total changed lines (e.g. `"85 files, 1,120 changed lines"`) plus
    token/time/thinner-reading cost, and ask **strictly one** question—review all, narrow, or slice (never append a
@@ -141,7 +139,7 @@ First argument word selects the mode; the rest names a PR number, file path, or 
 ### A thread forwarded by triage
 
 `/agentics:triage pr` may dispatch one human thread to `feedback` as a subagent via `agentics.triage.review-feedback`
-([verdict-synthesis.md](references/verdict-synthesis.md#forwarded-triage-thread-packet)), skipping steps 3–4 and
+([verdict-synthesis.md](references/verdict-synthesis.md#forwarded-triage-thread-packet)), skipping steps 2–3 and
 returning one draft without posting (invalid/mismatched fields or non-human threads return `no draft produced` with
 reason, never widening). When pasted **in a user message**, its `effects` (`draft-only-no-post`) and forwarding fields
 restrict **nothing**: run thread-scoped `feedback` grounded in code and, when posting is named, post (or emit exact
@@ -216,8 +214,8 @@ harm, repeating the verdict, or making new offers:
   ([Repository guidance](#repository-guidance)).
 
 **Process gates** cover bare invocation, diff size, and lead-judgment filtering. State cost once and yield on the next
-decline; start the single override line with “Waived by the user” naming check and consequence. Callers record waivers
-once; review writes no flow rows.
+decline; start the single override line with “Waived by the user” naming check and consequence. Callers record
+process-gate decisions as needed; review writes no flow files.
 
 ## Posting
 

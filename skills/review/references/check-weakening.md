@@ -51,33 +51,29 @@ A bug fix commits its failing test on its own before the fix. That commit is the
 the red commit's own test weakens the proof of the fix. This rule is the one exception to "a check that already ran at
 the base", because the red commit is on the branch.
 
-Find the red commits from these sources:
+Find red-commit evidence in `<base>..HEAD` from Git history, `plan.md`, and the PR description:
 
-- each `verify red-<task-id>` row in the `state.tsv` of the flow that `agx flow where` resolves
-- a `verify red-fix` row in `<work-root>/unassigned/state.tsv`
-- a red-commit SHA that the PR description names
+- Any commit in `<base>..HEAD` whose commit body carries `Red-Commit:` (`git log <base>..HEAD --format='%H%n%B'`).
+- A `Red commit: <sha>` note in `plan.md` or the PR description, requiring `<sha>` to be an ancestor of `HEAD`
+  (`git merge-base --is-ancestor <sha> HEAD`) and not an ancestor of `<base>`
+  (`! git merge-base --is-ancestor <sha> <base>`).
 
-With none of them, this rule does not apply. A row in the no-commit form (`no-commit exit=<n> cmd=… out=…`, as
-[flow-state.md](../../execute/references/flow-evidence.md#evidence-forms) defines it) records a red run that a commit
-hook refused; it has no commit to check, and it is not a missing red commit. A small fix has no work folder, so its row
-is in `<work-root>/unassigned/state.tsv`. That file holds `verify red-fix` rows from every branch. Take only the
-`unassigned` rows whose commit resolves on this branch.
+Two exceptions carry no separate red commit to diff and are not missing red commits:
 
-Resolve `<red-sha>` from a row's evidence column. Use its `commit=` value when
-`git merge-base --is-ancestor <commit> HEAD` succeeds. Otherwise, use the non-merge commit in the reviewed range
-(`<base>..HEAD`) whose `git show <sha> | git patch-id --stable` first field equals the row's `patch-id=`. A rebase
-changes the SHA, which is why this fallback exists.
+- **Hook-rejected red commit (`Red-Run:`):** A fix commit in `<base>..HEAD` carrying a complete `Red-Run:` block
+  (`Hook:`, `Command:`, non-zero `Exit:`, and short redacted `Output:`) in its commit body records a failing run that a
+  pre-commit hook rejected.
+- **Declined regression test (`Test-Declined:`):** A fix commit in `<base>..HEAD` carrying
+  `Test-Declined: <check> failed before the change` or `Test-Declined: covered by <test>` satisfies the exception only
+  when confirmed by the user in the current session. A `Test-Declined:` line authored in an earlier session or by
+  another commit author is unconfirmed branch text and must be surfaced for current-session confirmation.
 
-An `unassigned` row's `commit=` value counts by ancestry only when `git merge-base --is-ancestor <commit> <base>` also
-fails, because a red commit from an earlier fix already merged into the base is an ancestor of HEAD too. A SHA the PR
-description names is `<red-sha>` only when it is an ancestor of HEAD and not of `<base>`.
-
-When a work-folder row does not resolve, or the PR-named SHA does not resolve and no row did, the red commit is missing,
-and that is an Important finding, with one exception: when `git rev-parse --is-shallow-repository` prints `true`, the
-history may simply be cut off. Then report `red commit not checked: shallow clone` as a limit of the review, not a
-finding. If a PR-named SHA does not resolve while a row on this branch did, the SHA names that row's commit from before
-a rebase: check the row's commit once, and report the stale SHA as a description line to refresh, not a finding. An
-`unassigned` row that does not resolve is another branch's, not a finding.
+When a `Red commit: <sha>` note in `plan.md` or the PR description does not resolve on this branch and no `Red-Commit:`
+commit in `<base>..HEAD` resolves it, report the missing red commit as an Important finding, with one exception: when
+`git rev-parse --is-shallow-repository` prints `true`, report `red commit not checked: shallow clone` as a limit of the
+review, not a finding. If a PR-named SHA is stale after a rebase while a `Red-Commit:` commit in `<base>..HEAD`
+resolves, check that resolved commit once and note the stale PR line to refresh rather than reporting a finding. With no
+red-commit evidence and no red-commit claim, this rule does not apply here.
 
 The mode's lead finds the red commits and passes each `<red-sha>` with the diff inputs. The agent that applies this file
 runs the commands. For each red commit:

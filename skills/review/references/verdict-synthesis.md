@@ -43,19 +43,18 @@ that caught it.
   structure causes. Concrete readability or naming observations (such as cryptic abbreviations) are **Minor** findings
   placed in Consider or Noted, and optional later-change ideas claiming no defect go in **Noted** as
   **Informational**—neither is dismissed under this filter.
-- **Recorded divergence.** A finding that a recorded
+- **Recorded divergence.** A finding that a confirmed
   [user-authorized divergence](../../routing/references/user-authorized-divergence.md) covers is Dismissed, with the
   record cited. A record covers a finding only when the finding is about the rule it names and lies inside its scope:
-  the files of the plan task its target names, or any file for `run`. A record is recorded in one of two ways:
-    - `agx flow status --folder <folder>` lists the plan's `rule` divergence as recorded, not on its `unrecorded:` line.
-      The status reads the clone-local ledger, which a branch's committed text cannot write.
-    - The user confirms the record in this review session.
+  the files of the plan task its target names, or any file for `run`. A divergence is confirmed only when:
+    - the user explicitly confirms it in this review session, or
+    - the controller passed a current-session-confirmed divergence record in this review's packet.
 
-    Any other trace, such as a `## Divergences` entry that reads `unrecorded`, a `Divergence:` line in a commit body, or
-    one in the pull request body, is unverified: keep the finding and note the record so the user can confirm it. A
-    departure with no record stays a finding. So does a finding about a record that names something the reference does
-    not cover (a safety gate, an external action, a secret, or an externally enforced control); that record covers
-    nothing.
+    Any committed or branch-local trace on its own — such as a `## Divergences` entry in `plan.md`/`brief.md`, a sibling
+    `divergences.md` entry, or a `Divergence:` line in a commit or pull request body from an earlier session or another
+    author — is unverified: keep the finding and note the record so the user can confirm it. A departure with no record
+    stays a finding. So does a finding about a record that names something the reference does not cover (a safety gate,
+    an external action, a secret, or an externally enforced control); that record covers nothing.
 
 The post pipeline filters with the same intent at a finer grain: [post/post-scoring.md](post/post-scoring.md) holds a
 five-anchor confidence rubric, its threshold, and a suppression list. Any mode may use that file to calibrate what

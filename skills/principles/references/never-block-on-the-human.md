@@ -31,9 +31,10 @@ This principle does not waive Agentics gates. Every gate is one of three classes
   prevents, and what the user can do instead.
 - **Repository policy.** A settings file switches it, such as draft-only pull requests. It holds while the setting is
   on, whatever is said in the session. Name the settings change once. Record no waiver, because nothing was waived.
-- **Process gate.** Every other gate. Name its cost once. When the user's next reply still declines, yield and record
-  one `waive <what>` row through `flow log`, where an Agentics gate uses its head and any other rule uses `rule <name>`
-  ([Operands](../../execute/references/flow-state.md#operands)). Never ask for a reason.
+- **Process gate.** Every other gate. Name its cost once. When the user's next reply still declines, yield, report
+  "Waived by the user" with the check and what remains unverified, and record scoped exceptions under `## Divergences`
+  in the active `plan.md` or `brief.md` when applicable
+  ([gates.md](../../routing/references/contracts/gates.md#process-gate)). Never ask for a reason.
 
 This principle targets the reflexive "should I do X?" on ordinary reversible work, not these gates.
 
@@ -45,4 +46,4 @@ This principle targets the reflexive "should I do X?" on ordinary reversible wor
 - Is this action irreversible: a force-push, a data deletion, an external message? Those still stop and ask.
 - Is the gate a safety gate or a repository policy? If yes, it holds and this principle does not waive it.
 - Is the gate a process gate, and has the user's next reply declined it after I named its cost once? If yes, yield and
-  record the `waive` row.
+  report what remains unverified.

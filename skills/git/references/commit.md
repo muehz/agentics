@@ -27,8 +27,8 @@ itself.
 9. **Process records travel with the work.** Put a change that only records process into the commit of the work it
    records. When no such commit is left, make at most one bookkeeping commit in one skill run.
 10. **The author commits a chain artifact.** The skill that wrote a
-    [chain artifact](../../decompose/references/chain-artifacts.md) commits it, together with its approval row, on the
-    feature branch.
+    [chain artifact](../../decompose/references/chain-artifacts.md) commits it on the feature branch (under `committed`
+    storage).
 11. **Verify before you report.** Read the commit from the log before you report it.
 12. **Check session artifacts.** After resolving the candidate, follow the
     [session artifact check](#check-session-artifacts-before-committing) before every commit.
