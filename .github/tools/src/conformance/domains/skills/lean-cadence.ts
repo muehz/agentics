@@ -28,7 +28,7 @@ export type LeanCadencePin = {
 };
 
 /**
- * The lean review cadence pins in the order they are checked: five present pins, then seven retired sentences that must
+ * The lean review cadence pins in the order they are checked: three present pins, then seven retired sentences that must
  * not return. A failure follows this order, with a missing source reported where it is first met.
  */
 export const LEAN_CADENCE_PINS: readonly LeanCadencePin[] = [
@@ -41,16 +41,6 @@ export const LEAN_CADENCE_PINS: readonly LeanCadencePin[] = [
     literal: "**Packet review:**",
   },
   { rel: "skills/execute/SKILL.md", literal: "review group" },
-  // The Events table rows. The Evidence-forms table has rows that start with the same event names, so the pins run on
-  // into each row's description to anchor them on the Events table.
-  {
-    rel: "skills/execute/references/flow-state.md",
-    literal: "| `review` | a reviewer returned",
-  },
-  {
-    rel: "skills/execute/references/flow-state.md",
-    literal: "| `escape` | a Critical or Important defect that passed a review",
-  },
   {
     rel: "skills/execute/SKILL.md",
     literal: "Dispatch each task's Stage 2 reviewer as its implementer returns",

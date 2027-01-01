@@ -127,12 +127,17 @@ function block(escapedParent: string, eol: "\n" | "\r\n" = "\n"): string {
 }
 
 function protection(parent: string): GitCheck {
-  const canonical = ["intent.md", "spec.md", "plan.md", "state.tsv"];
+  const canonical = [
+    "intent.md",
+    "spec.md",
+    "plan.md",
+    "brief.md",
+    "divergences.md",
+  ];
   const months = ["2026-01", "2026-09", "2026-10", "2026-12"];
   return {
     notIgnored: [
       "history.md",
-      "unassigned/state.tsv",
       ...months.flatMap((month) =>
         canonical.map((file) => `${month}/work/${file}`),
       ),
@@ -145,6 +150,10 @@ function protection(parent: string): GitCheck {
       "2026-10/work/extra.txt",
       "2026-10/work/nested/plan.md",
       "2026-10/work/nested/spec.md",
+      "2026-10/work/state.tsv",
+      "unassigned/state.tsv",
+      "unassigned/brief.md",
+      "unassigned/divergences.md",
       "unassigned/intent.md",
       "unassigned/spec.md",
       "unassigned/plan.md",
@@ -160,7 +169,6 @@ function protection(parent: string): GitCheck {
     dirs: [
       "history.md",
       ...canonical.map((name) => `2026-10/work/${name}`),
-      "unassigned/state.tsv",
     ].map((entry) => `${parent}/${entry}`),
   };
 }
@@ -628,7 +636,7 @@ for (const leg of LEGS)
 test("the table has no duplicate row names and the template is the only template", () => {
   const names = ROWS.map((row) => row.name);
   assert.equal(new Set(names).size, names.length);
-  assert.equal(TEMPLATE.split("{{PARENT}}").length - 1, 21);
+  assert.equal(TEMPLATE.split("{{PARENT}}").length - 1, 19);
   assert.deepEqual(
     fs
       .readdirSync(path.join(repo, "skills/scaffold/references"))

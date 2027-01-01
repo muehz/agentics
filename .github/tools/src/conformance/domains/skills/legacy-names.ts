@@ -2,10 +2,7 @@ import type { Failure } from "../../check.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
 import type { Family } from "./index.ts";
 
-/**
- * The one rule id this family emits. A skill states flow state through `state.tsv` and the flow helper; the names of the
- * retired mechanisms must not reappear in skill text.
- */
+/** Identifies retired workflow mechanisms in skill text. */
 export const LEGACY_NAMES_RULE = "skill-legacy-names";
 
 // A word boundary here is ASCII-word based, so the pattern spells it as explicit ASCII-word lookarounds. Every
@@ -19,7 +16,7 @@ const WORD_END = "(?![A-Za-z0-9_])";
  * and "Keychain state" are ordinary text.
  */
 export const LEGACY_NAME_TOKENS = new RegExp(
-  `${WORD_START}(?:chain state|internal/chain|events\\.tsv|log-row)${WORD_END}`,
+  `${WORD_START}(?:chain state|internal/chain|events\\.tsv|log-row|state\\.tsv|ledger\\.tsv|closed\\.tsv|agx flow log|agx flow audit|agx flow where)${WORD_END}`,
   "gu",
 );
 
@@ -44,7 +41,13 @@ export function legacyNamesRules(
       !text.includes("chain state") &&
       !text.includes("internal/chain") &&
       !text.includes("events.tsv") &&
-      !text.includes("log-row")
+      !text.includes("log-row") &&
+      !text.includes("state.tsv") &&
+      !text.includes("ledger.tsv") &&
+      !text.includes("closed.tsv") &&
+      !text.includes("agx flow log") &&
+      !text.includes("agx flow audit") &&
+      !text.includes("agx flow where")
     )
       return;
     for (const match of text.matchAll(LEGACY_NAME_TOKENS)) {
@@ -52,7 +55,7 @@ export function legacyNamesRules(
       failures.push({
         rule: LEGACY_NAMES_RULE,
         path: rel,
-        message: `line ${text.slice(0, start).split("\n").length} names ${JSON.stringify(match[0])}: this state mechanism is retired; use state.tsv and the flow helper`,
+        message: `line ${text.slice(0, start).split("\n").length} names ${JSON.stringify(match[0])}: this flow state mechanism is retired; use the five-verb agx flow CLI (skills/execute/references/flow.md)`,
       });
     }
   });

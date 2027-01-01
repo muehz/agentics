@@ -22,7 +22,6 @@ import {
 } from "./frontmatter.ts";
 import { DOMAIN_FAMILIES, run } from "./index.ts";
 import { questionFormatRules } from "./question-format.ts";
-import { FLOW_STATE_PATH, RECORD_KEEPING_FILES } from "./record-keeping.ts";
 import { FAMILY as sharedContracts } from "./shared-contracts.ts";
 import { readDeclarations } from "./skill-meta.ts";
 import { collectStandardFindings } from "./standards.ts";
@@ -38,73 +37,10 @@ function fixture(t: TestContext): string {
 const skill = "skills/alpha/SKILL.md";
 const reference = "skills/only-refs/references/notes.md";
 
-test("reference links and record-keeping pins read each shared source once", async () => {
-  await withSkillsRepo(async (root) => {
-    writeFile(
-      root,
-      FLOW_STATE_PATH,
-      "[Broken](unwritten.md)\ncarries that approval forward\n",
-    );
-    const counts = new Map<string, number>();
-    const read = seams.readFile;
-    const result = await withSeams(
-      {
-        readFile(file) {
-          const rel = path.relative(root, file).split(path.sep).join("/");
-          counts.set(rel, (counts.get(rel) ?? 0) + 1);
-          return read(file);
-        },
-      },
-      () =>
-        run(
-          root,
-          {
-            short: false,
-            fast: false,
-            env: process.env,
-            diagnostics: () => {},
-          },
-          {
-            families: DOMAIN_FAMILIES.filter(
-              (f) =>
-                f.name === "reference-link" || f.name === "gate-record-keeping",
-            ),
-          },
-        ),
-    );
-    assert.deepEqual(result, {
-      failures: [
-        {
-          rule: "reference-link",
-          path: FLOW_STATE_PATH,
-          message: "dangling link -> unwritten.md",
-        },
-        {
-          rule: "gate-record-keeping",
-          path: FLOW_STATE_PATH,
-          message:
-            FLOW_STATE_PATH +
-            ' carries "carries that approval forward" again; gate never carries an approval over its own edit',
-        },
-      ],
-    });
-    assert.deepEqual(
-      RECORD_KEEPING_FILES.map((rel) => counts.get(rel)),
-      [1, 1, 1, 1],
-    );
-  });
-});
-
 test("standalone text families load and audit without the YAML dependency", (t) => {
   const root = fixture(t);
   writeFile(root, skill, "events.tsv");
-  const families = [
-    "legacy-names",
-    "independence",
-    "references",
-    "shell-data",
-    "waive-operands",
-  ];
+  const families = ["legacy-names", "independence", "references", "shell-data"];
   const probe = `
     import { registerHooks } from "node:module";
     registerHooks({resolve(specifier, context, next) {
@@ -137,7 +73,7 @@ test("standalone text families load and audit without the YAML dependency", (t) 
       rule: "skill-legacy-names",
       path: skill,
       message:
-        'line 1 names "events.tsv": this state mechanism is retired; use state.tsv and the flow helper',
+        'line 1 names "events.tsv": this flow state mechanism is retired; use the five-verb agx flow CLI (skills/execute/references/flow.md)',
     },
   ]);
 });
@@ -312,6 +248,11 @@ test("question and shared contract policies preserve different fence gaps and vi
     "empirical-questions",
   ])
     writeFile(root, `${contracts}/${name}.md`, "# Contract");
+  writeFile(
+    root,
+    "skills/routing/references/native-plan-tracking.md",
+    "# Native plan tracking",
+  );
   writeFile(root, `${contracts}/question-format.md`, contractFixtureMD());
   const text = [
     "add this run's steps",

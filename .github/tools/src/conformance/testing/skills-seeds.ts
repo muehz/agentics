@@ -34,7 +34,6 @@ import {
 } from "../domains/skills/references.ts";
 import { FAMILY as RETIRED_SKILL_FAMILY } from "../domains/skills/renames.ts";
 import { FAMILY as SPEC_PASS_FAMILY } from "../domains/skills/spec-pass.ts";
-import { FAMILY as STATE_TSV_FAMILY } from "../domains/skills/state-tsv.ts";
 import { FAMILY as TRIAGE_FAMILY } from "../domains/skills/triage.ts";
 import { FAMILY as WORKFOLDER_FAMILY } from "../domains/skills/work-folder.ts";
 import { writeEvalsStub } from "./evals-stub.ts";
@@ -68,7 +67,7 @@ export interface Slice {
 /**
  * The slices: "metadata" holds the inline, frontmatter, eval-metadata, eval-frontmatter-clean, orchestration,
  * reference-link and reference-naming families; "content" the triage, artifact, retired-skill, ai-attribution,
- * independence and legacy-names families; and "workflow" the question-format, workfolder, spec-pass, state-tsv,
+ * independence and legacy-names families; and "workflow" the question-format, workfolder, spec-pass,
  * flow-emission, lean-cadence and eval-check families.
  */
 const SLICES: readonly Slice[] = [
@@ -101,7 +100,6 @@ const SLICES: readonly Slice[] = [
       QUESTION_FORMAT_FAMILY,
       WORKFOLDER_FAMILY,
       SPEC_PASS_FAMILY,
-      STATE_TSV_FAMILY,
       FLOW_EMISSION_FAMILY,
       LEAN_CADENCE_FAMILY,
       EVAL_CHECK_FAMILY,
@@ -373,10 +371,6 @@ export const WORK_FOLDER_GATE = "skills/gate/references/branch/tidy.md";
 export const PLAN_TEMPLATE = "skills/decompose/references/plan-template.md";
 
 export const GATE_SKILL = "skills/gate/SKILL.md";
-
-/** A state file with the wrong version line, which state-tsv reports once. */
-export const BAD_STATE =
-  "# flow-state 2\nts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext\n";
 
 /** Applies the breaker of `rule`, so a scenario can combine it with a later change. */
 export const breaker =

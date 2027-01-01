@@ -281,7 +281,6 @@ const LONG_TAIL_PATTERNS: readonly RegExp[] = [
   /^src\/scripts\/ci-published-hooks\.test\.ts$/,
   /^src\/release\/action\.test\.ts$/,
   /^src\/release\/workflow-mutations\.test\.ts$/,
-  /^src\/conformance\/domains\/skills\/flow-shell\.test\.ts$/,
   /^src\/scripts\/mutation-report\.test\.ts$/,
   /^src\/conformance\/domains\/hooks\/index\.test\.ts$/,
   /^src\/conformance\/domains\/skills\/index\.test\.ts$/,

@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-} from "node:fs";
+import { mkdtempSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { repoRoot, type RunOptions } from "../../check.ts";
+import type { RunOptions } from "../../check.ts";
 import { auditEveryFamily, breaker } from "../../testing/skills-seeds.ts";
 import {
   addSkill,
@@ -39,8 +33,8 @@ const RULE = "flow-emission-declared";
 const HELPER = "agx flow";
 // The old hook binary name, split so the repository-wide search for it finds it only in the independence rule.
 const OLD_HELPER = "agentics-" + "hook";
-const TARGET = "execute/references/flow-state.md";
-const LINK = `[flow-state.md](../${TARGET})`;
+const TARGET = "execute/references/flow.md";
+const LINK = `[flow.md](../${TARGET})`;
 
 const INTENT = "skills/intent/SKILL.md";
 const DECOMPOSE = "skills/decompose/SKILL.md";
@@ -49,14 +43,15 @@ const TRIAGE = "skills/triage/SKILL.md";
 
 const audit = (root: string) => run(root, options, { families: [FAMILY] });
 
-/** The body every roster skill carries: the helper path and the link to the record contract. */
-const EMISSION_BODY = `A current-state body.\n\nRecord rows through \`${HELPER} log\`, per\n${LINK}.\n`;
+/** The body every roster skill carries: the helper path and the link to the flow contract. */
+const emissionBody = (phase: string) =>
+  `Run \`${HELPER} enter ${phase}\`, per\n${LINK}.\n`;
 
-/** The green fixture plus intent and spec, so all six roster skills declare the helper and link the contract. */
+/** The green fixture plus intent and spec, so all five roster skills declare the helper and link the contract. */
 async function withRoster<T>(body: (root: string) => Promise<T> | T) {
   return withSkillsRepo(async (root) => {
-    addSkill(root, "intent", { body: EMISSION_BODY });
-    addSkill(root, "spec", { body: EMISSION_BODY });
+    addSkill(root, "intent", { body: emissionBody("intent") });
+    addSkill(root, "spec", { body: emissionBody("spec") });
     return body(root);
   });
 }
@@ -75,12 +70,12 @@ const helperMissing = (name: string): string[] => [
 ];
 const linkMissing = (name: string): string[] => [
   `skills/${name}/SKILL.md`,
-  `${name} does not link the record contract "${TARGET}"`,
+  `${name} does not link the flow contract "${TARGET}"`,
 ];
 
 /** A gate skill file that names the helper and holds `rest`, so only the link varies. */
 function gateWithLink(rest: string): string {
-  return `${skillMD("gate")}\nRecord rows through \`${HELPER}\`.\n${rest}`;
+  return `${skillMD("gate")}\nRun \`${HELPER}\`.\n${rest}`;
 }
 
 test("the family is named flow-emission and reports its one rule", () => {
@@ -88,164 +83,36 @@ test("the family is named flow-emission and reports its one rule", () => {
   assert.deepEqual(FAMILY.rules, [RULE]);
 });
 
-test("a fixture whose six roster skills declare the helper and the link is clean", async () => {
+test("a fixture whose five roster skills declare the helper and the link is clean", async () => {
   await withRoster(async (root) => {
     assert.deepEqual(await found(root), []);
   });
 });
 
-const INVENTORY = "skills/execute/references/flow-evidence.md";
-const inventory = readFileSync(
-  path.join(repoRoot(import.meta.dirname), INVENTORY),
-  "utf8",
-).replaceAll("\r\n", "\n");
-
-async function inventoryFindings(copy: string) {
-  const root = mkdtempSync(path.join(tmpdir(), "agentics-writers-"));
-  try {
-    writeFile(root, INVENTORY, copy);
-    return await found(root);
-  } finally {
-    removeTree(root);
-  }
-}
-
-const heading = "## Rows each skill writes";
-const historical = "| `triage` | `escape` only, with no `bind` row. |";
-
-test("the scoped writer inventory permits historical examples and limits on escapes", async () => {
-  assert.deepEqual(await inventoryFindings(inventory), []);
-  const scoped = inventory.replace(
-    "record `escape` in phase",
-    "record `escape` only in phase",
-  );
-  assert.notEqual(scoped, inventory);
-  const examples = [
-    "> " + historical,
-    "```md",
-    historical,
-    "```",
-    "<!--",
-    historical,
-    "-->",
-  ].join("\n");
-  const copy = scoped.replace(heading, heading + "\n\n" + examples);
-  assert.deepEqual(await inventoryFindings(copy.replaceAll("\n", "\r\n")), []);
-});
-
-for (const [writer, event] of [
-  ["spec", "review spec.md"],
-  ["spec", "waive direction-review"],
-  ["spec", "waive spec-step <step>"],
-  ["spec", "note policy"],
-  ["decompose", "note coverage"],
-  ["triage", "commit triage"],
-  ["triage", "escape"],
-] as const) {
-  test(`the ${writer} row must declare ${event} itself`, async () => {
-    const token = `\`${event}\``;
-    const row = inventory
-      .split("\n")
-      .find((line) => line.startsWith(`| \`${writer}\``));
-    assert.ok(row && row.includes(token));
-    const copy = inventory
-      .replace(row, row.replace(token, "`other`"))
-      .replace("`create intent.md`", token + " and `create intent.md`")
-      .replace(heading, `${heading}\n\n> ${row}\n\n~~~md\n${row}\n~~~`);
-    assert.deepEqual(await inventoryFindings(copy), [
-      [INVENTORY, `${writer} row does not declare ${token}`],
-    ]);
+test("each current form is accepted and retired verbs fail even alongside a valid call", async () => {
+  await withRoster(async (root) => {
+    for (const form of [
+      "",
+      " enter gate",
+      " approve spec",
+      " done task-1",
+      " close",
+    ]) {
+      writeFile(
+        root,
+        GATE,
+        skillMD("gate") + "\nagx flow" + form + "\n" + LINK,
+      );
+      assert.deepEqual(await found(root), []);
+    }
+    for (const verb of ["log", "audit", "where", "bind", "status", "path"]) {
+      writeFile(root, GATE, gateWithLink(LINK + "\nagx flow " + verb));
+      assert.deepEqual(await found(root), [
+        [GATE, "gate names retired command agx flow " + verb],
+      ]);
+    }
   });
-}
-
-test("the writer inventory permits introductory prose before its table", async () => {
-  const copy = inventory.replace(
-    heading,
-    heading + "\n\nEach skill records these rows when the conditions apply.",
-  );
-  assert.notEqual(copy, inventory);
-  assert.deepEqual(await inventoryFindings(copy), []);
 });
-
-test("a later section cannot supply the missing inventory table", async () => {
-  const copy = inventory.replace(heading, heading + "\n\n## Historical rows");
-  assert.notEqual(copy, inventory);
-  assert.deepEqual(await inventoryFindings(copy), [
-    [INVENTORY, "missing spec row under Rows each skill writes"],
-    [INVENTORY, "missing decompose row under Rows each skill writes"],
-    [INVENTORY, "missing triage row under Rows each skill writes"],
-  ]);
-});
-
-test("a writer in another table cannot supply a missing inventory row", async () => {
-  const row = /^\| `decompose` .*$/m.exec(inventory)?.[0];
-  assert.ok(row);
-  const copy = inventory
-    .replace(row + "\n", "")
-    .replace(
-      "## Files written before version 2",
-      `History\n\n| Skill | Rows |\n| --- | --- |\n${row}\n\n## Files written before version 2`,
-    );
-  assert.deepEqual(await inventoryFindings(copy), [
-    [INVENTORY, "missing decompose row under Rows each skill writes"],
-  ]);
-});
-
-test("a second triage row cannot hide an escape-only declaration", async () => {
-  const copy = inventory.replace(/^\| `triage`/m, historical + "\n| `triage`");
-  assert.notEqual(copy, inventory);
-  assert.deepEqual(await inventoryFindings(copy), [
-    [INVENTORY, "duplicate triage row under Rows each skill writes"],
-  ]);
-});
-
-test("triage can explicitly disclaim escape-only logging", async () => {
-  const copy = inventory.replace(
-    "Record `commit triage` per integrated commit even without an escape.",
-    "Record `commit triage`, not only `escape`, on an authorized push.",
-  );
-  assert.notEqual(copy, inventory);
-  assert.deepEqual(await inventoryFindings(copy), []);
-});
-
-test("a bind disclaimer preserves negation and scope on escape writes", async () => {
-  for (const claim of [
-    "Triage does not write only `escape` (never `bind`).",
-    "Writes only `escape` (never `bind`) for each fixed finding.",
-    "Writes only `escape` (for fixed findings).",
-  ]) {
-    const copy = inventory.replace(
-      "Record `commit triage`",
-      claim + " Record `commit triage`",
-    );
-    assert.notEqual(copy, inventory);
-    assert.deepEqual(await inventoryFindings(copy), [], claim);
-  }
-});
-
-for (const claim of [
-  "`escape` only,",
-  "Write only `escape`.",
-  "Writes only `escape` (never `bind`).",
-  "Writes only `escape` (no bind row).",
-  "Writes only `escape` (without binding).",
-  "Triage writes only `escape` rows.",
-  "Only `escape` rows are written.",
-]) {
-  test(`triage contradicts commit accounting with ${claim}`, async () => {
-    const copy = inventory.replace(
-      "Record `commit triage`",
-      claim + " Record `commit triage`",
-    );
-    assert.notEqual(copy, inventory);
-    assert.deepEqual(await inventoryFindings(copy), [
-      [
-        INVENTORY,
-        "triage row limits writes to `escape` despite `commit triage`",
-      ],
-    ]);
-  });
-}
 
 test("a skill that does not name the helper path is one failure at its own path", async () => {
   await withRoster(async (root) => {
@@ -274,41 +141,27 @@ test("a skill that names the hook binary path instead of agx flow fails this rul
   });
 });
 
-test("a skill that does not link the record contract is one failure at its own path", async () => {
+test("a skill that does not link the flow contract is one failure at its own path", async () => {
   await withRoster(async (root) => {
     mutateFile(root, DECOMPOSE, TARGET, "execute/references/other.md");
     assert.deepEqual(await found(root), [linkMissing("decompose")]);
   });
 });
 
-test("triage is on the roster: missing both is two failures, the helper first", async () => {
+test("only the five chain skills require both a call and a link", async () => {
   await withRoster(async (root) => {
-    mutateFile(root, TRIAGE, HELPER, "skills/execute/scripts/flow.sh");
-    mutateFile(root, TRIAGE, TARGET, "execute/references/other.md");
-    assert.deepEqual(await found(root), [
-      helperMissing("triage"),
-      linkMissing("triage"),
-    ]);
-  });
-  await withRoster(async (root) => {
-    mutateFile(root, TRIAGE, HELPER, "skills/execute/scripts/flow.sh");
-    assert.deepEqual(await found(root), [helperMissing("triage")]);
-  });
-  await withRoster(async (root) => {
-    mutateFile(root, TRIAGE, TARGET, "execute/references/other.md");
-    assert.deepEqual(await found(root), [linkMissing("triage")]);
+    writeFile(root, TRIAGE, skillMD("triage"));
+    const roster = ["intent", "spec", "decompose", "execute", "gate"];
+    for (const name of roster)
+      writeFile(root, "skills/" + name + "/SKILL.md", skillMD(name));
+    assert.deepEqual(
+      await found(root),
+      roster.flatMap((name) => [helperMissing(name), linkMissing(name)]),
+    );
   });
 });
 
 test("failures follow the roster order, not the file order", async () => {
-  await withRoster(async (root) => {
-    mutateFile(root, TRIAGE, HELPER, "skills/execute/scripts/flow.sh");
-    mutateFile(root, INTENT, HELPER, "skills/execute/scripts/flow.sh");
-    assert.deepEqual(await found(root), [
-      helperMissing("intent"),
-      helperMissing("triage"),
-    ]);
-  });
   // decompose sorts before intent as a file, and follows it on the roster.
   await withRoster(async (root) => {
     mutateFile(root, DECOMPOSE, HELPER, "skills/execute/scripts/flow.sh");
@@ -363,10 +216,10 @@ test("with two files of one name the later sorted file wins", async () => {
 
 test("the first name line anywhere in the file is the key, even in the body", async () => {
   await withRoster(async (root) => {
-    writeFile(root, "skills/zzz/SKILL.md", "# notes\n\nname: triage\n");
+    writeFile(root, "skills/zzz/SKILL.md", "# notes\n\nname: gate\n");
     assert.deepEqual(await found(root), [
-      helperMissing("triage"),
-      linkMissing("triage"),
+      helperMissing("gate"),
+      linkMissing("gate"),
     ]);
   });
   await withRoster(async (root) => {
@@ -374,7 +227,7 @@ test("the first name line anywhere in the file is the key, even in the body", as
     writeFile(
       root,
       "skills/zzz/SKILL.md",
-      "---\nname: other\n---\n\nname: triage\n",
+      "---\nname: other\n---\n\nname: gate\n",
     );
     assert.deepEqual(await found(root), []);
   });
@@ -435,9 +288,7 @@ test("a link destination that spans a newline in the target text does not count"
     writeFile(
       root,
       GATE,
-      gateWithLink(
-        "\n[flow-state.md](../execute/references/\nflow-state.md)\n",
-      ),
+      gateWithLink("\n[flow.md](../execute/references/\nflow.md)\n"),
     );
     assert.deepEqual(await found(root), [linkMissing("gate")]);
   });
@@ -445,22 +296,45 @@ test("a link destination that spans a newline in the target text does not count"
 
 test("an unclosed link destination does not count", async () => {
   await withRoster(async (root) => {
-    writeFile(root, GATE, gateWithLink(`\n[flow-state.md](../${TARGET}\n`));
+    writeFile(root, GATE, gateWithLink(`\n[flow.md](../${TARGET}\n`));
     assert.deepEqual(await found(root), [linkMissing("gate")]);
   });
 });
 
-test("a destination that merely contains the target counts: a URL, or a target with a title", async () => {
-  for (const destination of [
-    `https://example.invalid/${TARGET}`,
-    `../${TARGET} "the contract"`,
-    `../../skills/${TARGET}`,
-  ]) {
-    await withRoster(async (root) => {
-      writeFile(root, GATE, gateWithLink(`\n[x](${destination})\n`));
-      assert.deepEqual(await found(root), [], destination);
-    });
-  }
+test("links resolve relative to the declaring file", async () => {
+  await withRoster(async (root) => {
+    writeFile(
+      root,
+      "skills/execute/SKILL.md",
+      skillMD("execute") +
+        "\nagx flow done task-1 [flow](references/flow.md#commands)",
+    );
+    writeFile(
+      root,
+      GATE,
+      gateWithLink('[flow](../execute/references/flow.md "contract")'),
+    );
+    assert.deepEqual(await found(root), []);
+    for (const destination of [
+      "https://example.invalid/" + TARGET,
+      "../../" + TARGET,
+      "../" + TARGET + ".bak",
+    ]) {
+      writeFile(root, GATE, gateWithLink("[x](" + destination + ")"));
+      assert.deepEqual(await found(root), [linkMissing("gate")], destination);
+    }
+  });
+});
+
+test("links resolve from the actual declaration even when its name differs from the directory", async () => {
+  await withRoster(async (root) => {
+    const rel = "skills/zzz/SKILL.md";
+    const body = skillMD("execute") + "\nagx flow\n";
+    writeFile(root, rel, body + LINK);
+    assert.deepEqual(await found(root), []);
+    writeFile(root, rel, body + "[flow](references/flow.md)");
+    assert.deepEqual(await found(root), [linkMissing("execute")]);
+  });
 });
 
 test("the target outside a link destination does not count", async () => {

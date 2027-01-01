@@ -11,12 +11,12 @@ import { captureCorpus, collectCrashers } from "./ci-crashers.ts";
 const sample = 'go test fuzz v1\n[]byte("input")\n';
 const failure = {
   packagePath: "internal/flow",
-  name: "FuzzFlowRows",
+  name: "FuzzFlowParse",
   outcome: "failure",
   unsafeLog: false,
   corpusId: hash("sha256", sample, "hex").slice(0, 16),
 } as const;
-const prefix = "internal/flow/testdata/fuzz/FuzzFlowRows/";
+const prefix = "internal/flow/testdata/fuzz/FuzzFlowParse/";
 const relative = prefix + failure.corpusId;
 
 function fixture(t: TestContext) {
@@ -74,7 +74,7 @@ test("export exactly fresh failed inputs into a new stage and preserve replay pa
 for (const extra of [
   prefix + "unexpected.log",
   prefix + "nested/another",
-  relative.replace("FuzzFlowRows", "FuzzOther"),
+  relative.replace("FuzzFlowParse", "FuzzOther"),
   relative.replace("internal/flow", "other"),
 ]) {
   test("block the whole upload on an unreported file at " + extra, (t) => {
@@ -103,7 +103,7 @@ test("require a matching new file and failure for every reported input", (t) => 
   for (const result of [
     { ...failure, outcome: "success" },
     { ...failure, packagePath: "../internal/flow" },
-    { ...failure, name: "FuzzWrong/../FuzzFlowRows" },
+    { ...failure, name: "FuzzWrong/../FuzzFlowParse" },
     { ...failure, corpusId: "../other" },
     { ...failure, corpusId: "other.txt" },
   ]) {
@@ -221,7 +221,7 @@ test("a staging error cannot expose OS diagnostics or replace a target failure",
 
 function requireReplay(output: string) {
   assert.ok(
-    /^\s*--- PASS: FuzzFlowRows\/replay124 \(/m.test(output),
+    /^\s*--- PASS: FuzzFlowParse\/replay124 \(/m.test(output),
     "missing replay124 pass",
   );
   assert.ok(
@@ -231,8 +231,8 @@ function requireReplay(output: string) {
     "missing flow package pass",
   );
   assert.ok(
-    output.includes("exactly one matching logical row"),
-    "missing logical row evidence",
+    output.includes("two canonical task IDs"),
+    "missing task ID evidence",
   );
 }
 
@@ -240,11 +240,9 @@ test("SyntheticReplay", (t) => {
   const { repo, temp, write } = fixture(t);
   const before = captureCorpus(repo);
   const id = "replay124";
-  const header =
-    "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext";
-  const row =
-    "2026-10-14T09:00:00Z\ts1\tspec\tcreate\tspec.md\tok\tdraft\tspec.md\tspec go";
-  const input = JSON.stringify([header, row, header].join("\n"));
+  const input = JSON.stringify(
+    "### Task 4: First\n- [x] Complete task-4\n\n### Task 5: Second\n- [ ] Complete task-5\n",
+  );
   write(prefix + id, "go test fuzz v1\n[]byte(" + input + ")\n");
   const staged = collectCrashers(before, [{ ...failure, corpusId: id }], temp);
   assert.ok(staged.ok && staged.directory);
@@ -267,20 +265,18 @@ test("SyntheticReplay", (t) => {
     fs.constants.COPYFILE_EXCL,
   );
 
-  // Observe equality without logging any row contents. Only the disposable test gets the trace.
-  const testFile = path.join(module, "internal/flow/ledger_fuzz_test.go");
-  const observed = "for i := range 2 {\n\t\t\tgot := loadFlowRows(body)";
-  const trace =
-    observed +
-    "\nif slices.Equal(got.logical, []string{" +
-    JSON.stringify(row) +
-    '}) { t.Log("exactly one matching logical row") }';
+  // Only the disposable copy logs confirmation that the independent oracle ran.
+  const testFile = path.join(module, "internal/flow/tasks_fuzz_test.go");
+  const observed = "if ids := referenceIDs(body); len(ids) > 0 {";
+  const originalTest = fs.readFileSync(testFile, "utf8");
+  assert.ok(originalTest.includes(observed));
   fs.writeFileSync(
     testFile,
-    fs
-      .readFileSync(testFile, "utf8")
-      .replaceAll("\r\n", "\n")
-      .replace(observed, trace),
+    originalTest.replace(
+      observed,
+      observed +
+        '\nif strings.Join(ids, ",") == "task-4,task-5" { t.Log("two canonical task IDs") }',
+    ),
   );
 
   function replay() {
@@ -293,7 +289,7 @@ test("SyntheticReplay", (t) => {
         "-count=1",
         "-v",
         "-run",
-        "^FuzzFlowRows$/^replay124$",
+        "^FuzzFlowParse$/^replay124$",
         "./internal/flow",
       ],
       {
@@ -312,11 +308,11 @@ test("SyntheticReplay", (t) => {
     assert.ifError(run.error);
     return run;
   }
-  const reader = path.join(module, "internal/flow/rows.go");
+  const reader = path.join(module, "internal/flow/tasks.go");
   const original = fs.readFileSync(reader, "utf8");
   const broken = original.replace(
-    "rows = append(rows, cells)",
-    'if cells[1] != "s1" { rows = append(rows, cells) }',
+    "p.tasks = append(p.tasks, t)",
+    'if t.id != "task-5" { p.tasks = append(p.tasks, t) }',
   );
   assert.notEqual(broken, original);
   fs.writeFileSync(reader, broken);
@@ -324,11 +320,11 @@ test("SyntheticReplay", (t) => {
     const failed = replay();
     assert.equal(failed.status, 1);
     assert.ok(
-      failed.stdout.includes("--- FAIL: FuzzFlowRows/replay124 (") &&
+      failed.stdout.includes("--- FAIL: FuzzFlowParse/replay124 (") &&
         failed.stdout.includes(
-          "logical row mismatch: got 1 writes and 0 rows, want 1 writes and 1 rows",
+          "independent task IDs: want [task-4 task-5] got [task-4]",
         ),
-      "missing logical row mismatch",
+      "missing task ID mismatch",
     );
   } finally {
     fs.writeFileSync(reader, original);
@@ -341,7 +337,7 @@ test("SyntheticReplay", (t) => {
     assert.throws(
       () =>
         requireReplay(
-          clean.stdout.replace("--- PASS: FuzzFlowRows/replay124 (", ""),
+          clean.stdout.replace("--- PASS: FuzzFlowParse/replay124 (", ""),
         ),
       /missing replay124 pass/,
     );

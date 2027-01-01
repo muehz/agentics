@@ -6,13 +6,8 @@
 *.xlsx binary
 *.vsdx binary
 
-# state.tsv is a committed flow artifact and the conformance rule state-tsv-shape
-# compares its header byte for byte, so a CRLF checkout fails it.
+# Keep archived TSV files and hillclimb's decision.tsv on LF across platforms.
 *.tsv text eol=lf
-# Append-only flow state: a union merge keeps both sides' rows. A conflict
-# resolved by hand can repeat the version line and header, which
-# state-tsv-shape accepts.
-docs/specs/**/state.tsv merge=union
 # Keep ordinary Windows batch scripts on CRLF (run-hook.cmd is overridden below).
 *.bat text eol=crlf
 *.cmd text eol=crlf

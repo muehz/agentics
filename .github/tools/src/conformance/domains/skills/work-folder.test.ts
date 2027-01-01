@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { AuditResult, Failure, RunOptions } from "../../check.ts";
-import {
-  auditEveryFamily,
-  breaker,
-  staleBaseline,
-} from "../../testing/skills-seeds.ts";
+import { auditEveryFamily, breaker } from "../../testing/skills-seeds.ts";
 import {
   link,
   mkdir,
@@ -77,22 +73,24 @@ test("the family declares its name and both rules", () => {
   assert.deepEqual(FAMILY.rules, [SOURCE_RULE, PIN_RULE]);
 });
 
-test("the pin table keeps all twelve pins in check order", () => {
-  assert.equal(WORK_FOLDER_PINS.length, 12);
+test("the pin table keeps all fourteen pins in check order", () => {
+  assert.equal(WORK_FOLDER_PINS.length, 14);
   assert.deepEqual(
     WORK_FOLDER_PINS.map((pin) => pin.rel),
     [
       CONTRACT,
       CONTRACT,
       CONTRACT,
-      GATE,
-      GATE,
-      GATE,
-      GATE,
-      GATE,
-      GATE,
-      GATE,
       CONTRACT,
+      CONTRACT,
+      CONTRACT,
+      GATE,
+      GATE,
+      GATE,
+      GATE,
+      GATE,
+      GATE,
+      GATE,
       CONTRACT,
     ],
   );
@@ -104,7 +102,7 @@ test("a green fixture has no finding", () =>
   }));
 
 test("each pin bites once, on its own file, with its own message", async () => {
-  assert.equal(WORK_FOLDER_PINS.length, 12);
+  assert.equal(WORK_FOLDER_PINS.length, 14);
   for (const [index, pin] of WORK_FOLDER_PINS.entries()) {
     await withSkillsRepo(async (root) => {
       mutateFile(root, pin.rel, pin.literal, "");
@@ -117,15 +115,51 @@ test("each pin bites once, on its own file, with its own message", async () => {
   }
 });
 
+test("full-chain provenance, brief and standalone requirements cannot be weakened", () =>
+  withSkillsRepo(async (root) => {
+    for (const [clause, index] of [
+      ["always requires `spec.md` and `plan.md`", 0],
+      ["whenever `intent.md` exists", 1],
+      ["has an approval snapshot", 1],
+      ["is named in `spec.md` or `plan.md`'s `derived-from` field", 1],
+      ["`brief.md` alone", 2],
+      ["`plan.md` alone", 3],
+      ["`derived-from: none`", 3],
+    ] as const) {
+      mutateFile(root, CONTRACT, clause, "weakened");
+      assert.deepEqual(
+        brief(await failuresOf(root)),
+        [pinFailure(index)],
+        clause,
+      );
+      mutateFile(root, CONTRACT, "weakened", clause);
+    }
+  }));
+
+test("the root allowlist retains divergences.md and unrestricted scratch space", () =>
+  withSkillsRepo(async (root) => {
+    mutateFile(root, CONTRACT, "`divergences.md`, ", "");
+    mutateFile(
+      root,
+      CONTRACT,
+      "unrestricted contents, including nested folders",
+      "files only",
+    );
+    assert.deepEqual(brief(await failuresOf(root)), [
+      pinFailure(4),
+      pinFailure(5),
+    ]);
+  }));
+
 test("pin failures follow table order across the two files", () =>
   withSkillsRepo(async (root) => {
-    // Pins 2 and 11 live in the contract file and pin 5 in the gate file: file order would give 2, 11, 5.
-    for (const index of [1, 4, 10]) {
+    // Two contract pins surround a gate pin in report order.
+    for (const index of [1, 7, 13]) {
       const pin = WORK_FOLDER_PINS[index];
       assert.ok(pin !== undefined);
       mutateFile(root, pin.rel, pin.literal, "");
     }
-    assert.deepEqual(brief(await failuresOf(root)), [1, 4, 10].map(pinFailure));
+    assert.deepEqual(brief(await failuresOf(root)), [1, 7, 13].map(pinFailure));
   }));
 
 test("a missing file is reported once and its pins are not", () =>
@@ -374,7 +408,6 @@ test("work-folder-pin", async () => {
 });
 
 test("work-folder-source-present", async () => {
-  // The baseline accepted a skill-xref-mode finding in the removed file, so that entry is now stale.
   assert.deepEqual(
     await auditEveryFamily(breaker("work-folder-source-present")),
     {
@@ -384,12 +417,6 @@ test("work-folder-source-present", async () => {
           path: CONTRACT,
           message: NOT_FOUND,
         },
-        staleBaseline(
-          "decompose",
-          "skill-xref-mode",
-          "skills/decompose/references/chain-artifacts.md",
-          "/agentics:gate branch",
-        ),
       ],
     },
   );

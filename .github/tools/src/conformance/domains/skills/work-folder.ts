@@ -21,16 +21,37 @@ export const WORK_FOLDER_PINS: readonly WorkFolderPin[] = [
   {
     rel: CONTRACT_FILE,
     literal:
-      "`intent.md` and `plan.md` are the required pair when `/agentics:gate branch` hands a branch off to a pull request",
+      "takes precedence over any retained `brief.md`): always requires `spec.md` and `plan.md`",
     message:
-      "chain-artifacts.md must state that intent.md and plan.md are the required pair at the gate branch hand-off",
+      "chain-artifacts.md must require spec.md and plan.md for the full chain even with a retained brief",
   },
   {
     rel: CONTRACT_FILE,
     literal:
-      "`intent.md` is required only when a present `plan.md` or `spec.md` names `[intent.md]` in its `derived-from` field",
+      "plus `intent.md` whenever `intent.md` exists, has an approval snapshot, or is named in `spec.md` or `plan.md`'s `derived-from` field",
     message:
-      "chain-artifacts.md must make intent.md required only when a present plan.md or spec.md derives from it",
+      "chain-artifacts.md must require intent.md when present, snapshotted or named by spec.md or plan.md",
+  },
+  {
+    rel: CONTRACT_FILE,
+    literal:
+      "**Middle path (brief):** `brief.md` alone (no `spec.md` or `plan.md`)",
+    message:
+      "chain-artifacts.md must require brief.md alone on the middle path",
+  },
+  {
+    rel: CONTRACT_FILE,
+    literal:
+      "**Standalone plan:** `plan.md` alone, carrying `derived-from: none`",
+    message:
+      "chain-artifacts.md must require plan.md alone with derived-from: none for a standalone plan",
+  },
+  {
+    rel: CONTRACT_FILE,
+    literal:
+      "The folder's root holds `intent.md`, `brief.md`, `plan.md`, `spec.md`, `divergences.md`, and the `temp/` directory, and nothing else",
+    message:
+      "chain-artifacts.md must include optional divergences.md in the work-folder root allowlist",
   },
   {
     rel: CONTRACT_FILE,
@@ -88,16 +109,9 @@ export const WORK_FOLDER_PINS: readonly WorkFolderPin[] = [
   {
     rel: CONTRACT_FILE,
     literal:
-      "A small fix that `execute fix` ran has no work folder and needs neither file at the hand-off",
+      "A small fix that `execute fix` ran has no work folder, creates no flow binding, and needs no planning artifact at the hand-off",
     message:
-      "chain-artifacts.md must state the small-fix exception: a small fix has no work folder and needs neither required file at the hand-off",
-  },
-  {
-    rel: CONTRACT_FILE,
-    literal:
-      "`/agentics:gate branch` accepts that hand-off only when `<work-root>/unassigned/state.tsv` holds a `skip chain <branch>` row with no later `pivot fix <branch>` row",
-    message:
-      "chain-artifacts.md must state that the gate accepts a small-fix hand-off only when unassigned/state.tsv holds a skip chain row with no later pivot fix row",
+      "chain-artifacts.md must exempt small fixes from the work folder, binding and planning artifacts",
   },
 ];
 

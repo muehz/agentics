@@ -409,8 +409,8 @@ export function decisionQuestionsCopy(mutateOneChar = false): string {
 export function emissionSkillMD(name: string): string {
   return (
     skillMD(name) +
-    "\nRecord rows through `agx flow log`, per\n" +
-    "[flow-state.md](../execute/references/flow-state.md).\n"
+    "\nRun `agx flow`, per\n" +
+    "[flow.md](../execute/references/flow.md).\n"
   );
 }
 
@@ -423,12 +423,27 @@ const WORK_FOLDER_PINS: ReadonlyArray<{ rel: string; literal: string }> = [
   {
     rel: WORK_FOLDER_CONTRACT_FILE,
     literal:
-      "`intent.md` and `plan.md` are the required pair when `/agentics:gate branch` hands a branch off to a pull request",
+      "takes precedence over any retained `brief.md`): always requires `spec.md` and `plan.md`",
   },
   {
     rel: WORK_FOLDER_CONTRACT_FILE,
     literal:
-      "`intent.md` is required only when a present `plan.md` or `spec.md` names `[intent.md]` in its `derived-from` field",
+      "plus `intent.md` whenever `intent.md` exists, has an approval snapshot, or is named in `spec.md` or `plan.md`'s `derived-from` field",
+  },
+  {
+    rel: WORK_FOLDER_CONTRACT_FILE,
+    literal:
+      "**Middle path (brief):** `brief.md` alone (no `spec.md` or `plan.md`)",
+  },
+  {
+    rel: WORK_FOLDER_CONTRACT_FILE,
+    literal:
+      "**Standalone plan:** `plan.md` alone, carrying `derived-from: none`",
+  },
+  {
+    rel: WORK_FOLDER_CONTRACT_FILE,
+    literal:
+      "The folder's root holds `intent.md`, `brief.md`, `plan.md`, `spec.md`, `divergences.md`, and the `temp/` directory, and nothing else",
   },
   {
     rel: WORK_FOLDER_CONTRACT_FILE,
@@ -472,12 +487,7 @@ const WORK_FOLDER_PINS: ReadonlyArray<{ rel: string; literal: string }> = [
   {
     rel: WORK_FOLDER_CONTRACT_FILE,
     literal:
-      "A small fix that `execute fix` ran has no work folder and needs neither file at the hand-off",
-  },
-  {
-    rel: WORK_FOLDER_CONTRACT_FILE,
-    literal:
-      "`/agentics:gate branch` accepts that hand-off only when `<work-root>/unassigned/state.tsv` holds a `skip chain <branch>` row with no later `pivot fix <branch>` row",
+      "A small fix that `execute fix` ran has no work folder, creates no flow binding, and needs no planning artifact at the hand-off",
   },
 ];
 
@@ -561,13 +571,6 @@ export function appendSpecPassPins(root: string): void {
     );
 }
 
-/** The Events table rows the lean-cadence pins anchor on, then rows that only start alike. */
-export const FLOW_STATE_FIXTURE_TEXT =
-  "| `review` | a reviewer returned; `target` is `plan` |\n" +
-  "| `escape` | a Critical or Important defect that passed a review and was found later |\n\n" +
-  "| `review` | `kind=<plan> dispatched=<ts>` |\n" +
-  "| `escape` | `found-by=<gate> severity=<critical>` |\n";
-
 /** One prose body per pinned file, carrying every present pin and none of the retired text. */
 export function leanCadenceFixtureFiles(): Record<string, string> {
   return {
@@ -576,7 +579,6 @@ export function leanCadenceFixtureFiles(): Record<string, string> {
     "skills/execute/references/stage-1-dispatch-rule.md":
       "The task carries **Packet review:** no.\n",
     "skills/execute/SKILL.md": "Give each review group one quality review.\n",
-    "skills/execute/references/flow-state.md": FLOW_STATE_FIXTURE_TEXT,
     "skills/gh/SKILL.md": "Convert only on request.\n",
     "skills/gh/references/stack.md": "Convert a stack when asked.\n",
   };
@@ -736,9 +738,9 @@ export function cloneArtifactRepo(): string {
 
 /**
  * The skills fixture. `sharedContracts` picks how its skills meet the shared contracts: `"files"` (the default) writes
- * the three shared contract files and leaves the decision-question format pasted into each skill; `"linked"` also
- * replaces each pasted copy and adds each required link, so the default audit passes; `"absent"` leaves out the three
- * shared contract files, the record-keeping text and the evaluation fixtures.
+ * the shared contract files and leaves the decision-question format pasted into each skill; `"linked"` also
+ * replaces each pasted copy and adds each required link, so the default audit passes; `"absent"` leaves out the
+ * shared contract files and the evaluation fixtures.
  */
 export function cloneSkillsRepo({
   sharedContracts = "files",
@@ -750,7 +752,7 @@ export function cloneSkillsRepo({
       `skills/${name}/SKILL.md`,
       skillMD(name) + "\n" + decisionQuestionsCopy(false),
     );
-  // execute is on the flow roster, so its skill declares its flow-state emission like every other roster member.
+
   writeFile(
     root,
     "skills/execute/SKILL.md",
@@ -758,8 +760,8 @@ export function cloneSkillsRepo({
   );
   writeFile(
     root,
-    "skills/execute/references/flow-state.md",
-    "# Flow state\n\nThe contract.\n",
+    "skills/execute/references/flow.md",
+    "# Flow\n\nThe contract.\n",
   );
   // gate and decompose own the two prose files the workfolder family pins.
   writeFile(
@@ -769,29 +771,6 @@ export function cloneSkillsRepo({
   );
   writeFile(root, "skills/decompose/SKILL.md", emissionSkillMD("decompose"));
   writeWorkFolderPinnedFiles(root);
-  // The record-keeping family requires the helper's audit call in gate's branch workflow and in the fix entry, the fix
-  // entry's audit heading, and execute's two links to it. The absent variant leaves them out.
-  if (sharedContracts !== "absent") {
-    writeFile(
-      root,
-      BRANCH_WORKFLOW_PATH,
-      readExisting(root, BRANCH_WORKFLOW_PATH) +
-        "\nRun `agx flow audit` and report each finding.\n",
-    );
-    writeFile(
-      root,
-      "skills/execute/references/fix-entry.md",
-      "# Fix entry\n\n## Standalone fix commit audit\n\nAudit the fix with `agx flow audit`.\n",
-    );
-    // A code span, not a Markdown link, so a test that deletes every references directory sees only the broken links
-    // of the other skills, not one more for this line.
-    const auditLink =
-      "Run the standalone fix commit audit, `references/fix-entry.md#standalone-fix-commit-audit`.\n";
-    appendFileSync(
-      absolute(root, "skills/execute/SKILL.md"),
-      `\n${auditLink}\n${auditLink}`,
-    );
-  }
   appendLeanCadencePins(root);
   writeFile(
     root,
@@ -860,7 +839,7 @@ function linkFixtureDecisionQuestions(root: string): void {
 }
 
 /**
- * Writes the three shared contract files under `skills/routing/references/contracts/` and, with `linkConsumers`, a link
+ * Writes the shared contract files and, with `linkConsumers`, a link
  * to each from every skill that must name it.
  */
 function writeSharedContractFixtures(
@@ -872,7 +851,12 @@ function writeSharedContractFixtures(
     [
       "workflow-steps.md",
       "Workflow steps",
-      ["decompose", "execute", "gate", "review", "routing"],
+      ["decompose", "execute", "gate", "routing"],
+    ],
+    [
+      "../native-plan-tracking.md",
+      "Native plan tracking",
+      ["decompose", "execute"],
     ],
     [
       "principles-check.md",
@@ -885,7 +869,7 @@ function writeSharedContractFixtures(
       ["decompose", "prototype", "routing"],
     ],
   ] as const) {
-    const canonical = `${dir}/${file}`;
+    const canonical = path.posix.join(dir, file);
     writeFile(root, canonical, `# ${title}\n\nShared policy.\n`);
     if (!linkConsumers) continue;
     for (const consumer of consumers) {
@@ -1225,13 +1209,6 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
   // workflow slice: spec-pass
   "spec-pass-pinned": (root) =>
     mutateFile(root, SPEC_AXIS_PATH, "## Per-requirement table", ""),
-  // workflow slice: state-tsv
-  "state-tsv-shape": (root) =>
-    writeFile(
-      root,
-      "docs/specs/2026-01/feature-x/state.tsv",
-      "# flow-state 2\nts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext\n",
-    ),
   // workflow slice: flow-emission
   "flow-emission-declared": (root) =>
     mutateFile(

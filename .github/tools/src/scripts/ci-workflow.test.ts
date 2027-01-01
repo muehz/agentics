@@ -1826,7 +1826,7 @@ function fuzzFixture(
     "internal/argv/FuzzScan",
     "internal/commandguard/FuzzGhStripDoubleQuotes",
     "internal/contract/FuzzJSONCodecParity",
-    "internal/flow/FuzzFlowRows",
+    "internal/flow/FuzzFlowParse",
     "internal/pathshape/FuzzPathShape",
     "internal/provider/FuzzNormalize",
     "internal/settings/FuzzSettings",
