@@ -13,9 +13,9 @@ the plan's other tasks, and name them as not started in the report. In a run of 
 beside the arena. It needs the same approval as any other run (`SKILL.md` Step 0). It is not available on the `fix`
 entry.
 
-Arena is not wave execution. The N dispatches are deliberate duplicates of **one** task. They are not independent tasks,
-so the Independence Assessment Checklist does not apply between candidates. Workspace isolation still applies (Phase A,
-step 4).
+The N dispatches are deliberate duplicates of **one** task. Keep a single entry in the
+[native tracker](../../routing/references/contracts/workflow-steps.md) for that task. The Independence Assessment
+Checklist does not apply between candidates. Workspace isolation still applies (Phase A, step 4).
 
 ## Cost model
 

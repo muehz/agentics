@@ -116,7 +116,7 @@ Run [1–10](references/mode-procedures.md#step-1-load-review-and-compute-waves)
 7. **Tiers:** check [task targets](#model-tiers).
 8. **Stage 1:** [decide](#stage-1-dispatch-rule) every task.
 9. **Preview:** print it.
-10. **Native tasks:** follow [native plan tracking](../routing/references/native-plan-tracking.md) throughout. Only plan or brief tasks belong in this list.
+10. **Native tasks:** use [workflow steps](../routing/references/contracts/workflow-steps.md) to decide what to show and [native plan tracking](../routing/references/native-plan-tracking.md) to keep it current.
 
 ### Independence Assessment Checklist
 
