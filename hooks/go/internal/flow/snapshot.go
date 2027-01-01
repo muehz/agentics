@@ -135,8 +135,9 @@ func removeSnapshot(path string) *FlowError {
 }
 
 // lineDiff counts insertions and deletions around a longest common subsequence.
-// Strip unchanged ends before allocating the single rolling row.
-func lineDiff(old, live []byte) (added, deleted int) {
+// If the changed region exceeds the work budget, replacing that whole
+// region gives upper bounds for both counts.
+func lineDiff(old, live []byte) (added, deleted int, exact bool) {
 	lines := func(data []byte) [][]byte {
 		if len(data) == 0 {
 			return nil
@@ -154,10 +155,25 @@ func lineDiff(old, live []byte) (added, deleted int) {
 	if len(b) > len(a) {
 		a, b = b, a
 	}
+	if len(b) == 0 {
+		return added, deleted, true
+	}
+	const maxComparisons = 1_000_000
+	if len(a) > maxComparisons/len(b) {
+		return added, deleted, false
+	}
+	// Equal-length lines can require a full byte scan on every comparison.
+	bytesLeft := 64 << 20
 	row := make([]int, len(b)+1)
 	for _, x := range a {
 		diagonal := 0
 		for j, y := range b {
+			if len(x) == len(y) {
+				bytesLeft -= len(x)
+				if bytesLeft < 0 {
+					return added, deleted, false
+				}
+			}
 			above := row[j+1]
 			if bytes.Equal(x, y) {
 				row[j+1] = diagonal + 1
@@ -168,7 +184,7 @@ func lineDiff(old, live []byte) (added, deleted int) {
 		}
 	}
 	common := row[len(b)]
-	return added - common, deleted - common
+	return added - common, deleted - common, true
 }
 
 func diffHint(approved, live string) string {

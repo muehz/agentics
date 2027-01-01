@@ -87,11 +87,47 @@ func TestLineDiff(t *testing.T) {
 		{"a\nb\n", "c\nd\ne\n", 3, 2},
 		{pad + "old\n" + pad, pad + "new\nextra\n" + pad, 2, 1},
 	} {
-		a, d := lineDiff([]byte(c.old), []byte(c.new))
-		if a != c.a || d != c.d {
-			t.Errorf("got +%d -%d, want +%d -%d", a, d, c.a, c.d)
+		a, d, exact := lineDiff([]byte(c.old), []byte(c.new))
+		if !exact || a != c.a || d != c.d {
+			t.Errorf("got +%d -%d (exact %t), want exactly +%d -%d", a, d, exact, c.a, c.d)
 		}
 	}
+}
+
+func TestLineDiffByteBudget(t *testing.T) {
+	// Only the 256 × 256 pairs of interior lines have matching lengths.
+	// At 1 KiB each, comparing them takes exactly the 64 MiB budget.
+	for _, tc := range []struct {
+		width, count int
+		exact        bool
+	}{{1024, 2, true}, {1025, 258, false}} {
+		middle := strings.Repeat(strings.Repeat("x", tc.width)+"\n", 256)
+		a, d, exact := lineDiff([]byte("old\n"+middle+"old\n"), []byte("live\n"+middle+"live\n"))
+		if a != tc.count || d != tc.count || exact != tc.exact {
+			t.Errorf("width %d: got +%d -%d (exact %t), want +%d -%d (exact %t)", tc.width, a, d, exact, tc.count, tc.count, tc.exact)
+		}
+	}
+}
+
+func TestApprovalDiffBudget(t *testing.T) {
+	repo, p := approvalCLI(t)
+	// After trimming the ends, the shared interior line saves one edit on
+	// each side at the 1,000 × 1,000 comparison limit.
+	old := "first\nold\nshared\n" + strings.Repeat("old\n", 998) + "last\n"
+	live := "first\nnew\nshared\n" + strings.Repeat("new\n", 998) + "last\n"
+	writeFile(t, repo, "work/intent.md", old)
+	checkCLI(t, repo, 0, "approved: intent.md (1002 lines)", "approve", "intent")
+	writeFile(t, repo, "work/intent.md", live)
+	checkCLI(t, repo, 3, "changed since approval (+999 -999)", "enter", "spec")
+
+	live = strings.Replace(live, "last\n", "extra\nlast\n", 1)
+	writeFile(t, repo, "work/intent.md", live)
+	hint := diffHint(filepath.Join(p.approved, "intent.md"), filepath.Join(repo, "work", "intent.md"))
+	checkCLI(t, repo, 3, "intent.md changed since approval (at most +1001 -1000)\n"+hint+"\nnext: intent", "enter", "spec")
+	checkSnapshot(t, p, "intent", old)
+	checkCLI(t, repo, 0, "approved: intent.md (1003 lines, at most +1001 -1000 since last approval)", "approve", "intent")
+	checkSnapshot(t, p, "intent", live)
+	checkCLI(t, repo, 0, "enter: spec work", "enter", "spec")
 }
 
 func TestDiffHints(t *testing.T) {

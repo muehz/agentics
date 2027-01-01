@@ -110,6 +110,14 @@ func (a artifact) owner() string {
 	return a.name
 }
 
+func (a artifact) diffSummary() string {
+	added, deleted, exact := lineDiff(a.saved, a.normalized)
+	if !exact {
+		return fmt.Sprintf("at most +%d -%d", added, deleted)
+	}
+	return fmt.Sprintf("+%d -%d", added, deleted)
+}
+
 func (a artifact) require() *FlowError {
 	switch {
 	case a.valid():
@@ -121,8 +129,7 @@ func (a artifact) require() *FlowError {
 	case !a.approved:
 		return blocked(a.owner(), "%s.md must be approved first", a.name)
 	default:
-		added, deleted := lineDiff(a.saved, a.normalized)
-		return blocked(a.owner(), "%s.md changed since approval (+%d -%d)\n%s", a.name, added, deleted, diffHint(a.snapshot, a.path))
+		return blocked(a.owner(), "%s.md changed since approval (%s)\n%s", a.name, a.diffSummary(), diffHint(a.snapshot, a.path))
 	}
 }
 
@@ -327,8 +334,7 @@ func (c command) approve(p folderPaths, b binding, out *strings.Builder) *FlowEr
 		for i, line := range lines {
 			for _, a := range []artifact{f.intent, f.spec, f.active} {
 				if a.name != "plan" && a.approved && !a.valid() && strings.HasPrefix(line, "approved: "+a.name+".md ") {
-					added, deleted := lineDiff(a.saved, a.normalized)
-					lines[i] = fmt.Sprintf("%s, +%d -%d since last approval)", strings.TrimSuffix(line, ")"), added, deleted)
+					lines[i] = fmt.Sprintf("%s, %s since last approval)", strings.TrimSuffix(line, ")"), a.diffSummary())
 				}
 			}
 		}
