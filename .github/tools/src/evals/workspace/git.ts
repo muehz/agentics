@@ -818,8 +818,13 @@ function* configStarts(config: string): Generator<string> {
   }
 }
 
-function parseFlowConfig(config: string): Map<string, string> {
-  const bindings = new Map<string, string>();
+type FlowBinding = readonly [branch: string, value: string];
+
+function parseFlowConfig(config: string): FlowBinding[] {
+  // The CLI rejects repeated bindings on live branches, even identical ones.
+  // Replaying only the final value would make a failed flow look valid.
+  const bindings: FlowBinding[] = [];
+  const invalid = new Set<string>();
   let branch: string | undefined;
   for (const line of configStarts(config)) {
     if (line.startsWith("[")) {
@@ -828,14 +833,14 @@ function parseFlowConfig(config: string): Map<string, string> {
     }
     if (branch === undefined || !/^agentics-flow(?:[ \t=;#]|$)/i.test(line))
       continue;
-    // Never revive an earlier approval binding when the last assignment is invalid.
-    bindings.delete(branch);
     const assignment = /^agentics-flow[ \t]*=[ \t]*/i.exec(line);
-    if (!assignment) continue;
-    const value = flowConfigValue(line.slice(assignment[0].length));
-    if (value !== undefined) bindings.set(branch, value);
+    const value =
+      assignment && flowConfigValue(line.slice(assignment[0].length));
+    if (value) bindings.push([branch, value]);
+    else invalid.add(branch);
   }
-  return bindings;
+  // A malformed assignment must never leave a usable partial binding.
+  return bindings.filter(([name]) => !invalid.has(name));
 }
 
 function isNodeNotExist(cause: unknown): boolean {
@@ -846,7 +851,7 @@ function isNodeNotExist(cause: unknown): boolean {
 function buildSafeLocalGitConfig(
   hooks: string,
   fileMode: boolean,
-  bindings: ReadonlyMap<string, string>,
+  bindings: readonly FlowBinding[],
 ): string {
   const branches = Array.from(
     bindings,
