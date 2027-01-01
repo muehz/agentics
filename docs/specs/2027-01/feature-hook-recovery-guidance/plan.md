@@ -45,3 +45,4 @@ derived-from: none
 - **2027-01-01, execute wave 1, task-1 files** — The contract tests require `hooks/go/domain-inventory.md` to list the search reporting field and the fixed glob diagnostics. They do not change the provider protocol.
 - **2027-01-01, execute wave 1, task-1 files** — Review showed that the preceding word alone cannot identify a file argument. `hooks/go/internal/secretsguard/search_args.go` now retains decoded file roles for messages without changing which arguments are inspected.
 - **2027-01-01, execute wave 1, task-1 files** — `hooks/go/cmd/hook/search_recovery_test.go` and `hooks/go/internal/secretsguard/search_recovery_test.go` check whether an unknown option appears before or after a file argument.
+- **2027-01-01, execute wave 1, task-1 files** — `hooks/go/cmd/hook/search_filter_test.go` covers filter and file options together, including a redacted location for search data from a script.
