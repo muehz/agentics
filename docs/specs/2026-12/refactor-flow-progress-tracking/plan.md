@@ -288,6 +288,10 @@ flowchart TD
   migrated skills.
 - **2027-01-01, execute wave 7, task-12 files** — The guide index and operations page already describe the current
   behavior. Both passed the link and terminology checks without edits.
+- **2027-01-01, execute, Go size estimate** — The flow package has 4,328 non-test Go lines, down from 8,928.
+  Excluding `repo*.go`, it has 2,630 lines against the design estimate of 500–800. The implementation includes native
+  locks, atomic writes, path checks, Markdown parsing, snapshot comparison and all five tracker formats. The two
+  skill references are 7,702 and 7,567 bytes, each within the 8,000-byte limit.
 
 ## Documentation impact
 
