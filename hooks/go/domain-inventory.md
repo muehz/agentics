@@ -162,6 +162,11 @@ with `core produced an invalid neutral outcome`. The grouped malformed-input cel
   discriminators have no wire field.
 - The command guard's heredoc cache stores the input pair, scan results and counts for one parse. `canStrip` records
   whether the scan proved complete boundaries. Its zero value leaves the input intact. No cache field reaches the wire.
+- The secrets guard's `shellInspection.possibleSearchText` records candidate indices for reporting. A known read of the
+  same path takes precedence. These indices affect only the message and stay off the wire. The
+  [glob resolver](internal/secretsguard/globs.go) uses `globDiagnostic` for fixed messages about the working directory,
+  inspection limits and unsupported patterns. Other errors get a generic remedy to avoid exposing filesystem paths.
+  Unresolved patterns still deny in both modes. Only the message reaches the provider.
 - Booleans record predicates, observations or orthogonal switches. For example, both true and false can have been seen
   while reading flags. Marker-only and advisory describe different detector properties. Imported dialect, refusal,
   reason and settings types keep their owners' contracts. Scanner row indices, byte tags and masks address prefilter
@@ -329,7 +334,7 @@ data secretsguard.writeScan message
 typed secretsguard.writeScan state
 data secretsguard.shellPath Text Pattern ExpandPattern Cwd GitObject GlobReason Origin
 typed secretsguard.shellPath Dialect
-data secretsguard.shellInspection Invocations Paths Overrides Scripts Calls Err
+data secretsguard.shellInspection Invocations Paths Overrides Scripts Calls Err possibleSearchText
 typed secretsguard.shellInspection Reason
 data secretsguard.readUncertainty call envLoaded overrides searchLoaded searchConfig cdpathLoaded cdpath globLoaded globOptions
 wire secretpatterns.Pattern Severity
@@ -481,6 +486,8 @@ site secretsguard/commands.go kubernetesRawKind.kubernetesRawSecret kubernetesRa
 site secretsguard/commands.go kubernetesResourceKind.kubernetesResourceUnknown
 site secretsguard/commands.go kubernetesResourceKind.kubernetesResourceNonSecret
 site secretsguard/commands.go kubernetesResourceKind.kubernetesResourceSecret
+site secretsguard/globs.go globDiagnostic.errGlobCwd globDiagnostic.errGlobComponents globDiagnostic.errGlobMatches
+site secretsguard/globs.go globDiagnostic.errGlobOpens globDiagnostic.errGlobEntries
 site secretsguard/paths.go readSeverity.sevCritical readSeverity.sevHigh
 site secretsguard/paths.go secretsguard.credential.category*20 secretsguard.credential.zero secretsguard.finding.zero*4
 site secretsguard/paths.go secretsguard.credential.severity=sevCritical*14 secretsguard.credential.severity=sevHigh*6

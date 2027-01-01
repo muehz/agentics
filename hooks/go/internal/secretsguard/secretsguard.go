@@ -761,14 +761,23 @@ func possiblePattern(verb string, words []shellwords.Word, i int, search searchA
 	previous := words[i-1]
 	switch verb {
 	case "select-string", "sls":
-		// A joined path option has already been split by PowerShellReadPathWords.
-		if strings.HasPrefix(words[i].Raw, "-") || strings.EqualFold(previous.Raw, "-Path") || strings.EqualFold(previous.Raw, "-LiteralPath") {
-			return false
+		// A joined option owns its value. A separate option owns the next
+		// word only if it has no value of its own.
+		flag, _, literal := shellwords.PowerShellReadPathFlag(words[i])
+		if flag == "" {
+			flag, _, literal = shellwords.PowerShellReadPathFlag(previous)
+			if previous.Text == "--" || flag != "" && strings.Contains(previous.Text, ":") {
+				return true
+			}
 		}
-		// In "sls text file" and "sls -Pattern text file" the literal
-		// pattern precedes the positional file operand.
-		afterPattern := i == 2 || i == 3 && strings.EqualFold(words[1].Raw, "-Pattern")
-		return !afterPattern || !previous.Literal || strings.HasPrefix(previous.Raw, "-")
+		if flag != "" {
+			// Every abbreviated prefix of Path also matches Pattern.
+			return !literal && flag != "-path"
+		}
+		// A literal pattern may follow the command or a single known switch.
+		first, _, _ := shellwords.PowerShellReadPathFlag(words[1])
+		afterPattern := i == 2 || i == 3 && (first == "-pattern" || first == "-simplematch")
+		return !afterPattern || !previous.Literal
 	case "rg", "grep":
 		return search.patterns == nil && !searchOptionReadsFile(verb, previous.Raw) && previous.Raw != "--pre" &&
 			!(candidate.ExpandPattern && strings.ContainsAny(candidate.Text, "*?["))

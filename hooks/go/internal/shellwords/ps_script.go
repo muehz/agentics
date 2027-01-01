@@ -5789,22 +5789,34 @@ func bindPSOptionsList(canon string, args []Word, options []string, extraSwitche
 	return b
 }
 
+// PowerShellReadPathFlag returns the normalized option name and whether the
+// reader accepts a path or specifically a literal path. Quoted data has no
+// option name. Short ambiguous prefixes retain wildcard semantics.
+func PowerShellReadPathFlag(word Word) (name string, path, literal bool) {
+	if !isUnquotedFlagHead(word.Raw) {
+		return "", false, false
+	}
+	head, _, _ := strings.Cut(normalizeLeadingDashes(word.Text), ":")
+	flag := asciiLower(head)
+	switch {
+	case flag == "-lp", flag == "-pspath", len(flag) >= len("-lit") && strings.HasPrefix("-literalpath", flag):
+		return flag, true, true
+	case strings.HasPrefix("-path", flag), strings.HasPrefix("-literalpath", flag):
+		return flag, true, false
+	}
+	return flag, false, false
+}
+
 // PowerShellReadPathWords returns the candidate paths within a cmdlet argument
 // and reports whether the argument selects literal-path semantics. A colon
 // value is read as part of its named option. Quoted commas stay in one path.
 func PowerShellReadPathWords(ctx context.Context, word Word) ([]Word, bool, Refusal) {
-	literalPath := false
-	if isUnquotedFlagHead(word.Raw) {
-		head, value, joined := strings.Cut(normalizeLeadingDashes(word.Text), ":")
-		flag := asciiLower(head)
-		switch {
-		case flag == "-lp", flag == "-pspath", len(flag) >= len("-lit") && strings.HasPrefix("-literalpath", flag):
-			literalPath = true
-		case strings.HasPrefix("-path", flag), strings.HasPrefix("-literalpath", flag):
-			// A short ambiguous name does not establish literal-path semantics.
-		default:
+	flag, path, literalPath := PowerShellReadPathFlag(word)
+	if flag != "" {
+		if !path {
 			return nil, false, Refusal{}
 		}
+		_, value, joined := strings.Cut(word.Text, ":")
 		if !joined {
 			return nil, literalPath, Refusal{}
 		}

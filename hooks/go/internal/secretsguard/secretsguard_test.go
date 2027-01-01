@@ -581,9 +581,16 @@ func TestSearchRecoveryRoles(t *testing.T) {
 		search + "; Get-Content .env", "Get-Content .env; " + search,
 		"sls text .env",
 		"Select-String -Pattern text .env",
+		"Select-String -SimpleMatch text docs/.env",
+		"sls –SimpleMatch text docs/.env",
 		"Select-String -Pattern text -Path .env",
 		"Select-String -LiteralPath:.env -Pattern text",
 		"Select-String -LiteralPath .env -Pattern text",
+		"Select-String -LP docs/.env -Pattern text",
+		"Select-String -PSPath docs/.env -Pattern text",
+		"Select-String -Lit docs/.env -Pattern text",
+		"Select-String —Path docs/.env -Pattern text",
+		"Select-String ―LP:docs/.env -Pattern text",
 	} {
 		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
 		if kind != "deny" || !strings.Contains(message, "1 credential file read(s) blocked") ||
@@ -591,9 +598,29 @@ func TestSearchRecoveryRoles(t *testing.T) {
 			t.Errorf("%q: got %s %q", command, kind, message)
 		}
 	}
-	kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": "sls marker/.env notes.txt"}), nil)
-	if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") {
-		t.Errorf("positional search text: got %s %q", kind, message)
+	for _, command := range []string{
+		"sls marker/.env notes.txt",
+		"Select-String –Pattern marker/.env -Path docs/notes.txt",
+		"Select-String —Pattern marker/.env -Path docs/notes.txt",
+		"Select-String ―Pattern marker/.env -Path docs/notes.txt",
+		"Select-String -SimpleMatch marker/.env docs/notes.txt",
+		"Select-String –SimpleMatch marker/.env docs/notes.txt",
+		"Select-String -P marker/.env docs/notes.txt",
+		"Select-String -Pa marker/.env -Pattern text",
+		"Select-String -Pattern text -Pa marker/.env",
+		"Select-String -Pat marker/.env -Pattern text",
+		"Select-String -Pattern text -Pat:marker/.env",
+		"Select-String -Pa marker/.env -Path docs/notes.txt",
+		"Select-String -Pat:marker/.env -Path docs/notes.txt",
+		"Select-String -- marker/.env docs/notes.txt",
+		"Select-String –Unknown marker/.env docs/notes.txt",
+		"Select-String -Path:docs/notes.txt marker/.env",
+	} {
+		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
+		if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") ||
+			!strings.Contains(message, "(dotenv, critical)") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
 	}
 }
 
