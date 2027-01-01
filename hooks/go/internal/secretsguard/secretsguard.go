@@ -684,18 +684,23 @@ type shellPath struct {
 // remedy without echoing either one, or the text of a dynamic operand.
 func (p shellPath) globError(err error) error {
 	if p.Origin != nil {
-		return fmt.Errorf("%s (glob could not be resolved). Use an absolute pattern or list the exact files.", shellwords.RedactedMatch(p.Origin.Location()))
+		const remedy = "Use an absolute pattern or list the exact files."
+		return fmt.Errorf("%s (glob could not be resolved). %s", shellwords.RedactedMatch(p.Origin.Location()), remedy)
 	}
-	switch err {
+	diagnostic, ok := err.(globDiagnostic)
+	if !ok {
+		return globDiagnostic("The guard could not resolve the files. Check access and list the exact files.")
+	}
+	var remedy string
+	switch diagnostic {
 	case errGlobCwd:
-		return fmt.Errorf("%w. A directory change can fail or be skipped. Search from the original working directory with an explicit path or list the exact files.", err)
+		remedy = "A directory change can fail or be skipped. Search from the original working directory with an explicit path or list the exact files."
 	case errGlobComponents, errGlobMatches, errGlobOpens, errGlobEntries:
-		return fmt.Errorf("%w. Choose a smaller directory, narrow the pattern or list the exact files.", err)
+		remedy = "Choose a smaller directory, narrow the pattern or list the exact files."
+	default:
+		remedy = "Resolve the pattern separately and list the exact files."
 	}
-	if _, ok := err.(globDiagnostic); ok {
-		return fmt.Errorf("%w. Resolve the pattern separately and list the exact files.", err)
-	}
-	return errors.New("The guard could not resolve the files. Check access and list the exact files.")
+	return fmt.Errorf("%w. %s", diagnostic, remedy)
 }
 
 type shellInspection struct {
