@@ -287,13 +287,20 @@ func (c command) validateSlices(path string, ids []string) *FlowError {
 	if e != nil {
 		return e
 	}
+	repair := c.verb == "enter" && c.slices == "" && (c.phase == "intent" || c.phase == "spec" || c.phase == "decompose")
 	if !exists {
-		if c.verb == "enter" && c.slices == "" && c.phase != "execute" && c.phase != "gate" {
+		if repair {
 			return nil
 		}
 		return failure(2, "no plan.md for slice %s", list(ids))
 	}
-	p, e := parsePlan(data)
+	// A carried slice must still be active, but broken tasks must not
+	// prevent re-entry to the phases that can repair the plan.
+	parse := parsePlan
+	if repair {
+		parse = parsePlanSlices
+	}
+	p, e := parse(data)
 	if e != nil {
 		return e
 	}

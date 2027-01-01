@@ -33,6 +33,41 @@ var (
 
 func parsePlan(body []byte) (taskSet, *FlowError) { return parseTasks(body, false) }
 
+func parsePlanSlices(body []byte) (taskSet, *FlowError) {
+	p := taskSet{retired: map[string]bool{}}
+	lines := artifactLines(body)
+	for i, line := range lines {
+		if line.section {
+			if _, e := p.readSlice(lines[i:]); e != nil {
+				return p, e
+			}
+		}
+	}
+	return p, nil
+}
+
+func (p *taskSet) readSlice(section []artifactLine) (string, *FlowError) {
+	m := sliceHeading.FindSubmatch(section[0].text)
+	if m == nil {
+		return "", nil
+	}
+	id := strings.ToUpper(string(m[1]))
+	if p.retired[id] || slices.Contains(p.active, id) {
+		return "", failure(2, "duplicate slice %s", id)
+	}
+	for _, next := range section[1:] {
+		if next.fenced || len(next.text) == 0 {
+			continue
+		}
+		p.retired[id] = strings.HasPrefix(strings.TrimSpace(string(next.text)), "Retired:")
+		break
+	}
+	if !p.retired[id] {
+		p.active = append(p.active, id)
+	}
+	return id, nil
+}
+
 func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
 	p := taskSet{retired: map[string]bool{}, byID: map[string]*task{}}
 	lines := artifactLines(body)
@@ -43,23 +78,11 @@ func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
 			continue
 		}
 		text := string(line.text)
-		if line.section {
-			slice = ""
-			if m := sliceHeading.FindStringSubmatch(text); !brief && m != nil {
-				slice = strings.ToUpper(m[1])
-				if p.retired[slice] || slices.Contains(p.active, slice) {
-					return p, failure(2, "duplicate slice %s", slice)
-				}
-				for _, next := range lines[i+1:] {
-					if next.fenced || len(next.text) == 0 {
-						continue
-					}
-					p.retired[slice] = strings.HasPrefix(strings.TrimSpace(string(next.text)), "Retired:")
-					break
-				}
-				if !p.retired[slice] {
-					p.active = append(p.active, slice)
-				}
+		if !brief && line.section {
+			var e *FlowError
+			slice, e = p.readSlice(lines[i:])
+			if e != nil {
+				return p, e
 			}
 		}
 		if !brief && text == "### Task" {

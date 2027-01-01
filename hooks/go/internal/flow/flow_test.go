@@ -325,6 +325,61 @@ func TestCarriedSlicesAndSibling(t *testing.T) {
 	checkCLI(t, repo, 0, "unapproved:", "approve", "plan", "--undo")
 }
 
+func TestCarriedSlicePlanRepair(t *testing.T) {
+	repo := topicRepo(t).dir
+	const plan = "derived-from: none\n## S1\n### Task a: First\n- [ ] Complete a\n"
+	const mixed = plan + "### Task b: New\n"
+	const missing = "missing task status lines: b"
+	t.Run("new binding", func(t *testing.T) {
+		writeFile(t, repo, "work/plan.md", mixed)
+		checkCLI(t, repo, 2, missing, "enter", "decompose", "work", "--slice", "S1")
+		checkCLI(t, repo, 0, "none bound")
+	})
+
+	writeFile(t, repo, "work/plan.md", plan)
+	checkCLI(t, repo, 0, "work#S1", "enter", "decompose", "work", "--slice", "S1")
+	checkCLI(t, repo, 0, "approved: plan.md", "approve", "plan")
+	writeFile(t, repo, "work/plan.md", mixed)
+	for _, phase := range []string{"intent", "spec", "decompose"} {
+		t.Run(phase, func(t *testing.T) {
+			checkCLI(t, repo, 0, "enter: "+phase+" work#S1", "enter", phase)
+		})
+	}
+	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"done", "a"}, {"approve", "plan"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			checkCLI(t, repo, 2, missing, args...)
+		})
+	}
+	writeFile(t, repo, "work/spec.md", "draft")
+	checkCLI(t, repo, 2, missing, "approve", "spec")
+	checkCLI(t, repo, 3, "spec.md must be approved first", "enter", "decompose")
+	writeFile(t, repo, "work/intent.md", "draft")
+	checkCLI(t, repo, 3, "intent.md must be approved first", "enter", "spec")
+	git(t, repo, "branch", "-c", "sibling")
+	checkCLI(t, repo, 2, "slice S1 is already bound to sibling", "enter", "intent")
+}
+
+func TestCarriedSliceHeadingsDuringRepair(t *testing.T) {
+	repo := topicRepo(t).dir
+	writeFile(t, repo, "work/plan.md", sliced)
+	checkCLI(t, repo, 0, "work#S2", "enter", "intent", "work", "--slice", "S2")
+	const broken = "## S1\n### Task a\n- [X] Complete a\n"
+	for _, tc := range []struct {
+		tail, want string
+		code       int
+	}{
+		{"## s2\n", "enter: intent work#S2", 0},
+		{"~~~\n## S2\n~~~\n", "unknown slice S2", 2},
+		{"## s2\n\nRetired: replaced\n", "retired slice S2", 2},
+		{"## S2\n## s2\n", "duplicate slice S2", 2},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			writeFile(t, repo, "work/plan.md", broken+tc.tail)
+			checkCLI(t, repo, tc.code, tc.want, "enter", "intent")
+		})
+	}
+}
+
 func TestFreshCloneRecovery(t *testing.T) {
 	repo := topicRepo(t).dir
 	writeFile(t, repo, "work/intent.md", "intent")
