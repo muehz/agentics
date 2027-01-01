@@ -657,6 +657,27 @@ func TestCompatibilityPhaseCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		goos, provider = "windows", "copilot preToolUse"
 	}
+	// Session start runs first and reads no fixture. This dispatcher answers
+	// it, so the run reaches the guarded call and the fixtures folder.
+	launcher, script := filepath.Join(stage, "bin", "agx"), "#!/bin/sh\ncat \"${0%/*}/hint.json\"\n"
+	if runtime.GOOS == "windows" {
+		launcher, script = launcher+".exe", "@type \"%~dp0hint.json\"\n"
+	}
+	context := map[string]any{"additionalContext": "For agx commands, run PowerShell: & '" + launcher +
+		"' help or Bash: '" + filepath.ToSlash(launcher) + "' help."}
+	hint := context
+	if runtime.GOOS != "windows" {
+		context["hookEventName"] = "SessionStart"
+		hint = map[string]any{"hookSpecificOutput": context}
+	}
+	document, err := json.Marshal(hint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, stage, map[string]string{"hooks/run-hook.cmd": script, "hooks/hint.json": string(document)})
+	if err := os.Chmod(filepath.Join(stage, "hooks", "run-hook.cmd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	fixtures := t.TempDir()
 	for _, tc := range []struct {
 		flags []string

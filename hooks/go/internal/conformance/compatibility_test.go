@@ -24,7 +24,14 @@ func TestRunCompatibilityRejectsRelativeRoot(t *testing.T) {
 }
 
 func TestCompatibilityInventory(t *testing.T) {
-	root := hosttest.Checkout(t)
+	for name, root := range map[string]string{
+		"today": hosttest.Checkout(t), "direct": writeDirectRepo(t, "", nil),
+	} {
+		t.Run(name, func(t *testing.T) { checkCompatibilityInventory(t, root) })
+	}
+}
+
+func checkCompatibilityInventory(t *testing.T, root string) {
 	all, err := hosttest.Registrations(filepath.Join(root, "hooks"))
 	if err != nil {
 		t.Fatal(err)
@@ -34,9 +41,17 @@ func TestCompatibilityInventory(t *testing.T) {
 		if err != nil || len(got) != count {
 			t.Fatalf("%s: got %d fields, %v, want %d", goos, len(got), err, count)
 		}
+		// Session start will install the guard, so it must run first.
+		started := map[surface.ID]bool{}
+		for _, v := range got {
+			if v.Hook == "pre-tool" && !started[v.Surface] {
+				t.Errorf("%s: %s runs its guarded call before its session start", goos, v.Surface)
+			}
+			started[v.Surface] = started[v.Surface] || v.Hook == "startup"
+		}
 		for _, r := range all {
 			windows := r.Field == "powershell" || r.Field == "commandWindows"
-			if windows != (goos == "windows") {
+			if r.Field != "exec" && windows != (goos == "windows") {
 				continue
 			}
 			program, args, err := r.HostCommand(goos, root)
@@ -116,6 +131,62 @@ func TestCompatibilityRejectsDriftBeforeOSSelection(t *testing.T) {
 	}
 }
 
+func TestCompatibilityRejectsPartialDirectConfigs(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, reason string
+		edit                   func(guard, startGroup, start map[string]any)
+	}{
+		{"old start matcher", "claude-code", "matcher mismatch", func(_, group, _ map[string]any) { group["matcher"] = "startup" }},
+		{"old start command", "codex", "wrapper mismatch", func(_, _, start map[string]any) {
+			start["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
+		}},
+		{"old guard", "codex", "matcher mismatch", func(guard, _, _ map[string]any) {
+			guard["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
+		}},
+		{"no onFailure", "claude-code", `onFailure must be "block"`, func(guard, _, _ map[string]any) { delete(guard, "onFailure") }},
+		{"continue on failure", "claude-code", `onFailure must be "block"`, func(guard, _, _ map[string]any) { guard["onFailure"] = "continue" }},
+		{"extra onFailure", "copilot", `onFailure must be ""`, func(guard, _, _ map[string]any) { guard["onFailure"] = "block" }},
+		{"extra argument", "copilot", "unsupported arguments", func(guard, _, _ map[string]any) {
+			guard["args"] = []any{"copilot", "pre-tool", "--mode"}
+		}},
+		{"no Windows start", "codex", "missing commandWindows", func(_, _, start map[string]any) { delete(start, "commandWindows") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeDirectRepo(t, tc.provider, func(doc map[string]any) {
+				_, guard, startGroup, start := configEntries(doc)
+				tc.edit(guard, startGroup, start)
+			})
+			for _, goos := range []string{"linux", "windows"} {
+				got, err := CompatibilityInventory(root, goos)
+				if err == nil || len(got) != 0 || !strings.Contains(err.Error(), tc.provider) || !strings.Contains(err.Error(), tc.reason) {
+					t.Errorf("%s returned %d invocations and error %v, want %s %q", goos, len(got), err, tc.provider, tc.reason)
+				}
+			}
+		})
+	}
+}
+
+// The reader rejects a direct program without arguments before the routes are
+// compared, so this compares a changed registration directly.
+func TestCompatibilityRoutesCompareProgramArgs(t *testing.T) {
+	all, err := hosttest.Registrations(filepath.Join(writeDirectRepo(t, "", nil), "hooks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected []compatibilityRoute
+	for _, id := range surface.All() {
+		expected = append(expected, compatibilityRoutes(id, true)...)
+	}
+	if err := checkCompatibilityRoutes(all, expected); err != nil {
+		t.Fatalf("control: %v", err)
+	}
+	i := slices.IndexFunc(all, func(r hosttest.Registration) bool { return r.Field == "exec" })
+	all[i].ProgramArgs = nil
+	if err := checkCompatibilityRoutes(all, expected); err == nil || !strings.Contains(err.Error(), "program arguments must be") {
+		t.Fatalf("missing program arguments: %v", err)
+	}
+}
+
 func compatibilityFixture(t *testing.T) (*fetchFixture, compatibilityRun) {
 	t.Helper()
 	f := fetchFixtureForRuntime(t, true)
@@ -157,9 +228,9 @@ func compatibilityFixture(t *testing.T) (*fetchFixture, compatibilityRun) {
 
 func TestCompatibilityCallbacks(t *testing.T) {
 	f, run := compatibilityFixture(t)
-	fields, startup, preTool := 8, "claude-code SessionStart command", "claude-code PreToolUse command"
+	fields, startup := 8, "claude-code SessionStart command"
 	if runtime.GOOS == "windows" {
-		fields, startup, preTool = 4, "copilot sessionStart powershell", "copilot preToolUse powershell"
+		fields, startup = 4, "copilot sessionStart powershell"
 	}
 	for _, phase := range []string{"cold", "offline"} {
 		count, err := RunCompatibility(run.root, run.fixtures, run.goos, phase)
@@ -183,8 +254,100 @@ func TestCompatibilityCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = RunCompatibility(run.root, run.fixtures, run.goos, "offline")
-	if err == nil || !strings.Contains(err.Error(), preTool+" allow: exit 2, want 0") || f.requests.Load() != 2 {
+	if err == nil || !strings.Contains(err.Error(), startup+" startup hint: unexpected stdout document") || f.requests.Load() != 2 {
 		t.Errorf("offline cache miss: %v, requests %d", err, f.requests.Load())
+	}
+	// Session start stops that run, so the guarded call needs its own.
+	inventory, err := CompatibilityInventory(run.root, run.goos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guarded := guardedField(t, inventory)
+	err = run.invoke(guarded, compatibilityProbes(guarded, run.root, run.goos)[0])
+	if err == nil || err.Error() != "exit 2, want 0" || f.requests.Load() != 2 {
+		t.Errorf("offline guarded call: %v, requests %d", err, f.requests.Load())
+	}
+}
+
+// guardedField returns the first guarded call in inventory.
+func guardedField(t *testing.T, inventory []CompatibilityInvocation) CompatibilityInvocation {
+	t.Helper()
+	i := slices.IndexFunc(inventory, func(v CompatibilityInvocation) bool { return v.Hook == "pre-tool" })
+	if i < 0 {
+		t.Fatal("inventory has no guarded call")
+	}
+	return inventory[i]
+}
+
+// The plugin folder's path has a space here, which each form must survive.
+func TestCompatibilityDirectForms(t *testing.T) {
+	f, run := compatibilityFixture(t)
+	root := filepath.Join(filepath.Dir(run.root), "plugin folder")
+	if err := os.Rename(run.root, root); err != nil {
+		t.Fatal(err)
+	}
+	fields := 8
+	if runtime.GOOS == "windows" {
+		fields = 4
+		// Session start does not install the guard at its direct path yet.
+		if err := os.WriteFile(filepath.Join(root, "bin", "agx.exe"), f.binary, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for provider, spec := range configSpecs {
+		data, err := json.Marshal(directConfig(provider))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, spec.relPath), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, phase := range []string{"cold", "offline"} {
+		count, err := RunCompatibility(root, run.fixtures, run.goos, phase)
+		if err != nil || count != fields || f.requests.Load() != 2 {
+			t.Errorf("%s: exercised %d fields, %d requests, error %v", phase, count, f.requests.Load(), err)
+		}
+	}
+}
+
+// The recorder logs each dispatcher call and hands it to the real dispatcher.
+func TestCompatibilityStartsSessionFirst(t *testing.T) {
+	_, run := compatibilityFixture(t)
+	hooksDir := filepath.Join(run.root, "hooks")
+	script := filepath.Join(hooksDir, "run-hook.cmd")
+	if err := os.Rename(script, filepath.Join(hooksDir, "control.cmd")); err != nil {
+		t.Fatal(err)
+	}
+	recorder := `#!/bin/bash
+printf '%s\n' "$*" >>"${0%/*}/calls.log"
+exec bash "${0%/*}/control.cmd" "$@"
+`
+	surfaces := surface.All()
+	if runtime.GOOS == "windows" {
+		recorder = `@echo off
+>>"%~dp0calls.log" echo %*
+call "%~dp0control.cmd" %*
+exit /b %ERRORLEVEL%
+`
+		surfaces = []surface.ID{surface.Copilot, surface.Codex}
+	}
+	if err := os.WriteFile(script, []byte(recorder), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunCompatibility(run.root, run.fixtures, run.goos, "cold"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(hooksDir, "calls.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for _, id := range surfaces {
+		start, guard := slices.Index(calls, string(id)+" startup"), slices.Index(calls, string(id)+" pre-tool")
+		if start < 0 || guard < start {
+			t.Errorf("%s: session start is call %d and the guarded call is %d in %q", id, start, guard, calls)
+		}
 	}
 }
 
@@ -288,10 +451,10 @@ powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started;
 		t.Fatal(err)
 	}
 	run := compatibilityRun{root: root, fixtures: hosttest.Checkout(t), goos: goos, phase: "offline", work: t.TempDir()}
-	field := &inventory[0]
+	field := guardedField(t, inventory)
 	field.Timeout = timeout
 	start := time.Now()
-	_, err = run.exercise(inventory)
+	_, err = run.exercise([]CompatibilityInvocation{field})
 	want := string(field.Surface) + " " + field.Event + " " + field.Field + " allow: timed out after " + timeout.String()
 	if err == nil || !strings.Contains(err.Error(), want) || time.Since(start) > timeout+3*time.Second {
 		t.Fatalf("elapsed %s, got %v, want %q", time.Since(start), err, want)

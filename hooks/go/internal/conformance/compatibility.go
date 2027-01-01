@@ -34,12 +34,8 @@ func CompatibilityInventory(repoRoot, goos string) ([]CompatibilityInvocation, e
 	if goos != "linux" && goos != "windows" {
 		return nil, fmt.Errorf("unsupported compatibility OS %q", goos)
 	}
-	all, err := registration.Read(filepath.Join(repoRoot, "hooks"))
+	expected, err := acceptedCompatibilityRoutes(repoRoot)
 	if err != nil {
-		return nil, err
-	}
-	expected := compatibilityRoutes()
-	if err := checkCompatibilityRoutes(all, expected); err != nil {
 		return nil, err
 	}
 	// The matrix checks command fields. The schema also checks the surrounding
@@ -57,7 +53,7 @@ func CompatibilityInventory(repoRoot, goos string) ([]CompatibilityInvocation, e
 	// the config reader or a payload becomes an argument to the shell.
 	var inventory []CompatibilityInvocation
 	for _, route := range expected {
-		if route.goos != goos {
+		if !route.runsOn(goos) {
 			continue
 		}
 		program, args, err := route.HostCommand(goos, repoRoot)
@@ -72,41 +68,100 @@ func CompatibilityInventory(repoRoot, goos string) ([]CompatibilityInvocation, e
 	return inventory, nil
 }
 
+// compatibilityRoute is one accepted command field and the system whose host
+// runs it. An empty goos stands for every system.
 type compatibilityRoute struct {
 	registration.Registration
 	goos string
 }
 
+func (r compatibilityRoute) runsOn(goos string) bool { return r.goos == "" || r.goos == goos }
+
+// acceptedCompatibilityRoutes reads the configs and returns the complete route
+// set they match. A tool is compared with its direct set when its guarded call
+// starts the guard without the dispatcher, and with the dispatcher set
+// otherwise, so a mix of the two matches neither.
+func acceptedCompatibilityRoutes(repoRoot string) ([]compatibilityRoute, error) {
+	all, err := registration.Read(filepath.Join(repoRoot, "hooks"))
+	if err != nil {
+		return nil, err
+	}
+	direct := make(map[surface.ID]bool)
+	for _, r := range all {
+		if r.Event == r.Surface.PreToolEvent() && guardPath.MatchString(r.Command) {
+			direct[r.Surface] = true
+		}
+	}
+	var expected []compatibilityRoute
+	for _, id := range []surface.ID{surface.ClaudeCode, surface.Copilot, surface.Codex, surface.Antigravity} {
+		expected = append(expected, compatibilityRoutes(id, direct[id])...)
+	}
+	if err := checkCompatibilityRoutes(all, expected); err != nil {
+		return nil, err
+	}
+	return expected, nil
+}
+
 // This roster is independent of the checked-out configs. Enabling a new field
 // requires an explicit native invocation and fixtures for a released runtime.
-func compatibilityRoutes() []compatibilityRoute {
-	const claudeTools = `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`
+// Session start comes first because it will install the guard that the direct
+// forms launch.
+func compatibilityRoutes(id surface.ID, direct bool) []compatibilityRoute {
+	type launch struct{ goos, field, command string }
+	startEvent, startMatcher, guardMatcher := "SessionStart", "", "*"
+	var start, guard []launch
+	var programArgs []string
+	var onFailure string
+	switch id {
+	case surface.ClaudeCode:
+		const wrapper = `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd"`
+		startMatcher, guardMatcher = "startup", `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`
+		start = []launch{{"linux", "command", wrapper + " claude-code startup"}}
+		guard = []launch{{"linux", "command", wrapper + " claude-code pre-tool"}}
+		if direct {
+			startMatcher = directStartMatcher
+			start = []launch{{"linux", "command", claudeDirectStart}}
+			guard = []launch{{"linux", "command", claudeDirectProgram}}
+			programArgs, onFailure = []string{"claude-code", "pre-tool"}, "block"
+		}
+	case surface.Copilot:
+		const wrapper, psWrapper = `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd"`, `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd"`
+		startEvent, guardMatcher = "sessionStart", ".*"
+		start = []launch{{"linux", "bash", wrapper + " copilot startup"}, {"windows", "powershell", psWrapper + " copilot startup"}}
+		guard = []launch{{"linux", "bash", wrapper + " copilot pre-tool"}, {"windows", "powershell", psWrapper + " copilot pre-tool"}}
+		if direct {
+			guard = []launch{{"", "exec", copilotDirectProgram}}
+			programArgs = []string{"copilot", "pre-tool"}
+		}
+	case surface.Codex:
+		const wrapper, winWrapper = `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`, `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`
+		startMatcher = "startup"
+		winStart, winGuard := winWrapper+" codex startup", winWrapper+" codex pre-tool"
+		if direct {
+			startMatcher, winStart, winGuard = directStartMatcher, codexDirectStart, codexDirectGuard
+		}
+		start = []launch{{"linux", "command", wrapper + " codex startup"}, {"windows", "commandWindows", winStart}}
+		guard = []launch{{"linux", "command", wrapper + " codex pre-tool"}, {"windows", "commandWindows", winGuard}}
+	case surface.Antigravity:
+		start = []launch{{"linux", "command", `"./hooks/run-hook.cmd" antigravity startup`}}
+		guard = []launch{{"linux", "command", `"./hooks/run-hook.cmd" antigravity pre-tool`}}
+		if direct {
+			guard = []launch{{"linux", "command", antigravityDirectGuard}}
+		}
+	}
 	var routes []compatibilityRoute
-	for _, v := range []struct {
-		id                                             surface.ID
-		goos, field, wrapper, preMatcher, startMatcher string
-	}{
-		{surface.ClaudeCode, "linux", "command", `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd"`, claudeTools, "startup"},
-		{surface.Copilot, "linux", "bash", `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd"`, ".*", ""},
-		{surface.Copilot, "windows", "powershell", `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd"`, ".*", ""},
-		{surface.Codex, "linux", "command", `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`, "*", "startup"},
-		{surface.Codex, "windows", "commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`, "*", "startup"},
-		{surface.Antigravity, "linux", "command", `"./hooks/run-hook.cmd"`, "*", ""},
-	} {
-		start := "SessionStart"
-		if v.id == surface.Copilot {
-			start = "sessionStart"
-		}
-		for _, e := range []struct{ event, hook, matcher string }{
-			{v.id.PreToolEvent(), "pre-tool", v.preMatcher},
-			{start, "startup", v.startMatcher},
-		} {
-			routes = append(routes, compatibilityRoute{registration.Registration{
-				Surface: v.id, Event: e.event, Field: v.field, Hook: e.hook,
-				Matcher: e.matcher, HasMatcher: e.matcher != "", Timeout: 25 * time.Second,
-				Command: eventCommand(v.wrapper, string(v.id), e.hook),
-			}, v.goos})
-		}
+	for _, l := range start {
+		routes = append(routes, compatibilityRoute{registration.Registration{
+			Surface: id, Event: startEvent, Field: l.field, Hook: "startup", Command: l.command,
+			Matcher: startMatcher, HasMatcher: startMatcher != "", Timeout: 25 * time.Second,
+		}, l.goos})
+	}
+	for _, l := range guard {
+		routes = append(routes, compatibilityRoute{registration.Registration{
+			Surface: id, Event: id.PreToolEvent(), Field: l.field, Hook: "pre-tool", Command: l.command,
+			Matcher: guardMatcher, HasMatcher: true, Timeout: 25 * time.Second,
+			ProgramArgs: programArgs, OnFailure: onFailure,
+		}, l.goos})
 	}
 	return routes
 }
@@ -137,6 +192,10 @@ func checkCompatibilityRoutes(all []registration.Registration, expected []compat
 			return fmt.Errorf("%s: unsupported arguments", label)
 		case r.Command != want.Command:
 			return fmt.Errorf("%s: wrapper mismatch", label)
+		case !slices.Equal(r.ProgramArgs, want.ProgramArgs):
+			return fmt.Errorf("%s: program arguments must be %q", label, want.ProgramArgs)
+		case r.OnFailure != want.OnFailure:
+			return fmt.Errorf("%s: onFailure must be %q", label, want.OnFailure)
 		}
 	}
 	for i, w := range expected {
@@ -176,6 +235,10 @@ type compatibilityRun struct {
 }
 
 func (run compatibilityRun) exercise(inventory []CompatibilityInvocation) (int, error) {
+	expected, err := acceptedCompatibilityRoutes(run.root)
+	if err != nil {
+		return 0, err
+	}
 	exercised := make(map[string]bool)
 	for _, field := range inventory {
 		label := fmt.Sprintf("%s %s %s", field.Surface, field.Event, field.Field)
@@ -190,9 +253,9 @@ func (run compatibilityRun) exercise(inventory []CompatibilityInvocation) (int, 
 		}
 		exercised[label] = true
 	}
-	for _, route := range compatibilityRoutes() {
+	for _, route := range expected {
 		label := fmt.Sprintf("%s %s %s", route.Surface, route.Event, route.Field)
-		if route.goos == run.goos && !exercised[label] {
+		if route.runsOn(run.goos) && !exercised[label] {
 			return 0, fmt.Errorf("%s %s: unexercised field", run.phase, label)
 		}
 	}
