@@ -8,7 +8,7 @@ import (
 
 func TestStartupSummaryWorktreeConfig(t *testing.T) {
 	repo := newRepo(t)
-	linked := filepath.Join(t.TempDir(), "linked")
+	linked := filepath.Join(physicalTempDir(t), "linked")
 	git(t, repo, "worktree", "add", "-q", "-b", "topic.1", linked)
 	gitDir := gitOut(t, linked, "rev-parse", "--absolute-git-dir")
 	git(t, repo, "config", "--local", "extensions.worktreeConfig", "true")

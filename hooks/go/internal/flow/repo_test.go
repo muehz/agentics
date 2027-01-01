@@ -50,7 +50,7 @@ func TestStartupSummaryNeverStartsGit(t *testing.T) {
 	})
 	t.Run("linked worktree with local storage", func(t *testing.T) {
 		dir := newRepo(t)
-		linked := filepath.Join(t.TempDir(), "linked")
+		linked := filepath.Join(physicalTempDir(t), "linked")
 		git(t, dir, "worktree", "add", "-q", "-b", "topic.1", linked)
 		git(t, dir, "config", topicKey, "work")
 		git(t, dir, "config", "agentics.flowStorage", "local")
@@ -439,7 +439,7 @@ func TestDefaultRefDisambiguation(t *testing.T) {
 }
 
 func TestDiscardKeepsUnrelatedTempFiles(t *testing.T) {
-	root := t.TempDir()
+	root := physicalTempDir(t)
 	writeFile(t, root, "work/unrelated.tmp.123", "keep")
 	if e := discardSnapshots(root, "work"); e != nil {
 		t.Fatal(e)

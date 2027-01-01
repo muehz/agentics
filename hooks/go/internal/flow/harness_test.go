@@ -132,16 +132,23 @@ func writeFile(t *testing.T, root, rel, content string) {
 	}
 }
 
+// physicalTempDir resolves symlinks and Windows short names so startup
+// discovery and snapshot cleanup receive physical roots.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // newRepo returns a fresh repository on branch main with one commit "init"
 // holding README.md ("x\n"), copied from the suite template. The returned path
 // is the physical repository root.
 func newRepo(t *testing.T) string {
 	t.Helper()
-	// Git reports the physical repository root even when the temp parent is a symlink.
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := physicalTempDir(t)
 	template, err := templateRepo()
 	if err != nil {
 		t.Fatal(err)
