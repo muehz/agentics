@@ -495,6 +495,10 @@ func TestStartupFlowNeverLeaksBoundProcessWd(t *testing.T) {
 		{"non-repo absolute cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": nonRepo}), true},
 		{"nonexistent absolute workspacePaths[0]", mustJSONPayload(t, map[string]any{"source": "startup", "workspacePaths": []string{nonexistent}}), true},
 		{"non-repo absolute workspacePaths[0]", mustJSONPayload(t, map[string]any{"source": "startup", "workspacePaths": []string{nonRepo}}), true},
+		{"missing parent traversal in cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": boundWorktree + "/missing/..", "workspacePaths": []string{boundWorktree}}), true},
+		{"missing parent traversal in workspacePaths[0]", mustJSONPayload(t, map[string]any{"source": "startup", "workspacePaths": []string{boundWorktree + "/missing/.."}}), true},
+		{"file path in cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": filepath.Join(boundWorktree, "README.md"), "workspacePaths": []string{boundWorktree}}), true},
+		{"file path in workspacePaths[0]", mustJSONPayload(t, map[string]any{"source": "startup", "workspacePaths": []string{filepath.Join(boundWorktree, "README.md")}}), true},
 		{"UNC backslash cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `\\server\share\repo`, "workspacePaths": []string{boundWorktree}}), true},
 		{"UNC slash cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `//server/share/repo`, "workspacePaths": []string{boundWorktree}}), true},
 		{"Windows extended UNC cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `\\?\UNC\server\share\repo`, "workspacePaths": []string{boundWorktree}}), true},
@@ -521,6 +525,9 @@ func TestStartupFlowNeverLeaksBoundProcessWd(t *testing.T) {
 			tc{"drive-relative cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `C:repo`, "workspacePaths": []string{boundWorktree}}), true},
 			tc{"root-relative cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `\repo`, "workspacePaths": []string{boundWorktree}}), true},
 			tc{"Windows device name cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": `NUL`, "workspacePaths": []string{boundWorktree}}), true},
+			tc{"Windows absolute device path cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": boundWorktree + `\NUL`, "workspacePaths": []string{boundWorktree}}), true},
+			tc{"Windows missing parent traversal in cwd", mustJSONPayload(t, map[string]any{"source": "startup", "cwd": boundWorktree + `\missing\..`, "workspacePaths": []string{boundWorktree}}), true},
+			tc{"Windows missing parent traversal in workspacePaths[0]", mustJSONPayload(t, map[string]any{"source": "startup", "workspacePaths": []string{boundWorktree + `\missing\..`}}), true},
 		)
 	}
 
@@ -553,6 +560,49 @@ func TestStartupFlowNeverLeaksBoundProcessWd(t *testing.T) {
 					return
 				}
 				assertStartupEnvelope(t, id, code, out.String(), errb.String(), baseHint)
+			})
+		}
+	})
+
+	t.Run("redirected traversal does not clean back to bound worktree", func(t *testing.T) {
+		otherSub := filepath.Join(nonRepo, "sub")
+		if err := os.MkdirAll(otherSub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS == "windows" {
+			juncToWt := filepath.Join(t.TempDir(), "junc-wt")
+			hookutiltest.JunctionOrSkip(t, boundWorktree, juncToWt)
+			juncToOther := filepath.Join(boundWorktree, "junc-other")
+			hookutiltest.JunctionOrSkip(t, otherSub, juncToOther)
+			t.Cleanup(func() { _ = os.Remove(juncToOther) })
+			for _, sub := range []struct {
+				name    string
+				payload map[string]any
+			}{
+				{"junction cwd", map[string]any{"source": "startup", "cwd": juncToWt, "workspacePaths": []string{boundWorktree}}},
+				{"junction traversal cwd", map[string]any{"source": "startup", "cwd": boundWorktree + `\junc-other\..`, "workspacePaths": []string{boundWorktree}}},
+			} {
+				t.Run(sub.name, func(t *testing.T) {
+					stdin := mustJSONPayload(t, sub.payload)
+					for _, id := range surface.All() {
+						t.Run(string(id), func(t *testing.T) {
+							code, out, diag := invoke(t, stdin, "--startup-hint", string(id), root)
+							assertStartupEnvelope(t, id, code, out, diag, baseHint)
+						})
+					}
+				})
+			}
+			return
+		}
+		linkToOther := filepath.Join(boundWorktree, "link-other")
+		if err := os.Symlink(otherSub, linkToOther); err != nil {
+			t.Fatal(err)
+		}
+		stdin := mustJSONPayload(t, map[string]any{"source": "startup", "cwd": boundWorktree + "/link-other/..", "workspacePaths": []string{boundWorktree}})
+		for _, id := range surface.All() {
+			t.Run(string(id), func(t *testing.T) {
+				code, out, diag := invoke(t, stdin, "--startup-hint", string(id), root)
+				assertStartupEnvelope(t, id, code, out, diag, baseHint)
 			})
 		}
 	})
@@ -614,9 +664,10 @@ func TestStartupFlowOmitsUnavailableStates(t *testing.T) {
 }
 
 type singleReadCounter struct {
-	r    io.Reader
-	eof  bool
-	more bool
+	r        io.Reader
+	consumed int
+	eof      bool
+	more     bool
 }
 
 func (s *singleReadCounter) Read(p []byte) (int, error) {
@@ -625,6 +676,7 @@ func (s *singleReadCounter) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	n, err := s.r.Read(p)
+	s.consumed += n
 	if err == io.EOF {
 		s.eof = true
 	}
@@ -638,15 +690,64 @@ func TestStartupReadsStdinOnce(t *testing.T) {
 	stdin := mustJSONPayload(t, map[string]any{"source": "startup", "cwd": worktree})
 	wantHint := baseHint + "\nFlow: once-flow · decompose"
 
+	padPrefix := stdin[:len(stdin)-1] + `,"pad":"`
+	const padSuffix = `"}`
+	exactPad := startupStdinLimit - len(padPrefix) - len(padSuffix)
+	if exactPad < 0 {
+		t.Fatalf("base startup payload (%d bytes) exceeds limit %d", len(stdin), startupStdinLimit)
+	}
+	exactStdin := padPrefix + strings.Repeat("a", exactPad) + padSuffix
+	if len(exactStdin) != startupStdinLimit {
+		t.Fatalf("exactStdin len = %d, want %d", len(exactStdin), startupStdinLimit)
+	}
+	oversizedStdin := padPrefix + strings.Repeat("a", exactPad+4096) + padSuffix
+
 	for _, id := range surface.All() {
 		t.Run(string(id), func(t *testing.T) {
-			counter := &singleReadCounter{r: strings.NewReader(stdin)}
-			var out, errb bytes.Buffer
-			code := run([]string{"--startup-hint", string(id), root}, counter, &out, &errb)
-			if counter.more {
-				t.Fatalf("%s read stdin more than once", id)
-			}
-			assertStartupEnvelope(t, id, code, out.String(), errb.String(), wantHint)
+			t.Run("normal", func(t *testing.T) {
+				counter := &singleReadCounter{r: strings.NewReader(stdin)}
+				var out, errb bytes.Buffer
+				code := run([]string{"--startup-hint", string(id), root}, counter, &out, &errb)
+				if counter.more {
+					t.Fatalf("%s read stdin more than once", id)
+				}
+				if counter.consumed != len(stdin) {
+					t.Fatalf("%s consumed %d bytes, want %d", id, counter.consumed, len(stdin))
+				}
+				assertStartupEnvelope(t, id, code, out.String(), errb.String(), wantHint)
+			})
+
+			t.Run("exact limit", func(t *testing.T) {
+				counter := &singleReadCounter{r: strings.NewReader(exactStdin)}
+				var out, errb bytes.Buffer
+				code := run([]string{"--startup-hint", string(id), root}, counter, &out, &errb)
+				if counter.more {
+					t.Fatalf("%s read stdin more than once", id)
+				}
+				if counter.consumed != startupStdinLimit {
+					t.Fatalf("%s consumed %d bytes, want %d", id, counter.consumed, startupStdinLimit)
+				}
+				assertStartupEnvelope(t, id, code, out.String(), errb.String(), wantHint)
+			})
+
+			t.Run("oversized", func(t *testing.T) {
+				counter := &singleReadCounter{r: strings.NewReader(oversizedStdin)}
+				var out, errb bytes.Buffer
+				code := run([]string{"--startup-hint", string(id), root}, counter, &out, &errb)
+				if counter.more {
+					t.Fatalf("%s read stdin more than once", id)
+				}
+				if counter.consumed > startupStdinLimit+1 {
+					t.Fatalf("%s consumed %d bytes on oversized input, want at most %d", id, counter.consumed, startupStdinLimit+1)
+				}
+				if id == surface.Copilot {
+					if code != 0 || out.Len() != 0 || errb.Len() != 0 {
+						t.Fatalf("copilot oversized: exit=%d stdout=%q stderr=%q, want empty", code, out.String(), errb.String())
+					}
+					return
+				}
+				assertStartupEnvelope(t, id, code, out.String(), errb.String(), baseHint)
+			})
 		})
 	}
 }
