@@ -810,7 +810,7 @@ Run: `npm run test:hooks && npm run test:boundaries` Expected: PASS (exit `0`, `
 
 ### Task 5: Author flow and native-tracking contracts, retire old refs, migrate routing
 
-- [ ] Complete task-5
+- [x] Complete task-5
 
 **ID:** task-5 **Dependencies:** task-4 **Parallel group:** E **Tier:** Deep **Role:** outcome **Packet review:** yes —
 defines canonical floor-model contracts for all downstream skills and native tracker sync **Covers:** spec.md Success
