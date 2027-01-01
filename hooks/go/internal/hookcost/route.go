@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -101,8 +102,13 @@ type LaunchRoute struct {
 	// proves which binary the wrapper selected.
 	resolve bool
 	// direct: the launch starts the plugin's own bin/agx, which prints no
-	// resolution line, so Prepare proves the binary from the files instead.
+	// resolution line, so Prepare proves the binary from the files and, where
+	// bin/agx is a script, from a traced run.
 	direct bool
+	// guard is the direct launch of bin/agx that a shell text tries before the
+	// dispatcher, and nil for any other launch. Prepare proves it and requires
+	// that the dispatcher did not answer in its place.
+	guard *LaunchRoute
 	// setupErr is a failure building the launch, reported by every call.
 	setupErr error
 	want     *Result
@@ -138,6 +144,10 @@ func Dispatcher(target Target, fixture string, env []string, reference RunFunc) 
 	}}
 }
 
+// startsGuard matches a shell text that names the plugin's own bin/agx. The
+// registration reader accepts only texts that start it first.
+var startsGuard = regexp.MustCompile(`bin(/agx|\\agx\.exe)"`)
+
 // Configured returns the route that replays r's shipped command as Launch
 // resolves it, under the host shell or as a direct program. The plugin root is
 // the parent of target.HooksDir, and Antigravity runs its commands from there.
@@ -152,7 +162,15 @@ func Configured(r hosttest.Registration, target Target, fixture string, env []st
 		base.WorkingDir = root
 	}
 	direct := r.ProgramArgs != nil
-	return &LaunchRoute{name: "config", target: target, fixture: fixture, env: env, reference: reference, resolve: !direct, direct: direct, command: func(p Probe) Command {
+	var guard *LaunchRoute
+	if !direct && startsGuard.MatchString(r.Command) {
+		program := r
+		program.ProgramArgs = append([]string{string(r.Surface), r.Hook}, r.Args...)
+		if guard, err = Configured(program, target, fixture, env, reference); err != nil {
+			return nil, err
+		}
+	}
+	return &LaunchRoute{name: "config", target: target, fixture: fixture, env: env, reference: reference, resolve: !direct, direct: direct, guard: guard, command: func(p Probe) Command {
 		c := base
 		c.Args = append([]string(nil), base.Args...)
 		c.Payload = p.Stdin
@@ -186,8 +204,13 @@ func (l *LaunchRoute) Prepare(p Probe) error {
 		}
 	}
 	if l.direct {
-		if err := checkDirect(runtime.GOOS, l.command(p).Executable, l.target); err != nil {
+		if err := l.verifyDirect(p, want); err != nil {
 			return fmt.Errorf("direct launch verification: %w", err)
+		}
+	}
+	if l.guard != nil {
+		if err := l.guard.Prepare(p); err != nil {
+			return err
 		}
 	}
 	if kept := l.kept; kept != nil {
@@ -201,7 +224,8 @@ func (l *LaunchRoute) Prepare(p Probe) error {
 
 // verifyResolution reruns p with AGX_DEBUG=1, which makes the dispatcher
 // name the binary it selected on stderr. The run must otherwise answer as the
-// reference does, so the debug switch cannot hide a different hook result.
+// reference does, so the debug switch cannot hide a different hook result. A
+// launch that starts bin/agx must instead not reach the dispatcher at all.
 func (l *LaunchRoute) verifyResolution(p Probe, want Result) error {
 	base := l.env
 	if base == nil {
@@ -216,7 +240,75 @@ func (l *LaunchRoute) verifyResolution(p Probe, want Result) error {
 	if got.Stdout != want.Stdout {
 		return fmt.Errorf("debug run stdout=%q, want the reference stdout %q", got.Stdout, want.Stdout)
 	}
+	if l.guard != nil {
+		if len(resolvedPaths(got.Stderr)) != 0 {
+			return fmt.Errorf("the dispatcher answered instead of bin/agx: %q", got.Stderr)
+		}
+		return nil
+	}
 	return CheckResolution(got.Stderr, c.workingDir(l.fixture), l.target.Binary)
+}
+
+// verifyDirect proves that a direct launch runs the target's binary. Where
+// bin/agx is a script, the files only show which binary it may select, so this
+// reruns p with the shell's trace on and requires the script to exec that
+// binary. The run must otherwise answer as the reference does.
+func (l *LaunchRoute) verifyDirect(p Probe, want Result) error {
+	c := l.command(p)
+	if err := checkDirect(runtime.GOOS, c.Executable, l.target); err != nil || runtime.GOOS == "windows" {
+		return err
+	}
+	base := l.env
+	if base == nil {
+		base = os.Environ()
+	}
+	traced := c
+	traced.Executable, traced.Args = "/bin/sh", append([]string{"-x", c.Executable}, c.Args...)
+	_, got, err := l.exec(traced, append(append([]string(nil), base...), "PS4=+ "))
+	if err != nil {
+		return fmt.Errorf("%w stdout=%q stderr=%q", err, got.Stdout, got.Stderr)
+	}
+	if got.Stdout != want.Stdout {
+		return fmt.Errorf("traced run stdout=%q, want the reference stdout %q", got.Stdout, want.Stdout)
+	}
+	program, err := tracedProgram(got.Stderr, c.Args)
+	if err != nil {
+		return err
+	}
+	started, err := filepath.EvalSymlinks(program)
+	if err != nil {
+		return err
+	}
+	binary, err := filepath.EvalSymlinks(l.target.Binary)
+	if err != nil {
+		return err
+	}
+	if started != binary {
+		return fmt.Errorf("started program runs %s, want %s", started, binary)
+	}
+	return nil
+}
+
+// tracedProgram returns the program that a script traced with PS4="+ " replaced
+// itself with, started with args. bash quotes a traced word that needs it and
+// dash never does.
+func tracedProgram(stderr string, args []string) (string, error) {
+	var programs []string
+	for line := range strings.SplitSeq(stderr, "\n") {
+		if call, ok := strings.CutPrefix(line, "+ exec "); ok {
+			if program, ok := strings.CutSuffix(call, " "+strings.Join(args, " ")); ok {
+				programs = append(programs, program)
+			}
+		}
+	}
+	if len(programs) != 1 {
+		return "", fmt.Errorf("started program must exec exactly one runtime with its own arguments, got %q", programs)
+	}
+	program := programs[0]
+	if len(program) > 1 && program[0] == '\'' && program[len(program)-1] == '\'' {
+		program = strings.ReplaceAll(program[1:len(program)-1], `'\''`, "'")
+	}
+	return program, nil
 }
 
 // Invoke launches p once and compares the result with the reference. Before
@@ -265,11 +357,9 @@ func (l *LaunchRoute) exec(c Command, env []string) (time.Duration, Result, erro
 	return time.Duration(ns), got, err
 }
 
-// CheckResolution reports whether a dispatcher's AGX_DEBUG stderr names
-// exactly one resolved binary and that it is binary. A relative path is read
-// from cwd, and paths compare without case on Windows, as its file system
-// does.
-func CheckResolution(stderr, cwd, binary string) error {
+// resolvedPaths returns the path of each line in which a dispatcher names the
+// binary it selected.
+func resolvedPaths(stderr string) []string {
 	var paths []string
 	for line := range strings.SplitSeq(stderr, "\n") {
 		line = strings.TrimSuffix(line, "\r")
@@ -279,6 +369,15 @@ func CheckResolution(stderr, cwd, binary string) error {
 			}
 		}
 	}
+	return paths
+}
+
+// CheckResolution reports whether a dispatcher's AGX_DEBUG stderr names
+// exactly one resolved binary and that it is binary. A relative path is read
+// from cwd, and paths compare without case on Windows, as its file system
+// does.
+func CheckResolution(stderr, cwd, binary string) error {
+	paths := resolvedPaths(stderr)
 	if len(paths) != 1 || paths[0] == "" {
 		return fmt.Errorf("dispatcher resolution requires exactly one binary path: %q", stderr)
 	}
@@ -322,11 +421,11 @@ func CheckResolution(stderr, cwd, binary string) error {
 	return nil
 }
 
-// checkDirect reports whether program, the plugin's bin/agx, runs target's
-// binary on goos. On Windows the program is a copy of the guard, so the bytes
-// must be equal. Elsewhere it is a script that first selects the file in
-// hooks/bin that hooks/SHA256SUMS lists by name and digest, so the target must
-// be that file.
+// checkDirect reports whether program, the plugin's bin/agx, can run target's
+// binary on goos. On Windows the program is a copy of the guard, so equal bytes
+// prove it. Elsewhere it is a script that first selects a file in hooks/bin
+// that hooks/SHA256SUMS lists by name and digest, so the target must be such a
+// file, and verifyDirect then proves that the script selects it.
 func checkDirect(goos, program string, target Target) error {
 	want, err := os.ReadFile(target.Binary)
 	if err != nil {

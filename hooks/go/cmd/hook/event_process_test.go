@@ -89,12 +89,19 @@ func eventProcessProbe(t testing.TB, dir string) string {
 	return output
 }
 
+// eventProcessNotStarted is the exit code reported for a program that the
+// operating system refuses to start. No process can return it.
+const eventProcessNotStarted = -1
+
 func eventProcessRun(t testing.TB, command *exec.Cmd, input string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	command.Stdin, command.Stdout, command.Stderr = strings.NewReader(input), &stdout, &stderr
 	err := command.Run()
 	code := 0
+	if err != nil && command.Process == nil {
+		return eventProcessNotStarted, "", err.Error()
+	}
 	if err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() < 0 {
@@ -253,6 +260,7 @@ func eventProcessSetup(t testing.TB) *eventProcessFixture {
 		t.Fatal(err)
 	}
 	stageFixtureProvisioning(t, native)
+	stageProgram(t, native)
 	regs, err := hosttest.Registrations(filepath.Join(plugin, "hooks"))
 	if err != nil {
 		t.Fatal(err)
@@ -319,10 +327,12 @@ func (f *eventProcessFixture) invoke(t testing.TB, registration hosttest.Registr
 		t.Fatal(err)
 	}
 	// Every host shell a shipped command needs is required, so a missing one
-	// fails rather than skips.
-	shell, err := exec.LookPath(name)
-	if err != nil {
-		t.Fatalf("host shell %s for %s %s: %v", name, registration.Surface, registration.Field, err)
+	// fails rather than skips. A direct program that is missing is a result.
+	shell := name
+	if registration.ProgramArgs == nil {
+		if shell, err = exec.LookPath(name); err != nil {
+			t.Fatalf("host shell %s for %s %s: %v", name, registration.Surface, registration.Field, err)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), registration.Timeout)
 	defer cancel()
@@ -421,7 +431,15 @@ func TestEventProcessContract(t *testing.T) {
 						call = hosttest.Call{Tool: "Read", Input: map[string]any{"file_path": "probe.txt"}, Cwd: root}
 					}
 					registration := f.first(t, provider, shell)
-					registration.Command = strings.ReplaceAll(registration.Command, " pre-tool", " "+hook+" --mode block")
+					if registration.ProgramArgs != nil {
+						registration.ProgramArgs = []string{string(provider), hook, "--mode", "block"}
+					} else {
+						shipped := registration.Command
+						registration.Command = strings.ReplaceAll(shipped, " pre-tool", " "+hook+" --mode block")
+						if registration.Command == shipped {
+							t.Fatalf("shipped command %q does not name the pre-tool hook", shipped)
+						}
+					}
 					code, out, diag := f.invoke(t, registration, string(hosttest.Stdin(provider, call)))
 					if err := eventProcessHarnessError(out, diag); err != nil {
 						t.Fatal(err)
@@ -445,10 +463,8 @@ func TestEventProcessContract(t *testing.T) {
 		f.environment(t, f.root)
 		f.env = append(f.env, "AGX_EVENT_TEST_REAL_BINARY="+filepath.Join(f.root, "missing-real-agentics"))
 		code, out, diag, _, err := f.replay(t, "claude-code", "PreToolUse", "Bash", string(hosttest.Stdin("claude-code", hosttest.Call{Tool: "Bash", Input: map[string]any{"command": "echo safe"}, Cwd: f.root})))
-		want := 127
-		if runtime.GOOS == "windows" {
-			want = 2
-		}
+		// A direct program's own exit code reaches the host.
+		const want = 127
 		if code != want || err == nil || !strings.Contains(err.Error(), "invocation probe failed") || !strings.Contains(diag, "event probe: real binary could not complete") {
 			t.Fatalf("harness failure credited by replay: exit=%d want=%d err=%v stdout=%q stderr=%q", code, want, err, out, diag)
 		}
@@ -457,57 +473,114 @@ func TestEventProcessContract(t *testing.T) {
 		}
 	})
 	for _, fault := range []string{"missing", "unexecutable", "no-execute-bit"} {
-		t.Run("wrapper/"+fault, func(t *testing.T) {
-			if fault == "no-execute-bit" && runtime.GOOS == "windows" {
-				t.Skip("native Windows does not use POSIX executable permission bits; bad PE is exercised separately")
+		for _, part := range []string{"runtime", "program"} {
+			t.Run("wrapper/"+fault+"/"+part, func(t *testing.T) {
+				if fault == "no-execute-bit" && runtime.GOOS == "windows" {
+					t.Skip("native Windows does not use POSIX executable permission bits; bad PE is exercised separately")
+				}
+				f.breakPart(t, fault, part)
+				f.environment(t, f.root)
+				for _, provider := range surface.All() {
+					f.requireFaultResult(t, provider, part)
+				}
+			})
+		}
+	}
+}
+
+// breakPart applies fault until the test ends. The runtime is the guard in
+// hooks/bin and, on Windows, its copy at bin/agx.exe. The program is only the
+// file in bin that a direct launch starts.
+func (f *eventProcessFixture) breakPart(t *testing.T, fault, part string) {
+	t.Helper()
+	program := filepath.Join(f.plugin, "bin", eventProcessExecutable("agx"))
+	paths := []string{program}
+	if part == "runtime" {
+		paths = []string{f.probe}
+		if runtime.GOOS == "windows" {
+			paths = append(paths, program)
+		}
+	}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.WriteFile(path, raw, 0700); err != nil {
+				t.Error(err)
 			}
-			raw, err := os.ReadFile(f.probe)
-			if err != nil {
-				t.Fatal(err)
+			if err := os.Chmod(path, 0700); err != nil {
+				t.Error(err)
 			}
-			defer func() {
-				if err := os.WriteFile(f.probe, raw, 0700); err != nil {
-					t.Error(err)
-				}
-				if err := os.Chmod(f.probe, 0700); err != nil {
-					t.Error(err)
-				}
-				fixtureRuntimeDigest(t, f.probe)
-			}()
-			if err = os.Remove(f.probe); err != nil {
-				t.Fatal(err)
-			}
-			if fault == "unexecutable" || fault == "no-execute-bit" {
-				body := []byte("#!/missing/agentics-test-interpreter\n")
-				mode := os.FileMode(0700)
-				if fault == "no-execute-bit" {
-					mode = 0600
-				}
-				if runtime.GOOS == "windows" {
-					body = []byte("invalid native PE")
-				}
-				if err = os.WriteFile(f.probe, body, mode); err != nil {
-					t.Fatal(err)
-				}
-				fixtureRuntimeDigest(t, f.probe)
-			}
-			f.environment(t, f.root)
-			for _, provider := range surface.All() {
-				tool := hosttest.NativeTool(provider, "Bash")
-				reg := f.first(t, provider, tool)
-				code, out, diag := f.invoke(t, reg, string(hosttest.Stdin(provider, hosttest.Call{Tool: "Bash", Input: map[string]any{"command": "echo safe"}, Cwd: f.root})))
-				if provider == surface.Antigravity {
-					reason := requireDeny(t, provider, code, out, diag)
-					if !strings.Contains(reason, "failing closed") || !strings.Contains(diag, "failing closed") {
-						t.Fatalf("antigravity wrapper failure posture exit=%d stdout=%q stderr=%q", code, out, diag)
-					}
-				} else if code != 2 || out != "" || !strings.Contains(diag, "failing closed") {
-					t.Fatalf("wrapper failure posture exit=%d want=2 stdout=%q stderr=%q", code, out, diag)
-				}
-				if n, err := eventProcessCount(f.count); err != nil || n != 0 {
-					t.Fatalf("unavailable binary counted=%d err=%v", n, err)
-				}
+			if path == f.probe {
+				fixtureRuntimeDigest(t, path)
 			}
 		})
+		if err = os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if fault == "missing" {
+			continue
+		}
+		body, mode := []byte("#!/missing/agentics-test-interpreter\n"), os.FileMode(0700)
+		if fault == "no-execute-bit" {
+			mode = 0600
+		}
+		if runtime.GOOS == "windows" {
+			body = []byte("invalid native PE")
+		}
+		if err = os.WriteFile(path, body, mode); err != nil {
+			t.Fatal(err)
+		}
+		if path == f.probe {
+			fixtureRuntimeDigest(t, path)
+		}
+	}
+}
+
+// requireFaultResult sends provider's guarded call a safe payload while part is
+// broken. Claude Code and Copilot CLI block on a start failure or the script's
+// own refusal. The Codex and Antigravity texts go on to the dispatcher, which
+// answers from a good runtime and blocks without one.
+func (f *eventProcessFixture) requireFaultResult(t *testing.T, provider surface.ID, part string) {
+	t.Helper()
+	before, err := eventProcessCount(f.count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := f.first(t, provider, hosttest.NativeTool(provider, "Bash"))
+	code, out, diag := f.invoke(t, reg, string(hosttest.Stdin(provider, hosttest.Call{Tool: "Bash", Input: map[string]any{"command": "echo safe"}, Cwd: f.root})))
+	starts := 0
+	switch {
+	case reg.ProgramArgs != nil && (part == "program" || runtime.GOOS == "windows"):
+		if code != eventProcessNotStarted {
+			t.Errorf("%s started without its program: exit=%d stdout=%q stderr=%q", provider, code, out, diag)
+		}
+		if want := map[surface.ID]string{surface.ClaudeCode: "block"}[provider]; reg.OnFailure != want {
+			t.Errorf("%s onFailure = %q, want %q", provider, reg.OnFailure, want)
+		}
+	case reg.ProgramArgs != nil:
+		if code != 126 || out != "" || !strings.HasPrefix(diag, "agx: ") {
+			t.Errorf("%s runtime failure: exit=%d want=126 stdout=%q stderr=%q", provider, code, out, diag)
+		}
+	case part == "program":
+		starts = 1
+		want := map[surface.ID]string{surface.Codex: "{}\n", surface.Antigravity: "{\"decision\":\"allow\"}\n"}[provider]
+		if code != 0 || out != want {
+			t.Errorf("%s dispatcher answer: exit=%d stdout=%q want=%q stderr=%q", provider, code, out, want, diag)
+		}
+	case provider == surface.Antigravity:
+		reason := requireDeny(t, provider, code, out, diag)
+		if !strings.Contains(reason, "failing closed") || !strings.Contains(diag, "failing closed") {
+			t.Errorf("antigravity runtime failure: exit=%d stdout=%q stderr=%q", code, out, diag)
+		}
+	default:
+		if code != 2 || out != "" || !strings.Contains(diag, "failing closed") {
+			t.Errorf("%s runtime failure: exit=%d want=2 stdout=%q stderr=%q", provider, code, out, diag)
+		}
+	}
+	if n, err := eventProcessCount(f.count); err != nil || n != before+starts {
+		t.Errorf("%s runtime starts=%d want=%d err=%v", provider, n-before, starts, err)
 	}
 }

@@ -79,7 +79,7 @@ func writeValidConfigTree(t *testing.T) string {
         "hooks": [
           {
             "timeout": 30,
-            "commandWindows": "cmd /c \"%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex pre-tool",
+            "commandWindows": "& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" codex pre-tool",
             "command": "\"${PLUGIN_ROOT}/hooks/run-hook.cmd\" codex pre-tool"
           }
         ]
@@ -345,7 +345,7 @@ func TestHostCommand(t *testing.T) {
 		{
 			"windows commandWindows does not rewrite vars",
 			"commandWindows", cmdWithVars, "windows",
-			"cmd.exe", []string{"/d", "/s", "/c", cmdWithVars},
+			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", cmdWithVars + "; exit $LASTEXITCODE"},
 		},
 		{
 			"windows commandWindows call operator uses powershell",
@@ -353,9 +353,9 @@ func TestHostCommand(t *testing.T) {
 			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup; exit $LASTEXITCODE`},
 		},
 		{
-			"windows commandWindows cmd prefix uses cmd",
+			"windows commandWindows cmd prefix uses powershell",
 			"commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`, "windows",
-			"cmd.exe", []string{"/d", "/s", "/c", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`},
+			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup; exit $LASTEXITCODE`},
 		},
 		{
 			"linux commandWindows uses sh",

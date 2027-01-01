@@ -161,7 +161,7 @@ missing asset on a published release; a PR-supplied report; or evidence bound to
    write credentials):
     - Re-verifies the canonical failed-attempt evidence and confirms `v<V>` is still unpublished.
     - Selects the most recent earlier published release on first-parent history before `v<V>`, checks its live tag ref
-      and `hooks/SHA256SUMS` against its published release assets, and runs all 12 compatibility fields (8 on Linux x64,
+      and `hooks/SHA256SUMS` against its published release assets, and runs all 11 compatibility fields (8 on Linux x64,
       4 on Windows x64) against that earlier baseline in a private snapshot.
     - On Linux x64, runs an **offline bundle rehearsal** promoting the proposed merge's `hooks/BUILD-SHA256SUMS` into a
       synthetic next-patch commit in a disposable repository, builds two independent bundles, and requires byte-for-byte
@@ -236,7 +236,7 @@ certify recovery**.
 **Verification and verdict:**
 
 - Both `Check / Published hooks (Linux x64)` (8 fields) and `Check / Published hooks (Windows x64)` (4 fields) compare
-  all six entries of `hooks/SHA256SUMS` against the release's `SHA256SUMS` asset and exercise all 12 registered command
+  all six entries of `hooks/SHA256SUMS` against the release's `SHA256SUMS` asset and exercise all 11 registered command
   fields (cold download followed by offline cache replay).
 - `Summary` requires both platform jobs to succeed with matching tag, release SHA, `created_at`, and `published_at`,
   records the event, run, attempt, ref, dispatch SHA, expected tag, release SHA, timestamps, and both host results under

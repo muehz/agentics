@@ -548,6 +548,97 @@ func TestConfiguredDirect(t *testing.T) {
 	}
 }
 
+// A direct launch on macOS and Linux runs whatever bin/agx selects, so Prepare
+// must reject a launcher that starts another listed runtime or none at all,
+// even when its answer equals the reference.
+func TestConfiguredDirectLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bin/agx.exe is the guard itself on Windows")
+	}
+	r := hosttest.Registration{Surface: surface.ClaudeCode, Event: "PreToolUse", Field: "command", Command: "${CLAUDE_PLUGIN_ROOT}/bin/agx", Hook: "pre-tool", Args: []string{}, ProgramArgs: []string{"claude-code", "pre-tool"}, Timeout: 10 * time.Second}
+	prepare := func(t *testing.T, target Target, env ...string) error {
+		t.Helper()
+		route, err := Configured(r, target, t.TempDir(), stubEnv(env...), reference(0, "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return route.Prepare(stubProbe())
+	}
+	for _, tc := range []struct {
+		name, script, stdout, want string
+	}{
+		{"measured runtime", `exec "$hooks/bin/guard.exe" "$@"`, "", ""},
+		{"other listed runtime", `exec "$hooks/bin/other.exe" "$@"`, "", "direct launch verification: started program runs "},
+		{"no-op", "exit 0", "", "direct launch verification: started program must exec exactly one runtime"},
+		{"runtime as a child", `"$hooks/bin/guard.exe" "$@"`, "", "direct launch verification: started program must exec exactly one runtime"},
+		{"other answer", `exec "$hooks/bin/guard.exe" "$@"`, "deny", `direct launch verification: traced run stdout="deny"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := directTarget(t)
+			binary, err := os.ReadFile(target.Binary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := sha256.Sum256(binary)
+			writeFile(t, filepath.Join(target.HooksDir, "bin", "other.exe"), binary)
+			writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/guard.exe\n%x  bin/other.exe\n", digest, digest))
+			writeFile(t, filepath.Join(filepath.Dir(target.HooksDir), "bin", "agx"), []byte("#!/bin/sh\nhooks=${0%/*}/../hooks\n"+tc.script+"\n"))
+			err = prepare(t, target, "AGX_BENCH_TEST_STDOUT="+tc.stdout)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+	t.Run("shipped launcher", func(t *testing.T) {
+		checkout := hosttest.Checkout(t)
+		binary, err := os.ReadFile(testExecutable(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(t.TempDir(), "plugin with spaces")
+		name := "agx-" + runtime.GOOS + "-" + runtime.GOARCH
+		target := Target{HooksDir: filepath.Join(root, "hooks"), Binary: filepath.Join(root, "hooks", "bin", name)}
+		for _, path := range []string{"bin/agx", "hooks/run-hook.cmd", ".claude-plugin/plugin.json"} {
+			body, err := os.ReadFile(filepath.Join(checkout, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, path), body)
+		}
+		writeFile(t, target.Binary, binary)
+		writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/%s\n", sha256.Sum256(binary), name))
+		if err := prepare(t, target, "AGX_NO_FETCH=1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestTracedProgram(t *testing.T) {
+	args := []string{"claude-code", "pre-tool"}
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"plain", "+ [ -f /p/agx ]\n+ exec /p/agx claude-code pre-tool\n", "/p/agx"},
+		{"dash with a space", "+ exec /a b/agx claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a space", "+ exec '/a b/agx' claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a quote", `+ exec '/a'\''b/agx' claude-code pre-tool`, "/a'b/agx"},
+		{"later hook stderr", "+ exec /p/agx claude-code pre-tool\nwarning\n", "/p/agx"},
+		{"no exec", "+ exit 0\n", ""},
+		{"exec in a subshell", "++ exec /p/agx claude-code pre-tool\n", ""},
+		{"other arguments", "+ exec /p/agx codex pre-tool\n", ""},
+		{"two", "+ exec /p/agx claude-code pre-tool\n+ exec /p/other claude-code pre-tool\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tracedProgram(tc.stderr, args)
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Fatalf("got %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestCheckDirect(t *testing.T) {
 	root := t.TempDir()
 	hooksDir := filepath.Join(root, "hooks")
@@ -584,6 +675,55 @@ func TestCheckDirect(t *testing.T) {
 				}
 			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// The Codex and Antigravity texts start bin/agx from a shell and go on to the
+// dispatcher when it fails, so Prepare must prove bin/agx and that the
+// dispatcher never ran.
+func TestConfiguredGuardText(t *testing.T) {
+	const antigravity = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool`
+	const codex = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
+	registrations := []hosttest.Registration{{Surface: surface.Antigravity, Event: "PreToolUse", Field: "command", Command: antigravity, Hook: "pre-tool", Timeout: 10 * time.Second}}
+	if runtime.GOOS == "windows" {
+		registrations = append(registrations, hosttest.Registration{Surface: surface.Codex, Event: "PreToolUse", Field: "commandWindows", Command: codex, Hook: "pre-tool", Timeout: 10 * time.Second})
+	}
+	for _, r := range registrations {
+		t.Run(string(r.Surface), func(t *testing.T) {
+			target := directTarget(t)
+			root, fixture := filepath.Dir(target.HooksDir), t.TempDir()
+			prepare := func(target Target) error {
+				t.Helper()
+				route, err := Configured(r, target, fixture, stubEnv("PLUGIN_ROOT="+root), reference(0, "", ""))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return route.Prepare(stubProbe())
+			}
+			if err := prepare(target); err != nil {
+				t.Fatalf("the plugin's own guard: %v", err)
+			}
+			other := target
+			other.Binary = filepath.Join(target.HooksDir, "bin", "other.exe")
+			writeFile(t, other.Binary, []byte("other bytes"))
+			if err := prepare(other); err == nil || !strings.HasPrefix(err.Error(), "direct launch verification: ") {
+				t.Errorf("another binary was accepted as the measured guard: %v", err)
+			}
+
+			// bin/agx cannot run here. This dispatcher answers as the guard
+			// would, and names a binary as the real dispatcher does.
+			program, broken := filepath.Join(root, "bin", "agx"), "#!/bin/sh\nexit 126\n"
+			script := "#!/bin/sh\n[ -z \"$AGX_DEBUG\" ] || echo 'run-hook resolved binary: guard' >&2\nexec \"" + target.Binary + "\" \"$@\"\n"
+			if runtime.GOOS == "windows" {
+				program, broken = program+".exe", "not a program"
+				script = "@echo off\r\nif defined AGX_DEBUG echo run-hook resolved binary: guard>&2\r\n\"" + target.Binary + "\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+			}
+			writeFile(t, program, []byte(broken))
+			writeFile(t, filepath.Join(target.HooksDir, "run-hook.cmd"), []byte(script))
+			if err := prepare(target); err == nil || !strings.HasPrefix(err.Error(), "resolution verification: the dispatcher answered") {
+				t.Errorf("an answer from the dispatcher was accepted as the guard's: %v", err)
 			}
 		})
 	}

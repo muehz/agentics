@@ -154,7 +154,7 @@ Running `hooks/run-hook.cmd` or `bin/agx` directly from the checkout selects onl
 `npm run plugin:setup` and invoke the staged plugin or launchers (see [Local Setup](#local-setup) and
 [Maintainer build](hooks/README.md#maintainer-build)).
 
-Validate tests all 12 registered hook command fields against the published release on Linux x64 and Windows x64 with no
+Validate tests all 11 registered hook command fields against the published release on Linux x64 and Windows x64 with no
 exception list. When adding a new hook command or capability, ship runtime support in a release first and enable the new
 hook config registration in a later pull request.
 

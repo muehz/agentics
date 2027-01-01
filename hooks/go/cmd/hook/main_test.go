@@ -196,8 +196,9 @@ func TestShippedHookConfigsAgreeWithTheArgvTables(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Each event has six command fields across the four providers. Counting
-	// them separately catches a reader that mistakes startup for a guard.
+	// Session start has six command fields across the four providers and the
+	// guarded call five. Counting them separately catches a reader that
+	// mistakes startup for a guard.
 	guards, startups := 0, 0
 	for _, r := range all {
 		if r.Hook == "startup" {
@@ -227,8 +228,8 @@ func TestShippedHookConfigsAgreeWithTheArgvTables(t *testing.T) {
 				r.Surface, r.Hook, r.Event, event)
 		}
 	}
-	if guards != 6 || startups != 6 {
-		t.Fatalf("found %d guard and %d startup command strings, want six each", guards, startups)
+	if guards != 5 || startups != 6 {
+		t.Fatalf("found %d guard and %d startup command strings, want five and six", guards, startups)
 	}
 }
 

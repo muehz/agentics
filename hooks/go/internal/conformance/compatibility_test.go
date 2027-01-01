@@ -3,7 +3,9 @@ package conformance
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -25,7 +27,7 @@ func TestRunCompatibilityRejectsRelativeRoot(t *testing.T) {
 
 func TestCompatibilityInventory(t *testing.T) {
 	for name, root := range map[string]string{
-		"today": hosttest.Checkout(t), "direct": writeDirectRepo(t, "", nil),
+		"shipped": hosttest.Checkout(t), "written out": writeDirectRepo(t, "", nil),
 	} {
 		t.Run(name, func(t *testing.T) { checkCompatibilityInventory(t, root) })
 	}
@@ -41,7 +43,7 @@ func checkCompatibilityInventory(t *testing.T, root string) {
 		if err != nil || len(got) != count {
 			t.Fatalf("%s: got %d fields, %v, want %d", goos, len(got), err, count)
 		}
-		// Session start will install the guard, so it must run first.
+		// Session start installs the guard on Windows, so it must run first.
 		started := map[surface.ID]bool{}
 		for _, v := range got {
 			if v.Hook == "pre-tool" && !started[v.Surface] {
@@ -78,27 +80,32 @@ func checkCompatibilityInventory(t *testing.T, root string) {
 
 func TestCompatibilityRejectsDriftBeforeOSSelection(t *testing.T) {
 	const (
-		win   = `"commandWindows":"cmd /c \"%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex pre-tool"`
-		start = `{"type":"command","command":"\"./hooks/run-hook.cmd\" antigravity startup","timeout":25}`
+		start   = `{"type":"command","command":"\"./hooks/run-hook.cmd\" antigravity startup","timeout":25}`
+		program = `"exec":"${COPILOT_PLUGIN_ROOT}/bin/agx","args":["copilot","pre-tool"]`
 	)
+	win := `"commandWindows":"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(formCodexGuard) + `"`
 	for _, tc := range []struct {
 		name, provider, event, old, replacement, reason string
 	}{
 		{"drop", "codex", "PreToolUse", win + ",", "", "missing commandWindows"},
 		{"duplicate", "antigravity", "SessionStart", start, start + "," + start, "duplicate command"},
 		{"add", "codex", "PreToolUse", win, win + `,"bash":"\"./hooks/run-hook.cmd\" codex pre-tool"`, "unexpected bash"},
-		{"field", "copilot", "preToolUse", `"powershell":`, `"command":`, "unexpected command"},
-		{"provider", "claude-code", "PreToolUse", "claude-code pre-tool", "codex pre-tool", "targets provider codex"},
+		{"field", "copilot", "preToolUse", program, `"command":"\"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd\" copilot pre-tool"`, "unexpected command"},
+		{"provider", "claude-code", "PreToolUse", `["claude-code","pre-tool"]`, `["codex","pre-tool"]`, "targets provider codex"},
 		{"event", "codex", "PostToolUse", "PreToolUse", "PostToolUse", "unexpected command"},
-		{"matcher", "claude-code", "SessionStart", `"matcher":"startup"`, `"matcher":"resume"`, "matcher mismatch"},
+		{"matcher", "claude-code", "SessionStart", `"matcher":"startup|resume|fork"`, `"matcher":"resume"`, "matcher mismatch"},
 		{"empty matcher", "copilot", "sessionStart", `"sessionStart":[{`, `"sessionStart":[{"matcher":"",`, "matcher mismatch"},
-		{"wrapper", "copilot", "preToolUse", `& \"$env:`, `echo ignored; & \"$env:`, "wrapper mismatch"},
+		{"wrapper", "copilot", "sessionStart", `& \"$env:`, `echo ignored; & \"$env:`, "wrapper mismatch"},
+		{"guard wrapper", "codex", "PreToolUse", `"\"${PLUGIN_ROOT}`, `"echo ignored; \"${PLUGIN_ROOT}`, "wrapper mismatch"},
+		{"program", "copilot", "preToolUse", "/bin/agx", "/bin/other", "args without a direct program"},
 		{"timeout", "antigravity", "PreToolUse", `"timeout":25`, `"timeout":26`, "timeout must be 25s"},
 		{"argument", "copilot", "sessionStart", "copilot startup", "copilot startup --fresh", "unsupported arguments"},
-		{"unsupported call", "codex", "PreToolUse", win, strings.Replace(win, "pre-tool", "pre-tool-v2", 1), "unsupported hook"},
+		{"unsupported call", "codex", "PreToolUse", "codex pre-tool", "codex pre-tool-v2", "unsupported hook"},
+		{"unsupported program call", "copilot", "preToolUse", `"pre-tool"`, `"pre-tool-v2"`, "unsupported hook"},
+		{"unsupported call in a guard text", "codex", "PreToolUse", win, strings.Replace(win, "pre-tool", "pre-tool-v2", 1), "is not a known launch text"},
 		{"duplicate key", "codex", "PreToolUse", win, win + "," + win, "duplicate object member name"},
 		{"extra group field", "claude-code", "PreToolUse", `"PreToolUse":[{`, `"PreToolUse":[{"shell":"extra",`, "config-schema-claude-group-fields"},
-		{"unknown field", "copilot", "preToolUse", `"bash":`, `"shell":"extra","bash":`, "config-schema-copilot-pre"},
+		{"unknown field", "copilot", "preToolUse", `"exec":`, `"shell":"extra","exec":`, "config-schema-copilot-pre"},
 		{"hidden field", "codex", "SessionStart", `{"hooks":`, `{"SessionStart":{"command":"extra"},"hooks":`, "unexpected top-level"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,7 +147,7 @@ func TestCompatibilityRejectsPartialDirectConfigs(t *testing.T) {
 		{"old start command", "codex", "wrapper mismatch", func(_, _, start map[string]any) {
 			start["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
 		}},
-		{"old guard", "codex", "matcher mismatch", func(guard, _, _ map[string]any) {
+		{"old guard", "codex", "wrapper mismatch", func(guard, _, _ map[string]any) {
 			guard["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
 		}},
 		{"no onFailure", "claude-code", `onFailure must be "block"`, func(guard, _, _ map[string]any) { delete(guard, "onFailure") }},
@@ -166,6 +173,24 @@ func TestCompatibilityRejectsPartialDirectConfigs(t *testing.T) {
 	}
 }
 
+func TestCompatibilityRejectsDispatcherForms(t *testing.T) {
+	for provider, want := range map[string]string{
+		"claude-code": "claude-code PreToolUse command: wrapper mismatch",
+		"copilot":     "copilot preToolUse: unexpected bash",
+		"codex":       "codex PreToolUse commandWindows: wrapper mismatch",
+		"antigravity": "antigravity PreToolUse command: wrapper mismatch",
+	} {
+		t.Run(provider, func(t *testing.T) {
+			root := writeDirectRepo(t, provider, func(doc map[string]any) { useDispatcher(provider, doc) })
+			for _, goos := range []string{"linux", "windows"} {
+				if got, err := CompatibilityInventory(root, goos); err == nil || len(got) != 0 || err.Error() != want {
+					t.Errorf("%s returned %d invocations and error %v, want %q", goos, len(got), err, want)
+				}
+			}
+		})
+	}
+}
+
 // The reader rejects a direct program without arguments before the routes are
 // compared, so this compares a changed registration directly.
 func TestCompatibilityRoutesCompareProgramArgs(t *testing.T) {
@@ -175,7 +200,7 @@ func TestCompatibilityRoutesCompareProgramArgs(t *testing.T) {
 	}
 	var expected []compatibilityRoute
 	for _, id := range surface.All() {
-		expected = append(expected, compatibilityRoutes(id, true)...)
+		expected = append(expected, compatibilityRoutes(id)...)
 	}
 	if err := checkCompatibilityRoutes(all, expected); err != nil {
 		t.Fatalf("control: %v", err)
@@ -257,15 +282,39 @@ func TestCompatibilityCallbacks(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), startup+" startup hint: unexpected stdout document") || f.requests.Load() != 2 {
 		t.Errorf("offline cache miss: %v, requests %d", err, f.requests.Load())
 	}
-	// Session start stops that run, so the guarded call needs its own.
+	// Session start stops that run, so the guarded calls need their own. On
+	// Windows the saved guard would answer them.
+	wants := map[surface.ID]string{
+		surface.ClaudeCode: "exit 126, want 0", surface.Copilot: "exit 126, want 0",
+		surface.Codex: "exit 2, want 0", surface.Antigravity: "unexpected stderr",
+	}
+	if runtime.GOOS == "windows" {
+		if err := os.Remove(filepath.Join(run.root, "bin", "agx.exe")); err != nil {
+			t.Fatal(err)
+		}
+		wants = map[surface.ID]string{surface.Copilot: "", surface.Codex: "exit 2, want 0"}
+	}
 	inventory, err := CompatibilityInventory(run.root, run.goos)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guarded := guardedField(t, inventory)
-	err = run.invoke(guarded, compatibilityProbes(guarded, run.root, run.goos)[0])
-	if err == nil || err.Error() != "exit 2, want 0" || f.requests.Load() != 2 {
-		t.Errorf("offline guarded call: %v, requests %d", err, f.requests.Load())
+	for _, field := range inventory {
+		if field.Hook != "pre-tool" {
+			continue
+		}
+		want, known := wants[field.Surface]
+		if !known {
+			t.Errorf("no expected result for the guarded call of %s", field.Surface)
+		}
+		delete(wants, field.Surface)
+		err := run.invoke(field, compatibilityProbes(field, run.root, run.goos)[0])
+		// An empty want is a program that the host cannot start.
+		if err == nil || want != "" && err.Error() != want || want == "" && !errors.Is(err, os.ErrNotExist) || f.requests.Load() != 2 {
+			t.Errorf("offline guarded call of %s: %v, want %q, requests %d", field.Surface, err, want, f.requests.Load())
+		}
+	}
+	if len(wants) != 0 {
+		t.Errorf("guarded calls that never ran: %v", wants)
 	}
 }
 
@@ -289,10 +338,6 @@ func TestCompatibilityDirectForms(t *testing.T) {
 	fields := 8
 	if runtime.GOOS == "windows" {
 		fields = 4
-		// Start from the guard that session start saves here, not from the separate launcher.
-		if err := os.WriteFile(filepath.Join(root, "bin", "agx.exe"), f.binary, 0755); err != nil {
-			t.Fatal(err)
-		}
 	}
 	for provider, spec := range configSpecs {
 		data, err := json.Marshal(directConfig(provider))
@@ -311,42 +356,69 @@ func TestCompatibilityDirectForms(t *testing.T) {
 	}
 }
 
-// The recorder logs each dispatcher call and hands it to the real dispatcher.
+// Each recorder logs its call and hands it to the program it replaces.
 func TestCompatibilityStartsSessionFirst(t *testing.T) {
 	_, run := compatibilityFixture(t)
-	hooksDir := filepath.Join(run.root, "hooks")
-	script := filepath.Join(hooksDir, "run-hook.cmd")
-	if err := os.Rename(script, filepath.Join(hooksDir, "control.cmd")); err != nil {
-		t.Fatal(err)
-	}
+	run.phase = "cold"
+	recorded := []string{filepath.Join(run.root, "hooks", "run-hook.cmd")}
 	recorder := `#!/bin/bash
-printf '%s\n' "$*" >>"${0%/*}/calls.log"
+printf '%s\n' "$*" >>"${0%/*}/../hooks/calls.log"
 exec bash "${0%/*}/control.cmd" "$@"
 `
-	surfaces := surface.All()
 	if runtime.GOOS == "windows" {
 		recorder = `@echo off
 >>"%~dp0calls.log" echo %*
 call "%~dp0control.cmd" %*
 exit /b %ERRORLEVEL%
 `
-		surfaces = []surface.ID{surface.Copilot, surface.Codex}
+	} else {
+		recorded = append(recorded, filepath.Join(run.root, "bin", "agx"))
 	}
-	if err := os.WriteFile(script, []byte(recorder), 0755); err != nil {
-		t.Fatal(err)
+	for _, script := range recorded {
+		if err := os.Rename(script, filepath.Join(filepath.Dir(script), "control.cmd")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(script, []byte(recorder), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := func() []string {
+		data, err := os.ReadFile(filepath.Join(run.root, "hooks", "calls.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	}
+	if runtime.GOOS == "windows" {
+		inventory, err := CompatibilityInventory(run.root, run.goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Without bin/agx.exe a guarded call that runs before its session start
+		// fails for Copilot CLI, and for Codex it calls the dispatcher. Each
+		// tool starts without the file, because one tool's start saves it for all.
+		for _, id := range []surface.ID{surface.Copilot, surface.Codex} {
+			if err := os.Remove(filepath.Join(run.root, "bin", "agx.exe")); err != nil {
+				t.Fatalf("%s: %v", id, err)
+			}
+			fields := slices.DeleteFunc(slices.Clone(inventory), func(v CompatibilityInvocation) bool { return v.Surface != id })
+			if _, err := run.exercise(fields); err == nil || !strings.Contains(err.Error(), "unexercised field") {
+				t.Errorf("%s: got %v, want only the other tool's fields unexercised", id, err)
+			}
+		}
+		if got, want := calls(), []string{"copilot startup", "codex startup", ""}; !slices.Equal(got, want) {
+			t.Errorf("dispatcher calls %q, want %q", got, want)
+		}
+		return
 	}
 	if _, err := RunCompatibility(run.root, run.fixtures, run.goos, "cold"); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(hooksDir, "calls.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	for _, id := range surfaces {
-		start, guard := slices.Index(calls, string(id)+" startup"), slices.Index(calls, string(id)+" pre-tool")
+	got := calls()
+	for _, id := range surface.All() {
+		start, guard := slices.Index(got, string(id)+" startup"), slices.Index(got, string(id)+" pre-tool")
 		if start < 0 || guard < start {
-			t.Errorf("%s: session start is call %d and the guarded call is %d in %q", id, start, guard, calls)
+			t.Errorf("%s: session start is call %d and the guarded call is %d in %q", id, start, guard, got)
 		}
 	}
 }
@@ -422,12 +494,52 @@ func TestCompatibilityEnvKeepsModuleAnalysisCache(t *testing.T) {
 	}
 }
 
+// sleepingChildSource starts itself again as a child without the hook pipes
+// and waits for it.
+const sleepingChildSource = `package main
+
+import (
+	"os"
+	"os/exec"
+	"time"
+)
+
+func main() {
+	if os.Args[1] != "child" {
+		if exec.Command(os.Args[0], "child").Run() != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if os.WriteFile("started", nil, 0600) != nil {
+		os.Exit(1)
+	}
+	time.Sleep(6 * time.Second)
+	os.WriteFile("late", nil, 0600)
+}
+`
+
 // The child closes the hook pipes, so merely bounding pipe reads cannot stop
 // it from writing to the working directory after its parent times out.
 func TestCompatibilityTimeoutStopsChild(t *testing.T) {
 	root := writeConfigRepo(t, nil)
-	goos, timeout := "linux", 500*time.Millisecond
-	script := `#!/bin/sh
+	if err := os.Mkdir(filepath.Join(root, "bin"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	goos, timeout, delay := "linux", 500*time.Millisecond, time.Second
+	if runtime.GOOS == "windows" {
+		// A loaded runner can need seconds to start a new program. The child must still be asleep at the limit.
+		goos, timeout, delay = "windows", 5*time.Second, 6*time.Second
+		// The host starts bin/agx.exe itself, so a batch file cannot stand in for it.
+		source := filepath.Join(t.TempDir(), "main.go")
+		if err := os.WriteFile(source, []byte(sleepingChildSource), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("go", "build", "-o", filepath.Join(root, "bin", "agx.exe"), source).CombinedOutput(); err != nil {
+			t.Fatalf("build program: %v\n%s", err, out)
+		}
+	} else {
+		script := `#!/bin/sh
 (
   echo started > started
   sleep 1
@@ -435,16 +547,9 @@ func TestCompatibilityTimeoutStopsChild(t *testing.T) {
 ) </dev/null >/dev/null 2>&1 &
 wait
 `
-	delay := time.Second
-	if runtime.GOOS == "windows" {
-		// A loaded runner can need several seconds to start PowerShell. The child must still be asleep at the limit.
-		goos, timeout, delay = "windows", 10*time.Second, 11*time.Second
-		script = `@echo off
-powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started; Start-Sleep -Seconds 11; Set-Content late late" <nul >nul 2>&1
-`
-	}
-	if err := os.WriteFile(filepath.Join(root, "hooks", "run-hook.cmd"), []byte(script), 0755); err != nil {
-		t.Fatal(err)
+		if err := os.WriteFile(filepath.Join(root, "bin", "agx"), []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	inventory, err := CompatibilityInventory(root, goos)
 	if err != nil {
@@ -468,16 +573,18 @@ powershell.exe -NoProfile -NonInteractive -Command "Set-Content started started;
 	}
 }
 
-// Interpose on the real dispatcher and change one property of its response.
+// Interpose on the guard's script and the dispatcher and change one property of its response.
 // Every other callback and both input fixtures stay on the known-good path.
 func TestCompatibilityResponses(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Unix dispatcher interposition")
+		t.Skip("Unix script interposition")
 	}
 	f, run := compatibilityFixture(t)
-	script := filepath.Join(f.hooksDir, "run-hook.cmd")
-	if err := os.Rename(script, filepath.Join(f.hooksDir, "control.cmd")); err != nil {
-		t.Fatal(err)
+	scripts := []string{filepath.Join(f.hooksDir, "run-hook.cmd"), filepath.Join(run.root, "bin", "agx")}
+	for _, script := range scripts {
+		if err := os.Rename(script, filepath.Join(filepath.Dir(script), "control.cmd")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("GITHUB_TOKEN", "must-not-reach-hooks")
 	t.Setenv("SKIP_COMMAND_GUARD", "true")
@@ -502,19 +609,21 @@ exit "$status"
 		{"wrong launcher", "copilot startup", `out=${out//bin\/agx/bin\/other}`, "copilot sessionStart bash startup hint: unexpected stdout document"},
 		{"wrong envelope", "codex startup", `out=${out//hookSpecificOutput/other}`, "codex SessionStart command startup hint: unexpected stdout document"},
 		{"wrong stream", "antigravity startup", `printf '%s\n' "$out" >&2; out=`, "antigravity SessionStart command startup hint: unexpected stderr"},
-		{"allow noise", "copilot pre-tool", `out='{}'`, "copilot preToolUse bash allow: expected empty stdout"},
+		{"allow noise", "copilot pre-tool", `out='{}'`, "copilot preToolUse exec allow: expected empty stdout"},
 		{"missing allow", "codex pre-tool", `out=`, "codex PreToolUse command allow: unexpected stdout document"},
 		{"allow decision", "antigravity pre-tool", `out='{"decision":"deny"}'`, "antigravity PreToolUse command allow: unexpected stdout document"},
 		{"wrong status", "claude-code pre-tool", `status=0`, "claude-code PreToolUse command destructive_file_ops denial: exit 0, want 2"},
 		{"usage", "claude-code pre-tool", `if [[ "$status" == 2 ]]; then echo 'usage: agx' >&2; fi`, "claude-code PreToolUse command destructive_file_ops denial: unexpected stderr"},
-		{"infrastructure", "copilot pre-tool", `if [[ -n "$out" ]]; then out='{"permissionDecision":"deny","permissionDecisionReason":"agx: guard runtime unavailable - failing closed"}'; fi`, "copilot preToolUse bash destructive_file_ops denial: unexpected stdout document"},
+		{"infrastructure", "copilot pre-tool", `if [[ -n "$out" ]]; then out='{"permissionDecision":"deny","permissionDecisionReason":"agx: guard runtime unavailable - failing closed"}'; fi`, "copilot preToolUse exec destructive_file_ops denial: unexpected stdout document"},
 		{"wrong guard", "codex pre-tool", `out=${out//destructive_file_ops/other}`, "codex PreToolUse command destructive_file_ops denial: unexpected stdout document"},
 		{"wrong decision", "antigravity pre-tool", `out=${out//deny/allow}`, "antigravity PreToolUse command destructive_file_ops denial: unexpected stdout document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.NewReplacer("TARGET", shQuote(tc.target), "CHANGE", tc.change).Replace(wrapper)
-			if err := os.WriteFile(script, []byte(body), 0755); err != nil {
-				t.Fatal(err)
+			for _, script := range scripts {
+				if err := os.WriteFile(script, []byte(body), 0755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			n, err := RunCompatibility(run.root, run.fixtures, run.goos, "cold")
 			if tc.want == "" {

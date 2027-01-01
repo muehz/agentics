@@ -6,7 +6,9 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code pre-tool",
+                        "command": "${CLAUDE_PLUGIN_ROOT}/bin/agx",
+                        "args": ["claude-code", "pre-tool"],
+                        "onFailure": "block",
                         "timeout": 25
                     }
                 ]
@@ -14,11 +16,11 @@
         ],
         "SessionStart": [
             {
-                "matcher": "startup",
+                "matcher": "startup|resume|fork",
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code startup",
+                        "command": "echo --% >/dev/null;: ' | out-null\n<#'\n\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code startup\nexit\n#>\n& \"$env:CLAUDE_PLUGIN_ROOT\\hooks\\run-hook.cmd\" claude-code startup",
                         "timeout": 25
                     }
                 ]

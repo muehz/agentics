@@ -238,8 +238,9 @@ Guarded calls never save the guard.
 
 On Windows a guard runtime also checks its own file when it is started as `<plugin-root>\bin\agx.exe`, because no
 dispatcher has verified it at that path. The release archive ships the separate launcher under that name, so the check
-applies once session start has saved the guard there. The hook configs still start the guard through the dispatcher.
-Before it reads a hook call, the guard requires all of the following:
+applies once session start has saved the guard there. On Windows the hook configs start the guard at that path, except
+that the Antigravity command runs the `bin/agx` script when its shell is Git Bash. Before it reads a hook call, the
+guard requires all of the following:
 
 - `bin` and `hooks` are real folders, and `bin\agx.exe` and `hooks\SHA256SUMS` are regular files. A symlink or a
   junction in place of one of them fails the check, while a junction above the plugin folder is allowed.
@@ -280,11 +281,12 @@ fail-closed JSON deny document on exit 0.
 
 ## Hook index
 
-Agentics ships three guard hooks backed by three Go core packages and six platform binaries. Each provider config
-invokes the same dispatcher through one Pre-tool guard registration (which selects the `commands` and `secrets-guardian`
-checks) and one SessionStart launcher-hint registration (`startup`, which carries no guard decision). Each event has 6
-configured command variants across the four providers — 1 Claude command, 2 Copilot command alternatives, 2 Codex
-command alternatives, and 1 Antigravity command (in repository-root `hooks.json`) — for 12 command strings overall.
+Agentics ships three guard hooks backed by three Go core packages and six platform binaries. Each provider config has
+one Pre-tool guard registration (which selects the `commands` and `secrets-guardian` checks) and one SessionStart
+launcher-hint registration (`startup`, which carries no guard decision). The Pre-tool registrations have 5 command
+fields across the four providers: 1 each for Claude Code, Copilot CLI (`exec`) and Antigravity (in repository-root
+`hooks.json`), and 2 for Codex. The SessionStart registrations have 6, because Copilot CLI has a Bash and a PowerShell
+field there. That makes 11 command fields overall.
 
 | Hook                                             | Event      | Purpose                                                             |
 | ------------------------------------------------ | ---------- | ------------------------------------------------------------------- |
@@ -295,12 +297,12 @@ command alternatives, and 1 Antigravity command (in repository-root `hooks.json`
 The `commands` check runs the rules of `command-guardian` and then those of `release-guardian`. The two keep separate
 sections in this reference, and each remains available alone as a single-check command.
 
-Validate's read-only `Check / Published hooks (Linux x64)` (8 fields: Claude Code, Copilot Bash, Codex, Antigravity) and
-`Check / Published hooks (Windows x64)` (4 fields: Copilot PowerShell, Codex `commandWindows` via `cmd`) exercise all 12
-registered command fields against the exact published release `v<V>`, running cold fetch followed by offline cache
-replay (extracting only `bin/agx.exe` from the verified plugin archive on Windows for startup hints while keeping the
-runtime absent for cold fetch). Because there is no exception list, ship runtime support in a release before enabling a
-new hook registration in config.
+Validate's read-only `Check / Published hooks (Linux x64)` (8 fields: Claude Code, Copilot `exec` and Bash, Codex,
+Antigravity) and `Check / Published hooks (Windows x64)` (4 fields: Copilot `exec` and PowerShell, Codex
+`commandWindows` via PowerShell) exercise all 11 registered command fields against the exact published release `v<V>`,
+with Copilot's `exec` field in both, running cold fetch followed by offline cache replay (extracting only `bin/agx.exe`
+from the verified plugin archive on Windows for startup hints while keeping the runtime absent for cold fetch). Because
+there is no exception list, ship runtime support in a release before enabling a new hook registration in config.
 
 ## Command-guardian overview
 
