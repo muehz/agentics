@@ -30,4 +30,6 @@ Teach me how our OAuth flow works. I want to actually understand it, not get a r
 Catch me up on the exporter work. What was in flight, what's blocked, and what's the next move?
 ```
 
+For flow progress on the current branch alone, run [`agx flow`](../../hooks/REFERENCE.md#flow-cli). It changes nothing.
+
 Back to the [index](README.md).

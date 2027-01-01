@@ -1,5 +1,9 @@
 # Approval, authorization and pushback each have one definition
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Approvals and withdrawals
+> use `agx flow approve <artifact>... [--undo]`. Declined-approval rows, cross-session waiver rows and routine combined
+> approval are retired.
+
 The skills answer the same user sentence differently depending on which skill hears it. "Just do it" is a yes in one
 skill, a question to repeat in another and a refusal in a third. A push named in the request counts in one skill and not
 in the next. About twenty skills carry their own script for holding a line under pressure, and most of the lines they

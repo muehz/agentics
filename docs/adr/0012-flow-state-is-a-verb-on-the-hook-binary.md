@@ -1,12 +1,15 @@
 # Flow state is a verb on the hook binary
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** `flow` stays a verb on the
+> `agx` binary, but a five-verb transition engine replaces `state.tsv` and the old command list.
+
 ## Decision
 
 The flow commands live in `hooks/go/internal/flow`. The installed `agx` runtime accepts `flow` as its first argument and
-runs `log`, `status`, `where`, `bind`, or the other commands in the current
-[flow-state contract](../../skills/execute/references/flow-state.md). The implementation uses the Go standard library
-and Git. The command returns before reading hook stdin or resolving a provider. Exit 2 marks an invalid cell and a
-recovered flow panic exits 1. `AGX_SOURCE_DIGEST=1` prints the source digest and toolchain before dispatch.
+runs `log`, `status`, `where`, `bind`, or the other commands in the current `flow-state` contract. The implementation
+uses the Go standard library and Git. The command returns before reading hook stdin or resolving a provider. Exit 2
+marks an invalid cell and a recovered flow panic exits 1. `AGX_SOURCE_DIGEST=1` prints the source digest and toolchain
+before dispatch.
 
 [0017](0017-flow-state-v2.md) defines the lookup, approval hash, row, and scoping rules. The append-only `state.tsv`
 format, Git attributes for approval hashing, and preservation of CR bytes in artifact text apply to the Go

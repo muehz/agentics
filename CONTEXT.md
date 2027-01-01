@@ -1,8 +1,8 @@
 # Agentics
 
 This glossary records domain terms as Agentics designs settle. The terms below describe what the guards report, what the
-shell parser refuses, and what the flow commands read: the rows of a work folder's `state.tsv`, its approved artifacts,
-and the clone's flow ledger.
+shell parser refuses, and what the flow commands read: a work folder's artifacts, their approved snapshots and the
+branch's binding.
 
 ## Language
 
@@ -20,11 +20,11 @@ and the clone's flow ledger.
 
 **Inspection**: What a guard may judge about a shell tool call: its invocations, script evidence, and authority.
 
-**Evidence cell**: The eighth column of a flow row, as quoted text or tokens.
+**Approval snapshot**: The normalized copy of an artifact saved in the clone when the user approves it.
 
-**Trail**: The rows of a flow with their validity and this clone's attestation.
+**Flow binding**: The Git config entry that ties a branch to one work folder and optionally to slices of its plan.
 
-**Located flow**: One work folder resolved into every spelling the commands need.
+**Task status line**: The `- [ ] Complete <task-id>` checkbox that records one task's progress.
 
 ## Relationships
 

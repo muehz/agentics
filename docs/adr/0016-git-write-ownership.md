@@ -1,5 +1,9 @@
 # Every git write has one owning skill, and chain work happens on a feature branch
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Chain commits carry no
+> `state.tsv`, flow metadata lives under `<git-common-dir>/agentics/`, and hook-rejected red-commit evidence moves to
+> the fix commit body and PR.
+
 This record decides who commits, creates branches, pushes, force-pushes, merges and removes worktrees, which of those
 needs its own authorization, how the base branch and the remote are resolved, and where an ignore rule may be written.
 The skill audit in `docs/designs/skill-audit-2026-11/consolidated-issues.md` found that these writes had several owners

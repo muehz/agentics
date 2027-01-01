@@ -9,12 +9,13 @@ This is how Agentics takes a change from a request to a merged pull request, and
 | --------------- | ------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------- |
 | Plan            | [`intent`](../skills/intent/SKILL.md)                                    | `intent.md`: problem and outcome    | Yes, once the direction is settled                      |
 | Design          | [`spec`](../skills/spec/SKILL.md)                                        | `spec.md`: solution and how to test | Yes, after an independent review                        |
-| Break down      | [`decompose`](../skills/decompose/SKILL.md)                              | `plan.md`: tasks                    | Yes, with the spec or on its own                        |
+| Break down      | [`decompose`](../skills/decompose/SKILL.md)                              | `plan.md`: tasks                    | Yes, after the spec is approved                         |
 | Build and test  | [`execute`](../skills/execute/SKILL.md)                                  | A verified commit for each task     | None in the default mode                                |
-| Review and ship | [`review`](../skills/review/SKILL.md), [`gate`](../skills/gate/SKILL.md) | A gate record and a pull request    | You decide what to do about serious findings still open |
+| Review and ship | [`review`](../skills/review/SKILL.md), [`gate`](../skills/gate/SKILL.md) | A gate report and a pull request    | You decide what to do about serious findings still open |
 
-Each work item keeps these files in one work folder. Its `state.tsv` records every approval, verification, waiver and
-skip with a reason. `flow status` reads the current phase and next step from it. The work merges through one pull
+Each work item keeps these files in one work folder. Task checkboxes in `plan.md` or `brief.md` carry progress.
+Approvals are snapshots kept in your clone, and `agx flow` reads both to report the phase and next step. Snapshots don't
+travel with Git, so a fresh clone asks you to confirm the existing documents once. The work merges through one pull
 request, or one per branch when the plan is split.
 
 A change that is too big for the [small-fix path](#the-small-fix-path) only because of its size, fits one task and
@@ -29,14 +30,14 @@ Every spec gets an independent review before you're asked to approve it. On a to
 its own spec, and the approval question says the review was not independent.
 
 An open question about behavior, scope, acceptance or authority stops the work. Only a yes to the version you were shown
-authorizes the start. If the intent or spec changes, it needs fresh approval. A changed plan that stays within the
-approved scope needs no new decision if Agentics can [verify that](guide/02-routing.md#show-where-the-work-stands).
-Otherwise you approve it again. New permissions and changed requirements always come back to you.
+authorizes the start. Changes to the intent, spec or brief need fresh approval. Ticking the brief's task or adding
+divergence notes leaves its approval intact. Plan approval stays in effect through edits until you withdraw it. New
+permissions and changed requirements always come back to you.
 
 ## Risk tiers
 
-Risk decides how many questions you get, never who approves. A work item is **elevated** when any of these is true, and
-**routine** otherwise:
+Risk decides which path a change may take, never who approves. A work item is **elevated** when any of these is true,
+and **routine** otherwise:
 
 - It changes a public interface or contract.
 - It touches auth, a trust boundary or data handling.
@@ -44,8 +45,8 @@ Risk decides how many questions you get, never who approves. A work item is **el
 - The plan has a Deep task, three or more file groups, or an ownership boundary.
 - A file the plan modifies has no test or verification command that exercises it.
 
-On routine work, one answer can approve the spec and start the plan. On elevated work, you approve the spec before
-planning goes on. You can raise the tier at any time. You can't lower it.
+Elevated work can't take the middle path. At either tier, you approve the spec before planning starts. You can raise the
+tier at any time. You can't lower it.
 
 ## Build
 
@@ -59,9 +60,10 @@ On a tool without subagents, only `pair` runs. In `auto` and `arena` the main se
 fails two corrections is retried once by a fresh subagent. If that also fails twice, you choose to continue, drop it or
 replace it.
 
-`gate` audits commits and changed files against the recorded tasks. A commit nobody can explain holds up the work that
-depends on it. One gap: an edit made inside a merge commit escapes the commit checks. The file-scope check catches it
-only if the file is out of scope.
+For a plan or brief, `gate` checks that the required approvals are current and every task in scope is ticked. It runs
+tests and review, and checks Git history for failing-test evidence on bug fixes. If verified behavior differs from the
+spec or brief, `gate` offers the edit for your approval. If you decline, the session responsible for the whole plan or
+brief records the difference in `divergences.md`. A missing requirement stays open for repair.
 
 A large plan can be split into lanes. You start each lane in its own session. Agentics does not start them for you.
 
@@ -70,8 +72,8 @@ A large plan can be split into lanes. You start each lane in its own session. Ag
 - A bug fix starts with [`diagnose`](../skills/diagnose/SKILL.md). The failing test is committed on its own before the
   fix. Any later change to that test file is reported as an Important finding.
 - `tdd` applies to a task in an approved plan or to a small fix. It doesn't take you from intent straight to code.
-- Missing approvals or proof of completion, blocking plan or spec findings and an audit that can't run keep the work on
-  hold. For other open Critical and Important findings, you
+- Missing approvals or proof of completion, blocking plan or spec findings and a flow check that can't run keep the work
+  on hold. For other open Critical and Important findings, you
   [choose Fix, Accept or Defer](guide/06-ship.md#run-the-completion-gate). A waiver or deferral doesn't replace a
   missing approval or verification.
 - If your repository has a `REVIEW.md`, it defines the review and wins over the skill where they disagree.
@@ -89,8 +91,8 @@ A change skips the three documents only when no work folder covers it and all of
 The agent tells you it is taking this path and how each point holds. Say you want the full chain to switch. If a point
 stops being true during the work, it stops and goes to `intent`.
 
-A small fix still gets verification, review, the gate and a pull request. The description says why, lists the points
-above and, for a bug fix, gives the SHA of the failing-test commit.
+A small fix writes no flow state. It still gets verification, review, the gate and a pull request. The description says
+why, lists the points above and, for a bug fix, gives the SHA of the failing-test commit.
 [ADR 0009](adr/0009-size-decides-only-the-small-fix-path.md) explains the size limit.
 
 ## Compared with Anthropic's guidance

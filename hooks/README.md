@@ -136,4 +136,5 @@ build a private overlay (all six runtimes, `bin/agx.exe`, and a matching staged 
 `claude --plugin-dir <stage-path>`, `<stage-path>/bin/agx`, or
 `AGX_NO_FETCH=1 <stage-path>/hooks/run-hook.cmd --provision-only` to confirm the exact staged binary path).
 
-The same binary runs [`agx`](REFERENCE.md#flow-cli), the helper that skills use to record workflow state.
+The same binary runs [`agx`](REFERENCE.md#flow-cli), the helper that skills use to record approvals and task progress.
+On a bound branch, the startup hint also adds one line such as `Flow: csv-export · execute · 3/7 · next task-4`.

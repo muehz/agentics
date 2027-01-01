@@ -1,5 +1,8 @@
 # Size decides only the small-fix path, and only by its signals
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Small fixes write no flow
+> state. `gate` re-measures the five signals on an unbound branch with no work folder to recover.
+
 > **Amended (2026-11-11) by [0013](0013-proportional-delivery-paths.md).** A one-task change that fails only the size
 > signal now takes the middle path, and that record changes how the fifth signal is measured and who may write the fix.
 

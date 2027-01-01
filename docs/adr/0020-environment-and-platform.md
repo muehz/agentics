@@ -1,5 +1,9 @@
 # Skills resolve the environment from one conventions file, and a deliberate hook rule outranks skill text
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** When `agx flow` is
+> unavailable, mutating `execute` runs stop and `gate` flow checks block, while read-only orientation reports the
+> reason.
+
 The skills assume a repository on github.com with a `main` branch, a test suite, a current Bash or PowerShell 7, a
 person at the keyboard and a short history. Nothing reconciles a repository or host that differs, and in several places
 the plugin's own hooks deny a command its skills require. This record decides how a skill learns the environment, which

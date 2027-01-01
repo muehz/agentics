@@ -1,5 +1,8 @@
 # A skill states each rule once, and prints only what is true and needed
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Skills no longer show or
+> bind an approval hash. They present the artifact and relay the `agx flow approve` receipt.
+
 This record covers the output contract and the structure of a skill: what a `SKILL.md` must and must not contain, the
 words a user sees, announce and status lines, the question format, the rules for text that leaves the session (commits,
 pull request bodies, posted comments), and AI attribution. The findings come from the skill-suite audit,
