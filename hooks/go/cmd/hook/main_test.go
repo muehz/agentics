@@ -772,7 +772,7 @@ func TestHelpPrintsCommandList(t *testing.T) {
 	const want = `agx: the Agentics command-line tool
 
   agx <provider> <hook> [hook args...]   run a hook (called by the hook configuration)
-  agx flow <command> [args...]           record or read flow state (log, status, where, bind, path, audit)
+  agx flow [enter|approve|done|close]  Manage workflow state and progress
   agx help                               print this list
 
 Run "agx flow --help" for the flow commands.

@@ -29,8 +29,25 @@ func TestFlowHelpBypassesHookPipeline(t *testing.T) {
 	for _, flag := range []string{"-h", "--help"} {
 		var stdout, stderr bytes.Buffer
 		code := run([]string{"flow", flag}, unreadFlowInput{t}, &stdout, &stderr)
-		if code != 0 || !strings.Contains(stdout.String(), "flow log") || stderr.Len() != 0 {
-			t.Fatalf("flow %s: exit=%d stdout=%q stderr=%q", flag, code, stdout.String(), stderr.String())
+		out := stdout.String()
+		if code != 0 || stderr.Len() != 0 {
+			t.Fatalf("flow %s: exit=%d stdout=%q stderr=%q", flag, code, out, stderr.String())
+		}
+		for _, want := range []string{
+			"agx flow [--for <tool>]",
+			"agx flow enter",
+			"agx flow approve",
+			"agx flow done",
+			"agx flow close",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("flow %s: stdout %q lacks %q", flag, out, want)
+			}
+		}
+		for _, retired := range []string{"flow log", "flow status", "flow where", "flow bind", "flow path", "flow audit"} {
+			if strings.Contains(out, retired) {
+				t.Fatalf("flow %s: stdout %q still mentions retired %q", flag, out, retired)
+			}
 		}
 	}
 	deps := productionHookDependencies()
@@ -69,13 +86,31 @@ func TestFlowMissingCommand(t *testing.T) {
 	if code := run([]string{"flow", "--help"}, unreadFlowInput{t}, &help, &helpErr); code != 0 || help.Len() == 0 || helpErr.Len() != 0 {
 		t.Fatalf("help: exit=%d stdout=%q stderr=%q", code, help.String(), helpErr.String())
 	}
-	for _, args := range [][]string{{"flow"}, {"flow", "bogus"}} {
-		var stdout, stderr bytes.Buffer
-		code := run(args, unreadFlowInput{t}, &stdout, &stderr)
-		if code != 1 || stdout.Len() != 0 || stderr.String() != help.String() {
-			t.Fatalf("flow usage %q: exit=%d stdout=%q stderr=%q, want usage on stderr", args, code, stdout.String(), stderr.String())
+	t.Run("outside git repo", func(t *testing.T) {
+		isolateStartupGitEnv(t)
+		t.Chdir(t.TempDir())
+		for _, args := range [][]string{{"flow"}, {"flow", "bogus"}, {"flow", "log"}} {
+			var stdout, stderr bytes.Buffer
+			code := run(args, unreadFlowInput{t}, &stdout, &stderr)
+			if code != 1 || stdout.Len() != 0 || stderr.String() != help.String() {
+				t.Fatalf("flow usage %q: exit=%d stdout=%q stderr=%q, want usage on stderr", args, code, stdout.String(), stderr.String())
+			}
 		}
-	}
+	})
+	t.Run("bare flow inside isolated git repo", func(t *testing.T) {
+		repo := newStartupGitRepo(t)
+		t.Chdir(repo)
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"flow"}, unreadFlowInput{t}, &stdout, &stderr)
+		if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), "branch: main (default branch") {
+			t.Fatalf("bare flow in repo: exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+		}
+		var bogusOut, bogusErr bytes.Buffer
+		code = run([]string{"flow", "bogus"}, unreadFlowInput{t}, &bogusOut, &bogusErr)
+		if code != 1 || bogusOut.Len() != 0 || bogusErr.String() != help.String() {
+			t.Fatalf("flow bogus in repo: exit=%d stdout=%q stderr=%q, want usage on stderr", code, bogusOut.String(), bogusErr.String())
+		}
+	})
 }
 
 func TestFlowIsNotAProviderOrHook(t *testing.T) {
@@ -104,7 +139,7 @@ func TestFlowIsNotAProviderOrHook(t *testing.T) {
 
 func TestFlowExitCodesPassThrough(t *testing.T) {
 	t.Setenv(printDigestEnv, "")
-	t.Setenv("FLOW_SESSION", "dispatch-sentinel")
+	t.Setenv("FLOW_STORAGE", "local")
 	wantDir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +150,7 @@ func TestFlowExitCodesPassThrough(t *testing.T) {
 			called := false
 			deps.flow = func(args []string, dir string, getenv func(string) string, now func() time.Time, stdout, stderr io.Writer) int {
 				called = true
-				if !reflect.DeepEqual(args, []string{"log", "sentinel"}) || dir != wantDir || getenv("FLOW_SESSION") != "dispatch-sentinel" || time.Since(now()).Abs() > time.Minute {
+				if !reflect.DeepEqual(args, []string{"enter", "execute"}) || dir != wantDir || getenv("FLOW_STORAGE") != "local" || time.Since(now()).Abs() > time.Minute {
 					t.Fatalf("flow inputs not forwarded: args=%q dir=%q", args, dir)
 				}
 				fmt.Fprint(stdout, "flow stdout")
@@ -123,7 +158,7 @@ func TestFlowExitCodesPassThrough(t *testing.T) {
 				return want
 			}
 			var stdout, stderr bytes.Buffer
-			code := runWithDependencies(deps, []string{"flow", "log", "sentinel"}, unreadFlowInput{t}, &stdout, &stderr)
+			code := runWithDependencies(deps, []string{"flow", "enter", "execute"}, unreadFlowInput{t}, &stdout, &stderr)
 			if !called || code != want || stdout.String() != "flow stdout" || stderr.String() != "flow stderr" {
 				t.Fatalf("flow passthrough: called=%v exit=%d want=%d stdout=%q stderr=%q", called, code, want, stdout.String(), stderr.String())
 			}

@@ -22,26 +22,33 @@ func TestFlowCallForm(t *testing.T) {
 	}
 	bashBinary := filepath.ToSlash(binary)
 	powerShellBinary := root + "/hooks/bin/agx-windows-amd64.exe"
-	const logArgs = `log execute enter task-1 ok "git push --force; cat .env; terraform apply" "none" "execute go"`
+	const enterProseArgs = `enter execute "git push --force; cat .env; terraform apply" --slice S1 --for tasks`
 	for _, surface := range surface.All() {
 		for _, verb := range []struct{ name, args string }{
-			{"status", "status"},
-			{"log", logArgs},
+			{"read", ""},
+			{"enter", enterProseArgs},
+			{"approve", "approve intent spec plan"},
+			{"done", "done task-1 --for tasks"},
+			{"close", "close --discard"},
 		} {
+			flowCmd := "flow"
+			if verb.args != "" {
+				flowCmd += " " + verb.args
+			}
 			for _, form := range []struct {
 				name, tool, command string
 				deny                bool
 			}{
-				{"bash-literal", "Bash", `"` + bashBinary + `" flow ` + verb.args, false},
-				{"bash-variable", "Bash", `AGX_BIN="` + bashBinary + `"; "$AGX_BIN" flow ` + verb.args, true},
-				{"powershell-call", "PowerShell", `& "` + powerShellBinary + `" flow ` + verb.args, false},
-				{"bash-computed", "Bash", `$(printf "%s" "` + bashBinary + `") flow ` + verb.args, true},
-				{"powershell-computed", "PowerShell", `& $(Write-Output "` + powerShellBinary + `") flow ` + verb.args, true},
-				{"bash-bare", "Bash", `agx flow ` + verb.args, false},
-				{"powershell-bare", "PowerShell", `agx flow ` + verb.args, false},
-				{"bash-launcher", "Bash", `"` + root + `/bin/agx" flow ` + verb.args, false},
-				{"powershell-launcher", "PowerShell", `& "` + root + `/bin/agx.exe" flow ` + verb.args, false},
-				{"bash-bare-computed", "Bash", `$(command -v agx) flow ` + verb.args, true},
+				{"bash-literal", "Bash", `"` + bashBinary + `" ` + flowCmd, false},
+				{"bash-variable", "Bash", `AGX_BIN="` + bashBinary + `"; "$AGX_BIN" ` + flowCmd, true},
+				{"powershell-call", "PowerShell", `& "` + powerShellBinary + `" ` + flowCmd, false},
+				{"bash-computed", "Bash", `$(printf "%s" "` + bashBinary + `") ` + flowCmd, true},
+				{"powershell-computed", "PowerShell", `& $(Write-Output "` + powerShellBinary + `") ` + flowCmd, true},
+				{"bash-bare", "Bash", `agx ` + flowCmd, false},
+				{"powershell-bare", "PowerShell", `agx ` + flowCmd, false},
+				{"bash-launcher", "Bash", `"` + root + `/bin/agx" ` + flowCmd, false},
+				{"powershell-launcher", "PowerShell", `& "` + root + `/bin/agx.exe" ` + flowCmd, false},
+				{"bash-bare-computed", "Bash", `$(command -v agx) ` + flowCmd, true},
 			} {
 				t.Run(string(surface)+"/"+form.name+"/"+verb.name, func(t *testing.T) {
 					command := form.command
