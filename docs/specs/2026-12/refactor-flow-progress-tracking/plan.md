@@ -264,8 +264,11 @@ flowchart TD
 
 ## Divergences
 
-`execute` owns this section and appends to it at wave boundaries. `gate` marks an entry `Reconciled`. Leave it empty
-when you write the plan.
+- **2026-12-31, execute wave 2, task-2 files** — In `hooks/go/internal/flow/`, the CLI also needed changes to
+  `binding.go`, `git.go`, `snapshot.go` and `snapshot_test.go` for consistent branch lookup, batch validation and
+  repeatable normalization. `repo.go` now reuses native discovery for the startup hint after tests measured two Git
+  processes on a feature branch and three in a linked worktree with local storage. `startup_test.go` covers
+  `extensions.worktreeConfig` in linked worktrees. The CLI retains its Git fallback.
 
 ## Documentation impact
 
@@ -503,7 +506,7 @@ branches verified by CI `validate.yml` Linux, macOS, and Windows matrix jobs).
 
 ### Task 2: Implement Go task parser, transition engine, formatters, fuzz target, and CLI
 
-- [ ] Complete task-2
+- [x] Complete task-2
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Deep **Role:** outcome **Packet review:** yes —
 enforces phase transitions, `derived-from:` provenance bypass guards, SQLite scoping, and `TM-02`/`TM-03` sanitization
