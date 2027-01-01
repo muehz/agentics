@@ -230,7 +230,8 @@ func (c command) done(f workflow, out *strings.Builder) *FlowError {
 		return missingStatus(t.id)
 	}
 	if !c.undo {
-		for _, d := range p.waiting(t) {
+		if waiting := p.waiting(t); len(waiting) > 0 {
+			d := waiting[0]
 			note := ""
 			if !p.includes(d) {
 				note = fmt.Sprintf(" in slice %s; merge %s into this branch first", d.slice, d.slice)

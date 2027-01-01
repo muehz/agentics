@@ -11,6 +11,10 @@ import (
 
 const cltGitPath = "/Library/Developer/CommandLineTools/usr/bin/git"
 
+func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscovery, hasStorage, ok bool) {
+	return scanEnvGitConfigs(gitBin, getenv, nil)
+}
+
 // makeFakeAppleDeveloperDir builds a runnable macOS DEVELOPER_DIR containing a
 // copy of the real Apple CLT git binary, a minimal xcrun dispatcher so
 // /usr/bin/git executes that copy, and the supplied share/git-core/gitconfig.

@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-var taskStatus = regexp.MustCompile("^- \\[[ x]\\] Complete [A-Za-z0-9][A-Za-z0-9._-]*$")
+var taskStatus = regexp.MustCompile(`^- \[[ x]\] Complete [A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func normalizeArtifact(name string, body []byte) []byte {
 	lines := artifactLines(body)

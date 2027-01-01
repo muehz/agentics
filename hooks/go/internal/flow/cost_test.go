@@ -9,7 +9,3 @@ func countCost(t *testing.T) *costCounter {
 	t.Cleanup(func() { cost = nil })
 	return c
 }
-
-func (c *costCounter) reset() {
-	clear(c.gitStarts)
-}

@@ -151,7 +151,7 @@ func plainGitEnviron(environ []string) bool {
 		}
 		switch name {
 		case "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL":
-			// inspectEnvGitConfigs reads the files these name.
+			// scanEnvGitConfigs reads the files these name.
 			continue
 		case "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT",
 			"GIT_SSH", "GIT_SSH_COMMAND", "GIT_OPTIONAL_LOCKS", "GIT_MERGE_AUTOEDIT", "GIT_INSTALL_ROOT":
@@ -323,14 +323,10 @@ func (v *repoView) checkEnvConfigs(gitBin string) (safeDiscovery, hasStorage, ok
 	return safeDisc, hasStor, valid
 }
 
-// inspectEnvGitConfigs scans the system and global Git configuration files
+// scanEnvGitConfigs scans the system and global Git configuration files
 // that Git would read for the current environment. If any config path cannot
 // be determined reliably or fails to read, ok is false so callers fall back
 // to Git.
-func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscovery, hasStorage, ok bool) {
-	return scanEnvGitConfigs(gitBin, getenv, nil)
-}
-
 func scanEnvGitConfigs(gitBin string, getenv func(string) string, startup *startupConfig) (safeDiscovery, hasStorage, ok bool) {
 	if getenv == nil {
 		return false, true, false
