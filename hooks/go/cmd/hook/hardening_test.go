@@ -871,7 +871,7 @@ func testTask10DestructiveCommands(t *testing.T) {
 		{"C01 root bracket glob", "rm -rf /[a-z]*", "deny", "destructive_file_ops", rootSuggestion},
 		{"C01 current bracket glob", "rm -rf ./[a-z]*", "deny", "destructive_file_ops", currentSuggestion},
 		{"C01 home bracket glob", "rm -rf $HOME/[a-z]*", "deny", "destructive_file_ops", "Remove only specific, verified paths instead of the home directory. If the user still wants to delete the entire home directory, tell the user that agents cannot perform this action and ask them to run it manually in their own terminal."},
-		{"C01 targeted bracket glob", "rm -rf build/[a-z]*", "deny", "command_parse_limit", "Use literal deletion operands and supported options so the guard can inspect every target."},
+		{"C01 targeted bracket glob", "rm -rf build/[a-z]*", "deny", "command_parse_limit", "The guard could not verify every deletion target. List the intended files first. For a deletion, use one verified literal path and supported options."},
 		{"C08 root bracket glob", "find /[a-z]* -delete", "deny", "destructive_file_ops", findSuggestion},
 		{"C01 reordered split flags", "rm --force --recursive /", "deny", "destructive_file_ops", rootSuggestion},
 		{"C01 root alias glob", "rm --force --recursive /synthetic/../*", "deny", "destructive_file_ops", rootSuggestion},
@@ -929,7 +929,7 @@ func testTask10DestructiveCommands(t *testing.T) {
 		{"C08 PowerShell drive child", `Remove-Item -Recurse -Force C:\Temp`, "pass", "", ""},
 		{"C08 PowerShell drive targeted alias", `Remove-Item -Recurse -Force C:\synthetic\..\Temp`, "pass", "", ""},
 		{"C08 PowerShell targeted Remove-Item", "Remove-Item -Recurse build/cache", "pass", "", ""},
-		{"C08 PowerShell profile child", "Remove-Item -Recurse -Force $env:USERPROFILE/project", "deny", "command_parse_limit", "Use literal deletion operands and supported options so the guard can inspect every target."},
+		{"C08 PowerShell profile child", "Remove-Item -Recurse -Force $env:USERPROFILE/project", "deny", "command_parse_limit", "The guard could not verify every deletion target. List the intended files first. For a deletion, use one verified literal path and supported options."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, surface := range surface.All() {
@@ -1150,7 +1150,7 @@ func testIssue627CommitHeredoc(t *testing.T) {
 		{"627 env prefix denies", "env X=1 git commit -F - <<'EOF'\n" + ready + "\nEOF", "deny", "unsafe_publication"},
 		{"627 bash -c wrapper denies", "bash -c \"git commit -F - <<'EOF'\n" + ready + "\nEOF\n\"", "deny", "unsafe_publication"},
 		{"627 comment on intro denies", "true # git commit -F - <<'EOF'\n" + ready + "\nEOF", "deny", "unsafe_publication"},
-		{"627 substitution in command position denies", "$(cat <<'EOF'\n" + ready + "\nEOF\n)", "deny", "command_parse_limit - Rewrite the script line so the command it runs is literal; eval, trap, a dynamic source and an expansion in command position cannot be inspected. (script-opaque:command-position-expansion)"},
+		{"627 substitution in command position denies", "$(cat <<'EOF'\n" + ready + "\nEOF\n)", "deny", "command_parse_limit - The guard cannot determine which command will run. Use a literal command name or a known absolute executable path. (script-opaque:command-position-expansion)"},
 		{"627 unclosed substitution denies", "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n; " + ready + ")\"", "deny", "unsafe_publication"},
 		{"627 unterminated body denies", "git commit -F - <<'EOF'\n" + ready, "deny", "unsafe_publication"},
 		{"627 gated verb after the message denies", "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\" && " + ready, "deny", "unsafe_publication"},

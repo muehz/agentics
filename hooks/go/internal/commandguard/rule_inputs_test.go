@@ -58,7 +58,7 @@ func noCommand(text string) tableCase {
 }
 
 const (
-	uninspectableDeletionSuggestion = "Use literal deletion operands and supported options so the guard can inspect every target."
+	uninspectableDeletionSuggestion = "The guard could not verify every deletion target. List the intended files first. For a deletion, use one verified literal path and supported options."
 	refusedScriptLineSuggestion     = "Rewrite the script line so the command it runs is literal; eval, trap, a dynamic source and an expansion in command position cannot be inspected."
 	scriptCallerArgumentSuggestion  = "Do not pass a protected target, a check-bypass flag or an unquoted pattern as an argument to a script that uses its parameters; quote a pattern, and run the command itself when it needs a protected target."
 	genericParseLimitSuggestion     = "Use a command spelling without the unsupported wrapper or option so the guard can inspect the literal invocation."

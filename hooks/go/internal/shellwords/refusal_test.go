@@ -255,6 +255,34 @@ func TestRuleTableIsClosed(t *testing.T) {
 	}
 }
 
+func TestRefusalRecoveryGuidance(t *testing.T) {
+	rows := tableRows(referenceSection(t, "### Command-guardian refusal reasons"))
+	for _, tc := range []struct {
+		kind construct
+		want string
+	}{
+		{constructPinnedAssignment, "Leave the setting unchanged"},
+		{constructCommandPositionExpansion, "literal command name"},
+	} {
+		r := opaqueRefusal(tc.kind, nil)
+		remedy, ok := r.Remedy()
+		if !ok || !strings.Contains(r.Hint(), tc.want) || remedy != r.Hint()+" ("+r.String()+")" {
+			t.Errorf("%s needs %q in its remedy, got %q", r, tc.want, remedy)
+		}
+		if !slices.ContainsFunc(rows, func(row []string) bool {
+			return len(row) == 2 && row[0] == "`"+r.String()+"`" && row[1] == r.Hint()
+		}) {
+			t.Errorf("missing matching reference remedy for %s", r)
+		}
+	}
+	_, _, list := PowerShellReadPathWords(t.Context(), Word{Raw: "file.txt,$" + leakMarker})
+	generic := opaqueRefusal(constructUnsupportedSyntax, nil)
+	if list.String() != generic.String() || !strings.Contains(list.Hint(), "path list") ||
+		strings.Contains(list.Hint(), leakMarker) || generic.Hint() != RuleOpaque.Hint() {
+		t.Errorf("expected a path-list remedy with the existing reason, got %s (%s)", list, list.Hint())
+	}
+}
+
 func TestConstructVocabularyMatchesReadme(t *testing.T) {
 	var documented []string
 	for _, row := range tableRows(referenceSection(t, "### Command-guardian inside the script")) {

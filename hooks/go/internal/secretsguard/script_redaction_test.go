@@ -43,7 +43,7 @@ func TestScriptOperandFindingCarriesItsOrigin(t *testing.T) {
 func TestScriptGlobErrorNamesOnlyTheLine(t *testing.T) {
 	inspection := inspectScriptLine(t, "cat ../leakmarkerq7*/.env")
 	_, err := collectShell(inspection.Paths, nil, inspection.Overrides)
-	if err == nil || err.Error() != "script content redacted (/ws/t.sh:2) (glob could not be resolved)" {
+	if err == nil || err.Error() != "script content redacted (/ws/t.sh:2) (glob could not be resolved). Use an absolute pattern or list the exact files." {
 		t.Fatalf("reason %q err %v", inspection.Reason, err)
 	}
 }
@@ -77,7 +77,7 @@ func TestShellParseMessageCarriesTheScriptHint(t *testing.T) {
 		{"bash canceled", shellwords.GuardRefusal(shellwords.GuardBashCanceled),
 			"secrets-guardian could not inspect a recognized execution path (Bash inspection canceled)"},
 		{"search brace expansion", shellwords.GuardRefusal(shellwords.GuardSearchBraceExpansion),
-			"secrets-guardian could not inspect a recognized execution path (unsupported search brace expansion)"},
+			"secrets-guardian could not inspect a recognized execution path (unsupported search brace expansion). Remove the braces and list the exact files."},
 	} {
 		if got := shellParseMessage(tc.refusal); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
