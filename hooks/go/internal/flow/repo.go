@@ -286,6 +286,7 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 			v.startup.branch = branch
+			v.startup.envStorage, v.startup.storage = v.startup.storage, ""
 		} else {
 			cfgData, err = os.ReadFile(config)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -294,6 +295,9 @@ func (v *repoView) discoverFast() bool {
 		}
 		facts := scanGitConfig(cfgData, v.startup)
 		if !facts.plainDiscovery || !facts.plainRefs {
+			return false
+		}
+		if facts.worktreeConfig && !v.startup.readWorktreeConfig(gitDir) {
 			return false
 		}
 		v.topText = filepath.ToSlash(cur)
@@ -626,12 +630,32 @@ type gitConfigFacts struct {
 	// mayHoldStorage: the file, or another one it makes Git read, may set
 	// agentics.flowStorage.
 	mayHoldStorage bool
+	// Only startup follows an explicit repository-level worktreeConfig.
+	worktreeConfig bool
 }
 
 // startupConfig captures only values the hint can use without asking Git.
-// Environment files are scanned before discovery sets the local branch.
+// Only the common config scan has a branch, so only it can supply a binding.
 type startupConfig struct {
 	branch, binding, storage, envStorage string
+}
+
+// readWorktreeConfig scans a separate scope so a single assignment overrides
+// common storage while duplicate assignments within either file stay invalid.
+func (s *startupConfig) readWorktreeConfig(gitDir string) bool {
+	data, absent, ok := readPlainFile(filepath.Join(gitDir, "config.worktree"))
+	if !ok {
+		return absent
+	}
+	var worktree startupConfig
+	facts := scanGitConfig(data, &worktree)
+	if !facts.plainDiscovery || !facts.plainRefs {
+		return false
+	}
+	if worktree.storage != "" {
+		s.storage = worktree.storage
+	}
+	return true
 }
 
 // startupBinding settles discovery and storage before resolveFolder reads
@@ -673,9 +697,6 @@ func (s *startupConfig) record(section, subsection, key, raw string) bool {
 		dst = &s.binding
 	case section == "agentics" && subsection == "" && key == "flowstorage":
 		dst = &s.storage
-		if s.branch == "" {
-			dst = &s.envStorage
-		}
 	default:
 		return true
 	}
@@ -700,6 +721,7 @@ func scanGitConfig(data []byte, startup *startupConfig) gitConfigFacts {
 	unread := gitConfigFacts{mayHoldStorage: true}
 	facts := gitConfigFacts{plainDiscovery: true, plainRefs: true}
 	var section, subsection string
+	var seenWorktreeConfig bool
 	for raw := range bytes.SplitSeq(data, []byte{'\n'}) {
 		line := strings.TrimLeft(string(bytes.TrimSuffix(raw, []byte{'\r'})), " \t")
 		if line == "" || line[0] == '#' || line[0] == ';' {
@@ -739,7 +761,19 @@ func scanGitConfig(data []byte, startup *startupConfig) gitConfigFacts {
 				facts.plainDiscovery, facts.plainRefs, facts.mayHoldStorage = false, false, true
 			}
 		case "extensions.worktreeconfig":
-			if value != "false" {
+			if startup != nil && startup.branch != "" {
+				if seenWorktreeConfig || subsection != "" || rawValue == "" {
+					return unread
+				}
+				seenWorktreeConfig = true
+				switch value {
+				case "true", "yes", "on", "1":
+					facts.worktreeConfig = true
+				case "false":
+				default:
+					return unread
+				}
+			} else if value != "false" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
 		case "agentics.flowstorage":
