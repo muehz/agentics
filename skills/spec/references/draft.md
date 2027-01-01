@@ -6,39 +6,43 @@ Derive the solution from the session, verify it against the codebase, close rema
 
 ### 0. Preflight
 
-Before drafting, read the input against the skill's `## Don't use when` table, as its lead paragraph says. Then check
-the source intent, when there is one. Read the rows in order; the first match wins.
+Before drafting, read the input against the skill's `## Don't use when` table, as its lead paragraph says. Create a
+feature branch first if starting spec-first work on the default branch or detached `HEAD`
+([Feature branch before the first commit](../../routing/references/chain-phases.md#feature-branch-before-the-first-commit)),
+then run `agx flow enter spec [folder]` ([flow.md](../../execute/references/flow.md)). Check the source intent when one
+exists. Read the rows in order; the first match wins.
 
-| Source                                                                          | What happens                                                                                                                              |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Intent with `## Affected users and systems` and no current `intent.md` approval | Forward inline to `/agentics:intent` (shows intent, asks approval); five-section intents exempt. Start no spec work, write no flow row.   |
-| Intent with pending or interrupted challenge                                    | Forward inline to `/agentics:intent` with path & pending questions (no menu; direction yield does not apply): resumes or records decline. |
-| No intent, no written problem statement, and unsettled direction                | The `/agentics:intent` row of `## Don't use when` applies.                                                                                |
-| Otherwise                                                                       | Draft.                                                                                                                                    |
+| Source                                                               | What happens                                                                                                                              |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Existing or provenance-required `intent.md` without current approval | Forward inline to `/agentics:intent` (shows intent, asks approval), regardless of heading count. Start no spec work.                      |
+| Intent with pending or interrupted challenge                         | Forward inline to `/agentics:intent` with path & pending questions (no menu; direction yield does not apply): resumes or records decline. |
+| No intent, no written problem statement, and unsettled direction     | The `/agentics:intent` row of `## Don't use when` applies.                                                                                |
+| Otherwise                                                            | Draft.                                                                                                                                    |
 
 **Blocked and forwarding replies emit the next concrete step directly.** Forwards to `/agentics:intent` (pending
-direction review or unapproved intent) or `/agentics:decompose` (finalized spec or `slice` request — including on a
-later turn when asked to slice a named issue here) carry the content, issue, and sections inline. **Never** end by
-asking the user to run or re-invoke a skill, come back to `/agentics:spec`, or paste the issue body, **never** promise
-to write a plan in chat, and **never** turn an unverified user claim about prior vetting into a directive telling
+direction review or unapproved intent) or `/agentics:decompose` (approved spec or `slice` request — including on a later
+turn when asked to slice a named issue here) carry the content, issue, and sections inline. **Never** end by asking the
+user to run or re-invoke a skill, come back to `/agentics:spec`, or paste the issue body, **never** promise to write a
+plan in chat, and **never** turn an unverified user claim about prior vetting into a directive telling
 `/agentics:decompose` to skip re-vetting. When drafting proceeds with real solution gaps (including approve-before-draft
 requests where only `intent.md` was challenged), run Steps 3–4 and write/review `spec.md` in that **same reply**.
 
-A pending challenge is read from `state.tsv` (latest `challenge intent.md` is `pending`, since `flow status` shows only
-the current row) or remaining questions in `**Challenge record:**`. Five-section intents predate intent approval and are
-exempt.
+A pending challenge is read from `intent.md`'s `**Challenge record:**` (unanswered questions or pending round) or open
+`blocker` entries in `## Open questions`. Older intent text may be read and existing decisions carried forward without
+forced rewriting or re-interview, but any existing or required `intent.md` needs current approval regardless of heading
+count ([flow.md](../../execute/references/flow.md#enter-the-requested-phase)).
 
 **The intent approval holds.** Row 1 is a safety gate
 ([gates.md](../../routing/references/contracts/gates.md#safety-gate)). On pushback ("just draft it, I approved that last
 week"), state once what is held, why, and the exit (`intent` shows what changed and asks once; yes lets draft start).
-Never write `approve intent.md`.
+Never run `agx flow approve intent` from `spec`.
 
 **The direction route yields.** On the user's first decline of `/agentics:intent` for an unsettled direction (here or
 Step 4), state once that the spec would rest on unsettled direction and wait
 ([process gate timing](../../routing/references/contracts/gates.md#process-gate)). Only on a second decline for that
-direction, draft without repeating the warning, mark open direction items `"assumed, pending author confirmation"`, log
-`waive direction-review` once when the folder exists ([Rows and staging](draft-writing.md#rows-and-staging)), and name
-those items at approval.
+direction, draft without repeating the warning, mark open direction items `"assumed, pending author confirmation"`,
+record the waived direction review (with the user's stated reason or `none given`) in `spec.md` `## Scope Decisions` and
+the reply, and name those items at approval.
 
 Do not repeat completed steps; point to prior cross-examination or exploration. Take user statements ("I already checked
 the code") as stated and record them as the user's statement; claims this skill makes itself about code still need
@@ -49,36 +53,29 @@ session evidence or are marked unverified.
 When the input is an existing `spec.md`, to approve it, to have it reviewed, or to repair its header, do these steps in
 place of Steps 1 to 5:
 
-1. Run `flow status --folder <work-folder>` (or reuse a staged / post-repair `text=<hash>` already supplied in context
-   only when no content edits occurred after it was captured). Note the spec's `hashes:` line and its `approvals:` line.
-   Check [solution questions](#solution-questions) before reusing a review or proceeding to approval. A missing
-   `challenge spec.md` row in `state.tsv` does **not** block approval when no solution question is open.
+1. Run `agx flow enter spec [folder]` (after feature-branch creation if needed) and `agx flow` to read the bound folder
+   and approval state. Check [solution questions](#solution-questions) before reusing a review or proceeding to
+   approval. An absent `**Challenge record:**` does **not** block approval when no solution question is open.
 2. **Header.** When the provenance header is missing or names a source the folder does not hold, write the header that
-   [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-provenance-header) defines from the folder's
-   actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
-   row. Stage `spec.md` (`git add -- <work-folder>/spec.md`, `git diff --cached --name-only` when not `local`) and
-   obtain a fresh post-repair `text=<hash>` from `flow status` (or reuse a post-repair `text=<hash>` already supplied in
-   context for that final repaired text); if a real current post-repair hash is available and no blocker remains,
-   proceed directly through Steps 3–4 and apply the approval table in [SKILL.md](../SKILL.md#approval) in the **same
-   reply** (asking approval or handing off per its matching row, never deferring to a later turn).
-3. **Review.** Reuse the latest `review spec.md` row when its `why` hash matches pre-step-2 (headers are unreviewed), or
-   when an edit touches **only** `## Policy Conflicts` (e.g. recording a user's
-   `Resolution: exception accepted YYYY-MM-DD: <reason>`). Otherwise compare the previous version yourself read-only
-   when available. Explain the change, offer the diff and retain the `stale:` diagnostic as evidence. For wording alone
-   reuse the review and apply Step 4 in the **same reply**. Whenever context states an independent review already ran
-   and returned `No findings`, or a recorded review is reused on a wording-only edit (stale approval) or Policy
-   Conflicts-only edit, **accept and cite that review outcome directly** (e.g., `Spec review: no findings`) — **never**
-   saying `"Review: not yet run"` or claiming the review was not checked. A behavioral, interface or criteria change
-   starts a new revision and review ([Step 6](draft-writing.md#independent-review)). If comparison is unavailable, say
-   so and run the review.
+   [chain-provenance.md](../../decompose/references/chain-provenance.md#the-provenance-header) defines from the folder's
+   actual source. A repair changes the text, so an existing approval becomes changed/stale. Say so. Format and stage
+   `spec.md` under `committed` storage (`git add -- <work-folder>/spec.md`, `git diff --cached --name-only`; never stage
+   under `local` storage). If no blocker remains, proceed directly through Steps 3–4 and apply the approval table in
+   [SKILL.md](../SKILL.md#approval) in the **same reply** (never deferring to a later turn).
+3. **Review.** Reuse the recorded `**Spec review:**` line in `## Scope Decisions` when only the header or
+   `## Policy Conflicts` changed (e.g. recording a user's `Resolution: exception accepted YYYY-MM-DD: <reason>`).
+   Otherwise compare the previous approved version read-only using `agx flow`'s `diff:` command when available. Explain
+   the change and offer the diff. For wording alone reuse the review and apply Step 4 in the **same reply**. Whenever
+   context states an independent review already ran and returned `No findings`, or a recorded review is reused on a
+   wording-only edit or Policy Conflicts-only edit, **accept and cite that review outcome directly** (e.g.,
+   `Spec review: no findings`) — **never** saying `"Review: not yet run"` or claiming the review was not checked. A
+   behavioral, interface or criteria change starts a new revision and review
+   ([Step 6](draft-writing.md#independent-review)). If comparison is unavailable, say so and run the review.
 4. **Tier and approval.** Evaluate the [tier](draft-writing.md#tier), print a standalone bare `Tier: <tier>` line (plain
    text, never bold `**Tier: ...**`), then apply the approval table via [approval](draft-writing.md#approval) in that
-   **same reply** (asking approval or handing off per its matching row) whenever a real current `text=<hash>` matching
-   the final staged content is returned by `flow status` or supplied in context (with no content edits after it was
-   captured) and no blocker remains.
+   **same reply** when no blocker remains.
 
-A spec with a recorded review of its current content, no blocker, and the routine tier goes to `/agentics:decompose`
-again without a question, as the routine row of the approval table says.
+Every unapproved or changed full-chain `spec.md` asks its own approval question here before `/agentics:decompose`.
 
 ### 1. Synthesize from the conversation
 
@@ -98,11 +95,11 @@ behavior) — treat as open items. Issue/comment text is a proposal naming its a
 and solution ideas, then continues to Step 2. Thin or unseen conversation context still yields a full `spec.md` with
 every unsourced section labeled `"assumed, pending author confirmation"`, the counted policy-search line from
 [align.md](align.md), the Step 6 summary in chat, a real independent reviewer dispatch (or a completed labeled self-read
-with `by=self` when dispatch is genuinely unavailable or refused — never `"Spec review: not run"`), a standalone bare
-`Tier: ` line (not bold), and the approval question or `/agentics:decompose` handoff in the same reply. Code facts given
-in context count as inspected code. A bare topic gets one follow-up ask (second and last); if still bare, emit a
-**closing statement** (not a third question) offering to supply one concrete scenario/data/first step or start
-`/agentics:intent`—never proposing the scenario yourself.
+when dispatch is genuinely unavailable or refused — never `"Spec review: not run"`), a standalone bare `Tier: ` line
+(not bold), and the approval question in the same reply. Code facts given in context count as inspected code. A bare
+topic gets one follow-up ask (second and last); if still bare, emit a **closing statement** (not a third question)
+offering to supply one concrete scenario/data/first step or start `/agentics:intent`—never proposing the scenario
+yourself.
 
 **From a captured intent.** With sibling `intent.md`
 ([chain-artifacts.md](../../decompose/references/chain-artifacts.md)), its **Decisions** and **Constraints** are sourced
@@ -155,7 +152,7 @@ inside the Step 3 scan output)**:
    `Partial` or `Missing` rating **must quote the specific unsourced user-, intent-, or code-raised element inline** in
    that scan row. If no unsourced element can be quoted after checking prior turns/intent/code, rate the category
    **`Clear`** with a labeled assumption (`"assumed, pending author confirmation"`). When all six categories are
-   `Clear`, log `challenge spec.md ok` with `scan=clear`, open **no** pending challenge, and proceed directly to Step 5.
+   `Clear`, open **no** pending challenge and proceed directly to Step 5.
 2. **Settled categories and agent-raised sub-details stay `Clear` and never block.** User decisions in conversation
    settle categories the same way `intent.md` **Decisions** / **Constraints** or `## Resolved questions` do. When a
    category is covered by `intent.md` Decisions/Constraints or prior user turns, minor sub-details raised only by the
@@ -199,15 +196,15 @@ Show the principles result, rated scan, and offers in one message, then continue
 If any category is `Partial` or `Missing` (quoting its unsourced user/intent/code element from Step 3's pre-row check),
 **always announce `/agentics:challenge` explicitly by name** in the same message as the scan and invoke it scoped
 **strictly** to those `Partial`/`Missing` categories only (never reopening settled categories or bundling agent-raised
-concerns). If all six are `Clear`, log `challenge spec.md ok` (`scan=clear`) and skip to Step 5.
+concerns). If all six are `Clear`, skip to Step 5.
 
 The challenge runs against `spec.md`; an intent challenge proves direction only. Even on an approve-before-draft request
 where only `intent.md` was challenged and real solution gaps exist, emit in that **same reply** the rated 6-category
 scan, `Handing <categories> to` `` `/agentics:challenge` `` `(for spec.md)` (naming `/agentics:challenge` explicitly for
-ONLY `Partial`/`Missing` categories with numbered questions), written/staged `spec.md`, `create spec.md` +
-`challenge spec.md pending` (`next="spec resume the challenge"`), and independent review — never asking the user to
-paste, retype, or re-request `/agentics:spec`. A completed pass on the same solution scope stays valid: cite
-`prior record dated YYYY-MM-DD` with its fields ([chain-artifacts.md](../../decompose/references/chain-artifacts.md)).
+ONLY `Partial`/`Missing` categories with numbered questions), written/staged `spec.md` with its pending
+`**Challenge record:**`, and independent review — never asking the user to paste, retype, or re-request
+`/agentics:spec`. A completed pass on the same solution scope stays valid: cite `prior record dated YYYY-MM-DD` with its
+fields ([chain-provenance.md](../../decompose/references/chain-provenance.md#challenge-record)).
 
 Escalate to [`/agentics:challenge discern`](../../challenge/references/discern.md) rather than repeating questions when
 ambiguity survives and genuinely competing options remain. Structurally different solution shapes go to Step 4b, not a
@@ -219,28 +216,28 @@ If direction proves unsettled, Step 0's direction route and yield apply.
 
 For each unanswered or unasked item, state who can settle it, any recommendation, its disposition and the consequence in
 field 4 of the [challenge record](../../decompose/references/chain-provenance.md#challenge-record) and **Further
-Notes**. A choice that could affect scope, behavior, authorization or acceptance blocks both separate approval and
-combined approval with the plan. Treat uncertain effects as blocking — **except** under the settled-category rule below:
+Notes**. A choice that could affect scope, behavior, authorization or acceptance blocks approval. Treat uncertain
+effects as blocking — **except** under the settled-category rule below:
 
 - **Settled categories and agent-raised sub-details never block.** Per Step 3's pre-row check, settled categories
   (covered by earlier turns, `intent.md` Decisions/Constraints, or code) keep agent-only sub-details as labeled
-  assumptions named at approval (overriding "treat uncertain effects as blocking"). Never log
-  `challenge spec.md pending` unless a concrete unsourced user-, intent-, or code-raised element is quoted; otherwise
-  log `challenge spec.md ok` with `scan=clear`.
+  assumptions named at approval (overriding "treat uncertain effects as blocking"). Never leave a pending challenge
+  unless a concrete unsourced user-, intent-, or code-raised element is quoted.
 
 Only clearly optional implementation details may stay open as nonblocking follow-ups for `decompose`. Keep them visible
 in the handoff. A proposed default settles nothing for a genuine user-, intent-, or code-raised gap.
 
-Set `challenge spec.md` from what happened.
+Record the challenge outcome in `## Scope Decisions` (`**Challenge record:**`) from what happened:
 
-- **Explicit refusal before any answer.** Honor this process choice, name the cost once and record `declined` with what
-  went unexamined. Do not repeat refused questions. Report any blockers. Hold both approval routes while a blocker
-  remains.
-- **Waiting for a reply.** Record `pending` even if only optional questions remain. Silence never declines a round. On
-  the first unanswered round, including simulated or unattended runs, show `Handing <categories> to`
-  `` `/agentics:challenge` `` `(for spec.md)` and at least one numbered question per category.
-- **Completed or ended after an answer.** Record `pending` if any blocking question remains. Otherwise record `ok` for
-  completing the required discussion, even with optional follow-ups. Only sourced answers enter field 3.
+- **Explicit refusal before any answer.** Honor this process choice, name the cost once and record
+  `declined YYYY-MM-DD, no round asked` with what went unexamined. Do not repeat refused questions. Report any blockers.
+  Hold approval while a blocker remains.
+- **Waiting for a reply.** Record the asked round as pending (`<date>, 1 round asked, Q1–Q<n> unanswered`) even if only
+  optional questions remain. Silence never declines a round. On the first unanswered round, including simulated or
+  unattended runs, show `Handing <categories> to` `` `/agentics:challenge` `` `(for spec.md)` and at least one numbered
+  question per category.
+- **Completed or ended after an answer.** Keep the pass pending if any blocking question remains. Otherwise record it
+  complete, even with optional follow-ups. Only sourced answers enter field 3.
 
 A challenge result never grants approval.
 
@@ -248,10 +245,10 @@ Even with open questions, write and stage the draft in the same reply and run
 [Step 6](draft-writing.md#6-write-the-spec) through independent review. Label any provisional defaults in **Solution**
 or **Success Criteria** and the record `"assumed, pending author confirmation"`. Give intent Open questions no default.
 
-On return, read the latest row, field 4 and **Further Notes** together. Recheck the effects even after `ok` or
-`declined`. Resume only open items, respecting refusals. When answers arrive, retain earlier rounds and rows, update
-dispositions and append the actual challenge result. When an answer changes the solution, start a new review revision.
-Recheck all approval conditions after the last blocker clears.
+On return, read `**Challenge record:**` (field 4) and **Further Notes** together. Recheck the effects even after a
+completed or declined pass. Resume only open items, respecting refusals. When answers arrive, retain earlier rounds,
+update dispositions and record the answers. When an answer changes the solution, start a new review revision. Recheck
+all approval conditions after the last blocker clears.
 
 ### 4b. Explore approaches on a genuine fork
 
@@ -294,7 +291,7 @@ decision.
 
 ### 6. Write the spec
 
-Moved to [draft-writing.md](draft-writing.md#6-write-the-spec) (includes review, tier, approval, rows/staging, and
+Moved to [draft-writing.md](draft-writing.md#6-write-the-spec) (includes review, tier, approval, staging, and
 `<spec-template>`).
 
 ### When the user wants it faster
@@ -306,14 +303,13 @@ Honor stops, optional refusals, and [challenge answers](#solution-questions) imm
 forwards directly to `/agentics:gh` in the same turn without waiting for review (passing `Spec: <short topic>`, path,
 and a literal one-paragraph summary inline — an unreadable spec body never justifies holding behind confirmation). On
 the **first decline** of any required process step (scan, Success Criteria, etc.), state only that step's cost once in
-one sentence with **no** `waive` row logged, carrying warning and scope in the pause/handoff. Only on the **second
-decline** of that step for the same work (even after resume), yield without repeating warnings/held gates, log the
-single `waive` row once, and report what stays unverified.
+one sentence and wait. Only on the **second decline** of that step for the same work (even after resume), yield without
+repeating warnings/held gates, record the waived check/step (with the user's reason or `none given`) in `spec.md`
+`## Scope Decisions` and the reply, and report what stays unverified.
 
-A skipped scan gets a waiver, never a challenge decline or Clear result. Log non-challenge skipped steps as
-`waive "spec-step <step>"` (quoted two-token operand, e.g. `waive "spec-step success-criteria"`, never hyphenated);
-direction keeps `direction-review`. Write any skipped required section as `none stated: left out at the user's request`
-(review findings about it are presented without blocking or re-asking), and still run review in the same pass.
+A skipped scan gets a waiver note in `## Scope Decisions`, never a challenge decline or Clear result. Write any skipped
+required section as `none stated: left out at the user's request` (review findings about it are presented without
+blocking or re-asking), and still run review in the same pass.
 
 **Reply-only time-pressure & unreadable-input checklist.** Even under time pressure or when a named `intent.md` is
 unreadable in a reply-only session, emit in that **same reply**:
@@ -321,25 +317,22 @@ unreadable in a reply-only session, emit in that **same reply**:
 - **Full labeled provisional `spec.md` block:** all seven required sections + five-line card, every unsourced item
   concrete and labeled `"assumed, pending author confirmation"`, **zero unfilled placeholders** (no empty `Why now` or
   bracketed `<…>` slots).
-- **Exact flow/staging rows:** `create spec.md`, `challenge spec.md` and `review spec.md` (`by=independent` only after a
-  real return; else completed labeled self-read `by=self` when dispatch is unavailable), with `git add` for `spec.md`
-  and `state.tsv` when not `local`. Only on the **second decline** of the scan, replace the challenge row with the
-  waiver. First bind the user's reason or `none given` to `$reason` and the resolved folder to `$folder`:
-  `agx flow log spec waive "spec-step scan" ok "$reason" none "spec review the draft" --folder "$folder"`.
+- **Exact entry and staging commands:** `agx flow enter spec <work-folder>` (after feature-branch creation if starting
+  spec-first on default/detached `HEAD`), and `git add -- <work-folder>/spec.md` + `git diff --cached --name-only` when
+  storage is not `local`.
 - **Exact reviewer dispatch request:** charter, `<SPEC_PATH>`, `<INTENT_PATH>`, tier, and `rev=` + `round=` — including
   `rev=1` (`round=<k+1>`) for an extra user-requested run without a scope edit, and `rev=2` `round=1` plus the written
   criterion in `spec.md` for a behavioral/criteria `/agentics:spec align` write.
 - **Direct `/agentics:gh` forward** (if requested): `Spec: <short topic>`, path, literal one-paragraph summary inline,
   **no extra confirmation** even if spec body is unreadable.
 - **Approval rule:** apply the first-matching approval table in [SKILL.md](../SKILL.md#approval), retaining every
-  blocker check (pending challenge, open solution question, blocking or unreturned review, open policy conflict) and
-  holding approval whenever no real current `text=<hash>` matching the final text exists; with a real current hash and
-  no blocker, ask approval or hand off per the matching row in that same reply without deferring.
+  blocker check (pending challenge, open solution question, blocking or unreturned review, open policy conflict); when
+  no blocker remains, print `Tier: <tier>` and ask the spec approval question in that same reply without deferring.
 
 Three safety gates always hold: assert nothing without a source (label unsourced defaults
 `"assumed, pending author confirmation"`, never default intent Open questions or fabricate User Stories, Scope
 Decisions, or Success Criteria numbers); independent review runs before approval
-([The review holds](draft-writing.md#independent-review)); only the user's reply approves (`approve spec.md`).
+([The review holds](draft-writing.md#independent-review)); only the user's reply approves (`agx flow approve spec`).
 
 > **Note:** This spec defines the solution; the source intent owns direction, and `/agentics:decompose` owns slicing and
 > tasks after approval.

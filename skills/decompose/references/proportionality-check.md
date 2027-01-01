@@ -204,8 +204,8 @@ it back. When only signal 1 fires, the **Smallest version** is the reorder.
 When the next reply still declines the smaller version, in any wording, do these steps:
 
 1. Comply immediately.
-2. Record `override by user` in the Provenance line, and write one `waive proportionality` row with the reason the user
-   gave, or `none given`. Ask for no reason.
+2. Record `override by user` in the Provenance `**Proportionality:**` line (with the real counts) and note the override
+   in the reply with the user's stated reason or `none given`. Ask for no reason.
 3. Plan the full version.
 
 Do not argue a second time. The user may know a constraint the plan does not carry.

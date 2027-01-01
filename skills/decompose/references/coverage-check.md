@@ -1,18 +1,18 @@
 # Coverage check
 
-Step 5 runs this read-only pass whenever `spec.md` or `intent.md` sits beside the plan. It runs after the
-proportionality check and its refill, and before the artifact validator and the plan review, so the review sees the plan
-the coverage fixes produced. The pass inventories what the source committed to, gives each item a disposition, and
-reports orphan tasks and contradictions. It never edits `spec.md` or `intent.md`.
+Step 5 runs this read-only pass whenever `spec.md` sits beside the plan (also checking any sibling `intent.md` for
+contradictions). It runs after the proportionality check and its refill, and before the artifact validator and the plan
+review, so the review sees the plan the coverage fixes produced. The pass inventories what the source committed to,
+gives each item a disposition, and reports orphan tasks and contradictions. It never edits `spec.md` or `intent.md`.
 
 ## When it runs
 
 With a `spec.md` sibling, the pass inventories the spec. When `intent.md` is also present, the pass checks the intent's
-`## Decisions` for contradiction. With only an `intent.md` sibling, which happens only for an in-flight five-section
-intent, the pass inventories the intent alone. The pass does not inventory a legacy `design.md` that the plan read in
-place with no spec or intent beside it. The pass records `n/a — legacy design.md, not inventoried` for it. That value
-wins over `n/a — no sibling source`. A slicing-only plan (no `### Task` entries) records `n/a — slicing only`. A plan
-with no sibling source records `n/a — no sibling source`.
+`## Decisions` for contradiction. (If `intent.md` sits in the folder without an approved `spec.md`, `decompose` does not
+plan directly from it — route to `spec` per [flow.md](../../execute/references/flow.md#enter-the-requested-phase).) The
+pass does not inventory a legacy `design.md` that the plan read in place with no spec beside it. The pass records
+`n/a — legacy design.md, not inventoried` for it. That value wins over `n/a — no sibling source`. A slicing-only plan
+(no `### Task` entries) records `n/a — slicing only`. A plan with no sibling source records `n/a — no sibling source`.
 
 ## Inventory units
 
@@ -26,12 +26,6 @@ With a spec present:
       inventory.
 - `## Scope Decisions` entries, checked for contradiction against the plan, never for coverage. A decision is a
   constraint, not a deliverable.
-
-With only an intent present:
-
-- Each `## Outcome` item.
-- Each user decision in `## Decisions`, excluding the assistant-selected routing entry and the `**Challenge record:**`
-  entry. Neither entry is a requirement a task can cover.
 
 ## The trace
 
@@ -89,15 +83,13 @@ Show a table in the Step 5 chat report. Give one row per inventoried item, orpha
 A `blocking` finding holds Step 6's execution question until a plan edit fixes it or the user waives it. This is a
 process gate ([gates.md](../../routing/references/contracts/gates.md)): name the cost once, which is that `execute` will
 build a plan that leaves the item undelivered, and yield on the next reply that still declines. A waiver needs no
-reason. Record it as one row, with the reason the user gave or `none given` (a decline phrased only as an instruction,
-such as `"skip X"`, gives no reason and logs `none given`):
+reason. Record the waived item IDs (with the reason the user gave, or `none given` when the decline is phrased only as
+an instruction such as `"skip X"`) directly in `**Coverage:**` under `waived:` and in the chat report.
 
-    agx flow log decompose waive coverage ok "${ids}: $reason" none "decompose ask for approval" --folder "$folder"
-
-If the waiver changes the draft, update `**Coverage:**`, restage and log the waiver. Recheck the corrected plan before
+Update `**Coverage:**` in `plan.md`, format and restage under `committed` storage, and recheck the corrected plan before
 offering the new version. Even "skip X and approve it" cannot approve text the user has yet to see.
 
-A fix or waiver changes only the plan or the recorded waiver, never `spec.md` or `intent.md`.
+A fix or waiver changes only `plan.md`, never `spec.md` or `intent.md`.
 
 ## The `**Coverage:**` line
 
@@ -114,52 +106,44 @@ the line always reflects the whole plan. Items the source assigns outside the se
 
 ## Review corrections
 
-Use this check before offering a corrected draft, on resume and after approved reconciliation. In a work folder read the
-latest `review plan` in trail order. Match the proposal, verdict, revision, round and findings to
-[Provenance](plan-template.md#provenance). Hold work on missing required review evidence or any mismatch. Never reach
-past a newer review. A matching `review plan ok` supersedes earlier failures and needs no correction note for them. Only
-if the latest review failed (`REVISE`), retain `review plan failed` and require the proof below. A correction check
-never writes a review or approval row. For a session plan retain checks in Provenance and verify the exact session text
-on handoff without writing rows.
+Use this check before offering a corrected draft, on resume, and after approved reconciliation. Read `**Plan review:**`,
+`**Review correction:**`, and `**Coverage:**` in [Provenance](plan-template.md#provenance). Hold work on missing
+required review evidence or any mismatch. A newer `READY` review supersedes earlier `REVISE` findings and needs no
+correction note for them. Only when the latest review returned `REVISE`, keep `REVISE` and its original counts in
+`**Plan review:**` and require the verified corrections below. For a session plan retain the same checks in Provenance
+and verify the exact session text on handoff.
 
-On resume verify existing proof first. When it holds, continue ordinary preflight without repeating the initial review
-or logging another note. Record a result only for a new check.
+On resume verify existing proof first. When every blocker has a verified correction matching the current plan, continue
+ordinary preflight without repeating the initial review.
 
 ### Record a correction
 
-1. Recheck every Critical and Important finding against the final tasks. In draft Provenance record each finding,
-   location, fix and observable check result. Recheck final coverage against the sources, including required tests, and
-   verify each claimed waiver by item. A coverage waiver cannot close a review blocker.
-2. Finish Provenance and formatting before taking the plan's `text=` hash from `agx flow status --folder <work-folder>`.
-   Verify the saved version still matches the checks. Log the result after its failed review row. Use the actual review
-   revision and round. Put the hash only in the reason so the note does not change the plan it names.
-
-       agx flow log decompose note coverage <ok|failed> "rev=<n> round=<k> text=<hash> <checked findings and coverage or remaining gaps>" "plan.md#provenance" "<next>" --folder <work-folder>
-
-    Use `ok` only when every blocker is fixed and verified and no required coverage is missing without a recorded
-    waiver. Otherwise use `failed`, identify the gaps and pause. A missing hash or failed write holds the plan.
+1. Recheck every Critical and Important finding against the final tasks. In `## Provenance`, record each finding,
+   location, fix, and observable check result on its own `**Review correction:**` line. Recheck final coverage against
+   the sources, including required tests, and verify each claimed waiver by item. A coverage waiver cannot close a
+   review blocker.
+2. Update `**Coverage:**` and `**Result:**` in `## Provenance`, format `plan.md`, and stage it under `committed` storage
+   (never stage under `local` storage). Verify the saved version still matches every recorded check. Hold the offer if
+   any blocker remains unfixed or any required coverage is missing without a recorded waiver.
 
 ### Verify existing proof
 
-1. Take the latest `note coverage` after that failed review. Require `ok`, the `plan.md#provenance` pointer, matching
-   `rev=`, `round=` and `text=`, and evidence of a successful check for each blocker. Verify the linked fixes and final
-   coverage. An earlier success cannot override a later failure. Missing, partial, stale or inconsistent proof holds
-   work for Decompose to recover and recheck. Reuse a verified result without another row.
-2. Before readiness match the current draft. After readiness match the version that received guarded approval **before**
-   comparing any later edits. Use the approved hash and verified provenance. Never substitute a changed working copy for
-   missing proof.
-3. After the user approves a reconciliation at Gate, retain closure only if the findings, fixes and coverage are
-   unchanged. Recheck them and record a fresh result against the reconciled hash, preserving all earlier rows. If
-   anything no longer holds, record failure and return to Decompose.
+1. Inspect `## Provenance` after a `REVISE` verdict. Require a verified `**Review correction:**` entry for each Critical
+   and Important finding, matching fixes in the current tasks, and clean final coverage (with any waived items listed
+   under `waived:`). Missing, partial, stale, or inconsistent proof holds work for Decompose to recover and recheck.
+2. Verify against the active `plan.md` before offering approval and on resume.
+3. After the user approves a reconciliation at Gate, retain closure only if the findings, fixes, and coverage still hold
+   against the reconciled plan and sources. Recheck them and update `**Review correction:**` / `**Coverage:**` if
+   anything changed; if a blocker reopens, return to Decompose.
 
 ## Standalone re-run
 
-Recheck coverage without redoing decomposition, creating the plan or running another challenge.
+Recheck coverage without redoing decomposition, creating the plan, or running another challenge.
 
-- For an unapproved draft, update `**Coverage:**` and stage per [save-and-stage.md](save-and-stage.md). Recheck
-  [review corrections](#review-corrections) if required.
-- With an existing approval, including stale or unconfirmed, leave the plan untouched. Log `note coverage` with `failed`
-  and the blocking IDs for any failure. If the latest review failed, follow [Review corrections](#review-corrections)
-  for any new note. A coverage pass alone cannot clear the hold. Otherwise log `ok` with evidence `none` when clear.
-  Report blocking items and offer a fix or waiver. Log authorized waivers only in the trail. Apply
-  [re-entry](step-procedures.md#step-0-preflight-edge-cases) before continuing.
+- Update `**Coverage:**` directly in `plan.md` (since `plan.md` retains its first-approval snapshot across edits,
+  updating `**Coverage:**` never invalidates an existing plan approval) and stage under `committed` storage per
+  [save-and-stage.md](save-and-stage.md).
+- Recheck [review corrections](#review-corrections) if the latest `**Plan review:**` is `REVISE` (a coverage pass alone
+  cannot clear a review hold).
+- Report blocking items and offer a fix or waiver, recording authorized waivers in `**Coverage:**` (`waived:`) and chat.
+  Apply [re-entry](step-procedures.md#step-0-preflight-edge-cases) before continuing.

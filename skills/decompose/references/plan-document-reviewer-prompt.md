@@ -20,7 +20,8 @@ You run at the Deep tier, or at Max when the user selected Max for this review.
   nothing else.
 - **Tasks in scope:**
   `<"every task", the task IDs with added or widened scope, or on a pre-4.22 plan the task IDs the update adds or changes>`.
-- **Waivers:** `<"none", or the task IDs a recorded no-code waiver covers>`. Report no code block in those tasks.
+- **Waivers:** `<"none", or the task IDs a recorded no-code waiver in Provenance covers>`. Report no code block in those
+  tasks.
 
 ## Write boundary
 
@@ -29,7 +30,9 @@ workflow. Return findings; the author fixes them.
 
 ## Completeness
 
-- Every task has exact, repository-relative file paths and concrete acceptance criteria.
+- Every `### Task` carries its single canonical `- [ ] Complete <task-id>` preamble line directly below the heading
+  (missing or malformed canonical status line is Important), exact repository-relative file paths, and concrete plain
+  `- ` acceptance criteria (no `- [ ]` checkboxes on acceptance criteria).
 - Every dependency between tasks is explicit, by task ID or `none`.
 - Check the dispatch surface and every task’s target model, effort and fallbacks against the implementation target
   rules, even for a legacy layout or a waived checklist. Any defect is Important.
