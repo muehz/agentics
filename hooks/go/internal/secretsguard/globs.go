@@ -2,7 +2,6 @@ package secretsguard
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path"
@@ -21,6 +20,21 @@ const (
 	globEntryLimit     = 4096
 	globMatchLimit     = 4096
 	globComponentLimit = 32
+)
+
+// Only fixed diagnostics may be shown to the caller. Filesystem errors can
+// include a private path reached while walking a pattern.
+type globDiagnostic string
+
+// Error returns the fixed diagnostic without the operand or filesystem path.
+func (d globDiagnostic) Error() string { return string(d) }
+
+const (
+	errGlobCwd        globDiagnostic = "relative wildcard has no known absolute working directory"
+	errGlobComponents globDiagnostic = "pattern component limit exceeded"
+	errGlobMatches    globDiagnostic = "match limit exceeded"
+	errGlobOpens      globDiagnostic = "directory open limit exceeded"
+	errGlobEntries    globDiagnostic = "directory entry limit exceeded"
 )
 
 // A budget belongs to the complete hook invocation, including separate operands.
@@ -236,13 +250,13 @@ func shellGlobPattern(pattern string, dialect shellwords.Dialect) (string, error
 	if dialect == shellwords.PowerShell {
 		pattern = strings.ReplaceAll(pattern, `\`, "/")
 		if strings.Contains(pattern, "[^") {
-			return "", errors.New("unsupported PowerShell wildcard class")
+			return "", globDiagnostic("unsupported PowerShell wildcard class")
 		}
 		var out strings.Builder
 		for i := 0; i < len(pattern); i++ {
 			if pattern[i] == '`' {
 				if i+1 == len(pattern) {
-					return "", errors.New("incomplete wildcard escape")
+					return "", globDiagnostic("incomplete wildcard escape")
 				}
 				i++
 				if strings.ContainsRune("*?[\\", rune(pattern[i])) {
@@ -271,7 +285,7 @@ func shellGlobPattern(pattern string, dialect shellwords.Dialect) (string, error
 
 func (b *globBudget) resolveShellGlob(candidate shellPath) ([]string, error) {
 	if candidate.GlobReason != "" {
-		return nil, errors.New(candidate.GlobReason)
+		return nil, globDiagnostic(candidate.GlobReason)
 	}
 	pattern := candidate.Pattern
 	if pattern == "" {
@@ -283,29 +297,29 @@ func (b *globBudget) resolveShellGlob(candidate shellPath) ([]string, error) {
 	}
 	pattern = nativeShellPath(pattern)
 	if strings.Contains(pattern, "**") || strings.ContainsAny(pattern, "{}") || strings.Contains(pattern, "[[:") {
-		return nil, errors.New("unsupported wildcard syntax")
+		return nil, globDiagnostic("unsupported wildcard syntax")
 	}
 	root := candidate.Cwd
 	volume := filepath.VolumeName(pattern)
 	if candidate.Dialect == shellwords.PowerShell && strings.Contains(strings.TrimPrefix(pattern, volume), ":") {
-		return nil, errors.New("non-filesystem wildcard location is unsupported")
+		return nil, globDiagnostic("non-filesystem wildcard location is unsupported")
 	}
 	if volume != "" && !filepath.IsAbs(pattern) {
-		return nil, errors.New("drive-relative wildcard location is unsupported")
+		return nil, globDiagnostic("drive-relative wildcard location is unsupported")
 	}
 	if filepath.IsAbs(pattern) {
 		root = volume + string(filepath.Separator)
 		pattern = strings.TrimLeft(strings.TrimPrefix(pattern, volume), "/\\")
 	} else if !filepath.IsAbs(root) {
-		return nil, errors.New("relative wildcard has no known absolute working directory")
+		return nil, errGlobCwd
 	}
 	parts := strings.Split(pattern, "/")
 	if len(parts) > globComponentLimit {
-		return nil, errors.New("pattern component limit exceeded")
+		return nil, errGlobComponents
 	}
 	for _, component := range parts {
 		if _, err := path.Match(component, ""); err != nil {
-			return nil, fmt.Errorf("malformed wildcard: %w", err)
+			return nil, globDiagnostic("malformed wildcard")
 		}
 	}
 	literalPrefix := len(parts)
@@ -320,7 +334,7 @@ func (b *globBudget) resolveShellGlob(candidate shellPath) ([]string, error) {
 	walk = func(parent string, index int) error {
 		if index == len(parts) {
 			if b.matches >= globMatchLimit {
-				return errors.New("match limit exceeded")
+				return errGlobMatches
 			}
 			b.matches++
 			matches = append(matches, parent)
@@ -361,7 +375,7 @@ func (b *globBudget) resolveShellGlob(candidate shellPath) ([]string, error) {
 			return walk(next, index+1)
 		}
 		if b.directories >= globDirectoryLimit {
-			return errors.New("directory open limit exceeded")
+			return errGlobOpens
 		}
 		b.directories++
 		dir, err := os.Open(parent)
@@ -379,7 +393,7 @@ func (b *globBudget) resolveShellGlob(candidate shellPath) ([]string, error) {
 			entries, readErr := dir.ReadDir(min(64, globEntryLimit-b.entries+1))
 			for _, entry := range entries {
 				if b.entries >= globEntryLimit {
-					return errors.New("directory entry limit exceeded")
+					return errGlobEntries
 				}
 				b.entries++
 				matched, err := matchGlobComponent(part, entry.Name(), candidate.Dialect)

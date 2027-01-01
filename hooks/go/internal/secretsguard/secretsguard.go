@@ -313,7 +313,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 		if reason, denied := callerArgumentReason(inspection.Calls, allowlist); denied {
 			return report(diag, mode, modeDiagnostic, reason)
 		}
-		findings, err := collectShell(inspection.Paths, allowlist, inspection.Overrides)
+		findings, searchOnly, err := collectShell(inspection.Paths, allowlist, inspection.Overrides, inspection.possibleSearchText)
 		if err == errCredentialSeverity {
 			return report(diag, mode, modeDiagnostic, err.Error())
 		}
@@ -321,7 +321,7 @@ func Run(req hookspec.Request) hookspec.Outcome {
 			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect glob: "+err.Error()))
 		}
 		if len(findings) > 0 {
-			return report(diag, mode, modeDiagnostic, renderMessage(findings))
+			return report(diag, mode, modeDiagnostic, readMessage(findings, searchOnly))
 		}
 		if parsed.DataCanceled {
 			return contract.Deny(reportMessage(modeDiagnostic, "secrets-guardian could not inspect a recognized execution path (PowerShell inspection canceled)"))
@@ -680,13 +680,27 @@ type shellPath struct {
 	Origin *shellwords.ScriptOrigin
 }
 
-// globError names the operand whose glob could not be resolved. A script operand shows only its line, and the
-// resolver's error is dropped with it, because that error can name a path the glob reached.
+// Script operands and resolver errors can name private paths. Give a fixed
+// remedy without echoing either one, or the text of a dynamic operand.
 func (p shellPath) globError(err error) error {
 	if p.Origin != nil {
-		return fmt.Errorf("%s (glob could not be resolved)", shellwords.RedactedMatch(p.Origin.Location()))
+		const remedy = "Use an absolute pattern or list the exact files."
+		return fmt.Errorf("%s (glob could not be resolved). %s", shellwords.RedactedMatch(p.Origin.Location()), remedy)
 	}
-	return fmt.Errorf("%q (%w)", p.Text, err)
+	diagnostic, ok := err.(globDiagnostic)
+	if !ok {
+		return globDiagnostic("The guard could not resolve the files. Check access and list the exact files.")
+	}
+	var remedy string
+	switch diagnostic {
+	case errGlobCwd:
+		remedy = "A directory change can fail or be skipped. Search from the original working directory with an explicit path or list the exact files."
+	case errGlobComponents, errGlobMatches, errGlobOpens, errGlobEntries:
+		remedy = "Choose a smaller directory, narrow the pattern or list the exact files."
+	default:
+		remedy = "Resolve the pattern separately and list the exact files."
+	}
+	return fmt.Errorf("%w. %s", diagnostic, remedy)
 }
 
 type shellInspection struct {
@@ -700,6 +714,49 @@ type shellInspection struct {
 	Scripts []shellwords.ScriptRecord
 	// Calls are the expanded script calls with their literal arguments.
 	Calls []shellwords.ScriptCall
+	// Keep reporting metadata outside shellPath. It is a deduplication key
+	// and duplicate globs must not consume the inspection budget twice.
+	possibleSearchText map[int]bool
+}
+
+// readMessage renders shell findings. Those listed in searchOnly came only from
+// arguments that may be search text, so their paths stay private.
+func readMessage(findings []finding, searchOnly map[string]bool) string {
+	if len(searchOnly) == 0 {
+		return renderMessage(findings)
+	}
+	var reads []finding
+	var uncertain strings.Builder
+	uncertain.WriteString("The guard could not distinguish search text from a file path.")
+	for _, f := range findings {
+		if !searchOnly[f.key()] {
+			reads = append(reads, f)
+			continue
+		}
+		label := "possible credential path"
+		if f.origin != nil {
+			label = shellwords.RedactedMatch(f.origin.Location())
+		}
+		fmt.Fprintf(&uncertain, "\n- %s (%s, %s)", label, f.category, f.severity.label())
+	}
+	uncertain.WriteString("\nFor a text search, run rg --no-config -e with a literal pattern and explicit non-sensitive file paths as a standalone command.")
+	if len(reads) > 0 {
+		return renderMessage(reads) + "\n" + uncertain.String()
+	}
+	return uncertain.String()
+}
+
+func (s *shellInspection) markPossibleSearchText(index int) {
+	if s.possibleSearchText == nil {
+		s.possibleSearchText = make(map[int]bool)
+	}
+	s.possibleSearchText[index] = true
+}
+
+// Filter values can remain candidates even when the pattern is known.
+// Only show a search argument when the decoder established a file role.
+func (s searchArguments) possiblePattern(verb string, index int) bool {
+	return (verb == "select-string" || verb == "sls" || verb == "rg" || verb == "grep") && !s.files[index]
 }
 
 // callerArgumentReason denies a call whose literal arguments reach a script that uses its parameters and name a
@@ -927,9 +984,22 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 				result.Reason = shellwords.GuardRefusal(search.reason)
 				return result
 			}
+			joinedStart := len(result.Paths)
 			result.Paths, result.Err = search.appendJoinedPaths(result.Paths, candidateCwd, candidateDialect, invocation.Script)
 			if result.Err != nil {
 				return result
+			}
+			if search.patterns == nil || candidateDialect == shellwords.POSIX {
+				// Only a proven PowerShell filter skips a joined suffix.
+				// Otherwise each suffix corresponds to one candidate.
+				for i, path := range search.joinedPaths {
+					if !path.knownFile {
+						result.markPossibleSearchText(joinedStart + i)
+					}
+				}
+			}
+			if verb == "select-string" || verb == "sls" {
+				search.recordSelectStringFiles(invocation.Words[1:])
 			}
 			for index, arg := range invocation.Words[1:] {
 				if search.patterns[index] {
@@ -944,7 +1014,11 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 					if (!part.Literal && !expand) || part.Text == "" || part.Text == "-" || strings.HasPrefix(part.Text, "-") {
 						continue
 					}
-					result.Paths = append(result.Paths, makePath(part, expand))
+					candidate := makePath(part, expand)
+					if search.possiblePattern(verb, index) {
+						result.markPossibleSearchText(len(result.Paths))
+					}
+					result.Paths = append(result.Paths, candidate)
 				}
 			}
 			continue
@@ -1269,9 +1343,22 @@ func classifyLiteralCandidateWithSets(candidate shellPath, hostOverrides, comman
 	return result, true
 }
 
-func collectShell(candidates []shellPath, allowlist, commandOverrides []string) ([]finding, error) {
+// collectShell returns the findings of the candidates, and the keys of those
+// that only candidates listed in possibleSearchText produced.
+func collectShell(candidates []shellPath, allowlist, commandOverrides []string, possibleSearchText map[int]bool) ([]finding, map[string]bool, error) {
 	if len(candidates) == 0 {
-		return nil, nil
+		return nil, nil, nil
+	}
+	// Equal candidates are inspected once, so a known read anywhere in the
+	// call has to settle the status before that one inspection.
+	var knownReads map[shellPath]bool
+	if len(possibleSearchText) > 0 {
+		knownReads = make(map[shellPath]bool, len(candidates))
+		for i, candidate := range candidates {
+			if !possibleSearchText[i] {
+				knownReads[candidate] = true
+			}
+		}
 	}
 	hostRaw := hostCredentialOverridePaths()
 	hostSet := normalizedOverridePaths(hostRaw)
@@ -1281,7 +1368,8 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 	if len(candidates) > 1 {
 		seenCandidates = make(map[shellPath]bool, len(candidates))
 	}
-	var seenFindings map[string]bool
+	var seenFindings map[string]int
+	var searchOnly map[string]bool
 	var out []finding
 	for _, candidate := range candidates {
 		if candidate.Text == "" || allowed(candidate.Text, allowlist) {
@@ -1293,6 +1381,7 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			}
 			seenCandidates[candidate] = true
 		}
+		searchText := len(possibleSearchText) > 0 && !knownReads[candidate]
 		resolved := [1]shellPath{candidate}
 		actuals := resolved[:]
 		activeCmdSet := cmdSet
@@ -1305,13 +1394,13 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			}
 			matches, err := budget.resolveShellGlob(candidate)
 			if err != nil {
-				return nil, candidate.globError(err)
+				return nil, nil, candidate.globError(err)
 			}
 			actuals = nil
 			for _, match := range matches {
 				paths, err := matchedCredentialPaths(match)
 				if err != nil {
-					return nil, candidate.globError(err)
+					return nil, nil, candidate.globError(err)
 				}
 				for _, p := range paths {
 					actuals = append(actuals, shellPath{Text: p})
@@ -1325,17 +1414,28 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			if result, ok := classifyLiteralCandidateWithSets(actual, hostSet, activeCmdSet); ok {
 				label := result.severity.label()
 				if label == "" {
-					return nil, errCredentialSeverity
+					return nil, nil, errCredentialSeverity
 				}
 				result.path, result.origin = candidate.Text, candidate.Origin
 				if seenFindings == nil {
-					seenFindings = map[string]bool{}
+					seenFindings = map[string]int{}
 				}
-				findingKey := result.path + "\x00" + result.category + "\x00" + label
-				if seenFindings[findingKey] {
+				findingKey := result.key()
+				if at, ok := seenFindings[findingKey]; ok {
+					// The known read supplies the script line too.
+					if !searchText && searchOnly[findingKey] {
+						out[at] = result
+						delete(searchOnly, findingKey)
+					}
 					continue
 				}
-				seenFindings[findingKey] = true
+				seenFindings[findingKey] = len(out)
+				if searchText {
+					if searchOnly == nil {
+						searchOnly = map[string]bool{}
+					}
+					searchOnly[findingKey] = true
+				}
 				out = append(out, result)
 			}
 		}
@@ -1351,7 +1451,7 @@ func collectShell(candidates []shellPath, allowlist, commandOverrides []string) 
 			return strings.Compare(a.path, b.path)
 		})
 	}
-	return out, nil
+	return out, searchOnly, nil
 }
 
 // shellParseMessage names the refusal; a refusal under a named script rule leads with its remedy. Script refusals
@@ -1360,7 +1460,11 @@ func shellParseMessage(refusal shellwords.Refusal) string {
 	if remedy, ok := refusal.Remedy(); ok {
 		return "secrets-guardian could not inspect a recognized execution path: " + remedy
 	}
-	return fmt.Sprintf("secrets-guardian could not inspect a recognized execution path (%s)", refusal.String())
+	message := fmt.Sprintf("secrets-guardian could not inspect a recognized execution path (%s)", refusal.String())
+	if refusal == shellwords.GuardRefusal(shellwords.GuardSearchBraceExpansion) {
+		return message + ". Remove the braces and list the exact files."
+	}
+	return message
 }
 
 // allowed reports whether a path matches an allowlist entry. Matching is

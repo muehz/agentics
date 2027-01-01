@@ -402,7 +402,7 @@ func TestPowerShellEnvironmentPrecision(t *testing.T) {
 		{name: "nested posix literal data", tool: "PowerShell", command: `bash -c 'printf "%s" "[Environment]::SetEnvironmentVariable(ordinary)"'`, want: "pass"},
 		{name: "exact GIT_CONFIG_PARAMETERS end match", tool: "PowerShell", command: `$env:GIT_CONFIG_PARAMETERS = 'core.hooksPath'`, want: "deny"},
 		{name: "braced empty env name is inert", tool: "PowerShell", command: `${env:} = 'ordinary'`, want: "pass"},
-		{name: "remove-item dangling -Path denies", tool: "PowerShell", command: `Remove-Item Env:EXAMPLE -Path`, want: "deny", wantReason: "2 blocking threat(s) detected: command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."},
+		{name: "remove-item dangling -Path denies", tool: "PowerShell", command: `Remove-Item Env:EXAMPLE -Path`, want: "deny", wantReason: "2 blocking threat(s) detected: command_parse_limit - " + uninspectableDeletionSuggestion},
 		{name: "remove-item literalpath benign env passes", tool: "PowerShell", command: `Remove-Item -LiteralPath Env:EXAMPLE`, want: "pass"},
 		{name: "set-item dangling -Path denies", tool: "PowerShell", command: `Set-Item -Path`, want: "deny", wantReason: unknown},
 		{name: "set-item dangling -Value denies", tool: "PowerShell", command: `Set-Item Env:EXAMPLE -Value`, want: "deny", wantReason: unknown},

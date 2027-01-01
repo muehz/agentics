@@ -210,7 +210,7 @@ func TestReadSeveritySnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shell, err := collectShell(operands, nil, nil)
+	shell, _, err := collectShell(operands, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ func TestTask06QuoteProvenanceDoesNotDropActiveGlob(t *testing.T) {
 	if inspection.Reason.Refused() || len(inspection.Paths) != 2 || inspection.Paths[0].ExpandPattern || !inspection.Paths[1].ExpandPattern {
 		t.Fatalf("inspection = %#v", inspection)
 	}
-	findings, err := collectShell(inspection.Paths, nil, nil)
+	findings, _, err := collectShell(inspection.Paths, nil, nil, nil)
 	if err != nil || len(findings) != 1 || findings[0].path != `.e[n]v` {
 		t.Fatalf("findings = %#v, want one active glob finding", findings)
 	}
@@ -541,7 +541,7 @@ func TestPOSIXMixedQuoteGlobDoesNotReactivateQuotedMetacharacters(t *testing.T) 
 		t.Fatalf("finding = %#v, want quoted bracket to remain literal", finding)
 	}
 	inspection = shellReads(t, "Bash", `cat .e"[n]"* .e[n]*`, globFixture(t, ".env"))
-	findings, err := collectShell(inspection.Paths, nil, nil)
+	findings, _, err := collectShell(inspection.Paths, nil, nil, nil)
 	if err != nil || len(findings) != 1 || findings[0].path != `.e[n]*` {
 		t.Fatalf("findings = %#v, want only the active second glob", findings)
 	}
@@ -562,7 +562,7 @@ func TestPowerShellReaderPathElements(t *testing.T) {
 		`Get-Content -Pat:'notes.txt','.env'`,
 	} {
 		inspection := shellReads(t, "PowerShell", command, "")
-		findings, err := collectShell(inspection.Paths, nil, nil)
+		findings, _, err := collectShell(inspection.Paths, nil, nil, nil)
 		if inspection.Reason.Refused() || err != nil || len(findings) != 1 || findings[0].path != ".env" {
 			t.Errorf("%q: expected one classified path, got paths %#v, findings %#v, error %v", command, inspection.Paths, findings, err)
 		}
@@ -570,6 +570,63 @@ func TestPowerShellReaderPathElements(t *testing.T) {
 	inspection := shellReads(t, "PowerShell", `Get-Content -LiteralPath 'notes.txt,.env'`, "")
 	if inspection.Reason.Refused() || len(inspection.Paths) != 1 || inspection.Paths[0].Text != "notes.txt,.env" {
 		t.Fatalf("quoted comma must stay in one path, got %#v", inspection)
+	}
+}
+
+// Displaying a possible search pattern must not hide a known file operand,
+// even when candidate deduplication has already combined the two spellings.
+func TestSearchRecoveryRoles(t *testing.T) {
+	const search = "Select-String -Pattern .env -Path notes.txt"
+	for _, command := range []string{
+		search + "; Get-Content .env", "Get-Content .env; " + search,
+		"sls text .env",
+		"Select-String -Pattern text .env",
+		"Select-String -Pattern:needle docs/.env",
+		"Select-String -Pattern text -SimpleMatch docs/.env",
+		"Select-String -SimpleMatch -Pattern text -CaseSensitive docs/.env",
+		"sls text -SimpleMatch docs/.env",
+		"Select-String -SimpleMatch text docs/.env",
+		"sls –SimpleMatch text docs/.env",
+		"Select-String -Pattern text -Path .env",
+		"Select-String -LiteralPath:.env -Pattern text",
+		"Select-String -LiteralPath .env -Pattern text",
+		"Select-String -LP docs/.env -Pattern text",
+		"Select-String -PSPath docs/.env -Pattern text",
+		"Select-String -Lit docs/.env -Pattern text",
+		"Select-String —Path docs/.env -Pattern text",
+		"Select-String ―LP:docs/.env -Pattern text",
+	} {
+		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
+		if kind != "deny" || !strings.Contains(message, "1 credential file read(s) blocked") ||
+			!strings.Contains(message, ".env (dotenv, critical)") || strings.Contains(message, "search text from a file path") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
+	}
+	for _, command := range []string{
+		"sls marker/.env notes.txt",
+		"Select-String –Pattern marker/.env -Path docs/notes.txt",
+		"Select-String —Pattern marker/.env -Path docs/notes.txt",
+		"Select-String ―Pattern marker/.env -Path docs/notes.txt",
+		"Select-String -SimpleMatch marker/.env docs/notes.txt",
+		"Select-String –SimpleMatch marker/.env docs/notes.txt",
+		"Select-String -P marker/.env docs/notes.txt",
+		"Select-String -Pa marker/.env -Pattern text",
+		"Select-String -Pattern text -Pa marker/.env",
+		"Select-String -Pat marker/.env -Pattern text",
+		"Select-String -Pattern text -Pat:marker/.env",
+		"Select-String -Pa marker/.env -Path docs/notes.txt",
+		"Select-String -Pat:marker/.env -Path docs/notes.txt",
+		"Select-String -- marker/.env docs/notes.txt",
+		"Select-String –Unknown marker/.env docs/notes.txt",
+		"Select-String -Pattern needle -Unknown marker/.env",
+		"Select-String -Pattern $dynamic -SimpleMatch marker/.env",
+		"Select-String -Path:docs/notes.txt marker/.env",
+	} {
+		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
+		if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") ||
+			!strings.Contains(message, "(dotenv, critical)") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
 	}
 }
 
@@ -630,7 +687,7 @@ func TestCanceledPowerShellDataProofStillDeniesInWarnMode(t *testing.T) {
 func TestPowerShellCanonicalLocationGlob(t *testing.T) {
 	root := globFixture(t, "docs/sample.txt")
 	inspection := shellReads(t, "PowerShell", `Set-Location docs && Get-Content *.txt`, root)
-	findings, err := collectShell(inspection.Paths, nil, nil)
+	findings, _, err := collectShell(inspection.Paths, nil, nil, nil)
 	if inspection.Reason.Refused() || err != nil || len(findings) != 0 {
 		t.Fatalf("expected benign glob resolved from the new location, got paths %#v, findings %#v, error %v", inspection.Paths, findings, err)
 	}
@@ -641,7 +698,7 @@ func TestLiteralOverrideWithoutReadIsOnlyComparisonState(t *testing.T) {
 	if result.Reason.Refused() || len(result.Overrides) != 1 || result.Overrides[0] != "/tmp/custom" || len(result.Paths) != 0 {
 		t.Fatalf("inspection = %#v", result)
 	}
-	if findings, err := collectShell(result.Paths, nil, result.Overrides); err != nil || len(findings) != 0 {
+	if findings, _, err := collectShell(result.Paths, nil, result.Overrides, nil); err != nil || len(findings) != 0 {
 		t.Fatalf("findings = %#v, want pass", findings)
 	}
 }
@@ -651,7 +708,7 @@ func TestLiteralOverrideDeniesMatchingRead(t *testing.T) {
 	if result.Reason.Refused() || len(result.Paths) != 1 || len(result.Overrides) != 1 {
 		t.Fatalf("inspection = %#v", result)
 	}
-	findings, err := collectShell(result.Paths, nil, result.Overrides)
+	findings, _, err := collectShell(result.Paths, nil, result.Overrides, nil)
 	if err != nil || len(findings) != 1 || findings[0].category != "credential_path_override" || findings[0].severity != sevCritical {
 		t.Fatalf("findings = %#v", findings)
 	}

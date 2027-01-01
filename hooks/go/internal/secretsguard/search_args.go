@@ -13,6 +13,16 @@ type searchArguments struct {
 	patterns    map[int]bool
 	joinedPaths []searchPath
 	reason      shellwords.GuardReason
+	// File arguments remain reportable when a later word invalidates the
+	// pattern exemption. These indices never grant an exemption.
+	files map[int]bool
+}
+
+func (s *searchArguments) recordFile(index int) {
+	if s.files == nil {
+		s.files = make(map[int]bool)
+	}
+	s.files[index] = true
 }
 
 // Joined suffixes have different wildcard and exemption rules from whole words.
@@ -27,6 +37,9 @@ const (
 type searchPath struct {
 	text string
 	role searchPathRole
+	// POSIX filters and file options can share a literal suffix policy.
+	// Only an option bound to an actual file warrants displaying its value.
+	knownFile bool
 }
 
 // searchReadArguments exempts proven patterns and PowerShell filter data. Unknown arity
@@ -54,6 +67,7 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 		if dialect == shellwords.POSIX && searchBraceExpansion(word.Raw) {
 			result.reason = shellwords.GuardSearchBraceExpansion
 		}
+		bound := valid
 		if !searchLiteralArgument(ctx, word, dialect) {
 			valid = false
 		}
@@ -62,6 +76,11 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 			continue
 		}
 		if !options || word.Text == "-" || !strings.HasPrefix(word.Text, "-") {
+			// A known pattern establishes the next file role even when
+			// that file's wildcard invalidates the pattern exemption.
+			if bound && word.Literal && (explicit || len(operands) > 0) {
+				result.recordFile(i)
+			}
 			operands = append(operands, i)
 			continue
 		}
@@ -76,9 +95,6 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 				return
 			}
 			file := searchOptionReadsFile(verb, name)
-			if role == searchPattern || role == searchFile {
-				explicit = true
-			}
 			if joined {
 				if role == searchFile || role == searchFilter {
 					pathRole := searchLiteralPath
@@ -87,23 +103,32 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 					} else if dialect == shellwords.PowerShell {
 						pathRole = searchFilterData
 					}
-					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole})
+					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole, knownFile: valid && file})
 				}
-				return
-			}
-			if i+1 >= len(words) {
+			} else if i+1 >= len(words) {
 				valid = false
-				return
+			} else {
+				i++
+				if valid && file {
+					result.recordFile(i)
+				}
+				if dialect == shellwords.POSIX && searchBraceExpansion(words[i].Raw) {
+					result.reason = shellwords.GuardSearchBraceExpansion
+				}
+				if !searchLiteralArgument(ctx, words[i], dialect) {
+					valid = false
+				}
+				if role == searchPattern || dialect == shellwords.PowerShell && role == searchFilter && !file {
+					result.patterns[i] = true
+				}
 			}
-			i++
-			if dialect == shellwords.POSIX && searchBraceExpansion(words[i].Raw) {
-				result.reason = shellwords.GuardSearchBraceExpansion
-			}
-			if !searchLiteralArgument(ctx, words[i], dialect) {
-				valid = false
-			}
-			if role == searchPattern || dialect == shellwords.PowerShell && role == searchFilter && !file {
-				result.patterns[i] = true
+			if role == searchPattern || role == searchFile {
+				// An explicit pattern settles the first operand's file role
+				// before later arguments can invalidate pattern exemptions.
+				if valid && !explicit && len(operands) > 0 {
+					result.recordFile(operands[0])
+				}
+				explicit = true
 			}
 		}
 		if strings.HasPrefix(word.Text, "--") {
@@ -117,10 +142,14 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 					break
 				}
 			}
-			// A preprocessor executes code. Retain its joined executable as
-			// a read candidate without granting the command any data proof.
-			if verb == "rg" && name == "--pre" && joined {
-				result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath})
+			// A preprocessor executes code. Retain its executable without
+			// granting the command any data proof.
+			if verb == "rg" && name == "--pre" {
+				if joined {
+					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: searchFilePath, knownFile: valid})
+				} else if valid && i+1 < len(words) {
+					result.recordFile(i + 1)
+				}
 			}
 			role := searchLongOption(verb, name)
 			if verb == "rg" && name == "--no-config" && !joined {
@@ -154,11 +183,82 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 	// -e, so configuration uncertainty affects explicit patterns too.
 	if verb == "rg" && (configUnknown || dialect == shellwords.PowerShell) && !noConfig {
 		valid = false
+		result.files = nil
+		for i := range result.joinedPaths {
+			result.joinedPaths[i].knownFile = false
+		}
 	}
 	if !valid {
 		result.patterns = nil
 	}
 	return result
+}
+
+// recordSelectStringFiles labels file operands for messages only. Once a
+// pattern is supplied, the next positional value is a path. Unrecognized
+// options and dynamic values make that positional inference unreliable.
+func (s *searchArguments) recordSelectStringFiles(args []shellwords.Word) {
+	pattern, positional := false, true
+	// PowerShell binds named parameters before positional ones, so beside a
+	// named -Pattern a lone positional value is the path wherever it appears.
+	// An argument that is not understood leaves that binding unproved.
+	named, understood, operands, operand := false, true, 0, 0
+	for i := 0; i < len(args); i++ {
+		word := args[i]
+		flag, _, literalPath := shellwords.PowerShellReadPathFlag(word)
+		switch flag {
+		case "":
+			if !word.Literal || word.Text == "--" {
+				positional, understood = false, false
+				continue
+			}
+			operands, operand = operands+1, i
+			if !pattern {
+				pattern = true
+			} else if positional {
+				s.recordFile(i)
+				positional = false
+			}
+			continue
+		case "-simplematch", "-casesensitive", "-allmatches", "-notmatch", "-quiet", "-list", "-raw", "-noemphasis":
+			if _, value, joined := strings.Cut(word.Text, ":"); joined && !strings.EqualFold(value, "$true") && !strings.EqualFold(value, "$false") {
+				positional, understood = false, false
+			}
+			continue
+		case "-pattern", "-path":
+		default:
+			// Every abbreviated prefix of Path also matches Pattern.
+			if !literalPath {
+				positional, understood = false, false
+				continue
+			}
+		}
+		_, value, joined := strings.Cut(word.Text, ":")
+		if !joined {
+			if i+1 == len(args) {
+				return
+			}
+			if next, _, _ := shellwords.PowerShellReadPathFlag(args[i+1]); next != "" {
+				positional, understood = false, false
+				continue
+			}
+			i++
+			value = args[i].Text
+		}
+		if flag == "-pattern" {
+			literal := args[i].Literal && value != ""
+			positional = positional && !pattern && literal
+			understood = understood && !named && literal
+			named, pattern = true, true
+		} else {
+			s.recordFile(i)
+			// A named path leaves no parameter for a positional value.
+			positional, understood = false, false
+		}
+	}
+	if named && understood && operands == 1 {
+		s.recordFile(operand)
+	}
 }
 
 func searchOptionReadsFile(verb, name string) bool {

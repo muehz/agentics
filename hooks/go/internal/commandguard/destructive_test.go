@@ -13,7 +13,7 @@ import (
 )
 
 func TestDestructiveDeletionBinding(t *testing.T) {
-	const inspection = "command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."
+	const inspection = "command_parse_limit - " + uninspectableDeletionSuggestion
 	for _, tc := range []struct{ tool, command, reason string }{
 		{"Bash", `rm --unknown scratch`, inspection},
 		{"Bash", `unlink "$file"`, inspection},
@@ -91,7 +91,7 @@ func TestPowerShellRemovalUnicodeOptionsWithScriptInspection(t *testing.T) {
 }
 
 func TestDeletionUncertaintyPerInvocation(t *testing.T) {
-	const inspection = "Use literal deletion operands and supported options so the guard can inspect every target."
+	const inspection = uninspectableDeletionSuggestion
 	const protected = "Do not delete the .git directory. Use Git commands to manage repository state."
 	for _, dialect := range []struct {
 		name, tool, broad, targeted, suggestion string
@@ -234,7 +234,7 @@ func TestPowerShellDeletionAliasesAndOptions(t *testing.T) {
 					tc.wantReason = "1 blocking threat(s) detected: destructive_file_ops - " + destructiveFileSuggestion
 				default:
 					if tc.want == "deny" {
-						tc.wantReason = "1 blocking threat(s) detected: command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."
+						tc.wantReason = "1 blocking threat(s) detected: command_parse_limit - " + uninspectableDeletionSuggestion
 					}
 				}
 				assertCaseSemantics(t, tc, recordCase(t, tc))
@@ -292,7 +292,7 @@ func TestPowerShellDeletionUnsupportedPaths(t *testing.T) {
 					t.Fatalf("unsupported path inspection finding was not recorded: %s", got.Diag)
 				}
 				if path == `FileSystem::.git/config` {
-					wantReason := "1 blocking threat(s) detected: command_parse_limit - Use literal deletion operands and supported options so the guard can inspect every target."
+					wantReason := "1 blocking threat(s) detected: command_parse_limit - " + uninspectableDeletionSuggestion
 					if name == "rm" || name == "del" {
 						wantReason = "2 blocking threat(s) detected: destructive_file_ops - Do not delete the .git directory. Use Git commands to manage repository state."
 					}
@@ -303,7 +303,7 @@ func TestPowerShellDeletionUnsupportedPaths(t *testing.T) {
 				parsed := shellwords.Parse(command, shellwords.PowerShell)
 				inspectionDenial := false
 				complete := checkProtectedDeletion(parsed.Invocations, func(r rule, match, suggestion string) {
-					if r.category == "command_parse_limit" && r.severity == severityHigh && suggestion == "Use literal deletion operands and supported options so the guard can inspect every target." {
+					if r.category == "command_parse_limit" && r.severity == severityHigh && suggestion == uninspectableDeletionSuggestion {
 						inspectionDenial = true
 					}
 				})
