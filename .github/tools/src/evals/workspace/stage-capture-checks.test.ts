@@ -45,6 +45,7 @@ import {
   defaultInitialCommitMessage,
   defaultWorkspaceBranch,
   maxWorkspaceDiffBytes,
+  maxWorkspaceFileBytes,
   maxWorkspaceUntrackedFileBytes,
   WorkspaceContainmentError,
   type WorkspaceSpec,
@@ -2549,6 +2550,27 @@ test("flow capture refuses oversized config and approvals instead of truncating 
     captureWorkspaceEvidence(fixture),
     /plan\.md.*1048576-byte/,
   );
+});
+
+test("flow seeding checks the capture limit after adding the final newline", async (t) => {
+  const { workspace } = await actionWorkspace(t, []);
+  const { repoDir } = workspace;
+  const seed = { folder: "work", approved: ["spec"] } as const;
+  const source = path.join(repoDir, "work/spec.md");
+  const snapshot = path.join(repoDir, ".git/agentics/approved/work/spec.md");
+  await mkdir(path.dirname(source));
+  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
+  await writeFile(source, body);
+  await assert.rejects(
+    seedFlowSnapshots(repoDir, seed),
+    /normalized flow snapshot.*work\/spec\.md.*1048576-byte/,
+  );
+  await assert.rejects(stat(snapshot), { code: "ENOENT" });
+
+  body[body.length - 1] = 10;
+  await writeFile(source, body);
+  await seedFlowSnapshots(repoDir, seed);
+  assert.deepEqual(await readFile(snapshot), body);
 });
 
 test("flow seeding and capture reject redirected source and approval directories", async (t) => {
