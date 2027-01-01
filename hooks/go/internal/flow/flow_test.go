@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,13 @@ func checkCLI(t *testing.T, repo string, code int, part string, args ...string) 
 		t.Fatalf("%v want %q, got %+v", args, part, r)
 	}
 	return r.combined()
+}
+
+func TestDefaultBranchStripsOnlyOneRemotePrefix(t *testing.T) {
+	const ref = "refs/remotes/remotes/origin/main"
+	if isDefaultBranch("main", ref) || !isDefaultBranch("remotes/origin/main", ref) {
+		t.Fatalf("stripped a second remote prefix from %q", ref)
+	}
 }
 
 func TestCLIGrammar(t *testing.T) {
@@ -60,12 +68,19 @@ func TestChainLifecycle(t *testing.T) {
 	checkCLI(t, repo, 0, "next: execute", "approve", "plan.md", "spec", "intent", "intent")
 	checkCLI(t, repo, 2, "no canonical", "enter", "gate")
 	checkCLI(t, repo, 2, "no canonical", "done", "task-3")
-	checkCLI(t, repo, 0, "inserted 2 task status lines", "enter", "execute")
+	sql := checkCLI(t, repo, 0, "inserted 2 task status lines", "enter", "execute", "--for", "sql")
+	if !strings.Contains(sql, "INSERT INTO todos") {
+		t.Fatal(sql)
+	}
 	checkCLI(t, repo, 3, "unticked", "enter", "gate")
 	checkCLI(t, repo, 3, "waits on unticked dependency task-3", "done", "auth-1")
 	checkCLI(t, repo, 1, "task-3, auth-1", "done")
 	checkCLI(t, repo, 2, "task-3, auth-1", "done", "other")
 	checkCLI(t, repo, 0, "task-3 done (1/2)", "done", "task-3")
+	steps := checkCLI(t, repo, 0, `status: done    | title: "[task-3] First task"`, "enter", "execute", "--for", "update_steps")
+	if !strings.Contains(steps, `status: pending | title: "[auth-1] Later"`) {
+		t.Fatal(steps)
+	}
 	checkCLI(t, repo, 0, "already done", "done", "task-3")
 	checkCLI(t, repo, 0, "tasks (1/2 done)", "enter", "execute")
 	checkCLI(t, repo, 0, "warning:  working tree has uncommitted changes with unticked tasks")
@@ -124,21 +139,47 @@ func TestApprovalPaths(t *testing.T) {
 	}
 }
 
-func TestPartialApprovalReceipts(t *testing.T) {
+func approvalCLI(t *testing.T) (string, folderPaths) {
+	t.Helper()
 	repo := topicRepo(t).dir
 	checkCLI(t, repo, 0, "intent", "enter", "intent", "work")
 	writeFile(t, repo, "work/intent.md", "goal")
 	writeFile(t, repo, "work/spec.md", "spec")
-	dir := filepath.Join(repo, ".git", "agentics", "approved", "work")
+	return repo, folderPaths{approved: filepath.Join(repo, ".git", "agentics", "approved", "work")}
+}
+
+func TestApprovalRejectsSnapshotDirectory(t *testing.T) {
+	repo, p := approvalCLI(t)
+	dir := p.approved
 	if err := os.MkdirAll(filepath.Join(dir, "spec.md"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	r := runFlow(t, repo, nil, "approve", "intent", "spec")
-	if r.code != 1 || r.stdout != "approved: intent.md (1 lines)\n" || !strings.Contains(r.stderr, "spec.md") {
-		t.Fatal(r)
+	checkCLI(t, repo, 2, "unsafe file: "+filepath.Join(dir, "spec.md"), "approve", "intent", "spec")
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "spec.md" || !entries[0].IsDir() {
+		t.Fatalf("unexpected approval directory contents: %v, %v", entries, err)
 	}
-	checkSnapshot(t, folderPaths{approved: dir}, "intent", "goal\n")
 }
+
+func TestPartialApprovalReceipts(t *testing.T) {
+	repo, p := approvalCLI(t)
+	write := writeSnapshot
+	t.Cleanup(func() { writeSnapshot = write })
+	writeSnapshot = func(path string, body []byte) *FlowError {
+		if filepath.Base(path) == "spec.md" {
+			checkSnapshot(t, p, "intent", "goal\n")
+			return failure(1, "write spec.md: %v", io.ErrClosedPipe)
+		}
+		return write(path, body)
+	}
+	r := runFlow(t, repo, nil, "approve", "intent", "spec")
+	if r.code != 1 || r.stdout != "approved: intent.md (1 lines)\n" || r.stderr != "flow: write spec.md: "+io.ErrClosedPipe.Error()+"\n" {
+		t.Fatalf("unexpected partial approval: %+v", r)
+	}
+	checkSnapshot(t, p, "intent", "goal\n")
+	checkSnapshot(t, p, "spec", "")
+}
+
 func TestLinkedFlows(t *testing.T) {
 	repo := topicRepo(t).dir
 	git(t, repo, "config", "agentics.flowStorage", "local")

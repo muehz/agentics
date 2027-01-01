@@ -35,11 +35,8 @@ func normalizeArtifact(name string, body []byte) []byte {
 				continue
 			}
 			if task && !line.fenced {
-				for _, prefix := range []string{"- **Files:**", "- **Acceptance criterion:**", "- **Verification:**", "- **Constraints:**", "### "} {
-					if strings.HasPrefix(text, prefix) {
-						task = false
-						break
-					}
+				if strings.HasPrefix(text, "### ") || preambleMarker(text, true) {
+					task = false
 				}
 				if task && taskStatus.Match(line.text) {
 					// Collapse just the separator introduced with the status.
@@ -348,6 +345,8 @@ func (p folderPaths) supersede(checks BatchValidateFuncs) *FlowError {
 	return nil
 }
 
+var writeSnapshot = atomicWrite
+
 // approve is called inside withBound, so the captured inputs and all writes
 // share one folder lock. Validation failures never leave a partial batch.
 func (p folderPaths) approve(targets []string, undo bool, checks BatchValidateFuncs) ([]string, *FlowError) {
@@ -397,7 +396,7 @@ func (p folderPaths) approve(targets []string, undo bool, checks BatchValidateFu
 				continue
 			}
 		}
-		if e := atomicWrite(path, item.body); e != nil {
+		if e := writeSnapshot(path, item.body); e != nil {
 			return messages, e
 		}
 		messages = append(messages, fmt.Sprintf("approved: %s (%d lines)", item.name, lines))

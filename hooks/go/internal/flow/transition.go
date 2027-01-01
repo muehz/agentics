@@ -3,7 +3,6 @@ package flow
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -282,21 +281,6 @@ func (c command) approve(p folderPaths, b binding, out *strings.Builder) *FlowEr
 		lines, e = p.approve(c.targets, true, BatchValidateFuncs{})
 	} else {
 		f, err := loadFlow(p, b)
-		// A real directory at the replacement destination cannot be a snapshot.
-		// Leave it untouched and report the write failure after validated earlier
-		// receipts. Never treat links or other special files as absent.
-		if err != nil && has("intent") && has("spec") && len(c.targets) == 2 {
-			info, statErr := os.Lstat(filepath.Join(p.approved, "spec.md"))
-			if statErr == nil && info.IsDir() && !redirected(info) && f.intent.present && f.spec.present {
-				if !f.intent.valid() {
-					if e := atomicWrite(f.intent.snapshot, f.intent.normalized); e != nil {
-						return e
-					}
-					fmt.Fprintf(out, "approved: intent.md (%d lines)\n", bytes.Count(f.intent.normalized, []byte{'\n'}))
-				}
-				return failure(1, "cannot replace snapshot directory %s", f.spec.snapshot)
-			}
-		}
 		if err != nil {
 			return err
 		}

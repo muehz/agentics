@@ -4,13 +4,14 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 func sanitize(text string, limit int) string {
 	text = strings.Join(strings.Fields(text), " ")
 	var b strings.Builder
 	for _, r := range text {
-		if r < 32 || r == 127 {
+		if unicode.IsControl(r) {
 			continue
 		}
 		if limit == 0 {

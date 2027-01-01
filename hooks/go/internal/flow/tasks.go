@@ -124,8 +124,10 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 			}
 			rest = strings.TrimSpace(rest)
 			if rest != "" && !strings.EqualFold(rest, "none") {
-				for id := range strings.SplitSeq(rest, ",") {
-					t.deps = append(t.deps, dependencyID(id))
+				for rawID := range strings.SplitSeq(rest, ",") {
+					if id := dependencyID(rawID); !slices.Contains(t.deps, id) {
+						t.deps = append(t.deps, id)
+					}
 				}
 			}
 		}
@@ -181,9 +183,10 @@ func dependencyID(raw string) string {
 }
 
 func preambleEnd(text string, brief bool) bool {
-	if strings.HasPrefix(text, "#") {
-		return true
-	}
+	return strings.HasPrefix(text, "#") || preambleMarker(text, brief)
+}
+
+func preambleMarker(text string, brief bool) bool {
 	markers := []string{"**files:**", "**acceptance criteria:**", "**steps:**", "<details>"}
 	if brief {
 		markers = []string{"- **files:**", "- **acceptance criterion:**", "- **verification:**", "- **constraints:**"}
@@ -336,7 +339,7 @@ func derivedFrom(body []byte) provenance {
 	front, continued := false, false
 	for i, line := range artifactLines(body) {
 		text := strings.TrimSpace(string(line.text))
-		if line.fenced {
+		if line.fenced || !front && strings.HasPrefix(text, "##") {
 			break
 		}
 		if text == "---" {
