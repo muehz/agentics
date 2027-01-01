@@ -55,6 +55,74 @@ func TestCLIGrammar(t *testing.T) {
 	}
 }
 
+func TestCLIStorageClose(t *testing.T) {
+	for _, tc := range []struct {
+		command, config, env, source string
+	}{
+		{"close", "invalid", "local", "Git config agentics.flowStorage"},
+		{"close --discard", "", "invalid", "FLOW_STORAGE"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			repo, p := approvalCLI(t)
+			checkCLI(t, repo, 0, "approved: spec.md", "approve", "intent", "spec")
+			if tc.config != "" {
+				git(t, repo, "config", "agentics.flowStorage", tc.config)
+			}
+			r := runFlow(t, repo, []string{"FLOW_STORAGE=" + tc.env}, strings.Fields(tc.command)...)
+			want := "flow: storage setting \"invalid\" from " + tc.source + " is invalid; use committed or local\n"
+			if r.code != 2 || r.stdout != "" || r.stderr != want {
+				t.Errorf("want exit 2 and stderr %q, got %+v", want, r)
+			}
+			if got := gitText(repo, "config", "--local", "--get", topicKey); got != "work" {
+				t.Errorf("binding changed to %q", got)
+			}
+			checkSnapshot(t, p, "intent", "goal\n")
+			checkSnapshot(t, p, "spec", "spec\n")
+		})
+	}
+}
+
+func TestCLIStorageBeforeWork(t *testing.T) {
+	env := []string{"FLOW_STORAGE=invalid"}
+	for _, command := range []string{"", "enter intent work", "approve intent", "done task-1", "close", "close --discard"} {
+		t.Run("unbound "+command, func(t *testing.T) {
+			repo := topicRepo(t).dir
+			r := runFlow(t, repo, env, strings.Fields(command)...)
+			if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, `storage setting "invalid" from FLOW_STORAGE`) {
+				t.Errorf("expected invalid storage on stderr, got %+v", r)
+			}
+			if _, err := os.Stat(filepath.Join(repo, ".git", "agentics")); !os.IsNotExist(err) {
+				t.Errorf("expected no flow metadata or locks, stat: %v", err)
+			}
+		})
+	}
+	repo := newRepo(t)
+	if r := runFlow(t, repo, env, "--help"); r != (result{0, usage, ""}) {
+		t.Errorf("help: %+v", r)
+	}
+	if r := runFlow(t, repo, env, "close", "--undo"); r != (result{1, "", usage}) {
+		t.Errorf("invalid arguments: %+v", r)
+	}
+}
+
+func TestCLIStorageGitPrecedence(t *testing.T) {
+	repo := topicRepo(t).dir
+	git(t, repo, "config", "agentics.flowStorage", "local")
+	trace := filepath.Join(t.TempDir(), "trace.txt")
+	t.Setenv("GIT_TRACE", trace)
+	r := runFlow(t, repo, []string{"FLOW_STORAGE=invalid"}, "enter", "intent", "work")
+	if r != (result{0, "enter: intent work\n", ""}) {
+		t.Fatalf("valid Git storage should win: %+v", r)
+	}
+	if info, err := os.Stat(filepath.Join(repo, ".git", "agentics", "work", "work")); err != nil || !info.IsDir() {
+		t.Fatalf("missing local work folder: %v", err)
+	}
+	body, err := os.ReadFile(trace)
+	if err != nil || strings.Count(string(body), "built-in: git config --get agentics.flowStorage") != 1 {
+		t.Fatalf("expected one storage lookup, got %v\n%s", err, body)
+	}
+}
+
 func TestChainLifecycle(t *testing.T) {
 	repo := topicRepo(t).dir
 	const plan = "derived-from: [spec.md]\n" + sliced
