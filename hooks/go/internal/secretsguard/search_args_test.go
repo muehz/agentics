@@ -700,6 +700,29 @@ func TestJoinedSearchFilterWildcards(t *testing.T) {
 	}
 }
 
+func TestSearchRecoveryGuidance(t *testing.T) {
+	const search = "Select-String -Pattern marker/.env -Path notes.txt"
+	for _, tc := range []struct {
+		command              string
+		uncertain, confirmed bool
+	}{
+		{search, true, false},
+		{search + "; Get-Content other/.env", true, true},
+		{"Select-String -Pattern text -Path notes.txt; Get-Content other/.env", false, true},
+	} {
+		for mode, want := range map[string]string{"block": "deny", "warn": "context"} {
+			kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": tc.command}), map[string]string{"SECRETS_GUARD_MODE": mode})
+			if kind != want || strings.Contains(message, "marker") ||
+				strings.Contains(message, "search text from a file path") != tc.uncertain ||
+				strings.Contains(message, "rg --no-config -e") != tc.uncertain ||
+				strings.Contains(message, "credential file read(s) blocked") != tc.confirmed ||
+				strings.Contains(message, "other/.env (dotenv, critical)") != tc.confirmed {
+				t.Errorf("%s %q: got %s %q", mode, tc.command, kind, message)
+			}
+		}
+	}
+}
+
 func TestSearchBraceExpansion(t *testing.T) {
 	t.Setenv("RIPGREP_CONFIG_PATH", "")
 	kind, message := run(t, buildEventAt(t, "Bash", map[string]any{"command": `rg {pattern,.env} source.txt`}, t.TempDir()), nil)
