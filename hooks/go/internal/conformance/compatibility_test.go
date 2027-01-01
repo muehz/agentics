@@ -289,7 +289,7 @@ func TestCompatibilityDirectForms(t *testing.T) {
 	fields := 8
 	if runtime.GOOS == "windows" {
 		fields = 4
-		// Session start does not install the guard at its direct path yet.
+		// Start from the guard that session start saves here, not from the separate launcher.
 		if err := os.WriteFile(filepath.Join(root, "bin", "agx.exe"), f.binary, 0755); err != nil {
 			t.Fatal(err)
 		}

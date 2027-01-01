@@ -228,10 +228,18 @@ runtimes in order (`<64-hex>  bin/<runtime-asset>`, excluding `bin/agx.exe`). Al
 unpublished local binaries in `hooks/bin/` unless their digest matches `hooks/SHA256SUMS`; there is no source-checkout
 exception or alternate trust file.
 
+On Windows session start also saves the verified guard as `bin/agx.exe` in the installed plugin. It replaces an outdated
+guard or the separate launcher, even while that file is running, and leaves a matching file alone. The new file is
+checked against `hooks/SHA256SUMS` before it is moved into place. Earlier copies, named `.agx.exe.old.*` and
+`.agx.exe.part.*`, are deleted once `bin/agx.exe` matches. Starts of the same plugin folder take turns, and one that
+waits longer than 2 seconds skips the save. Session start does not create `bin`, and it changes nothing if `bin` or
+`bin/agx.exe` is a symlink or a junction, or if `bin/agx.exe` is a folder. A failed save does not fail session start.
+Guarded calls never save the guard.
+
 On Windows a guard runtime also checks its own file when it is started as `<plugin-root>\bin\agx.exe`, because no
-dispatcher has verified it at that path. The shipped `bin/agx.exe` is the launcher, and the hook configs start the guard
-through the dispatcher, so this check applies only to a guard copied to that path. Before it reads a hook call, the
-guard requires all of the following:
+dispatcher has verified it at that path. The release archive ships the separate launcher under that name, so the check
+applies once session start has saved the guard there. The hook configs still start the guard through the dispatcher.
+Before it reads a hook call, the guard requires all of the following:
 
 - `bin` and `hooks` are real folders, and `bin\agx.exe` and `hooks\SHA256SUMS` are regular files. A symlink or a
   junction in place of one of them fails the check, while a junction above the plugin folder is allowed.
