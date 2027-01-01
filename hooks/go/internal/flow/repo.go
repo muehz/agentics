@@ -233,7 +233,7 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 		} else if info.Mode().IsRegular() {
-			target, _, ok := readPointer(dotGit, "gitdir: ")
+			target, _, ok := v.startup.readPointer(dotGit, "gitdir: ")
 			if !ok {
 				return false
 			}
@@ -241,7 +241,7 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 			commonDir = gitDir
-			target, absent, ok := readPointer(filepath.Join(gitDir, "commondir"), "")
+			target, absent, ok := v.startup.readPointer(filepath.Join(gitDir, "commondir"), "")
 			if ok {
 				if commonDir, plain = physicalDir(cleanGitPath(gitDir, target)); !plain {
 					return false
@@ -267,7 +267,7 @@ func (v *repoView) discoverFast() bool {
 		}
 		// Git takes a directory for a repository only when it holds a HEAD it can
 		// read, objects and refs, and otherwise walks on.
-		branch, ok := readHead(gitDir)
+		branch, ok := v.startup.readHead(gitDir)
 		if !ok {
 			return false
 		}
@@ -282,7 +282,7 @@ func (v *repoView) discoverFast() bool {
 		config := filepath.Join(commonDir, "config")
 		var cfgData []byte
 		if v.startup != nil {
-			if cfgData, _, ok = readPlainFile(config); !ok {
+			if cfgData, _, ok = v.startup.readPlainFile(config); !ok {
 				return false
 			}
 			v.startup.branch = branch
@@ -338,7 +338,7 @@ func scanEnvGitConfigs(gitBin string, getenv func(string) string, startup *start
 		if !filepath.IsAbs(path) {
 			return false
 		}
-		data, err := os.ReadFile(path)
+		data, err := startup.readFile(path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && !mustExist {
 				return true
@@ -634,12 +634,13 @@ type gitConfigFacts struct {
 // Only the common config scan has a branch, so only it can supply a binding.
 type startupConfig struct {
 	branch, binding, storage, envStorage string
+	budget                               *startupBudget
 }
 
 // readWorktreeConfig scans a separate scope so a single assignment overrides
 // common storage while duplicate assignments within either file stay invalid.
 func (s *startupConfig) readWorktreeConfig(gitDir string) bool {
-	data, absent, ok := readPlainFile(filepath.Join(gitDir, "config.worktree"))
+	data, absent, ok := s.readPlainFile(filepath.Join(gitDir, "config.worktree"))
 	if !ok {
 		return absent
 	}
@@ -658,7 +659,7 @@ func (s *startupConfig) readWorktreeConfig(gitDir string) bool {
 // either cached fact. Any uncertainty here must suppress the optional hint,
 // since the CLI's Git fallbacks are too expensive for session startup.
 func (v *repoView) startupBinding() (binding, bool) {
-	cfg := &startupConfig{}
+	cfg := &startupConfig{budget: newStartupBudget()}
 	v.startup = cfg
 	if !v.discoverFast() || !v.native || cfg.branch == "" || cfg.binding == "" {
 		return binding{}, false
@@ -896,11 +897,11 @@ func (v *repoView) usesFilesRefs() bool {
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
 		return false
 	}
-	config, err := os.ReadFile(filepath.Join(v.commonText, "config"))
+	config, err := v.startup.readFile(filepath.Join(v.commonText, "config"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) || !inspectGitConfig(config).plainRefs {
 		return false
 	}
-	_, v.filesBackend = readHead(v.gitDirText)
+	_, v.filesBackend = v.startup.readHead(v.gitDirText)
 	return v.filesBackend
 }
 
@@ -1013,7 +1014,7 @@ func (v *repoView) branch() string {
 		return ""
 	}
 	if v.usesFilesRefs() {
-		if b, ok := readHead(v.gitDirText); ok && (b == "" || v.shortensTo("refs/heads/", b)) {
+		if b, ok := v.startup.readHead(v.gitDirText); ok && (b == "" || v.shortensTo("refs/heads/", b)) {
 			v.branchText = b
 			return b
 		}
@@ -1026,8 +1027,8 @@ func (v *repoView) branch() string {
 // SHA-1 commit. ok is false for a HEAD that is not a regular file in one of the two
 // forms Git writes, such as the symbolic link of core.preferSymlinkRefs, which
 // opening would follow to the commit of the branch.
-func readHead(gitDir string) (branch string, ok bool) {
-	data, _, ok := readPlainFile(filepath.Join(gitDir, "HEAD"))
+func (s *startupConfig) readHead(gitDir string) (branch string, ok bool) {
+	data, _, ok := s.readPlainFile(filepath.Join(gitDir, "HEAD"))
 	if !ok {
 		return "", false
 	}
@@ -1041,8 +1042,8 @@ func readHead(gitDir string) (branch string, ok bool) {
 // readPointer returns the path that the file at path names after prefix, as Git
 // writes it: one line, with no blank at its ends, which Git would take for a
 // part of the path. absent reports that there is no file.
-func readPointer(path, prefix string) (target string, absent, ok bool) {
-	data, absent, ok := readPlainFile(path)
+func (s *startupConfig) readPointer(path, prefix string) (target string, absent, ok bool) {
+	data, absent, ok := s.readPlainFile(path)
 	if !ok {
 		return "", absent, false
 	}
@@ -1053,7 +1054,7 @@ func readPointer(path, prefix string) (target string, absent, ok bool) {
 // readPlainFile returns the bytes of the regular file at path. absent reports
 // that nothing exists there; a link, a directory or an unreadable file gives
 // neither.
-func readPlainFile(path string) (data []byte, absent, ok bool) {
+func (s *startupConfig) readPlainFile(path string) (data []byte, absent, ok bool) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, errors.Is(err, fs.ErrNotExist), false
@@ -1061,7 +1062,7 @@ func readPlainFile(path string) (data []byte, absent, ok bool) {
 	if !info.Mode().IsRegular() {
 		return nil, false, false
 	}
-	data, err = os.ReadFile(path)
+	data, err = s.readFile(path)
 	return data, false, err == nil
 }
 
@@ -1116,7 +1117,7 @@ func (v *repoView) defaultRef() string {
 // do not settle the answer, and Git must give it.
 func (v *repoView) defaultRefFast() (ref string, ok bool) {
 	const remotes = "refs/remotes/"
-	data, absent, read := readPlainFile(filepath.Join(v.commonText, "refs", "remotes", "origin", "HEAD"))
+	data, absent, read := v.startup.readPlainFile(filepath.Join(v.commonText, "refs", "remotes", "origin", "HEAD"))
 	if read {
 		short, named := strings.CutPrefix(strings.TrimSuffix(string(data), "\n"), "ref: "+remotes)
 		// Git shortens the HEAD of a remote to the name of the remote.
@@ -1197,7 +1198,7 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 			return "", refUnclear
 		}
 	}
-	data, absent, ok := readPlainFile(filepath.Join(v.commonText, rel))
+	data, absent, ok := v.startup.readPlainFile(filepath.Join(v.commonText, rel))
 	if ok {
 		if sha = strings.TrimSuffix(string(data), "\n"); len(sha) == 40 && isFullHexSHA(sha) {
 			return sha, refHeld
@@ -1226,7 +1227,7 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	if !v.packedRead {
 		v.packedRead = true
-		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
+		data, absent, read := v.startup.readPlainFile(filepath.Join(v.commonText, "packed-refs"))
 		if read {
 			if valid, sorted := validatePackedRefs(data); valid {
 				v.packed, v.packedOK, v.packedSorted = data, true, sorted

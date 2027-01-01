@@ -19,15 +19,15 @@ func (a artifact) valid() bool {
 	return a.present && a.approved && (a.name == "plan" || bytes.Equal(a.saved, a.normalized))
 }
 
-func (p folderPaths) read(name string) (artifact, *FlowError) {
+func (p folderPaths) read(name string, budget *startupBudget) (artifact, *FlowError) {
 	file := name + ".md"
 	a := artifact{name: name, path: filepath.Join(p.live, file), snapshot: filepath.Join(p.approved, file)}
 	var e *FlowError
-	a.body, a.present, e = readArtifact(a.path)
+	a.body, a.present, e = readArtifactWithin(a.path, budget)
 	if e != nil {
 		return a, e
 	}
-	a.saved, a.approved, e = readArtifact(a.snapshot)
+	a.saved, a.approved, e = readArtifactWithin(a.snapshot, budget)
 	if a.present {
 		a.normalized = normalizeArtifact(file, a.body)
 	}
@@ -42,26 +42,32 @@ type workflow struct {
 	parseErr                            *FlowError
 }
 
-// Defer task errors to consumers of the checklist. Earlier phases must be
-// reachable even when a downstream artifact still needs repair.
 func loadFlow(p folderPaths, b binding) (workflow, *FlowError) {
+	return (planPolicy{checklist: true}).load(p, b)
+}
+
+func (policy planPolicy) load(p folderPaths, b binding) (workflow, *FlowError) {
 	f := workflow{binding: b}
 	var e *FlowError
-	if f.intent, e = p.read("intent"); e != nil {
+	if f.intent, e = p.read("intent", policy.budget); e != nil {
 		return f, e
 	}
-	if f.spec, e = p.read("spec"); e != nil {
+	if f.spec, e = p.read("spec", policy.budget); e != nil {
 		return f, e
 	}
-	if f.plan, e = p.read("plan"); e != nil {
+	if f.plan, e = p.read("plan", policy.budget); e != nil {
 		return f, e
 	}
 	from := derivedFrom(f.plan.body)
 	f.needIntent = f.intent.exists() || derivedFrom(f.spec.body).intent || from.intent
 	f.full = f.needIntent || f.spec.exists() || from.spec
 	f.active = f.plan
+	if len(b.slices) > 0 && !f.plan.present {
+		// A missing plan cannot turn a slice binding into a brief.
+		return f, nil
+	}
 	if !f.full {
-		brief, e := p.read("brief")
+		brief, e := p.read("brief", policy.budget)
 		if e != nil {
 			return f, e
 		}
@@ -72,16 +78,25 @@ func loadFlow(p folderPaths, b binding) (workflow, *FlowError) {
 			f.standalone = from.none
 		}
 	}
-	f.all, f.parseErr = parseTasks(f.active.body, f.brief)
+	if !policy.checklist || !f.active.present {
+		return f, nil
+	}
+	f.all, f.parseErr = parseTasksWithin(f.active.body, f.brief, policy.budget)
 	if f.parseErr == nil {
 		f.view, f.parseErr = f.all.selectTasks(b.slices)
 	}
 	return f, nil
 }
 
+// A carried slice identifies the expected plan even if neither the live
+// file nor its snapshot survives. The binding still supports recovery.
+func (f workflow) expectsChecklist() bool {
+	return f.full || f.brief || f.plan.exists() || len(f.slices) > 0
+}
+
 func (f workflow) next() string {
 	switch {
-	case f.needIntent && !f.intent.valid(), f.brief && !f.active.valid(), !f.full && !f.brief && !f.plan.exists():
+	case f.needIntent && !f.intent.valid(), f.brief && !f.active.valid(), !f.expectsChecklist():
 		return "intent"
 	case f.full && !f.spec.valid():
 		return "spec"
@@ -166,7 +181,7 @@ func (f workflow) check(phase string) *FlowError {
 		}
 		return nil
 	}
-	if !f.full && !f.brief && !f.plan.exists() {
+	if !f.expectsChecklist() {
 		return blocked("intent", "no active plan or brief")
 	}
 	// Brief approval covers the live revision. Reject stale revisions
@@ -278,7 +293,7 @@ func (c command) done(f workflow, out *strings.Builder) *FlowError {
 	return nil
 }
 
-func (c command) approve(p folderPaths, b binding, out *strings.Builder) *FlowError {
+func (c command) approve(p folderPaths, b binding, policy planPolicy, out *strings.Builder) *FlowError {
 	has := func(name string) bool { return slices.Contains(c.targets, name) }
 	if has("brief") && len(c.targets) > 1 {
 		return failure(2, "approve brief separately")
@@ -288,7 +303,7 @@ func (c command) approve(p folderPaths, b binding, out *strings.Builder) *FlowEr
 	if c.undo {
 		lines, e = p.approve(c.targets, true, BatchValidateFuncs{})
 	} else {
-		f, err := loadFlow(p, b)
+		f, err := policy.load(p, b)
 		if err != nil {
 			return err
 		}
@@ -304,7 +319,7 @@ func (c command) approve(p folderPaths, b binding, out *strings.Builder) *FlowEr
 		if has("spec") && !f.spec.present {
 			return f.spec.require()
 		}
-		if has("plan") || has("brief") {
+		if policy.checklist {
 			if has("brief") && !f.brief {
 				return blocked("intent", "brief.md is missing")
 			}

@@ -317,12 +317,18 @@ func TestCarriedSlicesAndSibling(t *testing.T) {
 		checkCLI(t, repo, 0, phase, "enter", phase)
 	}
 	checkCLI(t, repo, 2, "no plan.md", "enter", "intent", "--slice", "S1,S2")
-	checkCLI(t, repo, 2, "no plan.md", "approve", "spec")
-	checkCLI(t, repo, 2, "no plan.md", "enter", "execute")
+	checkCLI(t, repo, 3, "plan.md is missing but has an approval snapshot", "enter", "execute")
 	checkCLI(t, repo, 3, "sibling", "enter", "decompose")
 	git(t, repo, "branch", "-D", "sibling")
 	checkCLI(t, repo, 0, "decompose", "enter", "decompose")
 	checkSnapshot(t, folderPaths{approved: filepath.Join(repo, ".git", "agentics", "approved", "flow")}, "plan", "")
+	checkCLI(t, repo, 0, "next:     decompose")
+	writeFile(t, repo, "flow/brief.md", "## Task\n- [x] Complete other\n")
+	if got := StartupSummary(repo, os.Getenv); got != "Flow: flow[S1,S2] · decompose" {
+		t.Fatalf("missing sliced plan should keep its scope, got %q", got)
+	}
+	checkCLI(t, repo, 0, "plan:     missing")
+	checkCLI(t, repo, 3, "plan.md is missing", "enter", "gate")
 	checkCLI(t, repo, 0, "unapproved:", "approve", "plan", "--undo")
 }
 
@@ -370,6 +376,41 @@ func TestCarriedSlicePlanRepair(t *testing.T) {
 	checkCLI(t, repo, 3, "intent.md must be approved first", "enter", "spec")
 	git(t, repo, "branch", "-c", "sibling")
 	checkCLI(t, repo, 2, "slice S1 is already bound to sibling", "enter", "intent")
+}
+
+func TestMissingCarriedPlanRecovery(t *testing.T) {
+	repo, p := approvalCLI(t)
+	const plan = "derived-from: spec.md\n## S1\n### Task a: First\n- [x] Complete a\n"
+	writeFile(t, repo, "work/plan.md", plan)
+	checkCLI(t, repo, 0, "work#S1", "enter", "intent", "--slice", "S1")
+	checkCLI(t, repo, 0, "approved: plan.md", "approve", "intent", "spec", "plan")
+	if err := os.Remove(filepath.Join(repo, "work", "plan.md")); err != nil {
+		t.Fatal(err)
+	}
+	report := checkCLI(t, repo, 0, "work#S1 (committed)")
+	if !strings.Contains(report, "plan:     missing") || !strings.Contains(report, "next:     decompose") {
+		t.Fatalf("missing plan not reported: %s", report)
+	}
+	checkCLI(t, repo, 2, "no plan.md", "enter", "decompose", "--slice", "S1")
+	for _, args := range [][]string{{"enter", "execute"}, {"enter", "gate"}, {"done", "a"}, {"approve", "plan"}} {
+		checkCLI(t, repo, 3, "plan.md is missing but has an approval snapshot", args...)
+	}
+	writeFile(t, repo, "work/intent.md", "new goal")
+	writeFile(t, repo, "work/spec.md", "new spec")
+	checkCLI(t, repo, 3, "intent.md changed", "approve", "spec")
+	checkCLI(t, repo, 3, "plan.md is missing", "approve", "intent", "spec", "plan")
+	checkSnapshot(t, p, "intent", "goal\n")
+	checkSnapshot(t, p, "spec", "spec\n")
+	checkCLI(t, repo, 0, "next: spec", "approve", "intent")
+	checkCLI(t, repo, 0, "next: decompose", "approve", "spec")
+	checkSnapshot(t, p, "plan", plan)
+	checkCLI(t, repo, 3, "plan.md is missing", "enter", "gate")
+	checkCLI(t, repo, 0, "enter: decompose work#S1", "enter", "decompose")
+	checkSnapshot(t, p, "plan", "")
+	writeFile(t, repo, "work/plan.md", plan)
+	checkCLI(t, repo, 3, "plan.md must be approved first", "enter", "gate")
+	checkCLI(t, repo, 0, "approved: plan.md", "approve", "plan")
+	checkCLI(t, repo, 0, "enter: gate work#S1", "enter", "gate")
 }
 
 func TestCarriedSliceUpstreamApproval(t *testing.T) {

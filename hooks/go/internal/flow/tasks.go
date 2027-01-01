@@ -74,6 +74,10 @@ func (p *taskSet) readSlice(section []artifactLine) (string, *FlowError) {
 }
 
 func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
+	return parseTasksWithin(body, brief, nil)
+}
+
+func parseTasksWithin(body []byte, brief bool, budget *startupBudget) (taskSet, *FlowError) {
 	p := taskSet{slices: map[string]planSlice{}, byID: map[string]*task{}}
 	lines := artifactLines(body)
 	raw := bytes.Split(body, []byte{'\n'})
@@ -115,7 +119,13 @@ func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
 		if brief && len(p.tasks) > 0 {
 			return p, failure(2, "multiple brief task sections")
 		}
-		if e := t.readPreamble(lines[i+1:], raw[i+1:], brief); e != nil {
+		if budget != nil {
+			if budget.tasksLeft == 0 {
+				return p, failure(1, "%v", errStartupBudget)
+			}
+			budget.tasksLeft--
+		}
+		if e := t.readPreamble(lines[i+1:], raw[i+1:], brief, budget); e != nil {
 			return p, e
 		}
 		if !taskID.MatchString(t.id) {
@@ -130,16 +140,16 @@ func parseTasks(body []byte, brief bool) (taskSet, *FlowError) {
 	return p, p.validate()
 }
 
-func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *FlowError {
+func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool, budget *startupBudget) *FlowError {
 	var paragraph []string
 	var gotID bool
 	var statusID string
 	seenDeps := map[string]bool{}
-	flush := func() {
+	flush := func() *FlowError {
 		text := strings.Join(paragraph, " ")
 		paragraph = nil
 		if brief {
-			return
+			return nil
 		}
 		if _, rest, ok := strings.Cut(text, "**ID:**"); ok && !gotID {
 			if words := strings.Fields(rest); len(words) > 0 && !strings.HasPrefix(words[0], "**") {
@@ -153,6 +163,14 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 			}
 			rest = strings.TrimSpace(rest)
 			if rest != "" && !strings.EqualFold(rest, "none") {
+				// Charge every reference before splitting, including repeats.
+				if budget != nil {
+					n := strings.Count(rest, ",") + 1
+					if n > budget.depsLeft {
+						return failure(1, "%v", errStartupBudget)
+					}
+					budget.depsLeft -= n
+				}
 				for rawID := range strings.SplitSeq(rest, ",") {
 					if id := dependencyID(rawID); !seenDeps[id] {
 						seenDeps[id] = true
@@ -161,11 +179,14 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 				}
 			}
 		}
+		return nil
 	}
 	for i, line := range lines {
 		text := string(line.text)
 		if line.fenced {
-			flush()
+			if e := flush(); e != nil {
+				return e
+			}
 			continue
 		}
 		if preambleEnd(text, brief) {
@@ -188,12 +209,16 @@ func (t *task) readPreamble(lines []artifactLine, raw [][]byte, brief bool) *Flo
 			t.title = text
 		}
 		if text == "" || listItem.MatchString(text) {
-			flush()
+			if e := flush(); e != nil {
+				return e
+			}
 			continue
 		}
 		paragraph = append(paragraph, strings.TrimSpace(text))
 	}
-	flush()
+	if e := flush(); e != nil {
+		return e
+	}
 	if statusID != "" {
 		if brief {
 			t.id = statusID

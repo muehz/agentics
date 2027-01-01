@@ -88,7 +88,7 @@ func TestSummaryAndSQL(t *testing.T) {
 }
 
 func TestSummaryLimit(t *testing.T) {
-	f := workflow{binding: binding{folder: strings.Repeat("f", 180), slices: []string{"S1", "S2"}}}
+	f := workflow{binding: binding{folder: strings.Repeat("f", 180), slices: []string{"S1", "S2"}}, needIntent: true}
 	if got := f.summary(); len(got) != 160 || !strings.HasSuffix(got, "[S1,S2] · intent") {
 		t.Errorf("truncation %q", got)
 	}

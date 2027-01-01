@@ -83,9 +83,10 @@ workflow rules, not safety rules; see [settings](../hooks/REFERENCE.md#settings)
 The same binary serves `agx flow` and its four subcommands, `enter`, `approve`, `done` and `close`. It computes the
 phase and next step from the work folder's files, approved snapshots under `<git-common-dir>/agentics/approved/`, the
 branch's `agentics-flow` Git config binding and the task checkboxes in `plan.md` or `brief.md`. It keeps no event log.
-`--for <tool>` prints the update for the host's native task tracker, and the `SessionStart` hint adds one flow line on a
-bound branch. Flow uses Git and runs without a shell or network access. See
-[following the flow](../skills/execute/references/flow.md),
+`--for <tool>` prints the update for the host's native task tracker. The same validation policy keeps repair possible
+when a downstream plan is incomplete and requires a valid checklist before execution. On a bound branch, `SessionStart`
+adds an optional flow line when inspection fits its [input budget](../hooks/REFERENCE.md#flow-cli). Flow uses Git and
+runs without a shell or network access. See [following the flow](../skills/execute/references/flow.md),
 [native plan tracking](../skills/routing/references/native-plan-tracking.md) and
 [ADR 0028](adr/0028-flow-is-a-transition-engine-without-state-tsv.md).
 

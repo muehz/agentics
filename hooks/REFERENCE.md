@@ -127,6 +127,16 @@ and recovery rules. [Native plan tracking](../skills/routing/references/native-p
 applies the tracker output. [ADR 0028](../docs/adr/0028-flow-is-a-transition-engine-without-state-tsv.md) records the
 design.
 
+On a branch already bound to slices, a missing plan or broken checklist can be repaired without dropping the binding.
+Reapprove the required sources and re-enter planning. A plan that exists must still contain the selected active
+headings. Passing `--slice` explicitly requires a plan. Execution and Gate stay blocked until the plan is valid and
+approved.
+
+The optional startup flow line has a shared budget of 1 MiB and 16,384 lines across Git metadata, live artifacts and
+approval snapshots. The parser accepts up to 1,024 tasks and 4,096 dependency references, counting repeated references
+before deduplication. Exceeding any limit omits the flow line and preserves the launcher hint. These limits apply only
+to automatic startup. Run `agx flow` for an explicit report on a larger plan.
+
 Claude Code puts the plugin's `bin/` on the `PATH` of its Bash and PowerShell tools, so bare `agx` runs there. Codex,
 Copilot CLI, and Antigravity do not. When bare `agx` is not found (Bash exit 127, PowerShell
 `CommandNotFoundException`), the skill runs the launcher by path for the rest of the session: `"<plugin-root>/bin/agx"`

@@ -137,4 +137,6 @@ build a private overlay (all six runtimes, `bin/agx.exe`, and a matching staged 
 `AGX_NO_FETCH=1 <stage-path>/hooks/run-hook.cmd --provision-only` to confirm the exact staged binary path).
 
 The same binary runs [`agx`](REFERENCE.md#flow-cli), the helper that skills use to record approvals and task progress.
-On a bound branch, the startup hint also adds one line such as `Flow: csv-export · execute · 3/7 · next task-4`.
+On a bound branch, the startup hint can add a line such as `Flow: csv-export · execute · 3/7 · next task-4`. If
+inspection exceeds the [startup budget](REFERENCE.md#flow-cli), the launcher hint remains available and you can run
+`agx flow` directly.

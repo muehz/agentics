@@ -432,6 +432,21 @@ func TestStartupFlowSummaryAcrossProviders(t *testing.T) {
 	}
 }
 
+func TestStartupFlowBudgetKeepsLauncherHint(t *testing.T) {
+	root, baseHint := writeStartupLauncherFixture(t)
+	_, worktree := newBoundFeatureWorktree(t, "feat/budget", "work", false)
+	payload := mustJSONPayload(t, map[string]any{"source": "startup", "cwd": worktree})
+	if err := os.WriteFile(filepath.Join(worktree, "work", "plan.md"), bytes.Repeat([]byte("x"), 1<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range surface.All() {
+		t.Run(string(id), func(t *testing.T) {
+			code, out, diag := invoke(t, payload, "--startup-hint", string(id), root)
+			assertStartupEnvelope(t, id, code, out, diag, baseHint)
+		})
+	}
+}
+
 func TestStartupFlowProcessWdFallback(t *testing.T) {
 	root, baseHint := writeStartupLauncherFixture(t)
 	_, worktree := newBoundFeatureWorktree(t, "feat/fallback", "docs/specs/2026-12/fallback-flow", false)

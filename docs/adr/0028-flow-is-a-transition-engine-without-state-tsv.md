@@ -53,9 +53,9 @@ custom work roots cannot collide.
   under `approved/<work-folder>/` and matches the current file after normalization: LF line endings, trailing spaces and
   tabs stripped per line, trailing blank lines dropped, ending in one LF. For `brief.md` only, its single canonical task
   status line and `## Divergences` section are excluded from comparison so execution progress and divergences do not
-  stale brief approval. For `intent.md` and `spec.md`, the entire file is compared. Because the full approved text is
-  stored locally, `agx` provides exact line deltas and a ready-to-run `git diff --no-index` command even for uncommitted
-  or `local`-storage files.
+  stale brief approval. For `intent.md` and `spec.md`, the entire file is compared. If computing exact line deltas
+  exceeds the comparison budget, the receipt labels the counts as upper bounds. The approval decision still compares all
+  normalized bytes. The saved text supports `git diff --no-index` even for uncommitted or `local`-storage files.
 - **First-approval-only for `plan.md`.** Approving `plan.md` saves a snapshot once. Presence of `approved/.../plan.md`
   marks first approval complete; its content is never compared again, so checking task boxes, adding notes, or adjusting
   plan details never stales plan approval.
@@ -141,9 +141,9 @@ fix):
 | `execute`     | Brief path: `brief.md` matches its approved snapshot and has one task status line. Full chain: `intent.md` (if present/snapshotted) and `spec.md` exist and match, plus `plan.md` exists with first approval and `>=1` in-scope task. Standalone: first-approved `plan.md` with `>=1` task.                                                                                          |
 | `gate`        | All `execute` preconditions hold, **and** every in-scope task status box (`plan.md` for the bound slice(s) or whole plan, or `brief.md`'s single task box) is ticked `[x]`. Empty and slicing-only plans are refused.                                                                                                                                                                |
 
-- An artifact with an approved snapshot whose file is missing from disk blocks (deleting an approved upstream file
-  cannot bypass its check), except for a leftover `plan.md` snapshot removed at `enter decompose` when no sibling branch
-  is bound, and a retained `brief.md` snapshot ignored under full-chain precedence.
+- A missing file with an approved snapshot blocks operations that require the file. Deleting an approved upstream file
+  cannot bypass its check. When no sibling branch is bound, `enter decompose` removes a leftover `plan.md` snapshot.
+  Full-chain work ignores a retained `brief.md` snapshot.
 - On exit `3` (blocked), `agx` names the exact unmet precondition, line deltas, a ready-to-run `git diff --no-index`
   command when an artifact drifted, and which skill to run next.
 - `agx flow approve` validates targets in chain order and prints a visible receipt (for example,
@@ -156,6 +156,25 @@ fix):
 - Because `gate` verdicts are not stored, a completed flow prints `Next: gate (or finish the PR if gate already passed)`
   until `agx flow close` or branch deletion removes the binding.
 - `agx flow` warns when the working tree is dirty and unticked tasks remain, so mid-task interruptions stay visible.
+
+### Validate what the operation needs
+
+One policy governs phase entry and approval. Requiring a valid checklist to revise its sources can prevent the very
+repair that would make it valid. The binding, path, lock and collision checks still apply throughout.
+
+- An explicit slice selection needs a live plan. New selections require a valid checklist. Repeating the existing
+  selection during repair still checks the headings.
+- On an existing binding, entering `intent`, `spec` or `decompose` and approving only `intent` and/or `spec` check the
+  required upstream approvals. If a sliced plan is present, its bound headings must be unique and active. Missing or
+  malformed tasks do not prevent the owner from repairing the plan.
+- With the plan missing, status preserves the bound scope and reports the missing file. The owner can reapprove sources
+  and return to planning without closing the binding. A retained brief cannot take the missing plan's place.
+- Plan and brief approvals, execution, completion and Gate require their checklist. A missing required file blocks with
+  exit 3. A malformed checklist or invalid slice fails with exit 2. A mixed approval batch must satisfy every target
+  before writing any snapshot. Withdrawal remains possible during repair.
+
+Dependency validation uses an explicit stack. It visits dependencies in declaration order, so the first reported error
+is stable and dependency depth does not determine the call stack depth.
 
 ### Strictly sequential full-chain approvals
 
@@ -257,6 +276,10 @@ harness trackers drive live in-session progress:
 callback adds one optional orientation line when the current branch has an unambiguous bound flow (for example,
 `Flow: csv-export · execute · 3/7 · next task-4`). In Claude Code and Codex configs, `SessionStart` matches `startup`
 only (so the hint displays on fresh session start, not resume) and fails open if flow lookup cannot run.
+
+The optional hint has a [per-invocation input budget](../../hooks/REFERENCE.md#flow-cli). Git metadata, live files and
+saved snapshots share it. On exhaustion, startup omits the entire flow line and keeps the launcher hint. It never
+reports progress from a truncated document. Explicit commands remain available for larger plans.
 
 ## Why
 

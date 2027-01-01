@@ -3,7 +3,6 @@ package flow
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -219,6 +218,10 @@ type approval struct {
 }
 
 func readArtifact(path string) ([]byte, bool, *FlowError) {
+	return readArtifactWithin(path, nil)
+}
+
+func readArtifactWithin(path string, budget *startupBudget) ([]byte, bool, *FlowError) {
 	exists, e := regularFile(path)
 	if e != nil || !exists {
 		return nil, false, e
@@ -228,7 +231,7 @@ func readArtifact(path string) ([]byte, bool, *FlowError) {
 		return nil, false, e
 	}
 	defer f.Close()
-	body, err := io.ReadAll(f)
+	body, err := budget.read(f)
 	if err != nil {
 		return nil, false, failure(1, "read artifact: %v", err)
 	}

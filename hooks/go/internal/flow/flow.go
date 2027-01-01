@@ -161,11 +161,12 @@ func (c command) run(v *repoView, out *strings.Builder) *FlowError {
 	if c.verb == "enter" {
 		return c.enter(v, out)
 	}
-	e := v.withBound(c.validateMutationSlices, func(b binding, p folderPaths) *FlowError {
+	policy := c.planPolicy(true)
+	e := v.withBound(policy.validateSlices, func(b binding, p folderPaths) *FlowError {
 		if c.verb == "approve" {
-			return c.approve(p, b, out)
+			return c.approve(p, b, policy, out)
 		}
-		f, e := loadFlow(p, b)
+		f, e := policy.load(p, b)
 		if e != nil {
 			return e
 		}
@@ -229,10 +230,9 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 				}
 			}
 		}
+		policy := c.planPolicy(hadSlices)
 		if len(b.slices) > 0 {
-			// Repeating the existing selection must still let the owner repair the plan.
-			repair := hadSlices && (c.phase == "intent" || c.phase == "spec" || c.phase == "decompose")
-			if e := c.validateSlices(filepath.Join(p.live, "plan.md"), b.slices, repair); e != nil {
+			if e := policy.validateSlices(filepath.Join(p.live, "plan.md"), b.slices); e != nil {
 				return e
 			}
 		}
@@ -249,7 +249,7 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 		if c.phase == "intent" {
 			return nil
 		}
-		f, e := loadFlow(p, b)
+		f, e := policy.load(p, b)
 		if e != nil {
 			return e
 		}
@@ -282,37 +282,55 @@ func (c command) enter(v *repoView, out *strings.Builder) *FlowError {
 	})
 }
 
-func (c command) validateMutationSlices(path string, ids []string) *FlowError {
-	if c.verb == "approve" && c.undo {
-		return nil
-	}
-	// Reapproving a source can be a prerequisite for entering decompose
-	// to repair the checklist. Any batch approving the checklist still validates it.
-	upstreamOnly := c.verb == "approve" && !slices.Contains(c.targets, "plan") && !slices.Contains(c.targets, "brief")
-	return c.validateSlices(path, ids, upstreamOnly)
+// A new selection must be valid before it is recorded. An existing binding
+// must let the owner repair missing or malformed tasks without losing scope.
+type planPolicy struct {
+	checklist bool
+	explicit  bool
+	withdraw  bool
+	budget    *startupBudget
 }
 
-func (c command) validateSlices(path string, ids []string, headingsOnly bool) *FlowError {
+func (c command) planPolicy(carried bool) planPolicy {
+	p := planPolicy{checklist: true, explicit: c.slices != ""}
+	if p.explicit && !carried {
+		return p
+	}
+	switch c.verb {
+	case "enter":
+		p.checklist = c.phase == "execute" || c.phase == "gate"
+	case "approve":
+		p.withdraw = c.undo
+		p.checklist = slices.Contains(c.targets, "plan") || slices.Contains(c.targets, "brief")
+	}
+	return p
+}
+
+func (p planPolicy) validateSlices(path string, ids []string) *FlowError {
+	if p.withdraw {
+		return nil
+	}
 	data, exists, e := readArtifact(path)
 	if e != nil {
 		return e
 	}
 	if !exists {
-		if headingsOnly && c.verb == "enter" && c.slices == "" {
-			return nil
+		if p.explicit {
+			return failure(2, "no plan.md for slice %s", list(ids))
 		}
-		return failure(2, "no plan.md for slice %s", list(ids))
+		// A carried binding remains valid. Checklist consumers report the
+		// missing artifact through the same precondition as unsliced work.
+		return nil
 	}
-	// Even during repair every bound slice must still be active.
-	parse := parsePlan
-	if headingsOnly {
-		parse = parsePlanSlices
+	parse := parsePlanSlices
+	if p.checklist {
+		parse = parsePlan
 	}
-	p, e := parse(data)
+	plan, e := parse(data)
 	if e != nil {
 		return e
 	}
-	_, e = p.selectTasks(ids)
+	_, e = plan.selectTasks(ids)
 	return e
 }
 
@@ -333,7 +351,11 @@ func inspectBinding(v *repoView, b binding) (workflow, bool, *FlowError) {
 	if e != nil {
 		return workflow{}, false, e
 	}
-	f, e := loadFlow(p, b)
+	policy := planPolicy{checklist: true}
+	if v.startup != nil {
+		policy.budget = v.startup.budget
+	}
+	f, e := policy.load(p, b)
 	if e != nil {
 		return f, true, e
 	}
@@ -370,7 +392,7 @@ func (c command) report(v *repoView, out *strings.Builder) *FlowError {
 		if f.full {
 			f.spec.report(out)
 		}
-		if f.full || f.active.exists() {
+		if f.expectsChecklist() {
 			f.active.report(out)
 		}
 		if len(f.view.tasks) > 0 {
@@ -402,7 +424,8 @@ func (c command) report(v *repoView, out *strings.Builder) *FlowError {
 }
 
 // StartupSummary describes the current flow without writing or starting Git.
-// It returns an empty string when local metadata cannot settle the answer.
+// It omits the hint if local metadata is inconclusive or the startup
+// budget is exhausted.
 func StartupSummary(wd string, getenv func(string) string) string {
 	if wd == "" || getenv == nil {
 		return ""
