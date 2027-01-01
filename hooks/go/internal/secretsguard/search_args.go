@@ -199,14 +199,21 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 // options and dynamic values make that positional inference unreliable.
 func (s *searchArguments) recordSelectStringFiles(args []shellwords.Word) {
 	pattern, positional := false, true
+	// PowerShell binds named parameters before positional ones, so beside a
+	// named -Pattern a lone positional value is the path wherever it appears.
+	// An argument that is not understood leaves that binding unproved.
+	named, understood, operands, operand := false, true, 0, 0
 	for i := 0; i < len(args); i++ {
 		word := args[i]
 		flag, _, literalPath := shellwords.PowerShellReadPathFlag(word)
 		switch flag {
 		case "":
 			if !word.Literal || word.Text == "--" {
-				positional = false
-			} else if !pattern {
+				positional, understood = false, false
+				continue
+			}
+			operands, operand = operands+1, i
+			if !pattern {
 				pattern = true
 			} else if positional {
 				s.recordFile(i)
@@ -215,14 +222,14 @@ func (s *searchArguments) recordSelectStringFiles(args []shellwords.Word) {
 			continue
 		case "-simplematch", "-casesensitive", "-allmatches", "-notmatch", "-quiet", "-list", "-raw", "-noemphasis":
 			if _, value, joined := strings.Cut(word.Text, ":"); joined && !strings.EqualFold(value, "$true") && !strings.EqualFold(value, "$false") {
-				positional = false
+				positional, understood = false, false
 			}
 			continue
 		case "-pattern", "-path":
 		default:
 			// Every abbreviated prefix of Path also matches Pattern.
 			if !literalPath {
-				positional = false
+				positional, understood = false, false
 				continue
 			}
 		}
@@ -232,19 +239,25 @@ func (s *searchArguments) recordSelectStringFiles(args []shellwords.Word) {
 				return
 			}
 			if next, _, _ := shellwords.PowerShellReadPathFlag(args[i+1]); next != "" {
-				positional = false
+				positional, understood = false, false
 				continue
 			}
 			i++
 			value = args[i].Text
 		}
 		if flag == "-pattern" {
-			positional = positional && !pattern && args[i].Literal && value != ""
-			pattern = true
+			literal := args[i].Literal && value != ""
+			positional = positional && !pattern && literal
+			understood = understood && !named && literal
+			named, pattern = true, true
 		} else {
 			s.recordFile(i)
-			positional = false
+			// A named path leaves no parameter for a positional value.
+			positional, understood = false, false
 		}
+	}
+	if named && understood && operands == 1 {
+		s.recordFile(operand)
 	}
 }
 

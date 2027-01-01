@@ -69,3 +69,56 @@ func TestSearchRecoveryReadStatusFollowsTheFinding(t *testing.T) {
 		}
 	}
 }
+
+// PowerShell binds named parameters first, so a named -Pattern leaves the
+// positional value for the path even when that value is written ahead of it.
+func TestSearchRecoveryNamedPatternBindsFirst(t *testing.T) {
+	root := globFixture(t, "marker/.env", "docs/.env", "notes.txt")
+	for _, command := range []string{
+		"Select-String docs/.env -Pattern needle",
+		"Select-String -Pattern needle docs/.env",
+		"Select-String docs/.env -Pattern:needle",
+		"Select-String -Pattern:needle docs/.env",
+		"sls docs/.env -SimpleMatch -Pattern needle",
+		"sls -SimpleMatch docs/.env -Pattern needle -CaseSensitive",
+		"Select-String docs/.env —Pattern needle",
+	} {
+		kind, message := run(t, buildEventAt(t, "PowerShell", map[string]any{"command": command}, root), nil)
+		if kind != "deny" || !strings.Contains(message, "1 credential file read(s) blocked") ||
+			!strings.Contains(message, "docs/.env (dotenv, critical)") || strings.Contains(message, "search text from a file path") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
+	}
+	// Each of these leaves the positional value's role unproved.
+	for _, command := range []string{
+		"Select-String marker/.env -Pattern $dynamic",
+		"Select-String marker/.env -Pattern:$dynamic",
+		"Select-String marker/.env -Pattern ''",
+		"Select-String marker/.env -Pattern",
+		"Select-String marker/.env -Pattern -SimpleMatch",
+		"Select-String marker/.env -Pattern one -Pattern two",
+		"Select-String marker/.env -Pattern needle -Unknown",
+		"Select-String marker/.env -Pattern needle -Pa docs/notes.txt",
+		"Select-String marker/.env -Pattern needle -Pat:docs/notes.txt",
+		"Select-String marker/.env -Pat needle",
+		"Select-String marker/.env -- -Pattern needle",
+		"Select-String marker/.env -Pattern needle $extra",
+		"Select-String marker/.env -SimpleMatch:$flag -Pattern needle",
+		"Select-String marker/.env -Pattern needle -Path docs/notes.txt",
+		"Select-String -Path docs/notes.txt marker/.env -Pattern needle",
+		"Select-String marker/.env -LiteralPath docs/notes.txt -Pattern needle",
+		"Select-String marker/.env docs/notes.txt -Pattern needle",
+		"Select-String marker/.env",
+		"Select-String marker/.env -SimpleMatch",
+		"Select-String marker/.env -Path -SimpleMatch -Pattern needle",
+		"Select-String docs/notes.txt -Pattern needle marker/.env",
+		"Select-String docs/notes.txt -Pattern marker/.env",
+		"Select-String -Pattern marker/.env docs/notes.txt",
+	} {
+		kind, message := run(t, buildEventAt(t, "PowerShell", map[string]any{"command": command}, root), nil)
+		if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") ||
+			!strings.Contains(message, "(dotenv, critical)") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
+	}
+}
