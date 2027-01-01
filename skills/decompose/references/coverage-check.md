@@ -3,14 +3,19 @@
 Step 5 runs this read-only pass whenever `spec.md` sits beside the plan (also checking any sibling `intent.md` for
 contradictions). It runs after the proportionality check and its refill, and before the artifact validator and the plan
 review, so the review sees the plan the coverage fixes produced. The pass inventories what the source committed to,
-gives each item a disposition, and reports orphan tasks and contradictions. It never edits `spec.md` or `intent.md`.
+gives each item a disposition, and reports orphan tasks and contradictions. It never edits `spec.md`, `intent.md`, or
+`divergences.md`.
 
 ## When it runs
 
 With a `spec.md` sibling, the pass inventories the spec. When `intent.md` is also present, the pass checks the intent's
 `## Decisions` for contradiction. (If `intent.md` sits in the folder without an approved `spec.md`, `decompose` does not
-plan directly from it — route to `spec` per [flow.md](../../execute/references/flow.md#enter-the-requested-phase).) The
-pass does not inventory a legacy `design.md` that the plan read in place with no spec beside it. The pass records
+plan directly from it — route to `spec` per [flow.md](../../execute/references/flow.md#enter-the-requested-phase).)
+
+Read any sibling `divergences.md` and show open differences alongside the inventory. These notes supply context only.
+They cannot change the approved sources, grant approval, waive coverage or clear a gap.
+
+The pass does not inventory a legacy `design.md` that the plan read in place with no spec beside it. The pass records
 `n/a — legacy design.md, not inventoried` for it. That value wins over `n/a — no sibling source`. A slicing-only plan
 (no `### Task` entries) records `n/a — slicing only`. A plan with no sibling source records `n/a — no sibling source`.
 
@@ -140,6 +145,8 @@ ordinary preflight without repeating the initial review.
 
 Recheck coverage without redoing decomposition, creating the plan, or running another challenge.
 
+- Reread the sources and any sibling `divergences.md`. Report open differences separately per
+  [When it runs](#when-it-runs).
 - Update `**Coverage:**` directly in `plan.md` (since `plan.md` retains its first-approval snapshot across edits,
   updating `**Coverage:**` never invalidates an existing plan approval) and stage under `committed` storage per
   [save-and-stage.md](save-and-stage.md).

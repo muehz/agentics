@@ -144,7 +144,7 @@ When Step 0 accepts the input, announce the Route line once. "Re-check coverage"
 
 ### Step 1: Gather Input
 
-1. Read the input, with a sibling `intent.md` or `spec.md`. [Edge cases](references/step-procedures.md#step-1-source-handling-and-slices).
+1. Read the input and any sibling `intent.md`, `spec.md` and `divergences.md`. Flag open differences separately from approved requirements. [Edge cases](references/step-procedures.md#step-1-source-handling-and-slices).
 2. Inline requirements (standalone plan): write `derived-from: none` and record every stated requirement in `## Requirements`.
 3. **Planning from a diff or other real artifact:** before any task, apply the [principles check](../routing/references/contracts/principles-check.md). Read the index and open each matching leaf in full. Name the leaf in `## Approaches considered` with the choice it changed. Turn each recovery or check it asks for into a task citing the changed line.
 4. Settle [empirical questions](../routing/references/contracts/empirical-questions.md) before tasks that need observable answers. Reuse verified cases from lookups.
