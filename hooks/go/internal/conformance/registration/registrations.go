@@ -38,10 +38,10 @@ const claudeStartText = "echo --% >/dev/null;: ' | out-null\n" +
 	"#>\n" +
 	`& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
 
-// launchTexts are the only shell texts that may run more than one command or
-// start the guard without the dispatcher, by surface and hook. They are
-// compared whole, because the reader reports only the first launch in a text
-// and a different later command would pass unseen.
+// launchTexts are the only shell texts that may go on to another command after
+// the first launch, or start the guard without the dispatcher, by surface and
+// hook. They are compared whole, because Hook and Args describe only the first
+// launch in a text.
 var launchTexts = map[surface.ID]map[string]string{
 	surface.ClaudeCode: {"startup": claudeStartText},
 	surface.Codex: {"pre-tool": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; ` +
@@ -134,7 +134,9 @@ type Registration struct {
 // are not all strings, on a direct program beside another command field, on a
 // shell command without a quoted dispatcher or guard path, and on one that
 // starts the guard, or goes on past the first launch's line, `;`, or `||`, in
-// any text but the known ones, so no command is skipped unseen.
+// any text but the known ones. It does not judge text before the first launch:
+// Command holds the whole string, and a caller that needs the exact command
+// must compare all of it.
 func Read(hooksDir string) ([]Registration, error) {
 	var all []Registration
 	for _, shape := range configShapes {
