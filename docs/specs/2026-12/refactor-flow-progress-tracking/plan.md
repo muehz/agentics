@@ -292,6 +292,10 @@ flowchart TD
   Excluding `repo*.go`, it has 2,630 lines against the design estimate of 500–800. The implementation includes native
   locks, atomic writes, path checks, Markdown parsing, snapshot comparison and all five tracker formats. The two
   skill references are 7,702 and 7,567 bytes, each within the 8,000-byte limit.
+- **2027-01-01, integration, Gate examples** — The skill compatibility sweep found two outdated fingerprints in
+  `hooks/go/internal/skillcompat/testdata/known-denials.tsv`. The examples now preserve the new planning files and
+  exclude historical TSVs when staging. Windows and Linux reported the same `command_parse_limit` verdicts for the
+  edited examples. Only their test fingerprints changed.
 
 ## Documentation impact
 
