@@ -269,6 +269,10 @@ flowchart TD
   repeatable normalization. `repo.go` now reuses native discovery for the startup hint after tests measured two Git
   processes on a feature branch and three in a linked worktree with local storage. `startup_test.go` covers
   `extensions.worktreeConfig` in linked worktrees. The CLI retains its Git fallback.
+- **2026-12-31, execute wave 3, task-3 files** — The hook test that reads five live skill examples
+  (`internal/hooks/flow_logging_test.go`) moves to task 9, after those skills migrate. The posture, guard fixture,
+  launcher and fetch tests needed no changes. The full Linux hook suite used a temporary rebuild because the build
+  record belongs to task 4.
 
 ## Documentation impact
 
@@ -658,7 +662,7 @@ seed corpus and real `node:sqlite` tests).
 
 ### Task 3: Update Go hook entrypoint, SessionStart hint, and guard/conformance tests
 
-- [ ] Complete task-3
+- [x] Complete task-3
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:**
 yes — touches `SessionStart` stdin parsing across all 4 provider envelopes, `hosttest/env_test.go` shipped-env audit,
