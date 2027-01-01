@@ -157,8 +157,10 @@ the hook protocol:
 | 3    | Blocked by an unmet precondition. Stderr carries `blocked:`, any `diff:` command and any `next:` hint. |
 
 For hook invocations, only a provider's render step may produce exit 2. Flow exit 2 reaches the calling skill and is not
-a hook deny signal. A recovered flow panic exits 1. `AGX_SOURCE_DIGEST=1` still prints the source digest and toolchain
-before either mode runs.
+a hook deny signal. A recovered flow panic exits 1. With `AGX_SOURCE_DIGEST=1`, a runtime prints its source digest and
+toolchain instead of running a flow command, and also when it is started with fewer than two arguments. In a hook call
+the runtime ignores the variable and gives its usual answer. The launcher `bin/agx.exe` prints its own provenance for
+any arguments. A hook call whose answer cannot be written in full never exits 0.
 
 Flow keeps these under the clone's `<git-common-dir>`, which every worktree shares and Git never commits:
 
@@ -224,6 +226,20 @@ runtimes in order (`<64-hex>  bin/<runtime-asset>`, excluding `bin/agx.exe`). Al
 `hooks/BUILD-SHA256SUMS`, even in a checkout containing both files. Running a checkout launcher directly rejects
 unpublished local binaries in `hooks/bin/` unless their digest matches `hooks/SHA256SUMS`; there is no source-checkout
 exception or alternate trust file.
+
+On Windows a guard runtime also checks its own file when it is started as `<plugin-root>\bin\agx.exe`, because no
+dispatcher has verified it at that path. The shipped `bin/agx.exe` is the launcher, and the hook configs start the guard
+through the dispatcher, so this check applies only to a guard copied to that path. Before it reads a hook call, the
+guard requires all of the following:
+
+- `bin` and `hooks` are real folders, and `bin\agx.exe` and `hooks\SHA256SUMS` are regular files. A symlink or a
+  junction in place of one of them fails the check, while a junction above the plugin folder is allowed.
+- The file at that path is still the file that the process was started from.
+- Its SHA-256 digest equals the `hooks/SHA256SUMS` entry for the architecture that the guard was built for.
+
+If the check fails, the guard exits 126, writes one line to stderr and nothing to stdout, and leaves stdin unread. The
+line says that the guard does not match the installed plugin and that a new session repairs it. `agx flow` and
+`agx help` run without the check, and so does a guard started from any other path.
 
 The two downloads share an 8-second timeout budget, within the grouped host budget of 25 seconds for PreToolUse. The
 grouped command may fetch. Single-check fetches still fit their former 10-second callback budgets. Two controls exist:
