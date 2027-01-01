@@ -282,6 +282,12 @@ flowchart TD
   now account for briefs and open divergences. After removing the tracker step, `review/references/security/security-principles.md`
   needed a reference to the current PR checks in place of the old step number. Both scaffold scripts work with the
   new template unchanged. `forging-agents.md` needed no edits.
+- **2027-01-01, execute wave 7, task-9 files** — The test runner and its test referenced a deleted test. The question
+  format fixtures also pin shared consumers. The shared contract check exposed three missing links in Execute, Arena
+  and Gate. They now point to the common task display rules. The provider test deferred from task 3 runs against the
+  migrated skills.
+- **2027-01-01, execute wave 7, task-12 files** — The guide index and operations page already describe the current
+  behavior. Both passed the link and terminology checks without edits.
 
 ## Documentation impact
 
@@ -1230,7 +1236,7 @@ Expected: PASS (exit `0`, zero retired tokens in `task-8`'s owned directories; w
 
 ### Task 9: Update conformance families, fuzz scripts, scaffold tests, and .gitattributes
 
-- [ ] Complete task-9
+- [x] Complete task-9
 
 **ID:** task-9 **Dependencies:** task-6, task-7, task-8 **Parallel group:** G **Tier:** Deep **Role:** outcome **Packet
 review:** yes — enforces structural invariants via negative conformance tests (`CONTRIBUTING.md`) and updates CI fuzz
@@ -1353,7 +1359,7 @@ Expected: PASS (exit `0`; checkout-wide `index.test.ts`, `npm run test:boundarie
 
 ### Task 10: Add declarative WorkspaceSpec.flow seeding, safe capture, and fixtures
 
-- [ ] Complete task-10
+- [x] Complete task-10
 
 **ID:** task-10 **Dependencies:** task-6, task-7, task-8 **Parallel group:** G **Tier:** Deep **Role:** outcome **Packet
 review:** yes — enforces `TM-06` lexical/symlink/containment boundary in `schema.ts`/`stage.ts` and untrusted
@@ -1475,7 +1481,7 @@ Expected: PASS (exit `0`; workspace-wide `npm run test:typecheck` runs once Grou
 
 ### Task 12: Update repository docs, guides, surface docs, and ADR amendment banners
 
-- [ ] Complete task-12
+- [x] Complete task-12
 
 **ID:** task-12 **Dependencies:** task-6, task-7, task-8 **Parallel group:** G **Tier:** Standard **Role:** outcome
 **Packet review:** no **Covers:** spec.md Success Criteria 8
