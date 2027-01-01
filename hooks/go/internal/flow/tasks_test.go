@@ -9,6 +9,17 @@ import (
 const legacy = "### Task 3: First task\n\n**Dependencies:** None\n"
 const sliced = "## S1: Base\n" + legacy + "## s2 — Followup\n### Task 4: Later\n**ID:** auth-1 **Dependencies:**\n`task-3` **Packet\nreview:** yes\n"
 
+func TestDerivedFromStopsAtBodyHeadings(t *testing.T) {
+	for _, heading := range []string{"## S1: Base", "### Task 1: First"} {
+		if got := derivedFrom([]byte(heading + "\nderived-from: none\n")); got != (provenance{}) {
+			t.Errorf("accepted task body provenance after %q: %+v", heading, got)
+		}
+	}
+	if got := derivedFrom([]byte("---\n## comment\nderived-from: spec.md\n---\n")); !got.spec {
+		t.Error("missed provenance in front matter")
+	}
+}
+
 func TestPlanMetadata(t *testing.T) {
 	data := "~~~\n### Task 7: fake\n~~~\n" + sliced + "**Files:**\n- [X] Complete not metadata\n"
 	p, e := parsePlan([]byte(strings.ReplaceAll(data, "\n", "\r\n")))
@@ -18,6 +29,18 @@ func TestPlanMetadata(t *testing.T) {
 	a, b := p.tasks[0], p.tasks[1]
 	if a.id != "task-3" || a.title != "First task" || a.slice != "S1" || b.slice != "S2" || b.id != "auth-1" || !slices.Equal(b.deps, []string{"task-3"}) {
 		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func TestUniqueDependenciesInDeclarationOrder(t *testing.T) {
+	const plan = "### Task 1: First\n### Task 2: Second\n### Task 3: Third\n" +
+		"**Dependencies:** task-2, task-2, task-1\n\n**Dependencies:** `task-1`, task-2\n"
+	p, e := parsePlan([]byte(plan))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if got := p.byID["task-3"].deps; !slices.Equal(got, []string{"task-2", "task-1"}) {
+		t.Fatalf("unexpected dependencies: %v", got)
 	}
 }
 

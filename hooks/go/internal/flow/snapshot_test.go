@@ -17,6 +17,13 @@ func TestBriefNormalization(t *testing.T) {
 	}
 }
 
+func TestBriefNormalizationPreservesBodyCheckboxes(t *testing.T) {
+	for _, marker := range []string{"- **files:**", "- **ACCEPTANCE CRITERION:**", "- **VeriFication:**", "- **constraints:**"} {
+		src := "## Task\n" + marker + " details\n- [x] Complete example\n"
+		checkNormalization(t, "brief.md", src, src)
+	}
+}
+
 func checkNormalization(t *testing.T, name, src, want string) {
 	t.Helper()
 	first := normalizeArtifact(name, []byte(src))

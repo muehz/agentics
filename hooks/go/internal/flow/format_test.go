@@ -24,6 +24,12 @@ func exampleFlow(t *testing.T) workflow {
 	return workflow{binding: binding{folder: "a_b"}, view: p}
 }
 
+func TestSanitizeControls(t *testing.T) {
+	if got := sanitize("a\u009b\u0080b\u0085\t\nc\u009f\x7fd", 5); got != "ab cd" {
+		t.Fatalf("sanitized title = %q", got)
+	}
+}
+
 func TestNativeFormats(t *testing.T) {
 	f := exampleFlow(t)
 	for tool, parts := range map[string][]string{
@@ -86,8 +92,13 @@ func TestStepsWindow(t *testing.T) {
 }
 
 func TestTrackerSQLite(t *testing.T) {
-	f := exampleFlow(t)
-	f.slices = []string{"S1"}
+	const plan = "### Task 1: A\n- [x] Complete task-1\n### Task b: B\n- [ ] Complete b\n" +
+		"### Task c: C\n- [ ] Complete c\n**Dependencies:** task-1, task-1, b\n"
+	p, e := parsePlan([]byte(plan))
+	if e != nil {
+		t.Fatal(e)
+	}
+	f := workflow{binding: binding{folder: "a_b", slices: []string{"S1"}}, view: p}
 	scope := f.value()
 	key := fmt.Sprintf("%x", sha256.Sum256([]byte(scope)))[:12] + ":"
 	f.view.tasks[0].title = " O'Brien\\x\t\n\rnext\x00\x01\x7f " + strings.Repeat("😀", 510)
@@ -134,7 +145,8 @@ assert.ok(row('protected'))
 assert.equal(db.prepare('SELECT count(*) n FROM todos').get().n,10)
 assert.equal(db.prepare("SELECT count(*) n FROM todo_deps WHERE todo_id=? AND depends_on=?").get(key+'c',key+'b').n,1)
 assert.equal(db.prepare("SELECT count(*) n FROM todo_deps WHERE todo_id='a_b#S2'").get().n,1)
-const a=row(key+'a')
+assert.equal(db.prepare("SELECT count(*) n FROM todo_deps WHERE todo_id=? AND depends_on=?").get(key+'c',key+'task-1').n,1)
+const a=row(key+'task-1')
 assert.equal(a.status,'done')
 assert.ok(a.title.startsWith("O'Brien\\x next "))
 assert.equal([...a.title].length,200)
