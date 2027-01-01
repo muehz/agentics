@@ -10,7 +10,8 @@
 // Go toolchain that built it, one per line, and exits 0 without running the
 // binary.
 //
-// The launcher imports only the standard library so it stays a small,
+// Beyond the standard library the launcher imports only internal/runtimefile,
+// which itself uses only the standard library, so it stays a small,
 // self-contained executable.
 package main
 

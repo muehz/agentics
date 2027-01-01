@@ -1,18 +1,18 @@
 //go:build !windows
 
-package main
+package runtimefile
 
 import "os"
 
-// isSafeDir reports whether path exists as a real non-symlink directory.
-func isSafeDir(path string) bool {
+// IsSafeDir reports whether path exists as a real non-symlink directory.
+func IsSafeDir(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode().Type() == os.ModeDir
 }
 
-// openSafeRegularFile opens path for reading only when it is a regular
+// OpenSafeRegularFile opens path for reading only when it is a regular
 // non-symlink file, re-verifying identity after opening.
-func openSafeRegularFile(path string) (*os.File, error) {
+func OpenSafeRegularFile(path string) (*os.File, error) {
 	linfo, err := os.Lstat(path)
 	if err != nil || !linfo.Mode().IsRegular() {
 		return nil, os.ErrInvalid
