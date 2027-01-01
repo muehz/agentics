@@ -782,6 +782,53 @@ test("flow topology uses bank overrides before requiring a base and a feature br
   );
 });
 
+test("capture preserves duplicate flow bindings on the checked-out branch in order", async (t) => {
+  const root = await fixtureRoot(
+    t,
+    { "work/spec.md": "approved" },
+    {
+      version: 1,
+      branch: "feat/x",
+      base: "main",
+      flow: { folder: "work", approved: ["spec"] },
+    },
+  );
+  const loaded = await loadWorkspaceFixture(parse(), root);
+  const workspace = await stageWorkspaceRepo(loaded);
+  t.after(() => workspace.release());
+  const key = "branch.feat/x.agentics-flow";
+  for (const value of ["work", "work#S2"])
+    runIsolatedGit(
+      workspace.repoDir,
+      ["config", "--local", "--add", key, value],
+      workspace.gitEnv,
+    );
+  const bindings = (repoDir: string) =>
+    git(
+      { repoDir, gitEnv: workspace.gitEnv },
+      "config",
+      "--local",
+      "--get-all",
+      key,
+    ).split(/\r?\n/);
+  const expected = ["work", "work", "work#S2"];
+  assert.deepEqual(bindings(workspace.repoDir), expected);
+  let captured: string[] | undefined;
+  await captureWorkspaceEvidence({
+    workspace,
+    spec: {
+      ...loaded.spec,
+      checks: [{ id: "inspect", kind: "command", command: "inspect" }],
+    },
+    runCommand: async ({ repoDir }) => {
+      assert.notEqual(repoDir, workspace.repoDir);
+      captured = bindings(repoDir);
+      return { passed: true, detail: "inspected" };
+    },
+  });
+  assert.deepEqual(captured, expected);
+});
+
 test("flow seeding sees follow-up commits and untracked sources and preserves slices through capture", async (t) => {
   const root = await fixtureRoot(
     t,
