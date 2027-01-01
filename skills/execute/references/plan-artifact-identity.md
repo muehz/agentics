@@ -53,19 +53,16 @@ to 44 characters and is cut to `worktree-bridge-cse`. (`chain-artifacts.md` writ
 
 Serialize the persisted copy with LF line endings and exactly one trailing newline. The destination is a work folder per
 [../decompose/references/chain-artifacts.md](../../decompose/references/chain-artifacts.md). Its logical folder is
-`<plan-parent>/<YYYY-MM>/<purpose>-<slug>`, and the [storage setting](flow-state.md#storage) decides which directory
-holds its files. First search both stores, `<plan-parent>/*/<purpose>-<slug>/plan.md` and
+`<plan-parent>/<YYYY-MM>/<purpose>-<slug>`, and the [storage setting](flow.md#storage) decides which directory holds its
+files. First search both stores, `<plan-parent>/*/<purpose>-<slug>/plan.md` and
 `<git-common-dir>/agentics/work/<plan-parent>/*/<purpose>-<slug>/plan.md`, for a file whose body below the header is
 identical. If a file matches, do these steps:
 
-1. Reuse the first match. Its logical folder is the one its month and name give.
-2. In a committed work folder, stage it.
+1. Check the existing approval, provenance and progress. Reuse only the same work item.
+2. Resolve conflicting stores before writing anything.
 
-Otherwise the logical folder is `<plan-parent>/<YYYY-MM of today>/<purpose>-<slug>`. Run
-`agx flow path --folder '<logical folder>'`, as [flow-state.md](flow-commands.md#commands) shows. It prints the absolute
-directory that holds the folder's files, or the one `flow log` would create, and creates nothing. The destination is
-`plan.md` in that directory. Pass the logical folder, never that directory, to every later `flow` call. When the
-destination exists with a different body, do these steps:
+Otherwise use `<plan-parent>/<YYYY-MM of today>/<purpose>-<slug>`. Pass this logical folder to [flow](flow.md). If the
+destination exists with different work:
 
 1. Stop before the first dispatch.
 2. Report both paths.
@@ -73,8 +70,6 @@ destination exists with a different body, do these steps:
 Never overwrite a different plan. Never add a suffix to the folder name. A folder that `intent.md` or `spec.md` already
 created is this plan's home, not a collision. Execute leaves those siblings untouched.
 
-This applies only to a plan with no owner-written repository file. Such a plan is an inline task list, a session plan
-file, or a paste. When such a plan does not already open with the provenance header from that reference, prepend it:
-`derived-from: none`. The go-ahead Step 0 requires is the approval. The `approve plan.md` row records it per **Plan
-approval record**. No header field carries it. A plan that already carries a header keeps that header exactly as found.
-Compare candidates on the body below the header. A header difference does not turn a reused plan into a collision.
+For a session plan, paste or inline task without upstream sources use `derived-from: none` and the
+[canonical checkboxes](flow.md#complete-or-reopen). Preserve genuine provenance. Recheck the exact approved content
+before [entry](mode-procedures.md#approval-decision-table).

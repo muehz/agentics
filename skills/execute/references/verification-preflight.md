@@ -63,11 +63,11 @@ dependency. Choose the smallest authorized bootstrap:
 
 For settled work, write **Question:** none — proceeding with <authorized action> in place of a repeat question. Mark
 waiting tasks `blocked: <gap> — awaiting <prerequisite or decision>`, never `skip:`. Keep the accepted plan intact.
-Record added setup, changed verification commands, and dependency edges through **Plan divergence**. Carry the updated
-contract in the bootstrap and dependent packets. An authorized stdlib-only setup does not authorize the installation of
-a third-party runner only because the original command named it. Prefer an existing supported runner (for example,
-Python's `unittest` for stdlib-only behavior tests). Record the authorized command change. Do not emulate a missing
-third-party tool or add a compatibility shim only to preserve the old command spelling.
+Record authorized setup and check changes under `## Divergences`. Return new tasks and dependency changes to
+`decompose`. Carry the updated contract in the bootstrap and dependent packets. An authorized stdlib-only setup does not
+authorize the installation of a third-party runner only because the original command named it. Prefer an existing
+supported runner (for example, Python's `unittest` for stdlib-only behavior tests). Record the authorized command
+change. Do not emulate a missing third-party tool or add a compatibility shim only to preserve the old command spelling.
 
 The bootstrap exception covers only the bounded work that creates or repairs the loop, not the feature wave. Before
 release, exercise the resulting loop against its acceptance criteria. Keep the normal Stage 1 and quality review rules.
@@ -98,7 +98,7 @@ use its verbose or report flag (for example `go test -v`). When no count can be 
 **Resolve** MUST offer **all three** choices together (never dropping choice 1), while dispatching any independent
 runnable tasks immediately:
 
-1. Add a setup step to the plan through **Plan divergence**.
+1. Have `decompose` add a setup task and update dependencies.
 2. Run the packet serially in the shared tree.
 3. Accept the task as unverified, under **The waiver** below.
 
@@ -116,26 +116,15 @@ packet. Retain gaps and overrides in the run report. Never say that a successful
 ## Deferred verification
 
 A task whose verification needs credentials, hardware, or a service this session cannot reach is valid when its packet
-names the command, the expected result, and who runs it (the user, or CI). Do not wait on it. Write one
-`waive "verification <task-id>"` row whose `why` reads `deferred to <owner>: <command> expects <result>`. The task's
-`verify` row then comes from its group's quality review alone, and the run report and the handoff to `gate` list the
-task as verification deferred, with its owner, so `gate` reports it as not run.
+names the command, expected result and owner. Continue independent work. Report
+`deferred to <owner>: <command> expects <result>` in the summary and Gate handoff. Keep the task unticked until
+verified.
 
 ## The waiver
 
 This preflight is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). Name the cost
 once: without a feedback loop, implementation can proceed, but no mechanical check can establish its correctness. On the
-next reply that still declines, write one `waive verification-preflight` row whose `why` names the task IDs, and the
-user's reason or `none given`. Keep `Verification preflight waived — user override` in the packets. From that row, begin
-the waiver line in the preview and run report with “Waived by the user: verification preflight” and name the tasks left
-unverified without a mechanical check. Proceed within the approved scope.
-
-A waived task completes the same way as a deferred one: its `verify` row comes from its group's quality review alone,
-and every report names it as unverified. The waiver covers availability, not output dependencies, the quality review, or
-a truthful report. You may defer a prerequisite needed only for the waived loop; prerequisites that supply required
-implementation inputs still hold. Never report a waived task as verified.
-
-A deferred or waived task whose group's quality review is also waived has nothing to supply its `verify` row, so the row
-stays `pending`, as the **Gates** table of [`SKILL.md`](../SKILL.md#gates) says. The user's own
-`waive "verification <task-ids>"`, which declines a command that is available, also keeps the row `pending`; only the
-deferral above (its `why` opens with `deferred to`) and this preflight waiver take the row from the quality review.
+next reply that still declines, report “Waived by the user: verification preflight” with affected IDs and reason or
+`none given`. Keep `Verification preflight waived — user override` in packets. Required implementation inputs and
+quality reviews still apply. Report any unverified task as such in every handoff and leave it unticked. A review cannot
+substitute for verification.

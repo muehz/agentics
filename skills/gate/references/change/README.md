@@ -5,7 +5,7 @@ radius, the approval chain, the rollback plan, the comms plan and the schedule.
 
 | File                                                   | Purpose                                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| [change-workflow.md](change-workflow.md)               | The eight parts of the record, the one question round and one confirmation, the write, the post, the rows   |
+| [change-workflow.md](change-workflow.md)               | The eight parts of the record, the one question round and one confirmation, the write, the post             |
 | [change-record-template.md](change-record-template.md) | The record itself: the full Markdown structure with guidance for each section                               |
 | [classification-guide.md](classification-guide.md)     | The standard, normal and emergency tiers, the ordered decision tree, and mapping to an organization's tiers |
 | [adapters/](adapters/README.md)                        | How a record is posted to an external system: the GitHub issue adapter, and a stub that documents the shape |

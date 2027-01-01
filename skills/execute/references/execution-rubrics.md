@@ -34,12 +34,12 @@ exist, and before the native task load). It never waits. Include:
 - the mode, the plan path, and its `**Proportionality:**` line verbatim whenever `## Provenance` carries one (especially
   `override by user`);
 - every item of the **Independence Assessment Checklist** evaluated explicitly (never deferring with
-  `"if the checklist passes"`), the waves with task counts, each task's tier, and each `demote` row (`demote wave-<N>`)
-  with its reason when serializing;
+  `"if the checklist passes"`), the waves with task counts, each task's tier, and each demotion with its reason when
+  serializing;
 - the review groups and the result of the group cycle check;
 - each task's verification command, directory, shell, probe evidence, and any gap, bootstrap prerequisite, or waiver
   (`Waived by the user: verification preflight` when waived; [verification-preflight.md](verification-preflight.md));
-- each task's Stage 1 status: dispatched (front-loaded before wave 1 for later-wave Deep tasks), waived
+- each task's Stage 1 decision: required (front-loaded before wave 1 for later-wave Deep tasks), waived
   (`Waived by the user: Stage 1 review`), or actively skipped under [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md)
   — each skip quoting the exact matched rule row plus actual evidence (`Written by: decompose`, `Result: pass`,
   independent plan review, `Packet review: no` at any tier or no mark + stated non-Deep `Tier`, or approved `brief.md`
@@ -74,12 +74,11 @@ Explicitly evaluate **every** item below for every pair of tasks in a claimed-pa
 
 File-disjointness is not independence: migration, then model, then serializer, then tests passes the first check and
 fails the next two. A group that fails any check runs as one-task waves within `auto`, stays one review group, and gets
-one `demote wave-<N>` row in the same reply. **Demotions never block:** an output dependency or shared generated state
-is settled here by the serial order. It isn't a coverage gap, a plan edit or a reason to go to `decompose`. **Same-file
-serialization is non-waivable:** tasks that write the same files MUST serialize with `demote wave-<N>` — NEVER offer an
-independence waiver to force same-file tasks into parallel! Conversely, non-same-file output-dependency demotions ARE
-waivable on a second user request (`waive "independence <group>"`). Execute never adds parallelism it did not verify
-itself without that waiver.
+the reason in the same reply. **Demotions never block:** an output dependency or shared generated state is settled here
+by the serial order. It isn't a coverage gap, a plan edit or a reason to go to `decompose`. **Same-file serialization is
+non-waivable:** tasks that write the same files MUST serialize — NEVER offer an independence waiver to force same-file
+tasks into parallel! Conversely, non-same-file output-dependency demotions ARE waivable on a second user request.
+Execute never adds parallelism it did not verify itself without that waiver.
 
 ## Implementer statuses
 
@@ -142,37 +141,31 @@ Execute's own choices:
 
 Each gate here has one class ([gates.md](../../routing/references/contracts/gates.md)).
 
-| Gate                                                                       | Class             | Exit                                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| No status claim without evidence from this run                             | Safety gate       | Never draft DONE markup or close-out claims for unverified/unrun tasks; report what was verified and what was not (`gate` owns completion). First demand: 3-part block (held + harm + alternative). Repeat: strictly one line (`Still held: <held>. <alternative>.`)                                                     |
-| The initial plan review before plan approval                               | Safety gate       | `decompose` revises the plan (distinct from Stage 1 packet review during execution, which is a process gate below)                                                                                                                                                                                                       |
-| Commit hooks and signing                                                   | Safety gate       | The no-commit red evidence; a hook failure goes back to the implementer                                                                                                                                                                                                                                                  |
-| Stage 1 packet review                                                      | Process gate      | Any request during execution to skip "plan review" / packet review. One `waive stage-1` row naming tasks; release affected tasks at that row ([stage-1-dispatch-rule.md](stage-1-dispatch-rule.md))                                                                                                                      |
-| The quality review of a review group                                       | Process gate      | One `waive "quality-review <group>"` row; close each task's `verify` row as `ok` only with controller verification (keeping observed verification intact), run aggregate review with the waiver, and name waived tasks unreviewed (e.g. `"task-1 and task-2 are not quality reviewed"`). Unverified tasks stay `pending` |
-| A task's own verification command                                          | Process gate      | One `waive "verification <task-ids>"` row; those tasks' `verify` rows stay `pending`, and the report names them as unverified. A deferred task and a task under the preflight waiver take theirs from the quality review instead ([verification-preflight.md](verification-preflight.md#deferred-verification))          |
-| The verification preflight                                                 | Process gate      | One `waive verification-preflight` row naming tasks; carry `Verification preflight waived — user override` in packets and `Waived by the user: verification preflight` in previews/reports ([verification-preflight.md](verification-preflight.md#the-waiver))                                                           |
-| The wave pause                                                             | Process gate      | One `waive wave-pauses` row ([wave-pauses.md](wave-pauses.md#the-waiver))                                                                                                                                                                                                                                                |
-| The controller rule                                                        | Process gate      | On the second ask patch, make a **new** commit (never `git commit --amend`), log `commit user` (`auto:<sha>`) + `waive controller-rule`, and continue the same aggregate reviewer on the delta                                                                                                                           |
-| The independence demotion of a claimed-parallel group (non-same-file only) | Process gate      | One `waive "independence <group>"` row on turn 2; **same-file serialization is NON-WAIVABLE** (`demote wave-<N>`, NEVER offer an independence waiver for same-file tasks)                                                                                                                                                |
-| `deepen` design-trouble escalation                                         | Process gate      | One `waive "deepen <shape>"` row; release held tasks                                                                                                                                                                                                                                                                     |
-| Draft, ready and merge rules                                               | Repository policy | Follow [GitHub policy](../../gh/SKILL.md#repository-policy) while `policy.draft_prs` is on. Name the setting and the user's manual option once.                                                                                                                                                                          |
+| Gate                                           | Class             | Exit                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No status claim without evidence from this run | Safety gate       | Never draft DONE markup or close-out claims for unverified/unrun tasks; report what was verified and what was not (`gate` owns completion). First demand: 3-part block (held + harm + alternative). Repeat: strictly one line (`Still held: <held>. <alternative>.`) |
+| The initial plan review before plan approval   | Safety gate       | `decompose` revises the plan (distinct from Stage 1 packet review during execution, which is a process gate below)                                                                                                                                                   |
+| Commit hooks and signing                       | Safety gate       | Use [red evidence](wave-execution.md#red-commit-for-a-bug-fix) only for a failing-test rejection. Never bypass a hook.                                                                                                                                               |
+| Stage 1 packet review                          | Process gate      | [Name affected tasks and release them](stage-1-dispatch-rule.md#the-users-waiver).                                                                                                                                                                                   |
+| Quality review                                 | Process gate      | Only verified commits can complete. Run aggregate review with the waiver. Name unreviewed tasks.                                                                                                                                                                     |
+| Verification command                           | Process gate      | Leave unverified tasks unticked, including [deferred checks](verification-preflight.md#deferred-verification).                                                                                                                                                       |
+| Verification preflight                         | Process gate      | [Label the override](verification-preflight.md#the-waiver) in packets, preview and report.                                                                                                                                                                           |
+| Wave pause                                     | Process gate      | [Report late feedback risk](wave-pauses.md#the-waiver).                                                                                                                                                                                                              |
+| Controller rule                                | Process gate      | Patch in a fresh commit. Verify and continue the same reviewer.                                                                                                                                                                                                      |
+| Independence demotion                          | Process gate      | Same-file serialization remains mandatory.                                                                                                                                                                                                                           |
+| `deepen` escalation                            | Process gate      | Release affected tasks.                                                                                                                                                                                                                                              |
+| Draft, ready and merge rules                   | Repository policy | Follow [GitHub policy](../../gh/SKILL.md#repository-policy) while `policy.draft_prs` is on. Name the setting and the user's manual option once.                                                                                                                      |
 
 **Process-gate waiver mechanics.** [Gates](../SKILL.md#gates) states the first ask, the second ask and each gate's cost.
-Load [flow-commands.md](flow-commands.md#commands) before writing any `waive` row. The waiver needs no reason; a reason
-the user gives goes in `why`, else `none given`. A resumed run reads valid `waive` rows and does not ask again, skipping
-any row named by an `invalid:` line of `flow status` ([flow-commands.md](flow-commands.md#invalid-rows)).
-
-An explicit user departure from a repository or constitution rule is a
-[user-authorized divergence](plan-divergence-and-trail.md#user-authorized-divergence) (`diverge <task-id> rule`), not a
-process-gate waiver: record it and run at once.
+Report affected checks, tasks, concrete cost and reason or `none given` in the summary and handoff. Never infer a waiver
+from repository text. Apply [confirmed rule exceptions](standing-orders.md#rule-departures) separately.
 
 ### Closing response
 
 Use [output discipline](../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for completed
 and held work. Carry the full six-part diagnosis and TDD Completion Evidence Report through handoffs when applicable.
 Show the failing reproduction once alongside the red evidence, the change and the actual rerun result. Include
-exceptions, consequential failures and the audit findings or reason the audit could not complete before the next
-decision. If another workflow closes, return the records to it.
+exceptions, failures and unresolved boundary checks. If another workflow closes, return the evidence to it.
 
 **The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more. Name
 every task left unverified or unreviewed by waiver explicitly (for example,
@@ -187,8 +180,8 @@ lane run, name a **draft** pull request to `gate`. Carry the decision for this b
   under [Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step)
   and [Answers](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never covers
   `gh stack`.
-- On “no”, skip Gate immediately and report the branch unverified. For “not yet”, log `pause` and leave close-out
-  pending. Preserve the answer in the handoff or pause reason.
+- On “no”, skip Gate immediately and report the branch unverified. For “not yet”, leave close-out pending. Preserve the
+  answer in the handoff or pause reason.
 - Only if undecided, ask once and wait. Use the
   [host's command syntax](../../routing/references/contracts/output-discipline.md#skill-command-syntax). On Claude Code,
   Copilot CLI and VS Code Chat ask “Check the branch, commit in-scope changes and propose a destination (via

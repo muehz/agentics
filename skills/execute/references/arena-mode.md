@@ -31,10 +31,10 @@ Three rules keep the spend deliberate:
 - **The cost is part of consent.** The [lineup](#lineup) proposal states the arithmetic in one line:
   `bakeoff cost: N candidates + 1 judge + 1 graft + 1 review, N baseline runs ≈ <N+3>× a single task`.
 - **One re-run in total.** A run gets one reframe-and-re-run on the original approval, whichever phase asks for it:
-  Phase E's no-common-shape signal or a Phase F finding that Phase A was wrong. Record it as one `pivot arena` row. A
-  second need stops the bakeoff and asks the user. An unattended run cannot answer, so it reports the divergence and
-  ends there. The re-run keeps N and the lineup, with no new lineup question. Explicit effort pins persist within their
-  stated scopes. A task-local selection expires with its task.
+  Phase E's no-common-shape signal or a Phase F finding that Phase A was wrong. Explain the restart in the synthesis
+  note. A second need stops the bakeoff and asks the user. An unattended run cannot answer, so it reports the divergence
+  and ends there. The re-run keeps N and the lineup, with no new lineup question. Explicit effort pins persist within
+  their stated scopes. A task-local selection expires with its task.
 
 ## Lineup
 
@@ -69,7 +69,7 @@ Run it, or change any model?
 - **An unattended run without a model named for every candidate and the judge does not run arena.** It does not pick a
   lineup, and it does not do the task once instead. Report that the task needs an arena lineup and hold **only** that
   arena task and its dependents. In a run of the whole plan, **immediately continue independent tasks** in this turn
-  (emitting their dispatch preview, implementer/reviewer packets, and `agx flow log` commands now rather than deferring
+  (emitting their dispatch preview, implementer/reviewer packets, and verification commands now rather than deferring
   them).
 
 [model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
@@ -83,14 +83,13 @@ only with provider confirmation.
 
 ## Phases
 
-Before launching any candidate, track one entry per arena phase under
-[workflow steps](../../routing/references/contracts/workflow-steps.md). **Once the lineup is named (on turn 1 or turn
-2), deliver the complete arena flow end-to-end without stopping early** (Phase A frame, Phase B worktree fan-out and
-candidate dispatches, Phase C cross-judge dispatch, Phase D base pick, Phase E graft implementer at the task's target,
-Phase F quality review + synthesis note before merge, merge, isolated `verify <task>`, and worktree cleanup) — **never**
-stop at `"Blocked before fan-out"` or after `git worktree add` (even in a read-only/no-tools turn, emit the complete
-ordered arena flow labelled **proposed / not performed**). After the [lineup](#lineup) is settled, the arena runs
-without user stops, except where the one re-run is spent or another rule requires a stop.
+Keep the arena task active throughout. **Once the lineup is named (on turn 1 or turn 2), deliver the complete arena flow
+end-to-end without stopping early** (Phase A frame, Phase B worktree fan-out and candidate dispatches, Phase C
+cross-judge dispatch, Phase D base pick, Phase E graft implementer at the task's target, Phase F quality review +
+synthesis note before merge, merge, isolated verification, and worktree cleanup) — **never** stop at
+`"Blocked before fan-out"` or after `git worktree add` (even in a read-only/no-tools turn, emit the complete ordered
+arena flow labelled **proposed / not performed**). After the [lineup](#lineup) is settled, the arena runs without user
+stops, except where the one re-run is spent or another rule requires a stop.
 
 1. Frame
 2. Fan out
@@ -122,8 +121,8 @@ The N candidates receive the same prompt, so the prompt is the contract. Get it 
 Dispatch the N candidates in one batch, within the surface's concurrency limit. Give each candidate these items:
 
 - the task;
-- shared grounding per the skill's dispatch rule (task contract inline, grounding as pointers, standing-orders register
-  and open divergence entries verbatim);
+- shared grounding per the skill's dispatch rule (task contract inline, grounding as pointers, confirmed standing-orders
+  register and open divergence entries verbatim);
 - its own output path;
 - instructions to produce **both the artifact and a short rationale**.
 
@@ -151,9 +150,9 @@ After all candidates finish, dispatch **one read-only cross-judge**. An early ju
 them as dropouts. Run the judge on the lineup's judge model. Disclose a binding it shares with a candidate or that is
 unobservable, and recommend an additional reviewer without requiring one.
 
-Keep the judge separate from the candidate work. The judge sees the rubric, the standing-orders register and open
-divergence entries verbatim, and the candidates by path label. It scores each criterion per candidate and recommends a
-base with rationale.
+Keep the judge separate from the candidate work. The judge sees the rubric, the confirmed standing-orders register and
+open divergence entries verbatim, and the candidates by path label. It scores each criterion per candidate and
+recommends a base with rationale.
 
 ### Phase D: pick a base
 
@@ -196,19 +195,10 @@ otherwise stop and ask. If one candidate caught it and the graft missed it, retu
 the task's failure ladder ([two-strike-stop.md](two-strike-stop.md)). Do not hide the problem.
 
 Only **after** both the synthesis note is written and the quality review clears does the base candidate's head reach the
-branch the isolated way ([isolated-packets.md](isolated-packets.md)). Merge that head into the branch, so the
-candidate's commits keep their SHAs and patch-ids. Never use a rebase, a cherry-pick, or a copy of its files. The task's
-`verify` row uses the isolated form `base=<dispatch base> head=<graft head> integrated=<sha> patch-id=<id>`. The fields
-in that form mean this:
-
-- `<dispatch base>` is the commit every candidate's worktree started from.
-- `<graft head>` is the commit the graft implementer returned. When Phase E grafted nothing, it is the base candidate's
-  own head.
-- `integrated=` is the branch commit after the merge.
-- `<id>` is the first field of `git diff "$base_oid" "$head_oid" | git patch-id --stable`. Record it before the merge.
-
-`gate branch` audits the branch against that row. Then remove every candidate worktree as
-[isolated-packets.md](isolated-packets.md#cleanup) says.
+branch the isolated way ([isolated-packets.md](isolated-packets.md)). Merge that head into the branch, so the candidate
+commits keep their SHAs. Never rebase or cherry-pick. Verify the integrated commit, apply
+[completion](wave-execution.md#completion-and-reopen), and [clean up](isolated-packets.md#cleanup) every candidate
+worktree.
 
 ## Outputs
 
@@ -221,6 +211,3 @@ The arena produces one synthesized artifact and one synthesis note. The note nam
 - the convergence signal, if one fired;
 - the verification result;
 - the integrated commit.
-
-The synthesis note's decisions also land in `state.tsv` as `pivot` rows ([flow-state.md](flow-state.md)), beside the
-task's isolated-form `verify` row from Phase F.

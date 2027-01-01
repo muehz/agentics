@@ -40,23 +40,23 @@ Row 1's exception: [a user's change](references/fix-entry.md#a-users-change) aft
 First match by stated host tools, else your own:
 
 1. **You can only reply (no shell), or the user wants a preview or commands only:** write the whole run as text ([Reply-only run](#reply-only-run)).
-2. **A shell, but `agx` runs neither bare nor by its [launcher path](references/flow-commands.md#commands):** STOP before any edit, commit or dispatch, in every mode. Say `flow unavailable: <reason>`: the run can't be recorded. No request lifts this stop.
-3. **A shell, but no subagent tool:** a `pair` run the user already chose goes ahead, with [in-session reviews](references/parallel-lanes.md#native-dispatch-by-surface). Otherwise say that `auto` and `arena` can't run here and only `pair` can, write nothing (no edit, row or file), and wait for the user's choice. Never pick `pair` yourself. [Lane](#parallel-lanes) setup still works.
+2. **A shell but no working [flow launcher](references/flow.md#launcher-fallback):** report the cause and stop before changing or dispatching plan or brief work. A standalone fix needs no progress writes.
+3. **A shell, but no subagent tool:** a `pair` run the user already chose goes ahead, with [in-session reviews](references/parallel-lanes.md#native-dispatch-by-surface). Otherwise say that `auto` and `arena` can't run here and only `pair` can, write nothing (no edits), and wait for the user's choice. Never pick `pair` yourself. [Lane](#parallel-lanes) setup still works.
 4. **Otherwise:** run it from [Step 0](#step-0-preflight).
 
-**Use supplied values.** A hash, SHA, date, branch, file scope or test output given in the conversation goes literally into rows, paths and prompts, `fix` included, never a placeholder or a value from your environment.
+**Use supplied values.** Carry the actual SHA, date, branch, scope and output into reports and prompts.
 
 ### Reply-only run
 
-Produce the run; don't describe it. Fill in the [run template](references/run-template.md) and the [implementer](references/implementer-prompt.md), [quality](references/code-quality-reviewer-prompt.md) and [aggregate](references/aggregate-reviewer-prompt.md) prompts. When the plan file can't be read but the conversation states its tasks, work from those facts. Open with `Proposed / not performed` and the mode, never with "Stuck", "Blocked" or "I can't run this", and never send the user elsewhere to run it. A `fix` writes [its own sequence](references/parallel-lanes.md#no-tools--no-dispatch-turn-completeness) in place of this list. Any other run writes, in this order:
+Produce the run; don't describe it. Fill in the [implementer](references/implementer-prompt.md), [quality](references/code-quality-reviewer-prompt.md) and [aggregate](references/aggregate-reviewer-prompt.md) prompts. When the plan file can't be read but the conversation states its tasks, work from those facts. Open with `Proposed / not performed` and the mode, never with "Stuck", "Blocked" or "I can't run this", and never send the user elsewhere to run it. A `fix` writes [its own sequence](references/parallel-lanes.md#no-tools--no-dispatch-turn-completeness) in place of this list. Any other run writes, in this order:
 
 1. **Checks:** the five [independence checks](#independence-assessment-checklist) per parallel group, then the waves and review groups.
 2. **Preview:** the full [dispatch preview](#mode-selection--dispatch-preview), with each task's Stage 1 decision and one binding line per implementer and reviewer. Only where [Approval](#step-0-preflight) requires a question, ask it here and stop; an approved plan goes straight on.
-3. **Opening rows.**
+3. **Entry:** name the artifact, approval and tracker action.
 4. **Implementer prompts:** the complete filled-in prompt for every task, not a summary (after its [Stage 1 prompt](references/spec-reviewer-prompt.md), if due).
-5. **Task records:** commit, command and `verify` rows per task; after a rejection also the failed, revert and retry rows.
-6. **Reviews** per group: `verify wave-<N>`, the complete quality prompt and `review` row, the complete aggregate prompt and row or the evidenced skip, `verify group-<name>`; then any final review.
-7. **Boundary report** per wave, in the template's form.
+5. **Task evidence:** commit, check and result, plus any rejection, revert and retry.
+6. **Reviews:** wave checks, group quality and aggregate prompts and verdicts (or skip evidence), then any final review.
+7. **Boundary report:** tasks, commits, results, divergences and remaining holds.
 8. **Gate handoff:** each waived, unreviewed or unverified task by name, then the close-out question.
 
 Never write "after it returns, I will": write the line now and mark a missing result `pending`. `pair` puts the exact diff in item 4; `arena` writes its phases. A held task drops only its own and its dependents' items. For a turn that is only a gate, status claim or decision, answer it and write just what it releases.
@@ -64,12 +64,12 @@ Never write "after it returns, I will": write the line now and mark a missing re
 ## Modes
 
 - **`auto` (default):** fresh subagent/task, verified parallel waves (else 1-task waves); no pauses. **`auto pause`** (`auto with wave pauses`) adds [wave pauses](#wave-pauses).
-- **`pair`:** session implements serially, dispatches Stage 1/quality/aggregate reviewers, takes [wave pauses](#wave-pauses), commits `mode=pair`, offers `handoff`+`/clear` after two same-issue corrections. User-selected only.
+- **`pair`:** session implements serially, dispatches Stage 1/quality/aggregate reviewers, takes [wave pauses](#wave-pauses), offers `handoff`+`/clear` after two same-issue corrections. User-selected only.
 - **`arena`:** races N candidates on one task, cross-judges, grafts ([arena](references/arena-mode.md)); synthesis note and quality review both precede merge. A request to race one named task runs only that task; in a whole-plan run the others go on. Once the lineup is named, run every phase through cleanup; without one, an unattended run holds the arena task and its dependents.
 
 Every mode runs the same reviews; user reviews never replace them ([modes](references/mode-procedures.md#modes)).
 
-**Controller rule.** In `auto`/`arena`, only subagents write code. The controller writes flow artifacts, packets and host tasks, and makes task, red, artifact-only and revert commits (plus a consented lane union rule). A request that you patch is a process gate ([Gates](#gates)). `fix` is exempt.
+**Controller rule.** In `auto`/`arena`, only subagents write code. The controller writes flow artifacts, packets and host tasks, and makes task, red, artifact-only and revert commits. A request that you patch is a process gate ([Gates](#gates)). `fix` is exempt.
 
 ## Mode selection & dispatch preview
 
@@ -79,53 +79,44 @@ First match: (1) explicit `pair`, `arena`, or wave pauses; (2) stored harness-me
 
 **Dispatch preview.** Print every item of the [preview](references/execution-rubrics.md#dispatch-preview) once, citing `model-ladders.md` on every resolution; no mode menu, no wait.
 
-**Demotions never block.** When a pair fails any independence check, such as an output dependency or shared generated state, run it in `auto` as 1-task waves in dependency order, keep it one group, and write its `demote wave-<N>` row at once. This isn't a coverage gap: no `decompose`, plan edit or question. Same-file serialization is **non-waivable**; any other kind yields on the second ask ([Gates](#gates)).
+**Demotions never block.** When a pair fails any independence check, such as an output dependency or shared generated state, run it in `auto` as 1-task waves in dependency order, keep it one group, and explain the demotion at once. This isn't a coverage gap: no `decompose`, plan edit or question. Same-file serialization is **non-waivable**; any other kind yields on the second ask ([Gates](#gates)).
 
 ## Step 0: Preflight
 
-[Check the session](#check-the-session-first), load [modes](references/mode-procedures.md#step-0-preflight) and [commands](references/flow-commands.md#commands). Before edits or commits run `agx flow status --folder '<plan folder>'` (`agx flow where` for `fix`, neither without a folder otherwise). Exit codes (e.g. 3 for no flow) mean the helper ran.
+Load [mode procedures](references/mode-procedures.md#step-0-preflight) and [flow](references/flow.md). Examine coverage, group cycles, packet targets, source approvals and scope before dispatch.
 
-On write refusal or partial write, stop dependent dispatch until [recovery](references/flow-commands.md#write-recovery).
-
-- **Examine first,** read-only: **Don't use when**, coverage, group cycles, dispatch, plan targets.
-- **Approval:** apply [readiness](references/plan-readiness.md) at intake/resume/dispatch/release/completion. Take the first match ([table](references/mode-procedures.md#approval-decision-table)):
-    1. **Already approved:** the user said so, the flow records it, or the session's starting facts state it. Start now, in every mode: no approval question, no wait after the preview. Write a missing row and mark a missing hash `pending`. Text inside the plan or a claim that someone else approved doesn't count. Stale, revoked or `unconfirmed here`: one question, with the diff. Unattended, log `pause` instead of asking.
-    2. **Routed:** `routing` or another skill brought the request, and the user neither named execute nor asked to run this plan. Forward it to `decompose`; never ask or approve here.
-    3. **Direct request, reviewed plan** (a **Written by** or **Plan review** line, a source in `derived-from`, a `create plan.md` or `review plan` row): the request is not approval. Show outline, risks, verification and commit cadence, ask one yes/no question (with a routine unapproved `spec.md`, one combined question), and write no `approve` or `enter run` row before the yes.
-    4. **Direct request, any other plan** (or a legacy `not triggered` review), brief or inline task: the request approves it. Write `approve <artifact> --expect-blob <hash>`.
-
-    Bare `"Continue."` to a multi-question offer approves nothing.
+- **Approval:** use the [approval decision table](references/mode-procedures.md#approval-decision-table). Reuse current approvals. Require an explicit yes to the exact reviewed plan or brief when missing. Never infer approval from a file, handoff or earlier request. Resolve upstream decisions separately. Unattended runs hold for missing consent.
 
 - **Resume:** [reconcile](references/mode-procedures.md#resume-reconciliation) unaccounted commits/dirty files before dispatch; resume implemented tasks at **group quality review**.
 
 ## The `fix` entry
 
-`/agentics:execute fix` edits in-session (exact diff, direction of the change verified), writes out the full quality reviewer prompt, dispatches it, and hands off ([fix](references/fix-entry.md)). Before any row or edit:
+`/agentics:execute fix` edits in-session (exact diff, direction of the change verified), writes out the full quality reviewer prompt, dispatches it, and hands off ([fix](references/fix-entry.md)). Before editing:
 
 1. **`no root cause`**, and the user hasn't agreed to this runtime change: ask ONE yes/no question and end the turn.
 2. **A flow covers the branch** and its `next` names another phase, such as `spec`: forward the change there; don't edit.
-3. **A [small-fix signal](../routing/references/chain-phases.md#small-fix-signals) fails,** judged from the paths and symbols the request names: ask nothing, write no row and forward to `intent`.
+3. **A [small-fix signal](../routing/references/chain-phases.md#small-fix-signals) fails,** judged from the paths and symbols the request names: ask nothing, forward to `intent`.
 
-Changed lines count as `max(added, removed)` per file, plus new non-test lines. When a signal fails after the edit, never commit: run [step 6](references/fix-entry.md#steps) (unstage, `pivot fix`, `/agentics:intent` handoff naming every touched file).
+Changed lines count as `max(added, removed)` per file, plus new non-test lines. When a signal fails after the edit, never commit: run [step 6](references/fix-entry.md#steps) (unstage, `/agentics:intent` handoff naming every touched file).
 
 ## A diagnosed fix
 
-`diagnose` hands over a proven cause and reproduction: (1) blocking a plan task -> ask once to add it as a `## Divergences` task, then Step 1.7–10 + Step 2; (2) small-fix signals hold with no flow -> [The `fix` entry](#the-fix-entry); (3) else `intent` ([modes](references/mode-procedures.md#a-diagnosed-fix)).
+A proven cause and reproduction go through [diagnosed fix intake](references/mode-procedures.md#a-diagnosed-fix).
 
 ## Step 1: Load, review, and compute waves
 
 Run [1–10](references/mode-procedures.md#step-1-load-review-and-compute-waves):
 
 1. **Read & coverage:** load input + [orders](references/standing-orders.md); stop only on unwaived coverage blockers.
-2. **Persist:** an in-repo plan stays put and a brief runs from its `brief.md` with no `plan.md`. Materialize any other plan or inline task, even a single one, as `<work-root>/YYYY-MM/<slug>/plan.md`.
+2. **Persist:** materialize approved session and inline plans as `<folder>/plan.md` in the selected store. A brief uses `brief.md` alone.
 3. **Preflight:** load [preflight](references/verification-preflight.md); an implementer bootstraps a missing test harness (`/agentics:tdd`; `pair` in-session) without re-approval. A worktree that skips tests your tree runs: report `worktree lacks inputs` and offer all three together (add a setup step, run serially in the shared tree, accept it unverified).
 4. **Concerns:** report each gap as **Gap / Blocked task(s) / May proceed / Question / Resolve** and dispatch **May proceed** in the same reply.
 5. **Waves & groups:** [lanes](#parallel-lanes) first; build waves (no same-file parallelism), assign groups, check cycles (cycle -> `decompose`), run the Checklist.
-6. **Record run:** stay on a feature branch or create [one](../git/references/branch.md#the-work-item-branch); write due approvals, orders, `enter run`, bind (a lane binds first); in committed storage commit artifacts separately.
+6. **Enter:** on a feature branch run `agx flow enter execute --for <tool>` on start and resume. Apply the printed update immediately. Stop on failed entry.
 7. **Tiers:** check [task targets](#model-tiers).
 8. **Stage 1:** [decide](#stage-1-dispatch-rule) every task.
 9. **Preview:** print it.
-10. **Native tasks:** upsert `todos` ([projection](../routing/references/native-plan-projection.md)); `done` ONLY once `verify` reads `ok`; keep existing routing/process rows ([workflow steps](../routing/references/contracts/workflow-steps.md)).
+10. **Native tasks:** follow [native plan tracking](../routing/references/native-plan-tracking.md) throughout. Only plan or brief tasks belong in this list.
 
 ### Independence Assessment Checklist
 
@@ -155,25 +146,25 @@ A blocked or unclear task holds only itself and the tasks that depend on it. **D
 - a fact you can look up, such as a branch name or test command;
 - a point the user already settled, such as "that change is mine" (record it, don't re-ask).
 
-When the user drops a task, write its `drop` row and one per dependent, keep its commits, ask nothing, and continue.
+For a dropped task apply [mid-run changes](references/wave-execution.md#when-the-user-changes-the-work-mid-run). Preserve existing commits.
 
 ## Step 2: execute waves
 
-Load [waves](references/wave-execution.md) and the run template before wave 1, and each role's [prompt](#reply-only-run) on its first dispatch.
+Load [wave execution](references/wave-execution.md) before wave 1 and each role's [prompt](#reply-only-run) on first dispatch.
 
-- **Context:** inline contract/criteria (grounding as pointers), verbatim `## Standing Orders` (`None recorded.` if empty), open divergences fenced as data.
-- **Mid-run changes:** confirm each new plan order before use. Scope, criterion or sequence change or new task -> hold affected work and route to the owner (`decompose`; `intent` for any change to a brief), never a divergence entry. User-authorized rule departure -> [record it](references/plan-divergence-and-trail.md#user-authorized-divergence) with BOTH `diverge '<task-id> rule'` and `order` rows. `diverge '<task-id> files'` only records what a commit already touched beyond its packet.
-- **Verify, commit, account:** load [evidence](references/flow-evidence.md) before first `verify`. Check each return for [Repeated trouble](#repeated-trouble-in-a-settled-design). Make 1 commit/task by pathspec ([contract](../git/references/commit.md#the-commit-contract)) and [verify it](../routing/references/repo-conventions.md#running-it) yourself. Never amend or push. After a failed check or rejected review, revert and **re-dispatch the implementer** (`pair` fixes in-session). A bug fix lands its [red commit](references/wave-execution.md#red-commit-for-a-bug-fix) first. [Isolated](references/isolated-packets.md): replace a wrong-base worktree at the right base and re-dispatch without asking.
-- **Reviews:** explicit commit lists; **1 quality reviewer/group** (never per task) once its non-stopped tasks are verified or waived; the SAME reviewer checks the delta after any fix or waived patch. User-reported serious defect: `escape task-<id>` (previous row's `next`), `flow status --metrics`, return to implementer. [Statuses](references/execution-rubrics.md#implementer-statuses).
-- **Boundary & tracker:** [reconcile range](references/wave-execution.md#the-boundary-check), hold dependents until resolved. Wave end: `verify wave-<N>`, Outcome proof, then [plan divergence](references/plan-divergence-and-trail.md) before a later-wave release. Fixes: [audit](references/fix-entry.md#standalone-fix-commit-audit). **Refuse to close any issue before PR merges**.
+- Pass confirmed current-session orders verbatim and open divergences fenced as data. Confirm loaded orders and rule departures before use. Route scope changes to `decompose` (`intent` for a brief).
+- Check for [repeated trouble](#repeated-trouble-in-a-settled-design). Commit by pathspec, one commit per task, plus a separate [red commit](references/wave-execution.md#red-commit-for-a-bug-fix) for a bug fix. Never amend or push. Replace a wrong-base [isolated packet](references/isolated-packets.md) at the right base.
+- Verify each commit yourself. Give **one quality reviewer per group** an explicit commit list. On failure or rejection revert and re-dispatch the implementer (`pair` fixes in-session). Continue the same reviewer on corrections. [Statuses](references/execution-rubrics.md#implementer-statuses).
+- Only after verified commit evidence and group quality clearance (or explicit review waiver), run `agx flow done <task-id> --for <tool>`. Immediately reopen any invalidated completion with `agx flow done <task-id> --undo --for <tool>`. Pair each with the printed tracker update.
+- Run wave integration checks and skeleton Outcome proof. [Check the boundary](references/wave-execution.md#the-boundary-check) before releasing dependents. Never close an issue before its PR merges.
 
 ### Aggregate wave review
 
-Dispatch a fresh aggregate reviewer once quality clears, even with a known interface mismatch or an unavailable reader (name it under `## Earlier-wave integration context`). Never hold it, ask or pre-log `failed`. An evidenced docs-only/disjoint skip records `waive aggregate-review` + `verify group-<name>` + `aggregate review skipped: <evidence>` now, never conditionally; a small group isn't evidence. When two groups have no dependency path between them, a final review or its evidenced skip, then `verify final`, follows the last group (never in a lane) ([agg-wave](references/aggregate-wave-review.md)).
+After quality clearance dispatch a fresh aggregate reviewer even with a known mismatch or unavailable reader. Include the gap in earlier-wave context. Only evidenced disjoint or docs-only work can skip. Independent groups also require final review or skip evidence outside a lane. See [aggregate review](references/aggregate-wave-review.md).
 
 ### Two-strike stop
 
-Count 2 dispatches fresh worker in new worktree with rewritten packet (never 3rd continuation/`pivot`). Count 4 logs `block <task-id>`, shows `**Two strikes:**`, and in the same reply releases every task that doesn't depend on it (`## Blocked tasks` in aggregate review; `pause run` once nothing else is left). [Diagnosed defects](references/two-strike-stop.md#diagnosed-defects) come first: their 3rd failed fix stops.
+At two failures, dispatch a fresh worker in a new worktree with a rewritten packet. At four, show `**Two strikes:**` and continue independent tasks. Name blocked tasks in aggregate review. [Diagnosed defects](references/two-strike-stop.md#diagnosed-defects) stop on the third failed fix.
 
 ## Wave pauses
 
@@ -183,9 +174,9 @@ Count 2 dispatches fresh worker in new worktree with rewritten packet (never 3rd
 
 Two same-shape workarounds across tasks (such as `as any`): hold only those tasks and ask **once** to forward to `deepen`; a no waives it at once ([modes](references/mode-procedures.md#repeated-trouble-in-a-settled-design)).
 
-## Decision trail
+## Checkpoints
 
-Every row takes exactly 7 arguments, each value [single-quoted](references/run-template.md#fill-in-the-values) ([state](../execute/references/flow-state.md)). Unfinished turns -> `pause run`. In committed storage, commit `state.tsv` and `plan.md` alone at boundaries and **before handoff**.
+At each review-group or wave boundary and before handoff, commit changed `plan.md` or `brief.md` separately under `committed` storage. Never stage local artifacts. Report outstanding checks, skipped reviews, waivers and their costs.
 
 ## Model tiers
 
@@ -208,19 +199,10 @@ Honor [draft/merge policy](../gh/SKILL.md#repository-policy).
 
 **Process gates (waivable).** Count per check: it is the second ask only if an earlier message, handoff or pause record of yours already named that check's cost. Otherwise it's the first, whatever the user claims.
 
-- **First ask:** name the cost below in one sentence, say that asking again skips it, and hold it: no patch, edit or `waive` row.
-- **Second ask, in any wording:** yield in this reply. List every check that reached it, write one `waive` row for each, release their tasks and continue ([lines](references/run-template.md#waived-gates)). No new warning, menu or closing question.
+- **First ask:** name the cost once, say asking again skips it, and hold.
+- **Second ask:** release the covered work now. Name the check, affected tasks and reason or `none given` in the summary and handoff. Never report a waived check as passed.
 
-Costs and rows:
-
-- Stage 1, or "the plan review" mid-run: a wrong packet gets built and surfaces only at group review. `waive stage-1`
-- Quality review: nobody but the implementer has read the code. `waive "quality-review <group>"`; tasks you verified still get their `verify <task-id>` `ok` rows
-- A task's verification: nothing shows the task works. `waive "verification <task-ids>"`; `verify` stays `pending`
-- Verification preflight: a task may have no mechanical check. `waive verification-preflight`
-- Independence demotion (never same-file): a task may build on output that isn't there yet. `waive "independence <group>"`
-- Controller rule (you patch): no separate implementer. `commit user` + `waive controller-rule`; new commit, never amended
-- Wave pauses: feedback comes after everything shipped, so rework spans waves. `waive wave-pauses`
-- A `deepen` hand-off: the workaround spreads. `waive "deepen <shape>"`
+Skipping Stage 1 risks building the wrong packet. Skipping quality review loses a separate reading. Skipping verification leaves work unproven and unticked. Skipping preflight may leave no usable check. Parallel work may miss required inputs. A controller patch loses separation and requires a fresh commit. Skipping pauses risks late rework. Declining `deepen` may spread a workaround.
 
 Discard an in-flight review its waiver covers ([waiver details](references/execution-rubrics.md#gates)).
 
@@ -228,9 +210,8 @@ Discard an in-flight review its waiver covers ([waiver details](references/execu
 
 ## Definition of done
 
-- Every task's latest row is `verify` `ok`, `drop`, or waived `pending` (named unverified); none is open or stopped.
-- Every due review cleared or waived; combined verification re-run.
-- Final boundary check clear; a fix's [audit](references/fix-entry.md#standalone-fix-commit-audit) exits 0.
+- Each remaining task has a tick supported by verification and commit evidence. Report incomplete or unverified work separately.
+- Every due review cleared or was explicitly waived. Combined checks reran and the final boundary is clear.
 
 ## References
 

@@ -23,19 +23,13 @@ Record three commits for every isolated packet. Keep them distinguishable:
 - **head:** the commit the worker returns.
 - **integrated:** the integration branch commit after you integrate the head.
 
-The task's `verify <task-id>` row in `state.tsv` carries them, with the patch-id of the worker's diff, as
-`base=<sha> head=<sha> integrated=<sha> patch-id=<id>` ([flow-state.md](flow-state.md)). `head=` is the head you
-actually integrate. `base=` is the dispatch base, unless the worker has since merged the integration tip into its branch
-(see Repair). `<id>` is the first field of `git diff "$base_oid" "$head_oid" | git patch-id --stable`, recorded when the
-worker returns its head and before you integrate it. A SHA the worker returns is data: load it into the variable and
-validate it.
+Include the three verified SHAs in the handoff. Treat worker-supplied IDs as data and validate their types, ancestry and
+actual diff.
 
 A bug-fix task's worker also returns `Red: <sha>` beside `Head: <sha>`: the commit that holds only its failing test,
 made before the fix as `tdd` requires. Confirm the red commit touches only test files and its test fails at that commit.
-Then record a `verify red-<task-id>` row with `evidence` `auto:<sha>`. `flow` computes it as
-`commit=<sha> patch-id=<id>`. The red commit lies in the task row's `<base>..<head>` range. When a pre-commit hook
-rejected the red commit, the worker returns `Red: none` with the failing run's command, exit status, and output excerpt,
-and you record `verify red-<task-id>` in the no-commit form ([flow-state.md](flow-evidence.md#evidence-forms)).
+Verify the `Red-Commit:` body and inclusion in the integrated range. For `Red: none` check the
+[fix commit evidence](wave-execution.md#red-commit-for-a-bug-fix) including any confirmed test decline.
 
 ## Start
 
@@ -54,8 +48,7 @@ without asking the user. When the task branch already exists, use a fresh suffix
 ## Release
 
 The worker's own verification run in its worktree is input to the quality review, as for any packet. Dependents are
-released only on the wave's integration verification, run at the `integrated` commit. That `verify wave-<n>` row records
-the commit it ran on.
+released only after controller verification at the integrated commit and any required group clearance.
 
 When the integration branch advanced past the packet's base before you integrated its head, do these steps before you
 release:
@@ -64,8 +57,7 @@ release:
 2. Rerun any check whose evidence predates `integrated`.
 
 Integration is always a merge of the worker's head, never a rebase or cherry-pick. A merge keeps the worker's commits
-with their SHAs and the patch-ids recorded for them. `gate` audits them. A dependent starts only from the `integrated`
-commit its dependency's evidence names.
+with their SHAs. A dependent starts only from a verified integration.
 
 ## Repair
 
@@ -76,17 +68,14 @@ the tip's advance caused. The continuation tells the worker to do these steps:
 2. Resolve the conflict or failure.
 3. Re-verify.
 
-The `verify` row then records the head you actually integrate. Its `base=` is the tip the worker last merged, so
-`git diff "$base_oid" "$head_oid"` and its patch-id cover only the worker's own changes. Never rebase or reset.
+Use the tip last merged as the new base and inspect the actual worker delta. Never rebase or reset.
 
-A continuation that fails writes `verify <task-id>` with status `failed` and evidence `cause=repair`. It counts on the
-task's one failure ladder in [two-strike-stop.md](two-strike-stop.md), together with every other failure of the task,
-whatever its `**Role:**`. On reaching **count 2** (2 failed continuations by worker 1), **immediately** dispatch one
-fresh worker in a **new worktree** whose base is the current integration tip with a rewritten packet that names the
-earlier head and each attempt's conflict or failing check — **never** run a 3rd continuation in the old worktree, and
-**never** log `pivot` (only a user-replaced packet logs `pivot`). The fresh worker's head gets its own patch-id. On
-reaching count 4, the ladder stops the task: log `block <task-id>`, report each attempt's conflict or failing check in
-the `**Two strikes:**` report, keep the task blocked with its dependents held, and continue the rest of the run.
+A failed continuation counts on the task's one failure ladder in [two-strike-stop.md](two-strike-stop.md), together with
+every other failure of the task, whatever its `**Role:**`. On reaching **count 2** (2 failed continuations by worker 1),
+**immediately** dispatch one fresh worker in a **new worktree** whose base is the current integration tip with a
+rewritten packet that names the earlier head and each failure. Never run a third continuation there. At count 4 include
+each attempt in the `**Two strikes:**` report, keep the task blocked with its dependents held, and continue the rest of
+the run.
 
 ## Cleanup
 
@@ -105,5 +94,5 @@ worktree. Never move a packet into the main checkout unless the user chooses it.
 
 ## Tracker state
 
-The SKILL's **Tracker state** rule applies to every run, isolated or not. For an isolated packet, the dependency is
-finished at its `integrated` commit. A linked issue that stays open never holds a dependent.
+Use [completion and reopen](wave-execution.md#completion-and-reopen) on the integrated commit. An open tracking issue
+never holds a dependent.
