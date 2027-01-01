@@ -305,6 +305,10 @@ func inspect(v *repoView, branch string) (workflow, bool, *FlowError) {
 	if !ok {
 		return workflow{}, false, nil
 	}
+	return inspectBinding(v, b)
+}
+
+func inspectBinding(v *repoView, b binding) (workflow, bool, *FlowError) {
 	p, e := v.resolveFolder(b.folder, false)
 	if e != nil {
 		return workflow{}, false, e
@@ -377,17 +381,18 @@ func (c command) report(v *repoView, out *strings.Builder) *FlowError {
 	return nil
 }
 
-// StartupSummary returns an optional description of the current flow.
+// StartupSummary describes the current flow without writing or starting Git.
+// It returns an empty string when local metadata cannot settle the answer.
 func StartupSummary(wd string, getenv func(string) string) string {
 	if wd == "" || getenv == nil {
 		return ""
 	}
 	v := newRepoView(wd, getenv)
-	branch := v.branch()
-	if branch == "" || isDefaultBranch(branch, v.defaultRef()) {
+	b, ok := v.startupBinding()
+	if !ok {
 		return ""
 	}
-	f, ok, e := inspect(v, branch)
+	f, ok, e := inspectBinding(v, b)
 	if !ok || e != nil {
 		return ""
 	}

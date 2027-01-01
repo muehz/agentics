@@ -55,6 +55,10 @@ type repoView struct {
 	// files on disk also tell which directories belong to it.
 	native bool
 	held   map[string]bool
+
+	// Startup alone needs the exact local binding and storage values during
+	// discovery. CLI commands ask Git for the full binding registry.
+	startup *startupConfig
 }
 
 // newRepoView returns the view of the repository holding dir. getenv supplies
@@ -263,7 +267,8 @@ func (v *repoView) discoverFast() bool {
 		}
 		// Git takes a directory for a repository only when it holds a HEAD it can
 		// read, objects and refs, and otherwise walks on.
-		if _, ok := readHead(gitDir); !ok {
+		branch, ok := readHead(gitDir)
+		if !ok {
 			return false
 		}
 		for _, name := range []string{"objects", "refs"} {
@@ -274,11 +279,20 @@ func (v *repoView) discoverFast() bool {
 		if _, err := os.Stat(filepath.Join(commonDir, "reftable")); err == nil {
 			return false
 		}
-		cfgData, err := os.ReadFile(filepath.Join(commonDir, "config"))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false
+		config := filepath.Join(commonDir, "config")
+		var cfgData []byte
+		if v.startup != nil {
+			if cfgData, _, ok = readPlainFile(config); !ok {
+				return false
+			}
+			v.startup.branch = branch
+		} else {
+			cfgData, err = os.ReadFile(config)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
 		}
-		facts := inspectGitConfig(cfgData)
+		facts := scanGitConfig(cfgData, v.startup)
 		if !facts.plainDiscovery || !facts.plainRefs {
 			return false
 		}
@@ -298,7 +312,7 @@ func (v *repoView) checkEnvConfigs(gitBin string) (safeDiscovery, hasStorage, ok
 		return v.envConfigSafeDiscovery, v.envConfigHasStorage, v.envConfigOK
 	}
 	v.envConfigChecked = true
-	safeDisc, hasStor, valid := inspectEnvGitConfigs(gitBin, v.getenv)
+	safeDisc, hasStor, valid := scanEnvGitConfigs(gitBin, v.getenv, v.startup)
 	v.envConfigSafeDiscovery = safeDisc
 	v.envConfigHasStorage = hasStor
 	v.envConfigOK = valid
@@ -310,6 +324,10 @@ func (v *repoView) checkEnvConfigs(gitBin string) (safeDiscovery, hasStorage, ok
 // be determined reliably or fails to read, ok is false so callers fall back
 // to Git.
 func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscovery, hasStorage, ok bool) {
+	return scanEnvGitConfigs(gitBin, getenv, nil)
+}
+
+func scanEnvGitConfigs(gitBin string, getenv func(string) string, startup *startupConfig) (safeDiscovery, hasStorage, ok bool) {
 	if getenv == nil {
 		return false, true, false
 	}
@@ -327,7 +345,7 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 			}
 			return false
 		}
-		facts := inspectGitConfig(data)
+		facts := scanGitConfig(data, startup)
 		safeDiscovery = safeDiscovery && facts.plainDiscovery
 		hasStorage = hasStorage || facts.mayHoldStorage
 		return true
@@ -610,14 +628,78 @@ type gitConfigFacts struct {
 	mayHoldStorage bool
 }
 
-// inspectGitConfig scans the bytes of a Git configuration file. It reads only
-// the plain forms of the syntax: a section header alone on its line, a key with
-// a value, a key alone, and comments. Git reads more forms, and refuses a file
-// for an error in any line, so a line in no plain form leaves everything open.
+// startupConfig captures only values the hint can use without asking Git.
+// Environment files are scanned before discovery sets the local branch.
+type startupConfig struct {
+	branch, binding, storage, envStorage string
+}
+
+// startupBinding settles discovery and storage before resolveFolder reads
+// either cached fact. Any uncertainty here must suppress the optional hint,
+// since the CLI's Git fallbacks are too expensive for session startup.
+func (v *repoView) startupBinding() (binding, bool) {
+	cfg := &startupConfig{}
+	v.startup = cfg
+	if !v.discoverFast() || !v.native || cfg.branch == "" || cfg.binding == "" {
+		return binding{}, false
+	}
+	v.discovered = true
+	if _, state := v.readRef("refs/heads/" + cfg.branch); state != refHeld || !v.shortensTo("refs/heads/", cfg.branch) {
+		return binding{}, false
+	}
+	ref, ok := v.defaultRefFast()
+	if !ok || isDefaultBranch(cfg.branch, ref) {
+		return binding{}, false
+	}
+	b, err := parseBinding(cfg.binding)
+	if err != nil {
+		return binding{}, false
+	}
+	value := cfg.storage
+	if value == "" {
+		value = cfg.envStorage
+	}
+	v.setStorage(value)
+	return b, v.storageErr == nil
+}
+
+// record accepts a single explicit assignment, optionally quoted as Git does
+// for a slice binding containing '#'. Escapes and mixed quoting are ambiguous
+// here and are rejected by the binding and storage validators.
+func (s *startupConfig) record(section, subsection, key, raw string) bool {
+	var dst *string
+	switch {
+	case section == "branch" && key == "agentics-flow" && s.branch != "" && subsection == `"`+s.branch+`"`:
+		dst = &s.binding
+	case section == "agentics" && subsection == "" && key == "flowstorage":
+		dst = &s.storage
+		if s.branch == "" {
+			dst = &s.envStorage
+		}
+	default:
+		return true
+	}
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	if *dst != "" || raw == "" {
+		return false
+	}
+	*dst = raw
+	return true
+}
+
 func inspectGitConfig(data []byte) gitConfigFacts {
+	return scanGitConfig(data, nil)
+}
+
+// scanGitConfig reads only plain forms: a section header alone on its line, a
+// key with a value, a key alone, and comments. Git refuses a file for an error
+// in any line, so a line in no plain form leaves everything open.
+func scanGitConfig(data []byte, startup *startupConfig) gitConfigFacts {
 	unread := gitConfigFacts{mayHoldStorage: true}
 	facts := gitConfigFacts{plainDiscovery: true, plainRefs: true}
-	section := ""
+	var section, subsection string
 	for raw := range bytes.SplitSeq(data, []byte{'\n'}) {
 		line := strings.TrimLeft(string(bytes.TrimSuffix(raw, []byte{'\r'})), " \t")
 		if line == "" || line[0] == '#' || line[0] == ';' {
@@ -627,18 +709,21 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 			return unread
 		}
 		if line[0] == '[' {
-			name, ok := configSection(line)
+			name, sub, ok := configSection(line)
 			if !ok {
 				return unread
 			}
-			section = name
+			section, subsection = name, sub
 			if section == "include" || section == "includeif" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
 			continue
 		}
-		key, value, ok := configSetting(line)
+		key, value, rawValue, ok := configSetting(line)
 		if !ok || section == "" {
+			return unread
+		}
+		if startup != nil && !startup.record(section, subsection, key, rawValue) {
 			return unread
 		}
 		switch section + "." + key {
@@ -682,11 +767,9 @@ func gitBoolean(value string) bool {
 	}
 }
 
-// configSection returns the section a header line opens, in lower case and
-// without its subsection, so that a setting of any subsection counts as one of
-// the section. ok is false for a header in another form, such as one followed
-// by a setting or one with an escape in its subsection.
-func configSection(line string) (name string, ok bool) {
+// configSection returns the lower-case section and the case-sensitive
+// subsection including its quotes, so even an empty subsection is distinct.
+func configSection(line string) (name, subsection string, ok bool) {
 	end := 1
 	for end < len(line) && configNameByte(line[end]) {
 		end++
@@ -696,13 +779,14 @@ func configSection(line string) (name string, ok bool) {
 		quoted, isSub := strings.CutPrefix(sub, "\"")
 		text, after, closed := strings.Cut(quoted, "\"")
 		if !isSub || !closed || strings.Contains(text, "\\") {
-			return "", false
+			return "", "", false
 		}
+		subsection = sub[:len(sub)-len(after)]
 		rest = after
 	}
 	rest, closed := strings.CutPrefix(rest, "]")
 	rest = strings.TrimLeft(rest, " \t")
-	return name, closed && name != "" && (rest == "" || rest[0] == '#' || rest[0] == ';')
+	return name, subsection, closed && name != "" && (rest == "" || rest[0] == '#' || rest[0] == ';')
 }
 
 // configSetting splits a setting line into its key, in lower case, and its
@@ -710,22 +794,23 @@ func configSection(line string) (name string, ok bool) {
 // The value is "?" when it holds a quote or an escape. ok is false for a line
 // Git continues on the next one, and for one it refuses, which includes a key
 // alone with a comment after it.
-func configSetting(line string) (key, value string, ok bool) {
+// raw preserves the case and quoting of an explicit value.
+func configSetting(line string) (key, value, raw string, ok bool) {
 	end := 0
 	for end < len(line) && configNameByte(line[end]) {
 		end++
 	}
 	key = strings.ToLower(line[:end])
 	if key == "" || key[0] < 'a' || key[0] > 'z' {
-		return "", "", false
+		return "", "", "", false
 	}
 	rest := strings.TrimLeft(line[end:], " \t")
 	if rest == "" {
-		return key, "true", true
+		return key, "true", "", true
 	}
 	rest, assigned := strings.CutPrefix(rest, "=")
 	if !assigned {
-		return "", "", false
+		return "", "", "", false
 	}
 	quoted, plain := false, true
 	stop := len(rest)
@@ -735,7 +820,7 @@ scan:
 		case c == '\\':
 			i++
 			if i == len(rest) || strings.IndexByte("\"\\nbt", rest[i]) < 0 {
-				return "", "", false
+				return "", "", "", false
 			}
 			plain = false
 		case c == '"':
@@ -746,12 +831,13 @@ scan:
 		}
 	}
 	if quoted {
-		return "", "", false
+		return "", "", "", false
 	}
+	raw = strings.Trim(rest[:stop], " \t")
 	if !plain {
-		return key, "?", true
+		return key, "?", raw, true
 	}
-	return key, strings.ToLower(strings.Trim(rest[:stop], " \t")), true
+	return key, strings.ToLower(raw), raw, true
 }
 
 // configNameByte reports whether c may stand in a section name or a key.
@@ -1379,12 +1465,17 @@ func (v *repoView) storage() (string, error) {
 	if v.storageDone {
 		return v.storageText, v.storageErr
 	}
-	v.storageDone = true
 	var value string
-	source := "Git config agentics.flowStorage"
 	if !v.storageConfigUnsetFast() {
 		value = gitText(v.dir, "config", "--get", "agentics.flowStorage")
 	}
+	v.setStorage(value)
+	return v.storageText, v.storageErr
+}
+
+func (v *repoView) setStorage(value string) {
+	v.storageDone = true
+	source := "Git config agentics.flowStorage"
 	if value == "" {
 		value, source = v.getenv("FLOW_STORAGE"), "FLOW_STORAGE"
 	}
@@ -1396,5 +1487,4 @@ func (v *repoView) storage() (string, error) {
 	default:
 		v.storageErr = fmt.Errorf("flow: storage setting %q from %s is invalid; use %s or %s", value, source, storageCommitted, storageLocal)
 	}
-	return v.storageText, v.storageErr
 }

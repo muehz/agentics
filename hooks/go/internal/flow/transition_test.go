@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -55,15 +56,14 @@ func TestSliceSelection(t *testing.T) {
 }
 func TestSummaryAndSQL(t *testing.T) {
 	repo := topicRepo(t).dir
-	env := func(string) string { return "" }
 	want := func(expected string) {
 		t.Helper()
-		if got := StartupSummary(repo, env); got != expected {
+		if got := StartupSummary(repo, os.Getenv); got != expected {
 			t.Errorf("summary %q, want %q", got, expected)
 		}
 	}
 	want("")
-	if StartupSummary("", env) != "" {
+	if StartupSummary("", os.Getenv) != "" {
 		t.Fatal("empty directory")
 	}
 	checkCLI(t, repo, 0, "intent", "enter", "intent", "docs/work")
