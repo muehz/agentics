@@ -607,6 +607,12 @@ export async function seedFlowSnapshots(
           "flow source is not a regular file: " + quoteDiagnostic(source),
         );
       const body = await readFileBounded(root, source, maxWorkspaceFileBytes);
+      // A missing final newline can put the snapshot over the capture limit.
+      const snapshot = normalizedApproval(body, name === "brief");
+      if (snapshot.length > maxWorkspaceFileBytes)
+        throw new WorkspaceContainmentError(
+          `normalized flow snapshot for ${quoteDiagnostic(source)} exceeds the ${maxWorkspaceFileBytes}-byte limit`,
+        );
       destination ??= await approvalDirectory(repoDir, folder);
       const { dir, approvedReal } = destination;
       const target = path.join(dir, name + ".md");
@@ -615,11 +621,10 @@ export async function seedFlowSnapshots(
         throw new WorkspaceContainmentError(
           "flow snapshot escapes the approval directory",
         );
-      await writeFile(
-        nodeFsPath(target),
-        normalizedApproval(body, name === "brief"),
-        { flag: "wx", mode: 0o600 },
-      );
+      await writeFile(nodeFsPath(target), snapshot, {
+        flag: "wx",
+        mode: 0o600,
+      });
     }
   } finally {
     await root.close();
