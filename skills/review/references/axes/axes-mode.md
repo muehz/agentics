@@ -143,7 +143,8 @@ Include in each sub-agent call:
       ([../check-weakening.md](../check-weakening.md)) and separate confirmed user-authorized divergences from
       unconfirmed branch text.
 - Spec sub-agent: the path or fetched contents of each spec/brief (from Step 2), plus sibling `divergences.md` when
-  present in the work folder.
+  present in the work folder. In both full and `--spec-only` reviews, forward any selected slices and their
+  task-to-requirement traces from the caller.
 - Security axis: the target scope. The scope may be wider than a diff when the caller asked for one. For example, `ops`
   collects evidence over a path or a whole repository.
 
