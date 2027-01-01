@@ -78,7 +78,7 @@ on `feat/x`: tests, review, and a destination proposal." Auto-detect's announcem
 
 ## `/agentics:gate branch`
 
-Follow the [branch workflow](references/branch/branch-workflow.md). Run `agx flow` from the feature worktree. For delivery on a bound branch, require `agx flow enter gate` at intake, resume, after reconciliation and before delivery. Recover unbound work folders before proceeding. Only a measured small fix can proceed without a folder.
+Follow the [branch workflow](references/branch/branch-workflow.md). Run `agx flow` from the feature worktree. For delivery on a bound branch, run `agx flow enter gate` at intake and resume. Retry after any Step 2 recovery. Require exit 0 before tests or review, after reconciliation and before delivery. Recover unbound work folders before proceeding. Only a measured small fix can proceed without a folder.
 
 - Small fixes with no work folder follow [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off).
 - PRs use `gh`'s [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow) (loaded at Option 2) and pushes use [push.md](../git/references/push.md). Read [linkage.md](../gh/references/pull-requests/linkage.md) before `Closes` vs `Part of` (`Closes #N` only after Step 4 confirms full resolution and no open sub-issues; else `Part of #N`). Policy: [repository policy](../gh/SKILL.md#repository-policy). Absent `policy.draft_prs` (`{}`) means **on**: on a ready-PR request, proceed **directly** with push and `gh pr create --draft` (never stall to ask Option A vs B), naming `policy.draft_prs` and the GitHub UI "Ready for review" click strictly **once**.

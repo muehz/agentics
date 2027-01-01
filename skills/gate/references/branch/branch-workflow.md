@@ -127,10 +127,15 @@ no-stack draft or a local merge), the lower layers' diff goes with it; see
 **Resolve the work.** Run `agx flow` in the feature worktree at intake and resume. For a discard named in advance
 identify the binding and losses, then go to Option 4 without claiming delivery readiness. Otherwise:
 
-1. **Bound.** Run `agx flow enter gate`. Only exit 0 admits delivery. On exit 3 quote the exact unmet precondition and
-   recovery direction, then stop before proposing a destination. Hold on any error. Read the active store, folder and
-   bound slices. Review only their tasks and traced criteria on `#S<n>` branches. Recheck after reconciliation and
-   before proposing delivery.
+1. **Bound.** Verify the active store, folder and bound slices from `agx flow`. Stop if inspection fails or the binding
+   is unclear. Run `agx flow enter gate`. On exit 3 quote the exact unmet precondition and recovery direction. Stop on
+   any failure except exit 3 naming a required file that `agx flow` reports missing in `committed` storage. For that
+   file alone, follow [Step 4](tidy.md#step-4-tidy-the-work-folder) parts 1–4, including tidy exclusions, candidate
+   selection and the missing-file stop. Verify the candidate belongs to this binding and active path even for a single
+   match. After the pre-move checks pass, use part 5 to restore only that file to its vacant canonical path. Never edit
+   its contents or change approvals. Confirm the same binding with `agx flow` and retry entry. Stop on uncertainty or a
+   failed retry. Tests, review and delivery require `agx flow enter gate` to exit 0. Review only the bound tasks and
+   traced criteria on `#S<n>` branches. Recheck after reconciliation and before proposing delivery.
 2. **Unbound.** Inspect `git diff --name-status <compare>...HEAD` and `git status --porcelain --untracked-files=all`,
    including both sides of renames and deletions. Any path inside `<work-root>/YYYY-MM/<name>/` or a known work folder
    blocks the small-fix path. For existing work, including a fresh clone, recover via `agx flow enter gate <folder>`
