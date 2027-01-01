@@ -581,6 +581,10 @@ func TestSearchRecoveryRoles(t *testing.T) {
 		search + "; Get-Content .env", "Get-Content .env; " + search,
 		"sls text .env",
 		"Select-String -Pattern text .env",
+		"Select-String -Pattern:needle docs/.env",
+		"Select-String -Pattern text -SimpleMatch docs/.env",
+		"Select-String -SimpleMatch -Pattern text -CaseSensitive docs/.env",
+		"sls text -SimpleMatch docs/.env",
 		"Select-String -SimpleMatch text docs/.env",
 		"sls –SimpleMatch text docs/.env",
 		"Select-String -Pattern text -Path .env",
@@ -614,6 +618,8 @@ func TestSearchRecoveryRoles(t *testing.T) {
 		"Select-String -Pat:marker/.env -Path docs/notes.txt",
 		"Select-String -- marker/.env docs/notes.txt",
 		"Select-String –Unknown marker/.env docs/notes.txt",
+		"Select-String -Pattern needle -Unknown marker/.env",
+		"Select-String -Pattern $dynamic -SimpleMatch marker/.env",
 		"Select-String -Path:docs/notes.txt marker/.env",
 	} {
 		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
