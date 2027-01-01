@@ -39,9 +39,9 @@ maintainer-only `evals stamp` from each `decide`-printed `stamp from:` directory
 **Skeleton path:** `task-1` → `task-2` → `task-3` → `task-4` → `task-5` → (`task-6`, `task-7`, `task-8`) → (`task-9`,
 `task-10`, `task-12`) → `task-11`. Zero support tasks run before the skeleton path completes.
 
-**Dispatch surface:** Antigravity (`invoke_subagent`) in T3 Code, with user-pinned cross-provider T3 Code
-`delegate_task` targets for Deep tasks (`codex`: `gpt-6.3-astra`, `reasoningEffort: high`) and `task-12` (`claudeAgent`:
-`claude-sonnet-5-6`, `effort: medium`).
+**Dispatch surface:** T3 Code retains the approved Antigravity targets for unpinned Standard tasks. Use
+`delegate_task` for Deep tasks (`codex`, `gpt-6.3-astra`, high), `task-4` (`claudeAgent`, `claude-opus-5-6`, high)
+and `task-12` (`claudeAgent`, `claude-sonnet-5-6`, medium).
 
 **Scope:**
 
@@ -66,7 +66,7 @@ maintainer-only `evals stamp` from each `decide`-printed `stamp from:` directory
 | task-1  | Rewrite Go flow storage, locking, containment, bindings, and snapshots  | outcome | Deep     | gpt-6.3-astra     | high    | none                           | A              |
 | task-2  | Implement Go task parser, transition engine, formatters, fuzz target, and CLI | outcome | Deep     | gpt-6.3-astra     | high    | task-1                         | B              |
 | task-3  | Update Go hook entrypoint, SessionStart hint, and guard/conformance tests | outcome | Standard | gemini-4-neon     | unbound | task-2                         | C              |
-| task-4  | Rebuild six static Go hook binaries and update BUILD-SHA256SUMS         | outcome | Light    | gemini-helium     | unbound | task-3                         | D              |
+| task-4  | Rebuild six static Go hook binaries and update BUILD-SHA256SUMS         | outcome | Light    | claude-opus-5-6   | high    | task-3                         | D              |
 | task-5  | Author flow and native-tracking contracts, retire old refs, migrate routing | outcome | Deep     | gpt-6.3-astra     | high    | task-4                         | E              |
 | task-6  | Migrate upstream planning skills (intent, spec, decompose)              | outcome | Standard | gemini-4-neon     | unbound | task-5                         | F              |
 | task-7  | Migrate delivery skills (execute and gate)                              | outcome | Deep     | gpt-6.3-astra     | high    | task-5                         | F              |
@@ -149,10 +149,9 @@ maintainer-only `evals stamp` from each `decide`-printed `stamp from:` directory
       scans to joined Group H (`task-11`), updating `.github/evals/skills.yaml` (`not-run` for all 13 edited `passing`
       skills), and running `npm run plugin:validate` opaquely without reading or formatting `.github/evals/holdout/`
       eliminates cross-task interference and preserves holdout blinding.
-    - **User model pins:** Applying the user's explicit pins for Deep tasks (`gpt-6.3-astra` at `high` effort via
-      `delegate_task` on `codex`) and `task-12` (`claude-sonnet-5-6` at `medium` effort via `delegate_task` on
-      `claudeAgent`) while keeping unpinned Standard (`gemini-4-neon`) and Light (`gemini-helium`) tasks on Antigravity
-      `invoke_subagent` (`unbound`).
+    - **User model pins:** The plan review covered Deep tasks on `gpt-6.3-astra` at high effort and `task-12` on
+      `claude-sonnet-5-6` at medium effort. During execution the user pinned `task-4` to `claude-opus-5-6` at high
+      effort. Unpinned Standard tasks retain `gemini-4-neon`.
 4. Remaining questions: none.
 5. Concerns weighed and set aside:
     - Splitting `task-1` (83 file entries, mostly deletions of retired `state.tsv` files), `task-7`, or `task-11` into
@@ -752,9 +751,9 @@ Run: `npm run test:hooks` Expected: PASS (exit `0`, zero failures and zero unexp
 **ID:** task-4 **Dependencies:** task-3 **Parallel group:** D **Tier:** Light **Role:** outcome **Packet review:** no
 **Covers:** spec.md Success Criteria 8
 
-**Target model:** gemini-helium
+**Target model:** claude-opus-5-6
 
-**Effort:** unbound
+**Effort:** high
 
 **Fallbacks:** none
 
@@ -1789,15 +1788,11 @@ criterion below the bar are recorded in PR `## Verification`).
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `gemini-4-neon` on Antigravity at observed planning-time effort `xhigh`
-  (`thought_level: xhigh`, position 2 of `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`); Antigravity
-  `invoke_subagent` per-dispatch effort parameter is `unbound` (`skills/routing/references/model-ladders.md`). Unpinned
-  Standard tasks (`task-3`, `task-6`, `task-8`, `task-11`) resolve to `gemini-4-neon` (`Effort: unbound`,
-  `Fallbacks: none`, `invoke_subagent`), and unpinned Light (`task-4`) resolves to `gemini-helium` (`Effort: unbound`,
-  `Fallbacks: none`, `invoke_subagent`). Explicit user pins override defaults: all Deep tasks (`task-1`, `task-2`,
-  `task-5`, `task-7`, `task-9`, `task-10`) are pinned to `gpt-6.3-astra` (`Effort: high`, `Fallbacks: none`, dispatched
-  via T3 Code `delegate_task` on `codex` with `reasoningEffort: high`), and `task-12` is pinned to `claude-sonnet-5-6`
-  (`Effort: medium`, `Fallbacks: none`, dispatched via T3 Code `delegate_task` on `claudeAgent` with `effort: medium`).
+- **Implementation targets:** The planning driver was `gemini-4-neon` on Antigravity at `thought_level: xhigh`.
+  Unpinned Standard tasks (`task-3`, `task-6`, `task-8`, `task-11`) retain `gemini-4-neon` with unbound effort.
+  All Deep tasks (`task-1`, `task-2`, `task-5`, `task-7`, `task-9`, `task-10`) use `gpt-6.3-astra` on `codex` with
+  `reasoningEffort: high`. On `claudeAgent`, `task-4` uses `claude-opus-5-6` with `effort: high` and `task-12` uses
+  `claude-sonnet-5-6` with `effort: medium`. Use T3 Code `delegate_task` for the pinned targets. No fallbacks.
 - **Performance:** Retain pure-Go fast repository discovery (`hooks/go/internal/flow/repo.go`) and zero-spawn
   `SessionStart` fail-open path so hook startup latency remains within the existing `hooks/go` latency budget.
 - **Compatibility:** Identical behavior on Linux, macOS, and Windows (Bash and PowerShell), including concurrent Git
