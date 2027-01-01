@@ -753,7 +753,7 @@ Run: `npm run test:hooks` Expected: PASS (exit `0`, zero failures and zero unexp
 
 ### Task 4: Rebuild six static Go hook binaries and update BUILD-SHA256SUMS
 
-- [ ] Complete task-4
+- [x] Complete task-4
 
 **ID:** task-4 **Dependencies:** task-3 **Parallel group:** D **Tier:** Light **Role:** outcome **Packet review:** no
 **Covers:** spec.md Success Criteria 8
