@@ -297,7 +297,7 @@ when you write the plan.
 
 ### Task 1: Rewrite Go flow storage, locking, containment, bindings, and snapshots
 
-- [ ] Complete task-1
+- [x] Complete task-1
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Deep **Role:** outcome **Packet review:** yes —
 touches trust-boundary path containment, OS-native locking, snapshot atomicity, and `TM-04`/`TM-07` hardening **Covers:**
