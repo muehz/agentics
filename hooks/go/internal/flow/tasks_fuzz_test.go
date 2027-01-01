@@ -10,7 +10,7 @@ import (
 
 // Restrict the oracle to complete, unambiguous pairs so that it can count
 // directly from the input without sharing the parser's Markdown machinery.
-var simplePair = regexp.MustCompile(`^### Task ([0-9]+): [^\r\n]+\r?\n- \[[ x]\] Complete task-([0-9]+)\r?(\n|$)`)
+var simplePair = regexp.MustCompile(`^### Task ([0-9]+): [^\r\n]+\r?\n- \[[ x]\] Complete task-([0-9]+)(?:(?:\r?\n)+|$)`)
 
 func referenceIDs(body []byte) []string {
 	var ids []string
@@ -26,15 +26,28 @@ func referenceIDs(body []byte) []string {
 		}
 		seen[id] = true
 		ids = append(ids, id)
-		body = bytes.TrimLeft(body[len(m[0]):], "\r\n")
+		body = body[len(m[0]):]
 	}
 	return ids
+}
+
+func TestReferenceIDsEmptyLines(t *testing.T) {
+	for _, eol := range []string{"\n", "\r\n"} {
+		body := strings.Join([]string{
+			"### Task 2: Second", "- [x] Complete task-2", "",
+			"### Task 3: Third", "- [ ] Complete task-3", "",
+		}, eol)
+		if got := referenceIDs([]byte(body)); !reflect.DeepEqual(got, []string{"task-2", "task-3"}) {
+			t.Errorf("line ending %q: got %v, want [task-2 task-3]", eol, got)
+		}
+	}
 }
 
 func FuzzFlowParse(f *testing.F) {
 	for _, seed := range []string{
 		"### Task 1: First\n- [ ] Complete task-1\n",
 		"### Task 2: Second\n- [x] Complete task-2\n\n### Task 3: Third\n- [ ] Complete task-3\n",
+		"### Task 2: Second\n- [x] Complete task-2\n\r### Task 3: Third\n- [ ] Complete task-3\n",
 		sliced, legacy, "## Task\r\n\r\n- [ ] Complete build\r\n\r\n- **Files:** foo",
 		"## Task\n- [X] Complete broken", "### Task a\n**Dependencies:** a", "~~~\n### Task 4\n~~~", "",
 	} {
