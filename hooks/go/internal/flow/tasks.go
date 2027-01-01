@@ -231,18 +231,38 @@ func preambleMarker(text string, brief bool) bool {
 }
 
 func (p taskSet) validate() *FlowError {
+	type frame struct {
+		task *task
+		next int
+	}
+	const (
+		visiting uint8 = iota + 1
+		visited
+	)
+	state := make(map[*task]uint8, len(p.tasks))
+	var stack []frame
 	var missing []string
-	visiting, visited := map[string]bool{}, map[string]bool{}
-	var visit func(*task) *FlowError
-	visit = func(t *task) *FlowError {
-		if visiting[t.id] {
-			return failure(2, "dependency cycle at task %s", t.id)
+	for _, root := range p.tasks {
+		if root.status == 0 {
+			missing = append(missing, root.id)
 		}
-		if visited[t.id] {
-			return nil
+		if state[root] == visited {
+			continue
 		}
-		visiting[t.id] = true
-		for _, id := range t.deps {
+		state[root] = visiting
+		stack = append(stack, frame{task: root})
+		for len(stack) > 0 {
+			top := &stack[len(stack)-1]
+			t := top.task
+			if top.next == len(t.deps) {
+				state[t] = visited
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			// Finish each dependency before checking its siblings so the first
+			// diagnostic follows depth-first declaration order.
+			id := t.deps[top.next]
+			top.next++
 			if !taskID.MatchString(id) {
 				return failure(2, "task %s: invalid dependency %q", t.id, id)
 			}
@@ -250,20 +270,14 @@ func (p taskSet) validate() *FlowError {
 			if dep == nil {
 				return failure(2, "task %s: unknown dependency %s (missing or retired)", t.id, id)
 			}
-			if e := visit(dep); e != nil {
-				return e
+			switch state[dep] {
+			case visiting:
+				return failure(2, "dependency cycle at task %s", dep.id)
+			case visited:
+				continue
 			}
-		}
-		visiting[t.id] = false
-		visited[t.id] = true
-		return nil
-	}
-	for _, t := range p.tasks {
-		if e := visit(t); e != nil {
-			return e
-		}
-		if t.status == 0 {
-			missing = append(missing, t.id)
+			state[dep] = visiting
+			stack = append(stack, frame{task: dep})
 		}
 	}
 	if len(missing) > 0 && len(missing) < len(p.tasks) {

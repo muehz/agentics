@@ -69,6 +69,38 @@ func TestUniqueDependenciesInDeclarationOrder(t *testing.T) {
 	}
 }
 
+func TestDependencyTraversal(t *testing.T) {
+	const release = "### Task release\n**Dependencies:** web, api\n"
+	const web = "### Task web\n**Dependencies:** shared\n"
+	const api = "### Task api\n**Dependencies:** shared\n"
+	const shared = "### Task shared\n"
+	const badAPI = "### Task api\n**Dependencies:** missing\n"
+
+	for _, tc := range []struct{ name, plan, want string }{
+		{"empty plan", "", ""},
+		{"shared dependency", release + api + web + shared, ""},
+		{"status in plan order", release + "- [ ] Complete release\n" + api + web + shared,
+			"flow: missing task status lines: api, web, shared"},
+		{"cycle before later edge", "### Task release\n**Dependencies:** web, missing\n" + web + shared + "**Dependencies:** web\n",
+			"flow: dependency cycle at task web"},
+		{"first branch before later errors", release + badAPI + web + shared + "**Dependencies:** bad id\n",
+			`flow: task shared: invalid dependency "bad id"`},
+		{"resume after shared dependency", release + "### Task api\n**Dependencies:** shared, missing\n" + web + shared,
+			"flow: task api: unknown dependency missing (missing or retired)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, e := parsePlan([]byte(tc.plan))
+			if tc.want == "" {
+				if e != nil {
+					t.Fatal(e)
+				}
+			} else if e == nil || e.Code != 2 || e.Message != tc.want {
+				t.Fatalf("want exit 2 with %q, got %v", tc.want, e)
+			}
+		})
+	}
+}
+
 func TestMalformedTasks(t *testing.T) {
 	const a = "### Task a: first\n"
 	const b = "### Task b: second\n"
