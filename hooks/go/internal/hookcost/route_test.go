@@ -548,6 +548,97 @@ func TestConfiguredDirect(t *testing.T) {
 	}
 }
 
+// A direct launch on macOS and Linux runs whatever bin/agx selects, so Prepare
+// must reject a launcher that starts another listed runtime or none at all,
+// even when its answer equals the reference.
+func TestConfiguredDirectLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bin/agx.exe is the guard itself on Windows")
+	}
+	r := hosttest.Registration{Surface: surface.ClaudeCode, Event: "PreToolUse", Field: "command", Command: "${CLAUDE_PLUGIN_ROOT}/bin/agx", Hook: "pre-tool", Args: []string{}, ProgramArgs: []string{"claude-code", "pre-tool"}, Timeout: 10 * time.Second}
+	prepare := func(t *testing.T, target Target, env ...string) error {
+		t.Helper()
+		route, err := Configured(r, target, t.TempDir(), stubEnv(env...), reference(0, "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return route.Prepare(stubProbe())
+	}
+	for _, tc := range []struct {
+		name, script, stdout, want string
+	}{
+		{"measured runtime", `exec "$hooks/bin/guard.exe" "$@"`, "", ""},
+		{"other listed runtime", `exec "$hooks/bin/other.exe" "$@"`, "", "direct launch verification: started program runs "},
+		{"no-op", "exit 0", "", "direct launch verification: started program must exec exactly one runtime"},
+		{"runtime as a child", `"$hooks/bin/guard.exe" "$@"`, "", "direct launch verification: started program must exec exactly one runtime"},
+		{"other answer", `exec "$hooks/bin/guard.exe" "$@"`, "deny", `direct launch verification: traced run stdout="deny"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := directTarget(t)
+			binary, err := os.ReadFile(target.Binary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := sha256.Sum256(binary)
+			writeFile(t, filepath.Join(target.HooksDir, "bin", "other.exe"), binary)
+			writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/guard.exe\n%x  bin/other.exe\n", digest, digest))
+			writeFile(t, filepath.Join(filepath.Dir(target.HooksDir), "bin", "agx"), []byte("#!/bin/sh\nhooks=${0%/*}/../hooks\n"+tc.script+"\n"))
+			err = prepare(t, target, "AGX_BENCH_TEST_STDOUT="+tc.stdout)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+	t.Run("shipped launcher", func(t *testing.T) {
+		checkout := hosttest.Checkout(t)
+		binary, err := os.ReadFile(testExecutable(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(t.TempDir(), "plugin with spaces")
+		name := "agx-" + runtime.GOOS + "-" + runtime.GOARCH
+		target := Target{HooksDir: filepath.Join(root, "hooks"), Binary: filepath.Join(root, "hooks", "bin", name)}
+		for _, path := range []string{"bin/agx", "hooks/run-hook.cmd", ".claude-plugin/plugin.json"} {
+			body, err := os.ReadFile(filepath.Join(checkout, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, path), body)
+		}
+		writeFile(t, target.Binary, binary)
+		writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/%s\n", sha256.Sum256(binary), name))
+		if err := prepare(t, target, "AGX_NO_FETCH=1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestTracedProgram(t *testing.T) {
+	args := []string{"claude-code", "pre-tool"}
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"plain", "+ [ -f /p/agx ]\n+ exec /p/agx claude-code pre-tool\n", "/p/agx"},
+		{"dash with a space", "+ exec /a b/agx claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a space", "+ exec '/a b/agx' claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a quote", `+ exec '/a'\''b/agx' claude-code pre-tool`, "/a'b/agx"},
+		{"later hook stderr", "+ exec /p/agx claude-code pre-tool\nwarning\n", "/p/agx"},
+		{"no exec", "+ exit 0\n", ""},
+		{"exec in a subshell", "++ exec /p/agx claude-code pre-tool\n", ""},
+		{"other arguments", "+ exec /p/agx codex pre-tool\n", ""},
+		{"two", "+ exec /p/agx claude-code pre-tool\n+ exec /p/other claude-code pre-tool\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tracedProgram(tc.stderr, args)
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Fatalf("got %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestCheckDirect(t *testing.T) {
 	root := t.TempDir()
 	hooksDir := filepath.Join(root, "hooks")
