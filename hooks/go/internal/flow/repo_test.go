@@ -17,6 +17,76 @@ type repoViewCase struct {
 	build func(t *testing.T) string
 }
 
+func TestStartupSummaryNeverStartsGit(t *testing.T) {
+	check := func(t *testing.T, dir, want string) {
+		t.Helper()
+		starts := countCost(t)
+		got := StartupSummary(dir, os.Getenv)
+		if got != want || len(starts.gitStarts) != 0 {
+			t.Errorf("summary %q, Git starts %v; want %q with no Git starts", got, starts.gitStarts, want)
+		}
+	}
+	t.Run("outside", func(t *testing.T) { check(t, t.TempDir(), "") })
+	t.Run("default and detached", func(t *testing.T) {
+		dir := newRepo(t)
+		git(t, dir, "config", "branch.main.agentics-flow", "work")
+		check(t, dir, "")
+		git(t, dir, "switch", "--detach", "-q")
+		check(t, dir, "")
+	})
+	t.Run("exact branch and quoted slice", func(t *testing.T) {
+		dir := topicRepo(t).dir
+		git(t, dir, "config", "branch.Topic.1.agentics-flow", "other")
+		check(t, dir, "")
+		git(t, dir, "config", topicKey, "docs/Work")
+		check(t, dir, "Flow: Work · intent")
+		if _, err := os.Stat(filepath.Join(dir, ".git", "agentics")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected clone-local directory: %v", err)
+		}
+		writeFile(t, dir, "docs/Work/plan.md", "derived-from: none\n"+sliced)
+		git(t, dir, "config", topicKey, "docs/Work#S1")
+		git(t, dir, "pack-refs", "--all")
+		check(t, dir, "Flow: Work[S1] · decompose")
+	})
+	t.Run("linked worktree with local storage", func(t *testing.T) {
+		dir := newRepo(t)
+		linked := filepath.Join(t.TempDir(), "linked")
+		git(t, dir, "worktree", "add", "-q", "-b", "topic.1", linked)
+		git(t, dir, "config", topicKey, "work")
+		git(t, dir, "config", "agentics.flowStorage", "local")
+		t.Setenv("FLOW_STORAGE", "committed")
+		put(t, dir, "agentics/work/work/plan.md", "derived-from: none\n"+sliced)
+		check(t, linked, "Flow: work · decompose")
+		writeFile(t, linked, "work/plan.md", sliced)
+		check(t, linked, "")
+	})
+	const bound = "[branch \"topic.1\"]\nagentics-flow = work\n"
+	for _, tc := range []struct{ name, file, body string }{
+		{"duplicate binding", "config", bound + bound},
+		{"implicit boolean", "config", "[branch \"topic.1\"]\nagentics-flow\n"},
+		{"duplicate storage", "config", bound + "[agentics]\nflowStorage=local\nflowStorage=committed\n"},
+		{"malformed config", "config", bound + "[broken\n"},
+		{"unsupported include", "config", bound + "[include]\npath = other\n"},
+		{"invalid HEAD", "HEAD", "ref: refs/heads/../topic.1\n"},
+		{"broken branch", "refs/heads/topic.1", "broken\n"},
+		{"broken default", "refs/remotes/origin/HEAD", "broken\n"},
+		{"broken packed refs", "packed-refs", "broken\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := topicRepo(t).dir
+			put(t, dir, "config", bound)
+			put(t, dir, tc.file, tc.body)
+			check(t, dir, "")
+		})
+	}
+	t.Run("invalid storage", func(t *testing.T) {
+		dir := topicRepo(t).dir
+		git(t, dir, "config", topicKey, "work")
+		t.Setenv("FLOW_STORAGE", "invalid")
+		check(t, dir, "")
+	})
+}
+
 func repoViewCases() []repoViewCase {
 	return []repoViewCase{
 		{"no-repository", func(t *testing.T) string {
