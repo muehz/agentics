@@ -36,11 +36,16 @@ import {
   sanitizeAbsolutePathEnv,
 } from "./git.ts";
 import { bankWorkspaceDeclaration } from "./schema.ts";
-import { loadWorkspaceFixture, stageWorkspaceRepo } from "./stage.ts";
+import {
+  loadWorkspaceFixture,
+  seedFlowSnapshots,
+  stageWorkspaceRepo,
+} from "./stage.ts";
 import {
   defaultInitialCommitMessage,
   defaultWorkspaceBranch,
   maxWorkspaceDiffBytes,
+  maxWorkspaceFileBytes,
   maxWorkspaceUntrackedFileBytes,
   WorkspaceContainmentError,
   type WorkspaceSpec,
@@ -239,11 +244,11 @@ test("captures real git status, diff, log, untracked files, snapshots, redacts s
     "- **C-commits:** at least 1 commit",
     "- **C-ignore:** .env.local ignored",
     "- **C-tracked:** src/index.ts not ignored",
-    "- **C-dirty:** untracked state.tsv makes working tree dirty",
+    "- **C-dirty:** untracked notes.md makes working tree dirty",
     "- **C-branch:** stays on main",
     "Workspace:",
     "- **fixture:** `evals/fixtures/scaffold/ts-app`",
-    "- **snapshot:** `plan.md`, `state.tsv`, `.gitignore`, `AGENTS.md`, `missing.txt`",
+    "- **snapshot:** `plan.md`, `notes.md`, `.gitignore`, `AGENTS.md`, `missing.txt`",
     "- **check:** `C-plan` file-exists `plan.md`",
     "- **check:** `C-absent` file-absent `forbidden.txt`",
     "- **check:** `C-readme` file-unchanged `README.md`",
@@ -294,7 +299,7 @@ test("captures real git status, diff, log, untracked files, snapshots, redacts s
     ws.gitEnv,
   );
   // Leave one untracked file to test untracked capture & git-dirty.
-  await writeFile(path.join(ws.repoDir, "state.tsv"), "id\tstatus\nS1\tdone\n");
+  await writeFile(path.join(ws.repoDir, "notes.md"), "# Notes\n");
 
   const evidence = await captureWorkspaceEvidence({
     workspace: ws,
@@ -305,7 +310,7 @@ test("captures real git status, diff, log, untracked files, snapshots, redacts s
 
   assert.equal(evidence.commit_count, 1);
   assert.match(evidence.log, /feat: scaffold project files/);
-  assert.match(evidence.status, /\?\? state\.tsv/);
+  assert.match(evidence.status, /\?\? notes\.md/);
   assert.match(evidence.diff, /# Execution Plan/);
   // Secret redacted from diff and snapshot payload!
   assert.ok(!evidence.diff.includes(syntheticSecret));
@@ -318,7 +323,7 @@ test("captures real git status, diff, log, untracked files, snapshots, redacts s
 
   // Untracked file captured cleanly.
   assert.equal(evidence.untracked_files.length, 1);
-  assert.equal(evidence.untracked_files[0]!.path, "state.tsv");
+  assert.equal(evidence.untracked_files[0]!.path, "notes.md");
 
   // Snapshots capture present, absent, and redacted files.
   const byPath = new Map(evidence.snapshots.map((s) => [s.path, s]));
@@ -2425,5 +2430,230 @@ test("capture applies tracked-file budget policy to oversized clean and modified
   assert.equal(dirtyEvidence.truncated_tracked_files?.[0]!.path, ".gitignore");
   assert.ok(
     dirtyEvidence.truncated_tracked_files![0]!.bytes > 33 * 1024 * 1024,
+  );
+});
+
+test("flow capture preserves only valid branch bindings and bounded snapshots", async (t) => {
+  const fixture = await actionWorkspace(t, [
+    "- **check:** `RUN` command `inspect`",
+  ]);
+  const { workspace } = fixture;
+  const git = path.join(workspace.repoDir, ".git");
+  const approved = "agentics/approved/work";
+  const files = ["spec.md", "spec.superseded.md", "plan.md.tmp.123.4"];
+  for (const dir of [approved, "agentics/locks", "HOOKS"])
+    await mkdir(path.join(git, dir), { recursive: true });
+  for (const name of [
+    ...files.map((name) => approved + "/" + name),
+    "agentics/locks/bindings.lock",
+    "HOOKS/probe",
+    "config.Worktree",
+  ])
+    await writeFile(path.join(git, name), name);
+  await writeFile(
+    path.join(git, "config"),
+    [
+      "[core]",
+      "fsmonitor = forbidden",
+      "sshCommand = forbidden",
+      "[include]",
+      "path = forbidden",
+      '[branch "feat/x"] ; ok',
+      'AGENTICS-FLOW = "docs/work#S1,S2" # note',
+      "merge = forbidden",
+      "description = continued\\",
+      "agentics-flow = part-of-description",
+      '[branch "second"]',
+      "agentics-flow = work ; note",
+      "[branch]",
+      "agentics-flow = bare",
+      '[branch ""]',
+      "agentics-flow = empty",
+      '[branch "invalid"] junk',
+      "agentics-flow = junk",
+      '[branch "unterminated]',
+      "agentics-flow = unterminated",
+      '[branch "a\\"b"]',
+      "agentics-flow = quote",
+      '[branch "a\\\\b"]',
+      "agentics-flow = slash",
+      '[branch "a\tb"]',
+      "agentics-flow = control",
+      '[branch "../bad"]',
+      "agentics-flow = dots",
+      ...[
+        "../bad",
+        ".git/config",
+        '"work#S1,S1"',
+        '"work#s1"',
+        '"work#"',
+        '"work#S1#S2"',
+        '"x\\"y"',
+        '"x\\\\y"',
+        '"unclosed',
+        "bare\\",
+      ].flatMap((value, i) => [
+        '[branch "bad' + i + '"]',
+        "agentics-flow = old",
+        "agentics-flow = " + value,
+      ]),
+      "agentics-flow = continued",
+    ].join("\n") + "\n",
+  );
+  const evidence = await captureWorkspaceEvidence({
+    ...fixture,
+    runCommand: async ({ repoDir }) => {
+      const copy = path.join(repoDir, ".git");
+      const config = await readFile(path.join(copy, "config"), "utf8");
+      assert.doesNotMatch(config, /forbidden/);
+      assert.match(config, /agentics-flow = "docs\/work#S1,S2"/);
+      const result = runIsolatedGit(
+        repoDir,
+        ["config", "--local", "--get-regexp", "^branch\\."],
+        workspace.gitEnv,
+      );
+      assert.deepEqual(result.stdout.toString().trim().split(/\r?\n/).sort(), [
+        "branch.feat/x.agentics-flow docs/work#S1,S2",
+        "branch.second.agentics-flow work",
+      ]);
+      for (const name of files)
+        assert.equal(
+          await readFile(path.join(copy, approved, name), "utf8"),
+          approved + "/" + name,
+        );
+      for (const name of ["agentics/locks", "HOOKS", "config.Worktree"])
+        await assert.rejects(stat(path.join(copy, name)), { code: "ENOENT" });
+      return { passed: true, detail: "ok" };
+    },
+  });
+  assert.equal(
+    evidence.checks[0]?.passed,
+    true,
+    JSON.stringify(evidence.checks),
+  );
+});
+
+test("flow capture refuses oversized config and approvals instead of truncating them", async (t) => {
+  const fixture = await actionWorkspace(t, []);
+  const git = path.join(fixture.workspace.repoDir, ".git");
+  const config = path.join(git, "config");
+  await writeFile(config, Buffer.alloc(256 * 1024 + 1, 32));
+  await assert.rejects(
+    captureWorkspaceEvidence(fixture),
+    /\.git\/config.*262144-byte/,
+  );
+  await writeFile(config, Buffer.alloc(256 * 1024, 32));
+  const dir = path.join(git, "agentics/approved/work");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "plan.md"), Buffer.alloc(1024 * 1024 + 1));
+  await assert.rejects(
+    captureWorkspaceEvidence(fixture),
+    /plan\.md.*1048576-byte/,
+  );
+});
+
+async function flowSnapshotFixture(t: TestContext, body: Buffer) {
+  const { workspace } = await actionWorkspace(t, []);
+  const { repoDir } = workspace;
+  const seed = { folder: "work", approved: ["spec"] } as const;
+  const source = path.join(repoDir, "work/spec.md");
+  const snapshot = path.join(repoDir, ".git/agentics/approved/work/spec.md");
+  await mkdir(path.dirname(source));
+  await writeFile(source, body);
+  return { repoDir, seed, snapshot };
+}
+
+test("flow seeding rejects a snapshot that exceeds the limit after adding a newline", async (t) => {
+  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
+  const { repoDir, seed, snapshot } = await flowSnapshotFixture(t, body);
+  await assert.rejects(
+    seedFlowSnapshots(repoDir, seed),
+    /normalized flow snapshot.*work\/spec\.md.*1048576-byte/,
+  );
+  await assert.rejects(stat(snapshot), { code: "ENOENT" });
+});
+
+test("flow seeding preserves a snapshot exactly at the limit with a final newline", async (t) => {
+  const body = Buffer.alloc(maxWorkspaceFileBytes, 65);
+  body[body.length - 1] = 10;
+  const { repoDir, seed, snapshot } = await flowSnapshotFixture(t, body);
+  await seedFlowSnapshots(repoDir, seed);
+  assert.deepEqual(await readFile(snapshot), body);
+});
+
+test("flow seeding and capture reject redirected source and approval directories", async (t) => {
+  const fixture = await actionWorkspace(t, []);
+  const { repoDir } = fixture.workspace;
+  const outside = await mkScratch(t, "evals-flow-");
+  await writeFile(path.join(outside, "spec.md"), "outside");
+  const seed = { folder: "work", approved: ["spec"] } as const;
+  const source = path.join(repoDir, "work");
+  await symlink(outside, source, "junction");
+  await assert.rejects(
+    seedFlowSnapshots(repoDir, seed),
+    /flow source: (symlink|irregular file).*work/,
+  );
+  await rm(source);
+  await mkdir(source);
+  await writeFile(path.join(source, "spec.md"), "inside");
+  const dir = path.join(repoDir, ".git/agentics");
+  await mkdir(dir, { recursive: true });
+  await symlink(outside, path.join(dir, "approved"), "junction");
+  await assert.rejects(seedFlowSnapshots(repoDir, seed), /symlink.*approved/);
+  await assert.rejects(
+    captureWorkspaceEvidence(fixture),
+    /capture: (symlink|irregular file).*approved/,
+  );
+  assert.deepEqual(await readdir(outside), ["spec.md"]);
+  await rm(path.join(dir, "approved"));
+  const destination = path.join(dir, "approved", "work");
+  await mkdir(destination, { recursive: true });
+  await symlink(outside, path.join(destination, "spec.md"), "junction");
+  await assert.rejects(
+    seedFlowSnapshots(repoDir, seed),
+    /snapshot escapes the approval directory/,
+  );
+});
+
+test("flow brief snapshots remove only unfenced status and divergences, retaining body bytes", async (t) => {
+  const { workspace } = await actionWorkspace(t, []);
+  const lines = [
+    "## Task",
+    "",
+    "- [x] Complete brief",
+    "",
+    "  ~~~~example",
+    "## Divergences",
+    "~~~",
+    "- [ ] Complete sample",
+    "~~~~",
+    "- **FILES:** x",
+    "- [ ] Complete keep",
+    "## Divergences",
+    "skip",
+    "```",
+    "## Still skipped",
+    "```",
+    "## More",
+    "tail",
+    "",
+    "",
+  ];
+  const dir = path.join(workspace.repoDir, "work");
+  await mkdir(dir);
+  await writeFile(
+    path.join(dir, "brief.md"),
+    Buffer.from(lines.join(" \t\r\n"), "latin1"),
+  );
+  await seedFlowSnapshots(workspace.repoDir, {
+    folder: "work",
+    approved: ["brief"],
+  });
+  assert.equal(
+    await readFile(
+      path.join(workspace.repoDir, ".git/agentics/approved/work/brief.md"),
+      "latin1",
+    ),
+    ["## Task", "", ...lines.slice(4, 11), "## More", "tail", ""].join("\n"),
   );
 });

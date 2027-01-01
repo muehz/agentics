@@ -76,11 +76,11 @@ which policy wins a disagreement.
 
 ## What align does with each field
 
-| Field       | Where it lands                                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `strength`  | Shown on each conflict entry, so a `must` violation reads apart from a `should` one.                                           |
-| `version`   | Recorded on the **Policy skills** line; a later `/agentics:spec align` reports a change and records it as a `note policy` row. |
-| `exception` | Quoted in the conflict entry's "resolution requires" clause.                                                                   |
+| Field       | Where it lands                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `strength`  | Shown on each conflict entry, so a `must` violation reads apart from a `should` one.                                               |
+| `version`   | Recorded on the **Policy skills** line; a later `/agentics:spec align` reports any change in the reply without altering `spec.md`. |
+| `exception` | Quoted in the conflict entry's "resolution requires" clause.                                                                       |
 
 ## Absent fields
 

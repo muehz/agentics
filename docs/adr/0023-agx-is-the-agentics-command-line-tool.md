@@ -1,5 +1,8 @@
 # agx is the Agentics command-line tool
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** `agx flow` implements the
+> five-verb contract defined in that record.
+
 ## Decision
 
 The Go program in `hooks/go/cmd/hook` runs the Agentics guards (`agx <provider> <hook>`) and the flow-state commands
@@ -25,7 +28,7 @@ free text that must reach the binary as data.
 
 Skills start with bare `agx flow ...` when the host exposes the installed `bin/` on `PATH`. On successful startup
 provisioning, the startup hook can emit the verified absolute launcher path. Use it on hosts that omit `bin/` from
-`PATH`. [Flow state](../../skills/execute/references/flow-state.md) defines the fallback and unavailable cases.
+`PATH`. [Following the flow](../../skills/execute/references/flow.md) defines the fallback and unavailable cases.
 
 Provider hook configurations invoke the dispatcher by absolute plugin path. Guard launches must use the installed
 runtime and manifest even when another `agx` is on `PATH`.

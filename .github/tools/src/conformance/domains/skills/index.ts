@@ -32,7 +32,6 @@ import {
   SURFACE_FILES,
 } from "./orchestration.ts";
 import { FAMILY as QUESTION_FORMAT_FAMILY } from "./question-format.ts";
-import { FAMILY as RECORD_KEEPING_FAMILY } from "./record-keeping.ts";
 import {
   REFERENCE_LINK_FAMILY,
   REFERENCE_NAMING_FAMILY,
@@ -45,11 +44,9 @@ import { FAMILY as SHARED_CONTRACTS_FAMILY } from "./shared-contracts.ts";
 import { FAMILY as SHELL_DATA_FAMILY } from "./shell-data.ts";
 import { FAMILY as SPEC_PASS_FAMILY } from "./spec-pass.ts";
 import { STANDARDS_FAMILY } from "./standards.ts";
-import { FAMILY as STATE_TSV_FAMILY } from "./state-tsv.ts";
 import { FAMILY as TRIAGE_FAMILY } from "./triage.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
 import type { proseLines } from "./xref-md.ts";
-import { FAMILY as WAIVE_OPERANDS_FAMILY } from "./waive-operands.ts";
 import { FAMILY as WORKFOLDER_FAMILY } from "./work-folder.ts";
 
 // Every family module imports `Family` with `import type`, which erases at runtime, so the modules that wire the
@@ -108,7 +105,7 @@ export type Family = {
  * The core families, in audit order: the report prints failures in this order. `eval-check` runs last because its
  * subprocess can fail for environmental reasons and the run stops at the first family that fails to run, so an earlier
  * position would drop every later family from the report. The question-format, standards, shell-data,
- * shared-contracts, waive-operands and record-keeping families are not here; `DOMAIN_FAMILIES` adds them.
+ * and shared-contracts families are not here; `DOMAIN_FAMILIES` adds them.
  */
 export const FAMILIES: readonly Family[] = [
   INLINE_FAMILY,
@@ -126,7 +123,6 @@ export const FAMILIES: readonly Family[] = [
   WORKFOLDER_FAMILY,
   SPEC_PASS_FAMILY,
   LEGACY_NAMES_FAMILY,
-  STATE_TSV_FAMILY,
   FLOW_EMISSION_FAMILY,
   LEAN_CADENCE_FAMILY,
   EVAL_CHECK_FAMILY,
@@ -134,7 +130,7 @@ export const FAMILIES: readonly Family[] = [
 
 /**
  * Every family the registered domain runs: `FAMILIES` in their order, with question-format after independence, and
- * standards, shell-data, file size, inbound anchor, shared contracts, waive operands, record keeping, and bank fixture
+ * standards, shell-data, file size, inbound anchor, shared contracts and bank fixture
  * completeness before eval-check.
  */
 export const DOMAIN_FAMILIES: readonly Family[] = FAMILIES.flatMap((family) =>
@@ -145,8 +141,6 @@ export const DOMAIN_FAMILIES: readonly Family[] = FAMILIES.flatMap((family) =>
         FILE_SIZE_FAMILY,
         INBOUND_ANCHOR_FAMILY,
         SHARED_CONTRACTS_FAMILY,
-        WAIVE_OPERANDS_FAMILY,
-        RECORD_KEEPING_FAMILY,
         BANK_FIXTURE_FAMILY,
         family,
       ]

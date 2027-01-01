@@ -6,20 +6,14 @@ Step 2 wave execution rules for [mode-procedures.md](mode-procedures.md).
 
 ### When the user changes the work mid-run
 
-Read the rows in order; the first match wins:
-
-1. A new constraint on how the work is done, in a run with a `plan.md`: append it to the register with its `order` row.
-   A brief has no `plan.md` and no register, and the helper refuses its `order` row, so the constraint changes the
-   approved text: send it to `intent`, which revises the brief, reviews it and asks for its approval again.
-2. An exception to a repository rule for this work: a
-   [user-authorized divergence](plan-divergence-and-trail.md#user-authorized-divergence).
-3. The user drops a task: write its `drop` row and one for each dependent, then continue
-   ([lines](run-template.md#when-the-user-drops-a-task)).
-4. The user changes a task's scope, criteria, order or the task list: the change belongs to the plan's owner, so send it
-   to `decompose` (`intent` for a brief). A divergence entry never replaces that. Hold only the affected tasks and their
-   dependents, then resume them at Step 0 with [plan readiness](plan-readiness.md). A verified in-scope adjustment needs
-   no further readiness answer.
-5. Otherwise: ask one question.
+1. Confirm [standing orders and rule departures](standing-orders.md) before applying them.
+2. When the user drops a task, remove its `### Task` section and `## Task index` row. Update or drop dependents as
+   directed. Hold unclear dependents. Record the drop and reason under `## Divergences`. Keep existing commits unless
+   the user explicitly confirms a revert. Reload the tracker. Never mark dropped work complete. Return a changed brief
+   to `intent`.
+3. Send new tasks and changes to scope, criteria or ordering to `decompose` (`intent` for a brief). Hold only affected
+   work and dependents. Resume at Step 0, check revised obligations and repeat Stage 1 on changed packets. A divergence
+   note cannot approve new scope.
 
 ### Task verification, commit evidence, and commit accounting
 
@@ -29,37 +23,34 @@ Read the rows in order; the first match wins:
   affected tasks, let independent tasks continue, and ask **once** to forward the evidence to `deepen` before patching
   around it. Otherwise make the task commit and run its verification command yourself, as the packet's Running-it
   outcome allows ([Running it](../../routing/references/repo-conventions.md#running-it)); under
-  `not authorized: <command>`, leave `verify <task-id>` pending and report the command unverified. Keep the output for
-  the reviewer, with secrets redacted and the command, exit status, and task label intact. Before returning any failure
-  to an implementer, check [the failure ladder](two-strike-stop.md#diagnosed-defects). Follow its evidence rule for
-  failed diagnosed fixes in place of the final `auto:<sha>` below.
-- **Commit evidence.** Load [flow-commands.md](flow-commands.md#commands) before writing any `agx flow log` row (exact 7
-  positional arguments). Stage exactly the files the implementer changed, then commit only those files with an explicit
-  pathspec under the [commit contract](../../git/references/commit.md#the-commit-contract), changing nothing in between.
-  That commit is the task commit. Write `verify <task-id>` with status `pending` and evidence `auto:<sha>` at once. At
-  the group verdict write the final row with `auto:<sha>`. Record `ok` only after successful controller verification
-  plus either review clearance or an authorized review waiver. Keep waived verification pending and name it as
-  unverified. Record `failed` on rejection. A commit that fails your own verification gets its `failed` row at once.
-  Every fix commit (and any authorized `waive controller-rule` patch commit) is a **new** commit — **never**
-  `git commit --amend` — and gets its own rows the same way (for a waived controller typo/patch fix, emit **BOTH**
-  `commit user` with `auto:<sha>` **AND** `waive controller-rule`, then continue the **same** aggregate reviewer on the
-  delta commit). One that answers an integration finding takes its verdict from the **continued same aggregate
-  reviewer** (never just `"needs to re-check"`). On retry after a failed verification or review rejection, log the exact
-  commit, failed, revert (`git revert --no-edit <sha>` + `revert <task-id>`), and retry SHAs in chronological order; in
-  `auto`/`arena`, explicitly **re-dispatch an implementer** for the fix (never dispatch only the quality reviewer), and
-  in `pair`, make ordinary corrections in-session under the failure ladder (never dispatch only the quality reviewer
-  without applying the fix). Flow artifacts go in artifact-only commits. An isolated packet records its own form
-  ([isolated-packets.md](isolated-packets.md)).
-- **Commit cadence.** A plan run makes one task commit per task, on the feature branch, and pushes none of them. Every
-  other commit of the run (a red, fix, revert, artifact-only or merge commit, or one that **Every commit has a row**
-  records) comes from the rule that requires it, never from a choice of cadence. The cadence is settled for every plan:
-  explain once that required failing tests, corrections and reverts stay separate. In committed storage save the plan
-  and trail separately from code at each wave and run boundary and before handoff. Never stage a local work folder. Ask
-  no question about cadence or records. Push, pull request creation and merge keep their own go-ahead.
-- **Every commit has a row.** Use [commit accounting](flow-approval-and-audit.md#commit-accounting) at commit time. Name
-  the actual commit with `auto:<sha>` even if a later commit moved HEAD. Keep rejected rounds and their failed verdicts.
-  Use [commit evidence](flow-evidence.md#recovering-commit-records) for other commits. A work-folder-only save needs no
-  row.
+  `not authorized: <command>`, leave the task unticked and report the command unverified. Keep the output for the
+  reviewer, with secrets redacted and the command, exit status, and task label intact. Before returning any failure to
+  an implementer, check [the failure ladder](two-strike-stop.md#diagnosed-defects).
+- **Commit evidence.** Review the diff and message. Stage only the task's files and commit by explicit pathspec under
+  the [commit contract](../../git/references/commit.md#the-commit-contract). Verify the resulting commit and its paths.
+  Retain task, SHA, command, exit, result and review verdict for handoff. One task commit per task. Red tests, fixes,
+  reverts, merges and artifact checkpoints stay separate. Never amend or push.
+- **On failure or rejection**, reopen affected work. Preserve failed evidence. Revert the rejected commit with
+  `git revert --no-edit <sha>` when safe, protecting unrelated changes. Hold on conflicts. Show original, revert and
+  retry SHAs. Re-dispatch the implementer in `auto` or `arena`. In `pair` correct in-session. Verify each fresh commit
+  and continue the same reviewer on the delta, including a user-authorized controller patch. Continue the aggregate
+  reviewer for integration findings.
+- For separate worktrees follow [isolated packets](isolated-packets.md).
+
+### Completion and reopen
+
+Only the controller changes progress. Mark the task `in_progress` on dispatch. After controller verification of the
+actual commit and group quality clearance (or explicit quality waiver), run `agx flow done <task-id> --for <tool>` in
+dependency order. For a brief, use the task ID printed on entry (`brief` by default). A worker's `DONE`, a deferred
+check or a verification waiver never suffices. Report waived reviews as unreviewed.
+
+If review, Gate, triage or other evidence invalidates a tick, immediately run
+`agx flow done <task-id> --undo --for <tool>`. Check affected dependents and reopen those invalidated too. Apply every
+printed update immediately under [native tracking](../../routing/references/native-plan-tracking.md). On command failure
+follow [flow](flow.md). Never release through an unmet dependency.
+
+At each review-group or wave boundary and before handoff, commit changes to `plan.md` or `brief.md` in an artifact-only
+commit under `committed`. Never stage or commit `local` artifacts.
 
 ### The boundary check
 
@@ -68,34 +59,42 @@ quality and any required integration review, and before handoff. Recheck before 
 anything changed. Hold affected tasks, dependents and completion while any step is unresolved. If you cannot bound the
 impact, hold all dispatch and handoff.
 
-1. Recheck [plan readiness](plan-readiness.md) and the dirty tree with `git status --porcelain`. Protect unrelated edits
-   as at [intake](mode-procedures.md#resume-reconciliation). Run `agx flow status --folder '<plan folder>'`. If unbound,
-   wait for Step 1 binding before the remaining checks.
-2. Normally use the merge base of HEAD and the default branch. For a pull request stacked on another open pull request
-   use the [stack-base resolver](plan-divergence-and-trail.md#the-stack-base-resolver) and its `base_oid` instead. Count
-   only this layer, `git rev-list HEAD --not "$base_oid"` for a stack. Run
-   `agx flow audit --folder '<plan folder>' --base "$base_oid"`. Read **all** findings and notes, even on exit zero.
-   [Audit](flow-approval-and-audit.md#auditing-a-branch) covers the full range even when status lists only 20 IDs.
-   Resolve short IDs against the range. Never filter just the visible sample. Exclude proven lower-layer work. Treat
-   failed reads, missing bases, `not computed`, `not run`, skipped scope, ambiguous matches and unexplained
-   discrepancies as unknown. Report the gap and hold until resolved.
-3. For each applicable `mismatch:` explain the difference and proposed correction. Keep the diagnostic with the
-   evidence. Only on the user's yes and with proof write the repair for the same event and target
-   ([the commit check](flow-approval-and-audit.md#the-commit-check)). Apply
-   [record recovery](flow-evidence.md#recovering-commit-records) to invalid rows and every `unaccounted:` commit. Check
-   for missing task evidence even on a clean audit.
-4. Compare every task and fix commit with **its own** packet's `**Files:**`, even when another packet covers the path or
-   the audit is clean. Resolve scope findings and record extras once with `diverge '<task-id> files'` under
-   [plan divergence](plan-divergence-and-trail.md#plan-divergence). Recording a difference never authorizes it.
-5. After each repair or ownership confirmation repeat the checks against the current branch, base, trail and packets
-   before continuing. Report what changed and what can proceed. Retain exact paths, versions, commit IDs, commands,
-   results and records as supporting evidence available on request.
+1. Run `agx flow` and `git status --porcelain`. Check dirty work and the current approval, scope and dependency
+   evidence. On drift repeat [entry](mode-procedures.md#resume-reconciliation).
+2. Compare the whole branch from its merge base with the default branch. For a stacked pull request use
+   [the stack-base resolver](#the-stack-base-resolver) and inspect only `git rev-list HEAD --not "$base_oid"`. Hold on
+   ambiguous ownership, unknown base or unreadable history.
+3. Match each task and fix commit to its own packet, files, checks and review evidence. Investigate unexplained changes
+   with [pause rules](when-to-pause.md). Compare actual changes with the plan at every wave end before later release.
+4. Under `## Divergences` in the active plan or brief, record the date, task, change, evidence and reason for each
+   verified difference once. Include extra paths even if another packet owns them. Flag behavioral differences for Gate.
+   A note never expands authority. Recheck affected packets, tests, reviews and approvals before proceeding.
+5. In the boundary report name commits, checks and actual results, review rounds and verdicts, skips with evidence,
+   waivers with costs, divergences and remaining holds. Repeat checks after corrections.
 
-For a standalone fix, run the [standalone fix commit audit](fix-entry.md#standalone-fix-commit-audit) before handoff. It
-is `agx flow audit` on the current branch's small-fix record, measured from the `base=` of its `skip chain <branch>`
-row. The artifact-only trail commit needs no row. Its finding lines travel with the handoff, and `gate` raises them as
-findings; no question is asked. Only a failed or misdirected audit holds the handoff: report `not computed (<reason>)`
-and hold it until the audit runs on this fix's record.
+### The stack-base resolver
+
+Resolve the base remote with the [base and remote resolver](../../git/references/base-and-remote.md). Write its named
+remote as one line in a work-item scratch file through a file-writing tool. Pass the file's path in
+`AGX_STACK_REMOTE_FILE` when running the block, using a structured environment argument or a quoted variable in the same
+call. A URL, an unresolved remote, or a ref missing from local tracking state cannot supply this comparison.
+
+```bash
+(
+  if [ -n "${AGX_STACK_REMOTE_FILE:-}" ] &&
+    remote=$(cat -- "$AGX_STACK_REMOTE_FILE" 2>/dev/null) && [ -n "$remote" ] &&
+    base=$(GH_PROMPT_DISABLED=1 gh pr view --json baseRefName --jq .baseRefName 2>/dev/null) && [ -n "$base" ] &&
+    git check-ref-format "refs/remotes/$remote/$base" >/dev/null 2>&1 &&
+    oid=$(git rev-parse --verify --end-of-options "refs/remotes/$remote/$base^{commit}" 2>/dev/null); then
+    printf '%s\n' "$oid"
+  else
+    printf '%s\n' 'not computed' >&2
+    exit 1
+  fi
+)
+```
+
+On success, carry the full object id as `base_oid`. A failure leaves standard output empty and stops the filter.
 
 ### Review groups and snapshot rules
 
@@ -111,52 +110,39 @@ result.
   `**Review group:**` name. A demoted wave stays one group.
 - **One quality reviewer per review group** (one per wave when each wave is its own `wave-<N>` group — NEVER per-task
   review wording and NEVER deferring a completed group's quality review to close-out). When every task of the group that
-  is not stopped has a task commit that passed your verification, or a task commit and a `waive` row that waives or
-  defers its verification, dispatch one fresh quality reviewer with the commit list, the verification output, those
-  `waive` rows, and the packets. When a named slice or `**Review group:**` spans multiple waves, its quality review
-  stays pending until the wave that completes the group, so intermediate wave pauses name it as pending rather than
-  stalling. A stopped task does not hold the group: the review covers the tasks that committed and names the stopped
-  task, whose dependents stay held.
+  is not stopped has a verified task commit or an explicit verification waiver or deferral, dispatch one fresh quality
+  reviewer with packets, commits, check output and any verification gaps. A group spanning several waves stays pending
+  until the wave that completes the group, so intermediate wave pauses name it as pending rather than stalling. A
+  stopped task does not hold the group: the review covers the tasks that committed and names the stopped task, whose
+  dependents stay held.
 - Findings name a task. Send each to that task's implementer, and continue the same reviewer with the fix commits. A fix
   round counts once on the ladder of the task it names.
-- A group whose quality review carries its `waive "quality-review <group>"` row counts as cleared at that row, here and
-  in **Dispatch per mode**. Its aggregate review still runs, with the waiver in place of the quality verdicts.
+- An explicit quality waiver releases the review hold only. Send it to aggregate review in place of verdicts.
 - **Overlap and cross-group gating.** Overlap independent tasks immediately while dependent tasks wait. A task in
   another group that depends on this group is held until this group has cleared its quality review and any integration
   review it triggered, and its **boundary check** found no unaccounted commit and no unrecorded scope change — then
   **release it automatically** (never demand a plan edit to add a manual `Dependencies:` line). A task whose
   prerequisites are all in its own group starts once each has a task commit that passed your verification, or a task
-  commit and a `waive` row that waives or defers its verification; the dependent's packet names each such unverified
-  prerequisite. Independent tasks proceed immediately when the boundary check shows they are unaffected.
-- Every reviewer return writes one `review` row with `kind`, `dispatched`, `returned`, `round`, and `blocked`. Run
-  `date -u +%Y-%m-%dT%H:%M:%SZ` (PowerShell: `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`)
-  immediately before each dispatch and when that result becomes available. `blocked` counts seconds in that interval
-  when no implementer ran. Save both times and blocked seconds with each verdict, including failures. Reuse them on
-  delayed writes or retries without dispatching another review. The target is the task id for a packet review, the group
-  name for a quality or integration review, or `final`.
-- When `gate`, `ci`, `copilot`, or a person reports a defect that a review cleared during the run, map its severity with
-  [severity.md](../../routing/references/contracts/severity.md). A Critical or Important one writes an `escape` row with
-  phase `execute`, status `failed`, evidence
-  `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<kind> word=<the finder's word>`, and the
-  `next` of the row before it. A defect the run's own later reviewer finds is a failed `review` row, not an escape. The
-  run report states the `flow status --metrics` review counts, latency, blocked seconds, and escapes.
+  commit with an explicit verification waiver or deferral. Name every such unverified prerequisite. Independent tasks
+  proceed immediately when the boundary check shows they are unaffected.
+- Track reviewer, round, commits, verdict and open findings in this session. For a later
+  [Critical or Important](../../routing/references/contracts/severity.md) defect, report who found it, reopen the
+  affected task and return it to the implementer.
 
 ### Dispatch per mode
 
 - **`auto`**: dispatch each wave's ready tasks in batches no larger than the surface's limit, counted over every
   subagent still running.
-    - When the wave's last task has committed or stopped, run the wave's integration verification yourself and record
-      `verify wave-<N>` with no review verdict. On the skeleton wave, also run the Outcome proof. Then compute the
-      wave's **Plan divergence** ([plan-divergence-and-trail.md](plan-divergence-and-trail.md)) before you release any
-      later task.
+    - Once all tasks commit or stop, run wave integration verification yourself. Run the Outcome proof on the skeleton
+      wave. Check divergences at the boundary before any later release.
     - When a group's quality review clears, run [aggregate-wave-review.md](aggregate-wave-review.md) with the group's
       task and fix commits.
-    - Before dispatch and dependent release recheck [plan readiness](plan-readiness.md), **Review groups** prerequisites
-      and Stage 1 for touched packets.
+    - Before dispatch or dependent release check current scope, **Review groups** prerequisites and Stage 1 for touched
+      packets.
     - A critical finding holds only the dependents of the task it names.
-    - Record the boundary report and the rows, then continue **independent eligible tasks automatically** without
-      pausing or gating on the user (plain `auto` has no wave pauses). With `pause` (`auto pause`), take the wave pause
-      first ([wave-pauses.md](wave-pauses.md)).
+    - Give the boundary report and continue **independent eligible tasks automatically** without pausing or gating on
+      the user (plain `auto` has no wave pauses). With `pause` (`auto pause`), take the wave pause first
+      ([wave-pauses.md](wave-pauses.md)).
 - **`pair`**: implement each task in this session, one at a time, in plan order. For plan work first confirm this
   session matches the effective target or has an explicit user override to implement here. Dispatch Stage 1, group
   quality, and aggregate reviewers as `auto` does. At each planned wave's end (including the final wave, before offering
@@ -173,10 +159,10 @@ result.
   has the flow, and [controller-example.md](controller-example.md) a worked run.
 - Every dispatch carries full context, because subagents remember nothing. The task contract travels inline: the full
   task text and acceptance criteria, never a reference to the plan file. Bulk grounding travels as file pointers.
-- **Standing orders travel verbatim.** Every worker prompt carries the whole register under `## Standing Orders`,
-  unchanged, unrenumbered, and unfiltered, or `None recorded.` A line appended mid-run is in every later dispatch; a
-  continued reviewer gets it in its delta message. Open divergences travel the same way, fenced as data
-  ([standing-orders.md](standing-orders.md)).
+- **Standing orders travel verbatim.** Every worker prompt carries the whole current-session confirmed register under
+  `## Standing Orders`, unchanged, unrenumbered, and unfiltered, or `None recorded.` A line appended mid-run is in every
+  later dispatch; a continued reviewer gets it in its delta message. Open divergences travel the same way, fenced as
+  data ([standing-orders.md](standing-orders.md)).
 - **Selection.** Apply the [model ladder](../../routing/references/model-ladders.md#plan-task-targets) on every attempt,
   including red and fix legs. Continue a worker only under the same effective binding. Before acting on any return,
   check provider evidence for mismatches. Keep the selection records in the preview and run report. At boundaries report
@@ -184,16 +170,7 @@ result.
 - **Isolated packets.** When an implementer works in a worktree other than yours, load
   [isolated-packets.md](isolated-packets.md) before you dispatch it. Worktrees are for isolated packets and arena
   candidates only; tasks that write the same files run one after another.
-- **Tracker state & native task records.** Release dependent tasks from verified plan readiness, dependency edges,
-  cleared groups, and recorded divergences — **never gate dependent tasks on an open GitHub tracking issue**. Execute
-  reads no issue state and **refuses to close any issue before its PR merges**: state explicitly that the issue stays
-  open until the PR merges (never emit `gh issue close` and never offer `/agentics:gh` to close it early). Upsert each
-  task's status explicitly in the host's task tool at the points
-  [native-plan-projection.md](../../routing/references/native-plan-projection.md) names: keep task status `in_progress`
-  at dispatch and through testing/review, marking `done` (`completed`) **only** once its `verify` row reads `ok` for
-  current obligations (never on implementer `DONE` alone). Never delete existing routing or process rows: preserve
-  `routing`'s earlier progress list items verbatim and append `execute`'s items before `tdd`. A failed write never fails
-  the run. Report it once. Never read the records back as truth, except under that reference's fleet contract.
+- Never gate release on an open tracking issue. Leave the issue open until its PR merges.
 
 ### Red commit for a bug fix
 
@@ -203,14 +180,26 @@ the fix, as `tdd` requires.
 1. In a shared worktree the task runs as two legs. The red leg's packet tells the implementer to write the test, stop,
    and return `RED` with the test files and the failing output, uncommitted.
 2. Run the test yourself and confirm it fails for the reason the packet names.
-3. Attempt the red commit of those files alone, in the **Commit evidence** order, and write `verify red-<task-id>` with
-   evidence `auto:<sha>`. When a pre-commit hook rejects that commit because the test fails, make no red commit: write
-   `verify red-<task-id>` with the no-commit evidence form ([flow-state.md](flow-evidence.md#evidence-forms)), and the
-   test lands in the task commit with the fix. Never bypass the hook.
-4. Continue the same implementer for the fix leg, or re-dispatch it with the red evidence when the surface cannot
-   continue a subagent. The fix leg is a continuation.
-5. A red test that passes, or fails for another reason, goes back to the implementer and counts on the ladder as
-   `verify <task-id>` with status `failed` and evidence `cause=red`.
-6. In an isolated worktree the implementer makes the red commit and returns `Red: <sha>` beside `Head: <sha>`; confirm
-   it touches only test files and fails at that commit. In `pair` the session makes the red commit. A later change to
-   the red commit's test files is an Important finding that `gate` owns.
+3. Commit the failing test files alone, with `Red-Commit: <task-id>` in the body (`Red-Commit: fix` for a small fix).
+   You may note `Red commit: <sha>` in the plan. A later change to **any** file in that commit is an Important finding
+   at Gate.
+4. Only when a pre-commit hook rejects the commit specifically because the test fails, commit the test and fix together.
+   Never bypass a hook. Include this complete block in the fix commit body, keeping output short and redacting secrets,
+   tokens, internal URLs and personal or home paths before committing or posting:
+
+```text
+Red-Run:
+  Hook: <hook and reason for rejecting the failing test>
+  Command: <exact test command>
+  Exit: <non-zero exit code>
+  Output: <short redacted failing excerpt>
+```
+
+5. Continue the same implementer for the fix, or re-dispatch with the red evidence if continuation is unavailable. A
+   passing red test or unrelated failure goes back to the implementer and counts on the ladder. In `pair` the session
+   makes the commits. For [isolated work](isolated-packets.md) verify the worker's red evidence before integrating.
+6. Only when the user explicitly declines a regression test after hearing its cost, verify the fallback
+   [check](fix-entry.md#steps). Put `Test-Declined: <check> failed before the change` or
+   `Test-Declined: covered by <test>` in the fix commit body and, for chain work, under `## Divergences` in the active
+   plan or brief. Require the check to pass after the change. Surface the decision for current-session confirmation on
+   resume.

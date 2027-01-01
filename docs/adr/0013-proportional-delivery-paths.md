@@ -1,5 +1,8 @@
 # Each delivery path owes work in proportion to the change
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Brief progress is one task
+> checkbox, small fixes stay state-free and review budgets are counted within the active session.
+
 This record covers the paths a change can take between a direct edit and the full chain of intent, spec, decompose,
 execute and gate. It decides who finishes a fix that `diagnose` has proven, how the small-fix test is measured, what the
 `execute` entries accept, how many reviews and suite runs each path owes, and what a path does when a repository has no

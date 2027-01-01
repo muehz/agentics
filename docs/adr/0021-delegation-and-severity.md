@@ -1,5 +1,8 @@
 # Every dispatch follows one contract, and every finding uses one severity scale
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** `escape` rows and their
+> severity-evidence grammar are retired.
+
 This record covers delegation and severity: what a dispatch carries and returns, how a tier is assigned, what a skill
 does on a surface that cannot dispatch, how parallel and repeated dispatch is bounded, and which severity and verdict
 words producers and consumers share. It answers the delegation and severity problems in the skill audit,

@@ -80,11 +80,11 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/decompose/SKILL.md",
-      "e809338be4f8105e599d4e7cdf6b1b482108df714e15da254773f34f08be928b",
+      "65fb355b72d217f11d847e62160f38b117ee204d2029034c407b85c44b9c8352",
     ],
     [
       "skills/decompose/references/chain-artifacts.md",
-      "c4984af3dff312c474af1910ce70edb45b757847f975041dfe651aeb5cea9b5f",
+      "16fcf61784db49786afb635818b5fed63548595a1eb27ff7f9435998a4450a90",
     ],
     [
       "skills/decompose/references/plan-template.md",
@@ -100,11 +100,11 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/execute/SKILL.md",
-      "8f493431ee64f745779fdffe067539ea8030e4a77e44382e3d2465073f649738",
+      "9dd6a732dacb9b94d1abc29562025acacd77421d1753ad624b62228940a5fba0",
     ],
     [
-      "skills/execute/references/flow-state.md",
-      "25d831c09a37b64d0e0ed57fbdba80d65710baf16f79904a0fcbd8f69acaf8db",
+      "skills/execute/references/flow.md",
+      "e4a22b44a414cad27db2f71b3ac090feb3880ba83c0e622a901eda2250a6efb0",
     ],
     [
       "skills/execute/references/stage-1-dispatch-rule.md",
@@ -116,7 +116,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/gate/SKILL.md",
-      "6e1622b06ce33f8501ebae2cc254dc66b6b24e7186eac0e8e2faa4667e3c9110",
+      "1e5277716a11637c44233334ef564cb30dfc196b08666c30737428eda94b305c",
     ],
     [
       "skills/gate/references/branch/review-and-audit.md",
@@ -180,7 +180,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/SKILL.md",
-      "1bed66b25a964edb3b90b49c394dbb009ecab716ee75f25145593254c22cfda7",
+      "a5979b06b5e0ddddd4c014c507374089826991772408b5f233d4c7ad179ddd1f",
     ],
     [
       "skills/triage/references/checks/checks-triage.md",
@@ -256,7 +256,7 @@ const PINS: Record<string, readonly Pin[]> = {
   triage: [
     [
       "skills/triage/SKILL.md",
-      "1bed66b25a964edb3b90b49c394dbb009ecab716ee75f25145593254c22cfda7",
+      "a5979b06b5e0ddddd4c014c507374089826991772408b5f233d4c7ad179ddd1f",
     ],
     [
       "skills/triage/references/checks/checks-triage.md",

@@ -56,6 +56,7 @@ no key here. Edit the file yourself; the hook denies an agent's usual ways of wr
 
 - They do not block merging a PR, force-pushing to `main` or `master`, or publishing a GitHub release. Use branch
   protection and rulesets.
+- They do not check workflow approvals. Skills run [`agx flow`](../AISDLC.md#the-flow) for that.
 - A hook that times out does not block the operation on Claude Code, Copilot CLI, or Codex.
 - A missing hook binary blocks tool calls (see [details](../../hooks/REFERENCE.md#when-a-binary-is-missing)), but other
   adapter or internal errors may not.

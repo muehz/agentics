@@ -162,11 +162,11 @@ only when confirmed; report unavailable CI evidence as unchecked, and mark unrea
 rather than guessing from filenames. Every "ran", "checked", or "saved" statement in the body or reply must match an
 actually executed or context-supplied result.
 
-Gate's audit status lines never enter the body. They are `Review:`, `Docs:`, `Security:`, `Controller audit:`,
-`Red commit: none recorded | checked (...)`, `Converge:`, `Agent instructions:`, `Work folder:`, `Reconcile:`, and
-`Flow metrics:`. They are dense check data that gate keeps in its chat report and its `state.tsv` record. On a squash
-merge the body becomes the commit message, where a tally line tells a future reader nothing. A check that passed needs
-no sentence. Passing tests already appear as the before and after.
+Gate's audit status lines never enter the body. They are `Review:`, `Docs:`, `Security:`,
+`Red commit: none recorded | checked (...)`, `Converge:`, `Agent instructions:`, `Work folder:`, and `Reconcile:`. They
+are dense check data that gate keeps in its chat report. On a squash merge the body becomes the commit message, where a
+tally line tells a future reader nothing. A check that passed needs no sentence. Passing tests already appear as the
+before and after.
 
 The same holds for every other workflow's status lines, signal lists, and machine-only fields: none of them enters the
 body. The one exception is the small-fix hand-off fields below.

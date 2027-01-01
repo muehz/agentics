@@ -1,5 +1,5 @@
 ---
-derived-from: <source-list-or-none>
+derived-from: [spec.md] | none
 ---
 
 # Plan document template
@@ -87,8 +87,8 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 > - **Plan review:** the last run's verdict, its tally by severity, its revision, and its run number. Add
 >   `, self-read (not independent) — <reason>` for a self-read, giving the actual reason dispatch could not run. Keep an
 >   existing `not triggered` line on a plan written before every plan was reviewed. Keep `REVISE` and its counts after
->   fixes. Record each resolution separately and [check the final plan](coverage-check.md#review-corrections). Keep its
->   hash in the note, outside the plan.
+>   fixes. Record each resolution and observable check in `**Review correction:**`
+>   ([coverage-check.md](coverage-check.md#review-corrections)).
 > - **Proportionality:** the check's disposition, then the real counts.
 >
 > A slicing-only plan reads `**Result:** not run — slicing only, no tasks`, `**Validated:** not run — slicing only`,
@@ -115,7 +115,7 @@ source artifact exists.
 
 [Open the section body with the literal label `**Challenge record:**` above. The shared contract requires that exact
 label on every challenge entry. A materialized plan that drops it fails the record rule, however complete its fields
-are. Then carry the five fields that the record rule names in references/chain-artifacts.md:]
+are. Then carry the five fields that the record rule names in references/chain-provenance.md:]
 
 1. [The target artifact and scope reviewed.]
 2. [The execution reference, in one of three forms:]
@@ -182,15 +182,16 @@ risky operation's row names how to recover from it.]
 ## Standing orders
 
 [Optional. One numbered line per durable constraint the user stated for the whole run, such as "no new dependencies".
-Omit the section when the user stated none. The section sits outside the approval hash. For a saved work-folder plan,
-Step 6 shows the full preview and records each confirmed order with its displayed number and hash.]
+Omit the section when the user stated none. Preview every order with the plan offer and require explicit user
+confirmation in the current session before `execute` acts on any loaded order.]
 
 ## Divergences
 
-`execute` owns this section and appends to it at wave boundaries. `gate` marks an entry `Reconciled`. Leave it empty
-when you write the plan. The section sits outside the approval hash, so an appended entry leaves the approval current.
-After approval, append a divergence instead of editing a task to record it. Apply the
-[approval rules](chain-provenance.md#the-provenance-header) to body changes.
+`execute` owns this section and appends to it at wave boundaries. `gate` marks reconciled entries
+`Reconciled: YYYY-MM-DD.`. Leave it empty when you write the plan. Because `plan.md` retains its first-approval snapshot
+across edits, appending a divergence leaves plan approval intact. Apply the
+[approval rules](chain-provenance.md#the-provenance-header) and require current-session confirmation before acting on
+any loaded rule divergence.
 
 ## Documentation impact
 
@@ -207,6 +208,8 @@ as the work list.
 ## Tasks
 
 ### Task 1: [Component Name]
+
+- [ ] Complete task-1
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** [Deep | Standard | Light] **Role:** [outcome |
 support. Test: remove the task. Does the Outcome proof still pass? no = outcome, yes = support] **Packet review:** [no |
@@ -228,9 +231,9 @@ such as `spec.md Success Criteria 2` or `Requirements 3`; `none` when it deliver
 
 **Acceptance Criteria:**
 
-- [ ] [Specific, testable criterion]
-- [ ] [Specific, testable criterion]
-- [ ] Tests pass: `[project test command] tests/path/to/test`
+- [Specific, testable criterion]
+- [Specific, testable criterion]
+- Tests pass: `[project test command] tests/path/to/test`
 
 **Steps:**
 
@@ -265,9 +268,9 @@ task commit per task (the **Commit cadence** paragraph of [execute](../../execut
 
 ## Acceptance Criteria
 
-- [ ] [Overall criterion spanning multiple tasks]
-- [ ] All existing tests continue to pass
-- [ ] New behavior is covered by tests
+- [Overall criterion spanning multiple tasks]
+- All existing tests continue to pass
+- New behavior is covered by tests
 
 ## Constraints
 
@@ -288,19 +291,22 @@ task commit per task (the **Commit cadence** paragraph of [execute](../../execut
 
 > **Shape check.** Not part of the plan. Compare the finished text with this list before you show or save it:
 >
-> 1. `derived-from:` names the one source, or `none` for inline requirements and a legacy design.
+> 1. `derived-from:` names `[spec.md]` for full-chain work, or `none` for concrete inline requirements, standalone
+>    plans, and legacy designs read in place.
 > 2. The header fields appear in this order: `Goal`, `Why now`, `Biggest risk`, `Size`, `Outcome proof`,
 >    `Skeleton path`, `Dispatch surface`, `Scope`. `## Task index` comes directly after them, then `## Provenance`.
 > 3. Several increments are `## S<n>` sections of one `plan.md`. A single increment uses `## Tasks`.
-> 4. Every task body has `Tier`, `Role`, `Packet review`, `Covers`, `Target model`, `Effort`, `Fallbacks` and exact
+> 4. Every `### Task` carries its single canonical `- [ ] Complete <task-id>` preamble line directly below the heading,
+>    and both task-level and plan-level Acceptance Criteria use plain `- ` bullets (zero `- [ ]` checkboxes).
+> 5. Every task body has `Tier`, `Role`, `Packet review`, `Covers`, `Target model`, `Effort`, `Fallbacks` and exact
 >    `Files`. The index row alone is not enough.
-> 5. Every task's steps sit in one `<details>` block. Provenance shows `Challenged`, `Result` and `Coverage` and folds
+> 6. Every task's steps sit in one `<details>` block. Provenance shows `Challenged`, `Result` and `Coverage` and folds
 >    the rest.
-> 6. The number of `### Task` entries matches `Size`, the Task index, the Parallel Groups table and the Proportionality
+> 7. The number of `### Task` entries matches `Size`, the Task index, the Parallel Groups table and the Proportionality
 >    line.
-> 7. A task that relies on an interface, schema or payload the spec defines cites that spec section by name.
-> 8. A one-task plan has one Risk Notes row unless it carries another real risk.
-> 9. Items the source assigns to another slice than the selected one read `n/a — outside selected slice`.
+> 8. A task that relies on an interface, schema or payload the spec defines cites that spec section by name.
+> 9. A one-task plan has one Risk Notes row unless it carries another real risk.
+> 10. Items the source assigns to another slice than the selected one read `n/a — outside selected slice`.
 >
 > A legacy plan (no `## Task index`) keeps its layout and gains only the missing dispatch surface, target model, effort
 > and fallbacks.

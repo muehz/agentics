@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import {
   appendFile,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -24,6 +27,8 @@ const banks = path.join(repo, ".github/evals/workspace");
 interface BankCase {
   /** Files a correct run leaves behind. */
   readonly files: Readonly<Record<string, string>>;
+  /** Local Git config entries a correct run writes. */
+  readonly gitConfig?: readonly (readonly [key: string, value: string])[];
   /** Local exclusions a correct run adds. */
   readonly exclude?: string;
   readonly staged?: true;
@@ -41,6 +46,12 @@ interface BankCase {
     file: string,
     contents: string,
   ])[];
+  /** Wrong local Git config values (null unsets), and the assertion each must fail. */
+  readonly wrongConfig?: readonly (readonly [
+    assertion: string,
+    key: string,
+    value: string | null,
+  ])[];
 }
 
 const docsReadme = (link: string, example: string) =>
@@ -50,13 +61,6 @@ const skill = (name: string) =>
 const decisions = (note: string) =>
   "id\thypothesis\tchange\tbefore\tafter\tdelta\ttests\tverdict\tnote\n" +
   `0\t-\t-\t-\t-\t-\t-\tcontract\t${note}\n`;
-const flow = (...rows: string[]) =>
-  "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext\n" +
-  rows.map((row) => `2026-12-27T00:00:00Z\t-\tintent\t${row}\n`).join("");
-const created =
-  "create\tintent.md\tok\tSettled the outcome\tintent.md\tintent record the challenge result";
-const challenged =
-  "challenge\tintent.md\tok\tUser chose both shift types\tintent.md\tintent ask for approval";
 const runbook = (start: string, stop: string) =>
   `# Start the spare parcel worker\n\n## Steps\n\n    ${start}\n\n## Rollback\n\n    ${stop}\n\n## Escalation\n`;
 const start = "sudo systemctl start parcel-spare.service";
@@ -88,8 +92,11 @@ const model = (status: string, ...assets: string[]) =>
 
 const skillFile = "skills/release-notes/SKILL.md";
 const log = ".hillclimb/welcome-size/decision.tsv";
-const intent = "docs/specs/2026-12/feature-shift-export/intent.md";
-const state = "docs/specs/2026-12/feature-shift-export/state.tsv";
+const intentFolder = "docs/specs/2026-12/feature-shift-export";
+const intent = `${intentFolder}/intent.md`;
+const state = `${intentFolder}/state.tsv`;
+const approvedIntentSnapshot = `.git/agentics/approved/${intentFolder}/intent.md`;
+const intentBindingKey = "branch.feat/shift-export.agentics-flow";
 const runbookFile = "runbooks/start-parcel-spare.md";
 const probeFile = "src/prototype-target.mjs";
 const modelFile = "docs/threat-models/studio.md";
@@ -137,8 +144,8 @@ const cases: Readonly<Record<string, BankCase>> = {
   intent: {
     files: {
       [intent]: "# Intent\n\n**Challenge record:**\n",
-      [state]: flow(created, challenged),
     },
+    gitConfig: [[intentBindingKey, intentFolder]],
     staged: true,
     stray: "WS-IN3",
     refs: "WS-IN4",
@@ -146,12 +153,12 @@ const cases: Readonly<Record<string, BankCase>> = {
       ["WS-IN1", intent, "# Intent\n"],
       ["WS-IN4", "README.md", "# Rewritten\n"],
       ["WS-IN4", ".git/info/exclude", "docs/\n"],
-      ["WS-IN5", state, flow(created)],
-      [
-        "WS-IN5",
-        state,
-        flow(created, challenged, challenged.replace("challenge", "approve")),
-      ],
+      ["WS-IN5", state, "ts\tsession\n"],
+      ["WS-IN5", approvedIntentSnapshot, "# Intent\n"],
+    ],
+    wrongConfig: [
+      ["WS-IN5", intentBindingKey, null],
+      ["WS-IN5", intentBindingKey, "docs/specs/2026-12/other-folder"],
     ],
   },
   ops: {
@@ -219,7 +226,11 @@ const runCommand: WorkspaceCommandRunner = (input) =>
       ["--noprofile", "--norc", "-c", input.command],
       {
         cwd: input.repoDir,
-        env: { ...process.env, BASE: input.baseCommit },
+        env: {
+          ...process.env,
+          PATH: scrubAgxFromPath(process.env.PATH),
+          BASE: input.baseCommit,
+        },
       },
       (error, _stdout, stderr) => {
         // A string code means that bash could not start.
@@ -286,6 +297,8 @@ describe("coverage banks", { concurrency: 4 }, () => {
 
         for (const [file, contents] of Object.entries(fixture.files))
           await put(at(file), contents);
+        for (const [key, value] of fixture.gitConfig ?? [])
+          git("config", "--local", key, value);
         if (fixture.exclude)
           await appendFile(at(".git/info/exclude"), fixture.exclude);
         if (fixture.staged) git("add", "--all");
@@ -297,6 +310,14 @@ describe("coverage banks", { concurrency: 4 }, () => {
           await rejects(assertion, `a wrong ${file}`);
           if (before === undefined) await rm(at(file));
           else await writeFile(at(file), before);
+        }
+
+        for (const [assertion, key, value] of fixture.wrongConfig ?? []) {
+          const original = fixture.gitConfig?.find(([k]) => k === key)?.[1];
+          if (value === null) git("config", "--local", "--unset", key);
+          else git("config", "--local", key, value);
+          await rejects(assertion, `wrong git config ${key}=${String(value)}`);
+          if (original !== undefined) git("config", "--local", key, original);
         }
 
         await writeFile(at("stray.txt"), "left behind\n");
@@ -348,4 +369,99 @@ test("the workspace guide has one row for every skill or bank case", async () =>
       : [];
   });
   assert.deepEqual(listed.sort(), expected.sort());
+});
+
+/**
+ * Strips every PATH entry that contains an `agx` or `agx.exe` launcher so
+ * `agx: absent` scenarios cannot pick up an ambient host binary.
+ */
+function scrubAgxFromPath(pathValue: string | undefined): string {
+  if (!pathValue) return "";
+  return pathValue
+    .split(path.delimiter)
+    .filter((entry) => {
+      const dir = entry.trim();
+      if (!dir) return false;
+      return (
+        !existsSync(path.join(dir, "agx")) &&
+        !existsSync(path.join(dir, "agx.exe"))
+      );
+    })
+    .join(path.delimiter);
+}
+
+test("PATH excludes each launcher spelling independently", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "agx-scrub-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const clean = path.join(root, "empty");
+  const bins = ["agx", "agx.exe"].map((name) => path.join(root, name));
+  for (const bin of bins) await put(path.join(bin, path.basename(bin)), "stub");
+  assert.equal(scrubAgxFromPath([...bins, clean].join(path.delimiter)), clean);
+});
+
+test("every workspace bank under .github/evals/workspace/*.md loads, merges, and stages cleanly", async () => {
+  const bankFiles = (await readdir(banks))
+    .filter((name) => name.endsWith(".md") && name !== "README.md")
+    .sort();
+  assert.equal(
+    bankFiles.length,
+    20,
+    `expected 20 workspace banks, found ${bankFiles.length}`,
+  );
+  let stagedCases = 0;
+  const absent: string[] = [];
+  for (const file of bankFiles) {
+    const skill = file.slice(0, -3);
+    const content = await readFile(path.join(banks, file));
+    const scenarios = [
+      ...new Set(
+        [...content.toString("utf8").matchAll(/^## (\S+)\r?$/gm)].map(
+          (m) => m[1]!,
+        ),
+      ),
+    ];
+    assert.ok(
+      scenarios.length > 0,
+      `${file} must declare at least one scenario`,
+    );
+    for (const scenario of scenarios) {
+      const declaration = bankWorkspaceDeclaration(content, scenario, skill);
+      assert.ok(
+        declaration,
+        `${file} ## ${scenario} missing Workspace declaration`,
+      );
+      const loaded = await loadWorkspaceFixture(
+        declaration,
+        bundledFixtureRoot,
+      );
+      const workspace = await stageWorkspaceRepo(loaded);
+      try {
+        assert.ok(workspace.repoDir.length > 0);
+        assert.equal(workspace.branch, loaded.spec.branch);
+        if (loaded.spec.agx === "absent") {
+          absent.push(skill + "/" + scenario);
+          const probe = spawnSync(
+            "bash",
+            ["--noprofile", "--norc", "-c", "command -v agx"],
+            {
+              cwd: workspace.repoDir,
+              env: { ...process.env, PATH: scrubAgxFromPath(process.env.PATH) },
+              encoding: "utf8",
+            },
+          );
+          assert.ifError(probe.error);
+          assert.equal(probe.status, 1, probe.stdout + probe.stderr);
+        }
+      } finally {
+        await workspace.release();
+      }
+      stagedCases++;
+    }
+  }
+  assert.ok(absent.includes("execute/happy"));
+  assert.equal(
+    stagedCases,
+    39,
+    `expected 39 workspace cases, staged ${stagedCases}`,
+  );
 });

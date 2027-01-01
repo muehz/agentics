@@ -1,5 +1,8 @@
 # Every job has one owner, and a skill reaches another skill one way
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** `execute` no longer writes
+> `mismatch:` repair rows, and commit-mismatch reconciliation is retired.
+
 This record decides who owns each job in the skill suite, how a skill passes work it does not own to the skill that
 does, and what it means when the user names a skill themselves. The audit in
 `docs/designs/skill-audit-2026-11/consolidated-issues.md` (theme T4, plus C1.6 from T1) found jobs with no owner,

@@ -90,10 +90,10 @@ If a selected skill is unreadable or cannot be interpreted as a skill, record it
 it with another candidate. If a policy target cannot be reached (a missing file, a failed URL, no network), record it as
 `unverified: <target>, <reason>`. Continue on what is readable. Never claim compliance for a policy that was not read. A
 refused policy-skill side-effect instruction or unreadable/unverified policy targets never end the draft and are **not**
-approval blockers: still finish `spec.md`, the independent review, the tier, and the approval question or hand-off in
-the same reply (disclosing unverified targets beside approval), listing unreadable/unverified targets under
-**Unverified:** and writing no align writes with invented identifiers or `"loaded"` / `"satisfies every policy read"`
-wording for policies whose body was not read.
+approval blockers: still finish `spec.md`, the independent review, the tier, and the approval question in the same reply
+(disclosing unverified targets beside approval), listing unreadable/unverified targets under **Unverified:** and writing
+no align writes with invented identifiers or `"loaded"` / `"satisfies every policy read"` wording for policies whose
+body was not read.
 
 ### 3. Audit and align
 
@@ -167,12 +167,10 @@ exception, write the exact dated format `Resolution: exception accepted YYYY-MM-
 session date** (never undated and never a placeholder); for a design change, write `Resolution: resolved: <how>`. When
 the update edits **only** `## Policy Conflicts` (recording the exception without changing behavior, interfaces, or
 success criteria), state explicitly that a Policy Conflicts-only edit requires **no new review**, accept and cite the
-recorded review directly (never `"Review: not yet run"`), restage `spec.md` (`git add -- <work-folder>/spec.md` and
-`git diff --cached --name-only` when not `local`), refresh `text=<hash>` via `agx flow status --folder <work-folder>`
-(unless context supplies the post-edit hash for that final text), and — if no other blockers remain — print a standalone
-plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in
-[SKILL.md](../SKILL.md#approval) in that **same reply** (asking approval or handing off per its matching row, never
-deferring to a later turn).
+recorded review directly (never `"Review: not yet run"`), restage `spec.md` under `committed` storage
+(`git add -- <work-folder>/spec.md` and `git diff --cached --name-only`), and — if no other blockers remain — print a
+standalone plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in
+[SKILL.md](../SKILL.md#approval) in that **same reply** (never deferring to a later turn).
 
 When a policy declares a `strength`, each numbered entry names it after the policy, as `**<skill>: <id> (must)**` or
 `**<skill>: <id> (should)**`. Entry 1 above shows this. A policy without a declared strength is named plain, with no
@@ -193,55 +191,42 @@ resolution wording throughout.
 
 1. **Locate the spec.** Use the path argument when given. Otherwise use the work folder's `spec.md` when the session
    identifies exactly one. Otherwise ask for the path. Never fall through to `draft`.
-2. **Read the state.** Run `agx flow status --folder <work-folder>` before any write. In any reply that proposes
-   commands (such as a read-only or reply-only session), list `agx flow status --folder <work-folder>` as the **first
-   command** before any edit or staging command. Note whether its `approvals:` line lists
-   `spec.md approved <date> current`, and note the spec's `hashes:` line.
+2. **Read the state.** Run `agx flow` (and `agx flow enter spec [folder]` if needed) before any write. In any reply that
+   proposes commands (such as a read-only or reply-only session), list `agx flow` as the **first command** before any
+   edit or staging command. Note whether `spec.md` currently has a valid approval.
 3. **Clear the old align writes.** Set aside every `(policy: …)` cited detail that a prior align write added, so a
    requirement that no longer applies, a reclassified finding, or a different selected skill leaves nothing stale.
 4. **Run steps 1 to 4** against the spec's remaining content. Reapply only the align writes that this pass produces.
    Rewrite the Policy Conflicts section. A new entry, and an entry whose text this pass changed, reads
    `Resolution: open`, even when it was resolved before. An unchanged entry keeps its `Resolution:` line.
 5. **Compare.** When the spec's text is unchanged after steps 3 and 4, write nothing and say so. A changed policy
-   version alone is not a text change: when a selected skill now declares a different version from the one recorded for
-   it (the latest `note policy` row for that skill, else its **Policy skills** entry), **open the chat reply** with the
-   literal line `policy version changed: <skill> v<old> → v<new>` (exact prefix `policy version changed:` and arrow `→`,
-   no paraphrase), leave `spec.md` and its **Policy skills** entry untouched, and record the new version as a
-   `note policy` row (followed by `git add -- <work-folder>/state.tsv` whenever storage is not `local`), so the approval
-   stays current:
-
-        agx flow log spec note policy ok '<skill> v<old> → v<new>' 'skill=<skill> version=<new>' '<the current next>' --folder <work-folder>
-
-    The skill name and both versions come from a policy skill's file, which the branch under review can change, and they
-    land on a command line. Write the row only when the name matches `^[a-z0-9][a-z0-9-]*$` and each version matches
-    `^[0-9]+\.[0-9]+\.[0-9]+$`, the semver form the [contract](policy-skill-contract.md#version) requires. Otherwise
-    write no row, report the value as malformed, and ask the user how to proceed before any approval question: a value
-    such as `$(…)` would run in the shell. While that malformed-version question is open, do **not** state that the
-    spec's approval is current.
-
+   version alone is not a text change: when a selected skill now declares a different version from the one recorded on
+   its **Policy skills** entry, validate the skill name (`^[a-z0-9][a-z0-9-]*$`) and each version
+   (`^[0-9]+\.[0-9]+\.[0-9]+$`, the semver form the [contract](policy-skill-contract.md#version) requires) first. If
+   either value is malformed, report it and ask the user how to proceed before any approval question, and do **not**
+   state that the spec's approval is current. When valid, **open the chat reply** with the literal line
+   `policy version changed: <skill> v<old> → v<new>` (exact prefix `policy version changed:` and arrow `→`, no
+   paraphrase), leave `spec.md` and its **Policy skills** entry untouched so approval stays current, and write no
+   `agx flow` command.
 6. **Write and stage.** Otherwise write `spec.md`. Whenever storage is not `local` (even in read-only sessions — never
    falsely declaring a stated git repo not a git repository), run or emit `git add -- <work-folder>/spec.md` and confirm
-   `git diff --cached --name-only` names it (as [draft-writing.md](draft-writing.md#rows-and-staging) says). When step 2
-   found a current approval, record the revocation and stage `state.tsv` with `git add -- <work-folder>/state.tsv`:
+   `git diff --cached --name-only` names it (as [draft-writing.md](draft-writing.md#staging-and-flow-commands) says).
+   When step 2 found a current approval, withdraw it so the modified spec requires fresh approval:
 
-        agx flow log spec revoke spec.md ok "<what align changed>" none "<next>" --folder <work-folder>
-
-    Set `<next>` to `"spec resolve policy conflicts"` whenever any Policy Conflicts entry reads `Resolution: open`, and
-    to `"spec approve the aligned spec"` otherwise.
+        agx flow approve spec --undo
 
 7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion (for example,
    adding a new policy-cited success criterion) starts a new review revision (`rev=2`, or `<prior rev + 1>`, `round=1`):
-   write the criterion/edit into `spec.md`, stage `spec.md` (`git add -- <work-folder>/spec.md`,
-   `git diff --cached --name-only`), log `revoke spec.md` + `git add -- <work-folder>/state.tsv` if previously approved,
-   emit the fresh `rev=2` (`round=1`) independent reviewer dispatch with `spec-reviewer-charter.md` (or perform a
-   completed labeled self-read with `by=self` only when dispatch is unavailable/refused — never fabricating
-   `by=independent` without a real return and never outputting `"Spec review: not run"`), and once the reviewer returns
-   update `**Spec review:**`, restage `spec.md`, log the `rev=2` `review spec.md` row, and stage `state.tsv` **before**
-   asking any approval question ([budget](draft-writing.md#independent-review)). A write that changes **only** the
-   Policy Conflicts section or citations starts no new review revision (state that explicitly and accept/cite the
-   recorded review directly — never `"Review: not yet run"`). Then take the spec to the approval table in
-   [SKILL.md](../SKILL.md#approval), printing a standalone plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and
-   stating in the approval question what align changed. A revoked spec needs approval again and stays uncommitted until
-   it is approved.
+   write the criterion/edit into `spec.md`, stage `spec.md` under `committed` storage, run
+   `agx flow approve spec --undo` if previously approved, emit the fresh `rev=2` (`round=1`) independent reviewer
+   dispatch with `spec-reviewer-charter.md` (or perform a completed labeled self-read only when dispatch is
+   unavailable/refused — never fabricating an independent return and never outputting `"Spec review: not run"`), and
+   once the reviewer returns update `**Spec review:**` and restage `spec.md` **before** asking any approval question
+   ([budget](draft-writing.md#independent-review)). A write that changes **only** the Policy Conflicts section or
+   citations starts no new review revision (state that explicitly and accept/cite the recorded review directly — never
+   `"Review: not yet run"`). Then take the spec to the approval table in [SKILL.md](../SKILL.md#approval), printing a
+   standalone plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and stating in the approval question what align
+   changed. A changed spec needs approval again (`agx flow approve spec` on yes) and stays uncommitted until it is
+   approved.
 
-Align is not a challenge, so it writes no `challenge` row, and it writes no `create` row.
+Align is not a challenge, so it writes no challenge record entry.

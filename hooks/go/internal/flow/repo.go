@@ -55,6 +55,10 @@ type repoView struct {
 	// files on disk also tell which directories belong to it.
 	native bool
 	held   map[string]bool
+
+	// Startup alone needs the exact local binding and storage values during
+	// discovery. CLI commands ask Git for the full binding registry.
+	startup *startupConfig
 }
 
 // newRepoView returns the view of the repository holding dir. getenv supplies
@@ -147,7 +151,7 @@ func plainGitEnviron(environ []string) bool {
 		}
 		switch name {
 		case "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL":
-			// inspectEnvGitConfigs reads the files these name.
+			// scanEnvGitConfigs reads the files these name.
 			continue
 		case "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT",
 			"GIT_SSH", "GIT_SSH_COMMAND", "GIT_OPTIONAL_LOCKS", "GIT_MERGE_AUTOEDIT", "GIT_INSTALL_ROOT":
@@ -229,7 +233,7 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 		} else if info.Mode().IsRegular() {
-			target, _, ok := readPointer(dotGit, "gitdir: ")
+			target, _, ok := v.startup.readPointer(dotGit, "gitdir: ")
 			if !ok {
 				return false
 			}
@@ -237,7 +241,7 @@ func (v *repoView) discoverFast() bool {
 				return false
 			}
 			commonDir = gitDir
-			target, absent, ok := readPointer(filepath.Join(gitDir, "commondir"), "")
+			target, absent, ok := v.startup.readPointer(filepath.Join(gitDir, "commondir"), "")
 			if ok {
 				if commonDir, plain = physicalDir(cleanGitPath(gitDir, target)); !plain {
 					return false
@@ -263,7 +267,8 @@ func (v *repoView) discoverFast() bool {
 		}
 		// Git takes a directory for a repository only when it holds a HEAD it can
 		// read, objects and refs, and otherwise walks on.
-		if _, ok := readHead(gitDir); !ok {
+		branch, ok := v.startup.readHead(gitDir)
+		if !ok {
 			return false
 		}
 		for _, name := range []string{"objects", "refs"} {
@@ -274,12 +279,25 @@ func (v *repoView) discoverFast() bool {
 		if _, err := os.Stat(filepath.Join(commonDir, "reftable")); err == nil {
 			return false
 		}
-		cfgData, err := os.ReadFile(filepath.Join(commonDir, "config"))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		config := filepath.Join(commonDir, "config")
+		var cfgData []byte
+		if v.startup != nil {
+			if cfgData, _, ok = v.startup.readPlainFile(config); !ok {
+				return false
+			}
+			v.startup.branch = branch
+			v.startup.envStorage, v.startup.storage = v.startup.storage, ""
+		} else {
+			cfgData, err = os.ReadFile(config)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
+		}
+		facts := scanGitConfig(cfgData, v.startup)
+		if !facts.plainDiscovery || !facts.plainRefs {
 			return false
 		}
-		facts := inspectGitConfig(cfgData)
-		if !facts.plainDiscovery || !facts.plainRefs {
+		if facts.worktreeConfig && !v.startup.readWorktreeConfig(gitDir) {
 			return false
 		}
 		v.topText = filepath.ToSlash(cur)
@@ -298,18 +316,18 @@ func (v *repoView) checkEnvConfigs(gitBin string) (safeDiscovery, hasStorage, ok
 		return v.envConfigSafeDiscovery, v.envConfigHasStorage, v.envConfigOK
 	}
 	v.envConfigChecked = true
-	safeDisc, hasStor, valid := inspectEnvGitConfigs(gitBin, v.getenv)
+	safeDisc, hasStor, valid := scanEnvGitConfigs(gitBin, v.getenv, v.startup)
 	v.envConfigSafeDiscovery = safeDisc
 	v.envConfigHasStorage = hasStor
 	v.envConfigOK = valid
 	return safeDisc, hasStor, valid
 }
 
-// inspectEnvGitConfigs scans the system and global Git configuration files
+// scanEnvGitConfigs scans the system and global Git configuration files
 // that Git would read for the current environment. If any config path cannot
 // be determined reliably or fails to read, ok is false so callers fall back
 // to Git.
-func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscovery, hasStorage, ok bool) {
+func scanEnvGitConfigs(gitBin string, getenv func(string) string, startup *startupConfig) (safeDiscovery, hasStorage, ok bool) {
 	if getenv == nil {
 		return false, true, false
 	}
@@ -320,14 +338,14 @@ func inspectEnvGitConfigs(gitBin string, getenv func(string) string) (safeDiscov
 		if !filepath.IsAbs(path) {
 			return false
 		}
-		data, err := os.ReadFile(path)
+		data, err := startup.readFile(path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && !mustExist {
 				return true
 			}
 			return false
 		}
-		facts := inspectGitConfig(data)
+		facts := scanGitConfig(data, startup)
 		safeDiscovery = safeDiscovery && facts.plainDiscovery
 		hasStorage = hasStorage || facts.mayHoldStorage
 		return true
@@ -608,16 +626,99 @@ type gitConfigFacts struct {
 	// mayHoldStorage: the file, or another one it makes Git read, may set
 	// agentics.flowStorage.
 	mayHoldStorage bool
+	// Only startup follows an explicit repository-level worktreeConfig.
+	worktreeConfig bool
 }
 
-// inspectGitConfig scans the bytes of a Git configuration file. It reads only
-// the plain forms of the syntax: a section header alone on its line, a key with
-// a value, a key alone, and comments. Git reads more forms, and refuses a file
-// for an error in any line, so a line in no plain form leaves everything open.
+// startupConfig captures only values the hint can use without asking Git.
+// Only the common config scan has a branch, so only it can supply a binding.
+type startupConfig struct {
+	branch, binding, storage, envStorage string
+	budget                               *startupBudget
+}
+
+// readWorktreeConfig scans a separate scope so a single assignment overrides
+// common storage while duplicate assignments within either file stay invalid.
+func (s *startupConfig) readWorktreeConfig(gitDir string) bool {
+	data, absent, ok := s.readPlainFile(filepath.Join(gitDir, "config.worktree"))
+	if !ok {
+		return absent
+	}
+	var worktree startupConfig
+	facts := scanGitConfig(data, &worktree)
+	if !facts.plainDiscovery || !facts.plainRefs {
+		return false
+	}
+	if worktree.storage != "" {
+		s.storage = worktree.storage
+	}
+	return true
+}
+
+// startupBinding settles discovery and storage before resolveFolder reads
+// either cached fact. Any uncertainty here must suppress the optional hint,
+// since the CLI's Git fallbacks are too expensive for session startup.
+func (v *repoView) startupBinding() (binding, bool) {
+	cfg := &startupConfig{budget: newStartupBudget()}
+	v.startup = cfg
+	if !v.discoverFast() || !v.native || cfg.branch == "" || cfg.binding == "" {
+		return binding{}, false
+	}
+	v.discovered = true
+	if _, state := v.readRef("refs/heads/" + cfg.branch); state != refHeld || !v.shortensTo("refs/heads/", cfg.branch) {
+		return binding{}, false
+	}
+	ref, ok := v.defaultRefFast()
+	if !ok || isDefaultBranch(cfg.branch, ref) {
+		return binding{}, false
+	}
+	b, err := parseBinding(cfg.binding)
+	if err != nil {
+		return binding{}, false
+	}
+	value := cfg.storage
+	if value == "" {
+		value = cfg.envStorage
+	}
+	v.setStorage(value)
+	return b, v.storageErr == nil
+}
+
+// record accepts a single explicit assignment, optionally quoted as Git does
+// for a slice binding containing '#'. Escapes and mixed quoting are ambiguous
+// here and are rejected by the binding and storage validators.
+func (s *startupConfig) record(section, subsection, key, raw string) bool {
+	var dst *string
+	switch {
+	case section == "branch" && key == "agentics-flow" && s.branch != "" && subsection == `"`+s.branch+`"`:
+		dst = &s.binding
+	case section == "agentics" && subsection == "" && key == "flowstorage":
+		dst = &s.storage
+	default:
+		return true
+	}
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	if *dst != "" || raw == "" {
+		return false
+	}
+	*dst = raw
+	return true
+}
+
 func inspectGitConfig(data []byte) gitConfigFacts {
+	return scanGitConfig(data, nil)
+}
+
+// scanGitConfig reads only plain forms: a section header alone on its line, a
+// key with a value, a key alone, and comments. Git refuses a file for an error
+// in any line, so a line in no plain form leaves everything open.
+func scanGitConfig(data []byte, startup *startupConfig) gitConfigFacts {
 	unread := gitConfigFacts{mayHoldStorage: true}
 	facts := gitConfigFacts{plainDiscovery: true, plainRefs: true}
-	section := ""
+	var section, subsection string
+	var seenWorktreeConfig bool
 	for raw := range bytes.SplitSeq(data, []byte{'\n'}) {
 		line := strings.TrimLeft(string(bytes.TrimSuffix(raw, []byte{'\r'})), " \t")
 		if line == "" || line[0] == '#' || line[0] == ';' {
@@ -627,18 +728,21 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 			return unread
 		}
 		if line[0] == '[' {
-			name, ok := configSection(line)
+			name, sub, ok := configSection(line)
 			if !ok {
 				return unread
 			}
-			section = name
+			section, subsection = name, sub
 			if section == "include" || section == "includeif" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
 			continue
 		}
-		key, value, ok := configSetting(line)
+		key, value, rawValue, ok := configSetting(line)
 		if !ok || section == "" {
+			return unread
+		}
+		if startup != nil && !startup.record(section, subsection, key, rawValue) {
 			return unread
 		}
 		switch section + "." + key {
@@ -654,7 +758,19 @@ func inspectGitConfig(data []byte) gitConfigFacts {
 				facts.plainDiscovery, facts.plainRefs, facts.mayHoldStorage = false, false, true
 			}
 		case "extensions.worktreeconfig":
-			if value != "false" {
+			if startup != nil && startup.branch != "" {
+				if seenWorktreeConfig || subsection != "" || rawValue == "" {
+					return unread
+				}
+				seenWorktreeConfig = true
+				switch value {
+				case "true", "yes", "on", "1":
+					facts.worktreeConfig = true
+				case "false":
+				default:
+					return unread
+				}
+			} else if value != "false" {
 				facts.plainDiscovery, facts.mayHoldStorage = false, true
 			}
 		case "agentics.flowstorage":
@@ -682,11 +798,9 @@ func gitBoolean(value string) bool {
 	}
 }
 
-// configSection returns the section a header line opens, in lower case and
-// without its subsection, so that a setting of any subsection counts as one of
-// the section. ok is false for a header in another form, such as one followed
-// by a setting or one with an escape in its subsection.
-func configSection(line string) (name string, ok bool) {
+// configSection returns the lower-case section and the case-sensitive
+// subsection including its quotes, so even an empty subsection is distinct.
+func configSection(line string) (name, subsection string, ok bool) {
 	end := 1
 	for end < len(line) && configNameByte(line[end]) {
 		end++
@@ -696,13 +810,14 @@ func configSection(line string) (name string, ok bool) {
 		quoted, isSub := strings.CutPrefix(sub, "\"")
 		text, after, closed := strings.Cut(quoted, "\"")
 		if !isSub || !closed || strings.Contains(text, "\\") {
-			return "", false
+			return "", "", false
 		}
+		subsection = sub[:len(sub)-len(after)]
 		rest = after
 	}
 	rest, closed := strings.CutPrefix(rest, "]")
 	rest = strings.TrimLeft(rest, " \t")
-	return name, closed && name != "" && (rest == "" || rest[0] == '#' || rest[0] == ';')
+	return name, subsection, closed && name != "" && (rest == "" || rest[0] == '#' || rest[0] == ';')
 }
 
 // configSetting splits a setting line into its key, in lower case, and its
@@ -710,22 +825,23 @@ func configSection(line string) (name string, ok bool) {
 // The value is "?" when it holds a quote or an escape. ok is false for a line
 // Git continues on the next one, and for one it refuses, which includes a key
 // alone with a comment after it.
-func configSetting(line string) (key, value string, ok bool) {
+// raw preserves the case and quoting of an explicit value.
+func configSetting(line string) (key, value, raw string, ok bool) {
 	end := 0
 	for end < len(line) && configNameByte(line[end]) {
 		end++
 	}
 	key = strings.ToLower(line[:end])
 	if key == "" || key[0] < 'a' || key[0] > 'z' {
-		return "", "", false
+		return "", "", "", false
 	}
 	rest := strings.TrimLeft(line[end:], " \t")
 	if rest == "" {
-		return key, "true", true
+		return key, "true", "", true
 	}
 	rest, assigned := strings.CutPrefix(rest, "=")
 	if !assigned {
-		return "", "", false
+		return "", "", "", false
 	}
 	quoted, plain := false, true
 	stop := len(rest)
@@ -735,7 +851,7 @@ scan:
 		case c == '\\':
 			i++
 			if i == len(rest) || strings.IndexByte("\"\\nbt", rest[i]) < 0 {
-				return "", "", false
+				return "", "", "", false
 			}
 			plain = false
 		case c == '"':
@@ -746,12 +862,13 @@ scan:
 		}
 	}
 	if quoted {
-		return "", "", false
+		return "", "", "", false
 	}
+	raw = strings.Trim(rest[:stop], " \t")
 	if !plain {
-		return key, "?", true
+		return key, "?", raw, true
 	}
-	return key, strings.ToLower(strings.Trim(rest[:stop], " \t")), true
+	return key, strings.ToLower(raw), raw, true
 }
 
 // configNameByte reports whether c may stand in a section name or a key.
@@ -780,11 +897,11 @@ func (v *repoView) usesFilesRefs() bool {
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {
 		return false
 	}
-	config, err := os.ReadFile(filepath.Join(v.commonText, "config"))
+	config, err := v.startup.readFile(filepath.Join(v.commonText, "config"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) || !inspectGitConfig(config).plainRefs {
 		return false
 	}
-	_, v.filesBackend = readHead(v.gitDirText)
+	_, v.filesBackend = v.startup.readHead(v.gitDirText)
 	return v.filesBackend
 }
 
@@ -897,7 +1014,7 @@ func (v *repoView) branch() string {
 		return ""
 	}
 	if v.usesFilesRefs() {
-		if b, ok := readHead(v.gitDirText); ok && (b == "" || v.shortensTo("refs/heads/", b)) {
+		if b, ok := v.startup.readHead(v.gitDirText); ok && (b == "" || v.shortensTo("refs/heads/", b)) {
 			v.branchText = b
 			return b
 		}
@@ -910,8 +1027,8 @@ func (v *repoView) branch() string {
 // SHA-1 commit. ok is false for a HEAD that is not a regular file in one of the two
 // forms Git writes, such as the symbolic link of core.preferSymlinkRefs, which
 // opening would follow to the commit of the branch.
-func readHead(gitDir string) (branch string, ok bool) {
-	data, _, ok := readPlainFile(filepath.Join(gitDir, "HEAD"))
+func (s *startupConfig) readHead(gitDir string) (branch string, ok bool) {
+	data, _, ok := s.readPlainFile(filepath.Join(gitDir, "HEAD"))
 	if !ok {
 		return "", false
 	}
@@ -925,8 +1042,8 @@ func readHead(gitDir string) (branch string, ok bool) {
 // readPointer returns the path that the file at path names after prefix, as Git
 // writes it: one line, with no blank at its ends, which Git would take for a
 // part of the path. absent reports that there is no file.
-func readPointer(path, prefix string) (target string, absent, ok bool) {
-	data, absent, ok := readPlainFile(path)
+func (s *startupConfig) readPointer(path, prefix string) (target string, absent, ok bool) {
+	data, absent, ok := s.readPlainFile(path)
 	if !ok {
 		return "", absent, false
 	}
@@ -937,7 +1054,7 @@ func readPointer(path, prefix string) (target string, absent, ok bool) {
 // readPlainFile returns the bytes of the regular file at path. absent reports
 // that nothing exists there; a link, a directory or an unreadable file gives
 // neither.
-func readPlainFile(path string) (data []byte, absent, ok bool) {
+func (s *startupConfig) readPlainFile(path string) (data []byte, absent, ok bool) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, errors.Is(err, fs.ErrNotExist), false
@@ -945,7 +1062,7 @@ func readPlainFile(path string) (data []byte, absent, ok bool) {
 	if !info.Mode().IsRegular() {
 		return nil, false, false
 	}
-	data, err = os.ReadFile(path)
+	data, err = s.readFile(path)
 	return data, false, err == nil
 }
 
@@ -1000,7 +1117,7 @@ func (v *repoView) defaultRef() string {
 // do not settle the answer, and Git must give it.
 func (v *repoView) defaultRefFast() (ref string, ok bool) {
 	const remotes = "refs/remotes/"
-	data, absent, read := readPlainFile(filepath.Join(v.commonText, "refs", "remotes", "origin", "HEAD"))
+	data, absent, read := v.startup.readPlainFile(filepath.Join(v.commonText, "refs", "remotes", "origin", "HEAD"))
 	if read {
 		short, named := strings.CutPrefix(strings.TrimSuffix(string(data), "\n"), "ref: "+remotes)
 		// Git shortens the HEAD of a remote to the name of the remote.
@@ -1081,7 +1198,7 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 			return "", refUnclear
 		}
 	}
-	data, absent, ok := readPlainFile(filepath.Join(v.commonText, rel))
+	data, absent, ok := v.startup.readPlainFile(filepath.Join(v.commonText, rel))
 	if ok {
 		if sha = strings.TrimSuffix(string(data), "\n"); len(sha) == 40 && isFullHexSHA(sha) {
 			return sha, refHeld
@@ -1110,7 +1227,7 @@ func (v *repoView) readRef(name string) (sha string, state refState) {
 func (v *repoView) packedRefs() (packed []byte, ok bool) {
 	if !v.packedRead {
 		v.packedRead = true
-		data, absent, read := readPlainFile(filepath.Join(v.commonText, "packed-refs"))
+		data, absent, read := v.startup.readPlainFile(filepath.Join(v.commonText, "packed-refs"))
 		if read {
 			if valid, sorted := validatePackedRefs(data); valid {
 				v.packed, v.packedOK, v.packedSorted = data, true, sorted
@@ -1379,12 +1496,17 @@ func (v *repoView) storage() (string, error) {
 	if v.storageDone {
 		return v.storageText, v.storageErr
 	}
-	v.storageDone = true
 	var value string
-	source := "Git config agentics.flowStorage"
 	if !v.storageConfigUnsetFast() {
 		value = gitText(v.dir, "config", "--get", "agentics.flowStorage")
 	}
+	v.setStorage(value)
+	return v.storageText, v.storageErr
+}
+
+func (v *repoView) setStorage(value string) {
+	v.storageDone = true
+	source := "Git config agentics.flowStorage"
 	if value == "" {
 		value, source = v.getenv("FLOW_STORAGE"), "FLOW_STORAGE"
 	}
@@ -1396,5 +1518,4 @@ func (v *repoView) storage() (string, error) {
 	default:
 		v.storageErr = fmt.Errorf("flow: storage setting %q from %s is invalid; use %s or %s", value, source, storageCommitted, storageLocal)
 	}
-	return v.storageText, v.storageErr
 }

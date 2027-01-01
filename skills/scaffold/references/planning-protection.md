@@ -107,15 +107,13 @@ The template allows these paths:
 
 - Parent-level `history.md`
 - Valid monthly directories
-- Canonical work-item files, including `state.tsv`
-- Only `state.tsv` in the reserved `<work-root>/unassigned/` directory, directly under the parent
+- Canonical work-item files (`intent.md`, `spec.md`, `plan.md`, `brief.md`, and `divergences.md`)
 
-There is no month-level `unassigned/` directory in the canonical contract, though `.gitignore` alone matches
-`<parent>/YYYY-MM/unassigned/` as an ordinary work-item directory (only native validation rejects it, so do not list it
-as a `.gitignore` rejection probe). The template rejects extras and deeper nesting, such as directories disguised as
-canonical files. Never report unrun probe checks as observed/matching results (list expected exit codes only until
-executed). Ignores constrain discovery. They cannot untrack existing files or stop `git add -f`. Exact local work-item
-naming and tracked/force-added enforcement require separately agreed native validation.
+The template rejects `unassigned/`, non-canonical files and extras at every depth, invalid months, and deeper nesting,
+such as directories disguised as canonical files. Never report unrun probe checks as observed/matching results (list
+expected exit codes only until executed). Ignores constrain discovery. They cannot untrack existing files or stop
+`git add -f`. Exact local work-item naming and tracked/force-added enforcement require separately agreed native
+validation.
 
 ## Verify the applied rules
 
@@ -135,16 +133,17 @@ git check-ignore --no-index -q -- "<parent>/history.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/intent.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/spec.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/plan.md"
-git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/state.tsv"
-git check-ignore --no-index -q -- "<parent>/unassigned/state.tsv"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/brief.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/divergences.md"
 
-# Rejected classes — must exit 0 (ignored): extras at each depth, invalid month, disguised directory
+# Rejected classes — must exit 0 (ignored): extras at each depth, invalid month, disguised directory, unassigned
 git check-ignore --no-index -q -- "<parent>/extra.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/extra.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/extra.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/notes.tsv"
 git check-ignore --no-index -q -- "<parent>/2026-13/feature-example/plan.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/plan.md/nested.md"
-git check-ignore --no-index -q -- "<parent>/unassigned/extra.md"
+git check-ignore --no-index -q -- "<parent>/unassigned/notes.md"
 ```
 
 Read the exit code right after each command: `$?` in Bash, `$LASTEXITCODE` in PowerShell.
@@ -170,15 +169,13 @@ Offer native validation independently of the ignore block. Before you author it,
 - Available tooling
 - Local work-item naming
 - Monthly layout
-- Reserved fallback
 - Existing validation entry points (a `package.json` script matching the planned validator entry point confirms that
   entry point rather than creating a collision)
 
 Agree which tracked and force-added paths it must reject. Agree how it will run. Follow the canonical layout contract
-(rejecting month-level `<parent>/YYYY-MM/unassigned/` directories as well as extras and deeper nesting). While any
-listed detail above is unconfirmed, ask for it and **hold the validator script and `package.json` previews** (other
-selected files still preview normally). Do not ship a generic validator or install Agentics conformance in a consumer
-repository.
+(rejecting `<parent>/unassigned/`, non-canonical files, and deeper nesting). While any listed detail above is
+unconfirmed, ask for it and **hold the validator script and `package.json` previews** (other selected files still
+preview normally). Do not ship a generic validator or install Agentics conformance in a consumer repository.
 
 Show every proposed validator file and its exact verification command in init's shared preview, as their own entries.
 Once the details above are confirmed, author the tailored validator script yourself (no generic template ships) and

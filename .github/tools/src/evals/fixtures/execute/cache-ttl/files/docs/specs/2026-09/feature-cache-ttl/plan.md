@@ -21,6 +21,8 @@ derived-from: none
 
 ### Task 1: Clock helper
 
+- [ ] Complete task-1
+
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome
 
 **Target model:** `haiku`
@@ -36,9 +38,9 @@ derived-from: none
 
 **Acceptance Criteria:**
 
-- [ ] `systemClock()` returns the current time in milliseconds.
-- [ ] `fakeClock(start)` returns a clock whose `now()` returns `start` until `advance(ms)` is called.
-- [ ] Tests pass: `node --test test/clock.test.mjs`
+- `systemClock()` returns the current time in milliseconds.
+- `fakeClock(start)` returns a clock whose `now()` returns `start` until `advance(ms)` is called.
+- Tests pass: `node --test test/clock.test.mjs`
 
 **Steps:**
 
@@ -57,6 +59,8 @@ derived-from: none
 
 ### Task 2: Expire entries after a TTL
 
+- [ ] Complete task-2
+
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome
 
 **Target model:** `haiku`
@@ -72,9 +76,9 @@ derived-from: none
 
 **Acceptance Criteria:**
 
-- [ ] `withExpiry(cache, ttlMs, now)` wraps a cache from `createCache()`; `now` is a function that returns milliseconds.
-- [ ] `get(key)` returns the value until `ttlMs` has passed since `set(key, value)`, then returns `undefined`.
-- [ ] Tests pass: `node --test test/expiry.test.mjs`
+- `withExpiry(cache, ttlMs, now)` wraps a cache from `createCache()`; `now` is a function that returns milliseconds.
+- `get(key)` returns the value until `ttlMs` has passed since `set(key, value)`, then returns `undefined`.
+- Tests pass: `node --test test/expiry.test.mjs`
 
 **Steps:**
 
@@ -93,8 +97,8 @@ derived-from: none
 
 ## Acceptance Criteria
 
-- [ ] Entries expire after the time limit.
-- [ ] All existing tests continue to pass.
+- Entries expire after the time limit.
+- All existing tests continue to pass.
 
 ## Constraints
 

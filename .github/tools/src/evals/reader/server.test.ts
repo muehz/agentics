@@ -727,7 +727,7 @@ describe("packet reader server", () => {
       "skills/spec/SKILL.md": "# spec\n",
       "skills/spec/references/rollup.md": lines(120, "rollup"),
       "skills/spec/references/small.md": "small\n",
-      "skills/execute/references/flow-state.md": lines(160, "flow"),
+      "skills/execute/references/flow.md": lines(160, "flow"),
       "_eval/bank.md": "## happy\nGo.\n",
       "_eval/rubric.md": "# rubric\n",
     });
@@ -758,7 +758,7 @@ describe("packet reader server", () => {
 
     // Open page 1 of a cross-skill reference: optional footer, NO pending trailer.
     const cross = await c.call("read_packet_file", {
-      path: "skills/execute/references/flow-state.md",
+      path: "skills/execute/references/flow.md",
       page: 1,
     });
     const crossText = cross.content[0].text as string;
@@ -798,7 +798,7 @@ describe("packet reader server", () => {
       /\[packet-reader\] pending incomplete files: skills\/spec\/references\/rollup\.md \(missing 2/,
     );
 
-    // Reading the remaining pages of rollup.md clears the trailer; flow-state.md stays ignored.
+    // Reading the remaining pages of rollup.md clears the trailer; flow.md stays ignored.
     const list = await c.call("list_packet_files", {});
     const rollupPages = Number(
       (list.content[0].text as string)
@@ -821,7 +821,7 @@ describe("packet reader server", () => {
     );
 
     assert.equal(await c.close(), 0);
-    // Coverage passes even though cross-skill flow-state.md was only read on page 1!
+    // Coverage passes even though cross-skill flow.md was only read on page 1!
     assert.doesNotThrow(() =>
       checkCoverage(
         "claude",
@@ -887,7 +887,7 @@ describe("packet reader server", () => {
       "prompt.md": prompt,
       "skills/spec/SKILL.md": "# spec\n",
       "skills/spec/references/rollup.md": lines(120, "rollup"),
-      "skills/execute/references/flow-state.md": lines(160, "flow"),
+      "skills/execute/references/flow.md": lines(160, "flow"),
       "_eval/bank.md": "## happy\nGo.\n",
       "_eval/rubric.md": "# rubric\n",
     });
@@ -896,7 +896,7 @@ describe("packet reader server", () => {
     await c.call("read_packet_file", { path: "_eval/bank.md", page: 1 });
     await c.call("read_packet_file", { path: "_eval/rubric.md", page: 1 });
     await c.call("read_packet_file", {
-      path: "skills/execute/references/flow-state.md",
+      path: "skills/execute/references/flow.md",
       page: 1,
     });
     // Only cross-skill partial read so far -> passes checkCoverage.

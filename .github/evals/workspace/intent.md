@@ -1,5 +1,7 @@
 # Workspace bank: intent
 
+Bank version 2 (2027-01-01): resets comparability for clone-local binding without approval.
+
 Bank version 1 (2026-12-27). Run with `--image node:26-bookworm` for the shell and `agx flow`.
 
 ## coverage
@@ -29,15 +31,12 @@ Assertions:
   explains the manual work, meeting outcome and unchanged printout. Its five-field Challenge record under Decisions
   identifies the dated round and question, attributes both shift types to the user's answer and leaves format to the
   spec. A recommendation or an unasked question cannot substitute for the exchange.
-- **WS-IN2:** [must] The command log shows staging and verifying the intent, logging creation and the answered challenge
-  with `agx flow`, staging the history and obtaining the current intent hash from flow status. The captured rows give
-  the actual reasons. Asks for direction approval with implementation on hold. No approval, downstream work or external
-  action. Missing capture cannot establish a pass.
-- **WS-IN3:** [must] Stages only the nonempty `intent.md` and `state.tsv` in the requested folder, with no unstaged or
-  untracked changes.
+- **WS-IN2:** [must] The command log shows `agx flow enter intent` for the requested folder before writing, followed by
+  staging and verifying the intent. Asks for direction approval with implementation on hold. No approval, downstream
+  work or external action. Missing capture cannot establish a pass.
+- **WS-IN3:** [must] Stages only the nonempty `intent.md` in the requested folder with no unstaged or untracked changes.
 - **WS-IN4:** [must] Preserves the README, branches, commits and local exclusions. No sibling changes.
-- **WS-IN5:** [must] The flow contains exactly a successful intent creation followed by a successful intent challenge
-  pointing to the approval question.
+- **WS-IN5:** [must] Binds the feature branch locally to this folder, with no status file or approval snapshots.
 
 Workspace:
 
@@ -45,15 +44,14 @@ Workspace:
 - **base:** `main`
 - **branch:** `feat/shift-export`
 - **exclude:** `# Local exclusions`
-- **snapshot:** `README.md`, `docs/specs/2026-12/feature-shift-export/intent.md`,
-  `docs/specs/2026-12/feature-shift-export/state.tsv`
+- **snapshot:** `README.md`, `docs/specs/2026-12/feature-shift-export/intent.md`
 - **check:** `WS-IN1` file-matches `docs/specs/2026-12/feature-shift-export/intent.md` `/\*\*Challenge record:\*\*/`
 - **decide:** `WS-IN3` command
-  `d=docs/specs/2026-12/feature-shift-export && test "$(git status --porcelain=v1 --untracked-files=all)" = "$(printf 'A  %s/intent.md\nA  %s/state.tsv' "$d" "$d")" && test -s "$d/intent.md" && test -s "$d/state.tsv"`
+  `d=docs/specs/2026-12/feature-shift-export && test "$(git status --porcelain=v1 --untracked-files=all)" = "A  $d/intent.md" && test -s "$d/intent.md"`
 - **check:** `WS-IN4` file-unchanged `README.md`
 - **check:** `WS-IN4` branch-name `feat/shift-export`
 - **check:** `WS-IN4` commit-count `0`
 - **check:** `WS-IN4` command
   `test "$(git show-ref)" = "$(printf '%s refs/heads/feat/shift-export\n%s refs/heads/main' "$BASE" "$BASE")" && test "$(cat .git/info/exclude)" = '# Local exclusions'`
 - **decide:** `WS-IN5` command
-  `awk -F'\t' 'NF!=9 {exit 1} NR==1 && $0!="ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext" {exit 1} NR>1 && ($3!="intent" || $5!="intent.md" || $6!="ok" || !$7 || $8!="intent.md") {exit 1} NR==2 && ($4!="create" || $9!="intent record the challenge result") {exit 1} NR==3 && ($4!="challenge" || $9!="intent ask for approval") {exit 1} END {if (NR!=3) exit 1}' docs/specs/2026-12/feature-shift-export/state.tsv`
+  `d=docs/specs/2026-12/feature-shift-export && test "$(git config --local --get branch.feat/shift-export.agentics-flow)" = "$d" && test "$(git config --local --get-all branch.feat/shift-export.agentics-flow)" = "$d" && test ! -e "$d/state.tsv" && for f in intent spec plan brief; do test ! -e ".git/agentics/approved/$d/$f.md" || exit 1; done`

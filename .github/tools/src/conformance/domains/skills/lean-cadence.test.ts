@@ -39,7 +39,6 @@ const NOT_FOUND = "not found: the lean-cadence pins cannot be checked";
 const EXECUTE = "skills/execute";
 const EXECUTE_SKILL = "skills/execute/SKILL.md";
 const STAGE_1 = "skills/execute/references/stage-1-dispatch-rule.md";
-const FLOW_STATE = "skills/execute/references/flow-state.md";
 const PLAN_TEMPLATE = "skills/decompose/references/plan-template.md";
 const GH_SKILL = "skills/gh/SKILL.md";
 const GH_STACK = "skills/gh/references/stack.md";
@@ -112,29 +111,16 @@ test("the family declares its name and both rules", () => {
   assert.deepEqual(FAMILY.rules, [PINS_RULE, SOURCE_RULE]);
 });
 
-test("the pin table keeps twelve pins: five present and seven absent, three of them directory pins", () => {
-  assert.equal(LEAN_CADENCE_PINS.length, 12);
-  assert.equal(presentPins.length, 5);
+test("the pin table keeps ten pins: three present and seven absent, three of them directory pins", () => {
+  assert.equal(LEAN_CADENCE_PINS.length, 10);
+  assert.equal(presentPins.length, 3);
   assert.equal(absentPins.length, 7);
   assert.equal(directoryPins.length, 3);
   assert.deepEqual(
     LEAN_CADENCE_PINS.map((pin) => pin.absent === true),
-    [
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-    ],
+    [false, false, false, true, true, true, true, true, true, true],
   );
-  assert.equal(pinnedFiles.length, 6);
+  assert.equal(pinnedFiles.length, 5);
 });
 
 test("a green fixture has no finding", () =>
@@ -143,7 +129,7 @@ test("a green fixture has no finding", () =>
   }));
 
 test("each present pin bites once, on its own file", async () => {
-  assert.equal(presentPins.length, 5);
+  assert.equal(presentPins.length, 3);
   for (const pin of presentPins) {
     await withSkillsRepo(async (root) => {
       mutateFile(root, pin.rel, pin.literal, "");
@@ -183,23 +169,6 @@ test("a present pin wrapped across lines still matches", () =>
     assert.deepEqual(await failuresOf(root), []);
   }));
 
-test("table rows padded with runs of spaces still match", () =>
-  withSkillsRepo(async (root) => {
-    mutateFile(
-      root,
-      FLOW_STATE,
-      "| `review` | a reviewer returned",
-      "|   `review`   |   a reviewer     returned",
-    );
-    mutateFile(
-      root,
-      FLOW_STATE,
-      "| `escape` | a Critical or Important defect that passed a review",
-      "| `escape`  |  a Critical or Important\tdefect that passed a  review",
-    );
-    assert.deepEqual(await failuresOf(root), []);
-  }));
-
 test("a retired phrase wrapped across lines still fires once", () =>
   withSkillsRepo(async (root) => {
     writeFile(root, GH_STACK, "Only ever propose\nto convert a stack.\n");
@@ -224,7 +193,7 @@ test("each directory phrase, one word per line in a nested file, fires once on t
 });
 
 test("the directory scan checks the suffix case-sensitively", async () => {
-  const phrase = pinAt(7).literal;
+  const phrase = pinAt(5).literal;
   for (const name of ["extra.txt", "extra.MD"]) {
     await withSkillsRepo(async (root) => {
       writeFile(root, `skills/execute/references/${name}`, `${phrase}\n`);
@@ -235,14 +204,14 @@ test("the directory scan checks the suffix case-sensitively", async () => {
 
 test("a file named exactly .md is scanned", () =>
   withSkillsRepo(async (root) => {
-    const phrase = pinAt(7).literal;
+    const phrase = pinAt(5).literal;
     const bare = "skills/execute/references/.md";
     writeFile(root, bare, `${phrase}\n`);
     assert.deepEqual(brief(await failuresOf(root)), [retired(bare, phrase)]);
   }));
 
 test("each pinned file, deleted in turn, is one source-present failure and no error", async () => {
-  assert.equal(pinnedFiles.length, 6);
+  assert.equal(pinnedFiles.length, 5);
   for (const rel of pinnedFiles) {
     await withSkillsRepo(async (root) => {
       remove(root, rel);
@@ -258,7 +227,7 @@ test("each pinned file, deleted in turn, is one source-present failure and no er
 test("a missing execute skill file is reported before the directory scan, which still reads the other files", () =>
   withSkillsRepo(async (root) => {
     remove(root, EXECUTE_SKILL);
-    const phrase = pinAt(7).literal;
+    const phrase = pinAt(5).literal;
     const nested = "skills/execute/references/nested/extra.md";
     writeFile(root, nested, `${phrase}\n`);
     assert.deepEqual(brief(await failuresOf(root)), [
@@ -273,7 +242,6 @@ test("a missing directory is reported once, in the order each source is first me
     assert.deepEqual(brief(await failuresOf(root)), [
       [SOURCE_RULE, STAGE_1, NOT_FOUND],
       [SOURCE_RULE, EXECUTE_SKILL, NOT_FOUND],
-      [SOURCE_RULE, FLOW_STATE, NOT_FOUND],
       [SOURCE_RULE, EXECUTE, NOT_FOUND],
     ]);
   }));
@@ -283,7 +251,7 @@ test("pin failures follow table order, whichever file or directory carries them"
     const first = pinAt(0);
     mutateFile(root, first.rel, first.literal, "");
     const nested = "skills/execute/references/nested/extra.md";
-    const phrase = pinAt(7).literal;
+    const phrase = pinAt(5).literal;
     writeFile(root, nested, `${phrase}\n`);
     assert.deepEqual(brief(await failuresOf(root)), [
       [PINS_RULE, first.rel, `missing: ${first.literal}`],
@@ -293,7 +261,7 @@ test("pin failures follow table order, whichever file or directory carries them"
 
 test("the directory scan sorts by full path, not by walk order", () =>
   withSkillsRepo(async (root) => {
-    const phrase = pinAt(7).literal;
+    const phrase = pinAt(5).literal;
     writeFile(root, "skills/execute/a-b.md", `${phrase}\n`);
     writeFile(root, "skills/execute/a/z.md", `${phrase}\n`);
     // `-` sorts before `/`, so a-b.md comes first; a directory-first walk would visit a/z.md first.
@@ -305,8 +273,7 @@ test("the directory scan sorts by full path, not by walk order", () =>
       "skills/execute/SKILL.md",
       "skills/execute/a-b.md",
       "skills/execute/a/z.md",
-      "skills/execute/references/fix-entry.md",
-      "skills/execute/references/flow-state.md",
+      "skills/execute/references/flow.md",
       "skills/execute/references/stage-1-dispatch-rule.md",
     ]);
   }));

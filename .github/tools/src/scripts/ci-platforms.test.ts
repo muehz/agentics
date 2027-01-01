@@ -69,7 +69,7 @@ test("a missing scheduled fuzz result fails the receipt and weekly inventory des
     "internal/argv/FuzzScan",
     "internal/commandguard/FuzzGhStripDoubleQuotes",
     "internal/contract/FuzzJSONCodecParity",
-    "internal/flow/FuzzFlowRows",
+    "internal/flow/FuzzFlowParse",
     "internal/pathshape/FuzzPathShape",
     "internal/provider/FuzzNormalize",
     "internal/settings/FuzzSettings",

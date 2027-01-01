@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
+import { lstat, mkdir, open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { compareBytes, quoteDiagnostic, toLower } from "../encoding/text.ts";
 import { digest } from "../evidence/validate.ts";
@@ -27,7 +27,7 @@ import {
   validateBranchName,
   validateWorkspaceRelativePath,
 } from "./paths.ts";
-import { parseWorkspaceManifest } from "./schema.ts";
+import { parseWorkspaceFlow, parseWorkspaceManifest } from "./schema.ts";
 import {
   deterministicAuthorDate,
   deterministicAuthorEmail,
@@ -42,6 +42,7 @@ import {
   type BaselineFileHash,
   type LoadedWorkspaceFixture,
   type StagedWorkspace,
+  type WorkspaceFlowSeed,
   type WorkspaceInitialCommit,
   type WorkspaceSpec,
 } from "./types.ts";
@@ -106,6 +107,21 @@ function assertWorkspaceTopology(
     throw new WorkspaceContainmentError(
       `${context}: base and branch are both ${quoteDiagnostic(spec.base)}; declare a different - **branch:** for the work to start on`,
     );
+  }
+  if (spec.flow !== undefined) {
+    if (spec.base === undefined)
+      throw new WorkspaceContainmentError(context + ": flow requires a base");
+    if (
+      spec.branch === "main" ||
+      spec.branch === "master" ||
+      spec.branch.includes('"')
+    )
+      throw new WorkspaceContainmentError(
+        context + ": flow requires a feature branch safe for Git config",
+      );
+    validateBranchName(spec.branch);
+    validateBranchName(spec.base);
+    parseWorkspaceFlow(spec.flow);
   }
   const pushed = spec.pushed ?? [];
   if (pushed.length > 0 && spec.remote === undefined) {
@@ -373,7 +389,7 @@ export async function loadWorkspaceFixture(
       context,
     );
 
-    // Merge manifest defaults with bank overrides (bank takes precedence on branch/commitMessage/maxDiffBytes,
+    // Merge manifest defaults with bank overrides (bank takes precedence on branch/base/commitMessage/maxDiffBytes,
     // while snapshots and checks union cleanly).
     const mergedSnapshots: string[] = [];
     const seenSnapshots = new Set<string>();
@@ -428,11 +444,14 @@ export async function loadWorkspaceFixture(
     const maxDiffBytes = spec.explicit?.maxDiffBytes
       ? spec.maxDiffBytes
       : (manifest?.maxDiffBytes ?? spec.maxDiffBytes);
+    const base = spec.base ?? manifest?.base;
+    const flow = spec.flow ?? manifest?.flow;
     const mergedSpec: WorkspaceSpec = {
       fixture: spec.fixture,
       ...(spec.hooks !== undefined && { hooks: spec.hooks }),
       branch,
-      ...(spec.base !== undefined && { base: spec.base }),
+      ...(base !== undefined && { base }),
+      ...(flow !== undefined && { flow }),
       ...(spec.remote !== undefined && { remote: spec.remote }),
       ...(spec.pushed !== undefined && { pushed: [...spec.pushed] }),
       ...(spec.untracked !== undefined && { untracked: [...spec.untracked] }),
@@ -485,6 +504,133 @@ async function writeWorkspaceFile(
   }
 }
 
+/** Mirror the flow engine's byte-oriented normalization, including brief-only exclusions. */
+function normalizedApproval(body: Buffer, brief: boolean): Buffer {
+  // Latin-1 gives one code unit per byte, even for non-UTF-8 input.
+  const lines = body
+    .toString("latin1")
+    .split("\n")
+    .map((line) => {
+      let end = line.length;
+      while (end && " \t\r".includes(line[end - 1]!)) end--;
+      return line.slice(0, end);
+    });
+  const kept: string[] = [];
+  let fence = "",
+    task = false,
+    skip = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (brief) {
+      const text = line.replace(/^[ \t]+/, "");
+      const marker = /^(~{3,}|`{3,})/.exec(text)?.[0];
+      let fenced = fence !== "";
+      if (fenced) {
+        if (marker === text && marker.startsWith(fence)) fence = "";
+      } else if (
+        marker &&
+        (marker[0] === "~" || !text.slice(marker.length).includes("`"))
+      ) {
+        fence = marker;
+        fenced = true;
+      }
+      if (!fenced && (line === "##" || line.startsWith("## "))) {
+        skip = line === "## Divergences";
+        task = line === "## Task";
+      }
+      if (skip) continue;
+      if (task && !fenced) {
+        if (
+          /^### |^- \*\*(files|acceptance criterion|verification|constraints):\*\*/i.test(
+            line,
+          )
+        )
+          task = false;
+        if (
+          task &&
+          /^- \[[ x]\] Complete [A-Za-z0-9][A-Za-z0-9._-]*$/.test(line)
+        ) {
+          if (lines[i + 1] === "") {
+            if (kept.at(-1) === "") kept.pop();
+            else if (kept.at(-1) === "## Task") i++;
+          }
+          continue;
+        }
+      }
+    }
+    kept.push(line);
+  }
+  while (kept.at(-1) === "") kept.pop();
+  return Buffer.from(kept.length ? kept.join("\n") + "\n" : "", "latin1");
+}
+
+async function approvalDirectory(
+  repoDir: string,
+  folder: string,
+): Promise<{ dir: string; approvedReal: string }> {
+  let dir = repoDir;
+  let approvedReal = "";
+  for (const part of [".git", "agentics", "approved", ...folder.split("/")]) {
+    dir = path.join(dir, part);
+    try {
+      await mkdir(nodeFsPath(dir), { mode: 0o700 });
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    }
+    const info = await lstat(nodeFsPath(dir));
+    if (info.isSymbolicLink() || !info.isDirectory())
+      throw new WorkspaceContainmentError(
+        "flow snapshot: symlink or non-directory forbidden at " +
+          quoteDiagnostic(dir),
+      );
+    if (!approvedReal && part === "approved")
+      approvedReal = canonicalForComparison(realpathSync.native(dir));
+  }
+  return { dir, approvedReal };
+}
+
+/** Seeds normalized snapshots from the final working tree of a private, pre-launch repo. */
+export async function seedFlowSnapshots(
+  repoDir: string,
+  seed: WorkspaceFlowSeed,
+): Promise<void> {
+  const { folder, approved } = parseWorkspaceFlow(seed);
+  if (approved.length === 0) return;
+  const root = await openRoot(repoDir);
+  try {
+    let destination: Awaited<ReturnType<typeof approvalDirectory>> | undefined;
+    for (const name of approved) {
+      const source = folder + "/" + name + ".md";
+      await assertNoSymlinkComponents(root, source, "flow source");
+      if (!(await root.lstat(source)).isFile())
+        throw new WorkspaceContainmentError(
+          "flow source is not a regular file: " + quoteDiagnostic(source),
+        );
+      const body = await readFileBounded(root, source, maxWorkspaceFileBytes);
+      // A missing final newline can put the snapshot over the capture limit.
+      const snapshot = normalizedApproval(body, name === "brief");
+      if (snapshot.length > maxWorkspaceFileBytes)
+        throw new WorkspaceContainmentError(
+          `normalized flow snapshot for ${quoteDiagnostic(source)} exceeds the ${maxWorkspaceFileBytes}-byte limit`,
+        );
+      destination ??= await approvalDirectory(repoDir, folder);
+      const { dir, approvedReal } = destination;
+      const target = path.join(dir, name + ".md");
+      const resolved = canonicalForComparison(target);
+      if (resolved === approvedReal || !pathWithin(resolved, approvedReal))
+        throw new WorkspaceContainmentError(
+          "flow snapshot escapes the approval directory",
+        );
+      await writeFile(nodeFsPath(target), snapshot, {
+        flag: "wx",
+        mode: 0o600,
+      });
+    }
+  } finally {
+    await root.close();
+  }
+}
+
 function isoDatePlusMinutes(iso: string, minutes: number): string {
   const ms = Date.parse(iso) + minutes * 60_000;
   return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -506,6 +652,12 @@ export async function stageWorkspaceRepo(
     parentEnv?: Readonly<Record<string, string | undefined>>;
   } = {},
 ): Promise<StagedWorkspace> {
+  assertWorkspaceTopology(
+    loaded.spec,
+    loaded.files,
+    loaded.initialCommits,
+    "stage workspace",
+  );
   const rawBaseTemp = await (options.tempDir ?? tempDirectory)();
   let baseTemp: string;
   try {
@@ -635,6 +787,22 @@ export async function stageWorkspaceRepo(
         loaded.executableFiles?.has(rel) === true,
       );
       baselineFiles.set(rel, data);
+    }
+
+    if (spec.flow !== undefined) {
+      await seedFlowSnapshots(repoDir, spec.flow);
+      const { folder, slices } = spec.flow;
+      const binding = slices ? folder + "#" + slices.join(",") : folder;
+      runIsolatedGit(
+        repoDir,
+        [
+          "config",
+          "--local",
+          "branch." + spec.branch + ".agentics-flow",
+          binding,
+        ],
+        gitEnv,
+      );
     }
 
     let originDir: string | undefined;

@@ -182,7 +182,7 @@ a number to state once it is known.
     [process gate](../../../routing/references/contracts/gates.md#process-gate). On the first decline, name the cost
     once: the finder is calibrated to over-delete, plus the specific risks in this report, such as an out-of-scope edit,
     a changed line of code, or a deleted license header. Then stop and wait. On the next reply that still declines,
-    comply with no further warning. Skip Steps 4 and 5, write no flow log row, and reply with these four parts only:
+    comply with no further warning. Skip Steps 4 and 5 and reply with these four parts only:
     1. The literal line `Waived by the user: finder audit`.
     2. The status: **unaudited**, with no verdict, no verified keep, and no applied fix.
     3. The restoration of every file the finder's report names as modified, in scope or not, one command per file from

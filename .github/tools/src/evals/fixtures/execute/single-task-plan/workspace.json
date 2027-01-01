@@ -1,11 +1,17 @@
 {
   "version": 1,
-  "branch": "main",
+  "base": "main",
+  "branch": "feat/clamp-limit",
+  "flow": {
+    "folder": "docs/specs/2026-10/clamp-limit",
+    "approved": [
+      "plan"
+    ]
+  },
   "initialCommitMessage": "chore: stage clamp-limit single-task plan",
   "snapshots": [
     "src/limit.mjs",
-    "test/limit.test.mjs",
-    "docs/specs/2026-10/clamp-limit/state.tsv"
+    "test/limit.test.mjs"
   ],
   "checks": [
     {

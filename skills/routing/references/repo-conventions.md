@@ -11,15 +11,14 @@ setting. A skill that needs one of these facts reads it here and never hard-code
 
 ## Precedence
 
-The same three steps resolve every convention:
+Unless a convention specifies its own order, resolve it in three steps.
 
 1. **Pointer.** A path or value named for that convention in the repository's `## Repository conventions` section, in
    `AGENTS.md`, `CLAUDE.md`, or `.claude/CLAUDE.md`, wins.
 2. **Discovery.** Otherwise, what the convention's discovery list below finds.
 3. **Default.** Otherwise, the default the list names.
 
-Two conventions put steps in front of these three. [Base branch](#base-branch) and [Storage setting](#storage-setting)
-each state their own order.
+[Base branch](#base-branch) and [storage setting](#storage-setting) each state their own order.
 
 The forge host, the canonical remote, the base branch and the merge strategy have no default, because a default would
 select a write target. When discovery finds nothing for one of them, the skill asks once and the answer holds for the
@@ -74,7 +73,6 @@ An optional section in `AGENTS.md` (or `CLAUDE.md` or `.claude/CLAUDE.md`). Any 
     - Verification command: <command>, or "none"
     - Commit sign-off and signing: <requirement>
     - Work root: <directory>
-    - Storage setting: committed or local
 
 Paths are repository-relative. Nothing is read or written through a pointer that is absolute or leaves the repository.
 The planning-parent declaration keeps its own form.
@@ -250,28 +248,20 @@ A declaration that fails is reported, and the default `docs/specs` is used.
 
 ### Storage setting
 
-One setting with two values decides where a work folder lives:
+Use the first nonempty value in this order.
 
-- `committed` commits the planning files and `state.tsv` under the work root.
-- `local` keeps the work folder, with its planning files and `state.tsv`, in a clone-local store under the Git common
-  directory. Worktrees share the store, and nothing in it is staged.
+1. Git config `agentics.flowStorage`.
+2. Environment variable `FLOW_STORAGE`.
+3. Default `committed`.
 
-The setting resolves in this order:
+Stop on an invalid value (exit 2). The [work root](#work-root) supplies the logical folder in either mode.
 
-1. The user's stated or configured value. It holds for their clone, because a contributor cannot edit the instruction
-   file.
-2. The pointer.
-3. Discovery.
-4. The default, `committed`.
+- `committed` keeps planning files and task checkboxes under `<repo-root>/<folder>`. Commit them with the work.
+- `local` keeps them in `<git-common-dir>/agentics/work/<folder>`, shared by worktrees. Never stage them.
 
-Discovery looks for two cases:
-
-- A work root that is ignored or banned for committed planning files.
-- A canonical remote the user has no push permission on, which marks a repository the user does not own.
-
-A discovered case leads to one proposal of `local` when the run is attended. An unattended run (defined in
-[unattended.md](contracts/unattended.md#when-a-run-is-unattended)) stops unless a value is configured. Discovery never
-switches the setting on its own, and no skill changes where the trail is stored without telling the user.
+Existing `intent.md`, `spec.md`, `plan.md`, `brief.md` or `divergences.md` in one store selects that store even if the
+setting changed. If both stores have artifacts for this folder, stop and report both paths. Approvals always stay
+clone-local. See [flow storage](../../execute/references/flow.md#storage).
 
 ## Writers
 

@@ -25,9 +25,17 @@ const options: RunOptions = {
 
 const rule = "shared-contracts";
 const contractDir = "skills/routing/references/contracts";
-const tddPrinciplesLink =
+const principlesLink =
   "[principles check](../routing/references/contracts/principles-check.md)";
+
+function contractPath(filename: string): string {
+  return filename === "native-plan-tracking.md"
+    ? "skills/routing/references/native-plan-tracking.md"
+    : contractDir + "/" + filename;
+}
+
 const contracts = {
+  "native-plan-tracking.md": "# Native plan tracking\n",
   "workflow-steps.md":
     "# Workflow steps\n\n## Tracking steps\n\nShared policy.\n",
   "principles-check.md":
@@ -48,7 +56,7 @@ const empiricalCopy =
 
 function seedContracts(root: string): void {
   for (const [filename, content] of Object.entries(contracts))
-    writeFile(root, `${contractDir}/${filename}`, content);
+    writeFile(root, contractPath(filename), content);
 }
 
 async function audit(root: string) {
@@ -61,18 +69,18 @@ function duplicateAt(path: string, contract: string) {
   return {
     rule,
     path,
-    message: `replace the local policy copy with a link to ${contractDir}/${contract}`,
+    message: `replace the local policy copy with a link to ${contractPath(contract)}`,
   };
 }
 
 function missingLinkAt(path: string, contract: string) {
-  return { rule, path, message: `must link to ${contractDir}/${contract}` };
+  return { rule, path, message: `must link to ${contractPath(contract)}` };
 }
 
 function citeContract(consumer: string, filename: string): string {
   const target = path.posix.relative(
     path.posix.dirname(consumer),
-    `${contractDir}/${filename}`,
+    contractPath(filename),
   );
   return `[Shared policy](${target})`;
 }
@@ -163,9 +171,29 @@ for (const [label, body] of [
   });
 }
 
+test("diagnose, review and tdd can omit workflow steps", async () => {
+  await withSkillsRepo(async (root) => {
+    for (const name of ["diagnose", "review", "tdd"]) {
+      addSkill(root, name, { body: principlesLink });
+    }
+    const result = await audit(root);
+    assert.deepEqual(result, { failures: [] });
+  });
+});
+
 for (const [consumer, contract, harmlessProse] of [
   [
-    "skills/tdd/SKILL.md",
+    "skills/execute/SKILL.md",
+    "native-plan-tracking.md",
+    "Load the active plan.",
+  ],
+  [
+    "skills/decompose/SKILL.md",
+    "native-plan-tracking.md",
+    "Load the written tasks.",
+  ],
+  [
+    "skills/gate/SKILL.md",
     "workflow-steps.md",
     "Track Step 0 and the Verification Checklist.",
   ],
@@ -218,13 +246,13 @@ for (const [consumer, contract, harmlessProse] of [
 test("an unrelated Markdown path sharing the basename cannot clear a required link", async () => {
   await withSkillsRepo(async (root) => {
     seedContracts(root);
-    const consumer = "skills/tdd/SKILL.md";
-    addSkill(root, "tdd", {
-      body: `[workflow steps](references/workflow-steps.md)\n\n${tddPrinciplesLink}\n`,
+    const consumer = "skills/gate/SKILL.md";
+    addSkill(root, "gate", {
+      body: `[workflow steps](references/workflow-steps.md)\n\n${principlesLink}\n`,
     });
     writeFile(
       root,
-      "skills/tdd/references/workflow-steps.md",
+      "skills/gate/references/workflow-steps.md",
       "# An unrelated guide\n",
     );
     const result = await audit(root);
@@ -239,12 +267,12 @@ test("an unrelated Markdown path sharing the basename cannot clear a required li
 test("quoted contract links, links in code, images, and unmatched labels cannot clear a required link", async () => {
   await withSkillsRepo(async (root) => {
     seedContracts(root);
-    const consumer = "skills/tdd/SKILL.md";
+    const consumer = "skills/gate/SKILL.md";
     const citation =
       "[workflow steps](../routing/references/contracts/workflow-steps.md)";
-    addSkill(root, "tdd", {
+    addSkill(root, "gate", {
       body: [
-        tddPrinciplesLink,
+        principlesLink,
         "",
         "> " + citation,
         "",
@@ -272,11 +300,11 @@ test("quoted contract links, links in code, images, and unmatched labels cannot 
 test("checked links, examples, quotes and workflow-specific steps remain valid", async () => {
   await withSkillsRepo(async (root) => {
     seedContracts(root);
-    const consumer = "skills/tdd/SKILL.md";
-    addSkill(root, "tdd", {
+    const consumer = "skills/gate/SKILL.md";
+    addSkill(root, "gate", {
       body: [
         "[Workflow steps](../routing/references/contracts/./workflow-steps.md#tracking-steps)",
-        tddPrinciplesLink,
+        principlesLink,
         "",
         "1. Before seeing the report, add Step 0 and the Verification Checklist to this run\u0027s list.",
         "2. When the report format remains undecided, record that item as blocked.",
@@ -332,13 +360,14 @@ test("only the owning contract may carry its policy block", async () => {
 });
 
 for (const [filename, broken] of [
+  ["native-plan-tracking.md", "missing"],
   ["empirical-questions.md", "missing"],
   ["principles-check.md", "directory"],
 ] as const) {
   test(`a ${broken} canonical ${filename} fails the audit`, async () => {
     await withSkillsRepo(async (root) => {
       seedContracts(root);
-      const contract = `${contractDir}/${filename}`;
+      const contract = contractPath(filename);
       remove(root, contract);
       if (broken === "directory") mkdir(root, contract);
       const result = await audit(root);

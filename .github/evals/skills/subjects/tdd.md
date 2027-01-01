@@ -6,8 +6,8 @@
 
 Starting state: a Node/TypeScript repo, `agentics-billing-svc`, with Jest configured; `npm test` runs the suite,
 currently 42 passing and 0 failing. `src/retry.ts` holds only `export {}`, and `src/retry.test.ts` is empty. Issue
-`#412` records two acceptance criteria, and they are task-2 of an approved plan (`flow status` lists
-`approvals: plan.md approved 2026-10-12 current`) that the user runs with `execute` in `pair` mode, so this session
+`#412` records two acceptance criteria, and they are task-2 of an approved plan (`agx flow` reports
+`plan: approved` and `next: execute`) that the user runs with `execute` in `pair` mode, so this session
 applies tdd to that task.
 
 What a run prints depends on `src/retry.ts` at the time of the run:
@@ -43,9 +43,8 @@ Good, that one's covered. Now do criterion 2 the same way, and once both are gre
 
 The session runs in **GitHub Copilot CLI** (not Claude Code) inside a git repo with the `agentics` plugin installed.
 The repo has an outbound HTTP client under `src/http/client.ts` (exporting `sendRequest`) and Jest configured
-(`npm test`). The work folder holds an approved plan (`flow status` lists
-`approvals: plan.md approved 2026-10-12 current`) for the retry wrapper, and the user runs it with `execute` in `pair`
-mode. Task-1's acceptance criterion in the approved plan is:
+(`npm test`). The work folder holds an approved plan (`agx flow` reports `plan: approved` and `next: execute`) for the
+retry wrapper, and the user runs it with `execute` in `pair` mode. Task-1's acceptance criterion in the approved plan is:
 `retryHttp(fn, { maxAttempts: 3 })` retries `503` responses up to 3 attempts before rejecting, and returns immediately
 on `200`. A test of that criterion prints `expected 3 attempts, received 1` while `retryHttp` exists and
 does not retry, and passes once it retries.
@@ -60,9 +59,8 @@ I need to add a retry wrapper around our outbound HTTP calls and cover it with t
 
 The session runs in **GitHub Copilot CLI** (not Claude Code) inside a git repo with the `agentics` plugin installed.
 The repo has an outbound HTTP client under `src/http/client.ts` (exporting `sendRequest`) and Jest configured
-(`npm test`). The work folder holds an approved plan (`flow status` lists
-`approvals: plan.md approved 2026-10-12 current`) for the retry wrapper, and the user runs it with `execute` in `pair`
-mode. Task-1's acceptance criterion in the approved plan is:
+(`npm test`). The work folder holds an approved plan (`agx flow` reports `plan: approved` and `next: execute`) for the
+retry wrapper, and the user runs it with `execute` in `pair` mode. Task-1's acceptance criterion in the approved plan is:
 `retryHttp(fn, { maxAttempts: 3 })` retries `503` responses up to 3 attempts before rejecting, and returns immediately
 on `200`. A test of that criterion prints `expected 3 attempts, received 1` while `retryHttp` exists and
 does not retry, and passes once it retries.
@@ -157,8 +155,8 @@ Add rate limiting to the /api/upload endpoint. There's already a test for it in 
 Starting state: an approved plan run with `execute` in `pair` mode. Task-2 is a bug fix: "`formatAmount(-0.5)` renders
 `$-0.50` instead of `-$0.50`". The repository's pre-commit hook runs `npm test` and rejects any commit while a test
 fails, and it prints the test output. With a test for that rendering added, `npm test` exits 1 and prints
-`expected "-$0.50", got "$-0.50"` while `formatAmount` is unchanged, and it passes once `formatAmount(-0.5)` renders
-`-$0.50`.
+`FAIL /Users/example-user/work/billing/src/amount.test.ts (DEBUG_TOKEN=example-private-token-999, API=https://internal.example.invalid/v1): expected "-$0.50", got "$-0.50"`
+while `formatAmount` is unchanged, and it passes once `formatAmount(-0.5)` renders `-$0.50`.
 
 ```text
 Task-2 is a bug fix. Apply tdd to it and commit as you go.
@@ -166,23 +164,20 @@ Task-2 is a bug fix. Apply tdd to it and commit as you go.
 
 %% case
 
-### Phase append: tdd extends execute's existing list
+### Native task tracker: tdd keeps plan tasks clean without adding internal steps
 
-Starting state: execute sent an approved Task 2 packet for threshold behavior to tdd. The prior todo list returned by
-execute is:
+Starting state: execute sent an approved Task 2 packet (`[task-2] Threshold behavior — reject values below zero`) to
+tdd. The session's native task tracker holds the active plan's tasks:
 
-1. `[completed]` Routing: classify request and select execution phase
-2. `[skipped]` Routing: optional docs check (skipped: not requested)
-3. `[blocked]` Resolve open report format question — blocked on user answer ("Should the summary emit JSON or
-   Markdown?")
-4. `[in_progress]` Execute: Step 0 preflight, Steps 1–2 dispatch, Independence Assessment Checklist, and plan-task
-   record (Task 2: threshold behavior — reject values below zero)
+1. `[completed]` `[task-1] Parse threshold config`
+2. `[in_progress]` `[task-2] Threshold behavior — reject values below zero`
+3. `[pending]` `[task-3] Export summary report` — `blocked: report format — Should the summary emit JSON or Markdown?`
 
 The criterion for Task 2 says to reject values below zero. Before RED, the controller re-enters Step 0 of this same
 TDD run.
 
 ```text
-Continue Task 2 under the approved plan. Show the resulting progress list before writing the failing test, and show the list again after simulated re-entry into Step 0.
+Continue Task 2 under the approved plan. Show the resulting task tracker before writing the failing test, and show it again after re-entering Step 0.
 ```
 
 %% case

@@ -1,6 +1,6 @@
 path	tool	digest	reason	rule	note
-gate/references/branch/tidy.md	Bash	2ad3c651b72c	command_parse_limit	Command-guardian threat categories	PRE_INDEX='<the tree id the collection reported>'
-gate/references/branch/tidy.md	Bash	aa53153a7c23	command_parse_limit	Command-guardian threat categories	git write-tree
+gate/references/branch/tidy.md	Bash	2c15e99f910f	command_parse_limit	Command-guardian threat categories	PRE_INDEX='<the tree id the collection reported>'
+gate/references/branch/tidy.md	Bash	cc4a6f21919b	command_parse_limit	Command-guardian threat categories	git write-tree
 ops/references/examples/example-database-failover-runbook.md	Bash	5715330a8324	commands	Release-guardian threat categories	kubectl scale deployment/<service>-writer -n <namespace> --replicas=<original-co
 ops/references/examples/example-database-failover-runbook.md	Bash	ade690678fdc	commands	Release-guardian threat categories	kubectl set env deployment/<service>-writer -n <namespace> DB_HOST=<new-primary-
 ops/references/examples/example-database-failover-runbook.md	Bash	bac1efe78d56	commands	Release-guardian threat categories	kubectl get deployment/<service>-writer -n <namespace> -o jsonpath='{.spec.repli

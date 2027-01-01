@@ -197,7 +197,9 @@ export async function captureWorkspaceEvidence(params: {
   //    exited and snapshot the disposable repo into it using atomic rooted I/O
   //    (never copying subject `.git/config`, `.git/config.worktree`, `.git/hooks`,
   //    or `.git/info/attributes`, and rejecting symlinks/`.git/commondir`/
-  //    alternates). Because capture Git, file snapshots, and checks run strictly
+  //    alternates). The engine rebuilds local config with validated flow bindings
+  //    so command checks see approvals without inheriting subject Git settings.
+  //    Because capture Git, file snapshots, and checks run strictly
   //    against this private copy, even a detached `setsid` subject process racing
   //    `workspace.repoDir` can never restore malicious config or tamper with
   //    post-run capture.

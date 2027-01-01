@@ -677,8 +677,10 @@ func TestPowerShellCorpusExecutableClassification(t *testing.T) {
 		name, dir, tool, command string
 		want                     powerShellCorpusVerdicts
 	}{
-		{"verified Agentics launcher", hosttest.Checkout(t), "Bash", "./bin/agx flow status", powerShellCorpusVerdicts{}},
-		{"spoofed Agentics launcher", dir, "Bash", "./bin/agx flow status", powerShellCorpusVerdicts{shared: "script-opaque:command-position-expansion"}},
+		{"verified Agentics launcher", hosttest.Checkout(t), "Bash", "./bin/agx flow", powerShellCorpusVerdicts{}},
+		{"verified Agentics launcher enter", hosttest.Checkout(t), "Bash", "./bin/agx flow enter execute", powerShellCorpusVerdicts{}},
+		{"spoofed Agentics launcher", dir, "Bash", "./bin/agx flow", powerShellCorpusVerdicts{shared: "script-opaque:command-position-expansion"}},
+		{"spoofed Agentics launcher enter", dir, "Bash", "./bin/agx flow enter execute", powerShellCorpusVerdicts{shared: "script-opaque:command-position-expansion"}},
 		{"quoted env split shebang", dir, "Bash", "./quoted", powerShellCorpusVerdicts{shared: "script-opaque:other-shell"}},
 		{"native executable header", dir, "Bash", "./native", powerShellCorpusVerdicts{}},
 		{"oversized native executable header", dir, "Bash", "./big-native", powerShellCorpusVerdicts{}},

@@ -1,5 +1,5 @@
 {
-    "version": 2,
+    "version": 3,
     "queries": [
         {
             "id": "q-01",
@@ -27,8 +27,8 @@
         },
         {
             "id": "q-05",
-            "query": "The rate-limiter intent was approved this morning and the direction is settled. Take it from here to an implementation plan: ordered tasks and how the pieces fit together for delivery.",
-            "should_trigger": true,
+            "query": "The rate-limiter intent.md was approved this morning, though nobody has written or approved a spec.md yet. Skip straight to an implementation plan with ordered tasks so we can start building.",
+            "should_trigger": false,
             "split": "development"
         },
         {
@@ -57,8 +57,8 @@
         },
         {
             "id": "q-10",
-            "query": "Roughly how many tasks would a rewrite of the billing reconciliation job be, just ballpark it. I'm not asking you to actually plan it out yet, just a rough sense of scale for a budget conversation.",
-            "should_trigger": false,
+            "query": "Gate found missing retry-backoff behavior required by the approved spec on this branch. Add the missing implementation tasks and dependencies to plan.md so execute can build them.",
+            "should_trigger": true,
             "split": "development"
         },
         {

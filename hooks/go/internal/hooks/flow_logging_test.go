@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -13,7 +12,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
-func TestCodexFlowLogging(t *testing.T) {
+func TestFlowCommands(t *testing.T) {
 	hosttest.ScrubGuardEnv(t)
 	hosttest.IsolateHome(t)
 	root := hosttest.Checkout(t)
@@ -21,52 +20,59 @@ func TestCodexFlowLogging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fences := regexp.MustCompile("(?ms)^```(bash|powershell)\n(.*?)^```$")
-	for _, example := range []struct{ phase, event, file string }{
-		{"intent", "waive", "capture-procedures"},
-		{"spec", "approve", "draft-writing"},
-		{"decompose", "challenge", "save-and-stage"},
-		{"execute", "enter", "run-template"},
-		{"gate", "branch", "branch/propose-and-execute"},
+
+	// Check the published command forms once, then send concrete operands through each host's pre-tool registration.
+	type check struct{ command, reason string }
+	var commands []check
+	operands := strings.NewReplacer("<tool>", "update_plan", "<task-id>", "task-1", "<work-folder>", "docs/specs/2026-12/feature-export")
+	for _, example := range []struct{ file, form string }{
+		{"gate/SKILL.md", "agx flow"},
+		{"intent/SKILL.md", "agx flow enter intent <work-folder>"},
+		{"spec/SKILL.md", "agx flow approve spec"},
+		{"decompose/SKILL.md", "agx flow approve plan"},
+		{"execute/SKILL.md", "agx flow enter execute --for <tool>"},
+		{"execute/SKILL.md", "agx flow done <task-id> --for <tool>"},
+		{"execute/SKILL.md", "agx flow done <task-id> --undo --for <tool>"},
+		{"gate/SKILL.md", "agx flow enter gate"},
+		{"execute/references/flow.md", "agx flow close --discard"},
 	} {
-		md, err := os.ReadFile(filepath.Join(root, "skills", example.phase, "references", example.file+".md"))
+		md, err := os.ReadFile(filepath.Join(root, "skills", example.file))
 		if err != nil {
 			t.Fatal(err)
 		}
-		blocks := fences.FindAllStringSubmatch(strings.ReplaceAll(string(md), "\r\n", "\n"), -1)
-		for _, shell := range []struct{ language, platform, prefix string }{
-			{"bash", "linux", "agx flow log " + example.phase + " " + example.event + " "},
-			{"powershell", "windows", "$cells = @('flow', 'log', '" + example.phase + "', '" + example.event + "',"},
-		} {
-			t.Run(example.phase+"/"+shell.language, func(t *testing.T) {
-				var command string
-				for _, block := range blocks {
-					if block[1] == shell.language && strings.HasPrefix(block[2], shell.prefix) {
-						command = block[2]
-						break
-					}
-				}
-				if command == "" {
-					t.Fatalf("missing fenced example starting with %q", shell.prefix)
-				}
-				// Codex reports pwsh as Bash even on Windows.
-				selected, err := hosttest.Selected(all, surface.Codex, hosttest.NativeTool(surface.Codex, "Bash"), shell.platform)
+		if !strings.Contains(string(md), "`"+example.form+"`") {
+			t.Fatalf("%s lacks %q", example.file, example.form)
+		}
+		commands = append(commands, check{operands.Replace(example.form), ""})
+	}
+	// Dynamic command names are opaque to the parser. A literal command with arguments is inspected separately.
+	commands = append(commands, []check{
+		{"agx flow enter execute; $(id)", "command_parse_limit"},
+		{"agx flow approve spec; `id`", "command_parse_limit"},
+		{"agx flow done task-1; rm -rf /", "destructive_file_ops"},
+		{"agx flow enter execute; $command", "command_parse_limit"},
+		{"$cells = @('flow', 'enter', 'execute')", "command_parse_limit"},
+	}...)
+	cwd := t.TempDir()
+	for _, provider := range []surface.ID{surface.ClaudeCode, surface.Copilot, surface.Codex, surface.Antigravity} {
+		for _, platform := range []string{"linux", "windows"} {
+			t.Run(string(provider)+"/"+platform, func(t *testing.T) {
+				selected, err := hosttest.Selected(all, provider, hosttest.NativeTool(provider, "Bash"), platform)
 				if err != nil || len(selected) != 1 || selected[0].Hook != "pre-tool" {
-					t.Fatalf("expected one Codex pre-tool registration, got %v, err=%v", selected, err)
+					t.Fatalf("expected one pre-tool registration, got %v, err=%v", selected, err)
 				}
 				reg := selected[0]
-				payload := hosttest.Stdin(reg.Surface, hosttest.Call{
-					Tool: "Bash", Cwd: t.TempDir(), Input: map[string]any{"command": command},
-				})
-				got, ok := checkrun.Answer(checkrun.Production(), reg.Surface, reg.Hook, reg.Args, bytes.NewReader(payload))
-				verdict := hosttest.Read(reg.Surface, got.Exit, got.Stdout, got.Stderr)
-				// The PowerShell assignment starts with $cells in Bash command position.
-				want := hosttest.Allow
-				if shell.language == "powershell" {
-					want = hosttest.Deny
-				}
-				if !ok || verdict.Decision != want || (want == hosttest.Deny && !strings.Contains(verdict.Reason, "command_parse_limit")) {
-					t.Fatalf("want %v (command_parse_limit for a denial), got handled=%v verdict=%+v", want, ok, verdict)
+				for _, example := range commands {
+					payload := hosttest.Stdin(reg.Surface, hosttest.Call{Tool: "Bash", Cwd: cwd, Input: map[string]any{"command": example.command}})
+					got, ok := checkrun.Answer(checkrun.Production(), reg.Surface, reg.Hook, reg.Args, bytes.NewReader(payload))
+					verdict := hosttest.Read(reg.Surface, got.Exit, got.Stdout, got.Stderr)
+					want := hosttest.Allow
+					if example.reason != "" {
+						want = hosttest.Deny
+					}
+					if !ok || verdict.Decision != want || (example.reason != "" && !strings.Contains(verdict.Reason, ": "+example.reason+" - ")) {
+						t.Errorf("command %q: want %v (%s), got handled=%v verdict=%+v", example.command, want, example.reason, ok, verdict)
+					}
 				}
 			})
 		}

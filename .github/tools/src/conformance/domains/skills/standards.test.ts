@@ -25,8 +25,6 @@ import {
 } from "./index.ts";
 import { METADATA_RULE } from "./skill-meta.ts";
 import { FAMILY as SHARED_CONTRACTS_FAMILY } from "./shared-contracts.ts";
-import { FAMILY as RECORD_KEEPING_FAMILY } from "./record-keeping.ts";
-import { FAMILY as WAIVE_OPERANDS_FAMILY } from "./waive-operands.ts";
 import { FAMILY as SHELL_DATA_FAMILY } from "./shell-data.ts";
 import { FAMILY as FILE_SIZE_FAMILY } from "./file-size.ts";
 import { FAMILY as INBOUND_ANCHOR_FAMILY } from "./inbound-anchor.ts";
@@ -78,7 +76,6 @@ const CORE_NAMES = [
   "workfolder",
   "spec-pass",
   "legacy-names",
-  "state-tsv",
   "flow-emission",
   "lean-cadence",
   "eval-check",
@@ -112,8 +109,6 @@ const STANDARDS_FAMILIES_RULES: ReadonlySet<string> = new Set([
   "skill-file-size",
   "skill-file-size-stale",
   "skill-inbound-anchor",
-  "flow-waive-operands",
-  "gate-record-keeping",
   "eval-bank-fixture-completeness",
 ]);
 
@@ -184,8 +179,6 @@ test("the default audit's non-core rules are the question-format rule and the st
       "skill-file-size-stale",
       "skill-inbound-anchor",
       "shared-contracts",
-      "flow-waive-operands",
-      "gate-record-keeping",
       "eval-bank-fixture-completeness",
     ]),
   );
@@ -216,24 +209,20 @@ test("DOMAIN_FAMILIES adds question-format after independence and the other non-
     "skill-file-size",
     "skill-inbound-anchor",
     "shared-contracts",
-    "flow-waive-operands",
-    "gate-record-keeping",
     "eval-bank-fixture-completeness",
   );
   assert.deepEqual(
     DOMAIN_FAMILIES.map((family) => family.name),
     expected,
   );
-  assert.equal(DOMAIN_FAMILIES.length, FAMILIES.length + 9);
+  assert.equal(DOMAIN_FAMILIES.length, FAMILIES.length + 7);
   assert.equal(DOMAIN_FAMILIES.at(-1), EVAL_CHECK_FAMILY);
   assert.equal(DOMAIN_FAMILIES.at(-2), BANK_FIXTURE_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-3), RECORD_KEEPING_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-4), WAIVE_OPERANDS_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-5), SHARED_CONTRACTS_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-6), INBOUND_ANCHOR_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-7), FILE_SIZE_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-8), SHELL_DATA_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-9), STANDARDS_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-3), SHARED_CONTRACTS_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-4), INBOUND_ANCHOR_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-5), FILE_SIZE_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-6), SHELL_DATA_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-7), STANDARDS_FAMILY);
   for (const family of FAMILIES) assert.ok(DOMAIN_FAMILIES.includes(family));
 });
 
@@ -245,7 +234,6 @@ test("RULE_FAMILY is the map of the core families alone, and DOMAIN_FAMILIES has
   for (const rule of STANDARDS_RULES)
     assert.equal(domainMap[rule], "skill-standards");
   assert.equal(domainMap["shared-contracts"], "shared-contracts");
-  assert.equal(domainMap["gate-record-keeping"], "gate-record-keeping");
   assert.equal(
     domainMap["eval-bank-fixture-completeness"],
     "eval-bank-fixture-completeness",

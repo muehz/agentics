@@ -38,11 +38,11 @@ Do not use git metadata or harness installation/state directories as generic art
 outside the writable worktree, or managed by the host. Use a native persistence tool only when its contract supports the
 artifact's lifetime and the user has authorized it.
 
-The ban on git metadata has two named exceptions: the approval ledger, and the clone-local store that holds the work
-folder under the `local` storage setting. Both live under the Git common directory and are shared by worktrees. Git's
-own mechanisms used for their purpose, such as the exclude file and worktree administration, are not artifact stores. A
-file a skill invents inside the git directory is an artifact store, so a recorded branch or base name goes to session
-storage.
+The ban on git metadata has two named exceptions: clone-local approval snapshots and the clone-local store that holds
+the work folder under the `local` storage setting. Both live under the Git common directory and are shared by worktrees.
+Git's own mechanisms used for their purpose, such as the exclude file and worktree administration, are not artifact
+stores. A file a skill invents inside the git directory is an artifact store, so a recorded branch or base name goes to
+session storage.
 
 ## How to read the evidence column
 
@@ -60,12 +60,12 @@ host names in the live session over any row here.
 
 Source: [Explore the .claude directory](https://code.claude.com/docs/en/claude-directory), read 2026-08-22.
 
-| Item               | Path                                                  | Evidence     |
-| ------------------ | ----------------------------------------------------- | ------------ |
-| Native plan store  | `~/.claude/plans/`                                    | `documented` |
-| Native task list   | `~/.claude/tasks/`, `TaskCreate` / `TaskUpdate` tools | `documented` |
-| Session scratch    | the path the host names in its context                | `observed`   |
-| Plan approval tool | `ExitPlanMode`                                        | `observed`   |
+| Item               | Path                                                                  | Evidence     |
+| ------------------ | --------------------------------------------------------------------- | ------------ |
+| Native plan store  | `~/.claude/plans/`                                                    | `documented` |
+| Native task list   | `~/.claude/tasks/`, `TaskList`, `TaskGet`, `TaskCreate`, `TaskUpdate` | `documented` |
+| Session scratch    | the path the host names in its context                                | `observed`   |
+| Plan approval tool | `ExitPlanMode`                                                        | `observed`   |
 
 `~/.claude/plans/` holds "Plan files written during plan mode". It sits in the home directory, not in any repository.
 Claude Code deletes files there once they pass `cleanupPeriodDays` (default 30). `~/.claude/tasks/` holds "per-session
@@ -93,13 +93,13 @@ Source:
 and [About GitHub Copilot CLI session data](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/chronicle),
 read 2026-08-22.
 
-| Item              | Path                                                                                                                                                                                                                          | Evidence     |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Session directory | `~/.copilot/session-state/<session-id>/`                                                                                                                                                                                      | `documented` |
-| Native plan file  | `<session-dir>/plan.md`                                                                                                                                                                                                       | `observed`   |
-| Session scratch   | `<session-dir>/files/`                                                                                                                                                                                                        | `observed`   |
-| Native task list  | `update_todo` tool (source-observed in the Copilot CLI 1.0.109 build, 2026-11-19; absent from a 1.0.109 `copilot -p` session, which had the `todos` table, 2026-11-19), else the `todos` table through the session `sql` tool | `observed`   |
-| Question tool     | `ask_user`                                                                                                                                                                                                                    | `observed`   |
+| Item              | Path                                                                                                                                           | Evidence     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Session directory | `~/.copilot/session-state/<session-id>/`                                                                                                       | `documented` |
+| Native plan file  | `<session-dir>/plan.md`                                                                                                                        | `observed`   |
+| Session scratch   | `<session-dir>/files/`                                                                                                                         | `observed`   |
+| Native task list  | `sql` with `todos`, otherwise `update_todo` when exposed. Copilot CLI 1.0.109 exposed only the former in a `copilot -p` session on 2026-11-19. | `observed`   |
+| Question tool     | `ask_user`                                                                                                                                     | `observed`   |
 
 The reference page says each session directory "stores an event log (`events.jsonl`) and workspace artifacts (plans,
 checkpoints, tracked files)". It names no individual artifact file. A census of 45 session directories on the
@@ -139,7 +139,7 @@ committed is a review artifact, not harness state. Put a committed plan under th
 Never create a `.claude/plans`, `.codex/plans`, or `.github/copilot/plans` directory. A work folder goes under the work
 root. Read the work root from [repo-conventions.md](repo-conventions.md#work-root). Read from
 [repo-conventions.md](repo-conventions.md#storage-setting) whether the work folder is committed there or kept in the
-clone-local store. No skill changes where the trail is stored without telling the user.
+clone-local store. Report any storage change to the user.
 
 ## Worktrees and ignore rules
 
@@ -189,28 +189,9 @@ exclude rule applies.
 
 ## Publish the plan to the native surface
 
-A plan document is the payload, not the display or the approval prompt. Of these three duties, only the payload needs a
-file.
+Keep the document for dependencies, parallel groups, criteria and model tier. `decompose` writes it first, then follows
+[native plan tracking](native-plan-tracking.md) to show tasks and [ask for approval](native-plan-tracking.md#approval).
 
-| Duty              | Native slot                                                                         | What Agentics adds                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Show progress     | `TaskCreate` / `TaskUpdate` (or `TodoWrite`), `update_todo`, `update_plan`, `todos` | nothing — call the tool                                                                    |
-| Get approval      | Copilot's plan-approval tool or `ask_user`; a chat question elsewhere               | the wording and answer handling, in [native-plan-projection.md](native-plan-projection.md) |
-| Carry the payload | none is rich enough                                                                 | the plan document: dependencies, parallel groups, criteria, tier                           |
-
-`execute` reads dependencies, parallel groups, acceptance criteria, and model tier from the document. No harness plan
-surface holds those four, so the document stays.
-
-Feature-detect each tool. Do not infer availability from the product name. Decompose writes its canonical document
-first. Then it loads the plan and asks for approval as [native-plan-projection.md](native-plan-projection.md) defines.
-
-If a tool is absent or fails, or the run produces multiple plans, do these steps:
-
-- Retain the documents.
-- Report the skipped or failed projection.
-
-Do not combine independent plans in one task list with colliding IDs. An unattended run must not fire an approval prompt
-that nobody can answer.
-
-The document remains required when work must outlive the session. A display projection may still accompany it. The named
-tools are not proof that every host implements them. Use only tools available in the current session.
+Detect tools in the current session. Use Copilot `sql` with `todos` or `update_todo`, Claude `TaskList` with `TaskGet`,
+`TaskCreate` and `TaskUpdate` or `TodoWrite`, Codex `update_plan`, or Antigravity `update_steps`. Keep separate plans
+isolated. If sync fails, retain the document and report the gap. Never prompt an unattended run.

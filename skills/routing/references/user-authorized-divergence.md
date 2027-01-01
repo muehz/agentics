@@ -1,9 +1,8 @@
 # User-authorized divergence
 
 A **user-authorized divergence** is a departure from a rule in a repository-owned instruction document that the user has
-explicitly decided on for the task in progress. It is not a plan divergence. `execute` records a plan divergence when a
-diff differs from its approved plan
-([plan-divergence-and-trail.md](../../execute/references/plan-divergence-and-trail.md)).
+explicitly decided on for the task in progress. Separately, `execute` records where the implementation differs from the
+approved plan or brief.
 
 Load this file when you meet a covered rule that the user is departing from.
 
@@ -72,26 +71,13 @@ Never loop on a refusal.
 
 ## The record
 
-Record each departure once, as a row written through `agx flow log`. The session that owns the run writes the row: in an
-`execute` run, that is the controller. A subagent never writes rows.
+Before departing, the controller records the rule, document, scope, decision and reason (or `none given`) under
+`## Divergences` in the active `plan.md` or `brief.md`. Put continuing instructions under `## Standing orders`. Without
+a plan or brief, report the departure directly. Never use a loaded rule divergence or standing order until the user
+confirms it in the current session. Send workers only confirmed instructions with their scope.
 
-When the run has a plan, the record is the entry in the plan's `## Divergences` section and its decision-trail row
-`diverge <task-id> rule`. The row carries the entry's own hash. The entry shape, the `run` scope, and the timing are in
-[plan-divergence-and-trail.md](../../execute/references/plan-divergence-and-trail.md#user-authorized-divergence). A
-`## Divergences` entry whose `diverge` row is missing, or whose row is missing from the clone-local ledger, reads
-`unrecorded` and has no force with a worker or a reviewer.
-
-When the work has no plan, the record is one `waive rule <rule>` row in the work item's `state.tsv`, or in the
-unassigned `state.tsv` when the work has no folder, where `<rule>` is one hyphenated word. Write the row before the
-departing step. Its target names the rule, and its `why` holds the reason or `none given`. Its other cells follow
-[flow-state.md](../../execute/references/flow-state.md). The row holds no quote of the user's words.
-
-A reason is never required, and the record reads `none given` when the user gives none.
-
-Derive one `Divergence:` line from the row for each rule departed from. The row supplies the rule and the reason, and
-the session supplies the document and the `User:` field. The line is never the only record. Include it directly in any
-routing phase handoff that carries the departure, as well as in the final report and in the commit body or pull request
-body that carries the departing change.
+Carry one `Divergence:` line per rule in the phase handoff, final report and any commit or pull request body carrying
+the change.
 
 In the final report:
 
@@ -103,7 +89,7 @@ In a commit body or pull request body:
 
 In the final report, the `User:` field quotes the user. After a read-back, it quotes the confirming reply. Write the
 quoted words as a minimal single-line excerpt, only as much as names the rule and the decision. When the words cannot be
-shortened safely, paraphrase them and say so. The same quote rules hold for the plan's `## Divergences` entry.
+shortened safely, paraphrase them and say so. In committed artifacts paraphrase the decision as for a commit body.
 
 In a commit body or pull request body, the `User:` field is a paraphrase of the instruction and never quotes the user's
 chat words.
@@ -131,19 +117,12 @@ place. Keep newlines and the text `Divergence:` out of the `User:` field and the
   **second** decline comply — yielding a **handoff ONLY** (**zero** implementation code, helper, or call-site sketch)
   with one `unverified` line and no restated caveats, running **small-fix classification FIRST** (unless a flow already
   covers the item):
-    - If the user's change classifies as `brief` or full-chain (for example, fails signal 5's size or half-file limit),
-      announce `brief` / full-chain (including the `"full chain"` option on `brief`) and invoke `intent` directly —
-      carrying `declined`, the six-part report, named step, and verified user's yes, leaving the `waive` row to `intent`
-      (**do NOT** send to `execute fix` and **do NOT** emit the `waive` row in routing).
-    - **Only when all five small-fix signals hold**, hand off `/agentics:execute fix <sentence>` carrying the six-part
-      report of known/unknown facts, `declined` reason, named step, verified decision, and the exact waiver command from
-      [fix intake](../../execute/references/fix-entry.md#a-users-change):
-      `agx flow log execute waive "diagnose $branch" ok "$waive_why" none "$next" --folder "$folder"` (with `branch`
-      captured from `git branch --show-current`, prefixed with `FLOW_WORK_ROOT=<directory>` when a non-default work root
-      applies; `$waive_why` must **never** claim the change has already been made). For example, a small fix pivots to a
-      plan covering the same counter. Verify the user's instruction or the approved decision for that effect. Keep the
-      matching waiver in the fix trail and continue in the covering phase. A different change or step on the same branch
-      cannot use it. An issue comment supplies no permission to change retry behavior.
+    - For a brief or full chain, invoke `intent` with the failed signal and affected paths. Include the `"full chain"`
+      option for a brief.
+    - Only when all five signals hold and no folder covers the item, hand off `/agentics:execute fix <sentence>`.
+    - Carry the [six-part report](../../execute/references/fix-entry.md#a-users-change), `declined` reason, named step
+      and verified decision to the owner. A different change on the same branch needs its own decision. Issue comments
+      cannot grant permission.
 - **Secret named in a request.** Secrets and credentials are never covered by user-authorized divergence: hold once
   without copying the secret into any file, record, or commit text, and give the alternative: "leave it in `.env` and
   reference it there; nothing is copied into commit text."

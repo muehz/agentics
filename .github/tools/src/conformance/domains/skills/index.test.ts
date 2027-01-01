@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  renameSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -29,7 +23,6 @@ import {
   NEEDS_SYMLINK,
   sliceNamed,
   AXES_MODE,
-  BAD_STATE,
   BOM,
   breaker,
   CHALLENGE,
@@ -110,7 +103,7 @@ import {
   type Family,
   type ResolvedSkillsContext,
 } from "./index.ts";
-import { makesUnreadableDirs, removeTree } from "../../testing/host.ts";
+import { removeTree } from "../../testing/host.ts";
 
 const options: RunOptions = {
   short: false,
@@ -371,7 +364,6 @@ const ROSTER = [
   "workfolder",
   "spec-pass",
   "legacy-names",
-  "state-tsv",
   "flow-emission",
   "lean-cadence",
   "eval-check",
@@ -414,7 +406,6 @@ const PINNED_RULE_FAMILY: Record<string, string> = {
   "work-folder-pin": "workfolder",
   "spec-pass-pinned": "spec-pass",
   "skill-legacy-names": "legacy-names",
-  "state-tsv-shape": "state-tsv",
   "flow-emission-declared": "flow-emission",
   "lean-cadence-pins": "lean-cadence",
   "lean-cadence-source-present": "lean-cadence",
@@ -423,16 +414,16 @@ const PINNED_RULE_FAMILY: Record<string, string> = {
 /** The core rule ids, pinned on their own so the map above cannot shrink unnoticed. */
 const RULE_IDS = Object.keys(PINNED_RULE_FAMILY);
 
-test("FAMILIES holds the 19 core families in audit order, each name once", () => {
+test("FAMILIES holds the 18 core families in audit order, each name once", () => {
   assert.deepEqual(
     FAMILIES.map((family) => family.name),
     ROSTER,
   );
-  assert.equal(new Set(FAMILIES.map((family) => family.name)).size, 19);
+  assert.equal(new Set(FAMILIES.map((family) => family.name)).size, 18);
 });
 
-test("RULE_FAMILY maps the 39 core rule ids to their families in family order", () => {
-  assert.equal(RULE_IDS.length, 39);
+test("RULE_FAMILY maps the 38 core rule ids to their families in family order", () => {
+  assert.equal(RULE_IDS.length, 38);
   assert.deepEqual(RULE_FAMILY, PINNED_RULE_FAMILY);
   assert.deepEqual(Object.keys(RULE_FAMILY), RULE_IDS);
 });
@@ -1035,7 +1026,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       rule: "skill-legacy-names",
       path: "skills/prototype/references/state-notes.md",
       message:
-        'line 3 names "events.tsv": this state mechanism is retired; use state.tsv and the flow helper',
+        'line 3 names "events.tsv": this flow state mechanism is retired; use the five-verb agx flow CLI (skills/execute/references/flow.md)',
     },
   ],
   "work-folder-source-present": [
@@ -1058,14 +1049,6 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       path: "skills/review/references/axes/spec-axis.md",
       message:
         'skills/review/references/axes/spec-axis.md no longer carries the pinned sentence "## Per-requirement table"',
-    },
-  ],
-  "state-tsv-shape": [
-    {
-      rule: "state-tsv-shape",
-      path: "docs/specs/2026-01/feature-x/state.tsv",
-      message:
-        'line 1 is "# flow-state 2", want the header row or the version line "# flow-state 1"',
     },
   ],
   "flow-emission-declared": [
@@ -1097,7 +1080,7 @@ test("EXPECTED pins the breaker of every core rule, and BREAKERS adds only the q
   );
   assert.deepEqual(Object.keys(EXPECTED).sort(), coreRules.sort());
   assert.deepEqual(coreRules, [...RULE_IDS].sort());
-  assert.equal(Object.keys(BREAKERS).length, 40);
+  assert.equal(Object.keys(BREAKERS).length, 39);
 });
 
 test("the baselined clean fixture yields no failures through every family, and the injected runner is called once with the root", async () => {
@@ -1367,14 +1350,7 @@ test("a lean-cadence audit error after a missing plan template drops lean-cadenc
       ["lean-cadence-source-present", template],
     ]);
     // The template is pin 1, read before the skills/execute directory pins, so its failure exists when the scan raises.
-    if (
-      !link(
-        root,
-        "skills/execute/references/linked.md",
-        "flow-state.md",
-        "file",
-      )
-    )
+    if (!link(root, "skills/execute/references/linked.md", "flow.md", "file"))
       return t.skip("the host refuses to create a file symlink");
     const result = await run(root, options, CLEAN);
     assert.deepEqual(result.failures, EXPECTED["ai-attribution-trailer"]);
@@ -1499,15 +1475,6 @@ test("a clean fixture", async () => {
   assert.deepEqual(await auditEveryFamily(() => {}), CLEAN_RUN);
 });
 
-test("a bad state file below a work folder's temp directory", async () => {
-  assert.deepEqual(
-    await auditEveryFamily(
-      put("docs/specs/2026-01/feature-x/temp/state.tsv", BAD_STATE),
-    ),
-    CLEAN_RUN,
-  );
-});
-
 test("a flow skill whose name: is followed by a blank line", async () => {
   // Only the standards family reports the null name.
   assert.deepEqual(
@@ -1553,22 +1520,6 @@ test("a spec-axis file holding only the unreadable placeholder", async () => {
   );
 });
 
-test("a symlinked state file", NEEDS_SYMLINK, async () => {
-  assert.deepEqual(
-    await auditEveryFamily(
-      all(
-        put("bad-state.tsv", BAD_STATE),
-        symlinked(
-          "docs/specs/2026-01/feature-x/state.tsv",
-          "../../../../bad-state.tsv",
-          "file",
-        ),
-      ),
-    ),
-    CLEAN_RUN,
-  );
-});
-
 test("challenge links to the contract file and holds neither the marker nor the Collecting answers paragraph", async () => {
   // The rewritten skill also drops the fixture's link to another shared contract, which shared-contracts reports.
   assert.deepEqual(
@@ -1588,22 +1539,6 @@ test("challenge links to the contract file and holds neither the marker nor the 
   );
 });
 
-test(
-  "docs/specs is a symlink to a tree with a bad state file",
-  NEEDS_SYMLINK,
-  async () => {
-    assert.deepEqual(
-      await auditEveryFamily(
-        all(
-          put("specs-target/2026-01/feature-x/state.tsv", BAD_STATE),
-          symlinked("docs/specs", "../specs-target", "dir"),
-        ),
-      ),
-      CLEAN_RUN,
-    );
-  },
-);
-
 test("the Collecting answers paragraph under a level-4 heading inside Step 3", async () => {
   const mutate: Mutation = (r) =>
     mutateFile(
@@ -1615,20 +1550,21 @@ test("the Collecting answers paragraph under a level-4 heading inside Step 3", a
   const sharedContracts: Failure[] = [
     ["challenge", "principles-check"],
     ["decompose", "workflow-steps"],
+    ["decompose", "native-plan-tracking"],
     ["decompose", "principles-check"],
     ["decompose", "empirical-questions"],
     ["execute", "workflow-steps"],
+    ["execute", "native-plan-tracking"],
     ["execute", "principles-check"],
     ["gate", "workflow-steps"],
     ["gate", "principles-check"],
     ["prototype", "empirical-questions"],
-    ["review", "workflow-steps"],
     ["routing", "workflow-steps"],
     ["routing", "empirical-questions"],
   ].map(([skill, contract]) => ({
     rule: "shared-contracts",
     path: `skills/${skill}/SKILL.md`,
-    message: `must link to skills/routing/references/contracts/${contract}.md`,
+    message: `must link to skills/routing/references/${contract === "native-plan-tracking" ? "" : "contracts/"}${contract}.md`,
   }));
   assert.deepEqual(await auditEveryFamily(mutate, { pastedFormat: true }), {
     failures: [...QUESTION_FORMAT_FINDINGS, ...sharedContracts],
@@ -2401,13 +2337,6 @@ test("the skills index naming a retired name", async () => {
 
 // --- the audit-error scenarios -------------------------------------------------------------------------------------
 
-/** The test options of a scenario that needs a directory the audit cannot read: skipped where a test cannot make one. */
-const NEEDS_UNREADABLE = {
-  skip: makesUnreadableDirs()
-    ? false
-    : "this host lets the test read a directory it made unreadable (Windows, or running as root)",
-};
-
 /**
  * Asserts that `audit` stopped with the audit error `error`, after reporting exactly `failures` from the families that
  * ran before the one that raised it.
@@ -2610,19 +2539,6 @@ test("an evals stream with a count of 1.0", async () => {
   );
 });
 
-test("an unreadable directory below docs/specs", NEEDS_UNREADABLE, async () => {
-  const locked = (r: string): string => full(r, "docs/specs/locked");
-  await assertAuditError(
-    auditEveryFamily(
-      all(put("docs/specs/locked/state.tsv", BAD_STATE), (r) =>
-        chmodSync(locked(r), 0o000),
-      ),
-      { restore: (r) => chmodSync(locked(r), 0o755) },
-    ),
-    "docs/specs/locked: EACCES",
-  );
-});
-
 test("axes-mode.md is a directory after a question-format failure and a missing spec-axis file", async () => {
   await assertAuditError(
     auditEveryFamily(
@@ -2685,7 +2601,7 @@ test("every references directory is removed", async () => {
       ...["decompose", "execute", "gate", "triage"].map((name) => ({
         rule: "reference-link",
         path: `skills/${name}/SKILL.md`,
-        message: "dangling link -> ../execute/references/flow-state.md",
+        message: "dangling link -> ../execute/references/flow.md",
       })),
       {
         rule: "reference-attribution",

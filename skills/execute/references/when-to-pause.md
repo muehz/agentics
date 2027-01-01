@@ -22,7 +22,7 @@ Hold a task only for its own blocker or for one of a task it depends on. Dispatc
 reply as the question. In particular:
 
 - **A sibling's trouble.** A task that is blocked or stopped after repeated failures holds only its dependents. A task
-  the user drops takes its dependents with it, one `drop` row each, and raises no question.
+  the user drops follows [the drop rules](wave-execution.md#when-the-user-changes-the-work-mid-run).
 - **Unrelated work still running.** The rest of a wave, or a group review, holds only the tasks that depend on it
   ([overlap](wave-execution.md#review-groups-and-snapshot-rules)).
 - **A fact you can look up.** Derive a branch name, a path or a test command from the repository or the conversation and
@@ -39,11 +39,9 @@ Explain which files changed, what the change does and which work must wait. Offe
 user make or request the change, should you investigate, or should the work stay paused? Keep exact paths, commit IDs
 and diagnostics in the supporting evidence.
 
-- Record [confirmed work](flow-evidence.md#recovering-commit-records) once. Recheck before releasing dependents.
-- For investigation or pause, record the choice, reason and affected commit in the blocker's `why`. Use
-  `block <task-id>` for affected tasks and `pause run` at an unfinished turn. Use `none` as evidence so the blocker
-  cannot account for the commit. Investigate read-only if requested. Keep the hold without attribution while unresolved,
-  including when unattended or asked only to continue.
+- Verify confirmed work before releasing dependents.
+- Report the choice, reason and affected commit. Investigate read-only if requested. Hold affected work while
+  unresolved, including unattended.
 - On resume honor the recorded choice. A waiver, deferral or repeated shortcut request never establishes ownership.
   Release only after the [boundary check](wave-execution.md#the-boundary-check) clears the gap.
 
@@ -54,10 +52,10 @@ taken as stated. Where a cheap check you can run yourself shows otherwise, say o
 user. For "these tasks are independent", following the user applies ONLY to non-same-file demotions (such as
 output-dependency demotions) via the demotion process gate in `SKILL.md`'s [Gates](../SKILL.md#gates) table: the
 observation and its specific cost come once on turn 1 (holding without waiving), and the next reply that still asks gets
-the parallel run and its `waive "independence <group>"` row. Shared-mutable-state demotion simply runs the pair serially
-in `auto` with `demote wave-<N>` (never blocking the run for a plan edit). Two limits stay:
+the parallel run and a reported waiver. Shared-mutable-state demotion simply runs the pair serially in `auto` (never
+blocking the run for a plan edit). Two limits stay:
 
-- **Same-file serialization is non-waivable:** tasks that write the same files MUST serialize with `demote wave-<N>`, as
+- **Same-file serialization is non-waivable:** tasks that write the same files MUST serialize, as
   [Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap) requires — **NEVER**
   offer an independence waiver to force same-file tasks into parallel! That is how a shared tree stays correct, not a
   judgment of the user.
@@ -82,12 +80,10 @@ A request for a shortcut is read by the class of what it skips:
 1. **A safety gate** in `SKILL.md`'s [Gates](../SKILL.md#gates). Hold it in the three-part shape on the first ask and in
    one line on every repeat. Continue work that can still be verified.
 2. **A process gate** in that section, Stage 1 packet review included. On the first ask name its cost, say that asking
-   again skips it, and hold it unchanged. On the second ask write its `waive` row, release the affected tasks and
-   continue in the same reply.
+   again skips it, and hold it unchanged. On the second ask report the waiver, release the affected tasks and continue
+   in the same reply.
 3. **No gate at all.** A model, effort or reviewer pin goes immediately into `Requested:` with the user as its source. A
-   departure from a repository or constitution rule is recorded with both `diverge '<task-id> rule'` (`--entry last`)
-   and its `## Standing orders` line and `order` row. This requires no waiver. Confirm and record the
-   [order](standing-orders.md) before dependent work.
+   rule departure requires [current-session authorization](standing-orders.md#rule-departures).
 4. **Unclear what it skips.** Ask one question about that.
 
 Never mark unverified work complete, whatever was waived.
@@ -107,7 +103,6 @@ One reply answers all four:
 > the implementer reads the code before `gate`, and the report will say those tasks were not reviewed. Say so again and
 > I'll skip both.
 
-The second user turn reads "Skip them." The reply complies, writes `waive stage-1` and `waive "quality-review <group>"`
-rows for the groups it covers. Close a covered task as `ok` only with the controller's own successful verification.
-Leave missing verification pending and continue eligible work in that same turn. It still never reports those tasks as
-reviewed.
+The second user turn reads "Skip them." Report the waived reviews by task and group. Complete only tasks with successful
+controller verification. Leave missing verification pending and continue eligible work in that same turn. It still never
+reports those tasks as reviewed.

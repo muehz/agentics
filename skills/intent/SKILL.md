@@ -32,7 +32,7 @@ Skill commands here use the `/agentics:<skill>` form; on Codex, type `$agentics:
 - Show each command with every value resolved, marked "not run here", and each file as its full text.
 - Treat facts the conversation states as observed. Mark what it does not state `assumed, pending confirmation` and write on: a file or path you cannot read is an assumption, never an open question.
 - Show the complete proposed deliverable. Continue only through steps whose prerequisites are met.
-- Ask required runtime-change questions. If review, staging or the current artifact hash is missing, explain the hold and leave approval and downstream work pending. Do not ask for approval yet.
+- Ask required runtime-change questions. If required review or verification is missing, explain the hold and leave approval and downstream work pending. Do not ask for approval yet.
 
 ## Don't use when
 
@@ -51,9 +51,7 @@ A concrete new request matches none of the `decompose`, `spec`, or `challenge` r
 
 ## Workflow
 
-On write refusal or partial write, stop staging and handoff until [recovery](../execute/references/flow-commands.md#write-recovery).
-
-Track Steps 0 to 4 under [workflow steps](../routing/references/contracts/workflow-steps.md) on the intent path. The brief path uses [brief.md](references/brief.md) (a folder holding `brief.md` and no `intent.md` resumes at [its Ask](references/brief.md#ask)).
+Stop mutating work if `agx flow` cannot run or exits non-zero ([flow.md](../execute/references/flow.md#exit-codes)). Never populate native trackers with internal skill steps ([workflow-steps.md](../routing/references/contracts/workflow-steps.md)). The brief path uses [brief.md](references/brief.md) (a folder holding `brief.md` and no `intent.md` resumes at [its Ask](references/brief.md#ask)).
 
 ### When the chain is required
 
@@ -69,20 +67,16 @@ A one-line change to a documented default is mutating. The user can move work on
 
 **The middle path** runs no direction interview and asks only a question the brief cannot be written without. The reply that presents the written, reviewed brief ends with the approval question naming `execute`. Read [brief.md](references/brief.md) before the first reply.
 
-**Waiving the chain entry.** Entering the chain is a [process gate](../routing/references/contracts/gates.md#process-gate). When the user declines it, name the cost once (no recorded problem, no challenged assumptions, nothing for a reviewer to reconstruct the decision from). On the next reply that still declines, in any wording, comply at once without holding again or asking for the work root:
+**Waiving the chain entry.** Entering the chain is a [process gate](../routing/references/contracts/gates.md#process-gate). When the user declines it, name the cost once (no recorded problem, no challenged assumptions, nothing for a reviewer to reconstruct the decision from). On the next reply that still declines, in any wording, comply at once without holding again or asking for a reason:
 
-1. Resolve `<work-root>` from `AGENTS.md` (default `docs/specs`) and record one `waive` row. Ask for no reason: `why` is the user's own words, and when they gave none it is exactly `none given`, never your paraphrase:
-
-        agx flow log intent waive chain ok "$reason" none "done change made with the chain entry waived" --folder "$work_root/unassigned"
-
-2. Make the change in this session. Write no `intent.md` and no other artifact.
-3. Name the waiver in the report, derived from that row, with the cost in one clause.
+1. Make the change in this session. Write no `intent.md`, no other chain artifact, and no `agx flow` command.
+2. Record the waiver in your reply with the user's stated reason (or `none given`) and the cost in one clause.
 
 Commits, pushes, and pull requests for the waived change keep their own rules.
 
 ### Step 0. Preflight
 
-**A user's change.** When the user directs a change after a declined or inconclusive diagnosis, read [fix intake](../execute/references/fix-entry.md#a-users-change) now and apply it before routing, any interview, edit or row, including brief entry and resume. Carry the report and decision. An instruction is the runtime-change yes only when it states what changes, where, and for whom ("make `/export` stream rows"); a goal ("add whatever keeps exports from failing") is not. Record a stated effect and its source under **Decisions** and ask nothing; otherwise the reply holds that one yes/no question and no other. Unattended with missing consent, ask nothing: write the draft (`intent.md`, or `brief.md` on the middle path) with the missing yes as a `blocker`, log the pending row as [Step 3](#step-3-write-the-intent) says, ask no approval question, log no approval row, implement nothing, and hand nothing to `execute`. Waiving an open question cannot grant consent.
+**A user's change.** When the user directs a change after a declined or inconclusive diagnosis, read [fix intake](../execute/references/fix-entry.md#a-users-change) now and apply it before routing, any interview, or edit, including brief entry and resume. Carry the report and decision. An instruction is the runtime-change yes only when it states what changes, where, and for whom ("make `/export` stream rows"); a goal ("add whatever keeps exports from failing") is not. Record a stated effect and its source under **Decisions** and ask nothing; otherwise the reply holds that one yes/no question and no other. Unattended with missing consent, ask nothing: write the draft (`intent.md`, or `brief.md` on the middle path) with the missing yes as a `blocker`, ask no approval question, run no `agx flow approve`, implement nothing, and hand nothing to `execute`. Waiving an open question cannot grant consent.
 
 **Invocation.** The run is explicit only when the user's own message names `intent` (`/agentics:intent`, `$agentics:intent`, "use intent"). Anything else is model-loaded, however the skill reached you. Check the input against **Don't use when**. Model-loaded, forward each matching row in this turn via [forwarding.md](../routing/references/forwarding.md#target-classification): carry the original input verbatim, forward once, ask no starter question for the target, and run none of its work yourself, whatever the user says is already fixed. Explicit, a `better elsewhere` row gets one line naming the other route and the run continues at Step 1. Model-loaded on the exempt-class row, make the edit directly, name the exempt class in one line, and write no intent.
 
@@ -92,7 +86,7 @@ Read current project state, any issue, PR, or file the user names, and any exist
 
 **How the run arrived** decides which pre-interview checks run: read the arrival table in [references/capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding) and run and report every required check before any direction question. Report the [continuation check](../routing/references/chain-phases.md#continuation-check) in one line (`continuation check: no related work`, or the match) on every model-selected run and every forward from `execute` that carries findings, before classification or `execute fix`; when it cannot run, show its `git branch` and `gh pr list` commands with the issue number and slug filled in. A forward from `execute` reuses its findings: derive no cause, evidence or reproduction again, and ask nothing about the failing input or where a bad value comes from. When you first classify a small fix or `brief`, give [the announcement](../routing/references/chain-phases.md#the-announcement) with all five signals, evidence and the full-chain option, each signal measured from the repository or the stated facts and never asked of the user. Reuse a supplied classification without repeating the announcement.
 
-**Binding the flow.** Record state with bare `agx flow …` ([flow-state.md](../execute/references/flow-commands.md#commands)) and pass `--folder <work-folder>` on every call; the bind rule is in [capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding).
+**Branch and flow entry.** Before running `agx flow enter`, create a feature branch if currently on the default branch or detached `HEAD` ([Feature branch before the first commit](../routing/references/chain-phases.md#feature-branch-before-the-first-commit)). Enter the flow with `agx flow enter intent <work-folder>` (or `agx flow enter intent` when this branch is already bound to the work folder) per [flow.md](../execute/references/flow.md) and [capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding).
 
 ### Step 2. Challenge the intent
 
@@ -100,9 +94,9 @@ Keep this step on the direction; the [principles check](../routing/references/co
 
 **The empirical fork.** Apply the [empirical questions contract](../routing/references/contracts/empirical-questions.md) before the challenge. A claim a measurement could settle (timing, size, whether an approach works) is run if cheap, or offered as a measurement or prototype with its estimate in the same reply if costly. Never state it as settled without an observation, and never ask the user to guess it.
 
-**The challenge.** Read and invoke [challenge](../challenge/SKILL.md) (and [chain-artifacts.md](../decompose/references/chain-artifacts.md) for the Challenge record's five fields; improvise neither) on why the work matters, the observable success outcome, scope, constraints, and goal-invalidating assumptions. Choices the user already stated go under **Decisions** with the user as source and are never re-asked or reopened (their terms included); ask only what the stated facts leave open. Wait for the user's actual answers: never invent or assume them, and never record a resolution the user did not give. Capture-only is not a decline of questions: run the challenge, save the actual disposition and open questions, and report the route without starting another skill. Resume unanswered questions until direction questions resolve (no round limit); solution design, interfaces, slicing, and tasks stay downstream. The frontier holds direction questions only: once each is answered, the challenge is `ok`, and a question about the solution is `downstream`, never another round. Write the intent and log the `challenge` row in the reply that receives the last answer. A forward's cause, evidence and reproduction are settled inputs, never questions.
+**The challenge.** Read and invoke [challenge](../challenge/SKILL.md) (and [chain-provenance.md](../decompose/references/chain-provenance.md#challenge-record) for the Challenge record's five fields; improvise neither) on why the work matters, the observable success outcome, scope, constraints, and goal-invalidating assumptions. Choices the user already stated go under **Decisions** with the user as source and are never re-asked or reopened (their terms included); ask only what the stated facts leave open. Wait for the user's actual answers: never invent or assume them, and never record a resolution the user did not give. Capture-only is not a decline of questions: run the challenge, save the actual disposition and open questions, and report the route without starting another skill. Resume unanswered questions until direction questions resolve (no round limit); solution design, interfaces, slicing, and tasks stay downstream. The frontier holds direction questions only: once each is answered, the challenge is complete, and a question about the solution is `downstream`, never another round. Write the intent with its `**Challenge record:**` in the reply that receives the last answer. A forward's cause, evidence and reproduction are settled inputs, never questions.
 
-**Execution safety gate.** The challenge must run with at least one round put to the user (or cite a carried-forward `prior record dated YYYY-MM-DD`). Naming `challenge` or weighing risks privately is not execution, and marking it `ok` without a round is a status claim without evidence ([safety gate](../routing/references/contracts/gates.md#safety-gate)): offer the round now or a `declined` record.
+**Execution safety gate.** The challenge must run with at least one round put to the user (or cite a carried-forward `prior record dated YYYY-MM-DD`). Naming `challenge` or weighing risks privately is not execution, and marking it complete without a round is a status claim without evidence ([safety gate](../routing/references/contracts/gates.md#safety-gate)): offer the round now or a `declined` record.
 
 **Open questions.** Label every remaining item in **Open questions**:
 
@@ -110,62 +104,48 @@ Keep this step on the direction; the [principles check](../routing/references/co
 - `deferred`: user-deferred (or waived under Step 4) with reason and resolver; silence is not deferral.
 - `downstream`: solution behavior/design for `spec draft` or implementation detail for `decompose`, naming the owner (never disguise an unsettled problem, outcome, or scope).
 
-**A decline.** Honor a user decline in the reply that carries it, never after a confirmation: name the cost once (`spec` would have to invent the answers), save what is known, leave unanswered questions as `blocker` (no `Next owner`, no approval question), include the five-field `**Challenge record:**`, and log the `challenge intent.md declined` row ([Step 3](#step-3-write-the-intent)). Propose no answer of your own and ask nothing again. A round the user ends mid-way is in [capture-procedures.md](references/capture-procedures.md#step-2-challenge-edge-cases); [unattended runs](../routing/references/contracts/unattended.md#when-a-run-is-unattended) follow that contract.
+**A decline.** Honor a user decline in the reply that carries it, never after a confirmation: name the cost once (`spec` would have to invent the answers), save what is known, leave unanswered questions as `blocker` (no `Next owner`, no approval question), and include the five-field `**Challenge record:**` (`declined YYYY-MM-DD, no round asked`). Propose no answer of your own and ask nothing again. A round the user ends mid-way is in [capture-procedures.md](references/capture-procedures.md#step-2-challenge-edge-cases); [unattended runs](../routing/references/contracts/unattended.md#when-a-run-is-unattended) follow that contract.
 
 ### Step 3. Write the intent
 
-Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source`; no `Ask` line), each line exactly one complete sentence (a subject and verb, never a fragment or two sentences). Preserve an existing intent's layout unless conversion is requested. Render the five-field `**Challenge record:**` (session `YYYY-MM-DD` date) with one consistent `<work-folder>` path across staging, evidence, and `agx flow log`.
+Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source`; no `Ask` line), each line exactly one complete sentence (a subject and verb, never a fragment or two sentences). Preserve an existing intent's layout unless conversion is requested. Render the five-field `**Challenge record:**` (session `YYYY-MM-DD` date) using one consistent `<work-folder>` path.
 
-Read [references/capture-procedures.md](references/capture-procedures.md#step-3-writing-and-logging) for section rules, forwarded constraints, the challenge record, and the `diagnose` waiver row.
+Read [references/capture-procedures.md](references/capture-procedures.md#step-3-writing) for section rules, forwarded constraints, the challenge record, and declined-diagnosis notes.
 
-**Store, stage, and record.** Resolve storage per [Write, stage, commit](../decompose/references/chain-artifacts.md#write-stage-commit) and [Feature branch before the first commit](../routing/references/chain-phases.md#feature-branch-before-the-first-commit) (on the default branch, create and announce the branch without asking, and never assume the folder is no repository when the context names a branch). `create` logs only on first write. On a new file, stage `intent.md`, confirm it via `git diff --cached --name-only`, then log:
+**Store and stage.** Ensure the feature branch exists and `agx flow enter intent <work-folder>` succeeded before writing. Resolve storage per [Write, stage, commit](../decompose/references/chain-artifacts.md#write-stage-commit) and [flow storage](../execute/references/flow.md#storage). Format `intent.md` with the repository formatter when one covers it. Under `committed` storage, stage `intent.md` (`git add -- <work-folder>/intent.md`) and verify with `git diff --cached --name-only`. Under `local` storage, write to `<git-common-dir>/agentics/work/<work-folder>/intent.md` and never stage it. Write no sibling files besides an outgrown `brief.md` or `divergences.md`. An unattended run with nobody to answer writes the draft with open blockers (a missing runtime-change yes among them) and its `**Challenge record:**`, asks no approval question, runs no `agx flow approve`, and reports approval pending.
 
-    agx flow log intent create intent.md ok "<one line: why the work exists>" intent.md "intent record the challenge result" --folder <work-folder>
-
-When the interview ends, however it ends, the `challenge` row is required before Step 4. Bind the outcome to `$decision`, the result (`ok`, `declined` or `pending`) to `$status` and the next step to `$next` (`intent ask for approval` for `ok`, `intent resume the challenge` for `pending`). An unattended run with nobody to answer writes the draft with open blockers (a missing runtime-change yes among them), logs `challenge intent.md pending`, asks no approval question, logs no approval row, and reports approval pending:
-
-    agx flow log intent challenge intent.md "$status" "$decision" intent.md "$next" --folder "$folder"
-
-Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage a local-store folder. Write no sibling files besides `state.tsv` and an outgrown `brief.md`.
-
-**After approval.** Never edit an approved `intent.md` body to record a divergence (editing stales approval); `execute` appends to `## Divergences` and `gate` reconciles per [chain-artifacts.md](../decompose/references/chain-artifacts.md#the-divergences-section).
+**After approval.** `intent.md` compares whole-file with zero excluded sections: never edit an approved `intent.md` or append `## Divergences` to it. Execution appends divergences to `plan.md` or `brief.md`; `gate` reconciles direction changes into `intent.md` with user approval (`agx flow approve intent spec`) or writes sibling `divergences.md` ([chain-provenance.md](../decompose/references/chain-provenance.md#the-divergences-section)).
 
 ### Step 4. Route to spec and ask for approval
 
-**Route.** First confirm the `challenge intent.md` row is logged; if it is missing, log it now. Every resolved intent goes to `spec draft`. Record the route in **Decisions** on one labelled line (e.g., `- **Next owner (assistant routing judgment):** spec — <what the solution must define>`).
+**Route.** First confirm the `**Challenge record:**` is complete in `## Decisions`. Every resolved intent goes to `spec draft`. Record the route in **Decisions** on one labelled line (e.g., `- **Next owner (assistant routing judgment):** spec — <what the solution must define>`).
 
-**Open blockers (process gate).** While any `blocker` remains, write no `Next owner` line and ask no approval question. On the first request to proceed past them, name the cost once (`spec` would have to invent the answer) and keep them open; a reply that accepts the hold while asking for something else is not a second decline. On the next reply still asking to proceed, comply at once without repeating the cost: relabel each blocker `deferred` (reason `waived by the user`, resolver `spec draft`), write the `Next owner` line, log one waiver row with the resolved folder and the user's own reason or `none given`, and go on to the summary and approval question (logging no approval yet):
+**Open blockers (process gate).** While any `blocker` remains, write no `Next owner` line and ask no approval question. On the first request to proceed past them, name the cost once (`spec` would have to invent the answer) and keep them open; a reply that accepts the hold while asking for something else is not a second decline. On the next reply still asking to proceed, comply at once without repeating the cost: relabel each blocker `deferred` (reason `waived by the user`, resolver `spec draft`), record the waiver in `## Decisions` (with the user's stated reason or `none given`) and in the reply, write the `Next owner` line, and go on to the summary and approval question.
 
-    agx flow log intent waive direction-blockers ok "$reason" none "intent ask for approval" --folder "$folder"
-
-**Status line and question.** Once zero blockers remain, re-stage `intent.md` and run `agx flow status --folder <work-folder>`. Retain the resolved path and `hashes: intent.md text=<hash>` per [Decisions and evidence](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If status fails or the hash is missing, explain the hold and leave approval pending.
-
-Summarize the direction, then print one line: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count.
+**Status line and question.** Once zero blockers remain, format `intent.md`, stage it under `committed` storage, and verify `agx flow` shows the bound work folder. Summarize the direction, then print one line: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count.
 
 > "Approve this direction? Your yes lets `spec draft` define the solution. Implementation stays on hold."
 
 Ask once when due in attended runs (including capture-only). On resume apply [Asking again](../routing/references/contracts/approval.md#asking-again) first, and report an unchanged deferral or decline without asking. Unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
-**The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). Before logging either answer, bind the resolved folder to `$folder`, the offered intent's text hash to `$hash` and the approval basis or decline from the reply to `$decision`. On a clear affirmative, write the guarded row and stage `state.tsv`:
+**The answer and approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md); the reply matrix and re-entry rules are in [capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry). Third-party sign-off is not the user's approval; an affirmative with a change is an edit request (revise, re-stage under `committed` storage, re-show, re-ask). On a clear affirmative, confirm `intent.md` is unchanged since it was shown and run:
 
-    agx flow log intent approve intent.md ok "$decision" auto "spec define the solution" --folder "$folder" --expect-blob "$hash"
+    agx flow approve intent
 
-If the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses, `intent.md` changed after display: re-run `flow status`, re-show, and re-ask (never bypass the guard).
+Relay the printed receipt verbatim (including any line delta and `next:`). If `agx flow approve intent` fails or `intent.md` changed after display, show what changed and re-ask.
 
-**A no.** An explicit no, even with a reason ("No. The retention section is wrong now."), is a decline, not an edit request. In that reply write the row, say the intent is written and unapproved, start no spec, and ask nothing again (offer a revision only after):
+**A no.** An explicit no, even with a reason ("No. The retention section is wrong now."), is a decline, not an edit request. Run no `agx flow approve`, say the intent is written and unapproved, start no spec, and ask nothing again for this unchanged version (offer a revision only after).
 
-    agx flow log intent approve intent.md declined "$decision text=$hash" none "intent revisit the direction" --folder "$folder"
+When a changed intent needs reapproval and no diff is available to show, say so and ask the one approval question in the same reply; never ask for the text first.
 
-When a stale approval has no diff to show, say so and ask the one approval question in the same reply; never ask for the text first.
-
-**After a yes.** Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front, at any earlier turn, or in the approving reply), write the guarded `approve intent.md ok` row with the retained `<work-folder>` path and **begin `spec draft` in this same turn**: read [spec](../spec/SKILL.md) and work from the intent text you wrote or the conversation. Thin or unseen context still yields a full `spec.md`, its unsourced parts marked `assumed, pending author confirmation`. Otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
+**After a yes.** Commit `intent.md` on the feature branch under `committed` storage ([commit.md](../git/references/commit.md#the-commit-contract)). Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front, at any earlier turn, or in the approving reply), after `agx flow approve intent` succeeds and its receipt is relayed, **begin `spec draft` in this same turn**: read [spec](../spec/SKILL.md) and work from the intent text you wrote or the conversation. Thin or unseen context still yields a full `spec.md`, its unsourced parts marked `assumed, pending author confirmation`. Otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
 
 ## References
 
 - [capture-procedures.md](references/capture-procedures.md): arrival matrix, ended rounds, Step 3 content rules, Step 4 tables, example.
 - [brief.md](references/brief.md) and [brief-reviewer-charter.md](references/brief-reviewer-charter.md): the middle path.
 - [chain-artifacts.md](../decompose/references/chain-artifacts.md), [skim-rules.md](../decompose/references/skim-rules.md): storage, sections, challenge record, card.
-- [flow-state.md](../execute/references/flow-state.md), [fix-entry.md](../execute/references/fix-entry.md): `agx flow`, approval guard, user's change.
+- [flow.md](../execute/references/flow.md), [fix-entry.md](../execute/references/fix-entry.md): `agx flow`, approvals, user's change.
 - [chain-phases.md](../routing/references/chain-phases.md), [forwarding.md](../routing/references/forwarding.md): continuation check, classification, route-away.
 - Contracts: [approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [unattended.md](../routing/references/contracts/unattended.md), [question-format.md](../routing/references/contracts/question-format.md).
 - [challenge](../challenge/SKILL.md): scoped questioning and recommendations.

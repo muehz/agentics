@@ -9,7 +9,6 @@ import * as manifests from "./domains/manifests/files.ts";
 import * as repo from "./domains/repo/walk.ts";
 import * as skills from "./domains/skills/files.ts";
 import { run as runSkills } from "./domains/skills/index.ts";
-import { FAMILY as stateFamily } from "./domains/skills/state-tsv.ts";
 import { FAMILY as workFolderFamily } from "./domains/skills/work-folder.ts";
 import { RepoFileError } from "./repo-file-error.ts";
 import { writeFile } from "./testing/files.ts";
@@ -515,32 +514,6 @@ const runOptions = {
   diagnostics: () => {},
   env: process.env,
 };
-
-test("the skills domain exempts tracked scratch state and reports the malformed sibling", async (t) => {
-  const root = fixture(t);
-  const inside = `${scratch}/state.tsv`;
-  const outside = `${folder}/state.tsv`;
-  const header =
-    "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext";
-  writeFile(root, inside, `# flow-state scratch\n${header}\n`);
-  writeFile(root, outside, `# flow-state outside\n${header}\n`);
-  initCheckout(root, [inside, outside]);
-  assert.ok(repo.trackedPaths(root, process.env).files.has(inside));
-
-  assert.deepEqual(
-    await runSkills(root, runOptions, { families: [stateFamily] }),
-    {
-      failures: [
-        {
-          rule: "state-tsv-shape",
-          path: outside,
-          message:
-            'line 1 is "# flow-state outside", want the header row or the version line "# flow-state 1"',
-        },
-      ],
-    },
-  );
-});
 
 test(
   "the skills domain reports the full audit diagnostic for a required path through a link",

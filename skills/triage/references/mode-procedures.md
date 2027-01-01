@@ -1,6 +1,6 @@
 # Triage mode procedures
 
-Detailed bare-number auto-detection and escape-logging procedures referenced by [SKILL.md](../SKILL.md).
+Detailed bare-number auto-detection and flow task invalidation procedures referenced by [SKILL.md](../SKILL.md).
 
 ## Bare-number auto-detection
 
@@ -32,41 +32,33 @@ you collapse any two of them, you send the user after the wrong problem.
 
 ---
 
-## Escape logging details
+## Flow task invalidation
 
-Triage records what its push carries in the flow of the PR's work item, with `agx flow log`, as
-[flow-state.md](../../execute/references/flow-commands.md#commands) shows, including its launcher-path fallback when
-bare `agx` is not found. The record contract, the closed sets, and the exit codes are in
-[flow-state.md](../../execute/references/flow-state.md). Rows are written only in `/agentics:triage pr` mode, only when
-the push is authorized, and only in the merge worktree before the push, so they travel with it
-([Phase 5.4](lifecycle-publish.md#54--verify-the-combined-result)).
+Report fixed Critical and Important findings ([severity.md](../../routing/references/contracts/severity.md)) in the PR
+rollup Details.
 
-1. Find the flow with `agx flow where`. `where` reads the current branch, and triage's own `triage/pr-…` branches match
-   no `bind` row, so run it in a checkout that is on the PR head branch (`{PR_BRANCH}`), such as the caller's checkout
-   when it is on that branch, and keep the folder it prints. Exit 3 (no flow), 4 (more than one flow matched), and 5 (a
-   small fix is in progress) are write-nothing cases. So is a run with no checkout of the PR head branch, and a flow
-   whose last row is `done`, because the flow is closed. In each, name the escape in the rollup's Details instead.
-2. For that one open flow, write one `commit triage` row per integrated commit, even when no escape qualifies. Use
-   status `ok` and evidence `auto:<sha>` with the commit’s SHA in the merge worktree. A commit the run did not integrate
-   gets no row.
-3. Separately write one `escape` row per fixed Critical or Important finding, by the shared severity of
-   [severity.md](../../routing/references/contracts/severity.md). A finding that is Minor, declined, or only drafted
-   gets no escape row. The row has phase `gate`, status `failed`, and this evidence:
-   `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<plan|packet|quality|integration>`. Map the
-   source of the fixed finding to `found-by`:
-    - Checkmarx, Code Security, Code Quality, and failed checks: `ci`.
-    - Copilot and Bot Review: `copilot`.
-    - A human reviewer's finding the developer accepted: `person`.
-4. Set the `escape` row's `target` to the task, group, or `final` whose commit introduced the defect, taken from the
-   flow's `verify` rows (`agx flow status --folder <folder>`, and `state.tsv`). Set `review=` to the review that cleared
-   it: `quality` when the group's quality review cleared it, `integration` when a group or final integration review (or
-   its recorded skip) cleared it, and `packet` or `plan` when only a packet or plan review covered it. The helper
-   rejects an unknown `found-by`, a missing `review=`, and a status other than `failed` with exit code 2.
-5. Copy the `next` of the row before it, printed by `agx flow status --folder <folder>`, so no row changes the phase a
-   reader selects.
-6. Write no `bind` row. Triage never binds a branch to a flow.
-7. Log with `--folder <folder>` in the merge worktree. Under `local` storage never stage the trail. For a committed work
-   folder stage `state.tsv` with its own `git --literal-pathspecs add -- "$state_path"` using the flow path result and
-   the `state.tsv` filename as data there and commit it on the merge branch. Local-only runs and pushes already blocked
-   before logging write no rows. Name any escape in the rollup instead. If the push later fails, the recorded rows
-   remain unpushed.
+Only in `/agentics:triage pr` mode, when an authorized PR fix invalidates a previously completed (`[x]`) task in a flow
+bound to `{PR_BRANCH}` ([Phase 5.4](lifecycle-publish.md#54--verify-the-combined-result)):
+
+1. **Inspect the bound PR branch, never the merge worktree.** Triage's `triage/pr-...` merge worktree (`{MERGE_WT}`) is
+   an unbound branch and never carries a flow binding. Check binding only from a local checkout on `{PR_BRANCH}` by
+   running `agx flow` ([flow.md](../../execute/references/flow.md), with its
+   [launcher fallback](../../execute/references/flow.md#launcher-fallback) when bare `agx` is absent). If there is no
+   local checkout on `{PR_BRANCH}`, if `{PR_BRANCH}` is unbound (`flow: none bound`), or if `agx flow` exits non-zero,
+   make no flow change and report any findings in the rollup Details or session report. Never bind a branch or run
+   `agx flow enter` from triage.
+2. **Reopen the invalidated task and pair the native tracker.** For each completed (`[x]`) task whose work the
+   authorized PR fix invalidated, detect the active session tracker per
+   [native-plan-tracking.md](../../routing/references/native-plan-tracking.md) and run
+   `agx flow done <task-id> --undo --for <tool>` from the `{PR_BRANCH}` checkout. On exit `0`, immediately apply the
+   printed native tracker update to reopen `<task-id>` to `pending`. Inspect any warned dependent tasks printed on
+   `stdout` and reopen only those also invalidated. On non-zero exit, apply no tracker update and report the error.
+3. **Keep `{PR_BRANCH}` and `{MERGE_WT}` aligned by storage mode.**
+    - Under `committed` storage, `agx flow done <task-id> --undo` edits `plan.md` or `brief.md` in the `{PR_BRANCH}`
+      checkout, while Phase 5.7 pushes `{MERGE_WT}` to `refs/heads/{PR_BRANCH}`. Carry that updated checkbox into
+      `{MERGE_WT}` and commit it there before Phase 5.5 pre-push inspection so the reopened checkbox travels with the
+      push (or, if no push happens, note the separate local update on `{PR_BRANCH}`).
+    - Under `local` storage (`<git-common-dir>/agentics/work/<folder>`), the work folder is shared across worktrees and
+      is never staged or committed — leave `{MERGE_WT}`'s commit set untouched.
+    - Local-only runs and pushes already blocked before invalidation do not push; report the local state in the session
+      report.

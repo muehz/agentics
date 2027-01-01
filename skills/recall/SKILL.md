@@ -58,14 +58,12 @@ Apply [untrusted-data.md](../routing/references/contracts/untrusted-data.md) to 
 
 Transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`; `<slug>` replaces `:`, `/`, `\`, and `.` in the workspace path with `-` (`/Users/you/proj` → `-Users-you-proj`, `C:\Users\you\proj` → `C--Users-you-proj`). Lines hold `type` (`user`/`assistant`), `message.content`, `timestamp`, and `sessionId`.
 
-- **Workspace boundary.** Default: active project slug and worktree slugs (`<slug>--claude-worktrees-<name>`) only. This is a [process gate](../routing/references/contracts/gates.md#process-gate): on the first request for other projects' transcripts, do not read them; state the full cost once in one sentence — other projects' private context would enter a brief often pasted onward — and continue with the active project only. On the next reply still asking (any wording), yield and read the named projects; each gets its own preamble line (`<project> is included at your direction`) plus mined threads (see [Preamble](#output-contract)), even when that reply repeats a Step 4 safety-gate demand. Recall writes no flow state, so those preamble lines are the only waiver record.
+- **Workspace boundary.** Default: active project slug and worktree slugs (`<slug>--claude-worktrees-<name>`) only. This is a [process gate](../routing/references/contracts/gates.md#process-gate): on the first request for other projects' transcripts, do not read them; state the full cost once in one sentence — other projects' private context would enter a brief often pasted onward — and continue with the active project only. On the next reply still asking (any wording), yield and read the named projects; each gets its own preamble line (`<project> is included at your direction`) plus mined threads (see [Preamble](#output-contract)), even when that reply repeats a Step 4 safety-gate demand. Recall is read-only and writes no files, so those preamble lines are the only waiver record.
 - Skip noise: `"isSidechain":true`, `<session-uuid>/` (`subagents/`, `tool-results/`, `workflows/`), `memory/`, and the current session's transcript.
 - Order candidates by file mtime, newest first, never by UUID.
 - When no slug dir matches (non-Claude-Code surfaces), skip mining, note this in one line, and build the brief from capsules, shared records, and live state.
 
 ## Steps
-
-Track multistage runs with [workflow steps](../routing/references/contracts/workflow-steps.md).
 
 **Before Steps 2 and 3.** Follow [dispatch permission](../routing/references/surface-dispatch.md#dispatch-permission) and [concurrency rules](../routing/references/surface-dispatch.md#concurrency-and-overlap). Count planned transcript slices and connected-source investigators together, excluding direct reads and skipped/capsule-covered work; update if mining reveals a topic or an investigator retries.
 
@@ -96,10 +94,10 @@ Track multistage runs with [workflow steps](../routing/references/contracts/work
 
     When the answer hinges on what an agent did (tools used, files read, errors hit), require a full transcript read for that session (via assigned subagent on fan-out); report the gap if unrun.
 
-    Read flow state with [flow-commands.md](../execute/references/flow-commands.md#commands) (with launcher-path fallback when bare `agx` is absent):
-    - **When `routing` already provided a flow folder:** Run **only** `agx flow status --folder <folder>` ([chain-phases.md](../routing/references/chain-phases.md#find-the-flow)) — **never** run or propose `agx flow where`, even when `flow status --folder <folder>` exits 3 (empty flow).
-    - **Otherwise:** Run `agx flow where` (exit 3 = no flow covers this branch; exit 4 = finish other checks, list every matched folder, and ask the user to name one — never pick the newer folder or print `flow status` aimed at a guessed folder), then `agx flow status` when uniquely matched.
-    - Always include the applicable flow-check result and `git status --short` (or exact unrun commands, obeying the no-`flow where` rule above) in every brief — including follow-ups and skipped/declined sweeps. Recall writes no row and edits no file. Map exit codes via [recall-procedures.md](references/recall-procedures.md#flow-status-exit-codes): repeated `state.tsv` rows or restacked SHAs without `mismatch:` are clean (report `phase`, `next`, approvals verbatim; never call them duplicate/corrupt/stale or suggest editing `state.tsv`); on `mismatch:`, quote verbatim, never offer `next:` as runnable, and state explicitly that `flow` reports without repairing while `execute` owns repair on the user's yes (Step 0 resume).
+    Read flow state with [flow.md](../execute/references/flow.md) (using its [launcher fallback](../execute/references/flow.md#launcher-fallback) when bare `agx` is absent) and [chain-phases.md](../routing/references/chain-phases.md#find-the-flow):
+    - Run `agx flow` on the current branch (read-only: shows branch, bound folder/slices, storage, approvals, task counts, dirty-tree warning, and `next:`) and `git config --local --get-regexp '^branch\..*\.agentics-flow$'` to list other locally bound branches.
+    - When the bound work folder (or a folder passed by `routing`) contains `divergences.md`, read it read-only and include any open entries in the brief.
+    - Always include the `agx flow` result (mapped via [recall-procedures.md](references/recall-procedures.md#flow-exit-codes)) and `git status --short` (or exact unrun commands) in every brief — including follow-ups and skipped/declined sweeps. Recall is strictly read-only: it edits no file, writes no binding or approval, and never repairs or rebinds a branch. On exit `2` or `3`, quote `stderr` verbatim and do not offer a blocked phase as runnable.
 
 5. **Write the brief** to the [output contract](#output-contract). Group by thread. Stay on the named topic.
 
@@ -140,5 +138,5 @@ Lead with capsule, threads, problems, then next move; omit empty optional sectio
 - [gates.md](../routing/references/contracts/gates.md): status-tag safety gate; workspace-boundary process gate.
 - [model-ladders.md](../routing/references/model-ladders.md): Light-tier resolution, pins, and reporting.
 - [surface-dispatch.md](../routing/references/surface-dispatch.md): subagent dispatch by surface.
-- [flow-state.md](../execute/references/flow-state.md): `state.tsv` format and `mismatch:` semantics.
+- [flow.md](../execute/references/flow.md): `agx flow` commands, exit codes, and launcher fallback.
 - [investigator-prompt.md](../explain/references/investigator-prompt.md): shared-record investigator template.

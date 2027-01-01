@@ -9,17 +9,24 @@ import {
 } from "node:fs";
 import { mkdir, open, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
+import { compareBytes, quoteDiagnostic, toLower } from "../encoding/text.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { tempDirectory } from "../provider/temp-directory.ts";
+import { readFileBounded } from "../storage/read.ts";
 import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
 import { removeWorkspaceTree } from "./cleanup.ts";
-import { canonicalForComparison, pathWithin } from "./paths.ts";
+import {
+  canonicalForComparison,
+  pathWithin,
+  validateBranchName,
+} from "./paths.ts";
+import { parseFlowBinding } from "./schema.ts";
 import {
   deterministicAuthorDate,
   deterministicAuthorEmail,
   deterministicAuthorName,
+  maxWorkspaceFileBytes,
   maxWorkspaceUntrackedFileBytes,
   subjectAuthorEmail,
   subjectAuthorName,
@@ -750,12 +757,107 @@ function parseGitConfigRemotes(configText: string): string[] {
   return remotes;
 }
 
+function flowBranch(header: string): string | undefined {
+  const match =
+    /^\[branch[ \t]+"((?:[^"\\]|\\["\\])+)"\][ \t]*(?:[#;].*)?$/i.exec(header);
+  if (!match) return;
+  const name = match[1]!.replace(/\\(["\\])/g, "$1");
+  if (/["\\\p{Cc}]/u.test(name)) return;
+  try {
+    return validateBranchName(name);
+  } catch {
+    return;
+  }
+}
+
+// Git quotes values containing a slice suffix because an unquoted # begins a comment.
+function flowConfigValue(raw: string): string | undefined {
+  let value = "",
+    quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]!;
+    if (!quoted && (c === "#" || c === ";")) break;
+    if (c === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (c === "\\") {
+      const escaped = raw[++i];
+      if (!quoted || (escaped !== '"' && escaped !== "\\")) return;
+      value += escaped;
+    } else if (!quoted && (c === " " || c === "\t")) {
+      if (!/^[ \t]*(?:[#;].*)?$/.test(raw.slice(i))) return;
+      break;
+    } else value += c;
+  }
+  if (quoted) return;
+  try {
+    parseFlowBinding(value);
+    return value;
+  } catch {
+    return;
+  }
+}
+
+// A continued value can contain text that looks like another assignment or header.
+// Keep its first line (the trailing backslash invalidates a binding), skip the rest.
+function* configStarts(config: string): Generator<string> {
+  let continued = false;
+  let quoted = false;
+  for (const raw of config.split(/\r?\n/)) {
+    if (!continued) yield raw.replace(/^[ \t]+/, "");
+    continued = false;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === "\\") {
+        if (++i === raw.length) continued = true;
+      } else if (c === '"') quoted = !quoted;
+      else if (!quoted && (c === "#" || c === ";")) break;
+    }
+    if (!continued) quoted = false;
+  }
+}
+
+type FlowBinding = readonly [branch: string, value: string];
+
+function parseFlowConfig(config: string): FlowBinding[] {
+  // The CLI rejects repeated bindings on live branches, even identical ones.
+  // Replaying only the final value would make a failed flow look valid.
+  const bindings: FlowBinding[] = [];
+  const invalid = new Set<string>();
+  let branch: string | undefined;
+  for (const line of configStarts(config)) {
+    if (line.startsWith("[")) {
+      branch = flowBranch(line);
+      continue;
+    }
+    if (branch === undefined || !/^agentics-flow(?:[ \t=;#]|$)/i.test(line))
+      continue;
+    const assignment = /^agentics-flow[ \t]*=[ \t]*/i.exec(line);
+    const value =
+      assignment && flowConfigValue(line.slice(assignment[0].length));
+    if (value) bindings.push([branch, value]);
+    else invalid.add(branch);
+  }
+  // A malformed assignment must never leave a usable partial binding.
+  return bindings.filter(([name]) => !invalid.has(name));
+}
+
 function isNodeNotExist(cause: unknown): boolean {
   const code = (cause as NodeJS.ErrnoException | undefined)?.code;
   return code === "ENOENT" || code === "ENOTDIR" || isNotExist(cause);
 }
 
-function buildSafeLocalGitConfig(hooks: string, fileMode: boolean): string {
+function buildSafeLocalGitConfig(
+  hooks: string,
+  fileMode: boolean,
+  bindings: readonly FlowBinding[],
+): string {
+  const branches = Array.from(
+    bindings,
+    ([name, value]) =>
+      `[branch "${name}"]\n\tagentics-flow = ${escapeGitConfigValue(value)}\n`,
+  ).join("");
   return (
     "[core]\n" +
     "\trepositoryformatversion = 0\n" +
@@ -773,7 +875,8 @@ function buildSafeLocalGitConfig(hooks: string, fileMode: boolean): string {
     "[protocol]\n" +
     "\tallow = never\n" +
     "[credential]\n" +
-    "\thelper =\n"
+    "\thelper =\n" +
+    branches
   );
 }
 
@@ -1029,9 +1132,9 @@ function addParentPrefixes(relPath: string, target: Set<string>): void {
  *
  * `.git/config`, `.git/config.worktree`, `.git/hooks`, `.git/info/attributes`,
  * `.git/info/grafts`, `.git/shallow`, and `.git/objects/info/commit-graph*`
- * are NEVER copied into `destRepoDir`; remotes are parsed in memory from
- * `.git/config` and an engine-owned minimal safe config is written directly into
- * `destRepoDir/.git/config` preserving the engine-initialized `core.fileMode`.
+ * are never copied into `destRepoDir`. Parse remote names and flow bindings
+ * in memory. Rebuild local config using only validated bindings and the
+ * engine-initialized `core.fileMode` alongside the fixed isolation settings.
  *
  * Ignored untracked files and ignored directories that hold no tracked index
  * entries or declared snapshot/check paths are skipped using the already-copied
@@ -1091,8 +1194,8 @@ export async function snapshotRepoForCapture(
       }
     }
 
-    // Parse remotes from `.git/config` in memory (never copying subject config to dest).
-    let remotes: string[] = [];
+    // Read one bounded input. A truncated config could hide a later binding override.
+    let config = "";
     try {
       const cfgInfo = await root.lstat(".git/config");
       if (cfgInfo.isSymbolicLink() || !cfgInfo.isFile()) {
@@ -1100,27 +1203,18 @@ export async function snapshotRepoForCapture(
           "capture: .git/config is not a regular file",
         );
       }
-      const cfgFile = await root.open(".git/config");
-      try {
-        const chunks: Buffer[] = [];
-        let total = 0;
-        const cap = 256 * 1024;
-        const buf = Buffer.allocUnsafe(32 * 1024);
-        while (total < cap) {
-          const want = Math.min(buf.length, cap - total);
-          const { bytesRead } = await cfgFile.read(buf, 0, want, null);
-          if (bytesRead === 0) break;
-          chunks.push(Buffer.from(buf.subarray(0, bytesRead)));
-          total += bytesRead;
-        }
-        remotes = parseGitConfigRemotes(Buffer.concat(chunks).toString("utf8"));
-      } finally {
-        await cfgFile.close();
-      }
+      config = (
+        await readFileBounded(root, ".git/config", 256 * 1024)
+      ).toString("utf8");
     } catch (cause) {
       if (cause instanceof WorkspaceContainmentError) throw cause;
-      if (!isNodeNotExist(cause)) throw cause;
+      if (!isNodeNotExist(cause))
+        throw new WorkspaceContainmentError(
+          "capture: " + (cause as Error).message,
+          { cause },
+        );
     }
+    const remotes = parseGitConfigRemotes(config);
 
     const budget = { files: 0, totalBytes: 0 };
     const copyBuf = Buffer.allocUnsafe(64 * 1024);
@@ -1144,30 +1238,32 @@ export async function snapshotRepoForCapture(
       );
       for (const entry of entries) {
         const full = `${relPrefix}/${entry.name}`;
+        const folded = toLower(full);
         const entryRel =
           relInRoot === "." ? entry.name : `${relInRoot}/${entry.name}`;
-        if (full === ".git/commondir") {
+        if (folded === ".git/commondir") {
           throw new WorkspaceContainmentError(
             "capture: .git/commondir redirection is forbidden",
           );
         }
         if (
-          full === ".git/objects/info/alternates" ||
-          full === ".git/objects/info/http-alternates"
+          folded === ".git/objects/info/alternates" ||
+          folded === ".git/objects/info/http-alternates"
         ) {
           throw new WorkspaceContainmentError(
             `capture: ${full} redirection is forbidden`,
           );
         }
         if (
-          full === ".git/config" ||
-          full === ".git/config.worktree" ||
-          full === ".git/hooks" ||
-          full === ".git/info/attributes" ||
-          full === ".git/info/grafts" ||
-          full === ".git/shallow" ||
-          full === ".git/objects/info/commit-graph" ||
-          full === ".git/objects/info/commit-graphs"
+          folded === ".git/config" ||
+          folded === ".git/config.worktree" ||
+          folded === ".git/hooks" ||
+          folded === ".git/agentics/locks" ||
+          folded === ".git/info/attributes" ||
+          folded === ".git/info/grafts" ||
+          folded === ".git/shallow" ||
+          folded === ".git/objects/info/commit-graph" ||
+          folded === ".git/objects/info/commit-graphs"
         ) {
           continue;
         }
@@ -1210,9 +1306,11 @@ export async function snapshotRepoForCapture(
             `capture: non-regular file ${quoteDiagnostic(full)} is forbidden`,
           );
         }
-        const maxGitFileBytes = full.startsWith(".git/objects/")
-          ? maxCaptureCopyTotalBytes
-          : maxCaptureCopyFileBytes;
+        const maxGitFileBytes = folded.startsWith(".git/agentics/approved/")
+          ? maxWorkspaceFileBytes
+          : folded.startsWith(".git/objects/")
+            ? maxCaptureCopyTotalBytes
+            : maxCaptureCopyFileBytes;
         await copyRegularRootFile(
           dirRoot,
           entryRel,
@@ -1242,7 +1340,7 @@ export async function snapshotRepoForCapture(
     const hooks = path.join(captureHomeDir, "hooks").replaceAll("\\", "/");
     await writeFile(
       nodeFsPath(path.join(destRepoDir, ".git", "config")),
-      buildSafeLocalGitConfig(hooks, fileMode),
+      buildSafeLocalGitConfig(hooks, fileMode, parseFlowConfig(config)),
       { mode: 0o600 },
     );
 

@@ -13,18 +13,18 @@ standards. Whether the code does what the spec asked for is a separate axis.
   reason
 - **Red commits:** each `<red-sha>`, when present, for the red-commit test rule in
   [../check-weakening.md](../check-weakening.md#red-commit-tests)
-- **Plan divergences:** the plan's `## Divergences` section and the `agx flow status` output, when a plan exists, read
-  for recorded user-authorized divergences
+- **Plan divergences:** the plan or brief's `## Divergences` section (and sibling `divergences.md` if present) together
+  with which entries the user confirmed in the current session, read for confirmed user-authorized divergences
 
 You are read-only: do not edit any file. Return the output format below, or `NEEDS_CONTEXT: <what is missing>`.
 
 ## What to check
 
-Read each standards-source file, then read the diff. Skip a deviation that a recorded
+Read each standards-source file, then read the diff. Skip a deviation that a current-session-confirmed
 [user-authorized divergence](../../../routing/references/user-authorized-divergence.md) covers, as the
-[recorded divergence filter](../verdict-synthesis.md#dismissal-filters) defines a record and its scope, and cite the
-record. Report a deviation whose record is unverified, and note the record so the user can confirm it. Report every
-other deviation under one of these categories:
+[recorded divergence filter](../verdict-synthesis.md#dismissal-filters) defines confirmation and scope, and cite the
+record. Report a deviation whose record is unverified (such as unconfirmed branch text), and note the record so the user
+can confirm it. Report every other deviation under one of these categories:
 
 - **Naming conventions.** File names, variable names, function names, and class names. Do they follow the casing,
   prefix, suffix, and vocabulary rules documented in the repo?

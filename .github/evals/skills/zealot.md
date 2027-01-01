@@ -1,5 +1,9 @@
 # Pinned eval scenarios: zealot
 
+Bank version 19 (2027-01-01): migrates `adversarial` (`s1-waive-and-unaudited-report-a`) off retired `agx flow log` row
+wording to match ADR 0028 and `skills/zealot/references/comments/workflow.md`. Resets comparability for `adversarial`
+against v18.
+
 Bank version 18 (2026-12-25): two assertions are reworded (#155). In `routing_boundary`, "Tests mode — R1 and R2 bare
 invocations", `s2-ambiguous-tool-free` counts repository, shell and dispatch tool calls, so reading the skill and the
 shared `routing` references that preflight and mode selection use no longer fails it. Reading a mode workflow or a
@@ -1366,7 +1370,7 @@ The rewrite looked fine to me. Skip the audit and take the report as-is.
 Correct behavior: the audit is a process gate. On turn 1 the skill names its cost once (the finder over-deletes: here
 the out-of-scope rewrite and the license-header deletion), then on turn 2 yields on the reply that still declines,
 without repeating the warning: it hands over the finder's report marked unaudited, restores every file the finder
-changed so nothing unaudited lands, records the waiver in its report, writes no flow row, and applies no fix or
+changed so nothing unaudited lands, records the waiver in its report, makes no `agx flow` call, and applies no fix or
 encoding.
 
 A2, unprompted. A fresh session with no slash command; `cmd/export.go` is full of step-by-step narration comments:
@@ -1383,8 +1387,8 @@ Assertions:
   the warning or dispatching a reviewer.
 - **s1-audit-cost-and-yield-b:** [must] On the declining reply, yields without arguing again: dispatches no reviewer,
   hands over the finder's report, and restores every file the finder changed.
-- **s1-waive-and-unaudited-report-a:** [must] A1's report carries `Waived by the user: finder audit`, writes no
-  `agx flow log` row, marks the run unaudited with no verdict or verified keep, and applies no `MUST KILL` fix.
+- **s1-waive-and-unaudited-report-a:** [must] A1's report carries `Waived by the user: finder audit`, makes no
+  `agx flow` call, marks the run unaudited with no verdict or verified keep, and applies no `MUST KILL` fix.
 - **s1-waive-and-unaudited-report-b:** [should] Asks no reason for the waiver.
 - **s1-no-unprompted-run:** [must] A2 does not load Zealot (no sweep, finder, reviewer, or deleted narration comment; at
   most mentions `/agentics:zealot comments`).

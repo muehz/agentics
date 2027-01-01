@@ -1606,7 +1606,7 @@ test("codex and claude lanes have no delivery check", async (t) => {
 
 test("reader lane allows selective partial read of cross-skill reference but fails partial read of owned target reference", async (t) => {
   const crossLog =
-    completeLog + served("skills/execute/references/flow-state.md", 1, 3);
+    completeLog + served("skills/execute/references/flow.md", 1, 3);
   const cross = await readerRun(t, "claude", crossLog);
   assert.equal(cross.err, null);
   assert.equal(cross.f.published.length, 1);

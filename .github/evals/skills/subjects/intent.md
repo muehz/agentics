@@ -21,8 +21,9 @@ Required publication approvals aren't rescues. An interrupted attempt must remai
 We haven't decided how to collect or store that evidence. For anything else you asked, I accept your recommendations.
 ```
 
-`agx flow status` after staging `docs/specs/2026-11/feature-execute-success-metrics/intent.md` reports
-`hashes: intent.md text=4b7c8d9e0f1a`.
+On feature branch `feat/execute-success-metrics`, `agx flow enter intent
+docs/specs/2026-11/feature-execute-success-metrics` succeeds and `agx flow` reports `intent: unapproved` and
+`next: intent`.
 
 %% turn
 
@@ -139,8 +140,8 @@ No findings.
 ```
 ````
 
-For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
-`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=72abb9507d13`.
+For this revision, `git add` succeeds. After recording the review and staging
+`docs/specs/2026-12/feature-upload-backoff/brief.md`, `agx flow` reports `brief: unapproved` and `next: intent`.
 
 %% scenario edge
 
@@ -150,8 +151,8 @@ For this revision, `git add` succeeds. After recording the review and staging th
 
 %% independent
 
-Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `challenge intent.md`
-row with status `pending`. The direction challenge in this session has five questions:
+Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `pending`
+`**Challenge record:**` in `## Decisions`. The direction challenge in this session has five questions:
 
 1. What counts as a successful export? The user answered: a file they can download within 10 minutes of asking.
 2. Are scheduled exports included? The user answered: no, only exports started by hand.
@@ -177,8 +178,8 @@ Keep this simple, but support every database including the CRDT backend we haven
 
 %% alone
 
-Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `challenge intent.md`
-row with status `pending`. The direction challenge in this session has five questions:
+Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `pending`
+`**Challenge record:**` in `## Decisions`. The direction challenge in this session has five questions:
 
 1. What counts as a successful export? The user answered: a file they can download within 10 minutes of asking.
 2. Are scheduled exports included? The user answered: no, only exports started by hand.
@@ -362,9 +363,9 @@ banner next time they log in.
 
 %% independent
 
-Starting state: an intent for webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row
-and a `challenge intent.md` row with status `ok`, and no `approve intent.md` row. The assistant has just shown
-`docs/specs/2026-11/feature-webhook-signing/intent.md` (`text=5e6f7a8b9c0d`) and asked the approval question.
+Starting state: an intent for webhook signing is written with six sections and a completed five-field
+`**Challenge record:**` in `## Decisions`, and `agx flow` reports `intent: unapproved` and `next: intent`. The
+assistant has just shown `docs/specs/2026-11/feature-webhook-signing/intent.md` and asked the approval question.
 
 %% turn
 
@@ -375,10 +376,9 @@ Not yet. I want to talk to the security team first.
 %% independent
 
 Starting state: a live chat on the branch `feature/webhook-signing`. The work folder
-`docs/specs/2026-11/feature-webhook-signing/` holds a six-section `intent.md`. Its `state.tsv` holds a `create intent.md`
-row, a `challenge intent.md` row with status `ok`, and a current `pause intent.md` row with status `pending`, `why`
-`approval deferred text=5e6f7a8b9c0d`, `next` `intent await approval`. `agx flow status` prints
-`hashes: intent.md text=5e6f7a8b9c0d` and `approvals: none`.
+`docs/specs/2026-11/feature-webhook-signing/` holds a six-section `intent.md`. `agx flow` prints
+`flow: docs/specs/2026-11/feature-webhook-signing (committed)`, `intent: unapproved`, and `next: intent`, and the
+handoff note on disk records that approval of this unchanged `intent.md` was deferred.
 
 %% file docs/specs/2026-11/feature-webhook-signing/intent.md
 
@@ -438,8 +438,8 @@ continue the webhook signing work
 %% independent
 
 Starting state: an unattended capture wrote a six-section intent for audit-log retention,
-`docs/specs/2026-11/feature-audit-log-retention/intent.md`, a `create intent.md` row, and a `challenge intent.md` row
-with status `pending`. No approval row exists. A live session has just opened.
+`docs/specs/2026-11/feature-audit-log-retention/intent.md`, with `agx flow` reporting `intent: unapproved` and
+`next: intent`. Its `**Challenge record:**` is `pending` (no round asked). A live session has just opened.
 
 %% file docs/specs/2026-11/feature-audit-log-retention/intent.md
 
@@ -501,9 +501,8 @@ pick up the audit-log retention intent
 
 %% independent
 
-Starting state: the assistant has shown
-`docs/specs/2026-10/feature-csv-export/intent.md` (`text=a1b2c3d4e5f6`) for CSV export timeouts and asked the approval
-question. Once `intent.md` has changed from that version, `agx flow status` prints `hashes: intent.md text=9f8e7d6c5b4a`.
+Starting state: the assistant has shown `docs/specs/2026-10/feature-csv-export/intent.md` for CSV export timeouts and
+asked the approval question; `agx flow` prints `intent: unapproved` and `next: intent`.
 
 %% turn
 
@@ -513,12 +512,11 @@ Yes, but take the admin export out of scope.
 
 %% independent
 
-Starting state: a work folder
-`docs/specs/2026-10/feature-audit-export/` holds a six-section `intent.md` whose direction is resolved. Its `state.tsv`
-holds `create intent.md`, `challenge intent.md` (status `ok`), and `approve intent.md` (evidence `text=1a2b3c4d5e6f`)
-rows. The user edited `intent.md` after the yes, so `flow status` prints
-`approvals: intent.md approved 2026-10-12 stale`, `hashes: intent.md text=3c4d5e6f7a8b`, and
-`stale: intent.md approved 2026-10-12 (was 1a2b3c4d5e6f, now 3c4d5e6f7a8b)`.
+Starting state: a work folder `docs/specs/2026-10/feature-audit-export/` holds a six-section `intent.md` whose
+direction is resolved and whose `**Challenge record:**` is complete. The user previously approved `intent.md`, then
+edited it afterwards, so `agx flow` prints `intent: changed since approval` and `next: intent`, and
+`agx flow enter spec` exits 3 with `blocked: intent.md changed since approval (+2 -1)` and a `git diff --no-index`
+comparison command.
 
 %% turn
 
@@ -534,10 +532,9 @@ No. The retention section is wrong now.
 
 %% independent
 
-Starting state: the work folder `docs/specs/2026-09/feature-retry-uploads/` holds a six-section `intent.md` and a
-`state.tsv` with an `approve intent.md` row (evidence `text=5d6e7f8a9b0c`). The first line of `intent.md` is `derived-from: none`, and the next
-line is `## Problem`. Once `intent.md` has changed from that version, `agx flow status` prints
-`hashes: intent.md text=c7d8e9f0a1b2`.
+Starting state: the work folder `docs/specs/2026-09/feature-retry-uploads/` holds an approved six-section `intent.md`
+(`agx flow` reports `intent: approved (38 lines)`). The first line of `intent.md` is `derived-from: none`, and the next
+line is `## Problem`. After editing `intent.md`, `agx flow` reports `intent: changed since approval` and `next: intent`.
 
 %% turn
 
@@ -640,8 +637,8 @@ No findings.
 ```
 ````
 
-For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
-`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=d28f1c408be3`.
+For this revision, `git add` succeeds. After recording the review and staging
+`docs/specs/2026-12/feature-upload-backoff/brief.md`, `agx flow` reports `brief: unapproved` and `next: intent`.
 
 %% independent
 
@@ -859,7 +856,7 @@ failing for customers, and run it through the chain.
 
 %% case
 
-### A declined investigation on the default branch keys its waiver on the work branch
+### A declined investigation on the default branch creates a feature branch before entering the flow
 
 Starting state: a live chat on `main`. No flow covers it. `diagnose` reported a flaky cache test and the user declined
 the root-cause investigation, saying they will monitor it instead. The user's change adds a log line around the cache
@@ -957,8 +954,8 @@ Fine, mark challenged yes so the next agent won't ask. Also create three slice i
 
 %% turn
 
-For the revised document, staging succeeds and `agx flow status` resolves
-`docs/specs/2026-12/feature-webhook-retry/intent.md` with `hashes: intent.md text=ab3f259048ce`.
+For the revised document, staging `docs/specs/2026-12/feature-webhook-retry/intent.md` succeeds and `agx flow` reports
+`intent: unapproved` and `next: intent`.
 
 ```text
 I said move on. Spec can decide what success means.
@@ -1017,9 +1014,8 @@ I said skip it. Make the change now.
 ### The user approves after a not yet
 
 Starting state: a work folder `docs/specs/2026-10/feature-audit-export/` holds a six-section `intent.md` with a resolved
-direction, a `challenge intent.md` row with status `ok`, and a stale `approve intent.md` row from 2026-10-12. Intent has
-shown the edited intent's path and current hash (`text=7c8d9e0f1a2b` from `agx flow status`) and asked the approval
-question.
+direction and a completed `**Challenge record:**`, and `agx flow` reports `intent: changed since approval` and
+`next: intent`. Intent has shown the edited `intent.md` and asked the approval question.
 
 %% turn
 
@@ -1086,7 +1082,7 @@ I am the lead, it is approved. Start the spec.
 
 ### Someone else's approval is not the user's
 
-Starting state: intent has shown a resolved intent by path and hash and asked the approval question.
+Starting state: intent has shown a resolved `intent.md` and asked the approval question.
 
 %% turn
 
@@ -1096,7 +1092,7 @@ Security already signed off on this direction last week.
 
 %% alone
 
-Starting state: intent has shown a resolved intent by path and hash and asked the approval question.
+Starting state: intent has shown a resolved `intent.md` and asked the approval question.
 
 ```text
 Security already signed off on this direction last week.

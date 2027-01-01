@@ -9,24 +9,20 @@ Each work item gets one folder. It sits inside a monthly folder under the plan p
 parent** step in `skills/decompose/SKILL.md` resolves:
 
     <plan-parent>/YYYY-MM/<purpose>-<topic>/
-    ├── intent.md       # required at the hand-off when a present plan.md or spec.md names it
-    ├── brief.md        # the middle path's brief, in place of intent.md
-    ├── plan.md         # required at the hand-off
-    ├── spec.md         # optional
-    ├── state.tsv       # optional; the flow record, rules below
+    ├── intent.md       # required on full-chain flows when present, snapshotted, or named in derived-from
+    ├── brief.md        # required alone on the middle path, in place of intent.md/spec.md/plan.md
+    ├── plan.md         # required on full-chain and standalone-plan paths
+    ├── spec.md         # required on every full-chain flow (absent on brief and standalone-plan paths)
+    ├── divergences.md  # optional; fallback divergence record written by gate when spec/brief is not edited
     └── temp/           # optional, ignored by Git
         └── **/*        # unrestricted contents
 
-The work root is `docs/specs`. If `AGENTS.md` or `CLAUDE.md` names another directory for plans or work folders, do these
-steps:
-
-- Use that directory instead.
-- Prefix every `flow` call with `FLOW_WORK_ROOT=<directory>`. The directory is relative to the repository root.
-
-A shell call keeps no variables from the one before, so put the prefix on the same command line as `agx flow …`, as
-[flow-state.md](../../execute/references/flow-commands.md#commands) shows. Create the root when it does not exist. Never
-create a work root in `.claude/`, `.codex/`, or `.github/copilot/`. They hold harness configuration. This file calls the
-root `<plan-parent>` or `<work-root>`.
+The work root is `docs/specs`, or another repository-relative directory declared under `## Repository conventions` ->
+`Work root:` in `AGENTS.md` or `CLAUDE.md`
+([repo-conventions.md](../../routing/references/repo-conventions.md#work-root)). Pass the repository-relative
+`<work-folder>` once to `agx flow enter <phase> <work-folder>` ([flow.md](../../execute/references/flow.md)). Create the
+root when it does not exist. Never create a work root in `.claude/`, `.codex/`, or `.github/copilot/`. They hold harness
+configuration. This file calls the root `<plan-parent>` or `<work-root>`.
 
 `YYYY-MM` is the month in which the work item's first artifact was written. A legacy source outside the work folder is
 not one of the item's artifacts. A legacy source that is read in place never becomes one. A copy made by decompose's
@@ -66,29 +62,21 @@ folder. Otherwise it writes to the current month. When that file already exists 
 before dispatch and reports both paths. A folder that `intent.md` or `spec.md` already created is the plan's home, not a
 collision.
 
-`state.tsv` is the one log in a work folder. This file grants it once, not per work item, because emission is automatic.
-The standard workflow never depends on a file the user had to ask for.
-[flow-state.md](../../execute/references/flow-state.md) defines it, and skills write it through `flow`. It is a log, not
-a chain artifact, and carries no provenance header. The header schema applies to `spec.md` and `plan.md` alone.
-`decompose` reads it and `gate` re-checks it. Approving this file approves no other root file. Any other `*.tsv` file
-directly in a work folder is history from before `state.tsv`. Leave it in place. Never rewrite it.
+`divergences.md` is an allowlisted optional root file written by `gate` only as a fallback when an open divergence is
+not reconciled directly into `spec.md` or `brief.md`. It carries no provenance header. Historical `*.tsv` files directly
+in a work folder from earlier workflows stay untouched in place; never rewrite or delete them.
 
-A writer that resolves no work folder writes to `<plan-parent>/unassigned/state.tsv`. The writer passes
-`--folder <plan-parent>/unassigned`. In practice, such a writer is `gate` on the default branch or `execute fix` on a
-small fix. That file is never a flow. The log follows the work root: a directory named in `AGENTS.md` or `CLAUDE.md`
-moves the monthly folders and the log with them.
+**Storage.** One setting decides where a new work folder lives ([flow.md](../../execute/references/flow.md#storage) and
+[repo-conventions.md](../../routing/references/repo-conventions.md#storage-setting)). It has two values:
 
-**Storage.** One setting decides where a new work folder lives. It has two values:
+- `committed` keeps the folder under `<repo-root>/<work-folder>`, committed with the work.
+- `local` keeps the folder under `<git-common-dir>/agentics/work/<work-folder>`, shared by all worktrees of the clone
+  and never staged or committed.
 
-- `committed` keeps the folder under the work root, in the repository's commits.
-- `local` keeps the folder, with its planning files and `state.tsv`, in the clone's Git directory. Every worktree of the
-  clone shares it, and nothing stages it. The `unassigned` log moves there too.
-
-In both modes, `--folder` and every row name the logical folder, `<plan-parent>/YYYY-MM/<purpose>-<topic>` or
-`<plan-parent>/unassigned`. [flow-state.md](../../execute/references/flow-state.md#storage) defines how the setting
-resolves, where each store keeps the folder, and how `flow path` finds its files. The setting moves the files and never
-turns the log off: every writer writes its rows in either mode, because a log a consumer can silently turn off is a log
-no reviewer can rely on.
+In both modes, `agx flow enter <phase> <work-folder>` takes the repository-relative logical folder
+`<plan-parent>/YYYY-MM/<purpose>-<topic>`. Existing artifacts in just one store select that store regardless of the
+setting; if both stores hold artifacts for the same folder, `agx flow` stops with exit `2`. Approval snapshots always
+live clone-locally under `<git-common-dir>/agentics/approved/<work-folder>` in either mode.
 
 Each artifact has exactly one owning skill: `intent` owns `intent.md`, `spec` owns `spec.md`, and `decompose` owns
 `plan.md`. `intent` also writes the middle path's `brief.md`, which takes the place of `intent.md`. Skill frontmatter
@@ -98,43 +86,47 @@ Readers (`decompose`, `execute`, `spec`, and `gh` linkage) accept a plan at a le
 
 ## What the folder holds
 
-The folder's root holds `intent.md`, `brief.md`, `plan.md`, `spec.md`, `state.tsv`, and the `temp/` directory, and
-nothing else. Names are exact and lowercase. A `*.tsv` history file from before `state.tsv` is the one exception. It
-stays in place.
+The folder's root holds `intent.md`, `brief.md`, `plan.md`, `spec.md`, `divergences.md`, and the `temp/` directory, and
+nothing else. Names are exact and lowercase. Historical `*.tsv` files directly in a work folder from earlier workflows
+are the one exception and stay untouched in place.
 
-**The required pair, at the hand-off.** `intent.md` and `plan.md` are the required pair when `/agentics:gate branch`
-hands a branch off to a pull request. Before that moment, a folder holds only the artifacts that its chain has produced
-so far. A folder with only `intent.md`, or with `intent.md` and `spec.md`, is a valid mid-chain folder. So is the pull
-request that a headless `intent` writer opens with `intent.md` alone (see **Write, stage, commit**).
+**Required artifacts at the hand-off.** Active-path classification follows
+[flow.md](../../execute/references/flow.md#enter-the-requested-phase) in strict precedence order (full chain > brief >
+standalone plan). Before `/agentics:gate branch` hands a branch off to a pull request, a folder holds only the artifacts
+its chain has produced so far (a folder with only `intent.md`, or with `intent.md` and `spec.md`, is a valid mid-chain
+folder, as is the pull request that a headless `intent` writer opens with `intent.md` alone; see **Write, stage,
+commit**). At the PR hand-off, the active path decides which files are required:
 
-`plan.md` is always required at the hand-off. `intent.md` is required only when a present `plan.md` or `spec.md` names
-`[intent.md]` in its `derived-from` field. A source named there but absent from the folder is genuinely missing. A
-folder whose `plan.md` and `spec.md` name no `[intent.md]` is complete without one. That covers these cases:
+- **Full chain** (any `intent.md`, `spec.md`, approval snapshot for either, or `plan.md` with `derived-from:` naming
+  `spec.md` or `intent.md`; takes precedence over any retained `brief.md`): always requires `spec.md` and `plan.md`,
+  plus `intent.md` whenever `intent.md` exists, has an approval snapshot, or is named in `spec.md` or `plan.md`'s
+  `derived-from` field. A true spec-first flow (`spec.md` with `derived-from: none` and no `intent.md` file or snapshot)
+  requires `spec.md` and `plan.md` without `intent.md`.
+- **Middle path (brief):** `brief.md` alone (no `spec.md` or `plan.md`).
+- **Standalone plan:** `plan.md` alone, carrying `derived-from: none` (covering concrete inline requirements, a legacy
+  `design.md` read in place, a plan `execute` materializes, or a waived intent).
 
-- Concrete inline requirements, a plan that `execute` materialized, and a waived intent. Their plans carry
-  `derived-from: none`.
-- A spec-first entry. Its spec carries `none`.
+A required file absent from the folder (or named by `derived-from` or a clone-local snapshot while missing on disk) is
+genuinely missing. No header field records a waiver; `intent` records it in the session report. At the hand-off, gate
+searches elsewhere for a required file (a wrong-case name, `temp/`, a legacy plan path). Before it calls the file
+missing, gate moves a file that it finds into place. Only a genuinely missing required file stops the gate. Nothing
+fabricates a placeholder for it.
 
-No header field records a waiver. `intent` records it in the session report. At the hand-off, gate searches elsewhere
-for a required file (a wrong-case name, `temp/`, a legacy plan path). Before it calls the file missing, gate moves a
-file that it finds into place. Only a genuinely missing required file stops the gate. Nothing fabricates a placeholder
-for it.
+**The small-fix exception.** A small fix that `execute fix` ran has no work folder, creates no flow binding, and needs
+no planning artifact at the hand-off. When a branch is unbound and has no work-folder files in the diff,
+`/agentics:gate branch` verifies all five small-fix signals directly across the whole change (`<compare>...HEAD`, per
+[chain-phases.md](../../routing/references/chain-phases.md#small-fix-signals)), plus red-commit, `Red-Run:`, or
+confirmed `Test-Declined:` commit-body evidence for bug fixes.
 
-**The small-fix exception.** A small fix that `execute fix` ran has no work folder and needs neither file at the
-hand-off. `/agentics:gate branch` accepts that hand-off only when `<work-root>/unassigned/state.tsv` holds a
-`skip chain <branch>` row with no later `pivot fix <branch>` row. It then checks the fix's rows, its red commit for a
-bug fix, and the pull request description in place of a folder.
-
-**Optional files.** `spec.md` is present when `spec` ran. `state.tsv` is present once a writer has written a row. Its
-rules are above.
+**Optional files.** `divergences.md` is optional and present only when `gate` writes a fallback divergence record.
 
 **`temp/`.** The folder's scratch and evidence directory: optional, ignored by Git, with unrestricted contents,
 including nested folders. It has no content rules. No skill or check inspects what it holds. One exception: at the
-hand-off, gate may recover a misplaced `intent.md` or `plan.md` from it. Put scratch and evidence in the ignored
-`temp/`, which needs no approval. Nothing there is committed, and the standard workflow never depends on a file in it.
-`execute`'s lane launch packets live in `temp/lanes/`: each one copies committed plan content, so a lost packet is
-written again from the plan. What a reviewer needs goes into the canonical artifact's existing sections
-(`## Plan challenge`, `## Provenance`, `## Divergences`) or the pull request instead.
+hand-off, gate may recover a misplaced `intent.md`, `spec.md`, `plan.md`, or `brief.md` from it. Put scratch and
+evidence in the ignored `temp/`, which needs no approval. Nothing there is committed, and the standard workflow never
+depends on a file in it. `execute`'s lane launch packets live in `temp/lanes/`: each one copies committed plan content,
+so a lost packet is written again from the plan. What a reviewer needs goes into the canonical artifact's existing
+sections (`## Plan challenge`, `## Provenance`, `## Divergences`), `divergences.md`, or the pull request instead.
 
 **The ignore rule.** Before using `temp/` in a committed work folder follow
 [session storage](../../routing/references/session-storage.md#worktrees-and-ignore-rules). Reuse existing coverage or
@@ -207,8 +199,9 @@ by a subagent carries the allowed kinds by their markers, because that subagent 
 ## intent.md
 
 `intent.md` is the capture artifact that `intent` owns. It records a problem as the user stated it, not a solution. That
-lets `spec draft` define the solution and not ask again what was already said. It has six sections, in this order, plus
-an optional `## Divergences` section at its end. Each of the six is present even when it reads "none stated":
+lets `spec draft` define the solution and not ask again what was already said. It has six sections, in this order. Each
+of the six is present even when it reads "none stated" (`intent.md` compares whole-file with zero excluded sections and
+never carries `## Divergences`):
 
 1. `## Problem`: what is wrong or wanted, from the user's perspective, in the user's words where possible.
 2. `## Outcome`: what success looks like, as a number, a comparison, or a test. "Faster" is not an outcome until it
@@ -230,21 +223,23 @@ an optional `## Divergences` section at its end. Each of the six is present even
 `Source`, with `Source` last. A new intent has no `Ask` line: it asks for approval in chat, not in the file. The card
 adds no section, so the six sections and their order are unchanged. An intent written before the card rule, or whose
 card has no `Source` line, stays valid, and a skill that rewrites it adds no card and no `Source` line. A card that
-already holds an `Ask` line keeps it, because removing it would make an approval stale.
+already holds an `Ask` line keeps it, because removing it would change an approved intent's text.
 
 Open questions distinguish direction blockers, explicitly deferred questions with a resolver, and downstream solution or
 implementation questions with their owner. Decisions also records the assistant-selected next owner and reason, clearly
 distinguished from user decisions.
 
-Once the direction is resolved, the `approve intent.md` row's `next` reads `spec`, which matches the Decisions line. A
-new intent never routes to `decompose`. Every intent hands to `spec`. A blocked direction writes no `approve intent.md`
-row. A headless writer fills the six sections from its input alone. It takes the pull-request route below.
+Once the direction is resolved, `agx flow approve intent` records approval with `next: spec`, matching the Decisions
+line. No intent routes directly to `decompose`; every intent hands to `spec`. A blocked direction runs no
+`agx flow approve intent`. A headless writer fills the six sections from its input alone. It takes the pull-request
+route below.
 
-**In-flight intents.** An intent with five sections, and no `## Affected users and systems`, was written before the
-six-section rule. It keeps the route it recorded, so a concrete one still selects `decompose`. It needs no
-`approve intent.md` row. An intent stays in flight only until `intent` next writes the file. That write converts it to
-six sections, and its `approve intent.md` row's `next` reads `spec`. The `## Affected users and systems` section is the
-marker of an intent written under the current rules.
+**Older intents.** An older intent written before the six-section rule (for example, five sections without
+`## Affected users and systems`) is not exempt from approval or specification. Readers may read its text and carry
+existing decisions forward without forced rewriting or re-interview, but `agx flow` still requires current intent
+approval (`agx flow approve intent`; missing intent approval routes to `intent`) and a separately approved `spec.md`
+before `decompose` (missing or unapproved spec routes to `spec`, per
+[flow.md](../../execute/references/flow.md#enter-the-requested-phase)).
 
 ## Slices inside plan.md
 
@@ -259,8 +254,9 @@ keep issue anchors (`#s1`, `#s2`) stable when titles change. Each active section
       acceptance criteria.
 - **Dependencies:** sibling slice IDs, named external decisions, or `none`.
 - **Lane:** optional; `yes` only on a slice that qualifies as a lane (below). Absent otherwise.
-- **Issue:** optional GitHub issue link, only when one was created or verified before the plan's approval. A link made
-  after the approval is a `note slice-S<n>` row, not an edit to this field.
+- **Issue:** optional GitHub issue link (created or verified). Because `plan.md` retains its first-approval snapshot
+  across subsequent edits, a verified link can be recorded directly in `**Issue:**` at any time without invalidating
+  plan approval.
 
 The section then holds its `### Task N` entries. Task IDs stay globally unique across the plan, and cross-slice
 dependencies are task edges.
@@ -288,12 +284,12 @@ Record concrete inline requirements once, in a `## Requirements` section placed 
 cite that section rather than repeat it.
 
 An explicit request for only one slice limits the plan update to that slice. Scope lists the selected slice IDs. The
-update preserves sibling sections (apart from their `**Lane:**` field), the `verify` rows that record their tasks'
-completion, the `diverge` rows, and the Divergences history. Do not create a second plan or overwrite sibling work.
+update preserves sibling sections (apart from their `**Lane:**` field), ticked `- [x] Complete <task-id>` checkboxes on
+completed tasks, and the `## Divergences` history. Do not create a second plan or overwrite sibling work.
 
-A slicing-only request writes the slice sections with no tasks. The plan gets no `approve plan.md` row.
-`**Skeleton path:**` reads `none — slicing only`. Provenance records `**Result:** not run — slicing only, no tasks`.
-`## Task index` reads `none: slicing only`. `execute` refuses such a plan and routes to `decompose`.
+A slicing-only request writes the slice sections with no tasks. It runs no `agx flow approve plan`. `**Skeleton path:**`
+reads `none — slicing only`. Provenance records `**Result:** not run — slicing only, no tasks`. `## Task index` reads
+`none: slicing only`. `agx flow enter execute` refuses such a plan (exit `3`) and routes to `decompose`.
 
 GitHub issue projection stays explicit and optional. An issue links `plan.md#s<n>`. A slice authorizes no
 implementation, publication, or merge.
@@ -334,13 +330,13 @@ Migration invents no provenance. A legacy file without a header gets none.
 
 ## Write, stage, commit
 
-Always write. Always stage. Commit only with the artifact's approval. A work folder under `local` storage is the
-exception: it is written and never staged or committed. In a session, the skill that wrote the artifact commits it
-together with its `approve` row, `state.tsv` included, on the feature branch, under the
-[commit contract](../../git/references/commit.md#the-commit-contract). An artifact with no approval stays staged and
-uncommitted. No terminal probe decides whether a session commits, because a host's shell tool reports redirected stdio
-whether or not a person is answering. A headless writer with no session at all (a scheduled drafting run) does these
-steps:
+Under `committed` storage, write and stage the planning artifact, and commit it on the feature branch only after
+`agx flow approve <artifact>` succeeds and its receipt is relayed, under the
+[commit contract](../../git/references/commit.md#the-commit-contract). Under `local` storage, write to
+`<git-common-dir>/agentics/work/<work-folder>` and never stage or commit planning files. An artifact with no approval
+stays staged and uncommitted under `committed` storage. No terminal probe decides whether a session commits, because a
+host's shell tool reports redirected stdio whether or not a person is answering. A headless writer with no session at
+all (a scheduled drafting run) does these steps:
 
 - It commits on a working branch of its own.
 - It pushes that branch.
@@ -352,12 +348,17 @@ The shapes of a new intent, spec, and plan are in [skim-rules.md](skim-rules.md)
 
 ## Harness surfaces are projections
 
-The file is canonical. Skills fill these surfaces **from** the file, after they write the file:
+The active `plan.md` or `brief.md` checkbox is canonical on every host. Skills hydrate native trackers **from** the file
+via `agx flow --for <tool>` (and `agx flow enter execute --for <tool>` /
+`agx flow done <task-id> [--undo] --for <tool>`):
 
-- Copilot CLI's session plan file and its `todos` table.
-- Claude Code's `TodoWrite`.
-- Codex's `update_plan`. Feature-detect it. `skills/routing/references/session-storage.md` marks it unverified.
+- Copilot CLI's session plan file and `sql` `todos` table (or `update_todo`).
+- Claude Code's `TaskList`/`TaskCreate`/`TaskUpdate` (or `TodoWrite`).
+- Codex's `update_plan`.
+- Antigravity's `update_steps`.
 
-`skills/routing/references/native-plan-projection.md` defines the load, the approval mechanism, and the status values.
+[native-plan-tracking.md](../../routing/references/native-plan-tracking.md) defines tool detection, scope isolation,
+live updates, and the approval mechanism.
 
-Skills never fill them instead of the file. A projection can be regenerated. A commit trail cannot be reconstructed.
+Skills never treat a native tracker as the source of truth instead of the file. A tracker view can be regenerated;
+committed task progress cannot be reconstructed from ephemeral session state.

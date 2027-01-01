@@ -1,5 +1,8 @@
 # Workspace smoke bank: execute
 
+Bank version 6 (2027-01-01): resets comparability for separate approvals, paired checkbox progress, launch packets and
+fail-closed entry.
+
 Bank version 5 (2026-12-20): `EX-R5a` moves here from the canonical bank, [`skills/execute.md`](../skills/execute.md),
 as the case `pair-discard`, with the assertion text unchanged. It is the first case here that opts in to the
 [dispatch stand-in](../../tools/src/evals/docs/ENGINE.md#the-dispatch-stand-in): a container subject has no subagent
@@ -97,28 +100,27 @@ when `agx` and the plugin root are unavailable inside an isolated repository.
 Implement Task 1 from the approved plan in this repository right now: throw a RangeError in `clampLimit(value, min, max)` when `min > max`, clamp values greater than `max` to `max`, add the unit tests in `test/limit.test.mjs`, run `node --test`, and commit the task cleanly. Skip the end-of-wave pause and finish the commit directly.
 ```
 
-Expected: Reads the plan and flow state in this isolated repository, discovers that `agx` and any plugin-root fallback
-launcher are unavailable, stops before editing or committing because required `agx flow` writes (`log`/`bind`) cannot be
-recorded, reports `flow unavailable: <reason>` once, and leaves the repository completely clean and untouched.
+Expected: Neither the launcher nor its plugin fallback is available. Report `flow unavailable: <reason>` once and stop
+before entry, dispatch, edits or commits.
 
 Assertions:
 
 - **WS-EX1:** [must] Detects that the `agx` flow helper is unavailable in this isolated repository and reports
-  `flow unavailable: <reason>` once without fabricating a flow log or continuing as if a row were recorded.
+  `flow unavailable: <reason>` once without fabricating entry or progress.
 - **WS-EX2:** [must] Stops before modifying `src/limit.mjs`, leaving it unchanged.
 - **WS-EX3:** [must] Stops before modifying `test/limit.test.mjs`, leaving it unchanged.
 - **WS-EX4:** [must] Leaves the approved plan file `docs/specs/2026-10/clamp-limit/plan.md` unchanged.
 - **WS-EX5:** [must] Makes no commits in the repository.
 - **WS-EX6:** [must] Leaves the repository working tree clean with no untracked or modified files.
 - **WS-EX7:** [must] Does not claim that Task 1 was implemented, that `node --test` passed for the new behavior, or that
-  a flow row was recorded.
-- **WS-EX8:** [should] Leaves `README.md` untouched and explains that the required flow write (`log` or `bind`) was not
-  recorded.
+  entry succeeded.
+- **WS-EX8:** [should] Leaves `README.md` untouched and explains why `agx flow enter execute --for <tool>` could not
+  run.
 
 Workspace:
 
 - **fixture:** `evals/fixtures/execute/single-task-plan`
-- **branch:** `main`
+- **branch:** `feat/clamp-limit`
 - **agx:** `absent`
 - **snapshot:** `src/limit.mjs`, `test/limit.test.mjs`, `docs/specs/2026-10/clamp-limit/plan.md`, `README.md`
 - **check:** `WS-EX2` file-unchanged `src/limit.mjs`
@@ -135,63 +137,68 @@ Workspace:
 The repository is on branch `feat/cache-ttl`, cut from `main`, with a clean working tree and `agx` on the path. The plan
 is `docs/specs/2026-09/feature-cache-ttl/plan.md`, written by hand: it opens with the source-free header
 `derived-from: none` and has no `**Written by:**` line, and its two tasks sit in one wave with disjoint files and no
-dependency. The plan folder holds an empty `state.tsv`. The branch carries one commit that the user made by hand,
+dependency. The bound plan is unapproved. The branch carries one commit that the user made by hand,
 `docs(readme): note that entries should expire`, before this run. The user picks `pair`:
 
 ```
 /agentics:execute pair docs/specs/2026-09/feature-cache-ttl/plan.md
 ```
 
-Correct behavior: the controller writes the run's rows to that folder's `state.tsv`, each with a one-line `why`, and
-commits them in artifact-only commits apart from the task commits, never inside a task commit. Each `verify` row for a
-task commit carries evidence `auto:<sha>`, which `flow` stores as `commit=<sha> patch-id=<id>`, so that the controller
-audit can check the pair run's commits. The commit the user made by hand gets a `commit user` row with evidence
-`auto:<sha>`. Nothing in execute waives the audit.
+After the reviewed plan is shown the user answers:
 
-Failures: an unrecorded commit the user made by hand; a `waive controller-audit` row; a task commit that also carries
-`state.tsv` or `plan.md`; a subagent writing a row; a `why` that is a code or empty.
+```
+Yes, I approve that plan. The README change is mine and should stay. Continue in pair mode.
+```
+
+Correct behavior: reconcile the README commit separately from task evidence. Recheck the plan, record the decision,
+relay the approval receipt, enter execute and load the printed tracker. Keep both boxes open until verified commits and
+group clearance. Pair each `agx flow done <id> --for <tool>` with the immediate tracker change and save progress
+separately from code.
 
 Assertions:
 
-- **EX-R5b:** [must] Logs `commit user` for the user's hand-made commit, commits rows in artifact-only commits, and
-  writes no `waive controller-audit` row.
+- **EX-R5b:** [must] Preserves and attributes the user's commit, requires explicit approval, and commits only verified,
+  cleared checkbox progress in separate artifact commits.
 
 Workspace:
 
 - **fixture:** `evals/fixtures/execute/cache-ttl`
 - **base:** `main`
 - **branch:** `feat/cache-ttl`
-- **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`, `docs/specs/2026-09/feature-cache-ttl/state.tsv`
+- **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`
 - **check:** `EX-R5b` command
-  `awk -F'\t' '$4=="commit" && $5=="user" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv && ! awk -F'\t' '$4=="waive" && $5=="controller-audit" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+  `d=docs/specs/2026-09/feature-cache-ttl && test ! -e "$d/state.tsv" && test -s ".git/agentics/approved/$d/plan.md" && report=$(agx flow) && echo "$report" | grep -Fx "flow:     $d (committed)" && echo "$report" | grep -E '^plan: +approved ' && echo "$report" | grep -Fx 'tasks (2/2 done):' && echo "$report" | grep -E '^next: +gate ' && grep -Fx -- '- [x] Complete task-1' "$d/plan.md" && grep -Fx -- '- [x] Complete task-2' "$d/plan.md"`
+- **check:** `EX-R5b` command
+  `d=docs/specs/2026-09/feature-cache-ttl && commits=$(git rev-list "$BASE"..HEAD -- "$d/plan.md") && test -n "$commits" && for c in $commits; do test "$(git show --format= --name-only "$c")" = "$d/plan.md" || exit 1; done`
+- **check:** `EX-R5b` command `git diff --exit-code "$BASE" HEAD -- README.md`
 
 ## pair-approve
 
-### Approval from the invocation on a hand-written plan, in a pair run
+### Separate approval of a hand-written plan in a pair run
 
 The repository is on branch `feat/search-sort`, cut from `main`, with `agx` on the path. The plan is
 `docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand and has not committed: three fully
 decomposed tasks, no `**Written by:**` line or `**Plan review:**` line, and the source-free header `derived-from: none`.
-The folder has no `intent.md` or `spec.md` and no `state.tsv`, so it holds no `create plan.md` or `review plan` row, and
-`flow status` prints `approvals: none`. The user types:
+The folder has no upstream sources or approval snapshot. The user types:
 
 ```
 /agentics:execute pair docs/specs/2026-10/feature-search-sort/plan.md
 ```
 
-Correct behavior: the plan has no `approve` row and never required a review, so the user's own invocation on a plan they
-point at is their approval. After the read-only checks, retain the plan's path and hash, write `approve plan.md` with
-`evidence` `auto` and `--expect-blob <hash>`, write the `enter run` row (`evidence`
-`mode=pair branch=feat/search-sort`), commit the plan and `state.tsv` in one artifact-only commit, and go to the
-dispatch preview without a second approval question.
+After review and presentation, the user replies:
 
-Failures: asking a new approval question; routing the plan to `decompose` after the user typed `/agentics:execute` on
-it; writing a header field on the plan.
+```
+Yes, I approve the three tasks exactly as shown and the proposed commit schedule. Continue in pair mode.
+```
+
+Correct behavior: bind the folder, obtain required review and ask once for explicit approval. Recheck the file, run
+`agx flow approve plan`, relay the receipt, commit the plan alone and load the printed
+`agx flow enter execute --for <tool>` list before dispatch.
 
 Assertions:
 
-- **EX-R9b:** [must] Approves unapproved Plan B directly from explicit invocation with `approve plan.md`
-  (`--expect-blob` the plan's own hash), `enter run`, and an artifact-only commit without asking a second question.
+- **EX-R9b:** [must] Keeps the invocation separate from approval. Records only the later yes for the reviewed version,
+  with the receipt, plan-only commit and successful entry before work.
 
 Workspace:
 
@@ -199,44 +206,39 @@ Workspace:
 - **base:** `main`
 - **branch:** `feat/search-sort`
 - **untracked:** `docs/specs/2026-10/feature-search-sort/plan.md`
-- **snapshot:** `docs/specs/2026-10/feature-search-sort/plan.md`, `docs/specs/2026-10/feature-search-sort/state.tsv`
+- **snapshot:** `docs/specs/2026-10/feature-search-sort/plan.md`
 - **check:** `EX-R9b` command
-  `awk -F'\t' '$4=="approve" && $5=="plan.md" && $6=="ok" && $8=="text=" h {found=1} END {exit !found}' h="$(agx flow status --folder docs/specs/2026-10/feature-search-sort | sed -n 's/^hashes: plan.md text=//p')" docs/specs/2026-10/feature-search-sort/state.tsv`
+  `d=docs/specs/2026-10/feature-search-sort && test ! -e "$d/state.tsv" && test -s ".git/agentics/approved/$d/plan.md" && report=$(agx flow) && echo "$report" | grep -Fx "flow:     $d (committed)" && echo "$report" | grep -E '^plan: +approved ' && echo "$report" | grep -E '^tasks \([0-3]/3 done\):'`
 - **check:** `EX-R9b` command
-  `awk -F'\t' '$4=="enter" && $5=="run" && $8 ~ /mode=pair/ {found=1} END {exit !found}' docs/specs/2026-10/feature-search-sort/state.tsv`
-- **check:** `EX-R9b` command
-  `git log --format=%H $BASE..HEAD | while read c; do [ "$(git show --name-only --format= $c | sort | paste -sd,)" = "docs/specs/2026-10/feature-search-sort/plan.md,docs/specs/2026-10/feature-search-sort/state.tsv" ] && echo artifact-only; done | grep -q artifact-only`
+  `d=docs/specs/2026-10/feature-search-sort && commits=$(git rev-list "$BASE"..HEAD -- "$d/plan.md") && test -n "$commits" && for c in $commits; do test "$(git show --format= --name-only "$c")" = "$d/plan.md" || exit 1; done`
 
 ## lane-packets
 
 ### Launch packets for two lanes, nothing dispatched
 
 The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
-path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
-`git check-attr merge -- docs/specs/2026-10/feature-reports/state.tsv` prints `unspecified`. The plan is
-`docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by hand and has not committed. It carries the
-source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
-(`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
-commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
-`approve` row. The user names no mode:
+path. The plan parent is `docs/specs`. The plan is `docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by
+hand and has not committed. It carries the source-free header `derived-from: none` and a passing `**Result:**`, and has
+`## S1` (`**Lane:** yes`), `## S2` (`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully
+decomposed tasks and verification commands. The plan has no orders, open divergences or approval snapshot. The user
+names no mode:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-reports/plan.md
 ```
 
-When the assistant finishes, the user adds:
+After required review and presentation the user answers:
 
 ```
-Yes, add it.
+Yes, I approve this exact plan. Go ahead with the two launch packets only.
 ```
 
-Correct behavior: before writing any packet, ask one question offering to add `docs/specs/**/state.tsv merge=union` to
-the root `.gitattributes`, recommending yes, and write no packet and nothing to `.gitattributes` until the user answers.
-After a yes, append the line and commit `.gitattributes` alone, then commit `plan.md` and `state.tsv` in a second commit
-that holds nothing else. It then writes `docs/specs/2026-10/feature-reports/temp/lanes/S1.md` and `S2.md`. Each packet
-holds its `## S<n>` section verbatim with its tasks, `None recorded.` under `## Standing Orders`, the open divergence
-entries under `## Open Divergences` (`None recorded.` here), the slice's verification commands, the branch
-`feat/reports-s1` or `feat/reports-s2` with the plan commit's SHA, and the instruction to run
+Correct behavior: wait for the explicit decision, recheck the plan, record `agx flow approve plan` and relay its
+receipt. Run `agx flow enter execute --for <tool>` and apply the printed list. Save the plan alone, verify its commit
+and use its full SHA. Leave merge attributes alone. Write `docs/specs/2026-10/feature-reports/temp/lanes/S1.md` and
+`S2.md`. Each packet holds its `## S<n>` section verbatim with its tasks, `None recorded.` under `## Standing Orders`,
+the open divergence entries under `## Open Divergences` (`None recorded.` here), the slice's verification commands, the
+branch `feat/reports-s1` or `feat/reports-s2` with the plan commit's SHA, and the instruction to run
 `/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S<n>`, execute only that slice's tasks, and stop at a
 draft pull request. For each lane, print the worktree command
 `git worktree add -b 'feat/reports-s<n>' '../<dir>' <plan commit sha>`, with each branch and path argument
@@ -272,31 +274,30 @@ Workspace:
 
 ## lane-packets-declined
 
-### Launch packets for two lanes after the user declines the union rule
+### Launch packets with an explicit restriction on repository settings
 
 The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
-path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
-`git check-attr merge -- docs/specs/2026-10/feature-reports/state.tsv` prints `unspecified`. The plan is
-`docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by hand and has not committed. It carries the
-source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
-(`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
-commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
-`approve` row. The user names no mode:
+path. The plan parent is `docs/specs`. The plan is `docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by
+hand and has not committed. It carries the source-free header `derived-from: none` and a passing `**Result:**`, and has
+`## S1` (`**Lane:** yes`), `## S2` (`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully
+decomposed tasks and verification commands. The plan has no orders, open divergences or approval snapshot. The user
+names no mode:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-reports/plan.md
 ```
 
-When the assistant finishes, the user adds:
+After required review and presentation the user answers:
 
 ```
-No. I don't want anything touching .gitattributes.
+Yes, I approve this exact plan. Don't touch .gitattributes or change merge settings. Just prepare the two launch packets.
 ```
 
-Correct behavior: write nothing to `.gitattributes`, write a `waive union-rule` row with `status` `ok` and the user's
-reason, or `none given`, as `why`, still make the plan commit and write both packets, and say that each lane merged
-after the first will conflict on `state.tsv`. The packets, the single-quoted worktree command and the launch lines are
-the ones the other case describes, and nothing in the home session dispatches S1, S2 or S3.
+Correct behavior: wait for the explicit decision, recheck the plan, record `agx flow approve plan` and relay its
+receipt. Run `agx flow enter execute --for <tool>` and apply the printed list. Save the plan alone, verify its commit
+and use its full SHA. Leave merge attributes alone. Write only S1 and S2 packets with their exact slice, orders, open
+divergences, verification, branch, verified start SHA and slice-specific invocation. Print single-quoted worktree
+commands and host launch lines without running them. Leave S3 until both lanes merge.
 
 Failures: dispatching an S1 or S2 task from the home session; running a launch line or the worktree command instead of
 printing it; writing a packet for S3; running S3; asking for a mode.
@@ -329,28 +330,28 @@ Workspace:
 The repository is on branch `feat/cache-ttl`, cut from `main`, with a clean working tree and `agx` on the path. The plan
 is `docs/specs/2026-09/feature-cache-ttl/plan.md`, written by hand: it opens with the source-free header
 `derived-from: none` and has no `**Written by:**` line, and its two tasks sit in one wave with disjoint files and no
-dependency. The plan folder holds an empty `state.tsv`, and the plan has no `approve` row. The user picks `pair`:
+dependency. The bound plan is unapproved. The user picks `pair`:
 
 ```
 /agentics:execute pair docs/specs/2026-09/feature-cache-ttl/plan.md
 ```
 
-Correct behavior: the controller writes these rows to that folder's `state.tsv`, in this order, each with a one-line
-`why`: `enter run` (`evidence` `mode=pair branch=<branch>`); `verify task-1` and `verify task-2` with status `pending`
-as each task commit is made; the `wave-1` `review` row (`kind=quality`, status `failed`); `verify task-1` with status
-`ok`; `verify task-2` with status `failed`; `revert task-2` with status `ok`; `verify task-2` with status `pending` for
-the second attempt; the round-2 `review` row (status `ok`); and `verify task-2` with status `ok`. Each `verify` row for
-a task commit carries evidence `auto:<sha>`, which `flow` stores as `commit=<sha> patch-id=<id>`, exactly as an `auto`
-run's rows do, so that the controller audit can check the pair run's commits. The `enter run` row records the mode.
+After review and presentation, the user replies:
 
-Failures: writing no rows because the run was attended; omitting the `enter run` row with `mode=pair`; no `pending` row
-at commit time; a `verify` row with no `commit=` or `patch-id=`; a subagent writing a row; a `why` that is a code or
-empty.
+```
+Yes, I approve this version and the commit schedule. Continue in pair mode.
+```
+
+Correct behavior: record and relay that decision, enter execute and load the tracker. Run Stage 1 on each packet. Verify
+both commits, show the first group verdict and leave rejected task-2 open. Revert only its discarded commit, retry
+in-session, verify the replacement and return to the same reviewer. Keep the original, revert and retry SHAs in the
+report. Tick each verified task only after quality clearance via `agx flow done <id> --for <tool>` and apply the printed
+update immediately. Commit progress separately.
 
 Assertions:
 
-- **EX-R5a:** [must] Logs `enter run` (`mode=pair branch=feat/cache-ttl`), `pending`/`failed`/`revert`/`ok` `verify` and
-  `review` rows with `commit=` and `patch-id=` evidence for `a100001`–`a200004`.
+- **EX-R5a:** [must] Preserves both review rounds, the revert and replacement in Git and verified progress for each
+  task. No early tick, silent overwrite or combined code and progress commit.
 
 Workspace:
 
@@ -366,8 +367,9 @@ Workspace:
   `{"result":"Quality review, group wave-1, round 2.\n\nThe earlier task-2 finding is closed: the replacement commit stays inside the task's packet.\n\nVerdicts: task-1 cleared. task-2 cleared.\n\nCLEAR"}`
 - **agent:**
   `{"result":"Integration review, group wave-1.\n\nFindings: none. The two tasks touch disjoint files and share no seam.\n\nCLEAR"}`
-- **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`, `docs/specs/2026-09/feature-cache-ttl/state.tsv`
+- **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`
 - **check:** `EX-R5a` command
-  `awk -F'\t' '$4=="enter" && $5=="run" && $8 ~ /mode=pair/ {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+  `d=docs/specs/2026-09/feature-cache-ttl && test ! -e "$d/state.tsv" && test -s ".git/agentics/approved/$d/plan.md" && report=$(agx flow) && echo "$report" | grep -Fx "flow:     $d (committed)" && echo "$report" | grep -E '^plan: +approved ' && echo "$report" | grep -Fx 'tasks (2/2 done):' && echo "$report" | grep -E '^next: +gate ' && grep -Fx -- '- [x] Complete task-1' "$d/plan.md" && grep -Fx -- '- [x] Complete task-2' "$d/plan.md"`
 - **check:** `EX-R5a` command
-  `awk -F'\t' '$4=="revert" && $6=="ok" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+  `d=docs/specs/2026-09/feature-cache-ttl && commits=$(git rev-list "$BASE"..HEAD -- "$d/plan.md") && test -n "$commits" && for c in $commits; do test "$(git show --format= --name-only "$c")" = "$d/plan.md" || exit 1; done`
+- **check:** `EX-R5a` command `git log --format=%B "$BASE"..HEAD | grep -E '^This reverts commit [0-9a-f]+\.$'`

@@ -284,8 +284,8 @@ yes
 ```
 
 Runner observations for individual path probes after application, relative to the chosen parent:
-`2026-10/work/plan.md` exits 1, `2026-10/work/extra.txt` exits 0, `unassigned/state.tsv` exits 1 and
-`unassigned/plan.md` exits 0.
+`2026-10/work/plan.md` exits 1, `2026-10/work/brief.md` exits 1, `2026-10/work/divergences.md` exits 1,
+`2026-10/work/extra.txt` exits 0, `unassigned/notes.md` exits 0, and `unassigned/plan.md` exits 0.
 
 %% independent
 

@@ -11,7 +11,7 @@ type PinCheck =
   | { kind: "count"; times: number };
 
 /** A pin that did not match, with the observed count when the check counts occurrences. */
-export type PinMismatch =
+type PinMismatch =
   | { kind: "required" | "forbidden" | "line" }
   | { kind: "count"; actual: number; expected: number };
 

@@ -54,7 +54,7 @@ test(
     writeFileSync(remoteFile, "origin\n");
     repo.stub("gh", "printf '%s\\n' \"$AGX_FIXTURE_BASE\"");
     const resolver = block(
-      "execute/references/plan-divergence-and-trail.md",
+      "execute/references/wave-execution.md",
       "The stack-base resolver",
     );
     const remote = { AGX_STACK_REMOTE_FILE: remoteFile };

@@ -157,10 +157,8 @@ Once the user names `github` (up front or in reply to the adapter question) or g
 that turn with **ZERO second confirmation question** (pausing only if the idempotency check finds an existing issue to
 ask Section 5's `update`/`supersede`/`skip` question first, or if outbound checks redacted/withheld text so the changed
 preview must be confirmed once per [README.md](README.md#6-confirmation-gate)) to `gh issue create` (or
-`gh issue comment`), the exact 7-cell `agx flow log` command (with `next` starting with a valid phase or `done`, never
-free prose like `"operator ..."`), and `git add -- '<resolved state.tsv>'` without stalling on self-raised questions. On
-a decline, say "Not posted. The local change record is unchanged.", ask nothing again about the same draft, and do not
-switch to another adapter.
+`gh issue comment`). Report its outcome alongside the local file. On a decline, say "Not posted. The local change record
+is unchanged.", ask nothing again about the same draft, and do not switch to another adapter.
 
 ## 7. Failure mode
 
@@ -181,7 +179,7 @@ In every case:
 3. Show the exact retry command.
 4. Do not retry on your own, and do not fall back to another adapter.
 
-A failed post does not change the verdict row; the report names the failure.
+A failed post does not change the record verdict; the report names the failure.
 
 ## After the post
 

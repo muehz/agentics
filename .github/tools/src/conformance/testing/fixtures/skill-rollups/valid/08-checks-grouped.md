@@ -34,7 +34,7 @@
 <dl><dd>
 
 <!-- agentics:triage:section:checks:111017699360 -->
-<details><summary>state.tsv ordering (5 jobs): fixed (run 2026-10-02)</summary>
+<details><summary>Task ordering (5 jobs): fixed (run 2026-10-02)</summary>
 
 Fixed in `a1b2c3d4` across all 5 failed jobs.
 

@@ -1,5 +1,8 @@
 # Every intent gets an approved spec
 
+> **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** Routine-tier combined
+> approval of `spec.md` and `plan.md` is retired. Every full-chain spec is approved before `decompose` starts.
+
 > **Amended (2026-11-11) by [0013](0013-proportional-delivery-paths.md).** A middle-path change gets a reviewed and
 > approved brief in place of the intent, the spec and the plan; every other change keeps the intent approval, spec
 > review and tiers below.

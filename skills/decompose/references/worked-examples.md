@@ -1,30 +1,30 @@
 # Worked examples
 
-The examples below show six decompose runs. Paths, dates, and hashes are illustrative. Where an example disagrees with
+The examples below show six decompose runs. Paths and dates are illustrative. Where an example disagrees with
 `SKILL.md`, `SKILL.md` wins. Which inputs this skill accepts, and where the others go, is the `## Don't use when` table
 in `SKILL.md`.
 
-For each [approval](approval.md), explain what a yes permits and the risks. Keep each path, exact version and original
-`flow status` `text=` hash available on request. Showing evidence leaves the offer open. Without a required hash, ask no
-guarded question and write no approval. Preserve required full previews and the
+For each [approval](approval.md), explain what a yes permits and the risks. Keep the path and exact version available on
+request. Showing evidence leaves the offer open. Preserve required standing-order previews and the
 [session plan exception](session-plan.md).
 
 ## Example 1: an approved spec, from construction to handoff
 
-**Input.** `docs/specs/2026-09/feature-export-csv/spec.md` has a current `approve spec.md` row dated 2026-09-10. It
-defines a CSV export of the orders table, capped at 10,000 rows, with RFC 4180 quoting and three success criteria. The
-user says "plan this".
+**Input.** `docs/specs/2026-09/feature-export-csv/spec.md` is approved (`agx flow` reports `spec: approved`). It defines
+a CSV export of the orders table, capped at 10,000 rows, with RFC 4180 quoting and three success criteria. The user says
+"plan this".
 
-1. **Step 0.** The spec is approved and carries real behavior, acceptance, and scope, so row 12 accepts it. Announce:
+1. **Step 0.** The spec is approved and carries real behavior, acceptance, and scope, so row 11 accepts it. Announce:
    "I'll write the implementation plan for the CSV export."
-2. **Step 1.** Read the spec's decisions and do not re-ask them. The export is one useful outcome, so the plan has no
-   `## S<n>` sections. The work folder is the spec's folder.
+2. **Step 1.** Run `agx flow enter decompose` (branch is already bound). Read the spec's decisions and do not re-ask
+   them. The export is one useful outcome, so the plan has no `## S<n>` sections. The work folder is the spec's folder.
 3. **Step 2.** The context map creates `src/export/csv.ts` and `tests/export/csv.test.ts`. It modifies
    `src/export/index.ts`.
-4. **Steps 3 and 4a.** No `plan.md` exists yet, so the run records that before the first write. The plan has three
-   tasks. `task-1` serializes rows (outcome, covers `spec.md Success Criteria 1` and `2`). `task-2` wires the
-   `/export.csv` route and depends on `task-1` (outcome, covers `spec.md Success Criteria 3`). `task-3` adds an export
-   audit log line and depends on `task-2` (support, covers `none`). The draft has `**Result:** not run`.
+4. **Steps 3 and 4a.** Write `plan.md` with `derived-from: [spec.md]`, canonical `- [ ] Complete task-1`..`task-3`
+   preamble lines, and plain `- ` acceptance criteria. `task-1` serializes rows (outcome, covers
+   `spec.md Success Criteria 1` and `2`). `task-2` wires the `/export.csv` route and depends on `task-1` (outcome,
+   covers `spec.md Success Criteria 3`). `task-3` adds an export audit log line and depends on `task-2` (support, covers
+   `none`). The draft has `**Result:** not run`.
 5. **Step 4b.** The pass asks one round, Q1 and Q2. Q1: does a field that contains a comma round-trip? Answer: yes, per
    the spec's RFC 4180 decision, so `task-1` gains a quoted-comma acceptance case. Q2: should exports stream? Answer:
    no, since the spec caps exports at 10,000 rows. The pass completes, and the plan records it:
@@ -63,26 +63,23 @@ user says "plan this".
     </details>
     ```
 
-7. **Step 6.** The offer gate passes. Stage `plan.md` and confirm it is in the index. Log `create plan.md`, one
-   `review plan` row with evidence
-   `kind=plan dispatched=2026-09-12T10:00:00Z returned=2026-09-12T10:02:20Z round=1 blocked=140 rev=1 by=independent`,
-   and an `ok` `challenge plan.md` row. Stage `state.tsv`. Nothing is committed yet. The spec is approved, so the tier
-   check reads only the plan: no `Deep` task, two file groups, every modified file exercised by a test, so the tier
-   stays routine. Retain the plan hash. Summarize the export, route and audit log in order, the risk of misquoted
-   fields, the quoted-comma test and one local commit per task. Ask the plan question. The user says yes. Log
-   `approve plan.md` with `auto` and the original hash as `--expect-blob`. The plan has no standing orders, so no
-   `order` row follows. Stage `state.tsv`, then commit the plan and `state.tsv` together on the feature branch. Report
-   that the plan is reviewed and validated, and route to `execute`.
+7. **Step 6.** The offer gate passes. Format and stage `plan.md` under `committed` storage and confirm it is in the
+   index. Nothing is committed yet. Load tasks into the detected native tracker via `agx flow --for <tool>`. The tier
+   check reads the plan: no `Deep` task, two file groups, every modified file exercised by a test, so the tier stays
+   routine. Summarize the export, route and audit log in order, the risk of misquoted fields, the quoted-comma test and
+   one local commit per task. Ask the plan question. The user says yes. Confirm `plan.md` is unchanged since shown, run
+   `agx flow approve plan`, relay the receipt verbatim (`approved: plan.md ...`, `next: execute`), commit `plan.md` on
+   the feature branch, report that the plan is reviewed and validated, and route to `execute`.
 
 ## Example 2: a declined challenge with a failed validation row
 
-**Input.** `docs/specs/2026-09/feature-retry-uploads/spec.md` has a current `approve spec.md` row dated 2026-09-13. It
-asks for three retries with backoff on upload failure.
+**Input.** `docs/specs/2026-09/feature-retry-uploads/spec.md` is approved (`agx flow` reports `spec: approved`). It asks
+for three retries with backoff on upload failure.
 
-1. **Steps 0 to 4a.** The input fits. The draft has three tasks: `task-1` backoff helper, `task-2` retry wrapper, and
-   `task-3` uploader wiring.
+1. **Steps 0 to 4a.** The input fits. `agx flow enter decompose` succeeds. The draft has three tasks: `task-1` backoff
+   helper, `task-2` retry wrapper, and `task-3` uploader wiring.
 2. **Step 4b.** The user says "skip the challenge". State the cost once: missing dependencies or weak verification may
-   survive to execution. The user's next reply still declines, so record the decline:
+   survive to execution. The user's next reply still declines, so record the decline in `plan.md`:
 
     ```markdown
     **Challenge record:** (1) `plan.md`; unexamined: the whole written plan (task graph, parallel groups, outcome proof,
@@ -97,35 +94,31 @@ asks for three retries with backoff on upload failure.
     - **Result:** failed — row 9: task-3 has no run command or expected result
     ```
 
-4. **Step 6.** The offer gate fails. Save the plan. Log `create plan.md`, the `review plan` row, and a `declined`
-   `challenge plan.md` row, then a `pause plan.md` row whose `next` is `decompose fix row 9`. Write no `approve` row.
-   Report row 9 and what it needs (a command that exercises recovery and its expected output). Do not ask the execution
-   question. Do not call the plan validated or reviewed.
+4. **Step 6.** The offer gate fails. Save and stage `plan.md` under `committed` storage and hydrate the tracker with
+   `agx flow --for <tool>`. Run no `agx flow approve plan`. Report row 9 and what it needs (a command that exercises
+   recovery and its expected output). Do not ask the execution question. Do not call the plan validated or reviewed.
 5. **Later, same session.** The user supplies `go test ./uploader -run TestRetryFakeBucket`, expected `ok`. Rebuild
    `task-3` around it. Keep the original review. Rerun all ten rows, proportionality, coverage and the validator if
-   present. Check any corrections. Every row passes, coverage ran and the review stands, so `**Result:** pass`. Keep
+   present. Every row passes, coverage ran and the review stands, so `**Result:** pass`. Keep
    `validated; plan challenge declined`. Report “Waived by the user: plan challenge. The task graph and verification
    gaps went unchallenged.” Summarize delivery, tests, remaining risks and commit cadence before asking the plan
-   question.
+   question. On yes, run `agx flow approve plan`, relay the receipt, commit `plan.md`, and route to `execute`.
 
-## Example 3: an elevated plan from a routine-tier spec
+## Example 3: an elevated plan from an approved routine-tier spec
 
-**Input.** `docs/specs/2026-09/feature-rate-limit/spec.md` has no `approve spec.md` row. `spec` found no tier signal in
-the spec and handed it over, with `**Spec review:** 2026-09-14, 2 findings, 2 resolved, 0 presented, run 1` and no open
-policy conflict.
+**Input.** `docs/specs/2026-09/feature-rate-limit/spec.md` was approved separately in `spec` at routine tier (`agx flow`
+reports `spec: approved`).
 
-1. **Steps 0 to 4b.** The routine hand-off applies. The plan has two tasks. `task-1` builds the limiter store in
+1. **Steps 0 to 4b.** `agx flow enter decompose` succeeds. The plan has two tasks. `task-1` builds the limiter store in
    `src/auth/limits/`, and `task-2` wires the check into login in `src/auth/login/` and the response in `src/http/`. The
    challenge completes on 2026-09-15.
 2. **Step 5.** All 10 rows pass, proportionality passes, coverage finds both items covered, and the plan review returns
    `READY`.
-3. **Step 6.** The tier check reads the final plan: three file groups, so the plan raises the tier to elevated. The
-   approval file's row 3 applies. Explain the login rate limit, the risk of blocking legitimate users and why a separate
-   spec decision comes first. Show review counts and ask the spec question. The user says yes. Guard `approve spec.md`
-   with its original hash and set `next` to `decompose ask for approval`. Explain the store and login changes, tests,
-   risks and commit cadence before the plan question. The user says yes. Guard `approve plan.md` with the plan's own
-   original hash and `why` `elevated: three file groups; approved after the plan challenge and one plan review`. Commit
-   the plan, the spec, and `state.tsv` together. Route to `execute`.
+3. **Step 6.** The tier check reads the final plan: three file groups, so the plan raises the tier to elevated. Format,
+   stage `plan.md`, and load the tracker with `agx flow --for <tool>`. Summarize the store and login changes, note the
+   elevated tier (three file groups), tests, risks, and commit cadence, and ask the plan question. The user says yes.
+   Confirm `plan.md` is unchanged, run `agx flow approve plan`, relay the printed receipt verbatim, commit `plan.md` on
+   the feature branch, and route to `execute`.
 
 ## Example 4: turn by turn, with a decline, a failed checklist, and "execute it anyway"
 
@@ -133,62 +126,46 @@ policy conflict.
 it to execute."
 
 1. Step 0 fits. Announce that the run will write the plan now and ask for its approval once it is checked.
-2. Steps 1 to 4a produce a draft. The user says "skip the challenge." The skill names the cost once, as in Example 2.
-   The user declines again, so it records a `declined` `challenge plan.md` row and the record reads
-   `declined 2026-09-16, no round asked`.
+2. Steps 1 to 4a run `agx flow enter decompose` and produce a draft. The user says "skip the challenge." The skill names
+   the cost once, as in Example 2. The user declines again, so it records `**Challenged:** declined by user` and
+   `declined 2026-09-16, no round asked` in `plan.md`.
 3. Step 5 runs all 10 rows. Row 9 fails: `task-2` says "check the imported rows look right", with no command. Nothing in
    this session can fix it, and the result reads `**Result:** failed — row 9: task-2 has no run command`.
 4. Lead with the row 9 failure and the risk of accepting incorrect imports. Summarize delivery, verification, commit
-   cadence and the waiver. “Waived by the user: plan challenge. Dependencies went unchallenged.” Retain the saved plan's
-   hash. The review found no blocker. Log `pause plan.md` with `next` `decompose fix row 9`. No approval question or
-   `approve` row follows.
-5. The user replies "execute it anyway." Verify the version shown still matches and every other gate holds. Log guarded
-   `approve plan.md` with `why` `routine: no signal fired; approved by the user with row 9 failing`, commit and route to
-   `execute`. The record stays `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task
-   at Stage 1.
+   cadence and the waiver: “Waived by the user: plan challenge. Dependencies went unchallenged.” The review found no
+   blocker. Save and stage `plan.md`, load the tracker, and ask no approval question.
+5. The user replies "execute it anyway." Verify the version shown still matches and every other gate holds. Run
+   `agx flow approve plan`, relay the receipt verbatim, commit `plan.md`, and route to `execute`. The record stays
+   `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task at Stage 1.
 
-## Example 5: routine tier, one question for spec and plan
+## Example 5: standalone one-task plan from concrete inline requirements
 
-**Input.** `docs/specs/2026-10/feature-report-copy-link/spec.md` has no `approve spec.md` row. Its Scope Decisions
-record `**Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented, run 1`, and its Policy Conflicts reads
-`n/a: no policy skills declared`. The spec adds a "Copy link" button to the existing report toolbar that copies the
-current URL. `spec` found no tier signal and handed the spec over.
+**Input.** On the default branch, the user asks to plan a small standalone change with concrete inline requirements: add
+a "Copy link" button to the report toolbar (`src/report/toolbar.tsx`) that copies the current URL, verified by
+`npm test -- tests/report/toolbar.test.tsx`. No `intent.md` or `spec.md` exists.
 
-1. **Step 0.** The spec is unapproved, but its review is recorded, no policy conflict is open, and its challenge is not
-   pending, so the routine hand-off applies. Announce the run.
-2. **Steps 1 to 4a.** One task: `task-1` adds the button in `src/report/toolbar.tsx` (outcome) and extends
-   `tests/report/toolbar.test.tsx`. A one-task plan is valid, and its Risk Notes table has one row.
-3. **Steps 4b and 5.** The plan challenge, the checklist, the proportionality and coverage checks, and the plan review
-   run as usual. The one task is marked `**Packet review:** no`.
-4. **Step 6.** The tier check reads the final plan: no `Deep` task, two file groups, no ownership boundary, and
-   `npm test -- tests/report/toolbar.test.tsx` exercises `src/report/toolbar.tsx`. The tier stays routine, so the
-   combined question applies. Explain that approving the spec alone settles what the button copies. Approving both also
-   starts the toolbar change and its test in one task commit. Name the risk of copying the wrong URL and give the spec
-   review counts. Ask the combined question. The user requests evidence. Show both paths, versions and original hashes
-   without repeating the question. The user says yes to both. Recheck before each write. Log `approve spec.md` first and
-   `approve plan.md` second, each with `auto`, its own original hash as `--expect-blob`, and `why`
-   `routine: no signal fired; approved with the plan after spec review and plan challenge`. Commit the plan, the spec,
-   and `state.tsv` together. Route to `execute`.
-
-Contrast: `src/report/share.ts` has no test or verification command in the plan that exercises it. Had `task-1` also
-modified it, the tier check would find the tier elevated, and the spec question would come first, as in Example 3.
-
-With "approve the spec for now" on the routine version, guard only the spec. Pause with the plan choice open. Write no
-plan approval or decline.
-
-If the spec changes before the first write, invalidate the combined offer and write neither approval. If the plan
-changes after spec approval, keep that approval, discard the plan offer and write no plan approval. Recheck the changed
-work before a new decision.
+1. **Steps 0 and 1.** Row 11 accepts concrete inline requirements. Create a feature branch first (because
+   `agx flow enter` refuses the default branch), then run
+   `agx flow enter decompose docs/specs/2026-10/feature-report-copy-link`.
+2. **Steps 2 to 4a.** Write `plan.md` with `derived-from: none`, `## Requirements`, one task (`task-1` with
+   `- [ ] Complete task-1` and plain `- ` acceptance criteria), and one Risk Notes row.
+3. **Steps 4b and 5.** Run the plan challenge, checklist, proportionality check, coverage check
+   (`n/a — no sibling source`), and independent plan review (`READY`). Mark `task-1` `**Packet review:** no`.
+4. **Step 6.** Format and stage `plan.md`, load the tracker via `agx flow --for <tool>`, summarize the toolbar change,
+   test command, risk of copying the wrong URL, and one-commit cadence, and ask the plan question. The user says yes.
+   Confirm `plan.md` is unchanged, run `agx flow approve plan`, relay the printed receipt verbatim, commit `plan.md`,
+   and route to `execute`.
 
 ## Example 6: a corrected dependency and a pause
 
-The reviewer returns `REVISE` because the export task can run before its counter exists. Keep `review plan failed`,
-revision 1, round 1. In Provenance record the Important finding, add the producer dependency and move export to the next
-group. Check the graph, task index and parallel groups against the tasks. Verify each requirement still has an
-implementing task and test. Keep the original tally. After final formatting and staging, log `note coverage ok` pointing
-to `plan.md#provenance` with `rev=1 round=1 text=<final hash>` and the results in the reason. The user pauses.
+The reviewer returns `REVISE` because the export task can run before its counter exists. Keep `REVISE` (rev 1, run 1)
+and its original counts in `**Plan review:**`. In `## Provenance`, add a `**Review correction:**` line naming the
+Important finding, the added producer dependency, the updated parallel group, and the observed recheck results. Recheck
+the graph, task index, parallel groups, and coverage against the tasks. Format and stage `plan.md` under `committed`
+storage. The user pauses without approving.
 
-On resume, a different hash, an unchecked finding or a later failure holds the offer for a correction check. With
-matching proof, show the corrected plan, tests, remaining risk of stale counts and one commit per task. Ask once whether
-to begin. Guard the user's yes against the original hash. The trail still contains one review, with its failed verdict
-intact.
+On resume, verify that every Critical and Important finding from the `REVISE` review still has a matching verified
+`**Review correction:**` entry against the current `plan.md` tasks and coverage. With proof intact, load the tracker via
+`agx flow --for <tool>`, show the corrected plan, tests, remaining risk of stale counts and one commit per task, and ask
+once whether to begin. On yes, run `agx flow approve plan`, relay the receipt verbatim, commit `plan.md`, and route to
+`execute`.
